@@ -1,0 +1,21 @@
+// A5: a record shared with a person (to read, or to edit), or by a link anyone holding it may open (read only),
+// until it runs out or is taken back.
+model AppShare {
+  id          String    @id @default(cuid())
+  entity      String    @db.VarChar(64)
+  recordId    String
+  workspaceId String?
+  /// a person's share
+  userId      String?
+  /// a link's share: sha-256 of its token (the token is only ever in the link)
+  tokenHash   String?   @unique @db.Char(64)
+  /// view | edit (a link is always view)
+  access      String    @db.VarChar(8)
+  expiresAt   DateTime?
+  revokedAt   DateTime?
+  createdById String
+  createdAt   DateTime  @default(now())
+
+  @@index([entity, userId])
+  @@index([entity, recordId])
+}

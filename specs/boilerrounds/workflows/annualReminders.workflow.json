@@ -1,0 +1,26 @@
+{"kind": "schedule", "name": "annualReminders", "every": "day at 06:00", "steps": [
+  {
+    "forEach": {"entity": "Job", "where": {
+      "jobType": "ANNUAL_SERVICE",
+      "state": ["COMPLETED"],
+      "reminderCreated": false,
+      "completedAt": {"isNull": false}
+    }},
+    "as": "j",
+    "do": [
+      {"if": {"$now": {"gte": {"shift": ["$j.completedAt", "P11M"]}}}, "then": [
+        {"create": "Job", "data": {
+          "customer": "$j.customer",
+          "boiler": "$j.boiler",
+          "boilerDetails": "$j.boilerDetails",
+          "price": "$j.price",
+          "jobType": "ANNUAL_SERVICE",
+          "previousJob": "$j.id",
+          "start": {"shift": ["$now", "P1M"]},
+          "end": {"shift": [{"shift": ["$now", "P1M"]}, "PT1H"]}
+        }},
+        {"set": {"reminderCreated": true}, "on": "$j"}
+      ]}
+    ]
+  }
+]}

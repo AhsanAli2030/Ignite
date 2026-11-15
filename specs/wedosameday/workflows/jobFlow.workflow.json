@@ -1,0 +1,127 @@
+{
+  "kind": "stateMachine",
+  "name": "jobFlow",
+  "label": "Delivery job",
+  "subject": "Job",
+  "initial": "NEW",
+  "states": ["NEW", "ASSIGNED", "PICKED_UP", "OUT_FOR_DELIVERY", "DELIVERED", "FAILED", "RETURNED"],
+  "final": ["DELIVERED", "RETURNED"],
+  "transitions": [
+    {
+      "action": "assign",
+      "label": "Assign driver",
+      "from": ["NEW"],
+      "to": "ASSIGNED",
+      "roles": "DISPATCHER",
+      "input": {"driver": {"type": "ref", "entity": "Driver", "required": true, "label": "Driver"}, "stopOrder": {"type": "int", "required": true, "min": 1, "label": "Stop order"}},
+      "effects": [
+        {"find": "Driver", "id": "$input.driver", "as": "d"},
+        {"assert": {"$d.onShift": true}, "message": "That driver is not on shift."},
+        {"set": {"driver": "$input.driver", "stopOrder": "$input.stopOrder", "assignedAt": "$now"}}
+      ],
+      "implements": ["R12", "R19"]
+    },
+    {
+      "action": "pickUp",
+      "label": "Picked up",
+      "from": ["ASSIGNED"],
+      "to": "PICKED_UP",
+      "roles": "DRIVER|DISPATCHER",
+      "input": {"barcode": {"type": "string", "required": true, "label": "Scanned barcode"}},
+      "pre": {"where": [
+        {"test": {"$input.barcode": "$row.barcode"}, "message": "The scanned barcode does not match this parcel."}
+      ]},
+      "effects": [{"set": {"pickedUpAt": "$now"}}],
+      "implements": ["R1"]
+    },
+    {"action": "startDelivery", "label": "Out for delivery", "from": ["PICKED_UP"], "to": "OUT_FOR_DELIVERY", "roles": "DRIVER|DISPATCHER", "effects": [{"set": {"outForDeliveryAt": "$now"}}]},
+    {
+      "action": "deliver",
+      "label": "Delivered",
+      "from": ["OUT_FOR_DELIVERY"],
+      "to": "DELIVERED",
+      "roles": "DRIVER",
+      "pre": {"exists": [
+        {"entity": "DeliveryProof", "where": {"job": "$row.id"}, "message": "The receiver's signature is missing."}
+      ]},
+      "effects": [
+        {"set": {
+          "deliveredAt": "$now",
+          "onTime": {"if": {"$row.deliverBy": {"gte": "$now"}}, "then": true, "else": false}
+        }}
+      ],
+      "implements": ["R2", "R10", "R14", "R25", "R27"]
+    },
+    {
+      "action": "fail",
+      "label": "Failed (nobody home)",
+      "from": ["OUT_FOR_DELIVERY"],
+      "to": "FAILED",
+      "roles": "DRIVER|DISPATCHER",
+      "pre": {"requireNote": "Why could it not be delivered?"},
+      "effects": [
+        {"set": {"attempts": {"add": ["$row.attempts", 1]}, "failNote": "$note", "failedAt": "$now"}},
+        {"notify": {
+          "to": {"roles": ["DISPATCHER"]},
+          "title": "Delivery failed: {reference}",
+          "body": "{$note}",
+          "kind": "failures"
+        }}
+      ],
+      "ui": {"danger": true},
+      "implements": ["R3", "R9", "R13"]
+    },
+    {"action": "retry", "label": "Re-dispatch", "from": ["FAILED"], "to": "NEW", "roles": "DISPATCHER", "pre": {"where": [{"test": {"$row.attempts": {"lt": 2}}, "message": "This parcel has used both delivery attempts."}]}, "effects": [{"set": {"driver": null, "stopOrder": null}}], "implements": [
+      "R6",
+      "R15"
+    ]},
+    {
+      "action": "returnToSender",
+      "label": "Return to sender",
+      "from": ["FAILED"],
+      "to": "RETURNED",
+      "roles": "DISPATCHER",
+      "pre": {"requireNote": "Why is it being returned?", "where": [
+        {"test": {"$row.attempts": {"gte": 2}}, "message": "Return to sender is offered after 2 failed attempts."}
+      ]},
+      "effects": [{"set": {"returnNote": "$note"}}],
+      "implements": ["R7"]
+    }
+  ],
+  "procedures": [
+    {
+      "name": "createJob",
+      "label": "Create job",
+      "roles": "DISPATCHER",
+      "input": {"customerName": {"type": "string", "required": true, "label": "Customer"}, "pickupAddress": {"type": "string", "required": true, "label": "Pickup address"}, "deliveryAddress": {"type": "string", "required": true, "label": "Delivery address"}, "receiverName": {"type": "string", "required": true, "label": "Receiver"}, "receiverPhone": {"type": "string", "label": "Receiver phone"}, "deliverBy": {"type": "datetime", "required": true, "label": "Deliver by"}, "zone": {"type": "ref", "entity": "Zone", "label": "Zone"}},
+      "pre": {"where": [
+        {"test": {"$input.deliverBy": {"gt": "$now"}}, "message": "Deliver-by must be later than now."}
+      ]},
+      "steps": [
+        {
+          "create": "Job",
+          "data": {"customerName": "$input.customerName", "pickupAddress": "$input.pickupAddress", "deliveryAddress": "$input.deliveryAddress", "receiverName": "$input.receiverName", "receiverPhone": "$input.receiverPhone", "deliverBy": "$input.deliverBy", "zone": "$input.zone", "attempts": 0},
+          "as": "j"
+        }
+      ],
+      "returns": {"id": "$j.id", "message": {"fmt": "Job {$j.reference} created. Print its label."}},
+      "implements": ["R5", "R16", "R17", "R28"]
+    },
+    {
+      "name": "reportPosition",
+      "label": "Report position",
+      "roles": "DRIVER",
+      "input": {"latitude": {"type": "int", "required": true}, "longitude": {"type": "int", "required": true}},
+      "steps": [
+        {"find": "Driver", "where": {"user": "$actor.id"}, "as": "me"},
+        {"create": "DriverPosition", "data": {
+          "driver": "$me.id",
+          "latitude": "$input.latitude",
+          "longitude": "$input.longitude",
+          "recordedAt": "$now"
+        }}
+      ],
+      "implements": ["R20"]
+    }
+  ]
+}

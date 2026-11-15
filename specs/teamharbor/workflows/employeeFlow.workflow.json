@@ -1,0 +1,124 @@
+{
+  "kind": "stateMachine",
+  "name": "employeeFlow",
+  "subject": "Employee",
+  "initial": "ONBOARDING",
+  "states": ["ONBOARDING", "ACTIVE", "ON_LEAVE", "LEFT"],
+  "final": ["LEFT"],
+  "transitions": [
+    {"action": "activate", "label": "Complete onboarding", "from": ["ONBOARDING"], "to": "ACTIVE", "roles": "HR", "implements": ["R24"]},
+    {"action": "startLeave", "label": "Start leave", "from": ["ACTIVE"], "to": "ON_LEAVE", "roles": "HR"},
+    {"action": "returnFromLeave", "label": "Return from leave", "from": ["ON_LEAVE"], "to": "ACTIVE", "roles": "HR"},
+    {"action": "leave", "label": "Mark as left", "from": ["ACTIVE", "ON_LEAVE"], "to": "LEFT", "roles": "HR"}
+  ],
+  "procedures": [
+    {
+      "name": "assignTraining",
+      "label": "Assign training",
+      "subject": "Employee",
+      "roles": "HR",
+      "input": {"title": {"type": "string", "required": true, "label": "Training"}, "dueDate": {"type": "date", "label": "Due date"}},
+      "steps": [
+        {"create": "TrainingAssignment", "data": {"employee": "$row.id", "title": "$input.title", "dueDate": "$input.dueDate"}, "as": "t"},
+        {"if": {"$row.user": {"isNull": false}}, "then": [
+          {"notify": {
+            "to": "$row.user",
+            "title": "Training assigned: {$input.title}",
+            "link": "trainings",
+            "kind": "training"
+          }}
+        ]}
+      ],
+      "ui": {"successToast": "Training assigned."},
+      "implements": ["R12", "R33"]
+    },
+    {
+      "name": "assignOnboarding",
+      "label": "Assign onboarding form",
+      "subject": "Employee",
+      "roles": "HR",
+      "input": {"template": {"type": "ref", "entity": "OnboardingTemplate", "required": true, "label": "Form"}, "dueDate": {
+        "type": "date",
+        "label": "Due date"
+      }},
+      "steps": [
+        {"create": "OnboardingTask", "data": {
+          "employee": "$row.id",
+          "template": "$input.template",
+          "dueDate": "$input.dueDate"
+        }},
+        {"if": {"$row.user": {"isNull": false}}, "then": [
+          {"notify": {
+            "to": "$row.user",
+            "title": "An onboarding form is waiting for you",
+            "link": "onboarding",
+            "kind": "onboarding"
+          }}
+        ]}
+      ],
+      "implements": ["R30"]
+    },
+    {
+      "name": "startPerformanceReview",
+      "label": "Start performance review",
+      "subject": "Employee",
+      "roles": "HR",
+      "input": {"cycle": {"type": "string", "required": true, "label": "Review cycle"}},
+      "pre": {"where": [{"test": {"$row.manager": {"isNull": false}}, "message": "This employee has no manager to review them"}], "notExists": [
+        {"entity": "PerformanceReview", "where": {"employee": "$row.id", "cycle": "$input.cycle"}, "message": "This employee already has a review for that cycle"}
+      ]},
+      "steps": [
+        {"create": "PerformanceReview", "data": {"employee": "$row.id", "reviewer": "$row.manager", "cycle": "$input.cycle"}},
+        {"find": "Employee", "id": "$row.manager", "as": "mgr"},
+        {"if": {"$mgr.user": {"isNull": false}}, "then": [
+          {"notify": {
+            "to": "$mgr.user",
+            "title": "A review of {fullName} awaits your rating",
+            "link": "performanceReviews",
+            "kind": "reviews"
+          }}
+        ]}
+      ],
+      "implements": ["R2", "R17", "R32"]
+    },
+    {
+      "name": "proposeSalary",
+      "label": "Start salary review",
+      "subject": "Employee",
+      "roles": "HR",
+      "input": {"cycle": {"type": "string", "required": true, "label": "Review cycle"}, "proposedSalary": {"type": "money", "required": true, "min": 1, "label": "Proposed salary"}},
+      "pre": {"where": [{"test": {"$row.salary": {"isNull": false}}, "message": "Set the employee's salary first"}], "notExists": [
+        {"entity": "SalaryReview", "where": {"employee": "$row.id", "cycle": "$input.cycle"}, "message": "A salary review already exists for that cycle"}
+      ]},
+      "steps": [
+        {"create": "SalaryReview", "data": {
+          "employee": "$row.id",
+          "cycle": "$input.cycle",
+          "currentSalary": "$row.salary",
+          "proposedSalary": "$input.proposedSalary"
+        }}
+      ],
+      "implements": ["R1", "R18", "R20"]
+    },
+    {
+      "name": "bookAbsence",
+      "label": "Record leave or training day",
+      "subject": "Employee",
+      "roles": "HR",
+      "input": {"kind": {"type": "enumOf", "of": "Absence.kind", "required": true, "label": "Type"}, "startDate": {"type": "date", "required": true}, "endDate": {"type": "date", "required": true}, "notes": {"type": "text"}},
+      "pre": {"where": [
+        {"test": {"$input.endDate": {"gte": "$input.startDate"}}, "message": "The end date can't be before the start"}
+      ]},
+      "steps": [
+        {"create": "Absence", "data": {
+          "employee": "$row.id",
+          "kind": "$input.kind",
+          "startDate": "$input.startDate",
+          "endDate": "$input.endDate",
+          "notes": "$input.notes"
+        }}
+      ],
+      "implements": ["R28"]
+    }
+  ]
+}

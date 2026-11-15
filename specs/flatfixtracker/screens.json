@@ -1,0 +1,1087 @@
+{
+  "pages": [
+    {
+      "id": "home",
+      "surface": "site",
+      "path": "/",
+      "title": "FlatFix Tracker",
+      "kind": "home",
+      "about": "Landing page for the 40 flats across 5 buildings: what the app does for tenants, contractors and the landlord, with a sign-in button and a three-step explanation of report, assign, follow."
+    },
+    {
+      "id": "login",
+      "surface": "site",
+      "path": "/sign-in",
+      "title": "Sign in",
+      "kind": "auth",
+      "about": "Email and password sign-in for landlord, tenants and contractors, with one-click demo accounts for each role."
+    },
+    {
+      "id": "how-it-works",
+      "surface": "site",
+      "path": "/how-it-works",
+      "title": "How repairs work",
+      "kind": "content",
+      "about": "Plain explanation of the repair journey: tenant reports, landlord assigns, contractor proposes a visit, tenant confirms, work is done and rated. Also how urgent repairs are handled within 4 hours."
+    },
+    {
+      "id": "landlord-dashboard",
+      "surface": "admin",
+      "path": "/manage",
+      "title": "Overview",
+      "roles": "LANDLORD|ADMIN",
+      "kind": "dashboard",
+      "about": "Morning view: urgent repairs not assigned within 4 hours, open repairs per building, repairs reopened twice, and tenants late with rent this month, each opening its record.",
+      "custom": true
+    },
+    {
+      "id": "repair-board",
+      "surface": "admin",
+      "path": "/manage/board",
+      "title": "Repairs board",
+      "roles": "LANDLORD|ADMIN",
+      "kind": "list",
+      "entity": "RepairRequest",
+      "about": "Board of all repair requests in columns by status, urgent and overdue-assignment ones flagged, with an assign-contractor action on reported cards.",
+      "lead": "Every repair, by where it stands right now",
+      "empty": "No repairs reported yet. They appear here as soon as a tenant reports one.",
+      "custom": true
+    },
+    {
+      "id": "repairs",
+      "surface": "admin",
+      "path": "/manage/repairs",
+      "title": "Repair requests",
+      "roles": "LANDLORD|ADMIN",
+      "kind": "list",
+      "entity": "RepairRequest",
+      "about": "All repairs, newest first: filter by status, urgency, category and contractor, search by title or number, open one.",
+      "lead": "Every repair reported across your buildings",
+      "empty": "Nothing has been reported. When a tenant reports a problem it will show up here."
+    },
+    {
+      "id": "repair",
+      "surface": "admin",
+      "path": "/manage/repairs/[id]",
+      "title": "Repair",
+      "roles": "LANDLORD|ADMIN",
+      "kind": "record",
+      "entity": "RepairRequest",
+      "about": "One repair: flat and tenant, description, notes, proposed visit, cost, rating, with assign, close and reopen actions and status timeline.",
+      "lead": "Everything about this repair and the next move",
+      "custom": true
+    },
+    {
+      "id": "rent-payments",
+      "surface": "admin",
+      "path": "/manage/rent",
+      "title": "Rent payments",
+      "roles": "LANDLORD|ADMIN",
+      "kind": "list",
+      "entity": "RentPayment",
+      "about": "Rent lines by month with overdue highlighted, filter by status, search by tenant, record a payment from the row.",
+      "lead": "Who has paid and who is late this month",
+      "empty": "No rent lines yet. Create one, or wait for the monthly run on the 1st."
+    },
+    {
+      "id": "rent-payment",
+      "surface": "admin",
+      "path": "/manage/rent/[id]",
+      "title": "Rent line",
+      "roles": "LANDLORD|ADMIN",
+      "kind": "record",
+      "entity": "RentPayment",
+      "about": "One rent line: tenant, month, amount due, due date, and payment details, with mark overdue and record payment actions.",
+      "lead": "One month of rent for one tenant"
+    },
+    {
+      "id": "rent-line-new",
+      "surface": "admin",
+      "path": "/manage/rent/new",
+      "title": "New rent line",
+      "roles": "LANDLORD|ADMIN",
+      "kind": "form",
+      "entity": "RentPayment",
+      "about": "Create a rent line for a tenant: month, amount due and due date.",
+      "lead": "Add a rent charge for a tenant"
+    },
+    {
+      "id": "cost-report",
+      "surface": "admin",
+      "path": "/manage/reports",
+      "title": "Costs and late rent",
+      "roles": "LANDLORD|ADMIN",
+      "kind": "dashboard",
+      "about": "Charts of repair cost and completed repairs per building by month, and a table of tenants with overdue rent by month with building, flat, amount due and days late.",
+      "custom": true
+    },
+    {
+      "id": "buildings",
+      "surface": "admin",
+      "path": "/manage/buildings",
+      "title": "Buildings",
+      "roles": "LANDLORD|ADMIN",
+      "kind": "list",
+      "entity": "Building",
+      "about": "The 5 buildings with address, city and access notes; search by name.",
+      "lead": "The buildings you manage",
+      "empty": "No buildings yet. Add your first building."
+    },
+    {
+      "id": "building",
+      "surface": "admin",
+      "path": "/manage/buildings/[id]",
+      "title": "Building",
+      "roles": "LANDLORD|ADMIN",
+      "kind": "record",
+      "entity": "Building",
+      "about": "One building: address, access notes and the flats inside it.",
+      "lead": "Address, access codes and flats"
+    },
+    {
+      "id": "building-new",
+      "surface": "admin",
+      "path": "/manage/buildings/new",
+      "title": "New building",
+      "roles": "LANDLORD|ADMIN",
+      "kind": "form",
+      "entity": "Building",
+      "about": "Add or edit a building: name, address, city and access notes such as entry codes and parking.",
+      "lead": "Add a building to your portfolio"
+    },
+    {
+      "id": "flats",
+      "surface": "admin",
+      "path": "/manage/flats",
+      "title": "Flats",
+      "roles": "LANDLORD|ADMIN",
+      "kind": "list",
+      "entity": "Unit",
+      "about": "All 40 flats by building with floor, bedrooms and occupancy; filter by building and occupancy.",
+      "lead": "Every flat and whether someone lives there",
+      "empty": "No flats yet. Add a flat to a building."
+    },
+    {
+      "id": "flat",
+      "surface": "admin",
+      "path": "/manage/flats/[id]",
+      "title": "Flat",
+      "roles": "LANDLORD|ADMIN",
+      "kind": "record",
+      "entity": "Unit",
+      "about": "One flat: building, floor, bedrooms, occupancy.",
+      "lead": "Details of this flat"
+    },
+    {
+      "id": "flat-new",
+      "surface": "admin",
+      "path": "/manage/flats/new",
+      "title": "New flat",
+      "roles": "LANDLORD|ADMIN",
+      "kind": "form",
+      "entity": "Unit",
+      "about": "Add or edit a flat: number, building, floor, bedrooms and occupancy.",
+      "lead": "Add a flat to a building"
+    },
+    {
+      "id": "tenants",
+      "surface": "admin",
+      "path": "/manage/tenants",
+      "title": "Tenants",
+      "roles": "LANDLORD|ADMIN",
+      "kind": "list",
+      "entity": "Tenant",
+      "about": "Tenants with their flat, contact details and lease end; search by name or email.",
+      "lead": "Who lives where, and when leases end",
+      "empty": "No tenants yet. Add a tenant and link them to their flat."
+    },
+    {
+      "id": "tenant",
+      "surface": "admin",
+      "path": "/manage/tenants/[id]",
+      "title": "Tenant",
+      "roles": "LANDLORD|ADMIN",
+      "kind": "record",
+      "entity": "Tenant",
+      "about": "One tenant: contact details, flat, lease end and their rent lines.",
+      "lead": "Contact, flat and rent history"
+    },
+    {
+      "id": "tenant-new",
+      "surface": "admin",
+      "path": "/manage/tenants/new",
+      "title": "New tenant",
+      "roles": "LANDLORD|ADMIN",
+      "kind": "form",
+      "entity": "Tenant",
+      "about": "Add or edit a tenant: name, email, phone, flat and lease end.",
+      "lead": "Link a tenant to the flat they live in"
+    },
+    {
+      "id": "contractors",
+      "surface": "admin",
+      "path": "/manage/contractors",
+      "title": "Contractors",
+      "roles": "LANDLORD|ADMIN",
+      "kind": "list",
+      "entity": "Contractor",
+      "about": "Contractors by trade with phone, email and average rating; filter by trade.",
+      "lead": "The trades people you send to your flats",
+      "empty": "No contractors yet. Add one so you can assign repairs."
+    },
+    {
+      "id": "contractor",
+      "surface": "admin",
+      "path": "/manage/contractors/[id]",
+      "title": "Contractor",
+      "roles": "LANDLORD|ADMIN",
+      "kind": "record",
+      "entity": "Contractor",
+      "about": "One contractor: trade, contact details, average rating and active flag.",
+      "lead": "Contact details and track record"
+    },
+    {
+      "id": "contractor-new",
+      "surface": "admin",
+      "path": "/manage/contractors/new",
+      "title": "New contractor",
+      "roles": "LANDLORD|ADMIN",
+      "kind": "form",
+      "entity": "Contractor",
+      "about": "Add or edit a contractor: name, trade, phone, email and whether active.",
+      "lead": "Add someone you can assign repairs to"
+    },
+    {
+      "id": "admin-inbox",
+      "surface": "admin",
+      "path": "/manage/notifications",
+      "title": "Notifications",
+      "roles": "LANDLORD|ADMIN",
+      "kind": "inbox",
+      "about": "Alerts for the landlord: urgent repairs reported, unassigned after 4 hours, second reopen, and rent gone overdue."
+    },
+    {
+      "id": "admin-profile",
+      "surface": "admin",
+      "path": "/manage/profile",
+      "title": "Settings",
+      "roles": "LANDLORD|ADMIN",
+      "kind": "settings",
+      "about": "Name, email, password and notification preferences.",
+      "lead": "Your account and how you hear about problems"
+    },
+    {
+      "id": "tenant-home",
+      "surface": "tenant",
+      "path": "/my",
+      "title": "My home",
+      "roles": "TENANT",
+      "kind": "dashboard",
+      "about": "Open repairs with progress, proposed visit dates waiting for confirmation or rejection, this month's rent status and a big report-a-repair button.",
+      "custom": true
+    },
+    {
+      "id": "report-repair",
+      "surface": "tenant",
+      "path": "/my/report",
+      "title": "Report a repair",
+      "roles": "TENANT",
+      "kind": "form",
+      "entity": "RepairRequest",
+      "about": "Step-by-step form: category, urgency, description and several photos for the tenant's own flat, then submit.",
+      "lead": "Tell us what is broken and how urgent it is",
+      "custom": true
+    },
+    {
+      "id": "my-repairs",
+      "surface": "tenant",
+      "path": "/my/repairs",
+      "title": "My repairs",
+      "roles": "TENANT",
+      "kind": "list",
+      "entity": "RepairRequest",
+      "about": "The tenant's repairs for their flat with status and urgency; open one.",
+      "lead": "Every problem you have reported",
+      "empty": "You have not reported anything. If something is broken, report it and follow it here."
+    },
+    {
+      "id": "my-repair",
+      "surface": "tenant",
+      "path": "/my/repairs/[id]",
+      "title": "Repair",
+      "roles": "TENANT",
+      "kind": "record",
+      "entity": "RepairRequest",
+      "about": "One repair with timeline, contractor, proposed visit with confirm or can't-make-it action, close or reopen once done, and a one-time 1 to 5 star rating with comment.",
+      "lead": "Where your repair stands and what we need from you",
+      "custom": true
+    },
+    {
+      "id": "my-rent",
+      "surface": "tenant",
+      "path": "/my/rent",
+      "title": "My rent",
+      "roles": "TENANT",
+      "kind": "list",
+      "entity": "RentPayment",
+      "about": "The tenant's monthly rent lines with amount, due date and whether each is paid.",
+      "lead": "Your monthly rent and whether it is paid",
+      "empty": "No rent lines yet. Your first one appears on the 1st of the month."
+    },
+    {
+      "id": "tenant-inbox",
+      "surface": "tenant",
+      "path": "/my/notifications",
+      "title": "Notifications",
+      "roles": "TENANT",
+      "kind": "inbox",
+      "about": "Messages for the tenant, such as a contractor proposing a visit date."
+    },
+    {
+      "id": "tenant-profile",
+      "surface": "tenant",
+      "path": "/my/profile",
+      "title": "My details",
+      "roles": "TENANT",
+      "kind": "settings",
+      "about": "Contact details, password and notification preferences.",
+      "lead": "Your contact details and sign-in"
+    },
+    {
+      "id": "contractor-jobs",
+      "surface": "contractor",
+      "path": "/jobs",
+      "title": "My jobs",
+      "roles": "CONTRACTOR",
+      "kind": "dashboard",
+      "about": "Phone-first list of assigned jobs with building address, access notes, flat, urgency and big buttons for propose visit, start, waiting for parts and mark done with cost.",
+      "custom": true
+    },
+    {
+      "id": "job",
+      "surface": "contractor",
+      "path": "/jobs/[id]",
+      "title": "Job",
+      "roles": "CONTRACTOR",
+      "kind": "record",
+      "entity": "RepairRequest",
+      "about": "One job on site: description, photos, address and access notes, tenant phone, notes, and the next action as a large button.",
+      "lead": "What is broken, where, and your next step",
+      "custom": true
+    },
+    {
+      "id": "job-history",
+      "surface": "contractor",
+      "path": "/jobs/history",
+      "title": "Past jobs",
+      "roles": "CONTRACTOR",
+      "kind": "list",
+      "entity": "RepairRequest",
+      "about": "Finished jobs with cost and tenant rating; search by title.",
+      "lead": "Jobs you have completed",
+      "empty": "No finished jobs yet. They land here once marked done."
+    },
+    {
+      "id": "contractor-inbox",
+      "surface": "contractor",
+      "path": "/jobs/notifications",
+      "title": "Notifications",
+      "roles": "CONTRACTOR",
+      "kind": "inbox",
+      "about": "Messages for the contractor: rejected visit dates with the tenant's note, and reopened repairs."
+    },
+    {
+      "id": "contractor-profile",
+      "surface": "contractor",
+      "path": "/jobs/profile",
+      "title": "My details",
+      "roles": "CONTRACTOR",
+      "kind": "settings",
+      "about": "Contact details, password and notification preferences.",
+      "lead": "Your phone, email and sign-in"
+    }
+  ],
+  "surfaces": {
+    "site": {
+      "layout": "storefront",
+      "access": "public",
+      "basePath": "/",
+      "home": "home"
+    },
+    "admin": {
+      "layout": "console",
+      "access": "LANDLORD|ADMIN",
+      "basePath": "/manage",
+      "home": "landlord-dashboard",
+      "menu": "admin"
+    },
+    "tenant": {
+      "layout": "account",
+      "access": "TENANT",
+      "basePath": "/my",
+      "home": "tenant-home",
+      "menu": "tenant"
+    },
+    "contractor": {
+      "layout": "account",
+      "access": "CONTRACTOR",
+      "basePath": "/jobs",
+      "home": "contractor-jobs",
+      "menu": "contractor"
+    }
+  },
+  "navbar": {
+    "links": [
+      {
+        "label": "How it works",
+        "page": "how-it-works"
+      }
+    ],
+    "account": {
+      "signedOut": [
+        {
+          "label": "Sign in",
+          "page": "login",
+          "icon": "KeyRound"
+        },
+        {
+          "label": "How it works",
+          "page": "how-it-works",
+          "icon": "Wrench"
+        }
+      ],
+      "byRole": {
+        "LANDLORD": [
+          {
+            "label": "Overview",
+            "page": "landlord-dashboard",
+            "icon": "Building2"
+          },
+          {
+            "label": "Repairs board",
+            "page": "repair-board",
+            "icon": "KanbanSquare"
+          },
+          {
+            "label": "Rent",
+            "page": "rent-payments",
+            "icon": "Banknote"
+          },
+          {
+            "label": "Settings",
+            "page": "admin-profile",
+            "icon": "Settings"
+          }
+        ],
+        "ADMIN": [
+          {
+            "label": "Overview",
+            "page": "landlord-dashboard",
+            "icon": "Building2"
+          },
+          {
+            "label": "Repairs",
+            "page": "repairs",
+            "icon": "Hammer"
+          },
+          {
+            "label": "Settings",
+            "page": "admin-profile",
+            "icon": "Settings"
+          }
+        ],
+        "TENANT": [
+          {
+            "label": "My home",
+            "page": "tenant-home",
+            "icon": "House"
+          },
+          {
+            "label": "Report a repair",
+            "page": "report-repair",
+            "icon": "Wrench"
+          },
+          {
+            "label": "My rent",
+            "page": "my-rent",
+            "icon": "Receipt"
+          },
+          {
+            "label": "My details",
+            "page": "tenant-profile",
+            "icon": "IdCard"
+          }
+        ],
+        "CONTRACTOR": [
+          {
+            "label": "My jobs",
+            "page": "contractor-jobs",
+            "icon": "HardHat"
+          },
+          {
+            "label": "Past jobs",
+            "page": "job-history",
+            "icon": "History"
+          },
+          {
+            "label": "My details",
+            "page": "contractor-profile",
+            "icon": "Phone"
+          }
+        ]
+      }
+    }
+  },
+  "footer": {
+    "note": "© FlatFix Tracker",
+    "about": "Repairs and rent for 40 flats across 5 buildings, in one place.",
+    "columns": [
+      {
+        "title": "Tenants",
+        "links": [
+          {
+            "label": "How repairs work",
+            "page": "how-it-works"
+          },
+          {
+            "label": "Sign in",
+            "page": "login"
+          }
+        ]
+      }
+    ]
+  },
+  "menus": {
+    "admin": [
+      {
+        "label": "Repairs",
+        "items": [
+          {
+            "label": "Overview",
+            "page": "landlord-dashboard",
+            "icon": "LayoutGrid"
+          },
+          {
+            "label": "Repairs board",
+            "page": "repair-board",
+            "icon": "KanbanSquare",
+            "badge": {
+              "entity": "RepairRequest",
+              "states": [
+                "REPORTED"
+              ]
+            }
+          },
+          {
+            "label": "All repairs",
+            "page": "repairs",
+            "icon": "Hammer"
+          },
+          {
+            "label": "Notifications",
+            "page": "admin-inbox",
+            "icon": "BellRing",
+            "badge": "unread"
+          }
+        ]
+      },
+      {
+        "label": "Rent",
+        "items": [
+          {
+            "label": "Rent payments",
+            "page": "rent-payments",
+            "icon": "Banknote",
+            "badge": {
+              "entity": "RentPayment",
+              "states": [
+                "OVERDUE"
+              ]
+            }
+          },
+          {
+            "label": "Costs and late rent",
+            "page": "cost-report",
+            "icon": "ChartColumn"
+          }
+        ]
+      },
+      {
+        "label": "Portfolio",
+        "items": [
+          {
+            "label": "Buildings",
+            "page": "buildings",
+            "icon": "Building2"
+          },
+          {
+            "label": "Flats",
+            "page": "flats",
+            "icon": "DoorOpen"
+          },
+          {
+            "label": "Tenants",
+            "page": "tenants",
+            "icon": "Users"
+          },
+          {
+            "label": "Contractors",
+            "page": "contractors",
+            "icon": "HardHat"
+          },
+          {
+            "label": "Settings",
+            "page": "admin-profile",
+            "icon": "Settings"
+          }
+        ]
+      }
+    ],
+    "tenant": [
+      {
+        "label": "My flat",
+        "items": [
+          {
+            "label": "My home",
+            "page": "tenant-home",
+            "icon": "House"
+          },
+          {
+            "label": "Report a repair",
+            "page": "report-repair",
+            "icon": "Wrench"
+          },
+          {
+            "label": "My repairs",
+            "page": "my-repairs",
+            "icon": "ListChecks"
+          },
+          {
+            "label": "My rent",
+            "page": "my-rent",
+            "icon": "Receipt"
+          },
+          {
+            "label": "Notifications",
+            "page": "tenant-inbox",
+            "icon": "Bell",
+            "badge": "unread"
+          },
+          {
+            "label": "My details",
+            "page": "tenant-profile",
+            "icon": "IdCard"
+          }
+        ]
+      }
+    ],
+    "contractor": [
+      {
+        "label": "Work",
+        "items": [
+          {
+            "label": "My jobs",
+            "page": "contractor-jobs",
+            "icon": "HardHat"
+          },
+          {
+            "label": "Past jobs",
+            "page": "job-history",
+            "icon": "History"
+          },
+          {
+            "label": "Notifications",
+            "page": "contractor-inbox",
+            "icon": "Bell",
+            "badge": "unread"
+          },
+          {
+            "label": "My details",
+            "page": "contractor-profile",
+            "icon": "Phone"
+          }
+        ]
+      }
+    ]
+  },
+  "labels": {
+    "entities": {
+      "Building": {
+        "name": "Building",
+        "plural": "Buildings",
+        "icon": "Building2"
+      },
+      "Unit": {
+        "name": "Flat",
+        "plural": "Flats",
+        "icon": "DoorOpen"
+      },
+      "Tenant": {
+        "name": "Tenant",
+        "plural": "Tenants",
+        "icon": "Users"
+      },
+      "Contractor": {
+        "name": "Contractor",
+        "plural": "Contractors",
+        "icon": "HardHat"
+      },
+      "RepairRequest": {
+        "name": "Repair",
+        "plural": "Repairs",
+        "icon": "Hammer"
+      },
+      "RentPayment": {
+        "name": "Rent payment",
+        "plural": "Rent payments",
+        "icon": "Banknote"
+      },
+      "RepairNote": {
+        "name": "Note",
+        "plural": "Notes",
+        "icon": "MessageSquare"
+      }
+    },
+    "states": {
+      "repairRequestFlow": {
+        "REPORTED": {
+          "text": "Reported",
+          "tone": "warning",
+          "customerText": "We have your report",
+          "icon": "Megaphone"
+        },
+        "ASSIGNED": {
+          "text": "Assigned",
+          "tone": "info",
+          "customerText": "Contractor chosen",
+          "icon": "UserCheck"
+        },
+        "SCHEDULED": {
+          "text": "Scheduled",
+          "tone": "primary",
+          "customerText": "Visit booked",
+          "icon": "CalendarCheck"
+        },
+        "IN_PROGRESS": {
+          "text": "In progress",
+          "tone": "primary",
+          "customerText": "Work under way",
+          "icon": "Wrench"
+        },
+        "WAITING_FOR_PARTS": {
+          "text": "Waiting for parts",
+          "tone": "warning",
+          "customerText": "Waiting for parts",
+          "icon": "PackageSearch"
+        },
+        "DONE": {
+          "text": "Done",
+          "tone": "success",
+          "customerText": "Finished, please check",
+          "icon": "CircleCheck"
+        },
+        "CLOSED": {
+          "text": "Closed",
+          "tone": "muted",
+          "customerText": "Closed",
+          "icon": "Archive"
+        }
+      },
+      "rentPaymentFlow": {
+        "DUE": {
+          "text": "Due",
+          "tone": "info",
+          "icon": "Clock"
+        },
+        "OVERDUE": {
+          "text": "Overdue",
+          "tone": "danger",
+          "icon": "AlarmClock"
+        },
+        "PAID": {
+          "text": "Paid",
+          "tone": "success",
+          "icon": "BadgeCheck"
+        }
+      }
+    },
+    "enums": {
+      "RepairRequest.urgency": {
+        "LOW": {
+          "text": "Can wait",
+          "tone": "muted"
+        },
+        "NORMAL": {
+          "text": "Normal",
+          "tone": "info"
+        },
+        "URGENT": {
+          "text": "Urgent",
+          "tone": "danger",
+          "icon": "Siren"
+        }
+      },
+      "RentPayment.method": {
+        "BANK_TRANSFER": {
+          "text": "Bank transfer",
+          "icon": "Landmark"
+        },
+        "CASH": {
+          "text": "Cash",
+          "icon": "Banknote"
+        },
+        "CARD": {
+          "text": "Card",
+          "icon": "CreditCard"
+        },
+        "OTHER": {
+          "text": "Other"
+        }
+      },
+      "Unit.occupancy": {
+        "OCCUPIED": {
+          "text": "Occupied",
+          "tone": "success"
+        },
+        "VACANT": {
+          "text": "Vacant",
+          "tone": "muted"
+        }
+      }
+    },
+    "fields": {
+      "RepairRequest.cost": "Repair cost",
+      "Unit.number": "Flat number",
+      "RentPayment.amountDue": "Amount due"
+    },
+    "formats": {
+      "Contractor.ratingAvg": {
+        "rating": {
+          "scale": 5
+        }
+      },
+      "RepairRequest.rating": {
+        "rating": {
+          "scale": 5
+        }
+      }
+    }
+  },
+  "auth": {
+    "signInPage": "login",
+    "landing": {
+      "LANDLORD": "landlord-dashboard",
+      "ADMIN": "landlord-dashboard",
+      "TENANT": "tenant-home",
+      "CONTRACTOR": "contractor-jobs",
+      "*": "home"
+    }
+  },
+  "entities": {
+    "Building": {
+      "api": {
+        "list": "LANDLORD|ADMIN",
+        "detail": "LANDLORD|ADMIN|CONTRACTOR",
+        "create": "LANDLORD|ADMIN",
+        "update": "LANDLORD|ADMIN",
+        "delete": "ADMIN"
+      },
+      "ui": {
+        "list": [
+          "name",
+          "address",
+          "city"
+        ],
+        "form": [
+          "name",
+          "address",
+          "city",
+          "accessNotes"
+        ],
+        "search": [
+          "name",
+          "address"
+        ]
+      }
+    },
+    "Contractor": {
+      "api": {
+        "list": "LANDLORD|ADMIN",
+        "detail": "LANDLORD|ADMIN|TENANT|CONTRACTOR",
+        "create": "LANDLORD|ADMIN",
+        "update": "LANDLORD|ADMIN|CONTRACTOR",
+        "delete": "ADMIN"
+      },
+      "ui": {
+        "list": [
+          "name",
+          "trade",
+          "phone",
+          "email",
+          "ratingAvg",
+          "active"
+        ],
+        "form": [
+          "name",
+          "trade",
+          "phone",
+          "email",
+          "active"
+        ],
+        "search": [
+          "name"
+        ]
+      }
+    },
+    "Unit": {
+      "api": {
+        "list": "LANDLORD|ADMIN|TENANT|CONTRACTOR",
+        "detail": "LANDLORD|ADMIN|TENANT|CONTRACTOR",
+        "create": "LANDLORD|ADMIN",
+        "update": "LANDLORD|ADMIN",
+        "delete": "ADMIN"
+      },
+      "ui": {
+        "list": [
+          "number",
+          "building",
+          "floor",
+          "bedrooms",
+          "occupancy"
+        ],
+        "form": [
+          "number",
+          "building",
+          "floor",
+          "bedrooms",
+          "occupancy"
+        ],
+        "search": [
+          "number"
+        ]
+      }
+    },
+    "Tenant": {
+      "api": {
+        "list": "LANDLORD|ADMIN|CONTRACTOR",
+        "detail": "LANDLORD|ADMIN|TENANT|CONTRACTOR",
+        "create": "LANDLORD|ADMIN",
+        "update": "LANDLORD|ADMIN|TENANT",
+        "delete": "ADMIN"
+      },
+      "ui": {
+        "list": [
+          "name",
+          "unit",
+          "phone",
+          "email",
+          "leaseEnd"
+        ],
+        "form": [
+          "name",
+          "email",
+          "phone",
+          "unit",
+          "leaseEnd"
+        ],
+        "search": [
+          "name",
+          "email"
+        ]
+      }
+    },
+    "RepairRequest": {
+      "api": {
+        "list": "LANDLORD|ADMIN|TENANT|CONTRACTOR",
+        "detail": "LANDLORD|ADMIN|TENANT|CONTRACTOR",
+        "create": "LANDLORD|ADMIN",
+        "update": "LANDLORD|ADMIN",
+        "delete": "ADMIN"
+      },
+      "ui": {
+        "list": [
+          "number",
+          "title",
+          "unit",
+          "category",
+          "urgency",
+          "contractor",
+          "reportedAt"
+        ],
+        "form": [
+          "title",
+          "description",
+          "unit",
+          "tenant",
+          "category",
+          "urgency",
+          "contractor"
+        ],
+        "search": [
+          "number",
+          "title"
+        ],
+        "dateField": "reportedAt"
+      },
+      "detail": {
+        "include": {
+          "notes": [
+            "kind",
+            "body",
+            "createdAt"
+          ]
+        }
+      }
+    },
+    "RentPayment": {
+      "api": {
+        "list": "LANDLORD|ADMIN|TENANT",
+        "detail": "LANDLORD|ADMIN|TENANT",
+        "create": "LANDLORD|ADMIN",
+        "update": "LANDLORD|ADMIN",
+        "delete": "ADMIN"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "tenant",
+          "month",
+          "amountDue",
+          "dueDate",
+          "paidOn",
+          "amountPaid"
+        ],
+        "form": [
+          "tenant",
+          "month",
+          "amountDue",
+          "dueDate"
+        ],
+        "search": [
+          "reference"
+        ],
+        "dateField": "dueDate"
+      }
+    },
+    "RepairNote": {
+      "api": {
+        "list": "LANDLORD|ADMIN|TENANT|CONTRACTOR",
+        "detail": "LANDLORD|ADMIN|TENANT|CONTRACTOR",
+        "create": "LANDLORD|ADMIN|TENANT|CONTRACTOR"
+      },
+      "ui": {
+        "list": [
+          "repair",
+          "kind",
+          "body",
+          "createdAt"
+        ],
+        "form": [
+          "repair",
+          "kind",
+          "body"
+        ]
+      }
+    }
+  }
+}

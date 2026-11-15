@@ -55,7 +55,7 @@ export function drawnVariants(ids: SeedIds, manifest: Json, opts: { stateful?: b
  * Sets each usable complex element's preset to the layout drawn for the app, in place: which layout an app gets is
  * the draw's, not a writer's, so it is set here rather than asked for (a preset's other settings stay).
  */
-export function pinDrawnVariants(ids: SeedIds, manifest: Json, opts: { stateful?: boolean } = {}): string[] {
+export function pinDrawnVariants(ids: SeedIds, manifest: Json, opts: { stateful?: boolean; family?: readonly string[]; seed?: string } = {}): string[] {
   const design = manifest?.frontend?.design;
   if (!design) return [];
   const pinned: string[] = [];
@@ -72,6 +72,19 @@ export function pinDrawnVariants(ids: SeedIds, manifest: Json, opts: { stateful?
     if (preset.variant === d.variant) continue;
     design.elements[d.el] = { ...preset, variant: d.variant };
     pinned.push(`${d.el}: ${d.variant}`);
+  }
+  // the family elements this app shows (a seat plan, a player, a signature pad): one of their layouts, drawn from the
+  // app's own name, so two apps asking for the same thing get different layouts; a look's preset that chose one stays
+  for (const el of opts.family ?? []) {
+    const spec = KIT[el];
+    if (!spec || spec.variants.length < 2) continue;
+    const preset = (design.elements ??= {})[el] ?? {};
+    if (preset.variant) continue;
+    let h = 2166136261;
+    for (const c of `${opts.seed ?? ''}:${el}`) h = Math.imul(h ^ c.charCodeAt(0), 16777619);
+    const variant = spec.variants[(h >>> 0) % spec.variants.length];
+    design.elements[el] = { ...preset, variant };
+    pinned.push(`${el}: ${variant}`);
   }
   return pinned;
 }

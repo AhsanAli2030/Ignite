@@ -1,0 +1,412 @@
+{
+  "gaps": [
+    {
+      "need": "Test C7: Full class puts new booking on the waitlist",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C8: Can't promote into a full class",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C9: Early cancellation returns the credit and promotes the waitlist",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C10: Late cancellation loses the credit but still promotes",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C11: Cancelling exactly 12 hours before is still free",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C12: Leaving the waitlist moves the queue up",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C13: Ineligible member at the front of the waitlist is skipped",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C14: Instructor marks attendance on her own class",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C18: Can't cancel after the class has started",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C19: Can't book a started, cancelled or completed class",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C21: Can't mark attendance before the class starts",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C22: Owner cancels a class",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C23: Completing a class clears its waitlist",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C31: Can't sell an inactive plan",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C33: Class needs a capacity and duration",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C35: Nearly-full classes flagged on the dashboard",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C36: Reports count taken places",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C16: Members only see and cancel their own bookings",
+      "why": "\"book\" is a procedure: write it alone, as \"book\"",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C15: Another instructor can't mark attendance",
+      "why": "\"book\" is a procedure: write it alone, as \"book\"",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C20: Can't book the same class twice",
+      "why": "\"book\" is a procedure: write it alone, as \"book\"",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C38: Owner cancels a membership with a reason",
+      "why": "\"book\" is a procedure: write it alone, as \"book\"",
+      "closest": "Left out of the proof"
+    }
+  ],
+  "api": {
+    "passed": 11,
+    "failed": 16,
+    "results": [
+      {
+        "id": "G1",
+        "name": "anonymous reads expose only ui.public fields",
+        "ok": true,
+        "ms": 1
+      },
+      {
+        "id": "G2",
+        "name": "rows outside publicWhere are invisible anonymously",
+        "ok": true,
+        "ms": 0
+      },
+      {
+        "id": "G3",
+        "name": "list access follows api.list for every role",
+        "ok": true,
+        "ms": 2404
+      },
+      {
+        "id": "G4",
+        "name": "system-only actions have no HTTP route",
+        "ok": false,
+        "ms": 1,
+        "error": "list Booking: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "G5",
+        "name": "each workflow subject's state equals its last history entry",
+        "ok": false,
+        "ms": 1,
+        "error": "list Booking: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "G6",
+        "name": "a list matches a unique field exactly (what a page loading a record by it relies on)",
+        "ok": true,
+        "ms": 1
+      },
+      {
+        "id": "G7",
+        "name": "two new customers can't see each other's rows or anyone else's",
+        "ok": true,
+        "ms": 409
+      },
+      {
+        "id": "G8",
+        "name": "a new customer can't open or act on somebody else's record",
+        "ok": true,
+        "ms": 339
+      },
+      {
+        "id": "G9",
+        "name": "server-owned fields refuse writes from the API",
+        "ok": true,
+        "ms": 1
+      },
+      {
+        "id": "G10",
+        "name": "pressing the same action twice at once has at most one winner",
+        "ok": true,
+        "ms": 0
+      },
+      {
+        "id": "C2",
+        "name": "Class pack member books a class",
+        "ok": false,
+        "ms": 516,
+        "error": "bad target \"seed-class-session-1\" (expected $alias or Entity:field=value)"
+      },
+      {
+        "id": "C25",
+        "name": "Cancelled or unpaid Unlimited doesn't renew",
+        "ok": false,
+        "ms": 636,
+        "error": "step 12 $la.total: expected 1, got 17"
+      },
+      {
+        "id": "C3",
+        "name": "Booking with the last credit exhausts the pack",
+        "ok": false,
+        "ms": 233,
+        "error": "bad target \"seed-class-session-1\" (expected $alias or Entity:field=value)"
+      },
+      {
+        "id": "C26",
+        "name": "Class pack expires after 90 days with credits left",
+        "ok": false,
+        "ms": 322,
+        "error": "step 7 $l.total: expected 1, got 19"
+      },
+      {
+        "id": "C4",
+        "name": "Pack with zero credits can't book",
+        "ok": false,
+        "ms": 191,
+        "error": "step 1 (createPlan): expected 2xx, got 400 {\"message\":\"Credits is at least 1\",\"statusCode\":400}"
+      },
+      {
+        "id": "C27",
+        "name": "Failed payment starts a 3-day grace period",
+        "ok": false,
+        "ms": 238,
+        "error": "find ClassSession:title=Endurance Ride 45: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C17",
+        "name": "Instructors only see their own classes",
+        "ok": false,
+        "ms": 5,
+        "error": "bad target \"seed-class-session-1\" (expected $alias or Entity:field=value)"
+      },
+      {
+        "id": "C28",
+        "name": "Grace period over: booking refused",
+        "ok": false,
+        "ms": 233,
+        "error": "find ClassSession:title=Endurance Ride 45: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C5",
+        "name": "Expired or cancelled membership can't book",
+        "ok": false,
+        "ms": 512,
+        "error": "bad target \"seed-class-session-1\" (expected $alias or Entity:field=value)"
+      },
+      {
+        "id": "C6",
+        "name": "Member with no membership can't book",
+        "ok": false,
+        "ms": 188,
+        "error": "bad target \"seed-class-session-1\" (expected $alias or Entity:field=value)"
+      },
+      {
+        "id": "C29",
+        "name": "Payment sorted restores booking",
+        "ok": false,
+        "ms": 284,
+        "error": "find ClassSession:title=Endurance Ride 45: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C1",
+        "name": "Unlimited member books a class with free places",
+        "ok": false,
+        "ms": 208,
+        "error": "bad target \"seed-class-session-1\" (expected $alias or Entity:field=value)"
+      },
+      {
+        "id": "C32",
+        "name": "Only one current membership per member",
+        "ok": false,
+        "ms": 461,
+        "error": "step 7 $l.total: expected 1, got 27"
+      },
+      {
+        "id": "C34",
+        "name": "Class pack plan needs credits",
+        "ok": true,
+        "ms": 15
+      },
+      {
+        "id": "C30",
+        "name": "Owner records a class pack sale",
+        "ok": true,
+        "ms": 256
+      },
+      {
+        "id": "C24",
+        "name": "Unlimited membership renews on its end date",
+        "ok": false,
+        "ms": 466,
+        "error": "step 8 $all.total: expected 2, got 34"
+      },
+      {
+        "id": "C37",
+        "name": "Only the owner manages the schedule and plans",
+        "ok": true,
+        "ms": 222
+      }
+    ]
+  },
+  "at": "2026-11-14T17:48:07.110Z",
+  "unproven": [
+    {
+      "where": "workflows/G4",
+      "message": "The test \"system-only actions have no HTTP route\" failed: list Booking: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/G5",
+      "message": "The test \"each workflow subject's state equals its last history entry\" failed: list Booking: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C2",
+      "message": "The test \"Class pack member books a class\" failed: bad target \"seed-class-session-1\" (expected $alias or Entity:field=value)"
+    },
+    {
+      "where": "workflows/C25",
+      "message": "The test \"Cancelled or unpaid Unlimited doesn't renew\" failed: step 12 $la.total: expected 1, got 17"
+    },
+    {
+      "where": "workflows/C3",
+      "message": "The test \"Booking with the last credit exhausts the pack\" failed: bad target \"seed-class-session-1\" (expected $alias or Entity:field=value)"
+    },
+    {
+      "where": "workflows/C26",
+      "message": "The test \"Class pack expires after 90 days with credits left\" failed: step 7 $l.total: expected 1, got 19"
+    },
+    {
+      "where": "workflows/C4",
+      "message": "The test \"Pack with zero credits can't book\" failed: step 1 (createPlan): expected 2xx, got 400 {\"message\":\"Credits is at least 1\",\"statusCode\":400}"
+    },
+    {
+      "where": "workflows/C27",
+      "message": "The test \"Failed payment starts a 3-day grace period\" failed: find ClassSession:title=Endurance Ride 45: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C17",
+      "message": "The test \"Instructors only see their own classes\" failed: bad target \"seed-class-session-1\" (expected $alias or Entity:field=value)"
+    },
+    {
+      "where": "workflows/C28",
+      "message": "The test \"Grace period over: booking refused\" failed: find ClassSession:title=Endurance Ride 45: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C5",
+      "message": "The test \"Expired or cancelled membership can't book\" failed: bad target \"seed-class-session-1\" (expected $alias or Entity:field=value)"
+    },
+    {
+      "where": "workflows/C6",
+      "message": "The test \"Member with no membership can't book\" failed: bad target \"seed-class-session-1\" (expected $alias or Entity:field=value)"
+    },
+    {
+      "where": "workflows/C29",
+      "message": "The test \"Payment sorted restores booking\" failed: find ClassSession:title=Endurance Ride 45: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C1",
+      "message": "The test \"Unlimited member books a class with free places\" failed: bad target \"seed-class-session-1\" (expected $alias or Entity:field=value)"
+    },
+    {
+      "where": "workflows/C32",
+      "message": "The test \"Only one current membership per member\" failed: step 7 $l.total: expected 1, got 27"
+    },
+    {
+      "where": "workflows/C24",
+      "message": "The test \"Unlimited membership renews on its end date\" failed: step 8 $all.total: expected 2, got 34"
+    }
+  ],
+  "tier": "complex",
+  "domain": null,
+  "browser": {
+    "app": "flexflowstudio",
+    "database": "flexflowstudio_proof_mwgqaxb1",
+    "passed": 0,
+    "failed": 6,
+    "results": [
+      {
+        "id": "C2",
+        "name": "Class pack member books a class",
+        "ok": false,
+        "ms": 638,
+        "error": "no page offers \"createPlan\" to this person: the screens can't do what the API can"
+      },
+      {
+        "id": "C27",
+        "name": "Failed payment starts a 3-day grace period",
+        "ok": false,
+        "ms": 353,
+        "error": "no page offers \"createPlan\" to this person: the screens can't do what the API can"
+      },
+      {
+        "id": "C29",
+        "name": "Payment sorted restores booking",
+        "ok": false,
+        "ms": 444,
+        "error": "no page offers \"createPlan\" to this person: the screens can't do what the API can"
+      },
+      {
+        "id": "C1",
+        "name": "Unlimited member books a class with free places",
+        "ok": false,
+        "ms": 605,
+        "error": "no page offers \"createPlan\" to this person: the screens can't do what the API can"
+      },
+      {
+        "id": "C30",
+        "name": "Owner records a class pack sale",
+        "ok": false,
+        "ms": 292,
+        "error": "no page offers \"createPlan\" to this person: the screens can't do what the API can"
+      },
+      {
+        "id": "C24",
+        "name": "Unlimited membership renews on its end date",
+        "ok": false,
+        "ms": 352,
+        "error": "no page offers \"createPlan\" to this person: the screens can't do what the API can"
+      }
+    ]
+  }
+}

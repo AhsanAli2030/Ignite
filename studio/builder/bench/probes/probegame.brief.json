@@ -1,0 +1,271 @@
+{
+ "app": {
+  "name": "Quizzap",
+  "slug": "probegame",
+  "oneLiner": "A live multiplayer quiz game: a host starts a game, players join with a code on their phones, answer timed questions, and see a live leaderboard with points for speed.",
+  "audience": "Friends, classrooms and pub quizzes",
+  "locale": "en-GB",
+  "currency": "USD",
+  "timezone": "Europe/London"
+ },
+ "context": {
+  "persona": "owner",
+  "industry": "Games",
+  "scale": "Small to start",
+  "today": "Spreadsheets and email",
+  "goals": "A fun live quiz with a leaderboard",
+  "depth": "standard",
+  "depthLocked": true
+ },
+ "roles": [
+  {
+   "key": "host",
+   "label": "Host",
+   "description": "Creates quizzes and runs games",
+   "staff": false,
+   "landsOn": "myQuizzes"
+  },
+  {
+   "key": "player",
+   "label": "Player",
+   "description": "Joins a game with a code",
+   "staff": false,
+   "landsOn": "join"
+  }
+ ],
+ "records": [
+  {
+   "key": "quiz",
+   "label": "Quiz",
+   "description": "A set of questions",
+   "fields": [
+    {
+     "key": "title",
+     "label": "Title",
+     "type": "text",
+     "required": true
+    }
+   ],
+   "ownedBy": "host"
+  },
+  {
+   "key": "question",
+   "label": "Question",
+   "description": "A timed question",
+   "fields": [
+    {
+     "key": "quiz",
+     "label": "Quiz",
+     "type": "relation",
+     "required": true,
+     "relation": {
+      "to": "quiz",
+      "many": false
+     }
+    },
+    {
+     "key": "text",
+     "label": "Question",
+     "type": "text",
+     "required": true
+    },
+    {
+     "key": "choices",
+     "label": "Choices",
+     "type": "longText",
+     "required": true
+    },
+    {
+     "key": "answer",
+     "label": "Answer",
+     "type": "text",
+     "required": true
+    },
+    {
+     "key": "seconds",
+     "label": "Seconds",
+     "type": "number",
+     "required": true
+    }
+   ]
+  },
+  {
+   "key": "game",
+   "label": "Game",
+   "description": "A live session of a quiz",
+   "fields": [
+    {
+     "key": "quiz",
+     "label": "Quiz",
+     "type": "relation",
+     "required": true,
+     "relation": {
+      "to": "quiz",
+      "many": false
+     }
+    },
+    {
+     "key": "code",
+     "label": "Join code",
+     "type": "text",
+     "required": true
+    }
+   ],
+   "ownedBy": "host"
+  },
+  {
+   "key": "answer",
+   "label": "Answer",
+   "description": "A player's answer",
+   "fields": [
+    {
+     "key": "game",
+     "label": "Game",
+     "type": "relation",
+     "required": true,
+     "relation": {
+      "to": "game",
+      "many": false
+     }
+    },
+    {
+     "key": "choice",
+     "label": "Choice",
+     "type": "text",
+     "required": true
+    },
+    {
+     "key": "points",
+     "label": "Points",
+     "type": "number",
+     "required": false
+    }
+   ],
+   "ownedBy": "player"
+  }
+ ],
+ "lifecycles": [
+  {
+   "record": "game",
+   "states": [
+    {
+     "key": "LOBBY",
+     "label": "Lobby"
+    },
+    {
+     "key": "PLAYING",
+     "label": "Playing"
+    },
+    {
+     "key": "FINISHED",
+     "label": "Finished",
+     "final": true
+    }
+   ],
+   "moves": [
+    {
+     "key": "start",
+     "label": "Start",
+     "from": [
+      "LOBBY"
+     ],
+     "to": "PLAYING",
+     "roles": [
+      "host"
+     ]
+    },
+    {
+     "key": "finish",
+     "label": "Finish",
+     "from": [
+      "PLAYING"
+     ],
+     "to": "FINISHED",
+     "roles": [
+      "host"
+     ]
+    }
+   ]
+  }
+ ],
+ "rules": [
+  {
+   "text": "Players join without an account by typing the game code and a nickname.",
+   "kind": "permission"
+  },
+  {
+   "text": "Each question shows on every phone at the same moment with a countdown.",
+   "kind": "automation"
+  },
+  {
+   "text": "Faster correct answers get more points (1000 minus 50 per second).",
+   "kind": "computation"
+  },
+  {
+   "text": "The leaderboard updates live after each question with animation.",
+   "kind": "computation"
+  }
+ ],
+ "screens": [
+  {
+   "key": "myQuizzes",
+   "title": "My quizzes",
+   "roles": [
+    "host"
+   ],
+   "purpose": "Quizzes, start a game, host screen",
+   "kind": "list"
+  },
+  {
+   "key": "join",
+   "title": "Join",
+   "roles": [
+    "player"
+   ],
+   "purpose": "Enter code, answer questions",
+   "kind": "form"
+  }
+ ],
+ "notifications": [],
+ "reports": [
+  {
+   "title": "Games",
+   "measures": "Games played and players",
+   "roles": [
+    "host"
+   ]
+  }
+ ],
+ "design": {
+  "direction": "Studio designs an original look",
+  "palette": {
+   "canvas": "",
+   "ink": "",
+   "accent": ""
+  },
+  "typeface": {
+   "heading": "",
+   "body": ""
+  },
+  "density": "comfortable",
+  "corners": "rounded",
+  "darkMode": true,
+  "fromPerson": false
+ },
+ "demo": {
+  "personas": [
+   {
+    "name": "Daniel",
+    "role": "host",
+    "story": "Runs a pub quiz"
+   },
+   {
+    "name": "Maya",
+    "role": "player",
+    "story": "Plays with friends"
+   }
+  ],
+  "volume": "small"
+ },
+ "openQuestions": []
+}

@@ -1,0 +1,259 @@
+{"actors": {"admin": {"role": "ADMIN"}}, "cases": [
+  {
+    "id": "C2",
+    "title": "Manager sees everything",
+    "rules": ["R1"],
+    "actors": {"m": {"role": "SALES_MANAGER"}},
+    "steps": [
+      {"list": "Lead", "query": {"limit": 50}, "as": "m", "save": "rows", "check": [{"path": "$rows.total", "gte": 4}]},
+      {"list": "Deal", "query": {"limit": 50}, "as": "m", "save": "deals", "check": [{"path": "$deals.total", "gte": 4}]}
+    ],
+    "browser": true
+  },
+  {"id": "C7", "title": "Disqualify without a reason is refused", "rules": ["R5"], "actors": {"m": {"role": "SALES_MANAGER"}}, "steps": [
+    {"as": "m", "do": "leadFlow.disqualify", "on": "ref:Lead:name=Oliver Hartley", "with": {"note": ""}, "expect": "refused"},
+    {"read": "Lead", "on": "ref:Lead:name=Oliver Hartley", "as": "m", "save": "row", "check": [{"path": "$row.state", "equals": "NEW"}]}
+  ]},
+  {
+    "id": "C8",
+    "title": "Disqualify with a reason",
+    "rules": ["R5"],
+    "actors": {"m": {"role": "SALES_MANAGER"}},
+    "steps": [
+      {"as": "m", "do": "leadFlow.disqualify", "on": "ref:Lead:name=Amira Khan", "with": {"note": "No budget this year"}},
+      {"read": "Lead", "on": "ref:Lead:name=Amira Khan", "as": "m", "save": "row", "check": [
+        {"path": "$row.state", "equals": "DISQUALIFIED"},
+        {"path": "$row.disqualifyReason", "equals": "No budget this year"}
+      ]}
+    ],
+    "browser": true
+  },
+  {"id": "C27", "title": "Activity tied to nothing is refused", "rules": ["R18"], "actors": {"r": {"role": "SALES_REP"}}, "steps": [
+    {"as": "r", "do": "logActivity", "with": {"type": "CALL", "summary": "Untied call {uid}"}, "expect": "refused"},
+    {"list": "Activity", "query": {"summary": "Untied call {uid}"}, "as": "r", "save": "rows", "check": [{"path": "$rows.total", "equals": 0}]}
+  ]},
+  {
+    "id": "C12",
+    "title": "Manager reopens any disqualified lead",
+    "rules": ["R7"],
+    "actors": {"m": {"role": "SALES_MANAGER"}},
+    "steps": [
+      {"read": "Lead", "on": "ref:Lead:name=Tom Brennan", "as": "m", "save": "before"},
+      {"as": "m", "do": "leadFlow.reopen", "on": "ref:Lead:name=Tom Brennan"},
+      {"read": "Lead", "on": "ref:Lead:name=Tom Brennan", "as": "m", "save": "after", "check": [
+        {"path": "$after.state", "equals": "CONTACTED"},
+        {"path": "$after.ownerId", "equals": "$before.ownerId"}
+      ]}
+    ],
+    "browser": true
+  },
+  {
+    "id": "C26",
+    "title": "Logging a call updates the lead's last contacted",
+    "rules": ["R17"],
+    "actors": {"r": {"role": "SALES_REP"}},
+    "steps": [
+      {
+        "as": "r",
+        "do": "logActivity",
+        "with": {"type": "CALL", "summary": "Call {uid}", "occurredAt": "now-1h", "lead": "seed-lead-1"},
+        "save": "call"
+      },
+      {"read": "Lead", "on": "seed-lead-1", "as": "r", "save": "l1", "check": [{"path": "$l1.lastContactedAt", "equals": "$call.occurredAt"}]},
+      {
+        "as": "r",
+        "do": "logActivity",
+        "with": {"type": "TASK", "summary": "Task {uid}", "occurredAt": "now-30m", "lead": "seed-lead-1"},
+        "save": "task"
+      },
+      {"read": "Lead", "on": "seed-lead-1", "as": "r", "save": "l2", "check": [{"path": "$l2.lastContactedAt", "equals": "$call.occurredAt"}]}
+    ],
+    "browser": true
+  },
+  {"id": "C31", "title": "Negative amounts are refused", "rules": ["R21"], "actors": {"m": {"role": "SALES_MANAGER"}}, "steps": [
+    {"read": "Deal", "on": "seed-deal-4", "as": "m", "save": "before"},
+    {"as": "m", "do": "setValue", "on": "seed-deal-4", "with": {"value": -10000}, "expect": "refused"},
+    {"as": "m", "do": "addLine", "on": "seed-deal-4", "with": {"product": "ref:Product:sku=PRO-1002", "amount": -100}, "expect": "refused"},
+    {"read": "Deal", "on": "seed-deal-4", "as": "m", "save": "after", "check": [{"path": "$after.value", "equals": "$before.value"}]}
+  ]},
+  {"id": "C13", "title": "Qualified lead can't change", "rules": ["R8"], "actors": {"rep": {"role": "SALES_REP"}}, "steps": [
+    {"read": "Lead", "on": "seed-lead-4", "as": "rep", "save": "l"},
+    {"as": "rep", "do": "leadFlow.qualify", "on": "$l"},
+    {"as": "rep", "do": "leadFlow.disqualify", "on": "$l", "with": {"note": "Not a fit"}, "expect": "refused"},
+    {"as": "rep", "do": "leadFlow.markContacted", "on": "$l", "expect": "refused"},
+    {"read": "Lead", "on": "$l", "as": "rep", "save": "after", "check": [{"path": "$after.state", "equals": "QUALIFIED"}]}
+  ]},
+  {
+    "id": "C14",
+    "title": "Deal moves to the next stage",
+    "rules": ["R9"],
+    "actors": {"rep": {"role": "SALES_REP"}},
+    "steps": [
+      {"read": "Deal", "on": "seed-deal-1", "as": "rep", "save": "d"},
+      {"as": "rep", "do": "dealFlow.toDemo", "on": "$d"},
+      {"read": "Deal", "on": "$d", "as": "rep", "save": "after", "check": [{"path": "$after.state", "equals": "DEMO"}]},
+      {"as": "rep", "do": "dealFlow.backToDiscovery", "on": "$d"}
+    ],
+    "browser": true
+  },
+  {"id": "C15", "title": "Skipping a stage is refused", "rules": ["R9"], "actors": {"rep": {"role": "SALES_REP"}}, "steps": [
+    {"read": "Deal", "on": "seed-deal-1", "as": "rep", "save": "d"},
+    {"as": "rep", "do": "dealFlow.toProposal", "on": "$d", "expect": "refused"},
+    {"as": "rep", "do": "dealFlow.win", "on": "$d", "expect": "refused"},
+    {"read": "Deal", "on": "$d", "as": "rep", "save": "after", "check": [{"path": "$after.state", "equals": "DISCOVERY"}]}
+  ]},
+  {
+    "id": "C16",
+    "title": "Rep moves a deal back one stage",
+    "rules": ["R10"],
+    "actors": {"rep": {"role": "SALES_REP"}},
+    "steps": [
+      {"read": "Deal", "on": "seed-deal-2", "as": "rep", "save": "d"},
+      {"as": "rep", "do": "dealFlow.toProposal", "on": "$d"},
+      {"as": "rep", "do": "dealFlow.backToDemo", "on": "$d"},
+      {"read": "Deal", "on": "$d", "as": "rep", "save": "after", "check": [{"path": "$after.state", "equals": "DEMO"}]}
+    ],
+    "browser": true
+  },
+  {"id": "C17", "title": "Losing without a reason is refused", "rules": ["R11"], "actors": {"rep": {"role": "SALES_REP"}}, "steps": [
+    {"read": "Deal", "on": "seed-deal-3", "as": "rep", "save": "d"},
+    {"as": "rep", "do": "dealFlow.toNegotiation", "on": "$d"},
+    {"as": "rep", "do": "dealFlow.lose", "on": "$d", "with": {"note": ""}, "expect": "refused"},
+    {"read": "Deal", "on": "$d", "as": "rep", "save": "after", "check": [{"path": "$after.state", "equals": "NEGOTIATION"}]}
+  ]},
+  {
+    "id": "C18",
+    "title": "Losing with a reason",
+    "rules": ["R11"],
+    "actors": {"rep": {"role": "SALES_REP"}, "mgr": {"role": "SALES_MANAGER"}},
+    "steps": [
+      {"read": "Deal", "on": "seed-deal-2", "as": "rep", "save": "d"},
+      {"as": "rep", "do": "dealFlow.lose", "on": "$d", "with": {"note": "Chose a competitor"}},
+      {"read": "Deal", "on": "$d", "as": "rep", "save": "after", "check": [
+        {"path": "$after.state", "equals": "LOST"},
+        {"path": "$after.lostReason", "equals": "Chose a competitor"}
+      ]},
+      {"as": "mgr", "do": "dealFlow.reopenDeal", "on": "$d"}
+    ],
+    "browser": true
+  },
+  {"id": "C19", "title": "Rep can't reopen a lost deal", "rules": ["R12"], "actors": {"rep": {"role": "SALES_REP"}, "mgr": {"role": "SALES_MANAGER"}}, "steps": [
+    {"read": "Deal", "on": "seed-deal-1", "as": "rep", "save": "d"},
+    {"as": "rep", "do": "dealFlow.lose", "on": "$d", "with": {"note": "Budget cut"}},
+    {"as": "rep", "do": "dealFlow.reopenDeal", "on": "$d", "expect": 403},
+    {"read": "Deal", "on": "$d", "as": "rep", "save": "after", "check": [{"path": "$after.state", "equals": "LOST"}]},
+    {"as": "mgr", "do": "dealFlow.reopenDeal", "on": "$d"}
+  ]},
+  {
+    "id": "C20",
+    "title": "Manager reopens a lost deal",
+    "rules": ["R12"],
+    "actors": {"rep": {"role": "SALES_REP"}, "mgr": {"role": "SALES_MANAGER"}},
+    "steps": [
+      {"read": "Deal", "on": "seed-deal-1", "as": "rep", "save": "d"},
+      {"as": "rep", "do": "dealFlow.lose", "on": "$d", "with": {"note": "No budget"}},
+      {"as": "mgr", "do": "dealFlow.reopenDeal", "on": "$d"},
+      {"read": "Deal", "on": "$d", "as": "mgr", "save": "after", "check": [{"path": "$after.state", "equals": "DISCOVERY"}]}
+    ],
+    "browser": true
+  },
+  {"id": "C21", "title": "Won deal is final", "rules": ["R13"], "actors": {"rep": {"role": "SALES_REP"}, "mgr": {"role": "SALES_MANAGER"}}, "steps": [
+    {"read": "Deal", "on": "seed-deal-4", "as": "rep", "save": "d"},
+    {"as": "rep", "do": "dealFlow.win", "on": "$d"},
+    {"as": "rep", "do": "dealFlow.lose", "on": "$d", "with": {"note": "Changed mind"}, "expect": "refused"},
+    {"as": "rep", "do": "dealFlow.backToProposal", "on": "$d", "expect": "refused"},
+    {"as": "mgr", "do": "dealFlow.reopenDeal", "on": "$d", "expect": "refused"},
+    {"read": "Deal", "on": "$d", "as": "rep", "save": "after", "check": [{"path": "$after.state", "equals": "WON"}]}
+  ]},
+  {"id": "C22", "title": "Stalled at 14 days, not at 13", "rules": ["R14"], "actors": {"rep": {"role": "SALES_REP"}}, "steps": [
+    {"read": "Deal", "on": "seed-deal-1", "as": "rep", "save": "d"},
+    {"as": "rep", "do": "logActivity", "with": {"type": "CALL", "summary": "Check-in call", "deal": "$d.id"}},
+    {"clock": "+335h"},
+    {"do": "timers"},
+    {"read": "Deal", "on": "$d", "as": "rep", "save": "at13", "check": [{"path": "$at13.stalled", "equals": false}]},
+    {"clock": "+1h"},
+    {"do": "timers"},
+    {"read": "Deal", "on": "$d", "as": "rep", "save": "at14", "check": [{"path": "$at14.stalled", "equals": true}]}
+  ]},
+  {
+    "id": "C46",
+    "title": "Companies are shared",
+    "rules": ["R34"],
+    "actors": {"rep": {"role": "SALES_REP"}},
+    "steps": [
+      {"list": "Company", "query": {"limit": 10}, "as": "rep", "save": "cos", "check": [{"path": "$cos.total", "gt": 0}]},
+      {"read": "Company", "on": "$cos.data.0", "as": "rep", "save": "co", "check": [{"path": "$co.name", "isNull": false}]},
+      {"list": "Contact", "query": {"limit": 10}, "as": "rep", "save": "cts", "check": [{"path": "$cts.total", "gt": 0}]}
+    ],
+    "browser": true
+  },
+  {
+    "id": "C4",
+    "title": "Manager bulk-reassigns across reps",
+    "rules": ["R2"],
+    "actors": {"m": {"role": "SALES_MANAGER"}},
+    "steps": [
+      {"list": "Lead", "query": {"limit": 5}, "as": "m", "save": "rows"},
+      {"as": "m", "do": "assignLead", "on": "$rows.data.0", "with": {"owner": "ref:User:email=priyaeriksen@pipelinepulse.dev"}},
+      {"as": "m", "do": "assignLead", "on": "$rows.data.1", "with": {"owner": "ref:User:email=priyaeriksen@pipelinepulse.dev"}},
+      {"as": "m", "do": "assignLead", "on": "$rows.data.2", "with": {"owner": "ref:User:email=priyaeriksen@pipelinepulse.dev"}},
+      {"as": "m", "do": "assignLead", "on": "$rows.data.3", "with": {"owner": "ref:User:email=priyaeriksen@pipelinepulse.dev"}},
+      {"as": "m", "do": "assignLead", "on": "$rows.data.4", "with": {"owner": "ref:User:email=priyaeriksen@pipelinepulse.dev"}},
+      {"read": "Lead", "on": "$rows.data.0", "as": "m", "save": "a", "check": [
+        {"path": "$a.ownerId", "equals": "ref:User:email=priyaeriksen@pipelinepulse.dev"}
+      ]},
+      {"read": "Lead", "on": "$rows.data.4", "as": "m", "save": "b", "check": [
+        {"path": "$b.ownerId", "equals": "ref:User:email=priyaeriksen@pipelinepulse.dev"}
+      ]}
+    ],
+    "browser": true
+  },
+  {
+    "id": "C10",
+    "title": "Rep reopens her own disqualified lead",
+    "rules": ["R7"],
+    "actors": {"r": {"role": "SALES_REP"}},
+    "steps": [
+      {"as": "r", "do": "assignLead", "on": "ref:Lead:name=Oliver Hartley", "with": {"owner": "ref:User:email=priyaeriksen@pipelinepulse.dev"}},
+      {"as": "r", "do": "leadFlow.disqualify", "on": "ref:Lead:name=Oliver Hartley", "with": {"note": "Not a fit"}},
+      {"as": "r", "do": "leadFlow.reopen", "on": "ref:Lead:name=Oliver Hartley"},
+      {"read": "Lead", "on": "ref:Lead:name=Oliver Hartley", "as": "r", "save": "row", "check": [{"path": "$row.state", "equals": "CONTACTED"}]}
+    ],
+    "browser": true
+  },
+  {"id": "C11", "title": "Rep can't reopen a colleague's lead", "rules": ["R7"], "actors": {"r": {"role": "SALES_REP"}}, "steps": [
+    {"as": "r", "do": "leadFlow.reopen", "on": "ref:Lead:name=Tom Brennan", "expect": "refused"},
+    {"read": "Lead", "on": "ref:Lead:name=Tom Brennan", "as": "r", "save": "row", "check": [{"path": "$row.state", "equals": "DISQUALIFIED"}]}
+  ]},
+  {"id": "C23", "title": "Closed deals never stall; open deals with no activity do", "rules": ["R14"], "actors": {"r": {"role": "SALES_REP"}}, "steps": [
+    {"as": "r", "do": "dealFlow.win", "on": "ref:Deal:title=Onboarding and migration project"},
+    {"as": "r", "do": "dealFlow.lose", "on": "ref:Deal:title=Warehouse reporting upgrade", "with": {"note": "Went with a competitor"}},
+    {"clock": "+30d"},
+    {"do": "timers"},
+    {"read": "Deal", "on": "ref:Deal:title=Onboarding and migration project", "as": "r", "save": "won", "check": [{"path": "$won.stalled", "equals": false}]},
+    {"read": "Deal", "on": "ref:Deal:title=Warehouse reporting upgrade", "as": "r", "save": "lost", "check": [{"path": "$lost.stalled", "equals": false}]},
+    {"read": "Deal", "on": "ref:Deal:title=Team licence rollout", "as": "r", "save": "open", "check": [{"path": "$open.stalled", "equals": true}]}
+  ]},
+  {
+    "id": "C25",
+    "title": "Logging activity clears the stall",
+    "rules": ["R16", "R14"],
+    "actors": {"r": {"role": "SALES_REP"}},
+    "steps": [
+      {"clock": "+15d"},
+      {"do": "timers"},
+      {"read": "Deal", "on": "ref:Deal:title=Annual platform renewal", "as": "r", "save": "before", "check": [{"path": "$before.stalled", "equals": true}]},
+      {"as": "r", "do": "logActivity", "with": {
+        "type": "CALL",
+        "summary": "Checked in with the customer",
+        "occurredAt": "now",
+        "deal": "ref:Deal:title=Annual platform renewal"
+      }},
+      {"read": "Deal", "on": "ref:Deal:title=Annual platform renewal", "as": "r", "save": "after", "check": [
+        {"path": "$after.stalled", "equals": false},
+        {"path": "$after.lastActivityAt", "isNull": false}
+      ]}
+    ],
+    "browser": true
+  }
+]}

@@ -32,7 +32,7 @@ const arg = (k: string) => {
   return i > -1 ? process.argv[i + 1] : undefined;
 };
 const LOOKS = arg('only')?.split(',') ?? ['elements', 'norde', 'volt', 'ember', 'fluff'];
-const ELEMENTS = ['notificationCenter', 'attachments', 'board', 'gantt', 'chat', 'calendar', 'map', 'schedule', 'filters', 'dataTable', 'chart', 'tabs', 'accordion', 'card', 'reviewSummary', 'featureList'];
+const ELEMENTS = ['notificationCenter', 'attachments', 'board', 'gantt', 'chat', 'calendar', 'map', 'schedule', 'filters', 'dataTable', 'chart', 'tabs', 'accordion', 'card', 'reviewSummary', 'featureList', 'fileInput', 'richText', 'prose', 'keyValue', 'signaturePad', 'sketch', 'colorPicker', 'codeEditor', 'scanner', 'emojiPicker', 'reactions', 'mediaPlayer', 'pdfViewer', 'stories', 'feed', 'qrCode', 'barcode', 'labels', 'plan', 'whiteboard', 'tree', 'bracket', 'leaderboard', 'timer', 'slotPicker', 'availabilityGrid', 'sortableList', 'formBuilder', 'formRenderer', 'recurrence'];
 /** Every two variants at least this far apart; a restyle (colours, padding) must stay under half of it. */
 const STRUCT_MIN = 0.15;
 const TWIN_MAX = 0.03;
@@ -113,6 +113,8 @@ function measure(): Cell[] {
     for (const n of [root, ...root.querySelectorAll<HTMLElement>('*')]) {
       const s = getComputedStyle(n);
       if (s.display === 'none' || s.visibility === 'hidden') continue;
+      // a colour that is the record's data (a chosen brand colour shown as a swatch) is content, not the look
+      if (n.closest('[data-colour="content"]')) continue;
       const r = n.getBoundingClientRect();
       const area = Math.min(r.width, R.width) * Math.min(r.height, R.height);
       if (area < 4) continue;
@@ -285,13 +287,32 @@ export function paletteDistance(p: Cell['palette'], q: Cell['palette']): number 
   const accent = (x: Cell['palette']) => [...x].filter((c) => c.w > 0.003 && Math.hypot(c.a, c.b) > 0.05).sort((m, n) => Math.hypot(n.a, n.b) - Math.hypot(m.a, m.b))[0];
   const ap = accent(p);
   const aq = accent(q);
-  return Math.max(d(mean(p), mean(q)), d(top(p), top(q)), ap && aq ? d(ap, aq) : 0);
+  // an accent one look paints and the other doesn't (indigo links where the other's are black) is a difference too:
+  // that accent against what the other look paints most
+  const lone = ap && !aq ? d(ap, top(q)) : aq && !ap ? d(aq, top(p)) : 0;
+  return Math.max(d(mean(p), mean(q)), d(top(p), top(q)), ap && aq ? d(ap, aq) : lone);
 }
 
 function gen(look: string): void {
-  const args = ['run', 'app:gen', 'elements', ...(look === 'elements' ? [] : [`--design-from=${look}`])];
+  // a look is web files only: the gallery's database is never pushed or re-seeded here
+  const args = ['run', 'app:gen', 'elements', '--no-db', ...(look === 'elements' ? [] : [`--design-from=${look}`])];
   const r = spawnSync('bun', args, { cwd: ROOT, encoding: 'utf8' });
   if (r.status !== 0) throw new Error(`app:gen ${args.join(' ')} failed:\n${r.stdout}\n${r.stderr}`);
+}
+
+/**
+ * After a regeneration the gallery's API restarts (its files were rewritten) and the web recompiles: a page opened in
+ * between can't reach the session and signs the visitor out. Wait for the API, then for the page, to answer again.
+ */
+async function backUp(): Promise<void> {
+  await new Promise((r) => setTimeout(r, 2500));
+  for (let i = 0; i < 120; i++) {
+    const api = await fetch(`${API}/apis/v1/health`).then((x) => x.ok, () => false);
+    const web = api && (await fetch(`${WEB}/studio/variants`).then((x) => x.status < 500, () => false));
+    if (api && web) return;
+    await new Promise((r) => setTimeout(r, 1000));
+  }
+  throw new Error('the gallery did not come back after regenerating (is `bun --cwd gen-projects/elements dev` running?)');
 }
 
 async function main() {
@@ -301,6 +322,8 @@ async function main() {
   const reuse = process.argv.includes('--report');
   // --report judges saved measurements: the gallery needn't be running
   const r = reuse ? null : await fetch(`${API}/apis/v1/auth/login`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email: 'studio@elements.dev', password: 'studio1234' }) });
+  // without a session every look would measure the sign-in page: say so instead of reporting empty looks
+  if (r && !r.ok) throw new Error(`could not sign in as studio@elements.dev (${r.status}): ${(await r.text()).slice(0, 200)}`);
   const cookies = (r?.headers.getSetCookie() ?? []).map((h) => {
     const [pair] = h.split(';');
     const [name, ...v] = pair.split('=');
@@ -315,6 +338,7 @@ async function main() {
     for (const look of LOOKS) {
       process.stdout.write(`  ${look}: generating… `);
       gen(look);
+      await backUp();
       const ctx = await browser.newContext({ viewport: { width: 2100, height: 1200 }, reducedMotion: 'reduce' });
       await ctx.addCookies(cookies);
       const page = await ctx.newPage();
@@ -332,6 +356,7 @@ async function main() {
         await page.waitForTimeout(500);
       }
       await page.waitForTimeout(3000);
+      if (!page.url().includes('/studio/variants')) throw new Error(`${look}: the gallery sent the test to ${page.url()} (signed out?)`);
       const cells = (await page.evaluate(measure)) as Cell[];
       byLook.set(look, cells);
       mkdirSync(path.join(OUT, look), { recursive: true });

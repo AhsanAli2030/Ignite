@@ -1,0 +1,382 @@
+{
+  "gaps": [
+    {
+      "need": "Test C7: No free table refuses the booking",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C19: Tonight shows only today's active bookings",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C30: Dish taken off the menu is hidden",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C33: Owner takes a table out of use",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C35: Weekly summary totals",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C36: Only the owner sees the weekly summary",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C25: Staff record a deposit as paid",
+      "why": "this app has no sign-up",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C26: No reminder or emails are sent",
+      "why": "this app has no sign-up",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C13: Guest cancels 2 days ahead and is refunded",
+      "why": "this app has no sign-up",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C14: Guest cancels exactly 24 hours ahead and is refunded",
+      "why": "this app has no sign-up",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C17: Guest cannot cancel a seated or someone else's booking",
+      "why": "this app has no sign-up",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C20: Cannot seat a booking that isn't confirmed",
+      "why": "this app has no sign-up",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C21: Guest cannot confirm their own booking",
+      "why": "this app has no sign-up",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C15: Guest cancels 23 hours ahead and forfeits the deposit",
+      "why": "this app has no sign-up",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C16: Guest without a deposit cancels late",
+      "why": "this app has no sign-up",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C32: Staff and guests cannot edit the menu or tables",
+      "why": "this app has no sign-up",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C1: Party of 4 books online with no preference",
+      "why": "this app has no sign-up",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C2: Preferred area is respected",
+      "why": "this app has no sign-up",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C3: Preferred area full falls back to the other area",
+      "why": "this app has no sign-up",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C4: Table still in its 2-hour sitting is not offered",
+      "why": "this app has no sign-up",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C5: Booking exactly 2 hours later gets the same table",
+      "why": "this app has no sign-up",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C6: Cancelled and finished bookings free their table",
+      "why": "this app has no sign-up",
+      "closest": "Left out of the proof"
+    }
+  ],
+  "api": {
+    "passed": 10,
+    "failed": 14,
+    "results": [
+      {
+        "id": "G1",
+        "name": "anonymous reads expose only ui.public fields",
+        "ok": true,
+        "ms": 1
+      },
+      {
+        "id": "G2",
+        "name": "rows outside publicWhere are invisible anonymously",
+        "ok": true,
+        "ms": 1
+      },
+      {
+        "id": "G3",
+        "name": "list access follows api.list for every role",
+        "ok": false,
+        "ms": 1099,
+        "error": "ADMIN GET tables: expected 403, got 404"
+      },
+      {
+        "id": "G4",
+        "name": "system-only actions have no HTTP route",
+        "ok": false,
+        "ms": 0,
+        "error": "list Reservation: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/tavoladesk/reservations?limit=1\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "G5",
+        "name": "each workflow subject's state equals its last history entry",
+        "ok": false,
+        "ms": 0,
+        "error": "list Reservation: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/tavoladesk/reservations?limit=25\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "G6",
+        "name": "a list matches a unique field exactly (what a page loading a record by it relies on)",
+        "ok": true,
+        "ms": 24
+      },
+      {
+        "id": "G7",
+        "name": "two new customers can't see each other's rows or anyone else's",
+        "ok": true,
+        "ms": 374
+      },
+      {
+        "id": "G8",
+        "name": "a new customer can't open or act on somebody else's record",
+        "ok": true,
+        "ms": 184
+      },
+      {
+        "id": "G9",
+        "name": "server-owned fields refuse writes from the API",
+        "ok": true,
+        "ms": 0
+      },
+      {
+        "id": "G10",
+        "name": "pressing the same action twice at once has at most one winner",
+        "ok": true,
+        "ms": 0
+      },
+      {
+        "id": "C8",
+        "name": "Party of 9 cannot book online",
+        "ok": false,
+        "ms": 16,
+        "error": "step 2 (GET /tavoladesk/reservations?limit=50): expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/tavoladesk/reservations?limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C9",
+        "name": "Party of 8 books online with a deposit",
+        "ok": false,
+        "ms": 54,
+        "error": "step 2 (GET /tavoladesk/reservations/cmwgozn680008pfr9atmkdb9q): expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/tavoladesk/reservations/cmwgozn680008pfr9atmkdb9q\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C10",
+        "name": "Party of 6 records a €60 deposit",
+        "ok": false,
+        "ms": 37,
+        "error": "step 2 (GET /tavoladesk/reservations/cmwgozn7m000bpfr92n27fjlm): expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/tavoladesk/reservations/cmwgozn7m000bpfr92n27fjlm\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C11",
+        "name": "Party of 5 needs no deposit",
+        "ok": false,
+        "ms": 23,
+        "error": "step 2 (GET /tavoladesk/reservations/cmwgozn89000epfr9qi4g4txo): expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/tavoladesk/reservations/cmwgozn89000epfr9qi4g4txo\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C12",
+        "name": "Invalid bookings are refused",
+        "ok": true,
+        "ms": 16
+      },
+      {
+        "id": "C27",
+        "name": "Staff enter a phone booking",
+        "ok": false,
+        "ms": 5,
+        "error": "find Table:number=26: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/tavoladesk/tables?q=26&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C28",
+        "name": "Staff cannot put a walk-in on a held table",
+        "ok": false,
+        "ms": 6,
+        "error": "find Table:number=26: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/tavoladesk/tables?q=26&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C29",
+        "name": "Owner adds a dish",
+        "ok": false,
+        "ms": 13,
+        "error": "step 2 (GET /tavoladesk/menu-items/cmwgozn9j000hpfr9j90jux6e): expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/tavoladesk/menu-items/cmwgozn9j000hpfr9j90jux6e\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C31",
+        "name": "Negative price refused",
+        "ok": true,
+        "ms": 7
+      },
+      {
+        "id": "C34",
+        "name": "Duplicate table number refused",
+        "ok": true,
+        "ms": 29
+      },
+      {
+        "id": "C18",
+        "name": "Host confirms, seats and finishes a booking",
+        "ok": false,
+        "ms": 3,
+        "error": "find Table:number=59: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/tavoladesk/tables?q=59&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C24",
+        "name": "Staff cancellation needs a reason and refunds the deposit",
+        "ok": false,
+        "ms": 3,
+        "error": "find Table:number=59: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/tavoladesk/tables?q=59&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C22",
+        "name": "No-show after the 15-minute hold forfeits the deposit",
+        "ok": false,
+        "ms": 5,
+        "error": "find Table:number=59: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/tavoladesk/tables?q=59&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C23",
+        "name": "No-show refused inside the hold",
+        "ok": false,
+        "ms": 4,
+        "error": "find Table:number=26: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/tavoladesk/tables?q=26&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+      }
+    ]
+  },
+  "at": "2026-11-14T17:41:23.525Z",
+  "unproven": [
+    {
+      "where": "workflows/G3",
+      "message": "The test \"list access follows api.list for every role\" failed: ADMIN GET tables: expected 403, got 404"
+    },
+    {
+      "where": "workflows/G4",
+      "message": "The test \"system-only actions have no HTTP route\" failed: list Reservation: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/tavoladesk/reservations?limit=1\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/G5",
+      "message": "The test \"each workflow subject's state equals its last history entry\" failed: list Reservation: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/tavoladesk/reservations?limit=25\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C8",
+      "message": "The test \"Party of 9 cannot book online\" failed: step 2 (GET /tavoladesk/reservations?limit=50): expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/tavoladesk/reservations?limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C9",
+      "message": "The test \"Party of 8 books online with a deposit\" failed: step 2 (GET /tavoladesk/reservations/cmwgozn680008pfr9atmkdb9q): expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/tavoladesk/reservations/cmwgozn680008pfr9atmkdb9q\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C10",
+      "message": "The test \"Party of 6 records a €60 deposit\" failed: step 2 (GET /tavoladesk/reservations/cmwgozn7m000bpfr92n27fjlm): expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/tavoladesk/reservations/cmwgozn7m000bpfr92n27fjlm\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C11",
+      "message": "The test \"Party of 5 needs no deposit\" failed: step 2 (GET /tavoladesk/reservations/cmwgozn89000epfr9qi4g4txo): expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/tavoladesk/reservations/cmwgozn89000epfr9qi4g4txo\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C27",
+      "message": "The test \"Staff enter a phone booking\" failed: find Table:number=26: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/tavoladesk/tables?q=26&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C28",
+      "message": "The test \"Staff cannot put a walk-in on a held table\" failed: find Table:number=26: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/tavoladesk/tables?q=26&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C29",
+      "message": "The test \"Owner adds a dish\" failed: step 2 (GET /tavoladesk/menu-items/cmwgozn9j000hpfr9j90jux6e): expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/tavoladesk/menu-items/cmwgozn9j000hpfr9j90jux6e\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C18",
+      "message": "The test \"Host confirms, seats and finishes a booking\" failed: find Table:number=59: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/tavoladesk/tables?q=59&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C24",
+      "message": "The test \"Staff cancellation needs a reason and refunds the deposit\" failed: find Table:number=59: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/tavoladesk/tables?q=59&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C22",
+      "message": "The test \"No-show after the 15-minute hold forfeits the deposit\" failed: find Table:number=59: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/tavoladesk/tables?q=59&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C23",
+      "message": "The test \"No-show refused inside the hold\" failed: find Table:number=26: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/tavoladesk/tables?q=26&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+    }
+  ],
+  "tier": "complex",
+  "domain": null,
+  "browser": {
+    "app": "tavoladesk",
+    "database": "tavoladesk_proof_mwgpooxl",
+    "passed": 0,
+    "failed": 5,
+    "results": [
+      {
+        "id": "C10",
+        "name": "Party of 6 records a €60 deposit",
+        "ok": false,
+        "ms": 19210,
+        "error": "step 2 (GET /tavoladesk/reservations/cmwgpq2jz000027r9arnpsk21): expected 2xx, got 404 {\"message\":\"Reservation not found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C27",
+        "name": "Staff enter a phone booking",
+        "ok": false,
+        "ms": 279,
+        "error": "no page offers \"enterStaffBooking\" to this person: the screens can't do what the API can"
+      },
+      {
+        "id": "C29",
+        "name": "Owner adds a dish",
+        "ok": false,
+        "ms": 253,
+        "error": "no page offers \"addMenuItem\" to this person: the screens can't do what the API can"
+      },
+      {
+        "id": "C18",
+        "name": "Host confirms, seats and finishes a booking",
+        "ok": false,
+        "ms": 74,
+        "error": "no page offers \"enterStaffBooking\" to this person: the screens can't do what the API can"
+      },
+      {
+        "id": "C22",
+        "name": "No-show after the 15-minute hold forfeits the deposit",
+        "ok": false,
+        "ms": 47,
+        "error": "no page offers \"enterStaffBooking\" to this person: the screens can't do what the API can"
+      }
+    ]
+  }
+}

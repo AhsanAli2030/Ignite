@@ -1,0 +1,5 @@
+{"kind": "stateMachine", "name": "projectFlow", "label": "Project", "subject": "Project", "initial": "PLANNING", "states": ["PLANNING", "ACTIVE", "ON_HOLD", "COMPLETED"], "final": ["COMPLETED"], "transitions": [
+  {"action": "activate", "label": "Start on site", "from": ["PLANNING", "ON_HOLD"], "to": "ACTIVE", "roles": "PLANNER"},
+  {"action": "hold", "label": "Put on hold", "from": "ACTIVE", "to": "ON_HOLD", "roles": "PLANNER", "pre": {"requireNote": "Why is it on hold?"}},
+  {"action": "complete", "label": "Complete", "from": "ACTIVE", "to": "COMPLETED", "roles": "PLANNER"}
+]}

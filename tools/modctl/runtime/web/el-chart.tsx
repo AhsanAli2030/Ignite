@@ -14,10 +14,10 @@ import * as React from 'react';
 import { TrendingDownIcon, TrendingUpIcon } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { money, number, numOf, part, type ElBase } from './el-kit';
-import { enumLabel, recordLabel, stateLabel } from './format';
+import { MINOR, enumLabel, recordLabel, stateLabel } from './format';
 import { SPEC } from './spec';
 import { t } from './text';
-import { locale, useViewList, type ViewQuery, type ViewRow } from './view-hooks';
+import { locale, useTimeTotals, useViewList, type ViewQuery, type ViewRow } from './view-hooks';
 
 type By = 'month' | 'week' | 'day';
 
@@ -33,6 +33,8 @@ function step(d: Date, by: By, n: number): Date {
   else x.setDate(x.getDate() + n * (by === 'week' ? 7 : 1));
   return x;
 }
+/** A bucket's key as the server writes it: its first day, yyyy-mm-dd, on the reader's calendar (never through UTC) */
+const dayKey = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const labelOf = (d: Date, by: By) =>
   d.toLocaleDateString(locale(), by === 'month' ? { month: 'short' } : { month: 'short', day: 'numeric' });
 
@@ -63,7 +65,7 @@ const ChartKit = React.lazy(() => import('./chart-kit'));
 /** How a figure is handed to a drawing, which reads "$1,200" and writes it back that way: always in one locale, whatever the app's. */
 function figure(n: number, format?: string): string {
   if (format !== 'money') return new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 }).format(n);
-  return new Intl.NumberFormat('en-US', { style: 'currency', currency: SPEC.app.currency, maximumFractionDigits: 0 }).format(n / 100);
+  return new Intl.NumberFormat('en-US', { style: 'currency', currency: SPEC.app.currency, maximumFractionDigits: 0 }).format(n / MINOR);
 }
 
 /** One row of the data as its name on a chart: a state in the app's words, an enum's label, a related record's. */
@@ -75,8 +77,14 @@ function categoryOf(row: ViewRow, source: ViewQuery, group: string, workflow?: s
   return enumLabel(source.entity, group, String(raw)).text;
 }
 
-function KitChart({ type, source, field = 'count', date, group, by = 'month', periods = 12, rows, format, title, workflow, parts, className }: ChartProps & { type: string }) {
-  const list = useViewList(source && !rows ? { ...source, limit: Math.max(source.limit ?? 100, 100) } : null);
+function KitChart({ type, source, field = 'count', date, group, by: byProp, periods: periodsProp, rows, format, title, workflow, parts, className }: ChartProps & { type: string }) {
+  // a calendar heatmap is a square a day, over half a year unless the page says otherwise (a month a square shows nothing)
+  const heat = type === 'calendarHeatmap';
+  const by: By = heat ? 'day' : byProp ?? 'month';
+  const periods = periodsProp ?? (heat ? 182 : 12);
+  const timed = !rows && !group && !!date && !!source;
+  const server = useTimeTotals(timed ? source! : null, date ?? '', by, field);
+  const list = useViewList(source && !rows && !(timed && server.totals) ? { ...source, limit: Math.max(source.limit ?? 100, timed ? 500 : 100) } : null);
   const table = React.useMemo(() => {
     if (rows) return rows;
     const amount = (r: ViewRow) => (field === 'count' ? 1 : numOf(r[field]));
@@ -92,14 +100,16 @@ function KitChart({ type, source, field = 'count', date, group, by = 'month', pe
     const now = startOf(new Date(), by);
     const first = step(now, by, -(periods - 1));
     const b = Array.from({ length: periods }, (_, i) => ({ at: step(first, by, i), value: 0 }));
-    for (const r of list.rows as ViewRow[]) {
-      const d = r[date] ? new Date(r[date] as string) : null;
-      if (!d || Number.isNaN(d.getTime())) continue;
-      const i = b.findIndex((x) => x.at.getTime() === startOf(d, by).getTime());
-      if (i >= 0) b[i].value += amount(r);
-    }
-    return b.map((x) => ({ label: type === 'calendarHeatmap' ? x.at.toISOString().slice(0, 10) : labelOf(x.at, by), value: figure(x.value, format) }));
-  }, [rows, list.rows, group, source, field, date, by, periods, format, workflow, type]);
+    if (server.totals) for (const x of b) x.value = server.totals.get(dayKey(x.at)) ?? 0;
+    else
+      for (const r of list.rows as ViewRow[]) {
+        const d = r[date] ? new Date(r[date] as string) : null;
+        if (!d || Number.isNaN(d.getTime())) continue;
+        const i = b.findIndex((x) => x.at.getTime() === startOf(d, by).getTime());
+        if (i >= 0) b[i].value += amount(r);
+      }
+    return b.map((x) => ({ label: heat ? dayKey(x.at) : labelOf(x.at, by), value: figure(x.value, format) }));
+  }, [rows, list.rows, server.totals, group, source, field, date, by, periods, format, workflow, heat]);
   const [fit, setFit] = React.useState<Record<string, string>[] | null>(null);
   React.useEffect(() => {
     let on = true;
@@ -107,9 +117,9 @@ function KitChart({ type, source, field = 'count', date, group, by = 'month', pe
     return () => { on = false; };
   }, [type, table]);
   return (
-    <figure {...part('chart', 'root', parts, cn('grid min-w-0 gap-3', className), list.loading ? 'loading' : undefined)} data-variant="card">
+    <figure {...part('chart', 'root', parts, cn('grid min-w-0 gap-3', className), list.loading || server.loading ? 'loading' : undefined)} data-variant="card">
       {title ? <figcaption {...part('chart', 'title', parts, 'text-sm font-medium text-muted-foreground')}>{title}</figcaption> : null}
-      {list.loading ? (
+      {list.loading || server.loading ? (
         <div aria-hidden className="h-44 animate-pulse rounded-lg bg-muted motion-reduce:animate-none" />
       ) : fit === null ? (
         <p {...part('chart', 'empty', parts, 'py-8 text-center text-sm text-muted-foreground')}>{t('el.table.empty')}</p>
@@ -123,7 +133,10 @@ function KitChart({ type, source, field = 'count', date, group, by = 'month', pe
 }
 
 export function ElChart(props: ChartProps) {
-  return props.type ? <KitChart {...props} type={props.type} /> : <TimeChart {...props} source={props.source!} field={props.field!} date={props.date!} />;
+  // a chart over time sets its own window (`by` × `periods`, back from today): a list's `range` (days from today
+  // onwards) would leave every past bucket empty
+  const source = props.source && props.date && !props.group ? { ...props.source, range: undefined } : props.source;
+  return props.type ? <KitChart {...props} source={source} type={props.type} /> : <TimeChart {...props} source={source!} field={props.field!} date={props.date!} />;
 }
 
 function TimeChart({
@@ -143,7 +156,8 @@ function TimeChart({
   const legacy = variant === 'column' || variant === 'area' || variant === 'line' ? variant : undefined;
   const look: ChartLook = legacy || !variant ? 'card' : (variant as ChartLook);
   const mark = markProp ?? legacy ?? 'column';
-  const list = useViewList({ ...source, limit: Math.max(source.limit ?? 100, 100) });
+  const server = useTimeTotals(source, date, by, field);
+  const list = useViewList(server.totals ? null : { ...source, limit: Math.max(source.limit ?? 100, 500) });
   // measured from the box (never from the drawing), so the chart always fits its column
   const [w, setW] = React.useState(0);
   const box = React.useRef<HTMLDivElement>(null);
@@ -162,6 +176,11 @@ function TimeChart({
     const before = step(first, by, -periods);
     const b = Array.from({ length: periods }, (_, i) => ({ at: step(first, by, i), value: 0 }));
     let previous = 0;
+    if (server.totals) {
+      for (const x of b) x.value = server.totals.get(dayKey(x.at)) ?? 0;
+      for (let at = before; at < first; at = step(at, by, 1)) previous += server.totals.get(dayKey(at)) ?? 0;
+      return { buckets: b, total: b.reduce((s, x) => s + x.value, 0), prev: previous };
+    }
     for (const r of list.rows as ViewRow[]) {
       const d = r[date] ? new Date(r[date] as string) : null;
       if (!d || Number.isNaN(d.getTime())) continue;
@@ -172,7 +191,7 @@ function TimeChart({
       if (i >= 0) b[i].value += amount;
     }
     return { buckets: b, total: b.reduce((s, x) => s + x.value, 0), prev: previous };
-  }, [list.rows, by, periods, field, date]);
+  }, [list.rows, server.totals, by, periods, field, date]);
   const spark = look === 'kpi';
   const h = spark ? 72 : 180;
   const pad = spark ? { l: 2, r: 2, t: 6, b: 4 } : { l: 8, r: 8, t: 12, b: 24 };
@@ -273,7 +292,7 @@ function TimeChart({
   const latest = buckets.slice(-6).reverse();
   const peak = Math.max(1, ...latest.map((b) => b.value));
   return (
-    <figure {...part('chart', 'root', parts, cn('@container grid min-w-0 gap-4', className), list.loading ? 'loading' : undefined)} data-variant={look}>
+    <figure {...part('chart', 'root', parts, cn('@container grid min-w-0 gap-4', className), list.loading || server.loading ? 'loading' : undefined)} data-variant={look}>
       {look === 'kpi' ? (
         <div className="grid grid-cols-[minmax(0,auto)_1fr] items-end gap-6">
           <div {...part('chart', 'header', parts, 'grid gap-1.5')}>

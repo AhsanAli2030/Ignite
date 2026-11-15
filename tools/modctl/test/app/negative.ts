@@ -155,7 +155,7 @@ const cases: Case[] = [
       s.save = 'twice';
     },
     where: /seed\/scenarios\.json#\/scenarios\/0\/steps\/\d+\/save$/,
-    message: /a step with `each` runs several times; it can't `save` one result/,
+    message: /a step with `each` runs several times: give each item its own `save` instead/,
   },
   // ── workflow fragments with params ──────────────────────────────────────────
   {
@@ -239,11 +239,12 @@ const cases: Case[] = [
     message: /duplicate key "title"/,
   },
   {
-    name: 'a path crossing two relations',
+    // paths may cross several relations now (L3: `$row.customer.user.email` is fine); a list still has to come last
+    name: 'a path that goes on past a list',
     file: 'workflows/order-fulfillment.workflow.json',
-    mutate: (d) => transition(d, 'cancel').effects.push({ notify: { to: '$row.customer.user', title: 'For {$row.payments}', body: '{$row.shippingMethod.name}' } }, { set: { customerNote: '$row.customer.user.email' } }),
+    mutate: (d) => transition(d, 'cancel').effects.push({ set: { customerNote: '$row.payments.method' } }),
     where: /order-fulfillment\.workflow\.json#\/transitions\/\d+\/effects/,
-    message: /more than one relation/,
+    message: /it can only be the last segment/,
   },
   {
     name: 'a workflow state with no label',

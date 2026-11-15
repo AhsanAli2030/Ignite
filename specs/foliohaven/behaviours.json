@@ -1,0 +1,207 @@
+{
+  "rules": [
+    {"id": "R1", "text": "An order's total is the sum of its lines, each line being quantity times unit price, and the unit price is the book's price at the moment the order is placed; later price changes don't alter existing orders.", "kind": "computation", "mechanism": "workflow", "why": "Customers pay what they saw at checkout; the total is worked out and recorded when the order is placed."},
+    {"id": "R2", "text": "Each order line must be for at least 1 copy and no more than the copies in stock when the order is placed.", "kind": "validation", "mechanism": "workflow", "why": "The shop can't sell copies it doesn't have."},
+    {"id": "R3", "text": "A book with no copies left cannot be added to a basket.", "kind": "validation", "mechanism": "workflow", "why": "Stated in the brief: sold-out books can't be bought."},
+    {"id": "R4", "text": "Placing an order reduces each book's copies in stock by the quantity ordered.", "kind": "computation", "mechanism": "workflow", "why": "Stock must match what is left on the shelf."},
+    {"id": "R5", "text": "An order to be posted must have a delivery address.", "kind": "validation", "mechanism": "workflow", "why": "A posted order can't be sent without an address."},
+    {"id": "R6", "text": "Mark shipped applies only to orders whose delivery or collection is Post.", "kind": "validation", "mechanism": "workflow", "why": "Collect-in-shop orders are never shipped."},
+    {"id": "R7", "text": "Ready for collection applies only to orders whose delivery or collection is Collect in shop.", "kind": "validation", "mechanism": "workflow", "why": "Posted orders are never collected."},
+    {"id": "R8", "text": "Only booksellers and the owner can pack, ship, mark ready for collection, mark delivered or mark collected.", "kind": "permission", "mechanism": "capability", "why": "Fulfilment is staff work."},
+    {"id": "R9", "text": "A customer can cancel their own order only while it is Placed or Packed, and must give a reason; staff can cancel any order in those states with a reason.", "kind": "permission", "mechanism": "workflow", "why": "Once shipped or ready for collection the order is already on its way."},
+    {"id": "R10", "text": "When an order is cancelled, the copies on its active lines go back into stock and the remaining refund (order total minus refunded so far) is recorded, so refunded so far equals the order total.", "kind": "automation", "mechanism": "workflow", "why": "A cancelled order must give back the books and the money."},
+    {"id": "R11", "text": "If a copy turns out to be out of stock after payment, a bookseller or the owner refunds that order line only, with a note: the line becomes Refunded out of stock, the order's refunded so far rises by the line's quantity times unit price, the customer is notified, and the rest of the order carries on.", "kind": "automation", "mechanism": "workflow", "why": "Stated in the brief: partial refunds keep the rest of the order moving."},
+    {"id": "R12", "text": "An out-of-stock line can only be refunded while its order is Placed or Packed.", "kind": "validation", "mechanism": "workflow", "why": "Once an order has gone out or is waiting for collection, the books were found and sent."},
+    {"id": "R13", "text": "A collect-in-shop order that has been ready for collection for 7 days sends the customer a reminder.", "kind": "automation", "mechanism": "workflow", "why": "Stated in the brief's notifications: customers are reminded before the hold runs out."},
+    {"id": "R14", "text": "A collect-in-shop order is held for 14 days after it is ready; at 14 days it is cancelled automatically, its copies go back into stock, the full remaining refund is recorded and the customer is notified. Staff can cancel an uncollected order by hand, with a note, only once it has waited 14 days or more.", "kind": "automation", "mechanism": "workflow", "why": "Stated in the brief: uncollected orders free their stock after two weeks."},
+    {"id": "R15", "text": "An event booking's amount paid is the event's ticket price times the seats booked; an event with no ticket price is free and the amount is 0.", "kind": "computation", "mechanism": "workflow", "why": "Stated in the brief: seats are charged at booking."},
+    {"id": "R16", "text": "A booking must be for at least 1 seat and cannot take more seats than remain at the event.", "kind": "validation", "mechanism": "workflow", "why": "Events can't be overbooked."},
+    {"id": "R17", "text": "Seats remaining at an event are its capacity minus the seats on bookings that are Confirmed or Attended; cancelled bookings free their seats.", "kind": "computation", "mechanism": "workflow", "why": "Stated in the brief: capacity minus confirmed seats, and cancelling frees seats."},
+    {"id": "R18", "text": "Only Scheduled events whose start is still in the future can take new bookings.", "kind": "validation", "mechanism": "workflow", "why": "Stated in the brief: cancelled, completed or past events can't be booked."},
+    {"id": "R19", "text": "A customer can cancel their own booking only when the event starts 48 hours or more from now; booksellers and the owner can cancel a confirmed booking at any time.", "kind": "permission", "mechanism": "workflow", "why": "Stated in the brief: the 48-hour cut-off applies to customers only."},
+    {"id": "R20", "text": "Cancelling a booking refunds the full amount paid (refunded equals amount paid), frees its seats and notifies the customer.", "kind": "computation", "mechanism": "workflow", "why": "Stated in the brief: cancellation is a full refund."},
+    {"id": "R21", "text": "When the shop cancels an event, which needs a reason, every Confirmed booking on it is cancelled and refunded in full automatically, whatever the 48-hour limit, and each customer is notified with the reason.", "kind": "automation", "mechanism": "workflow", "why": "Stated in the brief: customers never lose money when the shop cancels."},
+    {"id": "R22", "text": "Only booksellers and the owner can check people in, and only Confirmed bookings can be checked in.", "kind": "permission", "mechanism": "capability", "why": "Check-in happens at the door by staff."},
+    {"id": "R23", "text": "An event must end after it starts and have at least 1 seat.", "kind": "validation", "mechanism": "workflow", "why": "An event with no time span or no seats can't run."},
+    {"id": "R24", "text": "An event's seats cannot be reduced below the seats already booked.", "kind": "validation", "mechanism": "workflow", "why": "Lowering capacity must not strand people who already paid."},
+    {"id": "R25", "text": "A book's price cannot be negative and its copies in stock must be a whole number of 0 or more.", "kind": "validation", "mechanism": "capability", "why": "Negative prices or stock make no sense."},
+    {"id": "R26", "text": "When a new order is placed, booksellers are notified.", "kind": "automation", "mechanism": "workflow", "why": "Stated in the brief's notifications."},
+    {"id": "R27", "text": "When a booking is confirmed, the customer is notified.", "kind": "automation", "mechanism": "workflow", "why": "Stated in the brief's notifications."},
+    {"id": "R28", "text": "When a book's copies in stock drop to 2 or fewer, booksellers are notified.", "kind": "automation", "mechanism": "workflow", "why": "Stated in the brief: low stock warning."},
+    {"id": "R29", "text": "When an event reaches 80% or more of its seats booked, booksellers are notified once.", "kind": "automation", "mechanism": "workflow", "why": "Stated in the brief: nearly sold out warning."},
+    {"id": "R30", "text": "Customers see and act on only their own orders, order lines and event bookings.", "kind": "permission", "mechanism": "capability", "why": "Customers' purchases are private."},
+    {"id": "R31", "text": "Only the owner sees the customer list and the weekly sales summary; the best-selling books and event seats filled reports are for the owner and booksellers.", "kind": "permission", "mechanism": "capability", "why": "Stated in the brief's screens and reports."},
+    {"id": "R32", "text": "Weekly revenue is the total of orders placed in the week minus the refunds recorded on them; ticket revenue is amounts paid minus amounts refunded.", "kind": "computation", "mechanism": "workflow", "why": "Reports must show money actually kept."}
+  ],
+  "calculations": [
+    {"id": "K1", "name": "Order line amount", "formula": "quantity * unitPrice", "examples": [
+      {"given": {"quantity": 2, "unitPrice": 1299}, "expect": 2598},
+      {"given": {"quantity": 1, "unitPrice": 1500}, "expect": 1500}
+    ]},
+    {"id": "K2", "name": "Order total (two lines)", "formula": "line1Amount + line2Amount", "examples": [
+      {"given": {"line1Amount": 2598, "line2Amount": 1500}, "expect": 4098},
+      {"given": {"line1Amount": 1299, "line2Amount": 0}, "expect": 1299}
+    ]},
+    {"id": "K3", "name": "Copies in stock after an order", "formula": "stock - quantity", "examples": [
+      {"given": {"stock": 10, "quantity": 2}, "expect": 8},
+      {"given": {"stock": 3, "quantity": 3}, "expect": 0}
+    ]},
+    {"id": "K4", "name": "Copies in stock after a cancellation", "formula": "stock + quantity", "examples": [
+      {"given": {"stock": 8, "quantity": 2}, "expect": 10},
+      {"given": {"stock": 0, "quantity": 1}, "expect": 1}
+    ]},
+    {"id": "K5", "name": "Refunded so far after a line refund", "formula": "refundedTotal + quantity * unitPrice", "examples": [
+      {"given": {"refundedTotal": 0, "quantity": 1, "unitPrice": 1500}, "expect": 1500},
+      {"given": {"refundedTotal": 1500, "quantity": 2, "unitPrice": 1299}, "expect": 4098}
+    ]},
+    {"id": "K6", "name": "Refund when an order is cancelled", "formula": "total - refundedTotal", "examples": [
+      {"given": {"total": 4098, "refundedTotal": 1500}, "expect": 2598},
+      {"given": {"total": 4098, "refundedTotal": 0}, "expect": 4098},
+      {"given": {"total": 1500, "refundedTotal": 1500}, "expect": 0}
+    ]},
+    {"id": "K7", "name": "Seats remaining", "formula": "capacity - bookedSeats", "examples": [
+      {"given": {"capacity": 40, "bookedSeats": 12}, "expect": 28},
+      {"given": {"capacity": 40, "bookedSeats": 40}, "expect": 0}
+    ]},
+    {"id": "K8", "name": "Booking amount paid", "formula": "ticketPrice * seats", "examples": [
+      {"given": {"ticketPrice": 1000, "seats": 2}, "expect": 2000},
+      {"given": {"ticketPrice": 0, "seats": 3}, "expect": 0}
+    ]},
+    {"id": "K9", "name": "Booking refund", "formula": "amountPaid", "examples": [
+      {"given": {"amountPaid": 2000}, "expect": 2000},
+      {"given": {"amountPaid": 0}, "expect": 0}
+    ]},
+    {"id": "K10", "name": "Event fill percentage", "formula": "floor(bookedSeats * 100 / capacity)", "examples": [
+      {"given": {"bookedSeats": 32, "capacity": 40}, "expect": 80},
+      {"given": {"bookedSeats": 31, "capacity": 40}, "expect": 77},
+      {"given": {"bookedSeats": 0, "capacity": 40}, "expect": 0}
+    ]},
+    {"id": "K11", "name": "Hours until the event starts", "formula": "(startsAtMs - nowMs) / 3600000", "examples": [
+      {"given": {"startsAtMs": 259200000, "nowMs": 0}, "expect": 72},
+      {"given": {"startsAtMs": 172800000, "nowMs": 0}, "expect": 48},
+      {"given": {"startsAtMs": 169200000, "nowMs": 0}, "expect": 47}
+    ]},
+    {"id": "K12", "name": "Days waiting for collection", "formula": "floor((nowMs - readyAtMs) / 86400000)", "examples": [
+      {"given": {"nowMs": 1209600000, "readyAtMs": 0}, "expect": 14},
+      {"given": {"nowMs": 1209599999, "readyAtMs": 0}, "expect": 13},
+      {"given": {"nowMs": 604800000, "readyAtMs": 0}, "expect": 7}
+    ]},
+    {"id": "K13", "name": "Weekly revenue", "formula": "ordersTotal - refundsTotal", "examples": [
+      {"given": {"ordersTotal": 7897, "refundsTotal": 1500}, "expect": 6397},
+      {"given": {"ordersTotal": 0, "refundsTotal": 0}, "expect": 0}
+    ]},
+    {"id": "K14", "name": "Ticket revenue", "formula": "amountsPaid - amountsRefunded", "examples": [
+      {"given": {"amountsPaid": 6000, "amountsRefunded": 2000}, "expect": 4000},
+      {"given": {"amountsPaid": 0, "amountsRefunded": 0}, "expect": 0}
+    ]}
+  ],
+  "journeys": [
+    {
+      "id": "J1",
+      "role": "CUSTOMER",
+      "title": "Buy books",
+      "steps": ["Browse the catalogue by genre", "Open a book and add copies to the basket", "Choose post (with address) or collect in shop", "Place the order", "Follow its status in My orders"],
+      "cases": ["C1", "C2", "C3", "C4", "C5", "C6", "C7"]
+    },
+    {"id": "J2", "role": "CUSTOMER", "title": "Cancel an order", "steps": ["Open My orders", "Open an order that is Placed or Packed", "Cancel it with a reason"], "cases": [
+      "C13",
+      "C14",
+      "C15",
+      "C41"
+    ]},
+    {
+      "id": "J3",
+      "role": "CUSTOMER",
+      "title": "Book seats at an author event",
+      "steps": ["Open the events calendar", "Pick a scheduled upcoming event", "Choose the number of seats", "Book and see the amount paid"],
+      "cases": ["C23", "C24", "C25", "C26", "C27", "C28"]
+    },
+    {"id": "J4", "role": "CUSTOMER", "title": "Cancel event seats", "steps": ["Open My event seats", "Cancel a booking at least 48 hours before the event", "See the full refund"], "cases": [
+      "C29",
+      "C30",
+      "C31"
+    ]},
+    {
+      "id": "J5",
+      "role": "BOOKSELLER",
+      "title": "Fulfil orders",
+      "steps": ["Open the orders board", "Pack placed orders", "Ship posted orders or mark collect-in-shop orders ready", "Mark delivered or collected"],
+      "cases": ["C8", "C9", "C10", "C11", "C12"]
+    },
+    {"id": "J6", "role": "BOOKSELLER", "title": "Refund an out-of-stock line", "steps": ["Open the order", "Pick the line that can't be filled", "Refund it with a note"], "cases": [
+      "C16",
+      "C17",
+      "C18",
+      "C19"
+    ]},
+    {"id": "J7", "role": "BOOKSELLER", "title": "Handle uncollected orders", "steps": ["See collections waiting on the dashboard", "Customer is reminded at 7 days", "Order is cancelled at 14 days"], "cases": [
+      "C20",
+      "C21",
+      "C22"
+    ]},
+    {
+      "id": "J8",
+      "role": "BOOKSELLER",
+      "title": "Run an author event",
+      "steps": ["Open the event's bookings", "Check people in at the door", "Cancel a booking for someone if needed", "Mark the event completed"],
+      "cases": ["C32", "C35", "C36", "C40"]
+    },
+    {
+      "id": "J9",
+      "role": "OWNER",
+      "title": "Schedule and manage events",
+      "steps": ["Create an event with times, seats and ticket price", "Adjust seats", "Cancel the event with a reason if the author can't come"],
+      "cases": ["C33", "C34", "C37", "C38"]
+    },
+    {"id": "J10", "role": "OWNER", "title": "Manage the catalogue and review the shop", "steps": ["Edit books, prices and stock", "Open the weekly sales summary", "Review customers"], "cases": [
+      "C39",
+      "C42",
+      "C43"
+    ]}
+  ],
+  "cases": [
+    {"id": "C1", "title": "Maya places a posted order", "rules": ["R1", "R2", "R4", "R26", "R28"], "kind": "happy", "expect": "Maya orders 2 × The Night Garden at 12.99 (stock 10) and 1 × Salt Lines at 15.00 (stock 3) for post with an address. The order is Placed with total 40.98 and line unit prices 12.99 and 15.00; The Night Garden stock is 8 and Salt Lines stock is 2; booksellers get a new-order notification and a low-stock notification for Salt Lines."},
+    {"id": "C2", "title": "Price change doesn't alter a placed order", "rules": ["R1"], "kind": "edge", "expect": "After Maya's order, the owner raises The Night Garden to 14.99. Maya's order still shows unit price 12.99 and total 40.98."},
+    {"id": "C3", "title": "Sold-out book can't go in the basket", "rules": ["R3"], "kind": "refusal", "expect": "A book with 0 copies in stock can't be added to the basket; the basket is unchanged."},
+    {"id": "C4", "title": "Ordering more copies than in stock is refused", "rules": ["R2"], "kind": "refusal", "expect": "With Salt Lines at 3 copies, an order for 4 is refused, no order is created and stock stays 3; an order for exactly 3 is accepted and stock becomes 0."},
+    {"id": "C5", "title": "Zero quantity is refused", "rules": ["R2"], "kind": "refusal", "expect": "An order line with quantity 0 is refused and no order is created."},
+    {"id": "C6", "title": "Posted order without an address is refused", "rules": ["R5"], "kind": "refusal", "expect": "An order set to Post with no delivery address is refused; the same order set to Collect in shop with no address is accepted."},
+    {"id": "C7", "title": "No low-stock warning above 2 copies", "rules": ["R28", "R4"], "kind": "edge", "expect": "A book with 5 copies in stock is ordered with quantity 2; stock becomes 3 and no low-stock notification is sent."},
+    {"id": "C8", "title": "Tom fulfils a posted order", "rules": ["R6", "R8"], "kind": "happy", "expect": "Tom packs Maya's posted order (Packed), marks it shipped (Shipped), then delivered (Delivered)."},
+    {"id": "C9", "title": "Shipping a collect-in-shop order is refused", "rules": ["R6"], "kind": "refusal", "expect": "Mark shipped on a Packed collect-in-shop order is refused and it stays Packed."},
+    {"id": "C10", "title": "Ready for collection on a posted order is refused", "rules": ["R7"], "kind": "refusal", "expect": "Ready for collection on a Packed posted order is refused and it stays Packed."},
+    {"id": "C11", "title": "Collect-in-shop order is collected", "rules": ["R7", "R8"], "kind": "happy", "expect": "Tom packs a collect-in-shop order, marks it Ready for collection, then Collected."},
+    {"id": "C12", "title": "Customer can't fulfil orders", "rules": ["R8"], "kind": "refusal", "expect": "Maya trying to pack her own Placed order is refused and it stays Placed."},
+    {"id": "C13", "title": "Maya cancels a placed order", "rules": ["R9", "R10"], "kind": "happy", "expect": "Maya cancels her Placed 40.98 order with a reason. It is Cancelled, refunded so far is 40.98, The Night Garden stock goes from 8 to 10 and Salt Lines from 2 to 3."},
+    {"id": "C14", "title": "Cancelling a shipped order is refused", "rules": ["R9"], "kind": "refusal", "expect": "Maya trying to cancel a Shipped order is refused; it stays Shipped and nothing is refunded."},
+    {"id": "C15", "title": "Cancelling without a reason is refused", "rules": ["R9"], "kind": "refusal", "expect": "Cancelling a Placed order with no reason is refused and it stays Placed."},
+    {"id": "C16", "title": "One out-of-stock line is refunded", "rules": ["R11"], "kind": "happy", "expect": "Tom refunds the Salt Lines line (1 × 15.00) on Maya's 40.98 order with a note. That line is Refunded out of stock, refunded so far is 15.00, The Night Garden line stays Active, the order stays Placed, and Maya is notified."},
+    {"id": "C17", "title": "Cancelling after a line refund refunds only the rest", "rules": ["R10", "R11"], "kind": "edge", "expect": "After the 15.00 line refund, the order is cancelled: 25.98 more is refunded so refunded so far is 40.98; The Night Garden stock goes from 8 to 10 and Salt Lines stock is unchanged."},
+    {"id": "C18", "title": "Customer can't refund a line", "rules": ["R11"], "kind": "refusal", "expect": "Maya trying to refund a line on her order is refused; the line stays Active and refunded so far is unchanged."},
+    {"id": "C19", "title": "Line refund on a delivered order is refused", "rules": ["R12"], "kind": "refusal", "expect": "Refunding a line on a Delivered order is refused; the line stays Active."},
+    {"id": "C20", "title": "Collection reminder at 7 days", "rules": ["R13"], "kind": "happy", "expect": "A collect-in-shop order Ready for collection for 7 days sends the customer a reminder; it stays Ready for collection."},
+    {"id": "C21", "title": "Uncollected order is cancelled at 14 days", "rules": ["R14", "R10"], "kind": "happy", "expect": "A 25.98 order of 2 × The Night Garden left Ready for collection for 14 days is Cancelled automatically, The Night Garden stock rises by 2, refunded so far is 25.98, and the customer is notified."},
+    {"id": "C22", "title": "Early cancel of an uncollected order is refused", "rules": ["R14"], "kind": "refusal", "expect": "Tom trying Cancel uncollected order on an order ready for 13 days is refused; it stays Ready for collection."},
+    {"id": "C23", "title": "Maya books seats at the poetry reading", "rules": ["R15", "R16", "R17", "R27"], "kind": "happy", "expect": "The poetry reading has 40 seats, 12 booked and a 10.00 ticket. Maya books 2 seats: the booking is Confirmed, amount paid is 20.00, seats remaining are 26, and Maya is notified."},
+    {"id": "C24", "title": "Free event booking", "rules": ["R15"], "kind": "edge", "expect": "An event with no ticket price booked for 3 seats records amount paid 0.00 and is Confirmed."},
+    {"id": "C25", "title": "Overbooking is refused", "rules": ["R16", "R17"], "kind": "refusal", "expect": "With 40 seats and 38 booked, a request for 3 seats is refused; a request for 2 is accepted and seats remaining become 0."},
+    {"id": "C26", "title": "Zero seats is refused", "rules": ["R16"], "kind": "refusal", "expect": "A booking for 0 seats is refused and no booking is created."},
+    {"id": "C27", "title": "Booking a cancelled or completed event is refused", "rules": ["R18"], "kind": "refusal", "expect": "Booking seats on a Cancelled event or a Completed event is refused and no booking is created."},
+    {"id": "C28", "title": "Booking an event that has started is refused", "rules": ["R18"], "kind": "refusal", "expect": "Booking a Scheduled event whose start time has already passed is refused."},
+    {"id": "C29", "title": "Maya cancels 72 hours before", "rules": ["R19", "R20", "R17"], "kind": "happy", "expect": "Maya cancels her 2-seat, 20.00 booking 72 hours before the start: it is Cancelled and refunded, refunded is 20.00, seats remaining go from 26 to 28, and Maya is notified."},
+    {"id": "C30", "title": "Customer cancel inside 48 hours is refused", "rules": ["R19"], "kind": "refusal", "expect": "Maya trying to cancel 47 hours before the start is refused; the booking stays Confirmed and nothing is refunded."},
+    {"id": "C31", "title": "Cancel at exactly 48 hours is allowed", "rules": ["R19", "R20"], "kind": "edge", "expect": "Maya cancels exactly 48 hours before the start; the booking is Cancelled and refunded 20.00."},
+    {"id": "C32", "title": "Staff cancel close to the event", "rules": ["R19", "R20"], "kind": "happy", "expect": "Tom cancels a 1-seat, 10.00 booking 2 hours before the start: it is Cancelled, refunded is 10.00 and the seat is freed."},
+    {"id": "C33", "title": "Shop cancels an event", "rules": ["R21"], "kind": "happy", "expect": "Eleanor cancels an event with reason 'Author unwell'. Its 3 Confirmed bookings (20.00, 10.00, 30.00), with the event starting in 10 hours, are all Cancelled with refunded equal to amount paid (60.00 in total); each customer is notified with the reason; an already-cancelled booking is unchanged; the event is Cancelled."},
+    {"id": "C34", "title": "Cancelling an event without a reason is refused", "rules": ["R21"], "kind": "refusal", "expect": "Cancelling an event with no reason is refused; the event and its bookings stay as they were."},
+    {"id": "C35", "title": "Tom checks Maya in", "rules": ["R22", "R17"], "kind": "happy", "expect": "Tom checks in Maya's Confirmed 2-seat booking: it becomes Attended and its 2 seats still count as booked."},
+    {"id": "C36", "title": "Customer check-in is refused", "rules": ["R22"], "kind": "refusal", "expect": "Maya trying to check herself in is refused; checking in a Cancelled booking is also refused."},
+    {"id": "C37", "title": "Invalid event is refused", "rules": ["R23"], "kind": "refusal", "expect": "An event ending before it starts is refused; an event with 0 seats is refused."},
+    {"id": "C38", "title": "Seats can't drop below bookings", "rules": ["R24"], "kind": "refusal", "expect": "With 30 seats booked, changing capacity to 25 is refused and it stays as before; changing it to 30 is accepted with 0 remaining."},
+    {"id": "C39", "title": "Negative price or stock is refused", "rules": ["R25"], "kind": "refusal", "expect": "Saving a book with price -1.00 or copies in stock -1 is refused; price 0.00 and stock 0 are accepted."},
+    {"id": "C40", "title": "Nearly sold out warning at 80%", "rules": ["R29"], "kind": "edge", "expect": "An event with 40 seats and 30 booked takes a 1-seat booking (31, 77%): no warning. Another 1-seat booking (32, 80%) notifies booksellers once."},
+    {"id": "C41", "title": "Customers only see their own orders", "rules": ["R30"], "kind": "refusal", "expect": "Maya can't open, cancel or see another customer's order or booking; her lists show only her own."},
+    {"id": "C42", "title": "Owner-only screens and reports", "rules": ["R31"], "kind": "refusal", "expect": "Tom can't open the customer list or the weekly sales summary; he can open best-selling books and event seats filled. Eleanor can open all of them."},
+    {"id": "C43", "title": "Weekly sales summary", "rules": ["R32"], "kind": "happy", "expect": "A week with orders of 40.98, 25.00 and 12.99 (79.97 total) and 15.00 refunded shows revenue 64.97; an event with 60.00 paid and 20.00 refunded shows ticket revenue 40.00."}
+  ]
+}

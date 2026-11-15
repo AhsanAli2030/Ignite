@@ -1,0 +1,65 @@
+{"kind": "stateMachine", "name": "listingFlow", "subject": "Listing", "initial": "DRAFT", "states": ["DRAFT", "LIVE", "UNDER_OFFER", "SOLD", "LET", "WITHDRAWN"], "final": ["SOLD", "LET", "WITHDRAWN"], "transitions": [
+  {
+    "action": "publish",
+    "label": "Publish",
+    "from": ["DRAFT"],
+    "to": "LIVE",
+    "roles": "LISTING_MANAGER",
+    "pre": {
+      "where": [
+        {"test": {"$row.price": {"gt": 0}}, "message": "A listing needs a price above zero to be published."},
+        {
+          "test": {"$row.latitudeMicro": {"isNull": false}, "$row.longitudeMicro": {"isNull": false}},
+          "message": "A listing needs both coordinates to be published."
+        }
+      ],
+      "exists": [
+        {"entity": "ListingPhoto", "where": {"listing": "$row.id"}, "message": "Add at least one photo before publishing."}
+      ]
+    },
+    "effects": [{"set": {"publishedAt": "$now"}}],
+    "implements": ["R1", "R6", "R18"]
+  },
+  {
+    "action": "markUnderOffer",
+    "label": "Mark under offer",
+    "from": ["LIVE"],
+    "to": "UNDER_OFFER",
+    "roles": "LISTING_MANAGER",
+    "pre": {"where": [
+      {"test": {"$row.offersDeadline": {"gt": "$now"}}, "message": "Set an offers deadline in the future first."}
+    ]},
+    "effects": [{"set": {"underOfferAt": "$now", "deadlineAlertedAt": null}}],
+    "implements": ["R3"]
+  },
+  {"action": "backOnMarket", "label": "Back on market", "from": ["UNDER_OFFER"], "to": "LIVE", "roles": "LISTING_MANAGER", "pre": {"requireNote": "Why is it back on the market?"}, "effects": [{"set": {"backOnMarketNote": "$note", "underOfferAt": null, "deadlineAlertedAt": null}}], "implements": [
+    "R14"
+  ]},
+  {"action": "markSold", "label": "Mark sold", "from": ["UNDER_OFFER"], "to": "SOLD", "roles": "LISTING_MANAGER", "pre": {"where": [{"test": {"$row.listingType": "SALE"}, "message": "Only a listing for sale can be marked sold."}]}, "effects": [{"set": {"soldAt": "$now"}}], "implements": [
+    "R13",
+    "R17"
+  ]},
+  {"action": "markLet", "label": "Mark let", "from": ["UNDER_OFFER"], "to": "LET", "roles": "LISTING_MANAGER", "pre": {"where": [{"test": {"$row.listingType": "RENT"}, "message": "Only a listing for rent can be marked let."}]}, "effects": [{"set": {"soldAt": "$now"}}], "implements": [
+    "R13",
+    "R17"
+  ]},
+  {"action": "withdraw", "label": "Withdraw", "from": ["DRAFT", "LIVE", "UNDER_OFFER"], "to": "WITHDRAWN", "roles": "LISTING_MANAGER", "pre": {"requireNote": "Why is it being withdrawn?"}, "effects": [{"set": {"withdrawReason": "$note"}}], "ui": {"danger": true}, "implements": ["R14", "R17"]},
+  {
+    "action": "deadlinePassed",
+    "label": "Offers deadline passed",
+    "from": ["UNDER_OFFER"],
+    "to": "UNDER_OFFER",
+    "roles": "system",
+    "effects": [
+      {"set": {"deadlineAlertedAt": "$now"}},
+      {"notify": {
+        "to": {"roles": ["LISTING_MANAGER"]},
+        "title": "Offers deadline passed on {title}",
+        "body": "The listing is still under offer.",
+        "kind": "deadlines"
+      }}
+    ],
+    "timeout": {"after": "PT0S", "since": "offersDeadline", "where": {"deadlineAlertedAt": {"isNull": true}}},
+    "implements": ["R9"]
+  }
+]}

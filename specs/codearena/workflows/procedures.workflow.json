@@ -1,0 +1,151 @@
+{"kind": "procedures", "procedures": [
+  {
+    "name": "createModule",
+    "label": "Add module",
+    "roles": "INSTRUCTOR|ADMIN",
+    "input": {"course": {"type": "ref", "entity": "Course", "required": true}, "title": {"type": "string", "required": true, "max": 200}, "position": {"type": "int", "required": true, "min": 1}},
+    "steps": [
+      {
+        "create": "Module",
+        "data": {"course": "$input.course", "title": "$input.title", "position": "$input.position"},
+        "as": "m"
+      }
+    ],
+    "returns": {"id": "$m.id"}
+  },
+  {
+    "name": "createLesson",
+    "label": "Add lesson",
+    "roles": "INSTRUCTOR|ADMIN",
+    "input": {"module": {"type": "ref", "entity": "Module", "required": true}, "title": {"type": "string", "required": true, "max": 200}, "position": {"type": "int", "required": true, "min": 1}, "body": {"type": "text", "required": true}, "videoUrl": {"type": "string"}, "durationMinutes": {"type": "int", "min": 1, "max": 600}, "editorLanguage": {"type": "enumOf", "of": "Lesson.editorLanguage"}, "exerciseStarterCode": {"type": "text"}},
+    "steps": [
+      {
+        "create": "Lesson",
+        "data": {"module": "$input.module", "title": "$input.title", "position": "$input.position", "body": "$input.body", "videoUrl": "$input.videoUrl", "durationMinutes": "$input.durationMinutes", "editorLanguage": "$input.editorLanguage", "exerciseStarterCode": "$input.exerciseStarterCode"},
+        "as": "l"
+      }
+    ],
+    "returns": {"id": "$l.id"}
+  },
+  {
+    "name": "createChallenge",
+    "label": "Add challenge",
+    "roles": "INSTRUCTOR|ADMIN",
+    "input": {"slug": {"type": "string", "required": true, "max": 100, "pattern": "^[a-z0-9-]+$", "label": "Slug (lowercase, dashes)"}, "title": {"type": "string", "required": true, "max": 200}, "description": {"type": "text", "required": true}, "language": {"type": "enumOf", "of": "Challenge.language", "required": true}, "difficulty": {"type": "enumOf", "of": "Challenge.difficulty", "required": true}, "starterCode": {"type": "text"}, "testCases": {"type": "text", "required": true}, "points": {
+      "type": "int",
+      "required": true,
+      "min": 1,
+      "max": 1000
+    }},
+    "steps": [
+      {
+        "create": "Challenge",
+        "data": {"slug": "$input.slug", "title": "$input.title", "description": "$input.description", "language": "$input.language", "difficulty": "$input.difficulty", "starterCode": "$input.starterCode", "testCases": "$input.testCases", "points": "$input.points", "author": "$actor.id"},
+        "as": "c"
+      }
+    ],
+    "returns": {"id": "$c.id"}
+  },
+  {
+    "name": "addChallengeToCompetition",
+    "label": "Add challenge",
+    "subject": "Competition",
+    "roles": "ADMIN",
+    "input": {"challenge": {"type": "ref", "entity": "Challenge", "required": true}, "position": {"type": "int", "required": true, "min": 1}},
+    "steps": [
+      {"create": "CompetitionChallenge", "data": {
+        "competition": "$row.id",
+        "challenge": "$input.challenge",
+        "position": "$input.position"
+      }}
+    ],
+    "ui": {"successToast": "Challenge added."}
+  },
+  {
+    "name": "enroll",
+    "label": "Enrol on a course",
+    "roles": "STUDENT",
+    "input": {"course": {"type": "ref", "entity": "Course", "required": true}},
+    "steps": [
+      {
+        "create": "Enrollment",
+        "data": {"student": "$actor.student.id", "course": "$input.course", "progressPercent": 0},
+        "as": "e"
+      }
+    ],
+    "returns": {"id": "$e.id"}
+  },
+  {
+    "name": "takeQuiz",
+    "label": "Submit quiz",
+    "subject": "LessonProgress",
+    "roles": "STUDENT",
+    "when": ["UNLOCKED"],
+    "input": {"scorePercent": {"type": "int", "required": true, "min": 0, "max": 100, "label": "Score %"}},
+    "steps": [
+      {"create": "QuizAttempt", "data": {
+        "lessonProgress": "$row.id",
+        "scorePercent": "$input.scorePercent",
+        "passed": {"if": {"$input.scorePercent": {"gte": 70}}, "then": true, "else": false}
+      }},
+      {"set": {"quizScore": {"max": [{"coalesce": ["$row.quizScore", 0]}, "$input.scorePercent"]}}}
+    ],
+    "returns": {"message": {
+      "if": {"$input.scorePercent": {"gte": 70}},
+      "then": "Quiz passed.",
+      "else": "Not yet 70%. Retake it any time."
+    }}
+  },
+  {"name": "logCodingRun", "label": "Log coding run", "roles": "STUDENT", "input": {"minutes": {"type": "int", "min": 0, "max": 1440}}, "steps": [
+    {"find": "CodingActivity", "where": {"student": "$actor.student.id", "day": "$now"}, "as": "d", "require": false},
+    {
+      "if": {"$d.id": {"isNull": true}},
+      "then": [
+        {"create": "CodingActivity", "data": {
+          "student": "$actor.student.id",
+          "day": "$now",
+          "runCount": 1,
+          "minutesCoded": {"coalesce": ["$input.minutes", 0]}
+        }}
+      ],
+      "else": [
+        {
+          "set": {"runCount": {"add": ["$d.runCount", 1]}, "minutesCoded": {
+            "add": [{"coalesce": ["$d.minutesCoded", 0]}, {"coalesce": ["$input.minutes", 0]}]
+          }},
+          "on": "$d"
+        }
+      ]
+    }
+  ]},
+  {
+    "name": "createMatch",
+    "label": "Create match",
+    "roles": "ADMIN",
+    "input": {"competition": {"type": "ref", "entity": "Competition", "required": true}, "round": {"type": "int", "required": true, "min": 1}, "slot": {"type": "int", "required": true, "min": 1}, "challenge": {"type": "ref", "entity": "Challenge", "required": true}, "studentA": {"type": "ref", "entity": "Student", "required": true}, "studentB": {"type": "ref", "entity": "Student", "required": true}},
+    "steps": [
+      {
+        "create": "TournamentMatch",
+        "data": {"competition": "$input.competition", "round": "$input.round", "slot": "$input.slot", "challenge": "$input.challenge", "studentA": "$input.studentA", "studentB": "$input.studentB"},
+        "as": "t"
+      }
+    ],
+    "returns": {"id": "$t.id"}
+  },
+  {
+    "name": "scoreMatch",
+    "label": "Enter scores",
+    "subject": "TournamentMatch",
+    "roles": "ADMIN|INSTRUCTOR",
+    "when": ["READY"],
+    "input": {"scoreA": {"type": "int", "required": true, "min": 0}, "scoreB": {"type": "int", "required": true, "min": 0}},
+    "steps": [
+      {"set": {
+        "scoreA": "$input.scoreA",
+        "scoreB": "$input.scoreB",
+        "winner": {"if": {"$input.scoreA": {"gte": "$input.scoreB"}}, "then": "$row.studentA", "else": "$row.studentB"}
+      }}
+    ],
+    "ui": {"successToast": "Scores saved."}
+  }
+]}

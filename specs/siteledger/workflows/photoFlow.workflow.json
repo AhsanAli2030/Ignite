@@ -1,0 +1,12 @@
+{"kind": "stateMachine", "name": "photoFlow", "subject": "Photo", "initial": "OPEN", "states": ["OPEN", "FIXED", "CHECKED_OFF"], "final": ["CHECKED_OFF"], "transitions": [
+  {"action": "markFixed", "label": "Mark fixed", "from": ["OPEN"], "to": "FIXED", "roles": "SUPERVISOR|SUBCONTRACTOR", "effects": [
+    {"set": {"defectStatus": "FIXED"}},
+    {"notify": {
+      "to": {"roles": ["SUPERVISOR"]},
+      "title": "A defect is fixed and awaits check-off",
+      "kind": "approvals"
+    }}
+  ]},
+  {"action": "checkOff", "label": "Check off", "from": ["FIXED"], "to": "CHECKED_OFF", "roles": "SUPERVISOR", "effects": [{"set": {"defectStatus": "CHECKED_OFF"}}]},
+  {"action": "reopen", "label": "Reopen", "from": ["FIXED"], "to": "OPEN", "roles": "SUPERVISOR", "pre": {"requireNote": "Why is it reopened?"}, "effects": [{"set": {"defectStatus": "OPEN"}}]}
+]}

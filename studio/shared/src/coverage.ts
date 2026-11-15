@@ -3,6 +3,7 @@
  * and the Approve gate can trust it; the model never scores itself.
  */
 import type { Brief } from './brief';
+import { componentsIn } from './components';
 
 export const DIMENSIONS = [
   { key: 'purpose', label: 'Purpose', weight: 8 },
@@ -11,6 +12,7 @@ export const DIMENSIONS = [
   { key: 'lifecycles', label: 'Lifecycles', weight: 12 },
   { key: 'rules', label: 'Rules', weight: 10 },
   { key: 'screens', label: 'Screens', weight: 12 },
+  { key: 'components', label: 'Components', weight: 6 },
   { key: 'notifications', label: 'Notifications', weight: 6 },
   { key: 'reports', label: 'Reports', weight: 6 },
   { key: 'design', label: 'Design', weight: 10 },
@@ -36,7 +38,7 @@ export const STAGES = [
   { key: 'people', label: 'People and access', dims: ['roles'] },
   { key: 'work', label: 'The work itself', dims: ['records', 'lifecycles'] },
   { key: 'rules', label: 'Rules and edge cases', dims: ['rules'] },
-  { key: 'signals', label: 'Screens, alerts and reports', dims: ['screens', 'notifications', 'reports'] },
+  { key: 'signals', label: 'Screens, alerts and reports', dims: ['screens', 'components', 'notifications', 'reports'] },
   { key: 'finish', label: 'Look, feel and demo', dims: ['design', 'demo'] },
   { key: 'review', label: 'Review', dims: [] },
 ] as const satisfies readonly { key: string; label: string; dims: readonly DimensionKey[] }[];
@@ -61,6 +63,30 @@ export function stageOf(b: Brief, cov: Coverage = coverage(b)): Stage {
   return { key: last.key, label: last.label, number: of, of, focus: null };
 }
 
+/**
+ * The UI components the person asked for, as the interview recorded them. Full when every ask found in the Brief's own
+ * words (field notes, screen purposes, rules, the design direction) is recorded as a component, and every component
+ * says the screen it lives on. A Brief that asks for no particular component is full.
+ */
+export function unrecordedComponents(b: Brief): string[] {
+  const prose = [
+    ...b.records.flatMap((r) => [r.description, ...r.fields.map((f) => `${f.label} ${f.notes ?? ''}`)]),
+    ...b.screens.map((s) => `${s.title} ${s.purpose}`),
+    ...b.rules.map((r) => r.text),
+    b.app.oneLiner,
+  ].join('\n');
+  const have = new Set(b.components.map((c) => c.id));
+  return [...new Set(componentsIn(prose))].filter((id) => !have.has(id));
+}
+
+function componentScore(b: Brief): number {
+  const missing = unrecordedComponents(b).length;
+  const placed = b.components.filter((c) => !!c.screen).length;
+  const want = b.components.length + missing;
+  // half for recording each ask, half for saying where it lives
+  return want === 0 ? 1 : (b.components.length + placed) / (2 * want);
+}
+
 export function coverage(b: Brief): Coverage {
   const statusRecords = b.records.filter((r) => r.fields.some((f) => f.key === 'status' || f.type === 'enum'));
   const roleLanding = b.roles.filter((r) => b.screens.some((s) => s.roles.includes(r.key))).length;
@@ -77,6 +103,7 @@ export function coverage(b: Brief): Coverage {
       : part(b.lifecycles.filter((l) => l.states.length >= 2 && l.moves.length >= 1).length, statusRecords.length),
     rules: part(b.rules.length, 3),
     screens: b.roles.length === 0 ? 0 : (part(roleLanding, b.roles.length) + part(recordScreens, Math.max(1, b.records.length))) / 2,
+    components: componentScore(b),
     notifications: part(b.notifications.length, 1),
     reports: part(b.reports.length, 1),
     // the look is designed at build time; the brief only needs to know whether the person has one in mind
@@ -89,8 +116,9 @@ export function coverage(b: Brief): Coverage {
   let total = 0;
   let weakest: DimensionKey | null = null;
   let missingMost = 0;
+  const weights = DIMENSIONS.reduce((s, d) => s + d.weight, 0);
   for (const d of DIMENSIONS) {
-    total += score[d.key] * d.weight;
+    total += (score[d.key] * d.weight * 100) / weights;
     const missing = (1 - score[d.key]) * d.weight;
     if (missing > missingMost) [weakest, missingMost] = [d.key, missing];
   }

@@ -10,6 +10,8 @@ const key = z.string().regex(/^[a-z][a-zA-Z0-9]*$/, 'camelCase key');
 export const FIELD_TYPES = [
   'text', 'longText', 'number', 'money', 'date', 'datetime', 'boolean', 'enum',
   'email', 'phone', 'url', 'image', 'relation',
+  // the richer kinds: each gets its own control in forms and its own display (a pad, an editor, a player)
+  'richText', 'signature', 'file', 'video', 'audio', 'pdf', 'color', 'tags', 'code', 'area', 'form', 'recurrence',
 ] as const;
 
 export const fieldSchema = z.object({
@@ -50,6 +52,21 @@ export const lifecycleSchema = z.object({
     needsNote: z.boolean().optional(),
     guard: z.string().optional(),
   })).default([]),
+});
+
+/**
+ * A UI component the person asked for, in their words ("drag an appointment to another therapist", "sign with a
+ * finger"), recorded with the catalogue id it is (tools/modctl/src/app/views/components.ts: `signaturePad`,
+ * `seatPicker` …, or "other"), where it lives (a screen) and the record and field it works on. The Spec gives it the
+ * field it needs; the Build puts it on that screen and checks it is there, or tells the person it can't.
+ */
+export const componentSchema = z.object({
+  id: z.string().min(1),
+  ask: z.string().min(1),
+  screen: key.optional(),
+  record: key.optional(),
+  field: key.optional(),
+  roles: z.array(key).default([]),
 });
 
 export const PERSONAS = ['owner', 'manager', 'technical', 'agency', 'unknown'] as const;
@@ -99,6 +116,7 @@ export const briefSchema = z.object({
     purpose: z.string().default(''),
     kind: z.enum(SCREEN_KINDS),
   })).default([]),
+  components: z.array(componentSchema).default([]),
   notifications: z.array(z.object({ when: z.string().min(1), to: z.string().min(1) })).default([]),
   reports: z.array(z.object({ title: z.string().min(1), measures: z.string().default(''), roles: z.array(key).default([]) })).default([]),
   design: z.object({
@@ -126,6 +144,7 @@ export type BriefField = z.infer<typeof fieldSchema>;
 export type BriefRole = z.infer<typeof roleSchema>;
 export type BriefLifecycle = z.infer<typeof lifecycleSchema>;
 export type BriefContext = z.infer<typeof contextSchema>;
+export type BriefComponent = z.infer<typeof componentSchema>;
 
 export function emptyBrief(): Brief {
   return briefSchema.parse({ app: {}, design: {}, demo: {} });

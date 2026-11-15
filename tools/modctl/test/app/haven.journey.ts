@@ -5,7 +5,7 @@
  * (the host answers with a quick reply); the host drafts a new listing through the wizard; the guest cancels
  * under the policy — plus the gates and the 404.
  *
- *   bun test/app/haven.journey.ts [--web=URL] [--api=URL] [--headed]
+ *   bun test/app/haven.journey.ts [--web=URL] [--api=URL] [--headed] [--throwaway]
  *
  * Dates are found free on each run (the public quote), so it runs again and again against the dev database.
  * Screenshots (+ journey.gif with ffmpeg) land in test/app/.out/haven/journey/. playwright-core comes from
@@ -15,11 +15,13 @@ import { mkdirSync, readdirSync, rmSync } from 'node:fs';
 import { execa } from 'execa';
 import { join } from 'node:path';
 import { CHROME, PLAYWRIGHT } from '../edge/lib/env';
+import { journeyEnv } from './journey-env';
 
 const args = process.argv.slice(2);
 const flag = (k: string) => args.find((a) => a.startsWith(`--${k}=`))?.slice(k.length + 3);
 const WEB = flag('web') ?? 'http://localhost:4300';
-const API = `${flag('api') ?? 'http://localhost:4301'}/apis/v1`;
+const API_ORIGIN = flag('api') ?? 'http://localhost:4301';
+let API = `${API_ORIGIN}/apis/v1`;
 const OUT = join(import.meta.dir, '.out', 'haven', 'journey');
 const TZ = Intl.DateTimeFormat().resolvedOptions().timeZone;
 rmSync(OUT, { recursive: true, force: true });
@@ -52,7 +54,14 @@ async function freeDates(slug: string, from: number, nights: number, guests: num
 async function main() {
   const { chromium } = await import(PLAYWRIGHT);
   const browser = await chromium.launch({ executablePath: CHROME, headless: !args.includes('--headed') });
-  const newCtx = () => browser.newContext({ viewport: { width: 1360, height: 900 }, timezoneId: TZ });
+  const env = await journeyEnv('haven', API_ORIGIN);
+  // calls this process makes itself go to the proof API under --throwaway
+  API = `${env.direct}/apis/v1`;
+  const newCtx = async () => {
+    const c = await browser.newContext({ viewport: { width: 1360, height: 900 }, timezoneId: TZ });
+    await env.route(c);
+    return c;
+  };
   const watch = (p: any, who: string) => {
     p.on('pageerror', (e: Error) => problems.push(`${who}: exception ${e.message.slice(0, 200)}`));
     p.on('console', (m: any) => {
@@ -318,6 +327,7 @@ async function main() {
       new Promise((r) => setTimeout(r, 10_000)),
     ]).catch(() => undefined);
     await Promise.race([browser.close(), new Promise((r) => setTimeout(r, 15_000))]);
+    await env.close();
   }
 }
 

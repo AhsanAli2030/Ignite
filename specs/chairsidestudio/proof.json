@@ -1,0 +1,27 @@
+{
+  "gaps": [
+    {"need": "Rating link that opens without signing in (R17); working-hours checks on booking and moves (R2, R10); weekly summary with diary fullness (R27); service validation on CRUD (R22)", "why": "The only public write is registration; workingHours is free text steps can't parse; no date-windowed or minute-sum aggregates; CRUD validation hooks are not mine to write", "closest": "Completed visits notify the client in app with a link; a signed-in client rates once via an action. Overlap, past-start and 24h rules are enforced. Stylist rating average and count are kept up to date."},
+    {"need": "Test C22: Stylist publishes a piece", "why": "No test could be written for it", "closest": "Not proven"},
+    {"need": "Test C23: Stylist cannot edit another's piece", "why": "No test could be written for it", "closest": "Not proven"},
+    {"need": "Test C25: Before and after slider", "why": "No test could be written for it", "closest": "Not proven"},
+    {"need": "Test C35: Weekly salon summary", "why": "No test could be written for it", "closest": "Not proven"},
+    {"need": "Test C36: Owner-only figures", "why": "No test could be written for it", "closest": "Not proven"},
+    {"need": "Test C26: Tessa rates her visit", "why": "no route \"me/stylist-profile\": a person's own row is \"me/client-profile\"", "closest": "Left out of the proof"},
+    {"need": "Test C27: Second rating refused", "why": "no route \"me/stylist-profile\": a person's own row is \"me/client-profile\"", "closest": "Left out of the proof"},
+    {"need": "Test C28: Rating a visit that isn't completed or out of range", "why": "no route \"me/stylist-profile\": a person's own row is \"me/client-profile\"", "closest": "Left out of the proof"},
+    {"need": "Test C29: Appointment moves in order", "why": "no route \"me/stylist-profile\": a person's own row is \"me/client-profile\"", "closest": "Left out of the proof"},
+    {"need": "Test C30: No-show", "why": "no route \"me/stylist-profile\": a person's own row is \"me/client-profile\"", "closest": "Left out of the proof"},
+    {"need": "Test C32: Booking in the past refused", "why": "no route \"me/stylist-profile\": a person's own row is \"me/client-profile\"", "closest": "Left out of the proof"},
+    {"need": "Test C33: Walk-in booked by front desk", "why": "no route \"me/stylist-profile\": a person's own row is \"me/client-profile\"", "closest": "Left out of the proof"},
+    {"need": "Test C19: Colour swatch recorded and copied", "why": "no route \"me/stylist-profile\": a person's own row is \"me/client-profile\"", "closest": "Left out of the proof"},
+    {"need": "Test C20: Invalid swatch refused", "why": "no route \"me/stylist-profile\": a person's own row is \"me/client-profile\"", "closest": "Left out of the proof"},
+    {"need": "Test C21: Complete without a swatch", "why": "no route \"me/stylist-profile\": a person's own row is \"me/client-profile\"", "closest": "Left out of the proof"},
+    {"need": "Test C6: Stylist sees only their own appointments", "why": "no route \"me/stylist-profile\": a person's own row is \"me/client-profile\"", "closest": "Left out of the proof"}
+  ],
+  "unproven": [
+    {"where": "workflows/app", "message": "The API could not be run for testing: error: script \"build\" exited with code 1 ✗ Command failed with exit code 1: bun run build Loaded Prisma config from prisma.config.ts."}
+  ],
+  "at": "2026-11-14T21:10:59.528Z",
+  "tier": "complex",
+  "domain": null
+}

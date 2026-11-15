@@ -1,0 +1,1299 @@
+{
+  "pages": [
+    {
+      "id": "home",
+      "surface": "site",
+      "path": "/",
+      "title": "What's on",
+      "kind": "home",
+      "entity": "Production",
+      "about": "Landing page of the season: hero with the next performance, a grid of current productions with poster, runtime and dates, and upcoming performances with a Book seats button."
+    },
+    {
+      "id": "show",
+      "surface": "site",
+      "path": "/shows/[slug]",
+      "title": "Show page",
+      "kind": "record",
+      "entity": "Production",
+      "about": "Production details (poster, synopsis, runtime, run dates), its performances on sale with adjusted prices from the price bands, a live countdown to curtain-up for the next performance, and a Choose seats button per performance.",
+      "lead": "Everything about the show, and the nights you can see it.",
+      "custom": true
+    },
+    {
+      "id": "season-calendar",
+      "surface": "site",
+      "path": "/calendar",
+      "title": "Season calendar",
+      "kind": "content",
+      "entity": "Performance",
+      "about": "Month calendar of every performance on sale; clicking a date opens that show's page.",
+      "custom": true
+    },
+    {
+      "id": "find-us",
+      "surface": "site",
+      "path": "/find-us",
+      "title": "Find us",
+      "kind": "content",
+      "entity": "MapLocation",
+      "about": "Map with pins for the theatre and nearby car parks, with address and notes (walking time, hours, price) for each, listed beside the map.",
+      "custom": true
+    },
+    {
+      "id": "login",
+      "surface": "site",
+      "path": "/sign-in",
+      "title": "Sign in",
+      "kind": "auth",
+      "about": "Sign in for patrons and staff with demo account cards, with a theatre photo beside the form."
+    },
+    {
+      "id": "join",
+      "surface": "site",
+      "path": "/join",
+      "title": "Create your account",
+      "kind": "auth",
+      "about": "Patron self-registration: name, email, phone and password, so tickets live in one place."
+    },
+    {
+      "id": "account-home",
+      "surface": "account",
+      "path": "/account",
+      "title": "Your evenings out",
+      "roles": "PATRON",
+      "kind": "dashboard",
+      "about": "Patron home: next upcoming performance with countdown and QR shortcut, their recent orders, and a link to browse what's on.",
+      "custom": true
+    },
+    {
+      "id": "seat-picker",
+      "surface": "account",
+      "path": "/account/performances/[id]/seats",
+      "title": "Choose your seats",
+      "roles": "PATRON",
+      "kind": "form",
+      "entity": "Order",
+      "about": "Seating map by section (Stalls, Dress circle, Upper circle, Boxes) for one performance; click seats, taken seats greyed, accessible seats marked, running total, then holds the seats for 10 minutes and continues to checkout.",
+      "lead": "Click the exact seats you want; taken seats are greyed out.",
+      "custom": true
+    },
+    {
+      "id": "checkout",
+      "surface": "account",
+      "path": "/account/checkout/[id]",
+      "title": "Checkout",
+      "roles": "PATRON",
+      "kind": "form",
+      "entity": "Order",
+      "about": "Step-by-step purchase with a progress bar: 1 seats chosen, 2 buyer details, 3 confirm and pay; shows the hold countdown and which step you are on.",
+      "lead": "Three steps to your tickets, within the 10-minute seat hold.",
+      "custom": true
+    },
+    {
+      "id": "my-tickets",
+      "surface": "account",
+      "path": "/account/tickets",
+      "title": "My tickets",
+      "roles": "PATRON",
+      "kind": "list",
+      "entity": "Ticket",
+      "about": "The patron's own tickets with show, date, seat, state and QR code to show at the door.",
+      "lead": "Your seats for every night out, each with its QR code.",
+      "empty": "You have no tickets yet. Browse what's on and pick your seats."
+    },
+    {
+      "id": "my-orders",
+      "surface": "account",
+      "path": "/account/orders",
+      "title": "My orders",
+      "roles": "PATRON",
+      "kind": "list",
+      "entity": "Order",
+      "about": "The patron's own orders with performance, total, channel and payment state.",
+      "lead": "Every purchase you've made with us.",
+      "empty": "No orders yet. Your purchases will appear here once you buy seats."
+    },
+    {
+      "id": "my-order",
+      "surface": "account",
+      "path": "/account/orders/[id]",
+      "title": "Order",
+      "roles": "PATRON",
+      "kind": "record",
+      "entity": "Order",
+      "about": "One order with its tickets and QR codes, state timeline and the confirm payment action while it is pending.",
+      "lead": "Your seats, your total and where the order stands."
+    },
+    {
+      "id": "account-profile",
+      "surface": "account",
+      "path": "/account/profile",
+      "title": "Your details",
+      "roles": "PATRON",
+      "kind": "settings",
+      "entity": "Patron",
+      "about": "Edit the patron's name and phone; email shown read-only.",
+      "lead": "The name, email and phone we use on your orders."
+    },
+    {
+      "id": "box-office-desk",
+      "surface": "boxoffice",
+      "path": "/box-office",
+      "title": "Box office desk",
+      "roles": "BOX_OFFICE",
+      "kind": "dashboard",
+      "about": "Today's performances with seats sold, a Sell tickets button for phone and walk-up buyers, a search to find an order by number or buyer, and pending orders about to release their seats.",
+      "custom": true
+    },
+    {
+      "id": "desk-sell",
+      "surface": "boxoffice",
+      "path": "/box-office/performances/[id]/sell",
+      "title": "Sell tickets",
+      "roles": "BOX_OFFICE",
+      "kind": "form",
+      "entity": "Order",
+      "about": "Seating map for one performance to click seats, with buyer name, email and channel (Box office or Phone); holds the seats and continues to desk checkout.",
+      "lead": "Pick seats for a phone or walk-up buyer.",
+      "custom": true
+    },
+    {
+      "id": "desk-checkout",
+      "surface": "boxoffice",
+      "path": "/box-office/checkout/[id]",
+      "title": "Desk checkout",
+      "roles": "BOX_OFFICE",
+      "kind": "form",
+      "entity": "Order",
+      "about": "Step-by-step: seats, buyer details, confirm payment, with a progress bar and the 10-minute hold countdown.",
+      "lead": "Confirm the buyer and take payment.",
+      "custom": true
+    },
+    {
+      "id": "desk-orders",
+      "surface": "boxoffice",
+      "path": "/box-office/orders",
+      "title": "Orders",
+      "roles": "BOX_OFFICE",
+      "kind": "list",
+      "entity": "Order",
+      "about": "All orders with status, channel, buyer and total; filter by state and channel, search by number or buyer; refund or release seats.",
+      "lead": "Every order, newest first.",
+      "empty": "No orders yet. Sell tickets from the desk to see them here."
+    },
+    {
+      "id": "desk-order",
+      "surface": "boxoffice",
+      "path": "/box-office/orders/[id]",
+      "title": "Order",
+      "roles": "BOX_OFFICE",
+      "kind": "record",
+      "entity": "Order",
+      "about": "One order with buyer details, its tickets, state timeline and actions: confirm payment, release seats, refund with a note.",
+      "lead": "The buyer, the seats and what you can do with this order."
+    },
+    {
+      "id": "desk-tickets",
+      "surface": "boxoffice",
+      "path": "/box-office/tickets",
+      "title": "Tickets",
+      "roles": "BOX_OFFICE",
+      "kind": "list",
+      "entity": "Ticket",
+      "about": "Tickets filtered by performance with seat, price, state and scanned time; void a ticket with a note.",
+      "lead": "Tickets per performance, with scan status.",
+      "empty": "No tickets have been issued yet."
+    },
+    {
+      "id": "desk-performances",
+      "surface": "boxoffice",
+      "path": "/box-office/performances",
+      "title": "Performances",
+      "roles": "BOX_OFFICE",
+      "kind": "list",
+      "entity": "Performance",
+      "about": "Performances grouped by state as a board with price adjustment, tickets sold and occupancy; close sales, and open the seat picker.",
+      "custom": true
+    },
+    {
+      "id": "desk-calendar",
+      "surface": "boxoffice",
+      "path": "/box-office/calendar",
+      "title": "Season calendar",
+      "roles": "BOX_OFFICE",
+      "kind": "content",
+      "entity": "Performance",
+      "about": "Calendar of all performances; click a date to open that performance.",
+      "custom": true
+    },
+    {
+      "id": "door-tonight",
+      "surface": "door",
+      "path": "/door",
+      "title": "Tonight at the door",
+      "roles": "DOOR_STAFF",
+      "kind": "dashboard",
+      "about": "Tonight's performances with doors-open times, tickets sold versus scanned in, and a big Start scanning button for each.",
+      "custom": true
+    },
+    {
+      "id": "door-scan",
+      "surface": "door",
+      "path": "/door/scan",
+      "title": "Door scan",
+      "roles": "DOOR_STAFF",
+      "kind": "form",
+      "entity": "Ticket",
+      "about": "Choose a performance, scan QR codes with the phone camera or type the code; shows Valid with seat, or already scanned with the time it was scanned.",
+      "lead": "Pick tonight's performance and scan each QR code.",
+      "custom": true
+    },
+    {
+      "id": "door-scanned",
+      "surface": "door",
+      "path": "/door/scanned",
+      "title": "Scanned in",
+      "roles": "DOOR_STAFF",
+      "kind": "list",
+      "entity": "Ticket",
+      "about": "Tickets with scan time and seat, filterable by performance and state.",
+      "lead": "Everyone already through the door.",
+      "empty": "Nobody has been scanned in yet. Start scanning at the door."
+    },
+    {
+      "id": "manager-dashboard",
+      "surface": "manage",
+      "path": "/manage",
+      "title": "Season dashboard",
+      "roles": "MANAGER|ADMIN",
+      "kind": "dashboard",
+      "about": "Sales for upcoming performances (tickets sold, revenue, occupancy), a donut chart of tickets sold per price band, and performances awaiting to be put on sale.",
+      "custom": true
+    },
+    {
+      "id": "manager-reports",
+      "surface": "manage",
+      "path": "/manage/reports",
+      "title": "Sales reports",
+      "roles": "MANAGER|ADMIN",
+      "kind": "dashboard",
+      "about": "Donut of tickets sold per price band for one performance or the season, and a weekly table of tickets sold, revenue and occupancy per performance.",
+      "custom": true
+    },
+    {
+      "id": "productions",
+      "surface": "manage",
+      "path": "/manage/productions",
+      "title": "Productions",
+      "roles": "MANAGER|ADMIN",
+      "kind": "list",
+      "entity": "Production",
+      "about": "All productions with title, runtime and run dates; search by title; add or open one.",
+      "lead": "Every show in the season.",
+      "empty": "No productions yet. Add the first show of the season."
+    },
+    {
+      "id": "production-new",
+      "surface": "manage",
+      "path": "/manage/productions/new",
+      "title": "New production",
+      "roles": "MANAGER|ADMIN",
+      "kind": "form",
+      "entity": "Production",
+      "about": "Create a production: title, slug, synopsis, runtime, poster and run dates.",
+      "lead": "Add a show to the season."
+    },
+    {
+      "id": "production",
+      "surface": "manage",
+      "path": "/manage/productions/[id]",
+      "title": "{$page.production.title}",
+      "roles": "MANAGER|ADMIN",
+      "kind": "record",
+      "entity": "Production",
+      "about": "One production with its details, edit action and list of its performances.",
+      "lead": "The show's details and its performances."
+    },
+    {
+      "id": "performances",
+      "surface": "manage",
+      "path": "/manage/performances",
+      "title": "Performances",
+      "roles": "MANAGER|ADMIN",
+      "kind": "list",
+      "entity": "Performance",
+      "about": "Board of performances by state with price adjustment and occupancy; put on sale, close, reopen, mark completed or cancel with a note.",
+      "custom": true
+    },
+    {
+      "id": "performance-new",
+      "surface": "manage",
+      "path": "/manage/performances/new",
+      "title": "New performance",
+      "roles": "MANAGER|ADMIN",
+      "kind": "form",
+      "entity": "Performance",
+      "about": "Create a performance: production, start time, doors open, notes and price adjustment percent.",
+      "lead": "Schedule one showing of a production."
+    },
+    {
+      "id": "performance",
+      "surface": "manage",
+      "path": "/manage/performances/[id]",
+      "title": "Performance",
+      "roles": "MANAGER|ADMIN",
+      "kind": "record",
+      "entity": "Performance",
+      "about": "One performance with tickets sold, revenue, occupancy, state timeline and actions: put on sale, close, reopen, complete, cancel with a note, send sales summary.",
+      "lead": "Sales, state and the actions for this showing."
+    },
+    {
+      "id": "price-bands",
+      "surface": "manage",
+      "path": "/manage/price-bands",
+      "title": "Price bands",
+      "roles": "MANAGER|ADMIN",
+      "kind": "list",
+      "entity": "PriceBand",
+      "about": "All price bands with name, price and description; add or edit.",
+      "lead": "The price levels seats are grouped into.",
+      "empty": "No price bands yet. Add a band, then assign seats to it."
+    },
+    {
+      "id": "price-band-new",
+      "surface": "manage",
+      "path": "/manage/price-bands/new",
+      "title": "New price band",
+      "roles": "MANAGER|ADMIN",
+      "kind": "form",
+      "entity": "PriceBand",
+      "about": "Create a price band with name, price and description.",
+      "lead": "Name a price level and set what it costs."
+    },
+    {
+      "id": "seats",
+      "surface": "manage",
+      "path": "/manage/seats",
+      "title": "Seats",
+      "roles": "MANAGER|ADMIN",
+      "kind": "list",
+      "entity": "Seat",
+      "about": "All seats with section, row, number, price band and accessible flag; filter by section and band.",
+      "lead": "The 1,200 seats with section and price band.",
+      "empty": "No seats yet. Add seats to build the seating map."
+    },
+    {
+      "id": "seat-edit",
+      "surface": "manage",
+      "path": "/manage/seats/[id]",
+      "title": "Edit seat",
+      "roles": "MANAGER|ADMIN",
+      "kind": "form",
+      "entity": "Seat",
+      "about": "Edit one seat's section, row, number, price band and accessible flag.",
+      "lead": "Change a seat's price band or accessibility."
+    },
+    {
+      "id": "manager-orders",
+      "surface": "manage",
+      "path": "/manage/orders",
+      "title": "Orders",
+      "roles": "MANAGER|ADMIN",
+      "kind": "list",
+      "entity": "Order",
+      "about": "All orders with state, channel, buyer and total; filter, search, refund or release seats.",
+      "lead": "All orders across the season.",
+      "empty": "No orders yet. They appear as soon as tickets are sold."
+    },
+    {
+      "id": "manager-order",
+      "surface": "manage",
+      "path": "/manage/orders/[id]",
+      "title": "Order",
+      "roles": "MANAGER|ADMIN",
+      "kind": "record",
+      "entity": "Order",
+      "about": "One order with its tickets, state timeline and refund or release actions.",
+      "lead": "Buyer, seats and state of one order."
+    },
+    {
+      "id": "manager-tickets",
+      "surface": "manage",
+      "path": "/manage/tickets",
+      "title": "Tickets",
+      "roles": "MANAGER|ADMIN",
+      "kind": "list",
+      "entity": "Ticket",
+      "about": "Tickets per performance with seat, price, state and scan time; void a ticket with a note.",
+      "lead": "Every ticket with its scan status.",
+      "empty": "No tickets have been issued yet."
+    },
+    {
+      "id": "manager-calendar",
+      "surface": "manage",
+      "path": "/manage/calendar",
+      "title": "Season calendar",
+      "roles": "MANAGER|ADMIN",
+      "kind": "content",
+      "entity": "Performance",
+      "about": "Calendar of all performances by state; click a date to open that performance.",
+      "custom": true
+    },
+    {
+      "id": "map-locations",
+      "surface": "manage",
+      "path": "/manage/venue",
+      "title": "Venue and parking",
+      "roles": "MANAGER|ADMIN",
+      "kind": "list",
+      "entity": "MapLocation",
+      "about": "Theatre and car park pins with address and notes; add or edit.",
+      "lead": "The pins shown on the Find us map.",
+      "empty": "No pins yet. Add the theatre and nearby car parks."
+    },
+    {
+      "id": "map-location-new",
+      "surface": "manage",
+      "path": "/manage/venue/new",
+      "title": "New map pin",
+      "roles": "MANAGER|ADMIN",
+      "kind": "form",
+      "entity": "MapLocation",
+      "about": "Create a pin: name, kind, address, latitude and longitude, notes.",
+      "lead": "Add the theatre or a car park to the map."
+    }
+  ],
+  "surfaces": {
+    "site": {
+      "layout": "storefront",
+      "access": "public",
+      "basePath": "/",
+      "home": "home"
+    },
+    "account": {
+      "layout": "account",
+      "access": "PATRON",
+      "basePath": "/account",
+      "home": "account-home",
+      "menu": "account"
+    },
+    "boxoffice": {
+      "layout": "console",
+      "access": "BOX_OFFICE",
+      "basePath": "/box-office",
+      "home": "box-office-desk",
+      "menu": "boxoffice"
+    },
+    "door": {
+      "layout": "console",
+      "access": "DOOR_STAFF",
+      "basePath": "/door",
+      "home": "door-tonight",
+      "menu": "door"
+    },
+    "manage": {
+      "layout": "console",
+      "access": "MANAGER|ADMIN",
+      "basePath": "/manage",
+      "home": "manager-dashboard",
+      "menu": "manage"
+    }
+  },
+  "navbar": {
+    "links": [
+      {
+        "label": "What's on",
+        "page": "home"
+      },
+      {
+        "label": "Calendar",
+        "page": "season-calendar"
+      },
+      {
+        "label": "Find us",
+        "page": "find-us"
+      }
+    ],
+    "account": {
+      "signedOut": [
+        {
+          "label": "Sign in",
+          "page": "login",
+          "icon": "Ticket"
+        },
+        {
+          "label": "Join",
+          "page": "join",
+          "icon": "Drama"
+        }
+      ],
+      "byRole": {
+        "PATRON": [
+          {
+            "label": "Your evenings",
+            "page": "account-home",
+            "icon": "Drama"
+          },
+          {
+            "label": "My tickets",
+            "page": "my-tickets",
+            "icon": "Ticket"
+          },
+          {
+            "label": "Past orders",
+            "page": "my-orders",
+            "icon": "Receipt"
+          },
+          {
+            "label": "Your details",
+            "page": "account-profile",
+            "icon": "Contact"
+          }
+        ],
+        "BOX_OFFICE": [
+          {
+            "label": "The desk",
+            "page": "box-office-desk",
+            "icon": "Store"
+          },
+          {
+            "label": "Orders",
+            "page": "desk-orders",
+            "icon": "Receipt"
+          },
+          {
+            "label": "Tickets",
+            "page": "desk-tickets",
+            "icon": "Ticket"
+          }
+        ],
+        "DOOR_STAFF": [
+          {
+            "label": "Tonight",
+            "page": "door-tonight",
+            "icon": "DoorOpen"
+          },
+          {
+            "label": "Scan",
+            "page": "door-scan",
+            "icon": "ScanLine"
+          }
+        ],
+        "MANAGER": [
+          {
+            "label": "The season",
+            "page": "manager-dashboard",
+            "icon": "Theater"
+          },
+          {
+            "label": "Performances",
+            "page": "performances",
+            "icon": "CalendarClock"
+          },
+          {
+            "label": "Price bands",
+            "page": "price-bands",
+            "icon": "Coins"
+          }
+        ],
+        "ADMIN": [
+          {
+            "label": "The season",
+            "page": "manager-dashboard",
+            "icon": "Theater"
+          },
+          {
+            "label": "Orders",
+            "page": "manager-orders",
+            "icon": "Receipt"
+          },
+          {
+            "label": "Venue pins",
+            "page": "map-locations",
+            "icon": "MapPinned"
+          }
+        ]
+      }
+    }
+  },
+  "footer": {
+    "note": "© Curtain Call Theatre",
+    "about": "An independent theatre with 1,200 seats and a new season every year.",
+    "columns": [
+      {
+        "title": "Visit",
+        "links": [
+          {
+            "label": "What's on",
+            "page": "home"
+          },
+          {
+            "label": "Season calendar",
+            "page": "season-calendar"
+          },
+          {
+            "label": "Find us and parking",
+            "page": "find-us"
+          }
+        ]
+      },
+      {
+        "title": "Your tickets",
+        "links": [
+          {
+            "label": "Sign in",
+            "page": "login"
+          },
+          {
+            "label": "Create account",
+            "page": "join"
+          }
+        ]
+      }
+    ],
+    "trust": [
+      {
+        "icon": "Armchair",
+        "title": "Pick your exact seat",
+        "text": "Choose from the live seating map"
+      },
+      {
+        "icon": "QrCode",
+        "title": "Tickets on your phone",
+        "text": "A QR code for every seat"
+      }
+    ]
+  },
+  "menus": {
+    "account": [
+      {
+        "label": "Your visits",
+        "items": [
+          {
+            "label": "Your evenings",
+            "page": "account-home",
+            "icon": "Drama"
+          },
+          {
+            "label": "My tickets",
+            "page": "my-tickets",
+            "icon": "Ticket"
+          },
+          {
+            "label": "Orders",
+            "page": "my-orders",
+            "icon": "Receipt"
+          },
+          {
+            "label": "Your details",
+            "page": "account-profile",
+            "icon": "Contact"
+          }
+        ]
+      }
+    ],
+    "boxoffice": [
+      {
+        "label": "Selling",
+        "items": [
+          {
+            "label": "Desk",
+            "page": "box-office-desk",
+            "icon": "Store"
+          },
+          {
+            "label": "Orders",
+            "page": "desk-orders",
+            "icon": "Receipt",
+            "badge": {
+              "entity": "Order",
+              "states": [
+                "PENDING"
+              ]
+            }
+          },
+          {
+            "label": "Tickets",
+            "page": "desk-tickets",
+            "icon": "Ticket"
+          }
+        ]
+      },
+      {
+        "label": "Season",
+        "items": [
+          {
+            "label": "Performances",
+            "page": "desk-performances",
+            "icon": "CalendarClock"
+          },
+          {
+            "label": "Calendar",
+            "page": "desk-calendar",
+            "icon": "CalendarDays"
+          }
+        ]
+      }
+    ],
+    "door": [
+      {
+        "label": "Entrance",
+        "items": [
+          {
+            "label": "Tonight",
+            "page": "door-tonight",
+            "icon": "DoorOpen"
+          },
+          {
+            "label": "Scan",
+            "page": "door-scan",
+            "icon": "ScanLine"
+          },
+          {
+            "label": "Scanned in",
+            "page": "door-scanned",
+            "icon": "CheckCheck"
+          }
+        ]
+      }
+    ],
+    "manage": [
+      {
+        "label": "Season",
+        "items": [
+          {
+            "label": "Dashboard",
+            "page": "manager-dashboard",
+            "icon": "Theater"
+          },
+          {
+            "label": "Reports",
+            "page": "manager-reports",
+            "icon": "ChartPie"
+          },
+          {
+            "label": "Productions",
+            "page": "productions",
+            "icon": "Clapperboard"
+          },
+          {
+            "label": "Performances",
+            "page": "performances",
+            "icon": "CalendarClock",
+            "badge": {
+              "entity": "Performance",
+              "states": [
+                "DRAFT"
+              ]
+            }
+          },
+          {
+            "label": "Calendar",
+            "page": "manager-calendar",
+            "icon": "CalendarDays"
+          }
+        ]
+      },
+      {
+        "label": "Sales",
+        "items": [
+          {
+            "label": "Orders",
+            "page": "manager-orders",
+            "icon": "Receipt"
+          },
+          {
+            "label": "Tickets",
+            "page": "manager-tickets",
+            "icon": "Ticket"
+          }
+        ]
+      },
+      {
+        "label": "House",
+        "items": [
+          {
+            "label": "Price bands",
+            "page": "price-bands",
+            "icon": "Coins"
+          },
+          {
+            "label": "Seats",
+            "page": "seats",
+            "icon": "Armchair"
+          },
+          {
+            "label": "Venue and parking",
+            "page": "map-locations",
+            "icon": "MapPinned"
+          }
+        ]
+      }
+    ]
+  },
+  "labels": {
+    "entities": {
+      "Production": {
+        "name": "Production",
+        "plural": "Productions",
+        "icon": "Clapperboard"
+      },
+      "PriceBand": {
+        "name": "Price band",
+        "plural": "Price bands",
+        "icon": "Coins"
+      },
+      "Seat": {
+        "name": "Seat",
+        "plural": "Seats",
+        "icon": "Armchair"
+      },
+      "Performance": {
+        "name": "Performance",
+        "plural": "Performances",
+        "icon": "CalendarClock"
+      },
+      "Patron": {
+        "name": "Patron",
+        "plural": "Patrons",
+        "icon": "Contact"
+      },
+      "MapLocation": {
+        "name": "Map pin",
+        "plural": "Map pins",
+        "icon": "MapPinned"
+      },
+      "Order": {
+        "name": "Order",
+        "plural": "Orders",
+        "icon": "Receipt"
+      },
+      "Ticket": {
+        "name": "Ticket",
+        "plural": "Tickets",
+        "icon": "Ticket"
+      }
+    },
+    "states": {
+      "ticketFlow": {
+        "VALID": {
+          "text": "Valid",
+          "tone": "success",
+          "icon": "BadgeCheck"
+        },
+        "SCANNED": {
+          "text": "Scanned in",
+          "tone": "info",
+          "icon": "ScanLine"
+        },
+        "VOID": {
+          "text": "Void",
+          "tone": "danger",
+          "icon": "Ban"
+        }
+      },
+      "orderFlow": {
+        "PENDING": {
+          "text": "Awaiting payment",
+          "tone": "warning",
+          "icon": "Hourglass"
+        },
+        "PAID": {
+          "text": "Paid",
+          "tone": "success",
+          "icon": "BadgeCheck"
+        },
+        "EXPIRED": {
+          "text": "Expired",
+          "tone": "muted",
+          "icon": "TimerOff"
+        },
+        "REFUNDED": {
+          "text": "Refunded",
+          "tone": "danger",
+          "icon": "Undo2"
+        }
+      },
+      "performanceFlow": {
+        "DRAFT": {
+          "text": "Draft",
+          "tone": "muted",
+          "icon": "PencilLine"
+        },
+        "ON_SALE": {
+          "text": "On sale",
+          "tone": "success",
+          "icon": "Ticket"
+        },
+        "CLOSED": {
+          "text": "Sales closed",
+          "tone": "warning",
+          "icon": "Lock"
+        },
+        "COMPLETED": {
+          "text": "Completed",
+          "tone": "info",
+          "icon": "CircleCheck"
+        },
+        "CANCELLED": {
+          "text": "Cancelled",
+          "tone": "danger",
+          "icon": "CircleX"
+        }
+      }
+    },
+    "enums": {
+      "Seat.section": {
+        "STALLS": {
+          "text": "Stalls"
+        },
+        "DRESS_CIRCLE": {
+          "text": "Dress circle"
+        },
+        "UPPER_CIRCLE": {
+          "text": "Upper circle"
+        },
+        "BOXES": {
+          "text": "Boxes"
+        }
+      },
+      "Order.channel": {
+        "ONLINE": {
+          "text": "Online",
+          "icon": "Globe"
+        },
+        "BOX_OFFICE": {
+          "text": "Box office",
+          "icon": "Store"
+        },
+        "PHONE": {
+          "text": "Phone",
+          "icon": "Phone"
+        }
+      },
+      "MapLocation.kind": {
+        "THEATRE": {
+          "text": "Theatre",
+          "icon": "Theater"
+        },
+        "CAR_PARK": {
+          "text": "Car park",
+          "icon": "ParkingCircle"
+        }
+      }
+    },
+    "fields": {
+      "Performance.priceAdjustmentPercent": "Price adjustment (%)",
+      "Performance.ticketsSold": "Tickets sold",
+      "Performance.occupancyPercent": "Occupancy (%)",
+      "Production.runtimeMinutes": "Runtime (minutes)",
+      "Ticket.qrCode": "QR code",
+      "MapLocation.latitudeMicro": "Latitude (millionths of a degree)",
+      "MapLocation.longitudeMicro": "Longitude (millionths of a degree)"
+    },
+    "formats": {
+      "Production.poster": {
+        "image": {
+          "size": "sm",
+          "shape": "square"
+        }
+      }
+    }
+  },
+  "auth": {
+    "signInPage": "login",
+    "registerPage": "join",
+    "landing": {
+      "PATRON": "account-home",
+      "BOX_OFFICE": "box-office-desk",
+      "DOOR_STAFF": "door-tonight",
+      "MANAGER": "manager-dashboard",
+      "ADMIN": "manager-dashboard",
+      "*": "home"
+    }
+  },
+  "entities": {
+    "PriceBand": {
+      "api": {
+        "list": "BOX_OFFICE|MANAGER|ADMIN",
+        "detail": "BOX_OFFICE|MANAGER|ADMIN",
+        "create": "MANAGER|ADMIN",
+        "update": "MANAGER|ADMIN",
+        "delete": "MANAGER|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "name",
+          "price",
+          "description"
+        ],
+        "form": [
+          "name",
+          "price",
+          "description"
+        ],
+        "search": [
+          "name"
+        ],
+        "public": [
+          "name",
+          "price",
+          "description"
+        ]
+      }
+    },
+    "Production": {
+      "api": {
+        "list": "PATRON|BOX_OFFICE|DOOR_STAFF|MANAGER|ADMIN",
+        "detail": "PATRON|BOX_OFFICE|DOOR_STAFF|MANAGER|ADMIN",
+        "create": "MANAGER|ADMIN",
+        "update": "MANAGER|ADMIN",
+        "delete": "MANAGER|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "title",
+          "runtimeMinutes",
+          "openingDate",
+          "closingDate"
+        ],
+        "form": [
+          "title",
+          "slug",
+          "synopsis",
+          "runtimeMinutes",
+          "poster",
+          "openingDate",
+          "closingDate"
+        ],
+        "search": [
+          "title"
+        ],
+        "public": [
+          "slug",
+          "title",
+          "synopsis",
+          "runtimeMinutes",
+          "poster",
+          "openingDate",
+          "closingDate"
+        ],
+        "publicKey": "slug"
+      },
+      "detail": {
+        "include": {
+          "performances": [
+            "startsAt",
+            "state",
+            "priceAdjustmentPercent",
+            "occupancyPercent"
+          ]
+        }
+      }
+    },
+    "Seat": {
+      "api": {
+        "list": "PATRON|BOX_OFFICE|MANAGER|ADMIN",
+        "detail": "PATRON|BOX_OFFICE|MANAGER|ADMIN",
+        "create": "MANAGER|ADMIN",
+        "update": "MANAGER|ADMIN",
+        "delete": "MANAGER|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "section",
+          "row",
+          "number",
+          "priceBand",
+          "accessible"
+        ],
+        "form": [
+          "section",
+          "row",
+          "number",
+          "priceBand",
+          "accessible"
+        ],
+        "search": [
+          "row"
+        ]
+      }
+    },
+    "Performance": {
+      "api": {
+        "list": "PATRON|BOX_OFFICE|DOOR_STAFF|MANAGER|ADMIN",
+        "detail": "PATRON|BOX_OFFICE|DOOR_STAFF|MANAGER|ADMIN",
+        "create": "MANAGER|ADMIN",
+        "update": "MANAGER|ADMIN",
+        "delete": "MANAGER|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "production",
+          "startsAt",
+          "state",
+          "priceAdjustmentPercent",
+          "ticketsSold",
+          "occupancyPercent"
+        ],
+        "form": [
+          "production",
+          "startsAt",
+          "doorsOpenAt",
+          "notes",
+          "priceAdjustmentPercent"
+        ],
+        "search": [
+          "code",
+          "notes"
+        ],
+        "dateField": "startsAt",
+        "public": [
+          "production",
+          "startsAt",
+          "doorsOpenAt",
+          "notes",
+          "priceAdjustmentPercent",
+          "ticketsSold",
+          "occupancyPercent"
+        ]
+      },
+      "publicWhere": {
+        "state": [
+          "ON_SALE",
+          "CLOSED"
+        ]
+      },
+      "detail": {
+        "include": {
+          "tickets": [
+            "seat",
+            "price",
+            "state",
+            "scannedAt"
+          ]
+        }
+      }
+    },
+    "Patron": {
+      "api": {
+        "list": "BOX_OFFICE|MANAGER|ADMIN",
+        "detail": "PATRON|BOX_OFFICE|MANAGER|ADMIN",
+        "update": "PATRON|MANAGER|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "fullName",
+          "email",
+          "phone"
+        ],
+        "form": [
+          "fullName",
+          "phone"
+        ],
+        "search": [
+          "fullName",
+          "email"
+        ]
+      }
+    },
+    "MapLocation": {
+      "api": {
+        "list": "MANAGER|ADMIN",
+        "detail": "MANAGER|ADMIN",
+        "create": "MANAGER|ADMIN",
+        "update": "MANAGER|ADMIN",
+        "delete": "MANAGER|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "name",
+          "kind",
+          "address",
+          "notes"
+        ],
+        "form": [
+          "name",
+          "kind",
+          "address",
+          "latitudeMicro",
+          "longitudeMicro",
+          "notes"
+        ],
+        "search": [
+          "name",
+          "address"
+        ],
+        "public": [
+          "name",
+          "kind",
+          "address",
+          "latitudeMicro",
+          "longitudeMicro",
+          "notes"
+        ]
+      }
+    },
+    "Order": {
+      "api": {
+        "list": "PATRON|BOX_OFFICE|MANAGER|ADMIN",
+        "detail": "PATRON|BOX_OFFICE|MANAGER|ADMIN",
+        "create": "PATRON|BOX_OFFICE|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "orderNumber",
+          "performance",
+          "buyerName",
+          "channel",
+          "total",
+          "state",
+          "placedAt"
+        ],
+        "form": [
+          "performance",
+          "buyerName",
+          "buyerEmail",
+          "channel"
+        ],
+        "search": [
+          "orderNumber",
+          "buyerName",
+          "buyerEmail"
+        ],
+        "dateField": "placedAt"
+      },
+      "detail": {
+        "include": {
+          "tickets": [
+            "seat",
+            "price",
+            "qrCode",
+            "state"
+          ]
+        }
+      }
+    },
+    "Ticket": {
+      "api": {
+        "list": "PATRON|BOX_OFFICE|DOOR_STAFF|MANAGER|ADMIN",
+        "detail": "PATRON|BOX_OFFICE|DOOR_STAFF|MANAGER|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "performance",
+          "seat",
+          "price",
+          "state",
+          "scannedAt",
+          "qrCode"
+        ],
+        "form": [],
+        "search": [
+          "qrCode"
+        ]
+      }
+    }
+  }
+}

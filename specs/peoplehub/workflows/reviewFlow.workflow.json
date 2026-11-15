@@ -1,0 +1,16 @@
+{"kind": "stateMachine", "name": "reviewFlow", "subject": "Review", "initial": "NOT_STARTED", "states": ["NOT_STARTED", "SELF_ASSESSMENT", "MANAGER_REVIEW", "SHARED", "ACKNOWLEDGED"], "final": ["ACKNOWLEDGED"], "transitions": [
+  {"action": "start", "label": "Start review", "from": ["NOT_STARTED"], "to": "SELF_ASSESSMENT", "roles": "HR"},
+  {"action": "submitSelf", "label": "Submit self assessment", "from": ["SELF_ASSESSMENT"], "to": "MANAGER_REVIEW", "roles": "EMPLOYEE", "pre": {"requireFields": ["selfAssessment"]}, "effects": [
+    {"notify": {"to": "$row.reviewer.user", "title": "A review is waiting for you", "kind": "reviews"}}
+  ]},
+  {"action": "share", "label": "Share with employee", "from": ["MANAGER_REVIEW"], "to": "SHARED", "roles": "MANAGER", "pre": {"requireFields": ["rating", "managerAssessment"]}, "effects": [
+    {"notify": {"to": "$row.employee.user", "title": "Your review is ready", "kind": "reviews"}}
+  ]},
+  {"action": "acknowledge", "label": "Acknowledge", "from": ["SHARED"], "to": "ACKNOWLEDGED", "roles": "EMPLOYEE"},
+  {"action": "reviewWithoutSelf", "label": "Review without self assessment", "from": ["SELF_ASSESSMENT"], "to": "MANAGER_REVIEW", "roles": "MANAGER", "pre": {
+    "where": [
+      {"test": {"$row.cycle.state": "CLOSED"}, "message": "The review cycle must be closed."},
+      {"test": {"$row.selfAssessment": {"isNull": true}}, "message": "A self assessment was already written."}
+    ]
+  }}
+]}

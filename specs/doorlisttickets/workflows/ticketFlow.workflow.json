@@ -1,0 +1,4 @@
+{"kind": "stateMachine", "name": "ticketFlow", "label": "Ticket", "subject": "Ticket", "initial": "VALID", "states": ["VALID", "CHECKED_IN", "VOID"], "final": ["CHECKED_IN", "VOID"], "transitions": [
+  {"action": "checkIn", "label": "Check in", "from": ["VALID"], "to": "CHECKED_IN", "roles": "DOOR_STAFF|ORGANISER", "effects": [{"set": {"checkedInAt": "$now"}}], "implements": ["R4", "R11"]},
+  {"action": "voidTicket", "label": "Void ticket", "from": ["VALID"], "to": "VOID", "roles": "ORGANISER|system", "pre": {"requireNote": "Why is this ticket void?"}}
+]}

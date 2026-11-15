@@ -1,5 +1,7 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { Clock } from './clock';
+import { Fx } from './fx';
+import { parseIsoParts } from './value-utils';
 import { httpError } from './errors';
 import { AttachmentService } from './attachments';
 import { ChatService } from './chat';
@@ -7,6 +9,7 @@ import { LiveBus } from './live';
 import { NotificationService, type NotificationInput } from './notifications';
 import { InvalidCardError, PaymentGateway, type CardInput, type ChargeResult } from './payments';
 import { AppRegistry } from './registry';
+import { ScopeService } from './scope';
 import { SequenceService } from './sequence';
 import type { Actor, StepCtx, Tx } from './types';
 
@@ -22,12 +25,11 @@ export interface Firer {
   ): Promise<boolean>;
 }
 
+
+/** Fixed milliseconds of a duration (a calendar month counts 30 days here; to add one, use `shiftIso`). */
 export function parseIsoDuration(raw: string): number {
-  const m = /^(-)?P(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?)?$/.exec(String(raw).trim());
-  if (!m) throw new Error(`invalid ISO-8601 duration "${raw}"`);
-  const [, neg, d, h, mi, s] = m;
-  const ms = ((+(d ?? 0) * 24 + +(h ?? 0)) * 60 + +(mi ?? 0)) * 60_000 + +(s ?? 0) * 1000;
-  return neg ? -ms : ms;
+  const p = parseIsoParts(raw);
+  return p.ms + p.months * 30 * 86_400_000;
 }
 
 /**
@@ -41,6 +43,33 @@ export class Runtime {
   /** The stay engine, for compiled `stay` steps (set by StayEngine itself; absent in apps without stays). */
   stay?: import('./stay').StayEngine;
   dispatch?: import('./dispatch').DispatchEngine;
+  /** The one way rows are written, so an entity's rules hold whoever writes (set by WriteGateway itself at boot). */
+  write!: import('./write').WriteGateway;
+  /** The richer field types' values: conversions, kept values and rollups (set by Values itself at boot). */
+  values!: import('./values').Values;
+  /** The functions compiled expressions call: text, numbers, dates in the app's time zone, formats, moment tokens. */
+  readonly fx: Fx;
+  /** P1: email through the Outbox (set by the outbox feature; absent in apps that send none). */
+  outbox?: {
+    send(tx: Tx, m: { to: unknown; subject: string; text: string; template?: string; cta?: { label: string; url: string } | null }): Promise<number>;
+  };
+  /** U2: what a sign-up does for its account (set by the account feature). */
+  account?: {
+    signedUp(tx: Tx, user: { id: string; email: string; role: string; firstName: string }): Promise<void>;
+    mustVerify(role: string): boolean;
+  };
+  /** A1: workspaces (set by the tenancy feature). */
+  tenancy?: import('./types').TenancyHooks;
+  /** P2: background jobs (set by the jobs feature). */
+  jobs?: { enqueue(tx: Tx, actor: Actor, name: string, input?: Record<string, unknown>): Promise<string> };
+  /** Work the server does by itself each tick (schedules, the Outbox, jobs): the test hook runs them all at once. */
+  readonly workers: { name: string; run(asOf: Date): Promise<unknown> }[] = [];
+  /** L9: first answers per Idempotency-Key (set by the idempotency feature; absent in apps without idempotent actions). */
+  idempotency?: {
+    find(tx: Tx, userId: string, procedure: string, key: string): Promise<unknown | null>;
+    claim(tx: Tx, userId: string, procedure: string, key: string): Promise<void>;
+    save(tx: Tx, userId: string, procedure: string, key: string, response: unknown): Promise<void>;
+  };
 
   constructor(
     readonly clock: Clock,
@@ -51,7 +80,24 @@ export class Runtime {
     readonly live: LiveBus,
     readonly files: AttachmentService,
     readonly chat: ChatService,
-  ) {}
+    readonly scope: ScopeService,
+  ) {
+    this.fx = new Fx(
+      () => this.registry.timezone,
+      () => this.registry.locale,
+      () => this.clock.now(),
+      () => this.registry.settings,
+    );
+  }
+
+  /**
+   * S2: an id an action's input carries names a row the caller could read, matching the input's `where`. A machine
+   * call (a trigger, a timer: `via` is set) keeps the `where` and skips the ownership part.
+   */
+  async ref(tx: Tx, ctx: Pick<StepCtx, 'actor' | 'via'>, entity: string, id: unknown, field: string, where?: Record<string, unknown>): Promise<void> {
+    const actor = ctx.via ? { ...ctx.actor, system: true } : ctx.actor;
+    await this.scope.assertRef(tx, entity, id, actor, field, where);
+  }
 
   /** `chat` step: the app says something in a record's chat. */
   chatSay(tx: Tx, entity: string, recordId: string, text: string): Promise<void> {
@@ -124,21 +170,28 @@ export class Runtime {
     const v = (A * B) / C;
     return round === 'floor' ? Math.floor(v) : Math.round(v);
   }
+  /** Minor units per major unit of the app's currency: 100 for USD, 1 for JPY, 1000 for KWD (S9). */
+  get minor(): number {
+    const digits = new Intl.NumberFormat('en', { style: 'currency', currency: this.registry.currency }).resolvedOptions().maximumFractionDigits ?? 2;
+    return 10 ** digits;
+  }
   money(cents: unknown): string {
-    return new Intl.NumberFormat(this.registry.locale, { style: 'currency', currency: this.registry.currency }).format(Number(cents ?? 0) / 100);
+    return new Intl.NumberFormat(this.registry.locale, { style: 'currency', currency: this.registry.currency }).format(Number(cents ?? 0) / this.minor);
   }
   str(x: unknown): string {
     if (x == null) return '';
     if (x instanceof Date) return x.toISOString().slice(0, 10);
     return String(x);
   }
-  date(x: unknown): string {
+  /** A date (stored as midnight UTC) as the locale writes it; `moment`: the day a moment falls on in the app's zone (T7). */
+  date(x: unknown, moment = false): string {
     const t = this.ms(x);
-    return t == null ? '' : new Date(t).toLocaleDateString(this.registry.locale, { timeZone: 'UTC', dateStyle: 'medium' });
+    return t == null ? '' : new Date(t).toLocaleDateString(this.registry.locale, { timeZone: moment ? this.registry.timezone : 'UTC', dateStyle: 'medium' });
   }
+  /** T7: a moment as the app's clock shows it (its time zone), not the server's. */
   datetime(x: unknown): string {
     const t = this.ms(x);
-    return t == null ? '' : new Date(t).toLocaleString(this.registry.locale, { dateStyle: 'medium', timeStyle: 'short' });
+    return t == null ? '' : new Date(t).toLocaleString(this.registry.locale, { dateStyle: 'medium', timeStyle: 'short', timeZone: this.registry.timezone });
   }
   /** `{plural:$n|# night|# nights}`: the locale's form for the count, # written as the number. */
   plural(x: unknown, one: string, other: string): string {
@@ -183,15 +236,53 @@ export class Runtime {
   }
 
   // ── side effects ────────────────────────────────────────────────────────────
-  notify(tx: Tx, to: { users?: (string | null | undefined)[]; roles?: string[] }, n: NotificationInput): Promise<void> {
-    return this.notifications.send(tx, to, n);
+  /** In the app and/or by email (P1: `channels`), to those of the people named who may read the record. */
+  async notify(tx: Tx, to: { users?: (string | null | undefined)[]; roles?: string[] }, n: NotificationInput): Promise<void> {
+    const told = await this.notifications.send(tx, to, n);
+    if (n.channels?.includes('email') && told.length) {
+      if (!this.outbox) throw new Error('this app sends no email: its spec has no email channel (run app:gen)');
+      const web = (process.env.APP_WEB_URL ?? '').replace(/\/$/, '');
+      await this.outbox.send(tx, { to: told, subject: n.title, text: n.body ?? n.title, cta: n.link ? { label: n.title, url: n.link.startsWith('http') ? n.link : `${web}${n.link}` } : null });
+    }
   }
 
-  /** Next human-readable number for an entity with `numbering`. */
-  async number(tx: Tx, entity: string): Promise<string> {
+  /**
+   * Next human-readable number for an entity with `numbering`. D19: a series per year (`INV-2026-0001`) or per parent
+   * record (each project's tasks from 1): the row being created says which.
+   */
+  async number(tx: Tx, entity: string, row?: Record<string, unknown>): Promise<string> {
     const meta = this.registry.entity(entity);
-    if (!meta.numbering) throw new Error(`${entity} has no numbering`);
-    return this.sequences.format(tx, meta.numbering);
+    const n = meta.numbering;
+    if (!n) throw new Error(`${entity} has no numbering`);
+    // A1: each workspace counts from the start on its own
+    const ws = meta.tenant && typeof row?.workspaceId === 'string' ? `@${row.workspaceId}` : '';
+    if (!n.per && !ws) return this.sequences.format(tx, n);
+    if (!n.per) return `${n.prefix}${String(await this.sequences.next(tx, `${n.seq}${ws}`.slice(0, 191), n.start)).padStart(n.pad, '0')}`;
+    if (n.per === 'year') {
+      const year = new Intl.DateTimeFormat('en-CA', { timeZone: this.registry.timezone, year: 'numeric' }).format(this.now());
+      const v = await this.sequences.next(tx, `${n.seq}${ws}:${year}`.slice(0, 191), n.start);
+      return `${n.prefix}${year}-${String(v).padStart(n.pad, '0')}`;
+    }
+    const fk = meta.fields[n.per]?.fk ?? `${n.per}Id`;
+    const parent = row?.[fk];
+    if (typeof parent !== 'string' || !parent) this.fail(400, `${n.per} is required to number a ${entity}`);
+    const v = await this.sequences.next(tx, `${n.seq}:${parent}`.slice(0, 191), n.start);
+    return `${n.prefix}${String(v).padStart(n.pad, '0')}`;
+  }
+
+  /**
+   * A1: the workspace a compiled step writes into: the request's, else (a timer, a schedule) the row it runs for.
+   */
+  ws(ctx: { actor: Actor; row?: unknown }): string {
+    const ws = ctx.actor.ws ?? ((ctx.row as { workspaceId?: unknown } | null | undefined)?.workspaceId as string | undefined);
+    if (!ws) this.fail(400, 'This needs a workspace: run it from inside one');
+    return ws as string;
+  }
+
+  /** A1: a compiled step's query over a tenant entity stays in the workspace it runs for (anything, for a schedule). */
+  tw(ctx: { actor: Actor; row?: unknown }): Record<string, unknown> {
+    const ws = ctx.actor.ws ?? ((ctx.row as { workspaceId?: unknown } | null | undefined)?.workspaceId as string | undefined);
+    return ws ? { workspaceId: ws } : ctx.actor.system ? {} : { workspaceId: '__no_workspace__' };
   }
 
   /** Append a workflow history event (also used for creation). */

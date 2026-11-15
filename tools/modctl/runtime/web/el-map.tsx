@@ -20,18 +20,26 @@
  *   stacked  the map over a strip of cards: scrolling the strip moves the map to the card in the middle;
  *   inset    the list first, with a small map card beside it;
  *   full     the map fills the space, with a floating panel to search, filter and pick from.
+ * Drawing a zone (`draw: "area"`): click to add corners, drag a corner to move it, Backspace takes the last one away, Enter or
+ * a double-click closes the shape, Escape puts back what was saved; "Clear" starts again and "Done" keeps it (on the
+ * record's `area` field, or in a form input). The keyboard draws too: a crosshair moved with the arrow keys, Enter adding
+ * a corner where it stands. Other rows' zones (`areas`) are drawn under it, each named; `inArea` says whether a point
+ * lies in one.
  * Around them: "search this area" (the list keeps to the places in view), a legend by `category` that hides and shows each
  * kind, "near me" with distance rings and distances, a `heat` layer, full screen, tiles toned to the app (`tiles`), and an
  * empty state when nothing is in view.
  */
 import * as React from 'react';
-import { CrosshairIcon, ExpandIcon, LocateFixedIcon, MapPinIcon, MinusIcon, NavigationIcon, PlusIcon, SearchIcon, ShrinkIcon, XIcon } from 'lucide-react';
+import { CheckIcon, CrosshairIcon, EraserIcon, ExpandIcon, LocateFixedIcon, MapPinIcon, MinusIcon, NavigationIcon, PlusIcon, SearchIcon, ShrinkIcon, Undo2Icon, XIcon } from 'lucide-react';
+import { useQueryClient } from '@tanstack/react-query';
+import { toast } from 'sonner';
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { cn } from '@/lib/utils';
-import { numOf, part, type ElBase, type ElForm } from './el-kit';
+import { api, errorMessage } from './api';
+import { heightOf, numOf, part, type ElBase, type ElForm } from './el-kit';
 import { imageUrl } from './image';
-import { SPEC } from './spec';
+import { hasAny, SPEC } from './spec';
 import { t, tn } from './text';
 import { useViewList, type ViewQuery, type ViewRow } from './view-hooks';
 
@@ -83,6 +91,42 @@ function kmBetween(a: { lat: number; lng: number }, b: { lat: number; lng: numbe
   const r = Math.PI / 180;
   const h = Math.sin(((b.lat - a.lat) * r) / 2) ** 2 + Math.cos(a.lat * r) * Math.cos(b.lat * r) * Math.sin(((b.lng - a.lng) * r) / 2) ** 2;
   return 12_742 * Math.asin(Math.sqrt(h));
+}
+
+/** A zone as kept in an `area` field: corners as [latitude, longitude] in degrees. */
+export type Area = [number, number][];
+
+/** The corners of a stored area (a JSON list of [lat, lng] pairs), or none. */
+export function areaOf(v: unknown): Area {
+  let x = v;
+  if (typeof x === 'string') {
+    try {
+      x = JSON.parse(x);
+    } catch {
+      return [];
+    }
+  }
+  if (!Array.isArray(x)) return [];
+  return x
+    .map((p) => (Array.isArray(p) ? [Number(p[0]), Number(p[1])] : p && typeof p === 'object' ? [Number((p as { lat?: unknown }).lat), Number((p as { lng?: unknown }).lng)] : [Number.NaN, Number.NaN]))
+    .filter((p): p is [number, number] => Number.isFinite(p[0]) && Number.isFinite(p[1]));
+}
+
+/**
+ * Whether a point lies inside a zone (ray casting, on the corners as given: fine for zones a city wide). A point as
+ * { lat, lng } or [lat, lng]; a zone with fewer than three corners holds nothing.
+ */
+export function inArea(point: { lat: number; lng: number } | [number, number], area: unknown): boolean {
+  const poly = areaOf(area);
+  if (poly.length < 3) return false;
+  const [py, px] = Array.isArray(point) ? point : [point.lat, point.lng];
+  let inside = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const [yi, xi] = poly[i];
+    const [yj, xj] = poly[j];
+    if (yi > py !== yj > py && px < ((xj - xi) * (py - yi)) / (yj - yi) + xi) inside = !inside;
+  }
+  return inside;
 }
 
 interface Pick {
@@ -185,6 +229,7 @@ function fitZoom(places: Place[], w: number, h: number, single: number): { z: nu
 }
 
 export function ElMap({
+  v,
   form,
   source,
   points,
@@ -211,6 +256,13 @@ export function ElMap({
   category,
   layer,
   near = true,
+  draw,
+  record,
+  field: areaField,
+  entity: entityProp,
+  info,
+  input: areaInput,
+  areas: areasField,
   parts,
   className,
 }: Omit<ElBase, 'variant'> &
@@ -243,10 +295,23 @@ export function ElMap({
   layer?: 'heat';
   /** offer "near me": distance rings, and each place's distance (default on, for lists) */
   near?: boolean;
+  /** draw a zone */
+  draw?: 'area';
+  /** the record whose `area` field the zone is kept in */
+  record?: ViewRow | null;
+  field?: string;
+  /** the record's entity (passed by the compiler when it knows it) */
+  entity?: string;
+  info?: { entity?: string };
+  /** or the form input the zone goes into */
+  input?: string;
+  /** each source row's `area` field: their zones are drawn (named by `title`) */
+  areas?: string;
 }) {
   const legacyPin = variant === 'price' || variant === 'dot' || variant === 'trip' ? variant : undefined;
   // a picking map is always the map alone
-  const look: MapLook = pick || legacyPin || !variant ? 'frame' : (variant as MapLook);
+  const drawing = draw === 'area';
+  const look: MapLook = pick || drawing || legacyPin || !variant ? 'frame' : (variant as MapLook);
   // places are stored as whole numbers, degrees × 1,000,000, unless the page says otherwise
   // (a field named …E6 holds microdegrees too, whatever the page forgot to say)
   const scale = scaleProp ?? (ends || /e6$/i.test(latField) ? 1_000_000 : 1);
@@ -254,7 +319,8 @@ export function ElMap({
   // a price pin with nothing to say would be an empty pill: without a `label`, places are dots
   const pinStyle = pinProp ?? legacyPin ?? (ends ? 'trip' : label ? 'price' : 'dot');
   const route = routeProp ?? !!ends;
-  const mapHeight = height ?? (look === 'full' ? 'h-[min(80vh,46rem)]' : look === 'split' ? 'h-[34rem]' : look === 'inset' ? 'h-64' : 'h-80');
+  const sized = heightOf(height, look === 'full' ? 'h-[min(80vh,46rem)]' : look === 'split' ? 'h-[34rem]' : look === 'inset' ? 'h-64' : 'h-80');
+  const mapHeight = sized.cls;
   const box = React.useRef<HTMLDivElement>(null);
   const shell = React.useRef<HTMLDivElement>(null);
   const [visible, setVisible] = React.useState(false);
@@ -289,12 +355,55 @@ export function ElMap({
   const [follow, setFollow] = React.useState(true);
   const [area, setArea] = React.useState<{ n: number; s: number; e: number; w: number } | null>(null);
   const [moved, setMoved] = React.useState(false);
+  // whether this device can say where it is: known only in the browser, so decided after the first paint (a value
+  // read during render would differ between the server's HTML and the browser's first render: a hydration error)
+  const [canLocate, setCanLocate] = React.useState(false);
+  React.useEffect(() => setCanLocate(typeof navigator !== 'undefined' && 'geolocation' in navigator), []);
   const [me, setMe] = React.useState<{ lat: number; lng: number } | null>(null);
   const [needle, setNeedle] = React.useState('');
   const [whole, setWhole] = React.useState(false);
   const [tileFails, setTileFails] = React.useState(0);
   const userMoved = React.useRef(false);
   const drag = React.useRef<{ x: number; y: number; cx: number; cy: number } | null>(null);
+
+  // ── drawing a zone ──
+  const qc = useQueryClient();
+  const drawEntity = entityProp ?? info?.entity ?? (areaField ? Object.values(SPEC.entities).find((x) => x.fields[areaField]?.kind === 'area')?.name : undefined);
+  const savedArea: Area = React.useMemo(
+    () => (drawing ? areaOf(areaInput && form ? form.values[areaInput] : record && areaField ? record[areaField] : undefined) : []),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [drawing, areaInput, areaInput && form ? JSON.stringify(form.values[areaInput] ?? null) : '', record, areaField],
+  );
+  const savedKey = JSON.stringify(savedArea);
+  const mayDraw = drawing && (areaInput ? !!form : !!record && !!drawEntity && !!areaField && hasAny(v?.roles ?? [], SPEC.entities[drawEntity]?.access.update));
+  const [pts, setPts] = React.useState<Area>([]);
+  const [closed, setClosed] = React.useState(false);
+  const [dirty, setDirty] = React.useState(false);
+  const [cross, setCross] = React.useState<{ lat: number; lng: number } | null>(null);
+  const [crossMoved, setCrossMoved] = React.useState(true);
+  const [savingArea, setSavingArea] = React.useState(false);
+  const [drawSay, setDrawSay] = React.useState('');
+  const vertex = React.useRef<{ i: number; pointer: number } | null>(null);
+  const drawId = React.useId();
+  React.useEffect(() => {
+    if (!drawing || dirty) return;
+    setPts(savedArea);
+    setClosed(savedArea.length >= 3);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [savedKey, drawing]);
+  // other rows' zones (delivery zones), each with its colour and name
+  const zones = React.useMemo(
+    () =>
+      areasField
+        ? list.rows
+            .filter((r) => !(drawing && record && String(r.id) === String(record.id)))
+            .map((r, i) => ({ id: String(r.id ?? i), row: r, area: areaOf(r[areasField]), i }))
+            .filter((z) => z.area.length >= 3)
+        : [],
+    [areasField, list.rows, drawing, record],
+  );
+  const zoneKinds = React.useMemo(() => (category ? [...new Set(zones.map((z) => String(z.row[category] ?? '')))] : []), [zones, category]);
+  const zoneColour = (z: (typeof zones)[number]) => KIND_COLOURS[(category ? Math.max(0, zoneKinds.indexOf(String(z.row[category] ?? ''))) : z.i) % KIND_COLOURS.length];
 
   // lazy: tiles load only once the map is on screen
   React.useEffect(() => {
@@ -307,10 +416,21 @@ export function ElMap({
     return () => (io.disconnect(), ro.disconnect());
   }, []);
   // fit the places when they change, unless the visitor moved the map (search-as-you-move keeps their view)
-  const key = shown.map((p) => p.id).join(',');
+  // what the camera fits: the places, the zones, and the zone being drawn
+  const fitPlaces: Place[] = React.useMemo(
+    () => [
+      ...shown,
+      ...zones.flatMap((z) => z.area.map(([lat, lng], i) => ({ id: `${z.id}:${i}`, lat, lng, row: z.row }))),
+      ...savedArea.map(([lat, lng], i) => ({ id: `draw:${i}`, lat, lng, row: {} as ViewRow })),
+    ],
+    [shown, zones, savedArea],
+  );
+  const key = `${shown.map((p) => p.id).join(',')}|${zones.map((z) => z.id).join(',')}|${savedKey}`;
   React.useEffect(() => {
-    if (pick || !size.w || (userMoved.current && (bounds || area))) return;
-    setCamera(fitZoom(shown, size.w, size.h, singleZoom));
+    if (pick || !size.w || (userMoved.current && (bounds || area || drawing))) return;
+    // a new zone with nothing round it starts over the app's city, rather than the whole world
+    if (drawing && !fitPlaces.length && SPEC.app.center) setCamera({ z: 12, center: { lat: SPEC.app.center[0], lng: SPEC.app.center[1] } });
+    else setCamera(fitZoom(fitPlaces, size.w, size.h, singleZoom));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key, size.w, size.h]);
   // a live map keeps what it's following in view, until the viewer takes over
@@ -344,7 +464,7 @@ export function ElMap({
 
   // the world fills the box: no zoom so far out that it shows above the poles, and the centre stays inside it
   const minZ = size.h ? Math.max(2, Math.ceil(Math.log2(size.h / TILE))) : 2;
-  const raw = camera ?? fitZoom(shown, size.w || 600, size.h || 320, singleZoom);
+  const raw = camera ?? fitZoom(fitPlaces, size.w || 600, size.h || 320, singleZoom);
   const camZ = Math.max(minZ, raw.z);
   const worldPx = TILE * 2 ** camZ;
   const rawC = project(raw.center.lat, raw.center.lng, camZ);
@@ -396,6 +516,103 @@ export function ElMap({
     moveTo(nz, unproject(centerPx.x, centerPx.y, nz));
   };
   const panBy = (dx: number, dy: number) => moveTo(cam.z, unproject(c.x + dx, c.y + dy, cam.z));
+
+  const toLatLng = (px: number, py: number) => unproject(origin.x + px, origin.y + py, cam.z);
+  const toPx = (p: [number, number]) => {
+    const w = project(p[0], p[1], cam.z);
+    return { x: w.x - origin.x, y: w.y - origin.y };
+  };
+  const sayDraw = (words: string) => setDrawSay((was) => (was === words ? `${words}\u00a0` : words));
+  const round6 = (n: number) => Math.round(n * 1e6) / 1e6;
+  /** Corners closer than a few pixels to the one before (a double-click's two clicks) count once. */
+  const dedupe = (p: Area) =>
+    p.filter((q, i) => {
+      if (i === 0) return true;
+      const a = toPx(p[i - 1]);
+      const b = toPx(q);
+      return Math.hypot(a.x - b.x, a.y - b.y) >= 6;
+    });
+  const addPoint = (at: { lat: number; lng: number }) => {
+    if (!mayDraw || closed) return;
+    setPts((p) => [...p, [round6(at.lat), round6(at.lng)]]);
+    setDirty(true);
+    sayDraw(tn('el.map.drawAdded', pts.length + 1));
+  };
+  const closeArea = () => {
+    const p = dedupe(pts);
+    setPts(p);
+    if (p.length < 3) {
+      sayDraw(t('el.map.drawNeedMore'));
+      return false;
+    }
+    setClosed(true);
+    setDirty(true);
+    sayDraw(tn('el.map.drawClosed', p.length));
+    return true;
+  };
+  const undoPoint = () => {
+    if (!pts.length) return;
+    setPts((p) => p.slice(0, -1));
+    setClosed(false);
+    setDirty(true);
+    sayDraw(tn('el.map.drawAdded', pts.length - 1));
+  };
+  const cancelDraw = () => {
+    setPts(savedArea);
+    setClosed(savedArea.length >= 3);
+    setDirty(false);
+    sayDraw(t('el.map.drawCancelled'));
+  };
+  const clearDraw = () => {
+    setPts([]);
+    setClosed(false);
+    setDirty(true);
+    sayDraw(t('el.map.drawCleared'));
+  };
+  const finishDraw = async () => {
+    const final = dedupe(pts);
+    if (final.length > 0 && final.length < 3) {
+      sayDraw(t('el.map.drawNeedMore'));
+      toast.info(t('el.map.drawNeedMore'));
+      return;
+    }
+    setPts(final);
+    setClosed(final.length >= 3);
+    const value = final.length ? final : null;
+    if (areaInput && form) {
+      form.set(areaInput, value);
+      setDirty(false);
+      sayDraw(t('el.map.drawKept'));
+      return;
+    }
+    if (!record || !drawEntity || !areaField) return;
+    setSavingArea(true);
+    try {
+      await api.update(drawEntity, String(record.id), { [areaField]: value });
+      setDirty(false);
+      sayDraw(t('el.map.drawSaved'));
+      toast.success(t('el.map.drawSaved'));
+      await qc.invalidateQueries();
+    } catch (err) {
+      toast.error(errorMessage(err));
+      sayDraw(errorMessage(err));
+      setPts(savedArea);
+      setClosed(savedArea.length >= 3);
+      setDirty(false);
+    } finally {
+      setSavingArea(false);
+    }
+  };
+  /** The keyboard's crosshair: moved in screen steps; the map follows when it reaches an edge. */
+  const moveCross = (dx: number, dy: number) => {
+    const from = cross ?? cam.center;
+    const p = toPx([from.lat, from.lng]);
+    const nx = p.x + dx;
+    const ny = p.y + dy;
+    setCross(toLatLng(nx, ny));
+    setCrossMoved(true);
+    if (nx < 24 || ny < 24 || nx > size.w - 24 || ny > size.h - 24) panBy(dx, dy);
+  };
   /** Brings a place into the middle (from the list or the strip), keeping the zoom unless it is far out. */
   const focusPlace = (p: Place, open = true) => {
     moveTo(Math.max(cam.z, Math.min(singleZoom, 15)), { lat: p.lat, lng: p.lng }, false);
@@ -502,10 +719,10 @@ export function ElMap({
   } else for (const p of pins) groups.push({ id: p.id, px: p.px, py: p.py, members: [p] });
 
   // the list beside (or under, or over) the map: the places in the searched area, matching the panel's words, nearest first
-  const inArea = (p: Place) => !area || (p.lat <= area.n && p.lat >= area.s && p.lng >= area.w && p.lng <= area.e);
+  const inBox = (p: Place) => !area || (p.lat <= area.n && p.lat >= area.s && p.lng >= area.w && p.lng <= area.e);
   const words = needle.trim().toLowerCase();
   const listed = shown
-    .filter(inArea)
+    .filter(inBox)
     .filter((p) => !words || [title?.(p.row), subtitle?.(p.row), label?.(p.row)].join(' ').toLowerCase().includes(words))
     .map((p) => ({ ...p, km: me ? kmBetween(me, p) : undefined }))
     .sort((x, y) => (x.km ?? 0) - (y.km ?? 0));
@@ -515,6 +732,25 @@ export function ElMap({
   const onKey = (e: React.KeyboardEvent) => {
     if ((e.target as HTMLElement).closest('[data-part="pin"],a,button,input')) return;
     const k = e.key;
+    if (mayDraw && !e.altKey) {
+      const step = e.shiftKey ? 40 : 10;
+      const arrow: Record<string, [number, number]> = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] };
+      let done = true;
+      if (arrow[k] && !closed) moveCross(...arrow[k]);
+      else if (k === 'Enter' && closed) void finishDraw();
+      else if (k === 'Enter' && (e.ctrlKey || e.metaKey || (!crossMoved && pts.length))) closeArea();
+      else if (k === 'Enter') {
+        addPoint(cross ?? cam.center);
+        if (!cross) setCross(cam.center);
+        setCrossMoved(false);
+      } else if (k === 'Backspace' || k === 'Delete') undoPoint();
+      else if (k === 'Escape') cancelDraw();
+      else done = false;
+      if (done) {
+        e.preventDefault();
+        return;
+      }
+    }
     if (k === 'ArrowLeft') panBy(-80, 0);
     else if (k === 'ArrowRight') panBy(80, 0);
     else if (k === 'ArrowUp') panBy(0, -80);
@@ -532,11 +768,12 @@ export function ElMap({
     <div
       ref={box}
       role="region"
-      aria-label={pick ? t('el.map.pickLabel') : t('el.map.label')}
+      aria-label={pick ? t('el.map.pickLabel') : mayDraw ? t('el.map.drawLabel') : t('el.map.label')}
+      aria-describedby={mayDraw ? `${drawId}-hint` : undefined}
       tabIndex={0}
       onKeyDown={onKey}
       onPointerDown={(e) => {
-        if ((e.target as HTMLElement).closest('[data-part="pin"],[data-part="card"],[data-part="zoom"],[data-part="search"],[data-part="area"],[data-part="panel"]')) return;
+        if ((e.target as HTMLElement).closest('[data-part="pin"],[data-part="card"],[data-part="zoom"],[data-part="search"],[data-part="area"],[data-part="panel"],[data-part="draw"],[data-part="vertex"]')) return;
         drag.current = { x: e.clientX, y: e.clientY, cx: c.x, cy: c.y };
         (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
       }}
@@ -548,9 +785,19 @@ export function ElMap({
       onPointerUp={(e) => {
         const d = drag.current;
         drag.current = null;
-        if (d && Math.abs(e.clientX - d.x) + Math.abs(e.clientY - d.y) < 4) setSelected(null);
+        if (d && Math.abs(e.clientX - d.x) + Math.abs(e.clientY - d.y) < 4) {
+          if (mayDraw && !closed) {
+            const r = box.current!.getBoundingClientRect();
+            addPoint(toLatLng(e.clientX - r.left, e.clientY - r.top));
+            setCross(null);
+          } else setSelected(null);
+        }
       }}
       onDoubleClick={(e) => {
+        if (mayDraw) {
+          if (!closed) closeArea();
+          return;
+        }
         const r = box.current!.getBoundingClientRect();
         zoomBy(1, { x: e.clientX - r.left, y: e.clientY - r.top });
       }}
@@ -561,6 +808,7 @@ export function ElMap({
         zoomBy(e.deltaY < 0 ? 1 : -1, { x: e.clientX - r.left, y: e.clientY - r.top });
       }}
       data-cc-pick={pick ? `${pick.lat},${pick.lng}` : undefined}
+      style={whole ? undefined : sized.style}
       {...(look === 'frame' ? { 'data-variant': look } : {})}
       {...part(
         'map',
@@ -625,6 +873,14 @@ export function ElMap({
             return { from: mine.find((p) => p.row.kind === 'pickup'), to: mine.find((p) => p.row.kind === 'dropoff') };
           })
           .filter((l) => l.from && l.to);
+        // no trips: a run of stops, joined in the order the rows come (sort the source by the stop's order)
+        if (!lines.length && pins.length >= 2) {
+          return (
+            <svg aria-hidden {...part('map', 'route', parts, 'pointer-events-none absolute inset-0 z-[5] text-primary')} width={size.w} height={size.h}>
+              <polyline points={pins.map((p) => `${p.px},${p.py}`).join(' ')} fill="none" stroke="currentColor" strokeWidth={3} strokeLinecap="round" strokeLinejoin="round" strokeOpacity={0.85} />
+            </svg>
+          );
+        }
         if (!lines.length) return null;
         return (
           <svg aria-hidden {...part('map', 'route', parts, 'pointer-events-none absolute inset-0 z-[5] text-primary')} width={size.w} height={size.h}>
@@ -634,6 +890,126 @@ export function ElMap({
           </svg>
         );
       })()}
+      {zones.length || (drawing && pts.length) ? (
+        <svg aria-hidden className="pointer-events-none absolute inset-0 z-[5]" width={size.w} height={size.h}>
+          {zones.map((z) => {
+            const c = zoneColour(z);
+            return (
+              <polygon
+                key={`z-${z.id}`}
+                points={z.area.map((p) => { const q = toPx(p); return `${q.x},${q.y}`; }).join(' ')}
+                {...part('map', 'zone', parts)}
+                style={{ fill: c, fillOpacity: drawing ? 0.08 : 0.16, stroke: c, strokeOpacity: 0.85 }}
+                strokeWidth={2}
+                strokeLinejoin="round"
+              />
+            );
+          })}
+          {drawing && pts.length ? (
+            closed ? (
+              <polygon points={pts.map((p) => { const q = toPx(p); return `${q.x},${q.y}`; }).join(' ')} {...part('map', 'drawn', parts, 'fill-primary stroke-primary')} fillOpacity={0.18} strokeWidth={2.5} strokeLinejoin="round" />
+            ) : (
+              <>
+                <polyline points={pts.map((p) => { const q = toPx(p); return `${q.x},${q.y}`; }).join(' ')} {...part('map', 'drawn', parts, 'fill-primary stroke-primary')} fillOpacity={0.1} strokeWidth={2.5} strokeLinejoin="round" strokeLinecap="round" />
+                {cross && mayDraw ? (() => {
+                  const a = toPx(pts[pts.length - 1]);
+                  const b = toPx([cross.lat, cross.lng]);
+                  return <line x1={a.x} y1={a.y} x2={b.x} y2={b.y} className="stroke-primary" strokeWidth={1.5} strokeDasharray="5 5" />;
+                })() : null}
+              </>
+            )
+          ) : null}
+        </svg>
+      ) : null}
+      {zones.map((z) => {
+        const name = title?.(z.row);
+        if (!name) return null;
+        const mid = z.area.reduce((m, p) => ({ lat: m.lat + p[0] / z.area.length, lng: m.lng + p[1] / z.area.length }), { lat: 0, lng: 0 });
+        const q = toPx([mid.lat, mid.lng]);
+        if (q.x < -60 || q.y < -20 || q.x > size.w + 60 || q.y > size.h + 20) return null;
+        return (
+          <span key={`zl-${z.id}`} aria-hidden {...part('map', 'zoneLabel', parts, 'pointer-events-none absolute z-[6] -translate-x-1/2 -translate-y-1/2 whitespace-nowrap rounded-full ds-pill bg-card/90 px-2 py-0.5 text-[11px] font-semibold text-foreground shadow-sm ring-1 ring-border')} style={{ left: q.x, top: q.y }}>
+            {name}
+          </span>
+        );
+      })}
+      {zones.length ? (
+        <ul className="sr-only" aria-label={t('el.map.zones')}>
+          {zones.map((z) => (
+            <li key={`zs-${z.id}`}>{title?.(z.row) || tn('el.map.zoneCorners', z.area.length)}</li>
+          ))}
+        </ul>
+      ) : null}
+      {mayDraw
+        ? pts.map((p, i) => {
+            const q = toPx(p);
+            const first = i === 0 && !closed && pts.length >= 3;
+            return (
+              <button
+                key={`v-${i}`}
+                type="button"
+                aria-label={tn('el.map.drawCorner', pts.length, { i: i + 1 })}
+                title={first ? t('el.map.drawCloseHere') : undefined}
+                onPointerDown={(e) => {
+                  e.stopPropagation();
+                  if (first) return;
+                  (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+                  vertex.current = { i, pointer: e.pointerId };
+                }}
+                onPointerMove={(e) => {
+                  const h = vertex.current;
+                  if (!h || h.pointer !== e.pointerId) return;
+                  const r = box.current!.getBoundingClientRect();
+                  const at = toLatLng(e.clientX - r.left, e.clientY - r.top);
+                  setPts((all) => all.map((x, j) => (j === h.i ? [round6(at.lat), round6(at.lng)] : x)));
+                  setDirty(true);
+                }}
+                onPointerUp={() => {
+                  if (vertex.current) sayDraw(tn('el.map.drawCornerMoved', pts.length, { i: i + 1 }));
+                  vertex.current = null;
+                }}
+                onClick={() => first && closeArea()}
+                onKeyDown={(e) => {
+                  const step = e.shiftKey ? 20 : 4;
+                  const arrow: Record<string, [number, number]> = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] };
+                  if (arrow[e.key]) {
+                    const at = toLatLng(q.x + arrow[e.key][0], q.y + arrow[e.key][1]);
+                    setPts((all) => all.map((x, j) => (j === i ? [round6(at.lat), round6(at.lng)] : x)));
+                    setDirty(true);
+                  } else if (e.key === 'Delete' || e.key === 'Backspace') {
+                    setPts((all) => all.filter((_, j) => j !== i));
+                    if (pts.length - 1 < 3) setClosed(false);
+                    setDirty(true);
+                    sayDraw(tn('el.map.drawAdded', pts.length - 1));
+                    box.current?.focus();
+                  } else if (e.key === 'Escape') cancelDraw();
+                  else return;
+                  e.preventDefault();
+                  e.stopPropagation();
+                }}
+                {...part(
+                  'map',
+                  'vertex',
+                  parts,
+                  cn(
+                    'absolute z-20 size-4 -translate-x-1/2 -translate-y-1/2 touch-none rounded-full border-2 border-primary bg-background shadow outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1',
+                    first ? 'size-5 cursor-pointer bg-primary' : 'cursor-move',
+                  ),
+                  first ? 'first' : undefined,
+                )}
+                style={{ left: q.x, top: q.y }}
+              />
+            );
+          })
+        : null}
+      {mayDraw && cross && !closed ? (() => {
+        const q = toPx([cross.lat, cross.lng]);
+        return (
+          <span aria-hidden {...part('map', 'crosshair', parts, 'pointer-events-none absolute z-20 -translate-x-1/2 -translate-y-1/2 text-primary')} style={{ left: q.x, top: q.y }}>
+            <CrosshairIcon className="size-7 drop-shadow" strokeWidth={2} />
+          </span>
+        );
+      })() : null}
       {groups.map((g) => {
         if (g.px < -40 || g.py < -40 || g.px > size.w + 40 || g.py > size.h + 40) return null;
         if (g.members.length > 1) {
@@ -772,6 +1148,35 @@ export function ElMap({
           ) : null}
         </>
       ) : null}
+      {mayDraw ? (
+        <div {...part('map', 'draw', parts, 'absolute inset-x-3 bottom-6 z-30 mx-auto flex w-fit max-w-[calc(100%-1.5rem)] flex-wrap items-center justify-center gap-1.5 rounded-xl bg-card/95 p-1.5 shadow-lg ring-1 ring-border backdrop-blur')} role="toolbar" aria-label={t('el.map.drawTools')}>
+          <p className="px-2 text-xs font-medium text-muted-foreground">
+            {closed ? tn('el.map.drawClosed', pts.length) : pts.length ? tn('el.map.drawAdded', pts.length) : t('el.map.drawStart')}
+          </p>
+          <button type="button" onClick={undoPoint} disabled={!pts.length} aria-label={t('el.map.drawUndo')} title={t('el.map.drawUndo')} className="inline-flex size-8 items-center justify-center rounded-lg text-foreground outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-40">
+            <Undo2Icon aria-hidden className="size-4" />
+          </button>
+          <button type="button" onClick={clearDraw} disabled={!pts.length} className="inline-flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-xs font-semibold text-foreground outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-40">
+            <EraserIcon aria-hidden className="size-3.5" />
+            {t('el.map.drawClear')}
+          </button>
+          <button
+            type="button"
+            onClick={() => void finishDraw()}
+            disabled={savingArea || (!dirty && closed) || (pts.length > 0 && pts.length < 3)}
+            className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-primary px-3 text-xs font-semibold text-primary-foreground outline-none hover:opacity-90 focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
+          >
+            <CheckIcon aria-hidden className="size-3.5" />
+            {savingArea ? t('el.map.drawSaving') : t('el.map.drawDone')}
+          </button>
+          <p id={`${drawId}-hint`} className="sr-only">
+            {t('el.map.drawHint')}
+          </p>
+          <p className="sr-only" aria-live="polite">
+            {drawSay}
+          </p>
+        </div>
+      ) : null}
       <div {...part('map', 'zoom', parts, cn('absolute top-3 z-20 grid overflow-hidden rounded-xl bg-card shadow-md ring-1 ring-border', look === 'full' ? 'start-3' : 'end-3'))}>
         <button type="button" onClick={() => zoomBy(1)} aria-label={t('el.map.zoomIn')} className={ctl}>
           <PlusIcon aria-hidden className="size-4" />
@@ -780,7 +1185,7 @@ export function ElMap({
         <button type="button" onClick={() => zoomBy(-1)} aria-label={t('el.map.zoomOut')} className={ctl}>
           <MinusIcon aria-hidden className="size-4" />
         </button>
-        {typeof navigator !== 'undefined' && 'geolocation' in navigator && (pick || (near && !ends)) ? (
+        {canLocate && (pick || (near && !ends)) ? (
           <>
             <span className="h-px bg-border" />
             <button
@@ -838,7 +1243,7 @@ export function ElMap({
         </button>
       ) : null}
       {category && kinds.length > 1 && (look === 'frame' || look === 'stacked') ? <div className="absolute bottom-3 start-3 z-20 max-w-[calc(100%-7rem)]">{legend()}</div> : null}
-      {!pick && !list.loading && (source || points) && !shown.length ? (
+      {!pick && !drawing && !zones.length && !list.loading && (source || points) && !shown.length ? (
         <p {...part('map', 'empty', parts, 'absolute inset-x-0 top-1/2 z-20 mx-auto w-fit -translate-y-1/2 rounded-full bg-card/95 px-4 py-2 text-sm font-medium text-foreground shadow-md ring-1 ring-border')}>{t('el.map.empty')}</p>
       ) : null}
       {tileFails > 3 ? (

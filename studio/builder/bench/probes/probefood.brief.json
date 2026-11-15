@@ -1,0 +1,261 @@
+{
+ "app": {
+  "name": "Forkfast",
+  "slug": "probefood",
+  "oneLiner": "Food ordering: customers order from a restaurant menu, pay at checkout, and a nearby courier picks it up and delivers it while the customer watches on a map.",
+  "audience": "Hungry people, restaurants and couriers",
+  "locale": "en-GB",
+  "currency": "GBP",
+  "timezone": "Europe/London"
+ },
+ "context": {
+  "persona": "owner",
+  "industry": "Food delivery",
+  "scale": "Small to start",
+  "today": "Spreadsheets and email",
+  "goals": "Order in a few taps and see the courier coming",
+  "depth": "standard",
+  "depthLocked": true
+ },
+ "roles": [
+  {
+   "key": "customer",
+   "label": "Customer",
+   "description": "Orders food",
+   "staff": false,
+   "landsOn": "menu"
+  },
+  {
+   "key": "courier",
+   "label": "Courier",
+   "description": "Delivers orders",
+   "staff": false,
+   "landsOn": "courierHome"
+  },
+  {
+   "key": "admin",
+   "label": "Restaurant",
+   "description": "Runs the kitchen and menu",
+   "staff": true,
+   "landsOn": "kitchen"
+  }
+ ],
+ "records": [
+  {
+   "key": "dish",
+   "label": "Dish",
+   "description": "A menu item",
+   "fields": [
+    {
+     "key": "name",
+     "label": "Name",
+     "type": "text",
+     "required": true
+    },
+    {
+     "key": "price",
+     "label": "Price",
+     "type": "money",
+     "required": true
+    },
+    {
+     "key": "photo",
+     "label": "Photo",
+     "type": "image",
+     "required": false
+    }
+   ]
+  },
+  {
+   "key": "order",
+   "label": "Order",
+   "description": "A food order",
+   "fields": [
+    {
+     "key": "address",
+     "label": "Delivery address",
+     "type": "text",
+     "required": true
+    },
+    {
+     "key": "total",
+     "label": "Total",
+     "type": "money",
+     "required": true
+    }
+   ],
+   "ownedBy": "customer"
+  }
+ ],
+ "lifecycles": [
+  {
+   "record": "order",
+   "states": [
+    {
+     "key": "PLACED",
+     "label": "Placed"
+    },
+    {
+     "key": "COOKING",
+     "label": "Cooking"
+    },
+    {
+     "key": "ON_THE_WAY",
+     "label": "On the way"
+    },
+    {
+     "key": "DELIVERED",
+     "label": "Delivered",
+     "final": true
+    },
+    {
+     "key": "CANCELLED",
+     "label": "Cancelled",
+     "final": true
+    }
+   ],
+   "moves": [
+    {
+     "key": "cook",
+     "label": "Start cooking",
+     "from": [
+      "PLACED"
+     ],
+     "to": "COOKING",
+     "roles": [
+      "admin"
+     ]
+    },
+    {
+     "key": "pickup",
+     "label": "Pick up",
+     "from": [
+      "COOKING"
+     ],
+     "to": "ON_THE_WAY",
+     "roles": [
+      "courier"
+     ]
+    },
+    {
+     "key": "deliver",
+     "label": "Delivered",
+     "from": [
+      "ON_THE_WAY"
+     ],
+     "to": "DELIVERED",
+     "roles": [
+      "courier"
+     ]
+    },
+    {
+     "key": "cancel",
+     "label": "Cancel",
+     "from": [
+      "PLACED"
+     ],
+     "to": "CANCELLED",
+     "roles": [
+      "customer",
+      "admin"
+     ]
+    }
+   ]
+  }
+ ],
+ "rules": [
+  {
+   "text": "The customer sees the total with a delivery fee before paying.",
+   "kind": "computation"
+  },
+  {
+   "text": "The nearest free courier gets the job offer.",
+   "kind": "automation"
+  },
+  {
+   "text": "Dishes out of stock can't be ordered.",
+   "kind": "validation"
+  }
+ ],
+ "screens": [
+  {
+   "key": "menu",
+   "title": "Menu",
+   "roles": [
+    "customer"
+   ],
+   "purpose": "Browse dishes, cart, checkout, track order on a map",
+   "kind": "form"
+  },
+  {
+   "key": "courierHome",
+   "title": "Courier",
+   "roles": [
+    "courier"
+   ],
+   "purpose": "Go online, take jobs",
+   "kind": "dashboard"
+  },
+  {
+   "key": "kitchen",
+   "title": "Kitchen",
+   "roles": [
+    "admin"
+   ],
+   "purpose": "Incoming orders and menu",
+   "kind": "board"
+  }
+ ],
+ "notifications": [
+  {
+   "when": "The courier picks up the order",
+   "to": "The customer"
+  }
+ ],
+ "reports": [
+  {
+   "title": "Orders",
+   "measures": "Orders and revenue per day",
+   "roles": [
+    "admin"
+   ]
+  }
+ ],
+ "design": {
+  "direction": "Studio designs an original look",
+  "palette": {
+   "canvas": "",
+   "ink": "",
+   "accent": ""
+  },
+  "typeface": {
+   "heading": "",
+   "body": ""
+  },
+  "density": "comfortable",
+  "corners": "rounded",
+  "darkMode": true,
+  "fromPerson": false
+ },
+ "demo": {
+  "personas": [
+   {
+    "name": "Maya",
+    "role": "customer",
+    "story": "Orders lunch"
+   },
+   {
+    "name": "Daniel",
+    "role": "courier",
+    "story": "Rides a bike"
+   },
+   {
+    "name": "Priya",
+    "role": "admin",
+    "story": "Runs the kitchen"
+   }
+  ],
+  "volume": "small"
+ },
+ "openQuestions": []
+}

@@ -1,0 +1,34 @@
+{"kind": "procedures", "procedures": [
+  {
+    "name": "logTime",
+    "label": "Log time",
+    "roles": "FREELANCER|ADMIN",
+    "input": {"project": {"type": "ref", "entity": "Project", "required": true, "label": "Project"}, "workDate": {"type": "date", "required": true, "label": "Date"}, "minutes": {"type": "int", "required": true, "min": 1, "max": 1440, "label": "Minutes"}, "description": {"type": "string", "label": "What I did"}, "billable": {"type": "boolean", "label": "Billable", "default": true}},
+    "steps": [
+      {"find": "Project", "id": "$input.project", "as": "p"},
+      {"assert": {"$p.state": {"ne": "COMPLETED"}}, "message": "This project is finished; no more time can be logged."},
+      {
+        "create": "TimeEntry",
+        "data": {"project": "$p.id", "workDate": "$input.workDate", "minutes": "$input.minutes", "description": "$input.description", "billable": "$input.billable"},
+        "as": "t"
+      }
+    ],
+    "returns": {"id": "$t.id", "message": "Time logged."},
+    "implements": ["R19", "R20"]
+  },
+  {
+    "name": "startTimer",
+    "label": "Start timer",
+    "roles": "FREELANCER|ADMIN",
+    "input": {"project": {"type": "ref", "entity": "Project", "required": true, "label": "Project"}, "description": {"type": "string", "label": "What I'm doing"}},
+    "pre": {"notExists": [{"entity": "ActiveTimer", "where": {}, "message": "A timer is already running."}]},
+    "steps": [
+      {"find": "Project", "id": "$input.project", "as": "p"},
+      {"assert": {"$p.state": {"ne": "COMPLETED"}}, "message": "This project is finished; no more time can be logged."},
+      {"create": "ActiveTimer", "data": {"project": "$p.id", "description": "$input.description"}, "as": "t"}
+    ],
+    "returns": {"id": "$t.id", "message": "Timer started."},
+    "implements": ["R18"]
+  },
+  {"name": "stopTimer", "label": "Stop timer", "subject": "ActiveTimer", "roles": "FREELANCER|ADMIN", "input": {"description": {"type": "string", "label": "What I did"}}, "code": "stopTimer", "implements": ["R17"]}
+]}

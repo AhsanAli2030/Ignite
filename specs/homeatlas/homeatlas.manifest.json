@@ -1,0 +1,1285 @@
+{
+  "version": 2,
+  "app": {"name": "homeatlas", "title": "HomeAtlas", "description": "Property search with a strong map, filters and rich listing pages", "currency": "USD", "locale": "en-GB", "timezone": "UTC", "dev": {"webPort": 5550, "apiPort": 5551}},
+  "backend": {
+    "roles": [
+      {"name": "VISITOR", "label": "Home seeker", "staff": false, "description": "Public visitor who searches the map and list, filters, views listings and saves favourites"},
+      {"name": "LISTING_MANAGER", "label": "Listing manager", "staff": true, "description": "Team member who enters, edits, publishes and withdraws listings, photos and floor plans"}
+    ],
+    "entities": [
+      {
+        "model": "Listing",
+        "label": ["reference", "title"],
+        "fields": {"reference": "string!unique", "slug": "string!unique", "title": "string", "address": "string", "latitudeMicro": "int", "longitudeMicro": "int", "price": "money", "listingType": {"values": ["SALE", "RENT"]}, "propertyType": {"values": ["HOUSE", "FLAT", "BUNGALOW", "LAND"]}, "bedrooms": "int", "bathrooms": "int?", "description": "text?", "offersDeadline": "datetime?", "publishedAt": "datetime?", "underOfferAt": "datetime?", "soldAt": "datetime?", "backOnMarketNote": "text?", "withdrawReason": "text?", "viewCount": "int=0", "deadlineAlertedAt": "datetime?"},
+        "system": ["reference", "publishedAt", "underOfferAt", "soldAt", "viewCount", "deadlineAlertedAt"],
+        "numbering": {"field": "reference", "prefix": "HA-", "pad": 4, "start": 1001},
+        "publicWhere": {"state": ["LIVE", "UNDER_OFFER"]},
+        "invariants": [
+          {"test": {"$row.price": {"gt": 0}}, "message": "Price must be above zero"},
+          {"test": {"$row.bedrooms": {"gte": 0}}, "message": "Bedrooms must be zero or more"},
+          {"test": {"any": [{"$row.bathrooms": {"isNull": true}}, {"$row.bathrooms": {"gte": 0}}]}, "message": "Bathrooms must be zero or more"},
+          {
+            "test": {"all": [{"$row.latitudeMicro": {"gte": -90000000}}, {"$row.latitudeMicro": {"lte": 90000000}}]},
+            "message": "Latitude must be between -90 and 90"
+          },
+          {
+            "test": {"all": [
+              {"$row.longitudeMicro": {"gte": -180000000}},
+              {"$row.longitudeMicro": {"lte": 180000000}}
+            ]},
+            "message": "Longitude must be between -180 and 180"
+          }
+        ],
+        "api": {"list": "ADMIN|LISTING_MANAGER", "detail": "ADMIN|LISTING_MANAGER", "create": "ADMIN|LISTING_MANAGER", "update": "ADMIN|LISTING_MANAGER", "delete": "ADMIN"},
+        "ui": {
+          "list": ["title", "address", "listingType", "propertyType", "price", "bedrooms", "state"],
+          "form": ["title", "slug", "address", "latitudeMicro", "longitudeMicro", "price", "listingType", "propertyType", "bedrooms", "bathrooms", "description", "offersDeadline"],
+          "search": ["title", "address", "reference"],
+          "public": ["title", "slug", "address", "latitudeMicro", "longitudeMicro", "price", "listingType", "propertyType", "bedrooms", "bathrooms", "description", "offersDeadline", "state"],
+          "publicKey": "slug",
+          "filters": {"minPrice": {"field": "price", "op": "gte"}, "maxPrice": {"field": "price", "op": "lte"}, "minBeds": {"field": "bedrooms", "op": "gte"}}
+        },
+        "detail": {"include": {
+          "photos": ["image", "caption", "position", "kind", "pairLabel"],
+          "floorPlans": ["label", "pdfUrl"],
+          "viewingSlots": ["startsAt", "endsAt", "state", "visitorName"]
+        }}
+      },
+      {
+        "model": "ListingPhoto",
+        "label": ["caption", "kind"],
+        "fields": {"listing": {"relation": "Listing", "onDelete": "Cascade", "inverse": "photos"}, "image": "string", "caption": "string?", "position": "int", "kind": {"values": ["GALLERY", "BEFORE", "AFTER"], "default": "GALLERY"}, "pairLabel": "string?"},
+        "api": {"list": "ADMIN|LISTING_MANAGER", "detail": "ADMIN|LISTING_MANAGER", "create": "ADMIN|LISTING_MANAGER", "update": "ADMIN|LISTING_MANAGER", "delete": "ADMIN|LISTING_MANAGER"},
+        "ui": {"list": ["image", "listing", "caption", "kind", "pairLabel", "position"], "form": ["listing", "image", "caption", "position", "kind", "pairLabel"], "search": ["caption", "pairLabel"], "public": ["listing", "image", "caption", "position", "kind", "pairLabel"]}
+      },
+      {
+        "model": "FloorPlan",
+        "label": ["label"],
+        "fields": {"listing": {"relation": "Listing", "onDelete": "Cascade", "inverse": "floorPlans"}, "label": "string", "pdfUrl": "string"},
+        "api": {"list": "ADMIN|LISTING_MANAGER", "detail": "ADMIN|LISTING_MANAGER", "create": "ADMIN|LISTING_MANAGER", "update": "ADMIN|LISTING_MANAGER", "delete": "ADMIN|LISTING_MANAGER"},
+        "ui": {"list": ["label", "listing", "pdfUrl"], "form": ["listing", "label", "pdfUrl"], "search": ["label"], "public": ["listing", "label", "pdfUrl"]}
+      },
+      {"model": "ListingView", "fields": {"listing": {"relation": "Listing", "onDelete": "Cascade", "inverse": "views"}, "viewedAt": "datetime=now"}, "system": [
+        "viewedAt"
+      ]},
+      {
+        "model": "ViewingSlot",
+        "label": ["startsAt"],
+        "fields": {"listing": {"relation": "Listing", "onDelete": "Cascade", "inverse": "viewingSlots"}, "startsAt": "datetime", "endsAt": "datetime", "visitorName": "string?", "visitorEmail": "string?", "visitorPhone": "string?", "bookingToken": "string!unique?", "bookedAt": "datetime?", "cancelReason": "text?", "cancelledAt": "datetime?", "completedAt": "datetime?"},
+        "system": ["bookingToken", "bookedAt", "cancelledAt", "completedAt"],
+        "invariants": [
+          {"test": {"$row.endsAt": {"gt": "$row.startsAt"}}, "message": "A slot must end after it starts"}
+        ],
+        "api": {"list": "ADMIN|LISTING_MANAGER", "detail": "ADMIN|LISTING_MANAGER", "create": "ADMIN|LISTING_MANAGER", "update": "ADMIN|LISTING_MANAGER", "delete": "ADMIN"},
+        "ui": {"list": ["listing", "startsAt", "endsAt", "state", "visitorName", "visitorEmail"], "form": ["listing", "startsAt", "endsAt"], "search": ["visitorName", "visitorEmail"], "dateField": "startsAt", "public": ["listing", "startsAt", "endsAt", "state"]},
+        "publicWhere": {"state": ["OPEN"]}
+      }
+    ]
+  },
+  "frontend": {
+    "theme": {"preset": "nature", "font": "onest", "mode": "light", "radius": "lg"},
+    "brand": {"name": "HomeAtlas", "tagline": "Find the home, draw the area", "logoIcon": "MapPinHouse"},
+    "design": {
+      "colors": {"background": "#FBFDFC", "foreground": "#13201B", "primary": "#0B5D3B", "primaryForeground": "#FFFFFF", "card": "#FFFFFF", "muted": "#EEF4F1", "mutedForeground": "#4F615A", "accent": "#0B5D3B", "border": "#DCE6E1", "dark": {
+        "background": "#0E1714",
+        "foreground": "#EAF2EE",
+        "primary": "#4FC08D",
+        "primaryForeground": "#06251A",
+        "card": "#15211D",
+        "muted": "#1D2C26",
+        "mutedForeground": "#A5B8AF",
+        "accent": "#4FC08D",
+        "border": "#2A3C35"
+      }},
+      "typography": {"heading": "plus-jakarta", "body": "onest", "headingWeight": 700, "headingTracking": "tight"},
+      "shape": {"corners": "rounded", "buttons": "rounded", "shadows": "soft", "radius": "md"},
+      "spacing": "comfortable",
+      "header": {"layout": "classic", "logo": "wordmark"},
+      "footer": {"tone": "light"},
+      "sections": {"align": "left"},
+      "console": {"nav": "sidebar", "sidebar": "light"},
+      "account": {"nav": "tabs"},
+      "styles": {"listingPhoto": "rounded-2xl overflow-hidden bg-muted aspect-[4/3]", "pricePinTag": "rounded-full bg-card border border-border text-foreground font-semibold px-3 py-1 text-sm shadow-sm", "pricePinOn": "rounded-full bg-primary text-primary-foreground font-semibold px-3 py-1 text-sm", "searchBarFloat": "rounded-full border border-border bg-card shadow-md px-6 py-3", "viewingPanel": "rounded-2xl border border-border bg-card p-6 shadow-md", "bookSlotButton": "rounded-full bg-primary text-primary-foreground font-medium px-6 py-3 active:scale-95", "addressLine": "text-sm text-muted-foreground", "priceLarge": "text-3xl font-bold tracking-tight text-foreground", "areaRule": "border-b border-dashed border-border py-4", "offerClock": "rounded-xl bg-primary/10 text-primary font-semibold px-4 py-3", "homeChip": "rounded-full bg-muted text-foreground px-3 py-1 text-sm", "statusLine": "text-sm text-muted-foreground"},
+      "elements": {
+        "pageHeader": {"variant": "standard", "parts": {
+          "title": "font-semibold tracking-tight text-foreground",
+          "lead": "text-muted-foreground"
+        }},
+        "field": {"variant": "stacked", "parts": {
+          "label": "text-sm font-medium text-foreground",
+          "control": "rounded-lg border border-border bg-background"
+        }},
+        "card": {"variant": "overlay", "parts": {
+          "root": "bg-transparent border-0 shadow-none",
+          "media": "rounded-2xl overflow-hidden",
+          "title": "font-semibold text-foreground",
+          "meta": "text-sm text-muted-foreground",
+          "price": "font-semibold text-foreground"
+        }},
+        "status": {"variant": "text"},
+        "dataTable": {"variant": "cards", "parts": {
+          "row": "border-b border-border",
+          "head": "text-muted-foreground text-sm font-medium"
+        }},
+        "tabs": {"variant": "vertical", "parts": {"tab": "font-medium text-foreground"}},
+        "calendar": {"variant": "grid", "parts": {"day": "rounded-xl hover:bg-muted", "header": "font-semibold text-foreground"}},
+        "gallery": {"variant": "single", "parts": {
+          "tile": "rounded-2xl overflow-hidden",
+          "more": "rounded-full bg-card text-foreground font-medium"
+        }},
+        "schedule": {"variant": "cards", "parts": {
+          "event": "rounded-xl bg-primary/10 text-primary",
+          "laneHead": "font-semibold text-foreground"
+        }},
+        "map": {"variant": "full", "parts": {
+          "pin": "rounded-full bg-card text-foreground font-semibold border border-border shadow-sm",
+          "card": "rounded-2xl bg-card shadow-md"
+        }},
+        "chart": {"variant": "split", "parts": {"bar": "fill-primary", "title": "font-semibold text-foreground"}},
+        "figures": {"variant": "inline"},
+        "brand": {"variant": "inline", "parts": {"wordmark": "text-primary font-bold"}},
+        "navLinks": {"variant": "underline", "parts": {"link": "text-foreground font-medium"}},
+        "accountMenu": {"variant": "face", "face": "circle", "panel": "dropdown", "signedOut": "links"},
+        "board": {"variant": "columns", "parts": {
+          "column": "rounded-2xl bg-muted/60",
+          "card": "rounded-xl bg-card border border-border"
+        }},
+        "gantt": {"variant": "roadmap", "parts": {"bar": "rounded-full bg-primary", "barName": "text-sm text-foreground"}},
+        "attachments": {"variant": "dropzone", "parts": {
+          "zone": "rounded-2xl border-2 border-dashed border-border bg-muted/40",
+          "chip": "rounded-full bg-muted text-foreground"
+        }},
+        "notificationCenter": {"variant": "feed", "parts": {"item": "rounded-xl bg-card border border-border", "unreadDot": "bg-primary"}},
+        "footerLinks": {"variant": "columns", "parts": {
+          "title": "font-semibold text-foreground",
+          "line": "text-sm text-muted-foreground"
+        }}
+      },
+      "page": {"wide": "max-w-7xl mx-auto px-6 md:px-10 py-10", "narrow": "max-w-2xl mx-auto px-6 py-10"},
+      "density": "comfortable",
+      "emphasis": "tint"
+    },
+    "auth": {"signInPage": "login", "landing": {
+      "VISITOR": "search",
+      "LISTING_MANAGER": "listings-admin",
+      "ADMIN": "team-dashboard",
+      "*": "home"
+    }},
+    "surfaces": {
+      "site": {"layout": "storefront", "access": "public", "basePath": "/", "home": "home", "chrome": {
+        "class": "bg-background text-foreground",
+        "main": "min-h-[60vh]",
+        "header": [
+          {"el": "headerBar", "variant": "sticky", "class": "bg-background border-b border-border", "children": [
+            {"el": "div", "class": "max-w-7xl mx-auto px-6 md:px-10 h-16 grid grid-cols-[1fr_auto_1fr] items-center gap-6", "children": [
+              {"el": "div", "class": "flex items-center gap-3", "children": [
+                {"el": "mobileNav", "side": "left", "notes": [{"label": "Saved homes stay on this device. No account needed."}]},
+                {"el": "brand", "variant": "inline"}
+              ]},
+              {"el": "navLinks", "variant": "underline", "class": "text-sm", "label": "Find a home", "links": [
+                {"label": "Buy", "to": "for-sale"},
+                {"label": "Rent", "to": "to-rent"},
+                {"label": "Map search", "to": "search"},
+                {"label": "Saved homes", "to": "saved-homes"},
+                {"label": "Market", "to": "market"}
+              ]},
+              {"el": "div", "class": "flex justify-end", "children": [
+                {"el": "accountMenu", "variant": "face", "face": "circle", "panel": "dropdown", "signedOut": "links"}
+              ]}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "mt-32 border-t border-dashed border-border", "children": [
+            {"el": "div", "class": "max-w-4xl mx-auto px-6 py-16 flex flex-col items-center text-center gap-10", "children": [
+              {"el": "div", "class": "flex flex-col items-center gap-3", "children": [
+                {"el": "use", "view": "pricePin"},
+                {"el": "brand", "variant": "stacked", "tagline": true},
+                {"el": "p", "class": "@statusLine max-w-md", "text": "Homes for sale and to rent, on a map you can draw on. Every listing is entered by our own small team."}
+              ]},
+              {"el": "footerLinks", "variant": "columns", "class": "w-full justify-items-center", "columns": [
+                {"title": "Search", "lines": [
+                  {"label": "Map search", "to": "search"},
+                  {"label": "Homes for sale", "to": "for-sale"},
+                  {"label": "Homes to rent", "to": "to-rent"}
+                ]},
+                {"title": "Your homes", "lines": [
+                  {"label": "Saved homes", "to": "saved-homes"},
+                  {"label": "Market at a glance", "to": "market"}
+                ]},
+                {"title": "Help", "lines": [
+                  {"label": "How HomeAtlas works", "to": "help"},
+                  {"label": "Team sign-in", "to": "login"}
+                ]}
+              ]},
+              {"el": "smallPrint", "variant": "stacked"}
+            ]}
+          ]}
+        ]
+      }},
+      "team": {"layout": "console", "access": "ADMIN|LISTING_MANAGER", "basePath": "/team", "home": "team-dashboard", "menu": "team", "chrome": {
+        "class": "bg-background text-foreground",
+        "main": "min-w-0 flex-1",
+        "header": [
+          {"el": "sideBar", "variant": "toggle", "label": "Listing desk", "class": "border-r border-border bg-background", "children": [
+            {"el": "div", "class": "flex items-center gap-2 px-4 py-5 border-b border-dashed border-border", "children": [{"el": "brand", "variant": "inline", "label": "Desk"}]},
+            {"el": "navLinks", "variant": "list", "menu": "team", "label": "Listing desk", "class": "flex-1 px-2 py-4"},
+            {"el": "div", "class": "flex items-center gap-2 border-t border-dashed border-border px-4 py-4", "children": [
+              {"el": "accountMenu", "variant": "face", "face": "circle", "panel": "dropdown", "align": "start"},
+              {"el": "bell"},
+              {"el": "themeToggle", "variant": "icon"}
+            ]}
+          ]},
+          {"el": "headerBar", "variant": "sticky", "class": "md:hidden border-b border-border bg-background", "children": [
+            {"el": "div", "class": "flex items-center justify-between gap-3 px-4 py-3", "children": [
+              {"el": "mobileNav", "menu": "team", "label": "Desk", "theme": true},
+              {"el": "brand", "variant": "inline"},
+              {"el": "div", "class": "flex items-center gap-2", "children": [{"el": "bell"}, {"el": "accountMenu", "variant": "face", "face": "circle"}]}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "border-t border-dashed border-border px-6 md:px-10 py-3", "children": [
+            {"el": "smallPrint", "variant": "inline", "note": "Only Live and Under offer homes are shown on the public site."}
+          ]}
+        ]
+      }}
+    },
+    "navbar": {
+      "links": [
+        {"label": "Buy", "page": "for-sale"},
+        {"label": "Rent", "page": "to-rent"},
+        {"label": "Map search", "page": "search"},
+        {"label": "Saved homes", "page": "saved-homes"}
+      ],
+      "announcement": {"text": "Draw your area on the map to see only the homes inside it", "icon": "PenTool", "link": {"label": "Try map search", "page": "search"}},
+      "search": {"page": "search", "param": "q", "placeholder": "Town, street or title"},
+      "notifications": {"roles": "ADMIN|LISTING_MANAGER", "page": "team-inbox"},
+      "account": {"signedOut": [{"label": "Sign in", "page": "login", "icon": "KeyRound"}], "byRole": {
+        "VISITOR": [
+          {"label": "Saved homes", "page": "saved-homes", "icon": "Heart"},
+          {"label": "Market", "page": "market", "icon": "ChartNoAxesColumn"}
+        ],
+        "LISTING_MANAGER": [
+          {"label": "Today's desk", "page": "team-dashboard", "icon": "ClipboardList"},
+          {"label": "Listings", "page": "listings-admin", "icon": "House"},
+          {"label": "Viewings", "page": "viewings-admin", "icon": "CalendarCheck"},
+          {"label": "Settings", "page": "team-settings", "icon": "SlidersHorizontal"}
+        ],
+        "ADMIN": [
+          {"label": "Team desk", "page": "team-dashboard", "icon": "Gauge"},
+          {"label": "Listings", "page": "listings-admin", "icon": "Building2"},
+          {"label": "Weekly performance", "page": "reports", "icon": "TrendingUp"},
+          {"label": "Settings", "page": "team-settings", "icon": "SlidersHorizontal"}
+        ]
+      }}
+    },
+    "footer": {"note": "© HomeAtlas", "about": "Calm, photo-led property search with a strong map.", "columns": [
+      {"title": "Find a home", "links": [
+        {"label": "Homes for sale", "page": "for-sale"},
+        {"label": "Homes to rent", "page": "to-rent"},
+        {"label": "Map search", "page": "search"},
+        {"label": "Saved homes", "page": "saved-homes"}
+      ]},
+      {"title": "Good to know", "links": [
+        {"label": "Market at a glance", "page": "market"},
+        {"label": "Help", "page": "help"},
+        {"label": "Team sign-in", "page": "login"}
+      ]}
+    ]},
+    "menus": {"team": [
+      {"label": "Desk", "items": [
+        {"label": "Today", "page": "team-dashboard", "icon": "Sunrise"},
+        {"label": "Alerts", "page": "team-inbox", "icon": "BellRing", "badge": "unread"},
+        {"label": "Weekly performance", "page": "reports", "icon": "ChartLine"}
+      ]},
+      {"label": "Listings", "items": [
+        {"label": "All listings", "page": "listings-admin", "icon": "House", "badge": {"entity": "Listing", "states": ["DRAFT"]}},
+        {"label": "Offers due", "page": "offers-due", "icon": "Timer", "badge": {"entity": "Listing", "states": ["UNDER_OFFER"]}},
+        {"label": "New listing", "page": "listing-new", "icon": "CirclePlus"}
+      ]},
+      {"label": "Media", "items": [
+        {"label": "Photos", "page": "photos-admin", "icon": "Images"},
+        {"label": "Floor plans", "page": "floor-plans-admin", "icon": "Ruler"}
+      ]},
+      {"label": "Viewings", "items": [
+        {"label": "Calendar", "page": "viewings-admin", "icon": "CalendarDays", "badge": {"entity": "ViewingSlot", "states": ["BOOKED"]}},
+        {"label": "Add slot", "page": "viewing-new", "icon": "CalendarPlus"}
+      ]},
+      {"label": "You", "items": [{"label": "Settings", "page": "team-settings", "icon": "SlidersHorizontal"}]}
+    ]},
+    "labels": {
+      "entities": {"Listing": {"name": "Listing", "plural": "Listings", "icon": "House"}, "ListingPhoto": {"name": "Photo", "plural": "Photos", "icon": "Image"}, "FloorPlan": {"name": "Floor plan", "plural": "Floor plans", "icon": "Ruler"}, "ViewingSlot": {"name": "Viewing slot", "plural": "Viewing slots", "icon": "CalendarClock"}, "ListingView": {"name": "View", "plural": "Views", "icon": "Eye"}},
+      "states": {
+        "listingFlow": {"DRAFT": {"text": "Draft", "tone": "muted", "icon": "PencilLine"}, "LIVE": {"text": "Live", "tone": "success", "customerText": "Available", "icon": "Radio"}, "UNDER_OFFER": {"text": "Under offer", "tone": "warning", "customerText": "Under offer", "icon": "Handshake"}, "SOLD": {"text": "Sold", "tone": "neutral", "customerText": "Sold", "icon": "BadgeCheck"}, "LET": {"text": "Let", "tone": "neutral", "customerText": "Let", "icon": "KeyRound"}, "WITHDRAWN": {
+          "text": "Withdrawn",
+          "tone": "danger",
+          "customerText": "No longer available",
+          "icon": "Ban"
+        }},
+        "viewingSlotFlow": {"OPEN": {"text": "Open", "tone": "info", "customerText": "Free to book", "icon": "CalendarPlus"}, "BOOKED": {"text": "Booked", "tone": "success", "customerText": "Booked", "icon": "CalendarCheck"}, "COMPLETED": {"text": "Completed", "tone": "neutral", "customerText": "Done", "icon": "CircleCheck"}, "CANCELLED": {
+          "text": "Cancelled",
+          "tone": "danger",
+          "customerText": "Cancelled",
+          "icon": "CalendarX"
+        }}
+      },
+      "enums": {
+        "Listing.listingType": {"SALE": {"text": "For sale", "icon": "Tag"}, "RENT": {"text": "To rent", "icon": "Key"}},
+        "Listing.propertyType": {"HOUSE": {"text": "House", "icon": "House"}, "FLAT": {"text": "Flat", "icon": "Building"}, "BUNGALOW": {"text": "Bungalow", "icon": "Warehouse"}, "LAND": {"text": "Land", "icon": "Trees"}},
+        "ListingPhoto.kind": {"GALLERY": {"text": "Gallery"}, "BEFORE": {"text": "Before"}, "AFTER": {"text": "After"}}
+      },
+      "fields": {"Listing.latitudeMicro": "Latitude (millionths of a degree)", "Listing.longitudeMicro": "Longitude (millionths of a degree)", "Listing.listingType": "For", "Listing.offersDeadline": "Offers deadline", "ListingPhoto.pairLabel": "Renovation pair", "ListingPhoto.position": "Order", "ViewingSlot.visitorName": "Booked by", "FloorPlan.pdfUrl": "PDF"},
+      "formats": {"ListingPhoto.image": {"image": {"size": "sm", "shape": "square"}}}
+    },
+    "pages": [
+      {"id": "home", "surface": "site", "path": "/", "title": "HomeAtlas", "layout": "wide", "view": [
+        {"el": "section", "class": "pt-16 md:pt-28 pb-20 flex flex-col items-center text-center gap-10", "children": [
+          {"el": "h1", "class": "text-display font-bold tracking-tight max-w-3xl", "text": "Which streets would you like to live on?"},
+          {"el": "a", "to": "search", "label": "Search homes on the map", "class": "@searchBarFloat w-full max-w-3xl flex flex-col md:flex-row md:items-center gap-4 text-left", "children": [
+            {"el": "span", "class": "flex-1 text-lg text-muted-foreground", "text": "Town, street or a home's name"},
+            {"el": "span", "class": "@bookSlotButton text-center", "text": "Show on the map"}
+          ]},
+          {"el": "nav", "label": "Ways to look", "class": "flex flex-wrap justify-center gap-3", "children": [
+            {"el": "a", "to": "search", "class": "@homeChip inline-flex items-center gap-2", "children": [{"el": "icon", "icon": "PenTool"}, "Draw an area"]},
+            {"el": "a", "to": "for-sale", "class": "@homeChip inline-flex items-center gap-2", "children": [{"el": "icon", "icon": "Tag"}, "Homes for sale"]},
+            {"el": "a", "to": "to-rent", "class": "@homeChip inline-flex items-center gap-2", "children": [{"el": "icon", "icon": "Key"}, "Homes to rent"]},
+            {"el": "a", "to": "saved-homes", "class": "@homeChip inline-flex items-center gap-2", "children": [{"el": "icon", "icon": "Heart"}, "Saved homes"]}
+          ]}
+        ]},
+        {"el": "section", "class": "pt-8 pb-12 space-y-12", "children": [
+          {"el": "use", "view": "drawnArea"},
+          {"el": "div", "class": "flex flex-wrap items-end justify-between gap-4", "children": [
+            {"el": "div", "class": "space-y-2", "children": [
+              {"el": "h2", "class": "text-title font-bold tracking-tight", "text": "On the market now"},
+              {"el": "p", "class": "@statusLine", "text": "Homes our team has put live, for sale and to rent."}
+            ]},
+            {"el": "a", "to": "search", "class": "text-sm font-medium underline underline-offset-4", "text": "See them all on the map"}
+          ]},
+          {"el": "each", "source": {"entity": "Listing", "public": true, "limit": 6}, "as": "h", "class": "grid gap-x-8 gap-y-16 sm:grid-cols-2 lg:grid-cols-3", "children": [{"el": "use", "view": "siteHomeCard", "with": {"h": "$h"}}], "empty": [
+            {"el": "emptyState", "icon": "MapPinHouse", "title": "No homes are live right now", "text": "New listings appear here as soon as the team publishes them. Check back soon, or read how search works.", "action": {"label": "How HomeAtlas works", "to": "help"}, "variant": "dashed"}
+          ]}
+        ]}
+      ]},
+      {
+        "id": "search",
+        "surface": "site",
+        "path": "/search",
+        "title": "Search homes",
+        "layout": "wide",
+        "query": {"q": "string", "listingType": {"of": "Listing.listingType"}, "propertyType": {"of": "Listing.propertyType", "multiple": true}, "minPrice": "money", "maxPrice": "money", "minBeds": "int"},
+        "view": [
+          {"el": "pageHeader", "title": "Search homes", "lead": "Move either end of the price range and the pins and list follow. Draw round the streets you want to see only the homes inside."},
+          {"el": "div", "class": "sticky top-16 z-10 bg-background/95 py-3", "children": [
+            {"el": "filters", "page": "search", "variant": "bar", "count": {"entity": "Listing", "public": true}, "sections": [
+              {"kind": "choice", "title": "Buy or rent", "param": "listingType"},
+              {"kind": "choice", "title": "Property type", "param": "propertyType"},
+              {"kind": "counters", "title": "Bedrooms", "params": [{"param": "minBeds", "label": "At least"}]},
+              {"kind": "range", "title": "Price", "min": "minPrice", "max": "maxPrice", "bounds": [0, 200000000], "step": 500000, "histogram": {"entity": "Listing", "public": true, "limit": 100}, "field": "price"}
+            ]}
+          ]},
+          {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)] items-start", "children": [
+            {"el": "section", "label": "Results", "class": "order-2 lg:order-1 space-y-12", "children": [
+              {
+                "el": "each",
+                "source": {
+                  "entity": "Listing",
+                  "public": true,
+                  "query": {"q": "$query.q", "listingType": "$query.listingType", "propertyType": "$query.propertyType", "minPrice": "$query.minPrice", "maxPrice": "$query.maxPrice", "minBeds": "$query.minBeds"},
+                  "limit": 60
+                },
+                "as": "h",
+                "class": "grid gap-x-6 gap-y-14 sm:grid-cols-2",
+                "children": [{"el": "use", "view": "siteHomeCard", "with": {"h": "$h"}}],
+                "empty": [
+                  {"el": "emptyState", "icon": "PenTool", "title": "No homes match this search", "text": "Widen the price range, drop a filter or draw a larger area on the map.", "action": {"label": "Clear and start again", "to": "search"}, "variant": "dashed"}
+                ]
+              }
+            ]},
+            {"el": "div", "class": "order-1 lg:order-2 lg:sticky lg:top-36 h-[60vh] lg:h-[calc(100vh-10rem)] rounded-2xl overflow-hidden", "children": [
+              {
+                "el": "map",
+                "source": {
+                  "entity": "Listing",
+                  "public": true,
+                  "query": {"q": "$query.q", "listingType": "$query.listingType", "propertyType": "$query.propertyType", "minPrice": "$query.minPrice", "maxPrice": "$query.maxPrice", "minBeds": "$query.minBeds"},
+                  "limit": 100
+                },
+                "as": "h",
+                "lat": "latitudeMicro",
+                "lng": "longitudeMicro",
+                "title": "{$h.title}",
+                "to": {"page": "listing", "params": {"slug": "$h.slug"}}
+              }
+            ]}
+          ]}
+        ]
+      },
+      {
+        "id": "for-sale",
+        "surface": "site",
+        "path": "/buy",
+        "title": "Homes for sale",
+        "layout": "wide",
+        "query": {"propertyType": {"of": "Listing.propertyType", "multiple": true}, "minPrice": "money", "maxPrice": "money", "minBeds": "int"},
+        "view": [
+          {"el": "div", "class": "flex flex-wrap items-end justify-between gap-6 pb-6", "children": [
+            {"el": "pageHeader", "title": "Homes for sale", "lead": "Every home here is available or under offer. Open one to see its photos, floor plans and free viewing times."},
+            {"el": "a", "to": "search", "class": "@homeChip inline-flex items-center gap-2", "children": [{"el": "icon", "icon": "Map"}, "See them on the map"]}
+          ]},
+          {"el": "filters", "page": "for-sale", "variant": "bar", "count": {"entity": "Listing", "public": true, "filter": {"where": {"listingType": "SALE"}}}, "sections": [
+            {"kind": "choice", "title": "Property type", "param": "propertyType"},
+            {"kind": "counters", "title": "Bedrooms", "params": [{"param": "minBeds", "label": "At least"}]},
+            {
+              "kind": "range",
+              "title": "Price",
+              "min": "minPrice",
+              "max": "maxPrice",
+              "bounds": [0, 200000000],
+              "step": 500000,
+              "histogram": {"entity": "Listing", "public": true, "filter": {"where": {"listingType": "SALE"}}, "limit": 100},
+              "field": "price"
+            }
+          ]},
+          {"el": "div", "class": "pt-12", "children": [
+            {
+              "el": "each",
+              "source": {
+                "entity": "Listing",
+                "public": true,
+                "filter": {"where": {"listingType": "SALE"}},
+                "query": {"propertyType": "$query.propertyType", "minPrice": "$query.minPrice", "maxPrice": "$query.maxPrice", "minBeds": "$query.minBeds"},
+                "limit": 60
+              },
+              "as": "h",
+              "class": "grid gap-x-8 gap-y-16 sm:grid-cols-2 lg:grid-cols-3",
+              "children": [{"el": "use", "view": "siteHomeCard", "with": {"h": "$h"}}],
+              "empty": [
+                {"el": "emptyState", "icon": "Tag", "title": "No homes for sale match", "text": "Try a wider price range or fewer bedrooms, or look at homes to rent instead.", "action": {"label": "Homes to rent", "to": "to-rent"}, "variant": "dashed"}
+              ]
+            }
+          ]}
+        ]
+      },
+      {"id": "to-rent", "surface": "site", "path": "/rent", "title": "Homes to rent", "layout": "wide", "query": {"minPrice": "money", "maxPrice": "money", "minBeds": "int"}, "view": [
+        {"el": "pageHeader", "title": "Homes to rent", "lead": "Rentals free to view now, and a few already under offer."},
+        {"el": "filters", "page": "to-rent", "variant": "bar", "count": {"entity": "Listing", "public": true, "filter": {"where": {"listingType": "RENT"}}}, "sections": [
+          {"kind": "range", "title": "Monthly rent", "min": "minPrice", "max": "maxPrice", "bounds": [0, 1000000], "step": 5000},
+          {"kind": "counters", "title": "Bedrooms", "params": [{"param": "minBeds", "label": "At least"}]}
+        ]},
+        {
+          "el": "each",
+          "class": "grid gap-10 sm:grid-cols-2 lg:grid-cols-3 mt-8",
+          "as": "p",
+          "source": {"entity": "Listing", "public": true, "filter": {"where": {"listingType": "RENT"}}, "sort": "price:asc", "limit": 60},
+          "empty": [
+            {"el": "emptyState", "icon": "Key", "title": "No rentals match these filters", "text": "Widen the rent range or try the map search to look further afield.", "action": {"label": "Open map search", "to": "search"}}
+          ],
+          "children": [
+            {"el": "card", "variant": "stacked", "title": "{money:$p.price} a month", "subtitle": "{$p.address}", "meta": "{plural:$p.bedrooms|# bedroom|# bedrooms} · {$p.propertyType}", "status": "$p.state", "audience": "customer", "to": {"page": "listing", "params": {"slug": "$p.slug"}}}
+          ]
+        }
+      ]},
+      {"id": "listing", "surface": "site", "path": "/homes/[slug]", "title": "{$page.home.title}", "layout": "wide", "load": {"home": {"entity": "Listing", "by": {"slug": "$param.slug"}, "source": "public"}}, "view": [
+        {"el": "a", "to": "search", "class": "@statusLine inline-flex items-center gap-1 mb-4 hover:text-foreground", "children": [{"el": "icon", "icon": "ArrowLeft"}, "Back to the map"]},
+        {"el": "gallery", "photos": "$page.home.photos", "src": "image", "caption": "caption", "alt": "{$page.home.title}", "variant": "mosaic", "tourTo": {"page": "listing-gallery", "params": {"slug": "$page.home.slug"}}, "class": "mb-10"},
+        {"el": "div", "class": "grid gap-12 md:grid-cols-[minmax(0,1fr)_360px]", "children": [
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "h1", "class": "text-display font-bold tracking-tight text-foreground", "text": "{$page.home.title}"},
+            {"el": "p", "class": "@addressLine mt-2", "text": "{$page.home.address}"},
+            {"el": "div", "class": "mt-5 flex flex-wrap gap-2", "children": [
+              {"el": "span", "class": "@homeChip", "text": "{$page.home.propertyType}"},
+              {"el": "span", "class": "@homeChip", "text": "{plural:$page.home.bedrooms|# bedroom|# bedrooms}"},
+              {"el": "span", "class": "@homeChip", "when": {"$page.home.bathrooms": {"isNull": false}}, "text": "{plural:$page.home.bathrooms|# bathroom|# bathrooms}"},
+              {"el": "span", "class": "@homeChip", "text": "{$page.home.listingType}"}
+            ]},
+            {"el": "section", "class": "mt-12", "children": [
+              {"el": "h2", "class": "text-title font-bold tracking-tight", "text": "About this home"},
+              {"el": "p", "class": "mt-4 text-lede leading-relaxed whitespace-pre-line text-foreground", "when": {"$page.home.description": {"isNull": false}}, "text": "{$page.home.description}"},
+              {"el": "p", "class": "@statusLine mt-4", "when": {"$page.home.description": {"isNull": true}}, "text": "The team hasn't written a description for this home yet. Book a viewing to see it for yourself."}
+            ]},
+            {"el": "div", "class": "mt-14", "children": [{"el": "use", "view": "drawnArea"}]},
+            {"el": "section", "class": "mt-10 grid gap-10 sm:grid-cols-2", "children": [
+              {"el": "div", "children": [
+                {"el": "h2", "class": "text-xl font-bold tracking-tight", "text": "Floor plans"},
+                {
+                  "el": "each",
+                  "source": {"entity": "FloorPlan", "public": true, "filter": {"where": {"listing": "$page.home.id"}}, "limit": 10},
+                  "as": "f",
+                  "tag": "ul",
+                  "class": "mt-3",
+                  "children": [
+                    {"el": "li", "class": "@areaRule flex items-center gap-2", "children": [{"el": "icon", "icon": "Ruler"}, {"el": "span", "text": "{$f.label}"}]}
+                  ],
+                  "empty": [
+                    {"el": "p", "class": "@statusLine mt-3", "text": "No floor plans for this home yet. Ask about room sizes when you book a viewing."}
+                  ]
+                },
+                {"el": "a", "class": "mt-4 inline-flex items-center gap-1 font-medium text-primary hover:underline", "to": {"page": "listing-floor-plans", "params": {"slug": "$page.home.slug"}}, "children": ["Open the plans", {"el": "icon", "icon": "ArrowRight"}]}
+              ]},
+              {"el": "div", "children": [
+                {"el": "h2", "class": "text-xl font-bold tracking-tight", "text": "Before and after"},
+                {"el": "p", "class": "@statusLine mt-3", "text": "Drag between the rooms as they were and as they are now, where this home has been renovated."},
+                {"el": "a", "class": "mt-4 inline-flex items-center gap-1 font-medium text-primary hover:underline", "to": {"page": "listing-renovations", "params": {"slug": "$page.home.slug"}}, "children": ["See the renovation", {"el": "icon", "icon": "ArrowRight"}]}
+              ]}
+            ]}
+          ]},
+          {"el": "aside", "class": "md:sticky md:top-24 self-start", "children": [
+            {"el": "div", "class": "@viewingPanel", "children": [
+              {"el": "p", "class": "@priceLarge text-primary", "text": "{$page.home.price}"},
+              {"el": "p", "class": "@statusLine mt-1", "when": {"$page.home.listingType": "RENT"}, "text": "per month"},
+              {"el": "div", "class": "mt-3", "children": [{"el": "status", "value": "$page.home.state", "audience": "customer"}]},
+              {"el": "div", "class": "@offerClock mt-4", "when": {"all": [{"$page.home.state": "UNDER_OFFER"}, {"$page.home.offersDeadline": {"isNull": false}}]}, "children": [
+                {"el": "countdown", "to": "$page.home.offersDeadline", "prefix": "Offers close in", "variant": "text", "warnBelow": 1440, "doneText": "The offers deadline has passed"}
+              ]},
+              {"el": "hr", "class": "my-6 border-dashed border-border"},
+              {"el": "h2", "class": "text-lg font-bold tracking-tight", "text": "Book a viewing"},
+              {"el": "p", "class": "@statusLine mt-1", "text": "Pick a free time. We'll email you a link to change your mind."},
+              {"el": "form", "class": "mt-4 grid gap-4", "action": {"transition": "viewingSlotFlow.bookSlot", "record": "$form.slot"}, "children": [
+                {
+                  "el": "choice",
+                  "name": "slot",
+                  "as": "s",
+                  "class": "grid grid-cols-2 gap-2",
+                  "source": {"entity": "ViewingSlot", "public": true, "filter": {"where": {"listing": "$page.home.id"}}, "range": {"days": 60}, "sort": "startsAt:asc", "limit": 8},
+                  "option": {"class": "rounded-xl border border-border px-3 py-2 text-sm cursor-pointer hover:border-primary aria-checked:border-primary aria-checked:bg-primary/10", "children": [
+                    {"el": "strong", "class": "block", "text": "{weekday:$s.startsAt} {day:$s.startsAt}"},
+                    {"el": "span", "class": "text-muted-foreground", "text": "{time:$s.startsAt} – {time:$s.endsAt}"}
+                  ]}
+                },
+                {"el": "field", "name": "visitorName", "label": "Your name"},
+                {"el": "field", "name": "visitorEmail", "label": "Email"},
+                {"el": "field", "name": "visitorPhone", "label": "Phone", "hint": "Only if you'd like a call on the day."},
+                {"el": "error"},
+                {"el": "button", "action": "submit", "class": "@bookSlotButton w-full", "text": "Book this viewing", "pendingText": "Booking…"}
+              ]},
+              {"el": "a", "class": "@statusLine mt-4 inline-block hover:text-foreground", "to": {"page": "listing-viewings", "params": {"slug": "$page.home.slug"}}, "text": "See every free time"}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "listing-gallery", "surface": "site", "path": "/homes/[slug]/photos", "title": "All photos · {$page.l.title}", "layout": "wide", "load": {"l": {"entity": "Listing", "by": {"slug": "$param.slug"}, "source": "public"}}, "view": [
+        {
+          "el": "pageHeader",
+          "back": {"to": {"page": "listing", "params": {"slug": "$page.l.slug"}}, "label": "Back to the home"},
+          "title": "{$page.l.title}",
+          "lead": "{$page.l.address}"
+        },
+        {
+          "el": "each",
+          "class": "grid gap-x-8 gap-y-12 sm:grid-cols-2 lg:grid-cols-3 mt-10",
+          "source": {"entity": "ListingPhoto", "public": true, "filter": {"where": {"listing": "$page.l.id", "kind": "GALLERY"}}, "sort": "position:asc", "limit": 100},
+          "as": "ph",
+          "empty": [
+            {"el": "emptyState", "icon": "Image", "title": "No photos of this home yet", "text": "The team adds photos before a home goes live. The details and floor plans are on the home's page.", "action": {"label": "Back to the home", "to": "search"}}
+          ],
+          "children": [
+            {"el": "figure", "children": [
+              {"el": "div", "class": "@listingPhoto", "children": [
+                {"el": "img", "src": "{$ph.image}", "alt": "{$ph.caption}", "width": 600, "class": "h-full w-full object-cover"}
+              ]},
+              {"el": "figcaption", "class": "@addressLine mt-3", "text": "{$ph.caption}"}
+            ]}
+          ]
+        }
+      ]},
+      {"id": "listing-renovations", "surface": "site", "path": "/homes/[slug]/renovation", "title": "Renovation · {$page.l.title}", "layout": "wide", "load": {"l": {"entity": "Listing", "by": {"slug": "$param.slug"}, "source": "public"}}, "view": [
+        {
+          "el": "pageHeader",
+          "back": {"to": {"page": "listing", "params": {"slug": "$page.l.slug"}}, "label": "Back to the home"},
+          "title": "What changed at {$page.l.title}",
+          "lead": "Drag the handle across each photo to compare the room before and after the work."
+        },
+        {
+          "el": "each",
+          "class": "grid gap-16 mt-10",
+          "as": "b",
+          "source": {"entity": "ListingPhoto", "public": true, "filter": {"where": {"listing": "$page.l.id", "kind": "BEFORE"}}, "sort": "position:asc", "limit": 50},
+          "empty": [
+            {"el": "emptyState", "icon": "Hammer", "title": "No renovation photos for this home", "text": "The gallery shows the home as it is today.", "action": {
+              "label": "See all photos",
+              "to": {"page": "listing-gallery", "params": {"slug": "$page.l.slug"}}
+            }}
+          ],
+          "children": [
+            {"el": "section", "children": [
+              {"el": "h2", "class": "text-title font-bold mb-4", "text": "{$b.pairLabel}"},
+              {
+                "el": "each",
+                "as": "a",
+                "source": {"entity": "ListingPhoto", "public": true, "filter": {"where": {"listing": "$page.l.id", "kind": "AFTER"}}, "sort": "position:asc", "limit": 50},
+                "children": [
+                  {"el": "div", "when": {"$a.pairLabel": {"eq": "$b.pairLabel"}}, "class": "@listingPhoto", "children": [{"el": "imageCompare", "before": "$b.image", "after": "$a.image"}]}
+                ]
+              }
+            ]}
+          ]
+        }
+      ]},
+      {"id": "listing-floor-plans", "surface": "site", "path": "/homes/[slug]/floor-plans", "title": "Floor plans · {$page.l.title}", "layout": "wide", "load": {"l": {"entity": "Listing", "by": {"slug": "$param.slug"}, "source": "public"}}, "view": [
+        {
+          "el": "pageHeader",
+          "back": {"to": {"page": "listing", "params": {"slug": "$page.l.slug"}}, "label": "Back to the home"},
+          "title": "Floor plans",
+          "lead": "{$page.l.title}, {$page.l.address}"
+        },
+        {
+          "el": "each",
+          "class": "mt-10 space-y-16",
+          "source": {"entity": "FloorPlan", "public": true, "filter": {"where": {"listing": "$page.l.id"}}, "limit": 20},
+          "as": "fp",
+          "empty": [
+            {"el": "emptyState", "icon": "Ruler", "title": "No floor plans for this home yet", "text": "Book a viewing to see the layout in person.", "action": {"label": "Search other homes", "to": "search"}}
+          ],
+          "children": [
+            {"el": "section", "class": "@areaRule", "children": [
+              {"el": "div", "class": "flex items-baseline justify-between gap-4 mb-4", "children": [{"el": "h2", "class": "text-title font-bold", "text": "{$fp.label}"}]},
+              {"el": "div", "class": "rounded-2xl overflow-hidden bg-muted h-[70vh]", "children": [
+                {"el": "img", "src": "{$fp.pdfUrl}", "alt": "Floor plan: {$fp.label}", "class": "h-full w-full object-contain"}
+              ]}
+            ]}
+          ]
+        }
+      ]},
+      {"id": "listing-viewings", "surface": "site", "path": "/homes/[slug]/viewings", "title": "Book a viewing · {$page.l.title}", "layout": "wide", "load": {"l": {"entity": "Listing", "by": {"slug": "$param.slug"}, "source": "public"}}, "view": [
+        {
+          "el": "pageHeader",
+          "back": {"to": {"page": "listing", "params": {"slug": "$page.l.slug"}}, "label": "Back to the home"},
+          "title": "Book a viewing",
+          "lead": "{$page.l.title}, {$page.l.address}"
+        },
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-3 mt-6", "children": [
+          {"el": "div", "class": "lg:col-span-2", "children": [
+            {"el": "form", "action": {"transition": "viewingSlotFlow.bookSlot", "record": "$form.slot"}, "onDone": {"to": {"page": "listing", "params": {"slug": "$page.l.slug"}}}, "children": [
+              {"el": "h2", "class": "text-title font-bold mb-4", "text": "Choose a free time"},
+              {
+                "el": "choice",
+                "name": "slot",
+                "as": "s",
+                "source": {"entity": "ViewingSlot", "public": true, "filter": {"where": {"listing": "$page.l.id"}}, "sort": "startsAt:asc", "limit": 50},
+                "option": {"class": "@areaRule flex justify-between cursor-pointer aria-checked:text-primary aria-checked:font-semibold", "children": [
+                  "{weekday:$s.startsAt} {date:$s.startsAt}",
+                  "{time:$s.startsAt} – {time:$s.endsAt}"
+                ]}
+              },
+              {"el": "h2", "class": "text-title font-bold mt-10 mb-4", "text": "Your details"},
+              {"el": "field", "name": "visitorName", "label": "Your name"},
+              {"el": "field", "name": "visitorEmail", "label": "Email", "hint": "We send your confirmation here, with a link to cancel if plans change."},
+              {"el": "field", "name": "visitorPhone", "label": "Phone"},
+              {"el": "error"},
+              {"el": "button", "action": "submit", "class": "@bookSlotButton mt-6", "text": "Book this viewing", "pendingText": "Booking…"}
+            ]}
+          ]},
+          {"el": "aside", "class": "@viewingPanel h-fit", "children": [
+            {"el": "p", "class": "@priceLarge text-primary", "text": "{$page.l.price}"},
+            {"el": "p", "class": "@addressLine mt-1", "text": "{$page.l.address}"},
+            {"el": "p", "class": "mt-6 text-sm", "text": "No account needed. Each slot is for one visitor; once you book it, it disappears from this list."}
+          ]}
+        ]}
+      ]},
+      {"id": "manage-booking", "surface": "site", "path": "/viewing/[token]", "title": "Your viewing", "layout": "narrow", "load": {"slot": {"entity": "ViewingSlot", "by": {"bookingToken": "$param.token"}, "source": "public"}}, "view": [
+        {"el": "use", "view": "pricePin"},
+        {"el": "h1", "class": "mt-6 text-display font-bold tracking-tight", "text": "Your viewing"},
+        {"el": "p", "class": "@statusLine mt-2", "text": "Keep this page: it's the one link you need to change your plans."},
+        {"el": "div", "class": "mt-12", "children": [
+          {"el": "p", "class": "text-title font-bold tracking-tight", "text": "{weekday:$page.slot.startsAt} {date:$page.slot.startsAt}"},
+          {"el": "p", "class": "text-lede mt-1", "text": "{time:$page.slot.startsAt} – {time:$page.slot.endsAt}"},
+          {"el": "p", "class": "@addressLine mt-4", "text": "{$page.slot.listing}"},
+          {"el": "div", "class": "mt-3", "children": [{"el": "status", "value": "$page.slot.state", "audience": "customer"}]}
+        ]},
+        {"el": "div", "class": "@areaRule mt-10"},
+        {"el": "div", "class": "mt-8", "when": {"$page.slot.state": "BOOKED"}, "children": [
+          {"el": "h2", "class": "text-lg font-bold", "text": "Can't make it?"},
+          {"el": "p", "class": "@statusLine mt-1", "text": "Cancelling frees the time for someone else and removes your name, email and phone from it."},
+          {"el": "button", "class": "mt-5 rounded-full border border-border px-6 py-3 font-medium hover:bg-muted", "action": {"transition": "viewingSlotFlow.cancelBooking", "record": "$page.slot"}, "text": "Cancel my viewing", "pendingText": "Cancelling…", "onDone": {"to": "search", "toast": "Your viewing is cancelled. The time is free again."}}
+        ]},
+        {"el": "p", "class": "@statusLine mt-8", "when": {"$page.slot.state": ["OPEN", "CANCELLED", "COMPLETED"]}, "text": "This viewing is no longer booked under your name. You can pick another time from the home's page."},
+        {"el": "a", "class": "mt-6 inline-flex items-center gap-1 font-medium text-primary hover:underline", "to": "search", "children": ["Back to the map", {"el": "icon", "icon": "ArrowRight"}]}
+      ]},
+      {"id": "saved-homes", "surface": "site", "path": "/saved", "title": "Saved homes", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Saved homes", "lead": "Homes you heart are kept on this device only: no email, no account."},
+        {"el": "emptyState", "variant": "dashed", "icon": "Heart", "title": "Nothing saved on this device yet", "text": "Tap the heart on any home in the search and it will wait for you here, with its price and whether it is still available.", "action": {"label": "Start a map search", "to": "search"}, "class": "mt-10"},
+        {"el": "p", "class": "@statusLine mt-12", "text": "Homes that are sold, let or withdrawn stay in your list and are marked, so you know they have gone."}
+      ]},
+      {"id": "market", "surface": "site", "path": "/market", "title": "Market at a glance", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Market at a glance", "lead": "What's on HomeAtlas right now, counted from the homes you can search."},
+        {"el": "section", "class": "mt-12 grid gap-10 md:grid-cols-[1.4fr_1fr_1fr]", "children": [
+          {"el": "div", "children": [
+            {"el": "p", "class": "text-display font-bold tracking-tight text-primary", "children": [
+              {"el": "stat", "source": {
+                "entity": "Listing",
+                "public": true,
+                "filter": {"where": {"listingType": "SALE"}}
+              }}
+            ]},
+            {"el": "p", "class": "@statusLine mt-1", "text": "homes for sale"},
+            {"el": "a", "class": "mt-3 inline-flex items-center gap-1 text-sm font-medium hover:underline", "to": "for-sale", "children": ["Browse them", {"el": "icon", "icon": "ArrowRight"}]}
+          ]},
+          {"el": "div", "children": [
+            {"el": "p", "class": "text-title font-bold tracking-tight", "children": [
+              {"el": "stat", "source": {
+                "entity": "Listing",
+                "public": true,
+                "filter": {"where": {"listingType": "RENT"}}
+              }}
+            ]},
+            {"el": "p", "class": "@statusLine mt-1", "text": "homes to rent"},
+            {"el": "a", "class": "mt-3 inline-flex items-center gap-1 text-sm font-medium hover:underline", "to": "to-rent", "children": ["Browse them", {"el": "icon", "icon": "ArrowRight"}]}
+          ]},
+          {"el": "div", "children": [
+            {"el": "p", "class": "text-title font-bold tracking-tight", "children": [{"el": "stat", "source": {"entity": "Listing", "public": true}}]},
+            {"el": "p", "class": "@statusLine mt-1", "text": "homes live or under offer, open to bids until their deadline"}
+          ]}
+        ]},
+        {"el": "div", "class": "mt-20", "children": [{"el": "use", "view": "drawnArea"}]},
+        {"el": "section", "class": "mt-12 grid gap-12 md:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]", "children": [
+          {"el": "chart", "type": "bars", "group": "propertyType", "source": {"entity": "Listing", "public": true, "limit": 100}, "field": "count", "title": "Available homes by type"},
+          {"el": "chart", "type": "donut", "group": "listingType", "source": {"entity": "Listing", "public": true, "limit": 100}, "field": "count", "title": "Buying or renting"}
+        ]},
+        {"el": "p", "class": "mt-20 text-lede max-w-xl", "children": [
+          "Numbers only tell you so much. ",
+          {"el": "a", "class": "font-medium text-primary hover:underline", "to": "search", "text": "Draw your area on the map"},
+          " to see the homes behind them."
+        ]}
+      ]},
+      {"id": "help", "surface": "site", "path": "/help", "title": "Help", "layout": "narrow", "view": [
+        {"el": "pageHeader", "title": "How HomeAtlas works", "lead": "Searching, drawing your area, saving homes and booking a viewing, without an account."},
+        {"el": "use", "view": "drawnArea"},
+        {"el": "section", "class": "py-16", "children": [
+          {"el": "h2", "class": "text-title font-bold", "text": "Search the map"},
+          {"el": "p", "class": "text-lede text-muted-foreground mt-4", "text": "Every live home shows as a price pin. Move either handle of the price slider and the pins and the list change straight away."}
+        ]},
+        {"el": "section", "class": "py-16", "children": [
+          {"el": "h2", "class": "text-title font-bold", "text": "Draw your area"},
+          {"el": "p", "class": "mt-4", "text": "Trace the streets you want with a finger or the mouse. Only homes inside your shape stay on the map and in the results."}
+        ]},
+        {"el": "accordion", "type": "multiple", "variant": "separated", "items": [
+          {"title": "Where are my saved homes kept?", "icon": "Heart", "children": [
+            {"el": "p", "text": "Tap the heart on any home and it goes into Saved homes on this device only. There is no email, no account and no price alert. Homes that sell, let or are withdrawn stay in the list, marked."}
+          ]},
+          {"title": "How do I book a viewing?", "icon": "CalendarCheck", "children": [
+            {"el": "p", "text": "Open a home, pick a free time from its viewing calendar, and give your name, email and, if you like, a phone number. We email you a confirmation."}
+          ]},
+          {"title": "How do I cancel a viewing?", "icon": "CalendarX", "children": [
+            {"el": "p", "text": "Use the link in your confirmation email. Cancelling frees the slot and removes your name and contact details from it."}
+          ]},
+          {"title": "Why can't I see a home any more?", "icon": "Search", "children": [
+            {"el": "p", "text": "Search shows only homes that are available or under offer. Sold, let and withdrawn homes come off the map."}
+          ]}
+        ]},
+        {"el": "div", "class": "py-16", "children": [
+          {"el": "a", "to": "search", "class": "@bookSlotButton", "text": "Open map search"}
+        ]}
+      ]},
+      {"id": "login", "surface": "site", "path": "/sign-in", "title": "Team sign-in", "layout": "auth", "view": [
+        {"el": "div", "class": "relative min-h-screen flex items-center justify-center p-6", "children": [
+          {"el": "img", "src": "unsplash:1600596542815-ffad4c1539a9", "alt": "A brick terraced house on a quiet street", "eager": true, "class": "absolute inset-0 h-full w-full object-cover"},
+          {"el": "div", "class": "@viewingPanel relative w-full max-w-md", "children": [
+            {"el": "brand"},
+            {"el": "h1", "class": "text-title font-bold mt-6", "text": "Listing team"},
+            {"el": "p", "class": "@statusLine mt-2 mb-6", "text": "For the people who enter homes. Looking for a home? You never need to sign in."},
+            {"el": "form", "action": {"auth": "signIn"}, "children": [
+              {"el": "field", "name": "email", "label": "Work email"},
+              {"el": "field", "name": "password", "label": "Password"},
+              {"el": "error"},
+              {"el": "button", "action": "submit", "class": "@bookSlotButton w-full mt-4", "text": "Sign in", "pendingText": "Signing in…"}
+            ]},
+            {"el": "a", "to": "search", "class": "@addressLine block mt-6", "text": "Back to map search"}
+          ]}
+        ]}
+      ]},
+      {"id": "team-dashboard", "surface": "team", "path": "/team", "title": "Today", "roles": "ADMIN|LISTING_MANAGER", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Today", "lead": "Homes waiting on you, oldest first.", "actions": [{"label": "New listing", "to": "listing-new", "icon": "CirclePlus"}]},
+        {"el": "figures", "variant": "inline", "items": [
+          {"label": "drafts", "entity": "Listing", "state": ["DRAFT"], "to": "listings-admin"},
+          {"label": "live", "entity": "Listing", "state": ["LIVE"]},
+          {"label": "under offer", "entity": "Listing", "state": ["UNDER_OFFER"], "to": "offers-due"},
+          {"label": "viewings booked", "entity": "ViewingSlot", "state": ["BOOKED"], "to": "viewings-admin"}
+        ]},
+        {"el": "section", "class": "mt-10", "children": [
+          {"el": "h2", "class": "text-title font-bold tracking-tight", "text": "Offers deadline passed"},
+          {"el": "p", "class": "@statusLine mt-1", "text": "Under offer homes whose deadline has gone by. Settle each one: sold, let or back on the market."},
+          {
+            "el": "each",
+            "tag": "div",
+            "class": "mt-4",
+            "live": 30,
+            "source": {"entity": "Listing", "filter": {"state": ["UNDER_OFFER"]}, "sort": "offersDeadline:asc", "limit": 50},
+            "as": "l",
+            "empty": [
+              {"el": "p", "class": "@areaRule text-muted-foreground", "text": "No homes are under offer right now. Mark a live home under offer from its listing page."}
+            ],
+            "children": [
+              {"el": "div", "class": "@areaRule flex flex-wrap items-center gap-4", "when": {"$l.offersDeadline": {"lt": "$now"}}, "children": [
+                {"el": "div", "class": "flex size-12 items-center justify-center rounded-xl bg-muted", "children": [{"el": "icon", "icon": "Handshake"}]},
+                {"el": "div", "class": "min-w-0 flex-1", "children": [
+                  {"el": "a", "class": "font-semibold hover:underline", "to": {"page": "listing-detail", "params": {"id": "$l.id"}}, "text": "{$l.title}"},
+                  {"el": "p", "class": "@addressLine", "text": "{$l.address} · {money:$l.price} · deadline {datetime:$l.offersDeadline}"}
+                ]},
+                {"el": "div", "class": "flex flex-wrap gap-2", "children": [
+                  {"el": "button", "class": "rounded-full bg-primary text-primary-foreground px-4 py-2 text-sm font-medium", "action": {"transition": "listingFlow.markSold", "record": "$l"}, "text": "Mark sold", "pendingText": "Saving…"},
+                  {"el": "button", "class": "rounded-full bg-primary text-primary-foreground px-4 py-2 text-sm font-medium", "action": {"transition": "listingFlow.markLet", "record": "$l"}, "text": "Mark let", "pendingText": "Saving…"},
+                  {"el": "button", "class": "rounded-full border border-border px-4 py-2 text-sm", "action": {"transition": "listingFlow.backOnMarket", "record": "$l"}, "text": "Back on market", "pendingText": "Saving…"}
+                ]}
+              ]}
+            ]
+          }
+        ]},
+        {"el": "section", "class": "mt-12", "children": [
+          {"el": "h2", "class": "text-title font-bold tracking-tight", "text": "Drafts to publish"},
+          {"el": "p", "class": "@statusLine mt-1", "text": "A draft needs at least one photo, a price and coordinates before it can go live."},
+          {
+            "el": "each",
+            "tag": "div",
+            "class": "mt-4",
+            "live": 30,
+            "source": {"entity": "Listing", "filter": {"state": ["DRAFT"]}, "sort": "createdAt:asc", "limit": 50},
+            "as": "d",
+            "empty": [
+              {"el": "emptyState", "variant": "dashed", "icon": "PencilLine", "title": "No drafts waiting", "text": "Every listing entered is live or settled. Start a new one when a home comes in.", "action": {"label": "New listing", "to": "listing-new"}}
+            ],
+            "children": [
+              {"el": "div", "class": "@areaRule flex flex-wrap items-center gap-4", "children": [
+                {"el": "div", "class": "flex size-12 items-center justify-center rounded-xl bg-muted", "children": [{"el": "icon", "icon": "PencilLine"}]},
+                {"el": "div", "class": "min-w-0 flex-1", "children": [
+                  {"el": "a", "class": "font-semibold hover:underline", "to": {"page": "listing-detail", "params": {"id": "$d.id"}}, "text": "{$d.title}"},
+                  {"el": "p", "class": "@addressLine", "text": "{$d.address} · {$d.listingType} · {money:$d.price} · entered {relative:$d.createdAt}"}
+                ]},
+                {"el": "div", "class": "flex gap-2", "children": [
+                  {"el": "a", "class": "rounded-full border border-border px-4 py-2 text-sm", "to": {"page": "listing-edit", "params": {"id": "$d.id"}}, "text": "Edit"},
+                  {"el": "button", "class": "rounded-full border border-primary text-primary px-4 py-2 text-sm font-medium", "action": {"transition": "listingFlow.publish", "record": "$d"}, "text": "Publish", "pendingText": "Publishing…"}
+                ]}
+              ]}
+            ]
+          }
+        ]},
+        {"el": "use", "view": "drawnArea"},
+        {"el": "div", "class": "mt-10 grid gap-10 lg:grid-cols-5", "children": [
+          {"el": "section", "class": "lg:col-span-3", "children": [
+            {"el": "h2", "class": "text-lg font-bold tracking-tight", "text": "Viewings in the next 7 days"},
+            {
+              "el": "dataTable",
+              "class": "mt-4",
+              "source": {"entity": "ViewingSlot", "filter": {"state": ["BOOKED"]}, "range": {"days": 7}, "sort": "startsAt:asc", "limit": 30},
+              "as": "v",
+              "columns": [
+                {"label": "When", "value": "{weekday:$v.startsAt} {time:$v.startsAt}"},
+                {"label": "Home", "value": "{$v.listing}"},
+                {"label": "Booked by", "value": "{$v.visitorName}", "hide": "sm"},
+                {"label": "Status", "status": "$v.state"}
+              ],
+              "to": {"page": "viewing-detail", "params": {"id": "$v.id"}},
+              "empty": "No viewings booked this week. Add free slots so buyers can book.",
+              "caption": "Booked viewings"
+            }
+          ]},
+          {"el": "section", "class": "lg:col-span-2", "children": [
+            {"el": "chart", "type": "bars", "group": "state", "source": {"entity": "Listing", "limit": 100}, "field": "count", "title": "Listings by state"}
+          ]}
+        ]}
+      ]},
+      {"id": "listings-admin", "surface": "team", "path": "/team/listings", "title": "Listings", "roles": "ADMIN|LISTING_MANAGER", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Every listing, by status", "actions": [{"label": "New listing", "to": "listing-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "cards",
+          "entity": "Listing",
+          "titleField": "title",
+          "fields": ["address", "listingType", "propertyType"],
+          "rowLink": {"page": "listing-detail"}
+        }}
+      ]},
+      {"id": "listing-new", "surface": "team", "path": "/team/listings/new", "title": "New listing", "roles": "ADMIN|LISTING_MANAGER", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "listings-admin", "label": "Listings"}, "lead": "Enter the details of a new property"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Enter the details of a new property"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Listing",
+              "mode": "create",
+              "fields": ["title", "slug", "address", "latitudeMicro", "longitudeMicro", "price", "listingType", "propertyType", "bedrooms", "bathrooms", "description", "offersDeadline"],
+              "onSuccess": {"page": "listings-admin"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "listing-edit", "surface": "team", "path": "/team/listings/[id]/edit", "title": "Edit listing", "roles": "ADMIN|LISTING_MANAGER", "layout": "wide", "load": {"r": {"entity": "Listing", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "listings-admin", "label": "Listings"}, "lead": "Change the details of this listing"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Change the details of this listing"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Listing",
+              "mode": "edit",
+              "record": "r",
+              "fields": ["title", "slug", "address", "latitudeMicro", "longitudeMicro", "price", "listingType", "propertyType", "bedrooms", "bathrooms", "description", "offersDeadline"],
+              "onSuccess": {"page": "listings-admin"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "listing-detail", "surface": "team", "path": "/team/listings/[id]", "title": "{$page.l.title}", "roles": "ADMIN|LISTING_MANAGER", "layout": "wide", "load": {"l": {"entity": "Listing", "by": {"id": "$param.id"}, "live": 10}}, "view": [
+        {"el": "pageHeader", "back": {"to": "listings-admin", "label": "All listings"}, "eyebrow": "{$page.l.reference}", "title": "{$page.l.title}", "lead": "{$page.l.address}", "actions": [
+          {"label": "Edit details", "to": {"page": "listing-edit", "params": {"id": "$page.l.id"}}, "icon": "PencilLine", "variant": "outline"}
+        ]},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-3", "children": [
+          {"el": "div", "class": "lg:col-span-2 min-w-0", "children": [
+            {"el": "section", "children": [
+              {"el": "div", "class": "flex items-baseline justify-between gap-4", "children": [
+                {"el": "h2", "class": "text-lg font-bold tracking-tight", "text": "Photos, in order"},
+                {"el": "a", "class": "text-sm text-primary hover:underline", "to": "photo-new", "text": "Add photo"}
+              ]},
+              {
+                "el": "each",
+                "tag": "div",
+                "class": "mt-4 grid grid-cols-2 gap-4 md:grid-cols-3",
+                "source": "$page.l.photos",
+                "as": "p",
+                "empty": [
+                  {"el": "emptyState", "variant": "dashed", "icon": "Image", "title": "No photos yet", "text": "A listing needs at least one photo before it can be published.", "action": {"label": "Add photo", "to": "photo-new"}}
+                ],
+                "children": [
+                  {"el": "figure", "children": [
+                    {"el": "div", "class": "@listingPhoto", "children": [
+                      {"el": "img", "class": "h-full w-full object-cover", "src": "{$p.image}", "alt": "{$p.caption}", "width": 320}
+                    ]},
+                    {"el": "figcaption", "class": "@statusLine mt-2", "text": "{$p.position}. {$p.kind} {$p.pairLabel} {$p.caption}"}
+                  ]}
+                ]
+              }
+            ]},
+            {"el": "section", "class": "mt-12", "children": [
+              {"el": "h2", "class": "text-lg font-bold tracking-tight", "text": "Description"},
+              {"el": "p", "class": "mt-3 max-w-prose whitespace-pre-line text-muted-foreground", "text": "{$page.l.description}"}
+            ]},
+            {"el": "section", "class": "mt-12", "children": [
+              {"el": "div", "class": "flex items-baseline justify-between gap-4", "children": [
+                {"el": "h2", "class": "text-lg font-bold tracking-tight", "text": "Floor plans"},
+                {"el": "a", "class": "text-sm text-primary hover:underline", "to": "floor-plan-new", "text": "Attach floor plan"}
+              ]},
+              {
+                "el": "each",
+                "tag": "ul",
+                "class": "mt-2",
+                "source": "$page.l.floorPlans",
+                "as": "f",
+                "empty": [
+                  {"el": "p", "class": "@areaRule text-muted-foreground", "text": "No floor plans yet. Attach a PDF so buyers can read the layout."}
+                ],
+                "children": [
+                  {"el": "li", "class": "@areaRule flex items-center justify-between gap-4", "children": [
+                    {"el": "span", "class": "flex items-center gap-2 font-medium", "children": [{"el": "icon", "icon": "Ruler"}, "{$f.label}"]},
+                    {"el": "a", "class": "text-sm text-primary hover:underline", "to": {"page": "listing-floor-plans", "params": {"slug": "$page.l.slug"}}, "newTab": true, "text": "Open PDF"}
+                  ]}
+                ]
+              }
+            ]},
+            {"el": "section", "class": "mt-12", "children": [
+              {"el": "div", "class": "flex items-baseline justify-between gap-4", "children": [
+                {"el": "h2", "class": "text-lg font-bold tracking-tight", "text": "Viewing slots"},
+                {"el": "a", "class": "text-sm text-primary hover:underline", "to": "viewing-new", "text": "Add slot"}
+              ]},
+              {
+                "el": "each",
+                "tag": "ul",
+                "class": "mt-2",
+                "source": "$page.l.viewingSlots",
+                "as": "s",
+                "empty": [
+                  {"el": "p", "class": "@areaRule text-muted-foreground", "text": "No viewing slots. Add a free time and buyers can book it from the listing page."}
+                ],
+                "children": [
+                  {"el": "li", "class": "@areaRule flex flex-wrap items-center justify-between gap-4", "children": [
+                    {"el": "span", "class": "font-medium", "text": "{weekday:$s.startsAt} {date:$s.startsAt}, {time:$s.startsAt}–{time:$s.endsAt}"},
+                    {"el": "span", "class": "@statusLine", "text": "{$s.visitorName}"},
+                    {"el": "div", "children": [{"el": "status", "value": "$s.state"}]}
+                  ]}
+                ]
+              }
+            ]},
+            {"el": "section", "class": "mt-12", "children": [
+              {"el": "h2", "class": "text-lg font-bold tracking-tight", "text": "History"},
+              {"el": "block", "block": {
+                "type": "timeline",
+                "record": "l",
+                "workflow": "listingFlow",
+                "showNotes": true
+              }}
+            ]}
+          ]},
+          {"el": "aside", "class": "lg:sticky lg:top-6 self-start space-y-6", "children": [
+            {"el": "div", "class": "@viewingPanel space-y-4", "children": [
+              {"el": "div", "children": [{"el": "status", "value": "$page.l.state", "size": "lg"}]},
+              {"el": "p", "class": "@priceLarge text-primary", "text": "{money:$page.l.price}"},
+              {"el": "div", "class": "@offerClock", "when": {"$page.l.state": "UNDER_OFFER"}, "children": [
+                {"el": "countdown", "to": "$page.l.offersDeadline", "prefix": "Offers close in", "doneText": "Offers deadline has passed", "warnBelow": 1440}
+              ]},
+              {"el": "block", "block": {"type": "workflowActions", "record": "l", "workflow": "listingFlow"}}
+            ]},
+            {"el": "facts", "record": "$page.l", "fields": [
+              "listingType",
+              "propertyType",
+              "bedrooms",
+              "bathrooms",
+              "offersDeadline",
+              "publishedAt",
+              "viewCount",
+              "slug"
+            ]},
+            {"el": "a", "class": "text-sm text-primary hover:underline", "to": {"page": "listing", "params": {"slug": "$page.l.slug"}}, "text": "See the public page"}
+          ]}
+        ]}
+      ]},
+      {"id": "photos-admin", "surface": "team", "path": "/team/photos", "title": "Photos", "roles": "ADMIN|LISTING_MANAGER", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Every listing photo and its order", "actions": [{"label": "New listing photo", "to": "photo-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "cards",
+          "entity": "ListingPhoto",
+          "titleField": "image",
+          "fields": ["listing", "caption", "kind"],
+          "image": "image"
+        }}
+      ]},
+      {"id": "photo-new", "surface": "team", "path": "/team/photos/new", "title": "Add photo", "roles": "ADMIN|LISTING_MANAGER", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "photos-admin", "label": "Photos"}, "lead": "Upload a photo to a listing"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Upload a photo to a listing"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "ListingPhoto",
+              "mode": "create",
+              "fields": ["listing", "image", "caption", "position", "kind", "pairLabel"],
+              "onSuccess": {"page": "photos-admin"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "photo-edit", "surface": "team", "path": "/team/photos/[id]/edit", "title": "Edit photo", "roles": "ADMIN|LISTING_MANAGER", "layout": "wide", "load": {"r": {"entity": "ListingPhoto", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "photos-admin", "label": "Photos"}, "lead": "Change a photo's caption, order or kind"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Change a photo's caption, order or kind"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "ListingPhoto",
+              "mode": "edit",
+              "record": "r",
+              "fields": ["listing", "image", "caption", "position", "kind", "pairLabel"],
+              "onSuccess": {"page": "photos-admin"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "floor-plans-admin", "surface": "team", "path": "/team/floor-plans", "title": "Floor plans", "roles": "ADMIN|LISTING_MANAGER", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Floor plan PDFs attached to listings", "actions": [{"label": "New floor plan", "to": "floor-plan-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "cards",
+          "entity": "FloorPlan",
+          "titleField": "label",
+          "fields": ["listing", "pdfUrl"]
+        }}
+      ]},
+      {"id": "floor-plan-new", "surface": "team", "path": "/team/floor-plans/new", "title": "Attach floor plan", "roles": "ADMIN|LISTING_MANAGER", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "floor-plans-admin", "label": "Floor plans"}, "lead": "Attach a floor plan PDF to a listing"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Attach a floor plan PDF to a listing"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "FloorPlan",
+              "mode": "create",
+              "fields": ["listing", "label", "pdfUrl"],
+              "onSuccess": {"page": "floor-plans-admin"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "viewings-admin", "surface": "team", "path": "/team/viewings", "title": "Viewings", "roles": "ADMIN|LISTING_MANAGER", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Viewings", "lead": "Every slot by day: open, booked, done or cancelled.", "actions": [{"label": "Add slot", "to": "viewing-new", "icon": "CalendarPlus"}]},
+        {"el": "figures", "items": [
+          {"label": "open slots", "entity": "ViewingSlot", "state": ["OPEN"]},
+          {"label": "booked", "entity": "ViewingSlot", "state": ["BOOKED"]},
+          {"label": "completed this month", "entity": "ViewingSlot", "state": ["COMPLETED"], "period": "30d"}
+        ]},
+        {"el": "schedule", "source": {"entity": "ViewingSlot"}, "start": "startsAt", "end": "endsAt", "resource": "listing", "laneSource": {"entity": "Listing", "filter": {"state": ["LIVE", "UNDER_OFFER"]}}, "laneTitle": "title", "open": 8, "close": 20, "as": "s", "title": "{$s.listing}", "subtitle": "{$s.state}", "to": {"page": "viewing-detail", "params": {"id": "$s.id"}}, "live": 30, "view": "week"},
+        {"el": "section", "class": "mt-12", "children": [
+          {"el": "h2", "class": "text-title font-bold", "text": "Booked, waiting to happen"},
+          {
+            "el": "dataTable",
+            "source": {"entity": "ViewingSlot", "filter": {"state": ["BOOKED"]}, "sort": "startsAt:asc", "limit": 50},
+            "as": "s",
+            "columns": [
+              {"label": "Home", "value": "{$s.listing}"},
+              {"label": "When", "value": "{datetime:$s.startsAt}"},
+              {"label": "Booked by", "value": "{$s.visitorName}"},
+              {"label": "Email", "value": "{$s.visitorEmail}", "hide": "md"},
+              {"label": "Status", "status": "$s.state"}
+            ],
+            "to": {"page": "viewing-detail", "params": {"id": "$s.id"}},
+            "empty": "No booked viewings yet. Add open slots and they appear here once a home seeker books one."
+          }
+        ]}
+      ]},
+      {"id": "viewing-new", "surface": "team", "path": "/team/viewings/new", "title": "Add viewing slot", "roles": "ADMIN|LISTING_MANAGER", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "viewings-admin", "label": "Viewings"}, "lead": "Offer a free time to view a listing"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Offer a free time to view a listing"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "ViewingSlot",
+              "mode": "create",
+              "fields": ["listing", "startsAt", "endsAt"],
+              "onSuccess": {"page": "viewings-admin"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "viewing-detail", "surface": "team", "path": "/team/viewings/[id]", "title": "Viewing", "roles": "ADMIN|LISTING_MANAGER", "layout": "wide", "load": {"r": {"entity": "ViewingSlot", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "viewings-admin", "label": "Viewings"}, "title": "{$page.r.startsAt}", "lead": "Who booked this slot and where it stands", "children": [{"el": "status", "value": "$page.r.state", "size": "md"}]},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_20rem]", "children": [
+          {"el": "div", "class": "grid min-w-0 content-start gap-10", "children": [{"el": "block", "block": {"type": "record", "record": "r"}}]},
+          {"el": "div", "class": "grid min-w-0 content-start gap-8", "children": [
+            {"el": "block", "block": {"type": "workflowActions", "record": "r", "workflow": "viewingSlotFlow"}},
+            {"el": "block", "block": {
+              "type": "timeline",
+              "record": "r",
+              "workflow": "viewingSlotFlow",
+              "title": "History"
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "offers-due", "surface": "team", "path": "/team/offers-due", "title": "Offers due", "roles": "ADMIN|LISTING_MANAGER", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Homes under offer and when offers close", "actions": [{"label": "New listing", "to": "listing-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "cards",
+          "entity": "Listing",
+          "titleField": "title",
+          "fields": ["address", "listingType", "propertyType"],
+          "rowLink": {"page": "listing-detail"}
+        }}
+      ]},
+      {"id": "reports", "surface": "team", "path": "/team/reports", "title": "Weekly performance", "roles": "ADMIN|LISTING_MANAGER", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Weekly performance", "lead": "The last seven days on the public site."},
+        {"el": "figures", "variant": "inline", "items": [
+          {"label": "live listings", "entity": "Listing", "state": ["LIVE"]},
+          {"label": "under offer", "entity": "Listing", "state": ["UNDER_OFFER"]},
+          {"label": "views this week", "entity": "ListingView", "period": "7d", "compare": true},
+          {"label": "viewings booked this week", "entity": "ViewingSlot", "state": ["BOOKED", "COMPLETED"], "period": "7d"}
+        ]},
+        {"el": "div", "class": "mt-10", "children": [
+          {"el": "chart", "type": "bars", "source": {"entity": "Listing", "limit": 100}, "field": "viewCount", "group": "propertyType", "title": "Listing views by property type"}
+        ]},
+        {"el": "section", "class": "mt-12 max-w-3xl", "children": [
+          {"el": "h2", "class": "text-title font-bold tracking-tight", "text": "Most-viewed homes"},
+          {"el": "p", "class": "@statusLine mt-1", "text": "Ranked by every recorded view since the home went live."},
+          {
+            "el": "each",
+            "tag": "ol",
+            "class": "mt-4",
+            "source": {"entity": "Listing", "filter": {"state": ["LIVE", "UNDER_OFFER"]}, "sort": "viewCount:desc", "limit": 8},
+            "as": "h",
+            "empty": [
+              {"el": "p", "class": "@areaRule text-muted-foreground", "text": "No live homes yet. Publish a draft to start counting views."}
+            ],
+            "children": [
+              {"el": "li", "class": "@areaRule flex items-center gap-6", "children": [
+                {"el": "span", "class": "w-24 shrink-0 text-display font-bold tracking-tight", "text": "{number:$h.viewCount}"},
+                {"el": "div", "class": "min-w-0 flex-1", "children": [
+                  {"el": "a", "class": "font-semibold hover:underline", "to": {"page": "listing-detail", "params": {"id": "$h.id"}}, "text": "{$h.title}"},
+                  {"el": "p", "class": "@addressLine", "text": "{$h.address} · {money:$h.price}"}
+                ]},
+                {"el": "div", "children": [{"el": "status", "value": "$h.state"}]}
+              ]}
+            ]
+          }
+        ]},
+        {"el": "use", "view": "drawnArea"},
+        {"el": "div", "class": "mt-10 max-w-2xl", "children": [
+          {
+            "el": "chart",
+            "mark": "column",
+            "source": {"entity": "ViewingSlot", "filter": {"state": ["BOOKED", "COMPLETED"]}, "limit": 100},
+            "field": "count",
+            "date": "bookedAt",
+            "by": "day",
+            "periods": 14,
+            "title": "Viewings booked by day"
+          }
+        ]}
+      ]},
+      {"id": "team-inbox", "surface": "team", "path": "/team/notifications", "title": "Alerts", "roles": "ADMIN|LISTING_MANAGER", "layout": "wide", "view": [{"el": "pageHeader"}, {"el": "notificationCenter", "limit": 30}]},
+      {"id": "team-settings", "surface": "team", "path": "/team/settings", "title": "Settings", "roles": "ADMIN|LISTING_MANAGER", "layout": "narrow", "view": [
+        {"el": "pageHeader", "title": "Settings", "lead": "You are signed in as {$user.fullName}."},
+        {"el": "facts", "items": [
+          {"label": "Name", "value": "{$user.fullName}", "icon": "User"},
+          {"label": "Email", "value": "{$user.email}", "icon": "Mail"}
+        ]},
+        {"el": "div", "class": "@areaRule mt-8 flex items-center justify-between", "children": [
+          {"el": "p", "text": "Light or dark screens"},
+          {"el": "themeToggle", "variant": "segmented"}
+        ]},
+        {"el": "div", "class": "@areaRule flex items-center justify-between", "children": [
+          {"el": "p", "text": "Passed deadlines, new bookings and cancellations arrive in Alerts."},
+          {"el": "a", "to": "team-inbox", "class": "text-primary font-medium", "text": "Open alerts"}
+        ]},
+        {"el": "div", "class": "mt-8", "children": [{"el": "button", "action": "signOut", "text": "Sign out"}]}
+      ]}
+    ],
+    "views": {
+      "pricePin": [
+        {"el": "drawing", "viewBox": "0 0 96 96", "shapes": [
+          {"kind": "path", "d": "M48 88 L30 56 A26 26 0 1 1 66 56 Z", "fill": "none", "stroke": "foreground", "strokeWidth": 3, "round": true},
+          {"kind": "polyline", "points": "36,44 48,34 60,44 60,56 36,56 36,44", "fill": "primary", "stroke": "none"}
+        ]}
+      ],
+      "drawnArea": [
+        {"el": "drawing", "viewBox": "0 0 96 96", "shapes": [
+          {"kind": "path", "d": "M14 60 C10 34 36 14 62 20 C88 26 86 62 62 76 C40 88 18 80 14 60 Z", "fill": "none", "stroke": "primary", "strokeWidth": 3, "strokeDasharray": "6 6", "round": true},
+          {"kind": "circle", "cx": 48, "cy": 48, "r": 5, "fill": "primary", "stroke": "none"}
+        ]}
+      ],
+      "siteHomeCard": {"params": {"h": {}}, "children": [
+        {"el": "article", "class": "group space-y-4", "children": [
+          {"el": "a", "to": {"page": "listing", "params": {"slug": "$h.slug"}}, "class": "@listingPhoto block", "label": "{$h.title}", "children": [
+            {
+              "el": "each",
+              "source": {"entity": "ListingPhoto", "public": true, "filter": {"where": {"listing": "$h.id", "kind": "GALLERY"}}, "sort": "position:asc", "limit": 1},
+              "as": "ph",
+              "children": [
+                {"el": "img", "src": "{$ph.image}", "alt": "{$h.title}", "width": 560, "class": "h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.03]"}
+              ],
+              "empty": [
+                {"el": "span", "class": "flex h-full w-full items-center justify-center text-muted-foreground", "children": [{"el": "icon", "icon": "House"}]}
+              ]
+            }
+          ]},
+          {"el": "div", "class": "space-y-1", "children": [
+            {"el": "p", "class": "text-2xl font-bold tracking-tight", "text": "{money:$h.price}"},
+            {"el": "a", "to": {"page": "listing", "params": {"slug": "$h.slug"}}, "class": "font-medium hover:underline", "text": "{$h.title}"},
+            {"el": "p", "class": "@addressLine", "text": "{$h.address}"},
+            {"el": "p", "class": "@addressLine", "children": [
+              "{$h.propertyType} · {plural:$h.bedrooms|# bed|# beds}",
+              {"el": "span", "when": {"$h.bathrooms": {"isNull": false}}, "text": " · {plural:$h.bathrooms|# bath|# baths}"}
+            ]},
+            {"el": "div", "class": "pt-1", "children": [{"el": "status", "value": "$h.state", "audience": "customer"}]}
+          ]}
+        ]}
+      ]}
+    },
+    "notFound": [
+      {"el": "section", "class": "max-w-2xl mx-auto px-6 py-32 text-center space-y-6", "children": [
+        {"el": "use", "view": "pricePin"},
+        {"el": "h1", "class": "text-title font-bold tracking-tight", "text": "This address isn't on our map"},
+        {"el": "p", "class": "@statusLine", "text": "The home may have been sold, let or taken off the market, or the link was mistyped."},
+        {"el": "div", "class": "flex flex-wrap justify-center gap-3", "children": [
+          {"el": "a", "to": "search", "class": "@bookSlotButton", "text": "Open the map"},
+          {"el": "a", "to": "home", "class": "@homeChip", "text": "Back to the start"}
+        ]}
+      ]}
+    ]
+  }
+}

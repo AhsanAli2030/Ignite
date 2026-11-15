@@ -1,0 +1,4 @@
+{"kind": "stateMachine", "name": "stageFlow", "subject": "Stage", "initial": "IN_PROGRESS", "states": ["IN_PROGRESS", "AWAITING_SIGNOFF", "SIGNED_OFF"], "final": ["SIGNED_OFF"], "transitions": [
+  {"action": "requestSignoff", "label": "Request sign-off", "from": ["IN_PROGRESS"], "to": "AWAITING_SIGNOFF", "roles": "OFFICE|SUPERVISOR"},
+  {"action": "signOff", "label": "Client signs off", "from": ["AWAITING_SIGNOFF"], "to": "SIGNED_OFF", "roles": "OFFICE|SUPERVISOR", "pre": {"requireFields": ["signature", "clientName"]}, "effects": [{"set": {"signedAt": "$now"}}]}
+]}

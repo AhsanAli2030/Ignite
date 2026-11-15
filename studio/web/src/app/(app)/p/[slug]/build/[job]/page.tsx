@@ -181,7 +181,21 @@ function AppJob({ slug, jobId }: { slug: string; jobId: string }) {
           <p className="max-w-2xl text-[1rem] leading-relaxed text-muted-foreground">This prototype replays what a build looks like; no app was generated.</p>
         </section>
       ) : (
-        <BuildStage s={build} job={job} project={project} slug={slug} admin={admin} behind={behind} onRetry={retry} onContinue={resume} retrying={action.isPending} cancel={cancelDialog} drafts={drafts} />
+        <>
+          <BuildStage s={build} job={job} project={project} slug={slug} admin={admin} behind={behind} onRetry={retry} onContinue={resume} retrying={action.isPending} cancel={cancelDialog} drafts={drafts} />
+          {/* what the build could not deliver or prove, said plainly: nothing the person asked for is dropped in silence */}
+          {view.done && (view.done.gaps?.length ?? 0) > 0 && (
+            <section aria-labelledby="gaps-h" className="studio-rise space-y-3 border-t border-border pt-6">
+              <h2 id="gaps-h" className="studio-display text-[1.375rem] leading-tight">Not in this build yet</h2>
+              <p className="max-w-2xl text-[0.9375rem] text-muted-foreground">You asked for these, and this build doesn’t do them yet. Change the brief, or build again once they are possible.</p>
+              <ul className="space-y-2">
+                {view.done.gaps!.map((g, i) => (
+                  <li key={i} className="border-l border-border-strong pl-3 text-[0.9375rem]">{g}</li>
+                ))}
+              </ul>
+            </section>
+          )}
+        </>
       )}
     </div>
   );

@@ -1,0 +1,75 @@
+{"kind": "procedures", "procedures": [
+  {
+    "name": "postMessage",
+    "label": "Post a message",
+    "roles": "ORGANISER|TRAVELLER",
+    "input": {"trip": {"type": "ref", "entity": "Trip", "required": true, "label": "Trip"}, "body": {
+      "type": "text",
+      "required": true,
+      "max": 4000,
+      "pattern": "\\S",
+      "label": "Message"
+    }},
+    "steps": [
+      {"find": "Trip", "id": "$input.trip", "as": "t"},
+      {"if": {"$actor.role": "TRAVELLER"}, "then": [
+        {"find": "Invitation", "where": {"trip": "$input.trip", "traveller": "$actor.traveller.id", "state": "ACCEPTED"}, "as": "mine", "require": false},
+        {"assert": {"$mine.id": {"isNull": false}}, "message": "You are not part of this trip.", "status": 403}
+      ]},
+      {
+        "create": "Message",
+        "data": {
+          "trip": "$input.trip",
+          "sender": "$actor.id",
+          "senderName": {"if": {"$actor.role": "TRAVELLER"}, "then": "$actor.traveller.fullName", "else": "Organiser"},
+          "body": "$input.body",
+          "sentAt": "$now"
+        },
+        "as": "m"
+      },
+      {"if": {"$actor.role": "TRAVELLER"}, "then": [
+        {"notify": {
+          "to": {"roles": ["ORGANISER"]},
+          "title": "New message in {$t.name}",
+          "body": "{$input.body}",
+          "link": "tripChat",
+          "kind": "messages"
+        }}
+      ]},
+      {"each": "$t.invitations", "as": "inv", "do": [
+        {"if": {"$inv.state": "ACCEPTED", "$inv.traveller": {"ne": "$actor.traveller.id"}}, "then": [
+          {"find": "Traveller", "id": "$inv.traveller", "as": "tv"},
+          {"notify": {
+            "to": "$tv.user",
+            "title": "New message in {$t.name}",
+            "body": "{$input.body}",
+            "link": "tripChat",
+            "kind": "messages"
+          }}
+        ]}
+      ]}
+    ],
+    "returns": {"id": "$m.id", "message": "Sent."},
+    "implements": ["R15", "R16", "R25"]
+  },
+  {
+    "name": "addBudgetItem",
+    "label": "Add a budget item",
+    "roles": "ORGANISER",
+    "input": {"trip": {"type": "ref", "entity": "Trip", "required": true, "label": "Trip"}, "category": {"type": "enumOf", "of": "BudgetItem.category", "required": true, "label": "Category"}, "description": {"type": "string", "required": true, "max": 200, "label": "Description"}, "amount": {
+      "type": "money",
+      "required": true,
+      "min": 1,
+      "label": "Amount"
+    }},
+    "steps": [
+      {
+        "create": "BudgetItem",
+        "data": {"trip": "$input.trip", "category": "$input.category", "description": "$input.description", "amount": "$input.amount"},
+        "as": "b"
+      }
+    ],
+    "returns": {"id": "$b.id", "message": "Budget item added."},
+    "implements": ["R17", "R18"]
+  }
+]}

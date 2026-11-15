@@ -5,7 +5,7 @@
  * cancels in the UI, the waitlister is promoted (and told), the desk checks them in — plus gates
  * and the 404.
  *
- *   bun test/app/volt.journey.ts [--web=URL] [--api=URL] [--headed]
+ *   bun test/app/volt.journey.ts [--web=URL] [--api=URL] [--headed] [--throwaway]
  *
  * Screenshots (+ journey.gif with ffmpeg) land in test/app/.out/volt/journey/. playwright-core comes
  * from EDGE_PLAYWRIGHT (outside the repo) and drives the system Chrome.
@@ -14,11 +14,13 @@ import { mkdirSync, readdirSync, rmSync } from 'node:fs';
 import { execa } from 'execa';
 import { join } from 'node:path';
 import { CHROME, PLAYWRIGHT } from '../edge/lib/env';
+import { journeyEnv } from './journey-env';
 
 const args = process.argv.slice(2);
 const flag = (k: string) => args.find((a) => a.startsWith(`--${k}=`))?.slice(k.length + 3);
 const WEB = flag('web') ?? 'http://localhost:3700';
-const API = `${flag('api') ?? 'http://localhost:3701'}/apis/v1`;
+const API_ORIGIN = flag('api') ?? 'http://localhost:3701';
+let API = `${API_ORIGIN}/apis/v1`;
 const OUT = join(import.meta.dir, '.out', 'volt', 'journey');
 // the studio's own zone: members and the API (which words the notifications) share it
 const TZ = Intl.DateTimeFormat().resolvedOptions().timeZone;
@@ -37,7 +39,14 @@ const results: { name: string; ok: boolean; ms: number }[] = [];
 async function main() {
   const { chromium } = await import(PLAYWRIGHT);
   const browser = await chromium.launch({ executablePath: CHROME, headless: !args.includes('--headed') });
-  const newCtx = () => browser.newContext({ viewport: { width: 1280, height: 860 }, timezoneId: TZ });
+  const env = await journeyEnv('volt', API_ORIGIN);
+  // calls this process makes itself go to the proof API under --throwaway
+  API = `${env.direct}/apis/v1`;
+  const newCtx = async () => {
+    const c = await browser.newContext({ viewport: { width: 1280, height: 860 }, timezoneId: TZ });
+    await env.route(c);
+    return c;
+  };
   const watch = (p: any, who: string) => {
     p.on('pageerror', (e: Error) => problems.push(`${who}: exception ${e.message.slice(0, 200)}`));
     p.on('console', (m: any) => {
@@ -225,6 +234,7 @@ async function main() {
     });
   } finally {
     await browser.close();
+    await env.close();
   }
 }
 

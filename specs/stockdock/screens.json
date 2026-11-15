@@ -1,0 +1,826 @@
+{
+  "pages": [
+    {
+      "id": "login",
+      "surface": "site",
+      "path": "/sign-in",
+      "title": "Sign in",
+      "kind": "auth",
+      "about": "Email and password sign-in for warehouse staff and managers, with one-click demo accounts for Priya and Marcus"
+    },
+    {
+      "id": "stock-dashboard",
+      "surface": "warehouse",
+      "path": "/warehouse",
+      "title": "Stock today",
+      "roles": "STAFF|MANAGER|ADMIN",
+      "kind": "dashboard",
+      "about": "Start of shift view: KPIs for low and out-of-stock products, today's movements, and purchase orders expected soon, with big shortcuts to receive goods and record a movement",
+      "custom": true
+    },
+    {
+      "id": "manager-dashboard",
+      "surface": "warehouse",
+      "path": "/warehouse/overview",
+      "title": "Overview",
+      "roles": "MANAGER|ADMIN",
+      "kind": "dashboard",
+      "about": "Purchase orders awaiting approval with approve shortcuts, low-stock products, recent movements including adjustments to review, and overdue deliveries",
+      "custom": true
+    },
+    {
+      "id": "stock-reports",
+      "surface": "warehouse",
+      "path": "/warehouse/reports",
+      "title": "Stock value and movements",
+      "roles": "MANAGER|ADMIN",
+      "kind": "dashboard",
+      "about": "Stock value per location (quantity on hand times unit cost) with a grand total, and a chart of movements per week by type",
+      "custom": true
+    },
+    {
+      "id": "products",
+      "surface": "warehouse",
+      "path": "/warehouse/products",
+      "title": "Products",
+      "kind": "list",
+      "entity": "Product",
+      "about": "Search products by SKU, name or barcode, filter by category or supplier, see total on hand, open one; managers can import from CSV or Excel",
+      "lead": "Everything the warehouse stocks, with what is on hand",
+      "empty": "No products yet. Add one or import your spreadsheet."
+    },
+    {
+      "id": "product",
+      "surface": "warehouse",
+      "path": "/warehouse/products/[id]",
+      "title": "Product",
+      "kind": "record",
+      "entity": "Product",
+      "about": "One product with prices, supplier, barcode, quantity at each location and its recent movements",
+      "lead": "Costs, reorder level and stock by location"
+    },
+    {
+      "id": "product-new",
+      "surface": "warehouse",
+      "path": "/warehouse/products/new",
+      "title": "New product",
+      "kind": "form",
+      "entity": "Product",
+      "about": "Create or edit a product: SKU, name, category, unit, supplier, prices, reorder level and barcode",
+      "lead": "Add an item to the catalogue"
+    },
+    {
+      "id": "product-import",
+      "surface": "warehouse",
+      "path": "/warehouse/products/import",
+      "title": "Import products",
+      "roles": "MANAGER|ADMIN",
+      "kind": "form",
+      "entity": "Product",
+      "about": "Step by step: upload a CSV or Excel file, map columns to product fields, preview rows and problems, then import",
+      "lead": "Bring your spreadsheet in",
+      "custom": true
+    },
+    {
+      "id": "low-stock",
+      "surface": "warehouse",
+      "path": "/warehouse/low-stock",
+      "title": "Low stock",
+      "kind": "list",
+      "entity": "Product",
+      "about": "Products at or below reorder level with quantity on hand, reorder level and main supplier, and a shortcut to start a purchase order for that supplier",
+      "lead": "Products at or below their reorder level",
+      "empty": "Nothing is running low. Every product is above its reorder level."
+    },
+    {
+      "id": "stock-levels",
+      "surface": "warehouse",
+      "path": "/warehouse/stock",
+      "title": "Stock by location",
+      "kind": "list",
+      "entity": "StockLevel",
+      "about": "Quantity per product per location, filter by location, search by product; quantities change only through movements",
+      "lead": "How many of each product sit in each location",
+      "empty": "No stock recorded yet. Receive goods to put stock on the shelf."
+    },
+    {
+      "id": "stock-level",
+      "surface": "warehouse",
+      "path": "/warehouse/stock/[id]",
+      "title": "Stock level",
+      "kind": "record",
+      "entity": "StockLevel",
+      "about": "Quantity on hand for a product at a location with a link to the product and location",
+      "lead": "One product at one location"
+    },
+    {
+      "id": "movements",
+      "surface": "warehouse",
+      "path": "/warehouse/movements",
+      "title": "Movements",
+      "kind": "list",
+      "entity": "StockMovement",
+      "about": "All movements newest first, filter by type, product or location, search by reference, with reversed ones marked; open one to review or reverse",
+      "lead": "Every receipt, issue, transfer and adjustment",
+      "empty": "No movements yet. Record a receipt or issue to start the ledger."
+    },
+    {
+      "id": "movement",
+      "surface": "warehouse",
+      "path": "/warehouse/movements/[id]",
+      "title": "Movement",
+      "kind": "record",
+      "entity": "StockMovement",
+      "about": "One movement with product, locations, quantity, reason, reference, who recorded it and when, the linked reversal, and a reverse action with a required note",
+      "lead": "Who moved what, when and why"
+    },
+    {
+      "id": "receive-goods",
+      "surface": "warehouse",
+      "path": "/warehouse/receive-ship",
+      "title": "Receive or ship goods",
+      "kind": "form",
+      "entity": "StockMovement",
+      "about": "Large-touch flow to scan a barcode with a handheld scanner or phone camera (or search), pick receipt, issue, transfer or adjustment, choose location and quantity, and record the movement",
+      "lead": "Scan, choose location and quantity, record",
+      "custom": true
+    },
+    {
+      "id": "locations",
+      "surface": "warehouse",
+      "path": "/warehouse/locations",
+      "title": "Locations",
+      "kind": "list",
+      "entity": "Location",
+      "about": "All locations by code and name, search, open one",
+      "lead": "The areas and bays of the warehouse",
+      "empty": "No locations yet. Add the first area so stock has somewhere to live."
+    },
+    {
+      "id": "location",
+      "surface": "warehouse",
+      "path": "/warehouse/locations/[id]",
+      "title": "Location",
+      "kind": "record",
+      "entity": "Location",
+      "about": "One location with notes and the products stocked there with quantities",
+      "lead": "What is stored here and what it is worth"
+    },
+    {
+      "id": "location-new",
+      "surface": "warehouse",
+      "path": "/warehouse/locations/new",
+      "title": "New location",
+      "kind": "form",
+      "entity": "Location",
+      "about": "Create or edit a location with code, name and notes",
+      "lead": "Add a warehouse area"
+    },
+    {
+      "id": "suppliers",
+      "surface": "warehouse",
+      "path": "/warehouse/suppliers",
+      "title": "Suppliers",
+      "kind": "list",
+      "entity": "Supplier",
+      "about": "Suppliers with contact details and lead time, search by name",
+      "lead": "The companies we buy from",
+      "empty": "No suppliers yet. Add one before raising a purchase order."
+    },
+    {
+      "id": "supplier",
+      "surface": "warehouse",
+      "path": "/warehouse/suppliers/[id]",
+      "title": "Supplier",
+      "kind": "record",
+      "entity": "Supplier",
+      "about": "One supplier with contacts, lead time, products supplied and purchase orders placed",
+      "lead": "Contact details, lead time and what we buy"
+    },
+    {
+      "id": "supplier-new",
+      "surface": "warehouse",
+      "path": "/warehouse/suppliers/new",
+      "title": "New supplier",
+      "kind": "form",
+      "entity": "Supplier",
+      "about": "Create or edit a supplier with name, email, phone and lead time",
+      "lead": "Add a supplier"
+    },
+    {
+      "id": "purchase-orders",
+      "surface": "warehouse",
+      "path": "/warehouse/purchase-orders",
+      "title": "Purchase orders",
+      "kind": "list",
+      "entity": "PurchaseOrder",
+      "about": "All purchase orders by status, filter by state or supplier, search by number, see total and expected date",
+      "lead": "Every order placed with a supplier",
+      "empty": "No purchase orders yet. Start one from the low-stock list."
+    },
+    {
+      "id": "purchase-order",
+      "surface": "warehouse",
+      "path": "/warehouse/purchase-orders/[id]",
+      "title": "Purchase order",
+      "kind": "record",
+      "entity": "PurchaseOrder",
+      "about": "One purchase order with lines and received quantities, state timeline, add lines while draft, submit, approve or reject over 1000 EUR (manager), send, receive part or all into a chosen location, close short or cancel with a note",
+      "lead": "Lines, approval and receiving",
+      "custom": true
+    },
+    {
+      "id": "purchase-order-new",
+      "surface": "warehouse",
+      "path": "/warehouse/purchase-orders/new",
+      "title": "New purchase order",
+      "kind": "form",
+      "entity": "PurchaseOrder",
+      "about": "Create a draft purchase order choosing supplier, expected delivery and notes; lines are added on the order",
+      "lead": "Start an order to a supplier"
+    },
+    {
+      "id": "po-lines",
+      "surface": "warehouse",
+      "path": "/warehouse/po-lines",
+      "title": "PO lines",
+      "kind": "list",
+      "entity": "PurchaseOrderLine",
+      "about": "Lines across purchase orders with quantity ordered, received and unit cost, filter by order or product",
+      "lead": "What is on order and what has arrived",
+      "empty": "No order lines yet. Add products to a purchase order."
+    },
+    {
+      "id": "po-line",
+      "surface": "warehouse",
+      "path": "/warehouse/po-lines/[id]",
+      "title": "PO line",
+      "kind": "record",
+      "entity": "PurchaseOrderLine",
+      "about": "A line with product, quantities ordered and received, unit cost and a link to its order",
+      "lead": "One product on one order"
+    },
+    {
+      "id": "inbox",
+      "surface": "warehouse",
+      "path": "/warehouse/notifications",
+      "title": "Alerts",
+      "kind": "inbox",
+      "about": "In-app alerts only: orders to approve, products at reorder level, overdue deliveries, approvals and rejections"
+    },
+    {
+      "id": "settings",
+      "surface": "warehouse",
+      "path": "/warehouse/settings",
+      "title": "Settings",
+      "kind": "settings",
+      "about": "Change name and password and choose which in-app alerts to see",
+      "lead": "Your account and how you are alerted"
+    }
+  ],
+  "surfaces": {
+    "site": {
+      "layout": "storefront",
+      "access": "public",
+      "basePath": "/",
+      "home": "login"
+    },
+    "warehouse": {
+      "layout": "console",
+      "access": "STAFF|MANAGER|ADMIN",
+      "basePath": "/warehouse",
+      "home": "stock-dashboard",
+      "menu": "warehouse"
+    }
+  },
+  "navbar": {
+    "notifications": {
+      "roles": "STAFF|MANAGER|ADMIN",
+      "page": "inbox"
+    },
+    "account": {
+      "signedOut": [
+        {
+          "label": "Sign in",
+          "page": "login",
+          "icon": "ScanBarcode"
+        }
+      ],
+      "byRole": {
+        "STAFF": [
+          {
+            "label": "Stock today",
+            "page": "stock-dashboard",
+            "icon": "PackageSearch"
+          },
+          {
+            "label": "Receive or ship",
+            "page": "receive-goods",
+            "icon": "ScanBarcode"
+          },
+          {
+            "label": "Alerts",
+            "page": "inbox",
+            "icon": "BellRing"
+          },
+          {
+            "label": "Settings",
+            "page": "settings",
+            "icon": "SlidersHorizontal"
+          }
+        ],
+        "MANAGER": [
+          {
+            "label": "Overview",
+            "page": "manager-dashboard",
+            "icon": "ClipboardCheck"
+          },
+          {
+            "label": "Orders to approve",
+            "page": "purchase-orders",
+            "icon": "FileCheck"
+          },
+          {
+            "label": "Alerts",
+            "page": "inbox",
+            "icon": "BellRing"
+          },
+          {
+            "label": "Settings",
+            "page": "settings",
+            "icon": "SlidersHorizontal"
+          }
+        ],
+        "ADMIN": [
+          {
+            "label": "Overview",
+            "page": "manager-dashboard",
+            "icon": "Gauge"
+          },
+          {
+            "label": "Reports",
+            "page": "stock-reports",
+            "icon": "ChartColumn"
+          },
+          {
+            "label": "Alerts",
+            "page": "inbox",
+            "icon": "BellRing"
+          },
+          {
+            "label": "Settings",
+            "page": "settings",
+            "icon": "SlidersHorizontal"
+          }
+        ]
+      }
+    }
+  },
+  "footer": {
+    "note": "StockDock warehouse inventory"
+  },
+  "menus": {
+    "warehouse": [
+      {
+        "label": "Today",
+        "items": [
+          {
+            "label": "Stock today",
+            "page": "stock-dashboard",
+            "icon": "LayoutGrid"
+          },
+          {
+            "label": "Overview",
+            "page": "manager-dashboard",
+            "icon": "Gauge",
+            "roles": "MANAGER|ADMIN"
+          }
+        ]
+      },
+      {
+        "label": "Goods",
+        "items": [
+          {
+            "label": "Receive or ship",
+            "page": "receive-goods",
+            "icon": "ScanBarcode"
+          },
+          {
+            "label": "Movements",
+            "page": "movements",
+            "icon": "ArrowLeftRight"
+          },
+          {
+            "label": "Stock by location",
+            "page": "stock-levels",
+            "icon": "Warehouse"
+          },
+          {
+            "label": "Low stock",
+            "page": "low-stock",
+            "icon": "TriangleAlert"
+          }
+        ]
+      },
+      {
+        "label": "Buying",
+        "items": [
+          {
+            "label": "Purchase orders",
+            "page": "purchase-orders",
+            "icon": "ClipboardList",
+            "badge": {
+              "entity": "PurchaseOrder",
+              "states": [
+                "PENDING_APPROVAL"
+              ]
+            }
+          },
+          {
+            "label": "Suppliers",
+            "page": "suppliers",
+            "icon": "Truck"
+          }
+        ]
+      },
+      {
+        "label": "Catalogue",
+        "items": [
+          {
+            "label": "Products",
+            "page": "products",
+            "icon": "Boxes"
+          },
+          {
+            "label": "Locations",
+            "page": "locations",
+            "icon": "MapPin"
+          },
+          {
+            "label": "Stock value and movements",
+            "page": "stock-reports",
+            "icon": "ChartColumn",
+            "roles": "MANAGER|ADMIN"
+          }
+        ]
+      }
+    ]
+  },
+  "labels": {
+    "entities": {
+      "Product": {
+        "name": "Product",
+        "plural": "Products",
+        "icon": "Boxes"
+      },
+      "Location": {
+        "name": "Location",
+        "plural": "Locations",
+        "icon": "MapPin"
+      },
+      "StockLevel": {
+        "name": "Stock level",
+        "plural": "Stock levels",
+        "icon": "Warehouse"
+      },
+      "StockMovement": {
+        "name": "Movement",
+        "plural": "Movements",
+        "icon": "ArrowLeftRight"
+      },
+      "Supplier": {
+        "name": "Supplier",
+        "plural": "Suppliers",
+        "icon": "Truck"
+      },
+      "PurchaseOrder": {
+        "name": "Purchase order",
+        "plural": "Purchase orders",
+        "icon": "ClipboardList"
+      },
+      "PurchaseOrderLine": {
+        "name": "PO line",
+        "plural": "PO lines",
+        "icon": "ListChecks"
+      }
+    },
+    "states": {
+      "purchaseOrderFlow": {
+        "DRAFT": {
+          "text": "Draft",
+          "tone": "muted",
+          "icon": "PencilLine"
+        },
+        "PENDING_APPROVAL": {
+          "text": "Awaiting approval",
+          "tone": "warning",
+          "icon": "Hourglass"
+        },
+        "APPROVED": {
+          "text": "Approved",
+          "tone": "info",
+          "icon": "BadgeCheck"
+        },
+        "SENT": {
+          "text": "Sent to supplier",
+          "tone": "primary",
+          "icon": "Send"
+        },
+        "PART_RECEIVED": {
+          "text": "Partly received",
+          "tone": "warning",
+          "icon": "PackageOpen"
+        },
+        "RECEIVED": {
+          "text": "Received",
+          "tone": "success",
+          "icon": "PackageCheck"
+        },
+        "CANCELLED": {
+          "text": "Cancelled",
+          "tone": "danger",
+          "icon": "Ban"
+        }
+      },
+      "stockMovementFlow": {
+        "POSTED": {
+          "text": "Posted",
+          "tone": "success",
+          "icon": "CircleCheck"
+        },
+        "REVERSED": {
+          "text": "Reversed",
+          "tone": "muted",
+          "icon": "Undo2"
+        }
+      }
+    },
+    "enums": {
+      "StockMovement.type": {
+        "RECEIPT": {
+          "text": "Receipt",
+          "icon": "PackagePlus"
+        },
+        "ISSUE": {
+          "text": "Issue",
+          "icon": "PackageMinus"
+        },
+        "TRANSFER": {
+          "text": "Transfer",
+          "icon": "ArrowRightLeft"
+        },
+        "ADJUSTMENT": {
+          "text": "Adjustment",
+          "icon": "Scale"
+        }
+      },
+      "Product.unit": {
+        "EACH": {
+          "text": "Each"
+        },
+        "BOX": {
+          "text": "Box"
+        },
+        "PACK": {
+          "text": "Pack"
+        },
+        "PALLET": {
+          "text": "Pallet"
+        }
+      }
+    },
+    "fields": {
+      "Product.unitCost": "Cost price",
+      "Product.sellPrice": "Sell price",
+      "Product.totalOnHand": "On hand",
+      "StockMovement.reference": "Reference (PO or order no.)",
+      "PurchaseOrder.total": "Total (EUR)"
+    }
+  },
+  "auth": {
+    "signInPage": "login",
+    "landing": {
+      "STAFF": "stock-dashboard",
+      "MANAGER": "manager-dashboard",
+      "ADMIN": "manager-dashboard",
+      "*": "stock-dashboard"
+    }
+  },
+  "entities": {
+    "Supplier": {
+      "api": {
+        "list": "STAFF|MANAGER|ADMIN",
+        "detail": "STAFF|MANAGER|ADMIN",
+        "create": "STAFF|MANAGER|ADMIN",
+        "update": "STAFF|MANAGER|ADMIN",
+        "delete": "MANAGER|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "name",
+          "email",
+          "phone",
+          "leadTimeDays"
+        ],
+        "form": [
+          "name",
+          "email",
+          "phone",
+          "leadTimeDays"
+        ],
+        "search": [
+          "name",
+          "email"
+        ]
+      }
+    },
+    "Location": {
+      "api": {
+        "list": "STAFF|MANAGER|ADMIN",
+        "detail": "STAFF|MANAGER|ADMIN",
+        "create": "MANAGER|ADMIN",
+        "update": "MANAGER|ADMIN",
+        "delete": "ADMIN"
+      },
+      "ui": {
+        "list": [
+          "code",
+          "name",
+          "notes"
+        ],
+        "form": [
+          "code",
+          "name",
+          "notes"
+        ],
+        "search": [
+          "code",
+          "name"
+        ]
+      }
+    },
+    "StockLevel": {
+      "api": {
+        "list": "STAFF|MANAGER|ADMIN",
+        "detail": "STAFF|MANAGER|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "product",
+          "location",
+          "quantity"
+        ],
+        "search": []
+      }
+    },
+    "PurchaseOrder": {
+      "api": {
+        "list": "STAFF|MANAGER|ADMIN",
+        "detail": "STAFF|MANAGER|ADMIN",
+        "create": "STAFF|MANAGER|ADMIN",
+        "update": "STAFF|MANAGER|ADMIN",
+        "delete": "ADMIN"
+      },
+      "ui": {
+        "list": [
+          "number",
+          "supplier",
+          "expectedDate",
+          "total"
+        ],
+        "form": [
+          "supplier",
+          "expectedDate",
+          "notes"
+        ],
+        "search": [
+          "number",
+          "notes"
+        ],
+        "dateField": "expectedDate"
+      },
+      "detail": {
+        "include": {
+          "lines": [
+            "product",
+            "quantityOrdered",
+            "quantityReceived",
+            "unitCost",
+            "lineTotal"
+          ]
+        }
+      }
+    },
+    "Product": {
+      "api": {
+        "list": "STAFF|MANAGER|ADMIN",
+        "detail": "STAFF|MANAGER|ADMIN",
+        "create": "STAFF|MANAGER|ADMIN",
+        "update": "STAFF|MANAGER|ADMIN",
+        "delete": "MANAGER|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "sku",
+          "name",
+          "category",
+          "unit",
+          "supplier",
+          "totalOnHand",
+          "reorderLevel"
+        ],
+        "form": [
+          "sku",
+          "name",
+          "category",
+          "unit",
+          "supplier",
+          "unitCost",
+          "sellPrice",
+          "reorderLevel",
+          "barcode"
+        ],
+        "search": [
+          "sku",
+          "name",
+          "barcode"
+        ],
+        "filters": {
+          "category": {
+            "field": "category",
+            "op": "eq"
+          },
+          "unitIn": {
+            "field": "unit",
+            "op": "in"
+          }
+        }
+      }
+    },
+    "PurchaseOrderLine": {
+      "api": {
+        "list": "STAFF|MANAGER|ADMIN",
+        "detail": "STAFF|MANAGER|ADMIN",
+        "create": "STAFF|MANAGER|ADMIN",
+        "update": "STAFF|MANAGER|ADMIN",
+        "delete": "MANAGER|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "purchaseOrder",
+          "product",
+          "quantityOrdered",
+          "quantityReceived",
+          "unitCost",
+          "lineTotal"
+        ],
+        "form": [
+          "purchaseOrder",
+          "product",
+          "quantityOrdered",
+          "unitCost",
+          "lineTotal"
+        ],
+        "search": []
+      }
+    },
+    "StockMovement": {
+      "api": {
+        "list": "STAFF|MANAGER|ADMIN",
+        "detail": "STAFF|MANAGER|ADMIN",
+        "create": "STAFF|MANAGER|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "movedAt",
+          "type",
+          "product",
+          "fromLocation",
+          "toLocation",
+          "quantity",
+          "reference"
+        ],
+        "form": [
+          "type",
+          "product",
+          "fromLocation",
+          "toLocation",
+          "quantity",
+          "reason",
+          "reference"
+        ],
+        "search": [
+          "reference",
+          "reason"
+        ],
+        "dateField": "movedAt",
+        "filters": {
+          "typeIn": {
+            "field": "type",
+            "op": "in"
+          }
+        }
+      }
+    }
+  }
+}

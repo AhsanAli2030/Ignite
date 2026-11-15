@@ -1,0 +1,22 @@
+// P14: a spreadsheet brought in: its rows as read, how its columns map to fields, the dry run's answer and the run's.
+model AppImport {
+  id          String   @id @default(cuid())
+  entity      String   @db.VarChar(64)
+  workspaceId String?
+  ownerId     String
+  fileName    String   @db.VarChar(255)
+  columns     Json
+  /// the rows as read (at most 5,000)
+  rows        Json
+  mapping     Json?
+  key         String?  @db.VarChar(64)
+  /// uploaded | checked | running | done | failed
+  status      String   @db.VarChar(16)
+  total       Int      @default(0)
+  done        Int      @default(0)
+  report      Json?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([ownerId, createdAt])
+}

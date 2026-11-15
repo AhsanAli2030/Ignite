@@ -1,0 +1,176 @@
+{"kind": "procedures", "procedures": [
+  {
+    "name": "submitReport",
+    "label": "Report",
+    "roles": "MEMBER",
+    "input": {"recipe": {"type": "ref", "entity": "Recipe", "required": true, "label": "Recipe"}, "review": {"type": "ref", "entity": "Review", "label": "Review"}, "reason": {"type": "enumOf", "of": "Report.reason", "required": true, "label": "Reason"}, "details": {"type": "text", "max": 2000, "label": "Details"}},
+    "steps": [
+      {"find": "MemberProfile", "where": {"user": "$actor.id"}, "as": "me", "message": "Create your cook profile first."},
+      {"find": "Report", "where": {"recipe": "$input.recipe", "reporter": "$me.id"}, "as": "dup", "require": false},
+      {"assert": {"$dup": {"isNull": true}}, "message": "You have already reported this recipe."},
+      {
+        "create": "Report",
+        "data": {"recipe": "$input.recipe", "review": "$input.review", "reason": "$input.reason", "details": "$input.details", "reporter": "$me.id"},
+        "as": "rep"
+      },
+      {"aggregate": {
+        "entity": "Recipe",
+        "id": "$input.recipe",
+        "set": {"reportCount": {"fn": "count", "of": "Report", "via": "recipe"}}
+      }},
+      {"find": "Recipe", "id": "$input.recipe", "as": "rcp"},
+      {"if": {"$rcp.reportCount": {"gte": 3}, "$rcp.state": "PUBLISHED"}, "then": [
+        {"transition": {"workflow": "recipeFlow", "action": "autoHide", "target": "$rcp.id"}}
+      ]},
+      {"notify": {"to": {"roles": ["MODERATOR"]}, "title": "New report on {$rcp.title}", "kind": "approvals"}}
+    ],
+    "returns": {"id": "$rep.id", "message": "Report sent. Thank you."}
+  },
+  {
+    "name": "submitReview",
+    "label": "Review",
+    "roles": "MEMBER",
+    "input": {"recipe": {"type": "ref", "entity": "Recipe", "required": true, "label": "Recipe"}, "rating": {"type": "int", "required": true, "min": 1, "max": 5, "label": "Rating (1-5)"}, "comment": {"type": "text", "max": 3000, "label": "Comment"}, "photo": {"type": "string", "label": "Photo"}},
+    "steps": [
+      {"find": "MemberProfile", "where": {"user": "$actor.id"}, "as": "me", "message": "Create your cook profile first."},
+      {"find": "Recipe", "id": "$input.recipe", "as": "rcp"},
+      {"assert": {"$rcp.state": "PUBLISHED"}, "message": "Only published recipes can be reviewed."},
+      {"assert": {"$rcp.author": {"ne": "$me.id"}}, "message": "You can't review your own recipe."},
+      {"find": "Review", "where": {"recipe": "$input.recipe", "reviewer": "$me.id"}, "as": "dup", "require": false},
+      {"assert": {"$dup": {"isNull": true}}, "message": "You have already reviewed this recipe."},
+      {
+        "create": "Review",
+        "data": {"recipe": "$input.recipe", "rating": "$input.rating", "comment": "$input.comment", "photo": "$input.photo", "reviewer": "$me.id"},
+        "as": "rv"
+      },
+      {"aggregate": {
+        "entity": "Recipe",
+        "id": "$input.recipe",
+        "set": {"averageRating": {"fn": "avg", "of": "Review.rating", "via": "recipe", "where": {"removedAt": {"isNull": true}}, "scale": 10}, "reviewCount": {
+          "fn": "count",
+          "of": "Review",
+          "via": "recipe",
+          "where": {"removedAt": {"isNull": true}}
+        }}
+      }},
+      {"notify": {"to": "$rcp.author.user", "title": "Someone reviewed {$rcp.title}", "kind": "reviews"}}
+    ],
+    "returns": {"id": "$rv.id", "message": "Thanks for your review."}
+  },
+  {
+    "name": "likeRecipe",
+    "label": "Like",
+    "roles": "MEMBER",
+    "input": {"recipe": {"type": "ref", "entity": "Recipe", "required": true, "label": "Recipe"}},
+    "steps": [
+      {"find": "MemberProfile", "where": {"user": "$actor.id"}, "as": "me", "message": "Create your cook profile first."},
+      {"find": "Like", "where": {"recipe": "$input.recipe", "member": "$me.id", "comment": {"isNull": true}}, "as": "dup", "require": false},
+      {"assert": {"$dup": {"isNull": true}}, "message": "You already liked this recipe."},
+      {"create": "Like", "data": {"recipe": "$input.recipe", "member": "$me.id"}, "as": "lk"},
+      {"aggregate": {
+        "entity": "Recipe",
+        "id": "$input.recipe",
+        "set": {"likeCount": {"fn": "count", "of": "Like", "via": "recipe", "where": {"comment": {"isNull": true}}}}
+      }}
+    ],
+    "returns": {"id": "$lk.id", "message": "Liked."}
+  },
+  {
+    "name": "startCookAlong",
+    "label": "Cook along",
+    "roles": "MEMBER",
+    "input": {"recipe": {"type": "ref", "entity": "Recipe", "required": true, "label": "Recipe"}},
+    "steps": [
+      {"find": "MemberProfile", "where": {"user": "$actor.id"}, "as": "me", "message": "Create your cook profile first."},
+      {"find": "Recipe", "id": "$input.recipe", "as": "rcp"},
+      {"assert": {"$rcp.state": "PUBLISHED"}, "message": "Only published recipes can be cooked."},
+      {"create": "CookSession", "data": {"recipe": "$input.recipe", "cook": "$me.id"}, "as": "cs"},
+      {"aggregate": {
+        "entity": "Recipe",
+        "id": "$input.recipe",
+        "set": {"cookCount": {"fn": "count", "of": "CookSession", "via": "recipe"}}
+      }}
+    ],
+    "returns": {"id": "$cs.id", "message": "Happy cooking!"}
+  },
+  {
+    "name": "addIngredient",
+    "label": "Add ingredient",
+    "subject": "Recipe",
+    "roles": "MEMBER",
+    "when": ["DRAFT", "HIDDEN"],
+    "input": {"name": {"type": "string", "required": true, "max": 120, "label": "Ingredient"}, "quantity": {"type": "int", "required": true, "min": 1, "label": "Quantity"}, "unit": {"type": "enumOf", "of": "Ingredient.unit", "label": "Unit"}, "note": {"type": "string", "max": 200, "label": "Note"}},
+    "pre": {"where": [
+      {"test": {"$row.author.user": "$actor.id"}, "message": "Only the author can edit ingredients.", "status": 403}
+    ]},
+    "steps": [
+      {"find": "Ingredient", "where": {"recipe": "$row.id"}, "orderBy": "position:desc", "as": "last", "require": false},
+      {
+        "create": "Ingredient",
+        "data": {"recipe": "$row.id", "name": "$input.name", "quantity": "$input.quantity", "unit": "$input.unit", "note": "$input.note", "position": {
+          "if": {"$last": {"isNull": true}},
+          "then": 1,
+          "else": {"add": ["$last.position", 1]}
+        }},
+        "as": "ing"
+      }
+    ],
+    "returns": {"id": "$ing.id", "message": "Ingredient added."}
+  },
+  {
+    "name": "addRecipePhoto",
+    "label": "Add photo",
+    "subject": "Recipe",
+    "roles": "MEMBER",
+    "when": ["DRAFT", "PUBLISHED", "HIDDEN"],
+    "input": {"image": {"type": "string", "required": true, "label": "Photo"}, "caption": {"type": "string", "max": 200, "label": "Caption"}},
+    "pre": {"where": [
+      {"test": {"$row.author.user": "$actor.id"}, "message": "Only the author can add photos.", "status": 403}
+    ]},
+    "steps": [
+      {"find": "RecipePhoto", "where": {"recipe": "$row.id"}, "orderBy": "position:desc", "as": "last", "require": false},
+      {
+        "create": "RecipePhoto",
+        "data": {"recipe": "$row.id", "image": "$input.image", "caption": "$input.caption", "position": {
+          "if": {"$last": {"isNull": true}},
+          "then": 1,
+          "else": {"add": ["$last.position", 1]}
+        }},
+        "as": "ph"
+      }
+    ],
+    "returns": {"id": "$ph.id", "message": "Photo added."}
+  },
+  {
+    "name": "addStepTimer",
+    "label": "Add step timer",
+    "subject": "Recipe",
+    "roles": "MEMBER",
+    "when": ["DRAFT", "PUBLISHED", "HIDDEN"],
+    "input": {"stepNumber": {"type": "int", "required": true, "min": 1, "max": 100, "label": "Step number"}, "seconds": {
+      "type": "int",
+      "required": true,
+      "min": 1,
+      "max": 86400,
+      "label": "Duration (seconds)"
+    }},
+    "pre": {"where": [
+      {"test": {"$row.author.user": "$actor.id"}, "message": "Only the author can set timers.", "status": 403}
+    ]},
+    "steps": [
+      {"find": "StepTimer", "where": {"recipe": "$row.id", "stepNumber": "$input.stepNumber"}, "as": "old", "require": false},
+      {
+        "if": {"$old": {"isNull": true}},
+        "then": [
+          {"create": "StepTimer", "data": {
+            "recipe": "$row.id",
+            "stepNumber": "$input.stepNumber",
+            "seconds": "$input.seconds"
+          }}
+        ],
+        "else": [{"set": {"seconds": "$input.seconds", "autoDetected": false}, "on": "$old"}]
+      }
+    ],
+    "returns": {"message": "Timer saved."}
+  }
+]}

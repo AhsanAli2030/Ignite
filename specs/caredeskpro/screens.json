@@ -1,0 +1,1184 @@
+{
+  "pages": [
+    {
+      "id": "home",
+      "surface": "site",
+      "path": "/",
+      "title": "CareDesk Pro",
+      "kind": "home",
+      "about": "Public front door of the physiotherapy group: what we treat, our clinics, a clear Book now call to action and a sign-in link for patients and staff"
+    },
+    {
+      "id": "services",
+      "surface": "site",
+      "path": "/services",
+      "title": "Treatment and care",
+      "kind": "content",
+      "about": "What the group treats, how an initial assessment leads to a treatment plan, and the 24-hour cancellation policy in plain words"
+    },
+    {
+      "id": "locations",
+      "surface": "site",
+      "path": "/clinics",
+      "title": "Our clinics",
+      "kind": "list",
+      "entity": "Site",
+      "about": "Public list of the group's clinic sites with address, phone and opening hours",
+      "lead": "Every clinic in the group, with address, phone and opening hours",
+      "empty": "No clinics are listed yet. Please check back soon."
+    },
+    {
+      "id": "login",
+      "surface": "site",
+      "path": "/sign-in",
+      "title": "Sign in",
+      "kind": "auth",
+      "about": "Sign in for patients and staff, with one-click demo accounts for each role"
+    },
+    {
+      "id": "register",
+      "surface": "site",
+      "path": "/join",
+      "title": "Register as a patient",
+      "kind": "auth",
+      "about": "Patients create their own account with name, date of birth, phone and home clinic"
+    },
+    {
+      "id": "patient-home",
+      "surface": "patient",
+      "path": "/care",
+      "title": "My care",
+      "roles": "PATIENT",
+      "kind": "dashboard",
+      "about": "Patient's next appointment, plan progress (sessions used versus planned), a Book a session button and latest invoices",
+      "custom": true
+    },
+    {
+      "id": "patient-appointments",
+      "surface": "patient",
+      "path": "/care/appointments",
+      "title": "My appointments",
+      "roles": "PATIENT",
+      "kind": "list",
+      "entity": "Appointment",
+      "about": "The patient's own appointments with date, clinic, physio and status; open one or cancel a booked one",
+      "lead": "Every visit you have booked, past and upcoming",
+      "empty": "You have no appointments yet. Book your first one to get started."
+    },
+    {
+      "id": "patient-appointment",
+      "surface": "patient",
+      "path": "/care/appointments/[id]",
+      "title": "Appointment",
+      "roles": "PATIENT",
+      "kind": "record",
+      "entity": "Appointment",
+      "about": "One of the patient's appointments with its status, clinic and physio, and a Cancel action with a reason while still booked, warning that cancelling under 24 hours before is charged",
+      "lead": "When, where and with whom, and what you can do about it"
+    },
+    {
+      "id": "patient-book",
+      "surface": "patient",
+      "path": "/care/book",
+      "title": "Book a session",
+      "roles": "PATIENT",
+      "kind": "form",
+      "entity": "Appointment",
+      "about": "Step-by-step booking: pick clinic, physio, visit type (and plan if any), date and time, then confirm using the book appointment action",
+      "lead": "Choose a clinic, physiotherapist, type of visit and a time",
+      "custom": true
+    },
+    {
+      "id": "patient-plans",
+      "surface": "patient",
+      "path": "/care/plans",
+      "title": "My treatment plans",
+      "kind": "list",
+      "entity": "TreatmentPlan",
+      "about": "The patient's treatment plans with condition, physio, status and progress",
+      "lead": "Your courses of treatment and how far through each you are",
+      "empty": "You have no treatment plan yet. Your physio agrees one after your initial assessment."
+    },
+    {
+      "id": "patient-plan",
+      "surface": "patient",
+      "path": "/care/plans/[id]",
+      "title": "Treatment plan",
+      "roles": "PATIENT",
+      "kind": "record",
+      "entity": "TreatmentPlan",
+      "about": "One plan with condition, goals, sessions used versus planned, progress, lead physio and status",
+      "lead": "Your goals and progress through the course"
+    },
+    {
+      "id": "patient-invoices",
+      "surface": "patient",
+      "path": "/care/invoices",
+      "title": "My invoices",
+      "kind": "list",
+      "entity": "Invoice",
+      "about": "The patient's invoices with number, amount, issue date, who pays and status",
+      "lead": "What you have been charged and what is paid",
+      "empty": "No invoices yet. They appear here after your visits."
+    },
+    {
+      "id": "patient-invoice",
+      "surface": "patient",
+      "path": "/care/invoices/[id]",
+      "title": "Invoice",
+      "roles": "PATIENT",
+      "kind": "record",
+      "entity": "Invoice",
+      "about": "One invoice with amount, reason, payer, payment method and paid status",
+      "lead": "The charge, the reason and how it was paid"
+    },
+    {
+      "id": "patient-inbox",
+      "surface": "patient",
+      "path": "/care/notifications",
+      "title": "Notifications",
+      "roles": "PATIENT",
+      "kind": "inbox",
+      "about": "Appointment reminders 24 hours ahead and notices of late-cancellation or no-show charges"
+    },
+    {
+      "id": "patient-profile",
+      "surface": "patient",
+      "path": "/care/profile",
+      "title": "My details",
+      "roles": "PATIENT",
+      "kind": "settings",
+      "entity": "Patient",
+      "about": "The patient's own contact details and theme preference",
+      "lead": "Your contact details and sign-in settings"
+    },
+    {
+      "id": "admin-dashboard",
+      "surface": "clinic",
+      "path": "/clinic",
+      "title": "Group overview",
+      "roles": "ADMIN",
+      "kind": "dashboard",
+      "about": "Today's bookings across all sites, no-shows, unpaid invoices and income charts by site, with links to the lists behind each figure",
+      "custom": true
+    },
+    {
+      "id": "physio-diary",
+      "surface": "clinic",
+      "path": "/clinic/diary",
+      "title": "My diary",
+      "roles": "PHYSIO",
+      "kind": "dashboard",
+      "about": "The physio's own appointments for the day in time order with patient, type and status; Start treatment on checked-in patients, Complete, and Write note after a visit",
+      "custom": true
+    },
+    {
+      "id": "front-desk-today",
+      "surface": "clinic",
+      "path": "/clinic/today",
+      "title": "Today at my site",
+      "roles": "FRONT_DESK",
+      "kind": "dashboard",
+      "about": "Today's arrivals to check in or mark no-show, free slots, and issued invoices waiting for payment at the desk's site",
+      "custom": true
+    },
+    {
+      "id": "appointments",
+      "surface": "clinic",
+      "path": "/clinic/appointments",
+      "title": "Appointments",
+      "roles": "ADMIN|PHYSIO|FRONT_DESK",
+      "kind": "list",
+      "entity": "Appointment",
+      "about": "All visible appointments with search, status and type filters, check-in and no-show moves",
+      "lead": "Every booking, filtered by status, site and physio",
+      "empty": "No appointments match. Book one for a patient."
+    },
+    {
+      "id": "appointment",
+      "surface": "clinic",
+      "path": "/clinic/appointments/[id]",
+      "title": "Appointment",
+      "roles": "ADMIN|PHYSIO|FRONT_DESK",
+      "kind": "record",
+      "entity": "Appointment",
+      "about": "One appointment with patient, physio, site, plan, times and status, its moves (check in, start, complete, cancel with a note, no-show) and Write note for physios",
+      "lead": "One visit and the moves it can make now"
+    },
+    {
+      "id": "appointment-new",
+      "surface": "clinic",
+      "path": "/clinic/appointments/new",
+      "title": "Book appointment",
+      "roles": "ADMIN|FRONT_DESK",
+      "kind": "form",
+      "entity": "Appointment",
+      "about": "Book an appointment for a patient using the book appointment action",
+      "lead": "Book a patient in with a physiotherapist"
+    },
+    {
+      "id": "patients",
+      "surface": "clinic",
+      "path": "/clinic/patients",
+      "title": "Patients",
+      "roles": "ADMIN|PHYSIO|FRONT_DESK",
+      "kind": "list",
+      "entity": "Patient",
+      "about": "Searchable list of patients with phone, date of birth, home site and insurer",
+      "lead": "Patient files across the group",
+      "empty": "No patients yet. Register the first patient."
+    },
+    {
+      "id": "patient-file",
+      "surface": "clinic",
+      "path": "/clinic/patients/[id]",
+      "title": "Patient file",
+      "roles": "ADMIN|PHYSIO|FRONT_DESK",
+      "kind": "record",
+      "entity": "Patient",
+      "about": "One patient with contact details, medical history and alerts, plans, appointments and invoices",
+      "lead": "History, plans, visits and invoices in one place"
+    },
+    {
+      "id": "patient-new",
+      "surface": "clinic",
+      "path": "/clinic/patients/new",
+      "title": "New patient",
+      "roles": "ADMIN|FRONT_DESK",
+      "kind": "form",
+      "entity": "Patient",
+      "about": "Create a patient file with contact details, home site, insurer and medical alerts",
+      "lead": "Register a patient at the front desk"
+    },
+    {
+      "id": "plans",
+      "surface": "clinic",
+      "path": "/clinic/plans",
+      "title": "Treatment plans",
+      "roles": "ADMIN|PHYSIO",
+      "kind": "list",
+      "entity": "TreatmentPlan",
+      "about": "Plans with patient, condition, lead physio, status and progress",
+      "lead": "Courses of treatment with sessions used versus planned",
+      "empty": "No plans yet. Create one after an initial assessment."
+    },
+    {
+      "id": "plan",
+      "surface": "clinic",
+      "path": "/clinic/plans/[id]",
+      "title": "Treatment plan",
+      "roles": "ADMIN|PHYSIO",
+      "kind": "record",
+      "entity": "TreatmentPlan",
+      "about": "One plan with goals, sessions used versus planned, appointments, price per session and moves (hold with note, resume, complete, discharge early with note)",
+      "lead": "One plan, its goals and its moves"
+    },
+    {
+      "id": "plan-new",
+      "surface": "clinic",
+      "path": "/clinic/plans/new",
+      "title": "New treatment plan",
+      "roles": "ADMIN|PHYSIO",
+      "kind": "form",
+      "entity": "TreatmentPlan",
+      "about": "Create a plan using the create treatment plan action: patient, physio, condition, goals, sessions, start date and price",
+      "lead": "Agree a course of sessions with a patient"
+    },
+    {
+      "id": "invoices",
+      "surface": "clinic",
+      "path": "/clinic/invoices",
+      "title": "Invoices",
+      "roles": "ADMIN|FRONT_DESK",
+      "kind": "list",
+      "entity": "Invoice",
+      "about": "Invoices with status, payer and reason filters, mark paid with a payment method",
+      "lead": "Issued, paid and void invoices",
+      "empty": "No invoices yet. They are raised after visits and late cancellations."
+    },
+    {
+      "id": "invoice",
+      "surface": "clinic",
+      "path": "/clinic/invoices/[id]",
+      "title": "Invoice",
+      "roles": "ADMIN|FRONT_DESK",
+      "kind": "record",
+      "entity": "Invoice",
+      "about": "One invoice with patient, appointment, amount, reason, payer, method and the moves mark paid and void with a note",
+      "lead": "One charge and how it gets settled"
+    },
+    {
+      "id": "invoice-new",
+      "surface": "clinic",
+      "path": "/clinic/invoices/new",
+      "title": "New invoice",
+      "roles": "ADMIN|FRONT_DESK",
+      "kind": "form",
+      "entity": "Invoice",
+      "about": "Create an invoice for a patient and optionally an appointment",
+      "lead": "Raise a charge by hand"
+    },
+    {
+      "id": "notes",
+      "surface": "clinic",
+      "path": "/clinic/notes",
+      "title": "Treatment notes",
+      "roles": "ADMIN|PHYSIO",
+      "kind": "list",
+      "entity": "TreatmentNote",
+      "about": "Treatment notes newest first with appointment, pain score and a snippet",
+      "lead": "Clinical notes, newest first",
+      "empty": "No treatment notes yet. Write one after a visit."
+    },
+    {
+      "id": "note",
+      "surface": "clinic",
+      "path": "/clinic/notes/[id]",
+      "title": "Treatment note",
+      "roles": "ADMIN|PHYSIO",
+      "kind": "record",
+      "entity": "TreatmentNote",
+      "about": "One note with patient report, treatment given, pain score, home exercises and its appointment",
+      "lead": "What the patient reported and what was done"
+    },
+    {
+      "id": "note-new",
+      "surface": "clinic",
+      "path": "/clinic/notes/new",
+      "title": "Write note",
+      "roles": "PHYSIO",
+      "kind": "form",
+      "entity": "TreatmentNote",
+      "about": "Write a treatment note for an appointment using the write note action",
+      "lead": "Record the visit while it is fresh"
+    },
+    {
+      "id": "sites",
+      "surface": "clinic",
+      "path": "/clinic/sites",
+      "title": "Sites",
+      "roles": "ADMIN",
+      "kind": "list",
+      "entity": "Site",
+      "about": "List of clinics with phone and opening hours",
+      "lead": "The group's clinics",
+      "empty": "No sites yet. Add the first clinic."
+    },
+    {
+      "id": "site",
+      "surface": "clinic",
+      "path": "/clinic/sites/[id]",
+      "title": "Site",
+      "roles": "ADMIN",
+      "kind": "record",
+      "entity": "Site",
+      "about": "One site with address, phone, opening hours and its staff",
+      "lead": "One clinic and who works there"
+    },
+    {
+      "id": "site-new",
+      "surface": "clinic",
+      "path": "/clinic/sites/new",
+      "title": "New site",
+      "roles": "ADMIN",
+      "kind": "form",
+      "entity": "Site",
+      "about": "Create a site with address, phone and opening hours",
+      "lead": "Open a new clinic in the system"
+    },
+    {
+      "id": "staff",
+      "surface": "clinic",
+      "path": "/clinic/staff",
+      "title": "Staff",
+      "roles": "ADMIN",
+      "kind": "list",
+      "entity": "StaffMember",
+      "about": "Staff with job role, main site, specialism and active status",
+      "lead": "Everyone who works for the group",
+      "empty": "No staff yet. Add the first team member."
+    },
+    {
+      "id": "staff-member",
+      "surface": "clinic",
+      "path": "/clinic/staff/[id]",
+      "title": "Staff member",
+      "roles": "ADMIN",
+      "kind": "record",
+      "entity": "StaffMember",
+      "about": "One staff member with site, specialism and active status",
+      "lead": "Role, site and availability"
+    },
+    {
+      "id": "staff-new",
+      "surface": "clinic",
+      "path": "/clinic/staff/new",
+      "title": "New staff member",
+      "roles": "ADMIN",
+      "kind": "form",
+      "entity": "StaffMember",
+      "about": "Create a staff member with job role, main site and specialism",
+      "lead": "Add a physio, front desk or manager"
+    },
+    {
+      "id": "reports",
+      "surface": "clinic",
+      "path": "/clinic/reports",
+      "title": "Reports",
+      "roles": "ADMIN",
+      "kind": "dashboard",
+      "about": "Weekly no-shows and late cancellations per site, completed sessions per physio per week, and paid income per site split by patient and insurer",
+      "custom": true
+    },
+    {
+      "id": "staff-inbox",
+      "surface": "clinic",
+      "path": "/clinic/notifications",
+      "title": "Notifications",
+      "roles": "ADMIN|PHYSIO|FRONT_DESK",
+      "kind": "inbox",
+      "about": "Check-in alerts and invoices still unpaid after 14 days"
+    },
+    {
+      "id": "staff-settings",
+      "surface": "clinic",
+      "path": "/clinic/settings",
+      "title": "Settings",
+      "roles": "ADMIN|PHYSIO|FRONT_DESK",
+      "kind": "settings",
+      "about": "Theme and account preferences for staff",
+      "lead": "Your sign-in and display preferences"
+    }
+  ],
+  "surfaces": {
+    "site": {
+      "layout": "storefront",
+      "access": "public",
+      "basePath": "/",
+      "home": "home"
+    },
+    "patient": {
+      "layout": "account",
+      "access": "PATIENT",
+      "basePath": "/care",
+      "home": "patient-home",
+      "menu": "care"
+    },
+    "clinic": {
+      "layout": "console",
+      "access": "ADMIN|PHYSIO|FRONT_DESK",
+      "basePath": "/clinic",
+      "home": "admin-dashboard",
+      "menu": "clinic"
+    }
+  },
+  "navbar": {
+    "links": [
+      {
+        "label": "Treatment",
+        "page": "services"
+      },
+      {
+        "label": "Our clinics",
+        "page": "locations"
+      }
+    ],
+    "notifications": {
+      "roles": "PATIENT",
+      "page": "patient-inbox"
+    },
+    "account": {
+      "signedOut": [
+        {
+          "label": "Sign in",
+          "page": "login",
+          "icon": "Stethoscope"
+        },
+        {
+          "label": "Register as a patient",
+          "page": "register",
+          "icon": "HeartPulse"
+        }
+      ],
+      "byRole": {
+        "PATIENT": [
+          {
+            "label": "My care",
+            "page": "patient-home",
+            "icon": "HeartPulse"
+          },
+          {
+            "label": "Appointments",
+            "page": "patient-appointments",
+            "icon": "CalendarHeart"
+          },
+          {
+            "label": "Invoices",
+            "page": "patient-invoices",
+            "icon": "ReceiptText"
+          },
+          {
+            "label": "My details",
+            "page": "patient-profile",
+            "icon": "IdCard"
+          }
+        ],
+        "PHYSIO": [
+          {
+            "label": "My diary",
+            "page": "physio-diary",
+            "icon": "CalendarClock"
+          },
+          {
+            "label": "Treatment notes",
+            "page": "notes",
+            "icon": "ClipboardPen"
+          },
+          {
+            "label": "Patients",
+            "page": "patients",
+            "icon": "Users"
+          }
+        ],
+        "FRONT_DESK": [
+          {
+            "label": "Today at the desk",
+            "page": "front-desk-today",
+            "icon": "ConciergeBell"
+          },
+          {
+            "label": "Appointments",
+            "page": "appointments",
+            "icon": "CalendarCheck"
+          },
+          {
+            "label": "Invoices",
+            "page": "invoices",
+            "icon": "ReceiptText"
+          }
+        ],
+        "ADMIN": [
+          {
+            "label": "Group overview",
+            "page": "admin-dashboard",
+            "icon": "Building2"
+          },
+          {
+            "label": "Reports",
+            "page": "reports",
+            "icon": "ChartColumn"
+          },
+          {
+            "label": "Staff",
+            "page": "staff",
+            "icon": "UserCog"
+          },
+          {
+            "label": "Sites",
+            "page": "sites",
+            "icon": "MapPinned"
+          }
+        ]
+      }
+    }
+  },
+  "footer": {
+    "note": "© CareDesk Pro",
+    "about": "Physiotherapy care across all our clinics.",
+    "columns": [
+      {
+        "title": "Care",
+        "links": [
+          {
+            "label": "Treatment",
+            "page": "services"
+          },
+          {
+            "label": "Our clinics",
+            "page": "locations"
+          }
+        ]
+      },
+      {
+        "title": "Account",
+        "links": [
+          {
+            "label": "Sign in",
+            "page": "login"
+          },
+          {
+            "label": "Register",
+            "page": "register"
+          }
+        ]
+      }
+    ]
+  },
+  "menus": {
+    "care": [
+      {
+        "label": "My care",
+        "items": [
+          {
+            "label": "Overview",
+            "page": "patient-home",
+            "icon": "HeartPulse"
+          },
+          {
+            "label": "Book a session",
+            "page": "patient-book",
+            "icon": "CalendarPlus"
+          },
+          {
+            "label": "Appointments",
+            "page": "patient-appointments",
+            "icon": "CalendarHeart"
+          },
+          {
+            "label": "Treatment plans",
+            "page": "patient-plans",
+            "icon": "Route"
+          }
+        ]
+      },
+      {
+        "label": "Account",
+        "items": [
+          {
+            "label": "Invoices",
+            "page": "patient-invoices",
+            "icon": "ReceiptText"
+          },
+          {
+            "label": "Notifications",
+            "page": "patient-inbox",
+            "icon": "Bell",
+            "badge": "unread"
+          },
+          {
+            "label": "My details",
+            "page": "patient-profile",
+            "icon": "IdCard"
+          }
+        ]
+      }
+    ],
+    "clinic": [
+      {
+        "label": "Today",
+        "items": [
+          {
+            "label": "Group overview",
+            "page": "admin-dashboard",
+            "icon": "Building2",
+            "roles": "ADMIN"
+          },
+          {
+            "label": "My diary",
+            "page": "physio-diary",
+            "icon": "CalendarClock",
+            "roles": "PHYSIO"
+          },
+          {
+            "label": "Today at the desk",
+            "page": "front-desk-today",
+            "icon": "ConciergeBell",
+            "roles": "FRONT_DESK"
+          },
+          {
+            "label": "Appointments",
+            "page": "appointments",
+            "icon": "CalendarCheck",
+            "badge": {
+              "entity": "Appointment",
+              "states": [
+                "BOOKED"
+              ]
+            }
+          },
+          {
+            "label": "Notifications",
+            "page": "staff-inbox",
+            "icon": "Bell",
+            "badge": "unread"
+          }
+        ]
+      },
+      {
+        "label": "Patients and care",
+        "items": [
+          {
+            "label": "Patients",
+            "page": "patients",
+            "icon": "Users"
+          },
+          {
+            "label": "Treatment plans",
+            "page": "plans",
+            "icon": "Route",
+            "roles": "ADMIN|PHYSIO"
+          },
+          {
+            "label": "Treatment notes",
+            "page": "notes",
+            "icon": "ClipboardPen",
+            "roles": "ADMIN|PHYSIO"
+          }
+        ]
+      },
+      {
+        "label": "Money",
+        "items": [
+          {
+            "label": "Invoices",
+            "page": "invoices",
+            "icon": "ReceiptText",
+            "roles": "ADMIN|FRONT_DESK",
+            "badge": {
+              "entity": "Invoice",
+              "states": [
+                "ISSUED"
+              ]
+            }
+          },
+          {
+            "label": "Reports",
+            "page": "reports",
+            "icon": "ChartColumn",
+            "roles": "ADMIN"
+          }
+        ]
+      },
+      {
+        "label": "The group",
+        "items": [
+          {
+            "label": "Sites",
+            "page": "sites",
+            "icon": "MapPinned",
+            "roles": "ADMIN"
+          },
+          {
+            "label": "Staff",
+            "page": "staff",
+            "icon": "UserCog",
+            "roles": "ADMIN"
+          },
+          {
+            "label": "Settings",
+            "page": "staff-settings",
+            "icon": "Settings"
+          }
+        ]
+      }
+    ]
+  },
+  "labels": {
+    "entities": {
+      "Site": {
+        "name": "Site",
+        "plural": "Sites",
+        "icon": "MapPinned"
+      },
+      "StaffMember": {
+        "name": "Staff member",
+        "plural": "Staff",
+        "icon": "UserCog"
+      },
+      "Patient": {
+        "name": "Patient",
+        "plural": "Patients",
+        "icon": "Users"
+      },
+      "TreatmentPlan": {
+        "name": "Treatment plan",
+        "plural": "Treatment plans",
+        "icon": "Route"
+      },
+      "Appointment": {
+        "name": "Appointment",
+        "plural": "Appointments",
+        "icon": "CalendarCheck"
+      },
+      "TreatmentNote": {
+        "name": "Treatment note",
+        "plural": "Treatment notes",
+        "icon": "ClipboardPen"
+      },
+      "Invoice": {
+        "name": "Invoice",
+        "plural": "Invoices",
+        "icon": "ReceiptText"
+      }
+    },
+    "states": {
+      "appointmentFlow": {
+        "BOOKED": {
+          "text": "Booked",
+          "tone": "info",
+          "icon": "CalendarCheck"
+        },
+        "CHECKED_IN": {
+          "text": "Checked in",
+          "tone": "primary",
+          "icon": "UserCheck"
+        },
+        "IN_TREATMENT": {
+          "text": "In treatment",
+          "tone": "warning",
+          "icon": "Activity"
+        },
+        "COMPLETED": {
+          "text": "Completed",
+          "tone": "success",
+          "icon": "CircleCheck"
+        },
+        "CANCELLED": {
+          "text": "Cancelled",
+          "tone": "muted",
+          "icon": "CalendarX"
+        },
+        "NO_SHOW": {
+          "text": "No-show",
+          "tone": "danger",
+          "icon": "UserX"
+        }
+      },
+      "treatmentPlanFlow": {
+        "ACTIVE": {
+          "text": "Active",
+          "tone": "success",
+          "icon": "Play"
+        },
+        "ON_HOLD": {
+          "text": "On hold",
+          "tone": "warning",
+          "icon": "Pause"
+        },
+        "COMPLETED": {
+          "text": "Completed",
+          "tone": "primary",
+          "icon": "Flag"
+        },
+        "DISCHARGED_EARLY": {
+          "text": "Discharged early",
+          "tone": "muted",
+          "icon": "LogOut"
+        }
+      },
+      "invoiceFlow": {
+        "ISSUED": {
+          "text": "Awaiting payment",
+          "tone": "warning",
+          "icon": "Hourglass"
+        },
+        "PAID": {
+          "text": "Paid",
+          "tone": "success",
+          "icon": "BadgeCheck"
+        },
+        "VOID": {
+          "text": "Void",
+          "tone": "muted",
+          "icon": "Ban"
+        }
+      }
+    },
+    "enums": {
+      "Appointment.type": {
+        "INITIAL_ASSESSMENT": {
+          "text": "Initial assessment"
+        },
+        "TREATMENT_SESSION": {
+          "text": "Treatment session"
+        },
+        "REVIEW": {
+          "text": "Review"
+        }
+      },
+      "Invoice.reason": {
+        "SESSION": {
+          "text": "Session"
+        },
+        "LATE_CANCELLATION": {
+          "text": "Late cancellation"
+        },
+        "NO_SHOW": {
+          "text": "No-show"
+        }
+      },
+      "Invoice.payer": {
+        "PATIENT": {
+          "text": "Patient"
+        },
+        "INSURER": {
+          "text": "Insurer"
+        }
+      },
+      "Invoice.paymentMethod": {
+        "CARD": {
+          "text": "Card",
+          "icon": "CreditCard"
+        },
+        "CASH": {
+          "text": "Cash",
+          "icon": "Banknote"
+        },
+        "BANK_TRANSFER": {
+          "text": "Bank transfer",
+          "icon": "Landmark"
+        },
+        "INSURER": {
+          "text": "Insurer",
+          "icon": "ShieldPlus"
+        }
+      },
+      "StaffMember.jobRole": {
+        "PHYSIOTHERAPIST": {
+          "text": "Physiotherapist"
+        },
+        "FRONT_DESK": {
+          "text": "Front desk"
+        },
+        "MANAGER": {
+          "text": "Manager"
+        }
+      }
+    },
+    "fields": {
+      "TreatmentPlan.progressPct": "Progress",
+      "Appointment.durationMinutes": "Duration (minutes)",
+      "TreatmentNote.subjective": "Patient report",
+      "TreatmentNote.painScore": "Pain score (0-10)",
+      "Patient.medicalHistory": "Medical history and alerts",
+      "Patient.insurer": "Insurer and policy number"
+    }
+  },
+  "auth": {
+    "signInPage": "login",
+    "registerPage": "register",
+    "landing": {
+      "ADMIN": "admin-dashboard",
+      "PHYSIO": "physio-diary",
+      "FRONT_DESK": "front-desk-today",
+      "PATIENT": "patient-home",
+      "*": "home"
+    }
+  },
+  "entities": {
+    "Site": {
+      "api": {
+        "list": "ADMIN|PHYSIO|FRONT_DESK|PATIENT",
+        "detail": "ADMIN|PHYSIO|FRONT_DESK|PATIENT",
+        "create": "ADMIN",
+        "update": "ADMIN",
+        "delete": "ADMIN"
+      },
+      "ui": {
+        "list": [
+          "name",
+          "phone",
+          "openingHours"
+        ],
+        "form": [
+          "name",
+          "address",
+          "phone",
+          "openingHours"
+        ],
+        "search": [
+          "name",
+          "address"
+        ],
+        "public": [
+          "name",
+          "address",
+          "phone",
+          "openingHours"
+        ]
+      }
+    },
+    "StaffMember": {
+      "api": {
+        "list": "ADMIN|PHYSIO|FRONT_DESK|PATIENT",
+        "detail": "ADMIN|PHYSIO|FRONT_DESK|PATIENT",
+        "create": "ADMIN",
+        "update": "ADMIN",
+        "delete": "ADMIN"
+      },
+      "ui": {
+        "list": [
+          "name",
+          "jobRole",
+          "site",
+          "specialism",
+          "active"
+        ],
+        "form": [
+          "name",
+          "email",
+          "jobRole",
+          "site",
+          "specialism",
+          "active"
+        ],
+        "search": [
+          "name",
+          "email",
+          "specialism"
+        ]
+      }
+    },
+    "Patient": {
+      "api": {
+        "list": "ADMIN|PHYSIO|FRONT_DESK",
+        "detail": "ADMIN|PHYSIO|FRONT_DESK|PATIENT",
+        "create": "ADMIN|FRONT_DESK",
+        "update": "ADMIN|FRONT_DESK"
+      },
+      "ui": {
+        "list": [
+          "fullName",
+          "dateOfBirth",
+          "phone",
+          "homeSite",
+          "insurer"
+        ],
+        "form": [
+          "fullName",
+          "dateOfBirth",
+          "email",
+          "loginEmail",
+          "phone",
+          "homeSite",
+          "insurer",
+          "medicalHistory"
+        ],
+        "search": [
+          "fullName",
+          "email",
+          "phone"
+        ]
+      }
+    },
+    "TreatmentPlan": {
+      "api": {
+        "list": "ADMIN|PHYSIO|PATIENT",
+        "detail": "ADMIN|PHYSIO|PATIENT",
+        "create": "ADMIN|PHYSIO",
+        "update": "ADMIN|PHYSIO"
+      },
+      "ui": {
+        "list": [
+          "patient",
+          "condition",
+          "physio",
+          "sessionsPlanned",
+          "progressPct",
+          "state"
+        ],
+        "form": [
+          "patient",
+          "physio",
+          "condition",
+          "goals",
+          "sessionsPlanned",
+          "startDate",
+          "pricePerSession"
+        ],
+        "search": [
+          "condition"
+        ],
+        "dateField": "startDate"
+      }
+    },
+    "Appointment": {
+      "api": {
+        "list": "ADMIN|PHYSIO|FRONT_DESK|PATIENT",
+        "detail": "ADMIN|PHYSIO|FRONT_DESK|PATIENT",
+        "create": "ADMIN|FRONT_DESK|PATIENT",
+        "update": "ADMIN|FRONT_DESK"
+      },
+      "ui": {
+        "list": [
+          "startsAt",
+          "patient",
+          "physio",
+          "site",
+          "type",
+          "state"
+        ],
+        "form": [
+          "patient",
+          "physio",
+          "site",
+          "plan",
+          "type",
+          "startsAt",
+          "durationMinutes"
+        ],
+        "search": [],
+        "dateField": "startsAt"
+      }
+    },
+    "Invoice": {
+      "api": {
+        "list": "ADMIN|FRONT_DESK|PATIENT",
+        "detail": "ADMIN|FRONT_DESK|PATIENT",
+        "create": "ADMIN|FRONT_DESK",
+        "update": "ADMIN|FRONT_DESK"
+      },
+      "ui": {
+        "list": [
+          "number",
+          "patient",
+          "amount",
+          "issuedOn",
+          "payer",
+          "reason",
+          "state"
+        ],
+        "form": [
+          "patient",
+          "appointment",
+          "amount",
+          "issuedOn",
+          "payer",
+          "paymentMethod",
+          "reason"
+        ],
+        "search": [
+          "number"
+        ],
+        "dateField": "issuedOn"
+      }
+    },
+    "TreatmentNote": {
+      "api": {
+        "list": "ADMIN|PHYSIO",
+        "detail": "ADMIN|PHYSIO",
+        "create": "PHYSIO|ADMIN",
+        "update": "PHYSIO|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "appointment",
+          "painScore",
+          "subjective",
+          "createdAt"
+        ],
+        "form": [
+          "appointment",
+          "subjective",
+          "treatmentGiven",
+          "painScore",
+          "homeExercises"
+        ],
+        "search": [
+          "subjective",
+          "treatmentGiven"
+        ]
+      }
+    }
+  }
+}

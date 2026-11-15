@@ -1,0 +1,142 @@
+{
+  "kind": "stateMachine",
+  "name": "stockMovementFlow",
+  "label": "Stock movement",
+  "subject": "StockMovement",
+  "initial": "POSTED",
+  "states": ["POSTED", "REVERSED"],
+  "final": ["REVERSED"],
+  "transitions": [
+    {
+      "action": "reverse",
+      "label": "Reverse movement",
+      "from": ["POSTED"],
+      "to": "REVERSED",
+      "roles": "STAFF|MANAGER",
+      "pre": {"requireNote": "Why is this movement being reversed?"},
+      "effects": [
+        {"set": {"reversalReason": "$note"}},
+        {"if": {"$row.toLocation": {"isNull": false}}, "then": [
+          {"use": "removeStock", "with": {
+            "product": "$row.product",
+            "location": "$row.toLocation",
+            "qty": "$row.quantity"
+          }}
+        ]},
+        {"if": {"$row.fromLocation": {"isNull": false}}, "then": [
+          {"use": "addStock", "with": {
+            "product": "$row.product",
+            "location": "$row.fromLocation",
+            "qty": "$row.quantity"
+          }}
+        ]},
+        {
+          "create": "StockMovement",
+          "data": {"type": "$row.type", "product": "$row.product", "fromLocation": "$row.toLocation", "toLocation": "$row.fromLocation", "quantity": "$row.quantity", "reason": "$note", "reference": "$row.reference", "movedAt": "$now", "reversesMovement": "$row.id", "recordedBy": "$actor.id"},
+          "as": "rev"
+        },
+        {"use": "refreshTotal", "with": {"product": "$row.product"}}
+      ],
+      "ui": {"confirm": "Reverse this movement? Stock will be put back.", "successToast": "Movement reversed.", "danger": true},
+      "implements": ["R16", "R17", "R34"]
+    }
+  ],
+  "procedures": [
+    {
+      "name": "recordMovement",
+      "label": "Record movement",
+      "roles": "STAFF|MANAGER",
+      "input": {"type": {"type": "enumOf", "of": "StockMovement.type", "required": true, "label": "Type"}, "product": {"type": "ref", "entity": "Product", "label": "Product"}, "barcode": {"type": "string", "max": 80, "label": "Scan barcode"}, "fromLocation": {"type": "ref", "entity": "Location", "label": "From location"}, "toLocation": {"type": "ref", "entity": "Location", "label": "To location"}, "quantity": {"type": "int", "required": true, "min": 1, "label": "Quantity"}, "reason": {"type": "string", "max": 255, "label": "Reason"}, "reference": {
+        "type": "string",
+        "max": 80,
+        "label": "Reference"
+      }},
+      "pre": {"where": [
+        {
+          "test": {"any": [
+            {"all": [{"$input.product": {"isNull": false}}, {"$input.barcode": {"isNull": true}}]},
+            {"all": [{"$input.product": {"isNull": true}}, {"$input.barcode": {"isNull": false}}]}
+          ]},
+          "message": "Pick a product or scan its barcode (not both).",
+          "status": 400
+        },
+        {
+          "test": {"any": [
+            {"$input.type": {"ne": "RECEIPT"}},
+            {"all": [{"$input.toLocation": {"isNull": false}}, {"$input.fromLocation": {"isNull": true}}]}
+          ]},
+          "message": "A receipt needs a to-location only.",
+          "status": 400
+        },
+        {
+          "test": {"any": [
+            {"$input.type": {"ne": "ISSUE"}},
+            {"all": [{"$input.fromLocation": {"isNull": false}}, {"$input.toLocation": {"isNull": true}}]}
+          ]},
+          "message": "An issue needs a from-location only.",
+          "status": 400
+        },
+        {
+          "test": {"any": [
+            {"$input.type": {"ne": "TRANSFER"}},
+            {"all": [
+              {"$input.fromLocation": {"isNull": false}},
+              {"$input.toLocation": {"isNull": false}},
+              {"$input.toLocation": {"ne": "$input.fromLocation"}}
+            ]}
+          ]},
+          "message": "A transfer needs two different locations.",
+          "status": 400
+        },
+        {
+          "test": {"any": [
+            {"$input.type": {"ne": "ADJUSTMENT"}},
+            {"all": [
+              {"$input.reason": {"isNull": false}},
+              {"any": [
+                {"all": [{"$input.fromLocation": {"isNull": true}}, {"$input.toLocation": {"isNull": false}}]},
+                {"all": [{"$input.fromLocation": {"isNull": false}}, {"$input.toLocation": {"isNull": true}}]}
+              ]}
+            ]}
+          ]},
+          "message": "An adjustment needs a reason and one location: to-location adds stock, from-location removes it.",
+          "status": 400
+        }
+      ]},
+      "steps": [
+        {
+          "find": "Product",
+          "where": {"any": [
+            {"id": {"coalesce": ["$input.product", "none"]}},
+            {"barcode": {"coalesce": ["$input.barcode", "none"]}}
+          ]},
+          "as": "prod",
+          "require": true,
+          "message": "No product was found for that barcode."
+        },
+        {"if": {"$input.fromLocation": {"isNull": false}}, "then": [
+          {"use": "removeStock", "with": {
+            "product": "$prod.id",
+            "location": "$input.fromLocation",
+            "qty": "$input.quantity"
+          }}
+        ]},
+        {"if": {"$input.toLocation": {"isNull": false}}, "then": [
+          {"use": "addStock", "with": {
+            "product": "$prod.id",
+            "location": "$input.toLocation",
+            "qty": "$input.quantity"
+          }}
+        ]},
+        {
+          "create": "StockMovement",
+          "data": {"type": "$input.type", "product": "$prod.id", "fromLocation": "$input.fromLocation", "toLocation": "$input.toLocation", "quantity": "$input.quantity", "reason": "$input.reason", "reference": "$input.reference", "movedAt": "$now", "recordedBy": "$actor.id"},
+          "as": "mv"
+        },
+        {"use": "refreshTotal", "with": {"product": "$prod.id"}}
+      ],
+      "returns": {"id": "$mv.id", "message": "Movement recorded."},
+      "implements": ["R2", "R5", "R6", "R9", "R10", "R12", "R13", "R18", "R19", "R27", "R33"]
+    }
+  ]
+}

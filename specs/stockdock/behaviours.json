@@ -1,0 +1,198 @@
+{
+  "rules": [
+    {"id": "R1", "text": "Stock is tracked per product per location; a product's total on hand is the sum of its quantities across all locations.", "kind": "computation", "mechanism": "workflow", "why": "Staff need to know where stock physically is and how much there is in total."},
+    {"id": "R2", "text": "Stock levels change only through recorded movements (receipt, issue, transfer, adjustment or reversal); nobody can edit a stock level's quantity directly.", "kind": "validation", "mechanism": "workflow", "why": "Every change to stock must leave a trail that explains it."},
+    {"id": "R3", "text": "A purchase order whose total is over 1000.00 EUR must be submitted for approval and approved by the manager before it can be sent; staff cannot approve it.", "kind": "permission", "mechanism": "workflow", "why": "The manager controls larger spending."},
+    {"id": "R4", "text": "A draft purchase order whose total is 1000.00 EUR or less can be approved straight away by staff or the manager, without going to the manager for approval.", "kind": "permission", "mechanism": "workflow", "why": "Small orders should not wait for the manager."},
+    {"id": "R5", "text": "An adjustment must have a reason; an adjustment without one is refused.", "kind": "validation", "mechanism": "workflow", "why": "Write-offs and corrections must be explainable later."},
+    {"id": "R6", "text": "An issue (shipping goods out) or a transfer cannot take the stock at its from-location below zero; shipping or moving more than is at that location is blocked.", "kind": "validation", "mechanism": "workflow", "why": "You cannot ship or move goods that are not there."},
+    {"id": "R7", "text": "Receiving goods against a purchase order creates a receipt movement for each line received, referencing the PO number, and adds the quantity to that line's quantity received.", "kind": "automation", "mechanism": "workflow", "why": "Receipts and the purchase order must agree without double entry."},
+    {"id": "R8", "text": "A short delivery leaves the purchase order as Partly received until the rest arrives; only the manager can close it short, with a note, which cancels the outstanding balance and marks it Received without changing stock.", "kind": "validation", "mechanism": "workflow", "why": "Suppliers sometimes never deliver the rest; the order must be closable."},
+    {"id": "R9", "text": "Each receipt adds the received quantity to stock at the location it was received into, and the receiver must choose that location; a receipt without a location is refused.", "kind": "validation", "mechanism": "workflow", "why": "Stock must always be booked to a real place."},
+    {"id": "R10", "text": "On the receive or ship screen, entering or scanning a product's barcode with a handheld scanner picks that product; an unknown barcode picks nothing and says no product was found.", "kind": "automation", "mechanism": "workflow", "why": "Scanning is faster and less error-prone than searching on a handheld."},
+    {"id": "R11", "text": "Scanning a barcode with the phone's camera is not built in; on a phone the barcode is typed or entered with a handheld scanner instead.", "kind": "automation", "mechanism": "unsupported", "why": "The generator has no camera barcode-decoding component; handheld scanners work because they type into the barcode field."},
+    {"id": "R12", "text": "A staff adjustment needs a reason but no approval; it changes the stock level at that location immediately and shows up in the movements list for review afterwards.", "kind": "automation", "mechanism": "workflow", "why": "Counting corrections must not hold up the floor, but stay visible to the manager."},
+    {"id": "R13", "text": "An adjustment is a signed change at one location (positive adds, negative removes), cannot be zero, and cannot take that location's stock below zero.", "kind": "validation", "mechanism": "workflow", "why": "Stock on hand can never be negative."},
+    {"id": "R14", "text": "Stock value at a location is the quantity on hand of each product there multiplied by the product's cost price, summed; the grand total is the sum of all locations.", "kind": "computation", "mechanism": "workflow", "why": "The manager needs to know what the stock is worth and where."},
+    {"id": "R15", "text": "Alerts are shown in the app only; no email or text message is sent.", "kind": "automation", "mechanism": "capability", "why": "The warehouse works from the app; there is no outside messaging."},
+    {"id": "R16", "text": "Staff or the manager can reverse a posted movement with a reason; the original stays on record marked Reversed and a linked reversing movement with the opposite effect is added and shown in the movements list; a reversal that would take any location's stock below zero is refused.", "kind": "automation", "mechanism": "workflow", "why": "Mistakes are corrected without losing history."},
+    {"id": "R17", "text": "A movement that is already Reversed cannot be reversed again, and a reversal needs a reason.", "kind": "validation", "mechanism": "workflow", "why": "A movement can only be undone once."},
+    {"id": "R18", "text": "A receipt needs a to-location, an issue needs a from-location, and a transfer needs both a from-location and a different to-location.", "kind": "validation", "mechanism": "workflow", "why": "Each kind of movement must say where stock went from and to."},
+    {"id": "R19", "text": "Movement quantities, quantities ordered and quantities received are whole numbers greater than zero.", "kind": "validation", "mechanism": "workflow", "why": "You cannot move or order zero, negative or fractional units."},
+    {"id": "R20", "text": "A purchase order's total is the sum of its lines' quantity ordered times unit cost, recalculated whenever a line changes; it cannot be typed in.", "kind": "computation", "mechanism": "workflow", "why": "The approval threshold depends on a correct total."},
+    {"id": "R21", "text": "A product's SKU, a product's barcode (when given), a location's code and a purchase order's PO number must each be unique.", "kind": "validation", "mechanism": "capability", "why": "Scanning, searching and receiving rely on unambiguous identifiers."},
+    {"id": "R22", "text": "Only the manager can reject a purchase order awaiting approval (it goes back to Draft) or cancel a purchase order; both need a note.", "kind": "permission", "mechanism": "workflow", "why": "Stopping an order is a management decision that must be explained."},
+    {"id": "R23", "text": "A purchase order line cannot be received beyond its quantity ordered; receiving more than the outstanding quantity is refused.", "kind": "validation", "mechanism": "workflow", "why": "Over-deliveries must be sorted out with the supplier, not silently booked."},
+    {"id": "R24", "text": "A purchase order's lines can only be added, changed or removed while it is a Draft.", "kind": "validation", "mechanism": "workflow", "why": "An approved order must stay the order that was approved."},
+    {"id": "R25", "text": "Goods can only be received against a purchase order that is Sent or Partly received; when every line has been received in full the order becomes Received.", "kind": "validation", "mechanism": "workflow", "why": "Receiving follows the order's life; a fully received order is finished."},
+    {"id": "R26", "text": "A product is low on stock when its total on hand across locations is at or below its reorder level, and out of stock when its total is zero; low products appear on the low stock list.", "kind": "computation", "mechanism": "workflow", "why": "Drives reordering."},
+    {"id": "R27", "text": "When a movement takes a product's total on hand from above its reorder level to at or below it, the manager gets an in-app alert.", "kind": "automation", "mechanism": "workflow", "why": "The manager should reorder before stock runs out."},
+    {"id": "R28", "text": "When a purchase order over 1000.00 EUR is submitted for approval, the manager gets an in-app alert.", "kind": "automation", "mechanism": "workflow", "why": "Orders waiting for approval should not be forgotten."},
+    {"id": "R29", "text": "When a purchase order is still Sent or Partly received one day after its expected delivery date, the manager gets an in-app overdue alert.", "kind": "automation", "mechanism": "workflow", "why": "Late deliveries need chasing."},
+    {"id": "R30", "text": "When the manager approves or rejects a purchase order, the staff member who raised it gets an in-app alert.", "kind": "automation", "mechanism": "workflow", "why": "Staff need to know they can send the order or must fix it."},
+    {"id": "R31", "text": "Only the manager can import products from a CSV or Excel file, mapping columns to product fields and previewing first; rows missing a required field or repeating an existing SKU are skipped with the reason shown and the rest are imported.", "kind": "automation", "mechanism": "capability", "why": "The product list comes from the existing spreadsheets."},
+    {"id": "R32", "text": "Only the manager can see the stock value and movements reports and the product import; staff cannot open them.", "kind": "permission", "mechanism": "capability", "why": "Valuation and bulk changes are for the manager."},
+    {"id": "R33", "text": "Every movement records its type, product, quantity, locations, who recorded it and when.", "kind": "automation", "mechanism": "workflow", "why": "Movements are reviewed afterwards with who, when and why."},
+    {"id": "R34", "text": "A posted movement cannot be edited or deleted; it can only be corrected by reversing it.", "kind": "validation", "mechanism": "workflow", "why": "The stock history must be trustworthy."},
+    {"id": "R35", "text": "Cost price, sell price, unit cost and reorder level cannot be negative.", "kind": "validation", "mechanism": "workflow", "why": "Negative prices or reorder levels make no sense."},
+    {"id": "R36", "text": "The movements-per-week report counts receipts, issues, transfers and adjustments in each week, weeks running Monday to Sunday in UTC.", "kind": "computation", "mechanism": "workflow", "why": "The manager watches how busy the warehouse is."}
+  ],
+  "calculations": [
+    {"id": "K1", "name": "Product total on hand", "formula": "onHandA + onHandB + onHandC", "examples": [
+      {"given": {"onHandA": 40, "onHandB": 25, "onHandC": 0}, "expect": 65},
+      {"given": {"onHandA": 0, "onHandB": 0, "onHandC": 0}, "expect": 0}
+    ]},
+    {"id": "K2", "name": "PO line amount (cents)", "formula": "quantityOrdered * unitCost", "examples": [
+      {"given": {"quantityOrdered": 4, "unitCost": 12500}, "expect": 50000},
+      {"given": {"quantityOrdered": 20, "unitCost": 2500}, "expect": 50000},
+      {"given": {"quantityOrdered": 1, "unitCost": 1}, "expect": 1}
+    ]},
+    {"id": "K3", "name": "PO total (cents)", "formula": "lineAmount1 + lineAmount2", "examples": [
+      {"given": {"lineAmount1": 50000, "lineAmount2": 50000}, "expect": 100000},
+      {"given": {"lineAmount1": 50000, "lineAmount2": 50001}, "expect": 100001}
+    ]},
+    {"id": "K4", "name": "PO needs manager approval (1 = yes, 0 = no)", "formula": "min(1, max(0, total - 100000))", "examples": [
+      {"given": {"total": 100000}, "expect": 0},
+      {"given": {"total": 100001}, "expect": 1},
+      {"given": {"total": 250000}, "expect": 1},
+      {"given": {"total": 4500}, "expect": 0}
+    ]},
+    {"id": "K5", "name": "Stock at location after receipt", "formula": "onHand + quantity", "examples": [
+      {"given": {"onHand": 0, "quantity": 60}, "expect": 60},
+      {"given": {"onHand": 60, "quantity": 40}, "expect": 100}
+    ]},
+    {"id": "K6", "name": "Stock at location after issue or transfer out", "formula": "onHand - quantity", "examples": [
+      {"given": {"onHand": 25, "quantity": 25}, "expect": 0},
+      {"given": {"onHand": 37, "quantity": 10}, "expect": 27}
+    ]},
+    {"id": "K7", "name": "Stock at location after adjustment", "formula": "onHand + change", "examples": [
+      {"given": {"onHand": 40, "change": -3}, "expect": 37},
+      {"given": {"onHand": 3, "change": -3}, "expect": 0},
+      {"given": {"onHand": 10, "change": 5}, "expect": 15}
+    ]},
+    {"id": "K8", "name": "PO line outstanding quantity", "formula": "quantityOrdered - quantityReceived", "examples": [
+      {"given": {"quantityOrdered": 100, "quantityReceived": 60}, "expect": 40},
+      {"given": {"quantityOrdered": 100, "quantityReceived": 100}, "expect": 0}
+    ]},
+    {"id": "K9", "name": "PO line quantity received after a receipt", "formula": "quantityReceived + quantityNow", "examples": [
+      {"given": {"quantityReceived": 0, "quantityNow": 60}, "expect": 60},
+      {"given": {"quantityReceived": 60, "quantityNow": 40}, "expect": 100}
+    ]},
+    {"id": "K10", "name": "Stock value of one product at a location (cents)", "formula": "quantity * unitCost", "examples": [
+      {"given": {"quantity": 27, "unitCost": 1250}, "expect": 33750},
+      {"given": {"quantity": 0, "unitCost": 1250}, "expect": 0}
+    ]},
+    {"id": "K11", "name": "Stock value at a location with two products (cents)", "formula": "quantity1 * unitCost1 + quantity2 * unitCost2", "examples": [
+      {"given": {"quantity1": 27, "unitCost1": 1250, "quantity2": 100, "unitCost2": 120}, "expect": 45750},
+      {"given": {"quantity1": 0, "unitCost1": 1250, "quantity2": 0, "unitCost2": 120}, "expect": 0}
+    ]},
+    {"id": "K12", "name": "Grand total stock value (cents)", "formula": "valueA + valueB + valueC", "examples": [
+      {"given": {"valueA": 45750, "valueB": 30000, "valueC": 0}, "expect": 75750},
+      {"given": {"valueA": 0, "valueB": 0, "valueC": 0}, "expect": 0}
+    ]},
+    {"id": "K13", "name": "Product is low on stock (1 = yes, 0 = no)", "formula": "min(1, max(0, reorderLevel - totalOnHand + 1))", "examples": [
+      {"given": {"reorderLevel": 20, "totalOnHand": 20}, "expect": 1},
+      {"given": {"reorderLevel": 20, "totalOnHand": 21}, "expect": 0},
+      {"given": {"reorderLevel": 20, "totalOnHand": 0}, "expect": 1},
+      {"given": {"reorderLevel": 0, "totalOnHand": 0}, "expect": 1}
+    ]},
+    {"id": "K14", "name": "Stock at location after reversing a receipt", "formula": "onHand - originalQuantity", "examples": [
+      {"given": {"onHand": 60, "originalQuantity": 60}, "expect": 0},
+      {"given": {"onHand": 75, "originalQuantity": 60}, "expect": 15}
+    ]}
+  ],
+  "journeys": [
+    {
+      "id": "J1",
+      "role": "staff",
+      "title": "Receive a delivery against a purchase order",
+      "steps": ["Open the sent purchase order", "Choose Receive", "Scan each product's barcode", "Choose the location the goods go into", "Enter the quantity received", "Confirm the receipt"],
+      "cases": ["C14", "C15", "C16", "C17", "C18", "C19", "C20"]
+    },
+    {
+      "id": "J2",
+      "role": "staff",
+      "title": "Ship goods out",
+      "steps": ["Open Receive or ship goods", "Scan the product's barcode", "Choose the location it ships from", "Enter the quantity and reference", "Record the issue"],
+      "cases": ["C10", "C11", "C21"]
+    },
+    {
+      "id": "J3",
+      "role": "staff",
+      "title": "Move or adjust stock",
+      "steps": ["Open Movements", "Choose Transfer or Adjustment", "Pick the product and location(s)", "Enter the quantity and reason", "Record the movement"],
+      "cases": ["C8", "C9", "C12", "C13", "C22", "C23", "C2"]
+    },
+    {
+      "id": "J4",
+      "role": "staff",
+      "title": "Raise a purchase order",
+      "steps": ["Start a purchase order from Low stock or Purchase orders", "Choose the supplier", "Add lines with quantity and unit cost", "Approve it if 1000.00 EUR or less, otherwise submit for approval", "Mark it sent once approved"],
+      "cases": ["C3", "C4", "C5", "C35"]
+    },
+    {"id": "J5", "role": "staff", "title": "Reverse a mistaken movement", "steps": ["Open the movement", "Choose Reverse movement", "Give a reason", "Confirm"], "cases": ["C24", "C25", "C26", "C27"]},
+    {"id": "J6", "role": "manager", "title": "Approve or stop purchase orders", "steps": ["See orders awaiting approval on the Overview", "Open the order", "Approve, or reject or cancel with a note"], "cases": [
+      "C6",
+      "C7",
+      "C28",
+      "C29",
+      "C30"
+    ]},
+    {
+      "id": "J7",
+      "role": "manager",
+      "title": "Review stock, alerts and reports",
+      "steps": ["Check alerts and low stock on the Overview", "Review recent adjustments in Movements", "Open Stock value and movements"],
+      "cases": ["C1", "C31", "C32", "C33", "C34", "C36", "C40"]
+    },
+    {
+      "id": "J8",
+      "role": "manager",
+      "title": "Import the product list",
+      "steps": ["Open Import products", "Upload the CSV or Excel file", "Map columns to product fields", "Preview the rows", "Import"],
+      "cases": ["C37", "C38", "C39"]
+    }
+  ],
+  "cases": [
+    {"id": "C1", "title": "Product total is the sum across locations", "rules": ["R1"], "kind": "happy", "expect": "Pallet wrap (PW-500) has 40 at A1, 25 at B2 and 0 at DOCK; its total on hand shows 65, and Stock by location shows the three separate quantities."},
+    {"id": "C2", "title": "Direct edit of a stock level is refused", "rules": ["R2"], "kind": "refusal", "expect": "Trying to change PW-500's quantity at A1 from 40 to 50 directly is refused; it stays 40 and no movement is created."},
+    {"id": "C3", "title": "Staff approves a 1000.00 EUR order directly", "rules": ["R4", "R20"], "kind": "happy", "expect": "A draft PO with 4 × 125.00 and 20 × 25.00 has total 1000.00 EUR; staff can approve it straight away and it becomes Approved without going to the manager."},
+    {"id": "C4", "title": "Order over 1000 EUR goes to the manager", "rules": ["R3", "R28"], "kind": "happy", "expect": "A draft PO totalling 1000.01 EUR offers no direct Approve to staff; staff submits it, it becomes Awaiting approval and the manager gets an in-app alert."},
+    {"id": "C5", "title": "Staff cannot approve or send a large order", "rules": ["R3"], "kind": "refusal", "expect": "Staff trying to approve a 1500.00 EUR PO that is Awaiting approval is refused, and it cannot be marked sent; it stays Awaiting approval."},
+    {"id": "C6", "title": "Manager approves a large order", "rules": ["R3", "R30"], "kind": "happy", "expect": "The manager approves the 1500.00 EUR PO; it becomes Approved, can then be marked Sent, and the staff member who raised it gets an in-app alert."},
+    {"id": "C7", "title": "Manager rejects with a note", "rules": ["R22", "R30", "R24"], "kind": "happy", "expect": "Rejecting without a note is refused; with the note 'Split across two suppliers' the PO goes back to Draft, its lines can be edited again, and the staff member who raised it gets an in-app alert."},
+    {"id": "C8", "title": "Adjustment without a reason is refused", "rules": ["R5"], "kind": "refusal", "expect": "An adjustment of -3 PW-500 at A1 with no reason is refused; A1 stays at 40."},
+    {"id": "C9", "title": "Staff adjustment applies at once and is visible", "rules": ["R12", "R13", "R33"], "kind": "happy", "expect": "Priya adjusts PW-500 at A1 by -3 with reason 'Damaged'; with no approval A1 goes from 40 to 37, and the movement shows in the movements list with type Adjustment, Priya's name, the time and the reason."},
+    {"id": "C10", "title": "Shipping more than the location holds is blocked", "rules": ["R6"], "kind": "refusal", "expect": "With 37 PW-500 at A1, an issue of 38 from A1 is refused; A1 stays 37 and no movement is recorded."},
+    {"id": "C11", "title": "Shipping exactly what is there empties the location", "rules": ["R6", "R18"], "kind": "edge", "expect": "With 25 PW-500 at B2, an issue of 25 from B2 is recorded; B2 shows 0. An issue with no from-location is refused."},
+    {"id": "C12", "title": "Transfer between locations", "rules": ["R6", "R18", "R1"], "kind": "happy", "expect": "With 37 at A1 and 0 at B2, a transfer of 10 from A1 to B2 leaves A1 at 27 and B2 at 10; the product total stays 37. A transfer of 38 from A1 is refused."},
+    {"id": "C13", "title": "Transfer to the same location is refused", "rules": ["R18"], "kind": "refusal", "expect": "A transfer of 5 PW-500 from A1 to A1 is refused; stock is unchanged."},
+    {"id": "C14", "title": "Short delivery leaves the order Partly received", "rules": ["R7", "R8", "R9"], "kind": "happy", "expect": "PO-0042 is Sent with one line of 100 PW-500 at 12.50. Priya receives 60 into DOCK: a receipt movement of 60 referencing PO-0042 is created, DOCK goes from 0 to 60, the line shows 60 received and 40 outstanding, and the PO is Partly received."},
+    {"id": "C15", "title": "Receipt without a location is refused", "rules": ["R9", "R18"], "kind": "refusal", "expect": "Receiving 60 against PO-0042 without choosing a location is refused; no movement is created and quantity received stays 0."},
+    {"id": "C16", "title": "Rest of the delivery arrives", "rules": ["R7", "R25"], "kind": "happy", "expect": "Receiving the remaining 40 into DOCK raises DOCK from 60 to 100, the line shows 100 of 100 received and PO-0042 becomes Received."},
+    {"id": "C17", "title": "Over-receipt is refused", "rules": ["R23", "R19"], "kind": "refusal", "expect": "With 40 outstanding on the line, receiving 45 is refused, and receiving 0 is refused; quantity received stays 60 and DOCK stays 60."},
+    {"id": "C18", "title": "Receiving against an unsent order is refused", "rules": ["R25"], "kind": "refusal", "expect": "Receiving against a PO that is Approved but not yet Sent is refused; no stock changes."},
+    {"id": "C19", "title": "Scanning a barcode picks the product", "rules": ["R10", "R11"], "kind": "happy", "expect": "Entering barcode 5012345678900 with a handheld scanner (or typing it on a phone) on Receive or ship goods selects PW-500; entering 9999999999999 selects nothing and shows that no product was found."},
+    {"id": "C20", "title": "Manager closes a short order", "rules": ["R8"], "kind": "happy", "expect": "PO-0042 is Partly received at 60 of 100. Staff cannot close it short; the manager closing it without a note is refused; with the note 'Supplier discontinued' it becomes Received, the 40 outstanding is cancelled and DOCK stays 60."},
+    {"id": "C21", "title": "Low stock alert after shipping", "rules": ["R26", "R27", "R15"], "kind": "happy", "expect": "PW-500 has reorder level 20 and 25 on hand in total; issuing 5 brings it to 20, it appears on the Low stock list with its main supplier, and the manager sees an in-app alert. No email is sent."},
+    {"id": "C22", "title": "Adjustment cannot go below zero", "rules": ["R13"], "kind": "refusal", "expect": "With 37 at A1, an adjustment of -40 with reason 'Count' is refused; A1 stays 37. An adjustment of 0 is refused."},
+    {"id": "C23", "title": "Movements cannot be edited or deleted", "rules": ["R34", "R2"], "kind": "refusal", "expect": "Trying to change the quantity of a posted receipt from 60 to 50, or delete it, is refused; it stays Posted with 60."},
+    {"id": "C24", "title": "Reverse a receipt", "rules": ["R16", "R33"], "kind": "happy", "expect": "A posted receipt of 60 PW-500 into DOCK (DOCK at 60) is reversed with reason 'Wrong product scanned'; the original shows Reversed, a linked reversing movement removes 60 from DOCK, DOCK is 0 and both appear in the movements list."},
+    {"id": "C25", "title": "Reversal that would go below zero is refused", "rules": ["R16"], "kind": "refusal", "expect": "A receipt of 60 into DOCK was followed by an issue of 50 from DOCK (10 left); reversing the receipt is refused, it stays Posted and DOCK stays 10."},
+    {"id": "C26", "title": "Reversal needs a reason and happens once", "rules": ["R17"], "kind": "refusal", "expect": "Reversing a posted movement without a reason is refused; reversing a movement that is already Reversed is refused and no second reversing movement is added."},
+    {"id": "C27", "title": "Reversing an issue puts stock back", "rules": ["R16"], "kind": "happy", "expect": "An issue of 5 PW-500 from A1 (A1 at 32 afterwards) is reversed with reason 'Order cancelled'; A1 returns to 37 and the issue shows Reversed."},
+    {"id": "C28", "title": "Manager cancels a sent order", "rules": ["R22"], "kind": "happy", "expect": "The manager cancels a Sent PO with note 'Supplier cannot deliver'; it becomes Cancelled and no stock changes. Cancelling without a note is refused."},
+    {"id": "C29", "title": "Staff cannot cancel or reject", "rules": ["R22"], "kind": "refusal", "expect": "Staff trying to cancel an Approved PO or reject an order Awaiting approval is refused; the status is unchanged."},
+    {"id": "C30", "title": "Overdue delivery alert", "rules": ["R29", "R15"], "kind": "edge", "expect": "A Sent PO expected on 2026-11-10 raises no alert on 2026-11-10 and gives the manager an in-app overdue alert on 2026-11-11. A Received PO with the same date gives no alert."},
+    {"id": "C31", "title": "Stock value per location", "rules": ["R14"], "kind": "happy", "expect": "A1 holds 27 PW-500 at cost 12.50 and 100 tape rolls at cost 1.20; A1's stock value is 457.50 EUR. With B2 at 300.00 and DOCK at 0.00, the grand total is 757.50 EUR."},
+    {"id": "C32", "title": "Not low just above the reorder level", "rules": ["R26"], "kind": "edge", "expect": "A product with reorder level 20 and 21 on hand in total is not on the Low stock list and raises no alert; at 0 in total it shows as out of stock."},
+    {"id": "C33", "title": "Staff cannot open manager reports", "rules": ["R32"], "kind": "refusal", "expect": "Staff trying to open Stock value and movements or Import products is refused; the manager can open both."},
+    {"id": "C34", "title": "Movements counted per week", "rules": ["R36"], "kind": "happy", "expect": "With 3 receipts and 2 issues on Monday 2026-11-09 to Sunday 2026-11-15 and 1 adjustment on Monday 2026-11-16, the chart shows 3 receipts and 2 issues for the week of 9 November and 1 adjustment for the week of 16 November."},
+    {"id": "C35", "title": "Lines are locked after approval", "rules": ["R24", "R20"], "kind": "refusal", "expect": "Changing a line's quantity on an Approved PO is refused; on a Draft PO, changing a line from 4 to 5 at 125.00 recalculates the total from 1000.00 to 1125.00 EUR, which then needs manager approval."},
+    {"id": "C36", "title": "Manager reviews staff adjustments", "rules": ["R12", "R33"], "kind": "happy", "expect": "Marcus filters the movements list to adjustments and sees Priya's -3 PW-500 at A1 with reason 'Damaged', who recorded it and when."},
+    {"id": "C37", "title": "Import products from a spreadsheet", "rules": ["R31"], "kind": "happy", "expect": "The manager uploads a CSV of 3 rows, maps its columns, previews it and imports; the 2 good rows become products and the row repeating existing SKU PW-500 is skipped with the reason shown."},
+    {"id": "C38", "title": "Import skips rows missing required fields", "rules": ["R31", "R35"], "kind": "edge", "expect": "A row with no cost price, or with a negative sell price, is skipped with the reason shown; the other rows are imported."},
+    {"id": "C39", "title": "Duplicate identifiers are refused", "rules": ["R21"], "kind": "refusal", "expect": "Creating a product with SKU PW-500 or barcode 5012345678900 when they already exist is refused, as are a second location coded A1 and a second PO numbered PO-0042."},
+    {"id": "C40", "title": "Fractional and negative quantities refused", "rules": ["R19", "R35"], "kind": "refusal", "expect": "An issue of 2.5, a receipt of -4, a PO line ordering 0 and a reorder level of -1 are all refused."}
+  ]
+}

@@ -1,0 +1,137 @@
+{
+  "v": 1,
+  "id": "split-stage-facts-727e",
+  "status": "proven",
+  "origin": "19f924391cac",
+  "createdAt": "2026-11-15",
+  "card": {
+    "summary": "A two-column page where a framed stage alternates sides with a words half, with large single facts, a floating pill header and a form-first close.",
+    "suits": "Product makers, shops and brands with one or a few things to show in detail, where a few strong figures and an enquiry matter more than long copy.",
+    "avoid": "Content-heavy publishers, dense directories, institutions needing deep navigation, and services with nothing visual to put on a stage.",
+    "mood": "Calm, confident, spacious, product-led",
+    "surface": "light",
+    "density": "sparse",
+    "aliases": [
+      "product brand",
+      "retailer",
+      "maker",
+      "manufacturer",
+      "studio",
+      "shop",
+      "e-commerce",
+      "hardware",
+      "consumer goods",
+      "workshop",
+      "label",
+      "startup"
+    ],
+    "experience": "webgl"
+  },
+  "fingerprint": {
+    "align": "split-screen",
+    "build": "inset-panels",
+    "lists": "big-type",
+    "pictures": "framed-shapes",
+    "opening": "split",
+    "ending": "form-first",
+    "header": "floating-pill",
+    "footer": "giant-type",
+    "labels": "pills"
+  },
+  "family": {
+    "name": "Split Stage Facts",
+    "idea": "Every section pairs a lit stage on one half with plain words on the other, giving one big figure at a time until the page ends on a form.",
+    "photos": "support",
+    "paper": false,
+    "structure": [
+      "Every content section is split down the middle: `grid gap-6 md:grid-cols-2 md:gap-10` inside `Container width=\"wide\"`. One half is a stage (a 3D piece or a framed picture), the other is words. The stage changes sides from one section to the next. At 390 px it's one column, stage first.",
+      "The page is one `canvas` sheet. A stage is an inset panel `rounded-site bg-surface p-4 md:p-8 min-h-[60svh]`, sitting on the canvas. There are no full-width colour bands apart from the cinema-tone SceneSection/ModelTour.",
+      "The words half is `flex flex-col justify-center gap-6`, with no reading column wider than `max-w-xl`. Lots of air: sections use `pad=\"lg\"`.",
+      "Every 3D section has a calm neighbour: after a ProductViewer or SceneSection comes a section of words and figures only, with no WebGL.",
+      "Facts come one at a time in very large type: one number per row, never a grid of small stats.",
+      "No cards, no shadows, no gradients and no hairline tables."
+    ],
+    "headings": "h1 is `text-display font-bold tracking-tight leading-[0.9]`, at most 6 words. h2 is `text-title font-bold tracking-tight`, short and punchy. One pill can sit above an h2: `inline-flex rounded-full bg-surface px-3 py-1 text-sm font-medium` in sentence case, e.g. \"a short fact\". Body is `text-lede text-muted`.",
+    "lists": "Big-type facts: a `Stagger as=\\\"ul\\\"` with `space-y-8`. Each item is a figure at `text-display font-bold tabular-nums` (CountUp), with one `text-lede text-muted` line under it. Only the plan's own figures are used. Variants come through as the ProductLineup carousel. FAQ uses Accordion in the words half.",
+    "pictures": "The 3D model is the main picture. Photographs are rare: at most one per page, `Photo aspect=\\\"4/5\\\" className=\\\"rounded-site\\\"` inside a stage panel, showing the work or the workspace, and never stock photos. If nothing fits, leave the stage to the model or to type.",
+    "tones": [
+      "canvas",
+      "surface",
+      "ink",
+      "accent"
+    ],
+    "toneRule": "Sections are `canvas`, and stages are `surface` panels. The SceneSection or ModelTour uses cinema/ink once. Accent appears only on buttons, the pills' active state and the panel that holds the enquiry form.",
+    "scales": [
+      "display"
+    ],
+    "radius": [
+      16,
+      28
+    ],
+    "buttons": [
+      "pill"
+    ],
+    "buttonRule": "One solid pill `LinkButton size=\\\"lg\\\"` per section, labelled with a verb (\"Get started\"). Secondary actions use `variant=\\\"outline\\\"`. Text links are `underline underline-offset-4`. No arrows.",
+    "moves": [
+      "split-text",
+      "reveal",
+      "stagger",
+      "count-up",
+      "magnetic"
+    ],
+    "fonts": [
+      [
+        "archivo",
+        "figtree"
+      ],
+      [
+        "familjen-grotesk",
+        "figtree"
+      ]
+    ],
+    "colours": [
+      "The canvas is the quiet field, surface panels hold the stages, ink appears once for the single cinema moment, and the accent marks only buttons, active pills and the panel holding the form."
+    ],
+    "heroes": [
+      "ProductHero with `side=\\\"right\\\"` and `floor=\\\"shadow\\\"`. On the left are a SplitText h1 at `text-display font-bold`, a one-line `text-lede` and a Magnetic pill \"Get started\". It fits one screen at 390 px."
+    ],
+    "innerOpenings": [
+      "The same split at a smaller size: an h1 at `text-title font-bold` and one line on the left, and a `rounded-site bg-surface` stage with Model3D or a framed Photo on the right, at `min-h-[50svh]`."
+    ],
+    "closings": [
+      "Form-first: the left half has an h2 (\"Get started\") and one line. The right half is a `rounded-site bg-accent text-accent-ink p-6 md:p-10` panel holding `<SiteForm id=\\\"enquiry\\\" />`."
+    ],
+    "headers": [
+      "A floating pill, `ScrollHeader className=\\\"fixed inset-x-0 top-4\\\"`. Inside it, `mx-auto flex max-w-fit items-center gap-6 rounded-full bg-canvas/90 px-5 py-2 backdrop-blur` holds the Logo, the links and a small pill CTA, with MobileMenu on phones."
+    ],
+    "footers": [
+      "A giant wordmark, `font-heading text-[18vw] font-bold leading-none tracking-tight`, inside the Container. Above it is one `flex flex-wrap gap-x-6 text-sm text-muted` row of links, email and credits."
+    ],
+    "rhythms": [
+      "The page alternates loud and calm: a 3D stage, then big-type facts, then a stage on the other side. Every section is `pad=\\\"lg\\\"`, and there is one cinema moment mid-page."
+    ],
+    "pageShape": "Home opens on the product: a ProductHero. Then come the facts in big type (from the plan), a ProductViewer with features, a SceneSection or ModelTour, variants in ProductLineup, a second product split with Model3D, a short FAQ and the enquiry form. No testimonials unless the plan has them.",
+    "example": "`Section pad=\\\"lg\\\"` with `Container width=\\\"wide\\\"` and `grid md:grid-cols-2 gap-10`. The left half is a `rounded-site bg-surface p-6` stage with Model3D of the product. The right half has a pill \"A fact\", an h2 at `text-title font-bold`, and then a Stagger of two figures at `text-display font-bold` with CountUp, each with a muted line."
+  },
+  "look": {
+    "language": "The site has one recurring drawn mark, `IdeaMark`, set at the head of every page and repeated wherever a section wants a device with no words. Every section is `pad=\"lg\"` on canvas with `Container width=\"wide\"` and `grid gap-6 md:grid-cols-2 md:gap-10`: one half a `rounded-site bg-surface p-4 md:p-8 min-h-[60svh]` stage holding the 3D piece (rig `cool`, floor `shadow`; `plinth` only for a second product), the other half words in `flex flex-col justify-center gap-6 max-w-xl`, and the stage swaps sides each section, stage first on phones. Words never sit on the product: on ProductHero and ModelTour they stay on the opposite half with `textAt` set to that side, h1 `text-display font-bold tracking-tight leading-[0.9]` in six words or fewer, h2 `text-title font-bold tracking-tight`, body `text-lede text-muted`; after the one cinema ModelTour mid-home the next section is words and figures only, no WebGL. Small text is a `FactPill` above an h2, sentence case, holding a fact (\"a figure\", \"a short fact\"), `active` (accent) only for the chosen variant or step. Facts come one per row as `FactRow` inside `Stagger as=\"ul\" className=\"space-y-8\"`, figure at `text-display font-bold tabular-nums` with CountUp and one muted line, using only the plan's own figures; never a grid of small stats, no cards, shadows, gradients or hairline tables. One solid `LinkButton size=\"lg\"` pill per section with a verb (\"Get started\"), wrapped in `Magnetic` at the opening and the close; secondary actions `variant=\"outline\"`; text links `underline underline-offset-4`, with hover swapping to `text-mark-text`; no arrows. Quietly, a section is a pill, a short h2 and one muted line beside the stage; at its strongest, one figure at `text-display` fills the words half and the IdeaMark runs full width under it. Tones are canvas with surface stages, ink once for the ModelTour, and accent only on buttons, active pills and the `rounded-site bg-accent text-accent-ink p-6 md:p-10` panel holding `<SiteForm id=\"fit\" />` that ends every page form-first; a page's one memorable moment may break the split (a figure across both columns, the mark edge to edge) so long as the next section returns to it."
+  },
+  "chrome": {
+    "header": "A floating pill: `ScrollHeader className=\"fixed inset-x-0 top-4 z-50\"` holding `mx-auto flex max-w-fit items-center gap-6 rounded-full bg-canvas/90 px-5 py-2 backdrop-blur` with the Logo wordmark on the left, the site.nav links as `text-muted hover:text-ink` ActiveLinks in the middle, and site.nav.cta as a small solid pill LinkButton on the right; it stays put on scroll and only its fill firms up to `bg-canvas` in the scrolled state. On phones the pill shrinks to the Logo and MobileMenu, sitting inside the gutter so it never covers the hero's heading.",
+    "footer": "On the canvas inside `Container width=\"wide\"` and `pad=\"lg\"`: first a small IdeaMark at progress 1 with no label, then one `flex flex-wrap gap-x-6 gap-y-2 text-sm text-muted` row of the footer column links, the contact email, phone and address, and the social link (`underline underline-offset-4`), then a second quiet row of every line from `credits` and the footer note. Below it all, the giant wordmark `font-heading text-[18vw] font-bold leading-none tracking-tight` of site.name, filling the width on desktop and phone alike."
+  },
+  "pieces": [
+    {
+      "file": "fact-row.tsx",
+      "role": "device"
+    },
+    {
+      "file": "fact-pill.tsx",
+      "role": "device"
+    },
+    {
+      "file": "idea-mark.tsx",
+      "role": "idea"
+    }
+  ]
+}

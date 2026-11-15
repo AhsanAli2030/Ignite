@@ -1,0 +1,210 @@
+{
+  "kind": "stateMachine",
+  "name": "bookingFlow",
+  "label": "Booking",
+  "subject": "Booking",
+  "initial": "CONFIRMED",
+  "states": ["CONFIRMED", "CANCELLED", "COMPLETED", "NO_SHOW"],
+  "final": ["CANCELLED", "COMPLETED", "NO_SHOW"],
+  "transitions": [
+    {
+      "action": "cancel",
+      "label": "Cancel booking",
+      "from": ["CONFIRMED"],
+      "to": "CANCELLED",
+      "roles": "MEMBER|COMPANY_ADMIN|MANAGER",
+      "pre": {"where": [
+        {"test": {"any": [{"$actor.role": "MANAGER"}, {"$row.member.user": "$actor.id"}]}, "message": "You can only cancel your own bookings", "status": 403}
+      ]},
+      "effects": [
+        {"if": {"$now": {"lt": {"shift": ["$row.startsAt", {"hours": -2}]}}}, "then": [{"use": "refundCredits"}]},
+        {"notify": {
+          "to": "$row.member.user",
+          "title": "Your booking on {datetime:startsAt} was cancelled",
+          "kind": "bookings"
+        }}
+      ],
+      "ui": {"confirm": "Cancel this booking? Credits are refunded only if it starts in more than 2 hours.", "danger": true},
+      "implements": ["R11", "R13"]
+    },
+    {
+      "action": "systemCancel",
+      "label": "Cancel and refund",
+      "from": ["CONFIRMED"],
+      "to": "CANCELLED",
+      "roles": "system",
+      "effects": [
+        {"use": "refundCredits"},
+        {"notify": {
+          "to": "$row.member.user",
+          "title": "Your booking on {datetime:startsAt} was cancelled and refunded",
+          "kind": "bookings"
+        }}
+      ],
+      "implements": ["R28"]
+    },
+    {"action": "complete", "label": "Mark completed", "from": ["CONFIRMED"], "to": "COMPLETED", "roles": "MANAGER", "implements": ["R13"]},
+    {
+      "action": "markNoShow",
+      "label": "Mark no-show",
+      "from": ["CONFIRMED"],
+      "to": "NO_SHOW",
+      "roles": "MANAGER",
+      "effects": [
+        {"notify": {
+          "to": {"roles": ["MANAGER"]},
+          "title": "No-show: {creditsCharged} credits forfeited",
+          "kind": "bookings"
+        }}
+      ],
+      "implements": ["R12", "R13"]
+    }
+  ],
+  "procedures": [
+    {
+      "name": "book",
+      "label": "Book a desk or room",
+      "roles": "MEMBER|COMPANY_ADMIN|MANAGER",
+      "input": {"member": {"type": "ref", "entity": "MemberProfile", "label": "Member (managers only)"}, "resource": {"type": "ref", "entity": "Resource", "required": true, "label": "Desk or room"}, "day": {"type": "date", "required": true, "label": "Day"}, "startHour": {"type": "int", "required": true, "min": 8, "max": 19, "label": "Start hour (8-19)"}, "hours": {
+        "type": "int",
+        "required": true,
+        "min": 1,
+        "max": 12,
+        "label": "Hours"
+      }},
+      "steps": [
+        {
+          "assert": {"any": [{"$actor.role": {"ne": "MANAGER"}}, {"$input.member": {"isNull": false}}]},
+          "message": "Choose the member to book for",
+          "status": 400
+        },
+        {"assert": {"$input.startHour": {"lte": {"sub": [20, "$input.hours"]}}}, "message": "Bookings must end by 20:00"},
+        {"assert": {"$now": {"lt": {"shift": ["$input.day", {"hours": "$input.startHour"}]}}}, "message": "A booking cannot start in the past"},
+        {"find": "MemberProfile", "where": {"user": "$actor.id"}, "as": "me", "require": false},
+        {"find": "MemberProfile", "id": {"if": {"$actor.role": "MANAGER"}, "then": "$input.member", "else": "$me.id"}, "as": "m", "message": "No member profile for this account"},
+        {"update": "Resource", "where": {"id": "$input.resource", "active": true}, "set": {"active": true}, "require": true, "message": "That resource is not available for booking"},
+        {"find": "Resource", "id": "$input.resource", "as": "res"},
+        {
+          "find": "Booking",
+          "where": {"resource": "$input.resource", "state": "CONFIRMED", "startsAt": {"lt": {"shift": ["$input.day", {"hours": {"add": ["$input.startHour", "$input.hours"]}}]}}, "endsAt": {
+            "gt": {"shift": ["$input.day", {"hours": "$input.startHour"}]}
+          }},
+          "as": "clash",
+          "require": false
+        },
+        {"assert": {"$clash": {"isNull": true}}, "message": "That resource is already booked for part of this time"},
+        {
+          "if": {"$m.companyAccount": {"isNull": false}},
+          "then": [
+            {"find": "Company", "id": "$m.companyAccount", "as": "c"},
+            {"assert": {"$c.active": true}, "message": "Your company is not active"},
+            {"find": "Plan", "id": "$c.plan", "as": "p"},
+            {
+              "create": "Booking",
+              "data": {
+                "member": "$m.id",
+                "company": "$c.id",
+                "resource": "$res.id",
+                "startsAt": {"shift": ["$input.day", {"hours": "$input.startHour"}]},
+                "endsAt": {"shift": ["$input.day", {"hours": {"add": ["$input.startHour", "$input.hours"]}}]},
+                "creditsCharged": {"mul": ["$res.creditsPerHour", "$input.hours"]},
+                "extraCredits": 0
+              },
+              "as": "bk"
+            },
+            {"if": {"$p.unlimited": false}, "then": [
+              {"adjust": "Company", "id": "$c.id", "field": "sharedCreditsRemaining", "by": {"neg": {"mul": ["$res.creditsPerHour", "$input.hours"]}}, "min": 0, "message": "Not enough shared credits: buy extra credits first", "as": "adj"},
+              {"create": "CreditLedger", "data": {
+                "member": "$m.id",
+                "company": "$c.id",
+                "booking": "$bk.id",
+                "delta": {"neg": {"mul": ["$res.creditsPerHour", "$input.hours"]}},
+                "reason": "BOOKING"
+              }},
+              {"if": {"$adj.after": {"lt": {"mulDiv": ["$p.monthlyCredits", 20, 100], "round": "floor"}}}, "then": [
+                {"notify": {
+                  "to": "$m.user",
+                  "title": "Shared credits are running low ({$adj.after} left)",
+                  "kind": "credits"
+                }}
+              ]}
+            ]}
+          ],
+          "else": [
+            {"find": "Membership", "where": {"member": "$m.id", "state": "ACTIVE"}, "as": "ms", "message": "You need an active membership to book"},
+            {"find": "Plan", "id": "$ms.plan", "as": "p"},
+            {
+              "create": "Booking",
+              "data": {
+                "member": "$m.id",
+                "membership": "$ms.id",
+                "resource": "$res.id",
+                "startsAt": {"shift": ["$input.day", {"hours": "$input.startHour"}]},
+                "endsAt": {"shift": ["$input.day", {"hours": {"add": ["$input.startHour", "$input.hours"]}}]},
+                "creditsCharged": {"mul": ["$res.creditsPerHour", "$input.hours"]},
+                "extraCredits": 0
+              },
+              "as": "bk"
+            },
+            {"if": {"$p.unlimited": false}, "then": [
+              {"adjust": "Membership", "id": "$ms.id", "field": "creditsRemaining", "by": {"neg": {"mul": ["$res.creditsPerHour", "$input.hours"]}}, "min": 0, "message": "Not enough credits: buy extra credits first", "as": "adj"},
+              {"create": "CreditLedger", "data": {
+                "member": "$m.id",
+                "booking": "$bk.id",
+                "delta": {"neg": {"mul": ["$res.creditsPerHour", "$input.hours"]}},
+                "reason": "BOOKING"
+              }},
+              {"if": {"$adj.after": {"lt": {"mulDiv": ["$p.monthlyCredits", 20, 100], "round": "floor"}}}, "then": [
+                {"notify": {
+                  "to": "$m.user",
+                  "title": "Your credits are running low ({$adj.after} left)",
+                  "kind": "credits"
+                }}
+              ]}
+            ]}
+          ]
+        },
+        {"notify": {"to": "$m.user", "title": "Booking confirmed: {$res.name}", "kind": "bookings"}}
+      ],
+      "ui": {"successToast": "Booking confirmed."},
+      "implements": ["R1", "R2", "R3", "R4", "R5", "R6", "R7", "R8", "R9", "R10", "R17"]
+    }
+  ],
+  "fragments": {"refundCredits": [
+    {
+      "if": {"$row.membership": {"isNull": false}},
+      "then": [
+        {"find": "Membership", "id": "$row.membership", "as": "rms"},
+        {"find": "Plan", "id": "$rms.plan", "as": "rp"},
+        {"if": {"$rp.unlimited": false}, "then": [
+          {"adjust": "Membership", "id": "$rms.id", "field": "creditsRemaining", "by": "$row.creditsCharged", "message": "Could not refund credits"},
+          {"set": {"creditsRefunded": "$row.creditsCharged"}},
+          {"create": "CreditLedger", "data": {
+            "member": "$row.member",
+            "booking": "$row.id",
+            "delta": "$row.creditsCharged",
+            "reason": "REFUND"
+          }}
+        ]}
+      ],
+      "else": [
+        {"find": "MemberProfile", "id": "$row.member", "as": "rpm"},
+        {"if": {"$rpm.companyAccount": {"isNull": false}}, "then": [
+          {"find": "Company", "id": "$rpm.companyAccount", "as": "rc"},
+          {"find": "Plan", "id": "$rc.plan", "as": "rcp"},
+          {"if": {"$rcp.unlimited": false}, "then": [
+            {"adjust": "Company", "id": "$rc.id", "field": "sharedCreditsRemaining", "by": "$row.creditsCharged", "message": "Could not refund credits"},
+            {"set": {"creditsRefunded": "$row.creditsCharged"}},
+            {"create": "CreditLedger", "data": {
+              "member": "$row.member",
+              "company": "$rc.id",
+              "booking": "$row.id",
+              "delta": "$row.creditsCharged",
+              "reason": "REFUND"
+            }}
+          ]}
+        ]}
+      ]
+    }
+  ]}
+}

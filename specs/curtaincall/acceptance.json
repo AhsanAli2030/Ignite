@@ -1,0 +1,482 @@
+{"actors": {"admin": {"role": "ADMIN"}}, "cases": [
+  {"id": "C26", "title": "Door staff can't void or refund", "rules": ["R19"], "actors": {"m": {"role": "MANAGER"}, "d": {"role": "DOOR_STAFF"}}, "steps": [
+    {"list": "Ticket", "query": {"state": "VALID", "limit": 1}, "as": "m", "save": "t"},
+    {"as": "d", "do": "ticketFlow.voidTicket", "on": "$t.data.0", "with": {"note": "door staff attempt"}, "expect": 403},
+    {"read": "Ticket", "on": "$t.data.0", "as": "m", "save": "after", "check": [{"path": "$after.state", "equals": "VALID"}]},
+    {"read": "Order", "on": "seed-order-2", "as": "m", "save": "o"},
+    {"as": "d", "do": "orderFlow.refund", "on": "$o", "with": {"note": "door staff attempt"}, "expect": 403},
+    {"read": "Order", "on": "seed-order-2", "as": "m", "save": "o2", "check": [{"path": "$o2.state", "equals": "PAID"}]}
+  ]},
+  {"id": "C28", "title": "Map pin off the globe", "rules": ["R27"], "actors": {"m": {"role": "MANAGER"}}, "steps": [
+    {
+      "as": "m",
+      "do": "createMapLocation",
+      "with": {"name": "Bad lat {uid}", "kind": "CAR_PARK", "address": "1 Test Street", "latitudeMicro": 95000000, "longitudeMicro": 1000000},
+      "expect": "refused"
+    },
+    {
+      "as": "m",
+      "do": "createMapLocation",
+      "with": {"name": "Bad lng {uid}", "kind": "CAR_PARK", "address": "1 Test Street", "latitudeMicro": 10000000, "longitudeMicro": 200000000},
+      "expect": "refused"
+    },
+    {
+      "as": "m",
+      "do": "createMapLocation",
+      "with": {"name": "Good pin {uid}", "kind": "CAR_PARK", "address": "1 Test Street", "latitudeMicro": 51500000, "longitudeMicro": -120000},
+      "save": "ok"
+    }
+  ]},
+  {
+    "id": "C30",
+    "title": "Marcus voids a single ticket",
+    "rules": ["R17", "R19"],
+    "actors": {"m": {"role": "MANAGER"}, "b": {"role": "BOX_OFFICE"}, "p": {"register": "patronSignup"}, "q": {"register": "patronSignup"}},
+    "steps": [
+      {
+        "as": "m",
+        "do": "createSeat",
+        "with": {"section": "STALLS", "row": "Z{n}", "number": "{n}", "priceBand": "ref:PriceBand:name=Premium stalls"},
+        "save": "seat"
+      },
+      {
+        "as": "p",
+        "do": "startOrder",
+        "with": {"performance": "seed-performance-2", "seat": "$seat.id", "buyerName": "Test Buyer", "buyerEmail": "buyer{uid}@example.com"},
+        "save": "order"
+      },
+      {"as": "p", "do": "orderFlow.pay", "on": "$order"},
+      {"read": "Order", "on": "$order", "as": "p", "save": "before"},
+      {"list": "Ticket", "query": {"order": "$order.id"}, "as": "m", "save": "t"},
+      {"as": "b", "do": "ticketFlow.voidTicket", "on": "$t.data.0", "with": {}, "expect": 400},
+      {"as": "b", "do": "ticketFlow.voidTicket", "on": "$t.data.0", "with": {"note": "Customer request"}},
+      {"read": "Ticket", "on": "$t.data.0", "as": "m", "save": "tv", "check": [{"path": "$tv.state", "equals": "VOID"}]},
+      {"read": "Order", "on": "$order", "as": "p", "save": "after", "check": [{"path": "$after.total", "equals": "$before.total"}]},
+      {
+        "as": "q",
+        "do": "startOrder",
+        "with": {"performance": "seed-performance-2", "seat": "$seat.id", "buyerName": "Second Buyer", "buyerEmail": "second{uid}@example.com"},
+        "save": "again"
+      }
+    ],
+    "browser": true
+  },
+  {
+    "id": "C31",
+    "title": "Box office closes sales",
+    "rules": ["R8"],
+    "actors": {"m": {"role": "MANAGER"}, "b": {"role": "BOX_OFFICE"}},
+    "steps": [
+      {"read": "Performance", "on": "seed-performance-1", "as": "m", "save": "perf"},
+      {"as": "m", "do": "performanceFlow.putOnSale", "on": "$perf"},
+      {"as": "b", "do": "performanceFlow.closeSales", "on": "$perf"},
+      {"read": "Performance", "on": "$perf", "as": "m", "save": "closed", "check": [{"path": "$closed.state", "equals": "CLOSED"}]},
+      {"as": "b", "do": "performanceFlow.reopenSales", "on": "$perf", "expect": 403},
+      {"as": "m", "do": "performanceFlow.reopenSales", "on": "$perf"},
+      {"read": "Performance", "on": "$perf", "as": "m", "save": "open", "check": [{"path": "$open.state", "equals": "ON_SALE"}]}
+    ],
+    "browser": true
+  },
+  {"id": "C3", "title": "Someone tries to take a seat that's held or sold", "rules": ["R1"], "actors": {"p": {"register": "patronSignup"}, "o": {"register": "patronSignup"}, "m": {"role": "MANAGER"}}, "steps": [
+    {"as": "m", "do": "createPriceBand", "with": {"name": "Band {uid}", "price": 5000}, "save": "band"},
+    {"as": "m", "do": "createSeat", "with": {"section": "STALLS", "row": "R{uid}", "number": 1, "priceBand": "$band.id"}, "save": "s1"},
+    {
+      "as": "p",
+      "do": "startOrder",
+      "with": {"performance": "seed-performance-2", "seat": "$s1.id", "buyerName": "Priya", "buyerEmail": "p{uid}@example.com"},
+      "save": "ord"
+    },
+    {
+      "as": "o",
+      "do": "startOrder",
+      "with": {"performance": "seed-performance-2", "seat": "$s1.id", "buyerName": "Other", "buyerEmail": "o{uid}@example.com"},
+      "expect": "refused"
+    },
+    {"as": "p", "do": "orderFlow.pay", "on": "$ord"},
+    {
+      "as": "o",
+      "do": "startOrder",
+      "with": {"performance": "seed-performance-2", "seat": "$s1.id", "buyerName": "Other", "buyerEmail": "o{uid}@example.com"},
+      "expect": "refused"
+    },
+    {"list": "Ticket", "query": {"order": "$ord.id"}, "as": "p", "save": "t", "check": [{"path": "$t.total", "equals": 1}]}
+  ]},
+  {
+    "id": "C5",
+    "title": "Midweek matinee discount",
+    "rules": ["R10"],
+    "actors": {"p": {"register": "patronSignup"}, "m": {"role": "MANAGER"}},
+    "steps": [
+      {"as": "m", "do": "createPriceBand", "with": {"name": "Band30 {uid}", "price": 3000}, "save": "b1"},
+      {"as": "m", "do": "createSeat", "with": {"section": "STALLS", "row": "R{uid}", "number": 1, "priceBand": "$b1.id"}, "save": "s1"},
+      {"as": "m", "do": "setPriceAdjustment", "on": "seed-performance-2", "with": {"percent": -20}},
+      {
+        "as": "p",
+        "do": "startOrder",
+        "with": {"performance": "seed-performance-2", "seat": "$s1.id", "buyerName": "Priya", "buyerEmail": "p{uid}@example.com"},
+        "save": "ord"
+      },
+      {"read": "Order", "on": "$ord", "as": "p", "save": "row", "check": [{"path": "$row.total", "equals": 2400}]},
+      {"as": "m", "do": "createPriceBand", "with": {"name": "Band45 {uid}", "price": 4500}, "save": "b2"},
+      {"as": "m", "do": "createSeat", "with": {"section": "STALLS", "row": "Q{uid}", "number": 1, "priceBand": "$b2.id"}, "save": "s2"},
+      {"as": "m", "do": "setPriceAdjustment", "on": "seed-performance-2", "with": {"percent": 0}},
+      {
+        "as": "p",
+        "do": "startOrder",
+        "with": {"performance": "seed-performance-2", "seat": "$s2.id", "buyerName": "Priya", "buyerEmail": "p{uid}@example.com"},
+        "save": "ord2"
+      },
+      {"read": "Order", "on": "$ord2", "as": "p", "save": "row2", "check": [{"path": "$row2.total", "equals": 4500}]}
+    ],
+    "browser": true
+  },
+  {
+    "id": "C13",
+    "title": "Marcus sells walk-up and phone tickets",
+    "rules": ["R26", "R6", "R9"],
+    "actors": {"mgr": {"role": "MANAGER"}, "box": {"role": "BOX_OFFICE"}},
+    "steps": [
+      {"as": "mgr", "do": "setPriceAdjustment", "on": "seed-performance-2", "with": {"percent": 0}},
+      {"as": "mgr", "do": "createPriceBand", "with": {"name": "BandA{uid}", "price": 6250}, "save": "b1"},
+      {"as": "mgr", "do": "createPriceBand", "with": {"name": "BandB{uid}", "price": 4000}, "save": "b2"},
+      {"as": "mgr", "do": "createSeat", "with": {"section": "STALLS", "row": "W{uid}", "number": 1, "priceBand": "$b1.id"}, "save": "s1"},
+      {"as": "mgr", "do": "createSeat", "with": {"section": "STALLS", "row": "W{uid}", "number": 2, "priceBand": "$b2.id"}, "save": "s2"},
+      {"as": "mgr", "do": "createSeat", "with": {"section": "STALLS", "row": "W{uid}", "number": 3, "priceBand": "$b2.id"}, "save": "s3"},
+      {
+        "as": "box",
+        "do": "startOrder",
+        "with": {"performance": "seed-performance-2", "seat": "$s1.id", "buyerName": "Walk Up", "buyerEmail": "walk{uid}@example.com", "channel": "BOX_OFFICE"},
+        "save": "o"
+      },
+      {"as": "box", "do": "addSeat", "on": "$o", "with": {"seat": "$s2.id"}},
+      {"as": "box", "do": "orderFlow.pay", "on": "$o"},
+      {"read": "Order", "on": "$o", "as": "box", "save": "row", "check": [
+        {"path": "$row.state", "equals": "PAID"},
+        {"path": "$row.total", "equals": 10250},
+        {"path": "$row.channel", "equals": "BOX_OFFICE"}
+      ]},
+      {"list": "Ticket", "query": {"order": "$o.id"}, "as": "box", "save": "t", "check": [
+        {"path": "$t.total", "equals": 2},
+        {"path": "$t.data.0.qrCode", "isNull": false},
+        {"path": "$t.data.1.qrCode", "isNull": false}
+      ]},
+      {
+        "as": "box",
+        "do": "startOrder",
+        "with": {"performance": "seed-performance-2", "seat": "$s3.id", "buyerName": "Caller", "buyerEmail": "call{uid}@example.com", "channel": "PHONE"},
+        "save": "p"
+      },
+      {"read": "Order", "on": "$p", "as": "box", "save": "prow", "check": [{"path": "$prow.channel", "equals": "PHONE"}]}
+    ],
+    "browser": true
+  },
+  {"id": "C6", "title": "Price change doesn't touch tickets already ordered", "rules": ["R10"], "actors": {"p": {"register": "patronSignup"}, "m": {"role": "MANAGER"}}, "steps": [
+    {"as": "m", "do": "createPriceBand", "with": {"name": "Band {uid}", "price": 5000}, "save": "band"},
+    {
+      "as": "m",
+      "do": "createSeat",
+      "with": {"section": "DRESS_CIRCLE", "row": "R{uid}", "number": 1, "priceBand": "$band.id"},
+      "save": "s1"
+    },
+    {
+      "as": "m",
+      "do": "createSeat",
+      "with": {"section": "DRESS_CIRCLE", "row": "R{uid}", "number": 2, "priceBand": "$band.id"},
+      "save": "s2"
+    },
+    {"as": "m", "do": "setPriceAdjustment", "on": "seed-performance-2", "with": {"percent": 25}},
+    {
+      "as": "p",
+      "do": "startOrder",
+      "with": {"performance": "seed-performance-2", "seat": "$s1.id", "buyerName": "Priya", "buyerEmail": "p{uid}@example.com"},
+      "save": "ord"
+    },
+    {"as": "m", "do": "setBandPrice", "on": "$band", "with": {"price": 5500}},
+    {"read": "Order", "on": "$ord", "as": "p", "save": "row", "check": [{"path": "$row.total", "equals": 6250}]},
+    {"list": "Ticket", "query": {"order": "$ord.id"}, "as": "p", "save": "t", "check": [{"path": "$t.data.0.price", "equals": 6250}]},
+    {
+      "as": "p",
+      "do": "startOrder",
+      "with": {"performance": "seed-performance-2", "seat": "$s2.id", "buyerName": "Priya", "buyerEmail": "p{uid}@example.com"},
+      "save": "ord2"
+    },
+    {"read": "Order", "on": "$ord2", "as": "p", "save": "row2", "check": [{"path": "$row2.total", "equals": 6875}]}
+  ]},
+  {
+    "id": "C14",
+    "title": "Marcus refunds an order",
+    "rules": ["R14"],
+    "actors": {"mgr": {"role": "MANAGER"}, "box": {"role": "BOX_OFFICE"}},
+    "steps": [
+      {"as": "mgr", "do": "setPriceAdjustment", "on": "seed-performance-2", "with": {"percent": 0}},
+      {"as": "mgr", "do": "createPriceBand", "with": {"name": "Band{uid}", "price": 6250}, "save": "b"},
+      {"as": "mgr", "do": "createSeat", "with": {"section": "STALLS", "row": "X{uid}", "number": 1, "priceBand": "$b.id"}, "save": "s1"},
+      {"as": "mgr", "do": "createSeat", "with": {"section": "STALLS", "row": "X{uid}", "number": 2, "priceBand": "$b.id"}, "save": "s2"},
+      {
+        "as": "box",
+        "do": "startOrder",
+        "with": {"performance": "seed-performance-2", "seat": "$s1.id", "buyerName": "Buyer", "buyerEmail": "b{uid}@example.com", "channel": "BOX_OFFICE"},
+        "save": "o"
+      },
+      {"as": "box", "do": "addSeat", "on": "$o", "with": {"seat": "$s2.id"}},
+      {"as": "box", "do": "orderFlow.pay", "on": "$o"},
+      {"as": "box", "do": "orderFlow.refund", "on": "$o", "with": {"note": "Can no longer attend"}},
+      {"read": "Order", "on": "$o", "as": "box", "save": "row", "check": [
+        {"path": "$row.state", "equals": "REFUNDED"},
+        {"path": "$row.total", "equals": 12500}
+      ]},
+      {"list": "Ticket", "query": {"order": "$o.id"}, "as": "box", "save": "t", "check": [
+        {"path": "$t.total", "equals": 2},
+        {"path": "$t.data.0.state", "equals": "VOID"},
+        {"path": "$t.data.1.state", "equals": "VOID"}
+      ]},
+      {
+        "as": "box",
+        "do": "startOrder",
+        "with": {"performance": "seed-performance-2", "seat": "$s1.id", "buyerName": "Again", "buyerEmail": "a{uid}@example.com", "channel": "BOX_OFFICE"},
+        "save": "again"
+      },
+      {"as": "box", "do": "addSeat", "on": "$again", "with": {"seat": "$s2.id"}}
+    ],
+    "browser": true
+  },
+  {"id": "C7", "title": "Booking a performance that isn't on sale", "rules": ["R11"], "actors": {"p": {"register": "patronSignup"}, "m": {"role": "MANAGER"}}, "steps": [
+    {"as": "m", "do": "createPriceBand", "with": {"name": "Band {uid}", "price": 5000}, "save": "band"},
+    {"as": "m", "do": "createSeat", "with": {"section": "STALLS", "row": "R{uid}", "number": 1, "priceBand": "$band.id"}, "save": "s1"},
+    {
+      "as": "p",
+      "do": "startOrder",
+      "with": {"performance": "seed-performance-1", "seat": "$s1.id", "buyerName": "Priya", "buyerEmail": "p{uid}@example.com"},
+      "expect": "refused"
+    },
+    {
+      "as": "p",
+      "do": "startOrder",
+      "with": {"performance": "seed-performance-3", "seat": "$s1.id", "buyerName": "Priya", "buyerEmail": "p{uid}@example.com"},
+      "expect": "refused"
+    }
+  ]},
+  {
+    "id": "C9",
+    "title": "Tom scans a valid ticket",
+    "rules": ["R3", "R19"],
+    "actors": {"p": {"register": "patronSignup"}, "m": {"role": "MANAGER"}, "d": {"role": "DOOR_STAFF"}},
+    "steps": [
+      {"as": "m", "do": "createPriceBand", "with": {"name": "Band {uid}", "price": 5000}, "save": "band"},
+      {"as": "m", "do": "createSeat", "with": {"section": "STALLS", "row": "R{uid}", "number": 1, "priceBand": "$band.id"}, "save": "s1"},
+      {
+        "as": "p",
+        "do": "startOrder",
+        "with": {"performance": "seed-performance-2", "seat": "$s1.id", "buyerName": "Priya", "buyerEmail": "p{uid}@example.com"},
+        "save": "ord"
+      },
+      {"as": "p", "do": "orderFlow.pay", "on": "$ord"},
+      {"list": "Ticket", "query": {"order": "$ord.id"}, "as": "p", "save": "t"},
+      {"as": "d", "do": "scanTicket", "with": {"performance": "seed-performance-2", "code": "$t.data.0.qrCode"}},
+      {"read": "Ticket", "on": "$t.data.0", "as": "p", "save": "row", "check": [
+        {"path": "$row.state", "equals": "SCANNED"},
+        {"path": "$row.scannedAt", "isNull": false}
+      ]}
+    ],
+    "browser": true
+  },
+  {"id": "C15", "title": "Refund without a note", "rules": ["R14"], "actors": {"mgr": {"role": "MANAGER"}, "box": {"role": "BOX_OFFICE"}}, "steps": [
+    {"as": "mgr", "do": "setPriceAdjustment", "on": "seed-performance-2", "with": {"percent": 0}},
+    {"as": "mgr", "do": "createPriceBand", "with": {"name": "Band{uid}", "price": 6250}, "save": "b"},
+    {"as": "mgr", "do": "createSeat", "with": {"section": "STALLS", "row": "Y{uid}", "number": 1, "priceBand": "$b.id"}, "save": "s1"},
+    {"as": "mgr", "do": "createSeat", "with": {"section": "STALLS", "row": "Y{uid}", "number": 2, "priceBand": "$b.id"}, "save": "s2"},
+    {
+      "as": "box",
+      "do": "startOrder",
+      "with": {"performance": "seed-performance-2", "seat": "$s1.id", "buyerName": "Buyer", "buyerEmail": "b{uid}@example.com", "channel": "BOX_OFFICE"},
+      "save": "o"
+    },
+    {"as": "box", "do": "addSeat", "on": "$o", "with": {"seat": "$s2.id"}},
+    {"as": "box", "do": "orderFlow.pay", "on": "$o"},
+    {"as": "box", "do": "orderFlow.refund", "on": "$o", "with": {}, "expect": "refused"},
+    {"read": "Order", "on": "$o", "as": "box", "save": "row", "check": [{"path": "$row.state", "equals": "PAID"}]},
+    {"list": "Ticket", "query": {"order": "$o.id"}, "as": "box", "save": "t", "check": [
+      {"path": "$t.data.0.state", "equals": "VALID"},
+      {"path": "$t.data.1.state", "equals": "VALID"}
+    ]}
+  ]},
+  {"id": "C10", "title": "Tom scans the same ticket again", "rules": ["R3"], "actors": {"p": {"register": "patronSignup"}, "m": {"role": "MANAGER"}, "d": {"role": "DOOR_STAFF"}}, "steps": [
+    {"as": "m", "do": "createPriceBand", "with": {"name": "Band {uid}", "price": 5000}, "save": "band"},
+    {"as": "m", "do": "createSeat", "with": {"section": "STALLS", "row": "R{uid}", "number": 1, "priceBand": "$band.id"}, "save": "s1"},
+    {
+      "as": "p",
+      "do": "startOrder",
+      "with": {"performance": "seed-performance-2", "seat": "$s1.id", "buyerName": "Priya", "buyerEmail": "p{uid}@example.com"},
+      "save": "ord"
+    },
+    {"as": "p", "do": "orderFlow.pay", "on": "$ord"},
+    {"list": "Ticket", "query": {"order": "$ord.id"}, "as": "p", "save": "t"},
+    {"as": "d", "do": "scanTicket", "with": {"performance": "seed-performance-2", "code": "$t.data.0.qrCode"}},
+    {"read": "Ticket", "on": "$t.data.0", "as": "p", "save": "first"},
+    {"as": "d", "do": "scanTicket", "with": {"performance": "seed-performance-2", "code": "$t.data.0.qrCode"}, "expect": "refused"},
+    {"read": "Ticket", "on": "$t.data.0", "as": "p", "save": "after", "check": [
+      {"path": "$after.scannedAt", "equals": "$first.scannedAt"},
+      {"path": "$after.state", "equals": "SCANNED"}
+    ]}
+  ]},
+  {"id": "C16", "title": "Refund after a ticket was used", "rules": ["R15"], "actors": {"mgr": {"role": "MANAGER"}, "box": {"role": "BOX_OFFICE"}, "door": {"role": "DOOR_STAFF"}}, "steps": [
+    {"as": "mgr", "do": "setPriceAdjustment", "on": "seed-performance-2", "with": {"percent": 0}},
+    {"as": "mgr", "do": "createPriceBand", "with": {"name": "Band{uid}", "price": 6250}, "save": "b"},
+    {"as": "mgr", "do": "createSeat", "with": {"section": "STALLS", "row": "Z{uid}", "number": 1, "priceBand": "$b.id"}, "save": "s1"},
+    {"as": "mgr", "do": "createSeat", "with": {"section": "STALLS", "row": "Z{uid}", "number": 2, "priceBand": "$b.id"}, "save": "s2"},
+    {
+      "as": "box",
+      "do": "startOrder",
+      "with": {"performance": "seed-performance-2", "seat": "$s1.id", "buyerName": "Buyer", "buyerEmail": "b{uid}@example.com", "channel": "BOX_OFFICE"},
+      "save": "o"
+    },
+    {"as": "box", "do": "addSeat", "on": "$o", "with": {"seat": "$s2.id"}},
+    {"as": "box", "do": "orderFlow.pay", "on": "$o"},
+    {"list": "Ticket", "query": {"order": "$o.id"}, "as": "box", "save": "t"},
+    {"as": "door", "do": "scanTicket", "with": {"performance": "seed-performance-2", "code": "$t.data.0.qrCode"}},
+    {"as": "box", "do": "orderFlow.refund", "on": "$o", "with": {"note": "Changed mind"}, "expect": "refused"},
+    {"read": "Order", "on": "$o", "as": "box", "save": "row", "check": [{"path": "$row.state", "equals": "PAID"}]}
+  ]},
+  {"id": "C11", "title": "Ticket for another night", "rules": ["R4"], "actors": {"p": {"register": "patronSignup"}, "m": {"role": "MANAGER"}, "d": {"role": "DOOR_STAFF"}}, "steps": [
+    {"as": "m", "do": "createPriceBand", "with": {"name": "Band {uid}", "price": 5000}, "save": "band"},
+    {"as": "m", "do": "createSeat", "with": {"section": "STALLS", "row": "R{uid}", "number": 1, "priceBand": "$band.id"}, "save": "s1"},
+    {
+      "as": "p",
+      "do": "startOrder",
+      "with": {"performance": "seed-performance-2", "seat": "$s1.id", "buyerName": "Priya", "buyerEmail": "p{uid}@example.com"},
+      "save": "ord"
+    },
+    {"as": "p", "do": "orderFlow.pay", "on": "$ord"},
+    {"list": "Ticket", "query": {"order": "$ord.id"}, "as": "p", "save": "t"},
+    {"as": "d", "do": "scanTicket", "with": {"performance": "seed-performance-1", "code": "$t.data.0.qrCode"}, "expect": "refused"},
+    {"read": "Ticket", "on": "$t.data.0", "as": "p", "save": "row", "check": [{"path": "$row.state", "equals": "VALID"}]}
+  ]},
+  {"id": "C17", "title": "Non-managers can't price or put on sale", "rules": ["R7", "R8"], "actors": {"mgr": {"role": "MANAGER"}, "box": {"role": "BOX_OFFICE"}, "p": {"register": "patronSignup"}}, "steps": [
+    {"as": "mgr", "do": "createPriceBand", "with": {"name": "Band{uid}", "price": 5000}, "save": "b"},
+    {"as": "box", "do": "setBandPrice", "on": "$b", "with": {"price": 1}, "expect": 403},
+    {"as": "p", "do": "setBandPrice", "on": "$b", "with": {"price": 1}, "expect": 403},
+    {"as": "box", "do": "setPriceAdjustment", "on": "seed-performance-2", "with": {"percent": 5}, "expect": 403},
+    {"as": "p", "do": "setPriceAdjustment", "on": "seed-performance-2", "with": {"percent": 5}, "expect": 403},
+    {"as": "box", "do": "performanceFlow.putOnSale", "on": "seed-performance-1", "expect": 403},
+    {"as": "p", "do": "performanceFlow.putOnSale", "on": "seed-performance-1", "expect": 403},
+    {"as": "box", "do": "performanceFlow.reopenSales", "on": "seed-performance-3", "expect": 403},
+    {"as": "p", "do": "performanceFlow.reopenSales", "on": "seed-performance-3", "expect": 403},
+    {"as": "box", "do": "performanceFlow.cancelPerformance", "on": "seed-performance-2", "with": {"note": "nope"}, "expect": 403},
+    {"as": "p", "do": "performanceFlow.cancelPerformance", "on": "seed-performance-2", "with": {"note": "nope"}, "expect": 403},
+    {"read": "PriceBand", "on": "$b", "as": "mgr", "save": "brow", "check": [{"path": "$brow.price", "equals": 5000}]},
+    {"read": "Performance", "on": "seed-performance-2", "as": "mgr", "save": "p2", "check": [{"path": "$p2.state", "equals": "ON_SALE"}]},
+    {"read": "Performance", "on": "seed-performance-1", "as": "mgr", "save": "p1", "check": [{"path": "$p1.state", "equals": "DRAFT"}]},
+    {"read": "Performance", "on": "seed-performance-3", "as": "mgr", "save": "p3", "check": [{"path": "$p3.state", "equals": "CLOSED"}]}
+  ]},
+  {"id": "C12", "title": "Void ticket at the door", "rules": ["R5"], "actors": {"p": {"register": "patronSignup"}, "m": {"role": "MANAGER"}, "d": {"role": "DOOR_STAFF"}}, "steps": [
+    {"as": "m", "do": "createPriceBand", "with": {"name": "Band {uid}", "price": 5000}, "save": "band"},
+    {"as": "m", "do": "createSeat", "with": {"section": "STALLS", "row": "R{uid}", "number": 1, "priceBand": "$band.id"}, "save": "s1"},
+    {
+      "as": "p",
+      "do": "startOrder",
+      "with": {"performance": "seed-performance-2", "seat": "$s1.id", "buyerName": "Priya", "buyerEmail": "p{uid}@example.com"},
+      "save": "ord"
+    },
+    {"as": "p", "do": "orderFlow.pay", "on": "$ord"},
+    {"list": "Ticket", "query": {"order": "$ord.id"}, "as": "p", "save": "t"},
+    {"as": "m", "do": "ticketFlow.voidTicket", "on": "$t.data.0", "with": {"note": "Voided for test"}},
+    {"as": "d", "do": "scanTicket", "with": {"performance": "seed-performance-2", "code": "$t.data.0.qrCode"}, "expect": "refused"},
+    {"read": "Ticket", "on": "$t.data.0", "as": "p", "save": "row", "check": [
+      {"path": "$row.state", "equals": "VOID"},
+      {"path": "$row.scannedAt", "isNull": true}
+    ]}
+  ]},
+  {
+    "id": "C18",
+    "title": "Eleanor sets a midweek discount",
+    "rules": ["R7", "R21"],
+    "actors": {"mgr": {"role": "MANAGER"}},
+    "steps": [
+      {"as": "mgr", "do": "setPriceAdjustment", "on": "seed-performance-2", "with": {"percent": -20}},
+      {"read": "Performance", "on": "seed-performance-2", "as": "mgr", "save": "p", "check": [{"path": "$p.priceAdjustmentPercent", "equals": -20}]},
+      {"as": "mgr", "do": "setPriceAdjustment", "on": "seed-performance-2", "with": {"percent": -150}, "expect": "refused"},
+      {"as": "mgr", "do": "setPriceAdjustment", "on": "seed-performance-2", "with": {"percent": 120}, "expect": "refused"},
+      {"read": "Performance", "on": "seed-performance-2", "as": "mgr", "save": "q", "check": [{"path": "$q.priceAdjustmentPercent", "equals": -20}]},
+      {"as": "mgr", "do": "createPriceBand", "with": {"name": "Band{uid}", "price": 5000}, "save": "b"},
+      {"as": "mgr", "do": "setBandPrice", "on": "$b", "with": {"price": -1}, "expect": "refused"},
+      {"read": "PriceBand", "on": "$b", "as": "mgr", "save": "brow", "check": [{"path": "$brow.price", "equals": 5000}]}
+    ],
+    "browser": true
+  },
+  {"id": "C19", "title": "Patrons see only their own tickets", "rules": ["R13"], "actors": {"mgr": {"role": "MANAGER"}, "a": {"register": "patronSignup"}, "b": {"register": "patronSignup"}}, "steps": [
+    {"as": "mgr", "do": "createPriceBand", "with": {"name": "Band{uid}", "price": 5000}, "save": "band"},
+    {"as": "mgr", "do": "createSeat", "with": {"section": "STALLS", "row": "V{uid}", "number": 1, "priceBand": "$band.id"}, "save": "s1"},
+    {
+      "as": "a",
+      "do": "startOrder",
+      "with": {"performance": "seed-performance-2", "seat": "$s1.id", "buyerName": "Patron A", "buyerEmail": "a{uid}@example.com"},
+      "save": "o"
+    },
+    {"list": "Order", "query": {}, "as": "a", "save": "mine", "check": [{"path": "$mine.total", "equals": 1}]},
+    {"list": "Order", "query": {}, "as": "b", "save": "theirs", "check": [{"path": "$theirs.total", "equals": 0}]},
+    {"read": "Order", "on": "$o", "as": "b", "expect": 403},
+    {"as": "b", "do": "orderFlow.pay", "on": "$o", "expect": 403}
+  ]},
+  {
+    "id": "C21",
+    "title": "Eleanor cancels a performance",
+    "rules": ["R16", "R8"],
+    "actors": {"mgr": {"role": "MANAGER"}},
+    "steps": [
+      {"as": "mgr", "do": "performanceFlow.putOnSale", "on": "seed-performance-4"},
+      {"as": "mgr", "do": "performanceFlow.cancelPerformance", "on": "seed-performance-4", "with": {}, "expect": "refused"},
+      {"read": "Performance", "on": "seed-performance-4", "as": "mgr", "save": "p", "check": [{"path": "$p.state", "equals": "ON_SALE"}]},
+      {"as": "mgr", "do": "performanceFlow.cancelPerformance", "on": "seed-performance-4", "with": {"note": "Cast illness"}},
+      {"read": "Performance", "on": "seed-performance-4", "as": "mgr", "save": "q", "check": [{"path": "$q.state", "equals": "CANCELLED"}]}
+    ],
+    "browser": true
+  },
+  {"id": "C22", "title": "Production with impossible dates", "rules": ["R20"], "actors": {"mgr": {"role": "MANAGER"}}, "steps": [
+    {
+      "as": "mgr",
+      "do": "createProduction",
+      "with": {"slug": "bad-{uid}", "title": "Bad Dates", "runtimeMinutes": 60, "openingDate": "now+20d", "closingDate": "now+19d"},
+      "expect": "refused"
+    },
+    {
+      "as": "mgr",
+      "do": "createProduction",
+      "with": {"slug": "ok-{uid}", "title": "Good Dates", "runtimeMinutes": 60, "openingDate": "now+20d", "closingDate": "now+20d"},
+      "save": "p"
+    }
+  ]},
+  {"id": "C4", "title": "Hold runs out before payment", "rules": ["R2"], "actors": {"p": {"register": "patronSignup"}, "o": {"register": "patronSignup"}, "m": {"role": "MANAGER"}}, "steps": [
+    {"as": "m", "do": "createPriceBand", "with": {"name": "Band {uid}", "price": 5000}, "save": "band"},
+    {"as": "m", "do": "createSeat", "with": {"section": "STALLS", "row": "R{uid}", "number": 1, "priceBand": "$band.id"}, "save": "s1"},
+    {
+      "as": "p",
+      "do": "startOrder",
+      "with": {"performance": "seed-performance-2", "seat": "$s1.id", "buyerName": "Priya", "buyerEmail": "p{uid}@example.com"},
+      "save": "ord"
+    },
+    {"clock": "+11m"},
+    {"do": "timers"},
+    {"read": "Order", "on": "$ord", "as": "p", "save": "row", "check": [{"path": "$row.state", "equals": "EXPIRED"}]},
+    {"as": "p", "do": "orderFlow.pay", "on": "$ord", "expect": "refused"},
+    {
+      "as": "o",
+      "do": "startOrder",
+      "with": {"performance": "seed-performance-2", "seat": "$s1.id", "buyerName": "Other", "buyerEmail": "o{uid}@example.com"},
+      "save": "again"
+    }
+  ]},
+  {"id": "C23", "title": "Duplicate seat", "rules": ["R22"], "actors": {"mgr": {"role": "MANAGER"}}, "steps": [
+    {"as": "mgr", "do": "createPriceBand", "with": {"name": "Band{uid}", "price": 5000}, "save": "b"},
+    {"as": "mgr", "do": "createSeat", "with": {"section": "STALLS", "row": "C{uid}", "number": 12, "priceBand": "$b.id"}, "save": "s1"},
+    {"as": "mgr", "do": "createSeat", "with": {"section": "STALLS", "row": "C{uid}", "number": 12, "priceBand": "$b.id"}, "expect": "refused"},
+    {"as": "mgr", "do": "createSeat", "with": {"section": "DRESS_CIRCLE", "row": "C{uid}", "number": 12, "priceBand": "$b.id"}, "save": "s2"}
+  ]},
+  {"id": "C8", "title": "An order with no seat is refused", "rules": ["R12"], "actors": {"p": {"register": "patronSignup"}}, "steps": [
+    {
+      "as": "p",
+      "do": "startOrder",
+      "with": {"performance": "seed-performance-2", "buyerName": "Test Buyer", "buyerEmail": "buyer-{uid}@example.com"},
+      "expect": "refused"
+    }
+  ]}
+]}

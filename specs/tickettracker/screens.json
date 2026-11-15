@@ -1,0 +1,823 @@
+{
+  "pages": [
+    {
+      "id": "home",
+      "surface": "site",
+      "path": "/",
+      "title": "Support",
+      "kind": "home",
+      "about": "Welcome page: a calm hero saying help is a ticket away, a sign-in and raise-a-ticket call to action, the first-response targets by priority, and a short how-it-works strip"
+    },
+    {
+      "id": "login",
+      "surface": "site",
+      "path": "/sign-in",
+      "title": "Sign in",
+      "kind": "auth",
+      "about": "Sign in for customers, agents and the support lead, with one-click demo accounts"
+    },
+    {
+      "id": "join",
+      "surface": "site",
+      "path": "/join",
+      "title": "Create account",
+      "kind": "auth",
+      "about": "Customers register themselves with name, email and company to start raising tickets"
+    },
+    {
+      "id": "help",
+      "surface": "site",
+      "path": "/help",
+      "title": "How support works",
+      "kind": "content",
+      "about": "What happens after you raise a ticket: statuses from New to Closed, internal notes never shown to customers, resolved tickets closing after 7 days, and emailing support@ to open a ticket"
+    },
+    {
+      "id": "response-targets",
+      "surface": "site",
+      "path": "/response-times",
+      "title": "Response targets",
+      "kind": "content",
+      "about": "The promised first-response time for each priority: Urgent 1 hour, High 4 hours, Normal 8 hours, Low 24 hours"
+    },
+    {
+      "id": "my-tickets",
+      "surface": "account",
+      "path": "/account",
+      "title": "My tickets",
+      "roles": "CUSTOMER",
+      "kind": "list",
+      "entity": "Ticket",
+      "about": "The customer's own tickets with reference, subject, priority, status and first-response due time; filter by status, search by subject, open one",
+      "lead": "Everything you have asked us, and where each ticket stands",
+      "empty": "You have not raised a ticket yet. Raise one and an agent will reply within your target time."
+    },
+    {
+      "id": "my-overview",
+      "surface": "account",
+      "path": "/account/overview",
+      "title": "Overview",
+      "roles": "CUSTOMER",
+      "kind": "dashboard",
+      "about": "The customer's tickets at a glance: open tickets, tickets waiting on their reply, recently resolved, and a button to raise a new ticket"
+    },
+    {
+      "id": "new-ticket",
+      "surface": "account",
+      "path": "/account/new",
+      "title": "New ticket",
+      "roles": "CUSTOMER",
+      "kind": "form",
+      "entity": "Ticket",
+      "about": "Raise a ticket with subject, description, category and priority; shows the response target for the chosen priority",
+      "lead": "Tell us what is wrong and how urgent it is"
+    },
+    {
+      "id": "ticket",
+      "surface": "account",
+      "path": "/account/tickets/[id]",
+      "title": "Ticket",
+      "roles": "CUSTOMER",
+      "kind": "record",
+      "entity": "Ticket",
+      "about": "The customer's conversation thread (no internal notes), reply box, status, and Reopen when resolved",
+      "lead": "The conversation with our team",
+      "custom": true
+    },
+    {
+      "id": "my-notifications",
+      "surface": "account",
+      "path": "/account/notifications",
+      "title": "Notifications",
+      "roles": "CUSTOMER",
+      "kind": "inbox",
+      "about": "Alerts such as an agent replying to a ticket, newest first, each linking to the ticket"
+    },
+    {
+      "id": "my-profile",
+      "surface": "account",
+      "path": "/account/profile",
+      "title": "My details",
+      "roles": "CUSTOMER",
+      "kind": "settings",
+      "about": "The customer edits their own name, company and password",
+      "lead": "The name, email and company on your account"
+    },
+    {
+      "id": "queue",
+      "surface": "desk",
+      "path": "/desk",
+      "title": "My tickets and queue",
+      "roles": "AGENT|SUPPORT_LEAD|ADMIN",
+      "kind": "list",
+      "entity": "Ticket",
+      "about": "Agents open on their own tickets, most overdue first, with unassigned tickets below; shows priority, customer, owner, status and first-response due time. The lead sees everyone's tickets and can assign unassigned ones",
+      "lead": "Your tickets, most overdue first, with the unassigned ones below",
+      "empty": "Nothing in your queue. New tickets appear here as they arrive.",
+      "custom": true
+    },
+    {
+      "id": "all-tickets",
+      "surface": "desk",
+      "path": "/desk/tickets",
+      "title": "All tickets",
+      "roles": "AGENT|SUPPORT_LEAD|ADMIN",
+      "kind": "list",
+      "entity": "Ticket",
+      "about": "Every ticket, newest first: filter by status, priority, category, source and overdue; search by reference, subject or customer",
+      "lead": "Every ticket on the help desk",
+      "empty": "No tickets yet. They arrive from the web form and the support@ inbox."
+    },
+    {
+      "id": "overdue",
+      "surface": "desk",
+      "path": "/desk/overdue",
+      "title": "Overdue",
+      "roles": "AGENT|SUPPORT_LEAD|ADMIN",
+      "kind": "list",
+      "entity": "Ticket",
+      "about": "Tickets flagged overdue, most overdue first, with due time, priority and assigned agent",
+      "lead": "Tickets past their first-response due time with no reply",
+      "empty": "Nothing is overdue. Every ticket has had its first reply in time."
+    },
+    {
+      "id": "desk-ticket",
+      "surface": "desk",
+      "path": "/desk/tickets/[id]",
+      "title": "·",
+      "roles": "AGENT|SUPPORT_LEAD|ADMIN",
+      "kind": "record",
+      "entity": "Ticket",
+      "about": "Conversation thread with reply box and internal-note toggle, state buttons (pick up, wait on customer, resolve, reopen, close for the lead), due time and overdue flag, and the lead's assign-to-agent control",
+      "lead": "The conversation, notes and next move",
+      "custom": true
+    },
+    {
+      "id": "agent-dashboard",
+      "surface": "desk",
+      "path": "/desk/my-day",
+      "title": "My day",
+      "roles": "AGENT",
+      "kind": "dashboard",
+      "about": "The agent's open tickets by priority, their overdue tickets, tickets waiting on customers, and their average first-reply time"
+    },
+    {
+      "id": "lead-dashboard",
+      "surface": "desk",
+      "path": "/desk/dashboard",
+      "title": "Dashboard",
+      "roles": "SUPPORT_LEAD|ADMIN",
+      "kind": "dashboard",
+      "about": "Open tickets by priority, average first-reply time, tickets per agent, overdue tickets, and unassigned tickets waiting for an owner"
+    },
+    {
+      "id": "response-times",
+      "surface": "desk",
+      "path": "/desk/response-times",
+      "title": "Response times",
+      "roles": "SUPPORT_LEAD|ADMIN",
+      "kind": "dashboard",
+      "about": "Average first-response and resolution time per agent and per priority, with how many first replies met their target, over a chosen period",
+      "custom": true
+    },
+    {
+      "id": "customers",
+      "surface": "desk",
+      "path": "/desk/customers",
+      "title": "Customers",
+      "roles": "SUPPORT_LEAD|ADMIN",
+      "kind": "list",
+      "entity": "CustomerAccount",
+      "about": "Customer accounts with name, email and company; search and open one",
+      "lead": "Everyone who raises tickets with us",
+      "empty": "No customers yet. Accounts appear when someone registers or emails support@."
+    },
+    {
+      "id": "customer-detail",
+      "surface": "desk",
+      "path": "/desk/customers/[id]",
+      "title": "Customer",
+      "roles": "SUPPORT_LEAD|ADMIN",
+      "kind": "record",
+      "entity": "CustomerAccount",
+      "about": "One customer with contact details and a list of their tickets",
+      "lead": "Contact details and every ticket this customer has raised"
+    },
+    {
+      "id": "customer-new",
+      "surface": "desk",
+      "path": "/desk/customers/new",
+      "title": "Add customer",
+      "roles": "SUPPORT_LEAD|ADMIN",
+      "kind": "form",
+      "entity": "CustomerAccount",
+      "about": "Create or edit a customer account: name, email, company",
+      "lead": "Create an account for a customer who has not registered"
+    },
+    {
+      "id": "agents",
+      "surface": "desk",
+      "path": "/desk/agents",
+      "title": "Agents",
+      "roles": "SUPPORT_LEAD|ADMIN",
+      "kind": "list",
+      "entity": "AgentProfile",
+      "about": "Agents with name, email and active status; search and open one",
+      "lead": "The people tickets can be assigned to",
+      "empty": "No agents yet. Add one so tickets can be assigned."
+    },
+    {
+      "id": "agent-detail",
+      "surface": "desk",
+      "path": "/desk/agents/[id]",
+      "title": "Agent",
+      "roles": "SUPPORT_LEAD|ADMIN",
+      "kind": "record",
+      "entity": "AgentProfile",
+      "about": "One agent with active status and their assigned tickets",
+      "lead": "Active status and the tickets this agent is carrying"
+    },
+    {
+      "id": "agent-new",
+      "surface": "desk",
+      "path": "/desk/agents/new",
+      "title": "Add agent",
+      "roles": "SUPPORT_LEAD|ADMIN",
+      "kind": "form",
+      "entity": "AgentProfile",
+      "about": "Create or edit an agent: name, email, active",
+      "lead": "Add an agent or mark one inactive"
+    },
+    {
+      "id": "replies",
+      "surface": "desk",
+      "path": "/desk/replies",
+      "title": "Replies",
+      "roles": "AGENT|SUPPORT_LEAD|ADMIN",
+      "kind": "list",
+      "entity": "TicketReply",
+      "about": "Recent replies and internal notes across tickets, newest first, filter by internal note, each linking to its ticket",
+      "lead": "Recent replies and internal notes across all tickets",
+      "empty": "No replies yet. They appear as soon as anyone answers a ticket."
+    },
+    {
+      "id": "reply-detail",
+      "surface": "desk",
+      "path": "/desk/replies/[id]",
+      "title": "Reply",
+      "roles": "AGENT|SUPPORT_LEAD|ADMIN",
+      "kind": "record",
+      "entity": "TicketReply",
+      "about": "A single reply or internal note with its time and a link to the ticket",
+      "lead": "One message and the ticket it belongs to"
+    },
+    {
+      "id": "desk-inbox",
+      "surface": "desk",
+      "path": "/desk/notifications",
+      "title": "Notifications",
+      "roles": "AGENT|SUPPORT_LEAD|ADMIN",
+      "kind": "inbox",
+      "about": "New tickets, overdue alerts, assignments and customer replies, newest first, each linking to the ticket"
+    },
+    {
+      "id": "desk-settings",
+      "surface": "desk",
+      "path": "/desk/settings",
+      "title": "My settings",
+      "roles": "AGENT|SUPPORT_LEAD|ADMIN",
+      "kind": "settings",
+      "about": "Staff edit their own password and how they are notified",
+      "lead": "Your name, password and notification preferences"
+    }
+  ],
+  "surfaces": {
+    "site": {
+      "layout": "storefront",
+      "access": "public",
+      "basePath": "/",
+      "home": "home"
+    },
+    "account": {
+      "layout": "account",
+      "access": "CUSTOMER",
+      "basePath": "/account",
+      "home": "my-tickets",
+      "menu": "account"
+    },
+    "desk": {
+      "layout": "console",
+      "access": "AGENT|SUPPORT_LEAD|ADMIN",
+      "basePath": "/desk",
+      "home": "queue",
+      "menu": "desk"
+    }
+  },
+  "navbar": {
+    "links": [
+      {
+        "label": "How support works",
+        "page": "help"
+      },
+      {
+        "label": "Response targets",
+        "page": "response-targets"
+      }
+    ],
+    "notifications": {
+      "roles": "CUSTOMER|AGENT|SUPPORT_LEAD|ADMIN",
+      "page": "my-notifications"
+    },
+    "account": {
+      "signedOut": [
+        {
+          "label": "Sign in",
+          "page": "login",
+          "icon": "Headset"
+        },
+        {
+          "label": "Get support",
+          "page": "join",
+          "icon": "LifeBuoy"
+        }
+      ],
+      "byRole": {
+        "CUSTOMER": [
+          {
+            "label": "My tickets",
+            "page": "my-tickets",
+            "icon": "Ticket"
+          },
+          {
+            "label": "Ask for help",
+            "page": "new-ticket",
+            "icon": "MessageCirclePlus"
+          },
+          {
+            "label": "My details",
+            "page": "my-profile",
+            "icon": "IdCard"
+          }
+        ],
+        "AGENT": [
+          {
+            "label": "My queue",
+            "page": "queue",
+            "icon": "Inbox"
+          },
+          {
+            "label": "My day",
+            "page": "agent-dashboard",
+            "icon": "Sun"
+          },
+          {
+            "label": "Settings",
+            "page": "desk-settings",
+            "icon": "SlidersHorizontal"
+          }
+        ],
+        "SUPPORT_LEAD": [
+          {
+            "label": "Team dashboard",
+            "page": "lead-dashboard",
+            "icon": "Gauge"
+          },
+          {
+            "label": "Queue",
+            "page": "queue",
+            "icon": "Inbox"
+          },
+          {
+            "label": "Response times",
+            "page": "response-times",
+            "icon": "Timer"
+          }
+        ],
+        "ADMIN": [
+          {
+            "label": "Team dashboard",
+            "page": "lead-dashboard",
+            "icon": "Gauge"
+          },
+          {
+            "label": "All tickets",
+            "page": "all-tickets",
+            "icon": "Tickets"
+          },
+          {
+            "label": "Agents",
+            "page": "agents",
+            "icon": "UsersRound"
+          }
+        ]
+      }
+    }
+  },
+  "footer": {
+    "note": "© Ticket Tracker",
+    "about": "Raise a ticket and a real person will answer within your target time.",
+    "columns": [
+      {
+        "title": "Support",
+        "links": [
+          {
+            "label": "How support works",
+            "page": "help"
+          },
+          {
+            "label": "Response targets",
+            "page": "response-targets"
+          },
+          {
+            "label": "Sign in",
+            "page": "login"
+          }
+        ]
+      }
+    ]
+  },
+  "menus": {
+    "account": [
+      {
+        "label": "Support",
+        "items": [
+          {
+            "label": "My tickets",
+            "page": "my-tickets",
+            "icon": "Ticket"
+          },
+          {
+            "label": "Overview",
+            "page": "my-overview",
+            "icon": "ChartPie"
+          },
+          {
+            "label": "New ticket",
+            "page": "new-ticket",
+            "icon": "MessageCirclePlus"
+          },
+          {
+            "label": "Notifications",
+            "page": "my-notifications",
+            "icon": "Bell",
+            "badge": "unread"
+          },
+          {
+            "label": "My details",
+            "page": "my-profile",
+            "icon": "IdCard"
+          }
+        ]
+      }
+    ],
+    "desk": [
+      {
+        "label": "Tickets",
+        "items": [
+          {
+            "label": "My queue",
+            "page": "queue",
+            "icon": "Inbox",
+            "badge": {
+              "entity": "Ticket",
+              "states": [
+                "NEW"
+              ]
+            }
+          },
+          {
+            "label": "All tickets",
+            "page": "all-tickets",
+            "icon": "Tickets"
+          },
+          {
+            "label": "Overdue",
+            "page": "overdue",
+            "icon": "AlarmClock"
+          },
+          {
+            "label": "Replies",
+            "page": "replies",
+            "icon": "MessagesSquare"
+          },
+          {
+            "label": "Notifications",
+            "page": "desk-inbox",
+            "icon": "Bell",
+            "badge": "unread"
+          }
+        ]
+      },
+      {
+        "label": "Insight",
+        "items": [
+          {
+            "label": "My day",
+            "page": "agent-dashboard",
+            "icon": "Sun",
+            "roles": "AGENT"
+          },
+          {
+            "label": "Dashboard",
+            "page": "lead-dashboard",
+            "icon": "Gauge",
+            "roles": "SUPPORT_LEAD|ADMIN"
+          },
+          {
+            "label": "Response times",
+            "page": "response-times",
+            "icon": "Timer",
+            "roles": "SUPPORT_LEAD|ADMIN"
+          }
+        ]
+      },
+      {
+        "label": "People",
+        "roles": "SUPPORT_LEAD|ADMIN",
+        "items": [
+          {
+            "label": "Customers",
+            "page": "customers",
+            "icon": "Building2",
+            "roles": "SUPPORT_LEAD|ADMIN"
+          },
+          {
+            "label": "Agents",
+            "page": "agents",
+            "icon": "UsersRound",
+            "roles": "SUPPORT_LEAD|ADMIN"
+          }
+        ]
+      },
+      {
+        "label": "Me",
+        "items": [
+          {
+            "label": "Settings",
+            "page": "desk-settings",
+            "icon": "SlidersHorizontal"
+          }
+        ]
+      }
+    ]
+  },
+  "labels": {
+    "entities": {
+      "Ticket": {
+        "name": "Ticket",
+        "plural": "Tickets",
+        "icon": "Ticket"
+      },
+      "TicketReply": {
+        "name": "Reply",
+        "plural": "Replies",
+        "icon": "MessageSquareReply"
+      },
+      "CustomerAccount": {
+        "name": "Customer",
+        "plural": "Customers",
+        "icon": "Building2"
+      },
+      "AgentProfile": {
+        "name": "Agent",
+        "plural": "Agents",
+        "icon": "Headset"
+      }
+    },
+    "states": {
+      "ticketFlow": {
+        "NEW": {
+          "text": "New",
+          "tone": "info",
+          "customerText": "Received",
+          "icon": "Sparkles"
+        },
+        "OPEN": {
+          "text": "Open",
+          "tone": "primary",
+          "customerText": "We're on it",
+          "icon": "CircleDot"
+        },
+        "WAITING_ON_CUSTOMER": {
+          "text": "Waiting on customer",
+          "tone": "warning",
+          "customerText": "Waiting for your reply",
+          "icon": "Hourglass"
+        },
+        "RESOLVED": {
+          "text": "Resolved",
+          "tone": "success",
+          "customerText": "Resolved",
+          "icon": "CircleCheck"
+        },
+        "CLOSED": {
+          "text": "Closed",
+          "tone": "muted",
+          "customerText": "Closed",
+          "icon": "Archive"
+        }
+      }
+    },
+    "enums": {
+      "Ticket.priority": {
+        "LOW": {
+          "text": "Low",
+          "tone": "muted"
+        },
+        "NORMAL": {
+          "text": "Normal",
+          "tone": "info"
+        },
+        "HIGH": {
+          "text": "High",
+          "tone": "warning"
+        },
+        "URGENT": {
+          "text": "Urgent",
+          "tone": "danger"
+        }
+      },
+      "Ticket.category": {
+        "BILLING": {
+          "text": "Billing",
+          "icon": "Receipt"
+        },
+        "TECHNICAL": {
+          "text": "Technical",
+          "icon": "Wrench"
+        },
+        "ACCOUNT": {
+          "text": "Account",
+          "icon": "UserCog"
+        },
+        "OTHER": {
+          "text": "Other",
+          "icon": "CircleEllipsis"
+        }
+      },
+      "Ticket.source": {
+        "WEB": {
+          "text": "Web form",
+          "icon": "Globe"
+        },
+        "EMAIL": {
+          "text": "Email",
+          "icon": "Mail"
+        }
+      }
+    },
+    "fields": {
+      "Ticket.firstResponseAt": "First response at",
+      "Ticket.firstResponseDueAt": "First response due by",
+      "Ticket.overdue": "Overdue",
+      "Ticket.assignedAgent": "Assigned agent",
+      "TicketReply.internalNote": "Internal note"
+    }
+  },
+  "auth": {
+    "signInPage": "login",
+    "registerPage": "join",
+    "landing": {
+      "CUSTOMER": "my-tickets",
+      "AGENT": "queue",
+      "SUPPORT_LEAD": "lead-dashboard",
+      "ADMIN": "lead-dashboard",
+      "*": "home"
+    }
+  },
+  "entities": {
+    "CustomerAccount": {
+      "api": {
+        "list": "AGENT|SUPPORT_LEAD|ADMIN",
+        "detail": "CUSTOMER|AGENT|SUPPORT_LEAD|ADMIN",
+        "create": "SUPPORT_LEAD|ADMIN",
+        "update": "SUPPORT_LEAD|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "name",
+          "email",
+          "company"
+        ],
+        "form": [
+          "name",
+          "email",
+          "company"
+        ],
+        "search": [
+          "name",
+          "email",
+          "company"
+        ]
+      },
+      "detail": {
+        "include": {
+          "tickets": [
+            "reference",
+            "subject",
+            "priority",
+            "createdAt"
+          ]
+        }
+      }
+    },
+    "AgentProfile": {
+      "api": {
+        "list": "AGENT|SUPPORT_LEAD|ADMIN",
+        "detail": "AGENT|SUPPORT_LEAD|ADMIN",
+        "create": "SUPPORT_LEAD|ADMIN",
+        "update": "SUPPORT_LEAD|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "name",
+          "email",
+          "active"
+        ],
+        "form": [
+          "name",
+          "email",
+          "active"
+        ],
+        "search": [
+          "name",
+          "email"
+        ]
+      },
+      "detail": {
+        "include": {
+          "tickets": [
+            "reference",
+            "subject",
+            "priority",
+            "firstResponseDueAt",
+            "overdue"
+          ]
+        }
+      }
+    },
+    "Ticket": {
+      "api": {
+        "list": "CUSTOMER|AGENT|SUPPORT_LEAD|ADMIN",
+        "detail": "CUSTOMER|AGENT|SUPPORT_LEAD|ADMIN",
+        "create": "CUSTOMER|AGENT|SUPPORT_LEAD|ADMIN",
+        "update": "AGENT|SUPPORT_LEAD|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "subject",
+          "priority",
+          "category",
+          "customer",
+          "assignedAgent",
+          "firstResponseDueAt",
+          "overdue"
+        ],
+        "form": [
+          "subject",
+          "description",
+          "priority",
+          "category"
+        ],
+        "search": [
+          "reference",
+          "subject"
+        ]
+      },
+      "detail": {
+        "include": {
+          "replies": [
+            "body",
+            "internalNote",
+            "sentAt"
+          ]
+        }
+      }
+    },
+    "TicketReply": {
+      "api": {
+        "list": "CUSTOMER|AGENT|SUPPORT_LEAD|ADMIN",
+        "detail": "CUSTOMER|AGENT|SUPPORT_LEAD|ADMIN",
+        "create": "CUSTOMER|AGENT|SUPPORT_LEAD|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "ticket",
+          "body",
+          "internalNote",
+          "sentAt"
+        ],
+        "form": [
+          "ticket",
+          "body",
+          "internalNote"
+        ],
+        "search": [
+          "body"
+        ],
+        "dateField": "sentAt"
+      }
+    }
+  }
+}

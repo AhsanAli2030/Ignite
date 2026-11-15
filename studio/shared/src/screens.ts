@@ -25,6 +25,8 @@ export type ScreenPage = {
   empty?: string;
   /** Not a plain list, record or form (a desk with several jobs, a board, a step-by-step flow): a writer designs it. */
   custom?: boolean;
+  /** The Brief's UI components this page holds (catalogue ids: "signaturePad", "seatPicker" …): its writer places them. */
+  components?: string[];
 };
 
 export type ScreensPlan = {

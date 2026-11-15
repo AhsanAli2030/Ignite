@@ -2,6 +2,7 @@
  * Lint: contradictions in a Brief. Blocking items stop Approve; advisory items are shown beside them.
  */
 import type { Brief } from './brief';
+import { COMPONENTS, type ComponentSpec } from './components';
 
 export type LintItem = { level: 'blocking' | 'advisory'; section: string; message: string };
 
@@ -51,6 +52,21 @@ export function lint(b: Brief): LintItem[] {
     if (!b.screens.some((s) => s.key.toLowerCase().includes(r.key.toLowerCase()))) advise('Screens', `${r.label} has no list or record screen`);
   }
   for (const p of b.demo.personas) if (!roles.has(p.role)) block('Demo data', `${p.name} has an unknown role "${p.role}"`);
+
+  // components: where each lives, and the field kind it works on (a signature pad on a text field is a text box)
+  const BRIEF_KIND: Record<string, string> = { signature: 'signature', richtext: 'richText', video: 'video', audio: 'audio', pdf: 'pdf', color: 'color', 'string[]': 'tags', source: 'code', area: 'area', form: 'form', recurrence: 'recurrence', image: 'image', file: 'file' };
+  for (const c of b.components) {
+    const spec = (COMPONENTS as Record<string, ComponentSpec>)[c.id];
+    if (c.id !== 'other' && !spec) block('Components', `"${c.id}" is not a component Studio knows (use "other" and describe it)`);
+    if (c.screen && !b.screens.some((s) => s.key === c.screen)) block('Components', `"${c.ask}" is on an unknown screen "${c.screen}"`);
+    if (!c.screen) advise('Components', `Say which screen "${c.ask}" lives on`);
+    const rec = c.record ? b.records.find((r) => r.key === c.record) : undefined;
+    if (c.record && !rec) block('Components', `"${c.ask}" works on an unknown record "${c.record}"`);
+    const fld = rec && c.field ? rec.fields.find((f) => f.key === c.field) : undefined;
+    if (rec && c.field && !fld) block('Components', `"${c.ask}" works on ${rec.label} → "${c.field}", which isn't a field of it`);
+    const want = spec?.kind ? BRIEF_KIND[spec.kind] : undefined;
+    if (fld && want && fld.type !== want) advise('Components', `${rec!.label} → ${fld.label} is ${fld.type}; "${c.ask}" needs it to be ${want}`);
+  }
 
   return out;
 }

@@ -64,10 +64,11 @@ export function fromProcedure(p: ProcedureSpec): UiAction {
 export function rowActions(entityName: string, row: any, roles: string[], opts: { transitions?: true | string[]; procedures?: string[] } | undefined): UiAction[] {
   if (!opts || !row) return [];
   const out: UiAction[] = [];
-  const wf = workflowOf(entityName);
-  if (wf && opts.transitions) {
-    for (const t of wf.transitions) {
-      if (!t.http || !t.from.includes(row.state) || !roles.some((r) => t.roles.includes(r))) continue;
+  // D15: every machine on the entity, each judged by the column it moves
+  const machines = Object.values(SPEC.workflows).filter((w) => w.entity === entityName);
+  if (machines.length && opts.transitions) {
+    for (const wf of machines) for (const t of wf.transitions) {
+      if (!t.http || !t.from.includes(row[wf.field ?? 'state']) || !roles.some((r) => t.roles.includes(r))) continue;
       if (Array.isArray(opts.transitions) && !opts.transitions.includes(t.action)) continue;
       out.push(fromTransition(entityName, t));
     }
@@ -88,7 +89,7 @@ function needsDialog(a: UiAction): boolean {
 /** Runs actions: opens a dialog when input is needed, otherwise executes directly. */
 export function useActionRunner(onDone?: (a: UiAction, result: any) => void) {
   const qc = useQueryClient();
-  const [pending, setPending] = React.useState<{ action: UiAction; row: any } | null>(null);
+  const [pending, setPending] = React.useState<{ action: UiAction; row: any; preset?: Record<string, unknown> } | null>(null);
   const [busy, setBusy] = React.useState<string | null>(null);
 
   const execute = React.useCallback(
@@ -113,15 +114,17 @@ export function useActionRunner(onDone?: (a: UiAction, result: any) => void) {
     [qc, onDone],
   );
 
+  // `preset`: inputs the caller already has (a picked slot's start, a seat): the dialog asks only for the rest
   const run = React.useCallback(
-    async (a: UiAction, row: any) => {
-      if (needsDialog(a)) {
-        setPending({ action: a, row });
+    async (a: UiAction, row: any, preset?: Record<string, unknown>) => {
+      const asked = preset ? { ...a, controls: a.controls.filter((c) => !(c.name in preset)) } : a;
+      if (needsDialog(asked)) {
+        setPending({ action: asked, row, preset });
         return;
       }
       setBusy(`${a.kind}:${a.name}:${row?.id ?? ''}`);
       try {
-        await execute(a, row, {}, null);
+        await execute(a, row, preset ?? {}, null);
       } catch (err) {
         toast.error(errorMessage(err));
       } finally {
@@ -142,7 +145,7 @@ export function useActionRunner(onDone?: (a: UiAction, result: any) => void) {
       note={pending.action.note}
       record={pending.row}
       submitLabel={pending.action.label}
-      onSubmit={(values, note) => execute(pending.action, pending.row, values, note)}
+      onSubmit={(values, note) => execute(pending.action, pending.row, { ...pending.preset, ...values }, note)}
     />
   ) : null;
 
@@ -207,12 +210,13 @@ export function useRecordActions(entityName: string, record: any, filter?: { pro
     queryFn: () => api.available(entityName, record.id),
     enabled: !!record?.id,
   });
-  const wf = workflowOf(entityName);
+  // D15: a record may move in several machines (its state, its payment state): look in each
+  const machines = [workflowOf(entityName), ...Object.values(SPEC.workflows).filter((w) => w.entity === entityName)].filter((w): w is NonNullable<typeof w> => !!w);
   const actions: UiAction[] = [];
   for (const a of q.data ?? []) {
     if (filter?.exclude?.includes(a.name)) continue;
     if (a.kind === 'transition') {
-      const t = wf?.transitions.find((x) => x.action === a.name);
+      const t = machines.map((w) => w.transitions.find((x) => x.action === a.name)).find(Boolean);
       if (t) actions.push({ ...fromTransition(entityName, t), enabled: a.enabled, reason: a.reason });
     } else {
       if (filter?.procedures && !filter.procedures.includes(a.name)) continue;

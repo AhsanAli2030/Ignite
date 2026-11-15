@@ -1,0 +1,344 @@
+{"actors": {"admin": {"role": "ADMIN"}}, "cases": [
+  {"id": "C25", "title": "Zero or negative budget amount refused", "rules": ["R17"], "actors": {"o": {"role": "ORGANISER"}}, "steps": [
+    {
+      "as": "o",
+      "do": "addBudgetItem",
+      "with": {"trip": "ref:Trip:name=Lisbon Long Weekend", "category": "FLIGHTS", "description": "Zero {uid}", "amount": 0},
+      "expect": "refused"
+    },
+    {
+      "as": "o",
+      "do": "addBudgetItem",
+      "with": {"trip": "ref:Trip:name=Lisbon Long Weekend", "category": "FLIGHTS", "description": "Negative {uid}", "amount": -2000},
+      "expect": "refused"
+    },
+    {
+      "as": "o",
+      "do": "addBudgetItem",
+      "with": {"trip": "ref:Trip:name=Lisbon Long Weekend", "category": "FLIGHTS", "description": "One cent {uid}", "amount": 1},
+      "save": "ok"
+    }
+  ]},
+  {"id": "C26", "title": "Traveller cannot see the budget", "rules": ["R18"], "actors": {"t": {"role": "TRAVELLER"}}, "steps": [
+    {
+      "as": "t",
+      "do": "addBudgetItem",
+      "with": {"trip": "ref:Trip:name=Lisbon Long Weekend", "category": "FLIGHTS", "description": "Sneaky {uid}", "amount": 1000},
+      "expect": 403
+    }
+  ]},
+  {"id": "C30", "title": "Start time must be on the activity's day", "rules": ["R30"], "actors": {"o": {"role": "ORGANISER"}}, "steps": [
+    {
+      "as": "o",
+      "do": "suggestActivity",
+      "with": {"trip": "ref:Trip:name=Lisbon Long Weekend", "title": "Wrong day {uid}", "day": "now+{n}d", "startTime": "now+{n}d+1d@09:00", "locationName": "Alfama"},
+      "expect": "refused"
+    },
+    {
+      "as": "o",
+      "do": "suggestActivity",
+      "with": {"trip": "ref:Trip:name=Lisbon Long Weekend", "title": "Right day {uid}", "day": "now+{n}d", "startTime": "now+{n}d@09:00", "locationName": "Alfama"},
+      "save": "ok"
+    }
+  ]},
+  {
+    "id": "C4",
+    "title": "Traveller suggests an activity",
+    "rules": ["R11", "R23", "R32"],
+    "actors": {"o": {"role": "ORGANISER"}, "t": {"register": true}},
+    "steps": [
+      {"get": "me/traveller", "as": "t", "save": "tr"},
+      {"as": "o", "do": "inviteTraveller", "with": {"trip": "ref:Trip:name=Lisbon Long Weekend", "email": "$tr.email"}, "save": "inv"},
+      {"as": "t", "do": "invitationFlow.accept", "on": "$inv"},
+      {
+        "as": "o",
+        "do": "suggestActivity",
+        "with": {"trip": "ref:Trip:name=Lisbon Long Weekend", "title": "First stop {uid}", "day": "now+{n}d", "locationName": "Alfama"},
+        "save": "a1"
+      },
+      {
+        "as": "o",
+        "do": "suggestActivity",
+        "with": {"trip": "ref:Trip:name=Lisbon Long Weekend", "title": "Second stop {uid}", "day": "now+{n}d", "locationName": "Belem"},
+        "save": "a2"
+      },
+      {
+        "as": "t",
+        "do": "suggestActivity",
+        "with": {"trip": "ref:Trip:name=Lisbon Long Weekend", "title": "Tram 28 ride {uid}", "day": "now+{n}d", "locationName": "Graca"},
+        "save": "a3"
+      },
+      {"read": "Activity", "on": "$a3", "as": "t", "save": "row", "check": [
+        {"path": "$row.state", "equals": "SUGGESTED"},
+        {"path": "$row.sortOrder", "equals": 3},
+        {"path": "$row.suggestedBy", "isNull": false}
+      ]}
+    ],
+    "browser": true
+  },
+  {"id": "C31", "title": "Traveller cannot suggest in a trip not accepted", "rules": ["R32"], "actors": {"o": {"role": "ORGANISER"}, "p": {"register": true}}, "steps": [
+    {"get": "me/traveller", "as": "p", "save": "pRow"},
+    {"as": "o", "do": "inviteTraveller", "with": {"trip": "ref:Trip:name=Highlands Hiking Week", "email": "$pRow.email"}, "save": "inv"},
+    {
+      "as": "p",
+      "do": "suggestActivity",
+      "with": {"trip": "ref:Trip:name=Highlands Hiking Week", "title": "Not allowed {uid}", "day": "now+{n}d", "locationName": "Glen Nevis"},
+      "expect": "refused"
+    }
+  ]},
+  {
+    "id": "C5",
+    "title": "Organiser confirms a suggestion",
+    "rules": ["R2", "R24", "R14"],
+    "actors": {"o": {"role": "ORGANISER"}},
+    "steps": [
+      {
+        "as": "o",
+        "do": "suggestActivity",
+        "with": {"trip": "ref:Trip:name=Lisbon Long Weekend", "title": "Tram 28 ride {uid}", "day": "now+{n}d", "locationName": "Graca"},
+        "save": "a"
+      },
+      {"as": "o", "do": "activityFlow.confirm", "on": "$a"},
+      {"read": "Activity", "on": "$a", "as": "o", "save": "row", "check": [
+        {"path": "$row.state", "equals": "CONFIRMED"},
+        {"path": "$row.confirmedAt", "isNull": false}
+      ]}
+    ],
+    "browser": true
+  },
+  {"id": "C15", "title": "Bad coordinates are refused", "rules": ["R19"], "actors": {"o": {"role": "ORGANISER"}}, "steps": [
+    {"read": "Trip", "on": "seed-trip-1", "as": "o", "save": "t"},
+    {
+      "as": "o",
+      "do": "suggestActivity",
+      "with": {"trip": "seed-trip-1", "title": "Bad lat {uid}", "day": "$t.startDate", "locationName": "Somewhere", "latitudeMicro": 95000000, "longitudeMicro": -9140000},
+      "expect": "refused"
+    },
+    {
+      "as": "o",
+      "do": "suggestActivity",
+      "with": {"trip": "seed-trip-1", "title": "Lat only {uid}", "day": "$t.startDate", "locationName": "Somewhere", "latitudeMicro": 38700000},
+      "expect": "refused"
+    },
+    {
+      "as": "o",
+      "do": "suggestActivity",
+      "with": {"trip": "seed-trip-1", "title": "Both {uid}", "day": "$t.startDate", "locationName": "Somewhere", "latitudeMicro": 38700000, "longitudeMicro": -9140000},
+      "save": "a1"
+    },
+    {
+      "as": "o",
+      "do": "suggestActivity",
+      "with": {"trip": "seed-trip-1", "title": "Neither {uid}", "day": "$t.startDate", "locationName": "Somewhere"},
+      "save": "a2"
+    }
+  ]},
+  {"id": "C6", "title": "Traveller cannot confirm or decline", "rules": ["R2"], "actors": {"o": {"role": "ORGANISER"}, "t": {"register": true}}, "steps": [
+    {"get": "me/traveller", "as": "t", "save": "tr"},
+    {"as": "o", "do": "inviteTraveller", "with": {"trip": "ref:Trip:name=Lisbon Long Weekend", "email": "$tr.email"}, "save": "inv"},
+    {"as": "t", "do": "invitationFlow.accept", "on": "$inv"},
+    {
+      "as": "o",
+      "do": "suggestActivity",
+      "with": {"trip": "ref:Trip:name=Lisbon Long Weekend", "title": "Walk {uid}", "day": "now+{n}d", "locationName": "Alfama"},
+      "save": "a"
+    },
+    {"as": "t", "do": "activityFlow.confirm", "on": "$a", "expect": 403},
+    {"as": "t", "do": "activityFlow.decline", "on": "$a", "with": {"note": "No thanks"}, "expect": 403},
+    {"read": "Activity", "on": "$a", "as": "o", "save": "row", "check": [{"path": "$row.state", "equals": "SUGGESTED"}]}
+  ]},
+  {
+    "id": "C16",
+    "title": "Organiser invites a traveller",
+    "rules": ["R6", "R20", "R26"],
+    "actors": {"o": {"role": "ORGANISER"}, "p": {"register": "travellerSignup"}},
+    "steps": [
+      {"get": "me/traveller", "as": "p", "save": "pt"},
+      {"as": "o", "do": "inviteTraveller", "with": {"trip": "seed-trip-1", "email": "$pt.email"}, "save": "inv"},
+      {"read": "Invitation", "on": "$inv", "as": "o", "save": "row", "check": [
+        {"path": "$row.state", "equals": "INVITED"},
+        {"path": "$row.invitedAt", "gt": 0}
+      ]},
+      {"list": "Invitation", "query": {"state": "INVITED"}, "as": "p", "save": "mine", "check": [{"path": "$mine.total", "gte": 1}]}
+    ],
+    "browser": true
+  },
+  {"id": "C17", "title": "Traveller cannot create trips or invite", "rules": ["R20", "R6"], "actors": {"t": {"register": "travellerSignup"}}, "steps": [
+    {"as": "t", "do": "inviteTraveller", "with": {"trip": "seed-trip-1", "email": "nobody{uid}@example.com"}, "expect": 403},
+    {"list": "Invitation", "query": {"email": "nobody{uid}@example.com"}, "as": "t", "save": "l", "check": [{"path": "$l.total", "equals": 0}]}
+  ]},
+  {"id": "C7", "title": "Decline needs a note", "rules": ["R12", "R24"], "actors": {"o": {"role": "ORGANISER"}}, "steps": [
+    {
+      "as": "o",
+      "do": "suggestActivity",
+      "with": {"trip": "ref:Trip:name=Lisbon Long Weekend", "title": "Night kayaking {uid}", "day": "now+{n}d", "locationName": "Tagus"},
+      "save": "a"
+    },
+    {"as": "o", "do": "activityFlow.decline", "on": "$a", "expect": "refused"},
+    {"read": "Activity", "on": "$a", "as": "o", "save": "mid", "check": [{"path": "$mid.state", "equals": "SUGGESTED"}]},
+    {"as": "o", "do": "activityFlow.decline", "on": "$a", "with": {"note": "Too late after the flight"}},
+    {"read": "Activity", "on": "$a", "as": "o", "save": "row", "check": [
+      {"path": "$row.state", "equals": "DECLINED"},
+      {"path": "$row.declineReason", "equals": "Too late after the flight"}
+    ]}
+  ]},
+  {
+    "id": "C18",
+    "title": "Traveller accepts and sees the trip",
+    "rules": ["R7", "R22"],
+    "actors": {"o": {"role": "ORGANISER"}, "p": {"register": "travellerSignup"}},
+    "steps": [
+      {"get": "me/traveller", "as": "p", "save": "pt"},
+      {"as": "o", "do": "inviteTraveller", "with": {"trip": "seed-trip-1", "email": "$pt.email"}, "save": "inv"},
+      {"as": "p", "do": "invitationFlow.accept", "on": "$inv"},
+      {"read": "Invitation", "on": "$inv", "as": "p", "save": "row", "check": [
+        {"path": "$row.state", "equals": "ACCEPTED"},
+        {"path": "$row.respondedAt", "gt": 0}
+      ]},
+      {"read": "Trip", "on": "seed-trip-1", "as": "p", "save": "trip", "check": [{"path": "$trip.id", "equals": "seed-trip-1"}]}
+    ],
+    "browser": true
+  },
+  {"id": "C8", "title": "Declined activity is final", "rules": ["R13"], "actors": {"o": {"role": "ORGANISER"}}, "steps": [
+    {
+      "as": "o",
+      "do": "suggestActivity",
+      "with": {"trip": "ref:Trip:name=Lisbon Long Weekend", "title": "Skip {uid}", "day": "now+{n}d", "locationName": "Sintra"},
+      "save": "a"
+    },
+    {"as": "o", "do": "activityFlow.decline", "on": "$a", "with": {"note": "Not suitable"}},
+    {"as": "o", "do": "activityFlow.confirm", "on": "$a", "expect": "refused"},
+    {"as": "o", "do": "activityFlow.reopen", "on": "$a", "expect": "refused"},
+    {"read": "Activity", "on": "$a", "as": "o", "save": "row", "check": [{"path": "$row.state", "equals": "DECLINED"}]}
+  ]},
+  {"id": "C19", "title": "No access before acceptance or on someone else's invitation", "rules": ["R7", "R22"], "actors": {"o": {"role": "ORGANISER"}, "p": {"register": "travellerSignup"}, "t": {"register": "travellerSignup"}}, "steps": [
+    {"get": "me/traveller", "as": "p", "save": "pt"},
+    {"as": "o", "do": "inviteTraveller", "with": {"trip": "seed-trip-1", "email": "$pt.email"}, "save": "inv"},
+    {"read": "Trip", "on": "seed-trip-1", "as": "p", "expect": 403},
+    {"as": "t", "do": "invitationFlow.accept", "on": "$inv", "expect": 403},
+    {"read": "Invitation", "on": "$inv", "as": "o", "save": "row", "check": [{"path": "$row.state", "equals": "INVITED"}]}
+  ]},
+  {
+    "id": "C9",
+    "title": "Confirmed activity moved back to suggested",
+    "rules": ["R31", "R14", "R2"],
+    "actors": {"o": {"role": "ORGANISER"}},
+    "steps": [
+      {
+        "as": "o",
+        "do": "suggestActivity",
+        "with": {"trip": "ref:Trip:name=Lisbon Long Weekend", "title": "Tram 28 ride {uid}", "day": "now+{n}d", "locationName": "Graca"},
+        "save": "a"
+      },
+      {"as": "o", "do": "activityFlow.confirm", "on": "$a"},
+      {"as": "o", "do": "activityFlow.reopen", "on": "$a"},
+      {"read": "Activity", "on": "$a", "as": "o", "save": "row", "check": [{"path": "$row.state", "equals": "SUGGESTED"}]}
+    ],
+    "browser": true
+  },
+  {"id": "C20", "title": "Duplicate invitation is refused", "rules": ["R21"], "actors": {"o": {"role": "ORGANISER"}, "p": {"register": "travellerSignup"}}, "steps": [
+    {"get": "me/traveller", "as": "p", "save": "pt"},
+    {"as": "o", "do": "inviteTraveller", "with": {"trip": "seed-trip-1", "email": "$pt.email"}, "save": "inv"},
+    {"as": "o", "do": "inviteTraveller", "with": {"trip": "seed-trip-1", "email": "$pt.email"}, "expect": "refused"},
+    {"as": "p", "do": "invitationFlow.accept", "on": "$inv"},
+    {"as": "o", "do": "inviteTraveller", "with": {"trip": "seed-trip-1", "email": "$pt.email"}, "expect": "refused"},
+    {"as": "o", "do": "invitationFlow.revoke", "on": "$inv"},
+    {"as": "o", "do": "inviteTraveller", "with": {"trip": "seed-trip-1", "email": "$pt.email"}, "save": "again"}
+  ]},
+  {
+    "id": "C10",
+    "title": "Organiser reorders a day",
+    "rules": ["R4", "R3", "R24"],
+    "actors": {"o": {"role": "ORGANISER"}},
+    "steps": [
+      {
+        "as": "o",
+        "do": "suggestActivity",
+        "with": {"trip": "ref:Trip:name=Lisbon Long Weekend", "title": "A {uid}", "day": "now+{n}d", "locationName": "Alfama"},
+        "save": "a"
+      },
+      {
+        "as": "o",
+        "do": "suggestActivity",
+        "with": {"trip": "ref:Trip:name=Lisbon Long Weekend", "title": "B {uid}", "day": "now+{n}d", "locationName": "Belem"},
+        "save": "b"
+      },
+      {
+        "as": "o",
+        "do": "suggestActivity",
+        "with": {"trip": "ref:Trip:name=Lisbon Long Weekend", "title": "C {uid}", "day": "now+{n}d", "locationName": "Graca"},
+        "save": "c"
+      },
+      {"as": "o", "do": "moveUp", "on": "$c"},
+      {"as": "o", "do": "moveUp", "on": "$c"},
+      {"read": "Activity", "on": "$a", "as": "o", "save": "ra", "check": [{"path": "$ra.sortOrder", "equals": 2}]},
+      {"read": "Activity", "on": "$b", "as": "o", "save": "rb", "check": [{"path": "$rb.sortOrder", "equals": 3}]},
+      {"read": "Activity", "on": "$c", "as": "o", "save": "rc", "check": [{"path": "$rc.sortOrder", "equals": 1}]}
+    ],
+    "browser": true
+  },
+  {
+    "id": "C21",
+    "title": "Revoking removes access",
+    "rules": ["R8"],
+    "actors": {"o": {"role": "ORGANISER"}, "p": {"register": "travellerSignup"}},
+    "steps": [
+      {"get": "me/traveller", "as": "p", "save": "pt"},
+      {"as": "o", "do": "inviteTraveller", "with": {"trip": "seed-trip-1", "email": "$pt.email"}, "save": "inv"},
+      {"as": "p", "do": "invitationFlow.accept", "on": "$inv"},
+      {"as": "o", "do": "invitationFlow.revoke", "on": "$inv"},
+      {"read": "Invitation", "on": "$inv", "as": "o", "save": "row", "check": [{"path": "$row.state", "equals": "REVOKED"}]},
+      {"read": "Trip", "on": "seed-trip-1", "as": "p", "expect": 403},
+      {"as": "p", "do": "postMessage", "with": {"trip": "seed-trip-1", "body": "hello {uid}"}, "expect": 403},
+      {"as": "p", "do": "invitationFlow.accept", "on": "$inv", "expect": "refused"}
+    ],
+    "browser": true
+  },
+  {"id": "C11", "title": "Traveller cannot reorder", "rules": ["R3"], "actors": {"o": {"role": "ORGANISER"}, "t": {"register": true}}, "steps": [
+    {"get": "me/traveller", "as": "t", "save": "tr"},
+    {"as": "o", "do": "inviteTraveller", "with": {"trip": "ref:Trip:name=Lisbon Long Weekend", "email": "$tr.email"}, "save": "inv"},
+    {"as": "t", "do": "invitationFlow.accept", "on": "$inv"},
+    {
+      "as": "o",
+      "do": "suggestActivity",
+      "with": {"trip": "ref:Trip:name=Lisbon Long Weekend", "title": "A {uid}", "day": "now+{n}d", "locationName": "Alfama"},
+      "save": "a"
+    },
+    {
+      "as": "o",
+      "do": "suggestActivity",
+      "with": {"trip": "ref:Trip:name=Lisbon Long Weekend", "title": "B {uid}", "day": "now+{n}d", "locationName": "Belem"},
+      "save": "b"
+    },
+    {"as": "t", "do": "moveUp", "on": "$b", "expect": 403},
+    {"as": "t", "do": "moveDown", "on": "$a", "expect": 403},
+    {"read": "Activity", "on": "$a", "as": "o", "save": "ra", "check": [{"path": "$ra.sortOrder", "equals": 1}]},
+    {"read": "Activity", "on": "$b", "as": "o", "save": "rb", "check": [{"path": "$rb.sortOrder", "equals": 2}]}
+  ]},
+  {
+    "id": "C22",
+    "title": "Group chat message",
+    "rules": ["R15", "R25"],
+    "actors": {"o": {"role": "ORGANISER"}, "p": {"register": "travellerSignup"}},
+    "steps": [
+      {"get": "me/traveller", "as": "p", "save": "pt"},
+      {"as": "o", "do": "inviteTraveller", "with": {"trip": "seed-trip-1", "email": "$pt.email"}, "save": "inv"},
+      {"as": "p", "do": "invitationFlow.accept", "on": "$inv"},
+      {"as": "p", "do": "postMessage", "with": {"trip": "seed-trip-1", "body": "Who's up for pastéis on day 2? {uid}"}, "save": "msg"},
+      {"read": "Message", "on": "$msg", "as": "p", "save": "row", "check": [
+        {"path": "$row.senderName", "equals": "$pt.fullName"},
+        {"path": "$row.sentAt", "gt": 0},
+        {"path": "$row.body", "contains": "pastéis"}
+      ]}
+    ],
+    "browser": true
+  },
+  {"id": "C23", "title": "Empty message and outsiders are refused", "rules": ["R16", "R15"], "actors": {"o": {"role": "ORGANISER"}, "p": {"register": "travellerSignup"}, "q": {"register": "travellerSignup"}}, "steps": [
+    {"get": "me/traveller", "as": "p", "save": "pt"},
+    {"as": "o", "do": "inviteTraveller", "with": {"trip": "seed-trip-1", "email": "$pt.email"}, "save": "inv"},
+    {"as": "p", "do": "invitationFlow.accept", "on": "$inv"},
+    {"as": "p", "do": "postMessage", "with": {"trip": "seed-trip-1", "body": "   "}, "expect": 400},
+    {"as": "q", "do": "postMessage", "with": {"trip": "seed-trip-1", "body": "let me in {uid}"}, "expect": 403},
+    {"list": "Message", "query": {"trip": "seed-trip-1"}, "as": "q", "save": "l", "check": [{"path": "$l.total", "equals": 0}]}
+  ]}
+]}

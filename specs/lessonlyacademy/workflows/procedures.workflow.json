@@ -1,0 +1,95 @@
+{"kind": "procedures", "procedures": [
+  {
+    "name": "addLesson",
+    "label": "Add lesson",
+    "roles": "TEACHER",
+    "input": {"course": {"type": "ref", "entity": "Course", "required": true, "label": "Course"}, "title": {"type": "string", "required": true, "max": 200, "label": "Title"}, "content": {"type": "text", "required": true, "label": "Lesson content"}, "position": {"type": "int", "required": true, "min": 1, "label": "Order in course"}},
+    "steps": [
+      {
+        "create": "Lesson",
+        "data": {"course": "$input.course", "title": "$input.title", "content": "$input.content", "position": "$input.position"},
+        "as": "l"
+      }
+    ],
+    "returns": {"id": "$l.id", "message": "Lesson added."}
+  },
+  {"name": "setPassMark", "label": "Set pass mark", "subject": "Test", "roles": "TEACHER|ADMIN", "input": {"passMarkPercent": {"type": "int", "required": true, "min": 1, "max": 100, "label": "Pass mark %", "default": 70}}, "steps": [{"set": {"passMarkPercent": "$input.passMarkPercent"}}], "ui": {
+    "successToast": "Pass mark saved."
+  }},
+  {
+    "name": "enrol",
+    "label": "Enrol",
+    "roles": "STUDENT",
+    "input": {"course": {
+      "type": "ref",
+      "entity": "Course",
+      "where": {"state": ["PUBLISHED"]},
+      "required": true,
+      "label": "Course"
+    }},
+    "pre": {"notExists": [
+      {"entity": "Enrolment", "where": {"student": "$actor.id", "course": "$input.course"}, "message": "You are already enrolled."}
+    ]},
+    "steps": [
+      {"create": "Enrolment", "data": {"student": "$actor.id", "course": "$input.course", "progressPercent": 0}, "as": "e"}
+    ],
+    "returns": {"id": "$e.id", "message": "You are enrolled."}
+  },
+  {
+    "name": "completeLesson",
+    "label": "Complete lesson",
+    "subject": "Lesson",
+    "roles": "STUDENT",
+    "steps": [
+      {"find": "Enrolment", "where": {"student": "$actor.id", "course": "$row.course"}, "as": "e", "require": true, "message": "Enrol on the course first."},
+      {"find": "LessonCompletion", "where": {"enrolment": "$e.id", "lesson": "$row.id"}, "as": "done", "require": false},
+      {"if": {"$done": {"isNull": true}}, "then": [
+        {"create": "LessonCompletion", "data": {"student": "$actor.id", "enrolment": "$e.id", "lesson": "$row.id"}},
+        {"create": "PointEntry", "data": {
+          "student": "$actor.id",
+          "course": "$row.course",
+          "reason": "LESSON_COMPLETED",
+          "points": 10,
+          "earnedOn": "$now"
+        }},
+        {"find": "Course", "id": "$row.course", "as": "c"},
+        {"find": "Enrolment", "id": "$e.id", "as": "e2"},
+        {
+          "set": {"lastLesson": "$row.id", "progressPercent": {
+            "min": [100, {"mulDiv": [{"count": "$e2.completions"}, 100, {"count": "$c.lessons"}], "round": "floor"}]
+          }},
+          "on": "$e2"
+        }
+      ]}
+    ],
+    "ui": {"successToast": "Lesson completed."}
+  },
+  {"name": "saveVideoPosition", "label": "Save video position", "subject": "Lesson", "roles": "STUDENT", "input": {"seconds": {"type": "int", "required": true, "min": 0}}, "steps": [
+    {"find": "Enrolment", "where": {"student": "$actor.id", "course": "$row.course"}, "as": "e", "require": true, "message": "Enrol on the course first."},
+    {"set": {"lastPositionSeconds": "$input.seconds", "lastLesson": "$row.id"}, "on": "$e"}
+  ]},
+  {
+    "name": "markAttempt",
+    "label": "Mark my answers",
+    "subject": "TestAttempt",
+    "roles": "STUDENT",
+    "pre": {"where": [
+      {"test": {"$row.scorePercent": 0, "$row.passed": false, "$row.student": "$actor.id"}, "message": "This attempt is already marked."}
+    ]},
+    "steps": [
+      {"set": {"scorePercent": {"score": ["$row.test.questions", "$row.answers"]}}},
+      {"find": "TestAttempt", "id": "$row.id", "as": "a"},
+      {"if": {"$a.scorePercent": {"gte": "$row.test.passMarkPercent"}}, "then": [
+        {"set": {"passed": true}},
+        {"create": "PointEntry", "data": {
+          "student": "$actor.id",
+          "course": "$row.test.course",
+          "reason": "TEST_PASSED",
+          "points": 50,
+          "earnedOn": "$now"
+        }}
+      ]}
+    ],
+    "ui": {"successToast": "Marked."}
+  }
+]}

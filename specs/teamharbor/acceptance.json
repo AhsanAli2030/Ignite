@@ -1,0 +1,168 @@
+{"actors": {"admin": {"role": "ADMIN"}}, "cases": [
+  {"id": "C4", "title": "Signing without a signature is refused", "rules": ["R10"], "actors": {"hr": {"role": "HR"}, "e": {"role": "EMPLOYEE"}}, "steps": [
+    {"as": "hr", "do": "createPolicy", "with": {"title": "Policy {uid}", "body": "Body text"}, "save": "p"},
+    {"as": "hr", "do": "policyFlow.publish", "on": "$p"},
+    {"list": "PolicySignoff", "query": {"policy": "$p.id", "limit": 5}, "as": "e", "save": "so"},
+    {"as": "e", "do": "signPolicy", "on": "$so.data.0", "expect": "refused"},
+    {"read": "PolicySignoff", "on": "$so.data.0", "as": "e", "save": "row", "check": [{"path": "$row.signedAt", "isNull": true}]}
+  ]},
+  {"id": "C5", "title": "Someone else cannot sign my sign-off", "rules": ["R11"], "actors": {"hr": {"role": "HR"}, "e": {"role": "EMPLOYEE"}, "m": {"role": "LINE_MANAGER"}}, "steps": [
+    {"as": "hr", "do": "createPolicy", "with": {"title": "Policy {uid}", "body": "Body text"}, "save": "p"},
+    {"as": "hr", "do": "policyFlow.publish", "on": "$p"},
+    {"list": "PolicySignoff", "query": {"policy": "$p.id", "limit": 5}, "as": "e", "save": "so"},
+    {"as": "m", "do": "signPolicy", "on": "$so.data.0", "with": {"fields": {"signature": "data:image/png;base64,AAAA"}}, "expect": 403},
+    {"read": "PolicySignoff", "on": "$so.data.0", "as": "e", "save": "row", "check": [{"path": "$row.signedAt", "isNull": true}]}
+  ]},
+  {"id": "C10", "title": "A new version is a separate draft; the published one stays published", "rules": ["R8"], "actors": {"hr": {"role": "HR"}}, "steps": [
+    {"as": "hr", "do": "createPolicy", "with": {"title": "Policy {uid}", "body": "Body text"}, "save": "p"},
+    {"as": "hr", "do": "policyFlow.publish", "on": "$p"},
+    {"as": "hr", "do": "newVersion", "on": "$p", "save": "v"},
+    {"read": "Policy", "on": "$v", "as": "hr", "save": "nv", "check": [{"path": "$nv.state", "equals": "DRAFT"}]},
+    {"read": "Policy", "on": "$p", "as": "hr", "save": "old", "check": [{"path": "$old.state", "equals": "PUBLISHED"}]}
+  ]},
+  {"id": "C12", "title": "Line manager never sees pay", "rules": ["R1", "R35"], "actors": {"m": {"role": "LINE_MANAGER"}}, "steps": [
+    {"list": "Employee", "query": {"limit": 5}, "as": "m", "save": "emps", "check": [{"path": "$emps.data.0.salary", "isNull": true}]},
+    {"list": "SalaryReview", "query": {"limit": 5}, "as": "m", "expect": 403}
+  ]},
+  {"id": "C25", "title": "HR cannot complete a draft review", "rules": ["R15"], "actors": {"hr": {"role": "HR"}}, "steps": [
+    {"as": "hr", "do": "startPerformanceReview", "on": "ref:Employee:fullName=Leo Dubois", "with": {"cycle": "C25-{uid}"}, "save": "rev"},
+    {"list": "PerformanceReview", "query": {"cycle": "C25-{uid}"}, "as": "hr", "save": "rows"},
+    {"as": "hr", "do": "performanceReviewFlow.complete", "on": "$rows.data.0", "expect": "refused"},
+    {"read": "PerformanceReview", "on": "$rows.data.0", "as": "hr", "save": "after", "check": [{"path": "$after.state", "equals": "DRAFT"}]}
+  ]},
+  {
+    "id": "C28",
+    "title": "Bulk training assignment",
+    "rules": ["R12", "R33"],
+    "actors": {"hr": {"role": "HR"}},
+    "steps": [
+      {"as": "hr", "do": "assignTraining", "on": "ref:Employee:fullName=Sam Park", "with": {"title": "Fire safety {uid}", "dueDate": "now+16d"}},
+      {"as": "hr", "do": "assignTraining", "on": "ref:Employee:fullName=Leo Dubois", "with": {"title": "Fire safety {uid}", "dueDate": "now+16d"}},
+      {"as": "hr", "do": "assignTraining", "on": "ref:Employee:fullName=Aisha Shah", "with": {"title": "Fire safety {uid}", "dueDate": "now+16d"}},
+      {"as": "hr", "do": "assignTraining", "on": "ref:Employee:fullName=Sana Larsen", "with": {"title": "Fire safety {uid}", "dueDate": "now+16d"}},
+      {"list": "TrainingAssignment", "query": {"title": "Fire safety {uid}"}, "as": "hr", "save": "rows", "check": [
+        {"path": "$rows.total", "equals": 4},
+        {"path": "$rows.data.0.state", "equals": "ASSIGNED"},
+        {"path": "$rows.data.0.assignedById", "isNull": false}
+      ]}
+    ],
+    "browser": true
+  },
+  {"id": "C33", "title": "Leave ending before it starts is refused", "rules": ["R28"], "actors": {"hr": {"role": "HR"}}, "steps": [
+    {"as": "hr", "do": "bookAbsence", "on": "ref:Employee:fullName=Leo Dubois", "with": {"kind": "LEAVE", "startDate": "now+30d", "endDate": "now+28d"}, "expect": "refused"},
+    {"as": "hr", "do": "bookAbsence", "on": "ref:Employee:fullName=Leo Dubois", "with": {"kind": "LEAVE", "startDate": "now+40d", "endDate": "now+44d"}},
+    {"as": "hr", "do": "bookAbsence", "on": "ref:Employee:fullName=Leo Dubois", "with": {"kind": "LEAVE", "startDate": "now+50d", "endDate": "now+50d"}}
+  ]},
+  {"id": "C37", "title": "Only HR changes employee records and status", "rules": ["R24"], "actors": {"hr": {"role": "HR"}, "mgr": {"role": "LINE_MANAGER"}}, "steps": [
+    {"as": "mgr", "do": "employeeFlow.leave", "on": "ref:Employee:email=sampark@teamharbor.dev", "expect": 403},
+    {"read": "Employee", "on": "ref:Employee:email=sampark@teamharbor.dev", "as": "hr", "save": "s0", "check": [{"path": "$s0.state", "equals": "ONBOARDING"}]},
+    {"as": "hr", "do": "employeeFlow.activate", "on": "ref:Employee:email=sampark@teamharbor.dev"},
+    {"read": "Employee", "on": "ref:Employee:email=sampark@teamharbor.dev", "as": "hr", "save": "s1", "check": [{"path": "$s1.state", "equals": "ACTIVE"}]},
+    {"as": "hr", "do": "employeeFlow.leave", "on": "ref:Employee:email=sampark@teamharbor.dev"},
+    {"as": "hr", "do": "employeeFlow.activate", "on": "ref:Employee:email=sampark@teamharbor.dev", "expect": "refused"},
+    {"as": "hr", "do": "employeeFlow.returnFromLeave", "on": "ref:Employee:email=sampark@teamharbor.dev", "expect": "refused"},
+    {"as": "hr", "do": "employeeFlow.startLeave", "on": "ref:Employee:email=sampark@teamharbor.dev", "expect": "refused"},
+    {"read": "Employee", "on": "ref:Employee:email=sampark@teamharbor.dev", "as": "hr", "save": "s2", "check": [{"path": "$s2.state", "equals": "LEFT"}]}
+  ]},
+  {"id": "C2", "title": "New starter in onboarding also gets a sign-off", "rules": ["R4"], "actors": {"hr": {"role": "HR"}}, "steps": [
+    {"as": "hr", "do": "createPolicy", "with": {"title": "Code of Conduct {uid}", "body": "Be kind."}, "save": "p"},
+    {"as": "hr", "do": "policyFlow.publish", "on": "$p"},
+    {"list": "PolicySignoff", "query": {"policy": "$p.id", "employee": "ref:Employee:email=sampark@teamharbor.dev"}, "as": "hr", "save": "rows", "check": [
+      {"path": "$rows.total", "equals": 1},
+      {"path": "$rows.data.0.signedAt", "isNull": true},
+      {"path": "$rows.data.0.dueDate", "isNull": false}
+    ]}
+  ]},
+  {"id": "C22", "title": "Submitting without a rating is refused", "rules": ["R16"], "actors": {"hr": {"role": "HR"}, "m": {"role": "LINE_MANAGER"}}, "steps": [
+    {"as": "hr", "do": "startPerformanceReview", "on": "ref:Employee:fullName=Aisha Shah", "with": {"cycle": "Cycle {uid}"}, "save": "rev"},
+    {"as": "m", "do": "performanceReviewFlow.submit", "on": "$rev", "expect": "refused"},
+    {"read": "PerformanceReview", "on": "$rev", "as": "hr", "save": "row", "check": [{"path": "$row.state", "equals": "DRAFT"}]}
+  ]},
+  {"id": "C23", "title": "Send back needs a note", "rules": ["R14", "R34"], "actors": {"hr": {"role": "HR"}, "m": {"role": "LINE_MANAGER"}}, "steps": [
+    {"as": "hr", "do": "startPerformanceReview", "on": "ref:Employee:fullName=Aisha Shah", "with": {"cycle": "Cycle {uid}"}, "save": "rev"},
+    {"as": "m", "do": "performanceReviewFlow.submit", "on": "$rev", "with": {"fields": {"rating": 4}}},
+    {"as": "hr", "do": "performanceReviewFlow.sendBack", "on": "$rev", "expect": "refused"},
+    {"read": "PerformanceReview", "on": "$rev", "as": "hr", "save": "mid", "check": [{"path": "$mid.state", "equals": "SUBMITTED"}]},
+    {"as": "hr", "do": "performanceReviewFlow.sendBack", "on": "$rev", "with": {"note": "Add examples for the rating"}},
+    {"read": "PerformanceReview", "on": "$rev", "as": "hr", "save": "after", "check": [{"path": "$after.state", "equals": "DRAFT"}]}
+  ]},
+  {
+    "id": "C24",
+    "title": "Manager resubmits and HR completes",
+    "rules": ["R14", "R15"],
+    "actors": {"hr": {"role": "HR"}, "m": {"role": "LINE_MANAGER"}},
+    "steps": [
+      {"as": "hr", "do": "startPerformanceReview", "on": "ref:Employee:fullName=Aisha Shah", "with": {"cycle": "Cycle {uid}"}, "save": "rev"},
+      {"as": "m", "do": "performanceReviewFlow.submit", "on": "$rev", "with": {"fields": {"rating": 4}}},
+      {"as": "hr", "do": "performanceReviewFlow.sendBack", "on": "$rev", "with": {"note": "Add examples for the rating"}},
+      {"as": "m", "do": "performanceReviewFlow.submit", "on": "$rev", "with": {"fields": {"rating": 3}}},
+      {"as": "hr", "do": "performanceReviewFlow.complete", "on": "$rev"},
+      {"read": "PerformanceReview", "on": "$rev", "as": "hr", "save": "row", "check": [
+        {"path": "$row.state", "equals": "COMPLETED"},
+        {"path": "$row.rating", "equals": 3}
+      ]}
+    ],
+    "browser": true
+  },
+  {
+    "id": "C9",
+    "title": "A new version needs signing again",
+    "rules": ["R7", "R4"],
+    "actors": {"hr": {"role": "HR"}, "emp": {"role": "EMPLOYEE"}},
+    "steps": [
+      {"as": "hr", "do": "createPolicy", "with": {"title": "Policy {uid}", "body": "Version one text"}, "save": "p"},
+      {"as": "hr", "do": "policyFlow.publish", "on": "$p"},
+      {"list": "PolicySignoff", "query": {"policy": "$p.id"}, "as": "emp", "save": "so"},
+      {"as": "emp", "do": "signPolicy", "on": "$so.data.0"},
+      {"read": "PolicySignoff", "on": "$so.data.0", "as": "emp", "save": "signed", "check": [{"path": "$signed.signedAt", "isNull": false}]},
+      {"as": "hr", "do": "newVersion", "on": "$p", "save": "p2"},
+      {"as": "hr", "do": "policyFlow.publish", "on": "$p2"},
+      {"list": "PolicySignoff", "query": {"policy": "$p2.id"}, "as": "emp", "save": "so2", "check": [
+        {"path": "$so2.total", "equals": 1},
+        {"path": "$so2.data.0.signedAt", "isNull": true}
+      ]},
+      {"read": "PolicySignoff", "on": "$so.data.0", "as": "emp", "save": "old", "check": [{"path": "$old.signedAt", "isNull": false}]}
+    ],
+    "browser": true
+  },
+  {"id": "C21", "title": "Manager cannot rate someone outside their team", "rules": ["R2", "R23"], "actors": {"hr": {"role": "HR"}, "m": {"role": "LINE_MANAGER"}}, "steps": [
+    {"as": "hr", "do": "startPerformanceReview", "on": "ref:Employee:email=sampark@teamharbor.dev", "with": {"cycle": "2026 H2 {uid}"}, "save": "rev"},
+    {"as": "m", "do": "performanceReviewFlow.submit", "on": "$rev", "with": {"fields": {"rating": 4}}, "expect": 403},
+    {"read": "PerformanceReview", "on": "$rev", "as": "m", "expect": 403}
+  ]},
+  {
+    "id": "C38",
+    "title": "Manager is named reviewer when HR starts a review",
+    "rules": ["R32"],
+    "actors": {"hr": {"role": "HR"}},
+    "steps": [
+      {"as": "hr", "do": "startPerformanceReview", "on": "ref:Employee:email=aishashah@teamharbor.dev", "with": {"cycle": "2026 H2 {uid}"}, "save": "rev"},
+      {"read": "PerformanceReview", "on": "$rev", "as": "hr", "save": "row", "check": [
+        {"path": "$row.state", "equals": "DRAFT"},
+        {"path": "$row.cycle", "equals": "2026 H2 {uid}"},
+        {"path": "$row.employeeId", "equals": "ref:Employee:email=aishashah@teamharbor.dev"},
+        {"path": "$row.reviewerId", "equals": "ref:Employee:email=leodubois@teamharbor.dev"}
+      ]}
+    ],
+    "browser": true
+  },
+  {
+    "id": "C3",
+    "title": "Employee signs a policy",
+    "rules": ["R10", "R7"],
+    "actors": {"hr": {"role": "HR"}, "e": {"role": "EMPLOYEE"}},
+    "steps": [
+      {"as": "hr", "do": "createPolicy", "with": {"title": "Code of Conduct {uid}", "body": "Be kind."}, "save": "p"},
+      {"as": "hr", "do": "policyFlow.publish", "on": "$p"},
+      {"as": "hr", "do": "newVersion", "on": "$p", "save": "p2"},
+      {"as": "hr", "do": "policyFlow.publish", "on": "$p2"},
+      {"list": "PolicySignoff", "query": {"policy": "$p2.id", "limit": 5}, "as": "e", "save": "s"},
+      {"as": "e", "do": "signPolicy", "on": "$s.data.0"},
+      {"read": "PolicySignoff", "on": "$s.data.0", "as": "e", "save": "row", "check": [
+        {"path": "$row.signedAt", "isNull": false},
+        {"path": "$row.policyVersion", "equals": 2}
+      ]}
+    ],
+    "browser": true
+  }
+]}

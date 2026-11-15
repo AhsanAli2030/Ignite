@@ -13,6 +13,16 @@ import {
 import { Prisma } from '../prisma/client';
 import type { Response } from 'express';
 
+/**
+ * P26: a body zod refused, as a 400 that says which field is wrong and why (`errors: [{ path, message }]`), so a form
+ * shows each message beside its field; `message` keeps the whole story in one line.
+ */
+export function badInput(err: unknown): BadRequestException {
+  const issues = (err as { issues?: { path: PropertyKey[]; message: string }[] })?.issues ?? [];
+  const message = issues.length ? issues.map((i) => (i.path.length ? `${i.path.join('.')}: ${i.message}` : i.message)).join('; ') : 'Invalid input';
+  return new BadRequestException({ message, statusCode: 400, errors: issues.map((i) => ({ path: i.path.map((p) => String(p)), message: i.message })) });
+}
+
 /** Throw an HTTP error with a business message (compiled `assert`/`pre` use this). */
 export function httpError(status: number, message: string, details?: Record<string, unknown>): HttpException {
   const body = { message, statusCode: status, ...(details ?? {}) };

@@ -1,0 +1,210 @@
+{
+  "kind": "stateMachine",
+  "name": "groupFlow",
+  "label": "Group",
+  "subject": "Group",
+  "initial": "ACTIVE",
+  "states": ["ACTIVE", "ARCHIVED"],
+  "final": [],
+  "transitions": [
+    {
+      "action": "archive",
+      "label": "Archive group",
+      "from": ["ACTIVE"],
+      "to": "ARCHIVED",
+      "roles": "MEMBER",
+      "pre": {"exists": [
+        {
+          "entity": "Membership",
+          "where": {"group": "$row.id", "user": "$actor.id", "groupRole": "ADMIN", "removedOn": {"isNull": true}},
+          "message": "Only the group admin can archive the group",
+          "status": 403
+        }
+      ]},
+      "effects": [{"set": {"archivedAt": "$now"}}],
+      "ui": {"confirm": "Archive this group? Check that everyone is settled up first."}
+    },
+    {
+      "action": "unarchive",
+      "label": "Unarchive group",
+      "from": ["ARCHIVED"],
+      "to": "ACTIVE",
+      "roles": "MEMBER",
+      "pre": {"exists": [
+        {
+          "entity": "Membership",
+          "where": {"group": "$row.id", "user": "$actor.id", "groupRole": "ADMIN", "removedOn": {"isNull": true}},
+          "message": "Only the group admin can unarchive the group",
+          "status": 403
+        }
+      ]},
+      "effects": [{"set": {"archivedAt": null}}]
+    }
+  ],
+  "procedures": [
+    {
+      "name": "addExpense",
+      "label": "Add expense",
+      "subject": "Group",
+      "roles": "MEMBER",
+      "when": ["ACTIVE"],
+      "input": {"description": {"type": "string", "required": true, "max": 200, "label": "What for"}, "amount": {"type": "money", "required": true, "min": 1, "label": "Total amount"}, "date": {"type": "date", "required": true, "label": "Date"}, "paidBy": {"type": "ref", "entity": "Membership", "where": {"group": "$row.id"}, "required": true, "label": "Paid by"}, "splitMethod": {"type": "enumOf", "of": "Expense.splitMethod", "required": true, "label": "Split method"}, "category": {"type": "enumOf", "of": "Expense.category", "label": "Category"}, "note": {"type": "text", "max": 2000, "label": "Note"}, "currency": {"type": "enumOf", "of": "Expense.currency", "required": true, "label": "Currency paid in"}, "exchangeRate": {"type": "int", "min": 1, "label": "Exchange rate (millionths)"}, "participants": {
+        "type": "lines",
+        "from": "$row.memberships",
+        "quantity": {"min": 1, "max": 1000000000},
+        "min": 1,
+        "display": ["displayName"],
+        "label": "Split between (equal: 1; exact: amount; percentage: %)"
+      }},
+      "pre": {"where": [
+        {
+          "test": {"any": [{"$input.currency": "$row.currency"}, {"$input.exchangeRate": {"isNull": false}}]},
+          "message": "Give an exchange rate for a different currency"
+        }
+      ]},
+      "steps": [
+        {
+          "find": "Membership",
+          "where": {"group": "$row.id", "user": "$actor.id", "removedOn": {"isNull": true}, "leftOn": {"isNull": true}},
+          "as": "me",
+          "message": "You are not in this group"
+        },
+        {"find": "Membership", "id": "$input.paidBy", "as": "payer"},
+        {"assert": {"$payer.removedOn": {"isNull": true}}, "message": "The payer has been removed from the group"},
+        {
+          "create": "Expense",
+          "data": {
+            "group": "$row.id",
+            "description": "$input.description",
+            "amount": "$input.amount",
+            "date": "$input.date",
+            "paidBy": "$input.paidBy",
+            "splitMethod": "$input.splitMethod",
+            "category": "$input.category",
+            "note": "$input.note",
+            "currency": "$input.currency",
+            "exchangeRate": {"if": {"$input.currency": "$row.currency"}, "then": 1000000, "else": "$input.exchangeRate"},
+            "amountInGroupCurrency": {"if": {"$input.currency": "$row.currency"}, "then": "$input.amount", "else": {"mulDiv": ["$input.amount", "$input.exchangeRate", 1000000], "round": "halfUp"}},
+            "addedBy": "$me.id",
+            "addedAt": "$now"
+          },
+          "as": "e"
+        },
+        {"each": "$input.participants", "as": "p", "do": [
+          {"if": {"$input.splitMethod": "EXACT"}, "then": [
+            {"create": "ExpenseShare", "data": {"expense": "$e.id", "member": "$p.item", "amount": "$p.quantity"}}
+          ]},
+          {"if": {"$input.splitMethod": "PERCENTAGE"}, "then": [
+            {"assert": {"$p.quantity": {"lte": 100}}, "message": "A percentage can't be over 100"},
+            {"create": "ExpenseShare", "data": {
+              "expense": "$e.id",
+              "member": "$p.item",
+              "percentage": "$p.quantity",
+              "amount": {"mulDiv": ["$e.amountInGroupCurrency", "$p.quantity", 100], "round": "floor"}
+            }}
+          ]},
+          {"if": {"$input.splitMethod": "EQUAL"}, "then": [
+            {"create": "ExpenseShare", "data": {"expense": "$e.id", "member": "$p.item", "amount": 0}}
+          ]},
+          {"find": "Membership", "id": "$p.item", "as": "pm"},
+          {"assert": {"$pm.group": "$row.id"}, "message": "Everyone in the split must be in this group"},
+          {"notify": {"to": "$pm.user", "title": "{$input.description} was added to {name}", "kind": "expenses"}}
+        ]},
+        {"aggregate": {
+          "entity": "Expense",
+          "id": "$e.id",
+          "set": {"participantCount": {"fn": "count", "of": "ExpenseShare", "via": "expense"}, "percentTotal": {"fn": "sum", "of": "ExpenseShare.percentage", "via": "expense"}}
+        }},
+        {"find": "Expense", "id": "$e.id", "as": "e2"},
+        {"if": {"$input.splitMethod": "EQUAL"}, "then": [
+          {"update": "ExpenseShare", "where": {"expense": "$e.id"}, "set": {
+            "amount": {"mulDiv": ["$e2.amountInGroupCurrency", 1, "$e2.participantCount"], "round": "floor"}
+          }},
+          {"find": "ExpenseShare", "where": {"expense": "$e.id"}, "as": "first"},
+          {
+            "adjust": "ExpenseShare",
+            "id": "$first.id",
+            "field": "amount",
+            "by": {"sub": [
+              "$e2.amountInGroupCurrency",
+              {"mul": [
+                {"mulDiv": ["$e2.amountInGroupCurrency", 1, "$e2.participantCount"], "round": "floor"},
+                "$e2.participantCount"
+              ]}
+            ]},
+            "min": 0,
+            "message": "Could not split"
+          }
+        ]},
+        {"if": {"$input.splitMethod": "PERCENTAGE"}, "then": [
+          {"assert": {"$e2.percentTotal": 100}, "message": "Percentages must add up to 100%"},
+          {"aggregate": {
+            "entity": "Expense",
+            "id": "$e.id",
+            "set": {"sharesTotal": {"fn": "sum", "of": "ExpenseShare.amount", "via": "expense"}}
+          }},
+          {"find": "Expense", "id": "$e.id", "as": "e3"},
+          {"find": "ExpenseShare", "where": {"expense": "$e.id"}, "as": "first2"},
+          {"adjust": "ExpenseShare", "id": "$first2.id", "field": "amount", "by": {"sub": ["$e3.amountInGroupCurrency", "$e3.sharesTotal"]}, "min": 0, "message": "Could not split"}
+        ]},
+        {"aggregate": {
+          "entity": "Expense",
+          "id": "$e.id",
+          "set": {"sharesTotal": {"fn": "sum", "of": "ExpenseShare.amount", "via": "expense"}}
+        }},
+        {"find": "Expense", "id": "$e.id", "as": "e4"},
+        {"assert": {"$e4.sharesTotal": "$e4.amountInGroupCurrency"}, "message": "Shares must add up exactly to the total"}
+      ],
+      "returns": {"id": "$e.id", "message": "Expense added."}
+    },
+    {
+      "name": "recordSettlement",
+      "label": "Record settlement",
+      "subject": "Group",
+      "roles": "MEMBER",
+      "when": ["ACTIVE"],
+      "input": {"fromMember": {"type": "ref", "entity": "Membership", "where": {"group": "$row.id"}, "required": true, "label": "Paid by"}, "toMember": {"type": "ref", "entity": "Membership", "where": {"group": "$row.id"}, "required": true, "label": "Paid to"}, "amount": {"type": "money", "required": true, "min": 1, "label": "Amount"}, "date": {"type": "date", "required": true, "label": "Date"}, "note": {
+        "type": "string",
+        "max": 200,
+        "label": "Note"
+      }},
+      "pre": {"where": [
+        {"test": {"$input.fromMember": {"ne": "$input.toMember"}}, "message": "Pick two different people"}
+      ]},
+      "steps": [
+        {
+          "find": "Membership",
+          "where": {"group": "$row.id", "user": "$actor.id", "removedOn": {"isNull": true}, "leftOn": {"isNull": true}},
+          "as": "me",
+          "message": "You are not in this group"
+        },
+        {"assert": {"$me.id": ["$input.fromMember", "$input.toMember"]}, "message": "Only the payer or the recipient can record a settlement", "status": 403},
+        {
+          "create": "Settlement",
+          "data": {"group": "$row.id", "fromMember": "$input.fromMember", "toMember": "$input.toMember", "amount": "$input.amount", "date": "$input.date", "note": "$input.note"},
+          "as": "s"
+        },
+        {"find": "Membership", "id": "$input.fromMember", "as": "fm"},
+        {"find": "Membership", "id": "$input.toMember", "as": "tm"},
+        {
+          "if": {"$me.id": "$input.fromMember"},
+          "then": [
+            {"notify": {
+              "to": "$tm.user",
+              "title": "{$fm.displayName} paid you {money:$input.amount}",
+              "kind": "settlements"
+            }}
+          ],
+          "else": [
+            {"notify": {
+              "to": "$fm.user",
+              "title": "{$tm.displayName} recorded your payment of {money:$input.amount}",
+              "kind": "settlements"
+            }}
+          ]
+        }
+      ],
+      "returns": {"id": "$s.id", "message": "Settlement recorded."}
+    }
+  ]
+}

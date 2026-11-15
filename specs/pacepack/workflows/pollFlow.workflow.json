@@ -1,0 +1,175 @@
+{
+  "kind": "stateMachine",
+  "name": "pollFlow",
+  "subject": "Poll",
+  "initial": "OPEN",
+  "states": [
+    "OPEN",
+    "CLOSED"
+  ],
+  "final": [
+    "CLOSED"
+  ],
+  "transitions": [
+    {
+      "action": "close",
+      "label": "Close poll",
+      "from": [
+        "OPEN"
+      ],
+      "to": "CLOSED",
+      "roles": "GROUP_LEADER|ORGANISER",
+      "effects": [
+        {
+          "set": {
+            "closedAt": "$now"
+          }
+        }
+      ]
+    },
+    {
+      "action": "autoClose",
+      "label": "Close poll",
+      "from": [
+        "OPEN"
+      ],
+      "to": "CLOSED",
+      "roles": "system",
+      "effects": [
+        {
+          "set": {
+            "closedAt": "$now"
+          }
+        }
+      ],
+      "timeout": {
+        "after": "PT0S",
+        "since": "closesAt"
+      }
+    }
+  ],
+  "procedures": [
+    {
+      "name": "createPoll",
+      "label": "Start a poll",
+      "roles": "GROUP_LEADER|ORGANISER",
+      "input": {
+        "question": {
+          "type": "string",
+          "required": true,
+          "max": 250,
+          "label": "Question"
+        },
+        "group": {
+          "type": "ref",
+          "entity": "RunningGroup",
+          "required": true,
+          "label": "Running group"
+        },
+        "closesAt": {
+          "type": "datetime",
+          "label": "Closes at"
+        },
+        "option1": {
+          "type": "string",
+          "required": true,
+          "max": 120,
+          "label": "Choice 1"
+        },
+        "option2": {
+          "type": "string",
+          "required": true,
+          "max": 120,
+          "label": "Choice 2"
+        },
+        "option3": {
+          "type": "string",
+          "max": 120,
+          "label": "Choice 3"
+        },
+        "option4": {
+          "type": "string",
+          "max": 120,
+          "label": "Choice 4"
+        }
+      },
+      "steps": [
+        {
+          "create": "Poll",
+          "data": {
+            "question": "$input.question",
+            "group": "$input.group",
+            "closesAt": "$input.closesAt",
+            "createdBy": "$actor.member.id"
+          },
+          "as": "p"
+        },
+        {
+          "create": "PollOption",
+          "data": {
+            "poll": "$p.id",
+            "label": "$input.option1",
+            "sortOrder": 1
+          }
+        },
+        {
+          "create": "PollOption",
+          "data": {
+            "poll": "$p.id",
+            "label": "$input.option2",
+            "sortOrder": 2
+          }
+        },
+        {
+          "if": {
+            "$input.option3": {
+              "isNull": false
+            }
+          },
+          "then": [
+            {
+              "create": "PollOption",
+              "data": {
+                "poll": "$p.id",
+                "label": "$input.option3",
+                "sortOrder": 3
+              }
+            }
+          ]
+        },
+        {
+          "if": {
+            "$input.option4": {
+              "isNull": false
+            }
+          },
+          "then": [
+            {
+              "create": "PollOption",
+              "data": {
+                "poll": "$p.id",
+                "label": "$input.option4",
+                "sortOrder": 4
+              }
+            }
+          ]
+        },
+        {
+          "notify": {
+            "to": {
+              "roles": [
+                "MEMBER"
+              ]
+            },
+            "title": "New poll: {$input.question}",
+            "kind": "polls"
+          }
+        }
+      ],
+      "returns": {
+        "id": "$p.id",
+        "message": "Poll started."
+      }
+    }
+  ]
+}

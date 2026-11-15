@@ -24,7 +24,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { cn } from '@/lib/utils';
 import { api, errorMessage } from './api';
 import { sizeText } from './el-attachments';
-import { initials, part, tintOf, type ElBase } from './el-kit';
+import { heightOf, initials, part, tintOf, type ElBase } from './el-kit';
 import { timeAgo } from './format';
 import { liveStatus, useLive, useLiveStatus } from './live';
 import { SPEC } from './spec';
@@ -141,12 +141,13 @@ export function ElChat(props: ChatProps) {
     </div>
   );
   const newChat = starting && <NewConversation onClose={() => setStarting(false)} onOpen={(id) => (setOpen(id), setStarting(false))} />;
-  const h = height ?? 'h-[36rem]';
+  const sized = heightOf(height, 'h-[36rem]');
+  const h = sized.cls;
 
   if (variant === 'dock') {
     const n = unread.data?.total ?? 0;
     const panel = (
-      <div {...part(EL, 'panel', parts, cn('flex flex-col overflow-hidden rounded-2xl border border-border bg-card text-card-foreground shadow-xl', place === 'inline' ? cn('w-full max-w-md', h) :'h-[min(34rem,calc(100vh-7rem))] w-[min(24rem,calc(100vw-2rem))]'))} role="dialog" aria-label={title ?? t('el.chat.title')}>
+      <div {...part(EL, 'panel', parts, cn('flex flex-col overflow-hidden rounded-2xl border border-border bg-card text-card-foreground shadow-xl', place === 'inline' ? cn('w-full max-w-md', h) :'h-[min(34rem,calc(100vh-7rem))] w-[min(24rem,calc(100vw-2rem))]'))} style={place === 'inline' ? sized.style : undefined} role="dialog" aria-label={title ?? t('el.chat.title')}>
         {current || recordMode ? thread : list}
       </div>
     );
@@ -170,7 +171,7 @@ export function ElChat(props: ChatProps) {
 
   if (variant === 'stacked' || recordMode) {
     return (
-      <div {...part(EL, 'root', parts, cn('@container flex flex-col overflow-hidden rounded-2xl border border-border bg-card text-card-foreground', h, className))} data-variant={variant}>
+      <div {...part(EL, 'root', parts, cn('@container flex flex-col overflow-hidden rounded-2xl border border-border bg-card text-card-foreground', h, className))} style={sized.style} data-variant={variant}>
         {current ? thread : list}
         {newChat}
       </div>
@@ -179,7 +180,7 @@ export function ElChat(props: ChatProps) {
 
   if (variant === 'rail') {
     return (
-      <div ref={rootRef} {...part(EL, 'root', parts, cn('@container grid overflow-hidden rounded-2xl border border-border bg-card text-card-foreground', h, className), current ? 'open' : undefined)} style={{ gridTemplateColumns: 'auto 1fr' }} data-variant={variant}>
+      <div ref={rootRef} {...part(EL, 'root', parts, cn('@container grid overflow-hidden rounded-2xl border border-border bg-card text-card-foreground', h, className), current ? 'open' : undefined)} style={{ gridTemplateColumns: 'auto 1fr', ...sized.style }} data-variant={variant}>
         <Rail v={v} parts={parts} selected={current} onPick={setOpen} onNew={() => setStarting(true)} />
         <div className="flex min-w-0">
           <div className="flex min-w-0 flex-1 flex-col">{thread}</div>
@@ -192,7 +193,7 @@ export function ElChat(props: ChatProps) {
 
   // split: the list beside the conversation once there is room (a container query: the grid sits inside the container)
   return (
-    <div ref={rootRef} {...part(EL, 'root', parts, cn('@container overflow-hidden rounded-2xl border border-border bg-card text-card-foreground', h, className), current ? 'open' : undefined)} data-variant={variant}>
+    <div ref={rootRef} {...part(EL, 'root', parts, cn('@container overflow-hidden rounded-2xl border border-border bg-card text-card-foreground', h, className), current ? 'open' : undefined)} style={sized.style} data-variant={variant}>
       <div className="grid h-full @3xl:grid-cols-[20rem_1fr]">
         <div className={cn('min-h-0 border-border @3xl:flex @3xl:flex-col @3xl:border-r', current ? 'hidden' : 'flex flex-col')}>{list}</div>
         <div className={cn('min-h-0 min-w-0 flex-col', current ? 'flex' : 'hidden @3xl:flex')}>{thread}</div>

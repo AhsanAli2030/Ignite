@@ -1,0 +1,53 @@
+{
+  "kind": "stateMachine",
+  "name": "eventFlow",
+  "label": "Author event",
+  "subject": "Event",
+  "initial": "SCHEDULED",
+  "states": ["SCHEDULED", "COMPLETED", "CANCELLED"],
+  "final": ["COMPLETED", "CANCELLED"],
+  "transitions": [
+    {"action": "completeEvent", "label": "Mark event completed", "from": "SCHEDULED", "to": "COMPLETED", "roles": "BOOKSELLER|OWNER", "effects": [{"set": {"completedAt": "$now"}}]},
+    {
+      "action": "cancelEvent",
+      "label": "Cancel event",
+      "from": "SCHEDULED",
+      "to": "CANCELLED",
+      "roles": "OWNER|BOOKSELLER",
+      "pre": {"requireNote": "Why is the event cancelled? Customers will see this"},
+      "effects": [
+        {"set": {"cancelReason": "$note", "cancelledAt": "$now"}},
+        {"each": "$row.bookings", "as": "b", "do": [
+          {"if": {"$b.state": "CONFIRMED"}, "then": [
+            {"transition": {"workflow": "eventBookingFlow", "action": "cancelBooking", "target": "$b.id"}},
+            {"notify": {
+              "to": "$b.customer.user",
+              "title": "{title} was cancelled and your booking refunded",
+              "body": "{$note}",
+              "kind": "bookings"
+            }}
+          ]}
+        ]}
+      ],
+      "ui": {"confirm": "Cancel this event and refund every booking?", "danger": true},
+      "implements": ["R21"]
+    }
+  ],
+  "procedures": [
+    {
+      "name": "editEvent",
+      "label": "Edit event",
+      "subject": "Event",
+      "roles": "BOOKSELLER|OWNER",
+      "when": ["SCHEDULED"],
+      "input": {"startsAt": {"type": "datetime", "required": true, "label": "Starts"}, "endsAt": {"type": "datetime", "required": true, "label": "Ends"}, "capacity": {"type": "int", "required": true, "min": 1, "label": "Seats"}},
+      "pre": {"where": [
+        {"test": {"$input.endsAt": {"gt": "$input.startsAt"}}, "message": "The event must end after it starts."},
+        {"test": {"$input.capacity": {"gte": "$row.seatsTaken"}}, "message": "Seats can't go below the seats already booked."}
+      ]},
+      "steps": [{"set": {"startsAt": "$input.startsAt", "endsAt": "$input.endsAt", "capacity": "$input.capacity"}}],
+      "ui": {"successToast": "Event updated."},
+      "implements": ["R23", "R24"]
+    }
+  ]
+}

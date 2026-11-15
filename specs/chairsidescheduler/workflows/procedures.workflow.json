@@ -1,0 +1,42 @@
+{"kind": "procedures", "procedures": [
+  {
+    "name": "addTreatment",
+    "label": "Add treatment",
+    "roles": "RECEPTIONIST|ADMIN",
+    "input": {"name": {"type": "string", "required": true, "max": 120, "label": "Name"}, "durationMinutes": {"type": "int", "required": true, "min": 5, "max": 480, "label": "Duration (minutes)"}, "price": {"type": "money", "required": true, "min": 0, "label": "Price"}, "active": {
+      "type": "boolean",
+      "label": "Active",
+      "default": true
+    }},
+    "steps": [
+      {
+        "create": "Treatment",
+        "data": {"name": "$input.name", "durationMinutes": "$input.durationMinutes", "price": "$input.price", "active": "$input.active"},
+        "as": "t"
+      }
+    ],
+    "returns": {"id": "$t.id", "message": "Treatment added."},
+    "implements": ["R20", "R21"]
+  },
+  {
+    "name": "updateTreatment",
+    "label": "Edit treatment",
+    "subject": "Treatment",
+    "roles": "RECEPTIONIST|ADMIN",
+    "input": {"name": {"type": "string", "required": true, "max": 120, "label": "Name"}, "durationMinutes": {"type": "int", "required": true, "min": 5, "max": 480, "label": "Duration (minutes)"}, "price": {"type": "money", "required": true, "min": 0, "label": "Price"}, "active": {
+      "type": "boolean",
+      "label": "Active",
+      "default": true
+    }},
+    "steps": [
+      {"set": {
+        "name": "$input.name",
+        "durationMinutes": "$input.durationMinutes",
+        "price": "$input.price",
+        "active": "$input.active"
+      }}
+    ],
+    "ui": {"successToast": "Treatment saved."},
+    "implements": ["R20", "R21"]
+  }
+]}

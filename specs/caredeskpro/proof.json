@@ -1,0 +1,385 @@
+{
+  "gaps": [
+    {
+      "need": "Front desk see only their own site's appointments, patients and invoices (R11)",
+      "why": "Row ownership is by a person's own principal row, and I have no tool here to declare scopes or per-site row filters. A site-wide filter isn't a person-owned scope.",
+      "closest": "Appointment, Patient and Invoice carry site links (site, homeSite) and front desk staff have a main site. Front desk can currently read all sites' rows. Per-site filtering needs a rule added later."
+    },
+    {
+      "need": "R10: a physio sees treatment notes only for patients who have an appointment with them or a plan they lead.",
+      "why": "Row visibility is a data-scope setting on the entity. Steps and transitions can't filter what a list or read returns.",
+      "closest": "Notes can only be written by the appointment's own physio (R17). Read scoping falls to the entity's scope: a physio sees notes whose appointment's physio is them. Patients who only have a plan with that physio are not covered. R25 (paid or void invoices can't be edited) is also left to the entity: the invoice flow's final states are the only guard I added."
+    },
+    {
+      "need": "Test C14: Anna wrote a treatment note for John, who has never had an appointment or plan with Tom; Tom opens Treatment notes and tries to open John's note directly.",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C27: Front desk raises an invoice for Maria of £0.00, then one of £45.00.",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C28: Maria has an Issued £45.00 invoice paid by Patient with no payment method and an Issued £60.00 insurer invoice; Sam marks the patient invoice paid with no method, then with Card; then marks the insurer invoice paid with Card, then with Insurer.",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C29: Maria's £45.00 invoice is Paid; the manager tries to change its amount to £40.00.",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C33: Tom tries to add a site and Sam tries to mark Tom not active; then Priya adds a site 'York'.",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C35: Maria's appointment at Leeds is Booked, Sam works at Leeds and Jo at Manchester; Sam checks Maria in.",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C36: Leeds patients have three invoices: one Issued 14 days ago, one Issued 13 days ago, and one issued 20 days ago that is Paid; the daily check runs.",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C38: Last week at Leeds: 3 no-shows, 2 late cancellations, 1 free cancellation; Tom completed 18 appointments; paid invoices totalled £1,200.00 from patients and £450.00 from insurers, plus one £45.00 invoice still Issued; Priya opens the three reports on Monday.",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C16: Front desk cannot open treatment notes",
+      "why": "no route \"me/staff-member\": a person's own row is \"me/patient\"",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C18: Patient books future session only, and only for herself",
+      "why": "no route \"me/staff-member\": a person's own row is \"me/patient\"",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C21: Cancelling needs a reason",
+      "why": "no route \"me/staff-member\": a person's own row is \"me/patient\"",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C30: Notes only on In treatment appointments, and only by the treating physio",
+      "why": "no route \"me/staff-member\": a person's own row is \"me/patient\"",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C22: Late cancellation raises a charge",
+      "why": "no route \"me/staff-member\": a person's own row is \"me/patient\"",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C31: Only one note per appointment",
+      "why": "no route \"me/staff-member\": a person's own row is \"me/patient\"",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C23: Cancelling at 1439 minutes is still charged",
+      "why": "no route \"me/staff-member\": a person's own row is \"me/patient\"",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C32: Pain score must be 0 to 10",
+      "why": "no route \"me/staff-member\": a person's own row is \"me/patient\"",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C24: Cancelling 24 hours or more ahead is free",
+      "why": "no route \"me/staff-member\": a person's own row is \"me/patient\"",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C19: Wrong roles cannot void, check in or mark no-show",
+      "why": "no route \"me/staff-member\": a person's own row is \"me/patient\"",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C25: Plan session no-show raises a £45.00 invoice",
+      "why": "no route \"me/staff-member\": a person's own row is \"me/patient\"",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C26: No-show on a planless initial assessment raises no invoice",
+      "why": "no route \"me/staff-member\": a person's own row is \"me/patient\"",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C17: Patient sees only own invoices and no treatment notes",
+      "why": "no route \"me/staff-member\": a person's own row is \"me/patient\"",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C37: Plan progress shows 3 of 6 and 50%",
+      "why": "no route \"me/staff-member\": a person's own row is \"me/patient\"",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C39: Appointment completed with a note raises the plan's completed count",
+      "why": "no route \"me/staff-member\": a person's own row is \"me/patient\"",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C40: Voiding a late cancellation invoice needs a reason",
+      "why": "no route \"me/staff-member\": a person's own row is \"me/patient\"",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C20: Only the appointment's own physio can start treatment on a checked-in appointment",
+      "why": "no route \"me/staff-member\": a person's own row is \"me/patient\"",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C13: A physio sees only their own appointments",
+      "why": "no route \"me/staff-member\": a person's own row is \"me/patient\"",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C15: Front desk sees only their own site's appointments, patients and invoices",
+      "why": "no route \"me/staff-member\": a person's own row is \"me/patient\"",
+      "closest": "Left out of the proof"
+    }
+  ],
+  "api": {
+    "passed": 7,
+    "failed": 16,
+    "results": [
+      {
+        "id": "G1",
+        "name": "anonymous reads expose only ui.public fields",
+        "ok": true,
+        "ms": 1
+      },
+      {
+        "id": "G2",
+        "name": "rows outside publicWhere are invisible anonymously",
+        "ok": true,
+        "ms": 1
+      },
+      {
+        "id": "G3",
+        "name": "list access follows api.list for every role",
+        "ok": false,
+        "ms": 1081,
+        "error": "register: expected 2xx, got 500 {\"statusCode\":500,\"message\":\"Internal server error\"}"
+      },
+      {
+        "id": "G4",
+        "name": "system-only actions have no HTTP route",
+        "ok": true,
+        "ms": 40
+      },
+      {
+        "id": "G5",
+        "name": "each workflow subject's state equals its last history entry",
+        "ok": true,
+        "ms": 249
+      },
+      {
+        "id": "G6",
+        "name": "a list matches a unique field exactly (what a page loading a record by it relies on)",
+        "ok": true,
+        "ms": 80
+      },
+      {
+        "id": "G7",
+        "name": "two new customers can't see each other's rows or anyone else's",
+        "ok": false,
+        "ms": 94,
+        "error": "register: expected 2xx, got 500 {\"statusCode\":500,\"message\":\"Internal server error\"}"
+      },
+      {
+        "id": "G8",
+        "name": "a new customer can't open or act on somebody else's record",
+        "ok": false,
+        "ms": 86,
+        "error": "register: expected 2xx, got 500 {\"statusCode\":500,\"message\":\"Internal server error\"}"
+      },
+      {
+        "id": "G9",
+        "name": "server-owned fields refuse writes from the API",
+        "ok": true,
+        "ms": 60
+      },
+      {
+        "id": "G10",
+        "name": "pressing the same action twice at once has at most one winner",
+        "ok": true,
+        "ms": 236
+      },
+      {
+        "id": "C1",
+        "name": "Booking the last planned session is accepted and leaves none remaining",
+        "ok": false,
+        "ms": 88,
+        "error": "register: expected 2xx, got 500 {\"statusCode\":500,\"message\":\"Internal server error\"}"
+      },
+      {
+        "id": "C2",
+        "name": "A 7th session on a 6-session plan is refused",
+        "ok": false,
+        "ms": 85,
+        "error": "register: expected 2xx, got 500 {\"statusCode\":500,\"message\":\"Internal server error\"}"
+      },
+      {
+        "id": "C3",
+        "name": "A cancelled appointment frees a session on the plan",
+        "ok": false,
+        "ms": 92,
+        "error": "register: expected 2xx, got 500 {\"statusCode\":500,\"message\":\"Internal server error\"}"
+      },
+      {
+        "id": "C4",
+        "name": "An initial assessment can't be linked to a plan",
+        "ok": false,
+        "ms": 102,
+        "error": "register: expected 2xx, got 500 {\"statusCode\":500,\"message\":\"Internal server error\"}"
+      },
+      {
+        "id": "C5",
+        "name": "A plan on hold can't take a booking",
+        "ok": false,
+        "ms": 104,
+        "error": "register: expected 2xx, got 500 {\"statusCode\":500,\"message\":\"Internal server error\"}"
+      },
+      {
+        "id": "C6",
+        "name": "Another patient can't book on Maria's plan",
+        "ok": false,
+        "ms": 114,
+        "error": "register: expected 2xx, got 500 {\"statusCode\":500,\"message\":\"Internal server error\"}"
+      },
+      {
+        "id": "C7",
+        "name": "Plans need at least 1 session and a price of 0 or more",
+        "ok": false,
+        "ms": 101,
+        "error": "register: expected 2xx, got 500 {\"statusCode\":500,\"message\":\"Internal server error\"}"
+      },
+      {
+        "id": "C8",
+        "name": "An overlapping booking with the same physio is refused",
+        "ok": false,
+        "ms": 101,
+        "error": "register: expected 2xx, got 500 {\"statusCode\":500,\"message\":\"Internal server error\"}"
+      },
+      {
+        "id": "C9",
+        "name": "Back-to-back bookings with the same physio are accepted",
+        "ok": false,
+        "ms": 98,
+        "error": "register: expected 2xx, got 500 {\"statusCode\":500,\"message\":\"Internal server error\"}"
+      },
+      {
+        "id": "C10",
+        "name": "A cancelled appointment no longer blocks its slot",
+        "ok": false,
+        "ms": 97,
+        "error": "register: expected 2xx, got 500 {\"statusCode\":500,\"message\":\"Internal server error\"}"
+      },
+      {
+        "id": "C11",
+        "name": "Appointments must be at least 15 minutes",
+        "ok": false,
+        "ms": 101,
+        "error": "register: expected 2xx, got 500 {\"statusCode\":500,\"message\":\"Internal server error\"}"
+      },
+      {
+        "id": "C12",
+        "name": "A front desk member can't be booked as the physio (inactive-physio half not bindable)",
+        "ok": false,
+        "ms": 110,
+        "error": "register: expected 2xx, got 500 {\"statusCode\":500,\"message\":\"Internal server error\"}"
+      },
+      {
+        "id": "C34",
+        "name": "Reminder goes only for the booked appointment, not the cancelled one",
+        "ok": false,
+        "ms": 101,
+        "error": "register: expected 2xx, got 500 {\"statusCode\":500,\"message\":\"Internal server error\"}"
+      }
+    ]
+  },
+  "at": "2026-11-14T13:31:58.708Z",
+  "unproven": [
+    {
+      "where": "workflows/G3",
+      "message": "The test \"list access follows api.list for every role\" failed: register: expected 2xx, got 500 {\"statusCode\":500,\"message\":\"Internal server error\"}"
+    },
+    {
+      "where": "workflows/G7",
+      "message": "The test \"two new customers can't see each other's rows or anyone else's\" failed: register: expected 2xx, got 500 {\"statusCode\":500,\"message\":\"Internal server error\"}"
+    },
+    {
+      "where": "workflows/G8",
+      "message": "The test \"a new customer can't open or act on somebody else's record\" failed: register: expected 2xx, got 500 {\"statusCode\":500,\"message\":\"Internal server error\"}"
+    },
+    {
+      "where": "workflows/C1",
+      "message": "The test \"Booking the last planned session is accepted and leaves none remaining\" failed: register: expected 2xx, got 500 {\"statusCode\":500,\"message\":\"Internal server error\"}"
+    },
+    {
+      "where": "workflows/C2",
+      "message": "The test \"A 7th session on a 6-session plan is refused\" failed: register: expected 2xx, got 500 {\"statusCode\":500,\"message\":\"Internal server error\"}"
+    },
+    {
+      "where": "workflows/C3",
+      "message": "The test \"A cancelled appointment frees a session on the plan\" failed: register: expected 2xx, got 500 {\"statusCode\":500,\"message\":\"Internal server error\"}"
+    },
+    {
+      "where": "workflows/C4",
+      "message": "The test \"An initial assessment can't be linked to a plan\" failed: register: expected 2xx, got 500 {\"statusCode\":500,\"message\":\"Internal server error\"}"
+    },
+    {
+      "where": "workflows/C5",
+      "message": "The test \"A plan on hold can't take a booking\" failed: register: expected 2xx, got 500 {\"statusCode\":500,\"message\":\"Internal server error\"}"
+    },
+    {
+      "where": "workflows/C6",
+      "message": "The test \"Another patient can't book on Maria's plan\" failed: register: expected 2xx, got 500 {\"statusCode\":500,\"message\":\"Internal server error\"}"
+    },
+    {
+      "where": "workflows/C7",
+      "message": "The test \"Plans need at least 1 session and a price of 0 or more\" failed: register: expected 2xx, got 500 {\"statusCode\":500,\"message\":\"Internal server error\"}"
+    },
+    {
+      "where": "workflows/C8",
+      "message": "The test \"An overlapping booking with the same physio is refused\" failed: register: expected 2xx, got 500 {\"statusCode\":500,\"message\":\"Internal server error\"}"
+    },
+    {
+      "where": "workflows/C9",
+      "message": "The test \"Back-to-back bookings with the same physio are accepted\" failed: register: expected 2xx, got 500 {\"statusCode\":500,\"message\":\"Internal server error\"}"
+    },
+    {
+      "where": "workflows/C10",
+      "message": "The test \"A cancelled appointment no longer blocks its slot\" failed: register: expected 2xx, got 500 {\"statusCode\":500,\"message\":\"Internal server error\"}"
+    },
+    {
+      "where": "workflows/C11",
+      "message": "The test \"Appointments must be at least 15 minutes\" failed: register: expected 2xx, got 500 {\"statusCode\":500,\"message\":\"Internal server error\"}"
+    },
+    {
+      "where": "workflows/C12",
+      "message": "The test \"A front desk member can't be booked as the physio (inactive-physio half not bindable)\" failed: register: expected 2xx, got 500 {\"statusCode\":500,\"message\":\"Internal server error\"}"
+    },
+    {
+      "where": "workflows/C34",
+      "message": "The test \"Reminder goes only for the booked appointment, not the cancelled one\" failed: register: expected 2xx, got 500 {\"statusCode\":500,\"message\":\"Internal server error\"}"
+    }
+  ],
+  "tier": "complex",
+  "domain": null,
+  "browser": {
+    "app": "caredeskpro",
+    "database": "caredeskpro_proof_mwgkr8jpha",
+    "passed": 0,
+    "failed": 0,
+    "results": []
+  }
+}

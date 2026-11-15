@@ -1,0 +1,6 @@
+{"kind": "stateMachine", "name": "propertyFlow", "subject": "Property", "initial": "DRAFT", "states": ["DRAFT", "AVAILABLE", "UNDER_OFFER", "SOLD_LET"], "final": ["SOLD_LET"], "transitions": [
+  {"action": "publish", "label": "Publish", "from": ["DRAFT"], "to": "AVAILABLE", "roles": "AGENT|MANAGER"},
+  {"action": "markUnderOffer", "label": "Mark under offer", "from": ["AVAILABLE"], "to": "UNDER_OFFER", "roles": "AGENT|MANAGER"},
+  {"action": "reopen", "label": "Offer fell through", "from": ["UNDER_OFFER"], "to": "AVAILABLE", "roles": "AGENT|MANAGER", "pre": {"requireNote": "What happened to the offer?"}},
+  {"action": "markSoldLet", "label": "Mark sold / let", "from": ["UNDER_OFFER"], "to": "SOLD_LET", "roles": "AGENT|MANAGER", "ui": {"confirm": "Mark this listing as sold / let? This is final."}}
+]}

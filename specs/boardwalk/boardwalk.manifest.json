@@ -1,0 +1,1756 @@
+{
+  "version": 2,
+  "app": {"name": "boardwalk", "title": "Boardwalk", "description": "I'd like a project management tool like a simple Trello/Asana for teams: workspaces, projects, tasks on a board, and comments.", "currency": "USD", "locale": "en-GB", "timezone": "UTC", "dev": {"webPort": 5486, "apiPort": 5487}},
+  "backend": {
+    "roles": [
+      {"name": "OWNER", "label": "Workspace owner", "staff": true, "description": "Owns the workspace: manages members and guests, and is the only one who can delete projects or the workspace"},
+      {"name": "MEMBER", "label": "Member", "staff": true, "description": "Creates, moves, reassigns and comments on any task in the workspace"},
+      {"name": "GUEST", "label": "Guest", "staff": false, "description": "Read-only: sees projects, boards, tasks and comments but cannot change or comment"}
+    ],
+    "scopes": [
+      {"role": "GUEST", "principal": "User", "entities": [
+        {"entity": "WorkspaceMember", "via": "user"},
+        {"entity": "Task", "through": "assignee"},
+        {"entity": "TaskLabel", "through": "task"},
+        {"entity": "Comment", "through": "task"},
+        {"entity": "ChecklistItem", "through": "task"},
+        {"entity": "Activity", "through": "task"},
+        {"entity": "CommentMention", "through": "comment"}
+      ]}
+    ],
+    "entities": [
+      {
+        "model": "Workspace",
+        "label": ["name"],
+        "fields": {"name": "string", "slug": "string!unique", "description": "text?", "createdOn": "date=now"},
+        "api": {"list": "ADMIN|OWNER|MEMBER|GUEST", "detail": "ADMIN|OWNER|MEMBER|GUEST", "create": "ADMIN", "update": "ADMIN|OWNER", "delete": "ADMIN|OWNER"},
+        "ui": {"list": ["name", "createdOn"], "form": ["name", "slug", "description"], "search": ["name"]},
+        "detail": {"include": {"projects": ["name", "dueDate"]}}
+      },
+      {
+        "model": "WorkspaceMember",
+        "label": ["displayName"],
+        "fields": {"user": {"relation": "User", "onDelete": "Cascade", "optional": true}, "workspace": {"relation": "Workspace", "onDelete": "Cascade", "inverse": "members"}, "displayName": "string", "handle": "string", "email": "string", "role": {"values": ["OWNER", "MEMBER", "GUEST"], "default": "MEMBER"}, "joinedAt": "datetime=now"},
+        "unique": [["workspace", "handle"]],
+        "api": {"list": "ADMIN|OWNER|MEMBER|GUEST", "detail": "ADMIN|OWNER|MEMBER|GUEST", "create": "ADMIN|OWNER", "update": "ADMIN|OWNER", "delete": "ADMIN|OWNER"},
+        "ui": {"list": ["displayName", "handle", "email", "role", "joinedAt"], "form": ["displayName", "handle", "email", "role", "workspace"], "search": ["displayName", "handle", "email"]}
+      },
+      {
+        "model": "Project",
+        "label": ["name"],
+        "fields": {"name": "string", "workspace": {"relation": "Workspace", "onDelete": "Restrict", "inverse": "projects"}, "description": "text?", "dueDate": "date?"},
+        "api": {"list": "ADMIN|OWNER|MEMBER|GUEST", "detail": "ADMIN|OWNER|MEMBER|GUEST", "create": "ADMIN|OWNER|MEMBER", "update": "ADMIN|OWNER|MEMBER", "delete": "ADMIN|OWNER"},
+        "ui": {"list": ["name", "workspace", "dueDate"], "form": ["name", "workspace", "description", "dueDate"], "search": ["name"], "dateField": "dueDate"},
+        "detail": {"include": {"tasks": ["ref", "title", "assignee", "dueDate", "priority"]}}
+      },
+      {
+        "model": "Label",
+        "label": ["name"],
+        "fields": {"name": "string", "color": {"values": ["GRAY", "RED", "ORANGE", "YELLOW", "GREEN", "BLUE", "PURPLE"], "default": "GRAY"}, "workspace": {
+          "relation": "Workspace",
+          "onDelete": "Restrict",
+          "inverse": "labels"
+        }},
+        "unique": [["workspace", "name"]],
+        "api": {"list": "ADMIN|OWNER|MEMBER|GUEST", "detail": "ADMIN|OWNER|MEMBER|GUEST", "create": "ADMIN|OWNER|MEMBER", "update": "ADMIN|OWNER|MEMBER", "delete": "ADMIN|OWNER|MEMBER"},
+        "ui": {"list": ["name", "color", "workspace"], "form": ["name", "color", "workspace"], "search": ["name"]}
+      },
+      {
+        "model": "Invitation",
+        "label": ["email"],
+        "fields": {"workspace": {"relation": "Workspace", "onDelete": "Restrict", "inverse": "invitations"}, "email": "string", "role": {"values": ["MEMBER", "GUEST"], "default": "MEMBER"}, "sentAt": "datetime=now", "acceptedAt": "datetime?", "revokedAt": "datetime?"},
+        "system": ["sentAt", "acceptedAt", "revokedAt"],
+        "api": {"list": "ADMIN|OWNER", "detail": "ADMIN|OWNER", "create": "ADMIN|OWNER", "update": "ADMIN|OWNER", "delete": "ADMIN|OWNER"},
+        "ui": {"list": ["email", "role", "workspace", "sentAt"], "form": ["workspace", "email", "role"], "search": ["email"], "dateField": "sentAt"}
+      },
+      {
+        "model": "Task",
+        "label": ["ref", "title"],
+        "fields": {
+          "ref": "string!unique",
+          "title": "string",
+          "project": {"relation": "Project", "onDelete": "Restrict", "inverse": "tasks"},
+          "description": "text?",
+          "assignee": {"relation": "WorkspaceMember", "onDelete": "SetNull", "optional": true, "inverse": "assignedTasks"},
+          "dueDate": "date?",
+          "priority": {"values": ["LOW", "MEDIUM", "HIGH"], "default": "MEDIUM"},
+          "completedAt": "datetime?"
+        },
+        "system": ["ref", "completedAt"],
+        "numbering": {"field": "ref", "prefix": "TSK-", "pad": 4, "start": 1},
+        "ui": {"list": ["ref", "title", "project", "assignee", "dueDate", "priority"], "form": ["title", "project", "description", "assignee", "dueDate", "priority"], "search": ["title", "ref"], "dateField": "dueDate"},
+        "attachments": {"accept": ["image", "pdf", "office"], "maxMb": 25},
+        "api": {"list": "ADMIN|OWNER|MEMBER|GUEST", "detail": "ADMIN|OWNER|MEMBER|GUEST", "create": "ADMIN|OWNER|MEMBER", "update": "ADMIN|OWNER|MEMBER", "delete": "ADMIN|OWNER|MEMBER"},
+        "detail": {"include": {
+          "comments": ["body", "author", "postedAt"],
+          "activities": ["actor", "action", "occurredAt"],
+          "taskLabels": ["label"]
+        }}
+      },
+      {
+        "model": "TaskLabel",
+        "fields": {"task": {"relation": "Task", "onDelete": "Cascade", "inverse": "taskLabels"}, "label": {"relation": "Label", "onDelete": "Cascade", "inverse": "taskLabels"}},
+        "unique": [["task", "label"]],
+        "api": {"list": "ADMIN|OWNER|MEMBER|GUEST", "detail": "ADMIN|OWNER|MEMBER|GUEST", "create": "ADMIN|OWNER|MEMBER", "update": "ADMIN|OWNER|MEMBER", "delete": "ADMIN|OWNER|MEMBER"},
+        "ui": {"list": ["task", "label"], "form": ["task", "label"]}
+      },
+      {
+        "model": "Comment",
+        "label": ["postedAt"],
+        "fields": {
+          "task": {"relation": "Task", "onDelete": "Restrict", "inverse": "comments"},
+          "author": {"relation": "WorkspaceMember", "onDelete": "SetNull", "optional": true, "inverse": "comments"},
+          "body": "text",
+          "postedAt": "datetime=now"
+        },
+        "system": ["author", "postedAt"],
+        "api": {"list": "ADMIN|OWNER|MEMBER|GUEST", "detail": "ADMIN|OWNER|MEMBER|GUEST", "create": "ADMIN|OWNER|MEMBER", "update": "ADMIN|OWNER|MEMBER", "delete": "ADMIN|OWNER"},
+        "ui": {"list": ["task", "author", "body", "postedAt"], "form": ["task", "body"], "search": ["body"], "dateField": "postedAt"}
+      },
+      {
+        "model": "ChecklistItem",
+        "label": ["text"],
+        "fields": {"task": {"relation": "Task", "onDelete": "Cascade", "inverse": "checklist"}, "text": "string", "done": "boolean=false", "position": "int?"},
+        "api": {"list": "ADMIN|OWNER|MEMBER|GUEST", "detail": "ADMIN|OWNER|MEMBER|GUEST", "create": "ADMIN|OWNER|MEMBER", "update": "ADMIN|OWNER|MEMBER", "delete": "ADMIN|OWNER|MEMBER"},
+        "ui": {"list": ["text", "task", "done", "position"], "form": ["task", "text", "done", "position"], "search": ["text"]}
+      },
+      {
+        "model": "Activity",
+        "label": ["action"],
+        "fields": {"task": {"relation": "Task", "onDelete": "Restrict", "inverse": "activities"}, "actor": "string?", "action": "string?", "occurredAt": "datetime=now"},
+        "system": ["actor", "action", "occurredAt"],
+        "api": {"list": "ADMIN|OWNER|MEMBER|GUEST", "detail": "ADMIN|OWNER|MEMBER|GUEST"},
+        "ui": {"list": ["task", "actor", "action", "occurredAt"], "search": ["actor", "action"], "dateField": "occurredAt"}
+      },
+      {
+        "model": "CommentMention",
+        "fields": {"comment": {"relation": "Comment", "onDelete": "Cascade", "inverse": "mentions"}, "member": {"relation": "WorkspaceMember", "onDelete": "Cascade", "inverse": "mentions"}},
+        "unique": [["comment", "member"]],
+        "api": {"list": "ADMIN|OWNER|MEMBER|GUEST", "detail": "ADMIN|OWNER|MEMBER|GUEST"},
+        "ui": {"list": ["comment", "member"]}
+      }
+    ]
+  },
+  "frontend": {
+    "theme": {"preset": "graphite", "font": "mulish", "mode": "dark", "radius": "md"},
+    "brand": {"name": "Boardwalk", "tagline": "Plank by plank, the work moves down the pier", "logoIcon": "KanbanSquare"},
+    "design": {
+      "colors": {"background": "#FBF3F8", "foreground": "#2A1030", "primary": "#A3197A", "primaryForeground": "#FFFFFF", "card": "#FFFFFF", "muted": "#F2E4EE", "mutedForeground": "#6B4A66", "accent": "#0C7F78", "border": "#E3CCDC", "dark": {
+        "background": "#1A0D1F",
+        "foreground": "#F6E9F3",
+        "primary": "#F06BC1",
+        "primaryForeground": "#1A0D1F",
+        "card": "#251230",
+        "muted": "#301A3C",
+        "mutedForeground": "#C9AFC4",
+        "accent": "#5FE3CF",
+        "border": "#4A2B57"
+      }},
+      "typography": {"heading": "hanken-grotesk", "body": "mulish"},
+      "shape": {"corners": "rounded", "buttons": "rounded", "shadows": "soft", "radius": "md"},
+      "spacing": "comfortable",
+      "header": {"layout": "classic", "logo": "wordmark"},
+      "footer": {"tone": "dark"},
+      "sections": {"align": "left"},
+      "console": {"nav": "sidebar", "sidebar": "dark"},
+      "account": {"nav": "tabs"},
+      "styles": {"pressedButton": "bg-primary text-primary-foreground uppercase tracking-wide font-semibold rounded-xl border border-border shadow-inner", "glassPanel": "bg-card/60 backdrop-blur-xl border border-border rounded-xl shadow-lg", "labelPlate": "font-mono text-xs uppercase tracking-wide text-muted-foreground", "signalLink": "text-primary underline underline-offset-4 hover:text-foreground", "codeChip": "font-mono text-xs bg-muted text-foreground border border-border rounded-md px-2 py-1", "ruledRow": "flex items-center justify-between border-b border-border py-3", "figureLine": "font-mono text-3xl font-semibold text-foreground", "insetField": "bg-muted text-foreground border border-border rounded-md px-3 py-2 shadow-inner", "glowIsland": "bg-card border border-border rounded-xl shadow-xl p-8", "ghostButton": "bg-card/40 backdrop-blur-lg text-foreground uppercase tracking-wide rounded-xl border border-border px-4 py-2", "sideNote": "border-l-2 border-primary pl-4 text-sm text-muted-foreground"},
+      "elements": {
+        "pageHeader": {"variant": "standard", "parts": {
+          "eyebrow": "font-mono text-xs uppercase tracking-wide text-primary",
+          "title": "text-foreground"
+        }},
+        "card": {"variant": "horizontal", "parts": {
+          "root": "bg-card border border-border shadow-lg",
+          "title": "font-semibold text-foreground",
+          "meta": "font-mono text-xs text-muted-foreground"
+        }},
+        "status": {"variant": "pill", "parts": {"root": "font-mono text-xs uppercase tracking-wide"}},
+        "dataTable": {"variant": "lined", "parts": {
+          "head": "font-mono text-xs uppercase tracking-wide text-muted-foreground",
+          "row": "border-border hover:bg-muted"
+        }},
+        "calendar": {"variant": "agenda", "parts": {
+          "day": "border-border hover:bg-muted",
+          "header": "font-mono text-xs uppercase tracking-wide text-muted-foreground",
+          "row": "border-b border-border"
+        }},
+        "schedule": {"variant": "cards", "parts": {
+          "event": "bg-primary text-primary-foreground",
+          "weekday": "font-mono text-xs uppercase text-muted-foreground"
+        }},
+        "chart": {"variant": "bare", "parts": {
+          "title": "font-mono text-xs uppercase tracking-wide text-muted-foreground",
+          "bar": "fill-primary",
+          "axis": "text-muted-foreground"
+        }},
+        "figures": {"variant": "ruled", "parts": {
+          "value": "font-mono text-foreground",
+          "label": "text-xs uppercase tracking-wide text-muted-foreground"
+        }},
+        "brand": {"variant": "inline", "parts": {"wordmark": "font-semibold tracking-wide text-foreground"}},
+        "navLinks": {"variant": "plain", "parts": {"link": "text-sm font-medium text-foreground hover:text-primary"}},
+        "accountMenu": {"variant": "face", "face": "circle", "panel": "dropdown", "signedOut": "links"},
+        "board": {"variant": "columns", "parts": {
+          "column": "bg-muted/60 border border-border",
+          "card": "bg-card border border-border shadow-md hover:border-primary",
+          "columnTitle": "font-mono text-xs uppercase tracking-wide",
+          "count": "font-mono text-muted-foreground"
+        }},
+        "attachments": {"variant": "list", "parts": {
+          "file": "border-b border-border",
+          "name": "font-semibold text-foreground",
+          "meta": "font-mono text-xs text-muted-foreground"
+        }},
+        "notificationCenter": {"variant": "split", "parts": {
+          "item": "border-b border-border hover:bg-muted",
+          "unreadDot": "bg-primary",
+          "groupLabel": "font-mono text-xs uppercase tracking-wide text-muted-foreground"
+        }},
+        "headerBar": {"variant": "sticky"},
+        "filters": {"variant": "bar"},
+        "gantt": {"variant": "table"},
+        "thread": {"variant": "lines"},
+        "tabs": {"variant": "underline"}
+      },
+      "page": {"wide": "max-w-6xl mx-auto px-8 md:px-16", "narrow": "max-w-3xl mx-auto px-8 md:px-16"},
+      "density": "comfortable",
+      "emphasis": "primary"
+    },
+    "auth": {"signInPage": "login", "registerPage": "join", "landing": {
+      "OWNER": "dashboard",
+      "MEMBER": "my-tasks",
+      "GUEST": "guest-home",
+      "ADMIN": "dashboard",
+      "*": "home"
+    }},
+    "surfaces": {
+      "site": {"layout": "storefront", "access": "public", "basePath": "/", "home": "home", "chrome": {
+        "header": [
+          {"el": "headerBar", "variant": "sticky", "class": "px-3 pt-3 md:px-6 md:pt-5", "children": [
+            {"el": "div", "class": "mx-auto flex max-w-5xl items-center gap-4 rounded-xl border border-border bg-card px-3 py-2 shadow-lg md:gap-8 md:px-5", "children": [
+              {"el": "mobileNav", "side": "top"},
+              {"el": "brand", "variant": "inline"},
+              {"el": "navLinks", "class": "ml-auto", "links": [
+                {"label": "Join with an invitation", "to": "join", "when": "signedOut"},
+                {"label": "Open the console", "to": "dashboard", "roles": "ADMIN|OWNER|MEMBER"},
+                {"label": "Shared projects", "to": "guest-home", "roles": "GUEST"}
+              ]},
+              {"el": "accountMenu", "variant": "face", "face": "circle", "panel": "dropdown", "signedOut": "links", "parts": {"face": "bg-primary text-primary-foreground"}}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "mt-24 bg-primary text-primary-foreground", "children": [
+            {"el": "div", "class": "mx-auto grid max-w-6xl gap-16 px-6 py-24 md:grid-cols-12 md:px-12 md:py-32", "children": [
+              {"el": "div", "class": "space-y-6 md:col-span-7", "children": [
+                {"el": "brand", "variant": "name", "tagline": true},
+                {"el": "p", "class": "max-w-md text-lede", "text": "Boardwalk keeps a small team's work in one workspace: projects with their own boards, tasks that move from To do to Done, and the comments that went with them."},
+                {"el": "smallPrint", "variant": "inline"}
+              ]},
+              {"el": "div", "class": "md:col-span-5 md:border-l md:border-primary-foreground/30 md:pl-12", "children": [
+                {"el": "footerLinks", "variant": "columns", "columns": [
+                  {"title": "Get in", "lines": [
+                    {"label": "Sign in", "to": "login", "when": "signedOut"},
+                    {"label": "Join with an invitation", "to": "join", "when": "signedOut"},
+                    {"label": "Workspace overview", "to": "dashboard", "roles": "ADMIN|OWNER|MEMBER"},
+                    {"label": "Shared projects", "to": "guest-home", "roles": "GUEST"}
+                  ]},
+                  {"title": "Talk to us", "lines": [{"label": "hello@boardwalk.dev", "href": "mailto:hello@boardwalk.dev"}]}
+                ]}
+              ]}
+            ]}
+          ]}
+        ]
+      }},
+      "console": {"layout": "console", "access": "ADMIN|OWNER|MEMBER", "basePath": "/app", "home": "dashboard", "menu": "console", "chrome": {
+        "class": "bg-background text-foreground",
+        "main": "min-h-screen",
+        "header": [
+          {"el": "sideBar", "variant": "toggle", "label": "Workspace", "class": "border-r border-border bg-card/60", "children": [
+            {"el": "div", "class": "px-4 pt-5 pb-4 border-b border-border", "children": [{"el": "brand", "variant": "inline", "label": "Console"}]},
+            {"el": "navLinks", "variant": "list", "menu": "console", "label": "Workspace", "class": "flex-1 px-2 py-4"},
+            {"el": "div", "class": "flex items-center gap-2 border-t border-border px-4 py-3", "children": [
+              {"el": "accountMenu", "variant": "face", "face": "circle", "panel": "dropdown", "align": "start"},
+              {"el": "div", "class": "ml-auto flex items-center gap-1", "children": [{"el": "bell"}, {"el": "themeToggle", "variant": "icon"}]}
+            ]}
+          ]},
+          {"el": "div", "class": "md:hidden flex items-center gap-3 border-b border-border bg-card/80 px-4 py-3", "children": [
+            {"el": "mobileNav", "menu": "console", "side": "left", "label": "Menu"},
+            {"el": "brand", "variant": "inline"},
+            {"el": "div", "class": "ml-auto flex items-center gap-2", "children": [
+              {"el": "bell"},
+              {"el": "accountMenu", "variant": "face", "face": "circle", "panel": "dropdown"}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "flex items-center justify-between border-t border-border px-8 py-3", "children": [
+            {"el": "p", "class": "@labelPlate", "text": "Boardwalk · changes are logged on every task"},
+            {"el": "smallPrint", "variant": "inline", "class": "@labelPlate"}
+          ]}
+        ]
+      }},
+      "guest": {"layout": "account", "access": "GUEST", "basePath": "/guest", "home": "guest-home", "menu": "guest", "chrome": {
+        "class": "bg-background",
+        "main": "pb-24 pt-6",
+        "header": [
+          {"el": "headerBar", "variant": "sticky", "class": "bg-transparent px-3 pt-3 md:px-6", "children": [
+            {"el": "div", "class": "mx-auto flex max-w-6xl items-center gap-4 rounded-xl border border-border bg-card/90 px-4 py-2 shadow-lg backdrop-blur-xl", "children": [
+              {"el": "mobileNav", "label": "Menu", "side": "left", "theme": true},
+              {"el": "brand", "variant": "inline", "label": "Guest view"},
+              {"el": "navLinks", "menu": "guest", "variant": "plain", "label": "Shared work", "class": "ml-auto"},
+              {"el": "themeToggle", "variant": "icon", "class": "hidden md:inline-flex"},
+              {"el": "accountMenu", "variant": "face", "face": "circle", "panel": "dropdown", "signedOut": "links", "class": "ml-auto md:ml-0"}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "mt-16 bg-foreground text-background", "children": [
+            {"el": "div", "class": "mx-auto grid max-w-6xl gap-12 px-8 py-20 md:grid-cols-[3fr_2fr] md:px-16", "children": [
+              {"el": "div", "class": "flex flex-col gap-4", "children": [
+                {"el": "brand", "variant": "name"},
+                {"el": "p", "class": "max-w-md text-lede opacity-80", "text": "You are following this workspace as a guest. Boards, tasks and comments are yours to read; the team keeps them moving."},
+                {"el": "smallPrint", "variant": "inline", "class": "opacity-60"}
+              ]},
+              {"el": "div", "class": "flex flex-col gap-6", "children": [
+                {"el": "p", "class": "font-mono text-xs uppercase tracking-wide opacity-60", "text": "Where to look"},
+                {"el": "footerLinks", "variant": "list", "columns": [
+                  {"title": "Shared work", "lines": [
+                    {"label": "Projects", "to": "guest-projects"},
+                    {"label": "Due dates", "to": "guest-calendar"},
+                    {"label": "Recent comments", "to": "guest-comments"},
+                    {"label": "Activity", "to": "guest-activity"},
+                    {"label": "Profile", "to": "guest-profile"}
+                  ]}
+                ]}
+              ]}
+            ]}
+          ]}
+        ]
+      }}
+    },
+    "navbar": {"notifications": {"roles": "ADMIN|OWNER|MEMBER", "page": "notifications"}, "account": {
+      "signedOut": [{"label": "Sign in", "page": "login", "icon": "ArrowRightToLine"}],
+      "byRole": {
+        "OWNER": [
+          {"label": "Overview", "page": "dashboard", "icon": "Compass"},
+          {"label": "Invitations", "page": "invitations", "icon": "MailPlus"},
+          {"label": "Weekly summary", "page": "weekly-summary", "icon": "ChartColumn"},
+          {"label": "Profile", "page": "profile", "icon": "Settings2"}
+        ],
+        "MEMBER": [
+          {"label": "My tasks", "page": "my-tasks", "icon": "ListChecks"},
+          {"label": "Due dates", "page": "calendar", "icon": "CalendarClock"},
+          {"label": "Profile", "page": "profile", "icon": "Settings2"}
+        ],
+        "GUEST": [
+          {"label": "Shared projects", "page": "guest-projects", "icon": "FolderOpen"},
+          {"label": "Due dates", "page": "guest-calendar", "icon": "CalendarDays"},
+          {"label": "Profile", "page": "guest-profile", "icon": "Settings2"}
+        ],
+        "ADMIN": [
+          {"label": "Workspaces", "page": "workspaces", "icon": "Building2"},
+          {"label": "Overview", "page": "dashboard", "icon": "Compass"},
+          {"label": "Profile", "page": "profile", "icon": "Settings2"}
+        ]
+      }
+    }},
+    "footer": {"note": "© Boardwalk", "about": "Calm project boards for small teams.", "columns": [
+      {"title": "Boardwalk", "links": [
+        {"label": "Sign in", "page": "login"},
+        {"label": "Join a workspace", "page": "join"}
+      ]}
+    ]},
+    "menus": {
+      "console": [
+        {"label": "Work", "items": [
+          {"label": "Overview", "page": "dashboard", "icon": "LayoutGrid"},
+          {"label": "My tasks", "page": "my-tasks", "icon": "ListChecks", "roles": "OWNER|MEMBER"},
+          {"label": "Projects", "page": "projects", "icon": "FolderKanban"},
+          {"label": "Due dates", "page": "calendar", "icon": "CalendarClock"}
+        ]},
+        {"label": "Conversation", "items": [
+          {"label": "Recent comments", "page": "comments", "icon": "MessagesSquare"},
+          {"label": "Activity", "page": "activity", "icon": "History"},
+          {"label": "Notifications", "page": "notifications", "icon": "Bell", "badge": "unread"}
+        ]},
+        {"label": "Organise", "items": [
+          {"label": "Labels", "page": "labels", "icon": "Tags", "roles": "OWNER|MEMBER"},
+          {"label": "People", "page": "people", "icon": "Users"},
+          {"label": "Invitations", "page": "invitations", "icon": "MailPlus", "roles": "OWNER", "badge": {"entity": "Invitation", "states": ["PENDING"]}}
+        ]},
+        {"label": "Workspace", "items": [
+          {"label": "Workspaces", "page": "workspaces", "icon": "Building2", "roles": "ADMIN|OWNER"},
+          {"label": "Weekly summary", "page": "weekly-summary", "icon": "ChartColumn", "roles": "ADMIN|OWNER"}
+        ]}
+      ],
+      "guest": [
+        {"label": "Follow along", "items": [
+          {"label": "Overview", "page": "guest-home", "icon": "LayoutGrid"},
+          {"label": "Projects", "page": "guest-projects", "icon": "FolderOpen"},
+          {"label": "Due dates", "page": "guest-calendar", "icon": "CalendarDays"},
+          {"label": "Recent comments", "page": "guest-comments", "icon": "MessagesSquare"},
+          {"label": "Activity", "page": "guest-activity", "icon": "History"},
+          {"label": "Notifications", "page": "guest-notifications", "icon": "Bell", "badge": "unread"},
+          {"label": "Profile", "page": "guest-profile", "icon": "Settings2"}
+        ]}
+      ]
+    },
+    "labels": {
+      "entities": {"Workspace": {"name": "Workspace", "plural": "Workspaces", "icon": "Building2"}, "WorkspaceMember": {"name": "Person", "plural": "People", "icon": "Users"}, "Project": {"name": "Project", "plural": "Projects", "icon": "FolderKanban"}, "Label": {"name": "Label", "plural": "Labels", "icon": "Tag"}, "Invitation": {"name": "Invitation", "plural": "Invitations", "icon": "MailPlus"}, "Task": {"name": "Task", "plural": "Tasks", "icon": "SquareKanban"}, "TaskLabel": {"name": "Task label", "plural": "Task labels", "icon": "Tags"}, "Comment": {"name": "Comment", "plural": "Comments", "icon": "MessageSquare"}, "ChecklistItem": {"name": "Checklist item", "plural": "Checklist items", "icon": "SquareCheckBig"}, "Activity": {"name": "Activity", "plural": "Activity", "icon": "History"}, "CommentMention": {
+        "name": "Mention",
+        "plural": "Mentions",
+        "icon": "AtSign"
+      }},
+      "states": {
+        "taskFlow": {"TODO": {"text": "To do", "tone": "neutral", "icon": "Circle"}, "IN_PROGRESS": {"text": "In progress", "tone": "info", "icon": "CircleDot"}, "IN_REVIEW": {"text": "Review", "tone": "warning", "icon": "Eye"}, "DONE": {"text": "Done", "tone": "success", "icon": "CircleCheck"}},
+        "invitationFlow": {"PENDING": {"text": "Pending", "tone": "warning", "icon": "Hourglass"}, "ACCEPTED": {"text": "Accepted", "tone": "success", "icon": "UserCheck"}, "REVOKED": {"text": "Revoked", "tone": "muted", "icon": "Ban"}}
+      },
+      "enums": {
+        "Task.priority": {"LOW": {"text": "Low", "icon": "ArrowDown"}, "MEDIUM": {"text": "Medium", "icon": "Minus"}, "HIGH": {"text": "High", "icon": "ArrowUp"}},
+        "Invitation.role": {"MEMBER": {"text": "Member"}, "GUEST": {"text": "Guest"}},
+        "WorkspaceMember.role": {"OWNER": {"text": "Owner"}, "MEMBER": {"text": "Member"}, "GUEST": {"text": "Guest"}},
+        "Label.color": {"GRAY": {"text": "Gray"}, "RED": {"text": "Red"}, "ORANGE": {"text": "Orange"}, "YELLOW": {"text": "Yellow"}, "GREEN": {"text": "Green"}, "BLUE": {"text": "Blue"}, "PURPLE": {"text": "Purple"}}
+      }
+    },
+    "pages": [
+      {"id": "home", "surface": "site", "path": "/", "title": "Boardwalk", "layout": "full", "view": [
+        {"el": "section", "class": "mx-auto grid max-w-6xl items-end gap-12 px-6 pb-24 pt-16 md:grid-cols-12 md:px-12 md:pt-28", "children": [
+          {"el": "article", "class": "@glowIsland space-y-6 md:order-2 md:col-span-7", "motion": "reveal", "label": "A task as it looks in Boardwalk", "children": [
+            {"el": "div", "class": "flex flex-wrap items-center gap-3", "children": [
+              {"el": "span", "class": "@codeChip", "text": "BW-142"},
+              {"el": "span", "class": "rounded-md bg-primary px-2 py-1 font-mono text-xs uppercase tracking-wide text-primary-foreground", "text": "Review"},
+              {"el": "span", "class": "@labelPlate", "text": "High priority"},
+              {"el": "span", "class": "@labelPlate ml-auto", "text": "Harbour Days launch"}
+            ]},
+            {"el": "h2", "class": "text-title ds-display", "text": "Swap the dock lights before the launch weekend"},
+            {"el": "p", "class": "text-sm text-muted-foreground", "text": "Marcus Malik · due Friday 21 November"},
+            {"el": "ul", "class": "divide-y divide-border border-y border-border", "children": [
+              {"el": "li", "class": "flex items-center gap-3 py-2 text-sm text-muted-foreground line-through", "children": [{"el": "icon", "icon": "SquareCheckBig"}, "Count the broken fittings"]},
+              {"el": "li", "class": "flex items-center gap-3 py-2 text-sm text-muted-foreground line-through", "children": [{"el": "icon", "icon": "SquareCheckBig"}, "Get a quote from the electrician"]},
+              {"el": "li", "class": "flex items-center gap-3 py-2 text-sm", "children": [{"el": "icon", "icon": "Square"}, "Order warm-white bulbs"]},
+              {"el": "li", "class": "flex items-center gap-3 py-2 text-sm", "children": [{"el": "icon", "icon": "Square"}, "Book the Thursday evening slot"]},
+              {"el": "li", "class": "flex items-center gap-3 py-2 text-sm", "children": [{"el": "icon", "icon": "Square"}, "Photograph the finished run"]}
+            ]},
+            {"el": "div", "class": "flex items-center gap-4", "children": [
+              {"el": "span", "class": "@figureLine", "text": "2/5"},
+              {"el": "div", "class": "flex gap-1", "label": "Two of five done", "children": [
+                {"el": "span", "class": "h-2 w-6 rounded-sm bg-primary"},
+                {"el": "span", "class": "h-2 w-6 rounded-sm bg-primary"},
+                {"el": "span", "class": "h-2 w-6 rounded-sm bg-muted"},
+                {"el": "span", "class": "h-2 w-6 rounded-sm bg-muted"},
+                {"el": "span", "class": "h-2 w-6 rounded-sm bg-muted"}
+              ]}
+            ]},
+            {"el": "p", "class": "@sideNote", "text": "Dana Mensah: @Marcus the electrician can do Thursday after six. I've moved it to Review so we don't forget the photos."}
+          ]},
+          {"el": "div", "class": "md:order-1 md:col-span-5 md:pb-6", "children": [
+            {"el": "dl", "class": "mb-10 border-t border-border", "children": [
+              {"el": "div", "class": "@ruledRow gap-6", "children": [
+                {"el": "dt", "class": "@labelPlate", "text": "Workspace"},
+                {"el": "dd", "class": "text-right text-sm", "text": "your team, and nobody else"}
+              ]},
+              {"el": "div", "class": "@ruledRow gap-6", "children": [
+                {"el": "dt", "class": "@labelPlate", "text": "Project"},
+                {"el": "dd", "class": "text-right text-sm", "text": "one body of work, one board"}
+              ]},
+              {"el": "div", "class": "@ruledRow gap-6", "children": [
+                {"el": "dt", "class": "@labelPlate", "text": "Task"},
+                {"el": "dd", "class": "text-right text-sm", "text": "checklist, files, comments, history"}
+              ]}
+            ]},
+            {"el": "h1", "class": "text-display ds-display text-foreground", "text": "Lay the work down one plank at a time."},
+            {"el": "div", "class": "mt-8 flex flex-wrap items-center gap-5", "children": [
+              {"el": "a", "to": "login", "class": "@pressedButton px-5 py-3", "text": "Sign in"},
+              {"el": "a", "to": "join", "class": "@signalLink text-sm", "text": "I have an invitation"}
+            ]}
+          ]}
+        ]},
+        {"el": "band", "tone": "surface", "pad": "lg", "width": "wide", "label": "A board, column by column", "children": [
+          {"el": "div", "class": "grid gap-12 px-6 py-8 md:px-12 lg:grid-cols-12", "children": [
+            {"el": "div", "class": "space-y-4 lg:col-span-3", "children": [
+              {"el": "h2", "class": "text-title ds-display", "text": "A board reads left to right"},
+              {"el": "use", "view": "plankRun"},
+              {"el": "p", "class": "text-sm text-muted-foreground", "text": "Members drag a card to any column, straight to Done if it's finished, and every move is written into the task's history with who made it."}
+            ]},
+            {"el": "div", "class": "grid gap-6 sm:grid-cols-2 lg:col-span-9 lg:grid-cols-4", "motion": "stagger", "children": [
+              {"el": "div", "class": "space-y-4", "children": [
+                {"el": "p", "class": "@ruledRow @labelPlate", "children": ["To do", {"el": "span", "text": "2"}]},
+                {"el": "div", "class": "space-y-2 rounded-xl border border-border bg-card p-4", "children": [
+                  {"el": "p", "class": "font-semibold", "text": "Draft the vendor map"},
+                  {"el": "p", "class": "@labelPlate", "text": "Priya O. · 0/3"}
+                ]},
+                {"el": "div", "class": "space-y-2 rounded-xl border border-border bg-card p-4", "children": [
+                  {"el": "p", "class": "font-semibold", "text": "Print the volunteer rota"},
+                  {"el": "p", "class": "@labelPlate", "text": "Unassigned · 0/2"}
+                ]}
+              ]},
+              {"el": "div", "class": "space-y-4", "children": [
+                {"el": "p", "class": "@ruledRow @labelPlate", "children": ["In progress", {"el": "span", "text": "2"}]},
+                {"el": "div", "class": "space-y-2 rounded-xl border border-border bg-card p-4", "children": [
+                  {"el": "p", "class": "font-semibold", "text": "Sign off the stage plan"},
+                  {"el": "div", "class": "flex items-center justify-between", "children": [
+                    {"el": "span", "class": "@labelPlate", "text": "Marcus M. · 1/4"},
+                    {"el": "span", "class": "rounded-md bg-accent px-2 py-0.5 font-mono text-xs uppercase text-background", "text": "Overdue"}
+                  ]}
+                ]},
+                {"el": "div", "class": "space-y-2 rounded-xl border border-border bg-card p-4", "children": [
+                  {"el": "p", "class": "font-semibold", "text": "Chase the food-truck permits"},
+                  {"el": "p", "class": "@labelPlate", "text": "Dana M. · 3/6"}
+                ]}
+              ]},
+              {"el": "div", "class": "space-y-4", "children": [
+                {"el": "p", "class": "@ruledRow @labelPlate", "children": ["Review", {"el": "span", "text": "1"}]},
+                {"el": "div", "class": "space-y-2 rounded-xl border border-primary bg-card p-4", "children": [
+                  {"el": "p", "class": "font-semibold", "text": "Swap the dock lights"},
+                  {"el": "p", "class": "@labelPlate", "text": "Marcus M. · 2/5"}
+                ]}
+              ]},
+              {"el": "div", "class": "space-y-4", "children": [
+                {"el": "p", "class": "@ruledRow @labelPlate", "children": ["Done", {"el": "span", "text": "3"}]},
+                {"el": "div", "class": "space-y-2 rounded-xl border border-border bg-card p-4 opacity-70", "children": [
+                  {"el": "p", "class": "font-semibold", "text": "Book the harbour master"},
+                  {"el": "p", "class": "@labelPlate", "text": "Dana M. · 2/2"}
+                ]},
+                {"el": "div", "class": "space-y-2 rounded-xl border border-border bg-card p-4 opacity-70", "children": [
+                  {"el": "p", "class": "font-semibold", "text": "Choose the poster type"},
+                  {"el": "p", "class": "@labelPlate", "text": "Marcus M. · 4/4"}
+                ]}
+              ]}
+            ]}
+          ]}
+        ]},
+        {"el": "section", "class": "mx-auto grid max-w-6xl items-end gap-16 px-6 py-28 md:grid-cols-12 md:px-12", "children": [
+          {"el": "blockquote", "class": "text-title ds-display text-foreground md:col-span-7", "text": "Bring the client along as a guest. They see the boards, the tasks and every comment, and they can't move a thing."},
+          {"el": "nav", "class": "md:col-span-5", "label": "Get into Boardwalk", "children": [
+            {"el": "div", "class": "@ruledRow border-t py-5", "children": [
+              {"el": "span", "text": "Already on a team's workspace?"},
+              {"el": "a", "to": "login", "class": "@pressedButton px-4 py-2", "text": "Sign in"}
+            ]},
+            {"el": "div", "class": "@ruledRow py-5", "children": [
+              {"el": "span", "text": "Got an invitation by email?"},
+              {"el": "a", "to": "join", "class": "@signalLink", "text": "Create your account"}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "login", "surface": "site", "path": "/sign-in", "title": "Sign in", "layout": "auth", "view": [
+        {"el": "div", "class": "grid min-h-screen md:grid-cols-12", "children": [
+          {"el": "div", "class": "flex flex-col justify-between gap-16 bg-primary p-10 text-primary-foreground md:col-span-5 md:p-16", "children": [
+            {"el": "a", "to": "home", "class": "flex items-center gap-2 font-semibold", "children": [{"el": "icon", "icon": "KanbanSquare"}, "Boardwalk"]},
+            {"el": "p", "class": "text-display ds-display", "text": "Back to the board."},
+            {"el": "p", "class": "font-mono text-xs uppercase tracking-wide", "text": "Plank by plank, the work moves down the pier"}
+          ]},
+          {"el": "div", "class": "flex items-center justify-center p-8 md:col-span-7 md:p-16", "children": [
+            {"el": "div", "class": "w-full max-w-sm space-y-8", "children": [
+              {"el": "div", "class": "space-y-2", "children": [
+                {"el": "h1", "class": "text-title ds-display", "text": "Sign in"},
+                {"el": "p", "class": "text-muted-foreground", "text": "Use the email address your workspace knows you by."}
+              ]},
+              {"el": "form", "action": {"auth": "signIn"}, "class": "space-y-5", "children": [
+                {"el": "field", "name": "email", "label": "Work email"},
+                {"el": "field", "name": "password", "label": "Password"},
+                {"el": "error"},
+                {"el": "button", "action": "submit", "class": "@pressedButton w-full px-5 py-3", "text": "Sign in", "pendingText": "Opening your workspace…"}
+              ]},
+              {"el": "p", "class": "text-sm text-muted-foreground", "children": [
+                "Invited but no account yet? ",
+                {"el": "a", "to": "join", "class": "@signalLink", "text": "Create it here"}
+              ]}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "join", "surface": "site", "path": "/join", "title": "Join a workspace", "layout": "auth", "view": [
+        {"el": "div", "class": "grid min-h-screen md:grid-cols-12", "children": [
+          {"el": "div", "class": "flex items-center justify-center p-8 md:order-2 md:col-span-7 md:p-16", "children": [
+            {"el": "div", "class": "w-full max-w-md space-y-8", "children": [
+              {"el": "div", "class": "space-y-2", "children": [
+                {"el": "h1", "class": "text-title ds-display", "text": "Join your workspace"},
+                {"el": "p", "class": "text-muted-foreground", "text": "Sign in with the address your invitation was sent to."}
+              ]},
+              {"el": "form", "action": {"auth": "signIn"}, "submit": "Sign in"},
+              {"el": "p", "class": "text-sm text-muted-foreground", "children": [
+                "Already have an account? ",
+                {"el": "a", "to": "login", "class": "@signalLink", "text": "Sign in"}
+              ]}
+            ]}
+          ]},
+          {"el": "div", "class": "flex flex-col justify-between gap-16 bg-primary p-10 text-primary-foreground md:order-1 md:col-span-5 md:p-16", "children": [
+            {"el": "a", "to": "home", "class": "flex items-center gap-2 font-semibold", "children": [{"el": "icon", "icon": "KanbanSquare"}, "Boardwalk"]},
+            {"el": "div", "class": "space-y-6", "children": [
+              {"el": "p", "class": "text-display ds-display", "text": "Someone saved you a plank."},
+              {"el": "p", "class": "max-w-sm", "text": "Workspace owners invite people as members, who move and comment on tasks, or as guests, who follow along without changing anything."}
+            ]},
+            {"el": "p", "class": "font-mono text-xs uppercase tracking-wide", "text": "Invitations come from your workspace owner"}
+          ]}
+        ]}
+      ]},
+      {"id": "dashboard", "surface": "console", "path": "/app", "title": "Workspace overview", "roles": "ADMIN|OWNER|MEMBER", "layout": "wide", "view": [
+        {"el": "use", "view": "plankRun"},
+        {"el": "pageHeader", "eyebrow": "Today on the pier", "title": "Workspace overview", "lead": "Where every project stands, and what is slipping.", "actions": [
+          {"label": "New task", "to": "task-new", "icon": "Plus"},
+          {"label": "All projects", "to": "projects", "variant": "outline"}
+        ]},
+        {"el": "figures", "variant": "ruled", "class": "mt-6", "items": [
+          {"label": "Open tasks", "entity": "Task", "state": ["TODO", "IN_PROGRESS", "IN_REVIEW"], "to": "tasks"},
+          {"label": "Waiting for review", "entity": "Task", "state": ["IN_REVIEW"]},
+          {"label": "Done this month", "entity": "Task", "state": ["DONE"], "period": "30d"},
+          {"label": "Projects", "entity": "Project", "to": "projects"},
+          {"label": "Members", "entity": "WorkspaceMember", "metric": "by.role.MEMBER", "to": "people"},
+          {"label": "Guests", "entity": "WorkspaceMember", "metric": "by.role.GUEST", "to": "people"}
+        ]},
+        {"el": "div", "class": "mt-12 grid gap-12 lg:grid-cols-12", "children": [
+          {"el": "section", "class": "lg:col-span-8", "children": [
+            {"el": "div", "class": "flex items-baseline justify-between", "children": [
+              {"el": "h2", "class": "text-title ds-display", "text": "Projects"},
+              {"el": "p", "class": "@labelPlate", "text": "To do · In progress · Review · Done"}
+            ]},
+            {
+              "el": "each",
+              "tag": "div",
+              "class": "mt-4 border-t border-border",
+              "source": {"entity": "Project", "sort": "dueDate:asc", "limit": 10},
+              "as": "p",
+              "live": 30,
+              "empty": [
+                {"el": "emptyState", "icon": "FolderKanban", "title": "No projects yet", "text": "Start one, then lay its first tasks on the board.", "action": {"label": "New project", "to": "project-new"}, "variant": "dashed"}
+              ],
+              "children": [
+                {"el": "div", "class": "grid grid-cols-12 items-center gap-3 border-b border-border py-4", "children": [
+                  {"el": "div", "class": "col-span-12 sm:col-span-5", "children": [
+                    {"el": "a", "class": "font-semibold hover:text-primary", "to": {"page": "board", "params": {"id": "$p.id"}}, "text": "{$p.name}"},
+                    {"el": "p", "class": "@labelPlate mt-1", "text": "Due {date:$p.dueDate}", "when": {"$p.dueDate": {"isNull": false}}},
+                    {"el": "p", "class": "@labelPlate mt-1", "text": "No due date", "when": {"$p.dueDate": {"isNull": true}}}
+                  ]},
+                  {"el": "div", "class": "col-span-12 sm:col-span-7 grid grid-cols-4 gap-2 font-mono text-sm", "children": [
+                    {"el": "div", "class": "rounded-md border border-border bg-muted/40 px-3 py-2", "children": [
+                      {"el": "span", "class": "block text-xs text-muted-foreground", "text": "To do"},
+                      {"el": "stat", "source": {"entity": "Task", "filter": {"state": ["TODO"], "where": {"project": "$p.id"}}}}
+                    ]},
+                    {"el": "div", "class": "rounded-md border border-border bg-muted/40 px-3 py-2", "children": [
+                      {"el": "span", "class": "block text-xs text-muted-foreground", "text": "Doing"},
+                      {"el": "stat", "source": {
+                        "entity": "Task",
+                        "filter": {"state": ["IN_PROGRESS"], "where": {"project": "$p.id"}}
+                      }}
+                    ]},
+                    {"el": "div", "class": "rounded-md border border-border bg-muted/40 px-3 py-2", "children": [
+                      {"el": "span", "class": "block text-xs text-muted-foreground", "text": "Review"},
+                      {"el": "stat", "source": {
+                        "entity": "Task",
+                        "filter": {"state": ["IN_REVIEW"], "where": {"project": "$p.id"}}
+                      }}
+                    ]},
+                    {"el": "div", "class": "rounded-md border border-primary/40 bg-primary/10 px-3 py-2", "children": [
+                      {"el": "span", "class": "block text-xs text-muted-foreground", "text": "Done"},
+                      {"el": "stat", "source": {"entity": "Task", "filter": {"state": ["DONE"], "where": {"project": "$p.id"}}}}
+                    ]}
+                  ]}
+                ]}
+              ]
+            },
+            {"el": "div", "class": "mt-12", "children": [
+              {"el": "h2", "class": "text-title ds-display", "text": "Latest in the comments"},
+              {
+                "el": "each",
+                "tag": "ul",
+                "class": "mt-4 space-y-5",
+                "source": {"entity": "Comment", "sort": "postedAt:desc", "limit": 5},
+                "as": "c",
+                "live": 30,
+                "empty": [
+                  {"el": "p", "class": "text-sm text-muted-foreground", "text": "Nobody has commented yet. Open a task to start the conversation."}
+                ],
+                "children": [
+                  {"el": "li", "class": "@sideNote", "children": [
+                    {"el": "p", "class": "text-foreground line-clamp-2", "text": "{$c.body}"},
+                    {"el": "p", "class": "@labelPlate mt-1", "children": [
+                      "{$c.author} on ",
+                      {"el": "a", "class": "@signalLink", "to": {"page": "task", "params": {"id": "$c.task"}}, "text": "{$c.task}"},
+                      " · {relative:$c.postedAt}"
+                    ]}
+                  ]}
+                ]
+              }
+            ]}
+          ]},
+          {"el": "aside", "class": "lg:col-span-4 space-y-10", "children": [
+            {"el": "section", "class": "@glassPanel p-6", "children": [
+              {"el": "h2", "class": "font-semibold", "text": "Due soonest"},
+              {"el": "p", "class": "@labelPlate mt-1", "text": "Open work, earliest date first"},
+              {
+                "el": "each",
+                "tag": "ul",
+                "class": "mt-4",
+                "source": {"entity": "Task", "filter": {"state": ["TODO", "IN_PROGRESS", "IN_REVIEW"]}, "sort": "dueDate:asc", "limit": 8},
+                "as": "t",
+                "live": 30,
+                "empty": [
+                  {"el": "emptyState", "icon": "CircleCheck", "title": "Nothing open", "text": "Every task is done. Add the next one when it comes in.", "variant": "plain"}
+                ],
+                "children": [
+                  {"el": "li", "class": "border-b border-border py-3", "children": [
+                    {"el": "a", "class": "font-medium hover:text-primary", "to": {"page": "task", "params": {"id": "$t.id"}}, "text": "{$t.title}"},
+                    {"el": "div", "class": "mt-1 flex items-center justify-between gap-2", "children": [
+                      {"el": "span", "class": "@labelPlate", "text": "{$t.assignee}", "when": {"$t.assignee": {"isNull": false}}},
+                      {"el": "span", "class": "@labelPlate", "text": "Unassigned", "when": {"$t.assignee": {"isNull": true}}},
+                      {"el": "span", "class": "font-mono text-xs text-muted-foreground", "classIf": [{"when": {"$t.dueDate": {"lt": "$now"}}, "class": "text-accent font-semibold"}], "text": "{date:$t.dueDate}", "when": {"$t.dueDate": {"isNull": false}}}
+                    ]}
+                  ]}
+                ]
+              }
+            ]},
+            {"el": "section", "children": [
+              {"el": "h2", "class": "font-semibold", "text": "Due in the next 7 days"},
+              {"el": "each", "tag": "ul", "class": "mt-3", "source": {"entity": "Task", "range": {"days": 7}, "sort": "dueDate:asc", "limit": 10}, "as": "w", "empty": [{"el": "p", "class": "text-sm text-muted-foreground", "text": "Nothing falls due this week."}], "children": [
+                {"el": "li", "class": "@ruledRow", "children": [
+                  {"el": "a", "class": "text-sm hover:text-primary truncate", "to": {"page": "task", "params": {"id": "$w.id"}}, "text": "{$w.title}"},
+                  {"el": "div", "children": [{"el": "status", "value": "$w.state", "variant": "dot", "size": "sm"}]}
+                ]}
+              ]},
+              {"el": "a", "class": "@signalLink mt-3 inline-block text-sm", "to": "calendar", "text": "Open the due-date calendar"}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "my-tasks", "surface": "console", "path": "/app/my-tasks", "title": "My tasks", "roles": "OWNER|MEMBER", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "Assigned to you", "title": "My tasks", "lead": "Soonest due at the top. Open one to move it, tick its checklist or reply.", "actions": [{"label": "New task", "to": "task-new", "icon": "Plus"}]},
+        {"el": "use", "view": "plankRun"},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Task",
+          "scope": "own",
+          "columns": ["ref", "title", "project", "dueDate", "priority", "state"],
+          "tabs": [
+            {"label": "Open", "state": ["TODO", "IN_PROGRESS", "IN_REVIEW"]},
+            {"label": "In review", "state": ["IN_REVIEW"]},
+            {"label": "Done", "state": ["DONE"]}
+          ],
+          "search": true,
+          "sort": "dueDate:asc",
+          "rowLink": {"page": "task"},
+          "empty": "Nothing assigned to you. Pick something up from a project board."
+        }},
+        {"el": "p", "class": "@sideNote mt-8", "text": "You get a notification when a task is assigned to you, the day before it is due, and when it is overdue."}
+      ]},
+      {"id": "projects", "surface": "console", "path": "/app/projects", "title": "Projects", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Every body of work in this workspace", "actions": [{"label": "New project", "to": "project-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Project",
+          "search": true,
+          "sort": "dueDate:desc",
+          "rowLink": {"page": "project"},
+          "empty": "No projects yet. Create the first one to get a board."
+        }}
+      ]},
+      {"id": "project-new", "surface": "console", "path": "/app/projects/new", "title": "New project", "roles": "OWNER|MEMBER", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "projects", "label": "Projects"}, "lead": "Start a new board for a body of work"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Start a new board for a body of work"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Project",
+              "mode": "create",
+              "fields": ["name", "workspace", "description", "dueDate"],
+              "onSuccess": {"page": "projects"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "project", "surface": "console", "path": "/app/projects/[id]", "title": "Project", "layout": "wide", "load": {"r": {"entity": "Project", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "projects", "label": "Projects"}, "title": "{$page.r.name}", "lead": "Details and tasks of this project", "actions": [
+          {"label": "Edit", "to": {"page": "project-edit", "params": {"id": "$page.r.id"}}, "icon": "Pencil", "variant": "outline"}
+        ]},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_20rem]", "children": [
+          {"el": "div", "class": "grid min-w-0 content-start gap-10", "children": [
+            {"el": "block", "block": {"type": "record", "record": "r"}},
+            {"el": "block", "block": {
+              "type": "related",
+              "record": "r",
+              "include": "tasks",
+              "columns": ["ref", "title", "assignee", "dueDate", "priority"],
+              "title": "Tasks"
+            }}
+          ]},
+          {"el": "div", "class": "grid min-w-0 content-start gap-8", "children": []}
+        ]}
+      ]},
+      {"id": "project-edit", "surface": "console", "path": "/app/projects/[id]/edit", "title": "Edit project", "roles": "OWNER|MEMBER", "layout": "wide", "load": {"r": {"entity": "Project", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "projects", "label": "Projects"}, "lead": "Change how this project is described"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Change how this project is described"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Project",
+              "mode": "edit",
+              "record": "r",
+              "fields": ["name", "workspace", "description", "dueDate"],
+              "onSuccess": {"page": "projects"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "board", "surface": "console", "path": "/app/projects/[id]/board", "title": "{$page.p.name} board", "layout": "wide", "load": {"p": {"entity": "Project", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": {"page": "project", "params": {"id": "$page.p.id"}}, "label": "Project details"}, "eyebrow": "Board", "title": "{$page.p.name}", "lead": "Drag a card to another column to move it. Every move is written to the task's activity.", "actions": [
+          {"label": "New task", "to": "task-new", "icon": "Plus"},
+          {"label": "All tasks", "to": "tasks", "icon": "ListChecks", "variant": "outline"}
+        ]},
+        {"el": "use", "view": "plankRun"},
+        {
+          "el": "board",
+          "source": {"entity": "Task", "filter": {"where": {"project": "$page.p"}}, "sort": "dueDate:asc"},
+          "as": "t",
+          "columns": ["TODO", "IN_PROGRESS", "IN_REVIEW", "DONE"],
+          "title": "{$t.title}",
+          "subtitle": "{$t.ref}",
+          "person": "$t.assignee.displayName",
+          "due": "$t.dueDate",
+          "tag": "priority",
+          "to": {"page": "task", "params": {"id": "$t.id"}},
+          "add": "task-new",
+          "live": 20,
+          "class": "mt-6"
+        },
+        {"el": "p", "class": "@sideNote mt-8", "text": "Moving a card out of Done reopens the task; no reason is needed."}
+      ]},
+      {"id": "tasks", "surface": "console", "path": "/app/tasks", "title": "All tasks", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "All cards in the workspace", "actions": [{"label": "New task", "to": "task-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Task",
+          "search": true,
+          "sort": "dueDate:desc",
+          "rowLink": {"page": "task"},
+          "empty": "No tasks yet. Add one from a project board.",
+          "tabs": [
+            {"label": "All"},
+            {"label": "To do", "state": ["TODO"]},
+            {"label": "In progress", "state": ["IN_PROGRESS"]},
+            {"label": "Review", "state": ["IN_REVIEW"]},
+            {"label": "Done", "state": ["DONE"]}
+          ],
+          "facets": ["priority"]
+        }}
+      ]},
+      {"id": "task-new", "surface": "console", "path": "/app/tasks/new", "title": "New task", "roles": "OWNER|MEMBER", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "my-tasks", "label": "My tasks"}, "lead": "Add a card to a project board"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Add a card to a project board"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Task",
+              "mode": "create",
+              "fields": ["title", "project", "description", "assignee", "dueDate", "priority"],
+              "onSuccess": {"page": "my-tasks"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "task", "surface": "console", "path": "/app/tasks/[id]", "title": "{$page.t.title}", "layout": "wide", "load": {"t": {"entity": "Task", "by": {"id": "$param.id"}, "live": 10}}, "view": [
+        {"el": "div", "class": "grid gap-12 lg:grid-cols-12", "children": [
+          {"el": "div", "class": "lg:col-span-8", "children": [
+            {"el": "use", "view": "plankRun"},
+            {"el": "pageHeader", "back": {"to": {"page": "board", "params": {"id": "$page.t.project"}}, "label": "Back to the board"}, "eyebrow": "{$page.t.ref} · {$page.t.project}", "title": "{$page.t.title}", "children": [
+              {"el": "div", "children": [{"el": "status", "value": "$page.t.state", "size": "md"}]}
+            ]},
+            {"el": "section", "class": "mt-6", "children": [
+              {"el": "p", "class": "text-lede whitespace-pre-line", "text": "{$page.t.description}", "when": {"$page.t.description": {"isNull": false}}},
+              {"el": "p", "class": "text-muted-foreground", "text": "No description yet. Edit the task to say what done looks like.", "when": {"$page.t.description": {"isNull": true}}}
+            ]},
+            {"el": "section", "class": "mt-12", "children": [
+              {"el": "div", "class": "flex items-center justify-between gap-4", "children": [
+                {"el": "h2", "class": "text-title ds-display", "text": "Checklist"},
+                {"el": "div", "class": "flex items-center gap-3", "children": [
+                  {"el": "use", "view": "pierPost"},
+                  {"el": "p", "class": "@figureLine text-xl", "children": [
+                    {"el": "stat", "source": {
+                      "entity": "ChecklistItem",
+                      "filter": {"where": {"task": "$page.t.id", "done": true}}
+                    }},
+                    "/",
+                    {"el": "stat", "source": {"entity": "ChecklistItem", "filter": {"where": {"task": "$page.t.id"}}}}
+                  ]}
+                ]}
+              ]},
+              {
+                "el": "each",
+                "tag": "ul",
+                "class": "mt-4 border-t border-border",
+                "source": {"entity": "ChecklistItem", "filter": {"where": {"task": "$page.t.id"}}, "sort": "position:asc", "limit": 50},
+                "as": "i",
+                "live": 10,
+                "empty": [
+                  {"el": "p", "class": "py-4 text-sm text-muted-foreground", "text": "No checklist yet. Break the task into steps below."}
+                ],
+                "children": [
+                  {"el": "li", "class": "flex items-center gap-3 border-b border-border py-3", "children": [
+                    {"el": "icon", "icon": "SquareCheckBig", "when": {"$i.done": true}, "class": "text-primary"},
+                    {"el": "icon", "icon": "Square", "when": {"$i.done": false}, "class": "text-muted-foreground"},
+                    {"el": "span", "classIf": [{"when": {"$i.done": true}, "class": "line-through text-muted-foreground"}], "text": "{$i.text}"}
+                  ]}
+                ]
+              },
+              {"el": "form", "roles": "OWNER|MEMBER", "class": "mt-4 flex items-end gap-3", "action": {"procedure": "addChecklistItem", "record": "$page.t"}, "onDone": {"toast": "Added to the checklist"}, "children": [
+                {"el": "div", "class": "flex-1", "children": [
+                  {"el": "field", "name": "text", "label": "New item", "placeholder": "e.g. Check copy with the client"}
+                ]},
+                {"el": "error"},
+                {"el": "button", "action": "submit", "class": "@ghostButton", "text": "Add", "pendingText": "Adding…"}
+              ]}
+            ]},
+            {"el": "section", "class": "mt-12", "children": [
+              {"el": "div", "class": "flex items-center justify-between", "children": [
+                {"el": "h2", "class": "text-title ds-display", "text": "Comments"},
+                {"el": "a", "roles": "OWNER|MEMBER", "class": "@signalLink text-sm", "to": "comment-new", "text": "Write a comment"}
+              ]},
+              {
+                "el": "each",
+                "tag": "ul",
+                "class": "mt-4 space-y-6",
+                "source": {"entity": "Comment", "filter": {"where": {"task": "$page.t.id"}}, "sort": "postedAt:asc", "limit": 100},
+                "as": "c",
+                "live": 10,
+                "empty": [
+                  {"el": "emptyState", "icon": "MessageSquare", "title": "No comments yet", "text": "Ask a question or leave a note; @mention someone to bring them in.", "variant": "dashed"}
+                ],
+                "children": [
+                  {"el": "li", "class": "flex gap-3", "children": [
+                    {"el": "avatar", "name": "{$c.author}", "size": "sm"},
+                    {"el": "div", "children": [
+                      {"el": "p", "class": "@labelPlate", "text": "{$c.author} · {relative:$c.postedAt}"},
+                      {"el": "p", "class": "mt-1 whitespace-pre-line", "text": "{$c.body}"}
+                    ]}
+                  ]}
+                ]
+              }
+            ]},
+            {"el": "section", "class": "mt-12", "children": [
+              {"el": "h2", "class": "text-title ds-display", "text": "History"},
+              {"el": "p", "class": "@labelPlate mt-1", "text": "Logged automatically and never edited"},
+              {
+                "el": "each",
+                "tag": "ol",
+                "class": "mt-4 border-l border-border",
+                "source": {"entity": "Activity", "filter": {"where": {"task": "$page.t.id"}}, "sort": "occurredAt:desc", "limit": 50},
+                "as": "a",
+                "live": 10,
+                "empty": [
+                  {"el": "p", "class": "pl-4 text-sm text-muted-foreground", "text": "No changes recorded yet."}
+                ],
+                "children": [
+                  {"el": "li", "class": "pl-4 py-2 text-sm", "children": [
+                    {"el": "span", "class": "font-medium", "text": "{$a.actor} "},
+                    {"el": "span", "class": "text-muted-foreground", "text": "{$a.action}"},
+                    {"el": "time", "class": "@labelPlate ml-2", "text": "{datetime:$a.occurredAt}"}
+                  ]}
+                ]
+              }
+            ]}
+          ]},
+          {"el": "aside", "class": "lg:col-span-4 space-y-8 lg:pt-16", "children": [
+            {"el": "section", "class": "@glassPanel p-6", "children": [
+              {"el": "p", "class": "@labelPlate", "text": "Column"},
+              {"el": "div", "class": "mt-2", "children": [{"el": "status", "value": "$page.t.state", "size": "lg"}]},
+              {"el": "p", "class": "@labelPlate mt-6", "roles": "OWNER|MEMBER", "text": "Move it"},
+              {"el": "div", "class": "mt-2 flex flex-col gap-2", "roles": "OWNER|MEMBER", "children": [
+                {"el": "button", "class": "@pressedButton px-4 py-2", "action": {"transition": "taskFlow.moveToDone", "record": "$page.t"}, "text": "Mark done", "pendingText": "Moving…"},
+                {"el": "button", "class": "@ghostButton", "action": {"transition": "taskFlow.moveToReview", "record": "$page.t"}, "text": "Move to Review", "pendingText": "Moving…"},
+                {"el": "button", "class": "@ghostButton", "action": {"transition": "taskFlow.moveToInProgress", "record": "$page.t"}, "text": "Move to In progress", "pendingText": "Moving…"},
+                {"el": "button", "class": "@ghostButton", "action": {"transition": "taskFlow.moveToTodo", "record": "$page.t"}, "text": "Back to To do", "pendingText": "Moving…"}
+              ]}
+            ]},
+            {"el": "facts", "record": "$page.t", "fields": ["assignee", "dueDate", "priority", "project"]},
+            {"el": "section", "children": [
+              {"el": "p", "class": "@labelPlate", "text": "Labels"},
+              {"el": "each", "tag": "div", "class": "mt-2 flex flex-wrap gap-2", "source": {"entity": "TaskLabel", "filter": {"where": {"task": "$page.t.id"}}, "limit": 20}, "as": "l", "empty": [{"el": "p", "class": "text-sm text-muted-foreground", "text": "No labels on this task."}], "children": [
+                {"el": "span", "class": "@codeChip", "text": "{$l.label}"}
+              ]}
+            ]},
+            {"el": "a", "roles": "OWNER|MEMBER", "class": "@signalLink text-sm inline-block", "to": {"page": "task-edit", "params": {"id": "$page.t.id"}}, "text": "Edit or reassign this task"}
+          ]}
+        ]}
+      ]},
+      {"id": "task-edit", "surface": "console", "path": "/app/tasks/[id]/edit", "title": "Edit task", "roles": "OWNER|MEMBER", "layout": "wide", "load": {"r": {"entity": "Task", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "my-tasks", "label": "My tasks"}, "lead": "Update the details of this card"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Update the details of this card"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Task",
+              "mode": "edit",
+              "record": "r",
+              "fields": ["title", "project", "description", "assignee", "dueDate", "priority"],
+              "onSuccess": {"page": "my-tasks"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "comments", "surface": "console", "path": "/app/comments", "title": "Recent comments", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "What the team is talking about", "actions": [{"label": "New comment", "to": "comment-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Comment",
+          "search": true,
+          "sort": "postedAt:desc",
+          "rowLink": {"page": "comment"},
+          "empty": "No comments yet. Start a conversation on a task."
+        }}
+      ]},
+      {"id": "comment-new", "surface": "console", "path": "/app/comments/new", "title": "Add a comment", "roles": "OWNER|MEMBER", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "comments", "label": "Recent comments"}, "lead": "Say something on a task"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Say something on a task"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Comment",
+              "mode": "create",
+              "fields": ["task", "body"],
+              "onSuccess": {"page": "comments"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "comment", "surface": "console", "path": "/app/comments/[id]", "title": "Comment", "layout": "wide", "load": {"r": {"entity": "Comment", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "comments", "label": "Recent comments"}, "title": "{$page.r.postedAt}", "lead": "A single message on a task"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_20rem]", "children": [
+          {"el": "div", "class": "grid min-w-0 content-start gap-10", "children": [{"el": "block", "block": {"type": "record", "record": "r"}}]},
+          {"el": "div", "class": "grid min-w-0 content-start gap-8", "children": []}
+        ]}
+      ]},
+      {"id": "calendar", "surface": "console", "path": "/app/calendar", "title": "Due dates", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "Across projects", "title": "Due dates", "lead": "Every task with a due date, by day. Click one to open it."},
+        {
+          "el": "each",
+          "as": "day",
+          "groupBy": {"day": "dueDate"},
+          "source": {"entity": "Task", "filter": {"state": ["TODO", "IN_PROGRESS", "IN_REVIEW", "DONE"]}, "range": {"days": 28}, "sort": "dueDate:asc", "limit": 100},
+          "live": 30,
+          "class": "space-y-6",
+          "empty": [{"el": "p", "class": "text-muted-foreground", "text": "No tasks due in the next four weeks."}],
+          "children": [
+            {"el": "h2", "class": "@labelPlate", "text": "{weekday:$day.date} · {date:$day.date}"},
+            {"el": "each", "tag": "ul", "source": "$day.items", "as": "t", "children": [
+              {"el": "li", "class": "@ruledRow", "children": [
+                {"el": "a", "to": {"page": "task", "params": {"id": "$t.id"}}, "class": "@signalLink", "text": "{$t.title}"},
+                {"el": "span", "class": "text-sm text-muted-foreground", "text": "{$t.project} · {$t.assignee}"}
+              ]}
+            ]}
+          ]
+        },
+        {"el": "section", "class": "mt-12", "children": [
+          {"el": "h2", "class": "text-title", "text": "Still open, soonest first"},
+          {
+            "el": "dataTable",
+            "class": "mt-4",
+            "source": {"entity": "Task", "filter": {"state": ["TODO", "IN_PROGRESS", "IN_REVIEW"]}, "sort": "dueDate:asc", "limit": 20},
+            "as": "t",
+            "columns": [
+              {"label": "Due", "value": "{date:$t.dueDate}"},
+              {"label": "Task", "value": "{$t.title}"},
+              {"label": "Project", "value": "{$t.project}", "hide": "sm"},
+              {"label": "Assignee", "value": "{$t.assignee}", "hide": "md"},
+              {"label": "Column", "status": "$t.state"}
+            ],
+            "to": {"page": "task", "params": {"id": "$t.id"}},
+            "empty": "No open tasks. Set a due date on a task and it shows up here."
+          }
+        ]}
+      ]},
+      {"id": "activity", "surface": "console", "path": "/app/activity", "title": "Activity", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Every change, who made it and when"},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Activity",
+          "search": true,
+          "sort": "occurredAt:desc",
+          "rowLink": {"page": "activity-entry"},
+          "empty": "No changes recorded yet."
+        }}
+      ]},
+      {"id": "activity-entry", "surface": "console", "path": "/app/activity/[id]", "title": "Activity entry", "layout": "wide", "load": {"r": {"entity": "Activity", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "activity", "label": "Activity"}, "title": "{$page.r.action}", "lead": "A recorded change"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_20rem]", "children": [
+          {"el": "div", "class": "grid min-w-0 content-start gap-10", "children": [{"el": "block", "block": {"type": "record", "record": "r"}}]},
+          {"el": "div", "class": "grid min-w-0 content-start gap-8", "children": []}
+        ]}
+      ]},
+      {"id": "checklists", "surface": "console", "path": "/app/checklists", "title": "Checklists", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Tick-boxes still open across the workspace", "actions": [{"label": "New checklist item", "to": "checklist-item-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "ChecklistItem",
+          "search": true,
+          "empty": "No checklist items yet. Add some on a task."
+        }}
+      ]},
+      {"id": "checklist-item-new", "surface": "console", "path": "/app/checklists/new", "title": "New checklist item", "roles": "OWNER|MEMBER", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "checklists", "label": "Checklists"}, "lead": "Break a task into small steps"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Break a task into small steps"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "ChecklistItem",
+              "mode": "create",
+              "fields": ["task", "text", "done", "position"],
+              "onSuccess": {"page": "checklists"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "labels", "surface": "console", "path": "/app/labels", "title": "Labels", "roles": "OWNER|MEMBER", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Coloured tags you put on tasks", "actions": [{"label": "New label", "to": "label-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Label",
+          "search": true,
+          "empty": "No labels yet. Create one to tag tasks.",
+          "facets": ["color"]
+        }}
+      ]},
+      {"id": "label-new", "surface": "console", "path": "/app/labels/new", "title": "New label", "roles": "OWNER|MEMBER", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "labels", "label": "Labels"}, "lead": "Make a tag for tasks"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Make a tag for tasks"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Label",
+              "mode": "create",
+              "fields": ["name", "color", "workspace"],
+              "onSuccess": {"page": "labels"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "label-edit", "surface": "console", "path": "/app/labels/[id]/edit", "title": "Edit label", "roles": "OWNER|MEMBER", "layout": "wide", "load": {"r": {"entity": "Label", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "labels", "label": "Labels"}, "lead": "Change this tag"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Change this tag"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Label",
+              "mode": "edit",
+              "record": "r",
+              "fields": ["name", "color", "workspace"],
+              "onSuccess": {"page": "labels"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "invitations", "surface": "console", "path": "/app/invitations", "title": "Invitations", "roles": "OWNER", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "People you have invited to the workspace", "actions": [{"label": "New invitation", "to": "invitation-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Invitation",
+          "search": true,
+          "sort": "sentAt:desc",
+          "rowLink": {"page": "invitation"},
+          "empty": "No invitations sent. Invite a teammate or a client guest.",
+          "tabs": [
+            {"label": "All"},
+            {"label": "Pending", "state": ["PENDING"]},
+            {"label": "Accepted", "state": ["ACCEPTED"]},
+            {"label": "Revoked", "state": ["REVOKED"]}
+          ],
+          "facets": ["role"]
+        }}
+      ]},
+      {"id": "invitation-new", "surface": "console", "path": "/app/invitations/new", "title": "Invite someone", "roles": "OWNER", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "invitations", "label": "Invitations"}, "lead": "Send an emailed invite"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Send an emailed invite"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Invitation",
+              "mode": "create",
+              "fields": ["workspace", "email", "role"],
+              "onSuccess": {"page": "invitations"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "invitation", "surface": "console", "path": "/app/invitations/[id]", "title": "Invitation", "roles": "OWNER", "layout": "wide", "load": {"r": {"entity": "Invitation", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "invitations", "label": "Invitations"}, "title": "{$page.r.email}", "lead": "Where this invite stands", "children": [{"el": "status", "value": "$page.r.state", "size": "md"}]},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_20rem]", "children": [
+          {"el": "div", "class": "grid min-w-0 content-start gap-10", "children": [{"el": "block", "block": {"type": "record", "record": "r"}}]},
+          {"el": "div", "class": "grid min-w-0 content-start gap-8", "children": [
+            {"el": "block", "block": {"type": "workflowActions", "record": "r", "workflow": "invitationFlow"}},
+            {"el": "block", "block": {
+              "type": "timeline",
+              "record": "r",
+              "workflow": "invitationFlow",
+              "title": "History"
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "workspaces", "surface": "console", "path": "/app/workspaces", "title": "Workspaces", "roles": "ADMIN|OWNER", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Team spaces on Boardwalk", "actions": [{"label": "New workspace", "to": "workspace-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Workspace",
+          "search": true,
+          "rowLink": {"page": "workspace"},
+          "empty": "No workspaces yet. Create the first."
+        }}
+      ]},
+      {"id": "workspace-new", "surface": "console", "path": "/app/workspaces/new", "title": "New workspace", "roles": "ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "workspaces", "label": "Workspaces"}, "lead": "Set up a space for a team"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Set up a space for a team"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Workspace",
+              "mode": "create",
+              "fields": ["name", "slug", "description"],
+              "onSuccess": {"page": "workspaces"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "workspace", "surface": "console", "path": "/app/workspaces/[id]", "title": "Workspace settings", "roles": "ADMIN|OWNER", "layout": "wide", "load": {"r": {"entity": "Workspace", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "workspaces", "label": "Workspaces"}, "title": "{$page.r.name}", "lead": "What this workspace holds", "actions": [
+          {"label": "Edit", "to": {"page": "workspace-edit", "params": {"id": "$page.r.id"}}, "icon": "Pencil", "variant": "outline"}
+        ]},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_20rem]", "children": [
+          {"el": "div", "class": "grid min-w-0 content-start gap-10", "children": [
+            {"el": "block", "block": {"type": "record", "record": "r"}},
+            {"el": "block", "block": {
+              "type": "related",
+              "record": "r",
+              "include": "projects",
+              "columns": ["name", "dueDate"],
+              "title": "Projects"
+            }}
+          ]},
+          {"el": "div", "class": "grid min-w-0 content-start gap-8", "children": []}
+        ]}
+      ]},
+      {"id": "workspace-edit", "surface": "console", "path": "/app/workspaces/[id]/edit", "title": "Edit workspace", "roles": "ADMIN|OWNER", "layout": "wide", "load": {"r": {"entity": "Workspace", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "workspaces", "label": "Workspaces"}, "lead": "Rename or redescribe the workspace"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Rename or redescribe the workspace"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Workspace",
+              "mode": "edit",
+              "record": "r",
+              "fields": ["name", "slug", "description"],
+              "onSuccess": {"page": "workspaces"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "people", "surface": "console", "path": "/app/people", "title": "People", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Everyone in this workspace"},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "WorkspaceMember",
+          "search": true,
+          "rowLink": {"page": "person"},
+          "empty": "No one has joined yet. Send an invitation.",
+          "facets": ["role"]
+        }}
+      ]},
+      {"id": "person", "surface": "console", "path": "/app/people/[id]", "title": "Person", "layout": "wide", "load": {"r": {"entity": "WorkspaceMember", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "people", "label": "People"}, "title": "{$page.r.displayName}", "lead": "A teammate and their details"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_20rem]", "children": [
+          {"el": "div", "class": "grid min-w-0 content-start gap-10", "children": [{"el": "block", "block": {"type": "record", "record": "r"}}]},
+          {"el": "div", "class": "grid min-w-0 content-start gap-8", "children": []}
+        ]}
+      ]},
+      {"id": "weekly-summary", "surface": "console", "path": "/app/weekly-summary", "title": "Weekly summary", "roles": "ADMIN|OWNER", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "Workspace report", "title": "The week on the pier", "lead": "What got finished, by project, and where open work is piling up, by person."},
+        {"el": "figures", "items": [
+          {"label": "Finished, all time", "entity": "Task", "state": ["DONE"]},
+          {"label": "Still open", "entity": "Task", "state": ["TODO", "IN_PROGRESS", "IN_REVIEW"], "to": "tasks"},
+          {"label": "Waiting for review", "entity": "Task", "state": ["IN_REVIEW"]},
+          {"label": "Comments this week", "entity": "Comment", "period": "7d", "compare": true, "to": "comments"}
+        ]},
+        {"el": "div", "class": "mt-10 grid gap-8 md:grid-cols-12", "children": [
+          {"el": "section", "class": "md:col-span-7 @glowIsland", "children": [
+            {"el": "p", "class": "@labelPlate", "text": "Completed per project"},
+            {"el": "chart", "type": "bars", "source": {"entity": "Task", "filter": {"state": ["DONE"]}, "limit": 100}, "group": "project", "field": "count", "title": "Tasks done, by project"}
+          ]},
+          {"el": "section", "class": "md:col-span-5", "children": [
+            {"el": "p", "class": "@labelPlate", "text": "Open work per person"},
+            {
+              "el": "chart",
+              "type": "bars",
+              "source": {"entity": "Task", "filter": {"state": ["TODO", "IN_PROGRESS", "IN_REVIEW"]}, "limit": 100},
+              "group": "assignee",
+              "field": "count",
+              "title": "Open tasks, by assignee"
+            },
+            {"el": "p", "class": "@sideNote mt-4", "text": "A long bar is someone to check in with before Monday."}
+          ]}
+        ]},
+        {"el": "section", "class": "mt-12", "children": [
+          {"el": "chart", "source": {"entity": "Task", "filter": {"state": ["DONE"]}, "limit": 100}, "field": "count", "date": "completedAt", "by": "week", "periods": 8, "mark": "area", "title": "Tasks finished per week", "compare": true}
+        ]},
+        {"el": "section", "class": "mt-12", "children": [
+          {"el": "h2", "class": "text-title", "text": "Open tasks, soonest due first"},
+          {
+            "el": "dataTable",
+            "class": "mt-4",
+            "source": {"entity": "Task", "filter": {"state": ["TODO", "IN_PROGRESS", "IN_REVIEW"]}, "sort": "dueDate:asc", "limit": 15},
+            "as": "t",
+            "columns": [
+              {"label": "Ref", "value": "{$t.ref}", "hide": "sm"},
+              {"label": "Task", "value": "{$t.title}"},
+              {"label": "Assignee", "value": "{$t.assignee}"},
+              {"label": "Due", "value": "{date:$t.dueDate}"},
+              {"label": "Column", "status": "$t.state"}
+            ],
+            "to": {"page": "task", "params": {"id": "$t.id"}},
+            "empty": "Nothing open. Every task in the workspace is done."
+          }
+        ]}
+      ]},
+      {"id": "notifications", "surface": "console", "path": "/app/notifications", "title": "Notifications", "layout": "wide", "view": [{"el": "pageHeader"}, {"el": "notificationCenter", "limit": 30}]},
+      {"id": "profile", "surface": "console", "path": "/app/profile", "title": "Profile", "layout": "narrow", "view": [
+        {"el": "pageHeader", "eyebrow": "Account", "title": "Profile", "lead": "Who you are in this workspace."},
+        {"el": "div", "class": "grid gap-8 md:grid-cols-3 border-b border-border pb-8", "children": [
+          {"el": "div", "children": [
+            {"el": "h2", "class": "text-title", "text": "You"},
+            {"el": "p", "class": "text-sm text-muted-foreground", "text": "The name and email your teammates see on tasks and comments."}
+          ]},
+          {"el": "div", "class": "md:col-span-2 @glowIsland", "children": [
+            {"el": "div", "class": "flex items-center gap-4 mb-6", "children": [
+              {"el": "avatar", "name": "{$user.fullName}", "size": "lg"},
+              {"el": "div", "children": [
+                {"el": "p", "class": "font-semibold", "text": "{$user.fullName}"},
+                {"el": "p", "class": "@labelPlate", "text": "{$user.email}"}
+              ]}
+            ]},
+            {"el": "facts", "items": [
+              {"label": "First name", "value": "{$user.firstName}", "icon": "User"},
+              {"label": "Last name", "value": "{$user.lastName}", "icon": "User"},
+              {"label": "Email", "value": "{$user.email}", "icon": "Mail"}
+            ]}
+          ]}
+        ]},
+        {"el": "div", "class": "grid gap-8 md:grid-cols-3 pt-8", "children": [
+          {"el": "div", "children": [
+            {"el": "h2", "class": "text-title", "text": "Notifications"},
+            {"el": "p", "class": "text-sm text-muted-foreground", "text": "What Boardwalk tells you about."}
+          ]},
+          {"el": "div", "class": "md:col-span-2", "children": [
+            {"el": "p", "class": "@sideNote", "text": "You hear about tasks assigned to you, comments on your tasks, @mentions of you, and your tasks due tomorrow or overdue."},
+            {"el": "a", "class": "@signalLink mt-4 inline-block", "to": "notifications", "text": "Open your notifications"}
+          ]}
+        ]}
+      ]},
+      {"id": "guest-home", "surface": "guest", "path": "/guest", "title": "Overview", "roles": "GUEST", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "Guest view", "title": "Where the work stands", "lead": "Read-only: every board, task and comment the team shares with you."},
+        {"el": "use", "view": "plankRun"},
+        {"el": "figures", "variant": "ruled", "class": "mt-6", "items": [
+          {"label": "Open tasks", "entity": "Task", "state": ["TODO", "IN_PROGRESS", "IN_REVIEW"]},
+          {"label": "Waiting for review", "entity": "Task", "state": ["IN_REVIEW"], "hint": "Next to land on Done"},
+          {"label": "Done", "entity": "Task", "state": ["DONE"]},
+          {"label": "Projects", "entity": "Project", "to": "guest-projects"}
+        ]},
+        {"el": "div", "class": "mt-12 grid gap-10 lg:grid-cols-[7fr_4fr]", "children": [
+          {"el": "section", "class": "flex flex-col gap-4", "children": [
+            {"el": "div", "class": "flex items-baseline justify-between", "children": [
+              {"el": "h2", "class": "text-title", "text": "Projects"},
+              {"el": "a", "class": "@signalLink text-sm", "to": "guest-projects", "text": "All projects"}
+            ]},
+            {
+              "el": "each",
+              "tag": "ul",
+              "class": "flex flex-col",
+              "source": {"entity": "Project", "sort": "dueDate:asc", "limit": 8},
+              "as": "p",
+              "empty": [
+                {"el": "emptyState", "icon": "FolderOpen", "title": "No projects shared with you yet", "text": "When the team adds you to a project, its board appears here.", "variant": "dashed"}
+              ],
+              "children": [
+                {"el": "li", "class": "@ruledRow gap-4", "children": [
+                  {"el": "div", "class": "flex min-w-0 flex-col", "children": [
+                    {"el": "a", "class": "truncate font-semibold hover:text-primary", "to": {"page": "guest-board", "params": {"id": "$p.id"}}, "text": "{$p.name}"},
+                    {"el": "span", "class": "@labelPlate", "text": "Due {date:$p.dueDate}", "when": {"$p.dueDate": {"isNull": false}}}
+                  ]},
+                  {"el": "dl", "class": "grid shrink-0 grid-cols-4 gap-4 text-right", "children": [
+                    {"el": "div", "children": [
+                      {"el": "dt", "class": "@labelPlate", "text": "To do"},
+                      {"el": "dd", "class": "font-mono", "children": [
+                        {"el": "stat", "source": {"entity": "Task", "filter": {"state": ["TODO"], "where": {"project": "$p.id"}}}}
+                      ]}
+                    ]},
+                    {"el": "div", "children": [
+                      {"el": "dt", "class": "@labelPlate", "text": "Doing"},
+                      {"el": "dd", "class": "font-mono", "children": [
+                        {"el": "stat", "source": {
+                          "entity": "Task",
+                          "filter": {"state": ["IN_PROGRESS"], "where": {"project": "$p.id"}}
+                        }}
+                      ]}
+                    ]},
+                    {"el": "div", "children": [
+                      {"el": "dt", "class": "@labelPlate", "text": "Review"},
+                      {"el": "dd", "class": "font-mono", "children": [
+                        {"el": "stat", "source": {
+                          "entity": "Task",
+                          "filter": {"state": ["IN_REVIEW"], "where": {"project": "$p.id"}}
+                        }}
+                      ]}
+                    ]},
+                    {"el": "div", "children": [
+                      {"el": "dt", "class": "@labelPlate", "text": "Done"},
+                      {"el": "dd", "class": "font-mono", "children": [
+                        {"el": "stat", "source": {"entity": "Task", "filter": {"state": ["DONE"], "where": {"project": "$p.id"}}}}
+                      ]}
+                    ]}
+                  ]}
+                ]}
+              ]
+            }
+          ]},
+          {"el": "aside", "class": "flex flex-col gap-10", "children": [
+            {"el": "section", "class": "@glassPanel flex flex-col gap-3 p-6", "children": [
+              {"el": "h2", "class": "text-lg font-semibold", "text": "Due in the next two weeks"},
+              {
+                "el": "each",
+                "tag": "ul",
+                "class": "flex flex-col",
+                "source": {"entity": "Task", "filter": {"state": ["TODO", "IN_PROGRESS", "IN_REVIEW"]}, "range": {"days": 14}, "sort": "dueDate:asc", "limit": 8},
+                "as": "t",
+                "empty": [
+                  {"el": "p", "class": "text-sm text-muted-foreground", "text": "Nothing falls due in the next fortnight. The full calendar is under Due dates."}
+                ],
+                "children": [
+                  {"el": "li", "class": "border-b border-border py-2 last:border-0", "children": [
+                    {"el": "a", "class": "flex items-center justify-between gap-3", "to": {"page": "guest-task", "params": {"id": "$t.id"}}, "children": [
+                      {"el": "span", "class": "truncate text-sm", "text": "{$t.title}"},
+                      {"el": "time", "class": "@labelPlate shrink-0", "text": "{date:$t.dueDate}"}
+                    ]}
+                  ]}
+                ]
+              },
+              {"el": "a", "class": "@signalLink text-sm", "to": "guest-calendar", "text": "Open due dates"}
+            ]},
+            {"el": "section", "class": "flex flex-col gap-3", "children": [
+              {"el": "h2", "class": "text-lg font-semibold", "text": "Latest comments"},
+              {
+                "el": "each",
+                "tag": "div",
+                "class": "flex flex-col gap-4",
+                "source": {"entity": "Comment", "sort": "postedAt:desc", "limit": 4},
+                "live": 30,
+                "as": "c",
+                "empty": [
+                  {"el": "p", "class": "text-sm text-muted-foreground", "text": "No one has commented yet. Discussion on tasks will show up here."}
+                ],
+                "children": [
+                  {"el": "div", "class": "@sideNote", "children": [
+                    {"el": "p", "class": "line-clamp-2 text-foreground", "text": "{$c.body}"},
+                    {"el": "p", "class": "@labelPlate mt-1", "text": "{$c.author} · {relative:$c.postedAt}"}
+                  ]}
+                ]
+              },
+              {"el": "a", "class": "@signalLink text-sm", "to": "guest-comments", "text": "All comments"}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "guest-projects", "surface": "guest", "path": "/guest/projects", "title": "Projects", "roles": "GUEST", "layout": "wide", "query": {"q": "string"}, "view": [
+        {"el": "pageHeader", "eyebrow": "Shared with you", "title": "Projects", "lead": "Open a project to follow its board."},
+        {"el": "use", "view": "plankRun"},
+        {"el": "form", "class": "mt-6 max-w-md", "action": {"query": "guest-projects"}, "initial": {"q": "$query.q"}, "fields": [{"name": "q", "label": "Search projects", "placeholder": "Project name"}], "submit": "Search"},
+        {
+          "el": "dataTable",
+          "class": "mt-8",
+          "variant": "lined",
+          "source": {"entity": "Project", "query": {"q": "$query.q"}, "sort": "dueDate:asc", "limit": 50},
+          "as": "p",
+          "caption": "Projects shared with you",
+          "columns": [
+            {"label": "Project", "value": "{$p.name}"},
+            {"label": "Workspace", "value": "{$p.workspace}", "hide": "sm"},
+            {"label": "Due", "value": "{date:$p.dueDate}", "align": "end"}
+          ],
+          "to": {"page": "guest-board", "params": {"id": "$p.id"}},
+          "empty": "No projects match. Clear the search, or ask the workspace owner to share a project with you."
+        }
+      ]},
+      {"id": "guest-project", "surface": "guest", "path": "/guest/projects/[id]", "title": "{$page.p.name}", "roles": "GUEST", "layout": "wide", "load": {"p": {"entity": "Project", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "guest-projects", "label": "All shared projects"}, "eyebrow": "Project", "title": "{$page.p.name}", "actions": [
+          {"label": "Open the board", "to": {"page": "guest-board", "params": {"id": "$page.p.id"}}, "icon": "SquareKanban"}
+        ]},
+        {"el": "use", "view": "plankRun"},
+        {"el": "div", "class": "grid gap-10 md:grid-cols-[minmax(0,1fr)_17rem] mt-8", "children": [
+          {"el": "div", "class": "flex flex-col gap-10 min-w-0", "children": [
+            {"el": "section", "children": [
+              {"el": "p", "class": "@labelPlate mb-3", "text": "What this project is"},
+              {"el": "p", "class": "text-lede text-foreground whitespace-pre-line", "when": {"$page.p.description": {"isNull": false}}, "text": "{$page.p.description}"},
+              {"el": "p", "class": "text-muted-foreground", "when": {"$page.p.description": {"isNull": true}}, "text": "The team hasn't written a description for this project yet."}
+            ]},
+            {"el": "section", "children": [
+              {"el": "h2", "class": "text-title mb-4", "text": "Tasks"},
+              {
+                "el": "dataTable",
+                "source": {"entity": "Task", "filter": {"where": {"project": "$page.p.id"}}, "sort": "dueDate:asc", "limit": 100},
+                "as": "t",
+                "columns": [
+                  {"label": "Ref", "value": "{$t.ref}", "hide": "sm"},
+                  {"label": "Task", "value": "{$t.title}"},
+                  {"label": "Assignee", "value": "{$t.assignee}", "hide": "md"},
+                  {"label": "Due", "value": "{date:$t.dueDate}", "hide": "sm"},
+                  {"label": "Priority", "value": "{$t.priority}", "hide": "md"},
+                  {"label": "Column", "status": "$t.state"}
+                ],
+                "to": {"page": "guest-task", "params": {"id": "$t.id"}},
+                "empty": "No tasks on this project yet. They will appear here as soon as the team adds them.",
+                "caption": "Tasks in {$page.p.name}"
+              }
+            ]}
+          ]},
+          {"el": "aside", "class": "flex flex-col gap-6", "children": [
+            {"el": "div", "class": "@glassPanel p-6 flex flex-col gap-5", "children": [
+              {"el": "p", "class": "@labelPlate", "text": "At a glance"},
+              {"el": "facts", "record": "$page.p", "fields": ["workspace", "dueDate"]},
+              {"el": "figures", "variant": "inline", "items": [
+                {"label": "Open", "entity": "Task", "state": ["TODO", "IN_PROGRESS", "IN_REVIEW"]},
+                {"label": "Done", "entity": "Task", "state": ["DONE"]}
+              ]},
+              {"el": "a", "class": "@signalLink text-sm", "to": {"page": "guest-board", "params": {"id": "$page.p.id"}}, "text": "See it on the board"}
+            ]},
+            {"el": "p", "class": "@sideNote", "text": "You're following this project as a guest: you can read everything, and the team makes the changes."}
+          ]}
+        ]}
+      ]},
+      {"id": "guest-board", "surface": "guest", "path": "/guest/projects/[id]/board", "title": "{$page.p.name} board", "roles": "GUEST", "layout": "wide", "load": {"p": {"entity": "Project", "by": {"id": "$param.id"}}}, "view": [
+        {
+          "el": "pageHeader",
+          "back": {"to": {"page": "guest-project", "params": {"id": "$page.p.id"}}, "label": "{$page.p.name}"},
+          "eyebrow": "Board · view only",
+          "title": "{$page.p.name}",
+          "lead": "Cards move as the team works. Open one to read its checklist, comments and history."
+        },
+        {"el": "use", "view": "plankRun"},
+        {"el": "board", "variant": "columns", "class": "mt-6", "source": {"entity": "Task", "filter": {"where": {"project": "$page.p.id"}}}, "as": "t", "columns": ["TODO", "IN_PROGRESS", "IN_REVIEW", "DONE"], "title": "{$t.title}", "subtitle": "{$t.ref}", "person": "$t.assignee", "due": "$t.dueDate", "tag": "priority", "to": {"page": "guest-task", "params": {"id": "$t.id"}}, "live": 20}
+      ]},
+      {"id": "guest-task", "surface": "guest", "path": "/guest/tasks/[id]", "title": "{$page.t.title}", "roles": "GUEST", "layout": "wide", "load": {"t": {"entity": "Task", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": {"page": "guest-board", "params": {"id": "$page.t.project"}}, "label": "Back to the board"}, "eyebrow": "{$page.t.ref}", "title": "{$page.t.title}", "children": [
+          {"el": "div", "children": [{"el": "status", "value": "$page.t.state"}]}
+        ]},
+        {"el": "div", "class": "grid gap-10 md:grid-cols-[minmax(0,1fr)_17rem] mt-6", "children": [
+          {"el": "div", "class": "flex flex-col gap-10 min-w-0", "children": [
+            {"el": "section", "children": [
+              {"el": "p", "class": "text-lede whitespace-pre-line", "when": {"$page.t.description": {"isNull": false}}, "text": "{$page.t.description}"},
+              {"el": "p", "class": "text-muted-foreground", "when": {"$page.t.description": {"isNull": true}}, "text": "No description on this task yet."}
+            ]},
+            {"el": "section", "children": [
+              {"el": "p", "class": "@labelPlate mb-2", "text": "Checklist"},
+              {
+                "el": "each",
+                "tag": "ul",
+                "source": {"entity": "ChecklistItem", "filter": {"where": {"task": "$page.t.id"}}, "sort": "position:asc", "limit": 100},
+                "as": "c",
+                "live": 20,
+                "children": [
+                  {"el": "li", "class": "@ruledRow justify-start gap-3", "children": [
+                    {"el": "icon", "icon": "SquareCheckBig", "when": {"$c.done": true}, "class": "text-primary"},
+                    {"el": "icon", "icon": "Square", "when": {"$c.done": false}, "class": "text-muted-foreground"},
+                    {"el": "span", "classIf": [{"when": {"$c.done": true}, "class": "line-through text-muted-foreground"}], "text": "{$c.text}"}
+                  ]}
+                ],
+                "empty": [
+                  {"el": "div", "class": "flex items-center gap-4 py-4", "children": [
+                    {"el": "use", "view": "pierPost"},
+                    {"el": "p", "class": "text-sm text-muted-foreground", "text": "No checklist on this task. The team adds tick-boxes here when the work breaks into steps."}
+                  ]}
+                ]
+              }
+            ]},
+            {"el": "section", "children": [
+              {"el": "h2", "class": "text-title mb-4", "text": "Comments"},
+              {
+                "el": "each",
+                "tag": "div",
+                "class": "flex flex-col",
+                "source": {"entity": "Comment", "filter": {"where": {"task": "$page.t.id"}}, "sort": "postedAt:asc", "limit": 100},
+                "as": "m",
+                "live": 15,
+                "children": [
+                  {"el": "article", "class": "border-b border-border py-4", "children": [
+                    {"el": "p", "class": "flex items-baseline justify-between gap-4", "children": [
+                      {"el": "strong", "text": "{$m.author}"},
+                      {"el": "time", "class": "@labelPlate", "text": "{relative:$m.postedAt}"}
+                    ]},
+                    {"el": "p", "class": "mt-1 whitespace-pre-line text-foreground", "text": "{$m.body}"}
+                  ]}
+                ],
+                "empty": [
+                  {"el": "p", "class": "text-sm text-muted-foreground", "text": "Nobody has commented yet. Discussion from the team will show up here."}
+                ]
+              }
+            ]},
+            {"el": "section", "children": [
+              {"el": "p", "class": "@labelPlate mb-2", "text": "History"},
+              {
+                "el": "each",
+                "tag": "ol",
+                "source": {"entity": "Activity", "filter": {"where": {"task": "$page.t.id"}}, "sort": "occurredAt:desc", "limit": 50},
+                "as": "a",
+                "children": [
+                  {"el": "li", "class": "@ruledRow text-sm", "children": [
+                    {"el": "span", "text": "{$a.actor} {$a.action}"},
+                    {"el": "time", "class": "@labelPlate", "text": "{datetime:$a.occurredAt}"}
+                  ]}
+                ],
+                "empty": [{"el": "p", "class": "text-sm text-muted-foreground", "text": "No changes recorded yet."}]
+              }
+            ]}
+          ]},
+          {"el": "aside", "class": "flex flex-col gap-6", "children": [
+            {"el": "div", "class": "@glassPanel p-6 flex flex-col gap-5", "children": [
+              {"el": "p", "class": "@labelPlate", "text": "Where it stands"},
+              {"el": "div", "children": [{"el": "status", "value": "$page.t.state", "size": "lg"}]},
+              {"el": "facts", "record": "$page.t", "fields": ["project", "assignee", "dueDate", "priority"]},
+              {"el": "a", "class": "@signalLink text-sm", "to": {"page": "guest-project", "params": {"id": "$page.t.project"}}, "text": "Open the project"}
+            ]},
+            {"el": "p", "class": "@sideNote", "text": "Read only: the team moves, edits and comments on this task."}
+          ]}
+        ]}
+      ]},
+      {"id": "guest-comments", "surface": "guest", "path": "/guest/comments", "title": "Recent comments", "roles": "GUEST", "layout": "wide", "query": {"q": "string"}, "view": [
+        {"el": "pageHeader", "eyebrow": "Discussion", "title": "Recent comments", "lead": "What the team is saying on tasks, newest first. Open a task to read it in full."},
+        {"el": "use", "view": "plankRun"},
+        {
+          "el": "form",
+          "class": "mt-6 max-w-md",
+          "action": {"query": "guest-comments"},
+          "initial": {"q": "$query.q"},
+          "fields": [{"name": "q", "label": "Search comments", "placeholder": "A word from the comment"}],
+          "submit": "Search"
+        },
+        {
+          "el": "dataTable",
+          "class": "mt-8",
+          "variant": "lined",
+          "source": {"entity": "Comment", "query": {"q": "$query.q"}, "sort": "postedAt:desc", "limit": 50},
+          "as": "c",
+          "caption": "Recent comments",
+          "columns": [
+            {"label": "Task", "value": "{$c.task}"},
+            {"label": "Comment", "value": "{$c.body}"},
+            {"label": "From", "value": "{$c.author}", "hide": "sm"},
+            {"label": "Posted", "value": "{relative:$c.postedAt}", "align": "end"}
+          ],
+          "to": {"page": "guest-task", "params": {"id": "$c.task.id"}},
+          "empty": "No comments yet. When the team discusses a task, it will show here."
+        }
+      ]},
+      {"id": "guest-calendar", "surface": "guest", "path": "/guest/calendar", "title": "Due dates", "roles": "GUEST", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "Follow along", "lead": "When each shared task is due. Open one to read its checklist and comments."},
+        {"el": "calendar", "variant": "agenda", "source": {"entity": "Task", "sort": "dueDate:asc", "limit": 100}, "date": "dueDate", "heat": "count"},
+        {"el": "section", "class": "mt-12", "children": [
+          {"el": "h2", "class": "@labelPlate mb-3", "text": "Due in the next 30 days"},
+          {
+            "el": "dataTable",
+            "source": {"entity": "Task", "range": {"days": 30}, "sort": "dueDate:asc", "limit": 50},
+            "as": "t",
+            "columns": [
+              {"label": "Due", "value": "{date:$t.dueDate}"},
+              {"label": "Task", "value": "{$t.title}"},
+              {"label": "Project", "value": "{$t.project}", "hide": "sm"},
+              {"label": "Assignee", "value": "{$t.assignee}", "hide": "md"},
+              {"label": "Column", "status": "$t.state"}
+            ],
+            "to": {"page": "guest-task", "params": {"id": "$t.id"}},
+            "empty": "Nothing is due in the next 30 days. Check the project boards for what is in progress.",
+            "caption": "Tasks due soon"
+          }
+        ]}
+      ]},
+      {"id": "guest-activity", "surface": "guest", "path": "/guest/activity", "title": "Activity", "roles": "GUEST", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "History", "lead": "Every change to a shared task, logged as it happened. Nobody can edit this record."},
+        {
+          "el": "dataTable",
+          "source": {"entity": "Activity", "sort": "occurredAt:desc", "limit": 100},
+          "as": "a",
+          "columns": [
+            {"label": "When", "value": "{relative:$a.occurredAt}"},
+            {"label": "Who", "value": "{$a.actor}"},
+            {"label": "What changed", "value": "{$a.action}"},
+            {"label": "Task", "value": "{$a.task}", "hide": "sm"}
+          ],
+          "to": {"page": "guest-task", "params": {"id": "$a.task"}},
+          "empty": "No changes yet. Once the team moves or edits a task, it shows up here.",
+          "caption": "Task history"
+        }
+      ]},
+      {"id": "guest-notifications", "surface": "guest", "path": "/guest/notifications", "title": "Notifications", "roles": "GUEST", "layout": "wide", "view": [{"el": "pageHeader"}, {"el": "notificationCenter", "limit": 30}]},
+      {"id": "guest-profile", "surface": "guest", "path": "/guest/profile", "title": "Profile", "roles": "GUEST", "layout": "narrow", "view": [
+        {"el": "pageHeader", "eyebrow": "Your account", "lead": "You follow this workspace as a guest: you can read everything shared with you."},
+        {"el": "div", "class": "@glowIsland mt-6", "children": [
+          {"el": "div", "class": "flex items-center gap-4", "children": [
+            {"el": "avatar", "name": "{$user.fullName}", "size": "lg"},
+            {"el": "div", "children": [
+              {"el": "p", "class": "text-title", "text": "{$user.fullName}"},
+              {"el": "p", "class": "@labelPlate", "text": "Guest"}
+            ]}
+          ]},
+          {"el": "facts", "class": "mt-6", "items": [
+            {"label": "First name", "value": "{$user.firstName}", "icon": "User"},
+            {"label": "Last name", "value": "{$user.lastName}", "icon": "User"},
+            {"label": "Email", "value": "{$user.email}", "icon": "Mail"}
+          ]}
+        ]},
+        {"el": "p", "class": "@sideNote mt-8", "text": "To change your name, email or password, ask the workspace owner who invited you."},
+        {"el": "div", "class": "mt-8 flex items-center justify-between", "children": [
+          {"el": "themeToggle", "variant": "segmented"},
+          {"el": "button", "class": "@ghostButton", "action": "signOut", "text": "Sign out"}
+        ]}
+      ]}
+    ],
+    "views": {
+      "plankRun": [
+        {"el": "drawing", "viewBox": "0 0 96 96", "shapes": [
+          {"kind": "rect", "x": 8, "y": 20, "width": 38, "height": 16, "rx": 4, "fill": "muted", "stroke": "border", "strokeWidth": 2},
+          {"kind": "rect", "x": 50, "y": 20, "width": 38, "height": 16, "rx": 4, "fill": "primary"},
+          {"kind": "rect", "x": 8, "y": 40, "width": 24, "height": 16, "rx": 4, "fill": "muted", "stroke": "border", "strokeWidth": 2},
+          {"kind": "rect", "x": 36, "y": 40, "width": 52, "height": 16, "rx": 4, "fill": "muted", "stroke": "border", "strokeWidth": 2},
+          {"kind": "rect", "x": 8, "y": 60, "width": 44, "height": 16, "rx": 4, "fill": "muted", "stroke": "border", "strokeWidth": 2},
+          {"kind": "rect", "x": 56, "y": 60, "width": 32, "height": 16, "rx": 4, "fill": "muted", "stroke": "border", "strokeWidth": 2}
+        ]}
+      ],
+      "pierPost": [
+        {"el": "drawing", "viewBox": "0 0 96 96", "shapes": [
+          {"kind": "line", "x1": 10, "y1": 40, "x2": 86, "y2": 40, "stroke": "border", "strokeWidth": 3, "round": true},
+          {"kind": "line", "x1": 24, "y1": 40, "x2": 24, "y2": 82, "stroke": "muted", "strokeWidth": 4, "round": true},
+          {"kind": "line", "x1": 48, "y1": 40, "x2": 48, "y2": 82, "stroke": "muted", "strokeWidth": 4, "round": true},
+          {"kind": "line", "x1": 72, "y1": 40, "x2": 72, "y2": 82, "stroke": "muted", "strokeWidth": 4, "round": true},
+          {"kind": "circle", "cx": 48, "cy": 28, "r": 6, "fill": "mark"}
+        ]}
+      ]
+    },
+    "notFound": [
+      {"el": "section", "class": "mx-auto flex max-w-xl flex-col items-start gap-6 px-6 py-32", "children": [
+        {"el": "use", "view": "pierPost"},
+        {"el": "p", "class": "@labelPlate", "text": "404"},
+        {"el": "h1", "class": "text-title ds-display", "text": "This plank isn't laid yet."},
+        {"el": "p", "class": "text-muted-foreground", "text": "The page you followed doesn't exist or has moved. Head back to the start, or sign in to find your board."},
+        {"el": "div", "class": "flex flex-wrap gap-4", "children": [
+          {"el": "a", "to": "home", "class": "@pressedButton px-5 py-3", "text": "Back to the start"},
+          {"el": "a", "to": "login", "class": "@signalLink self-center", "text": "Sign in"}
+        ]}
+      ]}
+    ]
+  }
+}

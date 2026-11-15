@@ -1,0 +1,44 @@
+{"kind": "stateMachine", "name": "bookingFlow", "label": "Booking", "subject": "Booking", "initial": "REQUESTED", "states": ["REQUESTED", "CONFIRMED", "SHOT", "CANCELLED"], "final": ["CANCELLED"], "transitions": [
+  {"action": "confirm", "label": "Confirm", "from": ["REQUESTED"], "to": "CONFIRMED", "roles": "PHOTOGRAPHER", "effects": [
+    {"find": "AvailabilitySlot", "id": "$row.slot", "as": "sl"},
+    {"set": {"reminderAt": {"shift": ["$sl.startsAt", "-PT48H"]}}},
+    {"find": "ClientProfile", "id": "$row.client", "as": "cp"},
+    {"notify": {"to": "$cp.user", "title": "Your shoot on {date:$sl.startsAt} is confirmed", "kind": "bookings"}}
+  ]},
+  {"action": "markShot", "label": "Mark as shot", "from": ["CONFIRMED"], "to": "SHOT", "roles": "PHOTOGRAPHER"},
+  {
+    "action": "cancel",
+    "label": "Cancel",
+    "from": ["REQUESTED", "CONFIRMED"],
+    "to": "CANCELLED",
+    "roles": "PHOTOGRAPHER|CLIENT",
+    "pre": {"requireNote": "Why are you cancelling?", "where": [
+      {
+        "test": {"any": [
+          {"$actor.role": "PHOTOGRAPHER"},
+          {"$row.slot.startsAt": {"gte": {"shift": ["$now", "PT48H"]}}}
+        ]},
+        "message": "Clients can only cancel up to 48 hours before the shoot."
+      }
+    ]},
+    "effects": [{"update": "AvailabilitySlot", "where": {"id": "$row.slot"}, "set": {"isBooked": false}}],
+    "ui": {"confirm": "Cancel this booking?", "danger": true}
+  },
+  {
+    "action": "remind",
+    "label": "Send reminder",
+    "from": ["CONFIRMED"],
+    "to": "CONFIRMED",
+    "roles": "system",
+    "effects": [
+      {"set": {"reminderSentAt": "$now"}},
+      {"find": "ClientProfile", "id": "$row.client", "as": "cp"},
+      {"notify": {
+        "to": "$cp.user",
+        "title": "Reminder: your shoot is in 48 hours, the last moment to cancel",
+        "kind": "reminders"
+      }}
+    ],
+    "timeout": {"after": "PT0S", "since": "reminderAt", "where": {"reminderSentAt": {"isNull": true}}}
+  }
+]}

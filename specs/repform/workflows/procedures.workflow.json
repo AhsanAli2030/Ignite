@@ -1,0 +1,38 @@
+{"kind": "procedures", "procedures": [
+  {
+    "name": "setGoals",
+    "label": "Set weekly goals",
+    "subject": "ClientProfile",
+    "roles": "TRAINER",
+    "input": {"weeklySessionsGoal": {"type": "int", "required": true, "min": 1, "max": 14, "label": "Weekly sessions goal"}, "weeklyMinutesGoal": {
+      "type": "int",
+      "required": true,
+      "min": 10,
+      "max": 2000,
+      "label": "Weekly minutes goal"
+    }},
+    "steps": [
+      {"set": {"weeklySessionsGoal": "$input.weeklySessionsGoal", "weeklyMinutesGoal": "$input.weeklyMinutesGoal"}}
+    ],
+    "ui": {"successToast": "Goals saved."}
+  },
+  {
+    "name": "logBodyWeight",
+    "label": "Log body weight",
+    "roles": "CLIENT",
+    "input": {"entryDate": {"type": "date", "required": true, "label": "Date"}, "weightKg": {"type": "int", "required": true, "min": 20, "max": 500, "label": "Body weight (kg)"}, "note": {
+      "type": "string",
+      "max": 200,
+      "label": "Note"
+    }},
+    "steps": [
+      {"find": "ClientProfile", "where": {"user": "$actor.id"}, "as": "me", "require": true, "message": "No client profile for this login."},
+      {
+        "create": "BodyWeightEntry",
+        "data": {"client": "$me.id", "entryDate": "$input.entryDate", "weightKg": "$input.weightKg", "note": "$input.note"},
+        "as": "b"
+      }
+    ],
+    "returns": {"id": "$b.id", "message": "Body weight logged."}
+  }
+]}

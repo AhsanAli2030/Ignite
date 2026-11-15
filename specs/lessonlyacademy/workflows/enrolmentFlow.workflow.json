@@ -1,0 +1,25 @@
+{"kind": "stateMachine", "name": "enrolmentFlow", "label": "Enrolment", "subject": "Enrolment", "initial": "IN_PROGRESS", "states": ["IN_PROGRESS", "COMPLETED", "CERTIFIED"], "final": ["CERTIFIED"], "transitions": [
+  {"action": "completeCourse", "label": "Mark completed", "from": ["IN_PROGRESS"], "to": "COMPLETED", "roles": "STUDENT|ADMIN", "pre": {"where": [{"test": {"$row.progressPercent": {"gte": 100}}, "message": "Finish every lesson first."}]}, "effects": [
+    {"set": {"completedAt": "$now"}}
+  ]},
+  {
+    "action": "certify",
+    "label": "Certify",
+    "from": ["COMPLETED"],
+    "to": "CERTIFIED",
+    "roles": "STUDENT|ADMIN",
+    "pre": {"exists": [
+      {"entity": "TestAttempt", "where": {"student": "$row.student", "passed": true, "test.course": "$row.course"}, "message": "Pass the course test first."}
+    ]},
+    "effects": [
+      {"set": {"certifiedAt": "$now"}},
+      {"find": "Course", "id": "$row.course", "as": "c"},
+      {
+        "create": "Certificate",
+        "data": {"course": "$row.course", "student": "$row.student", "issuedOn": "$now", "studentName": {"concat": ["$row.student.firstName", " ", "$row.student.lastName"]}},
+        "as": "cert"
+      },
+      {"notify": {"to": "$row.student", "title": "Your certificate for {$c.title} is ready", "kind": "certificates"}}
+    ]
+  }
+]}

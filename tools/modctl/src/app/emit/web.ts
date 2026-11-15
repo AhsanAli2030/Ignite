@@ -11,6 +11,7 @@
  * (runtime/web) from the typed spec — the generator validates every reference
  * here so a bad manifest fails `app:check`, not the browser.
  */
+import { webEngines } from '../engines';
 import { cityCentre } from '../city-centres';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
@@ -19,13 +20,14 @@ import { REPO } from '../../manifests';
 import type { Diagnostics } from '../diagnostics';
 import { FONTS, type FontDef } from '../fonts';
 import { suggest } from '../diagnostics';
-import { expandRoles, humanize, kebab, ownRecordKey, parseDuration, rolesOf, type AppModel, type EntityModel, type TransitionModel, type WorkflowModel } from '../model';
+import { expandRoles, humanize, kebab, ownRecordKey, parseDuration, rolesOf, serverMade, type AppModel, type EntityModel, type TransitionModel, type WorkflowModel } from '../model';
 import type { BlockSpec, FlowSpec, InputField, PageSpec, Step } from '../schema';
 import { checkText, textFor } from '../text';
 import { compileViews, type ViewOutput } from '../views/compile';
 import { markTokens, mixColours, over, readableColour, TEXT_RATIO } from './colour';
 import { enumName } from './prisma';
 import { relationName } from './prisma';
+import { usesEmail } from './platform';
 
 type Json = Record<string, unknown>;
 
@@ -34,6 +36,22 @@ function roles(model: AppModel, expr: string | undefined, d: Diagnostics, where:
   const list = expandRoles(expr, model.groups, d, where).filter((r) => r !== 'system');
   for (const r of list) if (!model.role.has(r)) d.error(where, `unknown role "${r}"`);
   return list;
+}
+
+/**
+ * V16: who uses the automatic console at /console, or undefined when the app has none. On by default with
+ * `backend.auth`; `frontend.console: false` leaves it out, `{ roles }` names its people. By default they are the account
+ * admins or, in a workspace app, the workspace's managers (the console works inside a workspace there).
+ */
+export function consoleOf(model: AppModel, d?: Diagnostics): { roles: string[]; workspace: boolean } | undefined {
+  const c = model.frontend.console;
+  if (c === false || (c === undefined && !model.auth)) return undefined;
+  const W = `${model.manifestFile}#/frontend/console/roles`;
+  const given = typeof c === 'object' && c.roles ? [c.roles].flat().flatMap((x) => (d ? (roles(model, x, d, W) ?? []) : x.split('|'))) : undefined;
+  const list = given ?? (model.tenancy ? model.tenancy.manage : (model.auth?.admin ?? ['ADMIN']).filter((r) => model.role.has(r)));
+  const uniq = [...new Set(list)];
+  if (!uniq.length) return undefined;
+  return { roles: uniq, workspace: !!model.tenancy && uniq.some((r) => model.tenancy!.roles.some((x) => x.name === r)) };
 }
 
 /**
@@ -594,6 +612,7 @@ function buildSpec(model: AppModel, d: Diagnostics): Json {
       ...(p.aside ? { aside: p.aside } : {}),
       roles: roles(model, p.roles, d, `${pw}/roles`),
       load: p.load ?? {},
+      ...(p.state ? { state: p.state } : {}),
       blocks: p.view ? (views.blocks.get(p.id) ?? []) : out,
       ...(p.view ? { view: true } : {}),
     };
@@ -662,9 +681,14 @@ function buildSpec(model: AppModel, d: Diagnostics): Json {
         name: f.name,
         label: fieldLabelOf(model, e, f.name),
         type: f.type,
-        optional: f.optional || f.default !== undefined,
+        // a value the server fills in when a form leaves it out (a slug, a list, `$actor`) is never required of a person
+        optional: f.optional || f.default !== undefined || serverMade(f),
         ...(f.values ? { values: f.values } : {}),
         ...(f.type === 'relation' ? { target: f.external ? 'User' : f.target, fk: f.fk } : {}),
+        ...(f.many ? { many: true } : {}),
+        ...(f.kind ? { kind: f.kind } : {}),
+        ...(f.of ? { of: f.of } : {}),
+        ...(f.scale !== undefined ? { scale: f.scale } : {}),
         ...(f.system ? { system: true } : {}),
       };
     }
@@ -689,9 +713,15 @@ function buildSpec(model: AppModel, d: Diagnostics): Json {
       facets: {
         enums: e.fields.filter((f) => f.type === 'enum').map((f) => f.name),
         booleans: e.fields.filter((f) => f.type === 'boolean').map((f) => f.name),
-        fks: e.fields.filter((f) => f.type === 'relation').map((f) => f.fk!),
+        fks: e.fields.filter((f) => f.type === 'relation' && !f.many).map((f) => f.fk!),
       },
       ...(e.ui.rank ? { rank: e.ui.rank } : {}),
+      // L9: an edit says which version it saw; P5: a delete goes to the trash; P6: a record has comments
+      ...(e.version ? { version: true } : {}),
+      ...(e.trash ? { trash: true } : {}),
+      ...(e.comments ? { comments: true } : {}),
+      ...(e.share ? { share: { people: e.share.people, link: e.share.linkMs !== null } } : {}),
+      ...(e.import ? { import: { key: e.import.key ?? null } } : {}),
       // what a record's files may be, for the attachments element's limits (the API enforces them)
       ...(e.attachments ? { attachments: { accept: e.attachments.accept, maxMb: e.attachments.maxMb ?? 20, max: e.attachments.max } } : {}),
     };
@@ -701,6 +731,8 @@ function buildSpec(model: AppModel, d: Diagnostics): Json {
       const inv = e.inverses.find((i) => i.name === key);
       inc[key] = fwd?.type === 'relation' ? fwd.target : inv?.source;
     }
+    // L15: child lists written with the record come with its detail too (an invoice's lines)
+    for (const c of e.children ?? []) inc[c.key] ??= c.entity;
     includes[e.name] = inc;
   }
   const workflows: Json = {};
@@ -709,6 +741,8 @@ function buildSpec(model: AppModel, d: Diagnostics): Json {
       name: wf.name,
       label: wf.label,
       entity: wf.subject,
+      // D15: a second machine moves this enum field (the main one moves `state`)
+      ...(wf.field ? { field: wf.field } : {}),
       initial: wf.initial,
       states: wf.states,
       final: wf.final,
@@ -769,17 +803,19 @@ function buildSpec(model: AppModel, d: Diagnostics): Json {
       expose: e.expose,
       columns: [
         { name: 'id', type: 'String', isPrimaryKey: true },
-        ...e.fields.map((f) =>
-          f.type === 'relation'
-            ? { name: f.fk!, type: 'String', isForeignKey: true, isUnique: f.unique, nullable: f.optional }
-            : { name: f.name, type: f.type === 'enum' ? enumName(e.name, f.name) : f.type, isUnique: f.unique, nullable: f.optional },
-        ),
+        ...e.fields
+          .filter((f) => !f.many)
+          .map((f) =>
+            f.type === 'relation'
+              ? { name: f.fk!, type: 'String', isForeignKey: true, isUnique: f.unique, nullable: f.optional }
+              : { name: f.name, type: f.type === 'enum' ? enumName(e.name, f.name) : (f.kind ?? f.type), isUnique: f.unique, nullable: f.optional },
+          ),
         ...(e.workflow ? [{ name: 'state', type: `${e.name}State` }] : []),
       ],
     })),
     relations: model.entities.flatMap((e) =>
       e.fields
-        .filter((f) => f.type === 'relation' && !f.external)
+        .filter((f) => f.type === 'relation' && !f.external && !f.many)
         .map((f) => ({ id: relationName(e.name, f.name), fromTable: e.name, toTable: f.target!, fromColumns: [f.fk!], toColumns: ['id'], onDelete: f.onDelete, optional: f.optional, oneToOne: f.unique })),
     ),
   };
@@ -789,7 +825,42 @@ function buildSpec(model: AppModel, d: Diagnostics): Json {
     theme: fe.theme,
     design: designChoices(model),
     auth: { signInPage: fe.auth.signInPage, registerPage: fe.auth.registerPage, landing, demoAccounts: fe.auth.demoAccounts ?? [] },
-    roles: model.roles.map((r) => ({ name: r.name, label: r.label, staff: r.staff })),
+    roles: [...model.roles.map((r) => ({ name: r.name, label: r.label, staff: r.staff })), ...(model.tenancy?.roles.map((r) => ({ name: r.name, label: r.label, staff: false, workspace: true })) ?? [])],
+    ...(model.auth
+      ? {
+          account: {
+            reset: model.auth.reset,
+            magicLink: model.auth.magicLink,
+            twoFactor: model.auth.twoFactor,
+            deleteAccount: model.auth.deleteAccount,
+            admin: model.auth.admin,
+            invite: model.auth.invite,
+            verify: model.auth.verify,
+          },
+        }
+      : {}),
+    ...(model.tenancy
+      ? {
+          tenancy: {
+            entity: model.tenancy.entity,
+            roles: model.tenancy.roles.map((r) => ({ name: r.name, label: r.label, ...(r.description ? { description: r.description } : {}) })),
+            manage: model.tenancy.manage,
+            signUp: model.tenancy.signUp,
+            customRoles: model.tenancy.customRoles,
+            plans: model.tenancy.plans ? Object.keys(model.tenancy.plans.limits) : [],
+            settingsPage: model.frontend.pages.find((p) => /"el":\s*"members"/.test(JSON.stringify(p.view ?? null)))?.id,
+          },
+        }
+      : {}),
+    ...(consoleOf(model) ? { console: consoleOf(model, d) } : {}),
+    // a record's own page, by entity (the page that loads one by its id): search results and links open it
+    recordPages: Object.fromEntries(
+      model.frontend.pages.flatMap((p) =>
+        Object.values((p as { load?: Record<string, { entity?: string; by?: Record<string, unknown> }> }).load ?? {})
+          .filter((l) => l.entity && l.by && Object.keys(l.by).length === 1 && typeof l.by.id === 'string' && /^\$param\.\w+$/.test(l.by.id as string))
+          .map((l) => [l.entity!, p.path.replace(`[${String(l.by!.id).slice(7)}]`, '[id]')] as const),
+      ),
+    ),
     surfaces: Object.fromEntries(
       Object.entries(fe.surfaces).map(([id, s]) => [
         id,
@@ -813,7 +884,11 @@ function buildSpec(model: AppModel, d: Diagnostics): Json {
       notifications: nb.notifications ? { roles: roles(model, nb.notifications.roles, d, `${W}#/frontend/navbar/notifications`) ?? [], page: nb.notifications.page } : undefined,
       account: {
         signedOut: navLinks(nb.account.signedOut, `${W}#/frontend/navbar/account/signedOut`),
-        byRole: Object.entries(nb.account.byRole).map(([expr, links]) => ({ roles: roles(model, expr, d, `${W}#/frontend/navbar/account/byRole`) ?? [], links: navLinks(links, `${W}#/frontend/navbar/account/byRole/${expr}`) })),
+        byRole: [
+          ...Object.entries(nb.account.byRole).map(([expr, links]) => ({ roles: roles(model, expr, d, `${W}#/frontend/navbar/account/byRole`) ?? [], links: navLinks(links, `${W}#/frontend/navbar/account/byRole/${expr}`) })),
+          // V16: the console's people reach it from their account menu
+          ...(consoleOf(model) ? [{ roles: consoleOf(model)!.roles, links: [{ label: textFor('console.title' as never, model.frontend.text ?? {}, {}, model.locale), page: '@console', icon: 'LayoutGrid' }] }] : []),
+        ],
       },
     },
     footer: fe.footer
@@ -928,7 +1003,8 @@ function iconsFile(model: AppModel, d: Diagnostics): string {
   collectIcons(model.frontend, '#/frontend', found, fragmentIconParams(model.frontend.views as Record<string, unknown> | undefined));
   const known = lucideNames();
   if (!known) d.warn(`${model.manifestFile}#/frontend`, 'lucide-react is not installed (bun install) — icon names were only format-checked');
-  const names = new Set<string>(['Circle']);
+  // V16: the console's menu and empty states name these
+  const names = new Set<string>(['Circle', ...(consoleOf(model) ? ['ArrowLeft', 'LayoutGrid', 'Lock', 'SearchX', 'Trash2'] : [])]);
   for (const { name, where } of found) {
     if (!/^[A-Z][A-Za-z0-9]*$/.test(name) || (known && !known.has(name))) {
       d.error(`${model.manifestFile}${where}`, `"${name}" is not a lucide icon${known ? suggest(name, known) : ''} (https://lucide.dev/icons)`);
@@ -1128,7 +1204,8 @@ function designCss(model: AppModel): string {
   if (t.headingWeight) display.push(`font-weight: ${t.headingWeight};`);
   if (t.headingTracking) display.push(`letter-spacing: ${{ tight: '-0.02em', normal: '0', wide: '0.06em' }[t.headingTracking]};`);
   if (t.headingCase === 'upper') display.push('text-transform: uppercase;');
-  if (display.length) out.push(`.ds-display {\n  ${display.join('\n  ')}\n}`);
+  // an article's headings (rich text, markdown) read like the app's own headings
+  if (display.length) out.push(`.ds-display,\n.ds-prose :is(h1, h2, h3) {\n  ${display.join('\n  ')}\n}`);
   out.push(`:root {\n${Object.entries(TYPE_SCALE[t.scale === 'large' ? 'large' : 'calm']).map(([k, v]) => `  --type-${k}: ${v};`).join('\n')}\n}`);
   if (t.scale === 'large') {
     out.push(
@@ -1226,7 +1303,7 @@ function rootLayout(model: AppModel): string {
   return `import type { Metadata } from 'next';
 ${imports.length ? `import { ${imports.join(', ')} } from 'next/font/google';\n` : ''}import { ThemePresetProvider } from '@/components/theme-preset-provider';
 import { Toaster } from '@/components/ui/sonner';
-import { AppBoot, AppQueryProvider, AppThemeProvider, StudioBridge } from '@/appkit';
+import { AppBoot, AppQueryProvider, AppThemeProvider, OfflineBanner, StudioBridge } from '@/appkit';${model.auth ? "\nimport { AccountBoot } from '@/appkit/account';" : ''}
 import './globals.css';
 import '@/appkit/kit.css';
 import '@/appkit/site/kit-classes.css';
@@ -1247,6 +1324,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
               <AppBoot />
               <StudioBridge />
               {children}
+              <OfflineBanner />${model.auth ? '\n              <AccountBoot />' : ''}
               <Toaster richColors />
             </ThemePresetProvider>
           </AppThemeProvider>
@@ -1273,6 +1351,52 @@ export default function NotFound() {
       <NotFoundPage />
     </Suspense>
   );
+}
+`;
+}
+
+/** web/src/app/dev/mailbox/page.tsx: the dev Mailbox (the kit's own page). */
+function mailboxFile(model: AppModel): string {
+  const title = textFor('mailbox.title', model.frontend.text ?? {}, { brand: model.frontend.brand.name }, model.locale);
+  return `import type { Metadata } from 'next';
+import { DevMailbox } from '@/appkit/dev-mailbox';
+
+export const metadata: Metadata = { title: ${JSON.stringify(title)}, robots: { index: false } };
+
+export default function Mailbox() {
+  return <DevMailbox />;
+}
+`;
+}
+
+/** U1–U9, A1: the pages a person reaches from an email or a sign-in, each in the sign-in page's look. */
+export const ACCOUNT_ROUTES: { path: string; flow: string; token?: boolean; titleKey: string; needs: (m: AppModel) => boolean }[] = [
+  { path: '/forgot', flow: 'forgot', titleKey: 'account.forgot.title', needs: (m) => !!m.auth?.reset },
+  { path: '/sign-in-link', flow: 'magic', titleKey: 'account.magic.title', needs: (m) => !!m.auth?.magicLink },
+  { path: '/reset/[token]', flow: 'reset', token: true, titleKey: 'account.reset.title', needs: (m) => !!m.auth?.reset },
+  { path: '/verify/[token]', flow: 'verify', token: true, titleKey: 'account.verify.title', needs: (m) => !!m.auth },
+  { path: '/magic/[token]', flow: 'magicLink', token: true, titleKey: 'account.magic.signInTitle', needs: (m) => !!m.auth?.magicLink },
+  { path: '/invite/[token]', flow: 'invite', token: true, titleKey: 'account.invite.signIn', needs: (m) => !!m.auth },
+  { path: '/two-factor/setup', flow: 'twoFactorSetup', titleKey: 'account.twoFactor.requiredTitle', needs: (m) => !!m.auth?.twoFactor.offered },
+  { path: '/signup', flow: 'signUp', titleKey: 'account.signUp.title', needs: (m) => !!m.tenancy?.signUp },
+];
+
+function accountFlowFile(model: AppModel, r: (typeof ACCOUNT_ROUTES)[number]): string {
+  const title = textFor(r.titleKey as never, model.frontend.text ?? {}, { brand: model.frontend.brand.name, where: model.title, email: '' }, model.locale);
+  return `import type { Metadata } from 'next';
+import { AccountFlow } from '@/appkit/account';
+
+export const metadata: Metadata = { title: ${JSON.stringify(title)}, robots: { index: false } };
+
+${
+  r.token
+    ? `export default async function Page({ params }: { params: Promise<{ token: string }> }) {
+  const { token } = await params;
+  return <AccountFlow flow=${JSON.stringify(r.flow)} token={token} />;
+}`
+    : `export default function Page() {
+  return <AccountFlow flow=${JSON.stringify(r.flow)} />;
+}`
 }
 `;
 }
@@ -1344,8 +1468,23 @@ export function emitAppWeb(model: AppModel, d: Diagnostics): EmitFile[] {
     { path: 'web/src/app-gen/icons.ts', contents: iconsFile(model, d) },
     { path: 'web/src/app-gen/design.css', contents: designCss(model) },
     { path: 'web/src/app/layout.tsx', contents: rootLayout(model) },
+    // V11: a page that fails while drawing says so, with Try again, inside the app's own layout
+    { path: 'web/src/app/error.tsx', contents: "'use client';\n\nimport { ErrorPage } from '@/appkit';\n\nexport default function Error({ error, reset }: { error: Error & { digest?: string }; reset: () => void }) {\n  return <ErrorPage error={error} reset={reset} />;\n}\n" },
     { path: 'web/src/app/api/attachments/[id]/route.ts', contents: ATTACHMENT_PROXY },
+    // demo pictures, sounds, a clip and a PDF made by the app itself (autoseed's media; never an outside service)
+    {
+      path: 'web/src/app/demo/[kind]/[name]/route.ts',
+      contents: "import { demoMediaResponse } from '@/appkit/demo-media';\n\nexport async function GET(req: Request, { params }: { params: Promise<{ kind: string; name: string }> }) {\n  const { kind, name } = await params;\n  return demoMediaResponse(kind, name, req.headers.get('range'));\n}\n",
+    },
   ];
+  // the emoji data and the barcode reader's WebAssembly, served from the app's own packages (never a CDN)
+  const assetEngines = webEngines(model).filter((e) => e === 'emoji' || e === 'scan');
+  if (assetEngines.length) {
+    files.push({
+      path: 'web/src/app/engine-assets/[...path]/route.ts',
+      contents: "import { engineAssetResponse } from '@/appkit/engine-assets';\n\nexport async function GET(_req: Request, { params }: { params: Promise<{ path: string[] }> }) {\n  return engineAssetResponse((await params).path);\n}\n",
+    });
+  }
   const surfaces = new Set<string>();
   const route = (surface: string, path: string) => {
     const segs = path.split('/').filter(Boolean);
@@ -1363,6 +1502,30 @@ export function emitAppWeb(model: AppModel, d: Diagnostics): EmitFile[] {
   }
   for (const s of surfaces) if (!compiled.has(`web/src/app/(${s})/layout.tsx`)) files.push({ path: `web/src/app/(${s})/layout.tsx`, contents: surfaceLayout(s) });
   if (!compiled.has('web/src/app/not-found.tsx')) files.push({ path: 'web/src/app/not-found.tsx', contents: notFoundFile(model) });
+  // P1: the dev Mailbox: where the app's email arrives until an email service is plugged in
+  if (usesEmail(model)) files.push({ path: 'web/src/app/dev/mailbox/page.tsx', contents: mailboxFile(model) });
+  // U1–U9, A1: the account pages (reset, confirm, sign-in links, invitations, two-factor setup, sign-up with a workspace)
+  for (const r of ACCOUNT_ROUTES.filter((x) => x.needs(model))) {
+    const at = r.path.replace(/\[token\]/, ':token');
+    const taken = [...model.frontend.pages, ...(model.frontend.flows ?? [])].find((p) => p.path.replace(/\[[^\]]+\]/g, ':token') === at || p.path === r.path.replace('/[token]', ''));
+    if (taken) d.warn(`${model.manifestFile}#/frontend/pages`, `"${taken.path}" is where the account page ${r.path} goes: give it another path, or the account page is left out`);
+    else files.push({ path: `web/src/app${r.path}/page.tsx`, contents: accountFlowFile(model, r) });
+  }
+  // V16: the automatic console (/console, /console/<entity>, /console/<entity>/<id>)
+  if (consoleOf(model)) {
+    const taken = [...model.frontend.pages, ...(model.frontend.flows ?? [])].find((p) => p.path === '/console' || p.path.startsWith('/console/'));
+    if (taken) d.warn(`${model.manifestFile}#/frontend/pages`, `"${taken.path}" is where the automatic console goes: give it another path, or set "frontend.console": false`);
+    else {
+      const page = (c: string) =>
+        `import { ${c} } from '@/appkit/admin-console';\n\nexport const metadata = { robots: { index: false } };\n\nexport default function Page() {\n  return <${c} />;\n}\n`;
+      files.push(
+        { path: 'web/src/app/console/layout.tsx', contents: "import { ConsoleLayout } from '@/appkit/admin-console';\n\nexport default function Layout({ children }: { children: React.ReactNode }) {\n  return <ConsoleLayout>{children}</ConsoleLayout>;\n}\n" },
+        { path: 'web/src/app/console/page.tsx', contents: page('ConsoleHome') },
+        { path: 'web/src/app/console/[entity]/page.tsx', contents: page('ConsoleList') },
+        { path: 'web/src/app/console/[entity]/[id]/page.tsx', contents: page('ConsoleRecord') },
+      );
+    }
+  }
   if (d.ok) files.push(...lastViews.files);
   // The base project's session code sends an expired session to /login: point that at the sign-in page.
   const signIn = model.frontend.pages.find((p) => p.id === model.frontend.auth.signInPage);

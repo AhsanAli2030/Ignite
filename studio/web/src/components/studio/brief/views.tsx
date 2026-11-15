@@ -4,7 +4,7 @@
  * Read views of each Brief section: prose, hairline tables and small diagrams, never form chrome.
  */
 import { ArrowRight, Check } from 'lucide-react';
-import { RULE_KINDS, type Brief, type BriefField, type BriefLifecycle, type DesignTokens } from 'studio-shared';
+import { COMPONENTS, RULE_KINDS, type Brief, type BriefField, type BriefLifecycle, type DesignTokens } from 'studio-shared';
 import { cn } from '@/lib/utils';
 import { Facts, LookView, Swatch } from '../look/look-view';
 import { Eyebrow } from '../primitives';
@@ -173,6 +173,29 @@ export function ScreensView({ b }: { b: Brief }) {
           <td className="studio-num text-sm text-muted-foreground">{s.kind}</td>
           <td>{roles(b, s.roles)}</td>
           <td className="text-muted-foreground">{s.purpose}</td>
+        </tr>
+      ))}
+    </Table>
+  );
+}
+
+/** The UI components the person asked for: what each is, in their words, and where it goes. */
+export function ComponentsView({ b }: { b: Brief }) {
+  const label = (id: string) => (COMPONENTS as Record<string, { label: string }>)[id]?.label ?? id;
+  const screen = (k?: string) => (k ? b.screens.find((s) => s.key === k)?.title ?? k : '—');
+  const record = (k?: string, f?: string) => {
+    const r = k ? b.records.find((x) => x.key === k) : undefined;
+    const fl = f ? r?.fields.find((x) => x.key === f)?.label ?? f : undefined;
+    return r ? `${r.label}${fl ? ` · ${fl}` : ''}` : '—';
+  };
+  return (
+    <Table head={['Component', 'In their words', 'Screen', 'Works on']} cols={['22%', '38%', '20%', '20%']}>
+      {b.components.map((c, i) => (
+        <tr key={i}>
+          <td className="first-letter:uppercase">{label(c.id)}</td>
+          <td className="text-muted-foreground">{c.ask}</td>
+          <td>{screen(c.screen)}</td>
+          <td className="text-muted-foreground">{record(c.record, c.field)}</td>
         </tr>
       ))}
     </Table>

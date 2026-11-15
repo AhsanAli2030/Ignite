@@ -1,0 +1,138 @@
+{
+  "v": 1,
+  "id": "framed-full-bleed-rows-badd",
+  "status": "proven",
+  "origin": "0c135ad9c156",
+  "createdAt": "2026-11-14",
+  "card": {
+    "summary": "A page inside a heavy dark frame that alternates full-bleed picture sections with lettering at the foot-left and calm flush-left reading sections of ruled rows, ending on a sign-off line.",
+    "suits": "Shops, cafés, restaurants, studios and local businesses with a place and a few things to show, where one strong picture and a simple list of offerings or hours carry the page.",
+    "avoid": "Dense data products, multi-column portals, institutions needing many navigation levels, and anything that depends on cards or large grids.",
+    "mood": "Warm, confident, quiet, like a well-lettered shopfront",
+    "surface": "mixed",
+    "density": "sparse",
+    "aliases": [
+      "shop",
+      "café",
+      "restaurant",
+      "bakery",
+      "bar",
+      "studio",
+      "boutique",
+      "market",
+      "food business",
+      "local business",
+      "workshop",
+      "small business"
+    ],
+    "cinematic": true
+  },
+  "fingerprint": {
+    "align": "flush-left",
+    "build": "framed-page",
+    "lists": "spaced-rows",
+    "pictures": "full-bleed",
+    "opening": "picture-over",
+    "ending": "signature-line",
+    "header": "utility-strip",
+    "footer": "one-line",
+    "labels": "none"
+  },
+  "family": {
+    "name": "Framed Full-Bleed Rows",
+    "idea": "One thick frame holds every page, with full-bleed pictures carrying lettering at the foot-left and calm reading rooms of flush-left rows between them.",
+    "photos": "lead",
+    "paper": false,
+    "structure": [
+      "The frame: a wrapper inside main of `border-[10px] md:border-[18px] border-ink rounded-site overflow-clip mx-2 md:mx-4` holds every section, so the page always reads as one framed view; sections inside it meet edge to edge with no gaps.",
+      "Everything hangs on one left edge: `Container width=\"wide\"` with text blocks `max-w-2xl` starting at the left gutter.",
+      "Moving or picture sections are full-bleed inside the frame, `min-h-[80svh]`, words at the foot-left `flex flex-col justify-end pb-12 md:pb-20`; they alternate with calm `canvas` or `surface` reading sections `py-20 md:py-28`.",
+      "Reading sections are short: a heading, one `text-lede` paragraph, then rows. Never two picture sections in a row.",
+      "Mullions: a single `border-t-[6px] border-ink` bar may cross between two calm sections, like a divider bar; no other dividers apart from row lines.",
+      "At 390 px the frame thins to 10px and nothing inside exceeds `w-full`."
+    ],
+    "headings": "Section headings `text-title font-heading` flush left, `max-w-[18ch]`, no label above. Over pictures, headings sit at `text-display` like sign lettering, foot-left. Small text is `text-sm text-muted`, sentence case, never uppercase.",
+    "lists": "List rows: `divide-y divide-rule border-y`, each row `flex items-baseline justify-between gap-6 py-5`, the name in `text-lede font-heading`, a short note `text-muted` under it, and the value at the right end in `tabular-nums`. Hours on the Visit page are the same rows. Quotes are a single row in `text-lede`. No cards.",
+    "pictures": "Photographs fill whole sections inside the frame with `Photo fill` or the cinematic pieces, a dark veil `bg-ink/40` at the foot for the lettering. One picture per picture section; calm sections have none. Choose easy-to-picture subjects.",
+    "tones": [
+      "canvas",
+      "surface",
+      "ink",
+      "accent"
+    ],
+    "toneRule": "Calm sections alternate `canvas` and `surface`; picture sections sit on `ink`. `accent` appears only as the utility strip and the hours highlight, never as a whole section.",
+    "scales": [
+      "editorial",
+      "display"
+    ],
+    "radius": [
+      6,
+      14
+    ],
+    "buttons": [
+      "rounded"
+    ],
+    "buttonRule": "One `LinkButton` per picture section, solid, below the lettering on the left; in calm sections links are plain `underline underline-offset-4 decoration-2` text. No arrows.",
+    "moves": [
+      "reveal",
+      "stagger",
+      "split-text",
+      "parallax",
+      "image-reveal"
+    ],
+    "fonts": [
+      [
+        "young-serif",
+        "figtree"
+      ],
+      [
+        "gloock",
+        "karla"
+      ]
+    ],
+    "colours": [
+      "The canvas and surface are the quiet fields that alternate in reading sections, the ink is the frame and the ground under pictures, and the accent marks only the thin top strip and the one highlighted row."
+    ],
+    "heroes": [
+      "A `VideoBand height=\"screen\"` of the place at work inside the frame, `SplitText as=\"h1\"` at `text-display` foot-left in `max-w-[14ch]`, one line of today's hours in `text-lede`, and a \"Visit us\" button."
+    ],
+    "innerOpenings": [
+      "A shorter picture band `min-h-[55svh]` with the page title lettered foot-left at `text-display`, then straight into a calm section."
+    ],
+    "closings": [
+      "A calm `canvas` section ending on one flush-left line at `text-title`, like a sign-off: the address and a short farewell, with the address as an underlined link to Visit."
+    ],
+    "headers": [
+      "A thin `bg-accent text-accent-ink` strip above the frame with today's hours and address on the left, then a plain row: `Logo` left, links right, `MobileMenu` on phones; at 390 px the strip shows only hours."
+    ],
+    "footers": [
+      "One line below the frame, `py-6 text-sm text-muted flex flex-wrap gap-x-6`: name, address, phone, socials."
+    ],
+    "rhythms": [
+      "Moving picture, then a calm reading room, then a still picture, then calm again: the clip never has a moving neighbour."
+    ],
+    "pageShape": "Home: the opening clip with the name and hours; a calm short \"what we are\" paragraph; a list of a few items; a full-bleed still or parallax band of the place; calm hours-and-address rows; the signing-off line. No eyebrows, headings under 8 words.",
+    "example": "On `surface`, `Container width=\"wide\"`: a flush-left `Reveal as=\"h2\"` at `text-title` \"Today's list\", a `text-lede` line in `max-w-2xl`, then a `Stagger as=\"ul\"` of list rows `divide-y border-y`, name on the left and value on the right. A text link \"See all\" sits underlined beneath; at 390 px rows keep name and price on one line."
+  },
+  "look": {
+    "language": "The site has one recurring drawn mark, the IdeaMark, set at the head of every page and repeated wherever a section wants a device with no words. On a clip the heading is sign lettering: `text-display font-normal`, foot-left in `max-w-[14ch]` over a `bottom` veil, with one word set in `text-mark` like a highlight. After it comes a calm `canvas` or `surface` reading room `py-20 md:py-28`, never another moving picture. In calm sections headings are `text-title font-normal` flush left in `max-w-[18ch]` with no label above, one `text-lede` paragraph in `max-w-2xl`, then rows. Small text is `text-sm text-muted` in sentence case and never uppercase. Anything repeated (items, hours, steps) is a `ListRow` inside `divide-y divide-rule border-y`, never cards, with values and times in `tabular-nums`. Hours sit in the same rows, and today's row is the only place `bg-accent` lights up inside the frame. Calm links are underlined text, `underline underline-offset-4 decoration-2`, that turn `text-mark-text` on hover. Each picture section has one solid `LinkButton`, which lifts on hover, and there are no arrows anywhere. The quiet voice is a single `text-lede` row and a small IdeaMark. The loud voice is a full-frame clip with the lettering rising by line, and each page's single memorable moment may break the left edge or the scale to get there. A `border-t-[6px] border-ink` divider bar may cross between two calm sections, and every page ends on a `SignOff`."
+  },
+  "chrome": {
+    "header": "Across the top runs a thin `bg-accent text-accent-ink` strip, `text-sm`, with the contact address and phone from the site settings on the left. Phones only get the phone number. Below it is a plain row on `bg-canvas`: the wordmark `Logo` on the left, the `ActiveLink`s on the right in `text-muted hover:text-ink`, with the current page underlined, and `MobileMenu` takes their place on phones. The header isn't fixed, so the frame and the hero clip start under it and no veil is needed. Once the page scrolls, `ScrollHeader` sticks the row only (`bg-canvas/90 backdrop-blur-md`) and hides it while you scroll down.",
+    "footer": "The footer is one line below the frame on `bg-canvas`: `Container width=\"wide\" py-6 text-sm text-muted flex flex-wrap gap-x-6 gap-y-2`, holding the site name, address, phone as a `tel:` link, email, socials as plain underlined-on-hover links and the footer note. There are no columns and no colour band. On a phone the items wrap onto two or three lines, still flush left."
+  },
+  "pieces": [
+    {
+      "file": "idea-mark.tsx",
+      "role": "idea"
+    },
+    {
+      "file": "sign-off.tsx",
+      "role": "device"
+    },
+    {
+      "file": "list-row.tsx",
+      "role": "device"
+    }
+  ]
+}

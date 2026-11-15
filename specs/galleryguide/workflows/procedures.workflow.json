@@ -1,0 +1,69 @@
+{"kind": "procedures", "procedures": [
+  {
+    "name": "recordScan",
+    "label": "Record a scan",
+    "roles": "VISITOR|CURATOR",
+    "input": {"exhibit": {"type": "ref", "entity": "Exhibit", "required": true, "label": "Exhibit"}, "device": {"type": "string", "max": 200, "label": "Device"}},
+    "steps": [
+      {"find": "Exhibit", "id": "$input.exhibit", "as": "ex", "message": "Exhibit not found."},
+      {"assert": {"$ex.state": "PUBLISHED"}, "message": "This exhibit is not available."},
+      {"create": "ExhibitScan", "data": {"exhibit": "$input.exhibit", "scannedAt": "$now", "device": "$input.device"}}
+    ]
+  },
+  {
+    "name": "saveDrawing",
+    "label": "Save drawing",
+    "roles": "VISITOR|CURATOR",
+    "input": {"exhibit": {"type": "ref", "entity": "Exhibit", "required": true, "label": "Exhibit"}, "drawingImage": {"type": "string", "required": true, "label": "Drawing"}, "artistName": {"type": "string", "max": 60, "label": "First name"}},
+    "steps": [
+      {
+        "create": "Drawing",
+        "data": {"exhibit": "$input.exhibit", "drawingImage": "$input.drawingImage", "artistName": "$input.artistName", "savedAt": "$now"},
+        "as": "d"
+      }
+    ],
+    "returns": {"id": "$d.id", "message": "Drawing saved."}
+  },
+  {
+    "name": "addTimelineEntry",
+    "label": "Add timeline entry",
+    "roles": "CURATOR",
+    "input": {"year": {"type": "int", "required": true, "min": 0, "max": 3000, "label": "Year"}, "title": {"type": "string", "required": true, "max": 200, "label": "Title"}, "description": {"type": "text", "required": true, "label": "Description"}, "image": {"type": "string", "label": "Image"}, "exhibit": {"type": "ref", "entity": "Exhibit", "label": "Related exhibit"}},
+    "steps": [
+      {
+        "create": "TimelineEntry",
+        "data": {"year": "$input.year", "title": "$input.title", "description": "$input.description", "image": "$input.image", "exhibit": "$input.exhibit"},
+        "as": "t"
+      }
+    ],
+    "returns": {"id": "$t.id", "message": "Timeline entry added."}
+  },
+  {
+    "name": "addMediaItem",
+    "label": "Add media item",
+    "roles": "CURATOR",
+    "input": {"exhibit": {"type": "ref", "entity": "Exhibit", "required": true, "label": "Exhibit"}, "title": {"type": "string", "required": true, "max": 200, "label": "Title"}, "kind": {"type": "enumOf", "of": "MediaItem.kind", "required": true, "label": "Kind"}, "mediaUrl": {"type": "string", "label": "Media link"}, "body": {"type": "text", "label": "Article text"}, "durationMinutes": {"type": "int", "min": 0, "max": 600, "label": "Duration (minutes)"}},
+    "steps": [
+      {
+        "create": "MediaItem",
+        "data": {"exhibit": "$input.exhibit", "title": "$input.title", "kind": "$input.kind", "mediaUrl": "$input.mediaUrl", "body": "$input.body", "durationMinutes": "$input.durationMinutes"},
+        "as": "m"
+      }
+    ],
+    "returns": {"id": "$m.id", "message": "Media item added."}
+  },
+  {
+    "name": "addExhibitPhoto",
+    "label": "Add exhibit photo",
+    "roles": "CURATOR",
+    "input": {"exhibit": {"type": "ref", "entity": "Exhibit", "required": true, "label": "Exhibit"}, "image": {"type": "string", "required": true, "label": "Photo"}, "caption": {"type": "string", "max": 200, "label": "Caption"}, "sortOrder": {"type": "int", "min": 0, "max": 10000, "label": "Display order"}},
+    "steps": [
+      {
+        "create": "ExhibitPhoto",
+        "data": {"exhibit": "$input.exhibit", "image": "$input.image", "caption": "$input.caption", "sortOrder": "$input.sortOrder"},
+        "as": "p"
+      }
+    ],
+    "returns": {"id": "$p.id", "message": "Photo added."}
+  }
+]}

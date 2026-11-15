@@ -1,0 +1,47 @@
+{"kind": "stateMachine", "name": "recipeFlow", "label": "Recipe", "subject": "Recipe", "initial": "DRAFT", "states": ["DRAFT", "PUBLISHED", "HIDDEN", "REMOVED"], "final": ["REMOVED"], "transitions": [
+  {
+    "action": "publish",
+    "label": "Publish",
+    "from": ["DRAFT"],
+    "to": "PUBLISHED",
+    "roles": "MEMBER",
+    "pre": {"requireFields": ["title", "photo", "method", "prepMinutes", "cookMinutes", "servings"], "exists": [
+      {"entity": "Ingredient", "where": {"recipe": "$row.id"}, "message": "Add at least one ingredient before publishing."}
+    ]},
+    "effects": [{"set": {"publishedAt": "$now"}}],
+    "ui": {"successToast": "Your recipe is live."}
+  },
+  {"action": "unpublish", "label": "Back to draft", "from": ["PUBLISHED"], "to": "DRAFT", "roles": "MEMBER"},
+  {"action": "autoHide", "label": "Hide pending review", "from": ["PUBLISHED"], "to": "HIDDEN", "roles": "system", "effects": [
+    {"set": {"hiddenAt": "$now"}},
+    {"notify": {"to": {"roles": ["MODERATOR"]}, "title": "{title} was hidden after 3 reports", "kind": "approvals"}},
+    {"notify": {"to": "$row.author.user", "title": "{title} was hidden pending review", "kind": "moderation"}}
+  ]},
+  {"action": "restore", "label": "Restore", "from": ["HIDDEN"], "to": "PUBLISHED", "roles": "MODERATOR", "pre": {"requireNote": "Why is it being restored?"}, "effects": [
+    {"set": {"hiddenAt": null}},
+    {"notify": {
+      "to": "$row.author.user",
+      "title": "A moderator restored {title}",
+      "body": "{$note}",
+      "kind": "moderation"
+    }}
+  ]},
+  {
+    "action": "remove",
+    "label": "Remove",
+    "from": ["PUBLISHED", "HIDDEN"],
+    "to": "REMOVED",
+    "roles": "MODERATOR",
+    "pre": {"requireNote": "Why is it being removed?"},
+    "effects": [
+      {"set": {"removedAt": "$now", "removalNote": "$note"}},
+      {"notify": {
+        "to": "$row.author.user",
+        "title": "A moderator removed {title}",
+        "body": "{$note}",
+        "kind": "moderation"
+      }}
+    ],
+    "ui": {"confirm": "Remove this recipe?", "danger": true}
+  }
+]}

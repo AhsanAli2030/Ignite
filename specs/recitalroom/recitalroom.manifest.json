@@ -1,0 +1,2040 @@
+{
+  "version": 2,
+  "app": {"name": "recitalroom", "title": "Recital Room", "description": "I own a music school. Students book lessons with teachers, practise at home with our tracks, and perform at recitals.", "currency": "USD", "locale": "en-GB", "timezone": "UTC", "dev": {"webPort": 5496, "apiPort": 5497}},
+  "backend": {
+    "roles": [
+      {"name": "OWNER", "label": "School owner", "staff": true, "description": "Runs the school: sees all teachers' schedules, students, recitals and reports"},
+      {"name": "TEACHER", "label": "Teacher", "staff": true, "description": "Piano or guitar teacher: manages own availability, lessons, practice tracks and recital students"},
+      {"name": "STUDENT", "label": "Student or parent", "staff": false, "description": "Student, or a parent logged in once to book and manage several children; books any teacher for the child's instrument, practises with tracks, signs up for recitals"}
+    ],
+    "scopes": [
+      {"role": "STUDENT", "principal": "Student", "userField": "user", "entities": [
+        {"entity": "PracticeLog", "via": "student"},
+        {"entity": "RecitalEntry", "via": "student"},
+        {"entity": "Lesson", "via": "student"}
+      ]}
+    ],
+    "entities": [
+      {
+        "model": "Teacher",
+        "label": ["name"],
+        "fields": {"user": {"relation": "User", "onDelete": "SetNull", "optional": true, "unique": true}, "name": "string", "instrument": {"values": ["PIANO", "GUITAR"]}, "email": "string!unique", "bio": "text?", "active": "boolean=true"},
+        "api": {"list": "ADMIN|OWNER|TEACHER|STUDENT", "detail": "ADMIN|OWNER|TEACHER|STUDENT", "create": "ADMIN|OWNER", "update": "ADMIN|OWNER", "delete": "ADMIN|OWNER"},
+        "ui": {"list": ["name", "instrument", "email", "active"], "form": ["name", "instrument", "email", "bio", "active"], "search": ["name", "email"], "public": ["name", "instrument", "bio"]},
+        "publicWhere": {"active": [true]}
+      },
+      {
+        "model": "Family",
+        "label": ["name"],
+        "fields": {"user": {"relation": "User", "onDelete": "Cascade", "unique": true}, "name": "string", "email": "string!unique", "phone": "string?"},
+        "api": {"list": "ADMIN|OWNER|STUDENT", "detail": "ADMIN|OWNER|STUDENT", "create": "ADMIN|OWNER|STUDENT", "update": "ADMIN|OWNER|STUDENT", "delete": "ADMIN"},
+        "ui": {"list": ["name", "email", "phone"], "form": ["user", "name", "email", "phone"], "search": ["name", "email"]}
+      },
+      {
+        "model": "Student",
+        "label": ["name"],
+        "fields": {
+          "family": {"relation": "Family", "onDelete": "Restrict", "inverse": "students"},
+          "user": {"relation": "User", "onDelete": "SetNull", "optional": true, "unique": true},
+          "teacher": {"relation": "Teacher", "onDelete": "SetNull", "optional": true, "inverse": "students"},
+          "name": "string",
+          "instrument": {"values": ["PIANO", "GUITAR"]},
+          "dateOfBirth": "date?",
+          "level": {"values": ["BEGINNER", "INTERMEDIATE", "ADVANCED"], "default": "BEGINNER"},
+          "guardianEmail": "string?",
+          "phone": "string?"
+        },
+        "api": {"list": "ADMIN|OWNER|TEACHER|STUDENT", "detail": "ADMIN|OWNER|TEACHER|STUDENT", "create": "ADMIN|OWNER|STUDENT", "update": "ADMIN|OWNER|TEACHER|STUDENT", "delete": "ADMIN|OWNER"},
+        "ui": {"list": ["name", "instrument", "level", "teacher", "guardianEmail"], "form": ["family", "name", "instrument", "level", "dateOfBirth", "guardianEmail", "phone"], "search": [
+          "name",
+          "guardianEmail"
+        ]}
+      },
+      {
+        "model": "PracticeTrack",
+        "label": ["title"],
+        "fields": {"title": "string", "instrument": {"values": ["PIANO", "GUITAR"]}, "level": {"values": ["BEGINNER", "INTERMEDIATE", "ADVANCED"]}, "audioUrl": "string", "durationSeconds": "int?", "notes": "text?"},
+        "api": {"list": "ADMIN|OWNER|TEACHER|STUDENT", "detail": "ADMIN|OWNER|TEACHER|STUDENT", "create": "ADMIN|OWNER|TEACHER", "update": "ADMIN|OWNER|TEACHER", "delete": "ADMIN|OWNER|TEACHER"},
+        "ui": {"list": ["title", "instrument", "level", "durationSeconds"], "form": ["title", "instrument", "level", "audioUrl", "durationSeconds", "notes"], "search": ["title"]}
+      },
+      {
+        "model": "Recital",
+        "label": ["title"],
+        "fields": {"title": "string", "startsAt": "datetime", "venue": "string", "signupDeadline": "date", "maxPerformers": "int=20", "confirmedCount": "int=0"},
+        "system": ["confirmedCount"],
+        "api": {"list": "ADMIN|OWNER|TEACHER|STUDENT", "detail": "ADMIN|OWNER|TEACHER|STUDENT", "create": "ADMIN|OWNER", "update": "ADMIN|OWNER", "delete": "ADMIN|OWNER"},
+        "ui": {"list": ["title", "startsAt", "venue", "signupDeadline", "maxPerformers", "confirmedCount"], "form": ["title", "startsAt", "venue", "signupDeadline", "maxPerformers"], "search": ["title", "venue"], "dateField": "startsAt", "public": [
+          "title",
+          "startsAt",
+          "venue",
+          "signupDeadline",
+          "maxPerformers"
+        ]}
+      },
+      {
+        "model": "LessonVideo",
+        "label": ["title"],
+        "fields": {"title": "string", "teacher": {"relation": "Teacher", "onDelete": "Restrict", "inverse": "videos"}, "instrument": {"values": ["PIANO", "GUITAR"]}, "level": {"values": ["BEGINNER", "INTERMEDIATE", "ADVANCED"]}, "videoUrl": "string", "description": "text?"},
+        "api": {"list": "ADMIN|OWNER|TEACHER|STUDENT", "detail": "ADMIN|OWNER|TEACHER|STUDENT", "create": "ADMIN|OWNER|TEACHER", "update": "ADMIN|OWNER|TEACHER", "delete": "ADMIN|OWNER|TEACHER"},
+        "ui": {"list": ["title", "teacher", "instrument", "level"], "form": ["title", "teacher", "instrument", "level", "videoUrl", "description"], "search": ["title"]}
+      },
+      {
+        "model": "Availability",
+        "label": ["teacher", "startsAt"],
+        "fields": {"teacher": {"relation": "Teacher", "onDelete": "Restrict", "inverse": "slots"}, "startsAt": "datetime", "durationMinutes": "int=30", "endsAt": "datetime?", "booked": "boolean=false", "closed": "boolean=false"},
+        "system": ["endsAt", "booked", "closed"],
+        "unique": [["teacher", "startsAt"]],
+        "hooks": {"afterWrite": [
+          {"set": {"endsAt": {"shift": ["$row.startsAt", {"minutes": "$row.durationMinutes"}]}}}
+        ]},
+        "api": {"list": "ADMIN|OWNER|TEACHER|STUDENT", "detail": "ADMIN|OWNER|TEACHER|STUDENT", "create": "ADMIN|OWNER|TEACHER", "update": "ADMIN|OWNER|TEACHER", "delete": "ADMIN|OWNER|TEACHER"},
+        "ui": {"list": ["teacher", "startsAt", "durationMinutes", "booked", "closed"], "form": ["teacher", "startsAt", "durationMinutes"], "search": [], "dateField": "startsAt"}
+      },
+      {
+        "model": "PracticeLog",
+        "label": ["student", "practiceDate"],
+        "fields": {
+          "student": {"relation": "Student", "onDelete": "Restrict", "inverse": "practiceLogs"},
+          "practiceDate": "date",
+          "minutes": "int",
+          "source": {"values": ["TRACK_PLAYED", "ADDED_BY_HAND"], "default": "ADDED_BY_HAND"},
+          "track": {"relation": "PracticeTrack", "onDelete": "SetNull", "optional": true, "inverse": "logs"},
+          "note": "string?"
+        },
+        "invariants": [{"test": {"$row.minutes": {"gte": 1}}, "message": "Minutes must be at least 1"}],
+        "api": {"list": "ADMIN|OWNER|TEACHER|STUDENT", "detail": "ADMIN|OWNER|TEACHER|STUDENT", "create": "ADMIN|OWNER|STUDENT", "update": "ADMIN|OWNER|STUDENT", "delete": "ADMIN|OWNER|STUDENT"},
+        "ui": {"list": ["practiceDate", "student", "minutes", "source", "track"], "form": ["student", "practiceDate", "minutes", "note"], "search": ["note"], "dateField": "practiceDate"}
+      },
+      {
+        "model": "RecitalEntry",
+        "label": ["recital", "pieceTitle"],
+        "fields": {"recital": {"relation": "Recital", "onDelete": "Restrict", "inverse": "entries"}, "student": {"relation": "Student", "onDelete": "Restrict", "inverse": "recitalEntries"}, "pieceTitle": "string", "position": "int=0", "confirmedAt": "datetime?", "withdrawnAt": "datetime?"},
+        "system": ["confirmedAt", "withdrawnAt"],
+        "unique": [["recital", "student"]],
+        "ui": {"list": ["recital", "student", "pieceTitle", "position"], "form": ["recital", "student", "pieceTitle", "position"], "search": ["pieceTitle"]},
+        "api": {"list": "ADMIN|OWNER|TEACHER|STUDENT", "detail": "ADMIN|OWNER|TEACHER|STUDENT", "create": "ADMIN|OWNER|STUDENT", "update": "ADMIN|OWNER|TEACHER|STUDENT", "delete": "ADMIN|OWNER"}
+      },
+      {
+        "model": "Lesson",
+        "label": ["reference"],
+        "fields": {
+          "reference": "string!unique",
+          "student": {"relation": "Student", "onDelete": "Restrict", "inverse": "lessons"},
+          "teacher": {"relation": "Teacher", "onDelete": "Restrict", "inverse": "lessons"},
+          "availability": {"relation": "Availability", "onDelete": "SetNull", "optional": true, "unique": true, "inverse": "lesson"},
+          "startsAt": "datetime",
+          "durationMinutes": "int=30",
+          "endsAt": "datetime?",
+          "note": "text?",
+          "cancelNote": "text?",
+          "countsAsTaken": "boolean=false",
+          "completedAt": "datetime?",
+          "cancelledAt": "datetime?"
+        },
+        "system": ["reference", "endsAt", "countsAsTaken", "completedAt", "cancelledAt"],
+        "numbering": {"field": "reference", "prefix": "LSN-", "pad": 5, "start": 1},
+        "hooks": {"afterWrite": [
+          {"set": {"endsAt": {"shift": ["$row.startsAt", {"minutes": "$row.durationMinutes"}]}}}
+        ]},
+        "api": {"list": "ADMIN|OWNER|TEACHER|STUDENT", "detail": "ADMIN|OWNER|TEACHER|STUDENT", "create": "ADMIN|OWNER|STUDENT", "update": "ADMIN|OWNER|TEACHER", "delete": "ADMIN"},
+        "ui": {"list": ["reference", "student", "teacher", "startsAt", "durationMinutes"], "form": ["student", "teacher", "availability", "startsAt", "durationMinutes", "note"], "search": ["reference"], "dateField": "startsAt"}
+      }
+    ]
+  },
+  "frontend": {
+    "theme": {"preset": "nature", "font": "dm-sans", "mode": "light", "radius": "md"},
+    "brand": {"name": "Recital Room", "tagline": "Lessons, practice and the night you play", "logoIcon": "Music"},
+    "design": {
+      "colors": {"background": "#F6EEDC", "foreground": "#2A1A17", "primary": "#7A1F2B", "primaryForeground": "#FFF8EC", "card": "#FBF6EA", "muted": "#EADFC8", "mutedForeground": "#6B5550", "accent": "#7A1F2B", "border": "#D8C8A8", "dark": {
+        "background": "#1E1416",
+        "foreground": "#F4E9D8",
+        "primary": "#E8A0A8",
+        "primaryForeground": "#2A0F14",
+        "card": "#291B1E",
+        "muted": "#35252A",
+        "mutedForeground": "#CDB9B0",
+        "accent": "#E8A0A8",
+        "border": "#4A3539"
+      }},
+      "typography": {"heading": "zilla-slab", "body": "dm-sans", "headingWeight": 600, "headingCase": "normal", "headingTracking": "normal", "labels": "normal"},
+      "shape": {"corners": "rounded", "buttons": "rounded", "shadows": "none", "radius": "md"},
+      "spacing": "comfortable",
+      "header": {"layout": "classic", "logo": "wordmark"},
+      "footer": {"tone": "dark"},
+      "sections": {"align": "left"},
+      "console": {"nav": "sidebar", "sidebar": "light"},
+      "account": {"nav": "tabs"},
+      "styles": {"tiltButton": "inline-flex items-center rounded-full px-4 py-2 font-medium border border-border bg-card text-foreground transition-transform hover:-rotate-6 hover:-translate-y-1 hover:bg-primary hover:text-primary-foreground hover:shadow-[-6px_6px_0_0_currentColor]", "dashedPlate": "rounded-3xl border border-dashed border-border bg-card p-6", "solidPlate": "rounded-3xl border border-border bg-card p-6 shadow-sm", "colourRoom": "rounded-[2.5rem] bg-primary text-primary-foreground p-8 sm:p-12", "oatRoom": "rounded-[2.5rem] bg-muted text-foreground p-8 sm:p-12", "labelPlate": "inline-block uppercase tracking-[0.08em] text-xs font-medium text-muted-foreground", "ruledRow": "flex items-center justify-between gap-4 py-4 border-b border-dashed border-border", "figureLine": "text-4xl font-semibold tracking-tight text-foreground", "stampedCard": "rounded-3xl border border-border bg-card shadow-[0_1px_1px_rgba(0,0,0,0.1),inset_0_-1px_1px_rgba(0,0,0,0.04)]", "tagChip": "inline-flex rounded-full border border-border bg-muted px-3 py-0.5 text-xs font-medium text-foreground", "billboardTitle": "text-display font-semibold tracking-tight text-foreground", "quietNote": "text-sm text-muted-foreground"},
+      "elements": {
+        "pageHeader": {"variant": "standard", "parts": {
+          "title": "font-semibold tracking-tight",
+          "eyebrow": "uppercase tracking-wider text-xs text-muted-foreground"
+        }},
+        "field": {"variant": "stacked", "parts": {
+          "label": "font-medium text-foreground",
+          "control": "bg-card border border-border rounded-lg"
+        }},
+        "card": {"variant": "poster", "parts": {
+          "root": "bg-card border border-border rounded-3xl",
+          "title": "font-semibold tracking-tight",
+          "meta": "text-muted-foreground"
+        }},
+        "status": {"variant": "pill", "parts": {"root": "border border-border bg-muted text-foreground"}},
+        "dataTable": {"variant": "rows", "parts": {
+          "row": "border-b border-dashed border-border",
+          "head": "text-muted-foreground uppercase tracking-wider text-xs"
+        }},
+        "calendar": {"variant": "strip", "parts": {
+          "day": "bg-card border border-border text-foreground font-semibold",
+          "header": "text-foreground font-semibold"
+        }},
+        "schedule": {"variant": "agenda", "parts": {
+          "event": "bg-muted border border-border text-foreground",
+          "day": "text-foreground font-semibold border-b border-border"
+        }},
+        "chart": {"variant": "card", "parts": {"bar": "fill-primary", "title": "text-foreground font-semibold"}},
+        "figures": {"variant": "ruled", "parts": {
+          "value": "font-semibold tracking-tight text-foreground",
+          "label": "uppercase tracking-wider text-xs text-muted-foreground"
+        }},
+        "brand": {"variant": "inline", "parts": {"wordmark": "text-foreground font-semibold tracking-tight"}},
+        "navLinks": {"variant": "plain", "parts": {"link": "text-foreground font-medium text-[15px] hover:text-primary"}},
+        "accountMenu": {"variant": "face", "face": "circle", "panel": "dropdown", "signedOut": "links"},
+        "mobileNav": {"variant": "sheet", "parts": {
+          "link": "text-foreground font-medium",
+          "panel": "bg-background text-foreground"
+        }},
+        "board": {"variant": "list", "parts": {
+          "column": "bg-muted/40 border border-border",
+          "card": "bg-card border border-border text-foreground"
+        }},
+        "gantt": {"variant": "lanes", "parts": {"bar": "bg-primary text-primary-foreground", "lane": "border-b border-border"}},
+        "notificationCenter": {"variant": "feed", "parts": {
+          "item": "bg-card border border-border",
+          "groupLabel": "text-muted-foreground text-xs"
+        }},
+        "headerBar": {"variant": "sticky", "parts": {"root": "border-b border-border"}},
+        "tabs": {"variant": "pills"}
+      },
+      "page": {"wide": "max-w-7xl mx-auto px-5 sm:px-8 py-10", "narrow": "max-w-3xl mx-auto px-5 sm:px-8 py-10"},
+      "density": "comfortable",
+      "emphasis": "ink"
+    },
+    "auth": {"signInPage": "login", "registerPage": "join", "landing": {
+      "STUDENT": "student-home",
+      "OWNER": "schedule",
+      "TEACHER": "schedule",
+      "ADMIN": "schedule",
+      "*": "home"
+    }},
+    "surfaces": {
+      "site": {"layout": "storefront", "access": "public", "basePath": "/", "home": "home", "chrome": {
+        "header": [
+          {"el": "headerBar", "variant": "autoHide", "class": "bg-background border-b border-border", "children": [
+            {"el": "div", "class": "max-w-7xl mx-auto px-5 sm:px-8 h-20 grid grid-cols-[1fr_auto_1fr] items-center gap-4", "children": [
+              {"el": "brand", "variant": "stacked", "tagline": true},
+              {"el": "navLinks", "variant": "underline", "class": "text-xs uppercase tracking-[0.12em]", "label": "School", "links": [
+                {"label": "Teachers", "to": "public-teachers"},
+                {"label": "Recitals", "to": "public-recitals"}
+              ]},
+              {"el": "div", "class": "flex items-center justify-end gap-4", "children": [
+                {"el": "a", "to": "join", "when": "signedOut", "class": "hidden sm:inline text-sm underline underline-offset-4 decoration-dashed", "text": "New family?"},
+                {"el": "accountMenu", "variant": "face", "face": "circle", "panel": "dropdown", "signedOut": "links"},
+                {"el": "mobileNav", "variant": "full", "side": "top", "label": "Menu", "notes": [{"label": "Piano and guitar lessons, home practice and recitals"}]}
+              ]}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "bg-primary text-primary-foreground mt-16", "children": [
+            {"el": "div", "class": "max-w-7xl mx-auto px-5 sm:px-8 pt-20 pb-10 grid gap-12 md:grid-cols-[1.4fr_1fr]", "children": [
+              {"el": "div", "class": "flex flex-col gap-5", "children": [
+                {"el": "brand", "variant": "name"},
+                {"el": "p", "class": "text-title font-semibold leading-tight max-w-md", "text": "A small school of eight teachers, one shared timetable, and a stage twice a term."},
+                {"el": "p", "class": "text-sm opacity-80 max-w-md", "text": "Piano and guitar lessons booked online, backing tracks for practice at home, and recitals every family can sign up for."}
+              ]},
+              {"el": "div", "class": "flex flex-col gap-8 md:items-end", "children": [
+                {"el": "footerLinks", "variant": "list", "columns": [
+                  {"title": "The school", "lines": [
+                    {"label": "Our teachers", "to": "public-teachers"},
+                    {"label": "Recitals", "to": "public-recitals"},
+                    {"label": "Create a family account", "to": "join"},
+                    {"label": "Sign in", "to": "login"}
+                  ]}
+                ]},
+                {"el": "themeToggle", "variant": "text"}
+              ]}
+            ]},
+            {"el": "div", "class": "max-w-7xl mx-auto px-5 sm:px-8 py-6 border-t border-primary-foreground/20", "children": [{"el": "smallPrint"}]}
+          ]}
+        ]
+      }},
+      "student": {"layout": "account", "access": "STUDENT", "basePath": "/student", "home": "student-home", "menu": "student", "chrome": {
+        "header": [
+          {"el": "sideBar", "variant": "toggle", "label": "Family area", "class": "border-r border-border bg-background", "children": [
+            {"el": "div", "class": "px-4 pt-6 pb-4 border-b border-border", "children": [{"el": "brand", "label": "Family"}]},
+            {"el": "navLinks", "variant": "list", "menu": "student", "label": "Family menu", "class": "px-2 py-4"},
+            {"el": "div", "class": "mt-auto flex items-center gap-3 px-4 py-4 border-t border-border", "children": [
+              {"el": "accountMenu", "variant": "face", "face": "circle", "panel": "dropdown", "signedOut": "links", "theme": true}
+            ]}
+          ]},
+          {"el": "div", "class": "md:hidden flex items-center justify-between gap-3 px-4 py-3 border-b border-border bg-background", "children": [
+            {"el": "mobileNav", "menu": "student", "label": "Menu"},
+            {"el": "brand"},
+            {"el": "accountMenu", "variant": "face", "face": "circle", "panel": "dropdown", "signedOut": "links"}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "bg-primary text-primary-foreground px-6 sm:px-10 py-14 mt-16", "children": [
+            {"el": "div", "class": "max-w-6xl mx-auto grid gap-10 md:grid-cols-2", "children": [
+              {"el": "div", "class": "flex flex-col gap-3", "children": [
+                {"el": "brand", "variant": "name"},
+                {"el": "p", "class": "max-w-sm text-primary-foreground/80", "text": "A piano and guitar school with eight teachers. Book lessons, practise along with our tracks at home, and take the stage at the next recital."}
+              ]},
+              {"el": "div", "class": "flex flex-col gap-6 md:items-end", "children": [
+                {"el": "footerLinks", "variant": "list", "columns": [
+                  {"title": "This term", "lines": [
+                    {"label": "Book a lesson", "to": "book-lesson"},
+                    {"label": "Practice tracks", "to": "student-tracks"},
+                    {"label": "Recitals", "to": "student-recitals"},
+                    {"label": "Settings", "to": "student-settings"}
+                  ]}
+                ]},
+                {"el": "smallPrint"}
+              ]}
+            ]}
+          ]}
+        ]
+      }},
+      "staff": {"layout": "console", "access": "ADMIN|OWNER|TEACHER", "basePath": "/staff", "home": "schedule", "menu": "staff", "chrome": {
+        "main": "min-h-[70vh]",
+        "header": [
+          {"el": "sideBar", "variant": "toggle", "label": "Staff room", "class": "border-r border-border bg-background", "children": [
+            {"el": "div", "class": "px-4 pt-6 pb-4 border-b border-dashed border-border", "children": [{"el": "brand", "label": "Staff room"}]},
+            {"el": "navLinks", "variant": "list", "menu": "staff", "label": "Staff room", "class": "px-2 py-4"},
+            {"el": "div", "class": "mt-auto px-4 py-4 border-t border-dashed border-border flex items-center gap-3", "children": [
+              {"el": "accountMenu", "variant": "face", "face": "circle", "panel": "dropdown", "theme": true}
+            ]}
+          ]},
+          {"el": "headerBar", "variant": "sticky", "class": "md:hidden border-b border-border bg-background", "children": [
+            {"el": "div", "class": "flex items-center justify-between gap-3 px-4 py-3", "children": [
+              {"el": "mobileNav", "menu": "staff", "label": "Menu", "theme": true},
+              {"el": "brand", "label": "Staff room"},
+              {"el": "accountMenu", "variant": "face", "face": "circle", "panel": "dropdown"}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "px-6 py-3 border-t border-dashed border-border flex items-center justify-between gap-4 text-xs text-muted-foreground", "children": [
+            {"el": "smallPrint", "variant": "inline", "note": "Staff room"},
+            {"el": "themeToggle", "variant": "text"}
+          ]}
+        ]
+      }}
+    },
+    "navbar": {"links": [{"label": "Teachers", "page": "public-teachers"}, {"label": "Recitals", "page": "public-recitals"}], "notifications": {"roles": "STUDENT", "page": "student-inbox"}, "account": {
+      "signedOut": [{"label": "Sign in", "page": "login", "icon": "Music"}],
+      "byRole": {
+        "STUDENT": [
+          {"label": "Home", "page": "student-home", "icon": "House"},
+          {"label": "My lessons", "page": "my-lessons", "icon": "CalendarCheck"},
+          {"label": "Practice progress", "page": "my-practice-log", "icon": "Flame"},
+          {"label": "My children", "page": "my-children", "icon": "Users"},
+          {"label": "Settings", "page": "student-settings", "icon": "Settings"}
+        ],
+        "TEACHER": [
+          {"label": "My day", "page": "schedule", "icon": "CalendarDays"},
+          {"label": "My slots", "page": "staff-availability", "icon": "Clock"},
+          {"label": "My students", "page": "staff-students", "icon": "GraduationCap"},
+          {"label": "Settings", "page": "staff-settings", "icon": "Settings"}
+        ],
+        "OWNER": [
+          {"label": "School schedule", "page": "schedule", "icon": "CalendarDays"},
+          {"label": "Teachers", "page": "staff-teachers", "icon": "Piano"},
+          {"label": "Practice report", "page": "practice-report", "icon": "ChartColumn"},
+          {"label": "Settings", "page": "staff-settings", "icon": "Settings"}
+        ],
+        "ADMIN": [
+          {"label": "School schedule", "page": "schedule", "icon": "CalendarDays"},
+          {"label": "Teachers", "page": "staff-teachers", "icon": "Piano"},
+          {"label": "Settings", "page": "staff-settings", "icon": "Settings"}
+        ]
+      }
+    }},
+    "footer": {"note": "© Recital Room music school", "about": "Piano and guitar lessons, home practice and recitals.", "columns": [
+      {"title": "The school", "links": [
+        {"label": "Our teachers", "page": "public-teachers"},
+        {"label": "Recitals", "page": "public-recitals"}
+      ]},
+      {"title": "Join us", "links": [
+        {"label": "Sign in", "page": "login"},
+        {"label": "Create an account", "page": "join"}
+      ]}
+    ]},
+    "menus": {
+      "student": [
+        {"label": "Lessons", "items": [
+          {"label": "Home", "page": "student-home", "icon": "House"},
+          {"label": "Book a lesson", "page": "book-lesson", "icon": "CalendarPlus"},
+          {"label": "My lessons", "page": "my-lessons", "icon": "CalendarCheck"},
+          {"label": "My children", "page": "my-children", "icon": "Users"}
+        ]},
+        {"label": "Practice", "items": [
+          {"label": "Practice tracks", "page": "student-tracks", "icon": "Headphones"},
+          {"label": "Lesson videos", "page": "student-videos", "icon": "PlayCircle"},
+          {"label": "My practice log", "page": "my-practice-log", "icon": "NotebookPen"}
+        ]},
+        {"label": "Recitals", "items": [
+          {"label": "Recitals", "page": "student-recitals", "icon": "Theater"},
+          {"label": "My recital entries", "page": "my-entries", "icon": "Ticket"},
+          {"label": "My setlist", "page": "setlist", "icon": "ListOrdered"}
+        ]},
+        {"label": "Account", "items": [
+          {"label": "Notifications", "page": "student-inbox", "icon": "Bell", "badge": "unread"}
+        ]}
+      ],
+      "staff": [
+        {"label": "Teaching", "items": [
+          {"label": "Schedule", "page": "schedule", "icon": "CalendarDays"},
+          {"label": "Lessons", "page": "staff-lessons", "icon": "CalendarCheck", "badge": {"entity": "Lesson", "states": ["BOOKED"]}},
+          {"label": "My availability", "page": "staff-availability", "icon": "Clock"},
+          {"label": "Students", "page": "staff-students", "icon": "GraduationCap"},
+          {"label": "Teachers", "page": "staff-teachers", "icon": "Piano", "roles": "ADMIN|OWNER"}
+        ]},
+        {"label": "Recitals", "items": [
+          {"label": "Recitals", "page": "staff-recitals", "icon": "Theater"},
+          {"label": "Recital entries", "page": "staff-entries", "icon": "Ticket", "badge": {"entity": "RecitalEntry", "states": ["REQUESTED"]}}
+        ]},
+        {"label": "Practice", "items": [
+          {"label": "Practice tracks", "page": "staff-tracks", "icon": "Headphones"},
+          {"label": "Lesson videos", "page": "staff-videos", "icon": "Video"},
+          {"label": "Practice logs", "page": "staff-practice-logs", "icon": "NotebookPen"},
+          {"label": "Practice report", "page": "practice-report", "icon": "ChartColumn"}
+        ]},
+        {"label": "Account", "items": [
+          {"label": "Notifications", "page": "staff-inbox", "icon": "Bell", "badge": "unread"}
+        ]}
+      ]
+    },
+    "labels": {
+      "entities": {"Teacher": {"name": "Teacher", "plural": "Teachers", "icon": "Piano"}, "Family": {"name": "Family", "plural": "Families", "icon": "House"}, "Student": {"name": "Student", "plural": "Students", "icon": "GraduationCap"}, "PracticeTrack": {"name": "Practice track", "plural": "Practice tracks", "icon": "Headphones"}, "Recital": {"name": "Recital", "plural": "Recitals", "icon": "Theater"}, "LessonVideo": {"name": "Lesson video", "plural": "Lesson videos", "icon": "PlayCircle"}, "Availability": {"name": "Slot", "plural": "Availability", "icon": "Clock"}, "PracticeLog": {"name": "Practice entry", "plural": "Practice log", "icon": "NotebookPen"}, "RecitalEntry": {"name": "Recital entry", "plural": "Recital entries", "icon": "Ticket"}, "Lesson": {"name": "Lesson", "plural": "Lessons", "icon": "CalendarCheck"}},
+      "states": {
+        "lessonFlow": {
+          "BOOKED": {"text": "Booked", "tone": "info", "icon": "CalendarCheck"},
+          "COMPLETED": {"text": "Completed", "tone": "success", "icon": "CircleCheck"},
+          "CANCELLED": {"text": "Cancelled (free)", "tone": "muted", "icon": "CalendarX"},
+          "LATE_CANCELLED": {"text": "Cancelled late", "tone": "warning", "customerText": "Cancelled late, counts as taken", "icon": "CalendarClock"},
+          "NO_SHOW": {"text": "No-show", "tone": "danger", "icon": "UserX"}
+        },
+        "recitalEntryFlow": {"REQUESTED": {"text": "Requested", "tone": "warning", "icon": "Hourglass"}, "CONFIRMED": {"text": "Confirmed", "tone": "success", "icon": "BadgeCheck"}, "WITHDRAWN": {"text": "Withdrawn", "tone": "muted", "icon": "Undo2"}}
+      },
+      "enums": {"Teacher.instrument": {"PIANO": {"text": "Piano", "icon": "Piano"}, "GUITAR": {"text": "Guitar", "icon": "Guitar"}}, "Student.instrument": {"PIANO": {"text": "Piano", "icon": "Piano"}, "GUITAR": {"text": "Guitar", "icon": "Guitar"}}, "PracticeTrack.instrument": {"PIANO": {"text": "Piano", "icon": "Piano"}, "GUITAR": {"text": "Guitar", "icon": "Guitar"}}, "LessonVideo.instrument": {"PIANO": {"text": "Piano", "icon": "Piano"}, "GUITAR": {"text": "Guitar", "icon": "Guitar"}}, "Student.level": {"BEGINNER": {"text": "Beginner"}, "INTERMEDIATE": {"text": "Intermediate"}, "ADVANCED": {"text": "Advanced"}}, "PracticeTrack.level": {"BEGINNER": {"text": "Beginner"}, "INTERMEDIATE": {"text": "Intermediate"}, "ADVANCED": {"text": "Advanced"}}, "LessonVideo.level": {"BEGINNER": {"text": "Beginner"}, "INTERMEDIATE": {"text": "Intermediate"}, "ADVANCED": {"text": "Advanced"}}, "PracticeLog.source": {
+        "TRACK_PLAYED": {"text": "Track played", "icon": "Play"},
+        "ADDED_BY_HAND": {"text": "Added by hand", "icon": "PenLine"}
+      }},
+      "fields": {"Availability.durationMinutes": "Length (minutes)", "Recital.maxPerformers": "Maximum performers", "Recital.confirmedCount": "Confirmed performers", "RecitalEntry.position": "Order in setlist", "PracticeLog.minutes": "Minutes practised"}
+    },
+    "pages": [
+      {"id": "home", "surface": "site", "path": "/", "title": "Recital Room", "layout": "full", "view": [
+        {"el": "band", "tone": "canvas", "pad": "md", "width": "wide", "children": [
+          {"el": "div", "class": "grid gap-4 md:grid-cols-6 md:grid-rows-[auto_auto]", "children": [
+            {"el": "section", "class": "@colourRoom md:col-span-4 md:row-span-2 flex flex-col justify-between gap-10 min-h-[26rem]", "children": [
+              {"el": "div", "class": "flex flex-col gap-5", "children": [
+                {"el": "use", "view": "staffNote"},
+                {"el": "h1", "class": "text-display font-semibold tracking-tight leading-[1.02] max-w-2xl", "text": "Lessons booked in two taps, not twelve WhatsApp messages."},
+                {"el": "p", "class": "text-lede opacity-85 max-w-xl", "text": "Recital Room is our piano and guitar school's own timetable. Families pick a free slot with any teacher of their child's instrument, practise along to our tracks at home, and sign up to play at the next recital."}
+              ]},
+              {"el": "div", "class": "flex flex-wrap items-center gap-5", "children": [
+                {"el": "a", "to": "join", "class": "inline-flex items-center gap-2 rounded-full bg-background text-foreground px-5 py-2.5 font-medium", "children": ["Create a family account", {"el": "icon", "icon": "ArrowRight"}]},
+                {"el": "a", "to": "login", "class": "text-sm underline underline-offset-4", "text": "I already have one"}
+              ]}
+            ]},
+            {
+              "el": "each",
+              "tag": "div",
+              "class": "md:col-span-2",
+              "source": {"entity": "Recital", "public": true, "sort": "startsAt:asc", "range": {"days": 365}, "limit": 1},
+              "as": "r",
+              "empty": [
+                {"el": "div", "class": "@dashedPlate h-full flex flex-col gap-3", "children": [
+                  {"el": "span", "class": "@labelPlate", "text": "Next recital"},
+                  {"el": "p", "class": "text-title font-semibold", "text": "The next concert date is being set."},
+                  {"el": "a", "to": "public-recitals", "class": "text-sm underline underline-offset-4", "text": "Past and planned recitals"}
+                ]}
+              ],
+              "children": [
+                {"el": "a", "to": "public-recitals", "class": "@solidPlate h-full flex flex-col gap-3 hover:border-primary transition-colors", "children": [
+                  {"el": "span", "class": "@labelPlate", "text": "Next recital"},
+                  {"el": "span", "class": "text-6xl font-semibold tracking-tight text-primary leading-none", "text": "{day:$r.startsAt}"},
+                  {"el": "span", "class": "text-sm font-medium", "text": "{month:$r.startsAt} · {time:$r.startsAt}"},
+                  {"el": "strong", "class": "text-lg leading-snug", "text": "{$r.title}"},
+                  {"el": "span", "class": "@quietNote", "text": "{$r.venue} · sign-up closes {date:$r.signupDeadline}"}
+                ]}
+              ]
+            },
+            {"el": "div", "class": "@oatRoom md:col-span-2 !p-6 flex flex-col gap-4", "children": [
+              {"el": "span", "class": "@labelPlate", "text": "Who teaches here"},
+              {"el": "each", "tag": "ul", "class": "flex flex-wrap gap-2", "source": {"entity": "Teacher", "public": true, "sort": "name:asc", "limit": 8}, "as": "t", "empty": [{"el": "li", "class": "@quietNote", "text": "Our teachers will be listed here soon."}], "children": [
+                {"el": "li", "class": "@tagChip", "text": "{$t.name} · {$t.instrument}"}
+              ]},
+              {"el": "a", "to": "public-teachers", "class": "text-sm underline underline-offset-4 mt-auto", "text": "Read their bios"}
+            ]}
+          ]}
+        ]},
+        {"el": "band", "tone": "surface", "pad": "lg", "width": "wide", "children": [
+          {"el": "div", "class": "grid gap-10 md:grid-cols-[1fr_2fr] items-start", "children": [
+            {"el": "div", "class": "flex flex-col gap-3", "children": [
+              {"el": "h2", "class": "text-title font-semibold tracking-tight", "text": "How a lesson gets booked"},
+              {"el": "p", "class": "@quietNote", "text": "One schedule for the whole school, so a free slot you see is a slot you can take."}
+            ]},
+            {"el": "ol", "class": "flex flex-col", "children": [
+              {"el": "li", "class": "@ruledRow items-start", "children": [
+                {"el": "span", "class": "text-3xl font-semibold text-primary w-12", "text": "1"},
+                {"el": "div", "class": "flex-1 flex flex-col gap-1", "children": [
+                  {"el": "strong", "text": "Add each child once"},
+                  {"el": "span", "class": "@quietNote", "text": "One family account holds every learner, with their instrument and level."}
+                ]}
+              ]},
+              {"el": "li", "class": "@ruledRow items-start", "children": [
+                {"el": "span", "class": "text-3xl font-semibold text-primary w-12", "text": "2"},
+                {"el": "div", "class": "flex-1 flex flex-col gap-1", "children": [
+                  {"el": "strong", "text": "Pick a free slot"},
+                  {"el": "span", "class": "@quietNote", "text": "The day grid shows every teacher of your child's instrument. Click an open slot and it's yours."}
+                ]}
+              ]},
+              {"el": "li", "class": "@ruledRow items-start", "children": [
+                {"el": "span", "class": "text-3xl font-semibold text-primary w-12", "text": "3"},
+                {"el": "div", "class": "flex-1 flex flex-col gap-1", "children": [
+                  {"el": "strong", "text": "Plans change? Cancel a day ahead"},
+                  {"el": "span", "class": "@quietNote", "text": "With 24 hours' notice it's free. Later than that, the lesson still counts as taken."}
+                ]}
+              ]}
+            ]}
+          ]}
+        ]},
+        {"el": "band", "tone": "canvas", "pad": "lg", "width": "wide", "children": [
+          {"el": "div", "class": "grid gap-12 md:grid-cols-2", "children": [
+            {"el": "section", "class": "flex flex-col gap-2", "children": [
+              {"el": "h2", "class": "text-title font-semibold flex items-center gap-3", "children": [{"el": "icon", "icon": "Piano"}, "At the piano"]},
+              {
+                "el": "each",
+                "tag": "ul",
+                "source": {"entity": "Teacher", "public": true, "filter": {"where": {"instrument": "PIANO"}}, "sort": "name:asc", "limit": 6},
+                "as": "t",
+                "empty": [{"el": "li", "class": "@quietNote py-4", "text": "No piano teachers listed yet."}],
+                "children": [
+                  {"el": "li", "class": "py-4 border-b border-dashed border-border flex flex-col gap-1", "children": [
+                    {"el": "strong", "class": "text-lg", "text": "{$t.name}"},
+                    {"el": "p", "class": "@quietNote line-clamp-2", "text": "{$t.bio}"}
+                  ]}
+                ]
+              }
+            ]},
+            {"el": "section", "class": "flex flex-col gap-2", "children": [
+              {"el": "h2", "class": "text-title font-semibold flex items-center gap-3", "children": [{"el": "icon", "icon": "Guitar"}, "On guitar"]},
+              {
+                "el": "each",
+                "tag": "ul",
+                "source": {"entity": "Teacher", "public": true, "filter": {"where": {"instrument": "GUITAR"}}, "sort": "name:asc", "limit": 6},
+                "as": "t",
+                "empty": [{"el": "li", "class": "@quietNote py-4", "text": "No guitar teachers listed yet."}],
+                "children": [
+                  {"el": "li", "class": "py-4 border-b border-dashed border-border flex flex-col gap-1", "children": [
+                    {"el": "strong", "class": "text-lg", "text": "{$t.name}"},
+                    {"el": "p", "class": "@quietNote line-clamp-2", "text": "{$t.bio}"}
+                  ]}
+                ]
+              }
+            ]}
+          ]}
+        ]},
+        {"el": "band", "tone": "surface", "pad": "md", "width": "narrow", "children": [
+          {"el": "div", "class": "flex flex-col sm:flex-row sm:items-center justify-between gap-6", "children": [
+            {"el": "p", "class": "text-lede font-medium max-w-md", "text": "Already a family here? Your lessons, tracks and recital entries are waiting."},
+            {"el": "a", "to": "login", "class": "@tiltButton", "text": "Sign in"}
+          ]}
+        ]}
+      ]},
+      {"id": "public-teachers", "surface": "site", "path": "/teachers", "title": "Our teachers", "layout": "wide", "query": {"instrument": {"of": "Teacher.instrument"}}, "view": [
+        {"el": "pageHeader", "title": "Our teachers", "lead": "Every teacher at Recital Room teaches piano or guitar. Once you have a family account you can book any of them for your child's instrument.", "children": [{"el": "use", "view": "staffNote"}]},
+        {"el": "filters", "page": "public-teachers", "variant": "bar", "sections": [{"kind": "choice", "title": "Instrument", "param": "instrument"}]},
+        {
+          "el": "each",
+          "tag": "ul",
+          "class": "mt-6 flex flex-col",
+          "source": {"entity": "Teacher", "public": true, "filter": {"where": {"instrument": "$query.instrument"}}, "sort": "name:asc", "limit": 50},
+          "as": "t",
+          "empty": [
+            {"el": "emptyState", "icon": "Piano", "title": "No teachers for that instrument yet", "text": "Clear the filter to see the whole staff.", "action": {"label": "Show all teachers", "to": "public-teachers"}, "variant": "dashed"}
+          ],
+          "children": [
+            {"el": "li", "class": "grid gap-2 sm:grid-cols-[16rem_1fr_auto] items-baseline py-7 border-b border-dashed border-border", "children": [
+              {"el": "h2", "class": "text-title font-semibold tracking-tight", "text": "{$t.name}"},
+              {"el": "p", "class": "text-muted-foreground leading-relaxed max-w-2xl", "text": "{$t.bio}"},
+              {"el": "span", "class": "@tagChip", "text": "{$t.instrument}"}
+            ]}
+          ]
+        },
+        {"el": "div", "class": "@oatRoom mt-12 flex flex-col sm:flex-row sm:items-center justify-between gap-6", "children": [
+          {"el": "p", "class": "text-lede font-medium max-w-lg", "text": "Book with a teacher by creating a family account and adding your child."},
+          {"el": "a", "to": "join", "class": "@tiltButton", "text": "Create a family account"}
+        ]}
+      ]},
+      {"id": "public-recitals", "surface": "site", "path": "/recitals", "title": "Recitals", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Recitals", "lead": "Our students play for family and friends a few times a year. Here is what's on the programme next.", "children": [{"el": "use", "view": "staffNote"}]},
+        {
+          "el": "each",
+          "tag": "ol",
+          "class": "flex flex-col",
+          "source": {"entity": "Recital", "public": true, "sort": "startsAt:asc", "range": {"days": 365}, "limit": 30},
+          "as": "r",
+          "empty": [
+            {"el": "emptyState", "icon": "Theater", "title": "No recitals on the calendar yet", "text": "The next date is being set. Sign in to see it the moment it's announced.", "action": {"label": "Sign in", "to": "login"}, "variant": "dashed"}
+          ],
+          "children": [
+            {"el": "li", "class": "grid gap-4 sm:grid-cols-[7rem_1fr_auto] items-center py-8 border-b border-dashed border-border", "children": [
+              {"el": "div", "class": "flex flex-col leading-none", "children": [
+                {"el": "span", "class": "text-5xl font-semibold text-primary tracking-tight", "text": "{day:$r.startsAt}"},
+                {"el": "span", "class": "text-sm font-medium mt-1", "text": "{month:$r.startsAt}"}
+              ]},
+              {"el": "div", "class": "flex flex-col gap-1", "children": [
+                {"el": "h2", "class": "text-title font-semibold tracking-tight", "text": "{$r.title}"},
+                {"el": "p", "class": "@quietNote", "text": "{weekday:$r.startsAt} at {time:$r.startsAt} · {$r.venue} · up to {plural:$r.maxPerformers|# performer|# performers}"}
+              ]},
+              {"el": "p", "class": "text-sm sm:text-right", "children": [
+                {"el": "span", "class": "@labelPlate block", "text": "Sign-up closes"},
+                {"el": "strong", "text": "{date:$r.signupDeadline}"}
+              ]}
+            ]}
+          ]
+        },
+        {"el": "div", "class": "@colourRoom mt-14 grid gap-6 md:grid-cols-[2fr_1fr] items-center", "children": [
+          {"el": "div", "class": "flex flex-col gap-2", "children": [
+            {"el": "h2", "class": "text-title font-semibold", "text": "Want your child on the stage?"},
+            {"el": "p", "class": "opacity-85", "text": "Sign in, open a recital and request a place with the piece they'll play. Their teacher confirms each place."}
+          ]},
+          {"el": "div", "class": "flex flex-wrap gap-4 md:justify-end items-center", "children": [
+            {"el": "a", "to": {"page": "login", "next": true}, "class": "inline-flex rounded-full bg-background text-foreground px-5 py-2.5 font-medium", "text": "Sign in to request a place"},
+            {"el": "a", "to": "join", "class": "text-sm underline underline-offset-4", "text": "New here? Join"}
+          ]}
+        ]}
+      ]},
+      {"id": "login", "surface": "site", "path": "/sign-in", "title": "Sign in", "layout": "auth", "view": [
+        {"el": "div", "class": "min-h-screen bg-muted bg-[radial-gradient(circle,var(--color-border)_1px,transparent_1px)] [background-size:18px_18px] flex items-center justify-center px-5 py-16", "children": [
+          {"el": "div", "class": "w-full max-w-md flex flex-col gap-6", "children": [
+            {"el": "div", "class": "flex flex-col items-center gap-3 text-center", "children": [{"el": "use", "view": "hallArch"}, {"el": "brand", "variant": "name"}]},
+            {"el": "div", "class": "@solidPlate shadow-none flex flex-col gap-6 sm:p-8", "children": [
+              {"el": "div", "class": "flex flex-col gap-1", "children": [
+                {"el": "h1", "class": "text-title font-semibold tracking-tight", "text": "Welcome back to the hall"},
+                {"el": "p", "class": "@quietNote", "text": "Families, teachers and the office all sign in here."}
+              ]},
+              {"el": "form", "action": {"auth": "signIn"}, "children": [
+                {"el": "div", "class": "flex flex-col gap-4", "children": [
+                  {"el": "field", "name": "email", "label": "Email"},
+                  {"el": "field", "name": "password", "label": "Password"},
+                  {"el": "error"},
+                  {"el": "button", "action": "submit", "class": "w-full rounded-full bg-primary text-primary-foreground py-2.5 font-medium", "text": "Sign in", "pendingText": "Opening the doors…"}
+                ]}
+              ]}
+            ]},
+            {"el": "p", "class": "text-sm text-center", "children": [
+              "First time with us? ",
+              {"el": "a", "to": "join", "class": "underline underline-offset-4 font-medium", "text": "Create a family account"}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "join", "surface": "site", "path": "/join", "title": "Create your family account", "layout": "auth", "view": [
+        {"el": "div", "class": "min-h-screen bg-muted bg-[radial-gradient(circle,var(--color-border)_1px,transparent_1px)] [background-size:18px_18px] flex items-center justify-center px-5 py-16", "children": [
+          {"el": "div", "class": "w-full max-w-3xl grid gap-8 md:grid-cols-[1fr_1.4fr] items-start", "children": [
+            {"el": "div", "class": "flex flex-col gap-4 md:pt-6", "children": [
+              {"el": "brand", "variant": "name"},
+              {"el": "h1", "class": "text-title font-semibold tracking-tight", "text": "One account for the whole family"},
+              {"el": "p", "class": "@quietNote", "text": "Sign up as the parent, or as the learner if you're booking for yourself. Next you'll add each child with their instrument and level, and then you can book lessons."},
+              {"el": "ol", "class": "flex flex-col text-sm", "children": [
+                {"el": "li", "class": "py-2 border-b border-dashed border-border", "text": "1 · Your details"},
+                {"el": "li", "class": "py-2 border-b border-dashed border-border text-muted-foreground", "text": "2 · Add a child"},
+                {"el": "li", "class": "py-2 text-muted-foreground", "text": "3 · Book a lesson"}
+              ]}
+            ]},
+            {"el": "div", "class": "@solidPlate shadow-none sm:p-8 flex flex-col gap-5", "children": [
+              {"el": "p", "class": "text-sm", "text": "Family accounts are set up by the school. Sign in with the account you were given, then add your children and book lessons."},
+              {"el": "a", "to": "login", "class": "@tiltButton self-start", "text": "Sign in"},
+              {"el": "p", "class": "text-sm", "children": [
+                "Already have an account? ",
+                {"el": "a", "to": "login", "class": "underline underline-offset-4 font-medium", "text": "Sign in"}
+              ]}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "student-home", "surface": "student", "path": "/student", "title": "Home", "roles": "STUDENT", "layout": "wide", "view": [
+        {"el": "div", "class": "flex items-center gap-4", "children": [
+          {"el": "use", "view": "staffNote"},
+          {"el": "p", "class": "@labelPlate", "text": "Your family's programme"}
+        ]},
+        {
+          "el": "each",
+          "tag": "section",
+          "class": "mt-6",
+          "source": {"entity": "Recital", "range": {"days": 365}, "sort": "startsAt:asc", "limit": 1},
+          "as": "r",
+          "empty": [
+            {"el": "div", "class": "@dashedPlate", "children": [
+              {"el": "p", "class": "text-title font-semibold", "text": "No recital on the calendar yet."},
+              {"el": "p", "class": "@quietNote mt-2", "text": "When the school plans the next concert it will count down here. Meanwhile, keep practising."}
+            ]}
+          ],
+          "children": [
+            {"el": "div", "class": "flex flex-col gap-4 border-b border-border pb-8", "children": [
+              {"el": "p", "class": "@quietNote", "text": "Until {$r.title} at {$r.venue}"},
+              {"el": "countdown", "to": "$r.startsAt", "variant": "clock", "doneText": "The recital is on now", "warnBelow": 1440, "class": "text-display font-semibold tracking-tight text-primary"},
+              {"el": "div", "class": "flex flex-wrap items-center gap-4", "children": [
+                {"el": "span", "class": "@tagChip", "text": "{weekday:$r.startsAt} {date:$r.startsAt}, {time:$r.startsAt}"},
+                {"el": "span", "class": "@quietNote", "text": "Sign-up closes {date:$r.signupDeadline}"},
+                {"el": "a", "class": "@tiltButton", "to": {"page": "student-recital", "params": {"id": "$r.id"}}, "text": "Request a place"}
+              ]}
+            ]}
+          ]
+        },
+        {"el": "figures", "variant": "ruled", "class": "mt-8", "items": [
+          {"label": "Lessons booked", "entity": "Lesson", "state": ["BOOKED"], "to": {"page": "my-lessons"}},
+          {"label": "Minutes practised this week", "entity": "PracticeLog", "metric": "sum.minutes", "period": "7d", "compare": true},
+          {"label": "Practice entries this month", "entity": "PracticeLog", "period": "30d"},
+          {"label": "Recital places asked for", "entity": "RecitalEntry", "state": ["REQUESTED"], "to": {"page": "my-entries"}}
+        ]},
+        {"el": "div", "class": "mt-12 grid gap-10 lg:grid-cols-[3fr_2fr]", "children": [
+          {"el": "section", "children": [
+            {"el": "div", "class": "flex items-end justify-between gap-4 mb-2", "children": [
+              {"el": "h2", "class": "text-title font-semibold", "text": "Coming lessons"},
+              {"el": "a", "class": "@tiltButton", "to": "book-lesson", "text": "Book a lesson"}
+            ]},
+            {
+              "el": "each",
+              "tag": "ul",
+              "source": {"entity": "Lesson", "filter": {"state": ["BOOKED"]}, "sort": "startsAt:asc", "limit": 6},
+              "as": "l",
+              "live": 60,
+              "empty": [
+                {"el": "emptyState", "icon": "CalendarPlus", "title": "Nothing booked yet", "text": "Pick a child and a free slot with one of our teachers.", "action": {"label": "Book a lesson", "to": "book-lesson"}, "variant": "dashed"}
+              ],
+              "children": [
+                {"el": "li", "children": [
+                  {"el": "a", "class": "@ruledRow", "to": {"page": "my-lesson", "params": {"id": "$l.id"}}, "children": [
+                    {"el": "span", "class": "flex flex-col", "children": [
+                      {"el": "strong", "class": "text-lg", "text": "{$l.student} with {$l.teacher}"},
+                      {"el": "span", "class": "@quietNote", "text": "{weekday:$l.startsAt} {date:$l.startsAt} at {time:$l.startsAt} · {$l.durationMinutes} min"}
+                    ]},
+                    {"el": "span", "class": "text-primary font-semibold", "text": "{relative:$l.startsAt}"}
+                  ]}
+                ]}
+              ]
+            }
+          ]},
+          {"el": "section", "class": "@oatRoom", "children": [
+            {"el": "h2", "class": "text-title font-semibold", "text": "Play along tonight"},
+            {"el": "p", "class": "@quietNote mt-1", "text": "Every track your child plays in the app goes straight into their practice log."},
+            {"el": "each", "tag": "ul", "class": "mt-4", "source": {"entity": "PracticeTrack", "sort": "title:asc", "limit": 5}, "as": "t", "empty": [{"el": "p", "class": "@quietNote", "text": "Your teachers haven't added tracks yet."}], "children": [
+              {"el": "li", "class": "@ruledRow", "children": [
+                {"el": "span", "class": "flex flex-col", "children": [
+                  {"el": "strong", "text": "{$t.title}"},
+                  {"el": "span", "class": "@quietNote", "text": "{$t.instrument} · {$t.level}"}
+                ]},
+                {"el": "icon", "icon": "Headphones", "label": "Track"}
+              ]}
+            ]},
+            {"el": "a", "class": "@tiltButton mt-6", "to": "student-tracks", "text": "Open the practice playlist"}
+          ]}
+        ]}
+      ]},
+      {"id": "book-lesson", "surface": "student", "path": "/student/book", "title": "Book a lesson", "roles": "STUDENT", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Book a lesson", "lead": "Choose who the lesson is for, then a free slot. Free cancellation up to 24 hours before.", "children": [{"el": "use", "view": "staffNote"}]},
+        {"el": "form", "action": {"procedure": "bookLesson"}, "onDone": {"to": "my-lessons"}, "class": "mt-8 flex flex-col gap-10", "children": [
+          {"el": "section", "class": "grid gap-6 md:grid-cols-[16rem_1fr]", "children": [
+            {"el": "div", "children": [
+              {"el": "h2", "class": "text-title font-semibold", "text": "Who is it for"},
+              {"el": "p", "class": "@quietNote mt-1", "text": "Each child books a teacher of their own instrument."}
+            ]},
+            {"el": "div", "class": "@solidPlate", "children": [
+              {"el": "choice", "name": "student", "as": "s", "source": {"entity": "Student", "sort": "name:asc"}, "option": {
+                "class": "@ruledRow cursor-pointer px-3 rounded-xl aria-checked:bg-primary aria-checked:text-primary-foreground",
+                "children": [
+                  {"el": "strong", "text": "{$s.name}"},
+                  {"el": "span", "class": "text-sm", "text": "{$s.instrument} · {$s.level}"}
+                ]
+              }}
+            ]}
+          ]},
+          {"el": "section", "class": "grid gap-6 md:grid-cols-[16rem_1fr]", "children": [
+            {"el": "div", "children": [
+              {"el": "h2", "class": "text-title font-semibold", "text": "Pick a free slot"},
+              {"el": "p", "class": "@quietNote mt-1", "text": "Open slots for the next two weeks. A booked slot leaves this list."}
+            ]},
+            {"el": "div", "class": "@solidPlate", "children": [
+              {
+                "el": "choice",
+                "name": "availability",
+                "as": "a",
+                "source": {"entity": "Availability", "filter": {"where": {"booked": false, "closed": false}}, "range": {"days": 14}, "sort": "startsAt:asc", "limit": 100},
+                "option": {"class": "@ruledRow cursor-pointer px-3 rounded-xl border-dashed aria-checked:bg-primary aria-checked:text-primary-foreground", "children": [
+                  {"el": "span", "class": "flex flex-col", "children": [
+                    {"el": "strong", "text": "{weekday:$a.startsAt} {date:$a.startsAt}, {time:$a.startsAt}"},
+                    {"el": "span", "class": "text-sm", "text": "{$a.teacher}"}
+                  ]},
+                  {"el": "span", "class": "text-sm", "text": "{$a.durationMinutes} min"}
+                ]}
+              },
+              {"el": "error"},
+              {"el": "button", "action": "submit", "class": "mt-6", "text": "Book this lesson", "pendingText": "Booking…"}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "my-lessons", "surface": "student", "path": "/student/lessons", "title": "My lessons", "roles": "STUDENT", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "My lessons", "lead": "Every lesson for your children, newest plans first.", "actions": [{"label": "Book a lesson", "to": "book-lesson", "icon": "CalendarPlus"}], "children": [{"el": "use", "view": "staffNote"}]},
+        {"el": "tabs", "param": "tab", "class": "mt-6", "tabs": [
+          {"id": "coming", "label": "Coming up", "count": {"entity": "Lesson", "filter": {"state": ["BOOKED"]}}, "children": [
+            {
+              "el": "dataTable",
+              "variant": "rows",
+              "source": {"entity": "Lesson", "filter": {"state": ["BOOKED"]}, "sort": "startsAt:asc", "limit": 50},
+              "as": "l",
+              "caption": "Coming lessons",
+              "columns": [
+                {"label": "Child", "value": "{$l.student}"},
+                {"label": "Teacher", "value": "{$l.teacher}", "hide": "sm"},
+                {"label": "When", "value": "{weekday:$l.startsAt} {date:$l.startsAt}, {time:$l.startsAt}"},
+                {"label": "Length", "value": "{$l.durationMinutes} min", "hide": "md", "align": "end"},
+                {"label": "State", "status": "$l.state"}
+              ],
+              "to": {"page": "my-lesson", "params": {"id": "$l.id"}},
+              "empty": "No lessons booked. Book one from a teacher's free slots."
+            }
+          ]},
+          {"id": "done", "label": "Taken", "children": [
+            {
+              "el": "dataTable",
+              "variant": "rows",
+              "source": {"entity": "Lesson", "filter": {"state": ["COMPLETED", "NO_SHOW"]}, "sort": "startsAt:desc", "limit": 50},
+              "as": "l",
+              "caption": "Past lessons",
+              "columns": [
+                {"label": "Child", "value": "{$l.student}"},
+                {"label": "Teacher", "value": "{$l.teacher}", "hide": "sm"},
+                {"label": "When", "value": "{date:$l.startsAt}, {time:$l.startsAt}"},
+                {"label": "State", "status": "$l.state"}
+              ],
+              "to": {"page": "my-lesson", "params": {"id": "$l.id"}},
+              "empty": "No lessons taken yet. They show here once a teacher marks them done."
+            }
+          ]},
+          {"id": "cancelled", "label": "Cancelled", "children": [
+            {
+              "el": "dataTable",
+              "variant": "rows",
+              "source": {"entity": "Lesson", "filter": {"state": ["CANCELLED", "LATE_CANCELLED"]}, "sort": "startsAt:desc", "limit": 50},
+              "as": "l",
+              "caption": "Cancelled lessons",
+              "columns": [
+                {"label": "Child", "value": "{$l.student}"},
+                {"label": "Teacher", "value": "{$l.teacher}", "hide": "sm"},
+                {"label": "When", "value": "{date:$l.startsAt}, {time:$l.startsAt}"},
+                {"label": "State", "status": "$l.state"}
+              ],
+              "to": {"page": "my-lesson", "params": {"id": "$l.id"}},
+              "empty": "Nothing cancelled. Good going."
+            }
+          ]}
+        ]}
+      ]},
+      {"id": "my-lesson", "surface": "student", "path": "/student/lessons/[id]", "title": "Lesson {$page.l.reference}", "roles": "STUDENT", "layout": "wide", "load": {"l": {"entity": "Lesson", "by": {"id": "$param.id"}, "live": 15}}, "view": [
+        {"el": "a", "to": "my-lessons", "class": "@quietNote inline-flex items-center gap-1 mb-4", "children": [{"el": "icon", "icon": "ArrowLeft"}, "All lessons"]},
+        {"el": "band", "tone": "accent", "pad": "lg", "class": "rounded-[2.5rem]", "children": [
+          {"el": "div", "class": "grid gap-8 md:grid-cols-[1fr_auto] items-end", "children": [
+            {"el": "div", "class": "space-y-4", "children": [
+              {"el": "p", "class": "@labelPlate", "text": "Lesson {$page.l.reference}"},
+              {"el": "h1", "class": "text-display font-semibold tracking-tight", "text": "{$page.l.student} with {$page.l.teacher}"},
+              {"el": "div", "children": [{"el": "status", "value": "$page.l.state", "audience": "customer"}]},
+              {"el": "facts", "variant": "inline", "items": [
+                {"label": "When", "value": "{weekday:$page.l.startsAt} {date:$page.l.startsAt}, {time:$page.l.startsAt}", "icon": "CalendarClock"},
+                {"label": "Length", "value": "{$page.l.durationMinutes} minutes", "icon": "Timer"}
+              ]}
+            ]},
+            {"el": "div", "class": "hidden md:block", "children": [{"el": "use", "view": "hallArch"}]}
+          ]}
+        ]},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[2fr_1fr] mt-10", "children": [
+          {"el": "div", "class": "space-y-10", "children": [
+            {"el": "section", "class": "space-y-3", "children": [
+              {"el": "h2", "class": "text-title font-semibold", "text": "From the teacher"},
+              {"el": "p", "class": "text-lede whitespace-pre-line", "when": {"$page.l.note": {"isNull": false}}, "text": "{$page.l.note}"},
+              {"el": "p", "class": "@quietNote", "when": {"$page.l.note": {"isNull": true}}, "text": "No note yet. Teachers usually add one after the lesson: what was covered and what to practise."}
+            ]},
+            {"el": "section", "class": "@oatRoom space-y-3", "when": {"$page.l.cancelNote": {"isNull": false}}, "children": [
+              {"el": "h2", "class": "text-title font-semibold", "text": "Why it was cancelled"},
+              {"el": "p", "class": "whitespace-pre-line", "text": "{$page.l.cancelNote}"}
+            ]},
+            {"el": "section", "class": "space-y-4", "when": {"$page.l.state": "CANCELLED"}, "children": [
+              {"el": "h2", "class": "text-title font-semibold", "text": "Book another time"},
+              {"el": "p", "class": "@quietNote", "text": "Open slots over the next two weeks. Pick one and book it for {$page.l.student}; a slot with a teacher of another instrument is refused."},
+              {"el": "form", "action": {"procedure": "bookLesson"}, "initial": {"student": "$page.l.student"}, "onDone": {"to": "my-lessons"}, "children": [
+                {
+                  "el": "choice",
+                  "name": "availability",
+                  "as": "a",
+                  "source": {"entity": "Availability", "filter": {"where": {"booked": false, "closed": false}}, "range": {"days": 14}, "sort": "startsAt:asc", "limit": 30},
+                  "option": {"class": "@ruledRow cursor-pointer px-3 rounded-xl aria-checked:bg-primary aria-checked:text-primary-foreground", "children": [
+                    {"el": "span", "class": "font-medium", "text": "{weekday:$a.startsAt} {date:$a.startsAt}, {time:$a.startsAt}"},
+                    {"el": "span", "text": "{$a.teacher} · {$a.durationMinutes} min"}
+                  ]}
+                },
+                {"el": "error"},
+                {"el": "button", "action": "submit", "class": "@tiltButton mt-4", "text": "Book this slot", "pendingText": "Booking…"}
+              ]}
+            ]},
+            {"el": "section", "class": "space-y-3", "children": [
+              {"el": "h2", "class": "text-title font-semibold", "text": "What happened"},
+              {"el": "block", "block": {
+                "type": "timeline",
+                "record": "l",
+                "workflow": "lessonFlow",
+                "audience": "customer"
+              }}
+            ]}
+          ]},
+          {"el": "aside", "class": "space-y-4", "when": {"$page.l.state": "BOOKED"}, "children": [
+            {"el": "div", "class": "@dashedPlate space-y-4", "children": [
+              {"el": "h2", "class": "font-semibold", "text": "Can't make it?"},
+              {"el": "p", "class": "@quietNote", "text": "With at least 24 hours' notice the lesson is cancelled free and the slot reopens. Later than that, it still counts as taken."},
+              {"el": "button", "action": {"transition": "lessonFlow.cancel", "record": "$page.l"}, "unavailable": "disable", "class": "@tiltButton w-full justify-center", "text": "Cancel free", "pendingText": "Cancelling…"},
+              {"el": "button", "action": {"transition": "lessonFlow.cancelLate", "record": "$page.l"}, "unavailable": "disable", "class": "@tiltButton w-full justify-center", "text": "Cancel late (counts as taken)", "pendingText": "Cancelling…"}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "my-children", "surface": "student", "path": "/student/children", "title": "My children", "roles": "STUDENT", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "My children", "lead": "Each learner in your family, with their instrument, level and teacher.", "actions": [{"label": "Add a child", "to": "child-new", "icon": "UserPlus"}], "children": [{"el": "use", "view": "staffNote"}]},
+        {
+          "el": "dataTable",
+          "source": {"entity": "Student", "sort": "name:asc", "limit": 50},
+          "as": "s",
+          "columns": [
+            {"label": "Name", "value": "{$s.name}"},
+            {"label": "Instrument", "value": "{$s.instrument}"},
+            {"label": "Level", "value": "{$s.level}", "hide": "sm"},
+            {"label": "Teacher", "value": "{$s.teacher}", "hide": "md"}
+          ],
+          "to": {"page": "child", "params": {"id": "$s.id"}},
+          "empty": "No children added yet. Add a child to start booking lessons.",
+          "caption": "Learners in your family"
+        }
+      ]},
+      {"id": "child-new", "surface": "student", "path": "/student/children/new", "title": "Add a child", "roles": "STUDENT", "layout": "narrow", "view": [
+        {"el": "pageHeader", "title": "Add a child", "lead": "One learner per form. You can book their lessons as soon as they're saved.", "back": {"to": "my-children", "label": "My children"}},
+        {"el": "div", "class": "grid gap-6 md:grid-cols-[14rem_1fr]", "children": [
+          {"el": "div", "children": [
+            {"el": "h2", "class": "text-title font-semibold", "text": "Who is learning"},
+            {"el": "p", "class": "@quietNote mt-2", "text": "Their instrument decides which teachers you can book; their level picks the practice tracks they hear."}
+          ]},
+          {"el": "div", "class": "@solidPlate", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Student",
+              "mode": "create",
+              "fields": ["name", "instrument", "level", "dateOfBirth", "guardianEmail", "phone"],
+              "onSuccess": {"page": "my-children", "toast": "Child added"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "child", "surface": "student", "path": "/student/children/[id]", "title": "{$page.s.name}", "roles": "STUDENT", "layout": "wide", "load": {"s": {"entity": "Student", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "a", "to": "my-children", "class": "@quietNote inline-flex items-center gap-1 mb-4", "children": [{"el": "icon", "icon": "ArrowLeft"}, "My children"]},
+        {"el": "band", "tone": "surface", "pad": "lg", "class": "rounded-[2.5rem]", "children": [
+          {"el": "div", "class": "grid gap-8 md:grid-cols-[1fr_auto] items-end", "children": [
+            {"el": "div", "class": "space-y-4", "children": [
+              {"el": "p", "class": "@labelPlate", "text": "Learner"},
+              {"el": "h1", "class": "@billboardTitle", "text": "{$page.s.name}"},
+              {"el": "div", "class": "flex flex-wrap gap-2", "children": [
+                {"el": "span", "class": "@tagChip", "text": "{$page.s.instrument}"},
+                {"el": "span", "class": "@tagChip", "text": "{$page.s.level}"}
+              ]},
+              {"el": "div", "class": "flex flex-wrap gap-3 pt-2", "children": [
+                {"el": "a", "to": "book-lesson", "class": "@tiltButton", "children": [{"el": "icon", "icon": "CalendarPlus"}, "Book a lesson"]},
+                {"el": "a", "to": {"page": "child-progress", "params": {"id": "$page.s.id"}}, "class": "@tiltButton", "children": [{"el": "icon", "icon": "Flame"}, "Practice progress"]}
+              ]}
+            ]},
+            {"el": "div", "class": "hidden md:block", "children": [{"el": "use", "view": "hallArch"}]}
+          ]}
+        ]},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[3fr_2fr] mt-10", "children": [
+          {"el": "section", "class": "space-y-3", "children": [
+            {"el": "h2", "class": "text-title font-semibold", "text": "Details"},
+            {"el": "block", "block": {
+              "type": "record",
+              "record": "s",
+              "sections": [
+                {"title": "Learning", "icon": "Music", "fields": ["instrument", "level", "teacher", "dateOfBirth"]},
+                {"title": "Guardian", "icon": "Phone", "fields": ["guardianEmail", "phone"]}
+              ],
+              "edit": true
+            }}
+          ]},
+          {"el": "section", "class": "space-y-3", "children": [
+            {"el": "h2", "class": "text-title font-semibold", "text": "Coming up"},
+            {
+              "el": "each",
+              "source": {"entity": "Lesson", "filter": {"state": ["BOOKED"], "where": {"student": "$page.s"}}, "sort": "startsAt:asc", "limit": 6},
+              "as": "l",
+              "tag": "div",
+              "children": [
+                {"el": "a", "to": {"page": "my-lesson", "params": {"id": "$l.id"}}, "class": "@ruledRow", "children": [
+                  {"el": "span", "children": [
+                    {"el": "strong", "class": "block", "text": "{weekday:$l.startsAt} {date:$l.startsAt}"},
+                    {"el": "small", "class": "@quietNote", "text": "{time:$l.startsAt} with {$l.teacher}"}
+                  ]},
+                  {"el": "icon", "icon": "ChevronRight"}
+                ]}
+              ],
+              "empty": [
+                {"el": "emptyState", "icon": "CalendarPlus", "title": "No lessons booked", "text": "Pick a free slot with any teacher of this instrument.", "action": {"label": "Book a lesson", "to": "book-lesson"}, "variant": "dashed"}
+              ]
+            }
+          ]}
+        ]}
+      ]},
+      {"id": "child-progress", "surface": "student", "path": "/student/progress/[id]", "title": "Practice: {$page.s.name}", "roles": "STUDENT", "layout": "wide", "load": {"s": {"entity": "Student", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "a", "to": {"page": "child", "params": {"id": "$page.s.id"}}, "class": "@quietNote inline-flex items-center gap-1 mb-4", "children": [{"el": "icon", "icon": "ArrowLeft"}, "{$page.s.name}"]},
+        {"el": "band", "tone": "accent", "pad": "lg", "class": "rounded-[2.5rem]", "children": [
+          {"el": "div", "class": "grid gap-8 md:grid-cols-[1fr_auto] items-end", "children": [
+            {"el": "div", "class": "space-y-3", "children": [
+              {"el": "p", "class": "@labelPlate", "text": "Practice progress · {$page.s.instrument}"},
+              {"el": "h1", "class": "text-display font-semibold tracking-tight", "text": "{$page.s.name}"},
+              {"el": "p", "class": "text-lede", "children": [
+                {
+                  "el": "stat",
+                  "source": {"entity": "PracticeLog", "filter": {"where": {"student": "$page.s"}}, "period": "7d"},
+                  "metric": "sum.minutes"
+                },
+                " minutes practised in the last seven days"
+              ]}
+            ]},
+            {"el": "div", "class": "hidden md:block", "children": [{"el": "use", "view": "hallArch"}]}
+          ]}
+        ]},
+        {"el": "section", "class": "mt-12 space-y-3", "children": [
+          {"el": "h2", "class": "text-title font-semibold", "text": "Days practised this year"},
+          {"el": "p", "class": "@quietNote", "text": "A day lights up once at least one minute is logged, from a track played in the app or minutes added by hand."},
+          {
+            "el": "chart",
+            "type": "calendarHeatmap",
+            "variant": "bare",
+            "source": {"entity": "PracticeLog", "filter": {"where": {"student": "$page.s"}}, "limit": 100},
+            "field": "minutes",
+            "date": "practiceDate",
+            "by": "day",
+            "periods": 365,
+            "title": "Days practised"
+          }
+        ]},
+        {"el": "section", "class": "mt-12 grid gap-8 lg:grid-cols-[2fr_1fr] items-start", "children": [
+          {
+            "el": "chart",
+            "source": {"entity": "PracticeLog", "filter": {"where": {"student": "$page.s"}}, "limit": 100},
+            "field": "minutes",
+            "date": "practiceDate",
+            "by": "week",
+            "periods": 12,
+            "mark": "column",
+            "format": "number",
+            "title": "Minutes per week",
+            "compare": true
+          },
+          {"el": "div", "class": "@dashedPlate space-y-3", "children": [
+            {"el": "h3", "class": "font-semibold", "text": "Practised away from the app?"},
+            {"el": "p", "class": "@quietNote", "text": "Add the minutes by hand and they count towards the week."},
+            {"el": "a", "to": "practice-log-new", "class": "@tiltButton", "children": [{"el": "icon", "icon": "PenLine"}, "Add practice minutes"]},
+            {"el": "a", "to": "student-tracks", "class": "@quietNote underline block", "text": "Or play along with a practice track"}
+          ]}
+        ]}
+      ]},
+      {"id": "my-practice-log", "surface": "student", "path": "/student/practice", "title": "My practice log", "roles": "STUDENT", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "My practice log", "lead": "Minutes from tracks played in the app are added for you. Practised on the real piano or guitar? Add those by hand.", "actions": [{"label": "Add minutes by hand", "to": "practice-log-new", "icon": "PenLine"}]},
+        {"el": "figures", "items": [
+          {"label": "Minutes this week", "entity": "PracticeLog", "metric": "sum.minutes", "period": "7d", "compare": true},
+          {"label": "Minutes this month", "entity": "PracticeLog", "metric": "sum.minutes", "period": "30d"},
+          {"label": "Entries this month", "entity": "PracticeLog", "period": "30d"}
+        ]},
+        {
+          "el": "dataTable",
+          "class": "mt-8",
+          "source": {"entity": "PracticeLog", "sort": "practiceDate:desc", "limit": 100},
+          "as": "l",
+          "caption": "Practice entries",
+          "columns": [
+            {"label": "Date", "value": "{date:$l.practiceDate}"},
+            {"label": "Child", "value": "{$l.student}"},
+            {"label": "Track", "value": "{$l.track}", "hide": "md"},
+            {"label": "Minutes", "value": "{$l.minutes} min", "align": "end"},
+            {"label": "How recorded", "value": "{$l.source}"}
+          ],
+          "empty": "No practice logged yet. Play a practice track, or add minutes by hand."
+        }
+      ]},
+      {"id": "practice-log-new", "surface": "student", "path": "/student/practice/new", "title": "Add practice minutes", "roles": "STUDENT", "layout": "narrow", "view": [
+        {"el": "pageHeader", "back": {"to": "my-practice-log", "label": "My practice log"}, "title": "Add practice minutes", "lead": "For practice done away from the app: a lesson book, a borrowed piano, a guitar at grandma's."},
+        {"el": "div", "class": "grid gap-6 md:grid-cols-[1fr_2fr]", "children": [
+          {"el": "div", "children": [
+            {"el": "h2", "class": "text-title font-semibold", "text": "Who practised, and how long"},
+            {"el": "p", "class": "@quietNote", "text": "Any day with at least one minute lights up on the heatmap."}
+          ]},
+          {"el": "div", "class": "@solidPlate", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "PracticeLog",
+              "mode": "create",
+              "fields": ["student", "practiceDate", "minutes", "note"],
+              "onSuccess": {"page": "my-practice-log", "toast": "Minutes added to the log"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "student-tracks", "surface": "student", "path": "/student/tracks", "title": "Practice tracks", "roles": "STUDENT", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Practice tracks", "lead": "Backing tracks from the school, by instrument and level."},
+        {"el": "use", "view": "staffNote"},
+        {"el": "div", "class": "grid gap-8 lg:grid-cols-[2fr_1fr]", "children": [
+          {
+            "el": "each",
+            "source": {"entity": "PracticeTrack", "sort": "title:asc", "limit": 100},
+            "as": "t",
+            "tag": "div",
+            "children": [
+              {"el": "div", "class": "@ruledRow", "children": [
+                {"el": "div", "children": [
+                  {"el": "p", "class": "text-xl font-semibold", "text": "{$t.title}"},
+                  {"el": "p", "class": "@quietNote", "text": "{$t.instrument} · {$t.level}"}
+                ]},
+                {"el": "span", "class": "@tagChip", "text": "{$t.level}"}
+              ]}
+            ],
+            "empty": [
+              {"el": "emptyState", "icon": "Headphones", "title": "No tracks yet", "text": "Your teacher will add backing tracks soon. Meanwhile, log practice by hand.", "action": {"label": "Add practice minutes", "to": "practice-log-new"}}
+            ]
+          },
+          {"el": "div", "class": "@oatRoom", "children": [
+            {"el": "h2", "class": "text-title font-semibold", "text": "Played along?"},
+            {"el": "p", "class": "@quietNote mb-4", "text": "Log the minutes to your child's practice log."},
+            {"el": "form", "action": {"procedure": "logTrackPlayed"}, "children": [
+              {"el": "choice", "name": "student", "as": "s", "source": {"entity": "Student", "limit": 20}, "option": {
+                "class": "@tagChip aria-checked:bg-primary aria-checked:text-primary-foreground",
+                "children": ["{$s.name}"]
+              }},
+              {"el": "choice", "name": "track", "as": "k", "source": {"entity": "PracticeTrack", "sort": "title:asc", "limit": 100}, "option": {"class": "block py-1 aria-checked:font-semibold", "children": ["{$k.title}"]}},
+              {"el": "field", "name": "minutes"},
+              {"el": "error"},
+              {"el": "button", "action": "submit", "text": "Log minutes", "pendingText": "Logging…"}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "student-videos", "surface": "student", "path": "/student/videos", "title": "Lesson videos", "roles": "STUDENT", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Lesson videos", "lead": "Short videos from our teachers, by level."},
+        {"el": "tabs", "param": "level", "tabs": [
+          {"id": "beginner", "label": "Beginner", "children": [
+            {
+              "el": "each",
+              "tag": "div",
+              "class": "grid gap-6 sm:grid-cols-2 lg:grid-cols-3",
+              "source": {"entity": "LessonVideo", "filter": {"where": {"level": "BEGINNER"}}, "sort": "title:asc", "limit": 50},
+              "as": "v",
+              "children": [
+                {"el": "div", "class": "@stampedCard p-6", "children": [
+                  {"el": "p", "class": "@labelPlate", "text": "{$v.instrument}"},
+                  {"el": "h3", "class": "text-title font-semibold mt-2", "text": "{$v.title}"},
+                  {"el": "p", "class": "@quietNote mt-1", "text": "Posted by {$v.teacher}"},
+                  {"el": "p", "class": "mt-3 text-sm", "text": "{$v.description}"}
+                ]}
+              ],
+              "empty": [
+                {"el": "emptyState", "icon": "PlayCircle", "title": "No beginner videos yet", "text": "Try another level, or ask your teacher to post one."}
+              ]
+            }
+          ]},
+          {"id": "intermediate", "label": "Intermediate", "children": [
+            {
+              "el": "each",
+              "tag": "div",
+              "class": "grid gap-6 sm:grid-cols-2 lg:grid-cols-3",
+              "source": {"entity": "LessonVideo", "filter": {"where": {"level": "INTERMEDIATE"}}, "sort": "title:asc", "limit": 50},
+              "as": "v",
+              "children": [
+                {"el": "div", "class": "@stampedCard p-6", "children": [
+                  {"el": "p", "class": "@labelPlate", "text": "{$v.instrument}"},
+                  {"el": "h3", "class": "text-title font-semibold mt-2", "text": "{$v.title}"},
+                  {"el": "p", "class": "@quietNote mt-1", "text": "Posted by {$v.teacher}"},
+                  {"el": "p", "class": "mt-3 text-sm", "text": "{$v.description}"}
+                ]}
+              ],
+              "empty": [
+                {"el": "emptyState", "icon": "PlayCircle", "title": "No intermediate videos yet", "text": "Try another level, or ask your teacher to post one."}
+              ]
+            }
+          ]},
+          {"id": "advanced", "label": "Advanced", "children": [
+            {
+              "el": "each",
+              "tag": "div",
+              "class": "grid gap-6 sm:grid-cols-2 lg:grid-cols-3",
+              "source": {"entity": "LessonVideo", "filter": {"where": {"level": "ADVANCED"}}, "sort": "title:asc", "limit": 50},
+              "as": "v",
+              "children": [
+                {"el": "div", "class": "@stampedCard p-6", "children": [
+                  {"el": "p", "class": "@labelPlate", "text": "{$v.instrument}"},
+                  {"el": "h3", "class": "text-title font-semibold mt-2", "text": "{$v.title}"},
+                  {"el": "p", "class": "@quietNote mt-1", "text": "Posted by {$v.teacher}"},
+                  {"el": "p", "class": "mt-3 text-sm", "text": "{$v.description}"}
+                ]}
+              ],
+              "empty": [
+                {"el": "emptyState", "icon": "PlayCircle", "title": "No advanced videos yet", "text": "Try another level, or ask your teacher to post one."}
+              ]
+            }
+          ]}
+        ]}
+      ]},
+      {"id": "student-recitals", "surface": "student", "path": "/student/recitals", "title": "Recitals", "roles": "STUDENT", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Recitals", "lead": "Open a recital to request a place for one of your children before sign-up closes."},
+        {
+          "el": "dataTable",
+          "source": {"entity": "Recital", "sort": "startsAt:asc", "limit": 50},
+          "as": "r",
+          "caption": "Recitals",
+          "columns": [
+            {"label": "Recital", "value": "{$r.title}"},
+            {"label": "Date", "value": "{datetime:$r.startsAt}"},
+            {"label": "Venue", "value": "{$r.venue}", "hide": "md"},
+            {"label": "Sign up by", "value": "{date:$r.signupDeadline}"}
+          ],
+          "to": {"page": "student-recital", "params": {"id": "$r.id"}},
+          "empty": "No recitals planned yet. Check back after your next lesson."
+        }
+      ]},
+      {"id": "student-recital", "surface": "student", "path": "/student/recitals/[id]", "title": "{$page.r.title}", "roles": "STUDENT", "layout": "wide", "load": {"r": {"entity": "Recital", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "a", "class": "@quietNote inline-flex items-center gap-2 mb-4", "to": "student-recitals", "children": [{"el": "icon", "icon": "ArrowLeft"}, "All recitals"]},
+        {"el": "band", "tone": "accent", "pad": "lg", "class": "rounded-[2.5rem]", "children": [
+          {"el": "div", "class": "grid gap-8 md:grid-cols-[1fr_auto] items-center px-6 sm:px-10", "children": [
+            {"el": "div", "class": "flex flex-col gap-4", "children": [
+              {"el": "h1", "class": "text-display font-semibold tracking-tight", "text": "{$page.r.title}"},
+              {"el": "p", "class": "text-lede", "text": "{weekday:$page.r.startsAt} {date:$page.r.startsAt}, {time:$page.r.startsAt} · {$page.r.venue}"},
+              {"el": "facts", "variant": "inline", "items": [
+                {"label": "Sign-up closes", "value": "{date:$page.r.signupDeadline}", "icon": "CalendarClock"},
+                {"label": "Places", "value": "{$page.r.confirmedCount} of {$page.r.maxPerformers} confirmed", "icon": "Users"}
+              ]}
+            ]},
+            {"el": "use", "view": "hallArch"}
+          ]}
+        ]},
+        {"el": "div", "class": "mt-12 grid gap-12 lg:grid-cols-[3fr_2fr]", "children": [
+          {"el": "section", "children": [
+            {"el": "h2", "class": "text-title font-semibold", "text": "The programme"},
+            {"el": "p", "class": "@quietNote mt-1 mb-4", "text": "Confirmed performers, in running order."},
+            {
+              "el": "each",
+              "tag": "ol",
+              "source": {"entity": "RecitalEntry", "filter": {"state": ["CONFIRMED"], "where": {"recital": "$page.r.id"}}, "sort": "position:asc", "limit": 100},
+              "as": "e",
+              "empty": [
+                {"el": "p", "class": "@dashedPlate", "text": "No one is confirmed yet. Teachers confirm places as requests come in."}
+              ],
+              "children": [
+                {"el": "li", "class": "@ruledRow", "children": [
+                  {"el": "span", "class": "flex items-baseline gap-4", "children": [
+                    {"el": "span", "class": "text-2xl font-semibold text-primary w-8", "text": "{$e.position}"},
+                    {"el": "span", "class": "flex flex-col", "children": [
+                      {"el": "strong", "class": "text-lg", "text": "{$e.pieceTitle}"},
+                      {"el": "span", "class": "@quietNote", "text": "{$e.student}"}
+                    ]}
+                  ]}
+                ]}
+              ]
+            }
+          ]},
+          {"el": "section", "class": "@solidPlate self-start", "children": [
+            {"el": "h2", "class": "text-title font-semibold", "text": "Request a place"},
+            {"el": "p", "class": "@quietNote mt-1 mb-6", "text": "Choose a child and the piece they will play. Their teacher confirms the place; requests close on {date:$page.r.signupDeadline}."},
+            {"el": "form", "action": {"procedure": "requestPlace"}, "initial": {"recital": "$page.r.id"}, "onDone": {"to": "my-entries"}, "children": [
+              {"el": "p", "class": "@labelPlate mb-2", "text": "Who is playing"},
+              {"el": "choice", "name": "student", "as": "s", "source": {"entity": "Student", "sort": "name:asc"}, "option": {
+                "class": "@ruledRow cursor-pointer px-3 rounded-xl aria-checked:bg-primary aria-checked:text-primary-foreground",
+                "children": [
+                  {"el": "strong", "text": "{$s.name}"},
+                  {"el": "span", "class": "text-sm", "text": "{$s.instrument} · {$s.level}"}
+                ]
+              }},
+              {"el": "field", "name": "pieceTitle", "label": "Piece", "placeholder": "e.g. Für Elise", "class": "mt-4"},
+              {"el": "error"},
+              {"el": "button", "action": "submit", "class": "mt-4 w-full", "text": "Request the place", "pendingText": "Sending…"}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "my-entries", "surface": "student", "path": "/student/entries", "title": "My recital entries", "roles": "STUDENT", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "My recital entries", "lead": "Each place your children asked for, and where it stands.", "actions": [{"label": "See recitals", "to": "student-recitals", "icon": "Theater"}]},
+        {
+          "el": "each",
+          "source": {"entity": "RecitalEntry", "sort": "position:asc", "limit": 100},
+          "as": "e",
+          "tag": "div",
+          "children": [
+            {"el": "div", "class": "@ruledRow", "children": [
+              {"el": "div", "children": [
+                {"el": "p", "class": "text-xl font-semibold", "text": "{$e.pieceTitle}"},
+                {"el": "p", "class": "@quietNote", "text": "{$e.student} · {$e.recital}"}
+              ]},
+              {"el": "div", "class": "flex items-center gap-3", "children": [
+                {"el": "status", "value": "$e.state", "audience": "customer", "variant": "text"},
+                {"el": "button", "class": "@tiltButton", "action": {"transition": "recitalEntryFlow.withdraw", "record": "$e"}, "text": "Withdraw"}
+              ]}
+            ]}
+          ],
+          "empty": [
+            {"el": "emptyState", "icon": "Ticket", "title": "No recital places requested", "text": "Open an upcoming recital to request a place with a piece.", "action": {"label": "Browse recitals", "to": "student-recitals"}}
+          ]
+        }
+      ]},
+      {"id": "setlist", "surface": "student", "path": "/student/setlist", "title": "My setlist", "roles": "STUDENT", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "My setlist", "lead": "Drag your children's pieces into the order they'll play them. The order saves as you go.", "actions": [
+          {"label": "All my entries", "to": "my-entries", "icon": "Ticket", "variant": "outline"}
+        ]},
+        {"el": "board", "source": {"entity": "RecitalEntry", "filter": {"state": ["REQUESTED", "CONFIRMED"]}}, "columns": ["CONFIRMED", "REQUESTED"], "as": "e", "title": "{$e.pieceTitle}", "subtitle": "{$e.student} · {$e.recital}", "meta": "No. {$e.position}", "density": "compact"},
+        {"el": "div", "class": "@oatRoom mt-10 grid gap-4 md:grid-cols-[1fr_auto] items-center", "children": [
+          {"el": "div", "children": [
+            {"el": "h2", "class": "text-title font-semibold", "text": "Not on the list yet?"},
+            {"el": "p", "class": "@quietNote", "text": "Request a place at a recital before its sign-up deadline; the teacher confirms it."}
+          ]},
+          {"el": "a", "to": "student-recitals", "class": "@tiltButton", "children": [{"el": "icon", "icon": "Theater"}, "See recitals"]}
+        ]}
+      ]},
+      {"id": "student-inbox", "surface": "student", "path": "/student/notifications", "title": "Notifications", "roles": "STUDENT", "layout": "wide", "view": [{"el": "pageHeader"}, {"el": "notificationCenter", "limit": 30}]},
+      {"id": "student-settings", "surface": "student", "path": "/student/settings", "title": "Settings", "roles": "STUDENT", "layout": "narrow", "view": [
+        {"el": "pageHeader", "title": "Settings", "lead": "The contact details the school uses for your family."},
+        {"el": "block", "block": {
+          "type": "cards",
+          "entity": "Family",
+          "titleField": "name",
+          "fields": ["email", "phone"],
+          "edit": true,
+          "empty": "Your family details aren't set up yet. Contact the school office to add them."
+        }},
+        {"el": "p", "class": "@quietNote mt-8", "text": "Lesson cancellations and recital confirmations are sent to your family email."}
+      ]},
+      {"id": "schedule", "surface": "staff", "path": "/staff", "title": "Schedule", "roles": "ADMIN|OWNER|TEACHER", "layout": "wide", "view": [
+        {"el": "figures", "variant": "ruled", "class": "mb-8", "items": [
+          {"label": "Lessons today", "entity": "Lesson", "state": ["BOOKED"], "period": "today", "to": "staff-lessons"},
+          {"label": "Booked ahead", "entity": "Lesson", "state": ["BOOKED"]},
+          {"label": "Recital places waiting", "entity": "RecitalEntry", "state": ["REQUESTED"], "to": "staff-entries"}
+        ]},
+        {"el": "schedule", "variant": "grid", "view": "day", "source": {"entity": "Lesson", "limit": 100}, "start": "startsAt", "end": "endsAt", "resource": "teacher", "laneSource": {"entity": "Teacher", "filter": {"where": {"active": true}}}, "laneTitle": "name", "laneNote": "instrument", "open": 8, "close": 21, "skip": ["CANCELLED", "LATE_CANCELLED"], "as": "l", "title": "{$l.student}", "subtitle": "{$l.reference}", "to": {"page": "staff-lesson", "params": {"id": "$l.id"}}, "live": 30, "height": "60vh"},
+        {"el": "div", "class": "grid gap-12 lg:grid-cols-[1.6fr_1fr] mt-12", "children": [
+          {"el": "section", "children": [
+            {"el": "div", "class": "flex items-center gap-3", "children": [
+              {"el": "use", "view": "staffNote"},
+              {"el": "h1", "class": "text-title font-semibold", "text": "Still to mark today"}
+            ]},
+            {
+              "el": "each",
+              "tag": "div",
+              "class": "mt-2",
+              "source": {"entity": "Lesson", "filter": {"state": ["BOOKED"]}, "range": {"days": 1}, "sort": "startsAt:asc", "limit": 40},
+              "as": "l",
+              "live": 30,
+              "empty": [
+                {"el": "emptyState", "icon": "CalendarCheck", "title": "Nothing left to mark today", "text": "Booked lessons show here on the day they happen.", "action": {"label": "See all lessons", "to": "staff-lessons"}}
+              ],
+              "children": [
+                {"el": "div", "class": "@ruledRow flex-wrap", "children": [
+                  {"el": "div", "class": "flex items-baseline gap-4", "children": [
+                    {"el": "span", "class": "text-2xl font-semibold text-primary", "text": "{time:$l.startsAt}"},
+                    {"el": "div", "children": [
+                      {"el": "a", "to": {"page": "staff-lesson", "params": {"id": "$l.id"}}, "class": "font-medium text-foreground hover:underline", "text": "{$l.student}"},
+                      {"el": "p", "class": "@quietNote", "text": "with {$l.teacher}, {$l.durationMinutes} minutes"}
+                    ]}
+                  ]},
+                  {"el": "div", "class": "flex flex-wrap gap-2", "children": [
+                    {"el": "button", "class": "@tiltButton", "action": {"transition": "lessonFlow.complete", "record": "$l"}, "text": "Completed", "pendingText": "Saving…"},
+                    {"el": "button", "class": "@tiltButton", "action": {"transition": "lessonFlow.markNoShow", "record": "$l"}, "text": "No-show", "pendingText": "Saving…"},
+                    {"el": "button", "class": "@tiltButton", "action": {"transition": "lessonFlow.cancelTeacherUnavailable", "record": "$l"}, "text": "I can't teach", "pendingText": "Cancelling…"}
+                  ]}
+                ]}
+              ]
+            }
+          ]},
+          {"el": "aside", "class": "@oatRoom space-y-10", "children": [
+            {"el": "section", "children": [
+              {"el": "div", "class": "flex items-center justify-between gap-3", "children": [
+                {"el": "h2", "class": "text-lg font-medium", "text": "Open slots this week"},
+                {"el": "a", "to": "availability-new", "class": "text-sm text-primary underline underline-offset-4", "text": "Open a slot"}
+              ]},
+              {
+                "el": "each",
+                "tag": "div",
+                "class": "mt-2",
+                "source": {"entity": "Availability", "filter": {"where": {"booked": false, "closed": false}}, "range": {"days": 7}, "sort": "startsAt:asc", "limit": 12},
+                "as": "s",
+                "live": 30,
+                "empty": [
+                  {"el": "p", "class": "@quietNote py-4", "text": "No open slots in the next seven days. Open one so families can book."}
+                ],
+                "children": [
+                  {"el": "a", "to": {"page": "availability-edit", "params": {"id": "$s.id"}}, "class": "@ruledRow hover:text-primary", "children": [
+                    {"el": "span", "children": [
+                      {"el": "strong", "class": "font-medium", "text": "{weekday:$s.startsAt} {time:$s.startsAt}"},
+                      {"el": "br"},
+                      {"el": "small", "class": "text-muted-foreground", "text": "{$s.teacher}, {$s.durationMinutes} min"}
+                    ]},
+                    {"el": "span", "class": "rounded-full border border-dashed border-border px-3 py-0.5 text-xs", "text": "Open"}
+                  ]}
+                ]
+              }
+            ]},
+            {"el": "section", "children": [
+              {"el": "h2", "class": "text-lg font-medium", "text": "Asking for a recital place"},
+              {
+                "el": "each",
+                "tag": "div",
+                "class": "mt-2",
+                "source": {"entity": "RecitalEntry", "filter": {"state": ["REQUESTED"]}, "limit": 8},
+                "as": "e",
+                "live": 30,
+                "empty": [
+                  {"el": "p", "class": "@quietNote py-4", "text": "No requests waiting. New ones arrive in your notifications too."}
+                ],
+                "children": [
+                  {"el": "div", "class": "@ruledRow", "children": [
+                    {"el": "div", "children": [
+                      {"el": "a", "to": {"page": "staff-entry", "params": {"id": "$e.id"}}, "class": "font-medium hover:underline", "text": "{$e.student}"},
+                      {"el": "p", "class": "@quietNote", "text": "{$e.pieceTitle} at {$e.recital}"}
+                    ]},
+                    {"el": "button", "class": "@tiltButton", "action": {"transition": "recitalEntryFlow.confirm", "record": "$e"}, "text": "Confirm", "pendingText": "Confirming…"}
+                  ]}
+                ]
+              }
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "staff-lessons", "surface": "staff", "path": "/staff/lessons", "title": "Lessons", "roles": "ADMIN|OWNER|TEACHER", "layout": "wide", "query": {"q": "string"}, "view": [
+        {"el": "pageHeader", "lead": "Every lesson booked, taught or cancelled"},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "form", "action": {"query": "staff-lessons"}, "initial": {"q": "$query.q"}, "class": "flex max-w-md gap-2", "children": [
+            {"el": "input", "name": "q", "type": "text", "label": "Search lessons", "placeholder": "Search lessons"},
+            {"el": "button", "action": "submit", "class": "inline-flex shrink-0 items-center rounded-md border border-border px-4 text-sm font-medium text-foreground transition-colors hover:bg-muted", "text": "Search"}
+          ]},
+          {
+            "el": "dataTable",
+            "variant": "rows",
+            "source": {"entity": "Lesson", "sort": "startsAt:desc", "limit": 50, "query": {"q": "$query.q"}},
+            "as": "r",
+            "columns": [
+              {"label": "Reference", "value": "{$r.reference}"},
+              {"label": "Student", "value": "{$r.student}"},
+              {"label": "Teacher", "value": "{$r.teacher}", "hide": "sm"},
+              {"label": "Starts at", "value": "{date:$r.startsAt}", "hide": "sm"},
+              {"label": "Status", "status": "$r.state", "align": "end"}
+            ],
+            "to": {"page": "staff-lesson", "params": {"id": "$r.id"}},
+            "caption": "Lessons",
+            "empty": "No lessons booked yet. They appear here when students book from the grid."
+          }
+        ]}
+      ]},
+      {"id": "staff-lesson", "surface": "staff", "path": "/staff/lessons/[id]", "title": "Lesson", "roles": "ADMIN|OWNER|TEACHER", "layout": "wide", "load": {"r": {"entity": "Lesson", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "band", "tone": "surface", "pad": "sm", "class": "mb-8 rounded-xl", "children": [
+          {"el": "pageHeader", "back": {"to": "staff-lessons", "label": "Lessons"}, "title": "{$page.r.reference}", "lead": "Run this lesson and record what happened", "children": [{"el": "status", "value": "$page.r.state", "size": "md"}]},
+          {"el": "block", "block": {"type": "workflowActions", "record": "r", "workflow": "lessonFlow"}}
+        ]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "block", "block": {"type": "record", "record": "r"}},
+          {"el": "block", "block": {"type": "timeline", "record": "r", "workflow": "lessonFlow", "title": "History"}}
+        ]}
+      ]},
+      {"id": "staff-availability", "surface": "staff", "path": "/staff/availability", "title": "My availability", "roles": "ADMIN|OWNER|TEACHER", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "The slots students can book", "actions": [{"label": "New availability", "to": "availability-new", "icon": "Plus"}]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {
+            "el": "dataTable",
+            "variant": "rows",
+            "source": {"entity": "Availability", "sort": "startsAt:desc", "limit": 50},
+            "as": "r",
+            "columns": [
+              {"label": "Teacher", "value": "{$r.teacher}"},
+              {"label": "Starts at", "value": "{date:$r.startsAt}"},
+              {"label": "Length (minutes)", "value": "{$r.durationMinutes}", "hide": "sm"},
+              {"label": "Booked", "value": "{$r.booked}", "hide": "sm"},
+              {"label": "Closed", "value": "{$r.closed}", "hide": "sm"}
+            ],
+            "to": {"page": "availability-edit", "params": {"id": "$r.id"}},
+            "caption": "My availability",
+            "empty": "No slots open. Open some so students can book you."
+          }
+        ]}
+      ]},
+      {"id": "availability-new", "surface": "staff", "path": "/staff/availability/new", "title": "Open a slot", "roles": "ADMIN|OWNER|TEACHER", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "staff-availability", "label": "My availability"}, "lead": "Choose when you can teach"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Choose when you can teach"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Availability",
+              "mode": "create",
+              "fields": ["teacher", "startsAt", "durationMinutes"],
+              "onSuccess": {"page": "staff-availability"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "availability-edit", "surface": "staff", "path": "/staff/availability/[id]", "title": "Slot", "roles": "ADMIN|OWNER|TEACHER", "layout": "wide", "load": {"r": {"entity": "Availability", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "band", "tone": "surface", "pad": "sm", "class": "mb-8 rounded-xl", "children": [
+          {"el": "pageHeader", "back": {"to": "staff-availability", "label": "My availability"}, "title": "{$page.r.teacher}", "lead": "Adjust or remove this slot"}
+        ]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [{"el": "block", "block": {"type": "record", "record": "r"}}]}
+      ]},
+      {"id": "staff-students", "surface": "staff", "path": "/staff/students", "title": "Students", "roles": "ADMIN|OWNER|TEACHER", "layout": "wide", "query": {"q": "string"}, "view": [
+        {"el": "pageHeader", "lead": "Everyone learning at the school"},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "form", "action": {"query": "staff-students"}, "initial": {"q": "$query.q"}, "class": "flex max-w-md gap-2", "children": [
+            {"el": "input", "name": "q", "type": "text", "label": "Search students", "placeholder": "Search students"},
+            {"el": "button", "action": "submit", "class": "inline-flex shrink-0 items-center rounded-md border border-border px-4 text-sm font-medium text-foreground transition-colors hover:bg-muted", "text": "Search"}
+          ]},
+          {
+            "el": "dataTable",
+            "variant": "rows",
+            "source": {"entity": "Student", "limit": 50, "query": {"q": "$query.q"}},
+            "as": "r",
+            "columns": [
+              {"label": "Name", "value": "{$r.name}"},
+              {"label": "Instrument", "value": "{$r.instrument}"},
+              {"label": "Level", "value": "{$r.level}", "hide": "sm"},
+              {"label": "Teacher", "value": "{$r.teacher}", "hide": "sm"},
+              {"label": "Guardian email", "value": "{$r.guardianEmail}", "hide": "sm"}
+            ],
+            "to": {"page": "staff-student", "params": {"id": "$r.id"}},
+            "caption": "Students",
+            "empty": "No students yet. They appear when families sign up."
+          }
+        ]}
+      ]},
+      {"id": "staff-student", "surface": "staff", "path": "/staff/students/[id]", "title": "Student", "roles": "ADMIN|OWNER|TEACHER", "layout": "wide", "load": {"r": {"entity": "Student", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "band", "tone": "surface", "pad": "sm", "class": "mb-8 rounded-xl", "children": [
+          {"el": "pageHeader", "back": {"to": "staff-students", "label": "Students"}, "title": "{$page.r.name}", "lead": "Profile of this student"}
+        ]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [{"el": "block", "block": {"type": "record", "record": "r"}}]}
+      ]},
+      {"id": "staff-teachers", "surface": "staff", "path": "/staff/teachers", "title": "Teachers", "roles": "ADMIN|OWNER", "layout": "wide", "query": {"q": "string"}, "view": [
+        {"el": "pageHeader", "lead": "The people who teach at the school", "actions": [{"label": "New teacher", "to": "teacher-new", "icon": "Plus"}]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "form", "action": {"query": "staff-teachers"}, "initial": {"q": "$query.q"}, "class": "flex max-w-md gap-2", "children": [
+            {"el": "input", "name": "q", "type": "text", "label": "Search teachers", "placeholder": "Search teachers"},
+            {"el": "button", "action": "submit", "class": "inline-flex shrink-0 items-center rounded-md border border-border px-4 text-sm font-medium text-foreground transition-colors hover:bg-muted", "text": "Search"}
+          ]},
+          {
+            "el": "dataTable",
+            "variant": "rows",
+            "source": {"entity": "Teacher", "limit": 50, "query": {"q": "$query.q"}},
+            "as": "r",
+            "columns": [
+              {"label": "Name", "value": "{$r.name}"},
+              {"label": "Instrument", "value": "{$r.instrument}"},
+              {"label": "Email", "value": "{$r.email}", "hide": "sm"},
+              {"label": "Active", "value": "{$r.active}", "hide": "sm"}
+            ],
+            "to": {"page": "staff-teacher", "params": {"id": "$r.id"}},
+            "caption": "Teachers",
+            "empty": "No teachers yet. Add the first one."
+          }
+        ]}
+      ]},
+      {"id": "teacher-new", "surface": "staff", "path": "/staff/teachers/new", "title": "Add a teacher", "roles": "ADMIN|OWNER", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "staff-teachers", "label": "Teachers"}, "lead": "Bring a new teacher onto the schedule"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Bring a new teacher onto the schedule"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Teacher",
+              "mode": "create",
+              "fields": ["name", "instrument", "email", "bio", "active"],
+              "onSuccess": {"page": "staff-teachers"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "staff-teacher", "surface": "staff", "path": "/staff/teachers/[id]", "title": "Teacher", "roles": "ADMIN|OWNER", "layout": "wide", "load": {"r": {"entity": "Teacher", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "band", "tone": "surface", "pad": "sm", "class": "mb-8 rounded-xl", "children": [
+          {"el": "pageHeader", "back": {"to": "staff-teachers", "label": "Teachers"}, "title": "{$page.r.name}", "lead": "Details for this teacher"}
+        ]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [{"el": "block", "block": {"type": "record", "record": "r"}}]}
+      ]},
+      {"id": "staff-tracks", "surface": "staff", "path": "/staff/tracks", "title": "Practice tracks", "roles": "ADMIN|OWNER|TEACHER", "layout": "wide", "query": {"q": "string"}, "view": [
+        {"el": "pageHeader", "lead": "The backing tracks students play at home", "actions": [{"label": "New practice track", "to": "track-new", "icon": "Plus"}]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "form", "action": {"query": "staff-tracks"}, "initial": {"q": "$query.q"}, "class": "flex max-w-md gap-2", "children": [
+            {"el": "input", "name": "q", "type": "text", "label": "Search practice tracks", "placeholder": "Search practice tracks"},
+            {"el": "button", "action": "submit", "class": "inline-flex shrink-0 items-center rounded-md border border-border px-4 text-sm font-medium text-foreground transition-colors hover:bg-muted", "text": "Search"}
+          ]},
+          {
+            "el": "dataTable",
+            "variant": "rows",
+            "source": {"entity": "PracticeTrack", "limit": 50, "query": {"q": "$query.q"}},
+            "as": "r",
+            "columns": [
+              {"label": "Title", "value": "{$r.title}"},
+              {"label": "Instrument", "value": "{$r.instrument}"},
+              {"label": "Level", "value": "{$r.level}", "hide": "sm"},
+              {"label": "Duration seconds", "value": "{$r.durationSeconds}", "hide": "sm"}
+            ],
+            "to": {"page": "staff-track", "params": {"id": "$r.id"}},
+            "caption": "Practice tracks",
+            "empty": "No tracks yet. Add one for students to play along."
+          }
+        ]}
+      ]},
+      {"id": "track-new", "surface": "staff", "path": "/staff/tracks/new", "title": "Add a track", "roles": "ADMIN|OWNER|TEACHER", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "staff-tracks", "label": "Practice tracks"}, "lead": "Share a new backing track"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Share a new backing track"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "PracticeTrack",
+              "mode": "create",
+              "fields": ["title", "instrument", "level", "audioUrl", "durationSeconds", "notes"],
+              "onSuccess": {"page": "staff-tracks"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "staff-track", "surface": "staff", "path": "/staff/tracks/[id]", "title": "Track", "roles": "ADMIN|OWNER|TEACHER", "layout": "wide", "load": {"r": {"entity": "PracticeTrack", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "band", "tone": "surface", "pad": "sm", "class": "mb-8 rounded-xl", "children": [
+          {"el": "pageHeader", "back": {"to": "staff-tracks", "label": "Practice tracks"}, "title": "{$page.r.title}", "lead": "Edit this practice track"}
+        ]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [{"el": "block", "block": {"type": "record", "record": "r"}}]}
+      ]},
+      {"id": "staff-recitals", "surface": "staff", "path": "/staff/recitals", "title": "Recitals", "roles": "ADMIN|OWNER|TEACHER", "layout": "wide", "query": {"q": "string"}, "view": [
+        {"el": "pageHeader", "lead": "The school's concerts", "actions": [{"label": "New recital", "to": "recital-new", "icon": "Plus"}]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "form", "action": {"query": "staff-recitals"}, "initial": {"q": "$query.q"}, "class": "flex max-w-md gap-2", "children": [
+            {"el": "input", "name": "q", "type": "text", "label": "Search recitals", "placeholder": "Search recitals"},
+            {"el": "button", "action": "submit", "class": "inline-flex shrink-0 items-center rounded-md border border-border px-4 text-sm font-medium text-foreground transition-colors hover:bg-muted", "text": "Search"}
+          ]},
+          {
+            "el": "dataTable",
+            "variant": "rows",
+            "source": {"entity": "Recital", "sort": "startsAt:desc", "limit": 50, "query": {"q": "$query.q"}},
+            "as": "r",
+            "columns": [
+              {"label": "Title", "value": "{$r.title}"},
+              {"label": "Starts at", "value": "{date:$r.startsAt}"},
+              {"label": "Venue", "value": "{$r.venue}", "hide": "sm"},
+              {"label": "Signup deadline", "value": "{date:$r.signupDeadline}", "hide": "sm"},
+              {"label": "Maximum performers", "value": "{$r.maxPerformers}", "hide": "sm"}
+            ],
+            "to": {"page": "staff-recital", "params": {"id": "$r.id"}},
+            "caption": "Recitals",
+            "empty": "No recitals planned. Create the next concert."
+          }
+        ]}
+      ]},
+      {"id": "recital-new", "surface": "staff", "path": "/staff/recitals/new", "title": "Plan a recital", "roles": "ADMIN|OWNER", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "staff-recitals", "label": "Recitals"}, "lead": "Set up the next concert"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Set up the next concert"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Recital",
+              "mode": "create",
+              "fields": ["title", "startsAt", "venue", "signupDeadline", "maxPerformers"],
+              "onSuccess": {"page": "staff-recitals"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "staff-recital", "surface": "staff", "path": "/staff/recitals/[id]", "title": "{$page.r.title}", "roles": "ADMIN|OWNER|TEACHER", "layout": "wide", "load": {"r": {"entity": "Recital", "by": {"id": "$param.id"}, "live": 20}}, "view": [
+        {"el": "band", "tone": "accent", "pad": "lg", "class": "rounded-[2.5rem]", "children": [
+          {"el": "div", "class": "grid gap-8 md:grid-cols-[auto_1fr] items-center", "children": [
+            {"el": "use", "view": "hallArch"},
+            {"el": "div", "class": "space-y-3", "children": [
+              {"el": "a", "to": "staff-recitals", "class": "text-sm underline underline-offset-4", "text": "All recitals"},
+              {"el": "h1", "class": "text-display font-semibold tracking-tight", "text": "{$page.r.title}"},
+              {"el": "p", "class": "text-lede", "text": "{datetime:$page.r.startsAt} at {$page.r.venue}"},
+              {"el": "p", "class": "text-sm", "text": "Sign-up closes {date:$page.r.signupDeadline}"},
+              {"el": "div", "class": "max-w-sm pt-2", "children": [
+                {"el": "meter", "value": "$page.r.confirmedCount", "max": "$page.r.maxPerformers", "label": "Confirmed performers", "format": "number", "tone": "neutral"}
+              ]}
+            ]}
+          ]}
+        ]},
+        {"el": "div", "class": "grid gap-12 lg:grid-cols-[1.5fr_1fr] mt-12", "children": [
+          {"el": "section", "children": [
+            {"el": "h2", "class": "text-title font-medium", "text": "The programme"},
+            {"el": "p", "class": "@quietNote", "text": "Confirmed performers in running order. Only these appear on the night's programme."},
+            {
+              "el": "each",
+              "tag": "ol",
+              "class": "mt-4",
+              "source": {"entity": "RecitalEntry", "filter": {"state": ["CONFIRMED"], "where": {"recital": "$page.r"}}, "sort": "position:asc", "limit": 100},
+              "as": "e",
+              "live": 20,
+              "empty": [
+                {"el": "emptyState", "icon": "Theater", "title": "No one confirmed yet", "text": "Confirm the requests on the right and the programme fills in here.", "variant": "dashed"}
+              ],
+              "children": [
+                {"el": "li", "class": "@ruledRow justify-start", "children": [
+                  {"el": "span", "class": "text-3xl font-semibold text-primary w-12", "text": "{$e.position}"},
+                  {"el": "div", "children": [
+                    {"el": "a", "to": {"page": "staff-entry", "params": {"id": "$e.id"}}, "class": "text-lg font-medium hover:underline", "text": "{$e.pieceTitle}"},
+                    {"el": "p", "class": "@quietNote", "text": "{$e.student}"}
+                  ]}
+                ]}
+              ]
+            }
+          ]},
+          {"el": "aside", "children": [
+            {"el": "h2", "class": "text-title font-medium", "text": "Asking for a place"},
+            {"el": "p", "class": "@quietNote", "text": "Confirming is refused once the recital has its maximum performers."},
+            {
+              "el": "each",
+              "tag": "div",
+              "class": "mt-4",
+              "source": {"entity": "RecitalEntry", "filter": {"state": ["REQUESTED"], "where": {"recital": "$page.r"}}, "limit": 50},
+              "as": "e",
+              "live": 20,
+              "empty": [{"el": "p", "class": "@quietNote py-4", "text": "No requests waiting for this recital."}],
+              "children": [
+                {"el": "div", "class": "rounded-3xl border border-dashed border-border p-4 mb-3", "children": [
+                  {"el": "a", "to": {"page": "staff-entry", "params": {"id": "$e.id"}}, "class": "font-medium hover:underline", "text": "{$e.student}"},
+                  {"el": "p", "class": "@quietNote", "text": "{$e.pieceTitle}"},
+                  {"el": "div", "class": "flex gap-2 mt-3", "children": [
+                    {"el": "button", "class": "@tiltButton", "action": {"transition": "recitalEntryFlow.confirm", "record": "$e"}, "text": "Confirm place", "pendingText": "Confirming…"},
+                    {"el": "button", "class": "@tiltButton", "action": {"transition": "recitalEntryFlow.withdraw", "record": "$e"}, "text": "Withdraw", "pendingText": "Withdrawing…"}
+                  ]}
+                ]}
+              ]
+            }
+          ]}
+        ]}
+      ]},
+      {"id": "staff-entries", "surface": "staff", "path": "/staff/entries", "title": "Recital entries", "roles": "ADMIN|OWNER|TEACHER", "layout": "wide", "query": {"q": "string"}, "view": [
+        {"el": "pageHeader", "lead": "Who wants to perform, and who is confirmed"},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "form", "action": {"query": "staff-entries"}, "initial": {"q": "$query.q"}, "class": "flex max-w-md gap-2", "children": [
+            {"el": "input", "name": "q", "type": "text", "label": "Search recital entries", "placeholder": "Search recital entries"},
+            {"el": "button", "action": "submit", "class": "inline-flex shrink-0 items-center rounded-md border border-border px-4 text-sm font-medium text-foreground transition-colors hover:bg-muted", "text": "Search"}
+          ]},
+          {
+            "el": "dataTable",
+            "variant": "rows",
+            "source": {"entity": "RecitalEntry", "limit": 50, "query": {"q": "$query.q"}},
+            "as": "r",
+            "columns": [
+              {"label": "Recital", "value": "{$r.recital}"},
+              {"label": "Student", "value": "{$r.student}"},
+              {"label": "Piece title", "value": "{$r.pieceTitle}", "hide": "sm"},
+              {"label": "Order in setlist", "value": "{$r.position}", "hide": "sm"},
+              {"label": "Status", "status": "$r.state", "align": "end"}
+            ],
+            "to": {"page": "staff-entry", "params": {"id": "$r.id"}},
+            "caption": "Recital entries",
+            "empty": "No sign-ups yet. Requests appear when students ask for a place."
+          }
+        ]}
+      ]},
+      {"id": "staff-entry", "surface": "staff", "path": "/staff/entries/[id]", "title": "Recital entry", "roles": "ADMIN|OWNER|TEACHER", "layout": "wide", "load": {"r": {"entity": "RecitalEntry", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "band", "tone": "surface", "pad": "sm", "class": "mb-8 rounded-xl", "children": [
+          {"el": "pageHeader", "back": {"to": "staff-entries", "label": "Recital entries"}, "title": "{$page.r.recital}", "lead": "Confirm or withdraw this place", "children": [{"el": "status", "value": "$page.r.state", "size": "md"}]},
+          {"el": "block", "block": {"type": "workflowActions", "record": "r", "workflow": "recitalEntryFlow"}}
+        ]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "block", "block": {"type": "record", "record": "r"}},
+          {"el": "block", "block": {
+            "type": "timeline",
+            "record": "r",
+            "workflow": "recitalEntryFlow",
+            "title": "History"
+          }}
+        ]}
+      ]},
+      {"id": "staff-videos", "surface": "staff", "path": "/staff/videos", "title": "Lesson videos", "roles": "ADMIN|OWNER|TEACHER", "layout": "wide", "query": {"q": "string"}, "view": [
+        {"el": "pageHeader", "lead": "Videos students watch between lessons", "actions": [{"label": "New lesson video", "to": "video-new", "icon": "Plus"}]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "form", "action": {"query": "staff-videos"}, "initial": {"q": "$query.q"}, "class": "flex max-w-md gap-2", "children": [
+            {"el": "input", "name": "q", "type": "text", "label": "Search lesson videos", "placeholder": "Search lesson videos"},
+            {"el": "button", "action": "submit", "class": "inline-flex shrink-0 items-center rounded-md border border-border px-4 text-sm font-medium text-foreground transition-colors hover:bg-muted", "text": "Search"}
+          ]},
+          {
+            "el": "dataTable",
+            "variant": "rows",
+            "source": {"entity": "LessonVideo", "limit": 50, "query": {"q": "$query.q"}},
+            "as": "r",
+            "columns": [
+              {"label": "Title", "value": "{$r.title}"},
+              {"label": "Teacher", "value": "{$r.teacher}"},
+              {"label": "Instrument", "value": "{$r.instrument}", "hide": "sm"},
+              {"label": "Level", "value": "{$r.level}", "hide": "sm"}
+            ],
+            "to": {"page": "staff-video", "params": {"id": "$r.id"}},
+            "caption": "Lesson videos",
+            "empty": "No videos yet. Post a short lesson video."
+          }
+        ]}
+      ]},
+      {"id": "video-new", "surface": "staff", "path": "/staff/videos/new", "title": "Post a video", "roles": "ADMIN|OWNER|TEACHER", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "staff-videos", "label": "Lesson videos"}, "lead": "Share a short lesson"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Share a short lesson"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "LessonVideo",
+              "mode": "create",
+              "fields": ["title", "teacher", "instrument", "level", "videoUrl", "description"],
+              "onSuccess": {"page": "staff-videos"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "staff-video", "surface": "staff", "path": "/staff/videos/[id]", "title": "Video", "roles": "ADMIN|OWNER|TEACHER", "layout": "wide", "load": {"r": {"entity": "LessonVideo", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "band", "tone": "surface", "pad": "sm", "class": "mb-8 rounded-xl", "children": [
+          {"el": "pageHeader", "back": {"to": "staff-videos", "label": "Lesson videos"}, "title": "{$page.r.title}", "lead": "Edit this lesson video"}
+        ]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [{"el": "block", "block": {"type": "record", "record": "r"}}]}
+      ]},
+      {"id": "staff-practice-logs", "surface": "staff", "path": "/staff/practice", "title": "Practice logs", "roles": "ADMIN|OWNER|TEACHER", "layout": "wide", "query": {"q": "string"}, "view": [
+        {"el": "pageHeader", "lead": "What students practised at home"},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "form", "action": {"query": "staff-practice-logs"}, "initial": {"q": "$query.q"}, "class": "flex max-w-md gap-2", "children": [
+            {"el": "input", "name": "q", "type": "text", "label": "Search practice log", "placeholder": "Search practice log"},
+            {"el": "button", "action": "submit", "class": "inline-flex shrink-0 items-center rounded-md border border-border px-4 text-sm font-medium text-foreground transition-colors hover:bg-muted", "text": "Search"}
+          ]},
+          {
+            "el": "dataTable",
+            "variant": "rows",
+            "source": {"entity": "PracticeLog", "sort": "practiceDate:desc", "limit": 50, "query": {"q": "$query.q"}},
+            "as": "r",
+            "columns": [
+              {"label": "Practice date", "value": "{date:$r.practiceDate}"},
+              {"label": "Student", "value": "{$r.student}"},
+              {"label": "Minutes practised", "value": "{$r.minutes}", "hide": "sm"},
+              {"label": "Source", "value": "{$r.source}", "hide": "sm"},
+              {"label": "Track", "value": "{$r.track}", "hide": "sm"}
+            ],
+            "caption": "Practice logs",
+            "empty": "No practice logged yet."
+          }
+        ]}
+      ]},
+      {"id": "staff-progress", "surface": "staff", "path": "/staff/progress/[id]", "title": "Practice: {$page.s.name}", "roles": "ADMIN|OWNER|TEACHER", "layout": "wide", "load": {"s": {"entity": "Student", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "band", "tone": "surface", "pad": "lg", "class": "rounded-[2.5rem]", "children": [
+          {"el": "div", "class": "grid gap-8 md:grid-cols-[auto_1fr_auto] items-center", "children": [
+            {"el": "use", "view": "hallArch"},
+            {"el": "div", "class": "space-y-2", "children": [
+              {"el": "a", "to": {"page": "staff-student", "params": {"id": "$page.s.id"}}, "class": "text-sm underline underline-offset-4", "text": "Student details"},
+              {"el": "h1", "class": "text-display font-semibold tracking-tight", "text": "{$page.s.name}"},
+              {"el": "p", "class": "text-lede", "text": "{$page.s.instrument}, {$page.s.level}"},
+              {"el": "p", "class": "@quietNote", "when": {"$page.s.teacher": {"isNull": false}}, "text": "Taught by {$page.s.teacher}"}
+            ]},
+            {"el": "div", "class": "flex gap-8", "children": [
+              {"el": "div", "children": [
+                {"el": "p", "class": "@labelPlate", "text": "Last 7 days"},
+                {"el": "p", "class": "@figureLine text-primary", "children": [
+                  {
+                    "el": "stat",
+                    "source": {"entity": "PracticeLog", "filter": {"where": {"student": "$page.s"}}, "period": "7d"},
+                    "metric": "sum.minutes"
+                  },
+                  " min"
+                ]}
+              ]},
+              {"el": "div", "children": [
+                {"el": "p", "class": "@labelPlate", "text": "Last 30 days"},
+                {"el": "p", "class": "@figureLine", "children": [
+                  {
+                    "el": "stat",
+                    "source": {"entity": "PracticeLog", "filter": {"where": {"student": "$page.s"}}, "period": "30d"},
+                    "metric": "sum.minutes"
+                  },
+                  " min"
+                ]}
+              ]}
+            ]}
+          ]}
+        ]},
+        {"el": "section", "class": "mt-12", "children": [
+          {"el": "h2", "class": "text-title font-medium", "text": "Days practised this year"},
+          {"el": "p", "class": "@quietNote mb-4", "text": "A day lights up when at least one minute was logged, from a played track or added by hand."},
+          {
+            "el": "chart",
+            "type": "calendarHeatmap",
+            "variant": "bare",
+            "source": {"entity": "PracticeLog", "filter": {"where": {"student": "$page.s"}}, "sort": "practiceDate:desc", "limit": 100},
+            "field": "minutes",
+            "date": "practiceDate",
+            "by": "day",
+            "periods": 365,
+            "title": "Days practised"
+          }
+        ]},
+        {"el": "div", "class": "grid gap-12 lg:grid-cols-[1fr_1.2fr] mt-12", "children": [
+          {"el": "section", "children": [
+            {
+              "el": "chart",
+              "mark": "column",
+              "source": {"entity": "PracticeLog", "filter": {"where": {"student": "$page.s"}}, "sort": "practiceDate:desc", "limit": 100},
+              "field": "minutes",
+              "date": "practiceDate",
+              "by": "week",
+              "periods": 12,
+              "format": "number",
+              "title": "Minutes per week",
+              "compare": true
+            }
+          ]},
+          {"el": "section", "children": [
+            {"el": "h2", "class": "text-title font-medium", "text": "Latest entries"},
+            {
+              "el": "dataTable",
+              "source": {"entity": "PracticeLog", "filter": {"where": {"student": "$page.s"}}, "sort": "practiceDate:desc", "limit": 15},
+              "as": "p",
+              "columns": [
+                {"label": "Date", "value": "{date:$p.practiceDate}"},
+                {"label": "Track", "value": "{$p.track}", "hide": "sm"},
+                {"label": "How", "value": "{$p.source}"},
+                {"label": "Minutes", "value": "{$p.minutes}", "align": "end"}
+              ],
+              "empty": "Nothing logged yet. Minutes appear when a track is played or added by hand.",
+              "caption": "Practice entries"
+            }
+          ]}
+        ]}
+      ]},
+      {"id": "practice-report", "surface": "staff", "path": "/staff/reports", "title": "Practice report", "roles": "ADMIN|OWNER|TEACHER", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Practice report", "lead": "Minutes logged at home, from played tracks and minutes added by hand. Teachers see their own students.", "children": [{"el": "use", "view": "staffNote"}]},
+        {"el": "figures", "variant": "ruled", "class": "mb-10", "items": [
+          {"label": "Minutes, last 7 days", "entity": "PracticeLog", "metric": "sum.minutes", "period": "7d", "compare": true},
+          {"label": "Minutes, last 30 days", "entity": "PracticeLog", "metric": "sum.minutes", "period": "30d", "compare": true},
+          {"label": "Tracks played, 30 days", "entity": "PracticeLog", "metric": "by.source.TRACK_PLAYED", "period": "30d"},
+          {"label": "Added by hand, 30 days", "entity": "PracticeLog", "metric": "by.source.ADDED_BY_HAND", "period": "30d"}
+        ]},
+        {"el": "chart", "mark": "area", "source": {"entity": "PracticeLog", "sort": "practiceDate:desc", "limit": 100}, "field": "minutes", "date": "practiceDate", "by": "week", "periods": 12, "format": "number", "title": "Minutes practised per week", "compare": true},
+        {"el": "div", "class": "grid gap-12 lg:grid-cols-[1.6fr_1fr] mt-12", "children": [
+          {"el": "section", "children": [
+            {"el": "h2", "class": "text-title font-medium", "text": "Students"},
+            {"el": "p", "class": "@quietNote", "text": "Open a student for their year of practice, day by day."},
+            {
+              "el": "dataTable",
+              "source": {"entity": "Student", "sort": "name:asc", "limit": 100},
+              "as": "s",
+              "columns": [
+                {"label": "Student", "value": "{$s.name}"},
+                {"label": "Instrument", "value": "{$s.instrument}"},
+                {"label": "Level", "value": "{$s.level}", "hide": "sm"},
+                {"label": "Teacher", "value": "{$s.teacher}", "hide": "md"}
+              ],
+              "to": {"page": "staff-progress", "params": {"id": "$s.id"}},
+              "empty": "No students yet. They appear here once families add them.",
+              "caption": "Students"
+            }
+          ]},
+          {"el": "aside", "children": [
+            {"el": "chart", "type": "bars", "group": "student", "variant": "bare", "source": {"entity": "PracticeLog", "sort": "practiceDate:desc", "limit": 100}, "field": "minutes", "date": "practiceDate", "format": "number", "title": "Minutes by student, latest entries"}
+          ]}
+        ]},
+        {"el": "band", "tone": "surface", "pad": "md", "class": "mt-12 rounded-[2.5rem]", "children": [
+          {"el": "h2", "class": "text-title font-medium mb-4", "text": "Days anyone practised this year"},
+          {"el": "chart", "type": "calendarHeatmap", "variant": "bare", "source": {"entity": "PracticeLog", "sort": "practiceDate:desc", "limit": 100}, "field": "minutes", "date": "practiceDate", "by": "day", "periods": 365, "title": "Days practised"}
+        ]}
+      ]},
+      {"id": "staff-inbox", "surface": "staff", "path": "/staff/notifications", "title": "Notifications", "roles": "ADMIN|OWNER|TEACHER", "layout": "wide", "view": [{"el": "pageHeader"}, {"el": "notificationCenter", "limit": 30}]},
+      {"id": "staff-settings", "surface": "staff", "path": "/staff/settings", "title": "Settings", "roles": "ADMIN|OWNER|TEACHER", "layout": "narrow", "view": [
+        {"el": "pageHeader", "title": "Settings", "lead": "Your account in the staff room."},
+        {"el": "section", "class": "grid gap-6 md:grid-cols-[13rem_1fr] py-8 border-b border-dashed border-border", "children": [
+          {"el": "div", "children": [
+            {"el": "h2", "class": "text-lg font-medium", "text": "You"},
+            {"el": "p", "class": "@quietNote", "text": "How the school knows you. The owner can change a teacher's name and email."}
+          ]},
+          {"el": "div", "class": "@solidPlate flex items-center gap-4", "children": [
+            {"el": "avatar", "name": "{$user.fullName}", "size": "lg"},
+            {"el": "facts", "variant": "list", "items": [
+              {"label": "Name", "value": "{$user.fullName}"},
+              {"label": "Email", "value": "{$user.email}"}
+            ]}
+          ]}
+        ]},
+        {"el": "section", "class": "grid gap-6 md:grid-cols-[13rem_1fr] py-8 border-b border-dashed border-border", "children": [
+          {"el": "div", "children": [
+            {"el": "h2", "class": "text-lg font-medium", "text": "Notifications"},
+            {"el": "p", "class": "@quietNote", "text": "Where late cancellations and recital place requests land."}
+          ]},
+          {"el": "div", "class": "@dashedPlate", "children": [
+            {"el": "p", "text": "Students' cancellations and new requests for a recital place arrive in your notifications."},
+            {"el": "a", "to": "staff-inbox", "class": "@tiltButton mt-4", "text": "Open notifications"}
+          ]}
+        ]},
+        {"el": "section", "class": "grid gap-6 md:grid-cols-[13rem_1fr] py-8 border-b border-dashed border-border", "children": [
+          {"el": "div", "children": [
+            {"el": "h2", "class": "text-lg font-medium", "text": "Appearance"},
+            {"el": "p", "class": "@quietNote", "text": "Cream by day, or the dark hall at night. Kept on this device."}
+          ]},
+          {"el": "div", "class": "flex items-center", "children": [{"el": "themeToggle", "variant": "segmented"}]}
+        ]},
+        {"el": "section", "roles": "ADMIN", "class": "py-8 border-b border-dashed border-border", "children": [
+          {"el": "h2", "class": "text-lg font-medium mb-4", "text": "Staff accounts"},
+          {"el": "block", "roles": "ADMIN", "block": {
+            "type": "staffUsers",
+            "roles": "ADMIN",
+            "columns": ["name", "email", "role", "status"],
+            "empty": "No staff accounts yet."
+          }}
+        ]},
+        {"el": "section", "class": "grid gap-6 md:grid-cols-[13rem_1fr] py-8", "children": [
+          {"el": "div", "children": [
+            {"el": "h2", "class": "text-lg font-medium", "text": "Sign out"},
+            {"el": "p", "class": "@quietNote", "text": "Leave the staff room on this device."}
+          ]},
+          {"el": "div", "children": [{"el": "button", "class": "@tiltButton", "action": "signOut", "text": "Sign out"}]}
+        ]}
+      ]}
+    ],
+    "views": {
+      "staffNote": [
+        {"el": "drawing", "viewBox": "0 0 96 96", "shapes": [
+          {"kind": "line", "x1": 8, "y1": 30, "x2": 88, "y2": 30, "stroke": "border", "strokeWidth": 2, "round": true},
+          {"kind": "line", "x1": 8, "y1": 42, "x2": 88, "y2": 42, "stroke": "border", "strokeWidth": 2, "round": true},
+          {"kind": "line", "x1": 8, "y1": 54, "x2": 88, "y2": 54, "stroke": "border", "strokeWidth": 2, "round": true},
+          {"kind": "line", "x1": 8, "y1": 66, "x2": 88, "y2": 66, "stroke": "border", "strokeWidth": 2, "round": true},
+          {"kind": "ellipse", "cx": 44, "cy": 60, "rx": 10, "ry": 7, "fill": "primary"},
+          {"kind": "line", "x1": 53, "y1": 58, "x2": 53, "y2": 20, "stroke": "primary", "strokeWidth": 3, "round": true}
+        ]}
+      ],
+      "hallArch": [
+        {"el": "drawing", "viewBox": "0 0 96 96", "shapes": [
+          {"kind": "path", "d": "M14 84 V46 A34 34 0 0 1 82 46 V84 Z", "fill": "primary", "stroke": "foreground", "strokeWidth": 2, "round": true},
+          {"kind": "path", "d": "M28 84 V48 A20 20 0 0 1 68 48 V84 Z", "fill": "background", "stroke": "primary-foreground", "strokeWidth": 2, "strokeDasharray": "4 4", "round": true},
+          {"kind": "circle", "cx": 48, "cy": 26, "r": 4, "fill": "mark"}
+        ]}
+      ]
+    },
+    "notFound": [
+      {"el": "section", "class": "max-w-3xl mx-auto px-5 sm:px-8 py-24 flex flex-col items-start gap-6", "children": [
+        {"el": "use", "view": "staffNote"},
+        {"el": "h1", "class": "@billboardTitle", "text": "This page isn't on the programme"},
+        {"el": "p", "class": "text-lede text-muted-foreground", "text": "The link may be old, or the page has moved. The teachers and the next recitals are still where they were."},
+        {"el": "div", "class": "flex flex-wrap gap-3", "children": [
+          {"el": "a", "to": "home", "class": "@tiltButton", "text": "Back to the school"},
+          {"el": "a", "to": "public-recitals", "class": "@tiltButton", "text": "See the recitals"}
+        ]}
+      ]}
+    ]
+  }
+}

@@ -22,7 +22,7 @@
   the markup is in the manifest and compiles to the app's own code (FORMAT.md §4.9). So do
   `specs/{ember,afterglow,foundry,fluff,atlas}`: five more businesses, each with its own look and flows.
   `specs/haven/` (HAVEN, an Airbnb-class stays marketplace, :4300/:4301) builds its screens from the **kit
-  elements** (`docs/app-spec/ELEMENTS.md`): 65 reusable, professional UI elements (calendar, search bar,
+  elements** (`docs/app-spec/ELEMENTS.md`): 119 reusable, professional UI elements (calendar, search bar,
   filters, map, gallery, thread, chart, and the chrome blocks a header and footer are composed from …) that
   restyle with any app's design; `specs/elements/` (:4400/:4401)
   is their living gallery. Output goes to `gen-projects/<app>`.

@@ -19,6 +19,7 @@ export function summarise(b: Brief, d: DimensionKey): string {
     case 'lifecycles': return b.lifecycles.map((l) => `${b.records.find((r) => r.key === l.record)?.label ?? l.record} (${l.states.length})`).join(' · ');
     case 'rules': return b.rules.length ? `${b.rules.length} rule${b.rules.length === 1 ? '' : 's'} — “${b.rules[0].text}”` : '';
     case 'screens': return names(b.screens, 3);
+    case 'components': return b.components.map((c) => c.ask).slice(0, 2).join(' · ');
     case 'notifications': return b.notifications.map((n) => n.when).slice(0, 2).join(' · ');
     case 'reports': return names(b.reports, 3);
     case 'design': return b.design.direction;

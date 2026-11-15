@@ -92,5 +92,35 @@
       {"attach": {"stage": "$input.files", "to": "$task"}}
     ],
     "returns": {"message": "The task is on the board, with its files."}
+  },
+  {
+    "name": "bookAppointment",
+    "label": "Book",
+    "roles": "MEMBER|ADMIN",
+    "input": {"startsAt": {"type": "datetime", "required": true}, "stylist": {"type": "ref", "entity": "Stylist", "required": true}, "service": {"type": "ref", "entity": "Service"}},
+    "steps": [
+      {"create": "Appointment", "data": {
+        "title": "Booked from the gallery",
+        "stylist": "$input.stylist",
+        "service": "$input.service",
+        "startsAt": "$input.startsAt",
+        "endsAt": {"shift": ["$input.startsAt", "PT45M"]}
+      }}
+    ],
+    "returns": {"message": "Booked."}
+  },
+  {
+    "name": "reschedule",
+    "label": "Move the appointment",
+    "roles": "ADMIN",
+    "input": {"appointment": {"type": "ref", "entity": "Appointment", "required": true}, "start": {"type": "datetime", "required": true}, "end": {"type": "datetime", "required": true}, "resource": {"type": "ref", "entity": "Stylist"}},
+    "steps": [
+      {"update": "Appointment", "where": {"id": "$input.appointment"}, "set": {
+        "startsAt": "$input.start",
+        "endsAt": "$input.end",
+        "stylist": "$input.resource"
+      }}
+    ],
+    "returns": {"message": "Moved."}
   }
 ]}

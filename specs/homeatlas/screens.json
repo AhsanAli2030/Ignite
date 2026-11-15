@@ -1,0 +1,975 @@
+{
+  "pages": [
+    {
+      "id": "home",
+      "surface": "site",
+      "path": "/",
+      "title": "HomeAtlas",
+      "kind": "home",
+      "about": "Photo-led landing: a big search bar (place, buy or rent), a handful of newest live homes, and shortcuts to the map search, homes for sale, homes to rent and Saved homes",
+      "custom": true
+    },
+    {
+      "id": "search",
+      "surface": "site",
+      "path": "/search",
+      "title": "Search homes",
+      "kind": "list",
+      "entity": "Listing",
+      "about": "Map with price pins beside the results list; filters for sale or rent, property type, bedrooms and a two-handle price range slider that updates pins and list at once; a draw-your-area tool (finger or mouse) limits both to homes inside the shape; heart on any card saves it on this device",
+      "lead": "Find a home on the map or in the list",
+      "empty": "No homes match these filters. Widen the price range or clear the drawn area.",
+      "custom": true
+    },
+    {
+      "id": "for-sale",
+      "surface": "site",
+      "path": "/buy",
+      "title": "Homes for sale",
+      "kind": "list",
+      "entity": "Listing",
+      "about": "Photo cards of Live and Under offer homes for sale, filter by property type, bedrooms and price, open one",
+      "lead": "Every home on the market to buy",
+      "empty": "No homes for sale right now. Check back soon or look at homes to rent."
+    },
+    {
+      "id": "to-rent",
+      "surface": "site",
+      "path": "/rent",
+      "title": "Homes to rent",
+      "kind": "list",
+      "entity": "Listing",
+      "about": "Photo cards of Live and Under offer rentals, filter by property type, bedrooms and price, open one",
+      "lead": "Every home available to rent",
+      "empty": "No rentals available right now. Check back soon or look at homes for sale."
+    },
+    {
+      "id": "listing",
+      "surface": "site",
+      "path": "/homes/[slug]",
+      "title": "Home",
+      "kind": "record",
+      "entity": "Listing",
+      "about": "Full-screen swipe photo gallery, drag-to-reveal before/after slider, inline floor plan PDFs, details, live offers-deadline countdown when under offer, a calendar of free viewing slots to book in one click, and a heart to save the home",
+      "lead": "Photos, plans and details of this home",
+      "custom": true
+    },
+    {
+      "id": "listing-gallery",
+      "surface": "site",
+      "path": "/homes/[slug]/photos",
+      "title": "All photos ·",
+      "kind": "list",
+      "entity": "ListingPhoto",
+      "about": "Grid of all gallery photos of one home in their set order, with captions; opens the full-screen swipe gallery",
+      "lead": "Every photo of this home in order",
+      "empty": "No photos have been added to this home yet."
+    },
+    {
+      "id": "listing-renovations",
+      "surface": "site",
+      "path": "/homes/[slug]/renovation",
+      "title": "Renovation ·",
+      "kind": "list",
+      "entity": "ListingPhoto",
+      "about": "Drag-to-reveal sliders pairing each BEFORE photo with the AFTER photo sharing its renovation pair label",
+      "lead": "Before and after, room by room",
+      "empty": "This home has no renovation photos.",
+      "custom": true
+    },
+    {
+      "id": "listing-floor-plans",
+      "surface": "site",
+      "path": "/homes/[slug]/floor-plans",
+      "title": "Floor plans ·",
+      "kind": "list",
+      "entity": "FloorPlan",
+      "about": "Each floor plan PDF of one home shown inline with its label and a link to open it full size",
+      "lead": "Floor plans of this home",
+      "empty": "No floor plan has been attached to this home yet."
+    },
+    {
+      "id": "listing-viewings",
+      "surface": "site",
+      "path": "/homes/[slug]/viewings",
+      "title": "Book a viewing ·",
+      "kind": "list",
+      "entity": "ViewingSlot",
+      "about": "Calendar of future open viewing slots for a Live or Under offer home; choose one, give name, email and optional phone, and book it; confirmation email carries a link to manage the booking",
+      "lead": "Pick a free time and book in one click",
+      "empty": "No free viewing times for this home at the moment. Check back soon.",
+      "custom": true
+    },
+    {
+      "id": "manage-booking",
+      "surface": "site",
+      "path": "/viewing/[token]",
+      "title": "Your viewing",
+      "kind": "record",
+      "entity": "ViewingSlot",
+      "about": "Reached from the confirmation email link without signing in: shows the home, date and time of the booked viewing and lets the visitor cancel it, which frees the slot",
+      "lead": "Your booked viewing",
+      "custom": true
+    },
+    {
+      "id": "saved-homes",
+      "surface": "site",
+      "path": "/saved",
+      "title": "Saved homes",
+      "kind": "list",
+      "entity": "Listing",
+      "about": "Cards of the homes hearted on this device with price and status; sold, let and withdrawn homes are marked; no email or sign-in",
+      "lead": "Homes you have hearted, kept on this device",
+      "empty": "You have not saved any homes yet. Tap the heart on a home to keep it here.",
+      "custom": true
+    },
+    {
+      "id": "market",
+      "surface": "site",
+      "path": "/market",
+      "title": "Market at a glance",
+      "kind": "dashboard",
+      "about": "Public overview with counts of live homes for sale and to rent, homes under offer, and a chart of live homes by property type and by price band",
+      "custom": true
+    },
+    {
+      "id": "help",
+      "surface": "site",
+      "path": "/help",
+      "title": "Help",
+      "kind": "content",
+      "about": "How search, drawing an area, saving homes on your device, booking and cancelling a viewing work"
+    },
+    {
+      "id": "login",
+      "surface": "site",
+      "path": "/sign-in",
+      "title": "Team sign-in",
+      "kind": "auth",
+      "about": "Sign-in for the listing team with demo account cards; home seekers never need to sign in"
+    },
+    {
+      "id": "team-dashboard",
+      "surface": "team",
+      "path": "/team",
+      "title": "Today",
+      "roles": "ADMIN|LISTING_MANAGER",
+      "kind": "dashboard",
+      "about": "Counts of drafts, live, under offer and booked viewings, listings whose offers deadline has passed, upcoming viewings, and a chart of listings by state",
+      "custom": true
+    },
+    {
+      "id": "listings-admin",
+      "surface": "team",
+      "path": "/team/listings",
+      "title": "Listings",
+      "roles": "ADMIN|LISTING_MANAGER",
+      "kind": "list",
+      "entity": "Listing",
+      "about": "All listings filterable by state, sale or rent and type, search by title or address, with publish, mark under offer, sold, let and withdraw buttons per row",
+      "lead": "Every listing, by status",
+      "empty": "No listings yet. Add the first one and publish it when it has a photo."
+    },
+    {
+      "id": "listing-new",
+      "surface": "team",
+      "path": "/team/listings/new",
+      "title": "New listing",
+      "roles": "ADMIN|LISTING_MANAGER",
+      "kind": "form",
+      "entity": "Listing",
+      "about": "Create a listing: title, address, coordinates, price, sale or rent, type, bedrooms, bathrooms, description",
+      "lead": "Enter the details of a new property"
+    },
+    {
+      "id": "listing-edit",
+      "surface": "team",
+      "path": "/team/listings/[id]/edit",
+      "title": "Edit listing",
+      "roles": "ADMIN|LISTING_MANAGER",
+      "kind": "form",
+      "entity": "Listing",
+      "about": "Edit listing details and the offers deadline",
+      "lead": "Change the details of this listing"
+    },
+    {
+      "id": "listing-detail",
+      "surface": "team",
+      "path": "/team/listings/[id]",
+      "title": "Listing",
+      "roles": "ADMIN|LISTING_MANAGER",
+      "kind": "record",
+      "entity": "Listing",
+      "about": "Listing facts and state, workflow buttons, a timeline, its photos in order, floor plans and viewing slots, with links to add photos, plans and slots",
+      "lead": "One listing with its photos, plans and viewings",
+      "custom": true
+    },
+    {
+      "id": "photos-admin",
+      "surface": "team",
+      "path": "/team/photos",
+      "title": "Photos",
+      "roles": "ADMIN|LISTING_MANAGER",
+      "kind": "list",
+      "entity": "ListingPhoto",
+      "about": "All photos with thumbnail, listing, kind (gallery, before, after), pair label and order",
+      "lead": "Every listing photo and its order",
+      "empty": "No photos yet. Add photos to a listing so it can be published."
+    },
+    {
+      "id": "photo-new",
+      "surface": "team",
+      "path": "/team/photos/new",
+      "title": "Add photo",
+      "roles": "ADMIN|LISTING_MANAGER",
+      "kind": "form",
+      "entity": "ListingPhoto",
+      "about": "Upload an image, choose the listing, caption, position and kind, and a renovation pair label for before and after photos",
+      "lead": "Upload a photo to a listing"
+    },
+    {
+      "id": "photo-edit",
+      "surface": "team",
+      "path": "/team/photos/[id]/edit",
+      "title": "Edit photo",
+      "roles": "ADMIN|LISTING_MANAGER",
+      "kind": "form",
+      "entity": "ListingPhoto",
+      "about": "Edit a photo's caption, position, kind and pair label",
+      "lead": "Change a photo's caption, order or kind"
+    },
+    {
+      "id": "floor-plans-admin",
+      "surface": "team",
+      "path": "/team/floor-plans",
+      "title": "Floor plans",
+      "roles": "ADMIN|LISTING_MANAGER",
+      "kind": "list",
+      "entity": "FloorPlan",
+      "about": "All floor plans with label, listing and PDF link",
+      "lead": "Floor plan PDFs attached to listings",
+      "empty": "No floor plans yet. Attach a PDF to a listing."
+    },
+    {
+      "id": "floor-plan-new",
+      "surface": "team",
+      "path": "/team/floor-plans/new",
+      "title": "Attach floor plan",
+      "roles": "ADMIN|LISTING_MANAGER",
+      "kind": "form",
+      "entity": "FloorPlan",
+      "about": "Choose the listing, a label such as Ground floor, and the PDF link",
+      "lead": "Attach a floor plan PDF to a listing"
+    },
+    {
+      "id": "viewings-admin",
+      "surface": "team",
+      "path": "/team/viewings",
+      "title": "Viewings",
+      "roles": "ADMIN|LISTING_MANAGER",
+      "kind": "list",
+      "entity": "ViewingSlot",
+      "about": "Calendar of viewing slots coloured by state with a list alongside; add slots per listing, mark booked ones completed, release a booking back to open or cancel a slot with a note",
+      "lead": "Free, booked, completed and cancelled viewings",
+      "empty": "No viewing slots yet. Add free times for a listing.",
+      "custom": true
+    },
+    {
+      "id": "viewing-new",
+      "surface": "team",
+      "path": "/team/viewings/new",
+      "title": "Add viewing slot",
+      "roles": "ADMIN|LISTING_MANAGER",
+      "kind": "form",
+      "entity": "ViewingSlot",
+      "about": "Choose the listing and the start and end of a free slot",
+      "lead": "Offer a free time to view a listing"
+    },
+    {
+      "id": "viewing-detail",
+      "surface": "team",
+      "path": "/team/viewings/[id]",
+      "title": "Viewing",
+      "roles": "ADMIN|LISTING_MANAGER",
+      "kind": "record",
+      "entity": "ViewingSlot",
+      "about": "Slot time, listing, booked-by name, email and phone, with buttons to complete, release to open or cancel with a note",
+      "lead": "Who booked this slot and where it stands"
+    },
+    {
+      "id": "offers-due",
+      "surface": "team",
+      "path": "/team/offers-due",
+      "title": "Offers due",
+      "roles": "ADMIN|LISTING_MANAGER",
+      "kind": "list",
+      "entity": "Listing",
+      "about": "Under offer listings ordered by offers deadline, passed deadlines marked, with sold, let and back on market buttons",
+      "lead": "Homes under offer and when offers close",
+      "empty": "Nothing is under offer right now."
+    },
+    {
+      "id": "reports",
+      "surface": "team",
+      "path": "/team/reports",
+      "title": "Weekly performance",
+      "roles": "ADMIN|LISTING_MANAGER",
+      "kind": "dashboard",
+      "about": "This week's live listings, most-viewed homes by recorded views, viewings booked, and a chart of views and bookings by day",
+      "custom": true
+    },
+    {
+      "id": "team-inbox",
+      "surface": "team",
+      "path": "/team/notifications",
+      "title": "Alerts",
+      "roles": "ADMIN|LISTING_MANAGER",
+      "kind": "inbox",
+      "about": "Alerts for passed offers deadlines, viewings booked and bookings cancelled back to open"
+    },
+    {
+      "id": "team-settings",
+      "surface": "team",
+      "path": "/team/settings",
+      "title": "Settings",
+      "roles": "ADMIN|LISTING_MANAGER",
+      "kind": "settings",
+      "about": "Edit your profile, change password and choose which alerts you receive",
+      "lead": "Your name, password and alert preferences"
+    }
+  ],
+  "surfaces": {
+    "site": {
+      "layout": "storefront",
+      "access": "public",
+      "basePath": "/",
+      "home": "home"
+    },
+    "team": {
+      "layout": "console",
+      "access": "ADMIN|LISTING_MANAGER",
+      "basePath": "/team",
+      "home": "team-dashboard",
+      "menu": "team"
+    }
+  },
+  "navbar": {
+    "links": [
+      {
+        "label": "Buy",
+        "page": "for-sale"
+      },
+      {
+        "label": "Rent",
+        "page": "to-rent"
+      },
+      {
+        "label": "Map search",
+        "page": "search"
+      },
+      {
+        "label": "Saved homes",
+        "page": "saved-homes"
+      }
+    ],
+    "announcement": {
+      "text": "Draw your area on the map to see only the homes inside it",
+      "icon": "PenTool",
+      "link": {
+        "label": "Try map search",
+        "page": "search"
+      }
+    },
+    "search": {
+      "page": "search",
+      "param": "q",
+      "placeholder": "Town, street or title"
+    },
+    "notifications": {
+      "roles": "ADMIN|LISTING_MANAGER",
+      "page": "team-inbox"
+    },
+    "account": {
+      "signedOut": [
+        {
+          "label": "Sign in",
+          "page": "login",
+          "icon": "KeyRound"
+        }
+      ],
+      "byRole": {
+        "VISITOR": [
+          {
+            "label": "Saved homes",
+            "page": "saved-homes",
+            "icon": "Heart"
+          },
+          {
+            "label": "Market",
+            "page": "market",
+            "icon": "ChartNoAxesColumn"
+          }
+        ],
+        "LISTING_MANAGER": [
+          {
+            "label": "Today's desk",
+            "page": "team-dashboard",
+            "icon": "ClipboardList"
+          },
+          {
+            "label": "Listings",
+            "page": "listings-admin",
+            "icon": "House"
+          },
+          {
+            "label": "Viewings",
+            "page": "viewings-admin",
+            "icon": "CalendarCheck"
+          },
+          {
+            "label": "Settings",
+            "page": "team-settings",
+            "icon": "SlidersHorizontal"
+          }
+        ],
+        "ADMIN": [
+          {
+            "label": "Team desk",
+            "page": "team-dashboard",
+            "icon": "Gauge"
+          },
+          {
+            "label": "Listings",
+            "page": "listings-admin",
+            "icon": "Building2"
+          },
+          {
+            "label": "Weekly performance",
+            "page": "reports",
+            "icon": "TrendingUp"
+          },
+          {
+            "label": "Settings",
+            "page": "team-settings",
+            "icon": "SlidersHorizontal"
+          }
+        ]
+      }
+    }
+  },
+  "footer": {
+    "note": "© HomeAtlas",
+    "about": "Calm, photo-led property search with a strong map.",
+    "columns": [
+      {
+        "title": "Find a home",
+        "links": [
+          {
+            "label": "Homes for sale",
+            "page": "for-sale"
+          },
+          {
+            "label": "Homes to rent",
+            "page": "to-rent"
+          },
+          {
+            "label": "Map search",
+            "page": "search"
+          },
+          {
+            "label": "Saved homes",
+            "page": "saved-homes"
+          }
+        ]
+      },
+      {
+        "title": "Good to know",
+        "links": [
+          {
+            "label": "Market at a glance",
+            "page": "market"
+          },
+          {
+            "label": "Help",
+            "page": "help"
+          },
+          {
+            "label": "Team sign-in",
+            "page": "login"
+          }
+        ]
+      }
+    ]
+  },
+  "menus": {
+    "team": [
+      {
+        "label": "Desk",
+        "items": [
+          {
+            "label": "Today",
+            "page": "team-dashboard",
+            "icon": "Sunrise"
+          },
+          {
+            "label": "Alerts",
+            "page": "team-inbox",
+            "icon": "BellRing",
+            "badge": "unread"
+          },
+          {
+            "label": "Weekly performance",
+            "page": "reports",
+            "icon": "ChartLine"
+          }
+        ]
+      },
+      {
+        "label": "Listings",
+        "items": [
+          {
+            "label": "All listings",
+            "page": "listings-admin",
+            "icon": "House",
+            "badge": {
+              "entity": "Listing",
+              "states": [
+                "DRAFT"
+              ]
+            }
+          },
+          {
+            "label": "Offers due",
+            "page": "offers-due",
+            "icon": "Timer",
+            "badge": {
+              "entity": "Listing",
+              "states": [
+                "UNDER_OFFER"
+              ]
+            }
+          },
+          {
+            "label": "New listing",
+            "page": "listing-new",
+            "icon": "CirclePlus"
+          }
+        ]
+      },
+      {
+        "label": "Media",
+        "items": [
+          {
+            "label": "Photos",
+            "page": "photos-admin",
+            "icon": "Images"
+          },
+          {
+            "label": "Floor plans",
+            "page": "floor-plans-admin",
+            "icon": "Ruler"
+          }
+        ]
+      },
+      {
+        "label": "Viewings",
+        "items": [
+          {
+            "label": "Calendar",
+            "page": "viewings-admin",
+            "icon": "CalendarDays",
+            "badge": {
+              "entity": "ViewingSlot",
+              "states": [
+                "BOOKED"
+              ]
+            }
+          },
+          {
+            "label": "Add slot",
+            "page": "viewing-new",
+            "icon": "CalendarPlus"
+          }
+        ]
+      },
+      {
+        "label": "You",
+        "items": [
+          {
+            "label": "Settings",
+            "page": "team-settings",
+            "icon": "SlidersHorizontal"
+          }
+        ]
+      }
+    ]
+  },
+  "labels": {
+    "entities": {
+      "Listing": {
+        "name": "Listing",
+        "plural": "Listings",
+        "icon": "House"
+      },
+      "ListingPhoto": {
+        "name": "Photo",
+        "plural": "Photos",
+        "icon": "Image"
+      },
+      "FloorPlan": {
+        "name": "Floor plan",
+        "plural": "Floor plans",
+        "icon": "Ruler"
+      },
+      "ViewingSlot": {
+        "name": "Viewing slot",
+        "plural": "Viewing slots",
+        "icon": "CalendarClock"
+      },
+      "ListingView": {
+        "name": "View",
+        "plural": "Views",
+        "icon": "Eye"
+      }
+    },
+    "states": {
+      "listingFlow": {
+        "DRAFT": {
+          "text": "Draft",
+          "tone": "muted",
+          "icon": "PencilLine"
+        },
+        "LIVE": {
+          "text": "Live",
+          "tone": "success",
+          "customerText": "Available",
+          "icon": "Radio"
+        },
+        "UNDER_OFFER": {
+          "text": "Under offer",
+          "tone": "warning",
+          "customerText": "Under offer",
+          "icon": "Handshake"
+        },
+        "SOLD": {
+          "text": "Sold",
+          "tone": "neutral",
+          "customerText": "Sold",
+          "icon": "BadgeCheck"
+        },
+        "LET": {
+          "text": "Let",
+          "tone": "neutral",
+          "customerText": "Let",
+          "icon": "KeyRound"
+        },
+        "WITHDRAWN": {
+          "text": "Withdrawn",
+          "tone": "danger",
+          "customerText": "No longer available",
+          "icon": "Ban"
+        }
+      },
+      "viewingSlotFlow": {
+        "OPEN": {
+          "text": "Open",
+          "tone": "info",
+          "customerText": "Free to book",
+          "icon": "CalendarPlus"
+        },
+        "BOOKED": {
+          "text": "Booked",
+          "tone": "success",
+          "customerText": "Booked",
+          "icon": "CalendarCheck"
+        },
+        "COMPLETED": {
+          "text": "Completed",
+          "tone": "neutral",
+          "customerText": "Done",
+          "icon": "CircleCheck"
+        },
+        "CANCELLED": {
+          "text": "Cancelled",
+          "tone": "danger",
+          "customerText": "Cancelled",
+          "icon": "CalendarX"
+        }
+      }
+    },
+    "enums": {
+      "Listing.listingType": {
+        "SALE": {
+          "text": "For sale",
+          "icon": "Tag"
+        },
+        "RENT": {
+          "text": "To rent",
+          "icon": "Key"
+        }
+      },
+      "Listing.propertyType": {
+        "HOUSE": {
+          "text": "House",
+          "icon": "House"
+        },
+        "FLAT": {
+          "text": "Flat",
+          "icon": "Building"
+        },
+        "BUNGALOW": {
+          "text": "Bungalow",
+          "icon": "Warehouse"
+        },
+        "LAND": {
+          "text": "Land",
+          "icon": "Trees"
+        }
+      },
+      "ListingPhoto.kind": {
+        "GALLERY": {
+          "text": "Gallery"
+        },
+        "BEFORE": {
+          "text": "Before"
+        },
+        "AFTER": {
+          "text": "After"
+        }
+      }
+    },
+    "fields": {
+      "Listing.latitudeMicro": "Latitude (millionths of a degree)",
+      "Listing.longitudeMicro": "Longitude (millionths of a degree)",
+      "Listing.listingType": "For",
+      "Listing.offersDeadline": "Offers deadline",
+      "ListingPhoto.pairLabel": "Renovation pair",
+      "ListingPhoto.position": "Order",
+      "ViewingSlot.visitorName": "Booked by",
+      "FloorPlan.pdfUrl": "PDF"
+    },
+    "formats": {
+      "ListingPhoto.image": {
+        "image": {
+          "size": "sm",
+          "shape": "square"
+        }
+      }
+    }
+  },
+  "auth": {
+    "signInPage": "login",
+    "landing": {
+      "VISITOR": "search",
+      "LISTING_MANAGER": "listings-admin",
+      "ADMIN": "team-dashboard",
+      "*": "home"
+    }
+  },
+  "entities": {
+    "Listing": {
+      "api": {
+        "list": "ADMIN|LISTING_MANAGER",
+        "detail": "ADMIN|LISTING_MANAGER",
+        "create": "ADMIN|LISTING_MANAGER",
+        "update": "ADMIN|LISTING_MANAGER",
+        "delete": "ADMIN"
+      },
+      "ui": {
+        "list": [
+          "title",
+          "address",
+          "listingType",
+          "propertyType",
+          "price",
+          "bedrooms",
+          "state"
+        ],
+        "form": [
+          "title",
+          "slug",
+          "address",
+          "latitudeMicro",
+          "longitudeMicro",
+          "price",
+          "listingType",
+          "propertyType",
+          "bedrooms",
+          "bathrooms",
+          "description",
+          "offersDeadline"
+        ],
+        "search": [
+          "title",
+          "address",
+          "reference"
+        ],
+        "public": [
+          "title",
+          "slug",
+          "address",
+          "latitudeMicro",
+          "longitudeMicro",
+          "price",
+          "listingType",
+          "propertyType",
+          "bedrooms",
+          "bathrooms",
+          "description",
+          "offersDeadline",
+          "state"
+        ],
+        "publicKey": "slug",
+        "filters": {
+          "minPrice": {
+            "field": "price",
+            "op": "gte"
+          },
+          "maxPrice": {
+            "field": "price",
+            "op": "lte"
+          },
+          "minBeds": {
+            "field": "bedrooms",
+            "op": "gte"
+          }
+        }
+      },
+      "publicWhere": {
+        "state": [
+          "LIVE",
+          "UNDER_OFFER"
+        ]
+      },
+      "detail": {
+        "include": {
+          "photos": [
+            "image",
+            "caption",
+            "position",
+            "kind",
+            "pairLabel"
+          ],
+          "floorPlans": [
+            "label",
+            "pdfUrl"
+          ],
+          "viewingSlots": [
+            "startsAt",
+            "endsAt",
+            "state",
+            "visitorName"
+          ]
+        }
+      }
+    },
+    "ListingPhoto": {
+      "api": {
+        "list": "ADMIN|LISTING_MANAGER",
+        "detail": "ADMIN|LISTING_MANAGER",
+        "create": "ADMIN|LISTING_MANAGER",
+        "update": "ADMIN|LISTING_MANAGER",
+        "delete": "ADMIN|LISTING_MANAGER"
+      },
+      "ui": {
+        "list": [
+          "image",
+          "listing",
+          "caption",
+          "kind",
+          "pairLabel",
+          "position"
+        ],
+        "form": [
+          "listing",
+          "image",
+          "caption",
+          "position",
+          "kind",
+          "pairLabel"
+        ],
+        "search": [
+          "caption",
+          "pairLabel"
+        ],
+        "public": [
+          "listing",
+          "image",
+          "caption",
+          "position",
+          "kind",
+          "pairLabel"
+        ]
+      }
+    },
+    "FloorPlan": {
+      "api": {
+        "list": "ADMIN|LISTING_MANAGER",
+        "detail": "ADMIN|LISTING_MANAGER",
+        "create": "ADMIN|LISTING_MANAGER",
+        "update": "ADMIN|LISTING_MANAGER",
+        "delete": "ADMIN|LISTING_MANAGER"
+      },
+      "ui": {
+        "list": [
+          "label",
+          "listing",
+          "pdfUrl"
+        ],
+        "form": [
+          "listing",
+          "label",
+          "pdfUrl"
+        ],
+        "search": [
+          "label"
+        ],
+        "public": [
+          "listing",
+          "label",
+          "pdfUrl"
+        ]
+      }
+    },
+    "ViewingSlot": {
+      "api": {
+        "list": "ADMIN|LISTING_MANAGER",
+        "detail": "ADMIN|LISTING_MANAGER",
+        "create": "ADMIN|LISTING_MANAGER",
+        "update": "ADMIN|LISTING_MANAGER",
+        "delete": "ADMIN"
+      },
+      "ui": {
+        "list": [
+          "listing",
+          "startsAt",
+          "endsAt",
+          "state",
+          "visitorName",
+          "visitorEmail"
+        ],
+        "form": [
+          "listing",
+          "startsAt",
+          "endsAt"
+        ],
+        "search": [
+          "visitorName",
+          "visitorEmail"
+        ],
+        "dateField": "startsAt",
+        "public": [
+          "listing",
+          "startsAt",
+          "endsAt",
+          "state"
+        ]
+      },
+      "publicWhere": {
+        "state": [
+          "OPEN"
+        ]
+      }
+    }
+  }
+}

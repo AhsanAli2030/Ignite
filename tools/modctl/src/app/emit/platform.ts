@@ -12,6 +12,9 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { EmitFile } from '../../gen/def';
+import { REPO } from '../../manifests';
+import { webEngines } from '../engines';
+import type { AppModel } from '../model';
 
 const HERE = dirname(fileURLToPath(import.meta.url)); // tools/modctl/src/app/emit
 export const RUNTIME = join(HERE, '..', '..', '..', 'runtime');
@@ -33,28 +36,106 @@ export function kitSourceFor(path: string): string {
   if (path === 'api/src/prisma/client.ts') return 'tools/modctl/runtime/api/prisma/client.ts';
   if (path.startsWith('web/src/appkit/')) return `tools/modctl/runtime/web/${path.slice('web/src/appkit/'.length)}`;
   if (path.startsWith('api/src/platform/')) return `tools/modctl/runtime/api/platform/${path.slice('api/src/platform/'.length)}`;
-  if (path.startsWith('api/prisma/schema/')) return `tools/modctl/runtime/api/platform/${path.slice('api/prisma/schema/'.length)}`;
+  if (path.startsWith('api/prisma/schema/')) {
+    const file = path.slice('api/prisma/schema/'.length);
+    const feature = file.replace(/\.prisma$/, '');
+    if (existsSync(join(RUNTIME, 'api', 'platform', 'features', feature, file))) return `tools/modctl/runtime/api/platform/features/${feature}/${file}`;
+    return `tools/modctl/runtime/api/platform/${file}`;
+  }
   return path;
 }
 
-export function emitPlatform(): EmitFile[] {
+/**
+ * The platform's optional features (`runtime/api/platform/features/<name>/`: a `.prisma` file, services, controllers),
+ * and when an app needs each. Only those go into an app, so an app that never logs edits gets no audit table.
+ */
+export const FEATURES: Record<string, { needs: (m: AppModel) => boolean; providers: string[]; controllers: string[]; middleware?: string[]; interceptors?: string[] }> = {
+  audit: { needs: (m) => m.entities.some((e) => e.auditLog), providers: ['AuditService'], controllers: ['AuditController'] },
+  idempotency: { needs: (m) => m.procedures.some((p) => p.idempotent), providers: ['IdempotencyService'], controllers: [] },
+  settings: { needs: (m) => [...m.settings.values()].some((s) => !!s.editable), providers: ['SettingsService'], controllers: ['SettingsController'] },
+  schedules: { needs: (m) => m.schedules.length > 0, providers: ['ScheduleService'], controllers: [] },
+  outbox: { needs: (m) => usesEmail(m), providers: ['OutboxService'], controllers: ['OutboxController'] },
+  account: { needs: (m) => !!m.auth || !!m.tenancy, providers: ['AccountService'], controllers: ['AccountController', 'AdminUsersController'], middleware: ['AccountMiddleware'], interceptors: ['AccountInterceptor'] },
+  comments: { needs: (m) => m.entities.some((e) => !!e.comments), providers: ['CommentsService'], controllers: ['CommentsController'] },
+  // reactions and likes: drawn by the reactions element, a feed's like button or an emoji picker that reacts
+  reactions: { needs: (m) => /"el"\s*:\s*"(reactions|feed)"/.test(JSON.stringify(m.frontend?.pages ?? null)) || /"el"\s*:\s*"(reactions|feed)"/.test(JSON.stringify(m.frontend?.views ?? null)), providers: ['ReactionsService'], controllers: ['ReactionsController'] },
+  imports: { needs: (m) => m.entities.some((e) => !!e.import), providers: ['ImportsService'], controllers: ['ImportsController'] },
+  sharing: { needs: (m) => m.entities.some((e) => !!e.share), providers: ['SharingService'], controllers: ['SharingController'] },
+  views: { needs: (m) => !!m.auth || /"views":\s*true/.test(JSON.stringify(m.frontend?.pages ?? null)), providers: ['ViewsService'], controllers: ['ViewsController'] },
+  tenancy: { needs: (m) => !!m.tenancy, providers: ['TenancyService', 'BillingService'], controllers: ['WorkspacesController', 'BillingController'], interceptors: ['TenancyInterceptor'] },
+  jobs: { needs: (m) => m.jobs.size > 0, providers: ['JobsService'], controllers: ['JobsController'] },
+};
+
+/** Does the app send email (P1): templates, an email step, or a notification by email? */
+export function usesEmail(m: AppModel): boolean {
+  if (m.emails.size || m.auth) return true;
+  const all = JSON.stringify([m.workflows.map((w) => w.transitions), m.procedures.map((p) => p.steps), m.entities.map((e) => e.hooks), m.schedules.map((s) => s.steps), [...m.jobs.values()].map((j) => j.do), m.registrations.map((r) => r.after)]);
+  return /"email":\{/.test(all) || /"channels":\[[^\]]*"email"/.test(all);
+}
+
+/** The features this app gets: the ones its spec uses, and (sticky) every one its project already has. */
+export function featuresOf(model?: AppModel): string[] {
+  if (!model) return [];
+  const root = join(REPO, 'gen-projects', model.name);
+  return Object.entries(FEATURES)
+    // once an app has a feature's tables, dropping the files would make `db push` refuse (data loss), so it stays
+    .filter(([name, f]) => f.needs(model) || existsSync(join(root, 'api', 'prisma', 'schema', `${name}.prisma`)))
+    .map(([name]) => name);
+}
+
+export function emitPlatform(model?: AppModel): EmitFile[] {
   const files: EmitFile[] = [];
   const kit = (path: string, contents: string): EmitFile => ({ path, contents, shared: true, source: kitSourceFor(path) });
   const apiDir = join(RUNTIME, 'api', 'platform');
+  const features = new Set(featuresOf(model));
   for (const abs of walk(apiDir)) {
     const rel = relative(apiDir, abs).split(sep).join('/');
     const contents = readFileSync(abs, 'utf8');
-    if (rel.endsWith('.prisma')) files.push(kit(`api/prisma/schema/${rel}`, contents));
+    // features/<name>/…: only the ones this app has
+    const feature = /^features\/([^/]+)\//.exec(rel)?.[1];
+    if (feature && !features.has(feature)) continue;
+    if (rel.endsWith('.prisma')) files.push(kit(`api/prisma/schema/${feature ? `${feature}.prisma` : rel}`, contents));
     else if (rel.endsWith('.ts')) files.push(kit(`api/src/platform/${rel}`, contents));
   }
+  // what the platform module registers for this app's features (empty lists for an app with none)
+  const used = [...features].sort();
+  const all = (f: string) => [...FEATURES[f].providers, ...FEATURES[f].controllers, ...(FEATURES[f].middleware ?? []), ...(FEATURES[f].interceptors ?? [])];
+  const imports = used.flatMap((f) => all(f).map((c) => `import { ${c} } from './features/${f}/${f}';`));
+  // the workspace is settled first: the account check after it reads the workspace role (two-factor for owners)
+  const interceptors = [...used].sort((a, b) => (a === 'tenancy' ? -1 : b === 'tenancy' ? 1 : 0)).flatMap((f) => FEATURES[f].interceptors ?? []);
+  files.push({
+    path: 'api/src/platform/features.ts',
+    contents: `${interceptors.length ? "import { APP_INTERCEPTOR } from '@nestjs/core';\n" : ''}${imports.join('\n')}${imports.length || interceptors.length ? '\n\n' : ''}/** The platform features this app uses (${used.join(', ') || 'none'}): their services and controllers. */
+export const FEATURE_PROVIDERS: any[] = [${[...used.flatMap((f) => FEATURES[f].providers), ...used.flatMap((f) => FEATURES[f].middleware ?? []), ...interceptors].join(', ')}];
+export const FEATURE_CONTROLLERS = [${used.flatMap((f) => FEATURES[f].controllers).join(', ')}];
+/** Middleware in front of every route, after the platform's own protections. */
+export const FEATURE_MIDDLEWARE: any[] = [${used.flatMap((f) => FEATURES[f].middleware ?? []).join(', ')}];
+/** Interceptors on every request, after the platform's own (the account is checked first). */
+export const FEATURE_INTERCEPTORS: any[] = [${interceptors.map((i) => `{ provide: APP_INTERCEPTOR, useExisting: ${i} }`).join(', ')}];
+`,
+  });
   const prismaDir = join(RUNTIME, 'api', 'prisma');
   files.push(kit('api/prisma/schema/schema.prisma', readFileSync(join(prismaDir, 'schema.prisma'), 'utf8')));
   files.push(kit('api/src/prisma/client.ts', readFileSync(join(prismaDir, 'client.ts'), 'utf8')));
   const webDir = join(RUNTIME, 'web');
+  const engines = new Set(model ? webEngines(model) : []);
   for (const abs of walk(webDir)) {
     const rel = relative(webDir, abs).split(sep).join('/');
     if (!/\.(ts|tsx|js|css)$/.test(rel)) continue;
+    // engines/<name>/…: only the engines this app draws (their packages are installed only then)
+    const engine = /^engines\/([^/]+)\//.exec(rel)?.[1];
+    if (engine && !engines.has(engine)) continue;
     files.push(kit(`web/src/appkit/${rel}`, readFileSync(abs, 'utf8')));
   }
+  // the registry kit code loads an engine through: one entry per engine this app has
+  const drawn = [...engines].sort();
+  files.push({
+    path: 'web/src/app-gen/engines.ts',
+    contents: `import type * as React from 'react';
+
+/** The engines this app draws (${drawn.join(', ') || 'none'}), each loaded in the browser the first time a page needs it. */
+export const ENGINES: Record<string, () => Promise<{ default: React.ComponentType<any> }>> = {${drawn.length ? `\n${drawn.map((e) => `  ${JSON.stringify(e)}: () => import('@/appkit/engines/${e}'),`).join('\n')}\n` : ''}};
+`,
+  });
   return files;
 }

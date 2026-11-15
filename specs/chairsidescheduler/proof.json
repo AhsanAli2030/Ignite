@@ -1,0 +1,450 @@
+{
+  "gaps": [
+    {
+      "need": "Offer only slots inside the dentist's working days/hours every 15 minutes (R2); weekly practice summary report (R24); day-before email reminders and emails (notifications); dentist day-end after start validation (R22)",
+      "why": "Steps cannot derive weekday or time-of-day from a datetime, compare \"HH:MM\" text with a datetime, list candidate slots, or schedule a reminder that is not a state move. Notifications are in-app only. Aggregated weekly reports are not a workflow step.",
+      "closest": "Booking refuses inactive treatments/dentists, past starts and any overlap (serialised per dentist); in-app notifications on booking and patient cancel. Working-hours/slot listing, reminders, report and R22 are not enforced here."
+    },
+    {
+      "need": "Test C2: Only free slots are offered around an existing booking",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C18: A second account with the same email is refused",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C28: Weekly practice summary",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C32: Dentist hours must make sense",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C26: Notes refused before treatment",
+      "why": "no route \"me/dentist-profile\": a person's own row is \"me/patient-profile\"",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C14: Dr Reed writes visit notes during treatment",
+      "why": "no route \"me/dentist-profile\": a person's own row is \"me/patient-profile\"",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C15: Patients never see visit notes",
+      "why": "no route \"me/dentist-profile\": a person's own row is \"me/patient-profile\"",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C21: Dr Reed starts and completes a visit",
+      "why": "no route \"me/dentist-profile\": a person's own row is \"me/patient-profile\"",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C22: Check-in is the receptionist's job",
+      "why": "no route \"me/dentist-profile\": a person's own row is \"me/patient-profile\"",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C30: Dentists work only their own appointments",
+      "why": "no route \"me/dentist-profile\": a person's own row is \"me/patient-profile\"",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C27: Dentists see only their own patients",
+      "why": "no route \"me/dentist-profile\": a person's own row is \"me/patient-profile\"",
+      "closest": "Left out of the proof"
+    }
+  ],
+  "api": {
+    "passed": 8,
+    "failed": 24,
+    "results": [
+      {
+        "id": "G1",
+        "name": "anonymous reads expose only ui.public fields",
+        "ok": true,
+        "ms": 0
+      },
+      {
+        "id": "G2",
+        "name": "rows outside publicWhere are invisible anonymously",
+        "ok": true,
+        "ms": 0
+      },
+      {
+        "id": "G3",
+        "name": "list access follows api.list for every role",
+        "ok": false,
+        "ms": 2145,
+        "error": "ADMIN GET treatments: expected 403, got 404"
+      },
+      {
+        "id": "G4",
+        "name": "system-only actions have no HTTP route",
+        "ok": false,
+        "ms": 1,
+        "error": "list Appointment: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/chairsidescheduler/appointments?limit=1\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "G5",
+        "name": "each workflow subject's state equals its last history entry",
+        "ok": false,
+        "ms": 1,
+        "error": "list Appointment: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/chairsidescheduler/appointments?limit=25\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "G6",
+        "name": "a list matches a unique field exactly (what a page loading a record by it relies on)",
+        "ok": true,
+        "ms": 0
+      },
+      {
+        "id": "G7",
+        "name": "two new customers can't see each other's rows or anyone else's",
+        "ok": true,
+        "ms": 446
+      },
+      {
+        "id": "G8",
+        "name": "a new customer can't open or act on somebody else's record",
+        "ok": true,
+        "ms": 207
+      },
+      {
+        "id": "G9",
+        "name": "server-owned fields refuse writes from the API",
+        "ok": true,
+        "ms": 0
+      },
+      {
+        "id": "G10",
+        "name": "pressing the same action twice at once has at most one winner",
+        "ok": true,
+        "ms": 0
+      },
+      {
+        "id": "C25",
+        "name": "Final appointments cannot be moved",
+        "ok": false,
+        "ms": 210,
+        "error": "find Treatment:name=Routine check-up and examination: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/chairsidescheduler/treatments?q=Routine%20check-up%20and%20examination&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C29",
+        "name": "A patient cannot change treatments",
+        "ok": false,
+        "ms": 193,
+        "error": "find Treatment:name=Composite filling: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/chairsidescheduler/treatments?q=Composite%20filling&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C31",
+        "name": "A treatment with no duration is refused",
+        "ok": true,
+        "ms": 19
+      },
+      {
+        "id": "C3",
+        "name": "An overlapping booking is refused",
+        "ok": false,
+        "ms": 408,
+        "error": "find DentistProfile:name=Dr Tom Reed: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/chairsidescheduler/dentist-profiles?q=Dr%20Tom%20Reed&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C4",
+        "name": "Two patients try to book the same slot at once",
+        "ok": false,
+        "ms": 406,
+        "error": "find DentistProfile:name=Dr Tom Reed: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/chairsidescheduler/dentist-profiles?q=Dr%20Tom%20Reed&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C5",
+        "name": "A cancelled slot can be booked again",
+        "ok": false,
+        "ms": 400,
+        "error": "find DentistProfile:name=Dr Tom Reed: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/chairsidescheduler/dentist-profiles?q=Dr%20Tom%20Reed&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C13",
+        "name": "Cancelling without a reason is refused",
+        "ok": false,
+        "ms": 217,
+        "error": "find Treatment:name=Routine check-up and examination: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/chairsidescheduler/treatments?q=Routine%20check-up%20and%20examination&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C33",
+        "name": "Marta adds a treatment and it becomes bookable",
+        "ok": false,
+        "ms": 225,
+        "error": "find DentistProfile:name=Dr Tom Reed: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/chairsidescheduler/dentist-profiles?q=Dr%20Tom%20Reed&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C7",
+        "name": "A slot ending after the dentist's day is refused",
+        "ok": false,
+        "ms": 228,
+        "error": "find DentistProfile:name=Dr Tom Reed: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/chairsidescheduler/dentist-profiles?q=Dr%20Tom%20Reed&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C8",
+        "name": "A booking in the past is refused",
+        "ok": false,
+        "ms": 227,
+        "error": "find DentistProfile:name=Dr Tom Reed: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/chairsidescheduler/dentist-profiles?q=Dr%20Tom%20Reed&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C9",
+        "name": "Priya cancels an appointment days ahead",
+        "ok": false,
+        "ms": 201,
+        "error": "find DentistProfile:name=Dr Tom Reed: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/chairsidescheduler/dentist-profiles?q=Dr%20Tom%20Reed&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C16",
+        "name": "Patients see only their own appointments",
+        "ok": false,
+        "ms": 376,
+        "error": "find Treatment:name=Routine check-up and examination: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/chairsidescheduler/treatments?q=Routine%20check-up%20and%20examination&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C12",
+        "name": "Marta cancels for a patient",
+        "ok": false,
+        "ms": 196,
+        "error": "find DentistProfile:name=Dr Tom Reed: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/chairsidescheduler/dentist-profiles?q=Dr%20Tom%20Reed&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C17",
+        "name": "A patient signs up before booking",
+        "ok": false,
+        "ms": 191,
+        "error": "find Treatment:name=Routine check-up and examination: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/chairsidescheduler/treatments?q=Routine%20check-up%20and%20examination&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C19",
+        "name": "Marta books a phone caller as a new patient",
+        "ok": false,
+        "ms": 5,
+        "error": "find Treatment:name=Routine check-up and examination: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/chairsidescheduler/treatments?q=Routine%20check-up%20and%20examination&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C1",
+        "name": "Priya books a filling online and it is confirmed instantly",
+        "ok": false,
+        "ms": 209,
+        "error": "find DentistProfile:name=Dr Tom Reed: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/chairsidescheduler/dentist-profiles?q=Dr%20Tom%20Reed&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C20",
+        "name": "A quick-add patient without a phone is refused",
+        "ok": false,
+        "ms": 6,
+        "error": "find Treatment:name=Routine check-up and examination: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/chairsidescheduler/treatments?q=Routine%20check-up%20and%20examination&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C6",
+        "name": "Changing a treatment's price does not change existing appointments",
+        "ok": false,
+        "ms": 229,
+        "error": "find DentistProfile:name=Dr Tom Reed: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/chairsidescheduler/dentist-profiles?q=Dr%20Tom%20Reed&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C24",
+        "name": "Inactive treatments cannot be booked",
+        "ok": false,
+        "ms": 221,
+        "error": "find DentistProfile:name=Dr Tom Reed: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/chairsidescheduler/dentist-profiles?q=Dr%20Tom%20Reed&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C23",
+        "name": "No-show only after the start time",
+        "ok": false,
+        "ms": 198,
+        "error": "find Treatment:name=Routine check-up and examination: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/chairsidescheduler/treatments?q=Routine%20check-up%20and%20examination&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C10",
+        "name": "Priya cannot cancel less than 24 hours ahead",
+        "ok": false,
+        "ms": 203,
+        "error": "find Treatment:name=Routine check-up and examination: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/chairsidescheduler/treatments?q=Routine%20check-up%20and%20examination&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C11",
+        "name": "Priya cannot cancel exactly 24 hours ahead",
+        "ok": false,
+        "ms": 219,
+        "error": "find Treatment:name=Routine check-up and examination: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/chairsidescheduler/treatments?q=Routine%20check-up%20and%20examination&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+      }
+    ]
+  },
+  "at": "2026-11-14T17:40:27.332Z",
+  "unproven": [
+    {
+      "where": "workflows/G3",
+      "message": "The test \"list access follows api.list for every role\" failed: ADMIN GET treatments: expected 403, got 404"
+    },
+    {
+      "where": "workflows/G4",
+      "message": "The test \"system-only actions have no HTTP route\" failed: list Appointment: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/chairsidescheduler/appointments?limit=1\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/G5",
+      "message": "The test \"each workflow subject's state equals its last history entry\" failed: list Appointment: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/chairsidescheduler/appointments?limit=25\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C25",
+      "message": "The test \"Final appointments cannot be moved\" failed: find Treatment:name=Routine check-up and examination: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/chairsidescheduler/treatments?q=Routine%20check-up%20and%20examination&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C29",
+      "message": "The test \"A patient cannot change treatments\" failed: find Treatment:name=Composite filling: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/chairsidescheduler/treatments?q=Composite%20filling&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C3",
+      "message": "The test \"An overlapping booking is refused\" failed: find DentistProfile:name=Dr Tom Reed: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/chairsidescheduler/dentist-profiles?q=Dr%20Tom%20Reed&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C4",
+      "message": "The test \"Two patients try to book the same slot at once\" failed: find DentistProfile:name=Dr Tom Reed: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/chairsidescheduler/dentist-profiles?q=Dr%20Tom%20Reed&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C5",
+      "message": "The test \"A cancelled slot can be booked again\" failed: find DentistProfile:name=Dr Tom Reed: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/chairsidescheduler/dentist-profiles?q=Dr%20Tom%20Reed&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C13",
+      "message": "The test \"Cancelling without a reason is refused\" failed: find Treatment:name=Routine check-up and examination: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/chairsidescheduler/treatments?q=Routine%20check-up%20and%20examination&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C33",
+      "message": "The test \"Marta adds a treatment and it becomes bookable\" failed: find DentistProfile:name=Dr Tom Reed: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/chairsidescheduler/dentist-profiles?q=Dr%20Tom%20Reed&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C7",
+      "message": "The test \"A slot ending after the dentist's day is refused\" failed: find DentistProfile:name=Dr Tom Reed: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/chairsidescheduler/dentist-profiles?q=Dr%20Tom%20Reed&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C8",
+      "message": "The test \"A booking in the past is refused\" failed: find DentistProfile:name=Dr Tom Reed: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/chairsidescheduler/dentist-profiles?q=Dr%20Tom%20Reed&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C9",
+      "message": "The test \"Priya cancels an appointment days ahead\" failed: find DentistProfile:name=Dr Tom Reed: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/chairsidescheduler/dentist-profiles?q=Dr%20Tom%20Reed&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C16",
+      "message": "The test \"Patients see only their own appointments\" failed: find Treatment:name=Routine check-up and examination: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/chairsidescheduler/treatments?q=Routine%20check-up%20and%20examination&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C12",
+      "message": "The test \"Marta cancels for a patient\" failed: find DentistProfile:name=Dr Tom Reed: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/chairsidescheduler/dentist-profiles?q=Dr%20Tom%20Reed&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C17",
+      "message": "The test \"A patient signs up before booking\" failed: find Treatment:name=Routine check-up and examination: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/chairsidescheduler/treatments?q=Routine%20check-up%20and%20examination&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C19",
+      "message": "The test \"Marta books a phone caller as a new patient\" failed: find Treatment:name=Routine check-up and examination: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/chairsidescheduler/treatments?q=Routine%20check-up%20and%20examination&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C1",
+      "message": "The test \"Priya books a filling online and it is confirmed instantly\" failed: find DentistProfile:name=Dr Tom Reed: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/chairsidescheduler/dentist-profiles?q=Dr%20Tom%20Reed&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C20",
+      "message": "The test \"A quick-add patient without a phone is refused\" failed: find Treatment:name=Routine check-up and examination: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/chairsidescheduler/treatments?q=Routine%20check-up%20and%20examination&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C6",
+      "message": "The test \"Changing a treatment's price does not change existing appointments\" failed: find DentistProfile:name=Dr Tom Reed: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/chairsidescheduler/dentist-profiles?q=Dr%20Tom%20Reed&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C24",
+      "message": "The test \"Inactive treatments cannot be booked\" failed: find DentistProfile:name=Dr Tom Reed: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/chairsidescheduler/dentist-profiles?q=Dr%20Tom%20Reed&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C23",
+      "message": "The test \"No-show only after the start time\" failed: find Treatment:name=Routine check-up and examination: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/chairsidescheduler/treatments?q=Routine%20check-up%20and%20examination&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C10",
+      "message": "The test \"Priya cannot cancel less than 24 hours ahead\" failed: find Treatment:name=Routine check-up and examination: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/chairsidescheduler/treatments?q=Routine%20check-up%20and%20examination&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C11",
+      "message": "The test \"Priya cannot cancel exactly 24 hours ahead\" failed: find Treatment:name=Routine check-up and examination: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/chairsidescheduler/treatments?q=Routine%20check-up%20and%20examination&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+    }
+  ],
+  "tier": "complex",
+  "domain": null,
+  "browser": {
+    "app": "chairsidescheduler",
+    "database": "chairsidescheduler_proof_mwgphldt",
+    "passed": 1,
+    "failed": 7,
+    "results": [
+      {
+        "id": "C5",
+        "name": "A cancelled slot can be booked again",
+        "ok": false,
+        "ms": 1268,
+        "error": "no page offers \"addTreatment\" to this person: the screens can't do what the API can"
+      },
+      {
+        "id": "C33",
+        "name": "Marta adds a treatment and it becomes bookable",
+        "ok": false,
+        "ms": 250,
+        "error": "no page offers \"addTreatment\" to this person: the screens can't do what the API can"
+      },
+      {
+        "id": "C9",
+        "name": "Priya cancels an appointment days ahead",
+        "ok": false,
+        "ms": 344,
+        "error": "no page offers \"addTreatment\" to this person: the screens can't do what the API can"
+      },
+      {
+        "id": "C12",
+        "name": "Marta cancels for a patient",
+        "ok": false,
+        "ms": 599,
+        "error": "no page offers \"addTreatment\" to this person: the screens can't do what the API can"
+      },
+      {
+        "id": "C17",
+        "name": "A patient signs up before booking",
+        "ok": true,
+        "ms": 7512
+      },
+      {
+        "id": "C19",
+        "name": "Marta books a phone caller as a new patient",
+        "ok": false,
+        "ms": 3479,
+        "error": "step 2 (GET /chairsidescheduler/appointments/undefined): expected 2xx, got 404 {\"message\":\"Appointment not found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C1",
+        "name": "Priya books a filling online and it is confirmed instantly",
+        "ok": false,
+        "ms": 240,
+        "error": "no page offers \"addTreatment\" to this person: the screens can't do what the API can"
+      },
+      {
+        "id": "C6",
+        "name": "Changing a treatment's price does not change existing appointments",
+        "ok": false,
+        "ms": 220,
+        "error": "no page offers \"addTreatment\" to this person: the screens can't do what the API can"
+      }
+    ]
+  }
+}

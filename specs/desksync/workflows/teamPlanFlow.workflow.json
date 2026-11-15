@@ -1,0 +1,20 @@
+{"kind": "stateMachine", "name": "teamPlanFlow", "label": "Team day poll", "subject": "TeamPlan", "initial": "OPEN", "states": ["OPEN", "CONFIRMED", "CANCELLED"], "final": ["CANCELLED"], "transitions": [
+  {"action": "chooseDay", "label": "Choose day", "from": ["OPEN"], "to": "CONFIRMED", "roles": "TEAM_LEAD|FACILITIES", "pre": {"requireFields": ["chosenDate"]}, "effects": [
+    {"aggregate": {
+      "entity": "TeamPlan",
+      "id": "$row.id",
+      "set": {"expectedPeople": {
+        "fn": "count",
+        "of": "Availability",
+        "via": "plan",
+        "where": {"date": "$row.chosenDate", "canCome": true}
+      }}
+    }},
+    {"notify": {
+      "to": {"roles": ["STAFF"]},
+      "title": "{team} will meet in the office on {date:chosenDate}",
+      "kind": "teamDays"
+    }}
+  ]},
+  {"action": "cancel", "label": "Cancel poll", "from": ["OPEN", "CONFIRMED"], "to": "CANCELLED", "roles": "TEAM_LEAD|FACILITIES", "ui": {"confirm": "Cancel this poll?", "danger": true}}
+]}

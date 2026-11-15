@@ -1,0 +1,600 @@
+{"actors": {"admin": {"role": "ADMIN"}}, "cases": [
+  {"id": "C25", "title": "Invalid credit quantities are refused", "rules": ["R25"], "actors": {"m": {"register": "memberSignup"}}, "steps": [
+    {"as": "m", "do": "buyCredits", "with": {"credits": 0}, "expect": "refused"},
+    {"as": "m", "do": "buyCredits", "with": {"credits": 2.5}, "expect": "refused"},
+    {"list": "CreditPurchase", "query": {}, "as": "m", "save": "p", "check": [{"path": "$p.total", "equals": 0}]}
+  ]},
+  {"id": "C26", "title": "Only the company admin buys for the pool", "rules": ["R26", "R24"], "actors": {"mgr": {"role": "MANAGER"}, "a": {"register": "memberSignup"}, "m": {"register": "memberSignup"}}, "steps": [
+    {"get": "me/member-profile", "as": "a", "save": "ap"},
+    {"get": "me/member-profile", "as": "m", "save": "mp"},
+    {
+      "as": "mgr",
+      "do": "createCompany",
+      "with": {"name": "Pool Co {uid}", "billingEmail": "pool{uid}@example.com", "plan": "ref:Plan:name=Starter", "adminMember": "$ap.id"},
+      "save": "co"
+    },
+    {"as": "mgr", "do": "addPerson", "on": "$co", "with": {"person": "$mp.id"}},
+    {"as": "m", "do": "buyCredits", "with": {"credits": 50}, "expect": "refused"},
+    {"as": "a", "do": "buyCredits", "with": {"credits": 50}},
+    {"list": "CreditPurchase", "query": {}, "as": "a", "save": "p", "check": [
+      {"path": "$p.data.0.amount", "equals": 10000},
+      {"path": "$p.data.0.credits", "equals": 50}
+    ]}
+  ]},
+  {
+    "id": "C27",
+    "title": "Pausing keeps confirmed bookings",
+    "rules": ["R27"],
+    "actors": {"mgr": {"role": "MANAGER"}, "m": {"register": "memberSignup"}},
+    "steps": [
+      {"get": "me/member-profile", "as": "m", "save": "mp"},
+      {"as": "mgr", "do": "createMembership", "with": {"member": "$mp.id", "plan": "ref:Plan:name=Starter", "startDate": "now+0d"}, "save": "ms"},
+      {
+        "as": "m",
+        "do": "book",
+        "with": {"resource": "ref:Resource:name=Hot Desk 3 Garden", "day": "now+{n}d", "startHour": 10, "hours": 1},
+        "save": "b1"
+      },
+      {
+        "as": "m",
+        "do": "book",
+        "with": {"resource": "ref:Resource:name=Hot Desk 3 Garden", "day": "now+{n}d", "startHour": 13, "hours": 1},
+        "save": "b2"
+      },
+      {"read": "Membership", "on": "$ms", "as": "mgr", "save": "before"},
+      {"as": "mgr", "do": "membershipFlow.pause", "on": "$ms"},
+      {"read": "Membership", "on": "$ms", "as": "mgr", "save": "after", "check": [
+        {"path": "$after.state", "equals": "PAUSED"},
+        {"path": "$after.creditsRemaining", "equals": "$before.creditsRemaining"}
+      ]},
+      {"read": "Booking", "on": "$b1", "as": "mgr", "save": "r1", "check": [{"path": "$r1.state", "equals": "CONFIRMED"}]},
+      {"read": "Booking", "on": "$b2", "as": "mgr", "save": "r2", "check": [{"path": "$r2.state", "equals": "CONFIRMED"}]},
+      {"as": "mgr", "do": "membershipFlow.resume", "on": "$ms"},
+      {"read": "Membership", "on": "$ms", "as": "mgr", "save": "fin", "check": [{"path": "$fin.state", "equals": "ACTIVE"}]}
+    ],
+    "browser": true
+  },
+  {
+    "id": "C28",
+    "title": "Cancelling a membership cancels and refunds future bookings",
+    "rules": ["R28"],
+    "actors": {"mgr": {"role": "MANAGER"}, "m": {"register": "memberSignup"}},
+    "steps": [
+      {"get": "me/member-profile", "as": "m", "save": "mp"},
+      {"as": "mgr", "do": "createMembership", "with": {"member": "$mp.id", "plan": "ref:Plan:name=Starter", "startDate": "now+0d"}, "save": "ms"},
+      {
+        "as": "m",
+        "do": "book",
+        "with": {"resource": "ref:Resource:name=Hot Desk 3 Garden", "day": "now+{n}d", "startHour": 10, "hours": 1},
+        "save": "b1"
+      },
+      {
+        "as": "m",
+        "do": "book",
+        "with": {"resource": "ref:Resource:name=Hot Desk 3 Garden", "day": "now+{n}d", "startHour": 13, "hours": 1},
+        "save": "b2"
+      },
+      {"as": "mgr", "do": "membershipFlow.cancelMembership", "on": "$ms", "expect": "refused"},
+      {"as": "mgr", "do": "membershipFlow.cancelMembership", "on": "$ms", "with": {"note": "Member left"}},
+      {"read": "Membership", "on": "$ms", "as": "mgr", "save": "after", "check": [
+        {"path": "$after.state", "equals": "CANCELLED"},
+        {"path": "$after.creditsRemaining", "equals": 65}
+      ]},
+      {"read": "Booking", "on": "$b1", "as": "mgr", "save": "r1", "check": [{"path": "$r1.state", "equals": "CANCELLED"}]},
+      {"read": "Booking", "on": "$b2", "as": "mgr", "save": "r2", "check": [{"path": "$r2.state", "equals": "CANCELLED"}]}
+    ],
+    "browser": true
+  },
+  {
+    "id": "C1",
+    "title": "Member books a meeting room and pays in credits",
+    "rules": ["R2", "R5", "R6", "R35"],
+    "actors": {"mgr": {"role": "MANAGER"}, "m": {"register": "memberSignup"}},
+    "steps": [
+      {"as": "mgr", "do": "createPlan", "with": {"name": "P{uid}", "monthlyCredits": 60, "monthlyPrice": 10000}, "save": "plan"},
+      {"get": "me/member-profile", "as": "m", "save": "mp"},
+      {"as": "mgr", "do": "createMembership", "with": {"member": "$mp.id", "plan": "$plan.id", "startDate": "now"}, "save": "ms"},
+      {"as": "mgr", "do": "createResource", "with": {"name": "Burn{uid}", "type": "HOT_DESK", "capacity": 1, "creditsPerHour": 12}, "save": "burn"},
+      {
+        "as": "mgr",
+        "do": "createResource",
+        "with": {"name": "Room{uid}", "type": "MEETING_ROOM_12", "capacity": 12, "creditsPerHour": 4},
+        "save": "room"
+      },
+      {"as": "m", "do": "book", "with": {"resource": "$burn.id", "day": "now+{n}d", "startHour": 8, "hours": 4}, "save": "b0"},
+      {"as": "m", "do": "book", "with": {"resource": "$room.id", "day": "now+{n}d", "startHour": 10, "hours": 2}, "save": "b"},
+      {"read": "Booking", "on": "$b", "as": "m", "save": "brow", "check": [
+        {"path": "$brow.state", "equals": "CONFIRMED"},
+        {"path": "$brow.creditsCharged", "equals": 8}
+      ]},
+      {"read": "Membership", "on": "$ms", "as": "m", "save": "msrow", "check": [{"path": "$msrow.creditsRemaining", "equals": 4}]}
+    ],
+    "browser": true
+  },
+  {"id": "C29", "title": "Voiding needs a reason and paid invoices are final", "rules": ["R29"], "actors": {"mgr": {"role": "MANAGER"}, "m": {"register": "memberSignup"}}, "steps": [
+    {"get": "me/member-profile", "as": "m", "save": "mp"},
+    {"as": "mgr", "do": "createInvoice", "with": {"member": "$mp.id", "periodStart": "now+0d", "planFee": 10000}, "save": "i1"},
+    {"as": "mgr", "do": "invoiceFlow.send", "on": "$i1"},
+    {"as": "mgr", "do": "invoiceFlow.void", "on": "$i1", "expect": "refused"},
+    {"as": "mgr", "do": "invoiceFlow.void", "on": "$i1", "with": {"note": "Billed in error"}},
+    {"read": "Invoice", "on": "$i1", "as": "mgr", "save": "r1", "check": [{"path": "$r1.state", "equals": "VOID"}]},
+    {"as": "mgr", "do": "createInvoice", "with": {"member": "$mp.id", "periodStart": "now+0d", "planFee": 10000}, "save": "i2"},
+    {"as": "mgr", "do": "invoiceFlow.send", "on": "$i2"},
+    {"as": "mgr", "do": "invoiceFlow.markPaid", "on": "$i2"},
+    {"as": "mgr", "do": "invoiceFlow.void", "on": "$i2", "with": {"note": "Billed in error"}, "expect": "refused"},
+    {"read": "Invoice", "on": "$i2", "as": "mgr", "save": "r2", "check": [{"path": "$r2.state", "equals": "PAID"}]}
+  ]},
+  {"id": "C30", "title": "Invoice moves are the manager's, overdue only after due date", "rules": ["R30"], "actors": {"mgr": {"role": "MANAGER"}, "m": {"register": "memberSignup"}}, "steps": [
+    {"get": "me/member-profile", "as": "m", "save": "mp"},
+    {"as": "mgr", "do": "createInvoice", "with": {"member": "$mp.id", "periodStart": "now+0d", "planFee": 10000}, "save": "i"},
+    {"as": "m", "do": "invoiceFlow.send", "on": "$i", "expect": 403},
+    {"as": "mgr", "do": "invoiceFlow.send", "on": "$i"},
+    {"as": "m", "do": "invoiceFlow.markPaid", "on": "$i", "expect": 403},
+    {"as": "mgr", "do": "invoiceFlow.markOverdue", "on": "$i", "expect": "refused"},
+    {"clock": "+60d"},
+    {"as": "mgr", "do": "invoiceFlow.markOverdue", "on": "$i"},
+    {"read": "Invoice", "on": "$i", "as": "mgr", "save": "o", "check": [{"path": "$o.state", "equals": "OVERDUE"}]},
+    {"as": "mgr", "do": "invoiceFlow.markPaid", "on": "$i"},
+    {"read": "Invoice", "on": "$i", "as": "mgr", "save": "p", "check": [{"path": "$p.state", "equals": "PAID"}]}
+  ]},
+  {"id": "C2", "title": "Low credit warning only once below 20%", "rules": ["R36"], "actors": {"mgr": {"role": "MANAGER"}, "m": {"register": "memberSignup"}}, "steps": [
+    {"as": "mgr", "do": "createPlan", "with": {"name": "P{uid}", "monthlyCredits": 60, "monthlyPrice": 10000}, "save": "plan"},
+    {"get": "me/member-profile", "as": "m", "save": "mp"},
+    {"as": "mgr", "do": "createMembership", "with": {"member": "$mp.id", "plan": "$plan.id", "startDate": "now"}, "save": "ms"},
+    {"as": "mgr", "do": "createResource", "with": {"name": "Burn{uid}", "type": "HOT_DESK", "capacity": 1, "creditsPerHour": 47}, "save": "burn"},
+    {"as": "mgr", "do": "createResource", "with": {"name": "Desk{uid}", "type": "HOT_DESK", "capacity": 1, "creditsPerHour": 1}, "save": "desk"},
+    {"as": "m", "do": "book", "with": {"resource": "$burn.id", "day": "now+{n}d", "startHour": 8, "hours": 1}, "save": "b0"},
+    {"read": "Membership", "on": "$ms", "as": "m", "save": "s0", "check": [{"path": "$s0.creditsRemaining", "equals": 13}]},
+    {"as": "m", "do": "book", "with": {"resource": "$desk.id", "day": "now+{n}d", "startHour": 10, "hours": 1}, "save": "b1"},
+    {"read": "Membership", "on": "$ms", "as": "m", "save": "s1", "check": [{"path": "$s1.creditsRemaining", "equals": 12}]},
+    {"as": "m", "do": "book", "with": {"resource": "$desk.id", "day": "now+{n}d", "startHour": 11, "hours": 1}, "save": "b2"},
+    {"read": "Membership", "on": "$ms", "as": "m", "save": "s2", "check": [{"path": "$s2.creditsRemaining", "equals": 11}]}
+  ]},
+  {"id": "C31", "title": "Members cannot change the space's setup", "rules": ["R31"], "actors": {"mgr": {"role": "MANAGER"}, "m": {"register": "memberSignup"}}, "steps": [
+    {
+      "as": "mgr",
+      "do": "createResource",
+      "with": {"name": "Meeting Room A {uid}", "type": "HOT_DESK", "capacity": 4, "creditsPerHour": 3},
+      "save": "res"
+    },
+    {"as": "m", "do": "updateResource", "on": "$res", "with": {"capacity": 4, "creditsPerHour": 9}, "expect": 403},
+    {"read": "Resource", "on": "$res", "as": "mgr", "save": "r1", "check": [{"path": "$r1.creditsPerHour", "equals": 3}]},
+    {"get": "me/member-profile", "as": "m", "save": "mp"},
+    {"as": "m", "do": "createMembership", "with": {"member": "$mp.id", "plan": "ref:Plan:name=Starter", "startDate": "now+0d"}, "expect": 403},
+    {"as": "mgr", "do": "updateResource", "on": "$res", "with": {"capacity": 4, "creditsPerHour": 5}},
+    {"read": "Resource", "on": "$res", "as": "mgr", "save": "r2", "check": [{"path": "$r2.creditsPerHour", "equals": 5}]}
+  ]},
+  {"id": "C3", "title": "Booking refused for too few credits", "rules": ["R3"], "actors": {"mgr": {"role": "MANAGER"}, "m": {"register": "memberSignup"}}, "steps": [
+    {"as": "mgr", "do": "createPlan", "with": {"name": "P{uid}", "monthlyCredits": 60, "monthlyPrice": 10000}, "save": "plan"},
+    {"get": "me/member-profile", "as": "m", "save": "mp"},
+    {"as": "mgr", "do": "createMembership", "with": {"member": "$mp.id", "plan": "$plan.id", "startDate": "now"}, "save": "ms"},
+    {"as": "mgr", "do": "createResource", "with": {"name": "Burn{uid}", "type": "HOT_DESK", "capacity": 1, "creditsPerHour": 14}, "save": "burn"},
+    {
+      "as": "mgr",
+      "do": "createResource",
+      "with": {"name": "Room{uid}", "type": "MEETING_ROOM_12", "capacity": 12, "creditsPerHour": 4},
+      "save": "room"
+    },
+    {"as": "m", "do": "book", "with": {"resource": "$burn.id", "day": "now+{n}d", "startHour": 8, "hours": 4}, "save": "b0"},
+    {"as": "m", "do": "book", "with": {"resource": "$room.id", "day": "now+{n}d", "startHour": 13, "hours": 2}, "expect": "refused"},
+    {"read": "Membership", "on": "$ms", "as": "m", "save": "s", "check": [{"path": "$s.creditsRemaining", "equals": 4}]},
+    {"list": "Booking", "query": {"resource": "$room.id"}, "as": "m", "save": "rows", "check": [{"path": "$rows.total", "equals": 0}]}
+  ]},
+  {"id": "C32", "title": "Only one live membership per member", "rules": ["R32"], "actors": {"mgr": {"role": "MANAGER"}, "m": {"register": "memberSignup"}}, "steps": [
+    {"get": "me/member-profile", "as": "m", "save": "mp"},
+    {"as": "mgr", "do": "createMembership", "with": {"member": "$mp.id", "plan": "ref:Plan:name=Pro", "startDate": "now+0d"}, "save": "ms"},
+    {"as": "mgr", "do": "createMembership", "with": {"member": "$mp.id", "plan": "ref:Plan:name=Pro", "startDate": "now+0d"}, "expect": "refused"},
+    {"as": "mgr", "do": "membershipFlow.cancelMembership", "on": "$ms", "with": {"note": "Switching"}},
+    {"as": "mgr", "do": "createMembership", "with": {"member": "$mp.id", "plan": "ref:Plan:name=Pro", "startDate": "now+0d"}, "save": "ms2"}
+  ]},
+  {"id": "C33", "title": "Plan credits must match unlimited", "rules": ["R33"], "actors": {"mgr": {"role": "MANAGER"}}, "steps": [
+    {"as": "mgr", "do": "createPlan", "with": {"name": "Bad A {uid}", "unlimited": false, "monthlyPrice": 10000}, "expect": "refused"},
+    {
+      "as": "mgr",
+      "do": "createPlan",
+      "with": {"name": "Bad B {uid}", "unlimited": false, "monthlyCredits": 0, "monthlyPrice": 10000},
+      "expect": "refused"
+    },
+    {"as": "mgr", "do": "createPlan", "with": {"name": "Unl {uid}", "unlimited": true, "monthlyPrice": 10000}, "save": "p"}
+  ]},
+  {"id": "C4", "title": "Booking that uses the last credits exactly", "rules": ["R3", "R5"], "actors": {"mgr": {"role": "MANAGER"}, "m": {"register": "memberSignup"}}, "steps": [
+    {"as": "mgr", "do": "createPlan", "with": {"name": "P{uid}", "monthlyCredits": 8, "monthlyPrice": 5000}, "save": "plan"},
+    {"get": "me/member-profile", "as": "m", "save": "mp"},
+    {"as": "mgr", "do": "createMembership", "with": {"member": "$mp.id", "plan": "$plan.id", "startDate": "now"}, "save": "ms"},
+    {
+      "as": "mgr",
+      "do": "createResource",
+      "with": {"name": "Room{uid}", "type": "MEETING_ROOM_12", "capacity": 12, "creditsPerHour": 4},
+      "save": "room"
+    },
+    {"as": "m", "do": "book", "with": {"resource": "$room.id", "day": "now+{n}d", "startHour": 10, "hours": 2}, "save": "b"},
+    {"read": "Booking", "on": "$b", "as": "m", "save": "brow", "check": [{"path": "$brow.state", "equals": "CONFIRMED"}]},
+    {"read": "Membership", "on": "$ms", "as": "m", "save": "s", "check": [{"path": "$s.creditsRemaining", "equals": 0}]}
+  ]},
+  {
+    "id": "C5",
+    "title": "Unlimited plan is never blocked",
+    "rules": ["R4"],
+    "actors": {"mgr": {"role": "MANAGER"}, "m": {"register": "memberSignup"}},
+    "steps": [
+      {"as": "mgr", "do": "createPlan", "with": {"name": "U{uid}", "unlimited": true, "monthlyPrice": 20000}, "save": "plan"},
+      {"get": "me/member-profile", "as": "m", "save": "mp"},
+      {"as": "mgr", "do": "createMembership", "with": {"member": "$mp.id", "plan": "$plan.id", "startDate": "now"}, "save": "ms"},
+      {"read": "Membership", "on": "$ms", "as": "m", "save": "before"},
+      {
+        "as": "mgr",
+        "do": "createResource",
+        "with": {"name": "Room{uid}", "type": "MEETING_ROOM_12", "capacity": 8, "creditsPerHour": 6},
+        "save": "room"
+      },
+      {"as": "m", "do": "book", "with": {"resource": "$room.id", "day": "now+{n}d", "startHour": 10, "hours": 3}, "save": "b"},
+      {"read": "Booking", "on": "$b", "as": "m", "save": "brow", "check": [
+        {"path": "$brow.state", "equals": "CONFIRMED"},
+        {"path": "$brow.creditsCharged", "equals": 18}
+      ]},
+      {"read": "Membership", "on": "$ms", "as": "m", "save": "after", "check": [{"path": "$after.creditsRemaining", "equals": "$before.creditsRemaining"}]}
+    ],
+    "browser": true
+  },
+  {"id": "C6", "title": "Bookings outside opening hours are refused", "rules": ["R6"], "actors": {"mgr": {"role": "MANAGER"}, "m": {"register": "memberSignup"}}, "steps": [
+    {"as": "mgr", "do": "createPlan", "with": {"name": "P{uid}", "monthlyCredits": 60, "monthlyPrice": 10000}, "save": "plan"},
+    {"get": "me/member-profile", "as": "m", "save": "mp"},
+    {"as": "mgr", "do": "createMembership", "with": {"member": "$mp.id", "plan": "$plan.id", "startDate": "now"}, "save": "ms"},
+    {"as": "mgr", "do": "createResource", "with": {"name": "Desk{uid}", "type": "HOT_DESK", "capacity": 1, "creditsPerHour": 1}, "save": "desk"},
+    {"as": "m", "do": "book", "with": {"resource": "$desk.id", "day": "now+{n}d", "startHour": 19, "hours": 2}, "expect": "refused"},
+    {"as": "m", "do": "book", "with": {"resource": "$desk.id", "day": "now+{n}d", "startHour": 7, "hours": 2}, "expect": "refused"},
+    {"as": "m", "do": "book", "with": {"resource": "$desk.id", "day": "now+{n}d", "startHour": 18, "hours": 2}, "save": "b"},
+    {"read": "Booking", "on": "$b", "as": "m", "save": "brow", "check": [{"path": "$brow.state", "equals": "CONFIRMED"}]}
+  ]},
+  {"id": "C7", "title": "Overlapping booking of the same resource is refused", "rules": ["R7"], "actors": {"mgr": {"role": "MANAGER"}, "m1": {"register": "memberSignup"}, "m2": {"register": "memberSignup"}}, "steps": [
+    {"as": "mgr", "do": "createPlan", "with": {"name": "P{uid}", "monthlyCredits": 60, "monthlyPrice": 10000}, "save": "plan"},
+    {"get": "me/member-profile", "as": "m1", "save": "mp1"},
+    {"get": "me/member-profile", "as": "m2", "save": "mp2"},
+    {"as": "mgr", "do": "createMembership", "with": {"member": "$mp1.id", "plan": "$plan.id", "startDate": "now"}, "save": "ms1"},
+    {"as": "mgr", "do": "createMembership", "with": {"member": "$mp2.id", "plan": "$plan.id", "startDate": "now"}, "save": "ms2"},
+    {
+      "as": "mgr",
+      "do": "createResource",
+      "with": {"name": "Room{uid}", "type": "MEETING_ROOM_12", "capacity": 12, "creditsPerHour": 4},
+      "save": "room"
+    },
+    {"as": "m1", "do": "book", "with": {"resource": "$room.id", "day": "now+{n}d", "startHour": 10, "hours": 2}, "save": "b1"},
+    {"as": "m2", "do": "book", "with": {"resource": "$room.id", "day": "now+{n}d", "startHour": 11, "hours": 2}, "expect": "refused"},
+    {"as": "m2", "do": "book", "with": {"resource": "$room.id", "day": "now+{n}d", "startHour": 12, "hours": 1}, "save": "b2"},
+    {"read": "Booking", "on": "$b2", "as": "m2", "save": "r2", "check": [{"path": "$r2.state", "equals": "CONFIRMED"}]},
+    {"as": "m1", "do": "bookingFlow.cancel", "on": "$b1"},
+    {"as": "m2", "do": "book", "with": {"resource": "$room.id", "day": "now+{n}d", "startHour": 10, "hours": 1}, "save": "b3"},
+    {"read": "Booking", "on": "$b3", "as": "m2", "save": "r3", "check": [{"path": "$r3.state", "equals": "CONFIRMED"}]}
+  ]},
+  {"id": "C8", "title": "Zero-length bookings are refused", "rules": ["R1"], "actors": {"mgr": {"role": "MANAGER"}, "m": {"register": "memberSignup"}}, "steps": [
+    {"as": "mgr", "do": "createPlan", "with": {"name": "P{uid}", "monthlyCredits": 60, "monthlyPrice": 10000}, "save": "plan"},
+    {"get": "me/member-profile", "as": "m", "save": "mp"},
+    {"as": "mgr", "do": "createMembership", "with": {"member": "$mp.id", "plan": "$plan.id", "startDate": "now"}, "save": "ms"},
+    {"as": "mgr", "do": "createResource", "with": {"name": "Desk{uid}", "type": "HOT_DESK", "capacity": 1, "creditsPerHour": 1}, "save": "desk"},
+    {"as": "m", "do": "book", "with": {"resource": "$desk.id", "day": "now+{n}d", "startHour": 10, "hours": 0}, "expect": "refused"},
+    {"read": "Membership", "on": "$ms", "as": "m", "save": "s", "check": [{"path": "$s.creditsRemaining", "equals": 60}]}
+  ]},
+  {"id": "C10", "title": "Paused member cannot book", "rules": ["R9"], "actors": {"mgr": {"role": "MANAGER"}, "m": {"register": "memberSignup"}}, "steps": [
+    {"as": "mgr", "do": "createPlan", "with": {"name": "P{uid}", "monthlyCredits": 60, "monthlyPrice": 10000}, "save": "plan"},
+    {"get": "me/member-profile", "as": "m", "save": "mp"},
+    {"as": "mgr", "do": "createMembership", "with": {"member": "$mp.id", "plan": "$plan.id", "startDate": "now"}, "save": "ms"},
+    {"as": "mgr", "do": "membershipFlow.pause", "on": "$ms"},
+    {"as": "mgr", "do": "createResource", "with": {"name": "Desk{uid}", "type": "HOT_DESK", "capacity": 1, "creditsPerHour": 1}, "save": "desk"},
+    {"as": "m", "do": "book", "with": {"resource": "$desk.id", "day": "now+1d", "startHour": 9, "hours": 1}, "expect": "refused"},
+    {"list": "Booking", "query": {"resource": "$desk.id"}, "as": "m", "save": "rows", "check": [{"path": "$rows.total", "equals": 0}]}
+  ]},
+  {"id": "C11", "title": "Booking in the past is refused", "rules": ["R10"], "actors": {"mgr": {"role": "MANAGER"}, "m": {"register": "memberSignup"}}, "steps": [
+    {"as": "mgr", "do": "createPlan", "with": {"name": "P{uid}", "monthlyCredits": 60, "monthlyPrice": 10000}, "save": "plan"},
+    {"get": "me/member-profile", "as": "m", "save": "mp"},
+    {"as": "mgr", "do": "createMembership", "with": {"member": "$mp.id", "plan": "$plan.id", "startDate": "now"}, "save": "ms"},
+    {"as": "mgr", "do": "createResource", "with": {"name": "Desk{uid}", "type": "HOT_DESK", "capacity": 1, "creditsPerHour": 1}, "save": "desk"},
+    {"as": "m", "do": "book", "with": {"resource": "$desk.id", "day": "now-1d", "startHour": 10, "hours": 1}, "expect": "refused"}
+  ]},
+  {
+    "id": "C14",
+    "title": "No-show forfeits credits and tells the manager",
+    "rules": ["R12"],
+    "actors": {"mgr": {"role": "MANAGER"}, "m": {"register": "memberSignup"}},
+    "steps": [
+      {"as": "mgr", "do": "createPlan", "with": {"name": "Plan {uid}", "monthlyCredits": 12, "monthlyPrice": 14900}, "save": "plan"},
+      {"as": "mgr", "do": "createResource", "with": {"name": "Desk {uid}", "type": "HOT_DESK", "capacity": 1, "creditsPerHour": 4}, "save": "res"},
+      {"get": "me/member-profile", "as": "m", "save": "mp"},
+      {"as": "mgr", "do": "createMembership", "with": {"member": "$mp.id", "plan": "$plan.id", "startDate": "now-1d"}, "save": "ms"},
+      {
+        "as": "m",
+        "do": "book",
+        "with": {"member": "$mp.id", "resource": "$res.id", "day": "now+{n}d", "startHour": 10, "hours": 2},
+        "save": "b"
+      },
+      {"as": "mgr", "do": "bookingFlow.markNoShow", "on": "$b"},
+      {"read": "Booking", "on": "$b", "as": "mgr", "save": "r", "check": [
+        {"path": "$r.state", "equals": "NO_SHOW"},
+        {"path": "$r.creditsRefunded", "equals": 0}
+      ]},
+      {"read": "Membership", "on": "$ms", "as": "m", "save": "m1", "check": [{"path": "$m1.creditsRemaining", "equals": 4}]}
+    ],
+    "browser": true
+  },
+  {
+    "id": "C12",
+    "title": "Early cancellation refunds in full",
+    "rules": ["R11", "R35"],
+    "actors": {"mgr": {"role": "MANAGER"}, "m": {"register": "memberSignup"}},
+    "steps": [
+      {"as": "mgr", "do": "createPlan", "with": {"name": "P{uid}", "monthlyCredits": 60, "monthlyPrice": 10000}, "save": "plan"},
+      {"get": "me/member-profile", "as": "m", "save": "mp"},
+      {"as": "mgr", "do": "createMembership", "with": {"member": "$mp.id", "plan": "$plan.id", "startDate": "now"}, "save": "ms"},
+      {"as": "mgr", "do": "createResource", "with": {"name": "Burn{uid}", "type": "HOT_DESK", "capacity": 1, "creditsPerHour": 12}, "save": "burn"},
+      {
+        "as": "mgr",
+        "do": "createResource",
+        "with": {"name": "Room{uid}", "type": "MEETING_ROOM_12", "capacity": 12, "creditsPerHour": 4},
+        "save": "room"
+      },
+      {"as": "m", "do": "book", "with": {"resource": "$burn.id", "day": "now+{n}d", "startHour": 8, "hours": 4}, "save": "b0"},
+      {"as": "m", "do": "book", "with": {"resource": "$room.id", "day": "now+{n}d", "startHour": 10, "hours": 2}, "save": "b"},
+      {"read": "Membership", "on": "$ms", "as": "m", "save": "s1", "check": [{"path": "$s1.creditsRemaining", "equals": 4}]},
+      {"as": "m", "do": "bookingFlow.cancel", "on": "$b"},
+      {"read": "Booking", "on": "$b", "as": "m", "save": "brow", "check": [
+        {"path": "$brow.state", "equals": "CANCELLED"},
+        {"path": "$brow.creditsRefunded", "equals": 8}
+      ]},
+      {"read": "Membership", "on": "$ms", "as": "m", "save": "s2", "check": [{"path": "$s2.creditsRemaining", "equals": 12}]}
+    ],
+    "browser": true
+  },
+  {"id": "C15", "title": "Only the right people move a booking", "rules": ["R13"], "actors": {"mgr": {"role": "MANAGER"}, "m": {"register": "memberSignup"}, "o": {"register": "memberSignup"}}, "steps": [
+    {"as": "mgr", "do": "createPlan", "with": {"name": "Plan {uid}", "monthlyCredits": 20, "monthlyPrice": 14900}, "save": "plan"},
+    {"as": "mgr", "do": "createResource", "with": {"name": "Desk {uid}", "type": "HOT_DESK", "capacity": 1, "creditsPerHour": 4}, "save": "res"},
+    {"get": "me/member-profile", "as": "m", "save": "mp"},
+    {"get": "me/member-profile", "as": "o", "save": "op"},
+    {"as": "mgr", "do": "createMembership", "with": {"member": "$mp.id", "plan": "$plan.id", "startDate": "now-1d"}, "save": "ms"},
+    {"as": "mgr", "do": "createMembership", "with": {"member": "$op.id", "plan": "$plan.id", "startDate": "now-1d"}, "save": "os"},
+    {
+      "as": "o",
+      "do": "book",
+      "with": {"member": "$op.id", "resource": "$res.id", "day": "now+{n}d", "startHour": 10, "hours": 2},
+      "save": "ob"
+    },
+    {
+      "as": "m",
+      "do": "book",
+      "with": {"member": "$mp.id", "resource": "$res.id", "day": "now+{n}d", "startHour": 14, "hours": 2},
+      "save": "mb"
+    },
+    {"as": "m", "do": "bookingFlow.cancel", "on": "$ob", "expect": 403},
+    {"as": "m", "do": "bookingFlow.complete", "on": "$mb", "expect": 403},
+    {"as": "mgr", "do": "bookingFlow.complete", "on": "$mb"},
+    {"read": "Booking", "on": "$mb", "as": "mgr", "save": "r", "check": [{"path": "$r.state", "equals": "COMPLETED"}]},
+    {"as": "m", "do": "bookingFlow.cancel", "on": "$mb", "expect": "refused"}
+  ]},
+  {"id": "C16", "title": "Members see only their own records", "rules": ["R14"], "actors": {"mgr": {"role": "MANAGER"}, "m": {"register": "memberSignup"}, "o": {"register": "memberSignup"}}, "steps": [
+    {"as": "mgr", "do": "createPlan", "with": {"name": "Plan {uid}", "monthlyCredits": 20, "monthlyPrice": 14900}, "save": "plan"},
+    {"as": "mgr", "do": "createResource", "with": {"name": "Desk {uid}", "type": "HOT_DESK", "capacity": 1, "creditsPerHour": 4}, "save": "res"},
+    {"get": "me/member-profile", "as": "m", "save": "mp"},
+    {"get": "me/member-profile", "as": "o", "save": "op"},
+    {"as": "mgr", "do": "createMembership", "with": {"member": "$mp.id", "plan": "$plan.id", "startDate": "now-1d"}, "save": "ms"},
+    {"as": "mgr", "do": "createMembership", "with": {"member": "$op.id", "plan": "$plan.id", "startDate": "now-1d"}, "save": "os"},
+    {
+      "as": "m",
+      "do": "book",
+      "with": {"member": "$mp.id", "resource": "$res.id", "day": "now+{n}d", "startHour": 10, "hours": 2},
+      "save": "mb"
+    },
+    {
+      "as": "o",
+      "do": "book",
+      "with": {"member": "$op.id", "resource": "$res.id", "day": "now+{n}d", "startHour": 14, "hours": 2},
+      "save": "ob"
+    },
+    {"as": "mgr", "do": "createInvoice", "with": {"member": "$mp.id", "periodStart": "now", "planFee": 14900}, "save": "mi"},
+    {"as": "mgr", "do": "createInvoice", "with": {"member": "$op.id", "periodStart": "now", "planFee": 14900}, "save": "oi"},
+    {"list": "Booking", "query": {}, "as": "m", "save": "bl", "check": [{"path": "$bl.total", "equals": 1}]},
+    {"list": "Invoice", "query": {}, "as": "m", "save": "il", "check": [{"path": "$il.total", "equals": 1}]},
+    {"read": "Invoice", "on": "$oi", "as": "m", "expect": 403}
+  ]},
+  {"id": "C19", "title": "Company admin sees only their company", "rules": ["R16"], "actors": {"pr": {"role": "COMPANY_ADMIN"}}, "steps": [
+    {"read": "Invoice", "on": "seed-invoice-2", "as": "pr", "save": "mine", "check": [{"path": "$mine.planFee", "equals": 11299}]},
+    {"read": "Booking", "on": "seed-booking-2", "as": "pr", "save": "mb", "check": [{"path": "$mb.extraCredits", "equals": 12}]},
+    {"read": "Invoice", "on": "seed-invoice-3", "as": "pr", "expect": 403},
+    {"read": "Booking", "on": "seed-booking-3", "as": "pr", "expect": 403}
+  ]},
+  {
+    "id": "C20",
+    "title": "Credits reset each month without rollover",
+    "rules": ["R19"],
+    "actors": {"mgr": {"role": "MANAGER"}, "m": {"register": "memberSignup"}},
+    "steps": [
+      {"as": "mgr", "do": "createPlan", "with": {"name": "Plan {uid}", "monthlyCredits": 60, "monthlyPrice": 14900}, "save": "plan"},
+      {"as": "mgr", "do": "createResource", "with": {"name": "Desk {uid}", "type": "HOT_DESK", "capacity": 1, "creditsPerHour": 7}, "save": "res"},
+      {"get": "me/member-profile", "as": "m", "save": "mp"},
+      {"as": "mgr", "do": "createMembership", "with": {"member": "$mp.id", "plan": "$plan.id", "startDate": "now-1d"}, "save": "ms"},
+      {
+        "as": "m",
+        "do": "book",
+        "with": {"member": "$mp.id", "resource": "$res.id", "day": "now+2d", "startHour": 8, "hours": 8},
+        "save": "b"
+      },
+      {"read": "Membership", "on": "$ms", "as": "m", "save": "m0", "check": [{"path": "$m0.creditsRemaining", "equals": 4}]},
+      {"clock": "+17d"},
+      {"as": "mgr", "do": "runMonthlyBilling"},
+      {"read": "Membership", "on": "$ms", "as": "m", "save": "m1", "check": [{"path": "$m1.creditsRemaining", "equals": 60}]}
+    ],
+    "browser": true
+  },
+  {
+    "id": "C21",
+    "title": "Monthly draft invoice with extras",
+    "rules": ["R20", "R21", "R22", "R24"],
+    "actors": {"mgr": {"role": "MANAGER"}, "m": {"register": "memberSignup"}},
+    "steps": [
+      {"as": "mgr", "do": "createPlan", "with": {"name": "Pro {uid}", "monthlyCredits": 60, "monthlyPrice": 14900}, "save": "plan"},
+      {"get": "me/member-profile", "as": "m", "save": "mp"},
+      {"as": "mgr", "do": "createMembership", "with": {"member": "$mp.id", "plan": "$plan.id", "startDate": "now-1d"}, "save": "ms"},
+      {"as": "m", "do": "buyCredits", "with": {"credits": 10}, "save": "p"},
+      {"clock": "+17d"},
+      {"as": "mgr", "do": "runMonthlyBilling"},
+      {"list": "Invoice", "query": {}, "as": "m", "save": "il", "check": [
+        {"path": "$il.total", "equals": 1},
+        {"path": "$il.data.0.state", "equals": "DRAFT"},
+        {"path": "$il.data.0.planFee", "equals": 14900},
+        {"path": "$il.data.0.extraCharges", "equals": 2000},
+        {"path": "$il.data.0.total", "equals": 16900},
+        {"path": "$il.data.0.dueDate", "isNull": false}
+      ]},
+      {"list": "CreditPurchase", "query": {}, "as": "m", "save": "pl", "check": [{"path": "$pl.data.0.invoice", "isNull": false}]}
+    ],
+    "browser": true
+  },
+  {"id": "C22", "title": "Extra credits are never billed twice", "rules": ["R24"], "actors": {"mgr": {"role": "MANAGER"}, "m": {"register": "memberSignup"}}, "steps": [
+    {"as": "mgr", "do": "createPlan", "with": {"name": "Pro {uid}", "monthlyCredits": 60, "monthlyPrice": 14900}, "save": "plan"},
+    {"get": "me/member-profile", "as": "m", "save": "mp"},
+    {"as": "mgr", "do": "createMembership", "with": {"member": "$mp.id", "plan": "$plan.id", "startDate": "now-1d"}, "save": "ms"},
+    {"as": "m", "do": "buyCredits", "with": {"credits": 10}},
+    {"clock": "+17d"},
+    {"as": "mgr", "do": "runMonthlyBilling"},
+    {"list": "CreditPurchase", "query": {}, "as": "m", "save": "p1"},
+    {"clock": "+31d"},
+    {"as": "mgr", "do": "runMonthlyBilling"},
+    {"list": "Invoice", "query": {}, "as": "m", "save": "il", "check": [{"path": "$il.total", "equals": 2}]},
+    {"list": "CreditPurchase", "query": {}, "as": "m", "save": "p2", "check": [
+      {"path": "$p2.total", "equals": 1},
+      {"path": "$p2.data.0.invoice", "equals": "$p1.data.0.invoice"}
+    ]}
+  ]},
+  {
+    "id": "C23",
+    "title": "One invoice per company, none for paused or cancelled",
+    "rules": ["R18", "R20"],
+    "actors": {"mgr": {"role": "MANAGER"}, "p1": {"register": "memberSignup"}, "p2": {"register": "memberSignup"}, "p3": {"register": "memberSignup"}, "q1": {"register": "memberSignup"}, "q2": {"register": "memberSignup"}},
+    "steps": [
+      {"as": "mgr", "do": "createPlan", "with": {"name": "Unlimited {uid}", "unlimited": true, "monthlyPrice": 120000}, "save": "plan"},
+      {"get": "me/member-profile", "as": "p1", "save": "a1"},
+      {"get": "me/member-profile", "as": "p2", "save": "a2"},
+      {"get": "me/member-profile", "as": "p3", "save": "a3"},
+      {"get": "me/member-profile", "as": "q1", "save": "b1"},
+      {"get": "me/member-profile", "as": "q2", "save": "b2"},
+      {"as": "mgr", "do": "createCompany", "with": {"name": "Co {uid}", "billingEmail": "co{uid}@example.com", "plan": "$plan.id"}, "save": "co"},
+      {"as": "mgr", "do": "addPerson", "on": "$co", "with": {"person": "$a1.id"}},
+      {"as": "mgr", "do": "addPerson", "on": "$co", "with": {"person": "$a2.id"}},
+      {"as": "mgr", "do": "addPerson", "on": "$co", "with": {"person": "$a3.id"}},
+      {"as": "mgr", "do": "createMembership", "with": {"member": "$b1.id", "plan": "$plan.id", "startDate": "now-1d"}, "save": "s1"},
+      {"as": "mgr", "do": "createMembership", "with": {"member": "$b2.id", "plan": "$plan.id", "startDate": "now-1d"}, "save": "s2"},
+      {"as": "mgr", "do": "membershipFlow.pause", "on": "$s1"},
+      {"as": "mgr", "do": "membershipFlow.cancelMembership", "on": "$s2", "with": {"note": "left"}},
+      {"clock": "+17d"},
+      {"as": "mgr", "do": "runMonthlyBilling"},
+      {"list": "Invoice", "query": {"company": "$co.id"}, "as": "mgr", "save": "ci", "check": [
+        {"path": "$ci.total", "equals": 1},
+        {"path": "$ci.data.0.total", "equals": 120000}
+      ]},
+      {"list": "Invoice", "query": {}, "as": "p1", "save": "i1", "check": [{"path": "$i1.total", "equals": 0}]},
+      {"list": "Invoice", "query": {}, "as": "p2", "save": "i2", "check": [{"path": "$i2.total", "equals": 0}]},
+      {"list": "Invoice", "query": {}, "as": "q1", "save": "j1", "check": [{"path": "$j1.total", "equals": 0}]},
+      {"list": "Invoice", "query": {}, "as": "q2", "save": "j2", "check": [{"path": "$j2.total", "equals": 0}]}
+    ]
+  },
+  {
+    "id": "C24",
+    "title": "Buying extra credits",
+    "rules": ["R23"],
+    "actors": {"mgr": {"role": "MANAGER"}, "m": {"register": "memberSignup"}, "o": {"register": "memberSignup"}},
+    "steps": [
+      {"as": "mgr", "do": "createPlan", "with": {"name": "Plan {uid}", "monthlyCredits": 4, "monthlyPrice": 14900}, "save": "plan"},
+      {"get": "me/member-profile", "as": "m", "save": "mp"},
+      {"get": "me/member-profile", "as": "o", "save": "op"},
+      {"as": "mgr", "do": "createMembership", "with": {"member": "$mp.id", "plan": "$plan.id", "startDate": "now-1d"}, "save": "ms"},
+      {"as": "mgr", "do": "createMembership", "with": {"member": "$op.id", "plan": "$plan.id", "startDate": "now-1d"}, "save": "os"},
+      {"as": "m", "do": "buyCredits", "with": {"credits": 10}, "save": "p"},
+      {"read": "CreditPurchase", "on": "$p", "as": "m", "save": "pr", "check": [
+        {"path": "$pr.amount", "equals": 2000},
+        {"path": "$pr.pricePerCredit", "equals": 200},
+        {"path": "$pr.invoice", "isNull": true}
+      ]},
+      {"read": "Membership", "on": "$ms", "as": "m", "save": "m1", "check": [{"path": "$m1.creditsRemaining", "equals": 14}]},
+      {"as": "o", "do": "buyCredits", "with": {"credits": 1}, "save": "p2"},
+      {"read": "CreditPurchase", "on": "$p2", "as": "o", "save": "pr2", "check": [{"path": "$pr2.amount", "equals": 200}]}
+    ],
+    "browser": true
+  },
+  {"id": "C13", "title": "Late cancellation forfeits the credits", "rules": ["R11"], "actors": {"mgr": {"role": "MANAGER"}, "m": {"register": "memberSignup"}}, "steps": [
+    {"as": "mgr", "do": "createPlan", "with": {"name": "Plan {uid}", "monthlyCredits": 20, "monthlyPrice": 14900}, "save": "plan"},
+    {"as": "mgr", "do": "createResource", "with": {"name": "Desk {uid}", "type": "HOT_DESK", "capacity": 1, "creditsPerHour": 4}, "save": "res"},
+    {"get": "me/member-profile", "as": "m", "save": "mp"},
+    {"as": "mgr", "do": "createMembership", "with": {"member": "$mp.id", "plan": "$plan.id", "startDate": "now-1d"}, "save": "ms"},
+    {
+      "as": "m",
+      "do": "book",
+      "with": {"member": "$mp.id", "resource": "$res.id", "day": "now+3d", "startHour": 10, "hours": 2},
+      "save": "b1"
+    },
+    {
+      "as": "m",
+      "do": "book",
+      "with": {"member": "$mp.id", "resource": "$res.id", "day": "now+3d", "startHour": 14, "hours": 2},
+      "save": "b2"
+    },
+    {"read": "Membership", "on": "$ms", "as": "m", "save": "m0", "check": [{"path": "$m0.creditsRemaining", "equals": 4}]},
+    {"clock": "+3d"},
+    {"clock": "+8h"},
+    {"as": "m", "do": "bookingFlow.cancel", "on": "$b1"},
+    {"read": "Booking", "on": "$b1", "as": "m", "save": "r1", "check": [
+      {"path": "$r1.state", "equals": "CANCELLED"},
+      {"path": "$r1.creditsRefunded", "equals": 0}
+    ]},
+    {"read": "Membership", "on": "$ms", "as": "m", "save": "m1", "check": [{"path": "$m1.creditsRemaining", "equals": 4}]},
+    {"clock": "+5h"},
+    {"as": "m", "do": "bookingFlow.cancel", "on": "$b2"},
+    {"read": "Membership", "on": "$ms", "as": "m", "save": "m2", "check": [{"path": "$m2.creditsRemaining", "equals": 4}]}
+  ]},
+  {
+    "id": "C17",
+    "title": "Company member draws on the shared pool",
+    "rules": ["R17"],
+    "actors": {"mgr": {"role": "MANAGER"}, "m": {"register": "memberSignup"}},
+    "steps": [
+      {"as": "mgr", "do": "createPlan", "with": {"name": "Plan {uid}", "monthlyCredits": 200, "monthlyPrice": 120000}, "save": "plan"},
+      {"as": "mgr", "do": "createResource", "with": {"name": "Desk {uid}", "type": "HOT_DESK", "capacity": 1, "creditsPerHour": 4}, "save": "res"},
+      {"get": "me/member-profile", "as": "m", "save": "mp"},
+      {"as": "mgr", "do": "createCompany", "with": {"name": "Co {uid}", "billingEmail": "co{uid}@example.com", "plan": "$plan.id"}, "save": "co"},
+      {"as": "mgr", "do": "addPerson", "on": "$co", "with": {"person": "$mp.id"}},
+      {"read": "Company", "on": "$co", "as": "mgr", "save": "c0", "check": [{"path": "$c0.sharedCreditsRemaining", "equals": 200}]},
+      {
+        "as": "m",
+        "do": "book",
+        "with": {"member": "$mp.id", "resource": "$res.id", "day": "now+3d", "startHour": 10, "hours": 2},
+        "save": "b"
+      },
+      {"read": "Company", "on": "$co", "as": "mgr", "save": "c1", "check": [{"path": "$c1.sharedCreditsRemaining", "equals": 192}]},
+      {"clock": "+3d"},
+      {"clock": "+7h"},
+      {"as": "m", "do": "bookingFlow.cancel", "on": "$b"},
+      {"read": "Company", "on": "$co", "as": "mgr", "save": "c2", "check": [{"path": "$c2.sharedCreditsRemaining", "equals": 200}]}
+    ],
+    "browser": true
+  },
+  {"id": "C18", "title": "Company admin adds and removes only their own people", "rules": ["R15"], "actors": {"mgr": {"role": "MANAGER"}, "pr": {"role": "COMPANY_ADMIN"}, "n": {"register": "memberSignup"}}, "steps": [
+    {"as": "mgr", "do": "createPlan", "with": {"name": "Plan {uid}", "monthlyCredits": 20, "monthlyPrice": 14900}, "save": "plan"},
+    {"as": "mgr", "do": "createResource", "with": {"name": "Desk {uid}", "type": "HOT_DESK", "capacity": 1, "creditsPerHour": 1}, "save": "res"},
+    {"get": "me/member-profile", "as": "n", "save": "np"},
+    {"as": "mgr", "do": "createMembership", "with": {"member": "$np.id", "plan": "$plan.id", "startDate": "now-1d"}, "save": "ns"},
+    {"as": "pr", "do": "addPerson", "on": "ref:Company:name=Northwind Studio", "with": {"person": "$np.id"}},
+    {
+      "as": "n",
+      "do": "book",
+      "with": {"member": "$np.id", "resource": "$res.id", "day": "now+3d", "startHour": 10, "hours": 1},
+      "save": "b1"
+    },
+    {"read": "Company", "on": "ref:Company:name=Northwind Studio", "as": "mgr", "save": "c1", "check": [{"path": "$c1.sharedCreditsRemaining", "lt": 2}]},
+    {"as": "pr", "do": "removePerson", "on": "ref:Company:name=Northwind Studio", "with": {"person": "$np.id"}},
+    {
+      "as": "n",
+      "do": "book",
+      "with": {"member": "$np.id", "resource": "$res.id", "day": "now+3d", "startHour": 14, "hours": 1},
+      "save": "b2"
+    },
+    {"read": "Company", "on": "ref:Company:name=Northwind Studio", "as": "mgr", "save": "c2", "check": [{"path": "$c2.sharedCreditsRemaining", "equals": "$c1.sharedCreditsRemaining"}]},
+    {"as": "pr", "do": "addPerson", "on": "ref:Company:name=Harbour Design Co", "with": {"person": "$np.id"}, "expect": 403},
+    {"as": "pr", "do": "removePerson", "on": "ref:Company:name=Harbour Design Co", "with": {"person": "$np.id"}, "expect": 403}
+  ]}
+]}

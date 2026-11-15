@@ -1,0 +1,1482 @@
+{
+  "version": 2,
+  "app": {"name": "doorlisttickets", "title": "Doorlist Tickets", "description": "We put on concerts and comedy shows. I want people to buy tickets online and our door staff to check them in.", "currency": "USD", "locale": "en-GB", "timezone": "UTC", "dev": {"webPort": 5470, "apiPort": 5471}},
+  "backend": {
+    "roles": [
+      {"name": "ORGANISER", "label": "Organiser", "staff": true, "description": "Creates events, sets ticket types and prices, watches sales"},
+      {"name": "DOOR_STAFF", "label": "Door staff", "staff": true, "description": "Scans and checks in tickets at the door"},
+      {"name": "CUSTOMER", "label": "Ticket buyer", "staff": false, "description": "Browses events, buys tickets and views their tickets"}
+    ],
+    "scopes": [
+      {"role": "CUSTOMER", "principal": "Customer", "userField": "user", "entities": [
+        {"entity": "Order", "via": "customer"},
+        {"entity": "Ticket", "through": "order"}
+      ]}
+    ],
+    "entities": [
+      {
+        "model": "Customer",
+        "label": ["fullName"],
+        "fields": {"user": {"relation": "User", "onDelete": "Cascade", "unique": true}, "fullName": "string", "email": "string!unique", "phone": "string?"},
+        "api": {"list": "ORGANISER|ADMIN", "detail": "ORGANISER|ADMIN", "update": "CUSTOMER|ADMIN"},
+        "ui": {"list": ["fullName", "email", "phone"], "form": ["fullName", "phone"], "search": ["fullName", "email"]},
+        "detail": {"include": {"orders": ["reference", "event", "quantity", "total", "state"]}}
+      },
+      {
+        "model": "Event",
+        "label": ["title"],
+        "fields": {"slug": "string!unique", "title": "string", "category": {"values": ["CONCERT", "COMEDY"]}, "startsAt": "datetime", "doorsAt": "datetime", "description": "text", "poster": "string?", "cancelReason": "text?", "cancelledAt": "datetime?", "closedAt": "datetime?"},
+        "system": ["cancelledAt", "closedAt"],
+        "invariants": [
+          {"test": {"$row.doorsAt": {"lte": "$row.startsAt"}}, "message": "Doors must open before the show starts"}
+        ],
+        "api": {"list": "ORGANISER|ADMIN|DOOR_STAFF|CUSTOMER", "detail": "ORGANISER|ADMIN|DOOR_STAFF|CUSTOMER", "create": "ORGANISER|ADMIN", "update": "ORGANISER|ADMIN", "delete": "ADMIN"},
+        "ui": {
+          "list": ["title", "category", "startsAt", "doorsAt", "state"],
+          "form": ["title", "slug", "category", "startsAt", "doorsAt", "description", "poster"],
+          "search": ["title"],
+          "dateField": "startsAt",
+          "public": ["slug", "title", "category", "startsAt", "doorsAt", "description", "poster", "state"],
+          "publicKey": "slug"
+        },
+        "publicWhere": {"state": ["ON_SALE", "SOLD_OUT"]},
+        "detail": {"include": {"ticketTypes": ["name", "price", "quantity", "sold", "soldOut"]}}
+      },
+      {
+        "model": "TicketType",
+        "label": ["name"],
+        "fields": {"event": {"relation": "Event", "onDelete": "Restrict", "inverse": "ticketTypes"}, "name": {"values": ["STANDARD", "VIP"]}, "price": "money", "quantity": "int", "sold": "int=0", "soldOut": "boolean=false"},
+        "system": ["sold", "soldOut"],
+        "unique": [["event", "name"]],
+        "invariants": [
+          {"test": {"$row.quantity": {"gte": 0}}, "message": "Quantity can't be negative"},
+          {"test": {"$row.quantity": {"lte": 400}}, "message": "A ticket type can't exceed the 400-seat capacity"}
+        ],
+        "api": {"list": "ORGANISER|ADMIN|DOOR_STAFF|CUSTOMER", "detail": "ORGANISER|ADMIN|DOOR_STAFF|CUSTOMER", "create": "ORGANISER|ADMIN", "update": "ORGANISER|ADMIN", "delete": "ADMIN"},
+        "ui": {"list": ["event", "name", "price", "quantity", "sold", "soldOut"], "form": ["event", "name", "price", "quantity"], "search": ["name"], "public": ["event", "name", "price", "quantity", "sold", "soldOut"]}
+      },
+      {
+        "model": "Order",
+        "label": ["reference"],
+        "fields": {"reference": "string!unique", "customer": {"relation": "Customer", "onDelete": "Restrict", "inverse": "orders"}, "buyer": {"relation": "User", "onDelete": "Restrict", "optional": true}, "event": {"relation": "Event", "onDelete": "Restrict", "inverse": "orders"}, "ticketType": {"relation": "TicketType", "onDelete": "Restrict", "inverse": "orders"}, "buyerName": "string", "buyerEmail": "string", "quantity": "int", "total": "money?", "placedAt": "datetime=now", "expiresAt": "datetime?", "paidAt": "datetime?", "cancelledAt": "datetime?", "refundedAt": "datetime?", "refundReason": "text?"},
+        "system": ["reference", "buyer", "total", "placedAt", "expiresAt", "paidAt", "cancelledAt", "refundedAt"],
+        "numbering": {"field": "reference", "prefix": "ORD-", "pad": 5, "start": 1},
+        "invariants": [
+          {"test": {"$row.quantity": {"gte": 1}}, "message": "Order at least one ticket"},
+          {"test": {"$row.quantity": {"lte": 6}}, "message": "An order is capped at 6 tickets"}
+        ],
+        "hooks": {"afterWrite": [
+          {"set": {
+            "total": {"mul": ["$row.quantity", "$row.ticketType.price"]},
+            "expiresAt": {"shift": ["$row.placedAt", {"minutes": 10}]}
+          }}
+        ]},
+        "api": {"list": "CUSTOMER|ORGANISER|ADMIN", "detail": "CUSTOMER|ORGANISER|ADMIN", "update": "ADMIN"},
+        "ui": {
+          "list": ["reference", "event", "ticketType", "buyerName", "quantity", "total", "placedAt", "state"],
+          "form": ["ticketType", "quantity", "buyerName", "buyerEmail"],
+          "search": ["reference", "buyerName", "buyerEmail"],
+          "dateField": "placedAt"
+        },
+        "detail": {"include": {"tickets": ["code", "ticketType", "state", "checkedInAt"]}}
+      },
+      {
+        "model": "Ticket",
+        "label": ["code"],
+        "fields": {"order": {"relation": "Order", "onDelete": "Restrict", "inverse": "tickets"}, "buyer": {"relation": "User", "onDelete": "Restrict", "optional": true}, "event": {"relation": "Event", "onDelete": "Restrict", "inverse": "tickets"}, "ticketType": {"relation": "TicketType", "onDelete": "Restrict", "inverse": "tickets"}, "code": "string!unique?", "qrCode": "string?", "checkedInAt": "datetime?", "voidedAt": "datetime?", "voidReason": "text?"},
+        "system": ["buyer", "code", "qrCode", "checkedInAt", "voidedAt"],
+        "api": {"list": "CUSTOMER|ORGANISER|ADMIN|DOOR_STAFF", "detail": "CUSTOMER|ORGANISER|ADMIN|DOOR_STAFF", "update": "ADMIN"},
+        "ui": {"list": ["code", "event", "ticketType", "order", "state", "checkedInAt"], "form": ["voidReason"], "search": ["code"], "dateField": "checkedInAt"}
+      }
+    ]
+  },
+  "frontend": {
+    "theme": {"preset": "bold-tech", "font": "figtree", "mode": "dark", "radius": "lg"},
+    "brand": {"name": "Doorlist Tickets", "tagline": "Tonight's show, at the door in a scan", "logoIcon": "Ticket"},
+    "design": {
+      "colors": {"background": "#FFF4F9", "foreground": "#1A0A14", "primary": "#C2005F", "primaryForeground": "#FFFFFF", "card": "#FFFFFF", "muted": "#F8E3EE", "mutedForeground": "#6B4559", "accent": "#C2005F", "border": "#EBC6DA", "dark": {
+        "background": "#000000",
+        "foreground": "#F8EEF3",
+        "primary": "#FF1493",
+        "primaryForeground": "#000000",
+        "card": "#12080F",
+        "muted": "#1F111A",
+        "mutedForeground": "#C9B0BF",
+        "accent": "#FF1493",
+        "border": "#3A2030"
+      }},
+      "typography": {"heading": "oswald", "body": "figtree", "headingWeight": 600, "headingCase": "upper", "headingTracking": "wide", "labels": "upper"},
+      "shape": {"corners": "rounded", "buttons": "pill", "shadows": "none", "radius": "xl"},
+      "spacing": "compact",
+      "header": {"layout": "classic", "logo": "wordmark"},
+      "footer": {"tone": "dark"},
+      "sections": {"align": "left"},
+      "console": {"nav": "sidebar", "sidebar": "dark"},
+      "account": {"nav": "sidebar"},
+      "styles": {"pillAction": "rounded-full bg-primary text-primary-foreground font-bold uppercase tracking-widest text-xs px-8 py-3 hover:opacity-90 transition-opacity", "pillQuiet": "rounded-full bg-muted text-foreground font-bold text-sm px-4 py-2 hover:bg-card", "pillOutline": "rounded-full border border-border text-foreground font-bold text-sm px-4 py-1.5 hover:border-primary", "tileCard": "bg-card border border-border hover:border-primary rounded-xl p-4 transition-colors", "shelfTitle": "text-xl font-semibold uppercase tracking-wider text-foreground", "labelCaps": "text-xs font-bold uppercase tracking-widest text-muted-foreground", "floatPanel": "bg-card border border-border rounded-xl", "searchPill": "rounded-full bg-muted text-foreground px-12 py-3 placeholder:text-muted-foreground focus:ring-2 focus:ring-primary", "figureLine": "flex flex-wrap items-baseline gap-x-6 gap-y-1 text-sm text-muted-foreground", "activeMark": "text-primary font-bold", "ticketStub": "bg-card border border-dashed border-border rounded-xl p-4 hover:border-primary transition-colors", "posterTile": "aspect-[3/4] rounded-xl bg-muted border border-border overflow-hidden", "doorRow": "grid items-center gap-4 rounded-xl border border-border bg-card px-4 py-3 hover:border-primary", "gigBill": "text-3xl font-semibold uppercase tracking-wider text-foreground", "pinkWash": "bg-primary/10 text-primary rounded-full px-3 py-1 text-xs font-bold uppercase tracking-widest", "admitCount": "font-mono text-4xl font-semibold text-primary"},
+      "elements": {
+        "pageHeader": {"variant": "standard", "parts": {
+          "title": "font-semibold uppercase tracking-wider",
+          "lead": "text-muted-foreground"
+        }},
+        "card": {"variant": "overlay", "parts": {
+          "root": "bg-card border border-border rounded-xl shadow-none",
+          "title": "font-semibold uppercase tracking-wide text-foreground",
+          "subtitle": "text-muted-foreground text-sm"
+        }},
+        "status": {"variant": "pill", "parts": {"root": "font-bold text-xs uppercase tracking-wider"}},
+        "dataTable": {"variant": "cards", "parts": {
+          "row": "hover:bg-muted border border-border",
+          "head": "text-muted-foreground text-xs uppercase tracking-widest",
+          "number": "font-mono"
+        }},
+        "tabs": {"variant": "underline", "parts": {"tab": "font-bold text-sm uppercase tracking-wider"}},
+        "calendar": {"variant": "year", "parts": {
+          "day": "rounded-md text-xs",
+          "header": "uppercase tracking-widest text-muted-foreground",
+          "heat": "bg-primary/20"
+        }},
+        "gallery": {"variant": "grid", "parts": {
+          "tile": "rounded-xl border border-border",
+          "caption": "text-xs uppercase tracking-widest text-muted-foreground"
+        }},
+        "schedule": {"variant": "timeline", "parts": {
+          "event": "bg-primary/15 text-primary border border-primary rounded-full",
+          "laneHead": "uppercase tracking-widest text-xs text-muted-foreground",
+          "now": "bg-primary"
+        }},
+        "chart": {"variant": "split", "parts": {
+          "bar": "fill-primary",
+          "title": "uppercase tracking-widest text-xs",
+          "header": "text-muted-foreground"
+        }},
+        "figures": {"variant": "inline", "parts": {
+          "value": "font-bold text-foreground",
+          "label": "text-muted-foreground text-xs uppercase tracking-widest"
+        }},
+        "brand": {"variant": "inline", "parts": {"wordmark": "font-semibold uppercase tracking-widest text-primary"}},
+        "navLinks": {"variant": "plain", "parts": {"link": "text-muted-foreground hover:text-foreground font-bold text-sm"}},
+        "accountMenu": {"variant": "face", "face": "circle", "panel": "dropdown", "signedOut": "links"},
+        "board": {"variant": "columns", "parts": {
+          "column": "bg-card border border-border rounded-xl",
+          "card": "bg-muted border border-border rounded-lg",
+          "columnTitle": "uppercase tracking-widest font-semibold"
+        }},
+        "gantt": {"variant": "table", "parts": {
+          "bar": "bg-primary rounded-full",
+          "row": "border-b border-border",
+          "today": "bg-primary"
+        }},
+        "notificationCenter": {"variant": "cards", "parts": {
+          "item": "bg-card border border-border rounded-xl",
+          "groupLabel": "uppercase tracking-widest text-xs text-muted-foreground",
+          "unreadDot": "bg-primary"
+        }}
+      },
+      "page": {"wide": "max-w-[1400px] mx-auto px-4 sm:px-6 py-6", "narrow": "max-w-xl mx-auto px-4 py-8"},
+      "density": "compact",
+      "emphasis": "tint"
+    },
+    "auth": {"signInPage": "login", "registerPage": "join", "landing": {
+      "CUSTOMER": "home",
+      "ORGANISER": "organiser-dashboard",
+      "ADMIN": "organiser-dashboard",
+      "DOOR_STAFF": "door-check-in",
+      "*": "home"
+    }},
+    "surfaces": {
+      "site": {"layout": "storefront", "access": "public", "basePath": "/", "home": "home", "chrome": {
+        "header": [
+          {"el": "headerBar", "variant": "autoHide", "children": [
+            {"el": "div", "class": "grid grid-cols-[1fr_auto_1fr] items-center gap-4 border-b border-border px-4 sm:px-6 h-12", "children": [
+              {"el": "brand", "variant": "name", "class": "uppercase tracking-widest text-sm"},
+              {"el": "navLinks", "variant": "underline", "class": "font-mono text-[11px] uppercase tracking-widest", "label": "Site", "links": [
+                {"label": "What's on", "to": "home", "exact": true},
+                {"label": "This week", "to": "tonight"},
+                {"label": "Help", "to": "help"}
+              ]},
+              {"el": "div", "class": "flex items-center justify-end gap-3", "children": [
+                {"el": "themeToggle", "variant": "icon"},
+                {"el": "accountMenu", "variant": "face", "face": "circle", "panel": "dropdown", "signedOut": "links"},
+                {"el": "mobileNav", "variant": "full", "side": "top", "icon": "Ticket", "notes": [{"label": "Max 6 tickets per order · unpaid orders are held for 10 minutes"}]}
+              ]}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "border-t border-border", "children": [
+            {"el": "div", "class": "mx-auto max-w-[1400px] px-4 sm:px-6 py-5 flex flex-wrap items-center gap-x-6 gap-y-2 text-xs text-muted-foreground", "children": [
+              {"el": "brand", "variant": "name"},
+              {"el": "smallPrint", "variant": "inline"},
+              {"el": "navLinks", "class": "sm:ml-auto", "phone": "show", "label": "Footer", "links": [
+                {"label": "What's on", "to": "home", "exact": true},
+                {"label": "This week", "to": "tonight"},
+                {"label": "Help", "to": "help"}
+              ]}
+            ]}
+          ]}
+        ]
+      }},
+      "account": {"layout": "account", "access": "CUSTOMER", "basePath": "/account", "home": "my-tickets", "menu": "account", "chrome": {
+        "header": [
+          {"el": "headerBar", "variant": "sticky", "class": "bg-background border-b border-border", "children": [
+            {"el": "div", "class": "max-w-[1400px] mx-auto px-4 sm:px-6 h-14 grid grid-cols-[1fr_auto_1fr] items-center gap-4", "children": [
+              {"el": "div", "class": "flex items-center gap-2", "children": [{"el": "mobileNav", "label": "Menu"}, {"el": "brand", "variant": "inline"}]},
+              {"el": "navLinks", "menu": "account", "variant": "plain", "label": "Your tickets", "class": "text-xs font-bold uppercase tracking-widest"},
+              {"el": "div", "class": "flex items-center justify-end gap-3", "children": [
+                {"el": "accountMenu", "variant": "face", "face": "circle", "panel": "dropdown", "signedOut": "links", "parts": {"face": "bg-primary text-primary-foreground"}}
+              ]}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "border-t border-border mt-16", "children": [
+            {"el": "div", "class": "max-w-[1400px] mx-auto px-4 sm:px-6 py-5 flex flex-wrap items-center gap-x-6 gap-y-2 text-xs text-muted-foreground", "children": [
+              {"el": "brand", "variant": "name", "class": "text-sm"},
+              {"el": "smallPrint", "variant": "inline"},
+              {"el": "navLinks", "variant": "plain", "phone": "show", "label": "Footer", "class": "sm:ml-auto text-xs", "links": [
+                {"label": "What's on", "to": "home"},
+                {"label": "Help", "to": "help"},
+                {"label": "My orders", "to": "my-orders"}
+              ]}
+            ]}
+          ]}
+        ]
+      }},
+      "organiser": {"layout": "console", "access": "ORGANISER|ADMIN", "basePath": "/organiser", "home": "organiser-dashboard", "menu": "organiser", "chrome": {
+        "class": "bg-background text-foreground",
+        "main": "min-h-[70vh]",
+        "header": [
+          {"el": "sideBar", "variant": "toggle", "label": "Organiser desk", "children": [
+            {"el": "div", "class": "px-3 pt-4 pb-3 border-b border-dashed border-border", "children": [{"el": "brand", "variant": "inline", "label": "Organiser"}]},
+            {"el": "navLinks", "variant": "list", "menu": "organiser", "label": "Organiser menu", "class": "flex-1 px-2 py-3"},
+            {"el": "div", "class": "flex items-center gap-2 border-t border-dashed border-border px-3 py-3", "children": [
+              {"el": "themeToggle"},
+              {"el": "accountMenu", "variant": "face", "face": "circle", "panel": "dropdown", "align": "start"}
+            ]}
+          ]},
+          {"el": "headerBar", "variant": "sticky", "class": "md:hidden border-b border-border bg-background", "children": [
+            {"el": "div", "class": "flex items-center justify-between gap-3 px-4 py-2", "children": [
+              {"el": "mobileNav", "menu": "organiser", "label": "Menu", "theme": true},
+              {"el": "brand", "variant": "name"},
+              {"el": "accountMenu", "variant": "face", "face": "circle", "panel": "dropdown"}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "border-t border-dashed border-border px-6 py-3", "children": [
+            {"el": "smallPrint", "variant": "inline", "note": "Organiser desk · one room, 400 seats"}
+          ]}
+        ]
+      }},
+      "door": {"layout": "console", "access": "DOOR_STAFF|ORGANISER|ADMIN", "basePath": "/door", "home": "door-check-in", "menu": "door", "chrome": {
+        "header": [
+          {"el": "sideBar", "variant": "toggle", "label": "Door console", "children": [
+            {"el": "brand", "label": "Door"},
+            {"el": "navLinks", "variant": "list", "menu": "door", "label": "On the door"},
+            {"el": "div", "class": "mt-auto flex items-center gap-3 border-t border-border pt-4", "children": [
+              {"el": "accountMenu", "variant": "face", "face": "circle", "panel": "dropdown", "align": "start"},
+              {"el": "themeToggle"}
+            ]}
+          ]},
+          {"el": "div", "class": "md:hidden flex items-center justify-between gap-3 border-b border-border bg-background px-4 py-3", "children": [
+            {"el": "mobileNav", "menu": "door", "label": "Door"},
+            {"el": "brand", "variant": "name"},
+            {"el": "accountMenu", "variant": "face", "face": "circle"}
+          ]}
+        ]
+      }}
+    },
+    "navbar": {
+      "links": [
+        {"label": "What's on", "page": "home"},
+        {"label": "This week", "page": "tonight"},
+        {"label": "Help", "page": "help"}
+      ],
+      "account": {"signedOut": [{"label": "Sign in", "page": "login", "icon": "Ticket"}], "byRole": {
+        "CUSTOMER": [
+          {"label": "My tickets", "page": "my-tickets", "icon": "QrCode"},
+          {"label": "My orders", "page": "my-orders", "icon": "Receipt"},
+          {"label": "My details", "page": "account-profile", "icon": "IdCard"}
+        ],
+        "ORGANISER": [
+          {"label": "Sales desk", "page": "organiser-dashboard", "icon": "ChartNoAxesCombined"},
+          {"label": "Events", "page": "events", "icon": "Music"},
+          {"label": "Door", "page": "door-check-in", "icon": "ScanLine"}
+        ],
+        "DOOR_STAFF": [
+          {"label": "Check-in", "page": "door-check-in", "icon": "ScanLine"},
+          {"label": "Find a ticket", "page": "door-tickets", "icon": "Search"}
+        ],
+        "ADMIN": [
+          {"label": "Sales desk", "page": "organiser-dashboard", "icon": "ChartNoAxesCombined"},
+          {"label": "Orders", "page": "orders", "icon": "Receipt"},
+          {"label": "Door", "page": "door-check-in", "icon": "ScanLine"}
+        ]
+      }}
+    },
+    "footer": {"note": "© Doorlist Tickets", "about": "Concerts and comedy nights. Buy online, scan in at the door.", "columns": [
+      {"title": "Visit", "links": [
+        {"label": "What's on", "page": "home"},
+        {"label": "This week", "page": "tonight"},
+        {"label": "Help and venue info", "page": "help"}
+      ]},
+      {"title": "Your account", "links": [
+        {"label": "Sign in", "page": "login"},
+        {"label": "Create account", "page": "join"}
+      ]}
+    ]},
+    "menus": {
+      "account": [
+        {"label": "Your tickets", "items": [
+          {"label": "My tickets", "page": "my-tickets", "icon": "QrCode"},
+          {"label": "My orders", "page": "my-orders", "icon": "Receipt"},
+          {"label": "Messages", "page": "account-inbox", "icon": "Mail", "badge": "unread"},
+          {"label": "My details", "page": "account-profile", "icon": "IdCard"}
+        ]}
+      ],
+      "organiser": [
+        {"label": "Overview", "items": [
+          {"label": "Sales desk", "page": "organiser-dashboard", "icon": "ChartNoAxesCombined"},
+          {"label": "Sales per event", "page": "sales-report", "icon": "TrendingUp"},
+          {"label": "Attendance", "page": "attendance-report", "icon": "UsersRound"}
+        ]},
+        {"label": "Programme", "items": [
+          {"label": "Events", "page": "events", "icon": "Music"},
+          {"label": "Ticket types", "page": "ticket-types", "icon": "Tags"}
+        ]},
+        {"label": "Sales", "items": [
+          {"label": "Orders", "page": "orders", "icon": "Receipt", "badge": {"entity": "Order", "states": ["PENDING"]}},
+          {"label": "Tickets", "page": "tickets", "icon": "Ticket"},
+          {"label": "Buyers", "page": "customers", "icon": "Users"}
+        ]},
+        {"label": "Door", "items": [{"label": "Door check-in", "page": "door-check-in", "icon": "ScanLine"}]},
+        {"label": "You", "items": [
+          {"label": "Notifications", "page": "organiser-inbox", "icon": "Bell", "badge": "unread"},
+          {"label": "Settings", "page": "organiser-settings", "icon": "Settings"}
+        ]}
+      ],
+      "door": [
+        {"label": "On the door", "items": [
+          {"label": "Check-in", "page": "door-check-in", "icon": "ScanLine"},
+          {"label": "Find a ticket", "page": "door-tickets", "icon": "Search"},
+          {"label": "Attendance", "page": "door-attendance", "icon": "UsersRound"}
+        ]},
+        {"label": "You", "items": [{"label": "Settings", "page": "door-settings", "icon": "Settings"}]}
+      ]
+    },
+    "labels": {
+      "entities": {"Customer": {"name": "Buyer", "plural": "Buyers", "icon": "Users"}, "Event": {"name": "Event", "plural": "Events", "icon": "Music"}, "TicketType": {"name": "Ticket type", "plural": "Ticket types", "icon": "Tags"}, "Order": {"name": "Order", "plural": "Orders", "icon": "Receipt"}, "Ticket": {"name": "Ticket", "plural": "Tickets", "icon": "Ticket"}},
+      "states": {
+        "eventFlow": {"DRAFT": {"text": "Draft", "tone": "muted", "icon": "PencilLine"}, "ON_SALE": {"text": "On sale", "tone": "success", "icon": "Megaphone"}, "SOLD_OUT": {"text": "Sold out", "tone": "warning", "icon": "CircleSlash"}, "CLOSED": {"text": "Closed", "tone": "neutral", "icon": "Lock"}, "CANCELLED": {"text": "Cancelled", "tone": "danger", "icon": "Ban"}},
+        "orderFlow": {"PENDING": {"text": "Awaiting payment", "tone": "warning", "icon": "Hourglass"}, "PAID": {"text": "Paid", "tone": "success", "icon": "BadgeCheck"}, "EXPIRED": {"text": "Expired", "tone": "muted", "icon": "TimerOff"}, "CANCELLED": {"text": "Cancelled", "tone": "danger", "icon": "X"}, "REFUNDED": {"text": "Refunded", "tone": "info", "icon": "Undo2"}},
+        "ticketFlow": {"VALID": {"text": "Valid", "tone": "success", "icon": "Ticket"}, "CHECKED_IN": {"text": "Checked in", "tone": "info", "icon": "CircleCheckBig"}, "VOID": {"text": "Void", "tone": "danger", "icon": "Ban"}}
+      },
+      "enums": {"Event.category": {"CONCERT": {"text": "Concert", "icon": "Guitar"}, "COMEDY": {"text": "Comedy", "icon": "Laugh"}}, "TicketType.name": {
+        "STANDARD": {"text": "Standard"},
+        "VIP": {"text": "VIP", "icon": "Crown"}
+      }},
+      "fields": {"Event.startsAt": "Show date and time", "Event.doorsAt": "Doors open", "TicketType.quantity": "Quantity available", "Ticket.qrCode": "QR code", "Order.total": "Total"},
+      "formats": {"Event.poster": {"image": {"size": "md", "shape": "square"}}}
+    },
+    "pages": [
+      {"id": "home", "surface": "site", "path": "/", "title": "What's on", "layout": "wide", "view": [
+        {"el": "header", "class": "flex flex-wrap items-end justify-between gap-4 pt-6 border-b border-dashed border-border pb-4", "children": [
+          {"el": "div", "class": "flex items-end gap-4", "children": [
+            {"el": "h1", "class": "@gigBill text-display", "text": "On the bill"},
+            {"el": "use", "view": "admitMark"}
+          ]},
+          {"el": "div", "class": "@figureLine", "children": [
+            {"el": "stat", "class": "@admitCount", "source": {"entity": "Event", "public": true}},
+            {"el": "span", "class": "@labelCaps", "text": "shows on the bill"}
+          ]}
+        ]},
+        {"el": "tabs", "variant": "pills", "param": "show", "class": "mt-6", "tabs": [
+          {"id": "all", "label": "Everything", "children": [
+            {"el": "rail", "variant": "cards", "label": "Upcoming shows", "dots": true, "children": [
+              {"el": "each", "source": {"entity": "Event", "public": true, "sort": "startsAt:asc", "limit": 24}, "as": "e", "children": [{"el": "use", "view": "siteShowCard", "with": {"p": "$e"}}], "empty": [
+                {"el": "emptyState", "icon": "Music", "title": "Nothing on sale yet", "text": "New shows go on sale here first. Check this week's listing in the meantime.", "action": {"label": "This week", "to": "tonight"}, "variant": "dashed"}
+              ]}
+            ]}
+          ]},
+          {"id": "concerts", "label": "Concerts", "icon": "Guitar", "children": [
+            {"el": "rail", "variant": "cards", "label": "Concerts", "dots": true, "children": [
+              {
+                "el": "each",
+                "source": {"entity": "Event", "public": true, "filter": {"where": {"category": "CONCERT"}}, "sort": "startsAt:asc", "limit": 24},
+                "as": "e",
+                "children": [{"el": "use", "view": "siteShowCard", "with": {"p": "$e"}}],
+                "empty": [
+                  {"el": "emptyState", "icon": "Guitar", "title": "No concerts on sale right now", "text": "Have a look at the comedy nights, or come back soon.", "variant": "dashed"}
+                ]
+              }
+            ]}
+          ]},
+          {"id": "comedy", "label": "Comedy", "icon": "Laugh", "children": [
+            {"el": "rail", "variant": "cards", "label": "Comedy nights", "dots": true, "children": [
+              {
+                "el": "each",
+                "source": {"entity": "Event", "public": true, "filter": {"where": {"category": "COMEDY"}}, "sort": "startsAt:asc", "limit": 24},
+                "as": "e",
+                "children": [{"el": "use", "view": "siteShowCard", "with": {"p": "$e"}}],
+                "empty": [
+                  {"el": "emptyState", "icon": "Laugh", "title": "No comedy nights on sale right now", "text": "Have a look at the concerts, or come back soon.", "variant": "dashed"}
+                ]
+              }
+            ]}
+          ]}
+        ]},
+        {"el": "each", "class": "mt-16", "source": {"entity": "Event", "public": true, "sort": "startsAt:asc", "limit": 1}, "as": "n", "children": [
+          {"el": "a", "to": {"page": "event", "params": {"slug": "$n.slug"}}, "class": "group grid gap-4 md:grid-cols-[auto_1fr] items-baseline", "children": [
+            {"el": "span", "class": "@labelCaps", "text": "Next doors"},
+            {"el": "span", "class": "flex flex-col gap-1", "children": [
+              {"el": "strong", "class": "@gigBill text-title group-hover:text-primary", "text": "{$n.title}"},
+              {"el": "span", "class": "font-mono text-primary text-lg", "text": "{weekday:$n.startsAt} {date:$n.startsAt} · doors {time:$n.doorsAt}"}
+            ]}
+          ]}
+        ]},
+        {"el": "band", "tone": "surface", "pad": "lg", "class": "mt-16 mb-10 rounded-xl", "children": [
+          {"el": "div", "class": "grid gap-10 lg:grid-cols-[1fr_2fr]", "children": [
+            {"el": "div", "class": "flex flex-col gap-3", "children": [
+              {"el": "h2", "class": "@shelfTitle", "text": "Ticket prices"},
+              {"el": "p", "class": "text-muted-foreground", "text": "Standard or VIP, up to 6 in one order. Each ticket comes with its own QR code for the door."},
+              {"el": "a", "to": "help", "class": "text-sm text-primary underline underline-offset-4", "text": "Doors, holds and refunds"}
+            ]},
+            {
+              "el": "each",
+              "tag": "ul",
+              "class": "flex flex-col gap-3",
+              "live": 60,
+              "source": {"entity": "TicketType", "public": true, "sort": "price:asc", "limit": 40},
+              "as": "t",
+              "children": [
+                {"el": "li", "class": "@doorRow grid-cols-[1fr_auto_auto]", "children": [
+                  {"el": "div", "class": "flex flex-col", "children": [
+                    {"el": "strong", "class": "uppercase tracking-wider", "text": "{$t.event.title}"},
+                    {"el": "span", "class": "@labelCaps", "text": "{$t.name}"}
+                  ]},
+                  {"el": "span", "class": "font-mono text-lg", "text": "{money:$t.price}"},
+                  {"el": "div", "children": [
+                    {"el": "span", "class": "@pinkWash", "when": {"$t.soldOut": true}, "text": "Sold out"},
+                    {"el": "span", "class": "font-mono text-xs text-muted-foreground", "when": {"$t.soldOut": false}, "text": "{$t.sold}/{$t.quantity} gone"}
+                  ]}
+                ]}
+              ],
+              "empty": [
+                {"el": "p", "class": "text-muted-foreground", "text": "Prices appear here as soon as a show goes on sale."}
+              ]
+            }
+          ]}
+        ]}
+      ]},
+      {"id": "event", "surface": "site", "path": "/events/[slug]", "title": "{$page.event.title}", "layout": "wide", "load": {"event": {"entity": "Event", "by": {"slug": "$param.slug"}, "source": "public"}}, "view": [
+        {"el": "band", "tone": "ink", "pad": "lg", "class": "rounded-xl", "children": [
+          {"el": "div", "class": "grid gap-8 md:grid-cols-[minmax(0,320px)_1fr] items-end", "children": [
+            {"el": "div", "class": "@posterTile", "children": [
+              {"el": "img", "src": "{$page.event.poster}", "alt": "Poster for {$page.event.title}", "width": 640, "eager": true, "class": "h-full w-full object-cover", "when": {"$page.event.poster": {"isNull": false}}}
+            ]},
+            {"el": "div", "class": "flex flex-col gap-4", "children": [
+              {"el": "div", "class": "flex flex-wrap items-center gap-3", "children": [
+                {"el": "span", "class": "@pinkWash", "text": "{$page.event.category}"},
+                {"el": "status", "value": "$page.event.state", "audience": "customer"}
+              ]},
+              {"el": "h1", "class": "@gigBill text-display", "text": "{$page.event.title}"},
+              {"el": "facts", "variant": "inline", "class": "font-mono", "items": [
+                {"label": "Date", "value": "{weekday:$page.event.startsAt} {date:$page.event.startsAt}", "icon": "CalendarDays"},
+                {"label": "Doors", "value": "{time:$page.event.doorsAt}", "icon": "DoorOpen"},
+                {"label": "On stage", "value": "{time:$page.event.startsAt}", "icon": "Mic"}
+              ]}
+            ]}
+          ]}
+        ]},
+        {"el": "div", "class": "grid gap-12 lg:grid-cols-[2fr_1fr] mt-10", "children": [
+          {"el": "section", "class": "flex flex-col gap-4", "children": [
+            {"el": "h2", "class": "@shelfTitle", "text": "Tickets"},
+            {
+              "el": "each",
+              "tag": "ul",
+              "class": "flex flex-col gap-3",
+              "live": 30,
+              "source": {"entity": "TicketType", "public": true, "filter": {"where": {"event": "$page.event"}}, "sort": "price:asc", "limit": 10},
+              "as": "t",
+              "children": [
+                {"el": "li", "class": "@ticketStub grid grid-cols-[1fr_auto] items-center gap-4", "children": [
+                  {"el": "div", "class": "flex flex-col gap-1", "children": [
+                    {"el": "strong", "class": "text-2xl uppercase tracking-wider", "text": "{$t.name}"},
+                    {"el": "span", "class": "font-mono text-sm text-muted-foreground", "text": "{$t.sold} of {$t.quantity} gone"}
+                  ]},
+                  {"el": "div", "class": "flex flex-col items-end gap-1", "children": [
+                    {"el": "span", "class": "@admitCount", "text": "{money:$t.price}"},
+                    {"el": "span", "class": "@pinkWash", "when": {"$t.soldOut": true}, "text": "Sold out"}
+                  ]}
+                ]}
+              ],
+              "empty": [
+                {"el": "emptyState", "icon": "Tags", "title": "Prices aren't out yet", "text": "Ticket types for this show haven't been set. Check back soon.", "variant": "dashed"}
+              ]
+            },
+            {"el": "use", "view": "stubEdge"},
+            {"el": "div", "class": "flex flex-wrap items-center gap-4", "children": [
+              {"el": "a", "class": "@pillAction", "when": {"$page.event.state": "ON_SALE"}, "to": {"page": "buy", "params": {"slug": "$page.event.slug"}}, "text": "Buy tickets"},
+              {"el": "p", "class": "text-sm text-muted-foreground", "when": {"$page.event.state": "ON_SALE"}, "text": "Up to 6 per order. We hold them for 10 minutes while you pay."},
+              {"el": "p", "class": "@pinkWash", "when": {"$page.event.state": "SOLD_OUT"}, "text": "This show is sold out"}
+            ]}
+          ]},
+          {"el": "section", "class": "flex flex-col gap-4", "children": [
+            {"el": "h2", "class": "@labelCaps", "text": "About the show"},
+            {"el": "p", "class": "text-lede whitespace-pre-line", "text": "{$page.event.description}"}
+          ]}
+        ]}
+      ]},
+      {"id": "tonight", "surface": "site", "path": "/tonight", "title": "Tonight and next up", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Tonight and next up", "lead": "Every show in the next seven days, with what's left to buy."},
+        {"el": "div", "class": "@figureLine mb-8", "children": [
+          {"el": "stat", "class": "@activeMark font-mono", "source": {"entity": "Event", "public": true, "range": {"days": 7}}},
+          {"el": "span", "text": "shows this week"}
+        ]},
+        {
+          "el": "each",
+          "class": "flex flex-col gap-10",
+          "groupBy": {"day": "startsAt"},
+          "live": 60,
+          "source": {"entity": "Event", "public": true, "range": {"days": 7}, "sort": "startsAt:asc", "limit": 50},
+          "as": "d",
+          "children": [
+            {"el": "section", "class": "flex flex-col gap-3", "children": [
+              {"el": "h2", "class": "@shelfTitle", "text": "{weekday:$d.date} {day:$d.date}"},
+              {"el": "each", "tag": "ul", "class": "flex flex-col gap-3", "source": "$d.items", "as": "s", "children": [
+                {"el": "li", "class": "@doorRow md:grid-cols-[6rem_1fr_auto_auto]", "children": [
+                  {"el": "div", "class": "flex flex-col", "children": [
+                    {"el": "span", "class": "@labelCaps", "text": "Doors"},
+                    {"el": "time", "class": "font-mono text-2xl text-primary", "text": "{time:$s.doorsAt}"}
+                  ]},
+                  {"el": "a", "to": {"page": "event", "params": {"slug": "$s.slug"}}, "class": "flex flex-col hover:text-primary", "children": [
+                    {"el": "strong", "class": "text-lg uppercase tracking-wider", "text": "{$s.title}"},
+                    {"el": "span", "class": "text-sm text-muted-foreground", "text": "{$s.category} · on stage {time:$s.startsAt}"}
+                  ]},
+                  {
+                    "el": "each",
+                    "class": "flex flex-wrap gap-2",
+                    "source": {"entity": "TicketType", "public": true, "filter": {"where": {"event": "$s"}}, "sort": "price:asc", "limit": 4},
+                    "as": "t",
+                    "children": [
+                      {"el": "span", "class": "@pillOutline font-mono text-xs", "text": "{$t.name} {money:$t.price} · {$t.sold}/{$t.quantity}"}
+                    ]
+                  },
+                  {"el": "div", "children": [{"el": "status", "value": "$s.state", "audience": "customer"}]}
+                ]}
+              ]}
+            ]}
+          ],
+          "empty": [
+            {"el": "emptyState", "icon": "CalendarX", "title": "Nothing on in the next seven days", "text": "The full bill has the shows further out.", "action": {"label": "See what's on", "to": "home"}, "variant": "dashed"}
+          ]
+        },
+        {"el": "band", "tone": "surface", "pad": "md", "class": "mt-16 rounded-xl", "children": [
+          {"el": "p", "class": "text-lede", "children": [
+            "Coming tonight? Have your QR code open on your phone at the door. ",
+            {"el": "a", "to": "help", "class": "text-primary underline underline-offset-4", "text": "How getting in works"}
+          ]}
+        ]}
+      ]},
+      {"id": "help", "surface": "site", "path": "/help", "title": "Help and venue info", "layout": "narrow", "view": [
+        {"el": "pageHeader", "title": "Getting in", "lead": "Everything you need on the night, from buying to the door."},
+        {"el": "div", "class": "@floatPanel p-6 mt-6", "children": [
+          {"el": "p", "class": "@labelCaps", "text": "Doors"},
+          {"el": "p", "class": "text-lede mt-2", "text": "Doors open before the show starts. Each event page shows both times: arrive after doors and you walk straight in."}
+        ]},
+        {"el": "div", "class": "mt-10 space-y-6", "children": [
+          {"el": "h2", "class": "@shelfTitle", "text": "Buying"},
+          {"el": "accordion", "variant": "separated", "type": "multiple", "items": [
+            {"title": "How many tickets can I buy?", "icon": "Ticket", "children": [
+              {"el": "p", "text": "Up to 6 tickets in one order. Need more? Place a second order."}
+            ]},
+            {"title": "How long are my tickets held?", "icon": "Hourglass", "children": [
+              {"el": "p", "text": "Your tickets are held for 10 minutes while you pay. If the order is still unpaid after that, it expires and the tickets go back on sale."}
+            ]},
+            {"title": "How do QR tickets work?", "icon": "QrCode", "children": [
+              {"el": "p", "text": "Once you pay, each ticket gets its own code and QR code. We email them to you, and they are under My tickets. Open one on your phone at the door; we scan it and you are in. Each ticket scans once."}
+            ]},
+            {"title": "What if a show is cancelled?", "icon": "Undo2", "children": [
+              {"el": "p", "text": "Every paid order is refunded in full automatically, the tickets are voided, and we email you."}
+            ]}
+          ]}
+        ]},
+        {"el": "band", "tone": "surface", "pad": "md", "class": "mt-12 rounded-xl", "children": [
+          {"el": "p", "class": "text-lede", "text": "Your tickets live in your account."},
+          {"el": "a", "to": "my-tickets", "class": "@pillAction inline-block mt-4", "text": "Open my tickets"}
+        ]}
+      ]},
+      {"id": "login", "surface": "site", "path": "/sign-in", "title": "Sign in", "layout": "auth", "view": [
+        {"el": "div", "class": "min-h-screen flex items-center justify-center px-4 bg-[radial-gradient(circle_at_30%_20%,var(--ds-accent)_0,transparent_45%)]", "children": [
+          {"el": "div", "class": "@floatPanel w-full max-w-sm p-8", "children": [
+            {"el": "brand"},
+            {"el": "h1", "class": "@gigBill mt-6", "text": "Back for the show"},
+            {"el": "p", "class": "text-muted-foreground mt-2 mb-6", "text": "Sign in to see your tickets and buy more."},
+            {"el": "form", "action": {"auth": "signIn"}},
+            {"el": "p", "class": "text-sm text-muted-foreground mt-6", "children": [
+              "New here? ",
+              {"el": "a", "to": "join", "class": "@activeMark", "text": "Create an account"}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "join", "surface": "site", "path": "/join", "title": "Create your account", "layout": "auth", "view": [
+        {"el": "div", "class": "min-h-screen flex items-center justify-center px-4 bg-[radial-gradient(circle_at_70%_80%,var(--ds-accent)_0,transparent_45%)]", "children": [
+          {"el": "div", "class": "@floatPanel w-full max-w-sm p-8", "children": [
+            {"el": "brand"},
+            {"el": "h1", "class": "@gigBill mt-6", "text": "Get on the list"},
+            {"el": "p", "class": "text-muted-foreground mt-2 mb-6", "text": "An account keeps your tickets and orders together."},
+            {"el": "form", "action": {"auth": "signIn"}},
+            {"el": "p", "class": "text-sm text-muted-foreground mt-6", "children": [
+              "Already have one? ",
+              {"el": "a", "to": "login", "class": "@activeMark", "text": "Sign in"}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "buy", "surface": "account", "path": "/account/buy/[slug]", "title": "Buy tickets", "roles": "CUSTOMER", "layout": "narrow", "load": {"event": {"entity": "Event", "by": {"slug": "$param.slug"}, "source": "public"}}, "view": [
+        {"el": "a", "to": {"page": "event", "params": {"slug": "$params.slug"}}, "class": "@labelCaps inline-flex items-center gap-2 hover:text-primary", "children": [{"el": "icon", "icon": "ArrowLeft"}, "Back to the show"]},
+        {"el": "h1", "class": "@gigBill text-title mt-4", "text": "{$page.event.title}"},
+        {"el": "p", "class": "font-mono text-sm text-muted-foreground mt-1", "text": "{datetime:$page.event.startsAt} · doors {time:$page.event.doorsAt}"},
+        {"el": "band", "tone": "surface", "pad": "md", "class": "mt-6 rounded-xl", "children": [
+          {"el": "div", "class": "@floatPanel p-6", "children": [
+            {"el": "use", "view": "stubEdge"},
+            {"el": "p", "when": {"not": {"$page.event.state": "ON_SALE"}}, "class": "mt-4 text-sm text-muted-foreground", "text": "Tickets for this show aren't on sale right now."},
+            {"el": "wizard", "when": {"$page.event.state": "ON_SALE"}, "class": "mt-4", "onDone": {"to": {"page": "my-order", "params": {"id": "$result.id"}}}, "header": [{"el": "steps", "variant": "bar"}], "steps": [
+              {"id": "seats", "title": "Your tickets", "children": [
+                {"el": "p", "class": "@labelCaps mb-3", "text": "Standard or VIP"},
+                {"el": "choice", "name": "ticketType", "as": "tt", "source": {"entity": "TicketType", "filter": {"where": {"event": "$page.event"}}, "sort": "price:asc"}, "option": {
+                  "class": "@ticketStub flex items-center justify-between gap-4 cursor-pointer aria-checked:border-primary aria-checked:bg-primary/10",
+                  "classIf": [{"when": {"$tt.soldOut": true}, "class": "opacity-50 pointer-events-none"}],
+                  "children": [
+                    {"el": "span", "class": "text-lg font-semibold uppercase tracking-wider", "text": "{$tt.name}"},
+                    {"el": "span", "class": "text-right", "children": [
+                      {"el": "strong", "class": "font-mono text-lg block", "text": "{money:$tt.price}"},
+                      {"el": "small", "class": "text-xs text-muted-foreground", "text": "{$tt.sold} of {$tt.quantity} sold"}
+                    ]}
+                  ]
+                }},
+                {"el": "p", "class": "@labelCaps mt-6 mb-3", "text": "How many"},
+                {"el": "counter", "variant": "rows", "rows": [
+                  {"name": "quantity", "label": "Tickets", "hint": "Up to 6 on one order", "min": 1, "max": 6}
+                ]},
+                {"el": "button", "action": "submit", "class": "@pillAction mt-6", "text": "Next"}
+              ]},
+              {"id": "buyer", "title": "Who's coming", "run": {"procedure": "placeOrder"}, "children": [
+                {"el": "field", "name": "buyerName", "label": "Name on the order", "autoComplete": "name"},
+                {"el": "field", "name": "buyerEmail", "label": "Email for your tickets", "hint": "Your QR tickets are sent here once you've paid.", "autoComplete": "email"},
+                {"el": "error"},
+                {"el": "div", "class": "flex flex-wrap items-center gap-3 mt-6", "children": [
+                  {"el": "button", "action": "back", "class": "@pillQuiet", "text": "Back"},
+                  {"el": "button", "action": "submit", "class": "@pillAction", "text": "Hold my seats", "pendingText": "Holding…"}
+                ]},
+                {"el": "p", "class": "text-xs text-muted-foreground mt-3", "text": "We hold your seats for 10 minutes. You pay on the next screen; if you don't, they go back on sale."}
+              ]}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "my-tickets", "surface": "account", "path": "/account/tickets", "title": "My tickets", "roles": "CUSTOMER", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "My tickets", "lead": "Open a ticket to show its QR code at the door."},
+        {
+          "el": "each",
+          "tag": "div",
+          "class": "grid gap-4 sm:grid-cols-2 lg:grid-cols-3",
+          "source": {"entity": "Ticket", "sort": "createdAt:desc", "limit": 100},
+          "as": "t",
+          "live": 20,
+          "empty": [
+            {"el": "emptyState", "icon": "Ticket", "title": "No tickets yet", "text": "Pick a show from what's on and your tickets will land here once paid.", "action": {"label": "See what's on", "to": "home"}, "variant": "dashed"}
+          ],
+          "children": [
+            {"el": "a", "to": {"page": "my-ticket", "params": {"id": "$t.id"}}, "class": "@ticketStub block", "children": [
+              {"el": "span", "class": "@labelCaps block", "text": "{$t.ticketType}"},
+              {"el": "strong", "class": "block text-xl font-semibold uppercase tracking-wider mt-1", "text": "{$t.event}"},
+              {"el": "span", "class": "block font-mono text-lg text-primary mt-3", "text": "{$t.code}"}
+            ]},
+            {"el": "div", "class": "-mt-2 px-4", "children": [{"el": "status", "value": "$t.state", "audience": "customer", "size": "sm"}]}
+          ]
+        }
+      ]},
+      {
+        "id": "my-ticket",
+        "surface": "account",
+        "path": "/account/tickets/[id]",
+        "title": "Ticket",
+        "roles": "CUSTOMER",
+        "layout": "narrow",
+        "load": {"t": {"entity": "Ticket", "by": {"id": "$param.id"}, "live": 10}, "ev": {"entity": "Event", "by": {"id": "$page.t.event"}}},
+        "view": [
+          {"el": "a", "to": "my-tickets", "class": "@labelCaps inline-flex items-center gap-2 hover:text-primary", "children": [{"el": "icon", "icon": "ArrowLeft"}, "All my tickets"]},
+          {"el": "band", "tone": "surface", "pad": "md", "class": "mt-4 rounded-xl", "children": [
+            {"el": "div", "class": "flex items-start justify-between gap-4", "children": [
+              {"el": "div", "children": [
+                {"el": "h1", "class": "@gigBill text-title", "text": "{$page.t.event}"},
+                {"el": "p", "class": "font-mono text-sm text-muted-foreground mt-1", "text": "Doors {datetime:$page.ev.doorsAt}"}
+              ]},
+              {"el": "div", "children": [{"el": "status", "value": "$page.t.state", "audience": "customer"}]}
+            ]}
+          ]},
+          {"el": "section", "class": "@ticketStub mt-6 p-6 flex flex-col items-center text-center gap-4", "children": [
+            {"el": "div", "when": {"$page.t.state": "VALID"}, "class": "w-full flex flex-col items-center gap-4", "children": [
+              {"el": "img", "when": {"$page.t.qrCode": {"isNull": false}}, "src": "{$page.t.qrCode}", "alt": "QR code for ticket {$page.t.code}", "width": 320, "class": "w-full max-w-[320px] aspect-square rounded-lg bg-background p-3"},
+              {"el": "p", "class": "@labelCaps", "text": "Show this at the door, screen brightness up"}
+            ]},
+            {"el": "div", "when": {"$page.t.state": "CHECKED_IN"}, "class": "py-8", "children": [
+              {"el": "use", "view": "admitMark"},
+              {"el": "p", "class": "@gigBill mt-3", "text": "You're in"},
+              {"el": "p", "class": "text-sm text-muted-foreground mt-1", "text": "Scanned at {time:$page.t.checkedInAt}. Enjoy the show."}
+            ]},
+            {"el": "div", "when": {"$page.t.state": "VOID"}, "class": "py-8", "children": [
+              {"el": "p", "class": "@gigBill", "text": "This ticket is void"},
+              {"el": "p", "class": "text-sm text-muted-foreground mt-2", "text": "{$page.t.voidReason}"}
+            ]},
+            {"el": "use", "view": "stubEdge"},
+            {"el": "p", "class": "@admitCount break-all", "text": "{$page.t.code}"},
+            {"el": "p", "class": "text-xs text-muted-foreground", "text": "If the camera won't read it, the door team can type this code in."}
+          ]},
+          {"el": "section", "class": "mt-8", "children": [
+            {"el": "facts", "variant": "list", "items": [
+              {"label": "Show starts", "value": "{datetime:$page.ev.startsAt}", "icon": "Clock"},
+              {"label": "Doors open", "value": "{datetime:$page.ev.doorsAt}", "icon": "DoorOpen"},
+              {"label": "Ticket", "value": "{$page.t.ticketType}", "icon": "Tags"},
+              {"label": "Order", "value": "{$page.t.order}", "icon": "Receipt"}
+            ]},
+            {"el": "a", "to": {"page": "my-order", "params": {"id": "$page.t.order"}}, "class": "@pillOutline inline-flex mt-6", "text": "See the order"}
+          ]}
+        ]
+      },
+      {"id": "my-orders", "surface": "account", "path": "/account/orders", "title": "My orders", "roles": "CUSTOMER", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "My orders", "lead": "An order awaiting payment is held for 10 minutes: pay or cancel it here."},
+        {
+          "el": "each",
+          "tag": "div",
+          "class": "grid gap-3",
+          "source": {"entity": "Order", "sort": "placedAt:desc", "limit": 100},
+          "as": "o",
+          "live": 15,
+          "empty": [
+            {"el": "emptyState", "icon": "Receipt", "title": "No orders yet", "text": "Choose a show and buy up to 6 tickets in one order.", "action": {"label": "See what's on", "to": "home"}, "variant": "dashed"}
+          ],
+          "children": [
+            {"el": "div", "class": "@doorRow sm:grid-cols-[1fr_auto_auto]", "children": [
+              {"el": "a", "to": {"page": "my-order", "params": {"id": "$o.id"}}, "class": "block", "children": [
+                {"el": "strong", "class": "block text-lg font-semibold uppercase tracking-wider", "text": "{$o.event}"},
+                {"el": "span", "class": "block font-mono text-sm text-muted-foreground", "text": "{$o.reference} · {plural:$o.quantity|# ticket|# tickets} · {money:$o.total}"}
+              ]},
+              {"el": "div", "children": [{"el": "status", "value": "$o.state", "audience": "customer"}]},
+              {"el": "div", "class": "flex gap-2", "children": [
+                {"el": "button", "class": "@pillAction", "action": {"transition": "orderFlow.pay", "record": "$o"}, "text": "Pay", "pendingText": "Paying…"},
+                {"el": "button", "class": "@pillQuiet", "action": {"transition": "orderFlow.cancelOrder", "record": "$o"}, "text": "Cancel", "pendingText": "Cancelling…"}
+              ]}
+            ]}
+          ]
+        }
+      ]},
+      {"id": "my-order", "surface": "account", "path": "/account/orders/[id]", "title": "Order {$page.order.reference}", "roles": "CUSTOMER", "load": {"order": {"entity": "Order", "by": {"id": "$param.id"}, "live": 5}}, "view": [
+        {"el": "a", "to": "my-orders", "class": "@labelCaps inline-flex items-center gap-2 hover:text-primary", "children": [{"el": "icon", "icon": "ArrowLeft"}, "All my orders"]},
+        {"el": "band", "tone": "surface", "pad": "md", "class": "mt-4 rounded-xl", "children": [
+          {"el": "div", "class": "flex flex-wrap items-start justify-between gap-4", "children": [
+            {"el": "div", "children": [
+              {"el": "p", "class": "font-mono text-sm text-muted-foreground", "text": "Order {$page.order.reference}"},
+              {"el": "h1", "class": "@gigBill text-title mt-1", "text": "{$page.order.event}"}
+            ]},
+            {"el": "div", "children": [
+              {"el": "status", "value": "$page.order.state", "audience": "customer", "size": "lg"}
+            ]}
+          ]},
+          {"el": "p", "class": "@figureLine mt-4", "children": [
+            {"el": "span", "text": "{plural:$page.order.quantity|# ticket|# tickets} · {$page.order.ticketType}"},
+            {"el": "strong", "class": "font-mono text-foreground text-lg", "text": "{money:$page.order.total}"},
+            {"el": "span", "text": "Placed {datetime:$page.order.placedAt}"}
+          ]}
+        ]},
+        {"el": "section", "when": {"$page.order.state": "PENDING"}, "class": "mt-6 rounded-xl border border-primary bg-primary/10 p-6 flex flex-wrap items-center justify-between gap-6", "children": [
+          {"el": "div", "children": [
+            {"el": "p", "class": "text-lg font-semibold", "text": "Your seats are held while you pay"},
+            {"el": "countdown", "to": "$page.order.expiresAt", "prefix": "Hold ends in", "variant": "pill", "warnBelow": 3, "doneText": "The hold has ended and these seats are back on sale", "class": "mt-2"}
+          ]},
+          {"el": "div", "class": "flex flex-wrap gap-3", "children": [
+            {"el": "button", "action": {"transition": "orderFlow.pay", "record": "$page.order"}, "class": "@pillAction", "text": "Pay {money:$page.order.total}", "pendingText": "Paying…"},
+            {"el": "button", "action": {"transition": "orderFlow.cancelOrder", "record": "$page.order"}, "class": "@pillQuiet", "text": "Cancel order", "pendingText": "Cancelling…"}
+          ]}
+        ]},
+        {"el": "section", "class": "mt-10", "children": [
+          {"el": "h2", "class": "@shelfTitle mb-4", "text": "Tickets"},
+          {
+            "el": "each",
+            "source": {"entity": "Ticket", "filter": {"where": {"order": "$page.order"}}, "limit": 10},
+            "as": "tk",
+            "tag": "div",
+            "class": "grid gap-3",
+            "live": 5,
+            "empty": [
+              {"el": "emptyState", "icon": "Ticket", "title": "No tickets yet", "text": "Each ticket gets its own code and QR as soon as this order is paid.", "variant": "dashed"}
+            ],
+            "children": [
+              {"el": "a", "to": {"page": "my-ticket", "params": {"id": "$tk.id"}}, "class": "@doorRow grid-cols-[1fr_auto_auto]", "children": [
+                {"el": "span", "class": "font-mono text-lg", "text": "{$tk.code}"},
+                {"el": "span", "class": "@labelCaps", "text": "{$tk.ticketType}"},
+                {"el": "icon", "icon": "QrCode"}
+              ]}
+            ]
+          }
+        ]},
+        {"el": "section", "class": "mt-10", "children": [
+          {"el": "h2", "class": "@shelfTitle mb-4", "text": "What happened"},
+          {"el": "block", "block": {
+            "type": "timeline",
+            "record": "order",
+            "workflow": "orderFlow",
+            "audience": "customer"
+          }}
+        ]}
+      ]},
+      {"id": "account-profile", "surface": "account", "path": "/account/profile", "title": "My details", "roles": "CUSTOMER", "layout": "narrow", "load": {"me": {"principal": "Customer"}}, "view": [
+        {"el": "pageHeader", "lead": "Where we send your tickets"},
+        {"el": "block", "block": {
+          "type": "form",
+          "entity": "Customer",
+          "mode": "edit",
+          "record": "me",
+          "fields": ["fullName", "phone"]
+        }}
+      ]},
+      {"id": "account-inbox", "surface": "account", "path": "/account/notifications", "title": "Messages", "roles": "CUSTOMER", "layout": "wide", "view": [{"el": "pageHeader"}, {"el": "notificationCenter", "limit": 30}]},
+      {"id": "organiser-dashboard", "surface": "organiser", "path": "/organiser", "title": "Sales dashboard", "roles": "ORGANISER|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Sales desk", "variant": "split", "actions": [{"label": "New event", "to": "event-new", "icon": "Plus"}], "children": [
+          {"el": "figures", "variant": "inline", "items": [
+            {"label": "tickets sold", "entity": "TicketType", "metric": "sum.sold"},
+            {"label": "taken", "entity": "Order", "state": ["PAID"], "metric": "sum.total", "format": "money"},
+            {"label": "awaiting payment", "entity": "Order", "state": ["PENDING"], "to": "orders"}
+          ]}
+        ]},
+        {"el": "band", "tone": "ink", "pad": "md", "class": "mt-6 rounded-xl", "label": "On the night", "children": [
+          {
+            "el": "each",
+            "tag": "div",
+            "class": "grid gap-4",
+            "live": 10,
+            "source": {"entity": "Event", "filter": {"state": ["ON_SALE", "SOLD_OUT"]}, "range": {"days": 1}, "sort": "startsAt:asc", "limit": 3},
+            "as": "n",
+            "empty": [
+              {"el": "div", "class": "flex items-center gap-3", "children": [
+                {"el": "use", "view": "admitMark"},
+                {"el": "p", "class": "text-muted-foreground", "text": "No show tonight. The door count appears here on the day of a show."}
+              ]}
+            ],
+            "children": [
+              {"el": "div", "class": "flex flex-wrap items-end justify-between gap-4", "children": [
+                {"el": "div", "children": [
+                  {"el": "p", "class": "@pinkWash inline-block", "text": "Tonight · doors {time:$n.doorsAt}"},
+                  {"el": "h2", "class": "@gigBill mt-2", "text": "{$n.title}"}
+                ]},
+                {"el": "p", "class": "text-right", "children": [
+                  {"el": "span", "class": "@admitCount text-6xl", "children": [
+                    {"el": "stat", "source": {
+                      "entity": "Ticket",
+                      "filter": {"state": ["CHECKED_IN"], "where": {"event": "$n.id"}}
+                    }}
+                  ]},
+                  {"el": "span", "class": "font-mono text-3xl text-muted-foreground", "text": " / "},
+                  {"el": "span", "class": "font-mono text-3xl text-muted-foreground", "children": [
+                    {"el": "stat", "source": {
+                      "entity": "Ticket",
+                      "filter": {"state": ["VALID", "CHECKED_IN"], "where": {"event": "$n.id"}}
+                    }}
+                  ]},
+                  {"el": "br"},
+                  {"el": "small", "class": "@labelCaps", "text": "through the door / sold"}
+                ]}
+              ]}
+            ]
+          }
+        ]},
+        {"el": "tabs", "class": "mt-10", "param": "queue", "tabs": [
+          {"id": "holds", "label": "Holds running out", "icon": "Hourglass", "count": {"entity": "Order", "filter": {"state": ["PENDING"]}}, "children": [
+            {
+              "el": "each",
+              "tag": "div",
+              "class": "grid gap-3 pt-4",
+              "live": 15,
+              "source": {"entity": "Order", "filter": {"state": ["PENDING"]}, "sort": "placedAt:asc", "limit": 20},
+              "as": "o",
+              "empty": [
+                {"el": "emptyState", "variant": "dashed", "icon": "Hourglass", "title": "No holds open", "text": "Every order so far is paid, cancelled or expired. New ones land here first.", "action": {"label": "See all orders", "to": "orders"}}
+              ],
+              "children": [
+                {"el": "div", "class": "@doorRow md:grid-cols-[10rem_1fr_auto_auto]", "children": [
+                  {"el": "a", "to": {"page": "order-admin", "params": {"id": "$o.id"}}, "class": "font-mono text-lg font-semibold text-primary", "text": "{$o.reference}"},
+                  {"el": "div", "children": [
+                    {"el": "p", "class": "font-semibold", "text": "{$o.buyerName} · {plural:$o.quantity|# ticket|# tickets}"},
+                    {"el": "p", "class": "@labelCaps", "text": "{$o.event} · {$o.ticketType}"}
+                  ]},
+                  {"el": "countdown", "to": "$o.expiresAt", "prefix": "Lapses in", "variant": "pill", "warnBelow": 3, "doneText": "Hold lapsed"},
+                  {"el": "button", "class": "@pillOutline", "action": {"transition": "orderFlow.cancelOrder", "record": "$o"}, "text": "Cancel hold", "pendingText": "Cancelling…"}
+                ]}
+              ]
+            }
+          ]},
+          {"id": "drafts", "label": "Drafts", "icon": "PencilLine", "count": {"entity": "Event", "filter": {"state": ["DRAFT"]}}, "children": [
+            {
+              "el": "each",
+              "tag": "div",
+              "class": "grid gap-3 pt-4",
+              "source": {"entity": "Event", "filter": {"state": ["DRAFT"]}, "sort": "startsAt:asc", "limit": 10},
+              "as": "e",
+              "empty": [
+                {"el": "emptyState", "variant": "dashed", "icon": "Music", "title": "Nothing in draft", "text": "Add the next show when it is booked.", "action": {"label": "New event", "to": "event-new"}}
+              ],
+              "children": [
+                {"el": "div", "class": "@ticketStub flex flex-wrap items-center justify-between gap-3", "children": [
+                  {"el": "div", "children": [
+                    {"el": "a", "to": {"page": "event-admin", "params": {"id": "$e.id"}}, "class": "text-lg font-semibold uppercase tracking-wider hover:text-primary", "text": "{$e.title}"},
+                    {"el": "p", "class": "font-mono text-sm text-muted-foreground", "text": "{datetime:$e.startsAt} · doors {time:$e.doorsAt}"}
+                  ]},
+                  {"el": "div", "class": "flex gap-2", "children": [
+                    {"el": "a", "class": "@pillQuiet", "to": {"page": "event-edit", "params": {"id": "$e.id"}}, "text": "Edit"},
+                    {"el": "button", "class": "@pillAction", "action": {"transition": "eventFlow.publish", "record": "$e"}, "text": "Put on sale", "pendingText": "Publishing…"}
+                  ]}
+                ]}
+              ]
+            }
+          ]},
+          {"id": "selling", "label": "Selling now", "icon": "Megaphone", "children": [
+            {
+              "el": "each",
+              "tag": "div",
+              "class": "grid gap-4 pt-4 md:grid-cols-2",
+              "live": 30,
+              "source": {"entity": "TicketType", "filter": {"where": {"soldOut": false}}, "sort": "sold:desc", "limit": 12},
+              "as": "t",
+              "empty": [
+                {"el": "p", "class": "text-muted-foreground", "text": "No ticket types on sale. Add Standard or VIP to an event to start selling."}
+              ],
+              "children": [
+                {"el": "div", "class": "@floatPanel p-4", "children": [
+                  {"el": "p", "class": "@labelCaps", "text": "{$t.event} · {$t.name}"},
+                  {"el": "meter", "value": "$t.sold", "max": "$t.quantity", "label": "{$t.sold} of {$t.quantity} sold", "format": "hidden", "tone": "primary", "size": "sm"}
+                ]}
+              ]
+            }
+          ]}
+        ]},
+        {"el": "chart", "class": "mt-12", "source": {"entity": "Order", "filter": {"state": ["PAID"]}, "limit": 100}, "field": "total", "date": "placedAt", "by": "week", "periods": 8, "format": "money", "mark": "column", "title": "Takings, last eight weeks", "variant": "bare"}
+      ]},
+      {"id": "sales-report", "surface": "organiser", "path": "/organiser/reports/sales", "title": "Sales per event", "roles": "ORGANISER|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Sales per event", "lead": "Tickets and takings by show and by type, refreshed as orders are paid."},
+        {"el": "figures", "variant": "inline", "items": [
+          {"label": "taken in 30 days", "entity": "Order", "state": ["PAID"], "metric": "sum.total", "format": "money", "period": "30d", "compare": true},
+          {"label": "paid orders in 30 days", "entity": "Order", "state": ["PAID"], "period": "30d", "compare": true},
+          {"label": "tickets sold, all shows", "entity": "TicketType", "metric": "sum.sold"},
+          {"label": "refunded", "entity": "Order", "state": ["REFUNDED"]}
+        ]},
+        {"el": "div", "class": "mt-8 grid gap-6 lg:grid-cols-[3fr_2fr]", "children": [
+          {"el": "chart", "source": {"entity": "Order", "filter": {"state": ["PAID"]}, "limit": 100}, "field": "total", "date": "placedAt", "by": "week", "periods": 12, "format": "money", "mark": "area", "title": "Takings by week", "compare": true},
+          {"el": "chart", "type": "bars", "group": "event", "source": {"entity": "Order", "filter": {"state": ["PAID"]}, "limit": 100}, "field": "total", "format": "money", "title": "Takings by show", "variant": "bare"}
+        ]},
+        {"el": "section", "class": "mt-12", "children": [
+          {"el": "h2", "class": "@gigBill mb-2", "text": "Every ticket type"},
+          {"el": "p", "class": "text-muted-foreground mb-5", "text": "Sold against what was put on sale, busiest first."},
+          {
+            "el": "each",
+            "tag": "div",
+            "class": "grid gap-2",
+            "live": 20,
+            "source": {"entity": "TicketType", "sort": "sold:desc", "limit": 50},
+            "as": "t",
+            "empty": [
+              {"el": "emptyState", "variant": "dashed", "icon": "Tags", "title": "No ticket types yet", "text": "Add Standard or VIP to an event and its sales show up here.", "action": {"label": "Add a ticket type", "to": "ticket-type-new"}}
+            ],
+            "children": [
+              {"el": "a", "to": {"page": "ticket-type-edit", "params": {"id": "$t.id"}}, "class": "@doorRow md:grid-cols-[1fr_6rem_8rem_12rem]", "children": [
+                {"el": "span", "class": "font-semibold uppercase tracking-wider", "text": "{$t.event}"},
+                {"el": "span", "class": "@labelCaps", "text": "{$t.name}"},
+                {"el": "span", "class": "font-mono text-muted-foreground", "text": "{money:$t.price}"},
+                {"el": "span", "class": "font-mono text-xl font-semibold text-primary", "text": "{$t.sold} / {$t.quantity}"}
+              ]}
+            ]
+          }
+        ]}
+      ]},
+      {"id": "attendance-report", "surface": "organiser", "path": "/organiser/reports/attendance", "title": "Door attendance", "roles": "ORGANISER|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Door attendance", "lead": "Who came through the door against who bought, show by show.", "actions": [
+          {"label": "Open the door", "to": "door-check-in", "icon": "ScanLine", "variant": "outline"}
+        ]},
+        {"el": "figures", "variant": "lead", "items": [
+          {"label": "Checked in today", "entity": "Ticket", "state": ["CHECKED_IN"], "period": "today"},
+          {"label": "Still to arrive", "entity": "Ticket", "state": ["VALID"]},
+          {"label": "Checked in, all shows", "entity": "Ticket", "state": ["CHECKED_IN"]},
+          {"label": "Void", "entity": "Ticket", "state": ["VOID"]}
+        ]},
+        {"el": "section", "class": "mt-10", "children": [
+          {"el": "h2", "class": "@gigBill mb-5", "text": "Show by show"},
+          {
+            "el": "each",
+            "tag": "div",
+            "class": "grid gap-3",
+            "live": 15,
+            "source": {"entity": "Event", "filter": {"state": ["ON_SALE", "SOLD_OUT", "CLOSED"]}, "sort": "startsAt:desc", "limit": 30},
+            "as": "e",
+            "empty": [
+              {"el": "emptyState", "variant": "dashed", "icon": "UsersRound", "title": "No shows to count yet", "text": "Once an event goes on sale its door count builds here.", "action": {"label": "Go to events", "to": "events"}}
+            ],
+            "children": [
+              {"el": "div", "class": "@ticketStub grid items-center gap-4 md:grid-cols-[1fr_auto_auto]", "children": [
+                {"el": "div", "children": [
+                  {"el": "a", "to": {"page": "event-admin", "params": {"id": "$e.id"}}, "class": "text-lg font-semibold uppercase tracking-wider hover:text-primary", "text": "{$e.title}"},
+                  {"el": "p", "class": "font-mono text-sm text-muted-foreground", "text": "{datetime:$e.startsAt}"}
+                ]},
+                {"el": "div", "children": [{"el": "status", "value": "$e.state", "size": "sm"}]},
+                {"el": "p", "class": "text-right", "children": [
+                  {"el": "span", "class": "@admitCount", "children": [
+                    {"el": "stat", "source": {
+                      "entity": "Ticket",
+                      "filter": {"state": ["CHECKED_IN"], "where": {"event": "$e.id"}}
+                    }}
+                  ]},
+                  {"el": "span", "class": "font-mono text-2xl text-muted-foreground", "text": " / "},
+                  {"el": "span", "class": "font-mono text-2xl text-muted-foreground", "children": [
+                    {"el": "stat", "source": {
+                      "entity": "Ticket",
+                      "filter": {"state": ["VALID", "CHECKED_IN"], "where": {"event": "$e.id"}}
+                    }}
+                  ]},
+                  {"el": "br"},
+                  {"el": "small", "class": "@labelCaps", "text": "in / sold"}
+                ]}
+              ]}
+            ]
+          }
+        ]},
+        {"el": "div", "class": "mt-12", "children": [
+          {"el": "chart", "type": "bars", "group": "event", "source": {"entity": "Ticket", "filter": {"state": ["CHECKED_IN"]}, "limit": 100}, "field": "count", "title": "Checked in by show", "variant": "bare"}
+        ]}
+      ]},
+      {"id": "events", "surface": "organiser", "path": "/organiser/events", "title": "Events", "roles": "ORGANISER|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "All your concerts and comedy nights", "actions": [{"label": "New event", "to": "event-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "cards",
+          "entity": "Event",
+          "titleField": "title",
+          "fields": ["category", "startsAt", "doorsAt"],
+          "rowLink": {"page": "event-admin"},
+          "sort": "startsAt:desc"
+        }}
+      ]},
+      {"id": "event-new", "surface": "organiser", "path": "/organiser/events/new", "title": "New event", "roles": "ORGANISER|ADMIN", "layout": "narrow", "view": [
+        {"el": "band", "tone": "surface", "pad": "sm", "width": "narrow", "class": "rounded-xl", "children": [
+          {"el": "pageHeader", "back": {"to": "events", "label": "Events"}, "lead": "Start in draft, then add ticket types and put it on sale"},
+          {"el": "block", "block": {
+            "type": "form",
+            "entity": "Event",
+            "mode": "create",
+            "fields": ["title", "slug", "category", "startsAt", "doorsAt", "description", "poster"],
+            "onSuccess": {"page": "events"}
+          }}
+        ]}
+      ]},
+      {"id": "event-edit", "surface": "organiser", "path": "/organiser/events/[id]/edit", "title": "Edit event", "roles": "ORGANISER|ADMIN", "layout": "narrow", "load": {"r": {"entity": "Event", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "band", "tone": "surface", "pad": "sm", "width": "narrow", "class": "rounded-xl", "children": [
+          {"el": "pageHeader", "back": {"to": "events", "label": "Events"}, "lead": "Update the show details"},
+          {"el": "block", "block": {
+            "type": "form",
+            "entity": "Event",
+            "mode": "edit",
+            "record": "r",
+            "fields": ["title", "slug", "category", "startsAt", "doorsAt", "description", "poster"],
+            "onSuccess": {"page": "events"}
+          }}
+        ]}
+      ]},
+      {"id": "event-admin", "surface": "organiser", "path": "/organiser/events/[id]", "title": "{$page.event.title}", "roles": "ORGANISER|ADMIN", "layout": "wide", "load": {"r": {"entity": "Event", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "band", "tone": "surface", "pad": "sm", "class": "mb-8 rounded-xl", "children": [
+          {
+            "el": "pageHeader",
+            "back": {"to": "events", "label": "Events"},
+            "title": "{$page.r.title}",
+            "lead": "Run this show from one place",
+            "actions": [
+              {"label": "Edit", "to": {"page": "event-edit", "params": {"id": "$page.r.id"}}, "icon": "Pencil", "variant": "outline"}
+            ],
+            "children": [{"el": "status", "value": "$page.r.state", "size": "md"}]
+          },
+          {"el": "block", "block": {"type": "workflowActions", "record": "r", "workflow": "eventFlow"}}
+        ]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "block", "block": {"type": "record", "record": "r"}},
+          {"el": "block", "block": {
+            "type": "related",
+            "record": "r",
+            "include": "ticketTypes",
+            "columns": ["name", "price", "quantity", "sold", "soldOut"],
+            "title": "Ticket types"
+          }},
+          {"el": "block", "block": {"type": "timeline", "record": "r", "workflow": "eventFlow", "title": "History"}}
+        ]}
+      ]},
+      {"id": "ticket-types", "surface": "organiser", "path": "/organiser/ticket-types", "title": "Ticket types", "roles": "ORGANISER|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Prices and seats for every show", "actions": [{"label": "New ticket type", "to": "ticket-type-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "cards",
+          "entity": "TicketType",
+          "titleField": "name",
+          "fields": ["event", "price", "quantity"]
+        }}
+      ]},
+      {"id": "ticket-type-new", "surface": "organiser", "path": "/organiser/ticket-types/new", "title": "New ticket type", "roles": "ORGANISER|ADMIN", "layout": "narrow", "view": [
+        {"el": "band", "tone": "surface", "pad": "sm", "width": "narrow", "class": "rounded-xl", "children": [
+          {"el": "pageHeader", "back": {"to": "ticket-types", "label": "Ticket types"}, "lead": "Total across types must stay within 400 seats"},
+          {"el": "block", "block": {
+            "type": "form",
+            "entity": "TicketType",
+            "mode": "create",
+            "fields": ["event", "name", "price", "quantity"],
+            "onSuccess": {"page": "ticket-types"}
+          }}
+        ]}
+      ]},
+      {"id": "ticket-type-edit", "surface": "organiser", "path": "/organiser/ticket-types/[id]", "title": "Edit ticket type", "roles": "ORGANISER|ADMIN", "layout": "narrow", "load": {"tt": {"entity": "TicketType", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "ticket-types", "label": "All ticket types"}, "title": "{$page.tt.name} · {$page.tt.event}", "lead": "{$page.tt.sold} sold of {$page.tt.quantity} at {money:$page.tt.price}"},
+        {"el": "band", "tone": "surface", "pad": "md", "children": [
+          {"el": "div", "class": "@floatPanel p-6", "children": [
+            {"el": "use", "view": "stubEdge"},
+            {
+              "el": "form",
+              "action": {"procedure": "updateTicketType", "record": "$page.tt"},
+              "initial": {"price": "$page.tt.price", "quantity": "$page.tt.quantity"},
+              "fields": [
+                {"name": "price", "label": "Price per ticket"},
+                {"name": "quantity", "label": "Quantity available", "hint": "Can't go below what's already sold; all types together stay within 400 seats."}
+              ],
+              "submit": "Save changes",
+              "onDone": {"to": "ticket-types"}
+            },
+            {"el": "p", "class": "@labelCaps mt-4", "text": "The new price applies to orders placed from now on."}
+          ]}
+        ]}
+      ]},
+      {"id": "orders", "surface": "organiser", "path": "/organiser/orders", "title": "Orders", "roles": "ORGANISER|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Every purchase, newest first"},
+        {"el": "block", "block": {
+          "type": "cards",
+          "entity": "Order",
+          "titleField": "reference",
+          "fields": ["event", "ticketType", "buyerName"],
+          "rowLink": {"page": "order-admin"},
+          "sort": "placedAt:desc"
+        }}
+      ]},
+      {"id": "order-admin", "surface": "organiser", "path": "/organiser/orders/[id]", "title": "Order {$page.order.reference}", "roles": "ORGANISER|ADMIN", "layout": "wide", "load": {"r": {"entity": "Order", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "band", "tone": "surface", "pad": "sm", "class": "mb-8 rounded-xl", "children": [
+          {"el": "pageHeader", "back": {"to": "orders", "label": "Orders"}, "title": "{$page.r.reference}", "lead": "Buyer, tickets and payment state", "children": [{"el": "status", "value": "$page.r.state", "size": "md"}]},
+          {"el": "block", "block": {"type": "workflowActions", "record": "r", "workflow": "orderFlow"}}
+        ]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "block", "block": {"type": "record", "record": "r"}},
+          {"el": "block", "block": {
+            "type": "related",
+            "record": "r",
+            "include": "tickets",
+            "columns": ["code", "ticketType", "state", "checkedInAt"],
+            "title": "Tickets"
+          }},
+          {"el": "block", "block": {"type": "timeline", "record": "r", "workflow": "orderFlow", "title": "History"}}
+        ]}
+      ]},
+      {"id": "tickets", "surface": "organiser", "path": "/organiser/tickets", "title": "Tickets", "roles": "ORGANISER|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Every admission issued"},
+        {"el": "block", "block": {
+          "type": "cards",
+          "entity": "Ticket",
+          "titleField": "code",
+          "fields": ["event", "ticketType", "order"],
+          "rowLink": {"page": "ticket-admin"},
+          "sort": "checkedInAt:desc"
+        }}
+      ]},
+      {"id": "ticket-admin", "surface": "organiser", "path": "/organiser/tickets/[id]", "title": "Ticket", "roles": "ORGANISER|ADMIN", "layout": "wide", "load": {"r": {"entity": "Ticket", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "band", "tone": "surface", "pad": "sm", "class": "mb-8 rounded-xl", "children": [
+          {"el": "pageHeader", "back": {"to": "tickets", "label": "Tickets"}, "title": "{$page.r.code}", "lead": "Check-in status and void", "children": [{"el": "status", "value": "$page.r.state", "size": "md"}]},
+          {"el": "block", "block": {"type": "workflowActions", "record": "r", "workflow": "ticketFlow"}}
+        ]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "block", "block": {"type": "record", "record": "r"}},
+          {"el": "block", "block": {"type": "timeline", "record": "r", "workflow": "ticketFlow", "title": "History"}}
+        ]}
+      ]},
+      {"id": "customers", "surface": "organiser", "path": "/organiser/customers", "title": "Buyers", "roles": "ORGANISER|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Your ticket buyers"},
+        {"el": "block", "block": {
+          "type": "cards",
+          "entity": "Customer",
+          "titleField": "fullName",
+          "fields": ["email", "phone"],
+          "rowLink": {"page": "customer"}
+        }}
+      ]},
+      {"id": "customer", "surface": "organiser", "path": "/organiser/customers/[id]", "title": "{$page.customer.fullName}", "roles": "ORGANISER|ADMIN", "layout": "wide", "load": {"r": {"entity": "Customer", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "band", "tone": "surface", "pad": "sm", "class": "mb-8 rounded-xl", "children": [
+          {"el": "pageHeader", "back": {"to": "customers", "label": "Buyers"}, "title": "{$page.r.fullName}", "lead": "Contact details and purchase history"}
+        ]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "block", "block": {"type": "record", "record": "r"}},
+          {"el": "block", "block": {
+            "type": "related",
+            "record": "r",
+            "include": "orders",
+            "columns": ["reference", "event", "quantity", "total", "state"],
+            "title": "Orders"
+          }}
+        ]}
+      ]},
+      {"id": "organiser-inbox", "surface": "organiser", "path": "/organiser/notifications", "title": "Notifications", "roles": "ORGANISER|ADMIN", "layout": "wide", "view": [{"el": "pageHeader"}, {"el": "notificationCenter", "limit": 30}]},
+      {"id": "organiser-settings", "surface": "organiser", "path": "/organiser/settings", "title": "Settings", "roles": "ORGANISER|ADMIN", "layout": "narrow", "view": [
+        {"el": "pageHeader", "title": "Settings", "lead": "Who you're signed in as, and how the desk looks."},
+        {"el": "section", "class": "@ticketStub p-6 space-y-4", "children": [
+          {"el": "p", "class": "@labelCaps", "text": "Signed in as"},
+          {"el": "p", "class": "@gigBill", "text": "{$user.fullName}"},
+          {"el": "p", "class": "font-mono text-muted-foreground", "text": "{$user.email}"}
+        ]},
+        {"el": "section", "class": "mt-8 @floatPanel p-6 flex items-center justify-between gap-4", "children": [
+          {"el": "div", "children": [
+            {"el": "p", "class": "font-semibold", "text": "Light or dark"},
+            {"el": "p", "class": "text-sm text-muted-foreground", "text": "Dark suits a dim room on show night."}
+          ]},
+          {"el": "themeToggle", "variant": "segmented"}
+        ]},
+        {"el": "section", "class": "mt-8 flex flex-wrap items-center justify-between gap-4", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Sell-out alerts arrive in your notifications."},
+          {"el": "a", "to": "organiser-inbox", "class": "@pillOutline", "text": "Open notifications"},
+          {"el": "button", "action": "signOut", "class": "@pillQuiet", "text": "Sign out"}
+        ]}
+      ]},
+      {"id": "door-check-in", "surface": "door", "path": "/door", "title": "Door check-in", "roles": "DOOR_STAFF|ORGANISER|ADMIN", "layout": "wide", "query": {"event": "string", "q": "string"}, "view": [
+        {"el": "div", "class": "flex items-center gap-3", "children": [
+          {"el": "use", "view": "admitMark"},
+          {"el": "h1", "class": "@gigBill text-title", "text": "Door check-in"}
+        ]},
+        {"el": "figures", "variant": "inline", "class": "mt-2", "items": [
+          {"label": "Checked in today", "entity": "Ticket", "state": ["CHECKED_IN"], "period": "today"},
+          {"label": "Tickets still to scan", "entity": "Ticket", "state": ["VALID"]},
+          {"label": "Shows on sale", "entity": "Event", "state": ["ON_SALE", "SOLD_OUT"]}
+        ]},
+        {"el": "div", "when": {"$query.event": {"isNull": false}}, "class": "mt-8 flex flex-wrap items-end gap-x-10 gap-y-4 border-y border-dashed border-border py-6", "children": [
+          {"el": "div", "children": [
+            {"el": "p", "class": "@labelCaps", "text": "Through the door"},
+            {"el": "p", "class": "flex items-baseline gap-3", "children": [
+              {"el": "span", "class": "@admitCount text-display", "children": [
+                {"el": "stat", "source": {
+                  "entity": "Ticket",
+                  "filter": {"state": ["CHECKED_IN"], "where": {"event": "$query.event"}}
+                }}
+              ]},
+              {"el": "span", "class": "font-mono text-2xl text-muted-foreground", "children": [
+                "/ ",
+                {"el": "stat", "source": {
+                  "entity": "Ticket",
+                  "filter": {"state": ["VALID", "CHECKED_IN"], "where": {"event": "$query.event"}}
+                }},
+                " sold"
+              ]}
+            ]}
+          ]},
+          {"el": "p", "class": "max-w-sm text-sm text-muted-foreground", "text": "The count moves each time a ticket is checked in. Scan the next code below."}
+        ]},
+        {"el": "section", "class": "@floatPanel mt-8 p-5 sm:p-6", "children": [
+          {"el": "use", "view": "stubEdge"},
+          {"el": "div", "class": "mt-4", "children": [
+            {"el": "p", "class": "@labelCaps mb-2", "text": "Tonight's show"},
+            {
+              "el": "each",
+              "tag": "div",
+              "class": "flex flex-wrap gap-2",
+              "source": {"entity": "Event", "filter": {"state": ["ON_SALE", "SOLD_OUT"]}, "sort": "startsAt:asc", "range": {"days": 2}, "limit": 12},
+              "as": "e",
+              "children": [
+                {"el": "a", "to": {"page": "door-check-in", "query": {"event": "$e.id", "q": "$query.q"}}, "class": "@pillOutline cursor-pointer", "classIf": [{"when": {"$query.event": "$e.id"}, "class": "border-primary text-primary"}], "children": [
+                  {"el": "span", "text": "{$e.title}"},
+                  {"el": "span", "class": "ml-2 font-mono text-xs text-muted-foreground", "text": "doors {time:$e.doorsAt}"}
+                ]}
+              ]
+            }
+          ]},
+          {"el": "form", "action": {"query": "door-check-in"}, "initial": {"event": "$query.event", "q": "$query.q"}, "class": "mt-5 grid gap-5", "children": [
+            {"el": "div", "class": "flex flex-col gap-3 sm:flex-row sm:items-end", "children": [
+              {"el": "div", "class": "flex-1", "children": [
+                {"el": "label", "for": "q", "class": "@labelCaps", "text": "Ticket code"},
+                {"el": "input", "name": "q", "placeholder": "Type or paste the code on the ticket", "class": "@searchPill mt-2 w-full px-5 font-mono"}
+              ]},
+              {"el": "button", "action": "submit", "class": "@pillAction", "text": "Look up", "pendingText": "Looking…"}
+            ]}
+          ]}
+        ]},
+        {"el": "section", "when": {"$query.q": {"isNull": false}}, "class": "mt-6", "children": [
+          {
+            "el": "each",
+            "tag": "div",
+            "class": "grid gap-3",
+            "source": {"entity": "Ticket", "query": {"q": "$query.q"}, "limit": 5},
+            "as": "t",
+            "live": 5,
+            "empty": [
+              {"el": "emptyState", "icon": "SearchX", "title": "No ticket with that code", "text": "Check the code letter by letter, or look the buyer up under Find a ticket.", "action": {"label": "Find a ticket", "to": "door-tickets"}, "variant": "dashed"}
+            ],
+            "children": [
+              {"el": "article", "class": "@ticketStub grid gap-4 sm:grid-cols-[1fr_auto] sm:items-center", "classIf": [{"when": {"$t.state": "VALID"}, "class": "border-primary"}], "children": [
+                {"el": "div", "children": [
+                  {"el": "p", "class": "font-mono text-2xl font-semibold text-foreground", "text": "{$t.code}"},
+                  {"el": "p", "class": "mt-1 text-sm text-muted-foreground", "text": "{$t.event} · {$t.ticketType}"},
+                  {"el": "p", "when": {"$t.state": "CHECKED_IN"}, "class": "mt-2 text-lg font-bold uppercase tracking-widest text-destructive", "text": "Already used · in at {time:$t.checkedInAt}"},
+                  {"el": "p", "when": {"$t.state": "VOID"}, "class": "mt-2 text-lg font-bold uppercase tracking-widest text-destructive", "text": "Void · do not admit"}
+                ]},
+                {"el": "div", "class": "flex items-center gap-3", "children": [
+                  {"el": "div", "children": [{"el": "status", "value": "$t.state", "size": "lg"}]},
+                  {"el": "button", "action": {"transition": "ticketFlow.checkIn", "record": "$t"}, "class": "@pillAction", "text": "Check in", "pendingText": "Checking in…", "onDone": {"toast": "Admitted"}},
+                  {"el": "a", "to": {"page": "door-ticket", "params": {"id": "$t.id"}}, "class": "@pillQuiet", "text": "Open"}
+                ]}
+              ]}
+            ]
+          }
+        ]},
+        {"el": "p", "when": {"$query.q": {"isNull": true}}, "class": "mt-8 text-center text-sm text-muted-foreground", "text": "Pick the show, then type the code printed under the ticket's QR. A valid ticket checks in with one tap; a used one says so in red."}
+      ]},
+      {"id": "door-attendance", "surface": "door", "path": "/door/attendance", "title": "Door attendance", "roles": "DOOR_STAFF|ORGANISER|ADMIN", "layout": "wide", "view": [
+        {"el": "div", "class": "flex items-center gap-3", "children": [
+          {"el": "use", "view": "admitMark"},
+          {"el": "h1", "class": "@gigBill text-title", "text": "Door attendance"}
+        ]},
+        {"el": "figures", "variant": "inline", "class": "mt-2", "items": [
+          {"label": "Checked in today", "entity": "Ticket", "state": ["CHECKED_IN"], "period": "today"},
+          {"label": "Checked in this month", "entity": "Ticket", "state": ["CHECKED_IN"], "period": "30d"},
+          {"label": "Still to scan", "entity": "Ticket", "state": ["VALID"]}
+        ]},
+        {"el": "section", "class": "mt-8 grid gap-3", "children": [
+          {"el": "h2", "class": "@shelfTitle", "text": "Show by show"},
+          {
+            "el": "each",
+            "tag": "div",
+            "class": "grid gap-3",
+            "source": {"entity": "Event", "filter": {"state": ["ON_SALE", "SOLD_OUT", "CLOSED"]}, "sort": "startsAt:desc", "limit": 20},
+            "as": "e",
+            "live": 15,
+            "empty": [
+              {"el": "emptyState", "icon": "CalendarX", "title": "No shows to count yet", "text": "Once a show goes on sale, its door count appears here.", "action": {"label": "Go to check-in", "to": "door-check-in"}, "variant": "dashed"}
+            ],
+            "children": [
+              {"el": "a", "to": {"page": "door-check-in", "query": {"event": "$e.id"}}, "class": "@doorRow sm:grid-cols-[1fr_auto_auto]", "children": [
+                {"el": "span", "class": "block", "children": [
+                  {"el": "strong", "class": "block text-lg uppercase tracking-wider text-foreground", "text": "{$e.title}"},
+                  {"el": "time", "class": "font-mono text-xs text-muted-foreground", "text": "{weekday:$e.startsAt} {date:$e.startsAt} · doors {time:$e.doorsAt}"}
+                ]},
+                {"el": "span", "class": "flex items-baseline gap-2 font-mono", "children": [
+                  {"el": "span", "class": "text-3xl font-semibold text-primary", "children": [
+                    {"el": "stat", "source": {
+                      "entity": "Ticket",
+                      "filter": {"state": ["CHECKED_IN"], "where": {"event": "$e.id"}}
+                    }}
+                  ]},
+                  {"el": "span", "class": "text-muted-foreground", "children": [
+                    "/ ",
+                    {"el": "stat", "source": {
+                      "entity": "Ticket",
+                      "filter": {"state": ["VALID", "CHECKED_IN"], "where": {"event": "$e.id"}}
+                    }},
+                    " sold"
+                  ]}
+                ]},
+                {"el": "span", "class": "@pinkWash hidden sm:inline-block", "text": "{$e.state}"}
+              ]}
+            ]
+          }
+        ]},
+        {"el": "section", "class": "mt-10", "children": [
+          {"el": "chart", "type": "bars", "group": "event", "source": {"entity": "Ticket", "filter": {"state": ["CHECKED_IN"]}, "limit": 100}, "field": "count", "title": "Checked in per show"}
+        ]}
+      ]},
+      {"id": "door-tickets", "surface": "door", "path": "/door/tickets", "title": "Find a ticket", "roles": "DOOR_STAFF|ORGANISER|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "For when the camera will not read a code"},
+        {"el": "block", "block": {
+          "type": "cards",
+          "entity": "Ticket",
+          "titleField": "code",
+          "fields": ["event", "ticketType", "order"],
+          "rowLink": {"page": "door-ticket"},
+          "sort": "checkedInAt:desc"
+        }}
+      ]},
+      {"id": "door-ticket", "surface": "door", "path": "/door/tickets/[id]", "title": "Ticket", "roles": "DOOR_STAFF|ORGANISER|ADMIN", "layout": "wide", "load": {"r": {"entity": "Ticket", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "band", "tone": "surface", "pad": "sm", "class": "mb-8 rounded-xl", "children": [
+          {"el": "pageHeader", "back": {"to": "door-tickets", "label": "Find a ticket"}, "title": "{$page.r.code}", "lead": "Valid, already used or void", "children": [{"el": "status", "value": "$page.r.state", "size": "md"}]},
+          {"el": "block", "block": {"type": "workflowActions", "record": "r", "workflow": "ticketFlow"}}
+        ]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "block", "block": {"type": "record", "record": "r"}},
+          {"el": "block", "block": {"type": "timeline", "record": "r", "workflow": "ticketFlow", "title": "History"}}
+        ]}
+      ]},
+      {"id": "door-settings", "surface": "door", "path": "/door/settings", "title": "Settings", "roles": "DOOR_STAFF|ORGANISER|ADMIN", "layout": "narrow", "view": [
+        {"el": "h1", "class": "@gigBill text-title", "text": "Settings"},
+        {"el": "band", "tone": "surface", "pad": "md", "class": "mt-6 rounded-xl", "children": [
+          {"el": "div", "class": "@floatPanel p-6", "children": [
+            {"el": "use", "view": "stubEdge"},
+            {"el": "div", "class": "mt-4 flex items-center gap-4", "children": [
+              {"el": "avatar", "name": "{$user.fullName}", "size": "lg"},
+              {"el": "div", "children": [
+                {"el": "p", "class": "text-xl font-semibold text-foreground", "text": "{$user.fullName}"},
+                {"el": "p", "class": "font-mono text-sm text-muted-foreground", "text": "{$user.email}"}
+              ]}
+            ]},
+            {"el": "p", "class": "mt-4 text-sm text-muted-foreground", "text": "Your name and email come from your staff account and are what the organiser sees next to each check-in."}
+          ]}
+        ]},
+        {"el": "section", "class": "mt-8 grid gap-4", "children": [
+          {"el": "h2", "class": "@labelCaps", "text": "On this phone"},
+          {"el": "div", "class": "@doorRow grid-cols-[1fr_auto]", "children": [
+            {"el": "div", "children": [
+              {"el": "p", "class": "font-semibold text-foreground", "text": "Light or dark"},
+              {"el": "p", "class": "text-sm text-muted-foreground", "text": "Dark is easier on the eyes in a dim doorway."}
+            ]},
+            {"el": "themeToggle", "variant": "segmented"}
+          ]},
+          {"el": "div", "class": "@doorRow grid-cols-[1fr_auto]", "children": [
+            {"el": "div", "children": [
+              {"el": "p", "class": "font-semibold text-foreground", "text": "End your shift"},
+              {"el": "p", "class": "text-sm text-muted-foreground", "text": "Sign out before handing this phone to someone else."}
+            ]},
+            {"el": "button", "action": "signOut", "class": "@pillOutline", "text": "Sign out"}
+          ]}
+        ]}
+      ]}
+    ],
+    "views": {
+      "stubEdge": [
+        {"el": "drawing", "viewBox": "0 0 96 96", "shapes": [
+          {"kind": "line", "x1": 8, "y1": 48, "x2": 88, "y2": 48, "stroke": "border", "strokeWidth": 3, "strokeDasharray": "6 6", "round": true},
+          {"kind": "circle", "cx": 4, "cy": 48, "r": 8, "fill": "background"},
+          {"kind": "circle", "cx": 92, "cy": 48, "r": 8, "fill": "background"}
+        ]}
+      ],
+      "admitMark": [
+        {"el": "drawing", "viewBox": "0 0 96 96", "shapes": [
+          {"kind": "rect", "x": 10, "y": 24, "width": 76, "height": 48, "rx": 10, "fill": "primary"},
+          {"kind": "circle", "cx": 10, "cy": 48, "r": 8, "fill": "background"},
+          {"kind": "circle", "cx": 86, "cy": 48, "r": 8, "fill": "background"},
+          {"kind": "line", "x1": 60, "y1": 30, "x2": 60, "y2": 66, "stroke": "primary-foreground", "strokeWidth": 3, "strokeDasharray": "4 4"}
+        ]}
+      ],
+      "siteShowCard": {"params": {"p": {}}, "children": [
+        {"el": "card", "image": "$p.poster", "title": "{$p.title}", "subtitle": "{weekday:$p.startsAt} {date:$p.startsAt}", "meta": "Doors {time:$p.doorsAt} · on stage {time:$p.startsAt}", "status": "$p.state", "audience": "customer", "ratio": "portrait", "to": {"page": "event", "params": {"slug": "$p.slug"}}}
+      ]}
+    },
+    "notFound": [
+      {"el": "div", "class": "max-w-xl mx-auto px-4 py-24 text-center flex flex-col items-center gap-6", "children": [
+        {"el": "use", "view": "admitMark"},
+        {"el": "h1", "class": "@gigBill text-display", "text": "No show at this address"},
+        {"el": "p", "class": "text-muted-foreground", "text": "The link may be from a past night, or the show has come off the bill."},
+        {"el": "a", "to": "home", "class": "@pillAction", "text": "See what's on"}
+      ]}
+    ]
+  }
+}

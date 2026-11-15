@@ -1,0 +1,1337 @@
+{
+  "version": 2,
+  "app": {"name": "episodestudio", "title": "Episode Studio", "description": "We produce podcasts. I need to plan episodes, book guests and studios, and publish episodes with notes.", "currency": "USD", "locale": "en-GB", "timezone": "UTC", "dev": {"webPort": 5546, "apiPort": 5547}},
+  "backend": {
+    "roles": [
+      {"name": "PRODUCER", "label": "Producer", "staff": true, "description": "Plans episodes, invites guests, books studios and moves episodes along"},
+      {"name": "HOST", "label": "Host", "staff": true, "description": "Sees their own recording schedule and episode briefs"},
+      {"name": "EDITOR", "label": "Editor", "staff": true, "description": "Uploads final audio and writes show notes"}
+    ],
+    "entities": [
+      {
+        "model": "Show",
+        "label": ["title"],
+        "fields": {"title": "string", "slug": "string!unique", "description": "text?", "cadence": {"values": ["WEEKLY", "FORTNIGHTLY", "MONTHLY", "IRREGULAR"], "optional": true}},
+        "api": {"list": "ADMIN|PRODUCER|HOST|EDITOR", "detail": "ADMIN|PRODUCER|HOST|EDITOR", "create": "ADMIN|PRODUCER", "update": "ADMIN|PRODUCER", "delete": "ADMIN"},
+        "ui": {"list": ["title", "cadence", "description"], "form": ["title", "slug", "cadence", "description"], "search": ["title"]},
+        "detail": {"include": {"episodes": ["code", "title", "hostName", "publishDate"]}}
+      },
+      {
+        "model": "Guest",
+        "label": ["name"],
+        "fields": {"name": "string", "email": "string!unique", "phone": "string?", "bio": "text?"},
+        "api": {"list": "ADMIN|PRODUCER", "detail": "ADMIN|PRODUCER", "create": "ADMIN|PRODUCER", "update": "ADMIN|PRODUCER", "delete": "ADMIN"},
+        "ui": {"list": ["name", "email", "phone"], "form": ["name", "email", "phone", "bio"], "search": ["name", "email"]},
+        "detail": {"include": {
+          "episodes": ["code", "title", "publishDate"],
+          "availabilityRequests": ["episode", "windowStart", "windowEnd"]
+        }}
+      },
+      {
+        "model": "Studio",
+        "label": ["name"],
+        "fields": {"name": "string!unique", "location": "string?", "capacity": "int?", "equipment": "text?", "bookingSeq": "int"},
+        "api": {"list": "ADMIN|PRODUCER|HOST", "detail": "ADMIN|PRODUCER|HOST", "create": "ADMIN", "update": "ADMIN|PRODUCER", "delete": "ADMIN"},
+        "ui": {"list": ["name", "location", "capacity"], "form": ["name", "location", "capacity", "equipment", "bookingSeq"], "search": ["name", "location"]},
+        "detail": {"include": {"bookings": ["episode", "startsAt", "endsAt"]}}
+      },
+      {
+        "model": "Episode",
+        "label": ["code", "title"],
+        "fields": {
+          "code": "string!unique",
+          "title": "string",
+          "show": {"relation": "Show", "onDelete": "Restrict", "inverse": "episodes"},
+          "hostName": "string",
+          "hostUser": {"relation": "User", "onDelete": "SetNull", "optional": true, "inverse": "hostedEpisodes"},
+          "producer": {"relation": "User", "onDelete": "SetNull", "optional": true, "inverse": "producedEpisodes"},
+          "guest": {"relation": "Guest", "onDelete": "SetNull", "optional": true, "inverse": "episodes"},
+          "brief": "text?",
+          "audioUrl": "string?",
+          "showNotes": "text?",
+          "publishDate": "date?",
+          "planStart": "date?",
+          "draftAudioUrl": "string?",
+          "publishedAt": "datetime?",
+          "cancelReason": "text?",
+          "cancelledAt": "datetime?"
+        },
+        "system": ["code", "publishedAt", "cancelledAt"],
+        "numbering": {"field": "code", "prefix": "EP-", "pad": 4, "start": 1},
+        "invariants": [
+          {
+            "test": {"any": [
+              {"$row.planStart": {"isNull": true}},
+              {"$row.publishDate": {"isNull": true}},
+              {"$row.publishDate": {"gte": "$row.planStart"}}
+            ]},
+            "message": "The publish date can't be before the work start"
+          }
+        ],
+        "api": {"list": "ADMIN|PRODUCER|HOST|EDITOR", "detail": "ADMIN|PRODUCER|HOST|EDITOR", "create": "ADMIN|PRODUCER", "update": "ADMIN|PRODUCER|EDITOR", "delete": "ADMIN"},
+        "ui": {
+          "list": ["code", "title", "show", "hostName", "guest", "publishDate"],
+          "form": ["title", "show", "hostName", "hostUser", "producer", "guest", "brief", "planStart", "publishDate", "draftAudioUrl", "audioUrl", "showNotes"],
+          "search": ["title", "code", "hostName"],
+          "dateField": "publishDate"
+        },
+        "detail": {"include": {
+          "comments": ["author", "body", "postedAt"],
+          "bookings": ["studio", "startsAt", "endsAt"],
+          "availabilityRequests": ["guest", "windowStart", "windowEnd"]
+        }}
+      },
+      {
+        "model": "EpisodeDependency",
+        "label": ["episode", "dependsOn"],
+        "fields": {"episode": {"relation": "Episode", "onDelete": "Cascade", "inverse": "dependencies"}, "dependsOn": {"relation": "Episode", "onDelete": "Cascade", "inverse": "dependents"}},
+        "unique": [["episode", "dependsOn"]],
+        "invariants": [{"acyclic": {"from": "episode", "to": "dependsOn"}}],
+        "api": {"list": "ADMIN|PRODUCER|HOST|EDITOR", "detail": "ADMIN|PRODUCER|HOST|EDITOR", "create": "ADMIN|PRODUCER", "update": "ADMIN|PRODUCER", "delete": "ADMIN|PRODUCER"},
+        "ui": {"list": ["episode", "dependsOn"], "form": ["episode", "dependsOn"]}
+      },
+      {
+        "model": "Booking",
+        "label": ["episode", "startsAt"],
+        "fields": {"episode": {"relation": "Episode", "onDelete": "Restrict", "inverse": "bookings"}, "studio": {"relation": "Studio", "onDelete": "Restrict", "inverse": "bookings"}, "startsAt": "datetime", "endsAt": "datetime", "completedAt": "datetime?", "cancelledAt": "datetime?", "cancelReason": "text?"},
+        "system": ["completedAt", "cancelledAt"],
+        "unique": [["studio", "startsAt"]],
+        "invariants": [
+          {"test": {"$row.endsAt": {"gt": "$row.startsAt"}}, "message": "The booking must end after it starts"}
+        ],
+        "hooks": {"afterWrite": [
+          {
+            "find": "Booking",
+            "where": {"studio": "$row.studio", "id": {"ne": "$row.id"}, "state": ["CONFIRMED"], "startsAt": {"lt": "$row.endsAt"}, "endsAt": {"gt": "$row.startsAt"}},
+            "as": "clash",
+            "require": false
+          },
+          {"assert": {"$clash": {"isNull": true}}, "message": "That studio is already booked at this time.", "status": 409}
+        ]},
+        "api": {"list": "ADMIN|PRODUCER|HOST", "detail": "ADMIN|PRODUCER|HOST", "create": "ADMIN|PRODUCER", "update": "ADMIN|PRODUCER", "delete": "ADMIN"},
+        "ui": {"list": ["episode", "studio", "startsAt", "endsAt"], "form": ["episode", "studio", "startsAt", "endsAt"], "search": [], "dateField": "startsAt"}
+      },
+      {
+        "model": "AvailabilityRequest",
+        "label": ["episode", "guest"],
+        "fields": {
+          "episode": {"relation": "Episode", "onDelete": "Restrict", "inverse": "availabilityRequests"},
+          "guest": {"relation": "Guest", "onDelete": "Restrict", "inverse": "availabilityRequests"},
+          "windowStart": "date",
+          "windowEnd": "date",
+          "token": "string!unique?",
+          "shareLink": "string?",
+          "respondedAt": "datetime?",
+          "closedAt": "datetime?"
+        },
+        "system": ["token", "shareLink", "respondedAt", "closedAt"],
+        "invariants": [
+          {"test": {"$row.windowEnd": {"gte": "$row.windowStart"}}, "message": "The grid must end on or after its start"}
+        ],
+        "api": {"list": "ADMIN|PRODUCER", "detail": "ADMIN|PRODUCER", "create": "ADMIN|PRODUCER", "update": "ADMIN|PRODUCER", "delete": "ADMIN"},
+        "ui": {"list": ["episode", "guest", "windowStart", "windowEnd", "respondedAt"], "form": ["episode", "guest", "windowStart", "windowEnd"], "search": [], "public": ["windowStart", "windowEnd", "token"], "publicKey": "token"},
+        "publicWhere": {"state": ["SENT", "RESPONDED"]},
+        "detail": {"include": {"slots": ["startsAt", "endsAt"]}}
+      },
+      {
+        "model": "Comment",
+        "fields": {"episode": {"relation": "Episode", "onDelete": "Cascade", "inverse": "comments"}, "author": {"relation": "User", "onDelete": "SetNull", "optional": true}, "body": "text", "postedAt": "datetime=now", "mentions": "string?"},
+        "system": ["postedAt", "mentions", "author"],
+        "api": {"list": "ADMIN|PRODUCER|HOST|EDITOR", "detail": "ADMIN|PRODUCER|HOST|EDITOR", "create": "ADMIN|PRODUCER|HOST|EDITOR", "update": "ADMIN", "delete": "ADMIN"},
+        "ui": {"list": ["episode", "author", "body", "postedAt"], "form": ["episode", "body"], "search": ["body", "mentions"], "dateField": "postedAt"}
+      },
+      {
+        "model": "IdeaNote",
+        "label": ["text"],
+        "fields": {"text": "text", "colour": {"values": ["YELLOW", "PINK", "BLUE", "GREEN"], "optional": true}, "posX": "int=0", "posY": "int=0", "show": {"relation": "Show", "onDelete": "SetNull", "optional": true, "inverse": "ideaNotes"}, "episode": {
+          "relation": "Episode",
+          "onDelete": "SetNull",
+          "optional": true,
+          "inverse": "ideaNotes"
+        }},
+        "api": {"list": "ADMIN|PRODUCER", "detail": "ADMIN|PRODUCER", "create": "ADMIN|PRODUCER", "update": "ADMIN|PRODUCER", "delete": "ADMIN|PRODUCER"},
+        "ui": {"list": ["text", "colour", "show", "episode"], "form": ["text", "colour", "show", "posX", "posY"], "search": ["text"]}
+      },
+      {
+        "model": "AvailabilitySlot",
+        "label": ["request", "startsAt"],
+        "fields": {"request": {"relation": "AvailabilityRequest", "onDelete": "Cascade", "inverse": "slots"}, "startsAt": "datetime", "endsAt": "datetime"},
+        "invariants": [
+          {"test": {"$row.endsAt": {"gt": "$row.startsAt"}}, "message": "A slot must end after it starts"}
+        ],
+        "api": {"list": "ADMIN|PRODUCER", "detail": "ADMIN|PRODUCER", "create": "ADMIN|PRODUCER", "update": "ADMIN|PRODUCER", "delete": "ADMIN|PRODUCER"},
+        "ui": {"list": ["request", "startsAt", "endsAt"], "form": ["request", "startsAt", "endsAt"], "search": [], "dateField": "startsAt"}
+      }
+    ]
+  },
+  "frontend": {
+    "theme": {"preset": "modern-minimal", "font": "onest", "mode": "dark", "radius": "md"},
+    "brand": {"name": "Episode Studio", "tagline": "From idea to published, on air without clashes", "logoIcon": "Mic"},
+    "design": {
+      "colors": {"background": "#E6E8EE", "foreground": "#16141A", "primary": "#A8440A", "primaryForeground": "#FFFFFF", "card": "#F5F6F9", "muted": "#D6D9E2", "mutedForeground": "#4F5260", "accent": "#2F4BD0", "border": "#BFC3D0", "dark": {
+        "background": "#121013",
+        "foreground": "#F3ECE7",
+        "primary": "#FF7A2F",
+        "primaryForeground": "#1A0D05",
+        "card": "#1D191C",
+        "muted": "#2A2427",
+        "mutedForeground": "#B9AEAA",
+        "accent": "#8AA0FF",
+        "border": "#3B3236"
+      }},
+      "typography": {"heading": "bebas", "body": "onest", "headingWeight": 400, "headingCase": "upper", "headingTracking": "wide", "labels": "upper"},
+      "shape": {"corners": "rounded", "buttons": "rounded", "shadows": "deep", "radius": "md"},
+      "spacing": "comfortable",
+      "header": {"layout": "classic", "logo": "wordmark"},
+      "footer": {"tone": "dark"},
+      "sections": {"align": "left"},
+      "console": {"nav": "sidebar", "sidebar": "dark"},
+      "account": {"nav": "tabs"},
+      "styles": {"labelPlate": "font-mono text-xs uppercase tracking-wide text-muted-foreground", "signalLink": "text-primary underline underline-offset-4 hover:text-foreground", "ruledRow": "flex items-center justify-between border-b border-border py-3", "sideNote": "border-l-2 border-primary pl-4 text-sm text-muted-foreground", "recordButton": "bg-primary text-primary-foreground uppercase tracking-wide font-semibold rounded-xl border border-primary shadow-lg", "boothPanel": "bg-card/70 backdrop-blur-xl border border-border rounded-xl shadow-2xl", "timecodeChip": "font-mono text-xs bg-muted text-foreground border border-border rounded-md px-2 py-1 tabular-nums", "consoleCard": "bg-card border border-border rounded-xl shadow-2xl p-8", "monitorButton": "bg-card/40 text-foreground uppercase tracking-wide rounded-xl border border-border px-4 py-2", "meterFigure": "font-mono text-3xl font-semibold text-foreground tabular-nums", "faderField": "bg-muted text-foreground border border-border rounded-md px-3 py-2 shadow-inner", "onAirNote": "border-l-2 border-primary pl-4 text-sm text-muted-foreground"},
+      "elements": {
+        "pageHeader": {"variant": "standard", "parts": {
+          "eyebrow": "font-mono text-xs uppercase tracking-wide text-primary",
+          "title": "text-foreground"
+        }},
+        "card": {"variant": "poster", "parts": {
+          "root": "bg-card border border-border shadow-lg",
+          "title": "font-semibold text-foreground",
+          "meta": "font-mono text-xs text-muted-foreground"
+        }},
+        "status": {"variant": "pill", "parts": {"root": "font-mono text-xs uppercase tracking-wide"}},
+        "dataTable": {"variant": "lined", "parts": {
+          "head": "font-mono text-xs uppercase tracking-wide text-muted-foreground",
+          "row": "border-border hover:bg-muted"
+        }},
+        "calendar": {"variant": "agenda", "parts": {
+          "day": "border-border hover:bg-muted",
+          "header": "font-mono text-xs uppercase tracking-wide text-muted-foreground"
+        }},
+        "schedule": {"variant": "grid", "parts": {
+          "event": "bg-primary/15 text-foreground border border-primary/40",
+          "laneHead": "font-mono text-xs uppercase tracking-wide text-muted-foreground"
+        }},
+        "map": {"variant": "split", "parts": {
+          "pin": "bg-primary text-primary-foreground",
+          "item": "border-border hover:bg-muted"
+        }},
+        "chart": {"variant": "kpi", "parts": {
+          "total": "font-mono tabular-nums text-foreground",
+          "title": "font-mono text-xs uppercase tracking-wide text-muted-foreground"
+        }},
+        "figures": {"variant": "ruled", "parts": {
+          "value": "font-mono text-foreground",
+          "label": "text-xs uppercase tracking-wide text-muted-foreground"
+        }},
+        "brand": {"variant": "inline", "parts": {"wordmark": "font-semibold tracking-wide text-foreground"}},
+        "navLinks": {"variant": "plain", "parts": {"link": "text-sm font-medium text-foreground hover:text-primary"}},
+        "accountMenu": {"variant": "face", "face": "circle", "panel": "dropdown", "signedOut": "links"},
+        "board": {"variant": "list", "parts": {
+          "column": "bg-card border border-border",
+          "card": "bg-muted border border-border hover:border-primary"
+        }},
+        "gantt": {"variant": "lanes", "parts": {
+          "bar": "bg-primary/80 text-primary-foreground",
+          "barName": "font-mono text-xs",
+          "row": "border-border"
+        }},
+        "notificationCenter": {"variant": "split", "parts": {"item": "border-border hover:bg-muted", "unreadDot": "bg-primary"}},
+        "headerBar": {"variant": "sticky"},
+        "filters": {"variant": "bar"},
+        "thread": {"variant": "bubbles"},
+        "tabs": {"variant": "underline"}
+      },
+      "page": {"wide": "max-w-6xl mx-auto px-8 md:px-16", "narrow": "max-w-3xl mx-auto px-8 md:px-16"},
+      "density": "comfortable",
+      "emphasis": "tint"
+    },
+    "auth": {"signInPage": "login", "landing": {
+      "PRODUCER": "producer-dashboard",
+      "HOST": "my-schedule",
+      "EDITOR": "editing-queue",
+      "ADMIN": "overview",
+      "*": "overview"
+    }},
+    "surfaces": {
+      "site": {"layout": "storefront", "access": "public", "basePath": "/", "home": "home", "chrome": {
+        "class": "bg-background text-foreground",
+        "main": "min-h-[70vh]",
+        "header": [
+          {"el": "headerBar", "variant": "sticky", "class": "px-3 pt-3 md:px-6 md:pt-4", "children": [
+            {"el": "div", "class": "@boothPanel mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-2.5", "children": [
+              {"el": "div", "class": "flex items-center gap-3", "children": [
+                {"el": "mobileNav", "links": [
+                  {"label": "Control room", "to": "overview", "when": "signedIn"},
+                  {"label": "Team sign-in", "to": "login", "when": "signedOut"}
+                ]},
+                {"el": "brand", "variant": "inline"}
+              ]},
+              {"el": "div", "class": "flex items-center gap-5", "children": [
+                {"el": "navLinks", "variant": "plain", "label": "Studio", "links": [{"label": "Control room", "to": "overview", "when": "signedIn"}]},
+                {"el": "accountMenu", "variant": "face", "face": "circle", "panel": "dropdown", "signedOut": "links"}
+              ]}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "mt-24 bg-foreground text-background", "children": [
+            {"el": "div", "class": "mx-auto max-w-6xl px-8 pt-28 pb-10 md:px-16", "children": [
+              {"el": "div", "class": "grid gap-16 md:grid-cols-12 md:items-end", "children": [
+                {"el": "p", "class": "ds-display text-title md:col-span-8", "text": "Two rooms, a small team, and every episode tracked from the first idea to the day it goes out."},
+                {"el": "div", "class": "md:col-span-4", "children": [
+                  {"el": "footerLinks", "variant": "columns", "columns": [
+                    {"title": "Team", "lines": [
+                      {"label": "Sign in", "to": "login", "when": "signedOut"},
+                      {"label": "Control room", "to": "overview", "when": "signedIn"}
+                    ]},
+                    {"title": "Guests", "lines": [{"label": "Open the link your producer emailed you."}]}
+                  ]}
+                ]}
+              ]},
+              {"el": "div", "class": "mt-24 flex flex-wrap items-center justify-between gap-4 border-t border-background/20 pt-6 font-mono text-xs uppercase tracking-wide text-background/60", "children": [
+                {"el": "smallPrint", "variant": "inline"},
+                {"el": "span", "text": "Studio A · Studio B"}
+              ]}
+            ]}
+          ]}
+        ]
+      }},
+      "studio": {"layout": "console", "access": "ADMIN|PRODUCER|HOST|EDITOR", "basePath": "/studio", "home": "overview", "menu": "studio", "chrome": {
+        "class": "bg-background text-foreground",
+        "main": "min-h-screen",
+        "header": [
+          {"el": "sideBar", "variant": "toggle", "label": "Studio console", "children": [
+            {"el": "div", "class": "px-3 pt-5 pb-4 border-b border-border", "children": [{"el": "brand", "label": "Control room"}]},
+            {"el": "navLinks", "variant": "list", "menu": "studio", "label": "Studio", "class": "flex-1 py-4"},
+            {"el": "div", "class": "flex items-center gap-2 border-t border-border px-3 py-3", "children": [
+              {"el": "accountMenu", "variant": "face", "face": "circle", "panel": "dropdown", "align": "start"},
+              {"el": "bell"},
+              {"el": "themeToggle", "variant": "icon"}
+            ]}
+          ]},
+          {"el": "headerBar", "variant": "sticky", "class": "md:hidden", "children": [
+            {"el": "div", "class": "flex items-center justify-between gap-3 border-b border-border bg-card px-4 py-3", "children": [
+              {"el": "mobileNav", "menu": "studio", "label": "Menu", "side": "left", "theme": true},
+              {"el": "brand", "variant": "name"},
+              {"el": "div", "class": "flex items-center gap-2", "children": [
+                {"el": "bell"},
+                {"el": "accountMenu", "variant": "face", "face": "circle", "panel": "dropdown"}
+              ]}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "border-t border-border px-8 py-3", "children": [
+            {"el": "p", "class": "@labelPlate", "text": "Episode Studio · two rooms · times in UTC"}
+          ]}
+        ]
+      }}
+    },
+    "navbar": {"notifications": {"roles": "ADMIN|PRODUCER|HOST|EDITOR", "page": "inbox"}, "account": {
+      "signedOut": [{"label": "Sign in", "page": "login", "icon": "Mic"}],
+      "byRole": {
+        "PRODUCER": [
+          {"label": "Producer desk", "page": "producer-dashboard", "icon": "Clapperboard"},
+          {"label": "Release plan", "page": "release-plan", "icon": "GanttChart"},
+          {"label": "Profile", "page": "profile", "icon": "Settings"}
+        ],
+        "HOST": [
+          {"label": "My recordings", "page": "my-schedule", "icon": "CalendarClock"},
+          {"label": "Episode board", "page": "episode-board", "icon": "Kanban"},
+          {"label": "Profile", "page": "profile", "icon": "Settings"}
+        ],
+        "EDITOR": [
+          {"label": "Edit bay", "page": "editing-queue", "icon": "AudioWaveform"},
+          {"label": "Episode board", "page": "episode-board", "icon": "Kanban"},
+          {"label": "Profile", "page": "profile", "icon": "Settings"}
+        ],
+        "ADMIN": [
+          {"label": "Overview", "page": "overview", "icon": "SlidersHorizontal"},
+          {"label": "Reports", "page": "reports", "icon": "ChartNoAxesCombined"},
+          {"label": "Profile", "page": "profile", "icon": "Settings"}
+        ]
+      }
+    }},
+    "footer": {"note": "© Episode Studio", "about": "Planning, booking and publishing for podcast teams."},
+    "menus": {"studio": [
+      {"label": "Today", "items": [
+        {"label": "Overview", "page": "overview", "icon": "LayoutGrid"},
+        {"label": "Producer desk", "page": "producer-dashboard", "icon": "Clapperboard", "roles": "ADMIN|PRODUCER"},
+        {"label": "My schedule", "page": "my-schedule", "icon": "CalendarClock", "roles": "HOST"},
+        {"label": "Editing queue", "page": "editing-queue", "icon": "AudioWaveform", "roles": "ADMIN|PRODUCER|EDITOR", "badge": {"entity": "Episode", "states": ["RECORDED", "EDITING"]}}
+      ]},
+      {"label": "Production", "items": [
+        {"label": "Episodes", "page": "episodes", "icon": "Podcast"},
+        {"label": "Episode board", "page": "episode-board", "icon": "Kanban"},
+        {"label": "Release plan", "page": "release-plan", "icon": "GanttChart"},
+        {"label": "Brainstorm", "page": "brainstorm", "icon": "Lightbulb", "roles": "ADMIN|PRODUCER"},
+        {"label": "Shows", "page": "shows", "icon": "Radio", "roles": "ADMIN|PRODUCER"}
+      ]},
+      {"label": "Guests and rooms", "items": [
+        {"label": "Guest directory", "page": "guests", "icon": "Users", "roles": "ADMIN|PRODUCER"},
+        {"label": "Availability requests", "page": "availability-requests", "icon": "CalendarCheck", "roles": "ADMIN|PRODUCER", "badge": {"entity": "AvailabilityRequest", "states": ["SENT"]}},
+        {"label": "Studio schedule", "page": "studio-schedule", "icon": "CalendarRange", "roles": "ADMIN|PRODUCER|HOST"},
+        {"label": "Reports", "page": "reports", "icon": "ChartNoAxesCombined", "roles": "ADMIN|PRODUCER"}
+      ]}
+    ]},
+    "labels": {
+      "entities": {"Show": {"name": "Show", "plural": "Shows", "icon": "Radio"}, "Episode": {"name": "Episode", "plural": "Episodes", "icon": "Podcast"}, "Guest": {"name": "Guest", "plural": "Guests", "icon": "UserRoundCheck"}, "Studio": {"name": "Studio", "plural": "Studios", "icon": "Speaker"}, "Booking": {"name": "Studio booking", "plural": "Studio bookings", "icon": "DoorOpen"}, "AvailabilityRequest": {"name": "Availability request", "plural": "Availability requests", "icon": "CalendarCheck"}, "AvailabilitySlot": {"name": "Free slot", "plural": "Free slots", "icon": "Clock"}, "Comment": {"name": "Comment", "plural": "Comments", "icon": "MessageSquare"}, "IdeaNote": {"name": "Idea note", "plural": "Idea notes", "icon": "StickyNote"}, "EpisodeDependency": {
+        "name": "Dependency",
+        "plural": "Dependencies",
+        "icon": "Link"
+      }},
+      "states": {
+        "episodeFlow": {"IDEA": {"text": "Idea", "tone": "muted", "icon": "Lightbulb"}, "PLANNING": {"text": "Planning", "tone": "info", "icon": "ClipboardList"}, "BOOKED": {"text": "Booked", "tone": "primary", "icon": "CalendarCheck"}, "RECORDED": {"text": "Recorded", "tone": "warning", "icon": "Mic"}, "EDITING": {"text": "Editing", "tone": "warning", "icon": "AudioWaveform"}, "READY": {"text": "Ready to publish", "tone": "success", "icon": "BadgeCheck"}, "PUBLISHED": {"text": "Published", "tone": "success", "icon": "Radio"}, "CANCELLED": {"text": "Cancelled", "tone": "danger", "icon": "Ban"}},
+        "bookingFlow": {"CONFIRMED": {"text": "Confirmed", "tone": "info", "icon": "CalendarCheck"}, "COMPLETED": {"text": "Completed", "tone": "success", "icon": "CircleCheck"}, "CANCELLED": {"text": "Cancelled", "tone": "danger", "icon": "Ban"}},
+        "availabilityRequestFlow": {"SENT": {"text": "Sent", "tone": "warning", "icon": "Send"}, "RESPONDED": {"text": "Responded", "tone": "success", "icon": "MailCheck"}, "CLOSED": {"text": "Closed", "tone": "muted", "icon": "Lock"}}
+      },
+      "enums": {
+        "Show.cadence": {"WEEKLY": {"text": "Weekly"}, "FORTNIGHTLY": {"text": "Fortnightly"}, "MONTHLY": {"text": "Monthly"}, "IRREGULAR": {"text": "Irregular"}},
+        "IdeaNote.colour": {"YELLOW": {"text": "Yellow"}, "PINK": {"text": "Pink"}, "BLUE": {"text": "Blue"}, "GREEN": {"text": "Green"}}
+      },
+      "fields": {"Episode.hostName": "Host", "Episode.planStart": "Work starts", "Episode.audioUrl": "Final audio", "Episode.draftAudioUrl": "Draft audio", "Studio.capacity": "Seats", "AvailabilityRequest.windowStart": "Grid from", "AvailabilityRequest.windowEnd": "Grid to", "AvailabilityRequest.shareLink": "Guest link", "Booking.startsAt": "Starts", "Booking.endsAt": "Ends"}
+    },
+    "pages": [
+      {"id": "home", "surface": "site", "path": "/", "title": "Episode Studio", "layout": "full", "view": [
+        {"el": "band", "tone": "canvas", "pad": "lg", "width": "wide", "children": [
+          {"el": "div", "class": "grid gap-12 md:grid-cols-12 md:items-end", "children": [
+            {"el": "div", "class": "md:col-span-7 @boothPanel p-6 md:p-8", "children": [
+              {"el": "div", "class": "flex items-center justify-between pb-4", "children": [
+                {"el": "p", "class": "@labelPlate", "text": "Running order of an episode"},
+                {"el": "span", "class": "@timecodeChip", "text": "7 STAGES"}
+              ]},
+              {"el": "ol", "class": "flex flex-col", "children": [
+                {"el": "li", "class": "@ruledRow", "children": [
+                  {"el": "span", "text": "Idea"},
+                  {"el": "span", "class": "@timecodeChip", "text": "01"}
+                ]},
+                {"el": "li", "class": "@ruledRow", "children": [
+                  {"el": "span", "text": "Planning: brief, host, guest"},
+                  {"el": "span", "class": "@timecodeChip", "text": "02"}
+                ]},
+                {"el": "li", "class": "@ruledRow", "children": [
+                  {"el": "span", "text": "Booked: studio and guest time agreed"},
+                  {"el": "span", "class": "@timecodeChip", "text": "03"}
+                ]},
+                {"el": "li", "class": "@ruledRow", "children": [
+                  {"el": "span", "class": "flex items-center gap-3 font-semibold", "children": [{"el": "use", "view": "onAirLamp"}, "Recorded"]},
+                  {"el": "span", "class": "@timecodeChip", "text": "04"}
+                ]},
+                {"el": "li", "class": "@ruledRow", "children": [
+                  {"el": "span", "text": "Editing: draft audio, then final"},
+                  {"el": "span", "class": "@timecodeChip", "text": "05"}
+                ]},
+                {"el": "li", "class": "@ruledRow", "children": [
+                  {"el": "span", "text": "Ready to publish: audio and show notes in"},
+                  {"el": "span", "class": "@timecodeChip", "text": "06"}
+                ]},
+                {"el": "li", "class": "flex items-center justify-between py-3", "children": [
+                  {"el": "span", "text": "Published"},
+                  {"el": "span", "class": "@timecodeChip", "text": "07"}
+                ]}
+              ]}
+            ]},
+            {"el": "div", "class": "md:col-span-5 flex flex-col gap-6", "children": [
+              {"el": "h1", "class": "ds-display text-display", "text": "Podcasts, produced in two rooms by one small team."},
+              {"el": "use", "view": "waveformRule"},
+              {"el": "p", "class": "text-muted-foreground", "text": "We plan each episode, book the guest and the studio, record, edit and publish it with show notes. This is where our producers, hosts and editors keep that work."},
+              {"el": "a", "to": "login", "class": "@recordButton px-6 py-3 self-start", "text": "Team sign-in"}
+            ]}
+          ]}
+        ]},
+        {"el": "band", "tone": "surface", "pad": "lg", "width": "wide", "children": [
+          {"el": "div", "class": "grid gap-10 md:grid-cols-12", "children": [
+            {"el": "p", "class": "md:col-span-12 ds-display text-title", "text": "A room can't hold two confirmed sessions at once, so a clash is caught when it's booked, not on recording day."},
+            {"el": "article", "class": "md:col-span-5 @consoleCard flex flex-col gap-4", "children": [
+              {"el": "h2", "class": "ds-display text-title", "text": "Coming on as a guest?"},
+              {"el": "p", "class": "text-muted-foreground", "text": "You don't need an account. Your producer sends you a private link that opens the dates they have in mind for your recording."},
+              {"el": "p", "class": "@labelPlate", "text": "The link closes when the request is closed or its last date passes."}
+            ]},
+            {"el": "article", "class": "md:col-span-7 @consoleCard flex flex-col gap-4", "children": [
+              {"el": "h2", "class": "ds-display text-title", "text": "Who does what"},
+              {"el": "dl", "class": "flex flex-col", "children": [
+                {"el": "div", "class": "@ruledRow", "children": [
+                  {"el": "dt", "class": "@labelPlate", "text": "Producers"},
+                  {"el": "dd", "text": "Plan episodes, invite guests, book studios"}
+                ]},
+                {"el": "div", "class": "@ruledRow", "children": [
+                  {"el": "dt", "class": "@labelPlate", "text": "Hosts"},
+                  {"el": "dd", "text": "See their recordings and episode briefs"}
+                ]},
+                {"el": "div", "class": "flex items-center justify-between py-3", "children": [
+                  {"el": "dt", "class": "@labelPlate", "text": "Editors"},
+                  {"el": "dd", "text": "Upload audio and write show notes"}
+                ]}
+              ]}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "login", "surface": "site", "path": "/sign-in", "title": "Sign in", "layout": "auth", "view": [
+        {"el": "div", "class": "grid min-h-screen md:grid-cols-12", "children": [
+          {"el": "band", "tone": "ink", "pad": "lg", "class": "md:col-span-7 flex flex-col justify-end", "children": [
+            {"el": "div", "class": "flex flex-col gap-6 px-8 md:px-16", "children": [
+              {"el": "brand", "variant": "inline"},
+              {"el": "p", "class": "ds-display text-display", "text": "Back in the control room."},
+              {"el": "use", "view": "waveformRule"},
+              {"el": "p", "class": "@labelPlate", "text": "Producers · hosts · editors"}
+            ]}
+          ]},
+          {"el": "div", "class": "md:col-span-5 flex items-center px-8 py-16 md:px-12", "children": [
+            {"el": "div", "class": "w-full max-w-sm mx-auto flex flex-col gap-8", "children": [
+              {"el": "div", "class": "flex flex-col gap-2", "children": [
+                {"el": "h1", "class": "ds-display text-title", "text": "Sign in"},
+                {"el": "p", "class": "text-muted-foreground", "text": "Use your studio email. Guests don't need an account: open the link your producer sent you."}
+              ]},
+              {"el": "form", "action": {"auth": "signIn"}, "class": "flex flex-col gap-4", "children": [
+                {"el": "field", "name": "email", "label": "Studio email"},
+                {"el": "field", "name": "password", "label": "Password"},
+                {"el": "error"},
+                {"el": "button", "action": "submit", "class": "@recordButton w-full px-6 py-3", "text": "Go to the studio", "pendingText": "Signing in…"}
+              ]},
+              {"el": "a", "to": "home", "class": "@signalLink text-sm", "text": "Back to Episode Studio"}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "guest-availability", "surface": "site", "path": "/free/[token]", "title": "When are you free?", "layout": "narrow", "load": {"req": {"entity": "AvailabilityRequest", "by": {"token": "$param.token"}, "source": "public"}}, "view": [
+        {"el": "pageHeader", "title": "When are you free?", "lead": "Your producer at Episode Studio is planning a recording with you between {date:$page.req.windowStart} and {date:$page.req.windowEnd}."},
+        {"el": "use", "view": "waveformRule"},
+        {"el": "section", "class": "@consoleCard mt-10 flex flex-col gap-6", "children": [
+          {"el": "p", "class": "@labelPlate", "text": "Your recording window"},
+          {"el": "div", "class": "flex flex-wrap items-center gap-4", "children": [
+            {"el": "span", "class": "@meterFigure", "text": "{date:$page.req.windowStart}"},
+            {"el": "span", "class": "text-muted-foreground", "text": "to"},
+            {"el": "span", "class": "@meterFigure", "text": "{date:$page.req.windowEnd}"}
+          ]},
+          {"el": "p", "class": "@onAirNote", "text": "Reply to your producer with the times in this window that suit you. Recordings take place in one of our two studios."}
+        ]},
+        {"el": "p", "class": "mt-10 text-sm text-muted-foreground", "text": "This link is yours alone and stops working once the request is closed or the last date has passed."}
+      ]},
+      {"id": "overview", "surface": "studio", "path": "/studio", "title": "Overview", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "On the desk today"},
+        {"el": "use", "view": "waveformRule"},
+        {"el": "figures", "variant": "ruled", "class": "mt-4", "items": [
+          {"label": "Ideas and planning", "entity": "Episode", "state": ["IDEA", "PLANNING"], "to": {"page": "episode-board"}},
+          {"label": "Booked or recorded", "entity": "Episode", "state": ["BOOKED", "RECORDED"], "to": {"page": "episode-board"}},
+          {"label": "In the edit", "entity": "Episode", "state": ["EDITING", "READY"], "to": {"page": "episode-board"}},
+          {"label": "Published", "entity": "Episode", "state": ["PUBLISHED"], "to": {"page": "episodes"}}
+        ]},
+        {"el": "div", "class": "mt-10 grid gap-10 lg:grid-cols-12 items-start", "children": [
+          {"el": "section", "class": "lg:col-span-4 @boothPanel p-8", "children": [
+            {"el": "div", "class": "flex items-center gap-3", "children": [
+              {"el": "use", "view": "onAirLamp"},
+              {"el": "p", "class": "@labelPlate", "text": "Needs you now"}
+            ]},
+            {"el": "div", "roles": "ADMIN|PRODUCER", "class": "mt-6", "children": [
+              {"el": "div", "class": "text-display font-mono tabular-nums text-primary", "children": [
+                {"el": "stat", "source": {"entity": "AvailabilityRequest", "filter": {"state": ["SENT"]}}}
+              ]},
+              {"el": "p", "class": "text-sm text-muted-foreground mt-2", "text": "guest links still without an answer"},
+              {"el": "a", "class": "@signalLink text-sm mt-4 inline-block", "to": "availability-requests", "text": "Chase the requests"}
+            ]},
+            {"el": "div", "roles": "EDITOR", "class": "mt-6", "children": [
+              {"el": "div", "class": "text-display font-mono tabular-nums text-primary", "children": [
+                {"el": "stat", "source": {"entity": "Episode", "filter": {"state": ["RECORDED"]}}}
+              ]},
+              {"el": "p", "class": "text-sm text-muted-foreground mt-2", "text": "recordings waiting for the edit to start"},
+              {"el": "a", "class": "@signalLink text-sm mt-4 inline-block", "to": "editing-queue", "text": "Open the editing queue"}
+            ]},
+            {"el": "div", "roles": "HOST", "class": "mt-6", "children": [
+              {"el": "div", "class": "text-display font-mono tabular-nums text-primary", "children": [
+                {"el": "stat", "source": {"entity": "Booking", "filter": {"state": ["CONFIRMED"]}, "range": {"days": 7}}}
+              ]},
+              {"el": "p", "class": "text-sm text-muted-foreground mt-2", "text": "sessions in the studio this week"},
+              {"el": "a", "class": "@signalLink text-sm mt-4 inline-block", "to": "my-schedule", "text": "See my recordings"}
+            ]}
+          ]},
+          {"el": "section", "class": "lg:col-span-8", "children": [
+            {"el": "div", "roles": "ADMIN|PRODUCER|HOST", "children": [
+              {"el": "h2", "class": "@labelPlate", "text": "Next recordings · 14 days"},
+              {
+                "el": "each",
+                "source": {"entity": "Booking", "filter": {"state": ["CONFIRMED"]}, "range": {"days": 14}, "sort": "startsAt:asc", "limit": 6},
+                "as": "b",
+                "live": 60,
+                "tag": "ul",
+                "class": "mt-2",
+                "empty": [
+                  {"el": "emptyState", "icon": "CalendarClock", "title": "Nothing booked in the next two weeks", "text": "Book a studio once an episode has its guest lined up.", "action": {"label": "Open the studio schedule", "to": "studio-schedule"}, "variant": "dashed"}
+                ],
+                "children": [
+                  {"el": "li", "class": "@ruledRow gap-4", "children": [
+                    {"el": "span", "class": "@timecodeChip", "text": "{weekday:$b.startsAt} {time:$b.startsAt}"},
+                    {"el": "span", "class": "flex-1 min-w-0", "children": [
+                      {"el": "strong", "class": "block truncate", "text": "{$b.episode}"},
+                      {"el": "small", "class": "text-muted-foreground", "text": "{$b.studio} · until {time:$b.endsAt}"}
+                    ]},
+                    {"el": "a", "class": "@signalLink text-sm", "to": {"page": "episode", "params": {"id": "$b.episode.id"}}, "text": "Brief"}
+                  ]}
+                ]
+              }
+            ]},
+            {"el": "div", "class": "mt-10", "children": [
+              {"el": "h2", "class": "@labelPlate", "text": "Between the mic and the feed"},
+              {
+                "el": "dataTable",
+                "class": "mt-2",
+                "source": {"entity": "Episode", "filter": {"state": ["RECORDED", "EDITING", "READY"]}, "sort": "publishDate:asc", "limit": 8},
+                "as": "e",
+                "columns": [
+                  {"label": "Episode", "value": "{$e.title}"},
+                  {"label": "Show", "value": "{$e.show}", "hide": "sm"},
+                  {"label": "Publish", "value": "{date:$e.publishDate}", "align": "end", "hide": "md"},
+                  {"label": "Stage", "status": "$e.state"}
+                ],
+                "to": {"page": "episode", "params": {"id": "$e.id"}},
+                "empty": "No episode is waiting between recording and release."
+              }
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "producer-dashboard", "surface": "studio", "path": "/studio/producer", "title": "Producer dashboard", "roles": "ADMIN|PRODUCER", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Producer desk", "lead": "Who still owes you an answer, what records next and what has no studio yet.", "children": [{"el": "use", "view": "onAirLamp"}]},
+        {"el": "use", "view": "waveformRule"},
+        {"el": "figures", "variant": "ruled", "class": "mt-6", "items": [
+          {"label": "Guests yet to answer", "entity": "AvailabilityRequest", "state": ["SENT"], "to": "availability-requests", "hint": "Links sent, no slots back"},
+          {"label": "In planning", "entity": "Episode", "state": ["PLANNING"], "to": "episodes"},
+          {"label": "Booked to record", "entity": "Episode", "state": ["BOOKED"]},
+          {"label": "In the edit", "entity": "Episode", "state": ["RECORDED", "EDITING"], "to": "editing-queue"},
+          {"label": "Ready to publish", "entity": "Episode", "state": ["READY"]},
+          {"label": "Published, last 30 days", "entity": "Episode", "state": ["PUBLISHED"], "period": "30d", "compare": true}
+        ]},
+        {"el": "div", "class": "mt-12 grid gap-10 lg:grid-cols-12", "children": [
+          {"el": "section", "class": "lg:col-span-7", "children": [
+            {"el": "div", "class": "flex items-baseline justify-between", "children": [
+              {"el": "h2", "class": "text-title ds-display", "text": "Next fortnight in the booths"},
+              {"el": "a", "class": "@signalLink text-sm", "to": "studio-schedule", "text": "Studio schedule"}
+            ]},
+            {
+              "el": "each",
+              "class": "mt-4",
+              "source": {"entity": "Booking", "filter": {"state": ["CONFIRMED"]}, "range": {"days": 14}, "sort": "startsAt:asc", "limit": 20},
+              "as": "b",
+              "live": 60,
+              "empty": [
+                {"el": "emptyState", "icon": "CalendarRange", "title": "Nothing booked for the next two weeks", "text": "Book a studio for an episode in planning so its guest has a slot.", "action": {"label": "Book a studio", "to": "booking-new"}, "variant": "dashed"}
+              ],
+              "children": [
+                {"el": "a", "class": "@ruledRow gap-4 hover:bg-muted/40 px-2", "to": {"page": "booking", "params": {"id": "$b.id"}}, "children": [
+                  {"el": "span", "class": "@timecodeChip shrink-0", "text": "{weekday:$b.startsAt} {time:$b.startsAt}–{time:$b.endsAt}"},
+                  {"el": "span", "class": "flex-1 min-w-0 truncate", "children": [{"el": "strong", "class": "font-medium", "text": "{$b.episode}"}]},
+                  {"el": "span", "class": "@labelPlate shrink-0", "text": "{$b.studio}"}
+                ]}
+              ]
+            },
+            {"el": "div", "class": "mt-12", "children": [
+              {"el": "h2", "class": "text-title ds-display", "text": "Planning, no studio yet"},
+              {"el": "p", "class": "@onAirNote mt-2", "text": "These episodes are still in planning. Book a session, then mark them booked."},
+              {
+                "el": "each",
+                "class": "mt-4",
+                "source": {"entity": "Episode", "filter": {"state": ["PLANNING"]}, "sort": "publishDate:asc", "limit": 10},
+                "as": "e",
+                "empty": [
+                  {"el": "p", "class": "text-sm text-muted-foreground py-4", "text": "Every planned episode has moved on. Start planning one from the idea column of the episode board."}
+                ],
+                "children": [
+                  {"el": "a", "class": "@ruledRow gap-4 hover:bg-muted/40 px-2", "to": {"page": "episode", "params": {"id": "$e.id"}}, "children": [
+                    {"el": "span", "class": "flex-1 min-w-0", "children": [
+                      {"el": "strong", "class": "font-medium", "text": "{$e.title}"},
+                      {"el": "br"},
+                      {"el": "small", "class": "text-muted-foreground", "text": "{$e.show} · {$e.hostName}"}
+                    ]},
+                    {"el": "span", "class": "@timecodeChip shrink-0", "text": "Out {date:$e.publishDate}"}
+                  ]}
+                ]
+              }
+            ]}
+          ]},
+          {"el": "aside", "class": "lg:col-span-5", "children": [
+            {"el": "div", "class": "@consoleCard", "children": [
+              {"el": "p", "class": "@labelPlate", "text": "Waiting on guests"},
+              {"el": "h2", "class": "text-title ds-display mt-1", "text": "Links with no answer"},
+              {
+                "el": "each",
+                "class": "mt-4",
+                "source": {"entity": "AvailabilityRequest", "filter": {"state": ["SENT"]}, "sort": "windowEnd:asc", "limit": 12},
+                "as": "r",
+                "live": 60,
+                "empty": [
+                  {"el": "p", "class": "text-sm text-muted-foreground py-4", "text": "Every guest has answered. Send a new link when an episode needs a guest."}
+                ],
+                "children": [
+                  {"el": "a", "class": "@ruledRow gap-3 hover:bg-muted/40 px-2", "to": {"page": "availability-request", "params": {"id": "$r.id"}}, "children": [
+                    {"el": "span", "class": "flex-1 min-w-0", "children": [
+                      {"el": "strong", "class": "font-medium", "text": "{$r.guest}"},
+                      {"el": "br"},
+                      {"el": "small", "class": "text-muted-foreground", "text": "{$r.episode}"}
+                    ]},
+                    {"el": "span", "class": "@timecodeChip shrink-0", "text": "to {date:$r.windowEnd}"}
+                  ]}
+                ]
+              },
+              {"el": "a", "class": "@monitorButton mt-6 inline-flex", "to": "availability-request-new", "text": "Send a link"}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "my-schedule", "surface": "studio", "path": "/studio/my-schedule", "title": "My schedule", "roles": "HOST", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "My recordings", "lead": "Your sessions in the studio, with the brief for each."},
+        {"el": "use", "view": "waveformRule"},
+        {"el": "schedule", "class": "mt-6", "variant": "agenda", "view": "week", "source": {"entity": "Booking", "filter": {"state": ["CONFIRMED", "COMPLETED"]}}, "start": "startsAt", "end": "endsAt", "resource": "studio", "laneSource": {"entity": "Studio"}, "laneTitle": "name", "skip": ["CANCELLED"], "as": "b", "title": "{$b.episode}", "subtitle": "{$b.studio}", "to": {"page": "episode", "params": {"id": "$b.episode.id"}}, "live": 60},
+        {"el": "section", "class": "mt-14", "children": [
+          {"el": "h2", "class": "text-title ds-display", "text": "Briefs to read"},
+          {"el": "p", "class": "@labelPlate mt-1", "text": "Booked episodes, by publish date"},
+          {
+            "el": "each",
+            "source": {"entity": "Episode", "filter": {"state": ["PLANNING", "BOOKED"]}, "sort": "publishDate:asc", "limit": 20},
+            "as": "e",
+            "tag": "div",
+            "class": "mt-6 grid gap-6 md:grid-cols-2",
+            "empty": [
+              {"el": "emptyState", "icon": "Mic", "title": "No recordings lined up", "text": "When a producer books you in, the episode and its brief appear here.", "action": {"label": "See the episode board", "to": "episode-board"}, "variant": "dashed"}
+            ],
+            "children": [
+              {"el": "a", "class": "@consoleCard block hover:border-primary", "to": {"page": "episode", "params": {"id": "$e.id"}}, "children": [
+                {"el": "span", "class": "@labelPlate block", "text": "{$e.show}"},
+                {"el": "strong", "class": "block text-lg mt-2", "text": "{$e.title}"},
+                {"el": "span", "class": "block text-sm text-muted-foreground mt-1", "text": "With {$e.guest}"},
+                {"el": "span", "class": "block text-sm mt-4 line-clamp-3", "text": "{$e.brief}"}
+              ]}
+            ]
+          }
+        ]}
+      ]},
+      {"id": "editing-queue", "surface": "studio", "path": "/studio/editing-queue", "title": "Editing queue", "roles": "ADMIN|PRODUCER|EDITOR", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Edit bay", "lead": "Recorded episodes waiting for the edit, and those already on the desk. Oldest first."},
+        {"el": "use", "view": "waveformRule"},
+        {
+          "el": "board",
+          "class": "mt-6",
+          "source": {"entity": "Episode", "filter": {"state": ["RECORDED", "EDITING"]}, "sort": "createdAt:asc"},
+          "columns": ["RECORDED", "EDITING"],
+          "as": "e",
+          "title": "{$e.title}",
+          "subtitle": "{$e.show} · {$e.hostName}",
+          "due": "$e.publishDate",
+          "to": {"page": "episode", "params": {"id": "$e.id"}},
+          "live": 30
+        },
+        {"el": "section", "class": "mt-14", "children": [
+          {"el": "h2", "class": "text-title ds-display", "text": "What each one still needs"},
+          {"el": "p", "class": "@onAirNote mt-2 max-w-xl", "text": "An episode can be marked ready only once its final audio and show notes are in."},
+          {
+            "el": "each",
+            "class": "mt-4",
+            "source": {"entity": "Episode", "filter": {"state": ["RECORDED", "EDITING"]}, "sort": "createdAt:asc", "limit": 50},
+            "as": "e",
+            "live": 30,
+            "empty": [
+              {"el": "emptyState", "icon": "AudioWaveform", "title": "The edit bay is clear", "text": "Nothing recorded is waiting. New sessions land here once they are marked recorded.", "action": {"label": "Open the episode board", "to": "episode-board"}, "variant": "dashed"}
+            ],
+            "children": [
+              {"el": "div", "class": "@ruledRow gap-4 flex-wrap", "children": [
+                {"el": "a", "class": "flex-1 min-w-0", "to": {"page": "episode", "params": {"id": "$e.id"}}, "children": [
+                  {"el": "strong", "class": "font-medium", "text": "{$e.title}"},
+                  {"el": "br"},
+                  {"el": "small", "class": "text-muted-foreground", "text": "{$e.code} · {$e.show}"}
+                ]},
+                {"el": "div", "class": "flex flex-wrap items-center gap-2", "children": [
+                  {"el": "span", "class": "@timecodeChip", "when": {"$e.draftAudioUrl": {"isNull": true}}, "text": "No draft audio"},
+                  {"el": "span", "class": "@timecodeChip", "when": {"$e.audioUrl": {"isNull": true}}, "text": "No final audio"},
+                  {"el": "span", "class": "@timecodeChip", "when": {"$e.showNotes": {"isNull": true}}, "text": "No show notes"},
+                  {"el": "div", "children": [{"el": "status", "value": "$e.state", "size": "sm"}]}
+                ]},
+                {"el": "div", "class": "flex items-center gap-2", "children": [
+                  {"el": "button", "class": "@recordButton px-4 py-2 text-xs", "when": {"$e.state": "RECORDED"}, "action": {"transition": "episodeFlow.startEditing", "record": "$e"}, "text": "Start editing", "pendingText": "Starting…"},
+                  {"el": "a", "class": "@monitorButton text-xs", "to": {"page": "episode-edit", "params": {"id": "$e.id"}}, "text": "Add audio and notes"}
+                ]}
+              ]}
+            ]
+          }
+        ]}
+      ]},
+      {"id": "episodes", "surface": "studio", "path": "/studio/episodes", "title": "Episodes", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Every episode from idea to published", "actions": [{"label": "New episode", "to": "episode-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Episode",
+          "search": true,
+          "sort": "publishDate:desc",
+          "rowLink": {"page": "episode"},
+          "empty": "No episodes yet. Add an idea to start the pipeline."
+        }}
+      ]},
+      {"id": "episode", "surface": "studio", "path": "/studio/episodes/[id]", "title": "{$page.ep.title}", "layout": "wide", "load": {"ep": {"entity": "Episode", "by": {"id": "$param.id"}, "live": 20}}, "view": [
+        {
+          "el": "pageHeader",
+          "back": {"to": "episodes", "label": "All episodes"},
+          "eyebrow": "{$page.ep.code} · {$page.ep.show}",
+          "title": "{$page.ep.title}",
+          "actions": [
+            {"label": "Edit episode", "to": {"page": "episode-edit", "params": {"id": "$page.ep.id"}}, "icon": "PencilLine", "variant": "outline"}
+          ],
+          "children": [{"el": "div", "children": [{"el": "status", "value": "$page.ep.state"}]}]
+        },
+        {"el": "use", "view": "waveformRule"},
+        {"el": "div", "class": "mt-8 grid gap-10 lg:grid-cols-12", "children": [
+          {"el": "div", "class": "lg:col-span-8 space-y-12", "children": [
+            {"el": "section", "children": [
+              {"el": "h2", "class": "@labelPlate", "text": "Episode brief"},
+              {"el": "p", "class": "text-lede mt-3 whitespace-pre-line", "text": "{$page.ep.brief}", "when": {"$page.ep.brief": {"isNull": false}}},
+              {"el": "p", "class": "@sideNote mt-3", "text": "No brief yet. Add the angle, the questions and what the guest should bring.", "when": {"$page.ep.brief": {"isNull": true}}}
+            ]},
+            {"el": "section", "class": "@consoleCard", "children": [
+              {"el": "h2", "class": "@labelPlate", "text": "Audio"},
+              {"el": "facts", "record": "$page.ep", "fields": ["draftAudioUrl", "audioUrl"], "class": "mt-3"},
+              {"el": "p", "class": "text-sm text-muted-foreground mt-3", "text": "Final audio and show notes must both be in before the episode can be marked ready."}
+            ]},
+            {"el": "section", "children": [
+              {"el": "h2", "class": "text-title ds-display", "text": "Show notes"},
+              {"el": "div", "class": "mt-3 whitespace-pre-line leading-relaxed", "text": "{$page.ep.showNotes}", "when": {"$page.ep.showNotes": {"isNull": false}}},
+              {"el": "p", "class": "@sideNote mt-3", "text": "The editor writes the notes once the cut is settled.", "when": {"$page.ep.showNotes": {"isNull": true}}}
+            ]},
+            {"el": "section", "children": [
+              {"el": "h2", "class": "text-title ds-display", "text": "Team comments"},
+              {"el": "block", "block": {
+                "type": "related",
+                "record": "ep",
+                "include": "comments",
+                "columns": ["author", "body", "postedAt"],
+                "empty": "No comments yet. Start the conversation below."
+              }},
+              {
+                "el": "form",
+                "class": "mt-6",
+                "action": {"procedure": "postComment", "record": "$page.ep"},
+                "fields": [
+                  {"name": "body", "label": "Comment", "rows": 3, "placeholder": "Note for the team"},
+                  {"name": "mentions", "label": "Mention teammates", "hint": "Names after @, e.g. @lena — they get a notification."}
+                ],
+                "submit": "Post comment"
+              }
+            ]},
+            {"el": "section", "children": [
+              {"el": "h2", "class": "@labelPlate", "text": "History"},
+              {"el": "block", "block": {"type": "timeline", "record": "ep", "workflow": "episodeFlow"}}
+            ]}
+          ]},
+          {"el": "aside", "class": "lg:col-span-4 space-y-8", "children": [
+            {"el": "div", "class": "@boothPanel p-6", "children": [
+              {"el": "p", "class": "@labelPlate", "text": "Next move"},
+              {"el": "block", "block": {"type": "workflowActions", "record": "ep", "workflow": "episodeFlow"}}
+            ]},
+            {"el": "facts", "record": "$page.ep", "fields": ["show", "hostName", "guest", "planStart", "publishDate"]},
+            {"el": "section", "roles": "ADMIN|PRODUCER|HOST", "children": [
+              {"el": "h2", "class": "@labelPlate", "text": "Studio sessions"},
+              {"el": "block", "block": {
+                "type": "related",
+                "record": "ep",
+                "include": "bookings",
+                "columns": ["studio", "startsAt", "endsAt"],
+                "empty": "No studio booked for this episode."
+              }},
+              {"el": "a", "roles": "ADMIN|PRODUCER", "class": "@signalLink text-sm", "to": "booking-new", "text": "Book a studio"}
+            ]},
+            {"el": "section", "roles": "ADMIN|PRODUCER", "children": [
+              {"el": "h2", "class": "@labelPlate", "text": "Guest availability"},
+              {"el": "block", "block": {
+                "type": "related",
+                "record": "ep",
+                "include": "availabilityRequests",
+                "columns": ["guest", "windowStart", "windowEnd"],
+                "rowLink": {"page": "availability-request"},
+                "empty": "No availability link sent for this episode."
+              }},
+              {"el": "a", "class": "@signalLink text-sm", "to": "availability-request-new", "text": "Send an availability link"}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "episode-new", "surface": "studio", "path": "/studio/episodes/new", "title": "New episode", "roles": "ADMIN|PRODUCER", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "episodes", "label": "Episodes"}, "lead": "Start an episode with a working title, show and host"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Start an episode with a working title, show and host"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Episode",
+              "mode": "create",
+              "fields": ["title", "show", "hostName", "hostUser", "producer", "guest", "brief", "planStart", "publishDate", "draftAudioUrl", "audioUrl", "showNotes"],
+              "onSuccess": {"page": "episodes"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "episode-edit", "surface": "studio", "path": "/studio/episodes/[id]/edit", "title": "Edit episode", "roles": "ADMIN|PRODUCER|EDITOR", "layout": "wide", "load": {"r": {"entity": "Episode", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "episodes", "label": "Episodes"}, "lead": "Update the brief, dates, audio and show notes"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Update the brief, dates, audio and show notes"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Episode",
+              "mode": "edit",
+              "record": "r",
+              "fields": ["title", "show", "hostName", "hostUser", "producer", "guest", "brief", "planStart", "publishDate", "draftAudioUrl", "audioUrl", "showNotes"],
+              "onSuccess": {"page": "episodes"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "episode-board", "surface": "studio", "path": "/studio/board", "title": "Episode board", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Episode board", "lead": "Every episode by stage. Drag a card to make its next move.", "actions": [{"label": "New episode", "to": "episode-new", "icon": "Plus"}]},
+        {"el": "use", "view": "waveformRule"},
+        {"el": "board", "source": {"entity": "Episode"}, "as": "e", "columns": ["IDEA", "PLANNING", "BOOKED", "RECORDED", "EDITING", "READY", "PUBLISHED"], "title": "{$e.title}", "subtitle": "{$e.show} · {$e.hostName}", "due": "$e.publishDate", "meta": "{$e.code}", "to": {"page": "episode", "params": {"id": "$e.id"}}, "live": 20}
+      ]},
+      {"id": "release-plan", "surface": "studio", "path": "/studio/release-plan", "title": "Release plan", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Release plan", "lead": "Each episode runs from work start to publish date. Drag a bar to move it; a move that starts before something it waits on finishes is put back.", "actions": [
+          {"label": "Episode board", "to": "episode-board", "icon": "Kanban", "variant": "outline"}
+        ]},
+        {"el": "use", "view": "waveformRule"},
+        {"el": "gantt", "source": {"entity": "Episode"}, "as": "e", "start": "planStart", "end": "publishDate", "title": "{$e.code} · {$e.title}", "group": "show", "links": {"entity": "EpisodeDependency", "from": "episode", "to": "dependsOn"}, "to": {"page": "episode", "params": {"id": "$e.id"}}, "live": 30},
+        {"el": "p", "class": "@onAirNote mt-6", "text": "A bar drawn red lands on a day with a confirmed studio booking or runs past its publish target. Open the episode to fix the booking."}
+      ]},
+      {"id": "brainstorm", "surface": "studio", "path": "/studio/brainstorm", "title": "Brainstorm board", "roles": "ADMIN|PRODUCER", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Brainstorm board", "lead": "Loose ideas before they become episodes.", "actions": [{"label": "Add a note", "to": "idea-note-new", "icon": "StickyNote"}]},
+        {"el": "board", "source": {"entity": "IdeaNote"}, "as": "n", "by": "colour", "title": "{$n.text}", "subtitle": "{$n.show}", "meta": "{$n.episode}", "variant": "columns"},
+        {"el": "section", "class": "mt-10", "children": [
+          {"el": "h2", "class": "@labelPlate mb-3", "text": "All notes"},
+          {"el": "block", "block": {
+            "type": "crud",
+            "entity": "IdeaNote",
+            "columns": ["text", "colour", "show", "episode"],
+            "search": true
+          }}
+        ]}
+      ]},
+      {"id": "idea-note-new", "surface": "studio", "path": "/studio/brainstorm/new", "title": "New idea note", "roles": "ADMIN|PRODUCER", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "brainstorm", "label": "Brainstorm board"}, "lead": "Jot down an idea"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Jot down an idea"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "IdeaNote",
+              "mode": "create",
+              "fields": ["text", "colour", "show", "posX", "posY"],
+              "onSuccess": {"page": "brainstorm"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "guests", "surface": "studio", "path": "/studio/guests", "title": "Guests", "roles": "ADMIN|PRODUCER", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Everyone who has been, or will be, on the mic", "actions": [{"label": "New guest", "to": "guest-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Guest",
+          "search": true,
+          "rowLink": {"page": "guest"},
+          "empty": "No guests yet. Add one to send an availability link."
+        }}
+      ]},
+      {"id": "guest", "surface": "studio", "path": "/studio/guests/[id]", "title": "Guest", "roles": "ADMIN|PRODUCER", "layout": "wide", "load": {"r": {"entity": "Guest", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "guests", "label": "Guests"}, "title": "{$page.r.name}", "lead": "Contact details, bio and past episodes"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_20rem]", "children": [
+          {"el": "div", "class": "grid min-w-0 content-start gap-10", "children": [
+            {"el": "block", "block": {"type": "record", "record": "r"}},
+            {"el": "block", "block": {
+              "type": "related",
+              "record": "r",
+              "include": "episodes",
+              "columns": ["code", "title", "publishDate"],
+              "title": "Episodes"
+            }},
+            {"el": "block", "block": {
+              "type": "related",
+              "record": "r",
+              "include": "availabilityRequests",
+              "columns": ["episode", "windowStart", "windowEnd"],
+              "title": "Availability requests"
+            }}
+          ]},
+          {"el": "div", "class": "grid min-w-0 content-start gap-8", "children": []}
+        ]}
+      ]},
+      {"id": "guest-new", "surface": "studio", "path": "/studio/guests/new", "title": "New guest", "roles": "ADMIN|PRODUCER", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "guests", "label": "Guests"}, "lead": "Add a guest to the directory"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Add a guest to the directory"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Guest",
+              "mode": "create",
+              "fields": ["name", "email", "phone", "bio"],
+              "onSuccess": {"page": "guests"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "studios", "surface": "studio", "path": "/studio/studios", "title": "Studios", "roles": "ADMIN|PRODUCER", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "The two recording rooms", "actions": [{"label": "New studio", "to": "studio-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Studio",
+          "search": true,
+          "rowLink": {"page": "studio"},
+          "empty": "No studios yet. Add a room to start booking."
+        }}
+      ]},
+      {"id": "studio", "surface": "studio", "path": "/studio/studios/[id]", "title": "Studio", "roles": "ADMIN|PRODUCER", "layout": "wide", "load": {"r": {"entity": "Studio", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "studios", "label": "Studios"}, "title": "{$page.r.name}", "lead": "Equipment and upcoming sessions"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_20rem]", "children": [
+          {"el": "div", "class": "grid min-w-0 content-start gap-10", "children": [
+            {"el": "block", "block": {"type": "record", "record": "r"}},
+            {"el": "block", "block": {
+              "type": "related",
+              "record": "r",
+              "include": "bookings",
+              "columns": ["episode", "startsAt", "endsAt"],
+              "title": "Bookings"
+            }}
+          ]},
+          {"el": "div", "class": "grid min-w-0 content-start gap-8", "children": []}
+        ]}
+      ]},
+      {"id": "studio-new", "surface": "studio", "path": "/studio/studios/new", "title": "New studio", "roles": "ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "studios", "label": "Studios"}, "lead": "Add a recording room"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Add a recording room"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Studio",
+              "mode": "create",
+              "fields": ["name", "location", "capacity", "equipment", "bookingSeq"],
+              "onSuccess": {"page": "studios"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "studio-schedule", "surface": "studio", "path": "/studio/schedule", "title": "Studio schedule", "roles": "ADMIN|PRODUCER|HOST", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Studio schedule", "lead": "One row per room. Overlapping sessions are flagged.", "actions": [{"label": "Book a studio", "to": "booking-new", "icon": "DoorOpen"}]},
+        {"el": "schedule", "view": "week", "source": {"entity": "Booking"}, "start": "startsAt", "end": "endsAt", "resource": "studio", "laneSource": {"entity": "Studio"}, "laneTitle": "name", "laneNote": "location", "skip": ["CANCELLED", "COMPLETED"], "open": 8, "close": 22, "as": "b", "title": "{$b.episode}", "subtitle": "{time:$b.startsAt} – {time:$b.endsAt}", "to": {"page": "booking", "params": {"id": "$b.id"}}, "live": 30},
+        {"el": "section", "class": "mt-10", "roles": "ADMIN|PRODUCER", "children": [
+          {"el": "h2", "class": "@labelPlate mb-3", "text": "All bookings this fortnight"},
+          {
+            "el": "dataTable",
+            "source": {"entity": "Booking", "range": {"days": 14}, "sort": "startsAt:asc", "limit": 50},
+            "as": "b",
+            "columns": [
+              {"label": "Episode", "value": "{$b.episode}"},
+              {"label": "Studio", "value": "{$b.studio}"},
+              {"label": "Starts", "value": "{datetime:$b.startsAt}"},
+              {"label": "Ends", "value": "{time:$b.endsAt}", "hide": "sm"},
+              {"label": "State", "status": "$b.state"}
+            ],
+            "to": {"page": "booking", "params": {"id": "$b.id"}},
+            "empty": "No sessions booked in the next fortnight. Book a studio to put one on the schedule."
+          }
+        ]}
+      ]},
+      {"id": "bookings", "surface": "studio", "path": "/studio/bookings", "title": "Bookings", "roles": "ADMIN|PRODUCER", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Every studio session, upcoming first", "actions": [{"label": "New booking", "to": "booking-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Booking",
+          "search": false,
+          "sort": "startsAt:desc",
+          "rowLink": {"page": "booking"},
+          "empty": "Nothing booked yet. Book a studio for an episode.",
+          "tabs": [
+            {"label": "All"},
+            {"label": "Confirmed", "state": ["CONFIRMED"]},
+            {"label": "Completed", "state": ["COMPLETED"]},
+            {"label": "Cancelled", "state": ["CANCELLED"]}
+          ]
+        }}
+      ]},
+      {"id": "booking", "surface": "studio", "path": "/studio/bookings/[id]", "title": "Booking", "roles": "ADMIN|PRODUCER", "layout": "wide", "load": {"r": {"entity": "Booking", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "studio-schedule", "label": "Studio schedule"}, "title": "{$page.r.episode}", "lead": "One recording session", "children": [{"el": "status", "value": "$page.r.state", "size": "md"}]},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_20rem]", "children": [
+          {"el": "div", "class": "grid min-w-0 content-start gap-10", "children": [{"el": "block", "block": {"type": "record", "record": "r"}}]},
+          {"el": "div", "class": "grid min-w-0 content-start gap-8", "children": [
+            {"el": "block", "block": {"type": "workflowActions", "record": "r", "workflow": "bookingFlow"}},
+            {"el": "block", "block": {"type": "timeline", "record": "r", "workflow": "bookingFlow", "title": "History"}}
+          ]}
+        ]}
+      ]},
+      {"id": "booking-new", "surface": "studio", "path": "/studio/bookings/new", "title": "Book a studio", "roles": "ADMIN|PRODUCER", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "studio-schedule", "label": "Studio schedule"}, "lead": "Reserve a room for a recording"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Reserve a room for a recording"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Booking",
+              "mode": "create",
+              "fields": ["episode", "studio", "startsAt", "endsAt"],
+              "onSuccess": {"page": "studio-schedule"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "shows", "surface": "studio", "path": "/studio/shows", "title": "Shows", "roles": "ADMIN|PRODUCER", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Your podcast series", "actions": [{"label": "New show", "to": "show-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Show",
+          "search": true,
+          "rowLink": {"page": "show"},
+          "empty": "No shows yet. Create the first series.",
+          "facets": ["cadence"]
+        }}
+      ]},
+      {"id": "show", "surface": "studio", "path": "/studio/shows/[id]", "title": "Show", "roles": "ADMIN|PRODUCER", "layout": "wide", "load": {"r": {"entity": "Show", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "shows", "label": "Shows"}, "title": "{$page.r.title}", "lead": "A series and all its episodes"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_20rem]", "children": [
+          {"el": "div", "class": "grid min-w-0 content-start gap-10", "children": [
+            {"el": "block", "block": {"type": "record", "record": "r"}},
+            {"el": "block", "block": {
+              "type": "related",
+              "record": "r",
+              "include": "episodes",
+              "columns": ["code", "title", "hostName", "publishDate"],
+              "title": "Episodes"
+            }}
+          ]},
+          {"el": "div", "class": "grid min-w-0 content-start gap-8", "children": []}
+        ]}
+      ]},
+      {"id": "show-new", "surface": "studio", "path": "/studio/shows/new", "title": "New show", "roles": "ADMIN|PRODUCER", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "shows", "label": "Shows"}, "lead": "Start a new series"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Start a new series"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Show",
+              "mode": "create",
+              "fields": ["title", "slug", "cadence", "description"],
+              "onSuccess": {"page": "shows"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "availability-requests", "surface": "studio", "path": "/studio/availability", "title": "Availability requests", "roles": "ADMIN|PRODUCER", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Links sent to guests and who has answered", "actions": [
+          {"label": "New availability request", "to": "availability-request-new", "icon": "Plus"}
+        ]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "AvailabilityRequest",
+          "search": false,
+          "rowLink": {"page": "availability-request"},
+          "empty": "No requests sent. Invite a guest from an episode.",
+          "tabs": [
+            {"label": "All"},
+            {"label": "Sent", "state": ["SENT"]},
+            {"label": "Responded", "state": ["RESPONDED"]},
+            {"label": "Closed", "state": ["CLOSED"]}
+          ]
+        }}
+      ]},
+      {"id": "availability-request", "surface": "studio", "path": "/studio/availability/[id]", "title": "Availability request", "roles": "ADMIN|PRODUCER", "layout": "wide", "load": {"r": {"entity": "AvailabilityRequest", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "availability-requests", "label": "Availability requests"}, "title": "{$page.r.episode}", "lead": "The guest link and the slots they marked", "children": [{"el": "status", "value": "$page.r.state", "size": "md"}]},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_20rem]", "children": [
+          {"el": "div", "class": "grid min-w-0 content-start gap-10", "children": [
+            {"el": "block", "block": {"type": "record", "record": "r"}},
+            {"el": "block", "block": {
+              "type": "related",
+              "record": "r",
+              "include": "slots",
+              "columns": ["startsAt", "endsAt"],
+              "title": "Slots"
+            }}
+          ]},
+          {"el": "div", "class": "grid min-w-0 content-start gap-8", "children": [
+            {"el": "block", "block": {"type": "workflowActions", "record": "r", "workflow": "availabilityRequestFlow"}},
+            {"el": "block", "block": {
+              "type": "timeline",
+              "record": "r",
+              "workflow": "availabilityRequestFlow",
+              "title": "History"
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "availability-request-new", "surface": "studio", "path": "/studio/availability/new", "title": "Send availability link", "roles": "ADMIN|PRODUCER", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "availability-requests", "label": "Availability requests"}, "lead": "Ask a guest when they are free"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Ask a guest when they are free"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "AvailabilityRequest",
+              "mode": "create",
+              "fields": ["episode", "guest", "windowStart", "windowEnd"],
+              "onSuccess": {"page": "availability-requests"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "availability-slots", "surface": "studio", "path": "/studio/availability/slots", "title": "Free slots", "roles": "ADMIN|PRODUCER", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Time blocks guests marked free"},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "AvailabilitySlot",
+          "search": false,
+          "sort": "startsAt:desc",
+          "rowLink": {"page": "availability-slot"},
+          "empty": "No guest has marked time yet."
+        }}
+      ]},
+      {"id": "availability-slot", "surface": "studio", "path": "/studio/availability/slots/[id]", "title": "Free slot", "roles": "ADMIN|PRODUCER", "layout": "wide", "load": {"r": {"entity": "AvailabilitySlot", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "availability-slots", "label": "Free slots"}, "title": "{$page.r.request}", "lead": "One block of guest time"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_20rem]", "children": [
+          {"el": "div", "class": "grid min-w-0 content-start gap-10", "children": [{"el": "block", "block": {"type": "record", "record": "r"}}]},
+          {"el": "div", "class": "grid min-w-0 content-start gap-8", "children": []}
+        ]}
+      ]},
+      {"id": "comments", "surface": "studio", "path": "/studio/comments", "title": "Comments", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Team conversation across episodes"},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Comment",
+          "search": true,
+          "sort": "postedAt:desc",
+          "rowLink": {"page": "comment"},
+          "empty": "No comments yet. Start one from an episode."
+        }}
+      ]},
+      {"id": "comment", "surface": "studio", "path": "/studio/comments/[id]", "title": "Comment", "layout": "wide", "load": {"r": {"entity": "Comment", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "comments", "label": "Comments"}, "title": "{$page.r.id}", "lead": "A comment and where it was posted"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_20rem]", "children": [
+          {"el": "div", "class": "grid min-w-0 content-start gap-10", "children": [{"el": "block", "block": {"type": "record", "record": "r"}}]},
+          {"el": "div", "class": "grid min-w-0 content-start gap-8", "children": []}
+        ]}
+      ]},
+      {"id": "reports", "surface": "studio", "path": "/studio/reports", "title": "Reports", "roles": "ADMIN|PRODUCER", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Reports", "lead": "Where the episodes stand, how busy the booths are, and whether releases land on their dates."},
+        {"el": "use", "view": "waveformRule"},
+        {"el": "figures", "variant": "ruled", "class": "mt-6", "items": [
+          {"label": "Episodes in production", "entity": "Episode", "state": ["IDEA", "PLANNING", "BOOKED", "RECORDED", "EDITING", "READY"]},
+          {"label": "Sessions, last 30 days", "entity": "Booking", "state": ["CONFIRMED", "COMPLETED"], "period": "30d", "compare": true},
+          {"label": "Published, last 90 days", "entity": "Episode", "state": ["PUBLISHED"], "period": "90d", "compare": true},
+          {"label": "Cancelled", "entity": "Episode", "state": ["CANCELLED"]}
+        ]},
+        {"el": "div", "class": "mt-10 grid gap-8 lg:grid-cols-12", "children": [
+          {"el": "div", "class": "lg:col-span-7", "children": [
+            {"el": "chart", "type": "bars", "source": {"entity": "Episode", "limit": 100}, "field": "count", "group": "state", "title": "Episodes per stage"}
+          ]},
+          {"el": "div", "class": "lg:col-span-5", "children": [
+            {
+              "el": "chart",
+              "type": "donut",
+              "source": {"entity": "Episode", "filter": {"state": ["IDEA", "PLANNING", "BOOKED", "RECORDED", "EDITING", "READY"]}, "limit": 100},
+              "field": "count",
+              "group": "show",
+              "title": "In production, per show"
+            }
+          ]}
+        ]},
+        {"el": "section", "class": "mt-12", "children": [
+          {"el": "h2", "class": "text-title ds-display", "text": "Studio use by week"},
+          {"el": "p", "class": "@onAirNote mt-2 max-w-xl", "text": "Sessions booked or recorded in each room over the last eight weeks."},
+          {"el": "div", "class": "mt-4", "children": [
+            {
+              "el": "chart",
+              "type": "stackedBars",
+              "source": {"entity": "Booking", "filter": {"state": ["CONFIRMED", "COMPLETED"]}, "limit": 100},
+              "field": "count",
+              "date": "startsAt",
+              "by": "week",
+              "periods": 8,
+              "group": "studio",
+              "title": "Sessions per studio"
+            }
+          ]}
+        ]},
+        {"el": "div", "class": "mt-12 grid gap-8 lg:grid-cols-2", "children": [
+          {
+            "el": "chart",
+            "mark": "line",
+            "source": {
+              "entity": "Episode",
+              "filter": {"state": ["IDEA", "PLANNING", "BOOKED", "RECORDED", "EDITING", "READY", "PUBLISHED"]},
+              "limit": 100
+            },
+            "field": "count",
+            "date": "publishDate",
+            "by": "month",
+            "periods": 6,
+            "title": "Planned for release"
+          },
+          {"el": "chart", "mark": "column", "source": {"entity": "Episode", "filter": {"state": ["PUBLISHED"]}, "limit": 100}, "field": "count", "date": "publishDate", "by": "month", "periods": 6, "title": "Published", "compare": true}
+        ]},
+        {"el": "section", "class": "mt-12", "children": [
+          {"el": "h2", "class": "text-title ds-display", "text": "Still to publish, by planned date"},
+          {
+            "el": "dataTable",
+            "class": "mt-4",
+            "source": {"entity": "Episode", "filter": {"state": ["PLANNING", "BOOKED", "RECORDED", "EDITING", "READY"]}, "sort": "publishDate:asc", "limit": 30},
+            "as": "e",
+            "caption": "Unpublished episodes",
+            "columns": [
+              {"label": "Code", "value": "{$e.code}"},
+              {"label": "Episode", "value": "{$e.title}"},
+              {"label": "Show", "value": "{$e.show}", "hide": "sm"},
+              {"label": "Planned", "value": "{date:$e.publishDate}", "align": "end"},
+              {"label": "Stage", "status": "$e.state"}
+            ],
+            "to": {"page": "episode", "params": {"id": "$e.id"}},
+            "empty": "Nothing waiting to publish. Plan the next episode from the episode board."
+          }
+        ]}
+      ]},
+      {"id": "inbox", "surface": "studio", "path": "/studio/notifications", "title": "Notifications", "layout": "wide", "view": [{"el": "pageHeader"}, {"el": "notificationCenter", "limit": 30}]},
+      {"id": "profile", "surface": "studio", "path": "/studio/profile", "title": "Profile and settings", "layout": "narrow", "view": [
+        {"el": "pageHeader", "title": "Profile and settings"},
+        {"el": "section", "class": "@consoleCard", "children": [
+          {"el": "p", "class": "@labelPlate", "text": "Signed in as"},
+          {"el": "p", "class": "text-title mt-2", "text": "{$user.fullName}"},
+          {"el": "p", "class": "text-muted-foreground", "text": "{$user.email}"}
+        ]},
+        {"el": "section", "class": "mt-8", "children": [
+          {"el": "h2", "class": "@labelPlate mb-3", "text": "Notifications"},
+          {"el": "notificationCenter", "limit": 10}
+        ]},
+        {"el": "section", "class": "mt-8 @ruledRow", "children": [
+          {"el": "span", "text": "Appearance"},
+          {"el": "themeToggle", "variant": "segmented"}
+        ]}
+      ]}
+    ],
+    "views": {
+      "onAirLamp": [
+        {"el": "drawing", "viewBox": "0 0 96 96", "shapes": [
+          {"kind": "circle", "cx": 48, "cy": 48, "r": 34, "fill": "none", "stroke": "border", "strokeWidth": 2},
+          {"kind": "circle", "cx": 48, "cy": 48, "r": 22, "fill": "none", "stroke": "muted", "strokeWidth": 2},
+          {"kind": "circle", "cx": 48, "cy": 48, "r": 11, "fill": "primary"}
+        ]}
+      ],
+      "waveformRule": [
+        {"el": "drawing", "viewBox": "0 0 96 96", "shapes": [
+          {"kind": "line", "x1": 12, "y1": 40, "x2": 12, "y2": 56, "stroke": "muted", "strokeWidth": 4, "round": true},
+          {"kind": "line", "x1": 26, "y1": 28, "x2": 26, "y2": 68, "stroke": "muted", "strokeWidth": 4, "round": true},
+          {"kind": "line", "x1": 40, "y1": 16, "x2": 40, "y2": 80, "stroke": "primary", "strokeWidth": 4, "round": true},
+          {"kind": "line", "x1": 54, "y1": 32, "x2": 54, "y2": 64, "stroke": "muted", "strokeWidth": 4, "round": true},
+          {"kind": "line", "x1": 68, "y1": 22, "x2": 68, "y2": 74, "stroke": "muted", "strokeWidth": 4, "round": true},
+          {"kind": "line", "x1": 82, "y1": 40, "x2": 82, "y2": 56, "stroke": "muted", "strokeWidth": 4, "round": true}
+        ]}
+      ]
+    },
+    "notFound": [
+      {"el": "section", "class": "mx-auto max-w-3xl px-8 py-32", "children": [
+        {"el": "p", "class": "@labelPlate", "text": "404 · dead air"},
+        {"el": "h1", "class": "ds-display text-display mt-4", "text": "Nothing on this channel"},
+        {"el": "use", "view": "waveformRule"},
+        {"el": "p", "class": "text-lede mt-6 text-muted-foreground", "text": "The page you tried isn't here. If you're a guest, open the link from your producer's email again."},
+        {"el": "a", "to": "home", "class": "@signalLink mt-8 inline-block", "text": "Back to Episode Studio"}
+      ]}
+    ]
+  }
+}

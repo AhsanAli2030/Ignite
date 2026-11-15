@@ -1,0 +1,248 @@
+{
+ "app": {
+  "name": "Notewise",
+  "slug": "probeai",
+  "oneLiner": "AI notes: people write or paste notes and the app uses an AI model to summarise them, pull out action items and answer questions about all their notes in a chat.",
+  "audience": "Busy professionals",
+  "locale": "en-GB",
+  "currency": "USD",
+  "timezone": "Europe/London"
+ },
+ "context": {
+  "persona": "owner",
+  "industry": "AI productivity",
+  "scale": "Small to start",
+  "today": "Spreadsheets and email",
+  "goals": "Turn messy notes into clear summaries and actions",
+  "depth": "standard",
+  "depthLocked": true
+ },
+ "roles": [
+  {
+   "key": "user",
+   "label": "User",
+   "description": "Writes notes and asks questions",
+   "staff": false,
+   "landsOn": "notes"
+  },
+  {
+   "key": "admin",
+   "label": "Admin",
+   "description": "Watches usage",
+   "staff": true,
+   "landsOn": "usage"
+  }
+ ],
+ "records": [
+  {
+   "key": "note",
+   "label": "Note",
+   "description": "A note",
+   "fields": [
+    {
+     "key": "title",
+     "label": "Title",
+     "type": "text",
+     "required": true
+    },
+    {
+     "key": "body",
+     "label": "Body",
+     "type": "longText",
+     "required": true
+    },
+    {
+     "key": "summary",
+     "label": "AI summary",
+     "type": "longText",
+     "required": false
+    }
+   ],
+   "ownedBy": "user"
+  },
+  {
+   "key": "actionItem",
+   "label": "Action item",
+   "description": "A to-do pulled out by AI",
+   "fields": [
+    {
+     "key": "text",
+     "label": "Text",
+     "type": "text",
+     "required": true
+    },
+    {
+     "key": "note",
+     "label": "Note",
+     "type": "relation",
+     "required": true,
+     "relation": {
+      "to": "note",
+      "many": false
+     }
+    },
+    {
+     "key": "done",
+     "label": "Done",
+     "type": "boolean",
+     "required": false
+    }
+   ],
+   "ownedBy": "user"
+  },
+  {
+   "key": "question",
+   "label": "Question",
+   "description": "A question asked to the AI about my notes",
+   "fields": [
+    {
+     "key": "ask",
+     "label": "Question",
+     "type": "longText",
+     "required": true
+    },
+    {
+     "key": "answer",
+     "label": "Answer",
+     "type": "longText",
+     "required": false
+    }
+   ],
+   "ownedBy": "user"
+  }
+ ],
+ "lifecycles": [
+  {
+   "record": "note",
+   "states": [
+    {
+     "key": "DRAFT",
+     "label": "Draft"
+    },
+    {
+     "key": "SUMMARISED",
+     "label": "Summarised"
+    },
+    {
+     "key": "ARCHIVED",
+     "label": "Archived",
+     "final": true
+    }
+   ],
+   "moves": [
+    {
+     "key": "summarise",
+     "label": "Summarise",
+     "from": [
+      "DRAFT"
+     ],
+     "to": "SUMMARISED",
+     "roles": [
+      "user"
+     ]
+    },
+    {
+     "key": "archive",
+     "label": "Archive",
+     "from": [
+      "DRAFT",
+      "SUMMARISED"
+     ],
+     "to": "ARCHIVED",
+     "roles": [
+      "user"
+     ]
+    }
+   ]
+  }
+ ],
+ "rules": [
+  {
+   "text": "Saving a note sends it to an AI model (Claude) which writes a 3-line summary.",
+   "kind": "automation"
+  },
+  {
+   "text": "The AI extracts action items from each note.",
+   "kind": "automation"
+  },
+  {
+   "text": "The chat answers questions using all of the user's notes.",
+   "kind": "automation"
+  },
+  {
+   "text": "Each user has 100 AI requests per month.",
+   "kind": "validation"
+  }
+ ],
+ "screens": [
+  {
+   "key": "notes",
+   "title": "Notes",
+   "roles": [
+    "user"
+   ],
+   "purpose": "Notes with summaries, action items, ask AI chat",
+   "kind": "list"
+  },
+  {
+   "key": "usage",
+   "title": "Usage",
+   "roles": [
+    "admin"
+   ],
+   "purpose": "AI requests per user",
+   "kind": "dashboard"
+  }
+ ],
+ "notifications": [
+  {
+   "when": "A summary is ready",
+   "to": "The note owner"
+  },
+  {
+   "when": "A user reaches 90 AI requests",
+   "to": "The admin"
+  }
+ ],
+ "reports": [
+  {
+   "title": "AI usage",
+   "measures": "Requests per day",
+   "roles": [
+    "admin"
+   ]
+  }
+ ],
+ "design": {
+  "direction": "Studio designs an original look",
+  "palette": {
+   "canvas": "",
+   "ink": "",
+   "accent": ""
+  },
+  "typeface": {
+   "heading": "",
+   "body": ""
+  },
+  "density": "comfortable",
+  "corners": "rounded",
+  "darkMode": true,
+  "fromPerson": false
+ },
+ "demo": {
+  "personas": [
+   {
+    "name": "Maya",
+    "role": "user",
+    "story": "Takes meeting notes"
+   },
+   {
+    "name": "Priya",
+    "role": "admin",
+    "story": "Watches costs"
+   }
+  ],
+  "volume": "small"
+ },
+ "openQuestions": []
+}

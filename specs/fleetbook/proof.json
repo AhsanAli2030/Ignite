@@ -1,0 +1,475 @@
+{
+  "gaps": [
+    {
+      "need": "Test C9: Find a car shows only free, bookable cars",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C14: Browse without account, sign in at confirmation",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C26: Price stays as booked when the rate changes",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C30: Today board shows what is due and what is late",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C27: Counter staff cannot change rates or retire cars",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C29: Duplicate registration plate is refused",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C33: Owner adds a car to the fleet",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C34: Weekly summary counts bookings, revenue and days rented",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    }
+  ],
+  "api": {
+    "passed": 8,
+    "failed": 28,
+    "results": [
+      {
+        "id": "G1",
+        "name": "anonymous reads expose only ui.public fields",
+        "ok": true,
+        "ms": 0
+      },
+      {
+        "id": "G2",
+        "name": "rows outside publicWhere are invisible anonymously",
+        "ok": true,
+        "ms": 0
+      },
+      {
+        "id": "G3",
+        "name": "list access follows api.list for every role",
+        "ok": true,
+        "ms": 1355
+      },
+      {
+        "id": "G4",
+        "name": "system-only actions have no HTTP route",
+        "ok": false,
+        "ms": 1,
+        "error": "list Booking: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "G5",
+        "name": "each workflow subject's state equals its last history entry",
+        "ok": false,
+        "ms": 1,
+        "error": "list Booking: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "G6",
+        "name": "a list matches a unique field exactly (what a page loading a record by it relies on)",
+        "ok": true,
+        "ms": 0
+      },
+      {
+        "id": "G7",
+        "name": "two new customers can't see each other's rows or anyone else's",
+        "ok": true,
+        "ms": 383
+      },
+      {
+        "id": "G8",
+        "name": "a new customer can't open or act on somebody else's record",
+        "ok": true,
+        "ms": 183
+      },
+      {
+        "id": "G9",
+        "name": "server-owned fields refuse writes from the API",
+        "ok": true,
+        "ms": 0
+      },
+      {
+        "id": "G10",
+        "name": "pressing the same action twice at once has at most one winner",
+        "ok": true,
+        "ms": 1
+      },
+      {
+        "id": "C1",
+        "name": "Sara books an SUV for a week and gets 10% off",
+        "ok": false,
+        "ms": 203,
+        "error": "find Car:registration=MW22 CZA: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C22",
+        "name": "Return mileage lower than pickup is refused",
+        "ok": false,
+        "ms": 194,
+        "error": "find Car:registration=YN72 HTF: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C2",
+        "name": "Six days gets no discount",
+        "ok": false,
+        "ms": 188,
+        "error": "find Car:registration=MW22 CZA: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C3",
+        "name": "One-day booking is the minimum",
+        "ok": false,
+        "ms": 192,
+        "error": "find Car:registration=BD21 XKP: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C4",
+        "name": "Return date not after pickup is refused",
+        "ok": false,
+        "ms": 194,
+        "error": "find Car:registration=BD21 XKP: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C5",
+        "name": "Pickup in the past is refused",
+        "ok": false,
+        "ms": 192,
+        "error": "find Car:registration=BD21 XKP: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C6",
+        "name": "Overlapping dates on the same car are refused",
+        "ok": false,
+        "ms": 364,
+        "error": "find Car:registration=MW22 CZA: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C7",
+        "name": "Back-to-back booking on the return day is allowed",
+        "ok": false,
+        "ms": 375,
+        "error": "find Car:registration=MW22 CZA: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C8",
+        "name": "A cancelled booking does not block the dates",
+        "ok": false,
+        "ms": 376,
+        "error": "find Car:registration=MW22 CZA: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C10",
+        "name": "Booking a car in maintenance is refused",
+        "ok": false,
+        "ms": 191,
+        "error": "find Car:registration=LK23 RDV: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C13",
+        "name": "Missing licence number is refused",
+        "ok": false,
+        "ms": 186,
+        "error": "find Car:registration=LK23 RDV: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C15",
+        "name": "Customer cannot open another customer's booking",
+        "ok": false,
+        "ms": 197,
+        "error": "bad target \"seed-booking-3\" (expected $alias or Entity:field=value)"
+      },
+      {
+        "id": "C17",
+        "name": "Customer cannot cancel a picked-up booking",
+        "ok": false,
+        "ms": 192,
+        "error": "bad target \"seed-booking-4\" (expected $alias or Entity:field=value)"
+      },
+      {
+        "id": "C18",
+        "name": "Tom hands over a car",
+        "ok": false,
+        "ms": 5,
+        "error": "bad target \"seed-booking-3\" (expected $alias or Entity:field=value)"
+      },
+      {
+        "id": "C23",
+        "name": "Late return adds one flat extra day",
+        "ok": false,
+        "ms": 191,
+        "error": "find Car:registration=MW22 CZA: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C19",
+        "name": "Pickup without fuel level is refused",
+        "ok": false,
+        "ms": 4,
+        "error": "bad target \"seed-booking-1\" (expected $alias or Entity:field=value)"
+      },
+      {
+        "id": "C32",
+        "name": "Return without actual return date is refused",
+        "ok": false,
+        "ms": 177,
+        "error": "find Car:registration=YN72 HTF: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C24",
+        "name": "Customer cannot mark a booking picked up",
+        "ok": false,
+        "ms": 207,
+        "error": "bad target \"seed-booking-1\" (expected $alias or Entity:field=value)"
+      },
+      {
+        "id": "C25",
+        "name": "Staff cancel a no-show",
+        "ok": false,
+        "ms": 224,
+        "error": "find Car:registration=LK23 RDV: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C21",
+        "name": "Return without mileage is refused",
+        "ok": false,
+        "ms": 15,
+        "error": "bad target \"seed-booking-2\" (expected $alias or Entity:field=value)"
+      },
+      {
+        "id": "C28",
+        "name": "Maintenance needs a note",
+        "ok": false,
+        "ms": 48,
+        "error": "find Car:registration=LK23 RDV: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C31",
+        "name": "Owner retires a car with a note",
+        "ok": false,
+        "ms": 32,
+        "error": "find Car:registration=BD21 XKP: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C11",
+        "name": "Customer under 21 on the pickup date is refused",
+        "ok": false,
+        "ms": 8,
+        "error": "register: expected 2xx, got 400 {\"message\":\"dateOfBirth: Invalid date\",\"statusCode\":400}"
+      },
+      {
+        "id": "C16",
+        "name": "Customer cancels a reserved booking",
+        "ok": false,
+        "ms": 213,
+        "error": "find Car:registration=MW22 CZA: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C20",
+        "name": "On-time return with no late charge",
+        "ok": false,
+        "ms": 285,
+        "error": "find Car:registration=MW22 CZA: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C12",
+        "name": "Customer turning 21 on the pickup date can book",
+        "ok": false,
+        "ms": 4,
+        "error": "register: expected 2xx, got 400 {\"message\":\"dateOfBirth: Invalid date\",\"statusCode\":400}"
+      }
+    ]
+  },
+  "at": "2026-11-14T17:48:50.675Z",
+  "unproven": [
+    {
+      "where": "workflows/G4",
+      "message": "The test \"system-only actions have no HTTP route\" failed: list Booking: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/G5",
+      "message": "The test \"each workflow subject's state equals its last history entry\" failed: list Booking: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C1",
+      "message": "The test \"Sara books an SUV for a week and gets 10% off\" failed: find Car:registration=MW22 CZA: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C22",
+      "message": "The test \"Return mileage lower than pickup is refused\" failed: find Car:registration=YN72 HTF: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C2",
+      "message": "The test \"Six days gets no discount\" failed: find Car:registration=MW22 CZA: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C3",
+      "message": "The test \"One-day booking is the minimum\" failed: find Car:registration=BD21 XKP: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C4",
+      "message": "The test \"Return date not after pickup is refused\" failed: find Car:registration=BD21 XKP: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C5",
+      "message": "The test \"Pickup in the past is refused\" failed: find Car:registration=BD21 XKP: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C6",
+      "message": "The test \"Overlapping dates on the same car are refused\" failed: find Car:registration=MW22 CZA: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C7",
+      "message": "The test \"Back-to-back booking on the return day is allowed\" failed: find Car:registration=MW22 CZA: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C8",
+      "message": "The test \"A cancelled booking does not block the dates\" failed: find Car:registration=MW22 CZA: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C10",
+      "message": "The test \"Booking a car in maintenance is refused\" failed: find Car:registration=LK23 RDV: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C13",
+      "message": "The test \"Missing licence number is refused\" failed: find Car:registration=LK23 RDV: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C15",
+      "message": "The test \"Customer cannot open another customer's booking\" failed: bad target \"seed-booking-3\" (expected $alias or Entity:field=value)"
+    },
+    {
+      "where": "workflows/C17",
+      "message": "The test \"Customer cannot cancel a picked-up booking\" failed: bad target \"seed-booking-4\" (expected $alias or Entity:field=value)"
+    },
+    {
+      "where": "workflows/C18",
+      "message": "The test \"Tom hands over a car\" failed: bad target \"seed-booking-3\" (expected $alias or Entity:field=value)"
+    },
+    {
+      "where": "workflows/C23",
+      "message": "The test \"Late return adds one flat extra day\" failed: find Car:registration=MW22 CZA: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C19",
+      "message": "The test \"Pickup without fuel level is refused\" failed: bad target \"seed-booking-1\" (expected $alias or Entity:field=value)"
+    },
+    {
+      "where": "workflows/C32",
+      "message": "The test \"Return without actual return date is refused\" failed: find Car:registration=YN72 HTF: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C24",
+      "message": "The test \"Customer cannot mark a booking picked up\" failed: bad target \"seed-booking-1\" (expected $alias or Entity:field=value)"
+    },
+    {
+      "where": "workflows/C25",
+      "message": "The test \"Staff cancel a no-show\" failed: find Car:registration=LK23 RDV: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C21",
+      "message": "The test \"Return without mileage is refused\" failed: bad target \"seed-booking-2\" (expected $alias or Entity:field=value)"
+    },
+    {
+      "where": "workflows/C28",
+      "message": "The test \"Maintenance needs a note\" failed: find Car:registration=LK23 RDV: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C31",
+      "message": "The test \"Owner retires a car with a note\" failed: find Car:registration=BD21 XKP: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C11",
+      "message": "The test \"Customer under 21 on the pickup date is refused\" failed: register: expected 2xx, got 400 {\"message\":\"dateOfBirth: Invalid date\",\"statusCode\":400}"
+    },
+    {
+      "where": "workflows/C16",
+      "message": "The test \"Customer cancels a reserved booking\" failed: find Car:registration=MW22 CZA: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C20",
+      "message": "The test \"On-time return with no late charge\" failed: find Car:registration=MW22 CZA: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C12",
+      "message": "The test \"Customer turning 21 on the pickup date can book\" failed: register: expected 2xx, got 400 {\"message\":\"dateOfBirth: Invalid date\",\"statusCode\":400}"
+    }
+  ],
+  "tier": "complex",
+  "domain": null,
+  "browser": {
+    "app": "fleetbook",
+    "database": "fleetbook_proof_mwgptx4b",
+    "passed": 0,
+    "failed": 8,
+    "results": [
+      {
+        "id": "C1",
+        "name": "Sara books an SUV for a week and gets 10% off",
+        "ok": false,
+        "ms": 30965,
+        "error": "book (form on /account/book/[id]): for: Timeout 25000ms exceeded.. At /account/book, picture: /var/folders/rw/rwv18jqs6fg1w6v5j89nym640000gn/T/cc-proof/book-mwgpvktz.png"
+      },
+      {
+        "id": "C8",
+        "name": "A cancelled booking does not block the dates",
+        "ok": false,
+        "ms": 27842,
+        "error": "book (form on /account/book/[id]): for: Timeout 25000ms exceeded.. At /account/book, picture: /var/folders/rw/rwv18jqs6fg1w6v5j89nym640000gn/T/cc-proof/book-mwgpw6ej.png"
+      },
+      {
+        "id": "C18",
+        "name": "Tom hands over a car",
+        "ok": false,
+        "ms": 173,
+        "error": "bad target \"seed-booking-3\" (expected $alias or Entity:field=value)"
+      },
+      {
+        "id": "C23",
+        "name": "Late return adds one flat extra day",
+        "ok": false,
+        "ms": 26655,
+        "error": "book (form on /account/book/[id]): for: Timeout 25000ms exceeded.. At /account/book, picture: /var/folders/rw/rwv18jqs6fg1w6v5j89nym640000gn/T/cc-proof/book-mwgpwr3v.png"
+      },
+      {
+        "id": "C25",
+        "name": "Staff cancel a no-show",
+        "ok": false,
+        "ms": 26983,
+        "error": "book (form on /account/book/[id]): for: Timeout 25000ms exceeded.. At /account/book, picture: /var/folders/rw/rwv18jqs6fg1w6v5j89nym640000gn/T/cc-proof/book-mwgpxbvw.png"
+      },
+      {
+        "id": "C31",
+        "name": "Owner retires a car with a note",
+        "ok": false,
+        "ms": 446,
+        "error": "no page offers \"carFlow.retireCar\" to this person: the screens can't do what the API can"
+      },
+      {
+        "id": "C16",
+        "name": "Customer cancels a reserved booking",
+        "ok": false,
+        "ms": 27341,
+        "error": "book (form on /account/book/[id]): for: Timeout 25000ms exceeded.. At /account/book, picture: /var/folders/rw/rwv18jqs6fg1w6v5j89nym640000gn/T/cc-proof/book-mwgpxxdw.png"
+      },
+      {
+        "id": "C20",
+        "name": "On-time return with no late charge",
+        "ok": false,
+        "ms": 26584,
+        "error": "book (form on /account/book/[id]): for: Timeout 25000ms exceeded.. At /account/book, picture: /var/folders/rw/rwv18jqs6fg1w6v5j89nym640000gn/T/cc-proof/book-mwgpyhq7.png"
+      }
+    ]
+  }
+}

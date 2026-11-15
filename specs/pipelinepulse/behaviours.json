@@ -1,0 +1,172 @@
+{
+  "rules": [
+    {"id": "R1", "text": "A sales rep sees and edits only the leads and deals assigned to them; the sales manager sees and edits every lead and deal.", "kind": "permission", "mechanism": "capability", "why": "Brief rule: reps work their own book, the manager oversees the team."},
+    {"id": "R2", "text": "On the Leads list a rep or the manager can tick several leads and assign them all to one chosen salesperson in a single action.", "kind": "permission", "mechanism": "workflow", "why": "Brief rule: bulk assign and reassign is the manager's main job and reps can hand leads on."},
+    {"id": "R3", "text": "A lead or deal can only be assigned to someone on the sales team (a sales rep or the sales manager).", "kind": "validation", "mechanism": "workflow", "why": "Assigned salesperson is free text in the brief; an unknown name would orphan the record."},
+    {"id": "R4", "text": "A lead needs a name, a company name and an assigned salesperson before it can be saved.", "kind": "validation", "mechanism": "capability", "why": "Required fields on the lead record."},
+    {"id": "R5", "text": "Disqualifying a lead requires a disqualified reason.", "kind": "validation", "mechanism": "workflow", "why": "The disqualify move needs a note."},
+    {"id": "R6", "text": "Qualifying a lead creates a deal in Discovery owned by the same salesperson, linked back to the lead, for the company with the lead's company name (an existing company of that name is reused, otherwise one is created), with a value of 0 and an expected close date 30 days after the day it was qualified.", "kind": "automation", "mechanism": "workflow", "why": "Brief move guard: qualify creates a deal in Discovery owned by the same salesperson."},
+    {"id": "R7", "text": "A disqualified lead can be reopened to Contacted; a rep can reopen only leads assigned to them, the manager can reopen any.", "kind": "permission", "mechanism": "workflow", "why": "Reopen move guard in the brief."},
+    {"id": "R8", "text": "A qualified lead is finished: it can't be marked contacted, disqualified or reopened.", "kind": "validation", "mechanism": "workflow", "why": "Qualified is a final state."},
+    {"id": "R9", "text": "A deal moves forward one stage at a time (Discovery, Demo, Proposal, Negotiation, then Won); skipping a stage, including by dragging a card on the Pipeline board, is refused.", "kind": "validation", "mechanism": "workflow", "why": "The deal moves only allow the next stage."},
+    {"id": "R10", "text": "Reps and the manager can move a deal back one stage (Demo to Discovery, Proposal to Demo, Negotiation to Proposal).", "kind": "permission", "mechanism": "workflow", "why": "Brief rule on moving back one stage."},
+    {"id": "R11", "text": "Marking a deal Lost requires a lost reason.", "kind": "validation", "mechanism": "workflow", "why": "Brief rule."},
+    {"id": "R12", "text": "Only the sales manager can reopen a Lost deal, and it returns to Discovery.", "kind": "permission", "mechanism": "workflow", "why": "Brief rule."},
+    {"id": "R13", "text": "A Won deal is finished: it can't be moved to another stage, marked lost or reopened.", "kind": "validation", "mechanism": "workflow", "why": "Won is a final state."},
+    {"id": "R14", "text": "An open deal (not Won or Lost) is flagged stalled when 14 full days (336 hours) have passed since its last logged activity, or since it was created if it has no activity.", "kind": "computation", "mechanism": "workflow", "why": "Brief rule on stalled deals."},
+    {"id": "R15", "text": "When a deal becomes stalled, its assigned salesperson and the sales manager each get one in-app notification; they are not notified again until the deal has had new activity and stalls again.", "kind": "automation", "mechanism": "workflow", "why": "Brief notification for stalled deals."},
+    {"id": "R16", "text": "Logging an activity against a deal sets the deal's last activity to the activity's happened-at time (or the time it was logged if none is given).", "kind": "automation", "mechanism": "workflow", "why": "Stalled flag and timelines depend on last activity being kept up to date."},
+    {"id": "R17", "text": "Logging a call, email, meeting or demo against a lead sets the lead's last contacted time to when the activity happened.", "kind": "automation", "mechanism": "workflow", "why": "Lead has a last contacted field that reps rely on for follow-up."},
+    {"id": "R18", "text": "An activity must have a type and a summary and be linked to at least one lead, deal or company.", "kind": "validation", "mechanism": "workflow", "why": "An activity tied to nothing can't appear on any timeline."},
+    {"id": "R19", "text": "In the Deals table the deal value and expected close date can be edited by clicking the cell, without opening the deal; reps only on their own deals, the manager on all.", "kind": "permission", "mechanism": "workflow", "why": "Brief rule on inline editing."},
+    {"id": "R20", "text": "Once a deal has product lines its value is the sum of its lines and the value cell can't be edited by hand; a deal with no product lines takes its value from what is typed.", "kind": "validation", "mechanism": "workflow", "why": "Reconciles inline-editable value with value being the total of the product lines."},
+    {"id": "R21", "text": "Deal values and product line amounts can't be negative, and a deal needs a title, company, value, expected close date and assigned salesperson.", "kind": "validation", "mechanism": "capability", "why": "Required money fields; negative sales make no sense."},
+    {"id": "R22", "text": "A deal can have several product lines, each with its own amount; the deal value is the sum of its line amounts and is recalculated whenever a line is added, changed or removed.", "kind": "computation", "mechanism": "workflow", "why": "Brief rule. A line's amount is the line total; quantity is for information only."},
+    {"id": "R23", "text": "A product line can only be added for an active product.", "kind": "validation", "mechanism": "workflow", "why": "Inactive products are no longer sold."},
+    {"id": "R24", "text": "Revenue by product adds up each product line's amount across Won deals only, per product, and shows each product's share of the total as a donut chart.", "kind": "computation", "mechanism": "workflow", "why": "Brief rule and report."},
+    {"id": "R25", "text": "The pipeline funnel shows, for each open stage, the number of deals and their total value; reps see it for their own deals, the manager for the whole team.", "kind": "computation", "mechanism": "workflow", "why": "Brief report, scoped by the visibility rule."},
+    {"id": "R26", "text": "Typing @ in a deal note lists sales team colleagues by name; each colleague picked gets an in-app notification linking to the deal, and nobody else does.", "kind": "automation", "mechanism": "workflow", "why": "Brief rule and notification."},
+    {"id": "R27", "text": "A deal note records who wrote it and when, automatically.", "kind": "automation", "mechanism": "capability", "why": "Author and written-at are required and shouldn't be typed."},
+    {"id": "R28", "text": "Each customer office is its own pin on the Customer map; reps see pins only for companies where they own a deal, the manager sees all pins.", "kind": "permission", "mechanism": "workflow", "why": "Brief rule on the map."},
+    {"id": "R29", "text": "Clicking a map pin shows the company and its open deals (not Won or Lost) that the viewer is allowed to see.", "kind": "computation", "mechanism": "workflow", "why": "Brief rule on the map, scoped by deal visibility."},
+    {"id": "R30", "text": "An office gets a pin only when it has both latitude and longitude; latitude must be between -90 and 90 and longitude between -180 and 180.", "kind": "validation", "mechanism": "workflow", "why": "There is no address lookup, so coordinates are entered by hand."},
+    {"id": "R31", "text": "The company timeline lists all calls, emails, meetings and demos linked to the company or any of its deals, newest first by happened-at, and shows the date of the most recent one as last contact.", "kind": "computation", "mechanism": "workflow", "why": "Brief company screen purpose."},
+    {"id": "R32", "text": "Reps see and edit activities only on leads and deals assigned to them (and activities they logged on a company); the manager sees all activities.", "kind": "permission", "mechanism": "workflow", "why": "Follows from reps working only their own book."},
+    {"id": "R33", "text": "Only the sales manager can add or change products; reps can browse them.", "kind": "permission", "mechanism": "capability", "why": "The catalogue and list prices are a team-wide setting."},
+    {"id": "R34", "text": "Companies, contacts and products are shared: every rep and the manager can see and add companies and contacts.", "kind": "permission", "mechanism": "capability", "why": "Several reps may sell to the same customer."},
+    {"id": "R35", "text": "My day lists the rep's incomplete activities due today (UTC) on their own leads and deals, their open deals by stage and their recent activity.", "kind": "computation", "mechanism": "workflow", "why": "Brief My day screen."},
+    {"id": "R36", "text": "Expected value by month adds up the value of open deals by the month of their expected close date.", "kind": "computation", "mechanism": "workflow", "why": "Team dashboard purpose."}
+  ],
+  "calculations": [
+    {"id": "K1", "name": "Deal value from product lines", "formula": "line1Amount + line2Amount + line3Amount", "examples": [
+      {"given": {"line1Amount": 1200000, "line2Amount": 250000, "line3Amount": 0}, "expect": 1450000},
+      {"given": {"line1Amount": 0, "line2Amount": 0, "line3Amount": 0}, "expect": 0},
+      {"given": {"line1Amount": 50000, "line2Amount": 50000, "line3Amount": 99}, "expect": 100099}
+    ]},
+    {"id": "K2", "name": "Days without activity", "formula": "floor(hoursSinceLastActivity / 24)", "examples": [
+      {"given": {"hoursSinceLastActivity": 336}, "expect": 14},
+      {"given": {"hoursSinceLastActivity": 335}, "expect": 13},
+      {"given": {"hoursSinceLastActivity": 0}, "expect": 0}
+    ]},
+    {"id": "K3", "name": "Stalled flag (1 = stalled)", "formula": "min(1, max(0, isOpen * (daysWithoutActivity - 13)))", "examples": [
+      {"given": {"isOpen": 1, "daysWithoutActivity": 14}, "expect": 1},
+      {"given": {"isOpen": 1, "daysWithoutActivity": 13}, "expect": 0},
+      {"given": {"isOpen": 1, "daysWithoutActivity": 40}, "expect": 1},
+      {"given": {"isOpen": 0, "daysWithoutActivity": 30}, "expect": 0}
+    ]},
+    {"id": "K4", "name": "Revenue for one product", "formula": "wonLine1Amount + wonLine2Amount + wonLine3Amount", "examples": [
+      {"given": {"wonLine1Amount": 1200000, "wonLine2Amount": 800000, "wonLine3Amount": 0}, "expect": 2000000},
+      {"given": {"wonLine1Amount": 0, "wonLine2Amount": 0, "wonLine3Amount": 0}, "expect": 0}
+    ]},
+    {"id": "K5", "name": "Product share of won revenue (percent, one decimal)", "formula": "round(productRevenue * 1000 / totalWonRevenue) / 10", "examples": [
+      {"given": {"productRevenue": 300000, "totalWonRevenue": 1200000}, "expect": 25},
+      {"given": {"productRevenue": 100000, "totalWonRevenue": 300000}, "expect": 33.3},
+      {"given": {"productRevenue": 500000, "totalWonRevenue": 500000}, "expect": 100}
+    ]},
+    {"id": "K6", "name": "Funnel stage total value", "formula": "deal1Value + deal2Value + deal3Value", "examples": [
+      {"given": {"deal1Value": 1000000, "deal2Value": 500000, "deal3Value": 250000}, "expect": 1750000},
+      {"given": {"deal1Value": 0, "deal2Value": 0, "deal3Value": 0}, "expect": 0}
+    ]},
+    {"id": "K7", "name": "Expected value for a month", "formula": "openDeal1Value + openDeal2Value", "examples": [
+      {"given": {"openDeal1Value": 1450000, "openDeal2Value": 300000}, "expect": 1750000},
+      {"given": {"openDeal1Value": 0, "openDeal2Value": 0}, "expect": 0}
+    ]}
+  ],
+  "journeys": [
+    {
+      "id": "J1",
+      "role": "salesRep",
+      "title": "Work my day",
+      "steps": ["Open My day", "See follow-ups due today", "Log a call against a deal", "Move the deal to its next stage on the Pipeline board", "Mark a lost deal with a reason"],
+      "cases": ["C1", "C14", "C15", "C16", "C17", "C18", "C22", "C23", "C25", "C26", "C27", "C44", "C47"]
+    },
+    {
+      "id": "J2",
+      "role": "salesRep",
+      "title": "Work a lead into a deal",
+      "steps": ["Open Leads", "Mark a lead contacted", "Qualify it, creating a deal", "Or disqualify it with a reason and later reopen it"],
+      "cases": ["C6", "C7", "C8", "C9", "C10", "C11", "C13"]
+    },
+    {
+      "id": "J3",
+      "role": "salesRep",
+      "title": "Price a deal",
+      "steps": ["Open the deal", "Add product lines with amounts", "See the deal value update", "Edit expected close date inline in the Deals table"],
+      "cases": ["C28", "C29", "C30", "C31", "C32", "C33", "C21"]
+    },
+    {"id": "J4", "role": "salesManager", "title": "Reassign leads in bulk", "steps": ["Open Leads showing the whole team", "Tick several leads", "Choose a salesperson", "Assign"], "cases": [
+      "C2",
+      "C3",
+      "C4",
+      "C5",
+      "C12"
+    ]},
+    {
+      "id": "J5",
+      "role": "salesManager",
+      "title": "Review the team pipeline",
+      "steps": ["Open Team dashboard", "Check stalled deals and expected value by month", "Open Reports for the funnel and revenue by product", "Reopen a lost deal if needed", "Maintain products"],
+      "cases": ["C19", "C20", "C24", "C34", "C35", "C36", "C45", "C48", "C49"]
+    },
+    {"id": "J6", "role": "salesRep", "title": "Find customers on the map", "steps": ["Open Customer map", "Click a pin", "See the company and its open deals", "Open the company timeline"], "cases": [
+      "C39",
+      "C40",
+      "C41",
+      "C42",
+      "C43",
+      "C46"
+    ]},
+    {"id": "J7", "role": "salesRep", "title": "Pull a colleague into a deal", "steps": ["Open the deal", "Write a note", "Type @ and pick a colleague", "Save"], "cases": ["C37", "C38"]}
+  ],
+  "cases": [
+    {"id": "C1", "title": "Rep sees only her own leads and deals", "rules": ["R1"], "kind": "refusal", "expect": "Priya's Leads and Deals lists show only records assigned to Priya; opening a lead assigned to Tom is refused and nothing of it is shown."},
+    {"id": "C2", "title": "Manager sees everything", "rules": ["R1"], "kind": "happy", "expect": "Marcus's Leads and Deals lists show every rep's records, including Priya's and Tom's."},
+    {"id": "C3", "title": "Rep hands three leads to a colleague", "rules": ["R2"], "kind": "happy", "expect": "Priya ticks 3 of her leads and assigns them to Tom; all 3 now have Tom as assigned salesperson and no longer appear in Priya's list."},
+    {"id": "C4", "title": "Manager bulk-reassigns across reps", "rules": ["R2"], "kind": "happy", "expect": "Marcus ticks 5 leads owned by Tom and two other reps and assigns them to Priya; all 5 show Priya as assigned salesperson."},
+    {"id": "C5", "title": "Assigning to someone off the team is refused", "rules": ["R3"], "kind": "refusal", "expect": "Assigning a lead to 'Jane Outsider', who is not a sales rep or the manager, is refused and the lead keeps its previous salesperson."},
+    {"id": "C6", "title": "Lead without a company name is refused", "rules": ["R4"], "kind": "refusal", "expect": "Saving a lead with a name but no company name is refused and no lead is created."},
+    {"id": "C7", "title": "Disqualify without a reason is refused", "rules": ["R5"], "kind": "refusal", "expect": "Disqualifying a New lead with an empty reason is refused; the lead stays New."},
+    {"id": "C8", "title": "Disqualify with a reason", "rules": ["R5"], "kind": "happy", "expect": "Disqualifying a Contacted lead with reason 'No budget this year' moves it to Disqualified and the reason is saved on the lead."},
+    {"id": "C9", "title": "Qualifying a lead creates a deal", "rules": ["R6"], "kind": "happy", "expect": "Priya qualifies her lead for company 'Acme Ltd' on 2026-11-15; the lead becomes Qualified and a new deal appears in Discovery, assigned to Priya, linked to the lead, for company Acme Ltd (reused if it existed, created if not), value 0.00, expected close 2026-12-15."},
+    {"id": "C10", "title": "Rep reopens her own disqualified lead", "rules": ["R7"], "kind": "happy", "expect": "Priya reopens a Disqualified lead assigned to her; it becomes Contacted."},
+    {"id": "C11", "title": "Rep can't reopen a colleague's lead", "rules": ["R7"], "kind": "refusal", "expect": "Priya trying to reopen a Disqualified lead assigned to Tom is refused; the lead stays Disqualified."},
+    {"id": "C12", "title": "Manager reopens any disqualified lead", "rules": ["R7"], "kind": "happy", "expect": "Marcus reopens a Disqualified lead assigned to Tom; it becomes Contacted and stays assigned to Tom."},
+    {"id": "C13", "title": "Qualified lead can't change", "rules": ["R8"], "kind": "refusal", "expect": "Trying to disqualify or mark contacted a Qualified lead is refused; it stays Qualified."},
+    {"id": "C14", "title": "Deal moves to the next stage", "rules": ["R9"], "kind": "happy", "expect": "Dragging a Discovery deal to Demo moves it to Demo."},
+    {"id": "C15", "title": "Skipping a stage is refused", "rules": ["R9"], "kind": "refusal", "expect": "Dragging a Discovery deal straight to Proposal (or Won) is refused; the deal stays in Discovery."},
+    {"id": "C16", "title": "Rep moves a deal back one stage", "rules": ["R10"], "kind": "happy", "expect": "Priya moves her Proposal deal back to Demo; it is in Demo."},
+    {"id": "C17", "title": "Losing without a reason is refused", "rules": ["R11"], "kind": "refusal", "expect": "Marking a Negotiation deal Lost with an empty reason is refused; it stays in Negotiation."},
+    {"id": "C18", "title": "Losing with a reason", "rules": ["R11"], "kind": "happy", "expect": "Marking a Demo deal Lost with reason 'Chose a competitor' moves it to Lost and saves the reason."},
+    {"id": "C19", "title": "Rep can't reopen a lost deal", "rules": ["R12"], "kind": "refusal", "expect": "Priya trying to reopen her Lost deal is refused; it stays Lost."},
+    {"id": "C20", "title": "Manager reopens a lost deal", "rules": ["R12"], "kind": "happy", "expect": "Marcus reopens a Lost deal; it returns to Discovery."},
+    {"id": "C21", "title": "Won deal is final", "rules": ["R13"], "kind": "refusal", "expect": "Trying to mark a Won deal Lost, move it back to Negotiation or reopen it is refused; it stays Won."},
+    {"id": "C22", "title": "Stalled at 14 days, not at 13", "rules": ["R14"], "kind": "edge", "expect": "An open deal whose last activity was 336 hours ago shows the stalled flag; one whose last activity was 335 hours ago does not."},
+    {"id": "C23", "title": "Closed deals never stall; deals with no activity count from creation", "rules": ["R14"], "kind": "edge", "expect": "A Won deal and a Lost deal with no activity for 30 days are not flagged; an open Discovery deal created 15 days ago with no activity is flagged stalled."},
+    {"id": "C24", "title": "Stalled deal notifies owner and manager once", "rules": ["R15"], "kind": "happy", "expect": "When Priya's Proposal deal reaches 14 days without activity, Priya and Marcus each get exactly one notification about it; a day later no further notification has been sent."},
+    {"id": "C25", "title": "Logging activity clears the stall", "rules": ["R16", "R14"], "kind": "happy", "expect": "Priya logs a call on her stalled deal happening now; the deal's last activity becomes that time and the stalled flag disappears."},
+    {"id": "C26", "title": "Logging a call updates the lead's last contacted", "rules": ["R17"], "kind": "happy", "expect": "Logging a Call on a lead that happened at 2026-11-15 10:00 UTC sets the lead's last contacted to 2026-11-15 10:00; logging a Task does not change it."},
+    {"id": "C27", "title": "Activity tied to nothing is refused", "rules": ["R18"], "kind": "refusal", "expect": "Saving a Call with a summary but no lead, deal or company is refused and nothing is logged."},
+    {"id": "C28", "title": "Rep edits expected close inline", "rules": ["R19"], "kind": "happy", "expect": "Priya clicks the expected close cell on her own deal in the Deals table and changes it to 2027-01-31; the deal now shows 2027-01-31 without the deal being opened."},
+    {"id": "C29", "title": "Rep can't inline edit a colleague's deal", "rules": ["R19", "R1"], "kind": "refusal", "expect": "An inline edit by Priya to the value of a deal assigned to Tom is refused and the value is unchanged; Marcus making the same edit succeeds."},
+    {"id": "C30", "title": "Value cell editable only without product lines", "rules": ["R20", "R19"], "kind": "edge", "expect": "On a deal with no lines, Priya types 5,000.00 into the value cell and the value becomes 5,000.00; on a deal with lines totalling 14,500.00, typing 9,000.00 is refused and the value stays 14,500.00."},
+    {"id": "C31", "title": "Negative amounts are refused", "rules": ["R21"], "kind": "refusal", "expect": "Setting a deal value to -100.00 or a product line amount to -1.00 is refused; the previous amounts stay."},
+    {"id": "C32", "title": "Deal value is the sum of its lines", "rules": ["R22"], "kind": "happy", "expect": "Adding a Platform licence line of 12,000.00 and an Onboarding line of 2,500.00 makes the deal value 14,500.00; removing the Onboarding line makes it 12,000.00."},
+    {"id": "C33", "title": "Inactive product can't be sold", "rules": ["R23"], "kind": "refusal", "expect": "Adding a line for a product marked not active is refused and the deal value is unchanged."},
+    {"id": "C34", "title": "Revenue by product counts only Won deals", "rules": ["R24"], "kind": "happy", "expect": "Platform licence has lines of 12,000.00 and 8,000.00 on Won deals and 5,000.00 on a Negotiation deal; Revenue by product shows Platform licence at 20,000.00."},
+    {"id": "C35", "title": "Funnel counts and totals by stage", "rules": ["R25"], "kind": "happy", "expect": "With three Discovery deals worth 10,000.00, 5,000.00 and 2,500.00, the funnel shows Discovery: 3 deals, 17,500.00."},
+    {"id": "C36", "title": "Rep's funnel covers only her deals", "rules": ["R25", "R1"], "kind": "edge", "expect": "Priya owns 2 of those Discovery deals (10,000.00 and 2,500.00) and her funnel shows Discovery: 2 deals, 12,500.00; Marcus's shows 3 deals, 17,500.00."},
+    {"id": "C37", "title": "@mention notifies the picked colleague", "rules": ["R26"], "kind": "happy", "expect": "Priya writes a note on her deal, types @ and picks Tom; Tom gets one notification linking to the deal and Marcus gets none."},
+    {"id": "C38", "title": "Note is stamped with author and time", "rules": ["R27"], "kind": "happy", "expect": "A note Priya saves shows Written by Priya and the time it was saved, without her entering either."},
+    {"id": "C39", "title": "Rep's map shows only her customers", "rules": ["R28"], "kind": "refusal", "expect": "Priya owns deals with Acme Ltd only; her map shows Acme's office pins and no pins for Globex, whose only deal belongs to Tom."},
+    {"id": "C40", "title": "Manager sees every office pin", "rules": ["R28"], "kind": "happy", "expect": "Acme Ltd has 3 offices with coordinates; Marcus's map shows 3 Acme pins plus pins for every other company's offices."},
+    {"id": "C41", "title": "Pin shows the customer and its open deals", "rules": ["R29"], "kind": "happy", "expect": "Clicking an Acme pin shows Acme Ltd and its Discovery and Proposal deals; its Won and Lost deals are not listed."},
+    {"id": "C42", "title": "Office needs valid coordinates for a pin", "rules": ["R30"], "kind": "edge", "expect": "An office saved without latitude shows no pin; saving an office with latitude 95 is refused."},
+    {"id": "C43", "title": "Company timeline in date order", "rules": ["R31"], "kind": "happy", "expect": "Acme has a meeting on 2026-11-10, a call on one of its deals on 2026-11-12 and a task on 2026-11-14; the timeline lists the call then the meeting, omits the task, and shows last contact 2026-11-12."},
+    {"id": "C44", "title": "Rep can't edit a colleague's activity", "rules": ["R32"], "kind": "refusal", "expect": "Priya trying to edit an activity logged on Tom's deal is refused and it doesn't appear in her Activities list."},
+    {"id": "C45", "title": "Only the manager changes products", "rules": ["R33"], "kind": "refusal", "expect": "Priya changing a product's list price is refused; Marcus changing it to 1,500.00 succeeds."},
+    {"id": "C46", "title": "Companies are shared", "rules": ["R34"], "kind": "happy", "expect": "Priya can open Globex and its contacts even though she has no deal with Globex, and can add a new company."},
+    {"id": "C47", "title": "My day shows today's follow-ups", "rules": ["R35"], "kind": "happy", "expect": "Priya has an incomplete task due today, a completed call due today and an incomplete task due tomorrow; My day lists only the incomplete task due today."},
+    {"id": "C48", "title": "Expected value by month", "rules": ["R36"], "kind": "happy", "expect": "Open deals of 14,500.00 and 3,000.00 expected to close in December 2026 and a Won deal closing that month give December 2026 an expected value of 17,500.00."},
+    {"id": "C49", "title": "Donut shows each product's share", "rules": ["R24"], "kind": "happy", "expect": "With 12,000.00 of won revenue in total and Onboarding at 3,000.00, the donut shows Onboarding at 25%."}
+  ]
+}

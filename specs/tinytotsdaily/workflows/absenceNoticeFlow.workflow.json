@@ -1,0 +1,14 @@
+{"kind": "stateMachine", "name": "absenceNoticeFlow", "label": "Absence notice", "subject": "AbsenceNotice", "initial": "REPORTED", "states": ["REPORTED", "CONFIRMED"], "final": ["CONFIRMED"], "transitions": [
+  {"action": "confirmAbsence", "label": "Confirm absence", "from": ["REPORTED"], "to": "CONFIRMED", "roles": "CAREGIVER|OWNER", "effects": [
+    {"set": {"confirmedAt": "$now"}},
+    {"find": "Child", "id": "$row.child", "as": "c"},
+    {"transition": {
+      "workflow": "attendanceFlow",
+      "action": "markAbsent",
+      "targets": "$c.attendances",
+      "when": ["EXPECTED"],
+      "where": {"date": {"gte": "$row.fromDate", "lte": "$row.toDate"}},
+      "note": "Absence reported by parent and confirmed by staff"
+    }}
+  ]}
+]}

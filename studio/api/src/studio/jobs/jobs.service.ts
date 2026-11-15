@@ -59,7 +59,18 @@ export class JobsService {
     seq += 1;
     this.seqs.set(jobId, seq);
     const at = new Date();
-    await this.prisma.jobEvent.create({ data: { jobId, seq, type: event.type, data: event as unknown as Prisma.InputJsonValue, at } });
+    // A busy machine can starve the DB pool for a few seconds; a lost event write must not take the API (and every
+    // running build) down with it: transient pool/connection errors are tried again before giving up.
+    for (let attempt = 0; ; attempt++) {
+      try {
+        await this.prisma.jobEvent.create({ data: { jobId, seq, type: event.type, data: event as unknown as Prisma.InputJsonValue, at } });
+        break;
+      } catch (e) {
+        const transient = /pool timeout|P2024|P2039|P1001|P1017|ECONNRESET|Connection lost/i.test(String((e as Error)?.message ?? e));
+        if (!transient || attempt >= 5) throw e;
+        await new Promise((r) => setTimeout(r, 1000 * 2 ** attempt));
+      }
+    }
     const job: Prisma.BuildJobUpdateInput = {};
     if (event.type === 'phase') job.phase = event.phase;
     if (event.type === 'usage') { job.turns = event.turns; job.costUsd = event.costUsd; }

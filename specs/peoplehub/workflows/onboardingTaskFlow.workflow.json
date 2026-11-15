@@ -1,0 +1,7 @@
+{"kind": "stateMachine", "name": "onboardingTaskFlow", "subject": "OnboardingTask", "initial": "TODO", "states": ["TODO", "BLOCKED", "DONE"], "final": ["DONE"], "transitions": [
+  {"action": "done", "label": "Mark done", "from": ["TODO", "BLOCKED"], "to": "DONE", "roles": "HR|MANAGER|EMPLOYEE|IT"},
+  {"action": "block", "label": "Block", "from": ["TODO"], "to": "BLOCKED", "roles": "HR|MANAGER|IT", "pre": {"requireNote": "What is blocking this task?"}, "effects": [
+    {"notify": {"to": {"roles": ["HR"]}, "title": "Task blocked: {title}", "body": "{$note}", "kind": "tasks"}}
+  ]},
+  {"action": "unblock", "label": "Unblock", "from": ["BLOCKED"], "to": "TODO", "roles": "HR|MANAGER|IT"}
+]}

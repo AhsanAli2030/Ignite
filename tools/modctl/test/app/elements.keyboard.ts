@@ -544,6 +544,227 @@ const CHECKS: Check[] = [
     },
   },
   {
+    el: 'richText',
+    as: STUDIO,
+    async run(p) {
+      await open(p, '/studio/kinds/softbox-kit');
+      // the toolbar editor: one tab stop, arrows along it
+      await p.getByRole('button', { name: 'Toolbar' }).click();
+      const bar = p.locator('[data-el="richText"] [role="toolbar"]').first();
+      await until(p, async () => (await bar.count()) > 0, 'the editor loads with its toolbar', 10_000);
+      const first = bar.locator('button').first();
+      await first.focus();
+      must(await focused(first), 'Tab reaches the toolbar');
+      await p.keyboard.press('ArrowRight');
+      must(await bar.locator('button').nth(1).evaluate((b: Element) => b === document.activeElement), '→ moves to the next button');
+      await p.keyboard.press('End');
+      const last = await bar.locator('button:not([disabled])').last().evaluate((b: Element) => b === document.activeElement);
+      must(last, 'End moves to the last button');
+      await p.keyboard.press('Home');
+      must(await focused(first), 'Home moves back to the first');
+      // the link row opens with Enter and closes with Escape, giving focus back to the text
+      await bar.getByRole('button', { name: 'Link' }).focus();
+      await p.keyboard.press('Enter');
+      const link = p.locator('[data-el="richText"] [data-part="link"] input').first();
+      await until(p, async () => (await link.count()) > 0 && (await focused(link)), 'Enter opens the link row and focuses it');
+      await p.keyboard.press('Escape');
+      await until(p, async () => (await link.count()) === 0, 'Escape closes the link row');
+    },
+  },
+  {
+    el: 'keyValue',
+    as: STUDIO,
+    async run(p) {
+      await open(p, '/studio/kinds/softbox-kit');
+      const tree = p.locator('[data-el="keyValue"][data-variant="tree"]').first();
+      const toggle = tree.locator('[data-part="toggle"]').first();
+      await toggle.focus();
+      must(await focused(toggle), 'Tab reaches a branch');
+      const was = await toggle.getAttribute('aria-expanded');
+      await p.keyboard.press('Enter');
+      await until(p, async () => (await toggle.getAttribute('aria-expanded')) !== was, 'Enter opens or closes the branch');
+      await p.keyboard.press('Space');
+      await until(p, async () => (await toggle.getAttribute('aria-expanded')) === was, 'Space flips it back');
+    },
+  },
+  {
+    el: 'prose',
+    as: STUDIO,
+    async run(p) {
+      await open(p, '/studio/kinds/softbox-kit');
+      const more = p.locator('[data-el="prose"][data-part="more"]').first();
+      await more.focus();
+      must(await focused(more), 'Tab reaches Read more');
+      must((await more.getAttribute('aria-expanded')) === 'false', 'it starts closed');
+      await p.keyboard.press('Enter');
+      await until(p, async () => (await more.getAttribute('aria-expanded')) === 'true', 'Enter opens the rest');
+    },
+  },
+  {
+    el: 'fileInput',
+    as: STUDIO,
+    async run(p) {
+      await open(p, '/studio/kinds/softbox-kit');
+      // the document field (no file yet): Enter on its picker opens the file chooser; nothing is uploaded
+      const pick = p.locator('[data-el="fileInput"][data-variant="button"] button').first();
+      await pick.focus();
+      must(await focused(pick), 'Tab reaches the picker');
+      const chooser = p.waitForEvent('filechooser', { timeout: 5000 });
+      await p.keyboard.press('Enter');
+      must(!!(await chooser.catch(() => null)), 'Enter opens the file picker');
+      // a gallery's Remove buttons are reachable
+      const remove = p.locator('[data-el="fileInput"][data-variant="gallery"] button[aria-label^="Remove"]').first();
+      await remove.focus();
+      must(await focused(remove), 'Tab reaches a Remove button');
+    },
+  },
+  // ── the element families ──────────────────────────────────────────────────────────────
+  {
+    el: 'signaturePad',
+    as: STUDIO,
+    async run(p) {
+      await open(p, '/studio/capture');
+      // the keyboard path is the typed name: the mode button reaches a text box
+      // an earlier run may have signed the first pad: Sign again opens it
+      const again = p.locator('[data-el="signaturePad"][data-part="again"]').first();
+      if (!(await p.locator('[data-el="signaturePad"][data-part="mode"]').count()) && (await again.count())) await again.click();
+      const mode = p.locator('[data-el="signaturePad"][data-part="mode"]').first();
+      await mode.focus();
+      must(await focused(mode), 'Tab reaches "Type your name instead"');
+      await p.keyboard.press('Enter');
+      const typed = p.locator('[data-el="signaturePad"] [data-part="typed"]').first();
+      await until(p, async () => (await typed.count()) > 0, 'Enter opens the typed name');
+    },
+  },
+  {
+    el: 'mediaPlayer',
+    as: STUDIO,
+    async run(p) {
+      await open(p, '/studio/media');
+      const root = p.locator('[data-el="mediaPlayer"]').first();
+      await root.locator('[data-part="play"]').first().focus();
+      await p.keyboard.press('k');
+      await until(p, async () => !(await root.locator('video').first().evaluate((v: HTMLVideoElement) => v.paused)), 'K starts playing');
+      await p.keyboard.press('k');
+      await until(p, async () => root.locator('video').first().evaluate((v: HTMLVideoElement) => v.paused), 'K pauses');
+    },
+  },
+  {
+    el: 'sortableList',
+    as: STUDIO,
+    async run(p) {
+      await open(p, '/studio/sortable');
+      const list = p.locator('[data-el="sortableList"]').first();
+      const first = await list.locator('[data-part="title"]').first().innerText();
+      await list.locator('[data-part="handle"]').first().focus();
+      await p.keyboard.press('Space');
+      await p.keyboard.press('ArrowDown');
+      await p.keyboard.press('Escape');
+      await until(p, async () => (await list.locator('[data-part="title"]').first().innerText()) === first, 'Escape puts it back');
+    },
+  },
+  {
+    el: 'timer',
+    as: STUDIO,
+    async run(p) {
+      await open(p, '/studio/timer');
+      const root = p.locator('[data-el="timer"]').first();
+      const before = await root.locator('[data-part="time"]').first().innerText();
+      await root.locator('[data-part="start"]').first().focus();
+      await p.keyboard.press('Space');
+      await until(p, async () => (await root.locator('[data-part="time"]').first().innerText()) !== before, 'Space starts the timer');
+    },
+  },
+  {
+    el: 'tree',
+    as: STUDIO,
+    async run(p) {
+      await open(p, '/studio/tree');
+      const item = p.locator('[data-el="tree"] [role="treeitem"]').first();
+      await item.focus();
+      must(await focused(item), 'Tab reaches the tree');
+      await p.keyboard.press('ArrowDown');
+      const now = await p.evaluate(() => document.activeElement?.getAttribute('role'));
+      must(now === 'treeitem', '↓ moves to the next item');
+    },
+  },
+  {
+    el: 'plan',
+    as: STUDIO,
+    async run(p) {
+      await open(p, '/studio/plan');
+      // the plan is one tab stop: the item that holds it, then the arrows
+      const plan = p.locator('[data-el="plan"][data-part="root"]').nth(2);
+      const start = plan.locator('[data-part="item"][tabindex="0"]').first();
+      const name = await start.getAttribute('aria-label');
+      await start.focus();
+      // the arrows move to the nearest item that way, and back
+      await p.keyboard.press('ArrowRight');
+      must((await p.evaluate(() => document.activeElement?.getAttribute('aria-label'))) !== name, '→ moves to the next item');
+      await p.keyboard.press('ArrowLeft');
+      must((await p.evaluate(() => document.activeElement?.getAttribute('aria-label'))) === name, '← comes back');
+      // Enter chooses a free one (a taken one is refused)
+      await p.keyboard.press('Enter');
+      const chosen = plan.locator('[data-part="item"][data-state*="chosen"], [data-part="item"][aria-selected="true"], [data-part="item"][aria-pressed="true"]');
+      await until(p, async () => (await chosen.count()) > 0, 'arrows then Enter choose a seat');
+    },
+  },
+  {
+    el: 'state',
+    as: STUDIO,
+    async run(p) {
+      await open(p, '/studio/kinds/softbox-kit');
+      const btn = p.getByRole('button', { name: 'Show or hide' });
+      await btn.focus();
+      const before = await p.locator('[data-el="keyValue"][data-part="root"]').count();
+      await p.keyboard.press('Enter');
+      await until(p, async () => (await p.locator('[data-el="keyValue"][data-part="root"]').count()) !== before, 'a toggle button changes what the page shows');
+      must((await btn.getAttribute('aria-pressed')) === 'false', 'and says it is off');
+      await p.keyboard.press('Space');
+      await until(p, async () => (await p.locator('[data-el="keyValue"][data-part="root"]').count()) === before, 'pressed again, it comes back');
+    },
+  },
+  {
+    el: 'picker',
+    as: STUDIO,
+    async run(p) {
+      // V6: a record picker in a view form, from the keyboard only (nothing is saved)
+      await open(p, '/studio/forms');
+      const trigger = p.locator('form[data-cc-create="Task"] [role="combobox"]').first();
+      await trigger.focus();
+      must(await focused(trigger), 'Tab reaches the picker');
+      await p.keyboard.press('Enter');
+      const search = p.locator('[cmdk-input]');
+      await until(p, async () => (await search.count()) > 0 && (await focused(search)), 'Enter opens it, its search focused');
+      await until(p, async () => (await p.locator('[cmdk-item]').count()) > 0, 'it offers rows');
+      await p.keyboard.press('ArrowDown');
+      const picked = (await p.locator('[cmdk-item][data-selected="true"]').first().innerText()).trim();
+      await p.keyboard.press('Enter');
+      await until(p, async () => (await search.count()) === 0, 'Enter picks the row and closes it');
+      await until(p, async () => (await trigger.innerText()).includes(picked), `the picker shows the row picked (${picked})`);
+      must(await focused(trigger), 'focus comes back to the picker');
+      await p.keyboard.press('Enter');
+      await until(p, async () => (await search.count()) > 0, 'it opens again');
+      await p.keyboard.press('Escape');
+      await until(p, async () => (await search.count()) === 0 && (await focused(trigger)), 'Escape closes it, focus back');
+    },
+  },
+  {
+    el: 'wizardFields',
+    as: STUDIO,
+    async run(p) {
+      // V14: a create wizard's step, by the keyboard: a required field left empty is named and focused
+      await open(p, '/studio/forms');
+      const wizard = p.locator('[data-cc-create="Gear"]').filter({ has: p.locator('[data-el="steps"]') }).first();
+      const go = wizard.getByRole('button', { name: /^Continue/ });
+      await go.focus();
+      await p.keyboard.press('Enter');
+      const name = wizard.getByLabel(/^Name/);
+      await until(p, async () => (await name.getAttribute('aria-invalid')) === 'true' && (await focused(name)), 'Continue with nothing typed marks the name and focuses it');
+      await p.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('cc-draft:')).forEach((k) => localStorage.removeItem(k)));
+    },
+  },
+  {
     el: 'board',
     as: STUDIO,
     async run(p) {
@@ -658,7 +879,8 @@ const CHECKS: Check[] = [
       await open(p, '/studio/variants');
       const cell = p.locator('.cell--map--split');
       const first = cell.locator('[data-part="item"]').first();
-      must(await first.count(), 'the split map lists its places');
+      // the places come with the list's data: wait for them, the page is busy loading every variant
+      await until(p, async () => (await first.count()) > 0, 'the split map lists its places', 15_000);
       await first.focus();
       await p.keyboard.press('Enter');
       await until(p, async () => (await cell.locator('[data-part="card"]').count()) > 0, 'Enter on a place opens its card on the map');
@@ -1098,7 +1320,12 @@ try {
       { path: '/studio/files', as: STUDIO },
       { path: '/studio/board', as: STUDIO },
       { path: '/studio/timeline', as: STUDIO },
+      // the element families
+      ...['booking', 'availability', 'sortable', 'schedule-move', 'form-builder', 'form-fill', 'capture', 'media', 'social', 'codes', 'bracket', 'leaderboard', 'timer', 'tree', 'plan', 'whiteboard', 'zones'].map((x) => ({ path: `/studio/${x}`, as: STUDIO })),
       { path: '/studio/messages', as: STUDIO },
+      { path: '/studio/kinds', as: STUDIO },
+      { path: '/studio/kinds/softbox-kit', as: STUDIO },
+      { path: '/studio/forms', as: STUDIO },
     ];
     for (const w of pages) {
       const p = await ctxOf(w.as).newPage();

@@ -1,0 +1,427 @@
+{
+  "gaps": [
+    {
+      "need": "Check a booking against the vet's working days and hours (text such as \"Mon-Fri 09:00-17:00\"), check slot starts at :00/:20/:40, and add months to a date with end-of-month clamping (R2, R3, R12). Also remove a bill line (R15).",
+      "why": "Steps have no way to read the weekday or time of day of a datetime, to parse text, or to do calendar month arithmetic. There is also no delete step.",
+      "closest": "A small checked function module for the slot check and the month addition. Bill lines can be added and edited but not removed. Void the bill instead."
+    },
+    {
+      "need": "Test C19: Owner sees reminders for vaccinations due within 14 days",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C30: A record can't be attached to another pet's visit",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C32: Vaccinations due report",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C25: Nonsense charges are refused",
+      "why": "no route \"me/vet-profile\": a person's own row is \"me/owner\"",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C26: Voiding needs a reason",
+      "why": "no route \"me/vet-profile\": a person's own row is \"me/owner\"",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C27: Only vets write clinical records",
+      "why": "no route \"me/vet-profile\": a person's own row is \"me/owner\"",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C28: Each step only by the right role",
+      "why": "no route \"me/vet-profile\": a person's own row is \"me/owner\"",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C29: Bill lines for the exam and each vaccine",
+      "why": "no route \"me/vet-profile\": a person's own row is \"me/owner\"",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C20: Bill total is the sum of its lines",
+      "why": "no route \"me/vet-profile\": a person's own row is \"me/owner\"",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C21: Owner sees a bill only once issued",
+      "why": "no route \"me/vet-profile\": a person's own row is \"me/owner\"",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C22: Bills only for completed visits, one per visit",
+      "why": "no route \"me/vet-profile\": a person's own row is \"me/owner\"",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C9: A visit can't be completed without its medical record",
+      "why": "no route \"me/vet-profile\": a person's own row is \"me/owner\"",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C23: An empty bill can't be issued",
+      "why": "no route \"me/vet-profile\": a person's own row is \"me/owner\"",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C24: Lines can't be changed after issuing",
+      "why": "no route \"me/vet-profile\": a person's own row is \"me/owner\"",
+      "closest": "Left out of the proof"
+    }
+  ],
+  "api": {
+    "passed": 7,
+    "failed": 21,
+    "results": [
+      {
+        "id": "G1",
+        "name": "anonymous reads expose only ui.public fields",
+        "ok": true,
+        "ms": 0
+      },
+      {
+        "id": "G2",
+        "name": "rows outside publicWhere are invisible anonymously",
+        "ok": true,
+        "ms": 1
+      },
+      {
+        "id": "G3",
+        "name": "list access follows api.list for every role",
+        "ok": false,
+        "ms": 1851,
+        "error": "ADMIN GET vet-profiles: expected 403, got 404"
+      },
+      {
+        "id": "G4",
+        "name": "system-only actions have no HTTP route",
+        "ok": false,
+        "ms": 2,
+        "error": "list Appointment: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/pawchartclinic/appointments?limit=1\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "G5",
+        "name": "each workflow subject's state equals its last history entry",
+        "ok": false,
+        "ms": 1,
+        "error": "list Appointment: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/pawchartclinic/appointments?limit=25\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "G6",
+        "name": "a list matches a unique field exactly (what a page loading a record by it relies on)",
+        "ok": true,
+        "ms": 1
+      },
+      {
+        "id": "G7",
+        "name": "two new customers can't see each other's rows or anyone else's",
+        "ok": true,
+        "ms": 373
+      },
+      {
+        "id": "G8",
+        "name": "a new customer can't open or act on somebody else's record",
+        "ok": true,
+        "ms": 182
+      },
+      {
+        "id": "G9",
+        "name": "server-owned fields refuse writes from the API",
+        "ok": true,
+        "ms": 0
+      },
+      {
+        "id": "G10",
+        "name": "pressing the same action twice at once has at most one winner",
+        "ok": true,
+        "ms": 1
+      },
+      {
+        "id": "C14",
+        "name": "Front desk reassigns a visit when a vet is off sick",
+        "ok": false,
+        "ms": 233,
+        "error": "find VetProfile:fullName=Dr Patel: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/pawchartclinic/vet-profiles?q=Dr%20Patel&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C15",
+        "name": "A no-show is recorded but doesn't block booking",
+        "ok": false,
+        "ms": 234,
+        "error": "find VetProfile:fullName=Dr Patel: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/pawchartclinic/vet-profiles?q=Dr%20Patel&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C2",
+        "name": "An overlapping booking is refused, back-to-back is allowed",
+        "ok": false,
+        "ms": 239,
+        "error": "find VetProfile:fullName=Dr Patel: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/pawchartclinic/vet-profiles?q=Dr%20Patel&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C16",
+        "name": "No-show can't be marked before the start time",
+        "ok": false,
+        "ms": 223,
+        "error": "find VetProfile:fullName=Dr Patel: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/pawchartclinic/vet-profiles?q=Dr%20Patel&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C3",
+        "name": "Front desk can't move a visit onto a taken slot",
+        "ok": false,
+        "ms": 233,
+        "error": "find VetProfile:fullName=Dr Patel: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/pawchartclinic/vet-profiles?q=Dr%20Patel&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C31",
+        "name": "Owner registers a pet under their own profile",
+        "ok": false,
+        "ms": 447,
+        "error": "step 4 (GET /pawchartclinic/pets/cmwgpltrd000s0ir9s16ze8wv): expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/pawchartclinic/pets/cmwgpltrd000s0ir9s16ze8wv\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C5",
+        "name": "A slot that doesn't start on a 20-minute mark is refused",
+        "ok": false,
+        "ms": 230,
+        "error": "find VetProfile:fullName=Ravi Tanaka: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/pawchartclinic/vet-profiles?q=Ravi%20Tanaka&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C6",
+        "name": "A visit in the past can't be booked",
+        "ok": false,
+        "ms": 293,
+        "error": "find VetProfile:fullName=Isla Quinn: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/pawchartclinic/vet-profiles?q=Isla%20Quinn&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C7",
+        "name": "An owner can't book another owner's pet",
+        "ok": false,
+        "ms": 529,
+        "error": "find VetProfile:fullName=Isla Quinn: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/pawchartclinic/vet-profiles?q=Isla%20Quinn&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C8",
+        "name": "Owners see only their own animals and records",
+        "ok": false,
+        "ms": 428,
+        "error": "find VetProfile:fullName=Isla Quinn: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/pawchartclinic/vet-profiles?q=Isla%20Quinn&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C12",
+        "name": "A cancellation without a reason is refused",
+        "ok": false,
+        "ms": 209,
+        "error": "find VetProfile:fullName=Isla Quinn: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/pawchartclinic/vet-profiles?q=Isla%20Quinn&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C13",
+        "name": "Owner reschedules only more than 4 hours ahead",
+        "ok": false,
+        "ms": 211,
+        "error": "find VetProfile:fullName=Dr Patel: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/pawchartclinic/vet-profiles?q=Dr%20Patel&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C1",
+        "name": "Maya books a check-up and it is confirmed straight away",
+        "ok": false,
+        "ms": 235,
+        "error": "find VetProfile:fullName=Dr Patel: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/pawchartclinic/vet-profiles?q=Dr%20Patel&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C17",
+        "name": "Next due date worked out and overridable",
+        "ok": false,
+        "ms": 227,
+        "error": "step 3 (GET /pawchartclinic/vaccinations/cmwgplvl6001n0ir98acaxjle): expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/pawchartclinic/vaccinations/cmwgplvl6001n0ir98acaxjle\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C4",
+        "name": "Bookings outside the vet's working hours are refused",
+        "ok": false,
+        "ms": 233,
+        "error": "find VetProfile:fullName=Dr Patel: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/pawchartclinic/vet-profiles?q=Dr%20Patel&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C18",
+        "name": "Next due date at a month end",
+        "ok": false,
+        "ms": 259,
+        "error": "step 3 (GET /pawchartclinic/vaccinations/cmwgplvyu001u0ir9c7n401pw): expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/pawchartclinic/vaccinations/cmwgplvyu001u0ir9c7n401pw\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C10",
+        "name": "Owner cancels in good time",
+        "ok": false,
+        "ms": 209,
+        "error": "find VetProfile:fullName=Isla Quinn: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/pawchartclinic/vet-profiles?q=Isla%20Quinn&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C11",
+        "name": "Owner can't cancel within 4 hours; front desk can",
+        "ok": false,
+        "ms": 212,
+        "error": "find VetProfile:fullName=Ravi Tanaka: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/pawchartclinic/vet-profiles?q=Ravi%20Tanaka&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+      }
+    ]
+  },
+  "at": "2026-11-14T17:58:45.172Z",
+  "unproven": [
+    {
+      "where": "workflows/G3",
+      "message": "The test \"list access follows api.list for every role\" failed: ADMIN GET vet-profiles: expected 403, got 404"
+    },
+    {
+      "where": "workflows/G4",
+      "message": "The test \"system-only actions have no HTTP route\" failed: list Appointment: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/pawchartclinic/appointments?limit=1\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/G5",
+      "message": "The test \"each workflow subject's state equals its last history entry\" failed: list Appointment: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/pawchartclinic/appointments?limit=25\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C14",
+      "message": "The test \"Front desk reassigns a visit when a vet is off sick\" failed: find VetProfile:fullName=Dr Patel: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/pawchartclinic/vet-profiles?q=Dr%20Patel&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C15",
+      "message": "The test \"A no-show is recorded but doesn't block booking\" failed: find VetProfile:fullName=Dr Patel: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/pawchartclinic/vet-profiles?q=Dr%20Patel&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C2",
+      "message": "The test \"An overlapping booking is refused, back-to-back is allowed\" failed: find VetProfile:fullName=Dr Patel: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/pawchartclinic/vet-profiles?q=Dr%20Patel&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C16",
+      "message": "The test \"No-show can't be marked before the start time\" failed: find VetProfile:fullName=Dr Patel: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/pawchartclinic/vet-profiles?q=Dr%20Patel&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C3",
+      "message": "The test \"Front desk can't move a visit onto a taken slot\" failed: find VetProfile:fullName=Dr Patel: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/pawchartclinic/vet-profiles?q=Dr%20Patel&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C31",
+      "message": "The test \"Owner registers a pet under their own profile\" failed: step 4 (GET /pawchartclinic/pets/cmwgpltrd000s0ir9s16ze8wv): expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/pawchartclinic/pets/cmwgpltrd000s0ir9s16ze8wv\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C5",
+      "message": "The test \"A slot that doesn't start on a 20-minute mark is refused\" failed: find VetProfile:fullName=Ravi Tanaka: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/pawchartclinic/vet-profiles?q=Ravi%20Tanaka&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C6",
+      "message": "The test \"A visit in the past can't be booked\" failed: find VetProfile:fullName=Isla Quinn: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/pawchartclinic/vet-profiles?q=Isla%20Quinn&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C7",
+      "message": "The test \"An owner can't book another owner's pet\" failed: find VetProfile:fullName=Isla Quinn: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/pawchartclinic/vet-profiles?q=Isla%20Quinn&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C8",
+      "message": "The test \"Owners see only their own animals and records\" failed: find VetProfile:fullName=Isla Quinn: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/pawchartclinic/vet-profiles?q=Isla%20Quinn&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C12",
+      "message": "The test \"A cancellation without a reason is refused\" failed: find VetProfile:fullName=Isla Quinn: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/pawchartclinic/vet-profiles?q=Isla%20Quinn&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C13",
+      "message": "The test \"Owner reschedules only more than 4 hours ahead\" failed: find VetProfile:fullName=Dr Patel: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/pawchartclinic/vet-profiles?q=Dr%20Patel&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C1",
+      "message": "The test \"Maya books a check-up and it is confirmed straight away\" failed: find VetProfile:fullName=Dr Patel: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/pawchartclinic/vet-profiles?q=Dr%20Patel&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C17",
+      "message": "The test \"Next due date worked out and overridable\" failed: step 3 (GET /pawchartclinic/vaccinations/cmwgplvl6001n0ir98acaxjle): expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/pawchartclinic/vaccinations/cmwgplvl6001n0ir98acaxjle\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C4",
+      "message": "The test \"Bookings outside the vet's working hours are refused\" failed: find VetProfile:fullName=Dr Patel: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/pawchartclinic/vet-profiles?q=Dr%20Patel&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C18",
+      "message": "The test \"Next due date at a month end\" failed: step 3 (GET /pawchartclinic/vaccinations/cmwgplvyu001u0ir9c7n401pw): expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/pawchartclinic/vaccinations/cmwgplvyu001u0ir9c7n401pw\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C10",
+      "message": "The test \"Owner cancels in good time\" failed: find VetProfile:fullName=Isla Quinn: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/pawchartclinic/vet-profiles?q=Isla%20Quinn&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C11",
+      "message": "The test \"Owner can't cancel within 4 hours; front desk can\" failed: find VetProfile:fullName=Ravi Tanaka: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/pawchartclinic/vet-profiles?q=Ravi%20Tanaka&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+    }
+  ],
+  "tier": "complex",
+  "domain": null,
+  "browser": {
+    "app": "pawchartclinic",
+    "database": "pawchartclinic_proof_mwgq5b8w",
+    "passed": 0,
+    "failed": 8,
+    "results": [
+      {
+        "id": "C14",
+        "name": "Front desk reassigns a visit when a vet is off sick",
+        "ok": false,
+        "ms": 29345,
+        "error": "bookVisit (wizard on /my/book): forResponse: Timeout 25000ms exceeded while waiting for event \"response\". At /my/book, picture: /var/folders/rw/rwv18jqs6fg1w6v5j89nym640000gn/T/cc-proof/bookVisit-mwgq727n.png"
+      },
+      {
+        "id": "C15",
+        "name": "A no-show is recorded but doesn't block booking",
+        "ok": false,
+        "ms": 28458,
+        "error": "bookVisit (wizard on /my/book): forResponse: Timeout 25000ms exceeded while waiting for event \"response\". At /my/book, picture: /var/folders/rw/rwv18jqs6fg1w6v5j89nym640000gn/T/cc-proof/bookVisit-mwgq7o85.png"
+      },
+      {
+        "id": "C31",
+        "name": "Owner registers a pet under their own profile",
+        "ok": false,
+        "ms": 1534,
+        "error": "step 5 (registerPet): expected refused, got 200 {\"ok\":true,\"id\":\"cmwgq7pin000bavr9hzk189d2\",\"message\":\"Pet registered.\"}"
+      },
+      {
+        "id": "C8",
+        "name": "Owners see only their own animals and records",
+        "ok": false,
+        "ms": 27311,
+        "error": "bookVisit (wizard on /my/book): for: Timeout 25000ms exceeded.. The page says: Front desk · PawChart Clinic. At /clinic/front-desk, picture: /var/folders/rw/rwv18jqs6fg1w6v5j89nym640000gn/T/cc-proof/bookVisit-mwgq8aie.png"
+      },
+      {
+        "id": "C13",
+        "name": "Owner reschedules only more than 4 hours ahead",
+        "ok": false,
+        "ms": 28152,
+        "error": "bookVisit (wizard on /my/book): forResponse: Timeout 25000ms exceeded while waiting for event \"response\". At /my/book, picture: /var/folders/rw/rwv18jqs6fg1w6v5j89nym640000gn/T/cc-proof/bookVisit-mwgq8w5l.png"
+      },
+      {
+        "id": "C1",
+        "name": "Maya books a check-up and it is confirmed straight away",
+        "ok": false,
+        "ms": 27895,
+        "error": "bookVisit (wizard on /my/book): forResponse: Timeout 25000ms exceeded while waiting for event \"response\". At /my/book, picture: /var/folders/rw/rwv18jqs6fg1w6v5j89nym640000gn/T/cc-proof/bookVisit-mwgq9hrf.png"
+      },
+      {
+        "id": "C17",
+        "name": "Next due date worked out and overridable",
+        "ok": false,
+        "ms": 893,
+        "error": "no page offers \"recordVaccination\" to this person: the screens can't do what the API can"
+      },
+      {
+        "id": "C10",
+        "name": "Owner cancels in good time",
+        "ok": false,
+        "ms": 28040,
+        "error": "bookVisit (wizard on /my/book): forResponse: Timeout 25000ms exceeded while waiting for event \"response\". At /my/book, picture: /var/folders/rw/rwv18jqs6fg1w6v5j89nym640000gn/T/cc-proof/bookVisit-mwgqa44l.png"
+      }
+    ]
+  }
+}

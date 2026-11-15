@@ -1,0 +1,73 @@
+// U1–U9, A9: the account lifecycle (reset, verification, invitations, magic links, two-factor, sessions, preferences)
+// and user admin. Kept beside the User table, never in it: `auth.prisma` stays the base project's.
+
+/// One row per account that has used any of it (seeded accounts have none until then).
+model AppAccount {
+  userId             String    @id
+  /// null while a new sign-up hasn't confirmed its address (seeded and invited accounts count as confirmed)
+  emailVerifiedAt    DateTime?
+  /// a new address waiting to be confirmed
+  pendingEmail       String?   @db.VarChar(191)
+  /// base32 TOTP secret (set up first, switched on once a code from it is given)
+  totpSecret         String?   @db.VarChar(64)
+  totpEnabledAt      DateTime?
+  /// the last 30-second step a code was used for (a code works once)
+  totpLastStep       Int?
+  /// sha-256 of each unused recovery code
+  recoveryCodes      Json?
+  /// access tokens issued before this no longer count (a reset, a password change, "sign out everywhere")
+  sessionsValidAfter DateTime?
+  locale             String?   @db.VarChar(16)
+  timeZone           String?   @db.VarChar(64)
+  theme              String?   @db.VarChar(16)
+  prefs              Json?
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+}
+
+/// A single-use link or ticket: a password reset, an email confirmation, an invitation, a magic link, a two-factor step.
+model AppToken {
+  id          String    @id @default(cuid())
+  /// reset | verify | email | invite | magic | twofactor
+  kind        String    @db.VarChar(16)
+  userId      String?
+  email       String    @db.VarChar(191)
+  /// sha-256 of the token (the token itself is only ever in the link)
+  tokenHash   String    @unique @db.Char(64)
+  data        Json?
+  attempts    Int       @default(0)
+  expiresAt   DateTime
+  usedAt      DateTime?
+  createdById String?
+  createdAt   DateTime  @default(now())
+
+  @@index([kind, email])
+  @@index([userId])
+}
+
+/// A signed-in device: one per refresh-token family, followed across rotations.
+model AppSession {
+  id         String    @id @default(cuid())
+  userId     String
+  jti        String    @unique @db.VarChar(64)
+  userAgent  String?   @db.VarChar(255)
+  ip         String?   @db.VarChar(64)
+  createdAt  DateTime  @default(now())
+  lastSeenAt DateTime  @default(now())
+  endedAt    DateTime?
+
+  @@index([userId, endedAt])
+}
+
+/// What happened to an account and who did it: sign-ins, resets, two-factor changes, role changes, "view as".
+model AppSecurityEvent {
+  id      String   @id @default(cuid())
+  userId  String
+  actorId String?
+  kind    String   @db.VarChar(32)
+  ip      String?  @db.VarChar(64)
+  data    Json?
+  at      DateTime @default(now())
+
+  @@index([userId, at])
+}

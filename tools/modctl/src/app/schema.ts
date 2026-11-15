@@ -35,6 +35,8 @@ export const RoleExpr = z.string().min(1);
 
 /** ISO-8601 duration (`PT30M`, `P30D`, `-PT24H`) or `$settings.<duration setting>`. */
 export const Duration = z.string().min(2);
+/** A $path to a child list (`$row.lines`, `$order.items`). */
+const ListPath = z.string().regex(/^\$[A-Za-z][A-Za-z0-9_.]*$/, 'a $path to a list, e.g. "$row.lines"');
 
 /**
  * Expressions are JSON values — no parser, no JavaScript:
@@ -60,7 +62,46 @@ export type Expr =
   | { days: [Expr, Expr] }
   /** A checked TypeScript function of this app's (a `kind: "code"` file declares it). */
   | { call: string; args?: Expr[] }
-  | { if: Predicate; then: Expr; else: Expr };
+  | { if: Predicate; then: Expr; else: Expr }
+  // L4: over a child list (`$row.lines`), optionally only the rows matching `where`
+  | { count: string; where?: Predicate }
+  | { exists: string; where?: Predicate }
+  | { sum: string; field: string; where?: Predicate }
+  | { avg: string; field: string; where?: Predicate }
+  | { min: string; field: string; where?: Predicate }
+  | { max: string; field: string; where?: Predicate }
+  // L5: text
+  | { upper: Expr }
+  | { lower: Expr }
+  | { trim: Expr }
+  | { len: Expr }
+  | { slugify: Expr }
+  | { concat: Expr[] }
+  | { slice: [Expr, Expr] | [Expr, Expr, Expr] }
+  | { replace: [Expr, Expr, Expr] }
+  | { pad: [Expr, Expr] | [Expr, Expr, Expr] }
+  // L6: numbers
+  | { div: [Expr, Expr] }
+  | { mod: [Expr, Expr] }
+  | { abs: Expr }
+  | { round: Expr | [Expr] | [Expr, Expr] }
+  | { floor: Expr }
+  | { ceil: Expr }
+  | { random: [Expr, Expr] }
+  | { uuid: true }
+  | { code: Expr }
+  // L7: dates, in the app's time zone
+  | { startOf: [Expr, DateUnit] }
+  | { endOf: [Expr, DateUnit] }
+  | { part: [Expr, DatePart] }
+  | { diff: [Expr, Expr, DiffUnit] }
+  | { next: [Expr, Expr] }
+  /** a quiz's points: the answers given (a json field) marked against a built form's right answers (a form field) */
+  | { score: [Expr, Expr] };
+
+export type DateUnit = 'day' | 'week' | 'month' | 'quarter' | 'year';
+export type DatePart = 'year' | 'month' | 'day' | 'weekday' | 'hour' | 'minute';
+export type DiffUnit = 'minutes' | 'hours' | 'days' | 'weeks' | 'months' | 'years';
 
 /** `shift` by amounts taken from data, e.g. `{ "days": "$plan.durationDays" }`. */
 export type ShiftBy = { days?: Expr; hours?: Expr; minutes?: Expr };
@@ -90,6 +131,41 @@ export const ExprSchema: z.ZodType<Expr> = z.lazy(() =>
     z.strictObject({ days: z.tuple([ExprSchema, ExprSchema]) }),
     z.strictObject({ call: z.string(), args: z.array(ExprSchema).optional() }),
     z.strictObject({ if: PredicateSchema, then: ExprSchema, else: ExprSchema }),
+    // L4: a child list's count, total, average, smallest or largest (a $path to a list: "$row.lines")
+    z.strictObject({ count: ListPath, where: PredicateSchema.optional() }),
+    z.strictObject({ exists: ListPath, where: PredicateSchema.optional() }),
+    z.strictObject({ sum: ListPath, field: Ident, where: PredicateSchema.optional() }),
+    z.strictObject({ avg: ListPath, field: Ident, where: PredicateSchema.optional() }),
+    z.strictObject({ min: ListPath, field: Ident, where: PredicateSchema.optional() }),
+    z.strictObject({ max: ListPath, field: Ident, where: PredicateSchema.optional() }),
+    // L5: text
+    z.strictObject({ upper: ExprSchema }),
+    z.strictObject({ lower: ExprSchema }),
+    z.strictObject({ trim: ExprSchema }),
+    z.strictObject({ len: ExprSchema }),
+    z.strictObject({ slugify: ExprSchema }),
+    z.strictObject({ concat: z.array(ExprSchema).min(2) }),
+    z.strictObject({ slice: z.union([z.tuple([ExprSchema, ExprSchema]), z.tuple([ExprSchema, ExprSchema, ExprSchema])]) }),
+    z.strictObject({ replace: z.tuple([ExprSchema, ExprSchema, ExprSchema]) }),
+    z.strictObject({ pad: z.union([z.tuple([ExprSchema, ExprSchema]), z.tuple([ExprSchema, ExprSchema, ExprSchema])]) }),
+    // L6: numbers
+    z.strictObject({ div: z.tuple([ExprSchema, ExprSchema]) }),
+    z.strictObject({ mod: z.tuple([ExprSchema, ExprSchema]) }),
+    z.strictObject({ abs: ExprSchema }),
+    z.strictObject({ round: z.union([z.tuple([ExprSchema]), z.tuple([ExprSchema, ExprSchema]), ExprSchema]) }),
+    z.strictObject({ floor: ExprSchema }),
+    z.strictObject({ ceil: ExprSchema }),
+    z.strictObject({ random: z.tuple([ExprSchema, ExprSchema]) }),
+    z.strictObject({ uuid: z.literal(true) }),
+    z.strictObject({ code: ExprSchema }),
+    // L7: dates, in the app's time zone
+    z.strictObject({ startOf: z.tuple([ExprSchema, z.enum(['day', 'week', 'month', 'quarter', 'year'])]) }),
+    z.strictObject({ endOf: z.tuple([ExprSchema, z.enum(['day', 'week', 'month', 'quarter', 'year'])]) }),
+    z.strictObject({ part: z.tuple([ExprSchema, z.enum(['year', 'month', 'day', 'weekday', 'hour', 'minute'])]) }),
+    z.strictObject({ diff: z.tuple([ExprSchema, ExprSchema, z.enum(['minutes', 'hours', 'days', 'weeks', 'months', 'years'])]) }),
+    /** T3: the occurrence of a repeat rule (a recurrence field) after a moment; null once the rule has ended */
+    z.strictObject({ next: z.tuple([ExprSchema, ExprSchema]) }),
+    z.strictObject({ score: z.tuple([ExprSchema, ExprSchema]) }),
   ]),
 ) as z.ZodType<Expr>;
 
@@ -117,6 +193,18 @@ export type Step =
   | { find: string; id?: Expr; where?: Predicate; orderBy?: string; as: string; require?: boolean; message?: string }
   | { each: string; as: string; do: Step[] }
   | { if: Predicate; then: Step[]; else?: Step[] }
+  // L1: every row a query finds (at most `limit`, 1000), one at a time
+  | { forEach: { entity: string; where?: Predicate; orderBy?: string; limit?: number }; as: string; do: Step[] }
+  // L1: remove a row (`$alias` of a row, or an entity and its id), through its rules
+  | { delete: string; id?: Expr }
+  // L1: the row matching `where` changed by `data`, or made from both when there is none
+  | { upsert: string; where: Predicate; data: Record<string, Expr>; as?: string }
+  // L1: end the steps here (nothing after runs; nothing done so far is undone)
+  | { stop: true }
+  // P1: an email through the Outbox: to a user id, an email address, or several
+  | { email: { to: Expr; template: string; data?: Record<string, Expr> } }
+  // P2: a background job, with its inputs; `as` binds its id
+  | { enqueue: { job: string; input?: Record<string, Expr> }; as?: string }
   | {
       transition: {
         workflow?: string;
@@ -130,7 +218,7 @@ export type Step =
         require?: boolean;
       };
     }
-  | { notify: { to: NotifyTarget | NotifyTarget[]; title: string; body?: string; link?: string } }
+  | { notify: { to: NotifyTarget | NotifyTarget[]; title: string; body?: string; link?: string; kind?: string; channels?: ('app' | 'email')[] } }
   | {
       aggregate: {
         entity: string;
@@ -188,6 +276,16 @@ export const StepSchema: z.ZodType<Step> = z.lazy(() =>
     z.strictObject({ each: z.string(), as: Ident, do: z.array(StepSchema).min(1) }),
     z.strictObject({ if: PredicateSchema, then: z.array(StepSchema), else: z.array(StepSchema).optional() }),
     z.strictObject({
+      forEach: z.strictObject({ entity: Pascal, where: PredicateSchema.optional(), orderBy: z.string().regex(/^[a-zA-Z0-9]+:(asc|desc)$/).optional(), limit: z.number().int().min(1).max(1000).optional() }),
+      as: Ident,
+      do: z.array(StepSchema).min(1),
+    }),
+    z.strictObject({ delete: z.string(), id: ExprSchema.optional() }),
+    z.strictObject({ upsert: Pascal, where: PredicateSchema, data: z.record(z.string(), ExprSchema), as: Ident.optional() }),
+    z.strictObject({ stop: z.literal(true) }),
+    z.strictObject({ email: z.strictObject({ to: ExprSchema, template: Ident, data: z.record(Ident, ExprSchema).optional() }) }),
+    z.strictObject({ enqueue: z.strictObject({ job: Ident, input: z.record(Ident, ExprSchema).optional() }), as: Ident.optional() }),
+    z.strictObject({
       transition: z.strictObject({
         workflow: Ident.optional(),
         action: Ident,
@@ -208,6 +306,8 @@ export const StepSchema: z.ZodType<Step> = z.lazy(() =>
         link: z.string().optional(),
         /** A category the person can filter by in the notification centre ("approvals", "messages"). */
         kind: z.string().regex(/^[a-z][a-zA-Z0-9-]{0,39}$/).optional(),
+        /** P1: where it goes: in the app (the default) and/or by email, through the Outbox */
+        channels: z.array(z.enum(['app', 'email'])).min(1).optional(),
       }),
     }),
     /** Say something in a record's chat (`backend.chat.records`), as the app: "Your driver is on the way". */
@@ -263,23 +363,57 @@ export const StepListSchema = z.array(StepSchema);
 
 // ── manifest: app + backend ────────────────────────────────────────────────────
 
+/** A relation, or a path of relations: `patient`, `appointment.patient` (A2). */
+const ViaPath = z.string().regex(/^[a-z][a-zA-Z0-9]*(\.[a-z][a-zA-Z0-9]*){0,3}$/, 'a relation or a path of relations, such as patient or appointment.patient');
+
 export const FIELD_TYPES = ['string', 'text', 'int', 'money', 'boolean', 'date', 'datetime'] as const;
 export const OnDelete = z.enum(['Cascade', 'Restrict', 'SetNull', 'NoAction']);
 
+/**
+ * Who may see and change a field (A4): `see` and `edit` are role expressions. A role outside `see` never receives the
+ * field (lists, records, includes, exports, live), can't sort, filter or search by it, and can't write it; a role
+ * outside `edit` can read it but not set it. Leave both out and every role that may read the record sees the field.
+ */
+const FieldAccess = { see: RoleExpr.optional(), edit: RoleExpr.optional() };
 const EnumFieldSchema = z.strictObject({
   values: z.array(Screaming).min(1),
   optional: z.boolean().optional(),
   default: Screaming.optional(),
+  /** D3: several of the values at once (a multi-select, kept as a list) */
+  many: z.boolean().optional(),
+  ...FieldAccess,
 });
 const RelationFieldSchema = z.strictObject({
   relation: z.string().regex(PASCAL),
-  onDelete: OnDelete,
+  /** required for a one-row relation; a many-to-many one (`many`) has no key to delete through */
+  onDelete: OnDelete.optional(),
   optional: z.boolean().optional(),
   unique: z.boolean().optional(),
   inverse: Ident.optional(),
+  /** D11: many-to-many: a list of rows of the other entity (a task's tags, a course's teachers) */
+  many: z.boolean().optional(),
+  /** D12: a relation to the same entity that makes a tree (folders, categories): loops are refused, subtrees readable */
+  tree: z.boolean().optional(),
+  /** D14: filled in on create when not sent: `$actor` (the signed-in account, for a relation to User) */
+  default: z.literal('$actor').optional(),
+  /** P9: a many-to-many to tags, filled from the #hashtags in this text field */
+  fromText: Ident.optional(),
+  ...FieldAccess,
 });
-/** `"type[!unique][?][=default]"` shorthand, an enum, or a relation. */
-export const FieldDefSchema = z.union([z.string().min(3), EnumFieldSchema, RelationFieldSchema]);
+/** D13: a value the server keeps: from other fields of the row (`computed`), or from a child list (`count`, `sum` …). */
+const DerivedFieldSchema = z.union([
+  /** a template ("{firstName} {lastName}") or an expression over the row; `type` when it can't be told (decimal, say) */
+  z.strictObject({ computed: z.union([z.string().min(1), z.lazy(() => ExprSchema)]), type: z.enum(['string', 'text', 'int', 'money', 'decimal', 'boolean', 'date', 'datetime']).optional(), ...FieldAccess }),
+  z.strictObject({ count: z.string().min(1), where: z.lazy(() => PredicateSchema).optional(), ...FieldAccess }),
+  z.strictObject({ sum: z.string().min(1), where: z.lazy(() => PredicateSchema).optional(), ...FieldAccess }),
+  z.strictObject({ min: z.string().min(1), where: z.lazy(() => PredicateSchema).optional(), ...FieldAccess }),
+  z.strictObject({ max: z.string().min(1), where: z.lazy(() => PredicateSchema).optional(), ...FieldAccess }),
+  z.strictObject({ avg: z.string().min(1), where: z.lazy(() => PredicateSchema).optional(), ...FieldAccess }),
+]);
+/** The shorthand with who may see and change it: `{ "type": "money?", "see": "@STAFF", "edit": "ADMIN" }`. */
+const TypedFieldSchema = z.strictObject({ type: z.string().min(3), ...FieldAccess });
+/** `"type[!unique][?][=default]"` shorthand, an enum, a relation, a shorthand with access rules, or a derived value. */
+export const FieldDefSchema = z.union([z.string().min(3), EnumFieldSchema, RelationFieldSchema, TypedFieldSchema, DerivedFieldSchema]);
 
 export const AccessSchema = z
   .strictObject({
@@ -294,14 +428,58 @@ export const AccessSchema = z
 export const EntitySchema = z.strictObject({
   model: Pascal,
   expose: z.enum(['crud', 'none']).optional(),
-  audit: z.boolean().optional(),
+  /** `true`: who created and last changed each row (createdById / updatedById). `"log"`: also every write in an audit log, with what changed (P3). */
+  audit: z.union([z.boolean(), z.literal('log')]).optional(),
+  /**
+   * P5: deleting moves a row to the trash (hidden everywhere, restorable) instead of removing it; its children that
+   * keep a trash go with it. A duration ("P30D") empties the trash of rows older than that; `true` keeps them until
+   * someone empties it.
+   */
+  trash: z.union([z.literal(true), z.string().regex(/^P(?:\d+[YMWD])+$/, 'a duration in days, weeks, months or years: "P30D"')]).optional(),
+  /**
+   * P14: people who may create these bring them in from a CSV or XLSX file (columns mapped to fields, a dry run, then
+   * a background import through every rule). `key`: a field rows are matched by: a row whose key exists changes that
+   * record instead of adding one.
+   */
+  import: z.union([z.literal(true), z.strictObject({ key: Ident.optional() })]).optional(),
+  /**
+   * A5: whoever may edit a record shares it: with people (`people`, to read or edit it, inside the workspace), and/or
+   * by a read-only link (`link`: how long one lasts at most, "P30D").
+   */
+  share: z.strictObject({ people: z.boolean().optional(), link: z.string().regex(/^P\d+[DW]$/, 'a duration in days or weeks: "P30D"').optional() }).optional(),
+  /**
+   * L15: child lists written with the record in one save (an invoice with its lines): back-relation names. Create
+   * and update take them as arrays; on update, a row with its `id` is changed, one without is added, one left out is
+   * removed. Each child's own rules hold; the record's run once, on the finished whole.
+   */
+  children: z.array(Ident).min(1).max(5).optional(),
+  /**
+   * P6/P8: a discussion on each record: whoever may open it reads the comments; `roles` write them (default the same
+   * people); `edit` is how long an author may edit one (default PT15M). @mentions tell the people named who may read it.
+   */
+  comments: z.union([z.literal(true), z.strictObject({ roles: RoleExpr.optional(), edit: z.string().regex(/^PT(\d+H)?(\d+M)?$/, 'a duration such as PT15M').optional() })]).optional(),
+  /** A1: `false` keeps this entity's rows outside any workspace (shared by the whole app) */
+  tenant: z.boolean().optional(),
+  /** L9: an edit must say which version it saw (`_ifUnchangedSince`, the `updatedAt` it read); a stale one gets 409 instead of overwriting someone else's change. */
+  version: z.boolean().optional(),
   label: z.array(Ident).min(1).optional(),
   fields: z.record(Ident, FieldDefSchema),
   system: z.array(Ident).optional(),
   numbering: z
-    .strictObject({ field: Ident, prefix: z.string(), pad: z.number().int().min(1).max(12), start: z.number().int().min(0).optional() })
+    .strictObject({
+      field: Ident,
+      prefix: z.string(),
+      pad: z.number().int().min(1).max(12),
+      start: z.number().int().min(0).optional(),
+      /** D19: a fresh series each year (`INV-2026-0001`), or per parent record (a relation: each project's tasks from 1) */
+      per: z.union([z.literal('year'), Ident]).optional(),
+    })
     .optional(),
   unique: z.array(z.array(Ident).min(2)).optional(),
+  /** D16: extra database indexes for the reads this entity serves (`[["state", "dueAt"]]`) */
+  indexes: z.array(z.array(Ident).min(1).max(5)).optional(),
+  /** D16/P10: full-text search over these fields (`?q=` matches words, best first) instead of a plain "contains" */
+  search: z.strictObject({ fulltext: z.array(Ident).min(1) }).optional(),
   api: AccessSchema,
   ui: z
     .strictObject({
@@ -336,12 +514,18 @@ export const EntitySchema = z.strictObject({
     ])
     .optional(),
   publicWhere: PredicateSchema.optional(),
+  /**
+   * Rows a role may see at all (A3), as a condition on literal values: `{ "CUSTOMER": { "internal": false } }`. Applies to
+   * every read and write of that role; on create its equalities are filled in, on update they can't be changed.
+   */
+  rows: z.record(z.string().regex(/^@?[A-Z][A-Z0-9_]*$/), PredicateSchema).optional(),
   detail: z.strictObject({ include: z.record(Ident, z.array(Ident)) }).optional(),
   invariants: z
     .array(
       z.union([
         z.strictObject({
-          on: z.array(z.enum(['create', 'update', 'delete'])).min(1).optional(),
+          /** when it is checked: `create` / `update` / `delete` by anyone who writes (steps too); `edit` only when someone edits the record directly (a lock such as "no edits once shipped") */
+          on: z.array(z.enum(['create', 'update', 'delete', 'edit'])).min(1).optional(),
           test: PredicateSchema,
           message: z.string(),
           status: Status.optional(),
@@ -352,7 +536,19 @@ export const EntitySchema = z.strictObject({
     )
     .optional(),
   hooks: z
-    .strictObject({ afterWrite: z.array(StepSchema).optional(), afterDelete: z.array(StepSchema).optional() })
+    .strictObject({
+      /** after someone creates or edits the record directly (the CRUD endpoints); workflow writes run `onCreate` / `onUpdate` / `onChange` */
+      afterWrite: z.array(StepSchema).optional(),
+      afterDelete: z.array(StepSchema).optional(),
+      /** after a create only */
+      onCreate: z.array(StepSchema).optional(),
+      /** after an update only (`$old` is the row before) */
+      onUpdate: z.array(StepSchema).optional(),
+      /** after a delete (`$row` is the row that was removed) */
+      onDelete: z.array(StepSchema).optional(),
+      /** after an update that changed this field (`state` for a workflow move): `{ "status": [ …steps ] }` */
+      onChange: z.record(Ident, z.array(StepSchema)).optional(),
+    })
     .optional(),
 });
 export type EntitySpec = z.infer<typeof EntitySchema>;
@@ -363,10 +559,86 @@ export const SettingSchema = z.strictObject({
   label: z.string().optional(),
   env: z.string().regex(/^[A-Z][A-Z0-9_]*$/).optional(),
   public: z.boolean().optional(),
+  /**
+   * L8: who may change it while the app runs (a yes/no one is a feature flag); the change counts at once, everywhere
+   * the setting is read, and survives a restart.
+   */
+  editable: RoleExpr.optional(),
+  /** a line under it where it is changed */
+  hint: z.string().optional(),
+});
+
+/** L16: a named read of an entity's rows (`GET /<app>/reads/<name>`): a leaderboard, the open slots, what is due. */
+const ReadSpecSchema = z.strictObject({
+  entity: Pascal,
+  /** which rows: fields of the entity; values may be `$input.<name>`, `$actor.id`, `$now`, `$settings.<key>` */
+  where: PredicateSchema.optional(),
+  /** "field:asc" / "field:desc", or several in order */
+  orderBy: z.union([z.string().regex(/^[a-zA-Z0-9]+:(asc|desc)$/), z.record(Ident, z.enum(['asc', 'desc']))]).optional(),
+  limit: z.number().int().min(1).max(200).optional(),
+  /** who may run it (default: whoever may list the entity); "public" for visitors (then only public fields) */
+  roles: z.union([z.literal('public'), RoleExpr]).optional(),
+  /** what the caller says (`?minPrice=…`), typed */
+  input: z.record(Ident, z.strictObject({ type: z.enum(['int', 'string', 'date', 'datetime', 'boolean']), required: z.boolean().optional() })).optional(),
+});
+
+/**
+ * U1–U9, A9: the account lifecycle. `true` turns on what most apps want (password reset, changing one's password and
+ * address, two-factor sign-in for whoever wants it, signed-in devices, closing one's account, and the admin's account
+ * list with invitations); the object form tunes it.
+ */
+const AuthSchema = z.union([
+  z.literal(true),
+  z.strictObject({
+    /** a reset link by email (default true) */
+    reset: z.boolean().optional(),
+    /** new sign-ups confirm their address before they can sign in: every role that signs up (`true`), or these */
+    verify: z.union([z.boolean(), RoleExpr]).optional(),
+    /** who may invite people (default ADMIN), and to which roles (default the staff roles); `false`: nobody */
+    invite: z.union([z.literal(false), RoleExpr, z.strictObject({ by: RoleExpr, roles: RoleExpr })]).optional(),
+    /** offered to everyone (default true); `{ "require": "OWNER|ADMIN" }` makes these roles turn it on */
+    twoFactor: z.union([z.boolean(), z.strictObject({ require: RoleExpr })]).optional(),
+    /** sign in from a link sent by email, instead of a password */
+    magicLink: z.boolean().optional(),
+    /** people may close their own account (default true) */
+    deleteAccount: z.boolean().optional(),
+    /** who manages accounts (default ADMIN) */
+    admin: RoleExpr.optional(),
+  }),
+]);
+
+/**
+ * A1: workspaces (teams, organisations). Every entity's rows belong to one workspace (`"tenant": false` opts one out),
+ * and people see only the workspaces they are members of, in the role they hold there.
+ */
+const TenancySchema = z.strictObject({
+  /** the workspace entity (it needs a name field) */
+  entity: Pascal,
+  /** workspace roles, most powerful first: the first owns a workspace (who starts one gets it) */
+  roles: z.array(z.strictObject({ name: Screaming, label: z.string(), description: z.string().optional() })).min(2).max(8),
+  /** who invites people and changes their roles (default the first two roles) */
+  manage: RoleExpr.optional(),
+  /** account roles that may start a workspace (default every role) */
+  create: RoleExpr.optional(),
+  /** plans and their limits, by the value of the workspace's plan field (an enum, default `plan`) */
+  plans: z
+    .strictObject({
+      field: Ident.optional(),
+      limits: z.record(Screaming, z.strictObject({ seats: z.number().int().min(1).optional(), /** P23: a monthly price: owners pay for it by card */ priceCents: z.number().int().min(1).optional() })),
+      /** P23: renewals fall on this day of the month (default: the day the plan was taken) */
+      billingDay: z.number().int().min(1).max(28).optional(),
+    })
+    .optional(),
+  /** A11: owners define their own roles: a built-in role less some abilities */
+  customRoles: z.boolean().optional(),
+  /** anyone may sign up and start a workspace in one step (`POST /workspaces/sign-up`; their account role is USER) */
+  signUp: z.boolean().optional(),
 });
 
 export const BackendSchema = z.strictObject({
   roles: z.array(z.strictObject({ name: Screaming, label: z.string(), staff: z.boolean(), description: z.string().optional() })),
+  auth: AuthSchema.optional(),
+  tenancy: TenancySchema.optional(),
   groups: z.record(Screaming, RoleExpr).optional(),
   scopes: z
     .array(
@@ -376,12 +648,44 @@ export const BackendSchema = z.strictObject({
         principal: Pascal,
         userField: Ident.optional(),
         /** `via`: the relation to the principal. `through`: the relation to a row this role owns (an order's line, through its order). */
-        entities: z.array(z.union([z.strictObject({ entity: Pascal, via: Ident }), z.strictObject({ entity: Pascal, through: Ident })])),
+        /**
+         * `via`: the relation that points at the principal; a path of relations (`"appointment.patient"`, A2); or several
+         * (`["sender", "recipient"]`: a row belongs to whoever either one points at). `through`: a parent the role owns.
+         */
+        entities: z.array(z.union([z.strictObject({ entity: Pascal, via: z.union([ViaPath, z.array(ViaPath).min(1).max(4)]) }), z.strictObject({ entity: Pascal, through: Ident })])),
       }),
     )
     .optional(),
   settings: z.record(Ident, SettingSchema).optional(),
   entities: z.array(EntitySchema).min(1),
+  /** L16: named reads of an entity's rows, with inputs (a leaderboard, today's free slots) */
+  reads: z.record(Ident, ReadSpecSchema).optional(),
+  /**
+   * P1: email templates, sent with an `email` step through the Outbox (and shown in the dev Mailbox until a real
+   * provider is set up). `subject` and `body` are templates over the step's `$row` and `data`; the body's blank lines
+   * are paragraphs, and `[label](url)` a link.
+   */
+  emails: z.record(Ident, z.strictObject({ subject: z.string().min(1), body: z.string().min(1), cta: z.strictObject({ label: z.string(), url: z.string() }).optional() })).optional(),
+  /**
+   * P11: named reports (`GET /<app>/reports/<name>`): totals over an entity's rows, grouped by a field or a stretch of
+   * time, over every row the reader may see. `by`: a field or `<dateField>:day|week|month|quarter|year|hour|weekday`;
+   * `measures`: `count`, `sum:<field>`, `avg:<field>`, `min:<field>`, `max:<field>`, `distinct:<field>`,
+   * `median:<field>`, `p90:<field>`; `period` (`month`, `ytd`, `90d` …) and `where` narrow it; `roles` read it.
+   */
+  reports: z
+    .record(
+      Ident,
+      z.strictObject({
+        entity: Pascal,
+        by: z.string().regex(/^[a-z][A-Za-z0-9]*(:(day|week|month|quarter|year|hour|weekday))?$/, 'a field, or a date field and a unit: "startsAt:month"').optional(),
+        measures: z.array(z.string().regex(/^(count|(sum|avg|min|max|distinct|median|p90):[a-z][A-Za-z0-9]*)$/, '"count" or "sum:<field>" (avg, min, max, distinct, median, p90)')).min(1).max(8).optional(),
+        period: z.enum(['today', 'yesterday', '7d', '30d', '90d', '12m', 'week', 'lastWeek', 'month', 'lastMonth', 'quarter', 'lastQuarter', 'year', 'ytd', 'lastYear']).optional(),
+        where: PredicateSchema.optional(),
+        roles: RoleExpr.optional(),
+        label: z.string().optional(),
+      }),
+    )
+    .optional(),
   /**
    * Chat between people (the `chat` element). `direct`: who may start a conversation with whom — a role expression for
    * roles that talk among themselves, or a pair for two sides. `groups`: who may start a group. `records`: a chat on each
@@ -790,6 +1094,10 @@ const ButtonActionSchema = z.union([
   z.strictObject({ signInAs: ViewPath }),
   /** Put text into one of the form's inputs (a quick reply). */
   z.strictObject({ fill: Ident, text: z.string() }),
+  /** V1: flip one of the page's `state` values (true ↔ false). */
+  z.strictObject({ toggle: Ident }),
+  /** V1: set some of the page's `state` values (literals, or a $path such as a row's id). */
+  z.strictObject({ set: z.record(Ident, z.union([z.string(), z.number(), z.boolean(), z.null()])) }),
 ]);
 const InitialSchema = z.record(Ident, z.union([z.string(), z.number(), z.boolean()]));
 const OnDoneSchema = z.strictObject({ to: ViewToSchema.optional(), toast: z.string().optional() });
@@ -858,6 +1166,9 @@ function widgetProps(props: Record<string, WidgetProp>, kids: z.ZodType): Record
       case 'roles':
         t = RoleExpr;
         break;
+      case 'field':
+        t = Ident;
+        break;
     }
     // presence is the compiler's to check (it names the missing prop and says what it is for); the schema checks shapes
     void p.required;
@@ -876,6 +1187,12 @@ const FieldOverrideSchema = z.strictObject({
   rows: z.number().int().min(1).max(20).optional(),
   autoComplete: z.string().optional(),
   wide: z.boolean().optional(),
+  /** V15: drawn (and sent) only while this holds */
+  when: ViewCondSchema.optional(),
+  /** V20: required only while this holds */
+  requiredWhen: ViewCondSchema.optional(),
+  /** V6/P28: a record picker's own condition on the rows it offers */
+  where: z.record(Ident, z.union([z.string(), z.number(), z.boolean(), z.null(), z.array(z.union([z.string(), z.number()]))])).optional(),
 });
 
 export const ViewNodeSchema: z.ZodType<ViewNode> = z.lazy(() => {
@@ -888,6 +1205,8 @@ export const ViewNodeSchema: z.ZodType<ViewNode> = z.lazy(() => {
     name: Ident.optional(),
     text: z.string().optional(),
     children: kids.optional(),
+    /** V9: values worked out here, read inside as `$<name>` */
+    let: z.record(Ident, ExprSchema).optional(),
   };
   return z.discriminatedUnion('el', [
     z.strictObject({ el: z.enum(HTML_TAGS), ...base, id: z.string().regex(/^[a-z][a-z0-9-]*$/).optional(), label: z.string().optional(), for: Ident.optional(), motion: z.enum(['reveal', 'stagger']).optional() }),
@@ -935,7 +1254,10 @@ export const ViewNodeSchema: z.ZodType<ViewNode> = z.lazy(() => {
     z.strictObject({
       el: z.literal('form'),
       ...base,
-      action: FormActionSchema,
+      /** what submitting runs; or `create` (a new record of an entity) / `edit` (a record, "$page.task") — V2 */
+      action: FormActionSchema.optional(),
+      create: Pascal.optional(),
+      edit: ViewPath.optional(),
       initial: InitialSchema.optional(),
       onDone: OnDoneSchema.optional(),
       /** With no children: which inputs it draws, in order (default: all of the action's), each a name or a field's props. */
@@ -972,11 +1294,31 @@ export const ViewNodeSchema: z.ZodType<ViewNode> = z.lazy(() => {
       el: z.literal('wizard'),
       ...base,
       steps: z
-        .array(z.strictObject({ id: Ident, title: z.string(), skip: z.literal('signedIn').optional(), run: FormActionSchema.optional(), class: ViewClass.optional(), children: kids }))
+        .array(
+          z.strictObject({
+            id: Ident,
+            title: z.string(),
+            skip: z.literal('signedIn').optional(),
+            /** V14: taken only while this holds (a branch on earlier answers) */
+            when: ViewCondSchema.optional(),
+            run: FormActionSchema.optional(),
+            class: ViewClass.optional(),
+            /** V14: a create/edit wizard's step: the record's fields it asks for, drawn by the kit */
+            fields: z.array(z.union([Ident, FieldOverrideSchema])).min(1).optional(),
+            children: kids.optional(),
+          }),
+        )
         .min(2),
       header: kids.optional(),
       initial: InitialSchema.optional(),
       onDone: OnDoneSchema.optional(),
+      /** V14: makes a new record of this entity (or changes `edit`) when its last step is done */
+      create: Pascal.optional(),
+      edit: ViewPath.optional(),
+      /** V14: what was typed is kept in the browser until the wizard is done */
+      draft: z.boolean().optional(),
+      /** V14: the step is in the URL (`?step=details`) */
+      param: Ident.optional(),
     }),
     z.strictObject({
       el: z.literal('menu'),
@@ -1052,6 +1394,11 @@ export const PageSchema = z.strictObject({
   load: z.record(Ident, LoadSchema).optional(),
   /** The URL query the page reads, typed: `{ "checkIn": "date", "guests": "int", "type": { "of": "Listing.placeType" } }`. */
   query: z.record(Ident, QueryParamSchema).optional(),
+  /**
+   * V1: what the page remembers while it is open, with each value's start (`{ "panel": "list", "open": false }`):
+   * `$state.panel` in conditions and text; buttons `{ "toggle": "open" }` and `{ "set": { "panel": "map" } }`.
+   */
+  state: z.record(Ident, z.union([z.string(), z.number(), z.boolean(), z.null()])).optional(),
   /** Kit blocks on the 12-column grid… */
   content: z.array(z.union([BlockRefSchema, BlockSchema])).optional(),
   /** …or the page's own markup (a view tree, compiled into the app's code). One of the two. */
@@ -1229,6 +1576,12 @@ export const FrontendSchema = z.strictObject({
       .array(z.strictObject({ label: z.string(), email: z.string(), password: z.string(), icon: IconName.optional(), description: z.string().optional() }))
       .optional(),
   }),
+  /**
+   * V16: the automatic back office at /console (every entity: list, record, edit, bulk, import, export, trash, history),
+   * with no pages written for it. On by default in an app with `backend.auth`; `false` leaves it out; `{ "roles": … }`
+   * says who uses it (default: the account admins, or a workspace's managers in a workspace app).
+   */
+  console: z.union([z.boolean(), z.strictObject({ roles: z.union([z.string(), z.array(z.string())]).optional() })]).optional(),
   surfaces: z.record(
     Ident,
     z.strictObject({
@@ -1322,6 +1675,11 @@ export const ManifestSchema = z.strictObject({
     title: z.string(),
     description: z.string().optional(),
     currency: z.string().regex(/^[A-Z]{3}$/).default('USD'),
+    /**
+     * S9: money is kept as whole minor units (cents) in a 32-bit column — up to 21,474,836.47 in a two-decimal
+     * currency. `"int64"` keeps it in 64 bits instead (up to about 90 trillion) for an app whose amounts are larger.
+     */
+    money: z.enum(['int', 'int64']).optional(),
     locale: z.string().optional(),
     timezone: z.string().optional(),
     dev: z.strictObject({ webPort: z.number().int(), apiPort: z.number().int() }).optional(),
@@ -1418,13 +1776,23 @@ export type PreSpec = z.infer<typeof PreSchema>;
 export const TransitionSchema = z.strictObject({
   action: Ident,
   label: z.string().optional(),
-  from: z.union([Screaming, z.array(Screaming).min(1)]),
+  /** the state(s) it starts from; `"*"` (L11): any state that isn't final (and isn't the one it goes to) */
+  from: z.union([Screaming, z.literal('*'), z.array(Screaming).min(1)]),
   to: Screaming,
   roles: RoleExpr,
   input: z.record(Ident, InputFieldSchema).optional(),
   pre: PreSchema.optional(),
   effects: z.array(StepSchema).optional(),
-  timeout: z.strictObject({ after: Duration, since: Ident, where: PredicateSchema.optional() }).optional(),
+  /**
+   * Moves the record by itself once a moment has passed: `since` a date field plus `after` (`P2D`, `P1M`), or `at` a
+   * date field plus `after` or less `before` (T2: "two hours after it starts", "a day before it is due").
+   */
+  timeout: z
+    .strictObject({ after: Duration.optional(), before: Duration.optional(), since: Ident.optional(), at: Ident.optional(), where: PredicateSchema.optional() })
+    .refine((t) => !!t.since !== !!t.at, 'a timeout counts from `since` (a date field, with `after`) or happens `at` a date field (with `after` or `before`)')
+    .refine((t) => !(t.after && t.before), '`after` or `before`, not both')
+    .refine((t) => !t.since || !!t.after, 'a timeout `since` a moment says how long `after` it fires')
+    .optional(),
   ui: z.strictObject({ confirm: z.string().optional(), successToast: z.string().optional(), danger: z.boolean().optional(), noteLabel: z.string().optional() }).optional(),
   /** The ids of the app's written-down rules this carries out (Studio traces each rule to what does it). */
   implements: z.array(z.string()).optional(),
@@ -1443,6 +1811,8 @@ export const ProcedureSchema = z.strictObject({
   steps: z.array(StepSchema).min(1).optional(),
   code: Ident.optional(),
   returns: z.record(Ident, ExprSchema).optional(),
+  /** L9: the same `Idempotency-Key` header (a retry, a double click) gets the first answer back instead of doing it twice. */
+  idempotent: z.boolean().optional(),
   ui: z.strictObject({ confirm: z.string().optional(), successToast: z.string().optional(), danger: z.boolean().optional() }).optional(),
   implements: z.array(z.string()).optional(),
 });
@@ -1465,6 +1835,11 @@ const StateMachineFileSchema = z.strictObject({
   name: Ident,
   label: z.string().optional(),
   subject: Pascal,
+  /**
+   * D15: a second machine on the same entity (payment beside fulfilment) moves this enum field of it instead of
+   * `state`; its states are the field's values, its initial state the field's default.
+   */
+  field: Ident.optional(),
   initial: Screaming,
   states: z.array(Screaming).min(2),
   final: z.array(Screaming).optional(),
@@ -1700,6 +2075,42 @@ export const CodeFileSchema = z.strictObject({
 });
 export type CodeSpec = z.infer<typeof CodeFileSchema>;
 
+/**
+ * T1: steps the app runs by itself on a timetable, as the system: `every` is "day at 09:00", "hour", "hour at :15",
+ * "week on mon at 08:30", "month on 1 at 06:00", "15 minutes", or a five-part cron ("0 9 * * 1-5"), in the app's
+ * time zone. Each due time runs once, even with several servers; one missed while the app was down runs on start.
+ */
+export const ScheduleFileSchema = z.strictObject({
+  $schema: z.string().optional(),
+  kind: z.literal('schedule'),
+  name: Ident,
+  every: z.string().min(3),
+  steps: z.array(StepSchema).min(1),
+  fragments: z.record(Ident, z.array(StepSchema)).optional(),
+});
+export type ScheduleSpec = z.infer<typeof ScheduleFileSchema>;
+
+/**
+ * P2: work too long for one request (recalculating thousands of rows, a bulk change): queued by an `enqueue` step,
+ * run in the background a batch at a time (each batch its own transaction), with its progress readable as it goes.
+ * `each` names the rows it walks; `do` runs for each, as `$item`; the job's own inputs are `$input`.
+ */
+export const JobFileSchema = z.strictObject({
+  $schema: z.string().optional(),
+  kind: z.literal('job'),
+  name: Ident,
+  label: z.string().optional(),
+  input: z.record(Ident, InputFieldSchema).optional(),
+  each: z.strictObject({ entity: Pascal, where: PredicateSchema.optional() }),
+  as: Ident.optional(),
+  do: z.array(StepSchema).min(1),
+  /** rows per transaction (default 100) */
+  batch: z.number().int().min(1).max(500).optional(),
+  /** who may start it with an HTTP call (besides an `enqueue` step) */
+  roles: RoleExpr.optional(),
+});
+export type JobSpec = z.infer<typeof JobFileSchema>;
+
 export const WorkflowFileSchema = z.discriminatedUnion('kind', [
   StateMachineFileSchema,
   ProceduresFileSchema,
@@ -1709,6 +2120,8 @@ export const WorkflowFileSchema = z.discriminatedUnion('kind', [
   StayFileSchema,
   DispatchFileSchema,
   CodeFileSchema,
+  ScheduleFileSchema,
+  JobFileSchema,
 ]);
 export type WorkflowFile = z.infer<typeof WorkflowFileSchema>;
 
@@ -1717,7 +2130,15 @@ export type WorkflowFile = z.infer<typeof WorkflowFileSchema>;
 export const SeedUsersSchema = z.strictObject({
   $schema: z.string().optional(),
   users: z.array(
-    z.strictObject({ email: z.string().email(), password: z.string().min(6), firstName: z.string(), lastName: z.string(), role: Screaming }),
+    z.strictObject({
+      email: z.string().email(),
+      password: z.string().min(6),
+      firstName: z.string(),
+      lastName: z.string(),
+      role: Screaming,
+      /** A1: the workspaces this account belongs to (a catalog row's key) and its role in each */
+      workspaces: z.record(z.string(), Screaming).optional(),
+    }),
   ),
 });
 
@@ -1798,6 +2219,8 @@ export const AcceptanceFileSchema = z.strictObject({
         id: z.string().regex(/^[A-Z][A-Z0-9]*$/, 'capitals and digits, such as C7'),
         title: z.string().min(1),
         rules: z.array(z.string()).optional(),
+        /** The capability gaps this case proves (`D1`, `A4`, `K.richText` …): the capability scoreboard joins on them. */
+        gaps: z.array(z.string().regex(/^(?:[A-Z]{1,2}\d{1,2}[a-z]?|[A-Z]\.[A-Za-z]+)$/, 'a gap ID such as D11, A4 or K.richText')).optional(),
         /** Played through the real screens too (the main journeys), not only against the API. */
         browser: z.boolean().optional(),
         actors: z.record(Ident, AcceptanceActor).optional(),

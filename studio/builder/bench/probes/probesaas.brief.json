@@ -1,0 +1,308 @@
+{
+ "app": {
+  "name": "Teamloft",
+  "slug": "probesaas",
+  "oneLiner": "Project tool sold to many companies: each company has its own private workspace, invites teammates by email, and pays a monthly plan.",
+  "audience": "Small companies and their staff",
+  "locale": "en-GB",
+  "currency": "USD",
+  "timezone": "Europe/London"
+ },
+ "context": {
+  "persona": "owner",
+  "industry": "B2B SaaS project management",
+  "scale": "Small to start",
+  "today": "Spreadsheets and email",
+  "goals": "Each company only sees its own projects; owners invite teammates and pick a plan",
+  "depth": "standard",
+  "depthLocked": true
+ },
+ "roles": [
+  {
+   "key": "owner",
+   "label": "Workspace owner",
+   "description": "Creates the company workspace, invites members, manages the plan",
+   "staff": false,
+   "landsOn": "workspaceHome"
+  },
+  {
+   "key": "member",
+   "label": "Member",
+   "description": "Works on the workspace projects",
+   "staff": false,
+   "landsOn": "myWork"
+  },
+  {
+   "key": "admin",
+   "label": "Platform admin",
+   "description": "Runs the platform, sees all workspaces",
+   "staff": true,
+   "landsOn": "platform"
+  }
+ ],
+ "records": [
+  {
+   "key": "workspace",
+   "label": "Workspace",
+   "description": "One company account",
+   "fields": [
+    {
+     "key": "name",
+     "label": "Name",
+     "type": "text",
+     "required": true
+    },
+    {
+     "key": "plan",
+     "label": "Plan",
+     "type": "enum",
+     "required": true,
+     "options": [
+      "Free",
+      "Team",
+      "Business"
+     ]
+    },
+    {
+     "key": "seats",
+     "label": "Seats",
+     "type": "number",
+     "required": true
+    }
+   ]
+  },
+  {
+   "key": "invite",
+   "label": "Invite",
+   "description": "An email invitation to join a workspace",
+   "fields": [
+    {
+     "key": "email",
+     "label": "Email",
+     "type": "email",
+     "required": true
+    },
+    {
+     "key": "workspace",
+     "label": "Workspace",
+     "type": "relation",
+     "required": true,
+     "relation": {
+      "to": "workspace",
+      "many": false
+     }
+    }
+   ]
+  },
+  {
+   "key": "project",
+   "label": "Project",
+   "description": "A project inside one workspace",
+   "fields": [
+    {
+     "key": "name",
+     "label": "Name",
+     "type": "text",
+     "required": true
+    },
+    {
+     "key": "workspace",
+     "label": "Workspace",
+     "type": "relation",
+     "required": true,
+     "relation": {
+      "to": "workspace",
+      "many": false
+     }
+    },
+    {
+     "key": "due",
+     "label": "Due",
+     "type": "date",
+     "required": false
+    }
+   ]
+  },
+  {
+   "key": "task",
+   "label": "Task",
+   "description": "Work in a project",
+   "fields": [
+    {
+     "key": "title",
+     "label": "Title",
+     "type": "text",
+     "required": true
+    },
+    {
+     "key": "project",
+     "label": "Project",
+     "type": "relation",
+     "required": true,
+     "relation": {
+      "to": "project",
+      "many": false
+     }
+    },
+    {
+     "key": "due",
+     "label": "Due",
+     "type": "date",
+     "required": false
+    }
+   ]
+  }
+ ],
+ "lifecycles": [
+  {
+   "record": "invite",
+   "states": [
+    {
+     "key": "SENT",
+     "label": "Sent"
+    },
+    {
+     "key": "ACCEPTED",
+     "label": "Accepted",
+     "final": true
+    },
+    {
+     "key": "REVOKED",
+     "label": "Revoked",
+     "final": true
+    }
+   ],
+   "moves": [
+    {
+     "key": "accept",
+     "label": "Accept",
+     "from": [
+      "SENT"
+     ],
+     "to": "ACCEPTED",
+     "roles": [
+      "member"
+     ]
+    },
+    {
+     "key": "revoke",
+     "label": "Revoke",
+     "from": [
+      "SENT"
+     ],
+     "to": "REVOKED",
+     "roles": [
+      "owner"
+     ]
+    }
+   ]
+  }
+ ],
+ "rules": [
+  {
+   "text": "A member of one workspace can never see another workspace's projects or tasks.",
+   "kind": "permission"
+  },
+  {
+   "text": "The owner invites a teammate by email; the invite email holds a link to join.",
+   "kind": "automation"
+  },
+  {
+   "text": "The plan limits seats: Free 3, Team 10, Business 50.",
+   "kind": "validation"
+  },
+  {
+   "text": "The plan is billed monthly by card and a failed payment locks the workspace.",
+   "kind": "automation"
+  },
+  {
+   "text": "Members can sign in with Google.",
+   "kind": "permission"
+  }
+ ],
+ "screens": [
+  {
+   "key": "workspaceHome",
+   "title": "Workspace",
+   "roles": [
+    "owner"
+   ],
+   "purpose": "Projects, members, plan and invites",
+   "kind": "dashboard"
+  },
+  {
+   "key": "myWork",
+   "title": "My work",
+   "roles": [
+    "member"
+   ],
+   "purpose": "My tasks across projects",
+   "kind": "list"
+  },
+  {
+   "key": "platform",
+   "title": "Platform",
+   "roles": [
+    "admin"
+   ],
+   "purpose": "All workspaces and plans",
+   "kind": "dashboard"
+  }
+ ],
+ "notifications": [
+  {
+   "when": "A teammate is invited",
+   "to": "The invited email address"
+  },
+  {
+   "when": "A payment fails",
+   "to": "The workspace owner by email"
+  }
+ ],
+ "reports": [
+  {
+   "title": "Revenue by plan",
+   "measures": "Monthly recurring revenue per plan",
+   "roles": [
+    "admin"
+   ]
+  }
+ ],
+ "design": {
+  "direction": "Studio designs an original look",
+  "palette": {
+   "canvas": "",
+   "ink": "",
+   "accent": ""
+  },
+  "typeface": {
+   "heading": "",
+   "body": ""
+  },
+  "density": "comfortable",
+  "corners": "rounded",
+  "darkMode": true,
+  "fromPerson": false
+ },
+ "demo": {
+  "personas": [
+   {
+    "name": "Ayesha",
+    "role": "owner",
+    "story": "Runs a 6-person agency"
+   },
+   {
+    "name": "Sam",
+    "role": "member",
+    "story": "Designer at the agency"
+   },
+   {
+    "name": "Priya",
+    "role": "admin",
+    "story": "Runs the platform"
+   }
+  ],
+  "volume": "small"
+ },
+ "openQuestions": []
+}

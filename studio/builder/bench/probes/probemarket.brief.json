@@ -1,0 +1,283 @@
+{
+ "app": {
+  "name": "Craftyard",
+  "slug": "probemarket",
+  "oneLiner": "A handmade-goods marketplace: sellers list items, buyers pay by card, the platform keeps 10% and pays the rest out to the seller.",
+  "audience": "Makers and shoppers",
+  "locale": "en-GB",
+  "currency": "USD",
+  "timezone": "Europe/London"
+ },
+ "context": {
+  "persona": "owner",
+  "industry": "Two-sided marketplace",
+  "scale": "Small to start",
+  "today": "Spreadsheets and email",
+  "goals": "Sellers get paid automatically; buyers check out safely",
+  "depth": "standard",
+  "depthLocked": true
+ },
+ "roles": [
+  {
+   "key": "buyer",
+   "label": "Buyer",
+   "description": "Buys items",
+   "staff": false,
+   "landsOn": "shop"
+  },
+  {
+   "key": "seller",
+   "label": "Seller",
+   "description": "Lists and ships items",
+   "staff": false,
+   "landsOn": "shopfront"
+  },
+  {
+   "key": "admin",
+   "label": "Admin",
+   "description": "Runs the marketplace",
+   "staff": true,
+   "landsOn": "ops"
+  }
+ ],
+ "records": [
+  {
+   "key": "item",
+   "label": "Item",
+   "description": "A product a seller lists",
+   "fields": [
+    {
+     "key": "title",
+     "label": "Title",
+     "type": "text",
+     "required": true
+    },
+    {
+     "key": "price",
+     "label": "Price",
+     "type": "money",
+     "required": true
+    },
+    {
+     "key": "photo",
+     "label": "Photo",
+     "type": "image",
+     "required": true
+    },
+    {
+     "key": "stock",
+     "label": "Stock",
+     "type": "number",
+     "required": true
+    }
+   ],
+   "ownedBy": "seller"
+  },
+  {
+   "key": "order",
+   "label": "Order",
+   "description": "A purchase",
+   "fields": [
+    {
+     "key": "item",
+     "label": "Item",
+     "type": "relation",
+     "required": true,
+     "relation": {
+      "to": "item",
+      "many": false
+     }
+    },
+    {
+     "key": "total",
+     "label": "Total",
+     "type": "money",
+     "required": true
+    }
+   ],
+   "ownedBy": "buyer"
+  },
+  {
+   "key": "payout",
+   "label": "Payout",
+   "description": "Money sent to a seller",
+   "fields": [
+    {
+     "key": "amount",
+     "label": "Amount",
+     "type": "money",
+     "required": true
+    }
+   ],
+   "ownedBy": "seller"
+  }
+ ],
+ "lifecycles": [
+  {
+   "record": "order",
+   "states": [
+    {
+     "key": "PAID",
+     "label": "Paid"
+    },
+    {
+     "key": "SHIPPED",
+     "label": "Shipped"
+    },
+    {
+     "key": "DELIVERED",
+     "label": "Delivered",
+     "final": true
+    },
+    {
+     "key": "REFUNDED",
+     "label": "Refunded",
+     "final": true
+    }
+   ],
+   "moves": [
+    {
+     "key": "ship",
+     "label": "Ship",
+     "from": [
+      "PAID"
+     ],
+     "to": "SHIPPED",
+     "roles": [
+      "seller"
+     ]
+    },
+    {
+     "key": "deliver",
+     "label": "Delivered",
+     "from": [
+      "SHIPPED"
+     ],
+     "to": "DELIVERED",
+     "roles": [
+      "buyer"
+     ]
+    },
+    {
+     "key": "refund",
+     "label": "Refund",
+     "from": [
+      "PAID",
+      "SHIPPED"
+     ],
+     "to": "REFUNDED",
+     "roles": [
+      "admin"
+     ]
+    }
+   ]
+  }
+ ],
+ "rules": [
+  {
+   "text": "Buyers pay by real card through Stripe.",
+   "kind": "automation"
+  },
+  {
+   "text": "The platform keeps 10% and pays the seller the rest to their bank account every Friday.",
+   "kind": "automation"
+  },
+  {
+   "text": "Sellers connect a bank account before they can list.",
+   "kind": "permission"
+  },
+  {
+   "text": "A refund returns money to the buyer's card.",
+   "kind": "automation"
+  },
+  {
+   "text": "Shipping labels are bought from a courier service.",
+   "kind": "automation"
+  }
+ ],
+ "screens": [
+  {
+   "key": "shop",
+   "title": "Shop",
+   "roles": [
+    "buyer"
+   ],
+   "purpose": "Browse and buy",
+   "kind": "public"
+  },
+  {
+   "key": "shopfront",
+   "title": "My shop",
+   "roles": [
+    "seller"
+   ],
+   "purpose": "Items, orders, payouts",
+   "kind": "dashboard"
+  },
+  {
+   "key": "ops",
+   "title": "Operations",
+   "roles": [
+    "admin"
+   ],
+   "purpose": "Orders, refunds, payouts",
+   "kind": "dashboard"
+  }
+ ],
+ "notifications": [
+  {
+   "when": "An item sells",
+   "to": "The seller by email"
+  },
+  {
+   "when": "A payout is sent",
+   "to": "The seller"
+  }
+ ],
+ "reports": [
+  {
+   "title": "GMV",
+   "measures": "Sales and fees per week",
+   "roles": [
+    "admin"
+   ]
+  }
+ ],
+ "design": {
+  "direction": "Studio designs an original look",
+  "palette": {
+   "canvas": "",
+   "ink": "",
+   "accent": ""
+  },
+  "typeface": {
+   "heading": "",
+   "body": ""
+  },
+  "density": "comfortable",
+  "corners": "rounded",
+  "darkMode": true,
+  "fromPerson": false
+ },
+ "demo": {
+  "personas": [
+   {
+    "name": "Maya",
+    "role": "buyer",
+    "story": "Buys gifts"
+   },
+   {
+    "name": "Daniel",
+    "role": "seller",
+    "story": "Makes mugs"
+   },
+   {
+    "name": "Priya",
+    "role": "admin",
+    "story": "Runs the market"
+   }
+  ],
+  "volume": "small"
+ },
+ "openQuestions": []
+}

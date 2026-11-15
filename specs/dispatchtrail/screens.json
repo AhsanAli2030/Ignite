@@ -1,0 +1,1036 @@
+{
+  "pages": [
+    {
+      "id": "home",
+      "surface": "site",
+      "path": "/",
+      "title": "Same-day parcels, across the city",
+      "kind": "home",
+      "about": "Public front page of DispatchTrail: same-day city courier pitch, how a parcel travels from pickup to signed drop-off, vehicle types, a phone and email line to book, and a sign-in button for staff and drivers"
+    },
+    {
+      "id": "services",
+      "surface": "site",
+      "path": "/services",
+      "title": "Our services",
+      "kind": "content",
+      "about": "What the courier carries and how: bike, scooter, car and van runs, same-day deadlines, signed proof of delivery on every drop"
+    },
+    {
+      "id": "how-it-works",
+      "surface": "site",
+      "path": "/how-it-works",
+      "title": "How a delivery works",
+      "kind": "content",
+      "about": "The journey of a parcel: booked by phone or email, assigned to a driver, label scanned at pickup, out for delivery, signed for at the door; what happens when nobody is in"
+    },
+    {
+      "id": "contact",
+      "surface": "site",
+      "path": "/contact",
+      "title": "Book a courier",
+      "kind": "content",
+      "about": "How to book a delivery by phone or email, opening hours and the depot address for returned parcels"
+    },
+    {
+      "id": "login",
+      "surface": "site",
+      "path": "/sign-in",
+      "title": "Sign in",
+      "kind": "auth",
+      "about": "Sign in for dispatchers, drivers and admins with one-click demo accounts"
+    },
+    {
+      "id": "today",
+      "surface": "today",
+      "path": "/today",
+      "title": "Today",
+      "kind": "dashboard",
+      "about": "Everyone's daily starting point: counts of jobs by state today, jobs due soon, and quick links to the live map (dispatchers) or my run (drivers); drivers see only their own jobs"
+    },
+    {
+      "id": "live-map",
+      "surface": "dispatch",
+      "path": "/dispatch",
+      "title": "Live map",
+      "roles": "DISPATCHER|ADMIN",
+      "kind": "dashboard",
+      "about": "Map of every on-shift driver at the latest ping, each driver's route drawn as a line through their open stops in route order, and a side list of late or nearly late jobs that are not yet picked up",
+      "custom": true
+    },
+    {
+      "id": "dispatch-board",
+      "surface": "dispatch",
+      "path": "/dispatch/board",
+      "title": "Dispatch board",
+      "roles": "DISPATCHER|ADMIN",
+      "kind": "list",
+      "entity": "Job",
+      "about": "Board with columns Pending, Assigned, Picked up, Out for delivery, Delivered and Failed; drag a card to make a valid move, and dropping an assigned card on a driver reassigns it",
+      "lead": "Every parcel in its column: drag along valid moves, or drop on another driver to reassign",
+      "custom": true
+    },
+    {
+      "id": "jobs",
+      "surface": "dispatch",
+      "path": "/dispatch/jobs",
+      "title": "Jobs",
+      "roles": "DISPATCHER|ADMIN",
+      "kind": "list",
+      "entity": "Job",
+      "about": "All jobs, newest first: filter by state, driver, zone and source, search by reference or customer, open one or create a new job",
+      "lead": "Every delivery job with its state and deliver-by time",
+      "empty": "No jobs yet. Create the first one when a phone or email order comes in."
+    },
+    {
+      "id": "job-new",
+      "surface": "dispatch",
+      "path": "/dispatch/jobs/new",
+      "title": "New job",
+      "roles": "DISPATCHER|ADMIN",
+      "kind": "form",
+      "entity": "Job",
+      "about": "Create a job: reference, customer, phone, parcel details, source, deliver-by time, price and zone",
+      "lead": "Log an order that came in by phone, email or from a business customer"
+    },
+    {
+      "id": "job-detail",
+      "surface": "dispatch",
+      "path": "/dispatch/jobs/[id]",
+      "title": "Job",
+      "roles": "DISPATCHER|ADMIN",
+      "kind": "record",
+      "entity": "Job",
+      "about": "Job details, its stops in route order, the signed proof of delivery and the moves available: assign, reassign, pick up, out for delivery, fail, re-attempt, return to depot, cancel",
+      "lead": "Everything about one parcel and what can happen to it next"
+    },
+    {
+      "id": "job-assign",
+      "surface": "dispatch",
+      "path": "/dispatch/jobs/[id]/assign",
+      "title": "Assign",
+      "roles": "DISPATCHER|ADMIN",
+      "kind": "form",
+      "entity": "Job",
+      "about": "Shows the drop-off zone on a map and the drivers who cover it, with vehicle and on-shift status; the dispatcher picks one to assign or reassign",
+      "lead": "Pick who takes this parcel; nothing is assigned automatically",
+      "custom": true
+    },
+    {
+      "id": "job-label",
+      "surface": "dispatch",
+      "path": "/dispatch/jobs/[id]/label",
+      "title": "Label",
+      "roles": "DISPATCHER|ADMIN",
+      "kind": "record",
+      "entity": "Job",
+      "about": "Print-ready shipping label with job reference, customer, drop-off address and a barcode of the reference, with a print button",
+      "lead": "Print-ready label for the parcel",
+      "custom": true
+    },
+    {
+      "id": "drivers",
+      "surface": "dispatch",
+      "path": "/dispatch/drivers",
+      "title": "Drivers",
+      "roles": "DISPATCHER|ADMIN",
+      "kind": "list",
+      "entity": "DriverProfile",
+      "about": "Drivers with vehicle, on-shift status, zone covered and last seen time; filter by vehicle and shift",
+      "lead": "The couriers, their vehicles and who is on shift",
+      "empty": "No drivers yet. Add your first courier."
+    },
+    {
+      "id": "driver-new",
+      "surface": "dispatch",
+      "path": "/dispatch/drivers/new",
+      "title": "Add driver",
+      "roles": "DISPATCHER|ADMIN",
+      "kind": "form",
+      "entity": "DriverProfile",
+      "about": "Create a driver: name, phone, email, vehicle, plate, sign-in user and home zone",
+      "lead": "Register a courier and their vehicle"
+    },
+    {
+      "id": "driver-detail",
+      "surface": "dispatch",
+      "path": "/dispatch/drivers/[id]",
+      "title": "Driver",
+      "roles": "DISPATCHER|ADMIN",
+      "kind": "record",
+      "entity": "DriverProfile",
+      "about": "Driver details, vehicle, zone covered, current jobs and recent location pings",
+      "lead": "One courier, their zone and what they are carrying"
+    },
+    {
+      "id": "driver-edit",
+      "surface": "dispatch",
+      "path": "/dispatch/drivers/[id]/edit",
+      "title": "Edit driver",
+      "roles": "DISPATCHER|ADMIN",
+      "kind": "form",
+      "entity": "DriverProfile",
+      "about": "Edit a driver's details, vehicle, plate, zone and on-shift flag",
+      "lead": "Change vehicle, zone or shift status"
+    },
+    {
+      "id": "zones",
+      "surface": "dispatch",
+      "path": "/dispatch/zones",
+      "title": "Delivery zones",
+      "roles": "DISPATCHER|ADMIN",
+      "kind": "record",
+      "entity": "DeliveryZone",
+      "about": "City map where the dispatcher clicks points to outline zones as coloured shapes, names them and chooses which drivers cover each",
+      "lead": "Outline the city's zones on the map",
+      "custom": true
+    },
+    {
+      "id": "zone-list",
+      "surface": "dispatch",
+      "path": "/dispatch/zones/list",
+      "title": "Zone list",
+      "roles": "DISPATCHER|ADMIN",
+      "kind": "list",
+      "entity": "DeliveryZone",
+      "about": "All delivery zones with colour and covering drivers",
+      "lead": "All zones and who covers them",
+      "empty": "No zones yet. Outline the first area on the zones map."
+    },
+    {
+      "id": "zone-detail",
+      "surface": "dispatch",
+      "path": "/dispatch/zones/[id]",
+      "title": "Zone",
+      "roles": "DISPATCHER|ADMIN",
+      "kind": "record",
+      "entity": "DeliveryZone",
+      "about": "Zone name, colour, outline points and the drivers who cover it",
+      "lead": "One zone, its outline and its drivers"
+    },
+    {
+      "id": "zone-coverage",
+      "surface": "dispatch",
+      "path": "/dispatch/zones/coverage",
+      "title": "Zone coverage",
+      "roles": "DISPATCHER|ADMIN",
+      "kind": "list",
+      "entity": "ZoneCoverage",
+      "about": "Pairs of zone and driver; add or remove cover for a busy day",
+      "lead": "Which driver covers which zone",
+      "empty": "No coverage set. Link a driver to a zone."
+    },
+    {
+      "id": "stops",
+      "surface": "dispatch",
+      "path": "/dispatch/stops",
+      "title": "Stops",
+      "roles": "DISPATCHER|ADMIN",
+      "kind": "list",
+      "entity": "Stop",
+      "about": "All stops with job, kind, address, route order and completion time; filter by kind",
+      "lead": "Every pickup and drop-off along the routes",
+      "empty": "No stops yet. Stops appear as jobs are created."
+    },
+    {
+      "id": "stop-new",
+      "surface": "dispatch",
+      "path": "/dispatch/stops/new",
+      "title": "Add stop",
+      "roles": "DISPATCHER|ADMIN",
+      "kind": "form",
+      "entity": "Stop",
+      "about": "Create a stop for a job: kind, address, coordinates and order on route",
+      "lead": "Add a pickup or drop-off to a job"
+    },
+    {
+      "id": "stop-detail",
+      "surface": "dispatch",
+      "path": "/dispatch/stops/[id]",
+      "title": "Stop",
+      "roles": "DISPATCHER|ADMIN",
+      "kind": "record",
+      "entity": "Stop",
+      "about": "Stop address, coordinates, order on route, completion time and its job",
+      "lead": "One stop on a route"
+    },
+    {
+      "id": "pings",
+      "surface": "dispatch",
+      "path": "/dispatch/history",
+      "title": "Location history",
+      "roles": "DISPATCHER|ADMIN",
+      "kind": "list",
+      "entity": "LocationPing",
+      "about": "Recent pings per driver with coordinates and time; filter by driver",
+      "lead": "Recent GPS positions sent from drivers' phones",
+      "empty": "No pings yet. They arrive once a driver is on shift."
+    },
+    {
+      "id": "ping-detail",
+      "surface": "dispatch",
+      "path": "/dispatch/history/[id]",
+      "title": "Ping",
+      "roles": "DISPATCHER|ADMIN",
+      "kind": "record",
+      "entity": "LocationPing",
+      "about": "A single ping: driver, coordinates, heading and time",
+      "lead": "One position report"
+    },
+    {
+      "id": "proofs",
+      "surface": "dispatch",
+      "path": "/dispatch/proofs",
+      "title": "Proofs of delivery",
+      "roles": "DISPATCHER|ADMIN",
+      "kind": "list",
+      "entity": "ProofOfDelivery",
+      "about": "Signed proofs with recipient name, time and job; search by recipient",
+      "lead": "Signed evidence of every drop",
+      "empty": "No proofs yet. They appear when a driver delivers a parcel."
+    },
+    {
+      "id": "proof-detail",
+      "surface": "dispatch",
+      "path": "/dispatch/proofs/[id]",
+      "title": "Proof of delivery",
+      "roles": "DISPATCHER|ADMIN",
+      "kind": "record",
+      "entity": "ProofOfDelivery",
+      "about": "The recipient's signature image, printed name, delivery time and the job",
+      "lead": "Who signed, when and for which job"
+    },
+    {
+      "id": "reports",
+      "surface": "dispatch",
+      "path": "/dispatch/reports",
+      "title": "Reports",
+      "roles": "DISPATCHER|ADMIN",
+      "kind": "dashboard",
+      "about": "Bar chart of delivered jobs per day over the last 30 days, with totals of failed and returned jobs"
+    },
+    {
+      "id": "dispatch-inbox",
+      "surface": "dispatch",
+      "path": "/dispatch/notifications",
+      "title": "Alerts",
+      "roles": "DISPATCHER|ADMIN",
+      "kind": "inbox",
+      "about": "Alerts for jobs close to deliver-by time and not picked up, and for failed deliveries"
+    },
+    {
+      "id": "my-run",
+      "surface": "driver",
+      "path": "/run",
+      "title": "My run",
+      "roles": "DRIVER",
+      "kind": "list",
+      "entity": "Job",
+      "about": "Phone-friendly list of my assigned jobs and their stops in route order, with big buttons to scan and pick up, go out for delivery and deliver",
+      "lead": "Your jobs in order, ready for the road",
+      "empty": "Nothing assigned to you right now. New jobs will appear here.",
+      "custom": true
+    },
+    {
+      "id": "run-job",
+      "surface": "driver",
+      "path": "/run/jobs/[id]",
+      "title": "Job",
+      "roles": "DRIVER",
+      "kind": "record",
+      "entity": "Job",
+      "about": "My job with customer, call button, stops in order and the next big button: scan label to pick up, out for delivery, deliver or could not deliver with a note",
+      "lead": "Stops and next step for this parcel",
+      "custom": true
+    },
+    {
+      "id": "run-scan",
+      "surface": "driver",
+      "path": "/run/jobs/[id]/scan",
+      "title": "Scan label ·",
+      "roles": "DRIVER",
+      "kind": "form",
+      "entity": "Job",
+      "about": "Camera scan of the label barcode; it must match the job reference to confirm pickup",
+      "lead": "Point the camera at the barcode on the label",
+      "custom": true
+    },
+    {
+      "id": "run-deliver",
+      "surface": "driver",
+      "path": "/run/jobs/[id]/deliver",
+      "title": "Deliver",
+      "roles": "DRIVER",
+      "kind": "form",
+      "entity": "ProofOfDelivery",
+      "about": "Recipient types their name and signs with a finger on the screen; delivery is only completed with both. Never leave with a neighbour",
+      "lead": "Get the name and signature at the door",
+      "custom": true
+    },
+    {
+      "id": "run-history",
+      "surface": "driver",
+      "path": "/run/history",
+      "title": "Finished jobs",
+      "roles": "DRIVER",
+      "kind": "list",
+      "entity": "Job",
+      "about": "My completed, failed and returned jobs with times",
+      "lead": "Your delivered and failed parcels",
+      "empty": "Nothing finished yet today."
+    },
+    {
+      "id": "run-shift",
+      "surface": "driver",
+      "path": "/run/shift",
+      "title": "My shift",
+      "roles": "DRIVER",
+      "kind": "settings",
+      "entity": "DriverProfile",
+      "about": "Toggle on shift and send position pings from the phone; shows last position sent and vehicle details",
+      "lead": "Go on shift so dispatch can see you",
+      "custom": true
+    },
+    {
+      "id": "run-inbox",
+      "surface": "driver",
+      "path": "/run/notifications",
+      "title": "Alerts",
+      "roles": "DRIVER",
+      "kind": "inbox",
+      "about": "Alerts when a job is assigned or reassigned to me"
+    }
+  ],
+  "surfaces": {
+    "site": {
+      "layout": "storefront",
+      "access": "public",
+      "basePath": "/",
+      "home": "home"
+    },
+    "today": {
+      "layout": "account",
+      "access": "ADMIN|DISPATCHER|DRIVER",
+      "basePath": "/today",
+      "home": "today"
+    },
+    "dispatch": {
+      "layout": "console",
+      "access": "DISPATCHER|ADMIN",
+      "basePath": "/dispatch",
+      "home": "live-map",
+      "menu": "dispatch"
+    },
+    "driver": {
+      "layout": "account",
+      "access": "DRIVER",
+      "basePath": "/run",
+      "home": "my-run",
+      "menu": "driver"
+    }
+  },
+  "navbar": {
+    "links": [
+      {
+        "label": "Services",
+        "page": "services"
+      },
+      {
+        "label": "How it works",
+        "page": "how-it-works"
+      },
+      {
+        "label": "Book a courier",
+        "page": "contact"
+      }
+    ],
+    "notifications": {
+      "roles": "DISPATCHER|DRIVER",
+      "page": "dispatch-inbox"
+    },
+    "account": {
+      "signedOut": [
+        {
+          "label": "Driver & staff sign in",
+          "page": "login",
+          "icon": "Truck"
+        }
+      ],
+      "byRole": {
+        "ADMIN": [
+          {
+            "label": "Today",
+            "page": "today",
+            "icon": "Sun"
+          },
+          {
+            "label": "Live map",
+            "page": "live-map",
+            "icon": "Radar"
+          }
+        ],
+        "DISPATCHER": [
+          {
+            "label": "Live map",
+            "page": "live-map",
+            "icon": "Radar"
+          },
+          {
+            "label": "Dispatch board",
+            "page": "dispatch-board",
+            "icon": "Kanban"
+          },
+          {
+            "label": "All jobs",
+            "page": "jobs",
+            "icon": "Package"
+          }
+        ],
+        "DRIVER": [
+          {
+            "label": "My run",
+            "page": "my-run",
+            "icon": "Route"
+          },
+          {
+            "label": "My shift",
+            "page": "run-shift",
+            "icon": "Power"
+          },
+          {
+            "label": "Finished jobs",
+            "page": "run-history",
+            "icon": "PackageCheck"
+          }
+        ]
+      }
+    }
+  },
+  "footer": {
+    "note": "© DispatchTrail same-day courier",
+    "about": "Same-day parcels across the city, tracked from pickup to signature.",
+    "columns": [
+      {
+        "title": "Courier",
+        "links": [
+          {
+            "label": "Services",
+            "page": "services"
+          },
+          {
+            "label": "How it works",
+            "page": "how-it-works"
+          },
+          {
+            "label": "Book a courier",
+            "page": "contact"
+          }
+        ]
+      },
+      {
+        "title": "Team",
+        "links": [
+          {
+            "label": "Sign in",
+            "page": "login"
+          }
+        ]
+      }
+    ],
+    "trust": [
+      {
+        "icon": "Clock",
+        "title": "Same-day",
+        "text": "Booked in the morning, delivered by evening"
+      },
+      {
+        "icon": "FileSignature",
+        "title": "Signed for",
+        "text": "Proof of delivery on every drop"
+      }
+    ]
+  },
+  "menus": {
+    "dispatch": [
+      {
+        "label": "Dispatch",
+        "items": [
+          {
+            "label": "Live map",
+            "page": "live-map",
+            "icon": "Radar"
+          },
+          {
+            "label": "Dispatch board",
+            "page": "dispatch-board",
+            "icon": "Kanban",
+            "badge": {
+              "entity": "Job",
+              "states": [
+                "PENDING"
+              ]
+            }
+          },
+          {
+            "label": "Jobs",
+            "page": "jobs",
+            "icon": "Package"
+          },
+          {
+            "label": "Alerts",
+            "page": "dispatch-inbox",
+            "icon": "BellRing",
+            "badge": "unread"
+          }
+        ]
+      },
+      {
+        "label": "Fleet",
+        "items": [
+          {
+            "label": "Drivers",
+            "page": "drivers",
+            "icon": "Users"
+          },
+          {
+            "label": "Delivery zones",
+            "page": "zones",
+            "icon": "MapPinned"
+          },
+          {
+            "label": "Stops",
+            "page": "stops",
+            "icon": "MapPin"
+          },
+          {
+            "label": "Location history",
+            "page": "pings",
+            "icon": "History"
+          }
+        ]
+      },
+      {
+        "label": "Records",
+        "items": [
+          {
+            "label": "Proofs of delivery",
+            "page": "proofs",
+            "icon": "FileSignature"
+          },
+          {
+            "label": "Reports",
+            "page": "reports",
+            "icon": "ChartColumn"
+          }
+        ]
+      }
+    ],
+    "driver": [
+      {
+        "label": "On the road",
+        "items": [
+          {
+            "label": "My run",
+            "page": "my-run",
+            "icon": "Route",
+            "badge": {
+              "entity": "Job",
+              "states": [
+                "ASSIGNED",
+                "PICKED_UP",
+                "OUT_FOR_DELIVERY"
+              ]
+            }
+          },
+          {
+            "label": "My shift",
+            "page": "run-shift",
+            "icon": "Power"
+          },
+          {
+            "label": "Finished jobs",
+            "page": "run-history",
+            "icon": "PackageCheck"
+          },
+          {
+            "label": "Alerts",
+            "page": "run-inbox",
+            "icon": "BellRing",
+            "badge": "unread"
+          },
+          {
+            "label": "Today",
+            "page": "today",
+            "icon": "Sun"
+          }
+        ]
+      }
+    ]
+  },
+  "labels": {
+    "entities": {
+      "Job": {
+        "name": "Delivery job",
+        "plural": "Delivery jobs",
+        "icon": "Package"
+      },
+      "Stop": {
+        "name": "Stop",
+        "plural": "Stops",
+        "icon": "MapPin"
+      },
+      "DriverProfile": {
+        "name": "Driver",
+        "plural": "Drivers",
+        "icon": "Bike"
+      },
+      "LocationPing": {
+        "name": "Location ping",
+        "plural": "Location history",
+        "icon": "Navigation"
+      },
+      "ProofOfDelivery": {
+        "name": "Proof of delivery",
+        "plural": "Proofs of delivery",
+        "icon": "FileSignature"
+      },
+      "DeliveryZone": {
+        "name": "Delivery zone",
+        "plural": "Delivery zones",
+        "icon": "MapPinned"
+      },
+      "ZoneCoverage": {
+        "name": "Zone coverage",
+        "plural": "Zone coverage",
+        "icon": "Link"
+      }
+    },
+    "states": {
+      "jobFlow": {
+        "PENDING": {
+          "text": "Pending",
+          "tone": "warning",
+          "customerText": "Booked",
+          "icon": "Hourglass"
+        },
+        "ASSIGNED": {
+          "text": "Assigned",
+          "tone": "info",
+          "customerText": "Courier assigned",
+          "icon": "UserCheck"
+        },
+        "PICKED_UP": {
+          "text": "Picked up",
+          "tone": "primary",
+          "customerText": "Collected",
+          "icon": "PackageCheck"
+        },
+        "OUT_FOR_DELIVERY": {
+          "text": "Out for delivery",
+          "tone": "primary",
+          "customerText": "On its way",
+          "icon": "Truck"
+        },
+        "DELIVERED": {
+          "text": "Delivered",
+          "tone": "success",
+          "customerText": "Delivered",
+          "icon": "CircleCheck"
+        },
+        "FAILED": {
+          "text": "Failed",
+          "tone": "danger",
+          "customerText": "Not delivered",
+          "icon": "PackageX"
+        },
+        "RETURNED": {
+          "text": "Returned to depot",
+          "tone": "muted",
+          "customerText": "Back at depot",
+          "icon": "Undo2"
+        },
+        "CANCELLED": {
+          "text": "Cancelled",
+          "tone": "neutral",
+          "customerText": "Cancelled",
+          "icon": "Ban"
+        }
+      }
+    },
+    "enums": {
+      "DriverProfile.vehicle": {
+        "BIKE": {
+          "text": "Bike",
+          "icon": "Bike"
+        },
+        "SCOOTER": {
+          "text": "Scooter",
+          "icon": "Zap"
+        },
+        "CAR": {
+          "text": "Car",
+          "icon": "Car"
+        },
+        "VAN": {
+          "text": "Van",
+          "icon": "Truck"
+        }
+      },
+      "Job.source": {
+        "PHONE": {
+          "text": "Phone",
+          "icon": "Phone"
+        },
+        "EMAIL": {
+          "text": "Email",
+          "icon": "Mail"
+        },
+        "BUSINESS_CUSTOMER": {
+          "text": "Business customer",
+          "icon": "Building2"
+        }
+      },
+      "Stop.kind": {
+        "PICKUP": {
+          "text": "Pickup",
+          "icon": "ArrowUpFromLine"
+        },
+        "DROP_OFF": {
+          "text": "Drop-off",
+          "icon": "ArrowDownToLine"
+        }
+      }
+    },
+    "fields": {
+      "Job.deliverBy": "Deliver by",
+      "Job.attempts": "Delivery attempts",
+      "Stop.routeOrder": "Order on route",
+      "DriverProfile.onShift": "On shift",
+      "ProofOfDelivery.recipientName": "Received by",
+      "ProofOfDelivery.signature": "Recipient signature",
+      "DeliveryZone.boundary": "Outline points"
+    },
+    "formats": {
+      "ProofOfDelivery.signature": {
+        "image": {
+          "size": "md",
+          "shape": "square"
+        }
+      },
+      "DriverProfile.name": {
+        "avatar": true
+      }
+    }
+  },
+  "auth": {
+    "signInPage": "login",
+    "landing": {
+      "DISPATCHER": "live-map",
+      "DRIVER": "my-run",
+      "ADMIN": "today",
+      "*": "home"
+    }
+  },
+  "entities": {
+    "DriverProfile": {
+      "api": {
+        "list": "DISPATCHER|DRIVER|ADMIN",
+        "detail": "DISPATCHER|DRIVER|ADMIN",
+        "create": "DISPATCHER|ADMIN",
+        "update": "DISPATCHER|DRIVER|ADMIN",
+        "delete": "DISPATCHER|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "name",
+          "phone",
+          "vehicle",
+          "onShift",
+          "zone",
+          "seenAt"
+        ],
+        "form": [
+          "name",
+          "phone",
+          "email",
+          "vehicle",
+          "plate",
+          "onShift",
+          "zone",
+          "user"
+        ],
+        "search": [
+          "name",
+          "phone",
+          "plate"
+        ]
+      }
+    },
+    "DeliveryZone": {
+      "api": {
+        "list": "DISPATCHER|DRIVER|ADMIN",
+        "detail": "DISPATCHER|DRIVER|ADMIN",
+        "create": "DISPATCHER|ADMIN",
+        "update": "DISPATCHER|ADMIN",
+        "delete": "DISPATCHER|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "name",
+          "colour"
+        ],
+        "form": [
+          "name",
+          "boundary",
+          "colour"
+        ],
+        "search": [
+          "name"
+        ]
+      }
+    },
+    "ZoneCoverage": {
+      "api": {
+        "list": "DISPATCHER|DRIVER|ADMIN",
+        "detail": "DISPATCHER|DRIVER|ADMIN",
+        "create": "DISPATCHER|ADMIN",
+        "update": "DISPATCHER|ADMIN",
+        "delete": "DISPATCHER|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "zone",
+          "driver"
+        ],
+        "form": [
+          "zone",
+          "driver"
+        ],
+        "search": []
+      }
+    },
+    "Job": {
+      "api": {
+        "list": "DISPATCHER|DRIVER|ADMIN",
+        "detail": "DISPATCHER|DRIVER|ADMIN",
+        "create": "DISPATCHER|ADMIN",
+        "update": "DISPATCHER|ADMIN",
+        "delete": "DISPATCHER|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "customerName",
+          "state",
+          "driver",
+          "zone",
+          "deliverBy",
+          "source",
+          "attempts"
+        ],
+        "form": [
+          "reference",
+          "customerName",
+          "customerPhone",
+          "source",
+          "parcelNotes",
+          "deliverBy",
+          "price",
+          "zone"
+        ],
+        "search": [
+          "reference",
+          "customerName",
+          "customerPhone"
+        ],
+        "dateField": "deliverBy"
+      },
+      "detail": {
+        "include": {
+          "stops": [
+            "kind",
+            "address",
+            "routeOrder",
+            "completedAt"
+          ]
+        }
+      }
+    },
+    "Stop": {
+      "api": {
+        "list": "DISPATCHER|DRIVER|ADMIN",
+        "detail": "DISPATCHER|DRIVER|ADMIN",
+        "create": "DISPATCHER|ADMIN",
+        "update": "DISPATCHER|ADMIN",
+        "delete": "DISPATCHER|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "job",
+          "kind",
+          "address",
+          "routeOrder",
+          "completedAt"
+        ],
+        "form": [
+          "job",
+          "kind",
+          "address",
+          "latitude",
+          "longitude",
+          "routeOrder"
+        ],
+        "search": [
+          "address"
+        ]
+      }
+    },
+    "LocationPing": {
+      "api": {
+        "list": "DISPATCHER|DRIVER|ADMIN",
+        "detail": "DISPATCHER|DRIVER|ADMIN",
+        "create": "DRIVER|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "driver",
+          "latitude",
+          "longitude",
+          "heading",
+          "recordedAt"
+        ],
+        "form": [
+          "driver",
+          "latitude",
+          "longitude",
+          "heading"
+        ],
+        "search": [],
+        "dateField": "recordedAt"
+      }
+    },
+    "ProofOfDelivery": {
+      "api": {
+        "list": "DISPATCHER|DRIVER|ADMIN",
+        "detail": "DISPATCHER|DRIVER|ADMIN",
+        "create": "DRIVER|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "job",
+          "recipientName",
+          "deliveredAt"
+        ],
+        "form": [
+          "job",
+          "recipientName",
+          "signature"
+        ],
+        "search": [
+          "recipientName"
+        ],
+        "dateField": "deliveredAt"
+      }
+    }
+  }
+}

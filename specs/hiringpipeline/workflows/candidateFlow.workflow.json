@@ -1,0 +1,56 @@
+{
+  "kind": "stateMachine",
+  "name": "candidateFlow",
+  "subject": "Candidate",
+  "initial": "APPLIED",
+  "states": ["APPLIED", "SCREENING", "INTERVIEW", "OFFER", "HIRED", "REJECTED", "WITHDRAWN"],
+  "final": ["HIRED", "REJECTED", "WITHDRAWN"],
+  "transitions": [
+    {"action": "startScreening", "label": "Move to Screening", "from": ["APPLIED"], "to": "SCREENING", "roles": "RECRUITER"},
+    {"action": "startInterviews", "label": "Move to Interview", "from": ["SCREENING"], "to": "INTERVIEW", "roles": "RECRUITER"},
+    {
+      "action": "makeOffer",
+      "label": "Move to Offer",
+      "from": ["INTERVIEW"],
+      "to": "OFFER",
+      "roles": "RECRUITER",
+      "pre": {"where": [
+        {"test": {"$row.scorecardCount": {"gte": 2}}, "message": "A candidate needs at least 2 submitted interview scorecards before an offer."}
+      ]},
+      "implements": ["R1"]
+    },
+    {"action": "hire", "label": "Mark as Hired", "from": ["OFFER"], "to": "HIRED", "roles": "RECRUITER|HIRING_MANAGER", "effects": [
+      {"update": "Candidate", "where": {"job": "$row.job", "state": ["APPLIED", "SCREENING", "INTERVIEW"]}, "set": {"needsReview": true}},
+      {"notify": {
+        "to": {"roles": ["RECRUITER"]},
+        "title": "{fullName} was hired: other candidates for this job need review",
+        "kind": "review"
+      }}
+    ]},
+    {"action": "reject", "label": "Reject", "from": ["APPLIED", "SCREENING", "INTERVIEW", "OFFER"], "to": "REJECTED", "roles": "RECRUITER|HIRING_MANAGER", "pre": {"requireNote": "Give the reason for rejecting this candidate"}, "ui": {"danger": true, "noteLabel": "Reason"}},
+    {"action": "withdraw", "label": "Mark as Withdrawn", "from": ["APPLIED", "SCREENING", "INTERVIEW", "OFFER"], "to": "WITHDRAWN", "roles": "RECRUITER", "pre": {"requireNote": "Why did the candidate withdraw?"}}
+  ],
+  "procedures": [
+    {
+      "name": "addComment",
+      "label": "Add comment",
+      "subject": "Candidate",
+      "roles": "RECRUITER|HIRING_MANAGER|INTERVIEWER",
+      "input": {"body": {"type": "text", "required": true, "max": 5000, "label": "Comment"}, "mentions": {"type": "string", "max": 300, "label": "Mentioned colleagues"}},
+      "steps": [
+        {
+          "create": "Comment",
+          "data": {"candidate": "$row.id", "author": "$actor.id", "body": "$input.body", "mentions": "$input.mentions", "postedAt": "$now"},
+          "as": "c"
+        },
+        {"notify": {
+          "to": {"roles": ["RECRUITER"]},
+          "title": "New comment on {fullName}",
+          "body": "{$input.body}",
+          "kind": "comments"
+        }}
+      ],
+      "returns": {"id": "$c.id", "message": "Comment posted."}
+    }
+  ]
+}

@@ -1,0 +1,32 @@
+{
+  "kind": "stateMachine",
+  "name": "policyFlow",
+  "subject": "Policy",
+  "initial": "DRAFT",
+  "states": ["DRAFT", "PUBLISHED", "RETIRED"],
+  "final": ["RETIRED"],
+  "transitions": [
+    {"action": "publish", "label": "Publish", "from": ["DRAFT"], "to": "PUBLISHED", "roles": "HR"},
+    {"action": "retire", "label": "Retire", "from": ["PUBLISHED"], "to": "RETIRED", "roles": "HR"}
+  ],
+  "procedures": [
+    {
+      "name": "acknowledgePolicy",
+      "label": "Acknowledge",
+      "subject": "Policy",
+      "roles": "EMPLOYEE",
+      "when": ["PUBLISHED"],
+      "pre": {"notExists": [
+        {"entity": "PolicyAcknowledgement", "where": {"policy": "$row.id", "employee": "$actor.employee.id"}, "message": "You have already acknowledged this version."}
+      ]},
+      "steps": [
+        {"create": "PolicyAcknowledgement", "data": {
+          "policy": "$row.id",
+          "employee": "$actor.employee.id",
+          "acknowledgedAt": "$now"
+        }}
+      ],
+      "ui": {"successToast": "Acknowledged."}
+    }
+  ]
+}

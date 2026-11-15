@@ -1,0 +1,151 @@
+{
+  "rules": [
+    {"id": "R1", "text": "When staff mark a booking picked up they must record the mileage and the fuel level at pickup.", "kind": "validation", "mechanism": "workflow", "why": "Brief rule: condition is checked at handover so damage, fuel and mileage disputes can be settled."},
+    {"id": "R2", "text": "When staff mark a booking returned they must record the mileage and the fuel level at return.", "kind": "validation", "mechanism": "workflow", "why": "Brief rule: condition is checked again when the car comes back."},
+    {"id": "R3", "text": "Mileage at return cannot be lower than mileage at pickup.", "kind": "validation", "mechanism": "workflow", "why": "A car's odometer never goes backwards; a lower figure is a typing mistake."},
+    {"id": "R4", "text": "A car cannot be booked for dates that overlap another Reserved or Picked up booking for the same car; a booking may start on the day another one ends, and Cancelled or Returned bookings do not block dates.", "kind": "validation", "mechanism": "workflow", "why": "Brief rule: no double booking. The return day is free for the next pickup, matching how days are counted."},
+    {"id": "R5", "text": "The return date must be after the pickup date, so every booking is at least 1 day.", "kind": "validation", "mechanism": "workflow", "why": "Price is charged per day; a zero- or negative-day booking makes no sense."},
+    {"id": "R6", "text": "The pickup date cannot be in the past.", "kind": "validation", "mechanism": "workflow", "why": "Customers book ahead online; a past pickup cannot happen."},
+    {"id": "R7", "text": "Total price = number of days (return date minus pickup date) x the car's daily rate, with 10% off when the rental is 7 days or more, rounded to the nearest cent and recorded on the booking.", "kind": "computation", "mechanism": "workflow", "why": "Brief rule for pricing; see K1 and K2."},
+    {"id": "R8", "text": "Payment is taken at the counter at pickup; there is no online payment, and a booking is confirmed without paying.", "kind": "computation", "mechanism": "workflow", "why": "Brief rule: the app only works out and records the price, shown as 'pay at counter'."},
+    {"id": "R9", "text": "If the car comes back after the return date, staff record the actual return date and one extra day is charged at the daily rate, flat, however many days late; returning on time or early adds nothing.", "kind": "computation", "mechanism": "workflow", "why": "Brief rule for late returns; see K3, K4 and K5."},
+    {"id": "R10", "text": "Staff must record the actual return date when marking a booking returned.", "kind": "validation", "mechanism": "workflow", "why": "The late charge depends on it."},
+    {"id": "R11", "text": "Customers must give a driving licence number and date of birth when booking.", "kind": "validation", "mechanism": "capability", "why": "Brief rule: required for insurance and checked at the counter."},
+    {"id": "R12", "text": "Anyone under 21 on the pickup date cannot book; turning 21 on the pickup date is allowed.", "kind": "validation", "mechanism": "workflow", "why": "Brief rule: minimum driver age."},
+    {"id": "R13", "text": "A car that is In maintenance, Retired or not marked available for booking cannot be booked and is not shown to customers.", "kind": "validation", "mechanism": "workflow", "why": "Brief rule for maintenance; a retired or switched-off car is equally unrentable."},
+    {"id": "R14", "text": "Customers can browse cars and pick dates without an account; they must sign in or create an account (email and password) only when they confirm a booking, and their chosen car and dates are kept.", "kind": "permission", "mechanism": "capability", "why": "Brief rule: low friction until the moment of booking."},
+    {"id": "R15", "text": "A customer sees only their own bookings and their own details, never other customers'.", "kind": "permission", "mechanism": "capability", "why": "Customer details include licence numbers and dates of birth."},
+    {"id": "R16", "text": "A customer can cancel their own booking only while it is Reserved.", "kind": "permission", "mechanism": "workflow", "why": "Lifecycle: cancel is only allowed from Reserved; once the car is out it must be returned."},
+    {"id": "R17", "text": "No-shows are not automated: counter staff or the owner cancel a Reserved booking by hand, which frees the car for those dates.", "kind": "permission", "mechanism": "workflow", "why": "Brief rule."},
+    {"id": "R18", "text": "Only counter staff and the owner can mark a booking picked up or returned.", "kind": "permission", "mechanism": "workflow", "why": "Lifecycle: handovers happen at the counter."},
+    {"id": "R19", "text": "Only the owner can add cars, change daily rates and car details, and retire a car; counter staff can mark a car in maintenance and back in service.", "kind": "permission", "mechanism": "capability", "why": "Brief: owner manages fleet and prices; staff handle maintenance."},
+    {"id": "R20", "text": "Marking a car in maintenance or retiring it needs a note saying why.", "kind": "validation", "mechanism": "workflow", "why": "Lifecycle moves are marked as needing a note."},
+    {"id": "R21", "text": "Every booking gets its own unique reference automatically when it is made.", "kind": "automation", "mechanism": "capability", "why": "Customers quote it at the counter."},
+    {"id": "R22", "text": "No two cars can have the same registration plate.", "kind": "validation", "mechanism": "capability", "why": "The plate identifies the car."},
+    {"id": "R23", "text": "The total price is fixed when the booking is made; changing a car's daily rate later does not change existing bookings.", "kind": "computation", "mechanism": "workflow", "why": "The customer was quoted a price and pays that at the counter."},
+    {"id": "R24", "text": "Find a car shows only cars that are free for the whole of the chosen dates, with photo, category, seats, transmission, daily rate and the total price for those dates.", "kind": "computation", "mechanism": "workflow", "why": "Brief screen: customers see only what they can actually book."},
+    {"id": "R25", "text": "When a booking is returned, the car's current mileage is updated to the mileage at return.", "kind": "automation", "mechanism": "workflow", "why": "Keeps the fleet list's mileage up to date without extra typing."},
+    {"id": "R26", "text": "The Today board lists Reserved bookings with pickup date today, Picked up bookings with return date today, and flags Picked up bookings whose return date has passed as late.", "kind": "computation", "mechanism": "capability", "why": "Brief screen and the morning list for counter staff."},
+    {"id": "R27", "text": "The weekly summary shows, for a Monday-to-Sunday week, the number of non-cancelled bookings picked up that week, their revenue (total price plus any late charge), and for each car the days rented within the week.", "kind": "computation", "mechanism": "capability", "why": "Brief report for the owner; see K6."},
+    {"id": "R28", "text": "After booking or cancelling, the customer sees an on-screen confirmation with the booking reference, car, dates, status and total price.", "kind": "automation", "mechanism": "workflow", "why": "Brief asks that customers get confirmation of bookings and cancellations; it is shown in the app."}
+  ],
+  "calculations": [
+    {"id": "K1", "name": "Rental days", "formula": "returnDay - pickupDay", "examples": [
+      {"given": {"pickupDay": 10, "returnDay": 17}, "expect": 7},
+      {"given": {"pickupDay": 10, "returnDay": 11}, "expect": 1}
+    ]},
+    {"id": "K2", "name": "Booking total price (cents)", "formula": "round(days * dailyRate * (1 - 0.1 * min(1, floor(days / 7))))", "examples": [
+      {"given": {"days": 7, "dailyRate": 6500}, "expect": 40950},
+      {"given": {"days": 6, "dailyRate": 6500}, "expect": 39000},
+      {"given": {"days": 1, "dailyRate": 4000}, "expect": 4000},
+      {"given": {"days": 14, "dailyRate": 6500}, "expect": 81900},
+      {"given": {"days": 10, "dailyRate": 4999}, "expect": 44991}
+    ]},
+    {"id": "K3", "name": "Days late", "formula": "max(0, actualReturnDay - returnDay)", "examples": [
+      {"given": {"returnDay": 17, "actualReturnDay": 17}, "expect": 0},
+      {"given": {"returnDay": 17, "actualReturnDay": 19}, "expect": 2},
+      {"given": {"returnDay": 17, "actualReturnDay": 16}, "expect": 0}
+    ]},
+    {"id": "K4", "name": "Late charge (cents)", "formula": "dailyRate * min(1, daysLate)", "examples": [
+      {"given": {"dailyRate": 6500, "daysLate": 0}, "expect": 0},
+      {"given": {"dailyRate": 6500, "daysLate": 1}, "expect": 6500},
+      {"given": {"dailyRate": 6500, "daysLate": 3}, "expect": 6500}
+    ]},
+    {"id": "K5", "name": "Total charged for the rental (cents)", "formula": "totalPrice + lateFee", "examples": [
+      {"given": {"totalPrice": 40950, "lateFee": 0}, "expect": 40950},
+      {"given": {"totalPrice": 40950, "lateFee": 6500}, "expect": 47450}
+    ]},
+    {"id": "K6", "name": "Days rented within a week", "formula": "max(0, min(returnDay, weekEndDay) - max(pickupDay, weekStartDay))", "examples": [
+      {"given": {"pickupDay": 3, "returnDay": 5, "weekStartDay": 2, "weekEndDay": 9}, "expect": 2},
+      {"given": {"pickupDay": 6, "returnDay": 13, "weekStartDay": 2, "weekEndDay": 9}, "expect": 3},
+      {"given": {"pickupDay": 10, "returnDay": 12, "weekStartDay": 2, "weekEndDay": 9}, "expect": 0},
+      {"given": {"pickupDay": 1, "returnDay": 12, "weekStartDay": 2, "weekEndDay": 9}, "expect": 7}
+    ]}
+  ],
+  "journeys": [
+    {
+      "id": "J1",
+      "role": "customer",
+      "title": "Book a car for some days",
+      "steps": ["Pick pickup and return dates on Find a car", "See only the cars free for those dates with their total price", "Choose a car and press Book", "Sign in or create an account (car and dates are kept)", "Enter driving licence number and date of birth", "See the total price (pay at counter) and confirm", "See the confirmation with the booking reference"],
+      "cases": ["C1", "C2", "C3", "C4", "C5", "C6", "C7", "C8", "C9", "C10", "C11", "C12", "C13", "C14", "C26"]
+    },
+    {
+      "id": "J2",
+      "role": "customer",
+      "title": "Check or cancel my booking",
+      "steps": ["Open My bookings", "See each booking with status and total price", "Cancel a booking that is still Reserved", "See the cancellation confirmation"],
+      "cases": ["C15", "C16", "C17"]
+    },
+    {
+      "id": "J3",
+      "role": "counterStaff",
+      "title": "Hand a car over at pickup",
+      "steps": ["Open the Today board", "Find the customer's Reserved booking due today", "Take payment at the counter", "Record mileage and fuel level", "Mark picked up"],
+      "cases": ["C18", "C19", "C24", "C30"]
+    },
+    {
+      "id": "J4",
+      "role": "counterStaff",
+      "title": "Take a car back at return",
+      "steps": ["Open the Today board and find the return, or a late one flagged", "Record actual return date, mileage and fuel level", "Mark returned and see any late charge", "Collect the late charge at the counter"],
+      "cases": ["C20", "C21", "C22", "C23", "C32"]
+    },
+    {
+      "id": "J5",
+      "role": "counterStaff",
+      "title": "Handle no-shows and maintenance",
+      "steps": ["Cancel a Reserved booking whose customer never came", "Mark a car in maintenance with a note", "Mark it back in service when fixed"],
+      "cases": ["C25", "C28"]
+    },
+    {"id": "J6", "role": "owner", "title": "Manage the fleet and prices", "steps": ["Open Fleet", "Add a car or edit its details and daily rate", "Retire a car with a note"], "cases": [
+      "C27",
+      "C29",
+      "C31",
+      "C33"
+    ]},
+    {
+      "id": "J7",
+      "role": "owner",
+      "title": "Review the week",
+      "steps": ["Open Business overview", "Read the weekly summary of bookings, revenue and days rented per car", "See which cars are out now"],
+      "cases": ["C34"]
+    }
+  ],
+  "cases": [
+    {"id": "C1", "title": "Sara books an SUV for a week and gets 10% off", "rules": ["R7", "R8", "R21", "R28"], "kind": "happy", "expect": "Sara books the SUV (daily rate $65.00) from 10 Dec 2026 to 17 Dec 2026: 7 days, 7 x $65.00 = $455.00 less 10% = $409.50. The booking is Reserved, has its own reference, total price $409.50 is recorded, no payment is taken and she is shown 'pay $409.50 at the counter'."},
+    {"id": "C2", "title": "Six days gets no discount", "rules": ["R7"], "kind": "edge", "expect": "Booking the $65.00 SUV from 10 Dec to 16 Dec 2026 (6 days) records a total price of $390.00 with no discount."},
+    {"id": "C3", "title": "One-day booking is the minimum", "rules": ["R5", "R7"], "kind": "edge", "expect": "Booking an Economy car at $40.00 a day from 10 Dec to 11 Dec 2026 is accepted as 1 day with total price $40.00."},
+    {"id": "C4", "title": "Return date not after pickup is refused", "rules": ["R5"], "kind": "refusal", "expect": "A booking with pickup and return both on 10 Dec 2026 is refused saying the return date must be after the pickup date; no booking is created."},
+    {"id": "C5", "title": "Pickup in the past is refused", "rules": ["R6"], "kind": "refusal", "expect": "On 14 Nov 2026 a booking with pickup date 13 Nov 2026 is refused; no booking is created."},
+    {"id": "C6", "title": "Overlapping dates on the same car are refused", "rules": ["R4"], "kind": "refusal", "expect": "The SUV has a Reserved booking 10–17 Dec 2026. A new booking of the same SUV for 15–20 Dec is refused as the car is already booked; the existing booking is unchanged."},
+    {"id": "C7", "title": "Back-to-back booking on the return day is allowed", "rules": ["R4"], "kind": "edge", "expect": "The SUV has a Reserved booking 10–17 Dec 2026. A new booking of the same SUV for 17–20 Dec is accepted and Reserved, 3 days at $65.00 = $195.00."},
+    {"id": "C8", "title": "A cancelled booking does not block the dates", "rules": ["R4", "R17"], "kind": "happy", "expect": "After the 10–17 Dec SUV booking is Cancelled, a new booking of the same SUV for 12–15 Dec is accepted and Reserved."},
+    {"id": "C9", "title": "Find a car shows only free, bookable cars", "rules": ["R24", "R13"], "kind": "happy", "expect": "For 10–17 Dec 2026: the SUV with a Reserved booking 12–14 Dec is not listed, a car In maintenance is not listed, a Retired car is not listed, a car not marked available for booking is not listed; a free Economy car at $40.00 is listed with photo, category, seats, transmission, $40.00 a day and total $252.00 (7 x $40.00 less 10%)."},
+    {"id": "C10", "title": "Booking a car in maintenance is refused", "rules": ["R13"], "kind": "refusal", "expect": "Trying to book a car whose status is In maintenance for 10–12 Dec 2026 is refused; no booking is created. The same happens for a Retired car."},
+    {"id": "C11", "title": "Customer under 21 on the pickup date is refused", "rules": ["R12"], "kind": "refusal", "expect": "A customer born 20 Dec 2005 trying to book with pickup 19 Dec 2026 (age 20) is refused because drivers must be 21; no booking is created."},
+    {"id": "C12", "title": "Customer turning 21 on the pickup date can book", "rules": ["R12"], "kind": "edge", "expect": "A customer born 20 Dec 2005 booking with pickup 20 Dec 2026 (21 that day) is accepted and the booking is Reserved."},
+    {"id": "C13", "title": "Missing licence number is refused", "rules": ["R11"], "kind": "refusal", "expect": "Confirming a booking without a driving licence number (or without a date of birth) is refused asking for it; no booking is created."},
+    {"id": "C14", "title": "Browse without account, sign in at confirmation", "rules": ["R14"], "kind": "happy", "expect": "A visitor who is not signed in can pick dates and see free cars; pressing confirm takes them to Sign in or create account, and after creating an account with email and password they return to Book this car with the same car and dates still chosen."},
+    {"id": "C26", "title": "Price stays as booked when the rate changes", "rules": ["R23"], "kind": "edge", "expect": "Sara's booking recorded at $409.50; the owner then raises the SUV's daily rate to $75.00. Sara's booking still shows $409.50; a new 7-day booking of that SUV costs $472.50."},
+    {"id": "C15", "title": "Customer sees only their own bookings", "rules": ["R15"], "kind": "refusal", "expect": "Sara's My bookings lists her upcoming Reserved booking and her past Returned booking only; opening another customer's booking or customer record is refused."},
+    {"id": "C16", "title": "Customer cancels a reserved booking", "rules": ["R16", "R28"], "kind": "happy", "expect": "Sara cancels her Reserved booking for 10–17 Dec; it becomes Cancelled, she sees a cancellation confirmation with the reference, and the SUV shows as free for 10–17 Dec on Find a car."},
+    {"id": "C17", "title": "Customer cannot cancel a picked-up booking", "rules": ["R16"], "kind": "refusal", "expect": "A booking that is Picked up shows no cancel button to the customer, and a cancel attempt is refused; it stays Picked up."},
+    {"id": "C18", "title": "Tom hands over a car", "rules": ["R1", "R18"], "kind": "happy", "expect": "Tom marks a Reserved booking due today picked up with mileage 42,000 and fuel Full; it becomes Picked up with those values recorded."},
+    {"id": "C19", "title": "Pickup without fuel level is refused", "rules": ["R1"], "kind": "refusal", "expect": "Marking picked up with mileage 42,000 but no fuel level is refused; the booking stays Reserved. Same when mileage is missing."},
+    {"id": "C24", "title": "Customer cannot mark a booking picked up", "rules": ["R18"], "kind": "refusal", "expect": "A customer trying to mark their own booking picked up or returned is refused; the status does not change."},
+    {"id": "C30", "title": "Today board shows what is due and what is late", "rules": ["R26"], "kind": "happy", "expect": "On 14 Nov 2026 the Today board lists a Reserved booking with pickup 14 Nov under pickups, a Picked up booking with return 14 Nov under returns, and a Picked up booking with return 12 Nov flagged late; a Reserved booking with pickup 15 Nov is not listed."},
+    {"id": "C20", "title": "On-time return with no late charge", "rules": ["R2", "R9", "R10", "R25"], "kind": "happy", "expect": "Tom marks the 10–17 Dec SUV booking returned with actual return date 17 Dec, mileage 42,850 and fuel Full; it becomes Returned, late charge is $0.00, total charged stays $409.50, and the SUV's current mileage becomes 42,850."},
+    {"id": "C21", "title": "Return without mileage is refused", "rules": ["R2"], "kind": "refusal", "expect": "Marking returned with fuel Full but no mileage is refused; the booking stays Picked up. Same when fuel level is missing."},
+    {"id": "C22", "title": "Return mileage lower than pickup is refused", "rules": ["R3"], "kind": "refusal", "expect": "With pickup mileage 42,000, marking returned with mileage 41,900 is refused; the booking stays Picked up."},
+    {"id": "C23", "title": "Late return adds one flat extra day", "rules": ["R9"], "kind": "happy", "expect": "Tom marks the $65.00/day SUV booking (return date 17 Dec, total $409.50) returned with actual return date 19 Dec (2 days late); late charge recorded is $65.00 (one day only) and the total charged is $474.50."},
+    {"id": "C32", "title": "Return without actual return date is refused", "rules": ["R10"], "kind": "refusal", "expect": "Marking returned with mileage and fuel but no actual return date is refused; the booking stays Picked up."},
+    {"id": "C25", "title": "Staff cancel a no-show", "rules": ["R17"], "kind": "happy", "expect": "Tom cancels a Reserved booking whose customer did not turn up; it becomes Cancelled, nothing happens automatically before that, and the car can be booked again for those dates."},
+    {"id": "C28", "title": "Maintenance needs a note", "rules": ["R20"], "kind": "refusal", "expect": "Tom marking an Available car in maintenance without a note is refused and the car stays Available; with the note 'brake pads' it becomes In maintenance, and later Back in service makes it Available."},
+    {"id": "C27", "title": "Counter staff cannot change rates or retire cars", "rules": ["R19"], "kind": "refusal", "expect": "Tom trying to change a car's daily rate, edit its details or retire it is refused and nothing changes; the owner can change the rate from $65.00 to $75.00."},
+    {"id": "C29", "title": "Duplicate registration plate is refused", "rules": ["R22"], "kind": "refusal", "expect": "Adding a car with a registration plate already used by another car is refused; no car is added."},
+    {"id": "C31", "title": "Owner retires a car with a note", "rules": ["R19", "R20", "R13"], "kind": "happy", "expect": "The owner retires a car with the note 'sold'; it becomes Retired and no longer appears on Find a car. Retiring without a note is refused."},
+    {"id": "C33", "title": "Owner adds a car to the fleet", "rules": ["R19", "R13"], "kind": "happy", "expect": "The owner adds a Van with 9 seats, Manual, daily rate $90.00, Available and marked available for booking; it appears on Find a car for free dates at $90.00 a day."},
+    {"id": "C34", "title": "Weekly summary counts bookings, revenue and days rented", "rules": ["R27"], "kind": "happy", "expect": "For the week Mon 2 Nov – Sun 8 Nov 2026, the SUV ($65.00/day) has a Returned booking 3–5 Nov ($130.00, no late charge) and a Picked up booking 6–13 Nov ($409.50); a Cancelled booking 4–6 Nov is ignored. The summary shows 2 bookings, revenue $539.50, and the SUV rented 5 days that week (2 + 3)."}
+  ]
+}

@@ -1,0 +1,761 @@
+{
+  "$schema": "../../tools/modctl/schema/app/manifest.v2.schema.json",
+  "version": 2,
+  "app": {
+    "name": "capprobe",
+    "title": "Capprobe Clinic",
+    "description": "The capability scoreboard's runtime probe: a small clinic whose every rule is one the generator must keep whoever writes (S1–S4, A2–A4, L2, L3, L9, P3). Tests only; never served.",
+    "currency": "USD",
+    "locale": "en-US",
+    "timezone": "Europe/London",
+    "dev": {
+      "webPort": 4960,
+      "apiPort": 4961
+    }
+  },
+  "backend": {
+    "roles": [
+      {
+        "name": "DOCTOR",
+        "label": "Doctor",
+        "staff": true
+      },
+      {
+        "name": "PATIENT",
+        "label": "Patient",
+        "staff": false
+      }
+    ],
+    "auth": { "magicLink": true },
+    "groups": {
+      "STAFF": "ADMIN|DOCTOR"
+    },
+    "scopes": [
+      {
+        "role": "PATIENT",
+        "principal": "Patient",
+        "userField": "user",
+        "entities": [
+          {
+            "entity": "Appointment",
+            "via": "patient"
+          },
+          {
+            "entity": "Note",
+            "through": "appointment"
+          },
+          {
+            "entity": "Invoice",
+            "via": "appointment.patient"
+          },
+          {
+            "entity": "Message",
+            "via": [
+              "sender",
+              "recipient"
+            ]
+          }
+        ]
+      },
+      {
+        "role": "DOCTOR",
+        "principal": "Doctor",
+        "userField": "user",
+        "entities": [
+          {
+            "entity": "Appointment",
+            "via": "doctor"
+          },
+          {
+            "entity": "Note",
+            "through": "appointment"
+          },
+          {
+            "entity": "Invoice",
+            "via": "appointment.doctor"
+          }
+        ]
+      }
+    ],
+    "entities": [
+      {
+        "model": "Clinic",
+        "label": [
+          "name"
+        ],
+        "fields": {
+          "name": "string!unique"
+        },
+        "api": {
+          "list": "@STAFF|PATIENT",
+          "detail": "@STAFF|PATIENT"
+        }
+      },
+      {
+        "model": "Patient",
+        "label": [
+          "fullName"
+        ],
+        "fields": {
+          "user": {
+            "relation": "User",
+            "onDelete": "Cascade",
+            "unique": true
+          },
+          "fullName": "string",
+          "email": "string!unique",
+          "clinic": {
+            "relation": "Clinic",
+            "onDelete": "SetNull",
+            "optional": true,
+            "inverse": "patients"
+          }
+        },
+        "api": {
+          "list": "@STAFF",
+          "detail": "@STAFF|PATIENT"
+        }
+      },
+      {
+        "model": "Doctor",
+        "label": [
+          "name"
+        ],
+        "fields": {
+          "user": {
+            "relation": "User",
+            "onDelete": "Cascade",
+            "unique": true
+          },
+          "name": "string!unique",
+          "clinic": {
+            "relation": "Clinic",
+            "onDelete": "Restrict",
+            "inverse": "doctors"
+          }
+        },
+        "api": {
+          "list": "@STAFF|PATIENT",
+          "detail": "@STAFF|PATIENT"
+        }
+      },
+      {
+        "model": "Appointment",
+        "label": [
+          "startsAt"
+        ],
+        "audit": "log",
+        "version": true,
+        "fields": {
+          "patient": {
+            "relation": "Patient",
+            "onDelete": "Cascade",
+            "inverse": "appointments"
+          },
+          "doctor": {
+            "relation": "Doctor",
+            "onDelete": "SetNull",
+            "optional": true,
+            "inverse": "appointments"
+          },
+          "startsAt": "datetime",
+          "endsAt": "datetime",
+          "reason": "text?",
+          "costCents": {
+            "type": "money?",
+            "see": "@STAFF",
+            "edit": "ADMIN"
+          },
+          "movedAt": "datetime?",
+          "confirmedAt": "datetime?"
+        },
+        "system": [
+          "movedAt",
+          "confirmedAt"
+        ],
+        "api": {
+          "list": "PATIENT|@STAFF",
+          "detail": "PATIENT|@STAFF",
+          "create": "PATIENT|@STAFF",
+          "update": "PATIENT|@STAFF"
+        },
+        "ui": {
+          "list": [
+            "patient",
+            "startsAt",
+            "state"
+          ],
+          "form": [
+            "patient",
+            "doctor",
+            "startsAt",
+            "endsAt",
+            "reason",
+            "costCents"
+          ],
+          "dateField": "startsAt"
+        },
+        "invariants": [
+          {
+            "test": {
+              "$row.endsAt": {
+                "gt": "$row.startsAt"
+              }
+            },
+            "message": "A visit must end after it starts"
+          }
+        ],
+        "hooks": {
+          "onChange": {
+            "startsAt": [
+              {
+                "set": {
+                  "movedAt": "$now"
+                }
+              }
+            ]
+          }
+        }
+      },
+      {
+        "model": "Note",
+        "label": [
+          "body"
+        ],
+        "fields": {
+          "appointment": {
+            "relation": "Appointment",
+            "onDelete": "Cascade",
+            "inverse": "notes"
+          },
+          "body": "text",
+          "internal": "boolean=false"
+        },
+        "rows": {
+          "PATIENT": {
+            "internal": false
+          }
+        },
+        "api": {
+          "list": "PATIENT|@STAFF",
+          "detail": "PATIENT|@STAFF",
+          "create": "PATIENT|@STAFF"
+        },
+        "ui": {
+          "list": [
+            "body",
+            "internal"
+          ],
+          "form": [
+            "appointment",
+            "body",
+            "internal"
+          ]
+        }
+      },
+      {
+        "model": "Invoice",
+        "label": [
+          "number"
+        ],
+        "fields": {
+          "appointment": {
+            "relation": "Appointment",
+            "onDelete": "Cascade",
+            "inverse": "invoices"
+          },
+          "number": "string!unique",
+          "amountCents": "money"
+        },
+        "api": {
+          "list": "PATIENT|@STAFF",
+          "detail": "PATIENT|@STAFF",
+          "create": "ADMIN"
+        },
+        "ui": {
+          "list": [
+            "number",
+            "amountCents"
+          ],
+          "form": [
+            "appointment",
+            "number",
+            "amountCents"
+          ]
+        }
+      },
+      {
+        "model": "Message",
+        "label": [
+          "body"
+        ],
+        "fields": {
+          "sender": {
+            "relation": "Patient",
+            "onDelete": "Cascade",
+            "inverse": "sent"
+          },
+          "recipient": {
+            "relation": "Patient",
+            "onDelete": "Cascade",
+            "inverse": "received"
+          },
+          "body": "text"
+        },
+        "api": {
+          "list": "PATIENT|@STAFF",
+          "detail": "PATIENT|@STAFF",
+          "create": "ADMIN"
+        },
+        "ui": {
+          "list": [
+            "body"
+          ],
+          "form": [
+            "sender",
+            "recipient",
+            "body"
+          ]
+        }
+      },
+      {
+        "model": "Tag",
+        "fields": {
+          "name": "string!unique",
+          "colour": "color?"
+        },
+        "api": {
+          "list": "@STAFF|PATIENT",
+          "detail": "@STAFF",
+          "create": "@STAFF",
+          "update": "@STAFF",
+          "delete": "ADMIN"
+        }
+      },
+      {
+        "model": "Folder",
+        "fields": {
+          "name": "string",
+          "parent": {
+            "relation": "Folder",
+            "onDelete": "Cascade",
+            "optional": true,
+            "tree": true,
+            "inverse": "children"
+          }
+        },
+        "api": {
+          "list": "@STAFF",
+          "detail": "@STAFF",
+          "create": "@STAFF",
+          "update": "@STAFF",
+          "delete": "@STAFF"
+        }
+      },
+      {
+        "model": "Supply",
+        "fields": {
+          "name": "string",
+          "slug": "slug<-name",
+          "sku": "code(6)",
+          "quantityKg": "decimal(10,3)",
+          "markup": {
+            "type": "percent?",
+            "see": "@STAFF"
+          },
+          "labels": "string[]",
+          "days": {
+            "values": [
+              "MON",
+              "TUE",
+              "WED",
+              "THU",
+              "FRI"
+            ],
+            "many": true
+          },
+          "tags": {
+            "relation": "Tag",
+            "many": true,
+            "inverse": "supplies"
+          },
+          "folder": {
+            "relation": "Folder",
+            "onDelete": "SetNull",
+            "optional": true,
+            "inverse": "supplies"
+          },
+          "photo": "image?",
+          "manual": "file?",
+          "gallery": "image[]",
+          "location": "geo?",
+          "address": "address?",
+          "specs": "json?",
+          "website": "url?",
+          "contact": "email?",
+          "phone": "phone?",
+          "opensAt": "time?",
+          "shelfLife": "duration?",
+          "notes": "markdown?",
+          "description": "richtext?",
+          "pin": "secret?",
+          "dueAt": "datetime=now+P3D",
+          "owner": {
+            "relation": "User",
+            "onDelete": "SetNull",
+            "optional": true,
+            "default": "$actor",
+            "inverse": "ownedSupplies"
+          },
+          "title": {
+            "computed": "{name} · {quantityKg} kg"
+          },
+          "orderCount": {
+            "count": "orders"
+          },
+          "orderedKg": {
+            "sum": "orders.qtyKg"
+          },
+          "bigOrders": {
+            "count": "orders",
+            "where": {
+              "qtyKg": {
+                "gte": 10
+              }
+            }
+          },
+          "avgUnitCents": {
+            "avg": "orders.unitCents"
+          },
+          "lastOrderedAt": {
+            "max": "orders.orderedAt"
+          }
+        },
+        "label": [
+          "name"
+        ],
+        "search": {
+          "fulltext": [
+            "name",
+            "description"
+          ]
+        },
+        "indexes": [
+          [
+            "quantityKg"
+          ]
+        ],
+        "invariants": [
+          {
+            "test": {
+              "$row.quantityKg": {
+                "gte": 0
+              }
+            },
+            "message": "A quantity can't be negative"
+          }
+        ],
+        "api": {
+          "list": "@STAFF|PATIENT",
+          "detail": "@STAFF|PATIENT",
+          "create": "@STAFF",
+          "update": "@STAFF",
+          "delete": "@STAFF"
+        },
+        "ui": {
+          "public": [
+            "name",
+            "slug",
+            "photo",
+            "location"
+          ],
+          "publicKey": "slug"
+        },
+        "publicWhere": {
+          "dueAt": {
+            "gte": "$now-P365D"
+          }
+        }
+      },
+      {
+        "model": "SupplyOrder",
+        "fields": {
+          "number": "string!unique?",
+          "supply": {
+            "relation": "Supply",
+            "onDelete": "Cascade",
+            "inverse": "orders"
+          },
+          "qtyKg": "decimal(10,3)",
+          "unitCents": "money",
+          "orderedAt": "datetime=now",
+          "lineCents": {
+            "computed": {
+              "mul": [
+                "$row.qtyKg",
+                "$row.unitCents"
+              ]
+            },
+            "type": "money"
+          }
+        },
+        "numbering": {
+          "field": "number",
+          "prefix": "PO-",
+          "pad": 4,
+          "per": "year"
+        },
+        "api": {
+          "list": "@STAFF",
+          "detail": "@STAFF",
+          "create": "@STAFF",
+          "update": "@STAFF",
+          "delete": "@STAFF"
+        },
+        "invariants": [
+          {
+            "test": {
+              "$row.qtyKg": {
+                "lte": "$settings.maxKgPerOrder"
+              }
+            },
+            "message": "Too much for one order"
+          }
+        ]
+      }
+    ],
+    "reports": {
+      "ordersByMonth": {
+        "entity": "SupplyOrder",
+        "by": "orderedAt:month",
+        "measures": [
+          "count",
+          "sum:qtyKg"
+        ],
+        "roles": "@STAFF"
+      },
+      "bigOrders": {
+        "entity": "SupplyOrder",
+        "by": "supply",
+        "measures": [
+          "count"
+        ],
+        "where": {
+          "qtyKg": {
+            "gte": 10
+          }
+        },
+        "roles": "ADMIN"
+      }
+    },
+    "emails": {
+      "hello": {
+        "subject": "Hello from Capprobe",
+        "body": "Sent {datetime:$data.when}.\n\nSee [your visits](/me).",
+        "cta": {
+          "label": "Open Capprobe",
+          "url": "/me"
+        }
+      }
+    },
+    "settings": {
+      "maxKgPerOrder": {
+        "type": "int",
+        "value": 1000,
+        "editable": "ADMIN",
+        "public": true,
+        "label": "Most kg in one order"
+      }
+    },
+    "reads": {
+      "bigSupplies": {
+        "entity": "Supply",
+        "where": {
+          "quantityKg": {
+            "gte": "$input.min"
+          }
+        },
+        "orderBy": "quantityKg:desc",
+        "limit": 5,
+        "input": {
+          "min": {
+            "type": "int",
+            "required": true
+          }
+        }
+      }
+    }
+  },
+  "frontend": {
+    "theme": {
+      "preset": "nature",
+      "font": "inter"
+    },
+    "brand": {
+      "name": "Capprobe"
+    },
+    "auth": {
+      "signInPage": "login",
+      "registerPage": "register",
+      "landing": {
+        "PATIENT": "mine",
+        "*": "desk"
+      }
+    },
+    "surfaces": {
+      "site": {
+        "layout": "storefront",
+        "access": "public",
+        "basePath": "/",
+        "home": "home"
+      },
+      "me": {
+        "layout": "account",
+        "access": "PATIENT",
+        "basePath": "/me",
+        "home": "mine",
+        "menu": "me"
+      },
+      "admin": {
+        "layout": "console",
+        "access": "@STAFF",
+        "basePath": "/admin",
+        "home": "desk",
+        "menu": "admin"
+      }
+    },
+    "navbar": {
+      "account": {
+        "signedOut": [
+          {
+            "label": "Sign in",
+            "page": "login"
+          }
+        ],
+        "byRole": {}
+      }
+    },
+    "menus": {
+      "me": [
+        {
+          "label": "Me",
+          "items": [
+            {
+              "label": "Visits",
+              "page": "mine",
+              "icon": "Calendar"
+            }
+          ]
+        }
+      ],
+      "admin": [
+        {
+          "label": "Desk",
+          "items": [
+            {
+              "label": "Visits",
+              "page": "desk",
+              "icon": "CalendarCheck"
+            }
+          ]
+        }
+      ]
+    },
+    "pages": [
+      {
+        "id": "home",
+        "surface": "site",
+        "path": "/",
+        "title": "Capprobe",
+        "content": [
+          {
+            "type": "hero",
+            "heading": "A probe, not a clinic",
+            "cta": {
+              "label": "Sign in",
+              "page": "login"
+            }
+          }
+        ]
+      },
+      {
+        "id": "login",
+        "surface": "site",
+        "path": "/login",
+        "title": "Sign in",
+        "content": [
+          {
+            "type": "authForm",
+            "mode": "signIn"
+          }
+        ]
+      },
+      {
+        "id": "register",
+        "surface": "site",
+        "path": "/register",
+        "title": "Create account",
+        "content": [
+          {
+            "type": "authForm",
+            "mode": "register",
+            "registration": "patientSignup"
+          }
+        ]
+      },
+      {
+        "id": "mine",
+        "surface": "me",
+        "path": "/me",
+        "title": "My visits",
+        "content": [
+          {
+            "type": "crud",
+            "entity": "Appointment",
+            "scope": "own",
+            "rowActions": {
+              "transitions": true
+            }
+          }
+        ]
+      },
+      {
+        "id": "desk",
+        "surface": "admin",
+        "path": "/admin",
+        "title": "Visits",
+        "content": [
+          {
+            "type": "crud",
+            "entity": "Appointment",
+            "rowActions": {
+              "transitions": true
+            }
+          }
+        ]
+      }
+    ],
+    "labels": {
+      "states": {
+        "appointmentFlow": {
+          "REQUESTED": {
+            "text": "Requested",
+            "tone": "warning"
+          },
+          "CONFIRMED": {
+            "text": "Confirmed",
+            "tone": "success"
+          },
+          "CANCELLED": {
+            "text": "Cancelled",
+            "tone": "muted"
+          },
+          "MISSED": {
+            "text": "Missed",
+            "tone": "warning"
+          }
+        }
+      }
+    }
+  }
+}

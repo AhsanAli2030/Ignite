@@ -1,0 +1,101 @@
+{
+  "kind": "stateMachine",
+  "name": "surveyFlow",
+  "label": "Survey",
+  "subject": "Survey",
+  "initial": "DRAFT",
+  "states": ["DRAFT", "PUBLISHED", "CLOSED", "ARCHIVED"],
+  "final": ["ARCHIVED"],
+  "transitions": [
+    {
+      "action": "publish",
+      "label": "Publish",
+      "from": "DRAFT",
+      "to": "PUBLISHED",
+      "roles": "CREATOR",
+      "pre": {"exists": [
+        {"entity": "Question", "where": {"survey": "$row.id"}, "message": "Add at least one question before publishing."}
+      ]},
+      "ui": {"successToast": "Survey published."}
+    },
+    {"action": "close", "label": "Close survey", "from": "PUBLISHED", "to": "CLOSED", "roles": "CREATOR", "ui": {"confirm": "Close this survey to new respondents?"}},
+    {"action": "reopen", "label": "Reopen", "from": "CLOSED", "to": "PUBLISHED", "roles": "CREATOR", "ui": {"successToast": "Survey reopened."}},
+    {"action": "archive", "label": "Archive", "from": "CLOSED", "to": "ARCHIVED", "roles": "CREATOR", "ui": {"confirm": "Archive this survey?"}},
+    {
+      "action": "autoClose",
+      "label": "Close automatically on closing date",
+      "from": "PUBLISHED",
+      "to": "CLOSED",
+      "roles": "system",
+      "effects": [
+        {"notify": {
+          "to": {"roles": ["CREATOR"]},
+          "title": "{title} closed automatically",
+          "body": "Its closing date has passed. You can reopen it to collect more answers.",
+          "kind": "surveys"
+        }}
+      ],
+      "timeout": {"after": "P1D", "since": "closesOn"}
+    }
+  ],
+  "procedures": [
+    {
+      "name": "addQuestion",
+      "label": "Add question",
+      "roles": "CREATOR",
+      "input": {"survey": {"type": "ref", "entity": "Survey", "required": true, "label": "Survey"}, "prompt": {"type": "string", "required": true, "max": 300, "label": "Question text"}, "type": {"type": "enumOf", "of": "Question.type", "required": true, "label": "Type"}, "position": {"type": "int", "required": true, "min": 0, "label": "Position"}, "required": {"type": "boolean", "label": "Required", "default": false}},
+      "steps": [
+        {
+          "create": "Question",
+          "data": {"survey": "$input.survey", "prompt": "$input.prompt", "type": "$input.type", "position": "$input.position", "required": "$input.required"},
+          "as": "q"
+        }
+      ],
+      "returns": {"id": "$q.id", "message": "Question added."}
+    },
+    {
+      "name": "addOption",
+      "label": "Add answer option",
+      "roles": "CREATOR",
+      "input": {"question": {"type": "ref", "entity": "Question", "required": true, "label": "Question"}, "label": {"type": "string", "required": true, "max": 200, "label": "Option text"}, "points": {"type": "int", "min": 0, "max": 1000, "label": "Points", "default": 0}, "position": {"type": "int", "required": true, "min": 0, "label": "Position"}},
+      "steps": [
+        {"find": "Question", "id": "$input.question", "as": "qq"},
+        {"assert": {"$qq.type": ["SINGLE_CHOICE", "MULTIPLE_CHOICE"]}, "message": "Options belong on choice questions."},
+        {
+          "create": "AnswerOption",
+          "data": {"question": "$input.question", "label": "$input.label", "points": "$input.points", "position": "$input.position"},
+          "as": "o"
+        }
+      ],
+      "returns": {"id": "$o.id", "message": "Option added."}
+    },
+    {
+      "name": "submitResponse",
+      "label": "Submit response",
+      "roles": "RESPONDENT|CREATOR",
+      "input": {"survey": {"type": "ref", "entity": "Survey", "required": true, "label": "Survey"}, "email": {"type": "string", "max": 200, "label": "Email"}, "question": {"type": "ref", "entity": "Question", "required": true, "label": "Question"}, "textValue": {"type": "text", "max": 5000, "label": "Answer"}, "ratingValue": {"type": "int", "min": 1, "max": 10, "label": "Rating"}, "option": {"type": "ref", "entity": "AnswerOption", "label": "Selected option"}},
+      "steps": [
+        {"find": "Survey", "id": "$input.survey", "as": "s"},
+        {"assert": {"$s.state": "PUBLISHED"}, "message": "This survey is not accepting responses."},
+        {"create": "Response", "data": {"survey": "$input.survey", "respondentEmail": "$input.email", "totalScore": 0}, "as": "r"},
+        {
+          "create": "Answer",
+          "data": {"response": "$r.id", "question": "$input.question", "textValue": "$input.textValue", "ratingValue": "$input.ratingValue", "points": 0},
+          "as": "a"
+        },
+        {"if": {"$input.option": {"isNull": false}}, "then": [
+          {"find": "AnswerOption", "id": "$input.option", "as": "opt"},
+          {"assert": {"$opt.question": "$input.question"}, "message": "That option belongs to another question."},
+          {"create": "AnswerSelection", "data": {
+            "answer": "$a.id",
+            "option": "$input.option",
+            "points": {"coalesce": ["$opt.points", 0]}
+          }},
+          {"set": {"points": {"coalesce": ["$opt.points", 0]}}, "on": "$a"},
+          {"set": {"totalScore": {"coalesce": ["$opt.points", 0]}}, "on": "$r"}
+        ]}
+      ],
+      "returns": {"id": "$r.id", "message": "Thank you for responding."}
+    }
+  ]
+}

@@ -1,0 +1,78 @@
+{"kind": "procedures", "procedures": [
+  {
+    "name": "createListing",
+    "label": "Create listing",
+    "roles": "AGENT|MANAGER",
+    "input": {
+      "title": {"type": "string", "required": true, "max": 200},
+      "slug": {"type": "string", "required": true, "max": 120, "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$", "label": "Web address (lowercase words and dashes)"},
+      "listingType": {"type": "enumOf", "of": "Property.listingType", "required": true},
+      "propertyType": {"type": "enumOf", "of": "Property.propertyType", "required": true},
+      "price": {"type": "money", "required": true, "min": 1},
+      "bedrooms": {"type": "int", "required": true, "min": 0, "max": 50},
+      "bathrooms": {"type": "int", "min": 0, "max": 50},
+      "address": {"type": "string", "required": true},
+      "postcode": {"type": "string", "required": true},
+      "latitudeE6": {"type": "int"},
+      "longitudeE6": {"type": "int"},
+      "description": {"type": "text", "required": true},
+      "mainPhoto": {"type": "string", "required": true},
+      "availableFrom": {"type": "date"},
+      "galleryPhotos": {"type": "text"},
+      "floorAreaM2": {"type": "int", "min": 0}
+    },
+    "steps": [
+      {
+        "create": "Property",
+        "data": {"slug": "$input.slug", "agent": "$actor.id", "title": "$input.title", "listingType": "$input.listingType", "propertyType": "$input.propertyType", "price": "$input.price", "bedrooms": "$input.bedrooms", "bathrooms": "$input.bathrooms", "address": "$input.address", "postcode": "$input.postcode", "latitudeE6": "$input.latitudeE6", "longitudeE6": "$input.longitudeE6", "description": "$input.description", "mainPhoto": "$input.mainPhoto", "availableFrom": "$input.availableFrom", "galleryPhotos": "$input.galleryPhotos", "floorAreaM2": "$input.floorAreaM2"},
+        "as": "p"
+      }
+    ],
+    "returns": {"id": "$p.id", "message": "Listing created as a draft."}
+  },
+  {
+    "name": "updateListing",
+    "label": "Edit listing",
+    "subject": "Property",
+    "roles": "AGENT|MANAGER",
+    "input": {"price": {"type": "money", "required": true, "min": 1}, "bedrooms": {"type": "int", "required": true, "min": 0, "max": 50}, "bathrooms": {"type": "int", "min": 0, "max": 50}, "latitudeE6": {"type": "int"}, "longitudeE6": {"type": "int"}, "floorAreaM2": {"type": "int", "min": 0}},
+    "pre": {"where": [
+      {"test": {"$row.state": {"ne": "SOLD_LET"}}, "message": "A sold / let listing can't be edited."}
+    ]},
+    "steps": [
+      {"set": {
+        "price": "$input.price",
+        "bedrooms": "$input.bedrooms",
+        "bathrooms": "$input.bathrooms",
+        "latitudeE6": "$input.latitudeE6",
+        "longitudeE6": "$input.longitudeE6",
+        "floorAreaM2": "$input.floorAreaM2"
+      }}
+    ],
+    "ui": {"successToast": "Listing updated."}
+  },
+  {
+    "name": "saveSearch",
+    "label": "Save search",
+    "roles": "BUYER",
+    "input": {"name": {"type": "string", "required": true, "max": 100}, "listingType": {"type": "enumOf", "of": "SavedSearch.listingType", "required": true}, "propertyType": {"type": "enumOf", "of": "SavedSearch.propertyType", "required": true}, "minPrice": {"type": "money", "min": 0}, "maxPrice": {"type": "money", "min": 0}, "minBedrooms": {"type": "int", "min": 0, "max": 50}, "postcodeArea": {"type": "string", "max": 10}, "emailAlerts": {"type": "boolean", "default": true}},
+    "pre": {"where": [
+      {
+        "test": {"any": [
+          {"$input.minPrice": {"isNull": true}},
+          {"$input.maxPrice": {"isNull": true}},
+          {"$input.maxPrice": {"gte": "$input.minPrice"}}
+        ]},
+        "message": "Maximum price can't be below the minimum."
+      }
+    ]},
+    "steps": [
+      {
+        "create": "SavedSearch",
+        "data": {"buyer": "$actor.buyer.id", "name": "$input.name", "listingType": "$input.listingType", "propertyType": "$input.propertyType", "minPrice": "$input.minPrice", "maxPrice": "$input.maxPrice", "minBedrooms": "$input.minBedrooms", "postcodeArea": "$input.postcodeArea", "emailAlerts": "$input.emailAlerts"},
+        "as": "s"
+      }
+    ],
+    "returns": {"id": "$s.id", "message": "Search saved."}
+  }
+]}

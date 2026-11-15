@@ -1,0 +1,1076 @@
+{
+  "pages": [
+    {
+      "id": "home",
+      "surface": "site",
+      "path": "/",
+      "title": "Folio Haven",
+      "kind": "home",
+      "about": "Full-background hero image, featured books, and the next upcoming author events with seats left; links to the catalogue and the calendar",
+      "custom": true
+    },
+    {
+      "id": "catalogue",
+      "surface": "site",
+      "path": "/books",
+      "title": "Books",
+      "kind": "list",
+      "entity": "Book",
+      "about": "Cover grid of books with genre filter, search by title or author, price and copies left; open one",
+      "lead": "Every title on our shelves",
+      "empty": "No books match yet. Try another genre or clear the search.",
+      "custom": true
+    },
+    {
+      "id": "book",
+      "surface": "site",
+      "path": "/books/[slug]",
+      "title": "Book",
+      "kind": "record",
+      "entity": "Book",
+      "about": "One book: large cover, author, genre, price, stock, description, an add-to-basket action when copies remain, and author events featuring it",
+      "lead": "About this book",
+      "custom": true
+    },
+    {
+      "id": "events-calendar",
+      "surface": "site",
+      "path": "/events",
+      "title": "Events calendar",
+      "kind": "list",
+      "entity": "Event",
+      "about": "Rich month and agenda calendar of scheduled author events showing seats left; pick an event to book",
+      "lead": "Author talks, signings and readings",
+      "empty": "No events are scheduled. Check back soon.",
+      "custom": true
+    },
+    {
+      "id": "event",
+      "surface": "site",
+      "path": "/events/[slug]",
+      "title": "Event",
+      "kind": "record",
+      "entity": "Event",
+      "about": "One author event: image, time, description, ticket price, seats left, featured book and a Book seats button",
+      "lead": "Seats, time and the featured book"
+    },
+    {
+      "id": "about",
+      "surface": "site",
+      "path": "/about",
+      "title": "About the shop",
+      "kind": "content",
+      "about": "The story of Folio Haven, opening hours, collection and postage information and how to find the shop"
+    },
+    {
+      "id": "login",
+      "surface": "site",
+      "path": "/sign-in",
+      "title": "Sign in",
+      "kind": "auth",
+      "about": "Sign in with email and password beside a library photograph"
+    },
+    {
+      "id": "join",
+      "surface": "site",
+      "path": "/join",
+      "title": "Create account",
+      "kind": "auth",
+      "about": "Readers create a customer account to buy books and book event seats"
+    },
+    {
+      "id": "account-home",
+      "surface": "account",
+      "path": "/account",
+      "title": "My shelf",
+      "roles": "CUSTOMER",
+      "kind": "dashboard",
+      "about": "The reader's open orders with status, upcoming booked event seats, and shortcuts to browse books and the calendar",
+      "custom": true
+    },
+    {
+      "id": "checkout",
+      "surface": "account",
+      "path": "/account/checkout",
+      "title": "Checkout",
+      "roles": "CUSTOMER",
+      "kind": "form",
+      "entity": "Order",
+      "about": "Step-by-step basket and checkout: up to three books with quantities, post or collect in shop, delivery address when posting, then place the order",
+      "lead": "Choose post or collection and place your order",
+      "custom": true
+    },
+    {
+      "id": "my-orders",
+      "surface": "account",
+      "path": "/account/orders",
+      "title": "My orders",
+      "roles": "CUSTOMER",
+      "kind": "list",
+      "entity": "Order",
+      "about": "The customer's orders with number, total, delivery or collection and status",
+      "lead": "Everything you have ordered",
+      "empty": "You have not ordered yet. Browse the books to start."
+    },
+    {
+      "id": "my-order",
+      "surface": "account",
+      "path": "/account/orders/[id]",
+      "title": "Order",
+      "roles": "CUSTOMER",
+      "kind": "record",
+      "entity": "Order",
+      "about": "One of the customer's orders with its book lines, status, and a cancel action while it is placed or packed",
+      "lead": "Your order and where it is"
+    },
+    {
+      "id": "my-bookings",
+      "surface": "account",
+      "path": "/account/seats",
+      "title": "My event seats",
+      "roles": "CUSTOMER",
+      "kind": "list",
+      "entity": "EventBooking",
+      "about": "The customer's event bookings with seats, amount paid and status; cancel and refund up to 48 hours before",
+      "lead": "Author events you are coming to",
+      "empty": "No seats booked. See the events calendar for what is coming up."
+    },
+    {
+      "id": "my-booking",
+      "surface": "account",
+      "path": "/account/seats/[id]",
+      "title": "Booking",
+      "roles": "CUSTOMER",
+      "kind": "record",
+      "entity": "EventBooking",
+      "about": "One booking with reference, event time, seats, amount paid, refund, and the cancel action when allowed",
+      "lead": "Your seats at this event"
+    },
+    {
+      "id": "book-seats",
+      "surface": "account",
+      "path": "/account/events/[slug]/book",
+      "title": "Book seats ·",
+      "roles": "CUSTOMER",
+      "kind": "form",
+      "entity": "EventBooking",
+      "about": "Choose how many seats for one event, see seats left and the ticket total charged, and confirm the booking",
+      "lead": "Reserve your place",
+      "custom": true
+    },
+    {
+      "id": "profile",
+      "surface": "account",
+      "path": "/account/profile",
+      "title": "Profile",
+      "roles": "CUSTOMER",
+      "kind": "settings",
+      "entity": "Customer",
+      "about": "Customer edits name, phone and favourite genre",
+      "lead": "Your details and favourite genre"
+    },
+    {
+      "id": "account-inbox",
+      "surface": "account",
+      "path": "/account/notifications",
+      "title": "Notifications",
+      "roles": "CUSTOMER",
+      "kind": "inbox",
+      "about": "Refunds, booking confirmations, event cancellations and collection reminders"
+    },
+    {
+      "id": "staff-dashboard",
+      "surface": "staff",
+      "path": "/shop-desk",
+      "title": "Shop dashboard",
+      "roles": "ADMIN|BOOKSELLER|OWNER",
+      "kind": "dashboard",
+      "about": "KPIs and lists: orders to pack, collections waiting, low stock books, and upcoming events with seats taken",
+      "custom": true
+    },
+    {
+      "id": "orders-board",
+      "surface": "staff",
+      "path": "/shop-desk/orders",
+      "title": "Orders",
+      "roles": "ADMIN|BOOKSELLER|OWNER",
+      "kind": "list",
+      "entity": "Order",
+      "about": "Board of orders in columns by status with the next move on each card",
+      "lead": "Every order by status",
+      "empty": "No orders yet. They appear when a customer checks out.",
+      "custom": true
+    },
+    {
+      "id": "order-detail",
+      "surface": "staff",
+      "path": "/shop-desk/orders/[id]",
+      "title": "Order",
+      "roles": "ADMIN|BOOKSELLER|OWNER",
+      "kind": "record",
+      "entity": "Order",
+      "about": "One order with its book lines, status, next move, and refund of a single out-of-stock line",
+      "lead": "Lines, status and next move"
+    },
+    {
+      "id": "stock",
+      "surface": "staff",
+      "path": "/shop-desk/stock",
+      "title": "Stock and catalogue",
+      "kind": "list",
+      "entity": "Book",
+      "about": "All books with price and copies in stock, low stock highlighted; edit or add",
+      "lead": "Books, prices and copies in stock",
+      "empty": "No books yet. Add the first title."
+    },
+    {
+      "id": "book-new",
+      "surface": "staff",
+      "path": "/shop-desk/stock/new",
+      "title": "Add book",
+      "roles": "ADMIN|BOOKSELLER|OWNER",
+      "kind": "form",
+      "entity": "Book",
+      "about": "Create a book with author, ISBN, price, copies, genre, cover and description",
+      "lead": "Add a title to the catalogue"
+    },
+    {
+      "id": "book-edit",
+      "surface": "staff",
+      "path": "/shop-desk/stock/[id]",
+      "title": "Edit",
+      "kind": "form",
+      "entity": "Book",
+      "about": "Edit one book's details, price and copies in stock",
+      "lead": "Change price, copies or details"
+    },
+    {
+      "id": "events-manage",
+      "surface": "staff",
+      "path": "/shop-desk/events",
+      "title": "Manage events",
+      "roles": "ADMIN|BOOKSELLER|OWNER",
+      "kind": "list",
+      "entity": "Event",
+      "about": "All events with date, capacity and state; open one to check people in, complete or cancel",
+      "lead": "Author events, scheduled and past",
+      "empty": "No events yet. Schedule the first author event."
+    },
+    {
+      "id": "event-new",
+      "surface": "staff",
+      "path": "/shop-desk/events/new",
+      "title": "New event",
+      "roles": "ADMIN|BOOKSELLER|OWNER",
+      "kind": "form",
+      "entity": "Event",
+      "about": "Create an event with time, seats, featured book, ticket price and image",
+      "lead": "Schedule an author event"
+    },
+    {
+      "id": "event-detail",
+      "surface": "staff",
+      "path": "/shop-desk/events/[id]",
+      "title": "Event",
+      "roles": "ADMIN|BOOKSELLER|OWNER",
+      "kind": "record",
+      "entity": "Event",
+      "about": "One event with its bookings and seats taken, edit times and capacity, mark completed or cancel with a reason",
+      "lead": "Bookings, check-in and moves"
+    },
+    {
+      "id": "event-bookings",
+      "surface": "staff",
+      "path": "/shop-desk/bookings",
+      "title": "Event bookings",
+      "roles": "ADMIN|BOOKSELLER|OWNER",
+      "kind": "list",
+      "entity": "EventBooking",
+      "about": "All event bookings with seats, amount paid, refund and status; check in or cancel",
+      "lead": "Everyone booked on each event",
+      "empty": "No bookings yet."
+    },
+    {
+      "id": "event-booking",
+      "surface": "staff",
+      "path": "/shop-desk/bookings/[id]",
+      "title": "Booking",
+      "roles": "ADMIN|BOOKSELLER|OWNER",
+      "kind": "record",
+      "entity": "EventBooking",
+      "about": "One booking with customer, event, seats, amount paid, refund, check in and cancel and refund",
+      "lead": "One booking"
+    },
+    {
+      "id": "order-lines",
+      "surface": "staff",
+      "path": "/shop-desk/lines",
+      "title": "Order lines",
+      "roles": "ADMIN|BOOKSELLER|OWNER",
+      "kind": "list",
+      "entity": "OrderLine",
+      "about": "Books within orders with quantity and status; refund a line that is out of stock",
+      "lead": "Books within orders",
+      "empty": "No order lines yet."
+    },
+    {
+      "id": "order-line",
+      "surface": "staff",
+      "path": "/shop-desk/lines/[id]",
+      "title": "Order line",
+      "roles": "ADMIN|BOOKSELLER|OWNER",
+      "kind": "record",
+      "entity": "OrderLine",
+      "about": "One order line with book, quantity, unit price and the refund action with a note",
+      "lead": "One line of an order"
+    },
+    {
+      "id": "customers",
+      "surface": "staff",
+      "path": "/shop-desk/customers",
+      "title": "Customers",
+      "roles": "ADMIN|OWNER|BOOKSELLER",
+      "kind": "list",
+      "entity": "Customer",
+      "about": "Customer accounts with email, phone and favourite genre; open one",
+      "lead": "Readers with accounts",
+      "empty": "No customers yet. They appear when readers sign up."
+    },
+    {
+      "id": "customer",
+      "surface": "staff",
+      "path": "/shop-desk/customers/[id]",
+      "title": "Customer",
+      "roles": "ADMIN|OWNER|BOOKSELLER",
+      "kind": "record",
+      "entity": "Customer",
+      "about": "One customer's details alongside their orders and event bookings",
+      "lead": "Details with orders and event seats"
+    },
+    {
+      "id": "reports",
+      "surface": "staff",
+      "path": "/shop-desk/reports",
+      "title": "Reports",
+      "roles": "ADMIN|BOOKSELLER|OWNER",
+      "kind": "dashboard",
+      "about": "Charts for weekly sales, best-selling books by genre and event seats filled against capacity",
+      "custom": true
+    },
+    {
+      "id": "staff-inbox",
+      "surface": "staff",
+      "path": "/shop-desk/notifications",
+      "title": "Notifications",
+      "roles": "ADMIN|BOOKSELLER|OWNER",
+      "kind": "inbox",
+      "about": "New orders, low stock and nearly sold out events"
+    },
+    {
+      "id": "staff-settings",
+      "surface": "staff",
+      "path": "/shop-desk/settings",
+      "title": "Settings",
+      "kind": "settings",
+      "about": "Staff member's own profile and notification preferences",
+      "lead": "Your account and notification preferences"
+    }
+  ],
+  "surfaces": {
+    "site": {
+      "layout": "storefront",
+      "access": "public",
+      "basePath": "/",
+      "home": "home"
+    },
+    "account": {
+      "layout": "account",
+      "access": "CUSTOMER",
+      "basePath": "/account",
+      "home": "account-home",
+      "menu": "account"
+    },
+    "staff": {
+      "layout": "console",
+      "access": "ADMIN|BOOKSELLER|OWNER",
+      "basePath": "/shop-desk",
+      "home": "staff-dashboard",
+      "menu": "staff"
+    }
+  },
+  "navbar": {
+    "links": [
+      {
+        "label": "Books",
+        "page": "catalogue"
+      },
+      {
+        "label": "Events",
+        "page": "events-calendar"
+      },
+      {
+        "label": "About",
+        "page": "about"
+      }
+    ],
+    "account": {
+      "signedOut": [
+        {
+          "label": "Sign in",
+          "page": "login",
+          "icon": "BookOpen"
+        }
+      ],
+      "byRole": {
+        "CUSTOMER": [
+          {
+            "label": "My shelf",
+            "page": "account-home",
+            "icon": "Library"
+          },
+          {
+            "label": "My orders",
+            "page": "my-orders",
+            "icon": "Package"
+          },
+          {
+            "label": "My event seats",
+            "page": "my-bookings",
+            "icon": "Ticket"
+          },
+          {
+            "label": "Profile",
+            "page": "profile",
+            "icon": "BookUser"
+          }
+        ],
+        "BOOKSELLER": [
+          {
+            "label": "Shop desk",
+            "page": "staff-dashboard",
+            "icon": "Store"
+          },
+          {
+            "label": "Orders to pack",
+            "page": "orders-board",
+            "icon": "PackageCheck"
+          },
+          {
+            "label": "Event check-in",
+            "page": "event-bookings",
+            "icon": "ScanLine"
+          }
+        ],
+        "OWNER": [
+          {
+            "label": "Shop desk",
+            "page": "staff-dashboard",
+            "icon": "Store"
+          },
+          {
+            "label": "Reports",
+            "page": "reports",
+            "icon": "ChartNoAxesCombined"
+          },
+          {
+            "label": "Customers",
+            "page": "customers",
+            "icon": "Users"
+          }
+        ],
+        "ADMIN": [
+          {
+            "label": "Shop desk",
+            "page": "staff-dashboard",
+            "icon": "Store"
+          },
+          {
+            "label": "Reports",
+            "page": "reports",
+            "icon": "ChartNoAxesCombined"
+          }
+        ]
+      }
+    }
+  },
+  "footer": {
+    "note": "© Folio Haven, independent bookshop",
+    "about": "Books, readings and a quiet corner to get lost in.",
+    "columns": [
+      {
+        "title": "Visit",
+        "links": [
+          {
+            "label": "Books",
+            "page": "catalogue"
+          },
+          {
+            "label": "Events calendar",
+            "page": "events-calendar"
+          },
+          {
+            "label": "About the shop",
+            "page": "about"
+          }
+        ]
+      }
+    ]
+  },
+  "menus": {
+    "account": [
+      {
+        "label": "Reading life",
+        "items": [
+          {
+            "label": "My shelf",
+            "page": "account-home",
+            "icon": "Library"
+          },
+          {
+            "label": "My orders",
+            "page": "my-orders",
+            "icon": "Package"
+          },
+          {
+            "label": "My event seats",
+            "page": "my-bookings",
+            "icon": "Ticket"
+          },
+          {
+            "label": "Notifications",
+            "page": "account-inbox",
+            "icon": "Bell",
+            "badge": "unread"
+          },
+          {
+            "label": "Profile",
+            "page": "profile",
+            "icon": "BookUser"
+          }
+        ]
+      }
+    ],
+    "staff": [
+      {
+        "label": "Today",
+        "items": [
+          {
+            "label": "Dashboard",
+            "page": "staff-dashboard",
+            "icon": "LayoutGrid"
+          },
+          {
+            "label": "Notifications",
+            "page": "staff-inbox",
+            "icon": "Bell",
+            "badge": "unread"
+          }
+        ]
+      },
+      {
+        "label": "Orders",
+        "items": [
+          {
+            "label": "Orders board",
+            "page": "orders-board",
+            "icon": "PackageCheck",
+            "badge": {
+              "entity": "Order",
+              "states": [
+                "PLACED"
+              ]
+            }
+          },
+          {
+            "label": "Order lines",
+            "page": "order-lines",
+            "icon": "ListOrdered"
+          }
+        ]
+      },
+      {
+        "label": "Shelves",
+        "items": [
+          {
+            "label": "Stock and catalogue",
+            "page": "stock",
+            "icon": "BookCopy"
+          },
+          {
+            "label": "Add book",
+            "page": "book-new",
+            "icon": "BookPlus"
+          }
+        ]
+      },
+      {
+        "label": "Events",
+        "items": [
+          {
+            "label": "Manage events",
+            "page": "events-manage",
+            "icon": "CalendarDays"
+          },
+          {
+            "label": "Event bookings",
+            "page": "event-bookings",
+            "icon": "Ticket"
+          },
+          {
+            "label": "New event",
+            "page": "event-new",
+            "icon": "CalendarPlus"
+          }
+        ]
+      },
+      {
+        "label": "Readers and numbers",
+        "items": [
+          {
+            "label": "Customers",
+            "page": "customers",
+            "icon": "Users"
+          },
+          {
+            "label": "Reports",
+            "page": "reports",
+            "icon": "ChartNoAxesCombined"
+          },
+          {
+            "label": "Settings",
+            "page": "staff-settings",
+            "icon": "Settings"
+          }
+        ]
+      }
+    ]
+  },
+  "labels": {
+    "entities": {
+      "Book": {
+        "name": "Book",
+        "plural": "Books",
+        "icon": "BookOpen"
+      },
+      "Event": {
+        "name": "Author event",
+        "plural": "Author events",
+        "icon": "CalendarDays"
+      },
+      "Order": {
+        "name": "Order",
+        "plural": "Orders",
+        "icon": "Package"
+      },
+      "Customer": {
+        "name": "Customer",
+        "plural": "Customers",
+        "icon": "Users"
+      },
+      "EventBooking": {
+        "name": "Event booking",
+        "plural": "Event bookings",
+        "icon": "Ticket"
+      },
+      "OrderLine": {
+        "name": "Order line",
+        "plural": "Order lines",
+        "icon": "ListOrdered"
+      }
+    },
+    "states": {
+      "orderFlow": {
+        "PLACED": {
+          "text": "Placed",
+          "tone": "info",
+          "icon": "ShoppingBag"
+        },
+        "PACKED": {
+          "text": "Packed",
+          "tone": "primary",
+          "icon": "PackageCheck"
+        },
+        "SHIPPED": {
+          "text": "Shipped",
+          "tone": "primary",
+          "icon": "Truck"
+        },
+        "READY_FOR_COLLECTION": {
+          "text": "Ready for collection",
+          "tone": "warning",
+          "icon": "Store"
+        },
+        "DELIVERED": {
+          "text": "Delivered",
+          "tone": "success",
+          "icon": "CircleCheck"
+        },
+        "COLLECTED": {
+          "text": "Collected",
+          "tone": "success",
+          "icon": "HandHeart"
+        },
+        "CANCELLED": {
+          "text": "Cancelled",
+          "tone": "danger",
+          "icon": "CircleX"
+        }
+      },
+      "orderLineFlow": {
+        "ACTIVE": {
+          "text": "Active",
+          "tone": "success",
+          "icon": "BookOpen"
+        },
+        "REFUNDED_OUT_OF_STOCK": {
+          "text": "Refunded, out of stock",
+          "tone": "danger",
+          "icon": "Undo2"
+        }
+      },
+      "eventBookingFlow": {
+        "CONFIRMED": {
+          "text": "Confirmed",
+          "tone": "success",
+          "icon": "Ticket"
+        },
+        "ATTENDED": {
+          "text": "Attended",
+          "tone": "muted",
+          "icon": "BadgeCheck"
+        },
+        "CANCELLED": {
+          "text": "Cancelled and refunded",
+          "tone": "danger",
+          "icon": "Undo2"
+        }
+      },
+      "eventFlow": {
+        "SCHEDULED": {
+          "text": "Scheduled",
+          "tone": "info",
+          "icon": "CalendarClock"
+        },
+        "COMPLETED": {
+          "text": "Completed",
+          "tone": "muted",
+          "icon": "CalendarCheck"
+        },
+        "CANCELLED": {
+          "text": "Cancelled by the shop",
+          "tone": "danger",
+          "icon": "CalendarX"
+        }
+      }
+    },
+    "enums": {
+      "Order.fulfilment": {
+        "POST": {
+          "text": "Post",
+          "icon": "Mail"
+        },
+        "COLLECT_IN_SHOP": {
+          "text": "Collect in shop",
+          "icon": "Store"
+        }
+      },
+      "Book.genre": {
+        "FICTION": {
+          "text": "Fiction"
+        },
+        "NON_FICTION": {
+          "text": "Non-fiction"
+        },
+        "POETRY": {
+          "text": "Poetry"
+        },
+        "CHILDREN": {
+          "text": "Children"
+        },
+        "FANTASY": {
+          "text": "Fantasy"
+        },
+        "MYSTERY": {
+          "text": "Mystery"
+        }
+      },
+      "Customer.favouriteGenre": {
+        "FICTION": {
+          "text": "Fiction"
+        },
+        "NON_FICTION": {
+          "text": "Non-fiction"
+        },
+        "POETRY": {
+          "text": "Poetry"
+        },
+        "CHILDREN": {
+          "text": "Children"
+        },
+        "FANTASY": {
+          "text": "Fantasy"
+        },
+        "MYSTERY": {
+          "text": "Mystery"
+        }
+      }
+    },
+    "bands": {
+      "Book.stock": [
+        {
+          "lt": 1,
+          "text": "Out of stock",
+          "tone": "danger"
+        },
+        {
+          "lt": 3,
+          "text": "Low stock",
+          "tone": "warning"
+        },
+        {
+          "text": "In stock",
+          "tone": "success"
+        }
+      ]
+    },
+    "fields": {
+      "Order.fulfilment": "Delivery or collection",
+      "Event.capacity": "Seats",
+      "Event.ticketPrice": "Ticket price",
+      "Book.stock": "Copies in stock"
+    },
+    "formats": {
+      "Book.cover": {
+        "image": {
+          "size": "sm",
+          "shape": "square"
+        }
+      },
+      "Event.image": {
+        "image": {
+          "size": "sm",
+          "shape": "square"
+        }
+      },
+      "Order.customer": {
+        "avatar": true
+      }
+    }
+  },
+  "auth": {
+    "signInPage": "login",
+    "registerPage": "join",
+    "landing": {
+      "CUSTOMER": "home",
+      "BOOKSELLER": "staff-dashboard",
+      "OWNER": "staff-dashboard",
+      "ADMIN": "staff-dashboard",
+      "*": "home"
+    }
+  },
+  "entities": {
+    "Customer": {
+      "api": {
+        "list": "OWNER|BOOKSELLER|ADMIN",
+        "detail": "CUSTOMER|OWNER|BOOKSELLER|ADMIN",
+        "create": "OWNER|ADMIN",
+        "update": "CUSTOMER|OWNER|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "name",
+          "email",
+          "phone",
+          "favouriteGenre"
+        ],
+        "form": [
+          "name",
+          "email",
+          "phone",
+          "favouriteGenre"
+        ],
+        "search": [
+          "name",
+          "email"
+        ]
+      }
+    },
+    "Book": {
+      "api": {
+        "list": "CUSTOMER|BOOKSELLER|OWNER|ADMIN",
+        "detail": "CUSTOMER|BOOKSELLER|OWNER|ADMIN",
+        "create": "BOOKSELLER|OWNER|ADMIN",
+        "update": "BOOKSELLER|OWNER|ADMIN",
+        "delete": "OWNER|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "cover",
+          "title",
+          "author",
+          "genre",
+          "price",
+          "stock"
+        ],
+        "form": [
+          "title",
+          "author",
+          "isbn",
+          "price",
+          "stock",
+          "genre",
+          "cover",
+          "description"
+        ],
+        "search": [
+          "title",
+          "author",
+          "isbn"
+        ],
+        "public": [
+          "title",
+          "slug",
+          "author",
+          "price",
+          "stock",
+          "genre",
+          "cover",
+          "description"
+        ],
+        "publicKey": "slug",
+        "filters": {
+          "genreIn": {
+            "field": "genre",
+            "op": "in"
+          }
+        }
+      }
+    },
+    "Event": {
+      "api": {
+        "list": "CUSTOMER|BOOKSELLER|OWNER|ADMIN",
+        "detail": "CUSTOMER|BOOKSELLER|OWNER|ADMIN",
+        "create": "BOOKSELLER|OWNER|ADMIN",
+        "update": "BOOKSELLER|OWNER|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "title",
+          "startsAt",
+          "endsAt",
+          "capacity",
+          "ticketPrice",
+          "state"
+        ],
+        "form": [
+          "title",
+          "description",
+          "startsAt",
+          "endsAt",
+          "capacity",
+          "featuredBook",
+          "ticketPrice",
+          "image",
+          "nearlyFullNotified",
+          "seatsTaken"
+        ],
+        "search": [
+          "title"
+        ],
+        "dateField": "startsAt",
+        "public": [
+          "title",
+          "slug",
+          "description",
+          "startsAt",
+          "endsAt",
+          "capacity",
+          "featuredBook",
+          "ticketPrice",
+          "image"
+        ],
+        "publicKey": "slug"
+      },
+      "publicWhere": {
+        "state": [
+          "SCHEDULED"
+        ]
+      }
+    },
+    "Order": {
+      "api": {
+        "list": "CUSTOMER|BOOKSELLER|OWNER|ADMIN",
+        "detail": "CUSTOMER|BOOKSELLER|OWNER|ADMIN",
+        "create": "CUSTOMER|BOOKSELLER|OWNER|ADMIN",
+        "update": "BOOKSELLER|OWNER|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "orderNumber",
+          "customer",
+          "total",
+          "fulfilment",
+          "placedAt",
+          "state"
+        ],
+        "form": [
+          "customer",
+          "fulfilment",
+          "deliveryAddress"
+        ],
+        "search": [
+          "orderNumber"
+        ],
+        "dateField": "placedAt"
+      }
+    },
+    "EventBooking": {
+      "api": {
+        "list": "CUSTOMER|BOOKSELLER|OWNER|ADMIN",
+        "detail": "CUSTOMER|BOOKSELLER|OWNER|ADMIN",
+        "create": "CUSTOMER|BOOKSELLER|OWNER|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "event",
+          "customer",
+          "seats",
+          "amountPaid",
+          "bookedAt",
+          "state"
+        ],
+        "form": [
+          "event",
+          "seats"
+        ],
+        "search": [
+          "reference"
+        ],
+        "dateField": "bookedAt"
+      }
+    },
+    "OrderLine": {
+      "api": {
+        "list": "CUSTOMER|BOOKSELLER|OWNER|ADMIN",
+        "detail": "CUSTOMER|BOOKSELLER|OWNER|ADMIN",
+        "create": "CUSTOMER|BOOKSELLER|OWNER|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "order",
+          "book",
+          "quantity",
+          "unitPrice",
+          "state"
+        ],
+        "form": [
+          "order",
+          "book",
+          "quantity"
+        ],
+        "search": []
+      }
+    }
+  }
+}

@@ -1,0 +1,149 @@
+{
+  "kind": "stateMachine",
+  "name": "runFlow",
+  "subject": "Run",
+  "initial": "SCHEDULED",
+  "states": [
+    "SCHEDULED",
+    "COMPLETED",
+    "CANCELLED"
+  ],
+  "final": [
+    "COMPLETED",
+    "CANCELLED"
+  ],
+  "transitions": [
+    {
+      "action": "complete",
+      "label": "Mark completed",
+      "from": [
+        "SCHEDULED"
+      ],
+      "to": "COMPLETED",
+      "roles": "GROUP_LEADER|ORGANISER",
+      "effects": [
+        {
+          "set": {
+            "completedAt": "$now"
+          }
+        }
+      ]
+    },
+    {
+      "action": "cancel",
+      "label": "Cancel run",
+      "from": [
+        "SCHEDULED"
+      ],
+      "to": "CANCELLED",
+      "roles": "GROUP_LEADER|ORGANISER",
+      "pre": {
+        "requireNote": "Why is the run cancelled?"
+      },
+      "effects": [
+        {
+          "set": {
+            "cancelledAt": "$now",
+            "cancelReason": "$note"
+          }
+        },
+        {
+          "notify": {
+            "to": {
+              "roles": [
+                "MEMBER"
+              ]
+            },
+            "title": "Run cancelled: {title}",
+            "body": "{$note}",
+            "kind": "runs"
+          }
+        }
+      ],
+      "ui": {
+        "confirm": "Cancel this run?",
+        "danger": true
+      }
+    }
+  ],
+  "procedures": [
+    {
+      "name": "createRun",
+      "label": "Add a run or event",
+      "roles": "GROUP_LEADER|ORGANISER",
+      "input": {
+        "title": {
+          "type": "string",
+          "required": true,
+          "max": 200,
+          "label": "Title"
+        },
+        "group": {
+          "type": "ref",
+          "entity": "RunningGroup",
+          "required": true,
+          "label": "Running group"
+        },
+        "startsAt": {
+          "type": "datetime",
+          "required": true,
+          "label": "Starts at"
+        },
+        "meetingPoint": {
+          "type": "string",
+          "required": true,
+          "max": 200,
+          "label": "Meeting point"
+        },
+        "kind": {
+          "type": "enumOf",
+          "of": "Run.kind",
+          "required": true,
+          "label": "Type"
+        },
+        "distanceKm": {
+          "type": "int",
+          "min": 0,
+          "max": 500,
+          "label": "Distance (km)"
+        },
+        "capacity": {
+          "type": "int",
+          "min": 1,
+          "max": 1000,
+          "label": "Maximum sign-ups"
+        }
+      },
+      "steps": [
+        {
+          "create": "Run",
+          "data": {
+            "title": "$input.title",
+            "group": "$input.group",
+            "startsAt": "$input.startsAt",
+            "meetingPoint": "$input.meetingPoint",
+            "kind": "$input.kind",
+            "distanceKm": "$input.distanceKm",
+            "capacity": "$input.capacity"
+          },
+          "as": "r"
+        },
+        {
+          "notify": {
+            "to": {
+              "roles": [
+                "MEMBER"
+              ]
+            },
+            "title": "New run: {$input.title}",
+            "kind": "runs"
+          }
+        }
+      ],
+      "returns": {
+        "id": "$r.id",
+        "message": "Run added to the calendar."
+      }
+    }
+  ]
+}

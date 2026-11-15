@@ -1,0 +1,22 @@
+{"kind": "stateMachine", "name": "exhibitFlow", "label": "Exhibit", "subject": "Exhibit", "initial": "DRAFT", "states": ["DRAFT", "PUBLISHED", "ARCHIVED"], "final": ["ARCHIVED"], "transitions": [
+  {"action": "publish", "label": "Publish", "from": ["DRAFT"], "to": "PUBLISHED", "roles": "CURATOR", "ui": {"successToast": "Exhibit published."}},
+  {"action": "unpublish", "label": "Back to draft", "from": ["PUBLISHED"], "to": "DRAFT", "roles": "CURATOR", "ui": {"successToast": "Exhibit is a draft again."}},
+  {
+    "action": "archive",
+    "label": "Archive",
+    "from": ["PUBLISHED", "DRAFT"],
+    "to": "ARCHIVED",
+    "roles": "CURATOR",
+    "effects": [
+      {"if": {"$row.qrPrinted": true}, "then": [
+        {"notify": {
+          "to": {"roles": ["CURATOR"]},
+          "title": "Archived exhibit {title} still has a printed QR code in the gallery",
+          "body": "Remove the QR code for {exhibitCode}.",
+          "kind": "qr"
+        }}
+      ]}
+    ],
+    "ui": {"confirm": "Archive this exhibit?", "danger": true}
+  }
+]}

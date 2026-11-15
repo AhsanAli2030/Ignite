@@ -1,0 +1,18 @@
+{"kind": "stateMachine", "name": "expenseFlow", "label": "Expense", "subject": "Expense", "initial": "ACTIVE", "states": ["ACTIVE", "DELETED"], "final": ["DELETED"], "transitions": [
+  {
+    "action": "delete",
+    "label": "Delete expense",
+    "from": ["ACTIVE"],
+    "to": "DELETED",
+    "roles": "MEMBER",
+    "pre": {"where": [{"test": {"$row.group.state": "ACTIVE"}, "message": "The group is archived"}], "exists": [
+      {"entity": "Membership", "where": {"id": "$row.addedBy", "user": "$actor.id"}, "message": "Only the member who added the expense can delete it", "status": 403}
+    ]},
+    "effects": [
+      {"set": {"deletedAt": "$now"}},
+      {"find": "Membership", "where": {"group": "$row.group", "user": "$actor.id"}, "as": "me"},
+      {"set": {"deletedBy": "$me.id"}}
+    ],
+    "ui": {"confirm": "Delete this expense? It stays in history marked as deleted.", "danger": true}
+  }
+]}

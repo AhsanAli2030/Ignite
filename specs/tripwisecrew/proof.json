@@ -1,0 +1,435 @@
+{
+  "gaps": [
+    {
+      "need": "R27 weekly pre-departure summary, R30 start time on the activity's day, and R8 removal of a revoked traveller's trip membership",
+      "why": "Timers only fire state moves, so nothing can run on a weekly schedule. Predicates compare paths, so they can't compare a datetime's calendar day with a date. Steps have no delete, so the TripMember row made on accept stays after a revoke.",
+      "closest": "The invitation state is the access check. Chat and suggesting look for an ACCEPTED invitation, and notifications go only to accepted travellers, so a revoked traveller is cut off there. The summary counts have to be read from the activity list."
+    },
+    {
+      "need": "Test C1: Organiser creates a week-long trip",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C2: End date before start date is refused",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C3: Same-day trip is allowed",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C12: Drag does not move an activity to another day",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C13: Activity day outside the trip is refused",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C14: Map draws only located stops in sequence",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C24: Budget split by category",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C27: Weekly pre-departure summary",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C28: Tags shown as chips",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C29: Trips calendar",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    }
+  ],
+  "api": {
+    "passed": 8,
+    "failed": 23,
+    "results": [
+      {
+        "id": "G1",
+        "name": "anonymous reads expose only ui.public fields",
+        "ok": true,
+        "ms": 1
+      },
+      {
+        "id": "G2",
+        "name": "rows outside publicWhere are invisible anonymously",
+        "ok": true,
+        "ms": 1
+      },
+      {
+        "id": "G3",
+        "name": "list access follows api.list for every role",
+        "ok": false,
+        "ms": 17830,
+        "error": "ADMIN GET trips: expected 403, got 404"
+      },
+      {
+        "id": "G4",
+        "name": "system-only actions have no HTTP route",
+        "ok": false,
+        "ms": 5,
+        "error": "list Activity: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/tripwisecrew/activities?limit=1\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "G5",
+        "name": "each workflow subject's state equals its last history entry",
+        "ok": false,
+        "ms": 7,
+        "error": "list Activity: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/tripwisecrew/activities?limit=25\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "G6",
+        "name": "a list matches a unique field exactly (what a page loading a record by it relies on)",
+        "ok": true,
+        "ms": 8
+      },
+      {
+        "id": "G7",
+        "name": "two new customers can't see each other's rows or anyone else's",
+        "ok": true,
+        "ms": 4803
+      },
+      {
+        "id": "G8",
+        "name": "a new customer can't open or act on somebody else's record",
+        "ok": true,
+        "ms": 755
+      },
+      {
+        "id": "G9",
+        "name": "server-owned fields refuse writes from the API",
+        "ok": true,
+        "ms": 2
+      },
+      {
+        "id": "G10",
+        "name": "pressing the same action twice at once has at most one winner",
+        "ok": true,
+        "ms": 2
+      },
+      {
+        "id": "C25",
+        "name": "Zero or negative budget amount refused",
+        "ok": false,
+        "ms": 181,
+        "error": "find Trip:name=Lisbon Long Weekend: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/tripwisecrew/trips?q=Lisbon%20Long%20Weekend&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C26",
+        "name": "Traveller cannot see the budget",
+        "ok": false,
+        "ms": 65,
+        "error": "find Trip:name=Lisbon Long Weekend: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/tripwisecrew/trips?q=Lisbon%20Long%20Weekend&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C30",
+        "name": "Start time must be on the activity's day",
+        "ok": false,
+        "ms": 164,
+        "error": "find Trip:name=Lisbon Long Weekend: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/tripwisecrew/trips?q=Lisbon%20Long%20Weekend&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C4",
+        "name": "Traveller suggests an activity",
+        "ok": false,
+        "ms": 1668,
+        "error": "find Trip:name=Lisbon Long Weekend: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/tripwisecrew/trips?q=Lisbon%20Long%20Weekend&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C31",
+        "name": "Traveller cannot suggest in a trip not accepted",
+        "ok": false,
+        "ms": 1918,
+        "error": "find Trip:name=Highlands Hiking Week: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/tripwisecrew/trips?q=Highlands%20Hiking%20Week&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C5",
+        "name": "Organiser confirms a suggestion",
+        "ok": false,
+        "ms": 64,
+        "error": "find Trip:name=Lisbon Long Weekend: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/tripwisecrew/trips?q=Lisbon%20Long%20Weekend&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C15",
+        "name": "Bad coordinates are refused",
+        "ok": false,
+        "ms": 33,
+        "error": "bad target \"seed-trip-1\" (expected $alias or Entity:field=value)"
+      },
+      {
+        "id": "C6",
+        "name": "Traveller cannot confirm or decline",
+        "ok": false,
+        "ms": 809,
+        "error": "find Trip:name=Lisbon Long Weekend: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/tripwisecrew/trips?q=Lisbon%20Long%20Weekend&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C16",
+        "name": "Organiser invites a traveller",
+        "ok": false,
+        "ms": 1205,
+        "error": "step 3 (GET /tripwisecrew/invitations/cmwgux9dg000gtdr9ecbebger): expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/tripwisecrew/invitations/cmwgux9dg000gtdr9ecbebger\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C17",
+        "name": "Traveller cannot create trips or invite",
+        "ok": false,
+        "ms": 1015,
+        "error": "step 2 (GET /tripwisecrew/invitations?email=nobodyc-mwguwmio-26%40example.com): expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/tripwisecrew/invitations?email=nobodyc-mwguwmio-26%40example.com\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C7",
+        "name": "Decline needs a note",
+        "ok": false,
+        "ms": 64,
+        "error": "find Trip:name=Lisbon Long Weekend: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/tripwisecrew/trips?q=Lisbon%20Long%20Weekend&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C18",
+        "name": "Traveller accepts and sees the trip",
+        "ok": false,
+        "ms": 1402,
+        "error": "step 4 (GET /tripwisecrew/invitations/cmwguxb71000ntdr9vqiitnjn): expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/tripwisecrew/invitations/cmwguxb71000ntdr9vqiitnjn\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C8",
+        "name": "Declined activity is final",
+        "ok": false,
+        "ms": 21,
+        "error": "find Trip:name=Lisbon Long Weekend: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/tripwisecrew/trips?q=Lisbon%20Long%20Weekend&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C19",
+        "name": "No access before acceptance or on someone else's invitation",
+        "ok": false,
+        "ms": 1103,
+        "error": "bad target \"seed-trip-1\" (expected $alias or Entity:field=value)"
+      },
+      {
+        "id": "C9",
+        "name": "Confirmed activity moved back to suggested",
+        "ok": false,
+        "ms": 23,
+        "error": "find Trip:name=Lisbon Long Weekend: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/tripwisecrew/trips?q=Lisbon%20Long%20Weekend&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C20",
+        "name": "Duplicate invitation is refused",
+        "ok": true,
+        "ms": 1157
+      },
+      {
+        "id": "C10",
+        "name": "Organiser reorders a day",
+        "ok": false,
+        "ms": 24,
+        "error": "find Trip:name=Lisbon Long Weekend: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/tripwisecrew/trips?q=Lisbon%20Long%20Weekend&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C21",
+        "name": "Revoking removes access",
+        "ok": false,
+        "ms": 2124,
+        "error": "step 5 (GET /tripwisecrew/invitations/cmwguxe3z001etdr9d0orei0h): expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/tripwisecrew/invitations/cmwguxe3z001etdr9d0orei0h\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C11",
+        "name": "Traveller cannot reorder",
+        "ok": false,
+        "ms": 554,
+        "error": "find Trip:name=Lisbon Long Weekend: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/tripwisecrew/trips?q=Lisbon%20Long%20Weekend&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C22",
+        "name": "Group chat message",
+        "ok": false,
+        "ms": 1356,
+        "error": "step 5 (GET /tripwisecrew/messages/cmwguxg84001vtdr958m2gd4c): expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/tripwisecrew/messages/cmwguxg84001vtdr958m2gd4c\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C23",
+        "name": "Empty message and outsiders are refused",
+        "ok": false,
+        "ms": 913,
+        "error": "step 6 (GET /tripwisecrew/messages?trip=seed-trip-1): expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/tripwisecrew/messages?trip=seed-trip-1\",\"error\":\"Not Found\",\"statusCode\":404}"
+      }
+    ]
+  },
+  "at": "2026-11-14T20:28:03.073Z",
+  "unproven": [
+    {
+      "where": "workflows/G3",
+      "message": "The test \"list access follows api.list for every role\" failed: ADMIN GET trips: expected 403, got 404"
+    },
+    {
+      "where": "workflows/G4",
+      "message": "The test \"system-only actions have no HTTP route\" failed: list Activity: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/tripwisecrew/activities?limit=1\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/G5",
+      "message": "The test \"each workflow subject's state equals its last history entry\" failed: list Activity: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/tripwisecrew/activities?limit=25\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C25",
+      "message": "The test \"Zero or negative budget amount refused\" failed: find Trip:name=Lisbon Long Weekend: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/tripwisecrew/trips?q=Lisbon%20Long%20Weekend&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C26",
+      "message": "The test \"Traveller cannot see the budget\" failed: find Trip:name=Lisbon Long Weekend: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/tripwisecrew/trips?q=Lisbon%20Long%20Weekend&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C30",
+      "message": "The test \"Start time must be on the activity's day\" failed: find Trip:name=Lisbon Long Weekend: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/tripwisecrew/trips?q=Lisbon%20Long%20Weekend&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C4",
+      "message": "The test \"Traveller suggests an activity\" failed: find Trip:name=Lisbon Long Weekend: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/tripwisecrew/trips?q=Lisbon%20Long%20Weekend&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C31",
+      "message": "The test \"Traveller cannot suggest in a trip not accepted\" failed: find Trip:name=Highlands Hiking Week: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/tripwisecrew/trips?q=Highlands%20Hiking%20Week&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C5",
+      "message": "The test \"Organiser confirms a suggestion\" failed: find Trip:name=Lisbon Long Weekend: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/tripwisecrew/trips?q=Lisbon%20Long%20Weekend&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C15",
+      "message": "The test \"Bad coordinates are refused\" failed: bad target \"seed-trip-1\" (expected $alias or Entity:field=value)"
+    },
+    {
+      "where": "workflows/C6",
+      "message": "The test \"Traveller cannot confirm or decline\" failed: find Trip:name=Lisbon Long Weekend: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/tripwisecrew/trips?q=Lisbon%20Long%20Weekend&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C16",
+      "message": "The test \"Organiser invites a traveller\" failed: step 3 (GET /tripwisecrew/invitations/cmwgux9dg000gtdr9ecbebger): expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/tripwisecrew/invitations/cmwgux9dg000gtdr9ecbebger\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C17",
+      "message": "The test \"Traveller cannot create trips or invite\" failed: step 2 (GET /tripwisecrew/invitations?email=nobodyc-mwguwmio-26%40example.com): expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/tripwisecrew/invitations?email=nobodyc-mwguwmio-26%40example.com\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C7",
+      "message": "The test \"Decline needs a note\" failed: find Trip:name=Lisbon Long Weekend: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/tripwisecrew/trips?q=Lisbon%20Long%20Weekend&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C18",
+      "message": "The test \"Traveller accepts and sees the trip\" failed: step 4 (GET /tripwisecrew/invitations/cmwguxb71000ntdr9vqiitnjn): expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/tripwisecrew/invitations/cmwguxb71000ntdr9vqiitnjn\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C8",
+      "message": "The test \"Declined activity is final\" failed: find Trip:name=Lisbon Long Weekend: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/tripwisecrew/trips?q=Lisbon%20Long%20Weekend&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C19",
+      "message": "The test \"No access before acceptance or on someone else's invitation\" failed: bad target \"seed-trip-1\" (expected $alias or Entity:field=value)"
+    },
+    {
+      "where": "workflows/C9",
+      "message": "The test \"Confirmed activity moved back to suggested\" failed: find Trip:name=Lisbon Long Weekend: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/tripwisecrew/trips?q=Lisbon%20Long%20Weekend&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C10",
+      "message": "The test \"Organiser reorders a day\" failed: find Trip:name=Lisbon Long Weekend: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/tripwisecrew/trips?q=Lisbon%20Long%20Weekend&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C21",
+      "message": "The test \"Revoking removes access\" failed: step 5 (GET /tripwisecrew/invitations/cmwguxe3z001etdr9d0orei0h): expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/tripwisecrew/invitations/cmwguxe3z001etdr9d0orei0h\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C11",
+      "message": "The test \"Traveller cannot reorder\" failed: find Trip:name=Lisbon Long Weekend: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/tripwisecrew/trips?q=Lisbon%20Long%20Weekend&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C22",
+      "message": "The test \"Group chat message\" failed: step 5 (GET /tripwisecrew/messages/cmwguxg84001vtdr958m2gd4c): expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/tripwisecrew/messages/cmwguxg84001vtdr958m2gd4c\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C23",
+      "message": "The test \"Empty message and outsiders are refused\" failed: step 6 (GET /tripwisecrew/messages?trip=seed-trip-1): expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/tripwisecrew/messages?trip=seed-trip-1\",\"error\":\"Not Found\",\"statusCode\":404}"
+    }
+  ],
+  "tier": "complex",
+  "domain": null,
+  "browser": {
+    "app": "tripwisecrew",
+    "database": "tripwisecrew_proof_mwgzr383",
+    "passed": 0,
+    "failed": 8,
+    "results": [
+      {
+        "id": "C4",
+        "name": "Traveller suggests an activity",
+        "ok": false,
+        "ms": 36288,
+        "error": "suggestActivity (form on /my/trips/[id]): for: Timeout 25000ms exceeded.. The page says: Trips · Tripwise Crew. At /organiser/trips, picture: /var/folders/rw/rwv18jqs6fg1w6v5j89nym640000gn/T/cc-proof/suggestActivity-mwgzsnno.png"
+      },
+      {
+        "id": "C5",
+        "name": "Organiser confirms a suggestion",
+        "ok": false,
+        "ms": 25736,
+        "error": "suggestActivity (form on /my/trips/[id]): for: Timeout 25000ms exceeded.. The page says: Trips · Tripwise Crew. At /organiser/trips, picture: /var/folders/rw/rwv18jqs6fg1w6v5j89nym640000gn/T/cc-proof/suggestActivity-mwgzt7j8.png"
+      },
+      {
+        "id": "C16",
+        "name": "Organiser invites a traveller",
+        "ok": false,
+        "ms": 4587,
+        "error": "step 3 $row.invitedAt: expected more than 0, got \"2026-11-14T22:44:17.525Z\""
+      },
+      {
+        "id": "C18",
+        "name": "Traveller accepts and sees the trip",
+        "ok": false,
+        "ms": 9091,
+        "error": "step 4 $row.respondedAt: expected more than 0, got \"2026-11-14T22:44:26.617Z\""
+      },
+      {
+        "id": "C9",
+        "name": "Confirmed activity moved back to suggested",
+        "ok": false,
+        "ms": 25456,
+        "error": "suggestActivity (form on /my/trips/[id]): for: Timeout 25000ms exceeded.. The page says: Trips · Tripwise Crew. At /organiser/trips, picture: /var/folders/rw/rwv18jqs6fg1w6v5j89nym640000gn/T/cc-proof/suggestActivity-mwgzu1ru.png"
+      },
+      {
+        "id": "C10",
+        "name": "Organiser reorders a day",
+        "ok": false,
+        "ms": 25523,
+        "error": "suggestActivity (form on /my/trips/[id]): for: Timeout 25000ms exceeded.. The page says: Trips · Tripwise Crew. At /organiser/trips, picture: /var/folders/rw/rwv18jqs6fg1w6v5j89nym640000gn/T/cc-proof/suggestActivity-mwgzulhp.png"
+      },
+      {
+        "id": "C21",
+        "name": "Revoking removes access",
+        "ok": false,
+        "ms": 4582,
+        "error": "no page offers \"invitationFlow.revoke\" to this person: the screens can't do what the API can"
+      },
+      {
+        "id": "C22",
+        "name": "Group chat message",
+        "ok": false,
+        "ms": 30741,
+        "error": "postMessage (form on /organiser/trips/[id]/chat): for: Timeout 25000ms exceeded.. The page says: My trips · Tripwise Crew. At /my/trips, picture: /var/folders/rw/rwv18jqs6fg1w6v5j89nym640000gn/T/cc-proof/postMessage-mwgzvcqa.png"
+      }
+    ]
+  }
+}

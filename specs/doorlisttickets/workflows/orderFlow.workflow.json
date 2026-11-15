@@ -1,0 +1,156 @@
+{
+  "kind": "stateMachine",
+  "name": "orderFlow",
+  "label": "Order",
+  "subject": "Order",
+  "initial": "PENDING",
+  "states": ["PENDING", "PAID", "EXPIRED", "CANCELLED", "REFUNDED"],
+  "final": ["EXPIRED", "CANCELLED", "REFUNDED"],
+  "transitions": [
+    {
+      "action": "pay",
+      "label": "Pay",
+      "from": ["PENDING"],
+      "to": "PAID",
+      "roles": "CUSTOMER",
+      "effects": [
+        {"create": "Ticket", "data": {
+          "order": "$row.id",
+          "event": "$row.event",
+          "ticketType": "$row.ticketType",
+          "buyer": "$row.buyer",
+          "code": {"fmt": "T-{id}-1"},
+          "qrCode": {"fmt": "T-{id}-1"}
+        }},
+        {"if": {"$row.quantity": {"gte": 2}}, "then": [
+          {"create": "Ticket", "data": {
+            "order": "$row.id",
+            "event": "$row.event",
+            "ticketType": "$row.ticketType",
+            "buyer": "$row.buyer",
+            "code": {"fmt": "T-{id}-2"},
+            "qrCode": {"fmt": "T-{id}-2"}
+          }}
+        ]},
+        {"if": {"$row.quantity": {"gte": 3}}, "then": [
+          {"create": "Ticket", "data": {
+            "order": "$row.id",
+            "event": "$row.event",
+            "ticketType": "$row.ticketType",
+            "buyer": "$row.buyer",
+            "code": {"fmt": "T-{id}-3"},
+            "qrCode": {"fmt": "T-{id}-3"}
+          }}
+        ]},
+        {"if": {"$row.quantity": {"gte": 4}}, "then": [
+          {"create": "Ticket", "data": {
+            "order": "$row.id",
+            "event": "$row.event",
+            "ticketType": "$row.ticketType",
+            "buyer": "$row.buyer",
+            "code": {"fmt": "T-{id}-4"},
+            "qrCode": {"fmt": "T-{id}-4"}
+          }}
+        ]},
+        {"if": {"$row.quantity": {"gte": 5}}, "then": [
+          {"create": "Ticket", "data": {
+            "order": "$row.id",
+            "event": "$row.event",
+            "ticketType": "$row.ticketType",
+            "buyer": "$row.buyer",
+            "code": {"fmt": "T-{id}-5"},
+            "qrCode": {"fmt": "T-{id}-5"}
+          }}
+        ]},
+        {"if": {"$row.quantity": {"gte": 6}}, "then": [
+          {"create": "Ticket", "data": {
+            "order": "$row.id",
+            "event": "$row.event",
+            "ticketType": "$row.ticketType",
+            "buyer": "$row.buyer",
+            "code": {"fmt": "T-{id}-6"},
+            "qrCode": {"fmt": "T-{id}-6"}
+          }}
+        ]},
+        {"notify": {
+          "to": "$row.buyer",
+          "title": "Your tickets for the show are ready",
+          "body": "{quantity} ticket(s), each with a QR code, are under My tickets.",
+          "link": "myTickets",
+          "kind": "orders"
+        }}
+      ],
+      "implements": ["R3"]
+    },
+    {"action": "expireOrder", "label": "Expire hold", "from": ["PENDING"], "to": "EXPIRED", "roles": "ORGANISER|system", "effects": [{"use": "releaseSeats"}], "timeout": {"after": "PT10M", "since": "placedAt"}, "implements": ["R9"]},
+    {"action": "cancelOrder", "label": "Cancel", "from": ["PENDING"], "to": "CANCELLED", "roles": "CUSTOMER|ORGANISER|system", "effects": [{"use": "releaseSeats"}]},
+    {
+      "action": "refund",
+      "label": "Refund",
+      "from": ["PAID"],
+      "to": "REFUNDED",
+      "roles": "ORGANISER|system",
+      "pre": {"requireNote": "Why is this order being refunded?"},
+      "effects": [
+        {"use": "releaseSeats"},
+        {"transition": {
+          "workflow": "ticketFlow",
+          "action": "voidTicket",
+          "targets": "$row.tickets",
+          "when": ["VALID"],
+          "note": "Order refunded"
+        }},
+        {"notify": {
+          "to": "$row.buyer",
+          "title": "Your order has been refunded in full",
+          "body": "{total} is being returned to you.",
+          "link": "myTickets",
+          "kind": "orders"
+        }}
+      ],
+      "implements": ["R12"]
+    }
+  ],
+  "procedures": [
+    {
+      "name": "placeOrder",
+      "label": "Buy tickets",
+      "roles": "CUSTOMER",
+      "input": {"ticketType": {"type": "ref", "entity": "TicketType", "required": true, "label": "Ticket type"}, "quantity": {"type": "int", "required": true, "min": 1, "max": 6, "label": "Number of tickets"}, "buyerName": {"type": "string", "required": true, "max": 120, "label": "Your name"}, "buyerEmail": {
+        "type": "string",
+        "required": true,
+        "max": 200,
+        "label": "Your email"
+      }},
+      "steps": [
+        {"find": "TicketType", "id": "$input.ticketType", "as": "tt"},
+        {"find": "Event", "id": "$tt.event", "as": "ev"},
+        {"assert": {"$ev.state": "ON_SALE"}, "message": "Tickets can only be bought while the event is on sale."},
+        {"adjust": "TicketType", "id": "$tt.id", "field": "sold", "by": "$input.quantity", "min": 0, "max": "$tt.quantity", "message": "Not enough tickets left for that type.", "as": "adj"},
+        {
+          "create": "Order",
+          "data": {"customer": "$actor.customer.id", "event": "$tt.event", "ticketType": "$tt.id", "buyer": "$actor.id", "buyerName": "$input.buyerName", "buyerEmail": "$input.buyerEmail", "quantity": "$input.quantity", "total": {"mul": ["$tt.price", "$input.quantity"]}, "placedAt": "$now"},
+          "as": "ord"
+        },
+        {"if": {"$adj.after": {"gte": "$tt.quantity"}}, "then": [
+          {"update": "TicketType", "where": {"id": "$tt.id"}, "set": {"soldOut": true}},
+          {"find": "TicketType", "where": {"event": "$tt.event", "soldOut": false}, "as": "left", "require": false},
+          {"if": {"$left": {"isNull": true}}, "then": [
+            {"transition": {
+              "workflow": "eventFlow",
+              "action": "markSoldOut",
+              "target": "$tt.event",
+              "when": ["ON_SALE"]
+            }}
+          ]}
+        ]}
+      ],
+      "returns": {"id": "$ord.id", "message": "Tickets held for 10 minutes. Pay to confirm."},
+      "implements": ["R2", "R7", "R8"]
+    }
+  ],
+  "fragments": {"releaseSeats": [
+    {"adjust": "TicketType", "id": "$row.ticketType", "field": "sold", "by": {"neg": "$row.quantity"}, "min": 0, "message": "Seat count is out of step."},
+    {"update": "TicketType", "where": {"id": "$row.ticketType"}, "set": {"soldOut": false}}
+  ]}
+}

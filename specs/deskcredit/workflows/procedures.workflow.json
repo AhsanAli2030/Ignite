@@ -1,0 +1,193 @@
+{"kind": "procedures", "procedures": [
+  {
+    "name": "buyCredits",
+    "label": "Buy extra credits",
+    "roles": "MEMBER|COMPANY_ADMIN",
+    "input": {"credits": {"type": "int", "required": true, "min": 1, "max": 10000, "label": "Credits to buy"}},
+    "steps": [
+      {"find": "MemberProfile", "where": {"user": "$actor.id"}, "as": "m"},
+      {
+        "if": {"$m.companyAccount": {"isNull": false}},
+        "then": [
+          {"find": "Company", "id": "$m.companyAccount", "as": "c"},
+          {"assert": {"$m.isCompanyAdmin": true}, "message": "Only your company admin can buy credits for the shared pool", "status": 403},
+          {"adjust": "Company", "id": "$c.id", "field": "sharedCreditsRemaining", "by": "$input.credits", "message": "Could not add credits"},
+          {"create": "CreditPurchase", "data": {
+            "member": "$m.id",
+            "company": "$c.id",
+            "credits": "$input.credits",
+            "pricePerCredit": 200,
+            "amount": {"mul": ["$input.credits", 200]},
+            "purchasedAt": "$now"
+          }},
+          {"create": "CreditLedger", "data": {
+            "member": "$m.id",
+            "company": "$c.id",
+            "delta": "$input.credits",
+            "reason": "PURCHASE"
+          }}
+        ],
+        "else": [
+          {"find": "Membership", "where": {"member": "$m.id", "state": "ACTIVE"}, "as": "ms", "message": "You need an active membership to buy credits"},
+          {"adjust": "Membership", "id": "$ms.id", "field": "creditsRemaining", "by": "$input.credits", "message": "Could not add credits"},
+          {"create": "CreditPurchase", "data": {
+            "member": "$m.id",
+            "credits": "$input.credits",
+            "pricePerCredit": 200,
+            "amount": {"mul": ["$input.credits", 200]},
+            "purchasedAt": "$now"
+          }},
+          {"create": "CreditLedger", "data": {"member": "$m.id", "delta": "$input.credits", "reason": "PURCHASE"}}
+        ]
+      }
+    ],
+    "ui": {"successToast": "Credits added. They will be billed on your next invoice."},
+    "implements": ["R23", "R24", "R25", "R26"]
+  },
+  {
+    "name": "createPlan",
+    "label": "Create plan",
+    "roles": "MANAGER",
+    "input": {"name": {"type": "string", "required": true, "max": 80}, "unlimited": {"type": "boolean", "default": false}, "monthlyCredits": {"type": "int", "min": 1, "max": 100000}, "monthlyPrice": {"type": "money", "required": true, "min": 0}},
+    "pre": {"where": [
+      {
+        "test": {"any": [
+          {"$input.unlimited": true, "$input.monthlyCredits": {"isNull": true}},
+          {"$input.unlimited": false, "$input.monthlyCredits": {"gte": 1}}
+        ]},
+        "message": "Unlimited plans have no monthly credits; other plans need at least 1"
+      }
+    ]},
+    "steps": [
+      {
+        "create": "Plan",
+        "data": {"name": "$input.name", "unlimited": "$input.unlimited", "monthlyCredits": "$input.monthlyCredits", "monthlyPrice": "$input.monthlyPrice", "active": true},
+        "as": "p"
+      }
+    ],
+    "returns": {"id": "$p.id"},
+    "ui": {"successToast": "Plan created."},
+    "implements": ["R33"]
+  },
+  {
+    "name": "createResource",
+    "label": "Add desk or room",
+    "roles": "MANAGER",
+    "input": {"name": {"type": "string", "required": true, "max": 120}, "type": {"type": "enumOf", "of": "Resource.type", "required": true}, "capacity": {"type": "int", "required": true, "min": 1, "max": 500}, "creditsPerHour": {
+      "type": "int",
+      "required": true,
+      "min": 1,
+      "max": 1000,
+      "label": "Credits per hour"
+    }},
+    "steps": [
+      {
+        "create": "Resource",
+        "data": {"name": "$input.name", "type": "$input.type", "capacity": "$input.capacity", "creditsPerHour": "$input.creditsPerHour", "active": true},
+        "as": "r"
+      }
+    ],
+    "returns": {"id": "$r.id"},
+    "ui": {"successToast": "Resource added."}
+  },
+  {
+    "name": "updateResource",
+    "label": "Change desk or room",
+    "subject": "Resource",
+    "roles": "MANAGER",
+    "input": {"capacity": {"type": "int", "required": true, "min": 1, "max": 500}, "creditsPerHour": {
+      "type": "int",
+      "required": true,
+      "min": 1,
+      "max": 1000,
+      "label": "Credits per hour"
+    }},
+    "steps": [{"set": {"capacity": "$input.capacity", "creditsPerHour": "$input.creditsPerHour"}}],
+    "ui": {"successToast": "Resource updated."}
+  },
+  {
+    "name": "createInvoice",
+    "label": "Create invoice",
+    "roles": "MANAGER",
+    "input": {"member": {"type": "ref", "entity": "MemberProfile", "required": true}, "periodStart": {"type": "date", "required": true}, "planFee": {"type": "money", "required": true, "min": 0}, "extraCharges": {"type": "money", "min": 0, "default": 0}},
+    "steps": [
+      {
+        "create": "Invoice",
+        "data": {"member": "$input.member", "periodStart": "$input.periodStart", "planFee": "$input.planFee", "extraCharges": {"coalesce": ["$input.extraCharges", 0]}, "total": {"add": ["$input.planFee", {"coalesce": ["$input.extraCharges", 0]}]}, "dueDate": {"shift": ["$input.periodStart", "P14D"]}},
+        "as": "i"
+      }
+    ],
+    "returns": {"id": "$i.id"},
+    "ui": {"successToast": "Draft invoice created."},
+    "implements": ["R21", "R22"]
+  },
+  {
+    "name": "createCompany",
+    "label": "Create company",
+    "roles": "MANAGER",
+    "input": {"name": {"type": "string", "required": true, "max": 120}, "billingEmail": {"type": "string", "required": true, "max": 200}, "plan": {"type": "ref", "entity": "Plan", "where": {"active": true}, "required": true}, "adminMember": {"type": "ref", "entity": "MemberProfile", "label": "Company admin"}},
+    "steps": [
+      {"find": "Plan", "id": "$input.plan", "as": "p"},
+      {"assert": {"$p.active": true}, "message": "That plan is no longer sold"},
+      {
+        "create": "Company",
+        "data": {"name": "$input.name", "billingEmail": "$input.billingEmail", "plan": "$p.id", "sharedCreditsRemaining": {"coalesce": ["$p.monthlyCredits", 0]}, "active": true},
+        "as": "c"
+      },
+      {"if": {"$input.adminMember": {"isNull": false}}, "then": [
+        {"find": "MemberProfile", "id": "$input.adminMember", "as": "a"},
+        {"set": {"companyAccount": "$c.id", "isCompanyAdmin": true}, "on": "$a"}
+      ]}
+    ],
+    "returns": {"id": "$c.id"},
+    "ui": {"successToast": "Company created."},
+    "implements": ["R34"]
+  },
+  {
+    "name": "addPerson",
+    "label": "Add person to company",
+    "subject": "Company",
+    "roles": "COMPANY_ADMIN|MANAGER",
+    "input": {"person": {
+      "type": "ref",
+      "entity": "MemberProfile",
+      "where": {"companyAccount": {"isNull": true}},
+      "required": true,
+      "label": "Person"
+    }},
+    "steps": [
+      {"find": "MemberProfile", "where": {"user": "$actor.id"}, "as": "me", "require": false},
+      {
+        "assert": {"any": [{"$actor.role": "MANAGER"}, {"$me.companyAccount": "$row.id", "$me.isCompanyAdmin": true}]},
+        "message": "Only your own company's admin can do this",
+        "status": 403
+      },
+      {"find": "MemberProfile", "id": "$input.person", "as": "p"},
+      {"assert": {"$p.companyAccount": {"isNull": true}}, "message": "That person already belongs to a company"},
+      {"set": {"companyAccount": "$row.id"}, "on": "$p"}
+    ],
+    "ui": {"successToast": "Person added."},
+    "implements": ["R15"]
+  },
+  {
+    "name": "removePerson",
+    "label": "Remove person from company",
+    "subject": "Company",
+    "roles": "COMPANY_ADMIN|MANAGER",
+    "input": {"person": {"type": "ref", "entity": "MemberProfile", "required": true, "label": "Person"}},
+    "steps": [
+      {"find": "MemberProfile", "where": {"user": "$actor.id"}, "as": "me", "require": false},
+      {
+        "assert": {"any": [{"$actor.role": "MANAGER"}, {"$me.companyAccount": "$row.id", "$me.isCompanyAdmin": true}]},
+        "message": "Only your own company's admin can do this",
+        "status": 403
+      },
+      {"find": "MemberProfile", "id": "$input.person", "as": "p"},
+      {"assert": {"$p.companyAccount": "$row.id", "$p.isCompanyAdmin": false}, "message": "That person is not in this company or is its admin", "status": 403},
+      {"set": {"companyAccount": null}, "on": "$p"}
+    ],
+    "ui": {"successToast": "Person removed."},
+    "implements": ["R15"]
+  },
+  {"name": "runMonthlyBilling", "label": "Run monthly reset and billing", "roles": "MANAGER", "code": "monthlyBilling", "implements": ["R19", "R20", "R21", "R22", "R24", "R18"]}
+]}

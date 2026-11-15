@@ -1,0 +1,101 @@
+{
+  "kind": "stateMachine",
+  "name": "policyFlow",
+  "subject": "Policy",
+  "initial": "DRAFT",
+  "states": ["DRAFT", "PUBLISHED", "RETIRED"],
+  "final": ["RETIRED"],
+  "transitions": [
+    {
+      "action": "publish",
+      "label": "Publish",
+      "from": ["DRAFT"],
+      "to": "PUBLISHED",
+      "roles": "HR",
+      "pre": {"where": [{"test": {"$row.version": {"gte": 1}}, "message": "Version must be at least 1"}], "notExists": [
+        {
+          "entity": "Policy",
+          "where": {"title": "$row.title", "state": ["PUBLISHED"], "version": {"gte": "$row.version"}},
+          "message": "A published version of this policy with an equal or higher number already exists"
+        }
+      ]},
+      "effects": [
+        {"set": {"publishedOn": "$now"}},
+        {
+          "forEach": {"entity": "Policy", "where": {
+            "title": "$row.title",
+            "state": ["PUBLISHED"],
+            "version": {"lt": "$row.version"}
+          }},
+          "as": "old",
+          "do": [{"transition": {"workflow": "policyFlow", "action": "retire", "target": "$old.id"}}]
+        },
+        {"forEach": {"entity": "Employee", "where": {"state": ["ONBOARDING", "ACTIVE", "ON_LEAVE"]}, "limit": 1000}, "as": "e", "do": [
+          {"create": "PolicySignoff", "data": {
+            "policy": "$row.id",
+            "employee": "$e.id",
+            "policyVersion": "$row.version",
+            "dueDate": {"shift": ["$now", "P14D"]},
+            "overdueNotified": false
+          }},
+          {"if": {"$e.user": {"isNull": false}}, "then": [
+            {"notify": {
+              "to": "$e.user",
+              "title": "Please sign policy: {title} (v{version})",
+              "link": "mySignoffs",
+              "kind": "policies"
+            }}
+          ]}
+        ]}
+      ],
+      "implements": ["R4", "R5", "R7", "R8", "R9", "R30"]
+    },
+    {"action": "retire", "label": "Retire", "from": ["PUBLISHED"], "to": "RETIRED", "roles": "HR|system"}
+  ],
+  "procedures": [
+    {
+      "name": "createPolicy",
+      "label": "Write a new policy",
+      "roles": "HR",
+      "input": {"title": {"type": "string", "required": true, "max": 200, "label": "Title"}, "body": {"type": "text", "required": true, "label": "Policy text"}},
+      "steps": [
+        {"create": "Policy", "data": {"title": "$input.title", "body": "$input.body", "version": 1}, "as": "p"}
+      ],
+      "returns": {"id": "$p.id"},
+      "implements": ["R9"]
+    },
+    {
+      "name": "newVersion",
+      "label": "Draft a new version",
+      "subject": "Policy",
+      "roles": "HR",
+      "when": ["PUBLISHED"],
+      "steps": [
+        {
+          "create": "Policy",
+          "data": {"title": "$row.title", "body": "$row.body", "version": {"add": ["$row.version", 1]}},
+          "as": "p"
+        }
+      ],
+      "returns": {"id": "$p.id"},
+      "ui": {"successToast": "New draft version created."},
+      "implements": ["R8", "R9"]
+    },
+    {
+      "name": "signPolicy",
+      "label": "Sign policy",
+      "subject": "PolicySignoff",
+      "roles": "EMPLOYEE|LINE_MANAGER",
+      "pre": {"where": [
+        {"test": {"$row.employee.user": "$actor.id"}, "message": "Only the employee can sign this"},
+        {"test": {"$row.signedAt": {"isNull": true}}, "message": "Already signed"},
+        {"test": {"$row.signature": {"isNull": false}}, "message": "Draw your signature first"},
+        {"test": {"$row.policy.state": "PUBLISHED"}, "message": "This policy version is no longer current"},
+        {"test": {"$row.policyVersion": "$row.policy.version"}, "message": "Only the latest version can be signed"}
+      ]},
+      "steps": [{"set": {"signedAt": "$now", "policyVersion": "$row.policy.version"}}],
+      "ui": {"successToast": "Signed."},
+      "implements": ["R7", "R10", "R11"]
+    }
+  ]
+}

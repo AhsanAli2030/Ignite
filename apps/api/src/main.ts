@@ -10,8 +10,15 @@ async function bootstrap() {
   // Parse cookies so the JWT strategy can read the httpOnly access-token cookie.
   app.use(cookieParser());
 
+  // Only the app's own web origin may call the API with cookies: APP_WEB_URL (a comma-separated list for several).
+  // Without it (local development), any http://localhost origin may.
+  const webOrigins = (process.env.APP_WEB_URL ?? "")
+    .split(",")
+    .map((o) => o.trim().replace(/\/$/, ""))
+    .filter(Boolean);
   app.enableCors({
-    origin: true,
+    origin: (origin: string | undefined, cb: (err: Error | null, ok?: boolean) => void) =>
+      cb(null, !origin || webOrigins.includes(origin) || (!webOrigins.length && /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin))),
     credentials: true,
     methods: ["GET", "POST", "PUT", "DELETE", "OPTIONS", "PATCH", "HEAD"],
     allowedHeaders: [
@@ -20,6 +27,8 @@ async function bootstrap() {
       "Accept",
       "Origin",
       "X-Requested-With",
+      "X-Workspace",
+      "Idempotency-Key",
     ],
     exposedHeaders: ["Authorization"],
   });

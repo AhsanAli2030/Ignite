@@ -1,0 +1,79 @@
+{
+  "kind": "stateMachine",
+  "name": "shootFlow",
+  "subject": "Shoot",
+  "initial": "BOOKED",
+  "states": ["BOOKED", "SHOT", "GALLERY_SHARED", "COMPLETED", "CANCELLED"],
+  "final": ["COMPLETED", "CANCELLED"],
+  "transitions": [
+    {"action": "markShot", "label": "Mark as shot", "from": ["BOOKED"], "to": "SHOT", "roles": "PHOTOGRAPHER"},
+    {"action": "shareGallery", "label": "Share gallery", "from": ["SHOT"], "to": "GALLERY_SHARED", "roles": "PHOTOGRAPHER", "effects": [
+      {"find": "Gallery", "where": {"shoot": "$row.id"}, "as": "g", "require": false},
+      {"if": {"$g.state": "UPLOADING"}, "then": [
+        {"transition": {"workflow": "galleryFlow", "action": "share", "target": "$g.id", "when": ["UPLOADING"]}}
+      ]}
+    ]},
+    {"action": "complete", "label": "Complete", "from": ["GALLERY_SHARED"], "to": "COMPLETED", "roles": "PHOTOGRAPHER"},
+    {
+      "action": "clientCancel",
+      "label": "Cancel booking",
+      "from": ["BOOKED"],
+      "to": "CANCELLED",
+      "roles": "CLIENT",
+      "pre": {"requireNote": "Tell us why you're cancelling", "where": [
+        {"test": {"$row.slot.start": {"gt": {"shift": ["$now", "PT48H"]}}}, "message": "Bookings can only be cancelled more than 48 hours before the shoot starts."}
+      ]},
+      "effects": [
+        {"find": "AvailabilitySlot", "id": "$row.slot", "as": "s"},
+        {"set": {"booked": false}, "on": "$s"},
+        {"notify": {
+          "to": {"roles": ["PHOTOGRAPHER"]},
+          "title": "A client cancelled their booking",
+          "kind": "bookings"
+        }},
+        {"notify": {"to": "$row.client.user", "title": "Your booking has been cancelled", "kind": "bookings"}}
+      ],
+      "ui": {"confirm": "Cancel this booking?", "danger": true}
+    },
+    {
+      "action": "photographerCancel",
+      "label": "Cancel booking",
+      "from": ["BOOKED"],
+      "to": "CANCELLED",
+      "roles": "PHOTOGRAPHER",
+      "pre": {"requireNote": "Tell the client why"},
+      "effects": [
+        {"find": "AvailabilitySlot", "id": "$row.slot", "as": "s"},
+        {"set": {"booked": false}, "on": "$s"},
+        {"notify": {
+          "to": "$row.client.user",
+          "title": "Your booking has been cancelled",
+          "body": "{$note}",
+          "kind": "bookings"
+        }}
+      ],
+      "ui": {"confirm": "Cancel this booking?", "danger": true}
+    }
+  ],
+  "procedures": [
+    {
+      "name": "bookShoot",
+      "label": "Book a shoot",
+      "roles": "CLIENT",
+      "input": {"slot": {"type": "ref", "entity": "AvailabilitySlot", "required": true, "label": "Time slot"}, "shootType": {"type": "enumOf", "of": "Shoot.shootType", "required": true, "label": "Shoot type"}, "location": {"type": "string", "label": "Location"}, "notes": {
+        "type": "text",
+        "label": "Notes"
+      }},
+      "steps": [
+        {"update": "AvailabilitySlot", "where": {"id": "$input.slot", "booked": false}, "set": {"booked": true}, "require": true, "message": "That time slot has just been taken."},
+        {
+          "create": "Shoot",
+          "data": {"client": "$actor.client.id", "slot": "$input.slot", "shootType": "$input.shootType", "location": "$input.location", "notes": "$input.notes"},
+          "as": "sh"
+        },
+        {"notify": {"to": {"roles": ["PHOTOGRAPHER"]}, "title": "A new shoot was booked", "kind": "bookings"}}
+      ],
+      "returns": {"id": "$sh.id", "message": "Shoot booked."}
+    }
+  ]
+}

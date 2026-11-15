@@ -1,0 +1,19 @@
+{"kind": "schedule", "name": "appointmentReminders", "every": "15 minutes", "steps": [
+  {
+    "forEach": {
+      "entity": "Appointment",
+      "where": {"state": ["BOOKED"], "startsAt": {"gt": "$now", "lte": {"shift": ["$now", "P1D"]}}, "reminderSentAt": {"isNull": true}},
+      "limit": 500
+    },
+    "as": "a",
+    "do": [
+      {"notify": {
+        "to": "$a.patient.user",
+        "title": "Reminder: your appointment is on {datetime:$a.startsAt}",
+        "link": "appointments",
+        "kind": "reminders"
+      }},
+      {"set": {"reminderSentAt": "$now"}, "on": "$a"}
+    ]
+  }
+]}

@@ -1,0 +1,31 @@
+{"kind": "fragments", "fragments": {
+  "addStock": {"params": {"product": {"doc": "product id"}, "location": {"doc": "location id"}, "qty": {"doc": "quantity"}}, "steps": [
+    {"find": "StockLevel", "where": {"product": "{@product}", "location": "{@location}"}, "as": "dstL", "require": false},
+    {"if": {"$dstL.id": {"isNull": true}}, "then": [
+      {"create": "StockLevel", "data": {"product": "{@product}", "location": "{@location}", "quantity": 0}}
+    ]},
+    {"find": "StockLevel", "where": {"product": "{@product}", "location": "{@location}"}, "as": "dstL2", "require": true, "message": "Stock level could not be found."},
+    {"adjust": "StockLevel", "id": "$dstL2.id", "field": "quantity", "by": "{@qty}", "min": 0, "message": "Stock level could not be updated."}
+  ]},
+  "removeStock": {"params": {"product": {"doc": "product id"}, "location": {"doc": "location id"}, "qty": {"doc": "quantity"}}, "steps": [
+    {"find": "StockLevel", "where": {"product": "{@product}", "location": "{@location}"}, "as": "srcL", "require": true, "message": "Not enough stock at that location."},
+    {"adjust": "StockLevel", "id": "$srcL.id", "field": "quantity", "by": {"neg": "{@qty}"}, "min": 0, "message": "Not enough stock at that location."}
+  ]},
+  "refreshTotal": {"params": {"product": {"doc": "product id"}}, "steps": [
+    {"find": "Product", "id": "{@product}", "as": "pBefore"},
+    {"aggregate": {
+      "entity": "Product",
+      "id": "{@product}",
+      "set": {"totalOnHand": {"fn": "sum", "of": "StockLevel.quantity", "via": "product"}}
+    }},
+    {"find": "Product", "id": "{@product}", "as": "pAfter"},
+    {"if": {"$pBefore.totalOnHand": {"gt": "$pBefore.reorderLevel"}, "$pAfter.totalOnHand": {"lte": "$pAfter.reorderLevel"}}, "then": [
+      {"notify": {
+        "to": {"roles": ["MANAGER"]},
+        "title": "{$pAfter.name} is at or below its reorder level",
+        "body": "{$pAfter.totalOnHand} on hand, reorder level {$pAfter.reorderLevel}",
+        "kind": "stock"
+      }}
+    ]}
+  ]}
+}}

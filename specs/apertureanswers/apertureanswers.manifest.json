@@ -1,0 +1,1880 @@
+{
+  "version": 2,
+  "app": {"name": "apertureanswers", "title": "Aperture Answers", "description": "I want a community Q&A site for photographers, a bit like Stack Overflow: people ask questions, others answer, and the best answers get voted up.", "currency": "USD", "locale": "en-GB", "timezone": "UTC", "dev": {"webPort": 5480, "apiPort": 5481}},
+  "backend": {
+    "roles": [
+      {"name": "MEMBER", "label": "Member", "staff": false, "description": "Asks questions, posts answers, votes and comments"},
+      {"name": "MODERATOR", "label": "Moderator", "staff": true, "description": "Handles flagged content, closes and reopens questions"}
+    ],
+    "scopes": [
+      {"role": "MEMBER", "principal": "MemberProfile", "userField": "user", "entities": [{"entity": "Report", "via": "reporter"}]}
+    ],
+    "entities": [
+      {
+        "model": "MemberProfile",
+        "label": ["displayName"],
+        "fields": {"user": {"relation": "User", "onDelete": "Cascade", "unique": true}, "displayName": "string!unique", "bio": "text?", "reputation": "int=0", "avatar": "string?", "bannedAt": "datetime?", "banNote": "text?", "email": "string!unique"},
+        "system": ["reputation", "bannedAt", "banNote"],
+        "api": {"list": "MEMBER|MODERATOR|ADMIN", "detail": "MEMBER|MODERATOR|ADMIN", "update": "MEMBER|ADMIN"},
+        "ui": {"list": ["displayName", "reputation", "state"], "form": ["displayName", "bio", "avatar"], "search": ["displayName"], "public": ["displayName", "bio", "reputation", "avatar"], "publicKey": "displayName", "filters": {}},
+        "publicWhere": {"state": ["ACTIVE"]},
+        "detail": {"include": {
+          "questions": ["code", "title", "score", "state"],
+          "answers": ["code", "body", "score", "state"]
+        }}
+      },
+      {
+        "model": "Topic",
+        "label": ["name"],
+        "fields": {"slug": "string!unique", "name": "string!unique", "description": "text?", "category": {"values": ["GEAR", "TECHNIQUE", "EDITING", "BUSINESS"]}},
+        "api": {"list": "MEMBER|MODERATOR|ADMIN", "detail": "MEMBER|MODERATOR|ADMIN", "create": "ADMIN", "update": "ADMIN", "delete": "ADMIN"},
+        "ui": {"list": ["name", "category", "description"], "form": ["slug", "name", "description", "category"], "search": ["name", "description"], "public": ["slug", "name", "description", "category"], "publicKey": "slug", "filters": {}},
+        "detail": {"include": {"questions": ["code", "title", "score", "answerCount", "state"]}}
+      },
+      {
+        "model": "Question",
+        "label": ["code", "title"],
+        "fields": {
+          "code": "string!unique",
+          "title": "string",
+          "body": "text",
+          "photo": "string?",
+          "asker": {"relation": "MemberProfile", "onDelete": "Restrict", "inverse": "questions"},
+          "topic": {"relation": "Topic", "onDelete": "SetNull", "optional": true, "inverse": "questions"},
+          "acceptedAnswer": {"relation": "Answer", "onDelete": "SetNull", "optional": true, "inverse": "acceptedFor"},
+          "score": "int=0",
+          "answerCount": "int=0",
+          "acceptedAt": "datetime?",
+          "closeNote": "text?",
+          "hideNote": "text?",
+          "hiddenAt": "datetime?"
+        },
+        "system": ["code", "score", "answerCount", "acceptedAt", "hiddenAt"],
+        "numbering": {"field": "code", "prefix": "Q-", "pad": 5, "start": 1},
+        "attachments": true,
+        "api": {"list": "MEMBER|MODERATOR|ADMIN", "detail": "MEMBER|MODERATOR|ADMIN", "create": "MEMBER", "update": "MODERATOR|ADMIN", "delete": "ADMIN"},
+        "ui": {"list": ["code", "title", "asker", "topic", "score", "answerCount", "state"], "form": ["title", "body", "topic", "photo", "asker"], "search": ["title", "body", "code"], "public": ["code", "title", "body", "photo", "asker", "topic", "acceptedAnswer", "score", "answerCount", "state"], "publicKey": "code", "filters": {
+          "minScore": {"field": "score", "op": "gte"}
+        }},
+        "publicWhere": {"state": ["OPEN", "ANSWERED", "CLOSED"]},
+        "detail": {"include": {"answers": ["code", "body", "author", "score", "state"]}}
+      },
+      {
+        "model": "Answer",
+        "label": ["code"],
+        "fields": {"code": "string!unique", "question": {"relation": "Question", "onDelete": "Restrict", "inverse": "answers"}, "body": "text", "author": {"relation": "MemberProfile", "onDelete": "Restrict", "inverse": "answers"}, "photo": "string?", "score": "int=0", "hideNote": "text?", "hiddenAt": "datetime?"},
+        "system": ["code", "score", "hiddenAt"],
+        "numbering": {"field": "code", "prefix": "A-", "pad": 5, "start": 1},
+        "api": {"list": "MEMBER|MODERATOR|ADMIN", "detail": "MEMBER|MODERATOR|ADMIN", "create": "MEMBER", "update": "MODERATOR|ADMIN", "delete": "ADMIN"},
+        "ui": {"list": ["code", "question", "author", "score", "state"], "form": ["question", "body", "photo", "author"], "search": ["body", "code"], "public": ["code", "question", "body", "author", "photo", "score", "state"], "publicKey": "code", "filters": {}},
+        "publicWhere": {"state": ["VISIBLE"]}
+      },
+      {
+        "model": "QuestionTopic",
+        "fields": {"question": {"relation": "Question", "onDelete": "Cascade", "inverse": "topics"}, "topic": {"relation": "Topic", "onDelete": "Cascade", "inverse": "questionLinks"}},
+        "unique": [["question", "topic"]]
+      },
+      {
+        "model": "Vote",
+        "fields": {"question": {"relation": "Question", "onDelete": "Cascade", "optional": true, "inverse": "votes"}, "answer": {"relation": "Answer", "onDelete": "Cascade", "optional": true, "inverse": "votes"}, "voter": {"relation": "MemberProfile", "onDelete": "Restrict", "inverse": "votes"}, "value": {
+          "values": ["UP", "DOWN"]
+        }},
+        "unique": [["voter", "question"], ["voter", "answer"]],
+        "invariants": [
+          {
+            "test": {"any": [
+              {"all": [{"$row.question": {"isNull": false}}, {"$row.answer": {"isNull": true}}]},
+              {"all": [{"$row.question": {"isNull": true}}, {"$row.answer": {"isNull": false}}]}
+            ]},
+            "message": "Vote on exactly one of a question or an answer"
+          }
+        ],
+        "api": {"list": "MEMBER|ADMIN", "detail": "MEMBER|ADMIN", "create": "MEMBER"},
+        "ui": {"list": ["voter", "question", "answer", "value"], "form": ["value", "voter"], "filters": {}}
+      },
+      {
+        "model": "Report",
+        "label": ["code"],
+        "fields": {
+          "code": "string!unique",
+          "reporter": {"relation": "MemberProfile", "onDelete": "Restrict", "inverse": "reports"},
+          "question": {"relation": "Question", "onDelete": "SetNull", "optional": true, "inverse": "reports"},
+          "answer": {"relation": "Answer", "onDelete": "SetNull", "optional": true, "inverse": "reports"},
+          "reason": {"values": ["SPAM", "RUDE_OR_ABUSIVE", "OFF_TOPIC", "OTHER"]},
+          "details": "text?",
+          "decisionNote": "text?",
+          "decidedAt": "datetime?"
+        },
+        "system": ["code", "decidedAt"],
+        "numbering": {"field": "code", "prefix": "R-", "pad": 4, "start": 1},
+        "api": {"list": "MEMBER|MODERATOR|ADMIN", "detail": "MEMBER|MODERATOR|ADMIN", "create": "MEMBER"},
+        "ui": {"list": ["code", "reason", "question", "answer", "reporter", "state"], "form": ["reason", "details"], "search": ["code", "details"], "filters": {}}
+      }
+    ]
+  },
+  "frontend": {
+    "theme": {"preset": "modern-minimal", "font": "inter-tight", "mode": "light", "radius": "md"},
+    "brand": {"name": "Aperture Answers", "tagline": "Ask the frame. The best answer gets circled.", "logoIcon": "Aperture"},
+    "design": {
+      "colors": {"background": "#F8FAFC", "foreground": "#111214", "primary": "#22384D", "primaryForeground": "#FFFFFF", "card": "#FFFFFF", "muted": "#EEF1F4", "mutedForeground": "#5B6068", "accent": "#A9480C", "border": "#E2E4E7", "dark": {
+        "background": "#0E1216",
+        "foreground": "#EDEEF0",
+        "primary": "#C9D6E3",
+        "primaryForeground": "#0E1216",
+        "card": "#161B21",
+        "muted": "#1E242B",
+        "mutedForeground": "#A0A5AD",
+        "accent": "#E8925A",
+        "border": "#29313A"
+      }},
+      "typography": {"heading": "instrument-serif", "body": "inter-tight", "headingWeight": 400, "headingCase": "normal", "headingTracking": "tight", "labels": "upper", "scale": "large"},
+      "shape": {"corners": "rounded", "buttons": "rounded", "shadows": "deep", "radius": "none"},
+      "spacing": "comfortable",
+      "header": {"layout": "classic", "logo": "wordmark"},
+      "console": {"nav": "sidebar", "sidebar": "light"},
+      "account": {"nav": "tabs"},
+      "styles": {"dockBar": "mx-4 mt-4 rounded-lg border border-border bg-card/95 backdrop-blur shadow-[0_20px_40px_-24px_rgba(17,18,20,0.35)]", "lightTable": "bg-muted py-16", "contactSheet": "grid gap-6 sm:grid-cols-2 lg:grid-cols-3", "frameStrip": "flex flex-col divide-y divide-border", "answerFrame": "bg-card border border-border rounded-md p-6 shadow-[0_24px_48px_-28px_rgba(17,18,20,0.3)]", "acceptedFrame": "@answerFrame ring-2 ring-accent ring-offset-4 ring-offset-background", "frameNumber": "text-[11px] uppercase tracking-[0.2em] tabular-nums text-muted-foreground", "greasePencil": "text-accent", "loupeScore": "font-heading text-4xl leading-none tabular-nums text-foreground", "sheetTitle": "font-heading text-4xl md:text-5xl leading-[1.05] tracking-tight text-foreground", "printCaption": "text-sm text-muted-foreground leading-relaxed", "topicTag": "inline-flex items-center rounded-sm border border-border px-2 py-0.5 text-[11px] uppercase tracking-[0.14em] text-foreground hover:bg-foreground hover:text-background", "darkroomNote": "border-l-2 border-accent pl-5 text-sm text-muted-foreground", "searchLoupe": "max-w-3xl mx-auto bg-card border border-border rounded-lg p-2 shadow-[0_30px_60px_-30px_rgba(17,18,20,0.35)]", "signedNote": "font-heading text-2xl text-foreground", "edgeMarking": "text-[10px] uppercase tracking-[0.3em] text-muted-foreground border-t border-border pt-3", "statusStrip": "text-xs tracking-wide text-muted-foreground border-t border-border py-2 px-6", "signInDarkroom": "min-h-screen grid place-items-center bg-muted bg-[radial-gradient(circle,var(--ds-border)_1.5px,transparent_1.5px)] [background-size:22px_22px]"},
+      "elements": {
+        "pageHeader": {"variant": "standard", "parts": {
+          "title": "font-heading text-5xl leading-none tracking-tight text-foreground",
+          "eyebrow": "text-[11px] tracking-[0.2em] text-muted-foreground",
+          "lead": "text-muted-foreground max-w-xl"
+        }},
+        "field": {"variant": "stacked", "parts": {
+          "label": "text-[11px] uppercase tracking-[0.16em] text-muted-foreground",
+          "control": "bg-card border-border focus-visible:ring-accent",
+          "hint": "text-xs text-muted-foreground"
+        }},
+        "card": {"variant": "overlay", "parts": {
+          "root": "border border-border shadow-[0_24px_48px_-24px_rgba(17,18,20,0.25)]",
+          "title": "font-heading text-2xl",
+          "meta": "text-xs tabular-nums tracking-wide"
+        }},
+        "status": {"variant": "dot", "parts": {"text": "text-xs tracking-wide"}},
+        "emptyState": {"variant": "dashed", "parts": {
+          "root": "border-border bg-background",
+          "title": "font-heading text-2xl text-foreground",
+          "text": "text-muted-foreground"
+        }},
+        "dataTable": {"variant": "lined", "parts": {
+          "head": "text-[11px] uppercase tracking-[0.16em] text-muted-foreground",
+          "row": "border-b border-border hover:bg-muted",
+          "number": "tabular-nums text-foreground"
+        }},
+        "tabs": {"variant": "vertical", "parts": {
+          "tab": "text-muted-foreground data-[state=active]:bg-foreground data-[state=active]:text-background",
+          "count": "tabular-nums"
+        }},
+        "calendar": {"variant": "year", "parts": {
+          "header": "font-heading text-2xl text-foreground",
+          "day": "tabular-nums data-[state=selected]:bg-foreground data-[state=selected]:text-background",
+          "heat": "bg-accent"
+        }},
+        "gallery": {"variant": "single", "parts": {
+          "image": "bg-muted",
+          "counter": "bg-foreground text-background text-xs tabular-nums tracking-widest"
+        }},
+        "schedule": {"variant": "agenda", "parts": {
+          "day": "text-[11px] uppercase tracking-[0.16em] text-muted-foreground",
+          "event": "bg-card border border-border"
+        }},
+        "map": {"variant": "frame", "parts": {"pin": "bg-foreground text-background", "card": "bg-card border border-border"}},
+        "filters": {"variant": "rail", "parts": {
+          "title": "text-[11px] uppercase tracking-[0.16em] text-muted-foreground",
+          "chip": "border-border text-foreground data-[state=on]:bg-foreground data-[state=on]:text-background"
+        }},
+        "thread": {"variant": "lines"},
+        "chart": {"variant": "split", "parts": {
+          "title": "font-heading text-2xl text-foreground",
+          "total": "font-heading tabular-nums text-foreground",
+          "bar": "fill-foreground",
+          "period": "text-xs tabular-nums text-muted-foreground"
+        }},
+        "figures": {"variant": "lead", "parts": {
+          "value": "font-heading tabular-nums text-foreground",
+          "label": "text-[11px] uppercase tracking-[0.16em] text-muted-foreground"
+        }},
+        "brand": {"variant": "inline", "parts": {"wordmark": "font-heading text-xl text-foreground", "mark": "text-foreground"}},
+        "navLinks": {"variant": "underline", "parts": {
+          "link": "text-[12px] tracking-[0.14em] text-muted-foreground hover:text-foreground data-[state=active]:text-foreground"
+        }},
+        "accountMenu": {
+          "variant": "face",
+          "parts": {"face": "font-heading text-lg bg-foreground text-background", "link": "font-heading text-3xl text-foreground hover:text-accent", "who": "text-sm text-muted-foreground"},
+          "face": "square",
+          "panel": "sheet",
+          "signedOut": "button"
+        },
+        "mobileNav": {"variant": "sheet", "parts": {"link": "font-heading text-3xl text-foreground", "panel": "bg-background"}},
+        "chat": {"variant": "rail"},
+        "board": {"variant": "columns", "parts": {
+          "column": "bg-muted border border-border",
+          "columnTitle": "text-[11px] uppercase tracking-[0.16em] text-muted-foreground",
+          "card": "bg-card border border-border shadow-[0_18px_36px_-20px_rgba(17,18,20,0.3)]",
+          "count": "tabular-nums text-muted-foreground"
+        }},
+        "gantt": {"variant": "table", "parts": {"bar": "bg-foreground", "row": "border-b border-border", "today": "bg-accent"}},
+        "attachments": {"variant": "dropzone", "parts": {
+          "zone": "border-dashed border-border bg-muted",
+          "chip": "border-border text-foreground",
+          "limits": "text-xs text-muted-foreground"
+        }},
+        "notificationCenter": {"variant": "cards", "parts": {
+          "item": "bg-card border border-border shadow-[0_18px_36px_-22px_rgba(17,18,20,0.25)]",
+          "itemTitle": "text-foreground",
+          "time": "text-xs tabular-nums text-muted-foreground",
+          "unreadDot": "bg-accent"
+        }},
+        "headerBar": {"variant": "sticky", "parts": {"root": "bg-card text-foreground border-border"}},
+        "sideBar": {"variant": "rail", "parts": {
+          "panel": "bg-card text-foreground border-border",
+          "toggle": "text-muted-foreground hover:text-foreground"
+        }}
+      },
+      "page": {"wide": "max-w-6xl mx-auto px-6 md:px-10 py-12", "narrow": "max-w-2xl mx-auto px-6 py-12"},
+      "density": "compact",
+      "emphasis": "ink"
+    },
+    "auth": {"signInPage": "login", "registerPage": "join", "landing": {
+      "MEMBER": "questions",
+      "MODERATOR": "report-queue",
+      "ADMIN": "members",
+      "*": "home"
+    }},
+    "surfaces": {
+      "site": {"layout": "storefront", "access": "public", "basePath": "/", "home": "home", "chrome": {
+        "class": "bg-background text-foreground",
+        "main": "min-h-[70vh]",
+        "header": [
+          {"el": "headerBar", "variant": "sticky", "class": "bg-transparent", "children": [
+            {"el": "div", "class": "@dockBar flex items-center gap-6 px-5 py-3", "children": [
+              {"el": "mobileNav", "label": "Menu"},
+              {"el": "brand", "variant": "inline"},
+              {"el": "navLinks", "variant": "underline", "label": "Sections", "links": [
+                {"label": "Questions", "to": "questions"},
+                {"label": "Topics", "to": "topics"},
+                {"label": "Contributors", "to": "people"},
+                {"label": "Guidelines", "to": "guidelines"}
+              ]},
+              {"el": "div", "class": "ml-auto flex items-center gap-3", "children": [
+                {"el": "bell"},
+                {"el": "accountMenu", "variant": "face", "face": "square", "panel": "sheet", "side": "right", "signedOut": "button", "label": "Sign in"}
+              ]}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "max-w-6xl mx-auto px-6 md:px-10 pt-20 pb-10 grid gap-12 md:grid-cols-[1fr_14rem]", "children": [
+            {"el": "figure", "class": "space-y-5 border-l-2 border-accent pl-6", "children": [
+              {"el": "blockquote", "class": "@signedNote leading-snug max-w-2xl", "text": "We started this because the best advice about light kept disappearing into group chats. Ask here, and the good answers stay where the next person can find them."},
+              {"el": "figcaption", "class": "@frameNumber", "text": "Priya Hughes, who looks after the sheet"}
+            ]},
+            {"el": "div", "class": "flex flex-col gap-6 md:items-end md:text-right", "children": [
+              {"el": "brand", "variant": "name"},
+              {"el": "smallPrint", "variant": "stacked", "class": "@frameNumber"}
+            ]}
+          ]}
+        ]
+      }},
+      "member": {"layout": "account", "access": "MEMBER", "basePath": "/me", "home": "member-dashboard", "menu": "member", "chrome": {
+        "header": [
+          {"el": "sideBar", "variant": "toggle", "label": "Your corner", "children": [
+            {"el": "brand", "label": "Your corner"},
+            {"el": "navLinks", "variant": "list", "menu": "member", "label": "Your corner"},
+            {"el": "div", "class": "mt-auto flex items-center gap-2 border-t border-border pt-4", "children": [
+              {"el": "bell"},
+              {"el": "themeToggle"},
+              {"el": "accountMenu", "variant": "face", "face": "square", "panel": "sheet", "signedOut": "button"}
+            ]}
+          ]},
+          {"el": "headerBar", "variant": "sticky", "class": "md:hidden", "children": [
+            {"el": "div", "class": "@dockBar flex items-center justify-between gap-3 px-3 py-2", "children": [
+              {"el": "mobileNav", "menu": "member", "label": "Menu"},
+              {"el": "brand", "variant": "name"},
+              {"el": "accountMenu", "variant": "face", "face": "square", "panel": "sheet", "signedOut": "button"}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "max-w-6xl mx-auto px-6 md:px-10 py-10 flex flex-col gap-4", "children": [
+            {"el": "p", "class": "@darkroomNote max-w-xl", "text": "I read every question that goes unanswered for a week, and I pass it to someone who has stood in that light before. — Priya, who looks after Aperture Answers"},
+            {"el": "smallPrint", "class": "@edgeMarking"}
+          ]}
+        ]
+      }},
+      "desk": {"layout": "console", "access": "MODERATOR|ADMIN", "basePath": "/desk", "home": "staff-dashboard", "menu": "staff", "chrome": {
+        "main": "min-h-screen",
+        "header": [
+          {"el": "sideBar", "variant": "rail", "label": "The desk", "children": [
+            {"el": "brand", "label": "Desk", "home": "staff-dashboard"},
+            {"el": "navLinks", "variant": "list", "menu": "staff", "label": "Desk sections"},
+            {"el": "div", "class": "mt-auto flex flex-col gap-3 pt-6", "children": [
+              {"el": "bell"},
+              {"el": "themeToggle"},
+              {"el": "accountMenu", "variant": "face", "face": "square", "panel": "sheet"}
+            ]}
+          ]},
+          {"el": "div", "class": "md:hidden flex items-center justify-between gap-3 border-b border-border bg-card px-4 py-3", "children": [
+            {"el": "mobileNav", "menu": "staff", "label": "Desk"},
+            {"el": "brand", "variant": "name", "home": "staff-dashboard"},
+            {"el": "accountMenu", "variant": "face", "face": "square", "panel": "sheet"}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "@statusStrip", "children": [
+            {"el": "p", "text": "Aperture Answers · the moderation desk. Nothing is hidden without a note."}
+          ]}
+        ]
+      }}
+    },
+    "navbar": {
+      "links": [
+        {"label": "Questions", "page": "questions"},
+        {"label": "Topics", "page": "topics"},
+        {"label": "Contributors", "page": "people"},
+        {"label": "Guidelines", "page": "guidelines"}
+      ],
+      "search": {"page": "questions", "param": "q", "placeholder": "Search questions"},
+      "notifications": {"roles": "MEMBER", "page": "notifications"},
+      "account": {
+        "signedOut": [
+          {"label": "Sign in", "page": "login", "icon": "Aperture"},
+          {"label": "Join the community", "page": "join", "icon": "Camera"}
+        ],
+        "byRole": {
+          "MEMBER": [
+            {"label": "Your corner", "page": "member-dashboard", "icon": "Aperture"},
+            {"label": "Ask a question", "page": "ask", "icon": "CircleHelp"},
+            {"label": "Your questions", "page": "my-questions", "icon": "MessageSquareText"},
+            {"label": "Your answers", "page": "my-answers", "icon": "PenLine"},
+            {"label": "Your profile", "page": "profile", "icon": "Contact"}
+          ],
+          "MODERATOR": [
+            {"label": "The desk", "page": "staff-dashboard", "icon": "Gavel"},
+            {"label": "Report queue", "page": "report-queue", "icon": "Flag"},
+            {"label": "Weekly summary", "page": "moderation-summary", "icon": "ChartNoAxesColumn"}
+          ],
+          "ADMIN": [
+            {"label": "The desk", "page": "staff-dashboard", "icon": "Gavel"},
+            {"label": "Members", "page": "members", "icon": "Users"},
+            {"label": "Community summary", "page": "community-summary", "icon": "ChartLine"}
+          ]
+        }
+      }
+    },
+    "footer": {"note": "© Aperture Answers", "about": "A quiet place for photographers to ask, answer and learn.", "columns": [
+      {"title": "Community", "links": [
+        {"label": "Questions", "page": "questions"},
+        {"label": "Topics", "page": "topics"},
+        {"label": "Contributors", "page": "people"}
+      ]},
+      {"title": "Good to know", "links": [
+        {"label": "Guidelines", "page": "guidelines"},
+        {"label": "Join", "page": "join"}
+      ]}
+    ]},
+    "menus": {
+      "member": [
+        {"label": "Your corner", "items": [
+          {"label": "Overview", "page": "member-dashboard", "icon": "Aperture"},
+          {"label": "Ask a question", "page": "ask", "icon": "CircleHelp"},
+          {"label": "Your questions", "page": "my-questions", "icon": "MessageSquareText"},
+          {"label": "Your answers", "page": "my-answers", "icon": "PenLine"}
+        ]},
+        {"label": "Activity", "items": [
+          {"label": "Votes cast", "page": "my-votes", "icon": "ThumbsUp"},
+          {"label": "Reports filed", "page": "my-reports", "icon": "Flag"},
+          {"label": "Notifications", "page": "notifications", "icon": "Bell", "badge": "unread"},
+          {"label": "Your profile", "page": "profile", "icon": "Contact"}
+        ]}
+      ],
+      "staff": [
+        {"label": "Moderation", "items": [
+          {"label": "Overview", "page": "staff-dashboard", "icon": "LayoutGrid"},
+          {"label": "Report queue", "page": "report-queue", "icon": "Flag", "badge": {"entity": "Report", "states": ["PENDING"]}},
+          {"label": "All questions", "page": "staff-questions", "icon": "MessageSquareText"},
+          {"label": "All answers", "page": "staff-answers", "icon": "MessageSquareQuote"},
+          {"label": "Notifications", "page": "staff-notifications", "icon": "Bell", "badge": "unread"}
+        ]},
+        {"label": "Community", "items": [
+          {"label": "Members", "page": "members", "icon": "Users"},
+          {"label": "Topics", "page": "staff-topics", "icon": "Tags"},
+          {"label": "Votes", "page": "staff-votes", "icon": "ThumbsUp", "roles": "ADMIN"}
+        ]},
+        {"label": "Weekly summaries", "items": [
+          {"label": "Moderation", "page": "moderation-summary", "icon": "ShieldCheck", "roles": "MODERATOR"},
+          {"label": "Community", "page": "community-summary", "icon": "ChartLine", "roles": "ADMIN"}
+        ]}
+      ]
+    },
+    "labels": {
+      "entities": {"Question": {"name": "Question", "plural": "Questions", "icon": "CircleHelp"}, "Answer": {"name": "Answer", "plural": "Answers", "icon": "MessageSquareQuote"}, "Topic": {"name": "Topic", "plural": "Topics", "icon": "Tags"}, "Vote": {"name": "Vote", "plural": "Votes", "icon": "ThumbsUp"}, "MemberProfile": {"name": "Member", "plural": "Members", "icon": "Camera"}, "Report": {"name": "Report", "plural": "Reports", "icon": "Flag"}},
+      "states": {
+        "questionFlow": {"OPEN": {"text": "Open", "tone": "info", "icon": "CircleDot"}, "ANSWERED": {"text": "Answered", "tone": "success", "icon": "BadgeCheck"}, "CLOSED": {"text": "Closed", "tone": "muted", "icon": "Lock"}, "HIDDEN": {"text": "Hidden", "tone": "danger", "icon": "EyeOff"}},
+        "answerFlow": {"VISIBLE": {"text": "Visible", "tone": "success", "icon": "Eye"}, "HIDDEN": {"text": "Hidden", "tone": "danger", "icon": "EyeOff"}},
+        "reportFlow": {"PENDING": {"text": "Pending", "tone": "warning", "icon": "Hourglass"}, "ACTIONED": {"text": "Actioned", "tone": "success", "icon": "Gavel"}, "DISMISSED": {"text": "Dismissed", "tone": "muted", "icon": "X"}},
+        "memberProfileFlow": {"ACTIVE": {"text": "Active", "tone": "success", "icon": "UserCheck"}, "BANNED": {"text": "Banned", "tone": "danger", "icon": "Ban"}}
+      },
+      "enums": {
+        "Topic.category": {"GEAR": {"text": "Gear", "icon": "Camera"}, "TECHNIQUE": {"text": "Technique", "icon": "Focus"}, "EDITING": {"text": "Editing", "icon": "SlidersHorizontal"}, "BUSINESS": {"text": "Business", "icon": "Briefcase"}},
+        "Vote.value": {"UP": {"text": "Up", "icon": "ThumbsUp"}, "DOWN": {"text": "Down", "icon": "ThumbsDown"}},
+        "Report.reason": {"SPAM": {"text": "Spam"}, "RUDE_OR_ABUSIVE": {"text": "Rude or abusive"}, "OFF_TOPIC": {"text": "Off topic"}, "OTHER": {"text": "Other"}}
+      },
+      "fields": {"Question.asker": "Asked by", "Question.acceptedAnswer": "Accepted answer", "Question.body": "Details", "Answer.author": "Answered by", "Question.score": "Votes", "Answer.score": "Votes", "Report.reporter": "Reported by", "MemberProfile.displayName": "Display name"}
+    },
+    "pages": [
+      {"id": "home", "surface": "site", "path": "/", "title": "Aperture Answers", "layout": "full", "query": {"q": "string"}, "view": [
+        {"el": "section", "class": "max-w-3xl mx-auto px-6 pt-20 pb-12 space-y-8", "children": [
+          {"el": "h1", "class": "@sheetTitle text-display text-center", "text": "Stuck on a shot? Someone here has made it."},
+          {"el": "form", "action": {"query": "home"}, "class": "@searchLoupe flex items-center gap-2", "children": [
+            {"el": "icon", "icon": "Search", "class": "ml-3 size-5 text-muted-foreground"},
+            {"el": "input", "name": "q", "placeholder": "Noisy night skies, back-button focus, pricing a wedding…", "class": "flex-1 bg-transparent px-2 py-3 text-lg outline-none"},
+            {"el": "button", "action": "submit", "class": "rounded-md bg-primary text-primary-foreground px-5 py-3 text-sm", "text": "Search", "pendingText": "Looking…"}
+          ]},
+          {"el": "div", "when": {"$query.q": {"isNull": false}}, "class": "space-y-4", "children": [
+            {"el": "p", "class": "@frameNumber", "text": "Frames matching “{$query.q}”"},
+            {
+              "el": "each",
+              "tag": "div",
+              "class": "@frameStrip",
+              "source": {"entity": "Question", "public": true, "query": {"q": "$query.q"}, "sort": "score:desc", "limit": 8},
+              "as": "q",
+              "children": [
+                {"el": "a", "to": {"page": "question", "params": {"id": "$q.code"}}, "class": "flex items-baseline gap-4 py-3 hover:text-muted-foreground", "children": [
+                  {"el": "span", "class": "font-heading text-xl tabular-nums w-10", "text": "{$q.score}"},
+                  {"el": "span", "class": "font-heading text-lg", "text": "{$q.title}"}
+                ]}
+              ],
+              "empty": [
+                {"el": "emptyState", "icon": "Aperture", "title": "Nothing on the sheet for that yet", "text": "Try fewer words, or ask it yourself and let the community answer.", "action": {"label": "Ask a question", "to": "ask"}}
+              ]
+            }
+          ]},
+          {"el": "div", "when": {"$query.q": {"isNull": true}}, "class": "space-y-2", "children": [
+            {"el": "p", "class": "@frameNumber text-center", "text": "Newest on the sheet"},
+            {
+              "el": "each",
+              "tag": "div",
+              "class": "@frameStrip",
+              "source": {"entity": "Question", "public": true, "sort": "createdAt:desc", "limit": 4},
+              "live": 60,
+              "as": "q",
+              "children": [
+                {"el": "a", "to": {"page": "question", "params": {"id": "$q.code"}}, "class": "flex items-baseline gap-4 py-3 hover:text-muted-foreground", "children": [
+                  {"el": "span", "class": "@frameNumber w-16", "text": "{$q.code}"},
+                  {"el": "span", "class": "font-heading text-lg", "text": "{$q.title}"}
+                ]}
+              ],
+              "empty": [
+                {"el": "p", "class": "@printCaption text-center", "text": "No questions yet. Be the first to ask one."}
+              ]
+            }
+          ]}
+        ]},
+        {"el": "band", "tone": "surface", "pad": "lg", "width": "wide", "children": [
+          {"el": "div", "class": "space-y-8", "children": [
+            {"el": "div", "class": "flex items-end justify-between gap-6", "children": [
+              {"el": "h2", "class": "font-heading text-3xl", "text": "Most voted"},
+              {"el": "a", "to": "questions", "class": "text-sm underline underline-offset-4", "text": "Every question"}
+            ]},
+            {"el": "each", "tag": "div", "class": "@contactSheet", "source": {"entity": "Question", "public": true, "sort": "score:desc", "limit": 6}, "as": "q", "children": [{"el": "use", "view": "siteQuestionFrame", "with": {"q": "$q"}}], "empty": [
+              {"el": "emptyState", "icon": "ThumbsUp", "title": "No votes cast yet", "text": "Read a question and vote up the answers that helped you.", "action": {"label": "Browse questions", "to": "questions"}}
+            ]}
+          ]}
+        ]},
+        {"el": "section", "class": "max-w-6xl mx-auto px-6 md:px-10 py-20 grid gap-16 lg:grid-cols-[1fr_20rem]", "children": [
+          {"el": "div", "class": "space-y-6", "children": [
+            {"el": "h2", "class": "font-heading text-3xl", "text": "Still waiting for an answer"},
+            {"el": "p", "class": "@printCaption max-w-lg", "text": "These are open with nobody circled yet. If you know, say so: an accepted answer earns you 15 reputation."},
+            {
+              "el": "each",
+              "tag": "div",
+              "class": "@frameStrip",
+              "source": {"entity": "Question", "public": true, "sort": "createdAt:desc", "limit": 30},
+              "as": "q",
+              "children": [
+                {"el": "div", "when": {"$q.state": "OPEN"}, "class": "flex items-baseline gap-5 py-4", "children": [
+                  {"el": "span", "class": "@frameNumber w-16 shrink-0", "text": "{$q.code}"},
+                  {"el": "div", "class": "min-w-0 space-y-1", "children": [
+                    {"el": "a", "to": {"page": "question", "params": {"id": "$q.code"}}, "class": "font-heading text-lg hover:underline underline-offset-4", "text": "{$q.title}"},
+                    {"el": "p", "class": "@frameNumber", "text": "{$q.topic} · {plural:$q.answerCount|# answer|# answers}"}
+                  ]}
+                ]}
+              ],
+              "empty": [
+                {"el": "p", "class": "@darkroomNote", "text": "Every open question has an answer right now. Have one of your own? Ask it."}
+              ]
+            }
+          ]},
+          {"el": "aside", "class": "space-y-6", "children": [
+            {"el": "h2", "class": "font-heading text-2xl", "text": "Top contributors"},
+            {
+              "el": "each",
+              "tag": "ol",
+              "class": "space-y-4",
+              "source": {"entity": "MemberProfile", "public": true, "sort": "reputation:desc", "limit": 5},
+              "as": "m",
+              "children": [
+                {"el": "li", "class": "flex items-center gap-4", "children": [
+                  {"el": "avatar", "name": "{$m.displayName}", "src": "$m.avatar", "size": "md", "variant": "square"},
+                  {"el": "a", "to": {"page": "member-public", "params": {"id": "$m.displayName"}}, "class": "flex-1 hover:underline underline-offset-4", "text": "{$m.displayName}"},
+                  {"el": "span", "class": "font-heading text-2xl tabular-nums", "text": "{$m.reputation}"}
+                ]}
+              ],
+              "empty": [
+                {"el": "p", "class": "@printCaption", "text": "Nobody has earned reputation yet. Answer a question to be first."}
+              ]
+            },
+            {"el": "a", "to": "people", "class": "text-sm underline underline-offset-4", "text": "All contributors"}
+          ]}
+        ]},
+        {"el": "band", "tone": "surface", "pad": "lg", "width": "wide", "children": [
+          {"el": "div", "class": "space-y-10", "children": [
+            {"el": "h2", "class": "font-heading text-3xl", "text": "Find your corner"},
+            {"el": "div", "class": "grid gap-6 sm:grid-cols-2 lg:grid-cols-4", "children": [
+              {"el": "div", "class": "@answerFrame space-y-4", "children": [
+                {"el": "p", "class": "@frameNumber", "text": "Gear"},
+                {
+                  "el": "each",
+                  "tag": "ul",
+                  "class": "space-y-2",
+                  "source": {"entity": "Topic", "public": true, "filter": {"where": {"category": "GEAR"}}, "sort": "name:asc", "limit": 12},
+                  "as": "t",
+                  "children": [
+                    {"el": "li", "children": [
+                      {"el": "a", "to": {"page": "topic", "params": {"id": "$t.slug"}}, "class": "hover:underline underline-offset-4", "text": "{$t.name}"}
+                    ]}
+                  ],
+                  "empty": [{"el": "p", "class": "@printCaption", "text": "No gear topics yet."}]
+                }
+              ]},
+              {"el": "div", "class": "@answerFrame space-y-4", "children": [
+                {"el": "p", "class": "@frameNumber", "text": "Technique"},
+                {
+                  "el": "each",
+                  "tag": "ul",
+                  "class": "space-y-2",
+                  "source": {"entity": "Topic", "public": true, "filter": {"where": {"category": "TECHNIQUE"}}, "sort": "name:asc", "limit": 12},
+                  "as": "t",
+                  "children": [
+                    {"el": "li", "children": [
+                      {"el": "a", "to": {"page": "topic", "params": {"id": "$t.slug"}}, "class": "hover:underline underline-offset-4", "text": "{$t.name}"}
+                    ]}
+                  ],
+                  "empty": [{"el": "p", "class": "@printCaption", "text": "No technique topics yet."}]
+                }
+              ]},
+              {"el": "div", "class": "@answerFrame space-y-4", "children": [
+                {"el": "p", "class": "@frameNumber", "text": "Editing"},
+                {
+                  "el": "each",
+                  "tag": "ul",
+                  "class": "space-y-2",
+                  "source": {"entity": "Topic", "public": true, "filter": {"where": {"category": "EDITING"}}, "sort": "name:asc", "limit": 12},
+                  "as": "t",
+                  "children": [
+                    {"el": "li", "children": [
+                      {"el": "a", "to": {"page": "topic", "params": {"id": "$t.slug"}}, "class": "hover:underline underline-offset-4", "text": "{$t.name}"}
+                    ]}
+                  ],
+                  "empty": [{"el": "p", "class": "@printCaption", "text": "No editing topics yet."}]
+                }
+              ]},
+              {"el": "div", "class": "@answerFrame space-y-4", "children": [
+                {"el": "p", "class": "@frameNumber", "text": "Business"},
+                {
+                  "el": "each",
+                  "tag": "ul",
+                  "class": "space-y-2",
+                  "source": {"entity": "Topic", "public": true, "filter": {"where": {"category": "BUSINESS"}}, "sort": "name:asc", "limit": 12},
+                  "as": "t",
+                  "children": [
+                    {"el": "li", "children": [
+                      {"el": "a", "to": {"page": "topic", "params": {"id": "$t.slug"}}, "class": "hover:underline underline-offset-4", "text": "{$t.name}"}
+                    ]}
+                  ],
+                  "empty": [{"el": "p", "class": "@printCaption", "text": "No business topics yet."}]
+                }
+              ]}
+            ]}
+          ]}
+        ]},
+        {"el": "section", "class": "max-w-3xl mx-auto px-6 py-20 text-center space-y-5", "children": [
+          {"el": "p", "class": "@signedNote", "text": "Have a photo that didn't turn out the way you saw it?"},
+          {"el": "div", "class": "flex justify-center gap-6", "children": [
+            {"el": "a", "when": "signedOut", "to": "join", "class": "rounded-md border border-foreground px-5 py-2.5 text-sm hover:bg-foreground hover:text-background", "text": "Join to ask"},
+            {"el": "a", "roles": "MEMBER", "to": "ask", "class": "rounded-md border border-foreground px-5 py-2.5 text-sm hover:bg-foreground hover:text-background", "text": "Ask a question"},
+            {"el": "a", "to": "guidelines", "class": "px-2 py-2.5 text-sm text-muted-foreground hover:text-foreground", "text": "How it works"}
+          ]}
+        ]}
+      ]},
+      {"id": "questions", "surface": "site", "path": "/questions", "title": "Questions", "layout": "wide", "query": {"q": "string", "topic": "string"}, "view": [
+        {"el": "pageHeader", "title": "Questions", "lead": "Ask about gear, technique, editing or the business side. The best answers rise by vote."},
+        {"el": "div", "class": "@searchLoupe mb-12", "children": [
+          {"el": "form", "action": {"query": "questions"}, "class": "flex gap-2", "children": [
+            {"el": "input", "name": "q", "placeholder": "Search questions", "class": "flex-1 bg-transparent px-3 py-2"},
+            {"el": "button", "action": "submit", "text": "Search"}
+          ]}
+        ]},
+        {"el": "div", "class": "grid gap-10 md:grid-cols-[200px_1fr]", "children": [
+          {"el": "aside", "children": [
+            {"el": "p", "class": "@frameNumber mb-4", "text": "Topics"},
+            {"el": "each", "tag": "ul", "class": "flex flex-col gap-2", "source": {"entity": "Topic", "public": true, "sort": "name:asc", "limit": 50}, "as": "t", "children": [
+              {"el": "li", "children": [
+                {"el": "a", "class": "@topicTag", "to": {"page": "questions", "query": {"topic": "$t.id"}}, "text": "{$t.name}"}
+              ]}
+            ]},
+            {"el": "a", "class": "@printCaption mt-4 inline-block underline", "to": "questions", "text": "All topics"}
+          ]},
+          {"el": "tabs", "variant": "underline", "param": "sort", "tabs": [
+            {"id": "newest", "label": "Newest", "children": [
+              {
+                "el": "each",
+                "class": "@frameStrip",
+                "source": {"entity": "Question", "public": true, "filter": {"where": {"topic": "$query.topic"}}, "sort": "createdAt:desc", "limit": 50},
+                "as": "q",
+                "empty": [
+                  {"el": "emptyState", "icon": "CircleHelp", "title": "No questions match yet", "text": "Try another topic, or be the first to ask.", "action": {"label": "Ask a question", "to": "ask"}}
+                ],
+                "children": [
+                  {"el": "a", "class": "flex gap-6 py-5", "to": {"page": "question", "params": {"id": "$q.id"}}, "children": [
+                    {"el": "span", "class": "@loupeScore w-14", "text": "{$q.score}"},
+                    {"el": "span", "class": "flex flex-col gap-1", "children": [
+                      {"el": "strong", "class": "font-heading text-xl font-normal", "text": "{$q.title}"},
+                      {"el": "small", "class": "@frameNumber", "text": "{$q.topic} · {plural:$q.answerCount|# answer|# answers} · {$q.state}"}
+                    ]}
+                  ]}
+                ]
+              }
+            ]},
+            {"id": "votes", "label": "Most votes", "children": [
+              {
+                "el": "each",
+                "class": "@frameStrip",
+                "source": {"entity": "Question", "public": true, "filter": {"where": {"topic": "$query.topic"}}, "sort": "score:desc", "limit": 50},
+                "as": "q",
+                "empty": [
+                  {"el": "p", "class": "@printCaption", "text": "No voted questions here yet. Vote on one you find useful."}
+                ],
+                "children": [
+                  {"el": "a", "class": "flex gap-6 py-5", "to": {"page": "question", "params": {"id": "$q.id"}}, "children": [
+                    {"el": "span", "class": "@loupeScore w-14", "text": "{$q.score}"},
+                    {"el": "span", "class": "flex flex-col gap-1", "children": [
+                      {"el": "strong", "class": "font-heading text-xl font-normal", "text": "{$q.title}"},
+                      {"el": "small", "class": "@frameNumber", "text": "{$q.topic} · {plural:$q.answerCount|# answer|# answers}"}
+                    ]}
+                  ]}
+                ]
+              }
+            ]},
+            {"id": "unanswered", "label": "Unanswered", "children": [
+              {
+                "el": "each",
+                "class": "@frameStrip",
+                "source": {"entity": "Question", "public": true, "filter": {"where": {"topic": "$query.topic"}}, "sort": "answerCount:asc", "limit": 50},
+                "as": "q",
+                "empty": [
+                  {"el": "p", "class": "@printCaption", "text": "Every question here has an answer. Browse the newest to add yours."}
+                ],
+                "children": [
+                  {"el": "a", "class": "flex gap-6 py-5", "to": {"page": "question", "params": {"id": "$q.id"}}, "children": [
+                    {"el": "span", "class": "@frameNumber w-14 pt-2", "text": "—"},
+                    {"el": "span", "class": "flex flex-col gap-1", "children": [
+                      {"el": "strong", "class": "font-heading text-xl font-normal", "text": "{$q.title}"},
+                      {"el": "small", "class": "@frameNumber", "text": "{$q.topic} · waiting for an answer"}
+                    ]}
+                  ]}
+                ]
+              }
+            ]}
+          ]}
+        ]}
+      ]},
+      {
+        "id": "question",
+        "surface": "site",
+        "path": "/questions/[id]",
+        "title": "{$page.q.title}",
+        "layout": "wide",
+        "load": {"q": {"entity": "Question", "by": {"code": "$param.id"}, "source": "public"}, "me": {"principal": "MemberProfile"}},
+        "view": [
+          {"el": "article", "class": "max-w-3xl mx-auto space-y-8", "children": [
+            {"el": "use", "view": "filmEdge"},
+            {"el": "a", "to": "questions", "class": "@frameNumber hover:text-foreground", "text": "← All questions"},
+            {"el": "header", "class": "space-y-5", "children": [
+              {"el": "div", "class": "flex flex-wrap items-center gap-3", "children": [
+                {"el": "span", "class": "@frameNumber", "text": "Frame {$page.q.code}"},
+                {"el": "a", "when": {"$page.q.topic": {"isNull": false}}, "to": {"page": "topic", "params": {"id": "$page.q.topic.slug"}}, "class": "@topicTag", "text": "{$page.q.topic}"},
+                {"el": "div", "children": [{"el": "status", "value": "$page.q.state", "size": "sm"}]}
+              ]},
+              {"el": "h1", "class": "@sheetTitle", "text": "{$page.q.title}"},
+              {"el": "p", "class": "@printCaption", "children": [
+                "Asked by ",
+                {"el": "a", "to": {"page": "member-public", "params": {"id": "$page.q.asker.displayName"}}, "class": "text-foreground underline underline-offset-4", "text": "{$page.q.asker}"}
+              ]}
+            ]},
+            {"el": "figure", "when": {"$page.q.photo": {"isNull": false}}, "class": "@answerFrame p-3", "children": [
+              {"el": "gallery", "cover": "$page.q.photo", "alt": "The photo behind this question"}
+            ]},
+            {"el": "div", "class": "flex gap-8", "children": [
+              {"el": "div", "class": "w-20 shrink-0 flex flex-col items-center gap-2 text-center", "children": [
+                {"el": "p", "class": "@loupeScore text-5xl", "text": "{$page.q.score}"},
+                {"el": "p", "class": "@frameNumber", "text": "votes"},
+                {"el": "form", "roles": "MEMBER", "action": {"procedure": "voteQuestion", "record": "$page.q"}, "class": "mt-2 flex flex-col items-center gap-1", "children": [
+                  {"el": "choice", "name": "value", "as": "v", "class": "flex gap-1", "option": {
+                    "class": "rounded-sm border border-border px-2 py-1 text-[11px] uppercase tracking-[0.14em] cursor-pointer aria-checked:bg-foreground aria-checked:text-background",
+                    "children": ["{$v.label}"]
+                  }},
+                  {"el": "error"},
+                  {"el": "button", "action": "submit", "class": "text-xs underline underline-offset-4", "text": "Vote", "pendingText": "Saving…"}
+                ]}
+              ]},
+              {"el": "div", "class": "min-w-0 flex-1 space-y-6", "children": [
+                {"el": "p", "class": "text-lg leading-relaxed whitespace-pre-line", "text": "{$page.q.body}"},
+                {"el": "p", "when": {"$page.q.state": "CLOSED"}, "class": "@darkroomNote", "text": "A moderator closed this question to new answers."},
+                {"el": "div", "class": "@edgeMarking flex flex-wrap items-center gap-x-6 gap-y-3 normal-case tracking-normal text-sm", "children": [
+                  {"el": "a", "roles": "MEMBER", "to": {"page": "report-new", "params": {"id": "$page.q.id"}}, "class": "text-muted-foreground hover:text-foreground", "text": "Report this question"},
+                  {"el": "button", "roles": "MODERATOR|ADMIN", "action": {"transition": "questionFlow.close", "record": "$page.q"}, "class": "text-muted-foreground hover:text-foreground", "text": "Close"},
+                  {"el": "button", "roles": "MODERATOR|ADMIN", "action": {"transition": "questionFlow.reopen", "record": "$page.q"}, "class": "text-muted-foreground hover:text-foreground", "text": "Reopen"},
+                  {"el": "button", "roles": "MODERATOR|ADMIN", "action": {"transition": "questionFlow.hide", "record": "$page.q"}, "class": "text-muted-foreground hover:text-foreground", "text": "Hide"},
+                  {"el": "button", "roles": "MODERATOR|ADMIN", "action": {"transition": "questionFlow.restore", "record": "$page.q"}, "class": "text-muted-foreground hover:text-foreground", "text": "Restore"}
+                ]}
+              ]}
+            ]}
+          ]},
+          {"el": "section", "class": "max-w-3xl mx-auto mt-20 space-y-8", "children": [
+            {"el": "h2", "class": "font-heading text-3xl", "text": "{plural:$page.q.answerCount|# answer|# answers}"},
+            {
+              "el": "each",
+              "tag": "div",
+              "source": {"entity": "Answer", "public": true, "filter": {"where": {"question": "$page.q"}}, "sort": "score:desc", "limit": 50},
+              "live": 30,
+              "as": "a",
+              "children": [
+                {"el": "div", "when": {"$a.id": {"eq": "$page.q.acceptedAnswer.id"}}, "class": "relative", "children": [
+                  {"el": "div", "class": "absolute -top-6 -right-4", "children": [{"el": "use", "view": "greaseCircle"}]},
+                  {"el": "article", "class": "@acceptedFrame", "children": [
+                    {"el": "p", "class": "@frameNumber @greasePencil mb-4", "text": "Circled by the asker"},
+                    {"el": "use", "view": "siteAnswerBody", "with": {"a": "$a"}}
+                  ]}
+                ]}
+              ]
+            },
+            {
+              "el": "each",
+              "tag": "div",
+              "class": "space-y-6",
+              "source": {"entity": "Answer", "public": true, "filter": {"where": {"question": "$page.q"}}, "sort": "score:desc", "limit": 50},
+              "live": 30,
+              "as": "a",
+              "children": [
+                {"el": "article", "when": {"$a.id": {"ne": "$page.q.acceptedAnswer.id"}}, "class": "@answerFrame", "children": [{"el": "use", "view": "siteAnswerBody", "with": {"a": "$a"}}]}
+              ],
+              "empty": [
+                {"el": "emptyState", "icon": "Aperture", "title": "No answers yet", "text": "If you've solved this one in the field, write it up below. The asker can circle the answer that worked."}
+              ]
+            }
+          ]},
+          {"el": "section", "class": "max-w-3xl mx-auto mt-16", "children": [
+            {"el": "div", "roles": "MEMBER", "when": {"$page.q.state": ["OPEN", "ANSWERED"]}, "class": "@answerFrame space-y-5", "children": [
+              {"el": "h2", "class": "font-heading text-2xl", "text": "Your answer"},
+              {"el": "p", "class": "@printCaption", "text": "Say what you'd do and why: settings, light, the edit. Members vote it up if it helps."},
+              {"el": "form", "action": {"procedure": "postAnswer", "record": "$page.q"}, "class": "space-y-4", "children": [
+                {"el": "field", "name": "body", "label": "Answer", "rows": 8},
+                {"el": "upload", "name": "photo", "accept": "image", "label": "A photo that shows it (optional)"},
+                {"el": "error"},
+                {"el": "button", "action": "submit", "class": "rounded-md bg-primary text-primary-foreground px-5 py-2.5 text-sm", "text": "Post answer", "pendingText": "Posting…"}
+              ]}
+            ]},
+            {"el": "div", "when": "signedOut", "class": "@darkroomNote space-y-3", "children": [
+              {"el": "p", "text": "Know the answer, or want to vote on one? Sign in and add yours."},
+              {"el": "div", "class": "flex gap-5", "children": [
+                {"el": "a", "to": {"page": "login", "next": true}, "class": "text-foreground underline underline-offset-4", "text": "Sign in"},
+                {"el": "a", "to": "join", "class": "text-foreground underline underline-offset-4", "text": "Join the community"}
+              ]}
+            ]}
+          ]}
+        ]
+      },
+      {"id": "topics", "surface": "site", "path": "/topics", "title": "Topics", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Topics", "lead": "Every question is filed under a topic. Pick one to see what people are asking."},
+        {"el": "band", "tone": "surface", "pad": "lg", "children": [
+          {
+            "el": "each",
+            "class": "@contactSheet",
+            "source": {"entity": "Topic", "public": true, "sort": "category:asc", "limit": 100},
+            "as": "t",
+            "empty": [
+              {"el": "emptyState", "icon": "Tags", "title": "No topics yet", "text": "Topics appear here once the admins add them."}
+            ],
+            "children": [
+              {"el": "a", "class": "@answerFrame flex flex-col gap-3", "to": {"page": "topic", "params": {"id": "$t.id"}}, "children": [
+                {"el": "small", "class": "@frameNumber", "text": "{$t.category}"},
+                {"el": "strong", "class": "font-heading text-2xl font-normal", "text": "{$t.name}"},
+                {"el": "span", "class": "@printCaption", "text": "{$t.description}"}
+              ]}
+            ]
+          }
+        ]}
+      ]},
+      {"id": "topic", "surface": "site", "path": "/topics/[id]", "title": "{$page.t.name}", "layout": "wide", "load": {"t": {"entity": "Topic", "by": {"slug": "$param.id"}, "source": "public"}}, "view": [
+        {"el": "header", "class": "grid gap-10 md:grid-cols-[1fr_16rem] items-end pb-12 border-b border-border", "children": [
+          {"el": "div", "class": "space-y-5", "children": [
+            {"el": "a", "to": "topics", "class": "@frameNumber hover:text-foreground", "text": "← All topics"},
+            {"el": "p", "class": "@frameNumber", "text": "{$page.t.category}"},
+            {"el": "h1", "class": "@sheetTitle text-display", "text": "{$page.t.name}"},
+            {"el": "p", "when": {"$page.t.description": {"isNull": false}}, "class": "text-lede text-muted-foreground max-w-2xl", "text": "{$page.t.description}"}
+          ]},
+          {"el": "div", "class": "space-y-4 md:text-right", "children": [
+            {"el": "div", "class": "flex items-baseline gap-3 md:justify-end", "children": [
+              {"el": "stat", "class": "@loupeScore text-6xl", "source": {
+                "entity": "Question",
+                "public": true,
+                "filter": {"where": {"topic": "$page.t"}}
+              }},
+              {"el": "span", "class": "@frameNumber", "text": "questions"}
+            ]},
+            {"el": "a", "roles": "MEMBER", "to": "ask", "class": "inline-block rounded-md bg-primary text-primary-foreground px-5 py-2.5 text-sm", "text": "Ask about {$page.t.name}"},
+            {"el": "a", "when": "signedOut", "to": "join", "class": "inline-block rounded-md border border-foreground px-5 py-2.5 text-sm hover:bg-foreground hover:text-background", "text": "Join to ask"}
+          ]}
+        ]},
+        {"el": "section", "class": "max-w-3xl pt-12 space-y-6", "children": [
+          {"el": "h2", "class": "font-heading text-2xl", "text": "On the sheet, best first"},
+          {
+            "el": "each",
+            "tag": "div",
+            "class": "space-y-5",
+            "source": {"entity": "Question", "public": true, "filter": {"where": {"topic": "$page.t"}}, "sort": "score:desc", "limit": 50},
+            "as": "q",
+            "children": [{"el": "use", "view": "siteQuestionFrame", "with": {"q": "$q"}}],
+            "empty": [
+              {"el": "div", "class": "space-y-4", "children": [
+                {"el": "use", "view": "filmEdge"},
+                {"el": "emptyState", "icon": "Aperture", "title": "No questions in this topic yet", "text": "Ask the first one and the community will pick it up.", "action": {"label": "Ask a question", "to": "ask"}}
+              ]}
+            ]
+          }
+        ]}
+      ]},
+      {"id": "people", "surface": "site", "path": "/people", "title": "Contributors", "layout": "narrow", "view": [
+        {"el": "pageHeader", "title": "Contributors", "lead": "Ten points for every upvote, fifteen for an accepted answer."},
+        {
+          "el": "each",
+          "tag": "ol",
+          "class": "@frameStrip",
+          "source": {"entity": "MemberProfile", "public": true, "sort": "reputation:desc", "limit": 50},
+          "as": "m",
+          "empty": [
+            {"el": "emptyState", "icon": "Camera", "title": "No contributors yet", "text": "Answer a question to put your name here.", "action": {"label": "Browse questions", "to": "questions"}}
+          ],
+          "children": [
+            {"el": "li", "children": [
+              {"el": "a", "class": "flex items-center gap-5 py-4", "to": {"page": "member-public", "params": {"id": "$m.displayName"}}, "children": [
+                {"el": "avatar", "name": "{$m.displayName}", "src": "$m.avatar", "size": "md", "variant": "square"},
+                {"el": "strong", "class": "flex-1 font-heading text-xl font-normal", "text": "{$m.displayName}"},
+                {"el": "span", "class": "@loupeScore text-3xl", "text": "{number:$m.reputation}"}
+              ]}
+            ]}
+          ]
+        }
+      ]},
+      {"id": "member-public", "surface": "site", "path": "/people/[id]", "title": "{$page.m.displayName}", "layout": "wide", "load": {"m": {"entity": "MemberProfile", "by": {"displayName": "$param.id"}, "source": "public"}}, "class": "grid gap-16 lg:grid-cols-[18rem_1fr]", "view": [
+        {"el": "aside", "class": "space-y-6", "children": [
+          {"el": "use", "view": "filmEdge"},
+          {"el": "a", "to": "people", "class": "@frameNumber hover:text-foreground", "text": "← All contributors"},
+          {"el": "avatar", "name": "{$page.m.displayName}", "src": "$page.m.avatar", "size": "xl", "variant": "square"},
+          {"el": "h1", "class": "@sheetTitle", "text": "{$page.m.displayName}"},
+          {"el": "div", "class": "flex items-baseline gap-3", "children": [
+            {"el": "span", "class": "@loupeScore text-6xl", "text": "{$page.m.reputation}"},
+            {"el": "span", "class": "@frameNumber", "text": "reputation"}
+          ]},
+          {"el": "p", "when": {"$page.m.bio": {"isNull": false}}, "class": "@darkroomNote whitespace-pre-line", "text": "{$page.m.bio}"},
+          {"el": "p", "when": {"$page.m.bio": {"isNull": true}}, "class": "@printCaption", "text": "No bio yet."}
+        ]},
+        {"el": "div", "class": "space-y-16 min-w-0", "children": [
+          {"el": "section", "class": "space-y-6", "children": [
+            {"el": "h2", "class": "font-heading text-3xl", "text": "Questions asked"},
+            {
+              "el": "each",
+              "tag": "div",
+              "class": "space-y-5",
+              "source": {"entity": "Question", "public": true, "filter": {"where": {"asker": "$page.m"}}, "sort": "createdAt:desc", "limit": 30},
+              "as": "q",
+              "children": [{"el": "use", "view": "siteQuestionFrame", "with": {"q": "$q"}}],
+              "empty": [
+                {"el": "emptyState", "icon": "CircleHelp", "title": "{$page.m.displayName} hasn't asked anything yet", "text": "Their questions will show here once they post one.", "action": {"label": "Browse questions", "to": "questions"}}
+              ]
+            }
+          ]},
+          {"el": "section", "class": "space-y-6", "children": [
+            {"el": "h2", "class": "font-heading text-3xl", "text": "Answers given"},
+            {
+              "el": "each",
+              "tag": "div",
+              "class": "@frameStrip",
+              "source": {"entity": "Answer", "public": true, "filter": {"where": {"author": "$page.m"}}, "sort": "score:desc", "limit": 30},
+              "as": "a",
+              "children": [
+                {"el": "div", "class": "flex gap-6 py-5", "children": [
+                  {"el": "span", "class": "font-heading text-3xl tabular-nums w-12 shrink-0 text-right", "text": "{$a.score}"},
+                  {"el": "div", "class": "min-w-0 space-y-2", "children": [
+                    {"el": "a", "to": {"page": "question", "params": {"id": "$a.question.code"}}, "class": "font-heading text-lg hover:underline underline-offset-4", "text": "{$a.question}"},
+                    {"el": "p", "class": "@printCaption line-clamp-2", "text": "{$a.body}"}
+                  ]}
+                ]}
+              ],
+              "empty": [
+                {"el": "emptyState", "icon": "MessageSquareQuote", "title": "No answers yet", "text": "When {$page.m.displayName} answers a question, it lands here with its votes.", "action": {"label": "See unanswered questions", "to": "questions"}}
+              ]
+            }
+          ]}
+        ]}
+      ]},
+      {"id": "guidelines", "surface": "site", "path": "/guidelines", "title": "Community guidelines", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "How this sheet works", "lead": "A few plain rules so that good questions find good answers, and the best one gets circled."},
+        {"el": "section", "class": "grid gap-10 md:grid-cols-[1fr_2fr] py-10", "children": [
+          {"el": "p", "class": "@edgeMarking", "text": "Asking"},
+          {"el": "div", "class": "space-y-4", "children": [
+            {"el": "h2", "class": "@signedNote", "text": "Ask one thing, and show your frame"},
+            {"el": "p", "class": "@printCaption", "text": "Say what you shot, with what, and what went wrong. Camera, lens, settings and light help more than adjectives. Add the photo if you have it, and pick the topic it belongs to."},
+            {"el": "p", "class": "@darkroomNote", "text": "\"My night shots are noisy\" is hard to answer. \"ISO 6400 on an APS-C body, Milky Way at 20 seconds, grain in the shadows after lifting them in Lightroom\" gets answered by lunchtime."}
+          ]}
+        ]},
+        {"el": "band", "tone": "surface", "pad": "lg", "children": [
+          {"el": "div", "class": "grid gap-8 md:grid-cols-3", "children": [
+            {"el": "div", "class": "@answerFrame", "children": [
+              {"el": "p", "class": "@frameNumber", "text": "Upvote received"},
+              {"el": "p", "class": "@loupeScore", "text": "+10"},
+              {"el": "p", "class": "@printCaption", "text": "Each upvote on your question or answer adds ten to your reputation."}
+            ]},
+            {"el": "div", "class": "@acceptedFrame", "children": [
+              {"el": "p", "class": "@frameNumber", "text": "Answer accepted"},
+              {"el": "p", "class": "@loupeScore @greasePencil", "text": "+15"},
+              {"el": "p", "class": "@printCaption", "text": "When the asker circles your answer. If they switch to another, the fifteen moves with it."}
+            ]},
+            {"el": "div", "class": "@answerFrame", "children": [
+              {"el": "p", "class": "@frameNumber", "text": "Once per post"},
+              {"el": "p", "class": "@loupeScore", "text": "1"},
+              {"el": "p", "class": "@printCaption", "text": "Vote up or down once on any post except your own. A score is upvotes minus downvotes."}
+            ]}
+          ]}
+        ]},
+        {"el": "section", "class": "grid gap-10 md:grid-cols-[1fr_2fr] py-12", "children": [
+          {"el": "p", "class": "@edgeMarking", "text": "Reporting"},
+          {"el": "div", "class": "space-y-4", "children": [
+            {"el": "h2", "class": "@signedNote", "text": "Report it, and a moderator decides"},
+            {"el": "p", "class": "@printCaption", "text": "Report spam, rude or abusive posts, and things that are off topic. Nothing is hidden automatically, however many reports a post gets: every report waits in the moderators' queue."},
+            {"el": "p", "class": "@printCaption", "text": "A moderator either hides the post and closes the report, or leaves the post up and dismisses it, and writes a note saying why. If your post is hidden, you are told. Members who keep breaking these rules can be banned, and a banned member can no longer ask, answer, vote or report."}
+          ]}
+        ]},
+        {"el": "div", "class": "flex gap-4 pb-8", "children": [
+          {"el": "a", "to": "questions", "class": "underline underline-offset-4", "text": "Browse the questions"},
+          {"el": "a", "to": "join", "class": "underline underline-offset-4", "text": "Join the community"}
+        ]}
+      ]},
+      {"id": "login", "surface": "site", "path": "/sign-in", "title": "Sign in", "layout": "auth", "view": [
+        {"el": "div", "class": "@signInDarkroom px-6", "children": [
+          {"el": "div", "class": "@answerFrame w-full max-w-md space-y-6", "children": [
+            {"el": "brand"},
+            {"el": "div", "children": [
+              {"el": "h1", "class": "@sheetTitle text-3xl md:text-4xl", "text": "Back to the light table"},
+              {"el": "p", "class": "@printCaption mt-2", "text": "Sign in to ask, answer and vote."}
+            ]},
+            {"el": "form", "action": {"auth": "signIn"}, "children": [
+              {"el": "field", "name": "email", "label": "Email"},
+              {"el": "field", "name": "password", "label": "Password"},
+              {"el": "error"},
+              {"el": "button", "action": "submit", "class": "w-full", "text": "Sign in", "pendingText": "Signing in…"}
+            ]},
+            {"el": "p", "class": "@printCaption", "children": [
+              "New here? ",
+              {"el": "a", "to": "join", "class": "underline underline-offset-4 text-foreground", "text": "Join the community"}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "join", "surface": "site", "path": "/join", "title": "Join", "layout": "auth", "view": [
+        {"el": "div", "class": "@signInDarkroom px-4", "children": [
+          {"el": "div", "class": "@answerFrame w-full max-w-md flex flex-col gap-6", "children": [
+            {"el": "brand"},
+            {"el": "h1", "class": "@sheetTitle text-3xl md:text-4xl", "text": "Join the community"},
+            {"el": "p", "class": "@printCaption", "text": "Pick the name other photographers will see beside your questions and answers."},
+            {"el": "form", "action": {"auth": "register"}, "fields": ["displayName", "email", "password"], "submit": "Create my account"},
+            {"el": "p", "class": "@printCaption", "children": [
+              "Already a member? ",
+              {"el": "a", "class": "underline text-foreground", "to": "login", "text": "Sign in"}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "member-dashboard", "surface": "member", "path": "/me", "title": "Your corner", "roles": "MEMBER", "layout": "wide", "load": {"me": {"principal": "MemberProfile", "live": 15}}, "view": [
+        {"el": "pageHeader", "title": "Your corner", "lead": "What the community has said back to you, and what is still waiting.", "actions": [{"label": "Ask a question", "to": "ask", "icon": "CircleHelp"}]},
+        {"el": "section", "class": "grid gap-10 md:grid-cols-[1.4fr_1fr] items-end py-6", "children": [
+          {"el": "figures", "variant": "lead", "items": [
+            {"label": "Reputation", "value": "$page.me.reputation", "hint": "+10 for every upvote, +15 when your answer is circled"}
+          ]},
+          {"el": "dl", "class": "grid grid-cols-3 gap-6 border-t border-border pt-4", "children": [
+            {"el": "div", "children": [
+              {"el": "dt", "class": "@frameNumber", "text": "Asked"},
+              {"el": "dd", "class": "font-heading text-2xl tabular-nums", "children": [
+                {"el": "stat", "source": {"entity": "Question", "filter": {"where": {"asker": "$page.me.id"}}}}
+              ]}
+            ]},
+            {"el": "div", "children": [
+              {"el": "dt", "class": "@frameNumber", "text": "Answered"},
+              {"el": "dd", "class": "font-heading text-2xl tabular-nums", "children": [
+                {"el": "stat", "source": {
+                  "entity": "Question",
+                  "filter": {"state": ["ANSWERED"], "where": {"asker": "$page.me.id"}}
+                }}
+              ]}
+            ]},
+            {"el": "div", "children": [
+              {"el": "dt", "class": "@frameNumber", "text": "Answers given"},
+              {"el": "dd", "class": "font-heading text-2xl tabular-nums", "children": [
+                {"el": "stat", "source": {"entity": "Answer", "filter": {"where": {"author": "$page.me.id"}}}}
+              ]}
+            ]}
+          ]}
+        ]},
+        {"el": "section", "class": "@lightTable -mx-6 md:-mx-10 px-6 md:px-10 mt-8 rounded-md", "children": [
+          {"el": "h2", "class": "font-heading text-3xl mb-2", "text": "Still waiting for an answer"},
+          {"el": "p", "class": "@printCaption mb-8", "text": "Your open questions, newest first. A clear photo or a sharper title often brings the first reply."},
+          {
+            "el": "each",
+            "tag": "div",
+            "class": "@contactSheet",
+            "source": {"entity": "Question", "filter": {"state": ["OPEN"], "where": {"asker": "$page.me.id"}}, "sort": "createdAt:desc", "limit": 6},
+            "live": 30,
+            "as": "q",
+            "empty": [
+              {"el": "emptyState", "icon": "Aperture", "title": "Nothing left waiting", "text": "Every question you asked has an answer. Got another one on your mind?", "action": {"label": "Ask a question", "to": "ask"}}
+            ],
+            "children": [
+              {"el": "a", "class": "@answerFrame flex flex-col gap-3 hover:border-foreground", "to": {"page": "question", "params": {"id": "$q.id"}}, "children": [
+                {"el": "span", "class": "@frameNumber", "text": "{$q.code} · {$q.topic}"},
+                {"el": "span", "class": "font-heading text-xl leading-snug", "text": "{$q.title}"},
+                {"el": "span", "class": "@printCaption", "text": "{plural:$q.answerCount|# answer|# answers} · {plural:$q.score|# vote|# votes}"}
+              ]}
+            ]
+          }
+        ]},
+        {"el": "section", "class": "py-12", "children": [
+          {"el": "div", "class": "flex items-baseline justify-between mb-4", "children": [
+            {"el": "h2", "class": "font-heading text-2xl", "text": "Your latest answers"},
+            {"el": "a", "class": "text-sm underline underline-offset-4", "to": "my-answers", "text": "All your answers"}
+          ]},
+          {
+            "el": "dataTable",
+            "source": {"entity": "Answer", "filter": {"where": {"author": "$page.me.id"}}, "sort": "createdAt:desc", "limit": 5},
+            "as": "a",
+            "columns": [
+              {"label": "Question", "value": "{$a.question}"},
+              {"label": "Votes", "value": "{$a.score}", "align": "end"},
+              {"label": "State", "status": "$a.state", "hide": "sm"}
+            ],
+            "to": {"page": "question", "params": {"id": "$a.question"}},
+            "empty": "You haven't answered anyone yet. Browse the open questions and share what you know.",
+            "caption": "Your latest answers"
+          }
+        ]}
+      ]},
+      {"id": "ask", "surface": "member", "path": "/me/ask", "title": "Ask a question", "roles": "MEMBER", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Ask a question", "lead": "Put one question in the frame. The clearer it is, the better the answers."},
+        {"el": "div", "class": "grid gap-10 md:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] items-start", "children": [
+          {"el": "div", "class": "@answerFrame", "children": [
+            {"el": "form", "action": {"procedure": "askQuestion"}, "onDone": {"to": "my-questions", "toast": "Your question is on the sheet."}, "children": [
+              {"el": "div", "class": "flex flex-col gap-6", "children": [
+                {"el": "field", "name": "title", "label": "Your question in one line", "placeholder": "Why are my night shots so grainy at ISO 3200?"},
+                {"el": "field", "name": "body", "label": "Details", "rows": 8, "hint": "Camera, lens, settings, the light you were in, and what you have already tried."},
+                {"el": "div", "children": [
+                  {"el": "p", "class": "@frameNumber mb-3", "text": "Topic"},
+                  {"el": "choice", "name": "topic", "as": "t", "source": {"entity": "Topic", "sort": "name:asc", "limit": 100}, "class": "flex flex-wrap gap-2", "option": {
+                    "class": "@topicTag cursor-pointer py-1.5 aria-checked:bg-foreground aria-checked:text-background",
+                    "children": ["{$t.name}"]
+                  }}
+                ]},
+                {"el": "field", "name": "photo", "label": "Photo link", "type": "url", "hint": "Optional. A link to the picture you are asking about."},
+                {"el": "error"},
+                {"el": "div", "children": [
+                  {"el": "button", "action": "submit", "text": "Post your question", "pendingText": "Posting…"}
+                ]}
+              ]}
+            ]}
+          ]},
+          {"el": "aside", "class": "flex flex-col gap-6 md:pt-6", "children": [
+            {"el": "div", "class": "@darkroomNote", "children": [
+              {"el": "p", "class": "@frameNumber mb-2", "text": "A good question has"},
+              {"el": "ul", "class": "flex flex-col gap-2 list-disc pl-4", "children": [
+                {"el": "li", "text": "one problem, named in the title"},
+                {"el": "li", "text": "your gear and settings"},
+                {"el": "li", "text": "what you expected and what you got"}
+              ]}
+            ]},
+            {"el": "div", "class": "@darkroomNote", "children": [
+              {"el": "p", "class": "@frameNumber mb-2", "text": "What happens next"},
+              {"el": "p", "text": "Your question goes up as Open. You get a notification each time someone answers, members vote the useful answers up, and you can circle the best one when it helps."}
+            ]},
+            {"el": "a", "class": "text-sm underline underline-offset-4", "to": "guidelines", "text": "Read the community guidelines"}
+          ]}
+        ]}
+      ]},
+      {"id": "my-questions", "surface": "member", "path": "/me/questions", "title": "Your questions", "roles": "MEMBER", "layout": "wide", "load": {"me": {"principal": "MemberProfile"}}, "view": [
+        {"el": "pageHeader", "title": "Your questions", "lead": "Open one to read its answers and circle the one that helped.", "actions": [{"label": "Ask a question", "to": "ask", "icon": "CircleHelp"}]},
+        {"el": "tabs", "param": "tab", "tabs": [
+          {"id": "waiting", "label": "Open", "children": [
+            {
+              "el": "each",
+              "tag": "div",
+              "class": "@frameStrip",
+              "source": {"entity": "Question", "filter": {"state": ["OPEN"], "where": {"asker": "$page.me.id"}}, "sort": "createdAt:desc", "limit": 50},
+              "live": 30,
+              "as": "q",
+              "empty": [
+                {"el": "emptyState", "icon": "Aperture", "title": "No open questions", "text": "Everything you asked has an answer or was closed. Ask another when you get stuck.", "action": {"label": "Ask a question", "to": "ask"}}
+              ],
+              "children": [
+                {"el": "a", "to": {"page": "question", "params": {"id": "$q.id"}}, "class": "flex items-start gap-6 p-6 hover:bg-muted", "children": [
+                  {"el": "span", "class": "@loupeScore w-14 shrink-0", "text": "{$q.score}"},
+                  {"el": "span", "class": "flex flex-col gap-2", "children": [
+                    {"el": "span", "class": "font-heading text-xl text-foreground", "text": "{$q.title}"},
+                    {"el": "span", "class": "@frameNumber", "text": "{$q.code} · {plural:$q.answerCount|# answer|# answers}"}
+                  ]}
+                ]}
+              ]
+            }
+          ]},
+          {"id": "answered", "label": "Answered", "children": [
+            {
+              "el": "each",
+              "tag": "div",
+              "class": "@frameStrip",
+              "source": {"entity": "Question", "filter": {"state": ["ANSWERED"], "where": {"asker": "$page.me.id"}}, "sort": "createdAt:desc", "limit": 50},
+              "as": "q",
+              "empty": [
+                {"el": "emptyState", "icon": "BadgeCheck", "title": "No circled answers yet", "text": "When an answer solves your problem, open the question and accept it."}
+              ],
+              "children": [
+                {"el": "a", "to": {"page": "question", "params": {"id": "$q.id"}}, "class": "flex items-start gap-6 p-6 hover:bg-muted", "children": [
+                  {"el": "span", "class": "@loupeScore w-14 shrink-0", "text": "{$q.score}"},
+                  {"el": "span", "class": "flex flex-col gap-2", "children": [
+                    {"el": "span", "class": "font-heading text-xl text-foreground", "text": "{$q.title}"},
+                    {"el": "span", "class": "@frameNumber", "text": "{$q.code} · {plural:$q.answerCount|# answer|# answers}"}
+                  ]}
+                ]}
+              ]
+            }
+          ]},
+          {"id": "closed", "label": "Closed or hidden", "children": [
+            {
+              "el": "each",
+              "tag": "div",
+              "class": "@frameStrip",
+              "source": {"entity": "Question", "filter": {"state": ["CLOSED", "HIDDEN"], "where": {"asker": "$page.me.id"}}, "sort": "createdAt:desc", "limit": 50},
+              "as": "q",
+              "empty": [
+                {"el": "emptyState", "icon": "Lock", "title": "Nothing closed", "text": "None of your questions has been closed or hidden by a moderator."}
+              ],
+              "children": [
+                {"el": "a", "to": {"page": "question", "params": {"id": "$q.id"}}, "class": "flex items-start gap-6 p-6 hover:bg-muted", "children": [
+                  {"el": "span", "class": "@loupeScore w-14 shrink-0", "text": "{$q.score}"},
+                  {"el": "span", "class": "flex flex-col gap-2", "children": [
+                    {"el": "span", "class": "font-heading text-xl text-foreground", "text": "{$q.title}"},
+                    {"el": "span", "class": "@frameNumber", "text": "{$q.code} · {plural:$q.answerCount|# answer|# answers}"}
+                  ]}
+                ]}
+              ]
+            }
+          ]}
+        ]}
+      ]},
+      {"id": "my-answers", "surface": "member", "path": "/me/answers", "title": "Your answers", "roles": "MEMBER", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Your answers", "lead": "Everything you have written, highest-voted first."},
+        {"el": "div", "class": "grid gap-10 md:grid-cols-[1fr_16rem]", "children": [
+          {
+            "el": "each",
+            "tag": "div",
+            "class": "@frameStrip",
+            "source": {"entity": "Answer", "sort": "score:desc", "limit": 50},
+            "as": "a",
+            "empty": [
+              {"el": "emptyState", "icon": "PenLine", "title": "You haven't answered anything yet", "text": "Find an open question you know something about and share what you'd do.", "action": {"label": "Browse questions", "to": "questions"}}
+            ],
+            "children": [
+              {"el": "div", "class": "flex gap-6 py-5", "children": [
+                {"el": "div", "class": "w-14 shrink-0 text-center", "children": [
+                  {"el": "p", "class": "@loupeScore", "text": "{$a.score}"},
+                  {"el": "p", "class": "@frameNumber", "text": "votes"}
+                ]},
+                {"el": "div", "class": "min-w-0 flex-1 space-y-2", "children": [
+                  {"el": "p", "class": "@frameNumber", "text": "{$a.code}"},
+                  {"el": "a", "class": "font-heading text-xl text-foreground hover:underline", "to": {"page": "question", "params": {"id": "$a.question.code"}}, "text": "{$a.question}"},
+                  {"el": "p", "class": "@printCaption line-clamp-2", "text": "{$a.body}"},
+                  {"el": "div", "children": [{"el": "status", "value": "$a.state"}]}
+                ]}
+              ]}
+            ]
+          },
+          {"el": "aside", "class": "@darkroomNote h-fit", "children": [
+            {"el": "p", "text": "Each upvote on an answer adds 10 to your reputation, and an answer the asker circles as accepted adds 15."}
+          ]}
+        ]}
+      ]},
+      {"id": "answer-new", "surface": "member", "path": "/me/questions/[id]/answer", "title": "Write an answer", "roles": "MEMBER", "layout": "wide", "load": {"q": {"entity": "Question", "by": {"id": "$param.id"}}}, "view": [
+        {
+          "el": "pageHeader",
+          "back": {"to": {"page": "question", "params": {"id": "$page.q.id"}}, "label": "Back to the question"},
+          "title": "Write an answer",
+          "lead": "{$page.q.title}"
+        },
+        {"el": "div", "class": "grid gap-10 md:grid-cols-[2fr_1fr]", "children": [
+          {"el": "div", "class": "@answerFrame", "children": [
+            {
+              "el": "form",
+              "action": {"procedure": "postAnswer", "record": "$page.q"},
+              "fields": [
+                {"name": "body", "label": "Your answer", "rows": 10, "hint": "Settings, steps and why they work."},
+                {"name": "photo", "label": "Photo link (optional)", "hint": "An example shot helps."}
+              ],
+              "submit": "Post answer",
+              "onDone": {"to": {"page": "question", "params": {"id": "$page.q.id"}}}
+            }
+          ]},
+          {"el": "aside", "class": "@darkroomNote space-y-3", "children": [
+            {"el": "p", "class": "@frameNumber", "text": "What happens next"},
+            {"el": "p", "text": "Your answer appears under the question straight away, and {$page.q.asker} is told about it."},
+            {"el": "p", "text": "Members vote it up or down; each upvote earns you 10 reputation, and 15 more if the asker circles it as the accepted answer."}
+          ]}
+        ]}
+      ]},
+      {"id": "report-new", "surface": "member", "path": "/me/questions/[id]/report", "title": "Report a post", "roles": "MEMBER", "layout": "wide", "load": {"q": {"entity": "Question", "by": {"id": "$param.id"}}}, "view": [
+        {
+          "el": "pageHeader",
+          "back": {"to": {"page": "question", "params": {"id": "$page.q.id"}}, "label": "Back to the question"},
+          "title": "Report this question",
+          "lead": "{$page.q.title}"
+        },
+        {"el": "div", "class": "grid gap-10 md:grid-cols-[2fr_1fr]", "children": [
+          {"el": "div", "class": "@answerFrame", "children": [
+            {
+              "el": "form",
+              "action": {"procedure": "reportQuestion", "record": "$page.q"},
+              "fields": [
+                {"name": "reason", "label": "What is wrong with it?"},
+                {"name": "details", "label": "Anything a moderator should know", "rows": 5}
+              ],
+              "submit": "Send report",
+              "onDone": {"to": "my-reports"}
+            }
+          ]},
+          {"el": "aside", "class": "@darkroomNote space-y-3", "children": [
+            {"el": "p", "class": "@frameNumber", "text": "What happens next"},
+            {"el": "p", "text": "Your report goes to the moderators' queue. Nothing is hidden automatically."},
+            {"el": "p", "text": "A moderator either hides the post or leaves it, with a note you can read under Reports filed. To report an answer, use the report control on that answer."}
+          ]}
+        ]}
+      ]},
+      {"id": "my-votes", "surface": "member", "path": "/me/votes", "title": "Your votes", "roles": "MEMBER", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Your votes", "lead": "Every question and answer you have voted on."},
+        {
+          "el": "dataTable",
+          "source": {"entity": "Vote", "limit": 100},
+          "as": "v",
+          "columns": [
+            {"label": "Question", "value": "{$v.question}"},
+            {"label": "Answer", "value": "{$v.answer}", "hide": "sm"},
+            {"label": "Your vote", "value": "{$v.value}", "align": "end"}
+          ],
+          "empty": "You haven't voted yet. Open a question and vote on the answers that helped.",
+          "caption": "Your votes"
+        },
+        {"el": "p", "class": "@printCaption mt-8", "text": "Votes can't be cast on your own posts; each upvote you give adds 10 to the author's reputation."}
+      ]},
+      {"id": "my-reports", "surface": "member", "path": "/me/reports", "title": "Your reports", "roles": "MEMBER", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Your reports", "lead": "Posts you flagged, and what a moderator decided."},
+        {
+          "el": "dataTable",
+          "source": {"entity": "Report", "sort": "createdAt:desc", "limit": 50},
+          "as": "r",
+          "columns": [
+            {"label": "Report", "value": "{$r.code}"},
+            {"label": "Reason", "value": "{$r.reason}"},
+            {"label": "Post", "value": "{$r.question}{$r.answer}"},
+            {"label": "Moderator note", "value": "{$r.decisionNote}", "hide": "md"},
+            {"label": "Outcome", "status": "$r.state"}
+          ],
+          "empty": "You haven't reported anything. If a post is spam or rude, use Report under it and a moderator will look.",
+          "caption": "Reports you filed"
+        }
+      ]},
+      {"id": "notifications", "surface": "member", "path": "/me/notifications", "title": "Notifications", "roles": "MEMBER", "layout": "wide", "view": [{"el": "pageHeader"}, {"el": "notificationCenter", "limit": 30}]},
+      {"id": "profile", "surface": "member", "path": "/me/profile", "title": "Your profile", "roles": "MEMBER", "layout": "narrow", "load": {"me": {"principal": "MemberProfile"}}, "view": [
+        {"el": "pageHeader", "lead": "How other photographers see you"},
+        {"el": "block", "block": {
+          "type": "form",
+          "entity": "MemberProfile",
+          "mode": "edit",
+          "record": "me",
+          "fields": ["displayName", "bio", "avatar"]
+        }}
+      ]},
+      {"id": "staff-dashboard", "surface": "desk", "path": "/desk", "title": "Desk", "roles": "MODERATOR|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "The desk", "lead": "What is waiting for a moderator, and how the community moved this week."},
+        {"el": "figures", "variant": "lead", "items": [
+          {"label": "Reports waiting for a decision", "entity": "Report", "state": ["PENDING"], "to": "report-queue", "hint": "Nothing is hidden until someone here decides."},
+          {"label": "Actioned this week", "entity": "Report", "state": ["ACTIONED"], "period": "7d"},
+          {"label": "Dismissed this week", "entity": "Report", "state": ["DISMISSED"], "period": "7d"},
+          {"label": "Questions asked this week", "entity": "Question", "period": "7d", "compare": true},
+          {"label": "Answered among them", "entity": "Question", "state": ["ANSWERED"], "period": "7d"},
+          {"label": "New members this week", "entity": "MemberProfile", "period": "7d"}
+        ]},
+        {"el": "section", "class": "mt-14", "children": [
+          {"el": "div", "class": "flex items-baseline justify-between gap-4 mb-5", "children": [
+            {"el": "h2", "class": "font-heading text-2xl text-foreground", "text": "Pending, by reason"},
+            {"el": "a", "to": "report-queue", "class": "@frameNumber hover:text-foreground", "text": "Open the queue"}
+          ]},
+          {"el": "board", "variant": "columns", "by": "reason", "source": {"entity": "Report", "filter": {"state": ["PENDING"]}}, "as": "r", "title": "{$r.code}", "subtitle": "{$r.question}{$r.answer}", "meta": "Reported by {$r.reporter} · {relative:$r.createdAt}", "to": {"page": "report", "params": {"id": "$r.id"}}, "density": "compact", "live": 30}
+        ]},
+        {"el": "band", "tone": "surface", "pad": "md", "class": "mt-14 rounded-md", "children": [
+          {"el": "div", "class": "grid gap-8 lg:grid-cols-3", "children": [
+            {"el": "div", "class": "lg:col-span-2", "children": [
+              {"el": "chart", "source": {"entity": "Question", "limit": 100}, "field": "count", "date": "acceptedAt", "by": "day", "periods": 14, "mark": "column", "title": "Questions circled per day", "compare": true}
+            ]},
+            {"el": "div", "class": "flex flex-col gap-6", "children": [
+              {"el": "chart", "type": "bars", "group": "reason", "source": {"entity": "Report", "limit": 100}, "field": "count", "title": "Reports by reason", "variant": "bare"},
+              {"el": "dl", "class": "grid grid-cols-2 gap-4 border-t border-border pt-4", "children": [
+                {"el": "div", "children": [
+                  {"el": "dt", "class": "@frameNumber", "text": "Questions hidden"},
+                  {"el": "dd", "class": "@loupeScore text-3xl", "children": [
+                    {"el": "stat", "source": {"entity": "Question", "filter": {"state": ["HIDDEN"]}}}
+                  ]}
+                ]},
+                {"el": "div", "children": [
+                  {"el": "dt", "class": "@frameNumber", "text": "Answers hidden"},
+                  {"el": "dd", "class": "@loupeScore text-3xl", "children": [
+                    {"el": "stat", "source": {"entity": "Answer", "filter": {"state": ["HIDDEN"]}}}
+                  ]}
+                ]},
+                {"el": "div", "children": [
+                  {"el": "dt", "class": "@frameNumber", "text": "Members banned"},
+                  {"el": "dd", "class": "@loupeScore text-3xl", "children": [
+                    {"el": "stat", "source": {"entity": "MemberProfile", "filter": {"state": ["BANNED"]}}}
+                  ]}
+                ]}
+              ]}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "report-queue", "surface": "desk", "path": "/desk/reports", "title": "Report queue", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Reports waiting for a decision"},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Report",
+          "search": true,
+          "rowLink": {"page": "report"},
+          "empty": "The queue is clear. Nothing is waiting for review.",
+          "facets": ["reason"]
+        }}
+      ]},
+      {"id": "report", "surface": "desk", "path": "/desk/reports/[id]", "title": "Report {$page.r.code}", "layout": "wide", "load": {"r": {"entity": "Report", "by": {"id": "$param.id"}, "live": 15}}, "view": [
+        {"el": "pageHeader", "back": {"to": "report-queue", "label": "Report queue"}, "eyebrow": "Report {$page.r.code}", "title": "{$page.r.reason}", "lead": "Filed by {$page.r.reporter}"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-5", "children": [
+          {"el": "article", "class": "lg:col-span-3 @answerFrame", "children": [
+            {"el": "use", "view": "filmEdge"},
+            {"el": "div", "class": "mt-5 flex items-center justify-between gap-4", "children": [
+              {"el": "span", "class": "@frameNumber", "text": "The reported post"},
+              {"el": "div", "children": [{"el": "status", "value": "$page.r.state"}]}
+            ]},
+            {"el": "div", "when": {"$page.r.question": {"isNull": false}}, "class": "mt-6", "children": [
+              {"el": "p", "class": "@frameNumber", "text": "Question"},
+              {"el": "h2", "class": "@sheetTitle text-3xl md:text-3xl mt-2", "text": "{$page.r.question}"},
+              {"el": "a", "class": "mt-4 inline-block text-sm underline underline-offset-4 text-foreground", "to": {"page": "staff-question", "params": {"id": "$page.r.question.id"}}, "text": "Read the question and its answers in full"}
+            ]},
+            {"el": "div", "when": {"$page.r.answer": {"isNull": false}}, "class": "mt-6", "children": [
+              {"el": "p", "class": "@frameNumber", "text": "Answer"},
+              {"el": "p", "class": "font-heading text-2xl mt-2 text-foreground", "text": "{$page.r.answer}"},
+              {"el": "a", "class": "mt-4 inline-block text-sm underline underline-offset-4 text-foreground", "to": {"page": "staff-answer", "params": {"id": "$page.r.answer.id"}}, "text": "Read the answer in full, with its author"}
+            ]},
+            {"el": "div", "class": "mt-8 @darkroomNote", "when": {"$page.r.details": {"isNull": false}}, "children": [
+              {"el": "p", "class": "@frameNumber mb-2", "text": "In the reporter's words"},
+              {"el": "p", "text": "“{$page.r.details}”"}
+            ]},
+            {"el": "div", "class": "mt-10 flex flex-wrap gap-3 border-t border-border pt-6", "when": {"$page.r.state": "PENDING"}, "children": [
+              {"el": "button", "action": {"transition": "reportFlow.actionReport", "record": "$page.r"}, "text": "Hide the post and close", "pendingText": "Hiding…"},
+              {"el": "button", "class": "bg-transparent border border-border text-foreground", "action": {"transition": "reportFlow.dismissReport", "record": "$page.r"}, "text": "Leave it and dismiss", "pendingText": "Dismissing…"}
+            ]},
+            {"el": "p", "class": "mt-4 @printCaption", "when": {"$page.r.state": "PENDING"}, "text": "Either way you'll be asked for a note. It is kept on the report and the author is told when a post is hidden. To ban the author, open their post and then their profile."},
+            {"el": "div", "class": "mt-10 border-t border-border pt-6", "when": {"$page.r.state": ["ACTIONED", "DISMISSED"]}, "children": [
+              {"el": "p", "class": "@frameNumber", "text": "Decided {date:$page.r.decidedAt}"},
+              {"el": "p", "class": "@signedNote mt-2", "text": "{$page.r.decisionNote}"}
+            ]}
+          ]},
+          {"el": "aside", "class": "lg:col-span-2 flex flex-col gap-8", "children": [
+            {"el": "facts", "record": "$page.r", "fields": ["code", "reason", "reporter"]},
+            {"el": "div", "children": [
+              {"el": "h2", "class": "@frameNumber mb-3", "text": "What happened"},
+              {"el": "block", "block": {"type": "timeline", "record": "r", "workflow": "reportFlow"}}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "members", "surface": "desk", "path": "/desk/members", "title": "Members", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Everyone in the community"},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "MemberProfile",
+          "search": true,
+          "rowLink": {"page": "member"},
+          "empty": "No members yet.",
+          "tabs": [{"label": "All"}, {"label": "Active", "state": ["ACTIVE"]}, {"label": "Banned", "state": ["BANNED"]}]
+        }}
+      ]},
+      {"id": "member", "surface": "desk", "path": "/desk/members/[id]", "title": "{$page.m.displayName}", "layout": "wide", "load": {"m": {"entity": "MemberProfile", "by": {"id": "$param.id"}, "live": 10}}, "view": [
+        {"el": "pageHeader", "back": {"to": "members", "label": "All members"}, "eyebrow": "Member", "title": "{$page.m.displayName}", "lead": "{$page.m.email}"},
+        {"el": "use", "view": "filmEdge"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[1fr_18rem] mt-8", "children": [
+          {"el": "div", "class": "flex flex-col gap-10", "children": [
+            {"el": "article", "class": "@answerFrame flex flex-col gap-6 sm:flex-row sm:items-start", "children": [
+              {"el": "avatar", "name": "{$page.m.displayName}", "src": "$page.m.avatar", "size": "xl", "variant": "square"},
+              {"el": "div", "class": "flex-1 flex flex-col gap-3", "children": [
+                {"el": "div", "class": "flex flex-wrap items-center gap-3", "children": [
+                  {"el": "h2", "class": "@signedNote", "text": "{$page.m.displayName}"},
+                  {"el": "div", "children": [{"el": "status", "value": "$page.m.state"}]}
+                ]},
+                {"el": "p", "class": "@printCaption", "when": {"$page.m.bio": {"isNull": false}}, "text": "{$page.m.bio}"},
+                {"el": "p", "class": "@printCaption", "when": {"$page.m.bio": {"isNull": true}}, "text": "No bio written yet."},
+                {"el": "div", "class": "@darkroomNote mt-2", "when": {"$page.m.state": "BANNED"}, "children": [
+                  {"el": "p", "class": "@frameNumber", "text": "Banned {date:$page.m.bannedAt}"},
+                  {"el": "p", "text": "{$page.m.banNote}"}
+                ]}
+              ]},
+              {"el": "div", "class": "text-right", "children": [
+                {"el": "p", "class": "@loupeScore", "text": "{number:$page.m.reputation}"},
+                {"el": "p", "class": "@frameNumber mt-2", "text": "Reputation"}
+              ]}
+            ]},
+            {"el": "div", "class": "flex flex-wrap gap-3", "children": [
+              {"el": "button", "action": {"transition": "memberProfileFlow.ban", "record": "$page.m"}, "text": "Ban member", "pendingText": "Banning…"},
+              {"el": "button", "roles": "ADMIN", "action": {"transition": "memberProfileFlow.unban", "record": "$page.m"}, "text": "Lift ban", "pendingText": "Lifting…"}
+            ]},
+            {"el": "section", "class": "flex flex-col gap-4", "children": [
+              {"el": "h2", "class": "font-heading text-2xl", "text": "Questions asked"},
+              {
+                "el": "dataTable",
+                "source": {"entity": "Question", "filter": {"where": {"asker": "$page.m"}}, "sort": "createdAt:desc", "limit": 50},
+                "as": "q",
+                "columns": [
+                  {"label": "Frame", "value": "{$q.code}", "hide": "sm"},
+                  {"label": "Title", "value": "{$q.title}"},
+                  {"label": "Votes", "value": "{$q.score}", "align": "end"},
+                  {"label": "Answers", "value": "{$q.answerCount}", "align": "end", "hide": "md"},
+                  {"label": "State", "status": "$q.state"}
+                ],
+                "to": {"page": "staff-question", "params": {"id": "$q.id"}},
+                "empty": "This member hasn't asked anything yet.",
+                "caption": "Questions asked"
+              }
+            ]},
+            {"el": "section", "class": "flex flex-col gap-4", "children": [
+              {"el": "h2", "class": "font-heading text-2xl", "text": "Answers given"},
+              {
+                "el": "dataTable",
+                "source": {"entity": "Answer", "filter": {"where": {"author": "$page.m"}}, "sort": "createdAt:desc", "limit": 50},
+                "as": "a",
+                "columns": [
+                  {"label": "Frame", "value": "{$a.code}", "hide": "sm"},
+                  {"label": "On the question", "value": "{$a.question}"},
+                  {"label": "Votes", "value": "{$a.score}", "align": "end"},
+                  {"label": "State", "status": "$a.state"}
+                ],
+                "to": {"page": "staff-answer", "params": {"id": "$a.id"}},
+                "empty": "No answers from this member yet.",
+                "caption": "Answers given"
+              }
+            ]},
+            {"el": "section", "class": "flex flex-col gap-4", "children": [
+              {"el": "h2", "class": "font-heading text-2xl", "text": "Reports they filed"},
+              {
+                "el": "dataTable",
+                "source": {"entity": "Report", "filter": {"where": {"reporter": "$page.m"}}, "sort": "createdAt:desc", "limit": 30},
+                "as": "r",
+                "columns": [
+                  {"label": "Report", "value": "{$r.code}"},
+                  {"label": "Reason", "value": "{$r.reason}"},
+                  {"label": "State", "status": "$r.state"}
+                ],
+                "to": {"page": "report", "params": {"id": "$r.id"}},
+                "empty": "No reports filed by this member.",
+                "caption": "Reports filed"
+              }
+            ]}
+          ]},
+          {"el": "aside", "class": "flex flex-col gap-6", "children": [
+            {"el": "facts", "record": "$page.m", "fields": ["displayName", "email", "reputation"]},
+            {"el": "p", "class": "@darkroomNote", "text": "Banning stops this member asking, answering, voting and reporting. Your note is kept with the ban and only an admin can lift it."},
+            {"el": "div", "children": [
+              {"el": "h2", "class": "@frameNumber mb-3", "text": "History"},
+              {"el": "block", "block": {"type": "timeline", "record": "m", "workflow": "memberProfileFlow"}}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "staff-questions", "surface": "desk", "path": "/desk/questions", "title": "All questions", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Every question including closed and hidden ones"},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Question",
+          "search": true,
+          "rowLink": {"page": "staff-question"},
+          "empty": "No questions yet.",
+          "tabs": [
+            {"label": "All"},
+            {"label": "Open", "state": ["OPEN"]},
+            {"label": "Answered", "state": ["ANSWERED"]},
+            {"label": "Closed", "state": ["CLOSED"]},
+            {"label": "Hidden", "state": ["HIDDEN"]}
+          ]
+        }}
+      ]},
+      {"id": "staff-question", "surface": "desk", "path": "/desk/questions/[id]", "title": "Question {$page.q.code}", "layout": "wide", "load": {"q": {"entity": "Question", "by": {"id": "$param.id"}, "live": 20}}, "view": [
+        {"el": "pageHeader", "back": {"to": "staff-questions", "label": "All questions"}, "eyebrow": "Frame {$page.q.code} · {$page.q.topic}", "title": "{$page.q.title}", "children": [{"el": "div", "children": [{"el": "status", "value": "$page.q.state"}]}]},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-3", "children": [
+          {"el": "div", "class": "lg:col-span-2 flex flex-col gap-8", "children": [
+            {"el": "article", "class": "@answerFrame", "children": [
+              {"el": "use", "view": "filmEdge"},
+              {"el": "div", "class": "mt-6 flex gap-6", "children": [
+                {"el": "div", "class": "flex flex-col items-center min-w-14", "children": [
+                  {"el": "span", "class": "@loupeScore", "text": "{$page.q.score}"},
+                  {"el": "span", "class": "@frameNumber mt-1", "text": "votes"}
+                ]},
+                {"el": "div", "class": "flex-1", "children": [
+                  {"el": "img", "when": {"$page.q.photo": {"isNull": false}}, "src": "{$page.q.photo}", "alt": "{$page.q.title}", "width": 760, "class": "w-full rounded-sm mb-6"},
+                  {"el": "p", "class": "whitespace-pre-line leading-relaxed text-foreground", "text": "{$page.q.body}"},
+                  {"el": "p", "class": "@frameNumber mt-6", "children": [
+                    "Asked by ",
+                    {"el": "a", "class": "underline underline-offset-4 hover:text-foreground", "to": {"page": "member", "params": {"id": "$page.q.asker.id"}}, "text": "{$page.q.asker}"},
+                    " · {plural:$page.q.answerCount|# answer|# answers}"
+                  ]}
+                ]}
+              ]},
+              {"el": "div", "class": "mt-8 flex flex-wrap gap-3 border-t border-border pt-6", "children": [
+                {"el": "button", "action": {"transition": "questionFlow.close", "record": "$page.q"}, "text": "Close question", "pendingText": "Closing…"},
+                {"el": "button", "action": {"transition": "questionFlow.reopen", "record": "$page.q"}, "text": "Reopen question", "pendingText": "Reopening…"},
+                {"el": "button", "class": "bg-transparent border border-border text-foreground", "action": {"transition": "questionFlow.hide", "record": "$page.q"}, "text": "Hide question", "pendingText": "Hiding…"},
+                {"el": "button", "action": {"transition": "questionFlow.restore", "record": "$page.q"}, "text": "Restore question", "pendingText": "Restoring…"}
+              ]},
+              {"el": "div", "class": "mt-6 @darkroomNote", "when": {"$page.q.closeNote": {"isNull": false}}, "children": [
+                {"el": "p", "class": "@frameNumber mb-1", "text": "Close note"},
+                {"el": "p", "text": "{$page.q.closeNote}"}
+              ]},
+              {"el": "div", "class": "mt-6 @darkroomNote", "when": {"$page.q.hideNote": {"isNull": false}}, "children": [
+                {"el": "p", "class": "@frameNumber mb-1", "text": "Hide note"},
+                {"el": "p", "text": "{$page.q.hideNote}"}
+              ]}
+            ]},
+            {"el": "section", "children": [
+              {"el": "div", "class": "flex items-baseline justify-between mb-4", "children": [
+                {"el": "h2", "class": "font-heading text-2xl text-foreground", "text": "Answers, by votes"},
+                {"el": "p", "class": "@frameNumber flex items-center gap-2", "when": {"$page.q.acceptedAnswer": {"isNull": false}}, "children": [{"el": "use", "view": "greaseCircle"}, "Accepted: {$page.q.acceptedAnswer}"]}
+              ]},
+              {
+                "el": "each",
+                "tag": "div",
+                "class": "flex flex-col gap-5",
+                "source": {"entity": "Answer", "filter": {"where": {"question": "$page.q"}}, "sort": "score:desc", "limit": 50},
+                "as": "a",
+                "live": 20,
+                "empty": [
+                  {"el": "emptyState", "icon": "MessageSquareQuote", "title": "No answers on this question yet", "text": "When members answer, each one appears here with its votes and a way to hide it."}
+                ],
+                "children": [
+                  {"el": "a", "to": {"page": "staff-answer", "params": {"id": "$a.id"}}, "class": "@answerFrame flex gap-6 hover:border-foreground", "children": [
+                    {"el": "span", "class": "@loupeScore text-3xl min-w-12 text-center", "text": "{$a.score}"},
+                    {"el": "span", "class": "flex-1 flex flex-col gap-3", "children": [
+                      {"el": "span", "class": "line-clamp-3 text-foreground", "text": "{$a.body}"},
+                      {"el": "span", "class": "@frameNumber", "text": "{$a.code} · {$a.author} · {$a.state}"}
+                    ]}
+                  ]}
+                ]
+              }
+            ]}
+          ]},
+          {"el": "aside", "class": "flex flex-col gap-8", "children": [
+            {"el": "facts", "record": "$page.q", "fields": ["code", "topic", "asker", "score", "answerCount"]},
+            {"el": "div", "children": [
+              {"el": "h2", "class": "@frameNumber mb-3", "text": "History"},
+              {"el": "block", "block": {"type": "timeline", "record": "q", "workflow": "questionFlow"}}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "staff-answers", "surface": "desk", "path": "/desk/answers", "title": "All answers", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Every answer including hidden ones"},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Answer",
+          "search": true,
+          "rowLink": {"page": "staff-answer"},
+          "empty": "No answers yet.",
+          "tabs": [
+            {"label": "All"},
+            {"label": "Visible", "state": ["VISIBLE"]},
+            {"label": "Hidden", "state": ["HIDDEN"]}
+          ]
+        }}
+      ]},
+      {"id": "staff-answer", "surface": "desk", "path": "/desk/answers/[id]", "title": "Answer {$page.a.code}", "layout": "wide", "load": {"a": {"entity": "Answer", "by": {"id": "$param.id"}, "live": 10}}, "view": [
+        {"el": "pageHeader", "back": {"to": "staff-answers", "label": "All answers"}, "eyebrow": "Answer {$page.a.code}", "title": "On “{$page.a.question}”"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[1fr_18rem]", "children": [
+          {"el": "div", "class": "flex flex-col gap-6", "children": [
+            {"el": "article", "class": "@answerFrame flex gap-6", "children": [
+              {"el": "div", "class": "flex flex-col items-center gap-2 w-14 shrink-0", "children": [
+                {"el": "p", "class": "@loupeScore", "text": "{$page.a.score}"},
+                {"el": "p", "class": "@frameNumber", "text": "Votes"}
+              ]},
+              {"el": "div", "class": "flex-1 flex flex-col gap-4 min-w-0", "children": [
+                {"el": "div", "class": "flex flex-wrap items-center justify-between gap-3", "children": [
+                  {"el": "p", "class": "@frameNumber", "text": "Frame {$page.a.code} · answered by {$page.a.author}"},
+                  {"el": "div", "children": [{"el": "status", "value": "$page.a.state"}]}
+                ]},
+                {"el": "p", "class": "whitespace-pre-line leading-relaxed text-foreground", "text": "{$page.a.body}"},
+                {"el": "img", "when": {"$page.a.photo": {"isNull": false}}, "src": "{$page.a.photo}", "alt": "Photo attached to the answer", "width": 800, "class": "w-full rounded-md border border-border"}
+              ]}
+            ]},
+            {"el": "div", "class": "@darkroomNote", "when": {"$page.a.state": "HIDDEN"}, "children": [
+              {"el": "p", "class": "@frameNumber", "text": "Hidden {date:$page.a.hiddenAt}"},
+              {"el": "p", "text": "{$page.a.hideNote}"}
+            ]},
+            {"el": "div", "class": "flex flex-wrap gap-3", "children": [
+              {"el": "button", "action": {"transition": "answerFlow.hide", "record": "$page.a"}, "text": "Hide answer", "pendingText": "Hiding…"},
+              {"el": "button", "action": {"transition": "answerFlow.restore", "record": "$page.a"}, "text": "Restore answer", "pendingText": "Restoring…"},
+              {"el": "a", "class": "@topicTag", "to": {"page": "staff-question", "params": {"id": "$page.a.question.id"}}, "text": "Open the question"},
+              {"el": "a", "class": "@topicTag", "to": {"page": "member", "params": {"id": "$page.a.author.id"}}, "text": "Open the author"}
+            ]}
+          ]},
+          {"el": "aside", "class": "flex flex-col gap-6", "children": [
+            {"el": "facts", "record": "$page.a", "fields": ["question", "author", "score"]},
+            {"el": "p", "class": "@darkroomNote", "text": "Hiding takes the answer off the public site and tells its author, with your note. Restoring puts it back as it was."},
+            {"el": "div", "children": [
+              {"el": "h2", "class": "@frameNumber mb-3", "text": "History"},
+              {"el": "block", "block": {"type": "timeline", "record": "a", "workflow": "answerFlow"}}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "staff-topics", "surface": "desk", "path": "/desk/topics", "title": "Manage topics", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "The tags members file questions under", "actions": [{"label": "New topic", "to": "topic-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Topic",
+          "search": true,
+          "empty": "No topics yet. Add one.",
+          "facets": ["category"]
+        }}
+      ]},
+      {"id": "topic-new", "surface": "desk", "path": "/desk/topics/new", "title": "New topic", "roles": "ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "staff-topics", "label": "Manage topics"}, "lead": "Add a topic members can tag"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Add a topic members can tag"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Topic",
+              "mode": "create",
+              "fields": ["slug", "name", "description", "category"],
+              "onSuccess": {"page": "staff-topics"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "topic-edit", "surface": "desk", "path": "/desk/topics/[id]/edit", "title": "Edit topic", "roles": "ADMIN", "layout": "wide", "load": {"r": {"entity": "Topic", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "staff-topics", "label": "Manage topics"}, "lead": "Change a topic's name, description or category"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Change a topic's name, description or category"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Topic",
+              "mode": "edit",
+              "record": "r",
+              "fields": ["slug", "name", "description", "category"],
+              "onSuccess": {"page": "staff-topics"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "staff-votes", "surface": "desk", "path": "/desk/votes", "title": "Votes", "roles": "ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Every vote cast, for spotting odd patterns"},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Vote",
+          "search": false,
+          "empty": "No votes yet.",
+          "facets": ["value"]
+        }}
+      ]},
+      {"id": "moderation-summary", "surface": "desk", "path": "/desk/moderation-summary", "title": "Weekly moderation summary", "roles": "MODERATOR", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "Last seven days", "title": "This week on the desk", "lead": "What came in, what was decided and what was taken down."},
+        {"el": "div", "roles": "MODERATOR", "class": "flex flex-col gap-12", "children": [
+          {"el": "figures", "variant": "lead", "items": [
+            {"label": "Reports received", "entity": "Report", "period": "7d", "compare": true},
+            {"label": "Actioned", "entity": "Report", "state": ["ACTIONED"], "period": "7d"},
+            {"label": "Dismissed", "entity": "Report", "state": ["DISMISSED"], "period": "7d"},
+            {"label": "Questions hidden", "entity": "Question", "state": ["HIDDEN"], "period": "7d"},
+            {"label": "Answers hidden", "entity": "Answer", "state": ["HIDDEN"], "period": "7d"},
+            {"label": "Members banned", "entity": "MemberProfile", "state": ["BANNED"], "period": "7d", "to": {"page": "members"}}
+          ]},
+          {"el": "div", "class": "grid gap-8 lg:grid-cols-[2fr_1fr]", "children": [
+            {"el": "chart", "source": {"entity": "Report", "limit": 100}, "field": "count", "date": "decidedAt", "by": "day", "periods": 7, "mark": "column", "title": "Reports decided per day", "compare": true},
+            {"el": "chart", "type": "donut", "group": "reason", "source": {"entity": "Report", "limit": 100}, "field": "count", "title": "Why people reported"}
+          ]},
+          {"el": "section", "class": "flex flex-col gap-4", "children": [
+            {"el": "h2", "class": "font-heading text-2xl", "text": "Still waiting for a decision"},
+            {
+              "el": "dataTable",
+              "source": {"entity": "Report", "filter": {"state": ["PENDING"]}, "sort": "createdAt:asc", "limit": 20},
+              "as": "r",
+              "columns": [
+                {"label": "Report", "value": "{$r.code}"},
+                {"label": "Reason", "value": "{$r.reason}"},
+                {"label": "Reported by", "value": "{$r.reporter}", "hide": "md"},
+                {"label": "Filed", "value": "{relative:$r.createdAt}", "align": "end"}
+              ],
+              "to": {"page": "report", "params": {"id": "$r.id"}},
+              "empty": "Nothing is waiting. The queue is clear for the week.",
+              "caption": "Pending reports"
+            }
+          ]}
+        ]}
+      ]},
+      {"id": "community-summary", "surface": "desk", "path": "/desk/community-summary", "title": "Weekly community summary", "roles": "ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "Last seven days", "title": "How the community grew this week", "lead": "New members, new questions and how many of them found an answer."},
+        {"el": "div", "roles": "ADMIN", "class": "flex flex-col gap-12", "children": [
+          {"el": "figures", "variant": "lead", "items": [
+            {"label": "Questions asked", "entity": "Question", "period": "7d", "compare": true},
+            {"label": "Answered", "entity": "Question", "state": ["ANSWERED"], "period": "7d", "hint": "with an accepted answer"},
+            {"label": "Still open", "entity": "Question", "state": ["OPEN"], "period": "7d", "to": {"page": "staff-questions"}},
+            {"label": "New members", "entity": "MemberProfile", "period": "7d", "compare": true, "to": {"page": "members"}}
+          ]},
+          {"el": "div", "class": "grid gap-8 lg:grid-cols-[2fr_1fr]", "children": [
+            {"el": "chart", "source": {"entity": "Question", "limit": 100}, "field": "count", "date": "acceptedAt", "by": "week", "periods": 8, "mark": "area", "title": "Answers accepted per week", "compare": true},
+            {"el": "chart", "type": "donut", "group": "state", "source": {"entity": "Question", "limit": 100}, "field": "count", "title": "This week's questions by state"}
+          ]},
+          {"el": "chart", "type": "bars", "group": "state", "source": {"entity": "MemberProfile", "limit": 100}, "field": "count", "title": "Members by status"},
+          {"el": "section", "class": "flex flex-col gap-4", "children": [
+            {"el": "h2", "class": "font-heading text-2xl", "text": "Top contributors"},
+            {
+              "el": "dataTable",
+              "source": {"entity": "MemberProfile", "filter": {"state": ["ACTIVE"]}, "sort": "reputation:desc", "limit": 10},
+              "as": "m",
+              "columns": [
+                {"label": "Member", "value": "{$m.displayName}"},
+                {"label": "Reputation", "value": "{number:$m.reputation}", "align": "end"}
+              ],
+              "to": {"page": "member", "params": {"id": "$m.id"}},
+              "empty": "No members yet. Share the join page to get the first ones in.",
+              "caption": "Top contributors by reputation"
+            }
+          ]}
+        ]}
+      ]},
+      {"id": "staff-notifications", "surface": "desk", "path": "/desk/notifications", "title": "Notifications", "roles": "MODERATOR|ADMIN", "layout": "wide", "view": [{"el": "pageHeader"}, {"el": "notificationCenter", "limit": 30}]}
+    ],
+    "views": {
+      "greaseCircle": [
+        {"el": "drawing", "viewBox": "0 0 96 96", "shapes": [
+          {"kind": "rect", "x": 22, "y": 26, "width": 52, "height": 44, "rx": 3, "fill": "card", "stroke": "foreground", "strokeWidth": 2},
+          {"kind": "path", "d": "M14 50 C 12 24, 50 12, 74 22 C 92 30, 90 66, 64 78 C 40 88, 12 76, 16 52 C 18 40, 30 30, 44 28", "fill": "none", "stroke": "mark", "strokeWidth": 4, "round": true}
+        ]}
+      ],
+      "filmEdge": [
+        {"el": "drawing", "viewBox": "0 0 96 24", "shapes": [
+          {"kind": "rect", "x": 0, "y": 0, "width": 96, "height": 24, "fill": "foreground"},
+          {"kind": "rect", "x": 6, "y": 4, "width": 8, "height": 5, "rx": 1, "fill": "background"},
+          {"kind": "rect", "x": 30, "y": 4, "width": 8, "height": 5, "rx": 1, "fill": "background"},
+          {"kind": "rect", "x": 54, "y": 4, "width": 8, "height": 5, "rx": 1, "fill": "background"},
+          {"kind": "rect", "x": 78, "y": 4, "width": 8, "height": 5, "rx": 1, "fill": "background"},
+          {"kind": "rect", "x": 6, "y": 15, "width": 8, "height": 5, "rx": 1, "fill": "background"},
+          {"kind": "rect", "x": 30, "y": 15, "width": 8, "height": 5, "rx": 1, "fill": "background"},
+          {"kind": "rect", "x": 54, "y": 15, "width": 8, "height": 5, "rx": 1, "fill": "background"},
+          {"kind": "rect", "x": 78, "y": 15, "width": 8, "height": 5, "rx": 1, "fill": "background"}
+        ]}
+      ],
+      "memberQuestionRow": {"params": {"q": {}}, "children": [
+        {"el": "a", "class": "grid grid-cols-[4rem_1fr_auto] items-center gap-6 py-5 hover:bg-muted px-2 rounded-md", "to": {"page": "question", "params": {"id": "$q.id"}}, "children": [
+          {"el": "span", "class": "@loupeScore text-3xl text-center", "text": "{$q.score}"},
+          {"el": "span", "class": "flex flex-col gap-1", "children": [
+            {"el": "span", "class": "font-heading text-xl leading-snug", "text": "{$q.title}"},
+            {"el": "span", "class": "@frameNumber", "text": "{$q.code} · {$q.topic} · {plural:$q.answerCount|# answer|# answers}"}
+          ]},
+          {"el": "span", "class": "@printCaption", "text": "{$q.state}"}
+        ]}
+      ]},
+      "siteQuestionFrame": {"params": {"q": {}}, "children": [
+        {"el": "article", "class": "@answerFrame flex gap-6", "children": [
+          {"el": "div", "class": "w-16 shrink-0 text-center", "children": [
+            {"el": "p", "class": "@loupeScore", "text": "{$q.score}", "when": {"$q.answerCount": {"gt": 0}}},
+            {"el": "p", "class": "@frameNumber pt-2", "text": "{$q.code}", "when": {"$q.answerCount": 0}},
+            {"el": "p", "class": "@frameNumber mt-2", "text": "{plural:$q.answerCount|# answer|# answers}"}
+          ]},
+          {"el": "div", "class": "min-w-0 flex-1 space-y-3", "children": [
+            {"el": "h3", "class": "font-heading text-xl leading-snug", "children": [
+              {"el": "a", "to": {"page": "question", "params": {"id": "$q.code"}}, "class": "hover:underline underline-offset-4", "text": "{$q.title}"}
+            ]},
+            {"el": "div", "class": "flex flex-wrap items-center gap-3", "children": [
+              {"el": "span", "class": "@topicTag", "text": "{$q.topic}", "when": {"$q.topic": {"isNull": false}}},
+              {"el": "span", "class": "@frameNumber", "text": "Asked by {$q.asker}"}
+            ]}
+          ]},
+          {"el": "div", "class": "shrink-0", "when": {"$q.acceptedAnswer": {"isNull": false}}, "children": [{"el": "use", "view": "greaseCircle"}]}
+        ]}
+      ]},
+      "siteAnswerBody": {"params": {"a": {}}, "children": [
+        {"el": "div", "class": "flex gap-6", "children": [
+          {"el": "div", "class": "w-20 shrink-0 flex flex-col items-center gap-2 text-center", "children": [
+            {"el": "p", "class": "@loupeScore", "text": "{$a.score}"},
+            {"el": "p", "class": "@frameNumber", "text": "votes"},
+            {"el": "form", "roles": "MEMBER", "action": {"procedure": "voteAnswer", "record": "$a"}, "class": "mt-2 flex flex-col items-center gap-1", "children": [
+              {"el": "choice", "name": "value", "as": "v", "class": "flex gap-1", "option": {
+                "class": "rounded-sm border border-border px-2 py-1 text-[11px] uppercase tracking-[0.14em] cursor-pointer aria-checked:bg-foreground aria-checked:text-background",
+                "children": ["{$v.label}"]
+              }},
+              {"el": "error"},
+              {"el": "button", "action": "submit", "class": "text-xs underline underline-offset-4", "text": "Vote", "pendingText": "Saving…"}
+            ]}
+          ]},
+          {"el": "div", "class": "min-w-0 flex-1 space-y-4", "children": [
+            {"el": "p", "class": "whitespace-pre-line leading-relaxed", "text": "{$a.body}"},
+            {"el": "img", "when": {"$a.photo": {"isNull": false}}, "src": "{$a.photo}", "alt": "Photo shared with this answer", "width": 720, "class": "rounded-md border border-border"},
+            {"el": "div", "class": "flex flex-wrap items-center gap-x-5 gap-y-2 pt-2", "children": [
+              {"el": "p", "class": "@frameNumber", "children": [
+                "Answered by ",
+                {"el": "a", "to": {"page": "member-public", "params": {"id": "$a.author.displayName"}}, "class": "text-foreground hover:underline", "text": "{$a.author}"}
+              ]},
+              {"el": "form", "roles": "MEMBER", "when": {"all": [{"$page.q.asker.id": {"eq": "$page.me.id"}}, {"$a.id": {"ne": "$page.q.acceptedAnswer.id"}}]}, "action": {"transition": "questionFlow.acceptAnswer", "record": "$page.q"}, "initial": {"answer": "$a.id"}, "children": [
+                {"el": "error"},
+                {"el": "button", "action": "submit", "class": "text-sm @greasePencil underline underline-offset-4", "text": "Circle as the best answer", "pendingText": "Circling…"}
+              ]},
+              {"el": "dialog", "roles": "MEMBER", "title": "Report this answer", "description": "A moderator reads every report and decides. Nothing is hidden until they do.", "trigger": [{"el": "span", "class": "text-sm text-muted-foreground hover:text-foreground", "text": "Report"}], "children": [
+                {"el": "form", "action": {"procedure": "reportAnswer", "record": "$a"}, "submit": "Send report"}
+              ]}
+            ]}
+          ]}
+        ]}
+      ]}
+    },
+    "notFound": [
+      {"el": "section", "class": "max-w-2xl mx-auto px-6 py-24 space-y-6", "children": [
+        {"el": "use", "view": "filmEdge"},
+        {"el": "p", "class": "@frameNumber", "text": "Frame 404"},
+        {"el": "h1", "class": "@sheetTitle", "text": "This frame didn't come out."},
+        {"el": "p", "class": "@printCaption text-base", "text": "The page you were after isn't on the sheet. It may have moved, or the question was taken down."},
+        {"el": "div", "class": "flex flex-wrap gap-6 pt-2", "children": [
+          {"el": "a", "to": "questions", "class": "underline underline-offset-4", "text": "Browse the questions"},
+          {"el": "a", "to": "home", "class": "text-muted-foreground hover:text-foreground", "text": "Back to the start"}
+        ]}
+      ]}
+    ]
+  }
+}

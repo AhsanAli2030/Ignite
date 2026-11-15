@@ -26,6 +26,12 @@ export class AppRegistry {
   readonly functions = new Map<string, (...a: never[]) => unknown>();
   /** Named reads a page can list (`GET /<app>/reads/<name>`). */
   readonly reads = new Map<string, ReadDef>();
+  /** T1: what the app runs by itself on a timetable (the schedules feature). */
+  schedules?: import('./types').ScheduleDef[];
+  /** P2: background jobs by name (the jobs feature). */
+  readonly jobs = new Map<string, import('./types').JobDef>();
+  /** P11: named reports (`GET /<app>/reports/<name>`): an entity's totals, grouped. */
+  readonly reports = new Map<string, { entity: string; label: string; roles: readonly string[]; measures: readonly string[]; by?: string; period?: string; where?: Record<string, unknown> }>();
   /** The default sign-up (`POST /<app>/account/register`). */
   registration?: RegistrationConfig;
   /** Every sign-up by kebab name, when the app has more than one (`POST /<app>/account/register/<name>`). */
@@ -34,8 +40,18 @@ export class AppRegistry {
   chat?: ChatConfig;
   currency = 'USD';
   locale = 'en-US';
+  /** The app's time zone (what "today" is). */
+  timezone = 'UTC';
   /** Effective settings (spec values with env overrides) — timers read durations here. */
   settings: Record<string, unknown> = {};
+  /** L8: the settings that may be changed while the app runs, and by whom (the settings feature). */
+  editableSettings?: Record<string, import('./types').EditableSetting>;
+  /** U1–U9, A9: the account lifecycle (the account feature). */
+  auth?: import('./types').AuthConfig;
+  /** A5: records shared with people (set by the sharing feature): the ids shared with this person. */
+  sharing?: { sharedIds(tx: import('./types').Tx, meta: EntityMeta, actor: import('./types').Actor, access?: 'view' | 'edit'): Promise<string[]> };
+  /** A1: workspaces (the tenancy feature). */
+  tenancy?: import('./types').TenancyConfig;
   /** Roles → principal lookup for `$actor.<principal>` and scoping. */
   principals = new Map<string, { delegate: string; userFk: string; entity: string }>();
 
@@ -45,8 +61,19 @@ export class AppRegistry {
     return meta;
   }
 
+  /** The entity's main state machine (the one that moves `state`). */
   workflowFor(entity: string): WorkflowDef | undefined {
-    for (const wf of this.workflows.values()) if (wf.entity === entity) return wf;
+    for (const wf of this.workflows.values()) if (wf.entity === entity && !wf.field) return wf;
     return undefined;
+  }
+
+  /** D15: every state machine on the entity (the main one first). */
+  workflowsFor(entity: string): WorkflowDef[] {
+    return [...this.workflows.values()].filter((wf) => wf.entity === entity).sort((a, b) => Number(!!a.field) - Number(!!b.field));
+  }
+
+  /** The machine whose transition this action is (action names are unique across an entity's machines). */
+  workflowWith(entity: string, action: string): WorkflowDef | undefined {
+    return this.workflowsFor(entity).find((wf) => wf.transitions.some((t) => t.action === action));
   }
 }

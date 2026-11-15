@@ -1,0 +1,824 @@
+{
+  "pages": [
+    {
+      "id": "home",
+      "surface": "site",
+      "path": "/",
+      "title": "Replyhub support",
+      "kind": "home",
+      "about": "Public landing on the shop site: tells customers how fast the team answers, links to the contact form and offers staff sign-in"
+    },
+    {
+      "id": "contact",
+      "surface": "site",
+      "path": "/contact",
+      "title": "Contact support",
+      "kind": "form",
+      "entity": "Ticket",
+      "about": "Public web form: name, email, subject, description and priority (Low, Normal, High, Urgent) creates a ticket whose response deadline follows the priority",
+      "lead": "Tell us what went wrong and we will reply by email",
+      "custom": true
+    },
+    {
+      "id": "contact-sent",
+      "surface": "site",
+      "path": "/contact/sent",
+      "title": "Message received",
+      "kind": "content",
+      "about": "Confirmation after sending the web form: the team has your request and will reply by email, with the response times by priority"
+    },
+    {
+      "id": "login",
+      "surface": "site",
+      "path": "/sign-in",
+      "title": "Sign in",
+      "kind": "auth",
+      "about": "Staff sign-in for agents, team leads and admins with one-click demo accounts for Maya and Daniel"
+    },
+    {
+      "id": "my-queue",
+      "surface": "desk",
+      "path": "/desk/queue",
+      "title": "My queue",
+      "roles": "AGENT|TEAM_LEAD|ADMIN",
+      "kind": "list",
+      "entity": "Ticket",
+      "about": "The agent's own tickets plus unassigned ones, longest-waiting first, each with a live response-deadline countdown that turns urgent as it nears and a Pick up button for new tickets",
+      "lead": "Your tickets and the unassigned ones, longest-waiting first",
+      "empty": "Nothing waiting on you. Pick up an unassigned ticket or check the board.",
+      "custom": true
+    },
+    {
+      "id": "agent-dashboard",
+      "surface": "desk",
+      "path": "/desk/today",
+      "title": "My day",
+      "roles": "AGENT",
+      "kind": "dashboard",
+      "about": "KPIs for the signed-in agent: open tickets, tickets close to their deadline, waiting on customer, solved this week, plus a chart of tickets by status and a list of the nearest deadlines"
+    },
+    {
+      "id": "overview",
+      "surface": "desk",
+      "path": "/desk/overview",
+      "title": "Overview",
+      "roles": "TEAM_LEAD|ADMIN",
+      "kind": "dashboard",
+      "about": "Tickets close to or past their response deadline, unassigned tickets, and workload per agent as a chart, with KPIs for open and new tickets"
+    },
+    {
+      "id": "ticket-board",
+      "surface": "desk",
+      "path": "/desk/board",
+      "title": "Ticket board",
+      "roles": "AGENT|TEAM_LEAD|ADMIN",
+      "kind": "dashboard",
+      "about": "One column per status and one row per agent; drag a ticket card to another column to make that move, refused when the move is not allowed; cards show a live countdown",
+      "custom": true
+    },
+    {
+      "id": "tickets",
+      "surface": "desk",
+      "path": "/desk/tickets",
+      "title": "All tickets",
+      "roles": "AGENT|TEAM_LEAD|ADMIN",
+      "kind": "list",
+      "entity": "Ticket",
+      "about": "Searchable list of every ticket with status, priority, assignee and live response countdown; filter by status, priority and channel",
+      "lead": "Every ticket the team has received",
+      "empty": "No tickets yet. They appear here when a customer emails or uses the web form."
+    },
+    {
+      "id": "unassigned",
+      "surface": "desk",
+      "path": "/desk/unassigned",
+      "title": "Unassigned",
+      "roles": "TEAM_LEAD|ADMIN",
+      "kind": "list",
+      "entity": "Ticket",
+      "about": "Tickets with no assigned agent, oldest first, where a team lead reassigns each to an agent",
+      "lead": "Tickets nobody owns yet, oldest first",
+      "empty": "Every ticket has an owner."
+    },
+    {
+      "id": "ticket",
+      "surface": "desk",
+      "path": "/desk/tickets/[id]",
+      "title": "·",
+      "roles": "AGENT|TEAM_LEAD|ADMIN",
+      "kind": "record",
+      "entity": "Ticket",
+      "about": "Conversation thread with rich-text reply box (bold, lists, links, dropped screenshots), internal notes with @mentions and emoji reactions, saved reply picker, live countdown, priority change, status buttons, and reassign for team leads",
+      "lead": "The conversation, notes and next move",
+      "custom": true
+    },
+    {
+      "id": "ticket-new",
+      "surface": "desk",
+      "path": "/desk/tickets/new",
+      "title": "New ticket",
+      "roles": "AGENT|TEAM_LEAD|ADMIN",
+      "kind": "form",
+      "entity": "Ticket",
+      "about": "Create a ticket for a customer: subject, description, name, email, channel and priority",
+      "lead": "Log a request that came in by phone or in person"
+    },
+    {
+      "id": "ticket-edit",
+      "surface": "desk",
+      "path": "/desk/tickets/[id]/edit",
+      "title": "Edit ticket",
+      "roles": "AGENT|TEAM_LEAD|ADMIN",
+      "kind": "form",
+      "entity": "Ticket",
+      "about": "Edit a ticket's subject, customer details, channel and link to an earlier ticket",
+      "lead": "Correct the details of this ticket"
+    },
+    {
+      "id": "replies",
+      "surface": "desk",
+      "path": "/desk/replies",
+      "title": "All replies",
+      "roles": "AGENT|TEAM_LEAD|ADMIN",
+      "kind": "list",
+      "entity": "Reply",
+      "about": "List of every reply and note with ticket, author, whether internal or from the customer, and when sent; search by text",
+      "lead": "Every message sent on a ticket, public or internal",
+      "empty": "No replies yet. Answer a ticket and it shows here."
+    },
+    {
+      "id": "reply",
+      "surface": "desk",
+      "path": "/desk/replies/[id]",
+      "title": "Reply",
+      "roles": "AGENT|TEAM_LEAD|ADMIN",
+      "kind": "record",
+      "entity": "Reply",
+      "about": "A single reply: its text, ticket, author, internal flag, mentioned teammates, attachments and reactions",
+      "lead": "One message on a ticket"
+    },
+    {
+      "id": "notes",
+      "surface": "desk",
+      "path": "/desk/notes",
+      "title": "Internal notes",
+      "roles": "AGENT|TEAM_LEAD|ADMIN",
+      "kind": "list",
+      "entity": "Reply",
+      "about": "Only internal notes, newest first, with the ticket, author and the teammates mentioned",
+      "lead": "Private team notes, never shown to customers",
+      "empty": "No internal notes yet. Leave one on a ticket to talk to your teammates."
+    },
+    {
+      "id": "reply-new",
+      "surface": "desk",
+      "path": "/desk/replies/new",
+      "title": "New reply",
+      "roles": "AGENT|TEAM_LEAD|ADMIN",
+      "kind": "form",
+      "entity": "Reply",
+      "about": "Write a rich-text reply or internal note on a chosen ticket, with @mentions for notes",
+      "lead": "Write a message on a ticket"
+    },
+    {
+      "id": "saved-replies",
+      "surface": "desk",
+      "path": "/desk/saved-replies",
+      "title": "Saved replies",
+      "roles": "AGENT|TEAM_LEAD|ADMIN",
+      "kind": "list",
+      "entity": "SavedReply",
+      "about": "Browse saved replies by category and title; team leads create and edit them",
+      "lead": "Ready-made answers for the questions you get most",
+      "empty": "No saved replies yet. Team leads can add the first one."
+    },
+    {
+      "id": "saved-reply",
+      "surface": "desk",
+      "path": "/desk/saved-replies/[id]",
+      "title": "Saved reply",
+      "roles": "AGENT|TEAM_LEAD|ADMIN",
+      "kind": "record",
+      "entity": "SavedReply",
+      "about": "Preview of a saved reply with its rich text, category and edit button for team leads",
+      "lead": "A reusable answer"
+    },
+    {
+      "id": "saved-reply-new",
+      "surface": "desk",
+      "path": "/desk/saved-replies/new",
+      "title": "New saved reply",
+      "roles": "TEAM_LEAD|ADMIN",
+      "kind": "form",
+      "entity": "SavedReply",
+      "about": "Team leads write a saved reply: title, category and rich-text body",
+      "lead": "Write an answer the whole team can reuse"
+    },
+    {
+      "id": "saved-reply-edit",
+      "surface": "desk",
+      "path": "/desk/saved-replies/[id]/edit",
+      "title": "Edit saved reply",
+      "roles": "TEAM_LEAD|ADMIN",
+      "kind": "form",
+      "entity": "SavedReply",
+      "about": "Team leads edit a saved reply's title, category and rich-text body",
+      "lead": "Update this reusable answer"
+    },
+    {
+      "id": "reactions",
+      "surface": "desk",
+      "path": "/desk/reactions",
+      "title": "Note reactions",
+      "roles": "AGENT|TEAM_LEAD|ADMIN",
+      "kind": "list",
+      "entity": "NoteReaction",
+      "about": "Every emoji reaction on internal notes with who reacted, which note and when",
+      "lead": "Emoji teammates left under internal notes",
+      "empty": "No reactions yet. React to a teammate's note on a ticket."
+    },
+    {
+      "id": "reaction",
+      "surface": "desk",
+      "path": "/desk/reactions/[id]",
+      "title": "Reaction",
+      "roles": "AGENT|TEAM_LEAD|ADMIN",
+      "kind": "record",
+      "entity": "NoteReaction",
+      "about": "A reaction with its emoji, who left it, the note it sits under and when",
+      "lead": "One reaction on a note"
+    },
+    {
+      "id": "attachments",
+      "surface": "desk",
+      "path": "/desk/attachments",
+      "title": "Attachments",
+      "roles": "AGENT|TEAM_LEAD|ADMIN",
+      "kind": "list",
+      "entity": "Attachment",
+      "about": "Thumbnails of every screenshot with file name, the reply it belongs to and upload time",
+      "lead": "Screenshots dropped onto replies",
+      "empty": "No attachments yet. Drag an image onto a reply box to add one."
+    },
+    {
+      "id": "attachment",
+      "surface": "desk",
+      "path": "/desk/attachments/[id]",
+      "title": "Attachment",
+      "roles": "AGENT|TEAM_LEAD|ADMIN",
+      "kind": "record",
+      "entity": "Attachment",
+      "about": "Full-size image with file name, upload time and the reply and ticket it belongs to",
+      "lead": "One uploaded image"
+    },
+    {
+      "id": "weekly-report",
+      "surface": "desk",
+      "path": "/desk/report",
+      "title": "Weekly report",
+      "roles": "TEAM_LEAD|ADMIN",
+      "kind": "dashboard",
+      "about": "By week: tickets per agent, average first-response time and share answered before the deadline, as KPIs and charts"
+    },
+    {
+      "id": "inbox",
+      "surface": "desk",
+      "path": "/desk/inbox",
+      "title": "Notifications",
+      "roles": "AGENT|TEAM_LEAD|ADMIN",
+      "kind": "inbox",
+      "about": "Alerts for @mentions, customer replies that reopen tickets, deadlines 15 minutes away or passed, and unassigned tickets"
+    },
+    {
+      "id": "settings",
+      "surface": "desk",
+      "path": "/desk/settings",
+      "title": "Settings",
+      "roles": "AGENT|TEAM_LEAD|ADMIN",
+      "kind": "settings",
+      "about": "Profile details, password and notification preferences for the signed-in person",
+      "lead": "Your profile and how you are notified"
+    }
+  ],
+  "surfaces": {
+    "site": {
+      "layout": "storefront",
+      "access": "public",
+      "basePath": "/",
+      "home": "home"
+    },
+    "desk": {
+      "layout": "console",
+      "access": "AGENT|TEAM_LEAD|ADMIN",
+      "basePath": "/desk",
+      "home": "my-queue",
+      "menu": "desk"
+    }
+  },
+  "navbar": {
+    "links": [
+      {
+        "label": "Contact support",
+        "page": "contact"
+      }
+    ],
+    "notifications": {
+      "roles": "AGENT|TEAM_LEAD|ADMIN",
+      "page": "inbox"
+    },
+    "account": {
+      "signedOut": [
+        {
+          "label": "Sign in",
+          "page": "login",
+          "icon": "KeyRound"
+        }
+      ],
+      "byRole": {
+        "AGENT": [
+          {
+            "label": "My queue",
+            "page": "my-queue",
+            "icon": "Inbox"
+          },
+          {
+            "label": "Notifications",
+            "page": "inbox",
+            "icon": "BellRing"
+          },
+          {
+            "label": "Settings",
+            "page": "settings",
+            "icon": "SlidersHorizontal"
+          }
+        ],
+        "TEAM_LEAD": [
+          {
+            "label": "Overview",
+            "page": "overview",
+            "icon": "Gauge"
+          },
+          {
+            "label": "Weekly report",
+            "page": "weekly-report",
+            "icon": "ChartLine"
+          },
+          {
+            "label": "Notifications",
+            "page": "inbox",
+            "icon": "BellRing"
+          },
+          {
+            "label": "Settings",
+            "page": "settings",
+            "icon": "SlidersHorizontal"
+          }
+        ],
+        "ADMIN": [
+          {
+            "label": "Overview",
+            "page": "overview",
+            "icon": "Gauge"
+          },
+          {
+            "label": "All tickets",
+            "page": "tickets",
+            "icon": "Ticket"
+          },
+          {
+            "label": "Settings",
+            "page": "settings",
+            "icon": "SlidersHorizontal"
+          }
+        ]
+      }
+    }
+  },
+  "footer": {
+    "note": "© Replyhub",
+    "about": "Fast, friendly answers from the support team.",
+    "columns": [
+      {
+        "title": "Support",
+        "links": [
+          {
+            "label": "Contact support",
+            "page": "contact"
+          },
+          {
+            "label": "Staff sign in",
+            "page": "login"
+          }
+        ]
+      }
+    ]
+  },
+  "menus": {
+    "desk": [
+      {
+        "label": "Work",
+        "items": [
+          {
+            "label": "My queue",
+            "page": "my-queue",
+            "icon": "Inbox",
+            "roles": "AGENT|TEAM_LEAD|ADMIN",
+            "badge": {
+              "entity": "Ticket",
+              "states": [
+                "NEW"
+              ]
+            }
+          },
+          {
+            "label": "My day",
+            "page": "agent-dashboard",
+            "icon": "Sunrise",
+            "roles": "AGENT"
+          },
+          {
+            "label": "Overview",
+            "page": "overview",
+            "icon": "Gauge",
+            "roles": "TEAM_LEAD|ADMIN"
+          },
+          {
+            "label": "Ticket board",
+            "page": "ticket-board",
+            "icon": "Columns3"
+          },
+          {
+            "label": "All tickets",
+            "page": "tickets",
+            "icon": "Ticket"
+          },
+          {
+            "label": "Unassigned",
+            "page": "unassigned",
+            "icon": "UserX",
+            "roles": "TEAM_LEAD|ADMIN",
+            "badge": {
+              "entity": "Ticket",
+              "states": [
+                "NEW"
+              ]
+            }
+          },
+          {
+            "label": "Notifications",
+            "page": "inbox",
+            "icon": "BellRing",
+            "badge": "unread"
+          }
+        ]
+      },
+      {
+        "label": "Conversations",
+        "items": [
+          {
+            "label": "All replies",
+            "page": "replies",
+            "icon": "MessagesSquare"
+          },
+          {
+            "label": "Internal notes",
+            "page": "notes",
+            "icon": "StickyNote"
+          }
+        ]
+      },
+      {
+        "label": "Library",
+        "items": [
+          {
+            "label": "Saved replies",
+            "page": "saved-replies",
+            "icon": "BookText"
+          }
+        ]
+      },
+      {
+        "label": "Insight",
+        "items": [
+          {
+            "label": "Weekly report",
+            "page": "weekly-report",
+            "icon": "ChartLine",
+            "roles": "TEAM_LEAD|ADMIN"
+          }
+        ]
+      }
+    ]
+  },
+  "labels": {
+    "entities": {
+      "Ticket": {
+        "name": "Ticket",
+        "plural": "Tickets",
+        "icon": "Ticket"
+      },
+      "Reply": {
+        "name": "Reply",
+        "plural": "Replies",
+        "icon": "MessageSquare"
+      },
+      "SavedReply": {
+        "name": "Saved reply",
+        "plural": "Saved replies",
+        "icon": "BookText"
+      },
+      "Attachment": {
+        "name": "Attachment",
+        "plural": "Attachments",
+        "icon": "Paperclip"
+      },
+      "Mention": {
+        "name": "Mention",
+        "plural": "Mentions",
+        "icon": "AtSign"
+      },
+      "NoteReaction": {
+        "name": "Reaction",
+        "plural": "Reactions",
+        "icon": "SmilePlus"
+      }
+    },
+    "states": {
+      "ticketFlow": {
+        "NEW": {
+          "text": "New",
+          "tone": "info",
+          "icon": "Sparkles"
+        },
+        "OPEN": {
+          "text": "Open",
+          "tone": "primary",
+          "icon": "CircleDot"
+        },
+        "WAITING_ON_CUSTOMER": {
+          "text": "Waiting on customer",
+          "tone": "warning",
+          "icon": "Hourglass"
+        },
+        "SOLVED": {
+          "text": "Solved",
+          "tone": "success",
+          "icon": "CircleCheck"
+        },
+        "CLOSED": {
+          "text": "Closed",
+          "tone": "muted",
+          "icon": "Archive"
+        }
+      }
+    },
+    "enums": {
+      "Ticket.channel": {
+        "EMAIL": {
+          "text": "Email",
+          "icon": "Mail"
+        },
+        "WEB_FORM": {
+          "text": "Web form",
+          "icon": "Globe"
+        }
+      },
+      "Ticket.priority": {
+        "LOW": {
+          "text": "Low"
+        },
+        "NORMAL": {
+          "text": "Normal"
+        },
+        "HIGH": {
+          "text": "High"
+        },
+        "URGENT": {
+          "text": "Urgent"
+        }
+      },
+      "NoteReaction.emoji": {
+        "THUMBS_UP": {
+          "text": "Thumbs up"
+        },
+        "HEART": {
+          "text": "Heart"
+        },
+        "EYES": {
+          "text": "Eyes"
+        },
+        "CHECK": {
+          "text": "Check"
+        },
+        "CELEBRATE": {
+          "text": "Celebrate"
+        }
+      }
+    },
+    "fields": {
+      "Ticket.responseDueAt": "Response due",
+      "Ticket.assignee": "Assigned agent",
+      "Ticket.previousTicket": "Follows up on",
+      "Reply.isInternal": "Internal note",
+      "Reply.fromCustomer": "From customer"
+    }
+  },
+  "auth": {
+    "signInPage": "login",
+    "landing": {
+      "AGENT": "my-queue",
+      "TEAM_LEAD": "overview",
+      "ADMIN": "overview",
+      "*": "home"
+    }
+  },
+  "entities": {
+    "Ticket": {
+      "api": {
+        "list": "AGENT|TEAM_LEAD|ADMIN",
+        "detail": "AGENT|TEAM_LEAD|ADMIN",
+        "create": "AGENT|TEAM_LEAD|ADMIN",
+        "update": "AGENT|TEAM_LEAD|ADMIN",
+        "delete": "ADMIN"
+      },
+      "ui": {
+        "list": [
+          "code",
+          "subject",
+          "customerName",
+          "priority",
+          "assignee",
+          "responseDueAt"
+        ],
+        "form": [
+          "subject",
+          "description",
+          "customerName",
+          "customerEmail",
+          "channel",
+          "priority",
+          "previousTicket"
+        ],
+        "search": [
+          "code",
+          "subject",
+          "customerName",
+          "customerEmail"
+        ],
+        "dateField": "receivedAt"
+      },
+      "detail": {
+        "include": {
+          "replies": [
+            "body",
+            "isInternal",
+            "fromCustomer",
+            "author",
+            "sentAt"
+          ]
+        }
+      }
+    },
+    "Reply": {
+      "api": {
+        "list": "AGENT|TEAM_LEAD|ADMIN",
+        "detail": "AGENT|TEAM_LEAD|ADMIN",
+        "create": "AGENT|TEAM_LEAD|ADMIN",
+        "update": "TEAM_LEAD|ADMIN",
+        "delete": "TEAM_LEAD|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "ticket",
+          "author",
+          "isInternal",
+          "fromCustomer",
+          "sentAt"
+        ],
+        "form": [
+          "ticket",
+          "body",
+          "isInternal",
+          "mentions"
+        ],
+        "search": [
+          "body",
+          "author"
+        ],
+        "dateField": "sentAt",
+        "filters": {
+          "internal": {
+            "field": "isInternal",
+            "op": "eq"
+          }
+        }
+      },
+      "detail": {
+        "include": {
+          "attachments": [
+            "fileName",
+            "file",
+            "uploadedAt"
+          ],
+          "reactions": [
+            "emoji",
+            "reactedBy",
+            "reactedAt"
+          ]
+        }
+      }
+    },
+    "SavedReply": {
+      "api": {
+        "list": "AGENT|TEAM_LEAD|ADMIN",
+        "detail": "AGENT|TEAM_LEAD|ADMIN",
+        "create": "TEAM_LEAD|ADMIN",
+        "update": "TEAM_LEAD|ADMIN",
+        "delete": "TEAM_LEAD|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "title",
+          "category"
+        ],
+        "form": [
+          "title",
+          "category",
+          "body"
+        ],
+        "search": [
+          "title",
+          "category",
+          "body"
+        ]
+      }
+    },
+    "Attachment": {
+      "api": {
+        "list": "AGENT|TEAM_LEAD|ADMIN",
+        "detail": "AGENT|TEAM_LEAD|ADMIN",
+        "create": "AGENT|TEAM_LEAD|ADMIN",
+        "update": "TEAM_LEAD|ADMIN",
+        "delete": "TEAM_LEAD|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "file",
+          "fileName",
+          "reply",
+          "uploadedAt"
+        ],
+        "form": [
+          "reply",
+          "file",
+          "fileName"
+        ],
+        "search": [
+          "fileName"
+        ],
+        "dateField": "uploadedAt"
+      }
+    },
+    "Mention": {
+      "api": {
+        "list": "AGENT|TEAM_LEAD|ADMIN",
+        "detail": "AGENT|TEAM_LEAD|ADMIN",
+        "create": "AGENT|TEAM_LEAD|ADMIN",
+        "delete": "TEAM_LEAD|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "reply",
+          "user",
+          "notifiedAt"
+        ],
+        "form": [
+          "reply",
+          "user"
+        ]
+      }
+    },
+    "NoteReaction": {
+      "api": {
+        "list": "AGENT|TEAM_LEAD|ADMIN",
+        "detail": "AGENT|TEAM_LEAD|ADMIN",
+        "create": "AGENT|TEAM_LEAD|ADMIN",
+        "delete": "TEAM_LEAD|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "reply",
+          "emoji",
+          "reactedBy",
+          "reactedAt"
+        ],
+        "form": [
+          "reply",
+          "emoji",
+          "reactedBy"
+        ],
+        "dateField": "reactedAt"
+      }
+    }
+  }
+}

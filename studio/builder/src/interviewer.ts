@@ -17,7 +17,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createSdkMcpServer, query, tool, type Options } from '@anthropic-ai/claude-agent-sdk';
 import { z } from 'zod';
-import { DIMENSIONS, applyPatch, briefSchema, coverage, lint, spendOf, stageOf, type Brief, type DimensionKey } from 'studio-shared';
+import { DIMENSIONS, applyPatch, briefSchema, componentLines, coverage, lint, spendOf, stageOf, unrecordedComponents, type Brief, type DimensionKey } from 'studio-shared';
 import { authProblem, claudeEnv } from './auth.ts';
 import { supportedFonts } from './fonts.ts';
 import { appIndustryNotes } from './site/industry.ts';
@@ -25,6 +25,7 @@ import { appIndustryNotes } from './site/industry.ts';
 const MODEL = 'claude-sonnet-5-5'; // fast chat turns: the user chose Sonnet 5.5 for speed
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const SYSTEM = readFileSync(path.join(HERE, '..', 'prompt', 'interviewer.md'), 'utf8').replace(/^<!--.*?-->\n/, '') +
+  `\n\n## The component catalogue (ids for components[].id)\n${componentLines().map((l) => `- ${l}`).join('\n')}\n- other — anything else: say it plainly in ask` +
   `\n\n## Fonts\nThe generator supports only these typefaces; propose design.typeface.heading/body only from this list (use the key as written): ${supportedFonts(process.cwd()).join(', ')}.`;
 const DIMENSION_KEYS = DIMENSIONS.map((d) => d.key) as [DimensionKey, ...DimensionKey[]];
 
@@ -123,6 +124,8 @@ async function main() {
         stage: `${stage.number} of ${stage.of}: ${stage.label}`, focus: stage.focus,
         blocking: items.filter((x) => x.level === 'blocking').map((x) => `${x.section}: ${x.message}`),
         advisory: items.filter((x) => x.level === 'advisory').map((x) => `${x.section}: ${x.message}`).slice(0, 8),
+        // asks the Brief's own words hold that `components` doesn't yet: record each
+        ...(unrecordedComponents(brief).length ? { unrecordedComponents: unrecordedComponents(brief) } : {}),
       };
       return { content: [{ type: 'text', text: JSON.stringify(report) }], isError: applied === 0 && rejected.length > 0 };
     },

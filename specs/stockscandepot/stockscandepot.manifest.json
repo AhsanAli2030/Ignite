@@ -1,0 +1,1443 @@
+{
+  "version": 2,
+  "app": {"name": "stockscandepot", "title": "StockScan Depot", "description": "I need an inventory app for our warehouse with fast scanning, labels and good tables.", "currency": "USD", "locale": "en-GB", "timezone": "UTC", "dev": {"webPort": 5542, "apiPort": 5543}},
+  "backend": {
+    "roles": [
+      {"name": "FLOOR_STAFF", "label": "Floor staff", "staff": true, "description": "Scan products, receive stock, and move one or many products to another location"},
+      {"name": "STOCK_CONTROLLER", "label": "Stock controller", "staff": true, "description": "Manages products, categories, labels and runs stocktakes by editing counts in a grid"},
+      {"name": "MANAGER", "label": "Manager", "staff": true, "description": "Sees everything and signs off stocktake adjustments"}
+    ],
+    "entities": [
+      {
+        "model": "Category",
+        "label": ["name"],
+        "fields": {
+          "name": "string!unique",
+          "parent": {"relation": "Category", "onDelete": "SetNull", "optional": true, "inverse": "children"},
+          "description": "text?"
+        },
+        "api": {"list": "ADMIN|FLOOR_STAFF|STOCK_CONTROLLER|MANAGER", "detail": "ADMIN|FLOOR_STAFF|STOCK_CONTROLLER|MANAGER", "create": "ADMIN|STOCK_CONTROLLER|MANAGER", "update": "ADMIN|STOCK_CONTROLLER|MANAGER", "delete": "ADMIN|STOCK_CONTROLLER|MANAGER"},
+        "ui": {"list": ["name", "parent", "description"], "form": ["name", "parent", "description"], "search": ["name"]}
+      },
+      {
+        "model": "Location",
+        "label": ["code"],
+        "fields": {"code": "string!unique", "zone": "string", "barcode": "string!unique", "active": "boolean=true"},
+        "api": {"list": "ADMIN|FLOOR_STAFF|STOCK_CONTROLLER|MANAGER", "detail": "ADMIN|FLOOR_STAFF|STOCK_CONTROLLER|MANAGER", "create": "ADMIN|STOCK_CONTROLLER|MANAGER", "update": "ADMIN|STOCK_CONTROLLER|MANAGER", "delete": "ADMIN|STOCK_CONTROLLER|MANAGER"},
+        "ui": {"list": ["code", "zone", "barcode", "active"], "form": ["code", "zone", "barcode", "active"], "search": ["code", "zone", "barcode"], "filters": {"zone": {"field": "zone", "op": "in"}}}
+      },
+      {
+        "model": "Product",
+        "label": ["sku", "name"],
+        "fields": {"sku": "string!unique", "name": "string", "barcode": "string!unique", "category": {"relation": "Category", "onDelete": "Restrict", "inverse": "products"}, "unit": {"values": ["EACH", "BOX", "PACK", "PALLET"], "default": "EACH"}, "reorderLevel": "int?", "photo": "string?", "price": "money?"},
+        "api": {"list": "ADMIN|FLOOR_STAFF|STOCK_CONTROLLER|MANAGER", "detail": "ADMIN|FLOOR_STAFF|STOCK_CONTROLLER|MANAGER", "create": "ADMIN|STOCK_CONTROLLER|MANAGER", "update": "ADMIN|STOCK_CONTROLLER|MANAGER", "delete": "ADMIN|STOCK_CONTROLLER|MANAGER"},
+        "invariants": [
+          {"test": {"any": [{"$row.price": {"isNull": true}}, {"$row.price": {"gte": 0}}]}, "message": "Price can't be below zero"}
+        ],
+        "ui": {"list": ["photo", "sku", "name", "category", "unit", "reorderLevel", "price"], "form": ["sku", "name", "barcode", "category", "unit", "reorderLevel", "photo", "price"], "search": ["sku", "name", "barcode"], "filters": {
+          "minPrice": {"field": "price", "op": "gte"},
+          "maxPrice": {"field": "price", "op": "lte"}
+        }}
+      },
+      {
+        "model": "StockLevel",
+        "fields": {"product": {"relation": "Product", "onDelete": "Restrict", "inverse": "stockLevels"}, "location": {"relation": "Location", "onDelete": "Restrict", "inverse": "stockLevels"}, "quantity": "int=0"},
+        "system": ["quantity"],
+        "unique": [["product", "location"]],
+        "api": {"list": "ADMIN|FLOOR_STAFF|STOCK_CONTROLLER|MANAGER", "detail": "ADMIN|FLOOR_STAFF|STOCK_CONTROLLER|MANAGER"},
+        "invariants": [{"test": {"$row.quantity": {"gte": 0}}, "message": "Stock can't go below zero"}],
+        "ui": {"list": ["product", "location", "quantity"], "filters": {"maxQuantity": {"field": "quantity", "op": "lte"}}}
+      },
+      {
+        "model": "StockMovement",
+        "audit": true,
+        "fields": {
+          "product": {"relation": "Product", "onDelete": "Restrict", "inverse": "movements"},
+          "fromLocation": {"relation": "Location", "onDelete": "SetNull", "optional": true, "inverse": "movementsOut"},
+          "toLocation": {"relation": "Location", "onDelete": "SetNull", "optional": true, "inverse": "movementsIn"},
+          "quantity": "int",
+          "type": {"values": ["RECEIPT", "MOVE", "ADJUSTMENT"]},
+          "movedAt": "datetime=now",
+          "performedBy": {"relation": "User", "onDelete": "SetNull", "optional": true},
+          "note": "string?",
+          "actedBy": "string?"
+        },
+        "system": ["movedAt", "performedBy"],
+        "api": {"list": "ADMIN|STOCK_CONTROLLER|MANAGER", "detail": "ADMIN|STOCK_CONTROLLER|MANAGER"},
+        "ui": {
+          "list": ["movedAt", "type", "product", "fromLocation", "toLocation", "quantity", "performedBy"],
+          "search": ["note", "actedBy"],
+          "dateField": "movedAt",
+          "filters": {}
+        }
+      },
+      {
+        "model": "Stocktake",
+        "audit": true,
+        "label": ["title"],
+        "fields": {"title": "string", "countDate": "date", "notes": "text?", "submittedAt": "datetime?", "approvedAt": "datetime?", "approvedBy": {"relation": "User", "onDelete": "SetNull", "optional": true}, "sendBackNote": "text?", "cancelReason": "text?", "cancelledAt": "datetime?"},
+        "system": ["submittedAt", "approvedAt", "approvedBy", "sendBackNote", "cancelReason", "cancelledAt"],
+        "api": {"list": "ADMIN|STOCK_CONTROLLER|MANAGER", "detail": "ADMIN|STOCK_CONTROLLER|MANAGER", "create": "ADMIN|STOCK_CONTROLLER", "update": "ADMIN|STOCK_CONTROLLER", "delete": "ADMIN"},
+        "detail": {"include": {
+          "lines": ["product", "location", "expectedQty", "countedQty", "previousCountedQty", "overLimit"]
+        }},
+        "ui": {"list": ["title", "countDate", "state", "submittedAt", "approvedAt"], "form": ["title", "countDate", "notes"], "search": ["title"], "dateField": "countDate"}
+      },
+      {
+        "model": "StocktakeLine",
+        "fields": {"stocktake": {"relation": "Stocktake", "onDelete": "Cascade", "inverse": "lines"}, "product": {"relation": "Product", "onDelete": "Restrict", "inverse": "stocktakeLines"}, "location": {"relation": "Location", "onDelete": "Restrict", "inverse": "stocktakeLines"}, "expectedQty": "int=0", "countedQty": "int?", "previousCountedQty": "int?", "overLimit": "boolean=false"},
+        "system": ["expectedQty", "previousCountedQty", "overLimit"],
+        "unique": [["stocktake", "product", "location"]],
+        "api": {"list": "ADMIN|STOCK_CONTROLLER|MANAGER", "detail": "ADMIN|STOCK_CONTROLLER|MANAGER", "create": "ADMIN|STOCK_CONTROLLER", "update": "ADMIN|STOCK_CONTROLLER", "delete": "ADMIN|STOCK_CONTROLLER"},
+        "invariants": [
+          {
+            "test": {"any": [{"$row.countedQty": {"isNull": true}}, {"$row.countedQty": {"gte": 0}}]},
+            "message": "A count can't be negative"
+          }
+        ],
+        "ui": {
+          "list": ["stocktake", "product", "location", "expectedQty", "countedQty", "previousCountedQty", "overLimit"],
+          "form": ["stocktake", "product", "location", "countedQty"],
+          "filters": {}
+        }
+      }
+    ]
+  },
+  "frontend": {
+    "theme": {"preset": "graphite", "font": "public-sans", "mode": "light", "radius": "sm"},
+    "brand": {"name": "StockScan Depot", "tagline": "Scan it, shelve it, count it.", "logoIcon": "ScanBarcode"},
+    "design": {
+      "colors": {"background": "#EFE6D2", "foreground": "#1F1B16", "primary": "#A93208", "primaryForeground": "#FFFFFF", "card": "#FAF5E8", "muted": "#E0D5BC", "mutedForeground": "#554D40", "accent": "#B8390C", "border": "#C9BC9E", "dark": {
+        "background": "#1B1915",
+        "foreground": "#F1EBDD",
+        "primary": "#FF7A55",
+        "primaryForeground": "#1B1915",
+        "card": "#25221D",
+        "muted": "#302C25",
+        "mutedForeground": "#BDB5A4",
+        "accent": "#FF8A66",
+        "border": "#403B32"
+      }},
+      "typography": {"heading": "figtree", "body": "public-sans", "headingWeight": 700, "headingCase": "normal", "headingTracking": "tight", "labels": "upper"},
+      "shape": {"corners": "rounded", "buttons": "rounded", "shadows": "soft", "radius": "none"},
+      "spacing": "comfortable",
+      "header": {"layout": "classic", "logo": "wordmark"},
+      "footer": {"tone": "dark"},
+      "sections": {"align": "left"},
+      "console": {"nav": "sidebar", "sidebar": "dark"},
+      "account": {"nav": "tabs"},
+      "styles": {"labelPlate": "text-xs font-semibold uppercase tracking-widest text-muted-foreground", "whisperSurface": "bg-card border border-border rounded-lg shadow-sm", "ruledRow": "flex items-center justify-between gap-4 py-3 border-b border-border", "figureLine": "text-4xl font-semibold tracking-tight text-foreground", "darkShowcase": "bg-foreground text-background py-20", "productChip": "inline-flex items-center rounded-md border border-border px-2 py-0.5 text-xs font-semibold text-foreground", "headlineTight": "text-display font-semibold tracking-tight leading-tight text-foreground", "bodyRelaxed": "text-base leading-relaxed text-muted-foreground", "actionButton": "inline-flex items-center gap-2 rounded-md bg-primary text-primary-foreground pl-4 pr-2 py-2 text-sm font-medium border border-border", "quietButton": "inline-flex items-center rounded-md bg-card text-foreground px-3 py-2 text-sm font-medium border border-border hover:bg-muted", "tokenField": "w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground", "sectionBand": "bg-muted py-16 border-y border-border"},
+      "elements": {
+        "pageHeader": {"variant": "standard", "parts": {
+          "title": "font-semibold tracking-tight text-foreground",
+          "eyebrow": "text-xs font-semibold uppercase tracking-widest text-muted-foreground"
+        }},
+        "card": {"variant": "stacked", "parts": {
+          "root": "bg-card border border-border rounded-lg",
+          "title": "font-semibold tracking-tight"
+        }},
+        "status": {"variant": "text", "parts": {"root": "text-xs font-semibold uppercase tracking-wider"}},
+        "dataTable": {"variant": "lined", "parts": {
+          "head": "text-xs font-semibold uppercase tracking-widest text-muted-foreground",
+          "row": "border-b border-border"
+        }},
+        "tabs": {"variant": "segmented", "parts": {"tab": "font-bold uppercase tracking-wider", "list": "bg-muted"}},
+        "calendar": {"variant": "split", "parts": {
+          "day": "font-bold tabular-nums border border-border",
+          "header": "font-bold uppercase tracking-wider text-foreground"
+        }},
+        "gallery": {"variant": "mosaic", "parts": {
+          "tile": "border border-border",
+          "caption": "text-xs font-semibold uppercase tracking-wider text-muted-foreground"
+        }},
+        "schedule": {"variant": "timeline", "parts": {"event": "bg-primary text-primary-foreground", "laneHead": "font-bold"}},
+        "map": {"variant": "stacked", "parts": {
+          "pin": "bg-primary text-primary-foreground",
+          "item": "border border-border bg-card font-semibold"
+        }},
+        "filters": {"variant": "bar", "parts": {
+          "pill": "font-semibold uppercase tracking-wider",
+          "bar": "border-b border-border"
+        }},
+        "chart": {"variant": "bare", "parts": {
+          "title": "text-xs font-bold uppercase tracking-widest text-muted-foreground",
+          "bar": "fill-primary",
+          "axis": "text-xs text-muted-foreground tabular-nums"
+        }},
+        "figures": {"variant": "ruled", "parts": {
+          "value": "font-semibold tracking-tight text-foreground",
+          "label": "text-xs font-semibold uppercase tracking-widest text-muted-foreground"
+        }},
+        "brand": {"variant": "inline", "parts": {"wordmark": "font-semibold tracking-tight text-foreground"}},
+        "navLinks": {"variant": "plain", "parts": {"link": "text-sm font-medium text-foreground hover:underline"}},
+        "accountMenu": {"variant": "name", "face": "none", "panel": "dropdown", "signedOut": "button"},
+        "board": {"variant": "columns", "parts": {
+          "column": "bg-muted border border-border",
+          "card": "bg-card border border-border shadow-sm",
+          "columnTitle": "font-bold uppercase tracking-wider"
+        }},
+        "gantt": {"variant": "roadmap", "parts": {"bar": "bg-primary", "lane": "border-b border-border"}},
+        "notificationCenter": {"variant": "cards", "parts": {
+          "item": "bg-card border border-border",
+          "itemTitle": "font-bold",
+          "unreadDot": "bg-primary"
+        }},
+        "headerBar": {"variant": "sticky", "parts": {"root": "border-b border-border text-foreground"}},
+        "sideBar": {"variant": "open", "parts": {"root": "bg-card text-foreground border-r border-border"}}
+      },
+      "page": {"wide": "max-w-6xl mx-auto px-6 md:px-8 py-12", "narrow": "max-w-3xl mx-auto px-6 py-10"},
+      "density": "comfortable",
+      "emphasis": "primary"
+    },
+    "auth": {"signInPage": "login", "registerPage": "join", "landing": {
+      "FLOOR_STAFF": "scan",
+      "STOCK_CONTROLLER": "stock-dashboard",
+      "MANAGER": "manager-dashboard",
+      "ADMIN": "overview",
+      "*": "overview"
+    }},
+    "surfaces": {
+      "site": {"layout": "storefront", "access": "public", "basePath": "/", "home": "home", "chrome": {
+        "class": "min-h-screen flex flex-col bg-background text-foreground",
+        "main": "flex-1",
+        "header": [
+          {"el": "headerBar", "variant": "sticky", "class": "bg-background border-b-2 border-foreground", "children": [
+            {"el": "div", "class": "border-b border-border bg-muted", "children": [
+              {"el": "div", "class": "max-w-6xl mx-auto px-6 md:px-8 h-10 flex items-center justify-between gap-4", "children": [
+                {"el": "p", "class": "@labelPlate truncate", "text": "Stock control for one depot floor"},
+                {"el": "div", "class": "flex items-center gap-4", "children": [
+                  {"el": "a", "when": "signedOut", "to": "join", "class": "@labelPlate hover:text-foreground hidden sm:inline", "text": "New to the floor? Join"},
+                  {"el": "themeToggle", "variant": "text"}
+                ]}
+              ]}
+            ]},
+            {"el": "div", "class": "max-w-6xl mx-auto px-6 md:px-8 h-20 flex items-center justify-between gap-6", "children": [
+              {"el": "div", "class": "flex items-center gap-3", "children": [
+                {"el": "mobileNav", "side": "left"},
+                {"el": "brand", "variant": "inline", "class": "text-xl font-bold"}
+              ]},
+              {"el": "navLinks", "variant": "underline", "links": [
+                {"label": "Start scanning", "to": "scan", "icon": "ScanLine", "when": "signedIn"},
+                {"label": "Receive stock", "to": "receive", "icon": "PackageOpen", "when": "signedIn"}
+              ]},
+              {"el": "accountMenu", "variant": "name", "face": "none", "panel": "dropdown", "signedOut": "button", "class": "text-base"}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "@darkShowcase mt-0", "children": [
+            {"el": "div", "class": "max-w-6xl mx-auto px-6 md:px-8 grid gap-16 md:grid-cols-2 min-h-[22rem]", "children": [
+              {"el": "div", "class": "flex flex-col gap-6", "children": [
+                {"el": "brand", "variant": "stacked", "tagline": true, "class": "text-2xl"},
+                {"el": "div", "class": "h-1 w-24 bg-accent"},
+                {"el": "p", "class": "text-lg leading-relaxed max-w-md opacity-80", "text": "StockScan Depot is how this warehouse keeps its shelves honest: barcodes read by a phone camera, every unit logged as it lands, moves or gets counted."}
+              ]},
+              {"el": "div", "class": "flex flex-col justify-between gap-10", "children": [
+                {"el": "footerLinks", "variant": "columns", "columns": [
+                  {"title": "On the floor", "lines": [
+                    {"label": "Scan a barcode", "to": "scan"},
+                    {"label": "Receive a delivery", "to": "receive"},
+                    {"label": "Move stock", "to": "move-stock"}
+                  ]},
+                  {"title": "Your badge", "lines": [
+                    {"label": "Sign in", "to": "login", "when": "signedOut"},
+                    {"label": "Join the depot", "to": "join", "when": "signedOut"},
+                    {"label": "My settings", "to": "profile", "when": "signedIn"}
+                  ]}
+                ]},
+                {"el": "smallPrint", "variant": "inline", "note": "Single site · counts signed off on the floor"}
+              ]}
+            ]}
+          ]}
+        ]
+      }},
+      "depot": {"layout": "console", "access": "ADMIN|FLOOR_STAFF|STOCK_CONTROLLER|MANAGER", "basePath": "/depot", "home": "scan", "menu": "depot", "chrome": {
+        "class": "bg-background text-foreground",
+        "main": "min-h-screen",
+        "header": [
+          {"el": "sideBar", "variant": "toggle", "label": "Depot", "class": "border-r border-border bg-card", "children": [
+            {"el": "div", "class": "px-4 pt-5 pb-4 border-b border-border", "children": [{"el": "brand", "label": "Depot"}]},
+            {"el": "navLinks", "variant": "list", "menu": "depot", "label": "Depot menu", "class": "px-2 py-4 flex-1"},
+            {"el": "div", "class": "flex items-center gap-2 px-3 py-3 border-t border-border", "children": [
+              {"el": "bell"},
+              {"el": "themeToggle"},
+              {"el": "accountMenu", "variant": "name", "face": "none", "panel": "dropdown"}
+            ]}
+          ]},
+          {"el": "headerBar", "variant": "sticky", "class": "md:hidden border-b-2 border-foreground bg-background", "children": [
+            {"el": "div", "class": "flex items-center justify-between gap-3 px-4 h-16", "children": [
+              {"el": "mobileNav", "menu": "depot", "label": "Menu", "theme": true, "class": "min-h-12 min-w-12"},
+              {"el": "brand"},
+              {"el": "div", "class": "flex items-center gap-1", "children": [
+                {"el": "bell"},
+                {"el": "accountMenu", "variant": "name", "face": "none", "panel": "dropdown"}
+              ]}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "border-t border-border px-6 py-3", "children": [
+            {"el": "p", "class": "@labelPlate", "text": "StockScan Depot · single-site stock control"}
+          ]}
+        ]
+      }}
+    },
+    "navbar": {"notifications": {"roles": "STOCK_CONTROLLER|MANAGER", "page": "notifications"}, "account": {
+      "signedOut": [
+        {"label": "Sign in", "page": "login", "icon": "ScanBarcode"},
+        {"label": "Join the depot", "page": "join", "icon": "PackagePlus"}
+      ],
+      "byRole": {
+        "FLOOR_STAFF": [
+          {"label": "Scan", "page": "scan", "icon": "ScanLine"},
+          {"label": "Receive", "page": "receive", "icon": "PackageOpen"},
+          {"label": "Alerts", "page": "notifications", "icon": "Bell"},
+          {"label": "My settings", "page": "profile", "icon": "Settings"}
+        ],
+        "STOCK_CONTROLLER": [
+          {"label": "Stock overview", "page": "stock-dashboard", "icon": "Boxes"},
+          {"label": "Stocktakes", "page": "stocktakes", "icon": "ClipboardList"},
+          {"label": "Alerts", "page": "notifications", "icon": "Bell"},
+          {"label": "My settings", "page": "profile", "icon": "Settings"}
+        ],
+        "MANAGER": [
+          {"label": "Sign-offs", "page": "manager-dashboard", "icon": "Stamp"},
+          {"label": "Stock over time", "page": "stock-history", "icon": "LineChart"},
+          {"label": "Alerts", "page": "notifications", "icon": "Bell"},
+          {"label": "My settings", "page": "profile", "icon": "Settings"}
+        ],
+        "ADMIN": [
+          {"label": "Depot overview", "page": "overview", "icon": "Warehouse"},
+          {"label": "Movements", "page": "movements", "icon": "ArrowLeftRight"},
+          {"label": "Alerts", "page": "notifications", "icon": "Bell"},
+          {"label": "My settings", "page": "profile", "icon": "Settings"}
+        ]
+      }
+    }},
+    "footer": {"note": "© StockScan Depot", "about": "Fast scanning, clear labels and honest stock counts for one warehouse."},
+    "menus": {"depot": [
+      {"label": "On the floor", "items": [
+        {"label": "Scan", "page": "scan", "icon": "ScanLine"},
+        {"label": "Receive stock", "page": "receive", "icon": "PackageOpen"},
+        {"label": "Move stock", "page": "move-stock", "icon": "MoveRight"}
+      ]},
+      {"label": "Catalogue", "items": [
+        {"label": "Products", "page": "products", "icon": "Package"},
+        {"label": "Categories", "page": "categories", "icon": "FolderTree"},
+        {"label": "Shelf locations", "page": "locations", "icon": "LayoutGrid"}
+      ]},
+      {"label": "Stock", "items": [
+        {"label": "Stock levels", "page": "stock-levels", "icon": "Layers"},
+        {"label": "Movements", "page": "movements", "icon": "ArrowLeftRight", "roles": "ADMIN|STOCK_CONTROLLER|MANAGER"},
+        {"label": "Stocktakes", "page": "stocktakes", "icon": "ClipboardList", "roles": "ADMIN|STOCK_CONTROLLER|MANAGER", "badge": {"entity": "Stocktake", "states": ["SUBMITTED"]}}
+      ]},
+      {"label": "Overview", "items": [
+        {"label": "Depot overview", "page": "overview", "icon": "Warehouse"},
+        {"label": "Notifications", "page": "notifications", "icon": "Bell", "badge": "unread"},
+        {"label": "Settings", "page": "profile", "icon": "Settings"}
+      ]}
+    ]},
+    "labels": {
+      "entities": {"Category": {"name": "Category", "plural": "Categories", "icon": "FolderTree"}, "Location": {"name": "Shelf location", "plural": "Shelf locations", "icon": "LayoutGrid"}, "Product": {"name": "Product", "plural": "Products", "icon": "Package"}, "StockLevel": {"name": "Stock level", "plural": "Stock levels", "icon": "Layers"}, "StockMovement": {"name": "Movement", "plural": "Movements", "icon": "ArrowLeftRight"}, "Stocktake": {"name": "Stocktake", "plural": "Stocktakes", "icon": "ClipboardList"}, "StocktakeLine": {"name": "Counted line", "plural": "Counted lines", "icon": "ListChecks"}},
+      "states": {"stocktakeFlow": {
+        "DRAFT": {"text": "Draft", "tone": "muted", "icon": "FilePen"},
+        "COUNTING": {"text": "Counting", "tone": "info", "icon": "Calculator"},
+        "SUBMITTED": {"text": "Awaiting sign-off", "tone": "warning", "icon": "Hourglass"},
+        "APPROVED": {"text": "Approved", "tone": "success", "icon": "BadgeCheck"},
+        "CANCELLED": {"text": "Cancelled", "tone": "danger", "icon": "Ban"}
+      }},
+      "enums": {"Product.unit": {"EACH": {"text": "Each"}, "BOX": {"text": "Box"}, "PACK": {"text": "Pack"}, "PALLET": {"text": "Pallet"}}, "StockMovement.type": {
+        "RECEIPT": {"text": "Receipt", "icon": "PackageOpen"},
+        "MOVE": {"text": "Move", "icon": "MoveRight"},
+        "ADJUSTMENT": {"text": "Adjustment", "icon": "Scale"}
+      }},
+      "bands": {"StockLevel.quantity": [
+        {"lt": 1, "text": "Out of stock", "tone": "danger"},
+        {"lt": 6, "text": "Low", "tone": "warning"},
+        {"text": "In stock", "tone": "success"}
+      ]},
+      "fields": {"Stocktake.countDate": "Count date", "StocktakeLine.expectedQty": "System quantity", "StocktakeLine.countedQty": "Counted quantity", "StocktakeLine.previousCountedQty": "Previous count", "StocktakeLine.overLimit": "Over limit", "Location.active": "In use", "Location.code": "Location code", "Location.zone": "Zone / aisle", "Product.unit": "Unit of measure", "Product.reorderLevel": "Reorder level", "StockMovement.movedAt": "When"},
+      "formats": {"Product.photo": {"image": {"size": "sm", "shape": "square"}}}
+    },
+    "pages": [
+      {"id": "home", "surface": "site", "path": "/", "title": "StockScan Depot", "layout": "full", "view": [
+        {"el": "band", "tone": "canvas", "pad": "lg", "width": "wide", "children": [
+          {"el": "div", "class": "grid gap-10 md:grid-cols-12 items-end", "children": [
+            {"el": "div", "class": "md:col-span-3", "children": [{"el": "use", "view": "scanStripe"}]},
+            {"el": "figures", "variant": "ruled", "class": "md:col-span-9 text-display", "items": [
+              {"label": "Scans to book a delivery in", "value": "3", "hint": "Product, quantity, shelf label"},
+              {"label": "Units a count may be out", "value": "5", "hint": "Before a manager signs it off"},
+              {"label": "Per cent a count may be out", "value": "2", "hint": "Inside both limits, counts apply on submit"},
+              {"label": "Times the reorder level", "value": "10", "hint": "A bigger receipt asks you to check"}
+            ]}
+          ]}
+        ]},
+        {"el": "band", "tone": "surface", "pad": "lg", "width": "wide", "children": [
+          {"el": "ol", "class": "grid md:grid-cols-4 border-y border-border", "children": [
+            {"el": "li", "class": "flex flex-col gap-3 p-6 border-b md:border-b-0 md:border-r border-border", "children": [
+              {"el": "icon", "icon": "ScanLine", "class": "size-8"},
+              {"el": "strong", "class": "text-lg", "text": "Scan"},
+              {"el": "span", "class": "text-sm text-muted-foreground", "text": "Read a product or shelf barcode with the phone camera and see what is held where."}
+            ]},
+            {"el": "li", "class": "flex flex-col gap-3 p-6 border-b md:border-b-0 md:border-r border-border", "children": [
+              {"el": "icon", "icon": "PackageOpen", "class": "size-8"},
+              {"el": "strong", "class": "text-lg", "text": "Receive"},
+              {"el": "span", "class": "text-sm text-muted-foreground", "text": "No purchase orders: scan the product, type the quantity, scan the shelf it goes on."}
+            ]},
+            {"el": "li", "class": "flex flex-col gap-3 p-6 border-b md:border-b-0 md:border-r border-border", "children": [
+              {"el": "icon", "icon": "MoveRight", "class": "size-8"},
+              {"el": "strong", "class": "text-lg", "text": "Move"},
+              {"el": "span", "class": "text-sm text-muted-foreground", "text": "Pick several products and send them to one shelf in a single action."}
+            ]},
+            {"el": "li", "class": "flex flex-col gap-3 p-6", "children": [
+              {"el": "icon", "icon": "ClipboardList", "class": "size-8"},
+              {"el": "strong", "class": "text-lg", "text": "Count"},
+              {"el": "span", "class": "text-sm text-muted-foreground", "text": "Type stocktake counts into a grid; lines out by too much go to the manager."}
+            ]}
+          ]}
+        ]},
+        {"el": "band", "tone": "canvas", "pad": "lg", "width": "wide", "children": [
+          {"el": "div", "class": "flex flex-wrap items-end justify-between gap-8 border-t-2 border-foreground pt-8", "children": [
+            {"el": "div", "class": "flex flex-col gap-4 max-w-2xl", "children": [
+              {"el": "h1", "class": "@headlineTight", "text": "StockScan Depot runs our shelves."},
+              {"el": "p", "class": "@bodyRelaxed", "text": "Any odd scan — unknown barcode, shelf not in use, shelf holding something else — is flagged before it is booked. Stock figures stay inside for signed-in staff."}
+            ]},
+            {"el": "div", "class": "flex flex-wrap gap-3", "children": [
+              {"el": "a", "to": "login", "class": "@actionButton px-6 py-4 text-base", "children": ["Sign in to the depot", {"el": "icon", "icon": "ArrowRight"}]},
+              {"el": "a", "to": "join", "class": "@quietButton px-6 py-4 text-base", "text": "Get an account"}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "login", "surface": "site", "path": "/sign-in", "title": "Sign in", "layout": "auth", "view": [
+        {"el": "div", "class": "grid min-h-screen md:grid-cols-2", "children": [
+          {"el": "band", "tone": "ink", "pad": "lg", "width": "full", "class": "flex", "children": [
+            {"el": "div", "class": "flex h-full flex-col justify-between gap-12", "children": [
+              {"el": "brand", "variant": "inline"},
+              {"el": "div", "class": "flex flex-col gap-6", "children": [
+                {"el": "use", "view": "labelCorners"},
+                {"el": "p", "class": "text-display font-semibold tracking-tight leading-none", "text": "Back on the floor."},
+                {"el": "p", "class": "text-lede opacity-80", "text": "Your scans, receipts and counts are where you left them."}
+              ]},
+              {"el": "p", "class": "@labelPlate", "text": "Staff only"}
+            ]}
+          ]},
+          {"el": "div", "class": "flex items-center justify-center px-6 py-16", "children": [
+            {"el": "div", "class": "w-full max-w-sm flex flex-col gap-8", "children": [
+              {"el": "div", "class": "flex flex-col gap-2", "children": [
+                {"el": "h1", "class": "text-title font-semibold tracking-tight", "text": "Sign in"},
+                {"el": "p", "class": "text-muted-foreground", "text": "Use the email the depot set up for you."}
+              ]},
+              {"el": "form", "action": {"auth": "signIn"}, "children": [
+                {"el": "div", "class": "flex flex-col gap-5", "children": [
+                  {"el": "field", "name": "email", "label": "Work email"},
+                  {"el": "field", "name": "password", "label": "Password"},
+                  {"el": "error"},
+                  {"el": "button", "action": "submit", "class": "@actionButton w-full justify-center py-4 text-base", "text": "Sign in", "pendingText": "Signing in…"}
+                ]}
+              ]},
+              {"el": "p", "class": "text-sm text-muted-foreground", "children": [
+                "Starting at the depot? ",
+                {"el": "a", "to": "join", "class": "font-semibold text-foreground underline", "text": "Get an account"}
+              ]}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "join", "surface": "site", "path": "/join", "title": "Join the depot", "layout": "auth", "view": [
+        {"el": "div", "class": "grid min-h-screen md:grid-cols-2", "children": [
+          {"el": "band", "tone": "ink", "pad": "lg", "width": "full", "class": "flex", "children": [
+            {"el": "div", "class": "flex h-full flex-col justify-between gap-12", "children": [
+              {"el": "brand", "variant": "inline"},
+              {"el": "div", "class": "flex flex-col gap-6", "children": [
+                {"el": "p", "class": "text-display font-semibold tracking-tight leading-none", "text": "First shift?"},
+                {"el": "p", "class": "text-lede opacity-80", "text": "Make your account here. Your manager sets what you can do once you are in."}
+              ]},
+              {"el": "p", "class": "@labelPlate", "text": "One account per person"}
+            ]}
+          ]},
+          {"el": "div", "class": "flex items-center justify-center px-6 py-16", "children": [
+            {"el": "div", "class": "w-full max-w-sm flex flex-col gap-8", "children": [
+              {"el": "div", "class": "flex flex-col gap-2", "children": [
+                {"el": "h1", "class": "text-title font-semibold tracking-tight", "text": "Join the depot"},
+                {"el": "p", "class": "text-muted-foreground", "text": "Your account is set up for you. Ask your manager for your work email and a password, then sign in."}
+              ]},
+              {"el": "a", "to": "login", "class": "@actionButton justify-center", "text": "Sign in"},
+              {"el": "p", "class": "text-sm text-muted-foreground", "children": [
+                "Already have an account? ",
+                {"el": "a", "to": "login", "class": "font-semibold text-foreground underline", "text": "Sign in"}
+              ]}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "scan", "surface": "depot", "path": "/depot/scan", "title": "Scan", "layout": "narrow", "query": {"q": "string"}, "view": [
+        {"el": "pageHeader", "eyebrow": "On the floor", "title": "Scan", "lead": "Scan a product or shelf label into the box, or type the code."},
+        {"el": "section", "class": "relative p-6", "children": [
+          {"el": "use", "view": "labelCorners"},
+          {"el": "form", "action": {"query": "scan"}, "initial": {"q": "$query.q"}, "children": [
+            {"el": "label", "class": "@labelPlate", "for": "q", "text": "Barcode, SKU or shelf code"},
+            {"el": "input", "name": "q", "type": "text", "placeholder": "e.g. 5012345678900 or A-03-2", "autoComplete": "off", "label": "Barcode, SKU or shelf code"},
+            {"el": "button", "class": "@actionButton mt-4 w-full justify-center min-h-14 text-lg", "action": "submit", "text": "Find it", "pendingText": "Looking…"}
+          ]}
+        ]},
+        {"el": "div", "class": "grid grid-cols-2 gap-3 mt-6", "children": [
+          {"el": "a", "class": "@quietButton min-h-14 justify-center text-base", "to": "receive", "children": [{"el": "icon", "icon": "PackageOpen"}, "Receive stock"]},
+          {"el": "a", "class": "@quietButton min-h-14 justify-center text-base", "to": "move-stock", "children": [{"el": "icon", "icon": "MoveRight"}, "Move stock"]}
+        ]},
+        {"el": "div", "when": {"$query.q": {"isNull": false}}, "class": "mt-12", "children": [
+          {"el": "h2", "class": "@labelPlate mb-3", "text": "Products matching “{$query.q}”"},
+          {
+            "el": "each",
+            "source": {"entity": "Product", "query": {"q": "$query.q"}, "limit": 5},
+            "as": "p",
+            "tag": "div",
+            "children": [
+              {"el": "article", "class": "border-t-2 border-foreground pt-4 pb-8", "children": [
+                {"el": "a", "class": "block", "to": {"page": "product", "params": {"id": "$p.id"}}, "children": [
+                  {"el": "strong", "class": "text-title font-semibold text-foreground", "text": "{$p.name}"},
+                  {"el": "small", "class": "@labelPlate block mt-1", "text": "SKU {$p.sku} · {$p.category}"}
+                ]},
+                {
+                  "el": "each",
+                  "source": {"entity": "StockLevel", "filter": {"where": {"product": "$p.id"}}, "sort": "quantity:desc", "limit": 20},
+                  "as": "s",
+                  "live": 30,
+                  "tag": "ul",
+                  "class": "mt-3",
+                  "children": [
+                    {"el": "li", "children": [
+                      {"el": "a", "class": "@ruledRow min-h-14", "to": {"page": "stock-level", "params": {"id": "$s.id"}}, "children": [
+                        {"el": "span", "class": "@labelPlate", "text": "Shelf {$s.location}"},
+                        {"el": "span", "class": "text-3xl font-semibold tabular-nums", "classIf": [{"when": {"$s.quantity": {"lt": 6}}, "class": "text-accent"}], "text": "{$s.quantity}"}
+                      ]}
+                    ]}
+                  ],
+                  "empty": [
+                    {"el": "p", "class": "@bodyRelaxed mt-3", "text": "Not on any shelf yet. Receive it to give it a home."}
+                  ]
+                }
+              ]}
+            ],
+            "empty": [
+              {"el": "p", "class": "@bodyRelaxed", "text": "No product has that code. Check the label, or receive it as new stock."}
+            ]
+          },
+          {"el": "h2", "class": "@labelPlate mt-10 mb-3", "text": "Shelves matching “{$query.q}”"},
+          {
+            "el": "each",
+            "source": {"entity": "Location", "query": {"q": "$query.q"}, "limit": 5},
+            "as": "l",
+            "tag": "ul",
+            "children": [
+              {"el": "li", "children": [
+                {"el": "a", "class": "@ruledRow min-h-14", "to": {"page": "location", "params": {"id": "$l.id"}}, "children": [
+                  {"el": "span", "children": [
+                    {"el": "strong", "class": "block text-2xl font-semibold text-foreground", "text": "{$l.code}"},
+                    {"el": "small", "class": "@labelPlate", "text": "Zone {$l.zone}"}
+                  ]},
+                  {"el": "span", "class": "@productChip", "text": "Open shelf"}
+                ]}
+              ]}
+            ],
+            "empty": [{"el": "p", "class": "@bodyRelaxed", "text": "No shelf has that code."}]
+          }
+        ]}
+      ]},
+      {"id": "receive", "surface": "depot", "path": "/depot/receive", "title": "Receive stock", "layout": "narrow", "view": [
+        {"el": "pageHeader", "eyebrow": "On the floor", "title": "Receive stock", "lead": "Product, quantity, shelf label. Three steps, then confirm."},
+        {"el": "form", "action": {"procedure": "receiveStock"}, "onDone": {"to": "scan"}, "children": [
+          {"el": "section", "class": "grid md:grid-cols-3 gap-6 py-8 border-b border-border", "children": [
+            {"el": "div", "children": [
+              {"el": "p", "class": "@labelPlate", "text": "Step 1"},
+              {"el": "h2", "class": "text-title font-semibold", "text": "Product"},
+              {"el": "p", "class": "@bodyRelaxed", "text": "Scan the product barcode, then pick the product it belongs to."}
+            ]},
+            {"el": "div", "class": "md:col-span-2 space-y-4", "children": [
+              {"el": "field", "name": "scannedBarcode", "label": "Scanned barcode", "placeholder": "Scan or type the barcode"},
+              {"el": "choice", "name": "product", "as": "p", "source": {"entity": "Product", "sort": "name:asc", "limit": 100}, "option": {
+                "class": "@ruledRow min-h-14 px-3 aria-checked:bg-muted aria-checked:border-l-4 aria-checked:border-l-primary",
+                "children": [
+                  {"el": "strong", "text": "{$p.name}"},
+                  {"el": "span", "class": "@productChip", "text": "{$p.sku}"}
+                ]
+              }}
+            ]}
+          ]},
+          {"el": "section", "class": "grid md:grid-cols-3 gap-6 py-8 border-b border-border", "children": [
+            {"el": "div", "children": [
+              {"el": "p", "class": "@labelPlate", "text": "Step 2"},
+              {"el": "h2", "class": "text-title font-semibold", "text": "Quantity"},
+              {"el": "p", "class": "@bodyRelaxed", "text": "Count what arrived, in the product's unit."}
+            ]},
+            {"el": "div", "class": "md:col-span-2", "children": [{"el": "field", "name": "quantity", "label": "Quantity received"}]}
+          ]},
+          {"el": "section", "class": "grid md:grid-cols-3 gap-6 py-8 border-b border-border", "children": [
+            {"el": "div", "children": [
+              {"el": "p", "class": "@labelPlate", "text": "Step 3"},
+              {"el": "h2", "class": "text-title font-semibold", "text": "Shelf label"},
+              {"el": "p", "class": "@bodyRelaxed", "text": "Pick the shelf the stock is going onto."}
+            ]},
+            {"el": "div", "class": "md:col-span-2", "children": [
+              {"el": "choice", "name": "location", "as": "l", "source": {"entity": "Location", "sort": "code:asc", "limit": 100}, "option": {
+                "class": "@ruledRow min-h-14 px-3 aria-checked:bg-muted aria-checked:border-l-4 aria-checked:border-l-primary",
+                "children": [
+                  {"el": "strong", "text": "{$l.code}"},
+                  {"el": "span", "class": "text-sm text-muted-foreground", "text": "{$l.zone}"}
+                ]
+              }}
+            ]}
+          ]},
+          {"el": "div", "class": "py-8 space-y-4", "children": [
+            {"el": "div", "class": "border-y-2 border-foreground py-4", "children": [
+              {"el": "p", "class": "@labelPlate", "text": "Before you confirm"},
+              {"el": "p", "class": "text-sm", "text": "If the barcode doesn't match, the shelf is not in use, the quantity is over 10 times the reorder level, or the shelf holds another product, you'll see a warning here. Tick below to receive anyway."}
+            ]},
+            {"el": "field", "name": "confirm", "label": "I've checked the warning, receive anyway"},
+            {"el": "error"},
+            {"el": "button", "action": "submit", "class": "@actionButton w-full justify-center min-h-14 text-base", "text": "Confirm receipt", "pendingText": "Receiving…"}
+          ]}
+        ]}
+      ]},
+      {"id": "move-stock", "surface": "depot", "path": "/depot/move", "title": "Move stock", "layout": "narrow", "view": [
+        {"el": "pageHeader", "eyebrow": "On the floor", "title": "Move stock", "lead": "Pick the product, the shelf it leaves and the shelf it goes to. Each move is logged with your name."},
+        {"el": "form", "action": {"procedure": "moveStock"}, "onDone": {"to": "stock-levels"}, "children": [
+          {"el": "section", "class": "grid md:grid-cols-3 gap-6 @ruledRow items-start", "children": [
+            {"el": "div", "children": [
+              {"el": "p", "class": "@labelPlate", "text": "1 · Product"},
+              {"el": "p", "class": "text-sm text-muted-foreground", "text": "Choose what you are moving, or scan its barcode."}
+            ]},
+            {"el": "div", "class": "md:col-span-2 space-y-3", "children": [
+              {"el": "choice", "name": "product", "as": "p", "source": {"entity": "Product", "sort": "name:asc", "limit": 100}, "option": {
+                "class": "@quietButton w-full justify-between min-h-12 aria-checked:border-primary",
+                "children": ["{$p.name}", {"el": "span", "class": "@productChip", "text": "{$p.sku}"}]
+              }},
+              {"el": "field", "name": "scannedBarcode", "label": "Scanned barcode", "hint": "Optional: checked against the product you picked."}
+            ]}
+          ]},
+          {"el": "section", "class": "grid md:grid-cols-3 gap-6 @ruledRow items-start", "children": [
+            {"el": "div", "children": [
+              {"el": "p", "class": "@labelPlate", "text": "2 · From shelf"},
+              {"el": "p", "class": "text-sm text-muted-foreground", "text": "Where the stock is now."}
+            ]},
+            {"el": "div", "class": "md:col-span-2", "children": [
+              {"el": "choice", "name": "from", "as": "l", "source": {"entity": "Location", "sort": "code:asc", "limit": 100}, "option": {
+                "class": "@quietButton w-full justify-between min-h-12 aria-checked:border-primary",
+                "children": ["{$l.code}", {"el": "span", "class": "text-xs text-muted-foreground", "text": "{$l.zone}"}]
+              }}
+            ]}
+          ]},
+          {"el": "section", "class": "grid md:grid-cols-3 gap-6 @ruledRow items-start", "children": [
+            {"el": "div", "children": [
+              {"el": "p", "class": "@labelPlate", "text": "3 · To shelf and quantity"},
+              {"el": "p", "class": "text-sm text-muted-foreground", "text": "Where it goes, and how many units."}
+            ]},
+            {"el": "div", "class": "md:col-span-2 space-y-3", "children": [
+              {"el": "choice", "name": "to", "as": "t", "source": {"entity": "Location", "sort": "code:asc", "limit": 100}, "option": {
+                "class": "@quietButton w-full justify-between min-h-12 aria-checked:border-primary",
+                "children": ["{$t.code}", {"el": "span", "class": "text-xs text-muted-foreground", "text": "{$t.zone}"}]
+              }},
+              {"el": "field", "name": "quantity", "label": "Quantity"}
+            ]}
+          ]},
+          {"el": "div", "class": "border border-border rounded-md p-4 space-y-3", "children": [
+            {"el": "error"},
+            {"el": "field", "name": "confirm", "label": "I have checked the warning — move anyway", "hint": "Tick this only after a warning appears above."}
+          ]},
+          {"el": "button", "action": "submit", "class": "@actionButton w-full justify-center min-h-14 text-base", "text": "Move stock", "pendingText": "Moving…"}
+        ]}
+      ]},
+      {"id": "overview", "surface": "depot", "path": "/depot/overview", "title": "Depot overview", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "Whole depot", "title": "Depot overview", "lead": "What is on the shelves, and what moved across them this week.", "children": [{"el": "use", "view": "scanStripe"}]},
+        {"el": "figures", "variant": "ruled", "class": "mb-10", "items": [
+          {"label": "Products stocked", "entity": "Product", "to": {"page": "products"}},
+          {"label": "Shelf locations", "entity": "Location", "to": {"page": "locations"}},
+          {"label": "Units on shelves", "entity": "StockLevel", "metric": "sum.quantity", "to": {"page": "stock-levels"}},
+          {"label": "Open stocktakes", "entity": "Stocktake", "state": ["DRAFT", "COUNTING", "SUBMITTED"], "hint": "Draft, counting or awaiting sign-off"}
+        ]},
+        {"el": "div", "class": "grid gap-10 md:grid-cols-[minmax(0,1fr)_20rem]", "children": [
+          {"el": "section", "children": [
+            {"el": "p", "class": "@labelPlate mb-2", "text": "Movements by type, last 8 weeks"},
+            {"el": "chart", "roles": "ADMIN|STOCK_CONTROLLER|MANAGER", "type": "stackedBars", "group": "type", "source": {"entity": "StockMovement", "limit": 100}, "field": "count", "date": "movedAt", "by": "week", "periods": 8, "title": "Receipts, moves and adjustments"},
+            {"el": "chart", "roles": "FLOOR_STAFF", "type": "bars", "group": "location", "source": {"entity": "StockLevel", "limit": 100}, "field": "quantity", "title": "Units held per shelf"}
+          ]},
+          {"el": "aside", "class": "flex flex-col gap-6", "children": [
+            {"el": "div", "children": [
+              {"el": "p", "class": "@labelPlate mb-1", "text": "Thinnest shelves"},
+              {
+                "el": "each",
+                "source": {"entity": "StockLevel", "sort": "quantity:asc", "limit": 5},
+                "as": "s",
+                "live": 30,
+                "tag": "div",
+                "children": [
+                  {"el": "a", "class": "@ruledRow", "to": {"page": "stock-level", "params": {"id": "$s.id"}}, "children": [
+                    {"el": "span", "class": "flex flex-col", "children": [
+                      {"el": "strong", "class": "text-sm", "text": "{$s.product}"},
+                      {"el": "small", "class": "@labelPlate", "text": "{$s.location}"}
+                    ]},
+                    {"el": "strong", "class": "text-2xl font-semibold tabular-nums", "text": "{$s.quantity}"}
+                  ]}
+                ],
+                "empty": [
+                  {"el": "emptyState", "icon": "Layers", "title": "Nothing on the shelves yet", "text": "Receive a delivery to put stock on a shelf.", "action": {"label": "Receive stock", "to": "receive"}}
+                ]
+              },
+              {"el": "a", "class": "@quietButton mt-3 w-full justify-center py-3", "to": "low-stock", "text": "See all low stock"}
+            ]},
+            {"el": "div", "roles": "ADMIN|STOCK_CONTROLLER|MANAGER", "children": [
+              {"el": "p", "class": "@labelPlate mb-1", "text": "Stocktakes in progress"},
+              {
+                "el": "each",
+                "source": {"entity": "Stocktake", "filter": {"state": ["DRAFT", "COUNTING", "SUBMITTED"]}, "sort": "countDate:asc", "limit": 6},
+                "as": "t",
+                "live": 30,
+                "tag": "div",
+                "children": [
+                  {"el": "a", "class": "@ruledRow", "to": {"page": "stocktake", "params": {"id": "$t.id"}}, "children": [
+                    {"el": "span", "class": "flex flex-col", "children": [
+                      {"el": "strong", "class": "text-sm", "text": "{$t.title}"},
+                      {"el": "small", "class": "@labelPlate", "text": "{date:$t.countDate}"}
+                    ]},
+                    {"el": "span", "class": "@labelPlate", "text": "{$t.state}"}
+                  ]}
+                ],
+                "empty": [
+                  {"el": "p", "class": "@bodyRelaxed py-3", "text": "No stocktake is open. Start one from Stocktakes when it is time to count."}
+                ]
+              }
+            ]}
+          ]}
+        ]},
+        {"el": "section", "roles": "ADMIN|STOCK_CONTROLLER|MANAGER", "class": "mt-12", "children": [
+          {"el": "div", "class": "flex items-end justify-between mb-3", "children": [
+            {"el": "h2", "class": "text-title font-semibold", "text": "Latest movements"},
+            {"el": "a", "class": "@quietButton", "to": "movements", "text": "Full audit trail"}
+          ]},
+          {
+            "el": "dataTable",
+            "source": {"entity": "StockMovement", "sort": "movedAt:desc", "limit": 10},
+            "as": "m",
+            "caption": "Latest movements",
+            "columns": [
+              {"label": "When", "value": "{relative:$m.movedAt}"},
+              {"label": "Type", "value": "{$m.type}"},
+              {"label": "Product", "value": "{$m.product}"},
+              {"label": "From", "value": "{$m.fromLocation}", "hide": "sm"},
+              {"label": "To", "value": "{$m.toLocation}", "hide": "sm"},
+              {"label": "By", "value": "{$m.actedBy}", "hide": "md"},
+              {"label": "Qty", "value": "{$m.quantity}", "align": "end"}
+            ],
+            "to": {"page": "movement", "params": {"id": "$m.id"}},
+            "empty": "No stock has moved yet. Receipts, moves and approved counts will show here."
+          }
+        ]}
+      ]},
+      {"id": "stock-dashboard", "surface": "depot", "path": "/depot/stock-overview", "title": "Stock overview", "roles": "ADMIN|STOCK_CONTROLLER", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "Stock control", "title": "Stock overview", "lead": "What is running low, and which counts are still open.", "actions": [{"label": "New stocktake", "to": "stocktake-new", "icon": "ClipboardPlus"}], "children": [{"el": "use", "view": "scanStripe"}]},
+        {"el": "figures", "variant": "lead", "items": [
+          {"label": "Units on the shelves", "entity": "StockLevel", "metric": "sum.quantity", "hint": "Across every shelf location", "to": {"page": "stock-levels"}},
+          {"label": "Stocktakes in draft", "entity": "Stocktake", "state": ["DRAFT"], "to": {"page": "stocktakes"}},
+          {"label": "Being counted", "entity": "Stocktake", "state": ["COUNTING"], "to": {"page": "stocktakes"}},
+          {"label": "Waiting for the manager", "entity": "Stocktake", "state": ["SUBMITTED"]}
+        ]},
+        {"el": "div", "class": "mt-10 grid gap-10 md:grid-cols-12", "children": [
+          {"el": "section", "class": "md:col-span-8", "children": [
+            {"el": "h2", "class": "@labelPlate mb-3", "text": "Units held per product"},
+            {"el": "chart", "type": "bars", "source": {"entity": "StockLevel", "limit": 100}, "field": "quantity", "group": "product", "format": "number", "title": "Units held per product"},
+            {"el": "div", "class": "mt-10", "children": [
+              {"el": "div", "class": "flex items-end justify-between gap-4 border-b-2 border-foreground pb-2", "children": [
+                {"el": "h2", "class": "text-title font-semibold tracking-tight", "text": "Lowest on the shelves"},
+                {"el": "a", "to": "low-stock", "class": "@quietButton", "text": "All low stock"}
+              ]},
+              {
+                "el": "dataTable",
+                "source": {"entity": "StockLevel", "sort": "quantity:asc", "limit": 8},
+                "as": "s",
+                "columns": [
+                  {"label": "Product", "value": "{$s.product}"},
+                  {"label": "Shelf", "value": "{$s.location}"},
+                  {"label": "On hand", "value": "{number:$s.quantity}", "align": "end"}
+                ],
+                "to": {"page": "stock-level", "params": {"id": "$s.id"}},
+                "empty": "No stock is recorded yet. Receive a delivery to put the first units on a shelf.",
+                "caption": "Lowest stock levels"
+              }
+            ]}
+          ]},
+          {"el": "aside", "class": "md:col-span-4", "children": [
+            {"el": "h2", "class": "@labelPlate mb-2", "text": "Open stocktakes"},
+            {
+              "el": "each",
+              "source": {"entity": "Stocktake", "filter": {"state": ["DRAFT", "COUNTING"]}, "sort": "countDate:asc", "limit": 12},
+              "as": "t",
+              "live": 30,
+              "tag": "ul",
+              "children": [
+                {"el": "li", "class": "border-b border-border", "children": [
+                  {"el": "a", "to": {"page": "stocktake", "params": {"id": "$t.id"}}, "class": "flex min-h-14 flex-col justify-center gap-1 py-3 hover:bg-muted", "children": [
+                    {"el": "strong", "class": "text-base font-semibold", "text": "{$t.title}"},
+                    {"el": "span", "class": "text-sm text-muted-foreground", "text": "Count date {date:$t.countDate}"}
+                  ]},
+                  {"el": "div", "class": "pb-2", "children": [{"el": "status", "value": "$t.state"}]},
+                  {"el": "p", "when": {"$t.sendBackNote": {"isNull": false}}, "class": "mb-3 border-l-4 border-primary pl-3 text-sm", "text": "Sent back: {$t.sendBackNote}"},
+                  {"el": "a", "when": {"$t.state": "COUNTING"}, "to": {"page": "stocktake-grid", "params": {"id": "$t.id"}}, "class": "@actionButton mb-3", "text": "Open count grid"}
+                ]}
+              ],
+              "empty": [
+                {"el": "emptyState", "icon": "ClipboardList", "title": "No stocktakes are open", "text": "Start one when you are ready to count a zone.", "action": {"label": "New stocktake", "to": "stocktake-new"}, "variant": "dashed"}
+              ]
+            }
+          ]}
+        ]}
+      ]},
+      {"id": "manager-dashboard", "surface": "depot", "path": "/depot/manager", "title": "Manager overview", "roles": "ADMIN|MANAGER", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "Sign-offs and stock", "title": "Manager overview", "lead": "Counts waiting for your signature, shelves running low, and what moved last.", "children": [{"el": "use", "view": "scanStripe"}]},
+        {"el": "figures", "variant": "ruled", "items": [
+          {"label": "Awaiting your sign-off", "entity": "Stocktake", "state": ["SUBMITTED"], "hint": "Stocktakes with lines over 5 units or 2%", "to": "stocktakes"},
+          {"label": "Being counted", "entity": "Stocktake", "state": ["COUNTING"], "hint": "Open counts on the floor"},
+          {"label": "Movements this week", "entity": "StockMovement", "period": "7d", "compare": true, "hint": "Receipts, moves and adjustments", "to": "movements"},
+          {"label": "Stock lines held", "entity": "StockLevel", "hint": "Product and shelf pairs", "to": "stock-levels"}
+        ]},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-12 mt-12", "children": [
+          {"el": "section", "class": "lg:col-span-8", "children": [
+            {"el": "p", "class": "@labelPlate", "text": "Movements per week"},
+            {"el": "chart", "source": {"entity": "StockMovement", "limit": 100}, "field": "count", "date": "movedAt", "by": "week", "periods": 12, "mark": "column", "title": "Stock movements, last 12 weeks", "compare": true}
+          ]},
+          {"el": "aside", "class": "lg:col-span-4", "children": [
+            {"el": "h2", "class": "@labelPlate mb-2", "text": "Waiting for sign-off"},
+            {
+              "el": "each",
+              "source": {"entity": "Stocktake", "filter": {"state": ["SUBMITTED"]}, "sort": "countDate:asc", "limit": 8},
+              "as": "t",
+              "live": 30,
+              "tag": "ul",
+              "children": [
+                {"el": "li", "children": [
+                  {"el": "a", "class": "@ruledRow min-h-14", "to": {"page": "stocktake", "params": {"id": "$t.id"}}, "children": [
+                    {"el": "span", "children": [
+                      {"el": "strong", "class": "block text-foreground", "text": "{$t.title}"},
+                      {"el": "small", "class": "text-muted-foreground", "text": "Counted {date:$t.countDate}"}
+                    ]},
+                    {"el": "icon", "icon": "ChevronRight"}
+                  ]}
+                ]}
+              ],
+              "empty": [
+                {"el": "emptyState", "icon": "Stamp", "title": "Nothing to sign off", "text": "When a controller submits a count over the limit, it lands here.", "variant": "dashed"}
+              ]
+            },
+            {"el": "h2", "class": "@labelPlate mt-10 mb-2", "text": "Lowest on the shelf"},
+            {
+              "el": "each",
+              "source": {"entity": "StockLevel", "sort": "quantity:asc", "limit": 6},
+              "as": "s",
+              "live": 60,
+              "tag": "ul",
+              "children": [
+                {"el": "li", "children": [
+                  {"el": "a", "class": "@ruledRow min-h-14", "to": {"page": "stock-level", "params": {"id": "$s.id"}}, "children": [
+                    {"el": "span", "children": [
+                      {"el": "strong", "class": "block text-foreground", "text": "{$s.product}"},
+                      {"el": "small", "class": "@labelPlate", "text": "Shelf {$s.location}"}
+                    ]},
+                    {"el": "span", "class": "text-2xl font-semibold tabular-nums", "classIf": [{"when": {"$s.quantity": {"lt": 6}}, "class": "text-accent"}], "text": "{$s.quantity}"}
+                  ]}
+                ]}
+              ],
+              "empty": [
+                {"el": "p", "class": "@bodyRelaxed", "text": "No stock recorded yet. Receive a delivery to start."}
+              ]
+            },
+            {"el": "a", "class": "@quietButton mt-4 min-h-12", "to": "low-stock", "text": "All low stock"}
+          ]}
+        ]},
+        {"el": "section", "class": "mt-14", "children": [
+          {"el": "h2", "class": "@labelPlate mb-3", "text": "Latest movements"},
+          {
+            "el": "dataTable",
+            "source": {"entity": "StockMovement", "sort": "movedAt:desc", "limit": 10},
+            "as": "m",
+            "columns": [
+              {"label": "When", "value": "{relative:$m.movedAt}"},
+              {"label": "Type", "value": "{$m.type}"},
+              {"label": "Product", "value": "{$m.product}"},
+              {"label": "From", "value": "{$m.fromLocation}", "hide": "md"},
+              {"label": "To", "value": "{$m.toLocation}", "hide": "md"},
+              {"label": "Qty", "value": "{$m.quantity}", "align": "end"},
+              {"label": "By", "value": "{$m.actedBy}", "hide": "lg"}
+            ],
+            "to": {"page": "movement", "params": {"id": "$m.id"}},
+            "empty": "No movements logged yet.",
+            "caption": "Latest stock movements"
+          }
+        ]}
+      ]},
+      {"id": "stock-history", "surface": "depot", "path": "/depot/stock-history", "title": "Stock over time", "roles": "ADMIN|MANAGER", "layout": "wide", "query": {"product": "string"}, "view": [
+        {"el": "pageHeader", "eyebrow": "Report", "title": "Stock over time", "lead": "Pick a product to see the units logged against it each day, and where it sits now.", "children": [{"el": "use", "view": "scanStripe"}]},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-12", "children": [
+          {"el": "aside", "class": "lg:col-span-3", "children": [
+            {"el": "h2", "class": "@labelPlate mb-2", "text": "Product"},
+            {
+              "el": "each",
+              "source": {"entity": "Product", "sort": "name:asc", "limit": 100},
+              "as": "p",
+              "tag": "ul",
+              "children": [
+                {"el": "li", "children": [
+                  {"el": "a", "class": "@ruledRow min-h-12 hover:text-foreground", "classIf": [{"when": {"$query.product": "$p.id"}, "class": "font-semibold text-foreground"}], "to": {"page": "stock-history", "query": {"product": "$p.id"}}, "children": [
+                    {"el": "span", "text": "{$p.name}"},
+                    {"el": "small", "class": "tabular-nums text-muted-foreground", "text": "{$p.sku}"}
+                  ]}
+                ]}
+              ],
+              "empty": [{"el": "p", "class": "@bodyRelaxed", "text": "No products yet. Add one under Products first."}]
+            }
+          ]},
+          {"el": "section", "class": "lg:col-span-9", "children": [
+            {"el": "div", "when": {"$query.product": {"isNull": true}}, "children": [
+              {"el": "emptyState", "icon": "LineChart", "title": "Choose a product", "text": "Its daily movements over the last 60 days will draw here.", "variant": "dashed"}
+            ]},
+            {"el": "div", "when": {"$query.product": {"isNull": false}}, "children": [
+              {
+                "el": "chart",
+                "source": {"entity": "StockMovement", "filter": {"where": {"product": "$query.product"}}, "limit": 100},
+                "field": "quantity",
+                "date": "movedAt",
+                "by": "day",
+                "periods": 60,
+                "mark": "line",
+                "format": "number",
+                "title": "Units logged per day, last 60 days",
+                "compare": true
+              },
+              {"el": "h2", "class": "@labelPlate mt-12 mb-2", "text": "On hand now, by shelf"},
+              {
+                "el": "each",
+                "source": {"entity": "StockLevel", "filter": {"where": {"product": "$query.product"}}, "sort": "quantity:desc", "limit": 50},
+                "as": "s",
+                "live": 60,
+                "tag": "ul",
+                "children": [
+                  {"el": "li", "children": [
+                    {"el": "a", "class": "@ruledRow min-h-14", "to": {"page": "stock-level", "params": {"id": "$s.id"}}, "children": [
+                      {"el": "span", "class": "@labelPlate", "text": "Shelf {$s.location}"},
+                      {"el": "span", "class": "@figureLine tabular-nums", "text": "{$s.quantity}"}
+                    ]}
+                  ]}
+                ],
+                "empty": [
+                  {"el": "p", "class": "@bodyRelaxed", "text": "This product isn't on any shelf. Receive it to put it somewhere."}
+                ]
+              },
+              {"el": "h2", "class": "@labelPlate mt-12 mb-3", "text": "Its movements"},
+              {
+                "el": "dataTable",
+                "source": {"entity": "StockMovement", "filter": {"where": {"product": "$query.product"}}, "sort": "movedAt:desc", "limit": 25},
+                "as": "m",
+                "columns": [
+                  {"label": "When", "value": "{datetime:$m.movedAt}"},
+                  {"label": "Type", "value": "{$m.type}"},
+                  {"label": "From", "value": "{$m.fromLocation}", "hide": "sm"},
+                  {"label": "To", "value": "{$m.toLocation}", "hide": "sm"},
+                  {"label": "Qty", "value": "{$m.quantity}", "align": "end"}
+                ],
+                "to": {"page": "movement", "params": {"id": "$m.id"}},
+                "empty": "Nothing has moved for this product yet.",
+                "caption": "Movements for this product"
+              }
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "products", "surface": "depot", "path": "/depot/products", "title": "Products", "layout": "wide", "query": {"q": "string", "minPrice": "money", "maxPrice": "money"}, "view": [
+        {"el": "pageHeader", "eyebrow": "Catalogue", "title": "Products", "lead": "Search by name, SKU or a scanned barcode.", "actions": [
+          {"label": "Move stock", "to": "move-stock", "icon": "MoveRight", "variant": "outline"},
+          {"label": "Print labels", "to": "product-labels", "icon": "Printer", "variant": "outline"},
+          {"label": "New product", "to": "product-new", "icon": "Plus"}
+        ]},
+        {"el": "form", "action": {"query": "products"}, "initial": {"q": "$query.q"}, "class": "flex gap-3 mb-4", "children": [
+          {"el": "input", "name": "q", "placeholder": "Scan or type a barcode, SKU or name", "class": "@tokenField text-lg py-4"},
+          {"el": "button", "action": "submit", "text": "Find", "class": "@actionButton px-6"}
+        ]},
+        {"el": "filters", "page": "products", "count": {"entity": "Product"}, "sections": [
+          {"kind": "range", "title": "Price", "min": "minPrice", "max": "maxPrice", "bounds": [0, 50000], "step": 100, "histogram": {"entity": "Product", "limit": 100}, "field": "price"}
+        ]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Product",
+          "columns": ["photo", "sku", "name", "category", "unit", "reorderLevel", "price"],
+          "search": true,
+          "sort": "name:asc",
+          "pageSize": 25,
+          "rowLink": {"page": "product"},
+          "empty": "No products match. Clear the search or add a new product."
+        }}
+      ]},
+      {"id": "product", "surface": "depot", "path": "/depot/products/[id]", "title": "Product", "layout": "wide", "load": {"r": {"entity": "Product", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "band", "tone": "surface", "pad": "sm", "class": "mb-8 rounded-xl", "children": [
+          {"el": "pageHeader", "back": {"to": "products", "label": "Products"}, "title": "{$page.r.sku}", "lead": "Everything about this SKU", "actions": [
+            {"label": "Edit", "to": {"page": "product-edit", "params": {"id": "$page.r.id"}}, "icon": "Pencil", "variant": "outline"}
+          ]}
+        ]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [{"el": "block", "block": {"type": "record", "record": "r"}}]}
+      ]},
+      {"id": "product-new", "surface": "depot", "path": "/depot/products/new", "title": "New product", "roles": "ADMIN|STOCK_CONTROLLER|MANAGER", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "products", "label": "Products"}, "lead": "Add a SKU to the catalogue"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Add a SKU to the catalogue"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Product",
+              "mode": "create",
+              "fields": ["sku", "name", "barcode", "category", "unit", "reorderLevel", "photo", "price"],
+              "onSuccess": {"page": "products"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "product-edit", "surface": "depot", "path": "/depot/products/[id]/edit", "title": "Edit product", "roles": "ADMIN|STOCK_CONTROLLER|MANAGER", "layout": "wide", "load": {"r": {"entity": "Product", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "products", "label": "Products"}, "lead": "Update this SKU"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Update this SKU"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Product",
+              "mode": "edit",
+              "record": "r",
+              "fields": ["sku", "name", "barcode", "category", "unit", "reorderLevel", "photo", "price"],
+              "onSuccess": {"page": "products"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "product-labels", "surface": "depot", "path": "/depot/products/labels", "title": "Product labels", "roles": "ADMIN|STOCK_CONTROLLER|MANAGER", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "Catalogue", "title": "Product labels", "lead": "One label per product with name, SKU and barcode. Print this page from your browser onto label stock.", "actions": [{"label": "Back to products", "to": "products", "variant": "outline"}]},
+        {
+          "el": "each",
+          "source": {"entity": "Product", "sort": "sku:asc", "limit": 100},
+          "as": "p",
+          "class": "grid grid-cols-2 md:grid-cols-3 gap-4",
+          "empty": [
+            {"el": "emptyState", "icon": "Package", "title": "No products to label", "text": "Add a product first, then come back to print its label.", "action": {"label": "New product", "to": "product-new"}}
+          ],
+          "children": [
+            {"el": "div", "class": "border-2 border-foreground rounded-md p-4 space-y-2 bg-background", "children": [
+              {"el": "p", "class": "@labelPlate", "text": "{$p.sku}"},
+              {"el": "p", "class": "text-lg font-semibold leading-tight", "text": "{$p.name}"},
+              {"el": "p", "class": "font-mono text-2xl tracking-widest border-t border-border pt-2", "text": "{$p.barcode}"}
+            ]}
+          ]
+        }
+      ]},
+      {"id": "categories", "surface": "depot", "path": "/depot/categories", "title": "Categories", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "Catalogue", "title": "Categories", "lead": "Open a branch to see its subcategories and products.", "actions": [{"label": "New category", "to": "category-new", "icon": "Plus"}]},
+        {
+          "el": "each",
+          "source": {"entity": "Category", "filter": {"where": {"parent": null}}, "sort": "name:asc", "limit": 100},
+          "as": "c",
+          "tag": "div",
+          "class": "border-t-2 border-foreground",
+          "empty": [
+            {"el": "emptyState", "icon": "FolderTree", "title": "No categories yet", "text": "Add a top-level category to start the tree.", "action": {"label": "New category", "to": "category-new"}}
+          ],
+          "children": [
+            {"el": "details", "class": "border-b border-border", "children": [
+              {"el": "summary", "class": "flex items-center justify-between gap-4 py-4 text-lg font-semibold cursor-pointer", "children": [
+                {"el": "span", "text": "{$c.name}"},
+                {"el": "a", "to": {"page": "category", "params": {"id": "$c.id"}}, "class": "@quietButton", "text": "Open"}
+              ]},
+              {
+                "el": "each",
+                "source": {"entity": "Category", "filter": {"where": {"parent": "$c.id"}}, "sort": "name:asc", "limit": 100},
+                "as": "s",
+                "tag": "ul",
+                "class": "pl-6 pb-3",
+                "empty": [
+                  {"el": "p", "class": "@bodyRelaxed py-2", "text": "No subcategories. Open the category to see its products."}
+                ],
+                "children": [
+                  {"el": "li", "class": "@ruledRow", "children": [
+                    {"el": "a", "to": {"page": "category", "params": {"id": "$s.id"}}, "class": "font-medium", "text": "{$s.name}"}
+                  ]}
+                ]
+              }
+            ]}
+          ]
+        }
+      ]},
+      {"id": "category", "surface": "depot", "path": "/depot/categories/[id]", "title": "Category", "layout": "wide", "load": {"r": {"entity": "Category", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "band", "tone": "surface", "pad": "sm", "class": "mb-8 rounded-xl", "children": [
+          {"el": "pageHeader", "back": {"to": "categories", "label": "Categories"}, "title": "{$page.r.name}", "lead": "What sits in this category"}
+        ]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [{"el": "block", "block": {"type": "record", "record": "r"}}]}
+      ]},
+      {"id": "category-new", "surface": "depot", "path": "/depot/categories/new", "title": "New category", "roles": "ADMIN|STOCK_CONTROLLER|MANAGER", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "categories", "label": "Categories"}, "lead": "Add a branch to the tree"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Add a branch to the tree"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Category",
+              "mode": "create",
+              "fields": ["name", "parent", "description"],
+              "onSuccess": {"page": "categories"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "locations", "surface": "depot", "path": "/depot/locations", "title": "Shelf locations", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Every shelf position in the building", "actions": [{"label": "New location", "to": "location-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Location",
+          "search": true,
+          "rowLink": {"page": "location"},
+          "empty": "No shelf locations yet. Add one and print its label."
+        }}
+      ]},
+      {"id": "location", "surface": "depot", "path": "/depot/locations/[id]", "title": "Shelf location", "layout": "wide", "load": {"r": {"entity": "Location", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "band", "tone": "surface", "pad": "sm", "class": "mb-8 rounded-xl", "children": [
+          {"el": "pageHeader", "back": {"to": "locations", "label": "Shelf locations"}, "title": "{$page.r.code}", "lead": "What is on this shelf", "actions": [
+            {"label": "Edit", "to": {"page": "location-edit", "params": {"id": "$page.r.id"}}, "icon": "Pencil", "variant": "outline"}
+          ]}
+        ]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [{"el": "block", "block": {"type": "record", "record": "r"}}]}
+      ]},
+      {"id": "location-new", "surface": "depot", "path": "/depot/locations/new", "title": "New shelf location", "roles": "ADMIN|STOCK_CONTROLLER|MANAGER", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "locations", "label": "Shelf locations"}, "lead": "Add a shelf position"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Add a shelf position"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Location",
+              "mode": "create",
+              "fields": ["code", "zone", "barcode", "active"],
+              "onSuccess": {"page": "locations"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "location-edit", "surface": "depot", "path": "/depot/locations/[id]/edit", "title": "Edit shelf location", "roles": "ADMIN|STOCK_CONTROLLER|MANAGER", "layout": "wide", "load": {"r": {"entity": "Location", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "locations", "label": "Shelf locations"}, "lead": "Update this shelf"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Update this shelf"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Location",
+              "mode": "edit",
+              "record": "r",
+              "fields": ["code", "zone", "barcode", "active"],
+              "onSuccess": {"page": "locations"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "location-labels", "surface": "depot", "path": "/depot/locations/labels", "title": "Shelf labels", "roles": "ADMIN|STOCK_CONTROLLER|MANAGER", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "Labels", "title": "Shelf labels", "lead": "One large label per shelf in use. Print this page from your browser (Ctrl+P) and stick each label on its shelf edge.", "actions": [{"label": "Back to shelves", "to": "locations", "variant": "outline"}]},
+        {
+          "el": "each",
+          "source": {"entity": "Location", "filter": {"where": {"active": true}}, "sort": "code:asc", "limit": 100},
+          "as": "l",
+          "class": "grid sm:grid-cols-2 gap-6",
+          "empty": [
+            {"el": "emptyState", "icon": "LayoutGrid", "title": "No shelves in use", "text": "Add a shelf location or mark one as in use to print its label.", "action": {"label": "New shelf location", "to": "location-new"}}
+          ],
+          "children": [
+            {"el": "article", "class": "border-2 border-foreground rounded-md p-6 space-y-3 break-inside-avoid", "children": [
+              {"el": "p", "class": "@labelPlate", "text": "Zone {$l.zone}"},
+              {"el": "p", "class": "text-5xl font-bold tracking-tight text-foreground", "text": "{$l.code}"},
+              {"el": "div", "class": "h-16 border-x-8 border-double border-foreground bg-muted"},
+              {"el": "p", "class": "font-mono text-lg tracking-widest text-foreground", "text": "{$l.barcode}"}
+            ]}
+          ]
+        }
+      ]},
+      {"id": "stock-levels", "surface": "depot", "path": "/depot/stock", "title": "Stock levels", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "What is held where"},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "StockLevel",
+          "search": false,
+          "rowLink": {"page": "stock-level"},
+          "empty": "No stock on the shelves yet. Receive a delivery to start."
+        }}
+      ]},
+      {"id": "low-stock", "surface": "depot", "path": "/depot/stock/low", "title": "Low stock", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Running low or gone"},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "StockLevel",
+          "search": false,
+          "rowLink": {"page": "stock-level"},
+          "empty": "Nothing is running low. Good."
+        }}
+      ]},
+      {"id": "stock-level", "surface": "depot", "path": "/depot/stock/[id]", "title": "Stock level", "layout": "wide", "load": {"r": {"entity": "StockLevel", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "band", "tone": "surface", "pad": "sm", "class": "mb-8 rounded-xl", "children": [
+          {"el": "pageHeader", "back": {"to": "stock-levels", "label": "Stock levels"}, "title": "{$page.r.id}", "lead": "One product on one shelf"}
+        ]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [{"el": "block", "block": {"type": "record", "record": "r"}}]}
+      ]},
+      {"id": "movements", "surface": "depot", "path": "/depot/movements", "title": "Movements", "roles": "ADMIN|STOCK_CONTROLLER|MANAGER", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Every change to stock, with who and when"},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "StockMovement",
+          "search": true,
+          "sort": "movedAt:desc",
+          "rowLink": {"page": "movement"},
+          "empty": "No movements logged yet. They appear as soon as stock is received or moved.",
+          "facets": ["type"]
+        }}
+      ]},
+      {"id": "movement", "surface": "depot", "path": "/depot/movements/[id]", "title": "Movement", "roles": "ADMIN|STOCK_CONTROLLER|MANAGER", "layout": "wide", "load": {"r": {"entity": "StockMovement", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "band", "tone": "surface", "pad": "sm", "class": "mb-8 rounded-xl", "children": [
+          {"el": "pageHeader", "back": {"to": "movements", "label": "Movements"}, "title": "{$page.r.id}", "lead": "One logged change"}
+        ]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [{"el": "block", "block": {"type": "record", "record": "r"}}]}
+      ]},
+      {"id": "stocktakes", "surface": "depot", "path": "/depot/stocktakes", "title": "Stocktakes", "roles": "ADMIN|STOCK_CONTROLLER|MANAGER", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Counting sessions and their sign-off state", "actions": [{"label": "New stocktake", "to": "stocktake-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Stocktake",
+          "search": true,
+          "sort": "countDate:desc",
+          "rowLink": {"page": "stocktake"},
+          "empty": "No stocktakes yet. Start one to count a zone.",
+          "tabs": [
+            {"label": "All"},
+            {"label": "Draft", "state": ["DRAFT"]},
+            {"label": "Counting", "state": ["COUNTING"]},
+            {"label": "Awaiting sign-off", "state": ["SUBMITTED"]},
+            {"label": "Approved", "state": ["APPROVED"]},
+            {"label": "Cancelled", "state": ["CANCELLED"]}
+          ]
+        }}
+      ]},
+      {"id": "stocktake-new", "surface": "depot", "path": "/depot/stocktakes/new", "title": "New stocktake", "roles": "ADMIN|STOCK_CONTROLLER", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "stocktakes", "label": "Stocktakes"}, "lead": "Plan a count"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Plan a count"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Stocktake",
+              "mode": "create",
+              "fields": ["title", "countDate", "notes"],
+              "onSuccess": {"page": "stocktakes"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "stocktake", "surface": "depot", "path": "/depot/stocktakes/[id]", "title": "Stocktake", "roles": "ADMIN|STOCK_CONTROLLER|MANAGER", "layout": "wide", "load": {"r": {"entity": "Stocktake", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "band", "tone": "surface", "pad": "sm", "class": "mb-8 rounded-xl", "children": [
+          {"el": "pageHeader", "back": {"to": "stocktakes", "label": "Stocktakes"}, "title": "{$page.r.title}", "lead": "Where this count stands", "children": [{"el": "status", "value": "$page.r.state", "size": "md"}]},
+          {"el": "block", "block": {"type": "workflowActions", "record": "r", "workflow": "stocktakeFlow"}}
+        ]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "block", "block": {"type": "record", "record": "r"}},
+          {"el": "block", "block": {
+            "type": "related",
+            "record": "r",
+            "include": "lines",
+            "columns": ["product", "location", "expectedQty", "countedQty", "previousCountedQty", "overLimit"],
+            "title": "Lines"
+          }},
+          {"el": "block", "block": {"type": "timeline", "record": "r", "workflow": "stocktakeFlow", "title": "History"}}
+        ]}
+      ]},
+      {"id": "stocktake-grid", "surface": "depot", "path": "/depot/stocktakes/[id]/count", "title": "Count: {$page.st.title}", "roles": "ADMIN|STOCK_CONTROLLER|MANAGER", "layout": "wide", "load": {"st": {"entity": "Stocktake", "by": {"id": "$param.id"}, "live": 10}}, "view": [
+        {"el": "band", "tone": "ink", "pad": "md", "children": [
+          {"el": "a", "class": "@labelPlate inline-flex items-center gap-1 mb-4", "to": {"page": "stocktake", "params": {"id": "$page.st.id"}}, "children": [{"el": "icon", "icon": "ArrowLeft"}, "Back to stocktake"]},
+          {"el": "div", "class": "flex flex-wrap items-end justify-between gap-6", "children": [
+            {"el": "div", "children": [
+              {"el": "p", "class": "@labelPlate", "text": "Count grid"},
+              {"el": "h1", "class": "@headlineTight", "text": "{$page.st.title}"},
+              {"el": "div", "class": "mt-3", "children": [{"el": "status", "value": "$page.st.state", "size": "lg"}]}
+            ]},
+            {"el": "facts", "variant": "inline", "items": [
+              {"label": "Count date", "value": "{date:$page.st.countDate}", "icon": "CalendarDays"}
+            ]}
+          ]}
+        ]},
+        {"el": "div", "when": {"$page.st.sendBackNote": {"isNull": false}, "$page.st.state": "COUNTING"}, "class": "mt-8 border-l-4 border-accent pl-4 py-2", "children": [
+          {"el": "p", "class": "@labelPlate", "text": "Sent back for recount"},
+          {"el": "p", "class": "text-lg text-foreground", "text": "{$page.st.sendBackNote}"},
+          {"el": "p", "class": "@bodyRelaxed", "text": "Rows marked over limit need a recount. The earlier count stays beside each one."}
+        ]},
+        {"el": "p", "when": {"$page.st.state": "DRAFT"}, "class": "@bodyRelaxed mt-8", "text": "This stocktake has not started. Start counting on the stocktake page to fix the system quantities and open the cells."},
+        {"el": "section", "class": "mt-10", "children": [
+          {"el": "div", "class": "overflow-x-auto", "children": [
+            {"el": "table", "class": "w-full text-sm", "children": [
+              {"el": "thead", "class": "border-b-2 border-foreground", "children": [
+                {"el": "tr", "children": [
+                  {"el": "th", "class": "@labelPlate py-3 pr-4 text-left", "text": "Product"},
+                  {"el": "th", "class": "@labelPlate py-3 pr-4 text-left", "text": "Shelf"},
+                  {"el": "th", "class": "@labelPlate py-3 pr-4 text-right", "text": "System qty"},
+                  {"el": "th", "class": "@labelPlate py-3 pr-4 text-right", "text": "Previous count"},
+                  {"el": "th", "class": "@labelPlate py-3 pr-4 text-left", "text": "Counted"},
+                  {"el": "th", "class": "@labelPlate py-3 text-left", "text": "Flag"}
+                ]}
+              ]},
+              {
+                "el": "each",
+                "tag": "tbody",
+                "source": {"entity": "StocktakeLine", "filter": {"where": {"stocktake": "$page.st.id"}}, "sort": "location:asc", "limit": 100},
+                "as": "l",
+                "live": 10,
+                "children": [
+                  {"el": "tr", "class": "border-b border-border align-middle", "classIf": [{"when": {"$l.overLimit": true}, "class": "bg-accent/10"}], "children": [
+                    {"el": "td", "class": "py-3 pr-4 font-medium", "children": [
+                      {"el": "a", "class": "hover:underline", "to": {"page": "stocktake-line", "params": {"id": "$l.id"}}, "text": "{$l.product}"}
+                    ]},
+                    {"el": "td", "class": "py-3 pr-4 tabular-nums", "text": "{$l.location}"},
+                    {"el": "td", "class": "py-3 pr-4 text-right tabular-nums text-lg font-semibold", "text": "{$l.expectedQty}"},
+                    {"el": "td", "class": "py-3 pr-4 text-right tabular-nums text-muted-foreground", "text": "{$l.previousCountedQty}"},
+                    {"el": "td", "class": "py-2 pr-4", "children": [
+                      {"el": "form", "roles": "STOCK_CONTROLLER", "when": {"$page.st.state": "COUNTING"}, "action": {"procedure": "setCount", "record": "$l"}, "initial": {"count": "$l.countedQty"}, "class": "flex items-center gap-2", "children": [
+                        {"el": "input", "name": "count", "type": "number", "label": "Counted quantity", "class": "@tokenField w-28 h-12 text-lg tabular-nums text-right"},
+                        {"el": "button", "action": "submit", "class": "@quietButton h-12", "text": "Save", "pendingText": "Saving…"},
+                        {"el": "error"}
+                      ]},
+                      {"el": "span", "when": {"not": {"$page.st.state": "COUNTING"}}, "class": "text-lg font-semibold tabular-nums", "text": "{$l.countedQty}"},
+                      {"el": "span", "roles": "ADMIN|MANAGER", "when": {"$page.st.state": "COUNTING"}, "class": "text-lg font-semibold tabular-nums", "text": "{$l.countedQty}"}
+                    ]},
+                    {"el": "td", "class": "py-3", "children": [
+                      {"el": "span", "when": {"$l.overLimit": true}, "class": "inline-flex items-center gap-1 font-semibold text-accent", "children": [{"el": "icon", "icon": "TriangleAlert"}, "Over limit"]},
+                      {"el": "span", "when": {"$l.overLimit": false}, "class": "@labelPlate", "text": "Within limit"}
+                    ]}
+                  ]}
+                ],
+                "empty": [
+                  {"el": "tr", "children": [
+                    {"el": "td", "class": "py-10", "children": [
+                      {"el": "emptyState", "icon": "ListChecks", "title": "No lines to count yet", "text": "Add a product and the shelf it sits on below to start the grid."}
+                    ]}
+                  ]}
+                ]
+              }
+            ]}
+          ]}
+        ]},
+        {"el": "div", "class": "mt-8 flex flex-wrap gap-3", "roles": "STOCK_CONTROLLER", "when": {"$page.st.state": "COUNTING"}, "children": [
+          {"el": "button", "class": "@actionButton px-6 py-4 text-base", "action": {"transition": "stocktakeFlow.submitAndApply", "record": "$page.st"}, "text": "Submit and apply counts", "pendingText": "Applying…"},
+          {"el": "button", "class": "@actionButton px-6 py-4 text-base", "action": {"transition": "stocktakeFlow.submit", "record": "$page.st"}, "text": "Submit for sign-off", "pendingText": "Submitting…"}
+        ]},
+        {"el": "section", "roles": "STOCK_CONTROLLER", "when": {"$page.st.state": ["DRAFT", "COUNTING"]}, "class": "@sectionBand mt-12 px-6", "children": [
+          {"el": "div", "class": "grid gap-8 md:grid-cols-[16rem_minmax(0,1fr)]", "children": [
+            {"el": "div", "children": [
+              {"el": "h2", "class": "text-title font-semibold", "text": "Add a line"},
+              {"el": "p", "class": "@bodyRelaxed", "text": "Found something on a shelf that isn't in the grid? Pick the product and the shelf to add it."}
+            ]},
+            {"el": "form", "action": {"procedure": "addLine", "record": "$page.st"}, "class": "flex flex-col gap-6", "children": [
+              {"el": "p", "class": "@labelPlate", "text": "Product"},
+              {"el": "choice", "name": "product", "as": "p", "source": {"entity": "Product", "sort": "name:asc", "limit": 100}, "class": "grid gap-2 sm:grid-cols-2", "option": {
+                "class": "@whisperSurface px-4 py-3 cursor-pointer aria-checked:border-accent aria-checked:border-2",
+                "children": [
+                  {"el": "strong", "class": "block", "text": "{$p.name}"},
+                  {"el": "small", "class": "@labelPlate", "text": "{$p.sku}"}
+                ]
+              }},
+              {"el": "p", "class": "@labelPlate", "text": "Shelf"},
+              {"el": "choice", "name": "location", "as": "loc", "source": {"entity": "Location", "sort": "code:asc", "limit": 100}, "class": "grid gap-2 grid-cols-2 sm:grid-cols-3", "option": {
+                "class": "@whisperSurface px-4 py-3 cursor-pointer aria-checked:border-accent aria-checked:border-2",
+                "children": [
+                  {"el": "strong", "class": "block tabular-nums", "text": "{$loc.code}"},
+                  {"el": "small", "class": "@labelPlate", "text": "{$loc.zone}"}
+                ]
+              }},
+              {"el": "error"},
+              {"el": "button", "action": "submit", "class": "@actionButton self-start px-6 py-4 text-base", "text": "Add to grid", "pendingText": "Adding…"}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "stocktake-lines", "surface": "depot", "path": "/depot/stocktake-lines", "title": "Stocktake lines", "roles": "ADMIN|STOCK_CONTROLLER|MANAGER", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Every line counted, and where it was off"},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "StocktakeLine",
+          "search": false,
+          "rowLink": {"page": "stocktake-line"},
+          "empty": "No lines counted yet."
+        }}
+      ]},
+      {"id": "stocktake-line", "surface": "depot", "path": "/depot/stocktake-lines/[id]", "title": "Stocktake line", "roles": "ADMIN|STOCK_CONTROLLER|MANAGER", "layout": "wide", "load": {"r": {"entity": "StocktakeLine", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "band", "tone": "surface", "pad": "sm", "class": "mb-8 rounded-xl", "children": [
+          {"el": "pageHeader", "back": {"to": "stocktake-lines", "label": "Stocktake lines"}, "title": "{$page.r.id}", "lead": "One counted line"}
+        ]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [{"el": "block", "block": {"type": "record", "record": "r"}}]}
+      ]},
+      {"id": "notifications", "surface": "depot", "path": "/depot/notifications", "title": "Notifications", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "What needs your attention"},
+        {"el": "notificationCenter", "limit": 30}
+      ]},
+      {"id": "profile", "surface": "depot", "path": "/depot/profile", "title": "Profile and settings", "layout": "narrow", "view": [
+        {"el": "pageHeader", "eyebrow": "Settings", "title": "Profile and settings"},
+        {"el": "section", "class": "@ruledRow", "children": [
+          {"el": "div", "children": [
+            {"el": "p", "class": "@labelPlate", "text": "Name"},
+            {"el": "p", "class": "text-xl font-semibold", "text": "{$user.fullName}"}
+          ]}
+        ]},
+        {"el": "section", "class": "@ruledRow", "children": [
+          {"el": "div", "children": [
+            {"el": "p", "class": "@labelPlate", "text": "Email"},
+            {"el": "p", "class": "text-lg", "text": "{$user.email}"}
+          ]}
+        ]},
+        {"el": "section", "class": "@ruledRow", "children": [
+          {"el": "div", "children": [
+            {"el": "p", "class": "@labelPlate", "text": "Display mode"},
+            {"el": "p", "class": "@bodyRelaxed", "text": "Dark mode helps under harsh floor lighting."}
+          ]},
+          {"el": "themeToggle", "variant": "segmented"}
+        ]},
+        {"el": "div", "class": "pt-8", "children": [
+          {"el": "button", "action": "signOut", "text": "Sign out", "class": "@quietButton px-6 py-3"}
+        ]}
+      ]}
+    ],
+    "views": {
+      "scanStripe": [
+        {"el": "drawing", "viewBox": "0 0 96 96", "shapes": [
+          {"kind": "rect", "x": 10, "y": 24, "width": 6, "height": 48, "fill": "foreground"},
+          {"kind": "rect", "x": 22, "y": 24, "width": 3, "height": 48, "fill": "foreground"},
+          {"kind": "rect", "x": 31, "y": 24, "width": 8, "height": 48, "fill": "foreground"},
+          {"kind": "rect", "x": 45, "y": 24, "width": 3, "height": 48, "fill": "foreground"},
+          {"kind": "rect", "x": 54, "y": 24, "width": 6, "height": 48, "fill": "foreground"},
+          {"kind": "rect", "x": 66, "y": 24, "width": 3, "height": 48, "fill": "foreground"},
+          {"kind": "rect", "x": 75, "y": 24, "width": 10, "height": 48, "fill": "foreground"},
+          {"kind": "line", "x1": 4, "y1": 48, "x2": 92, "y2": 48, "stroke": "primary", "strokeWidth": 3}
+        ]}
+      ],
+      "labelCorners": [
+        {"el": "drawing", "viewBox": "0 0 96 96", "shapes": [
+          {"kind": "polyline", "points": "10,30 10,10 30,10", "fill": "none", "stroke": "foreground", "strokeWidth": 4},
+          {"kind": "polyline", "points": "66,10 86,10 86,30", "fill": "none", "stroke": "foreground", "strokeWidth": 4},
+          {"kind": "polyline", "points": "86,66 86,86 66,86", "fill": "none", "stroke": "foreground", "strokeWidth": 4},
+          {"kind": "polyline", "points": "30,86 10,86 10,66", "fill": "none", "stroke": "foreground", "strokeWidth": 4},
+          {"kind": "line", "x1": 18, "y1": 48, "x2": 78, "y2": 48, "stroke": "primary", "strokeWidth": 3}
+        ]}
+      ]
+    },
+    "notFound": [
+      {"el": "div", "class": "max-w-3xl mx-auto px-6 py-24 flex flex-col gap-6", "children": [
+        {"el": "use", "view": "scanStripe"},
+        {"el": "p", "class": "@labelPlate", "text": "Error 404 · no match"},
+        {"el": "h1", "class": "@headlineTight", "text": "That code didn't scan."},
+        {"el": "p", "class": "@bodyRelaxed text-lede max-w-xl", "text": "There's no page at this address. It may have been moved, like stock to another shelf."},
+        {"el": "div", "children": [
+          {"el": "a", "to": "home", "class": "@actionButton text-base px-6 py-4", "children": [{"el": "icon", "icon": "ArrowLeft"}, "Back to the front door"]}
+        ]}
+      ]}
+    ]
+  }
+}

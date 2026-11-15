@@ -1,0 +1,64 @@
+{
+  "kind": "stateMachine",
+  "name": "absenceFlow",
+  "subject": "Absence",
+  "initial": "REQUESTED",
+  "states": ["REQUESTED", "APPROVED", "REJECTED", "CANCELLED"],
+  "final": ["REJECTED", "CANCELLED"],
+  "transitions": [
+    {"action": "approve", "label": "Approve", "from": ["REQUESTED"], "to": "APPROVED", "roles": "MANAGER|HR|system", "effects": [
+      {"notify": {"to": "$row.employee.user", "title": "Your leave was approved", "kind": "approvals"}}
+    ]},
+    {"action": "reject", "label": "Reject", "from": ["REQUESTED"], "to": "REJECTED", "roles": "MANAGER|HR", "pre": {"requireNote": "Why is it rejected?"}, "effects": [
+      {"notify": {
+        "to": "$row.employee.user",
+        "title": "Your leave was rejected",
+        "body": "{$note}",
+        "kind": "approvals"
+      }}
+    ]},
+    {"action": "cancel", "label": "Cancel", "from": ["REQUESTED", "APPROVED"], "to": "CANCELLED", "roles": "EMPLOYEE|HR", "ui": {"danger": true}}
+  ],
+  "procedures": [
+    {
+      "name": "requestLeave",
+      "label": "Request leave",
+      "roles": "EMPLOYEE",
+      "input": {"kind": {"type": "enumOf", "of": "Absence.kind", "required": true}, "startDate": {"type": "date", "required": true}, "endDate": {"type": "date", "required": true}, "note": {"type": "text"}},
+      "pre": {"where": [
+        {"test": {"$input.endDate": {"gte": "$input.startDate"}}, "message": "The end date can't be before the start."}
+      ]},
+      "steps": [
+        {
+          "create": "Absence",
+          "data": {"employee": "$actor.employee.id", "kind": "$input.kind", "startDate": "$input.startDate", "endDate": "$input.endDate", "note": "$input.note"},
+          "as": "a"
+        },
+        {"find": "Employee", "id": "$actor.employee.reportsTo", "as": "mgr", "require": false},
+        {"if": {"$mgr": {"isNull": false}}, "then": [
+          {"notify": {"to": "$mgr.user", "title": "{$actor.employee.fullName} requested leave", "kind": "approvals"}}
+        ]}
+      ],
+      "returns": {"id": "$a.id", "message": "Leave requested."}
+    },
+    {
+      "name": "assignTraining",
+      "label": "Assign training",
+      "subject": "Employee",
+      "roles": "HR|MANAGER",
+      "input": {"startDate": {"type": "date", "required": true}, "endDate": {"type": "date", "required": true}, "note": {"type": "string"}},
+      "pre": {"where": [
+        {"test": {"$input.endDate": {"gte": "$input.startDate"}}, "message": "The end date can't be before the start."}
+      ]},
+      "steps": [
+        {
+          "create": "Absence",
+          "data": {"employee": "$row.id", "kind": "TRAINING", "startDate": "$input.startDate", "endDate": "$input.endDate", "note": "$input.note"},
+          "as": "a"
+        },
+        {"transition": {"workflow": "absenceFlow", "action": "approve", "target": "$a.id"}}
+      ],
+      "ui": {"successToast": "Training assigned."}
+    }
+  ]
+}

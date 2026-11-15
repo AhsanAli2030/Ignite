@@ -1,0 +1,26 @@
+{"kind": "stateMachine", "name": "responseFlow", "label": "Response", "subject": "Response", "initial": "OPENED", "states": ["OPENED", "STARTED", "COMPLETED"], "final": ["COMPLETED"], "transitions": [
+  {"action": "start", "label": "Answer first question", "from": ["OPENED"], "to": "STARTED", "roles": "RESPONDENT", "pre": {"where": [{"test": {"$row.survey.state": "LIVE"}, "message": "This survey is not accepting answers."}]}, "effects": [
+    {"set": {"lastPage": 1}}
+  ]},
+  {
+    "action": "submit",
+    "label": "Submit",
+    "from": ["STARTED"],
+    "to": "COMPLETED",
+    "roles": "RESPONDENT",
+    "pre": {"where": [{"test": {"$row.survey.state": "LIVE"}, "message": "This survey is not accepting answers."}], "notExists": [
+      {"entity": "Response", "where": {"survey": "$row.survey", "deviceId": "$row.deviceId", "state": ["COMPLETED"]}, "message": "This device has already completed this survey."}
+    ]},
+    "effects": [
+      {"set": {"submittedAt": "$now"}},
+      {"if": {"$row.survey.scored": true}, "then": [
+        {"set": {
+          "totalScore": {"score": ["$row.survey.questions", "$row.answers"]},
+          "maxScore": "$row.survey.maxScore"
+        }}
+      ]},
+      {"find": "Survey", "id": "$row.survey", "as": "sv"},
+      {"notify": {"to": {"roles": ["OWNER"]}, "title": "New completed answer on {$sv.title}", "kind": "responses"}}
+    ]
+  }
+]}

@@ -1,0 +1,235 @@
+{
+ "app": {
+  "name": "Fleetpulse",
+  "slug": "probeiot",
+  "oneLiner": "IoT fleet monitoring: delivery vans send GPS and temperature readings every 30 seconds from a device; the dashboard shows them live and alerts when a fridge van gets too warm.",
+  "audience": "Fleet managers",
+  "locale": "en-GB",
+  "currency": "USD",
+  "timezone": "Europe/London"
+ },
+ "context": {
+  "persona": "owner",
+  "industry": "Cold-chain logistics",
+  "scale": "Small to start",
+  "today": "Spreadsheets and email",
+  "goals": "See every van live and catch warm fridges before food spoils",
+  "depth": "standard",
+  "depthLocked": true
+ },
+ "roles": [
+  {
+   "key": "manager",
+   "label": "Fleet manager",
+   "description": "Watches the fleet",
+   "staff": true,
+   "landsOn": "live"
+  },
+  {
+   "key": "admin",
+   "label": "Admin",
+   "description": "Registers vans and devices",
+   "staff": true,
+   "landsOn": "devices"
+  }
+ ],
+ "records": [
+  {
+   "key": "van",
+   "label": "Van",
+   "description": "A delivery van",
+   "fields": [
+    {
+     "key": "plate",
+     "label": "Plate",
+     "type": "text",
+     "required": true
+    },
+    {
+     "key": "deviceId",
+     "label": "Device id",
+     "type": "text",
+     "required": true
+    }
+   ]
+  },
+  {
+   "key": "reading",
+   "label": "Reading",
+   "description": "A sensor reading",
+   "fields": [
+    {
+     "key": "van",
+     "label": "Van",
+     "type": "relation",
+     "required": true,
+     "relation": {
+      "to": "van",
+      "many": false
+     }
+    },
+    {
+     "key": "at",
+     "label": "At",
+     "type": "datetime",
+     "required": true
+    },
+    {
+     "key": "lat",
+     "label": "Latitude",
+     "type": "number",
+     "required": true
+    },
+    {
+     "key": "lng",
+     "label": "Longitude",
+     "type": "number",
+     "required": true
+    },
+    {
+     "key": "tempC",
+     "label": "Temperature C",
+     "type": "number",
+     "required": true
+    }
+   ]
+  },
+  {
+   "key": "alert",
+   "label": "Alert",
+   "description": "A temperature alert",
+   "fields": [
+    {
+     "key": "van",
+     "label": "Van",
+     "type": "relation",
+     "required": true,
+     "relation": {
+      "to": "van",
+      "many": false
+     }
+    },
+    {
+     "key": "tempC",
+     "label": "Temperature",
+     "type": "number",
+     "required": true
+    }
+   ]
+  }
+ ],
+ "lifecycles": [
+  {
+   "record": "alert",
+   "states": [
+    {
+     "key": "OPEN",
+     "label": "Open"
+    },
+    {
+     "key": "ACKED",
+     "label": "Acknowledged",
+     "final": true
+    }
+   ],
+   "moves": [
+    {
+     "key": "ack",
+     "label": "Acknowledge",
+     "from": [
+      "OPEN"
+     ],
+     "to": "ACKED",
+     "roles": [
+      "manager"
+     ]
+    }
+   ]
+  }
+ ],
+ "rules": [
+  {
+   "text": "Each van's device posts readings to an HTTP endpoint with an API key every 30 seconds.",
+   "kind": "automation"
+  },
+  {
+   "text": "If a fridge reads above 5\u00b0C for 10 minutes an alert is raised and the manager gets an SMS.",
+   "kind": "automation"
+  },
+  {
+   "text": "The live map shows every van's latest position, updating without reload.",
+   "kind": "computation"
+  },
+  {
+   "text": "Readings older than 90 days are deleted nightly.",
+   "kind": "automation"
+  }
+ ],
+ "screens": [
+  {
+   "key": "live",
+   "title": "Live",
+   "roles": [
+    "manager"
+   ],
+   "purpose": "Map of vans, temperatures, alerts",
+   "kind": "dashboard"
+  },
+  {
+   "key": "devices",
+   "title": "Devices",
+   "roles": [
+    "admin"
+   ],
+   "purpose": "Vans and device keys",
+   "kind": "list"
+  }
+ ],
+ "notifications": [
+  {
+   "when": "A fridge gets too warm",
+   "to": "The fleet manager by SMS"
+  }
+ ],
+ "reports": [
+  {
+   "title": "Temperature",
+   "measures": "Temperature per van over time",
+   "roles": [
+    "manager"
+   ]
+  }
+ ],
+ "design": {
+  "direction": "Studio designs an original look",
+  "palette": {
+   "canvas": "",
+   "ink": "",
+   "accent": ""
+  },
+  "typeface": {
+   "heading": "",
+   "body": ""
+  },
+  "density": "comfortable",
+  "corners": "rounded",
+  "darkMode": true,
+  "fromPerson": false
+ },
+ "demo": {
+  "personas": [
+   {
+    "name": "Daniel",
+    "role": "manager",
+    "story": "Watches 20 vans"
+   },
+   {
+    "name": "Priya",
+    "role": "admin",
+    "story": "Sets up devices"
+   }
+  ],
+  "volume": "small"
+ },
+ "openQuestions": []
+}

@@ -1,0 +1,39 @@
+{
+  "kind": "stateMachine",
+  "name": "treatmentPlanFlow",
+  "label": "Treatment plan",
+  "subject": "TreatmentPlan",
+  "initial": "ACTIVE",
+  "states": ["ACTIVE", "ON_HOLD", "COMPLETED", "DISCHARGED_EARLY"],
+  "final": ["COMPLETED", "DISCHARGED_EARLY"],
+  "transitions": [
+    {"action": "hold", "label": "Put on hold", "from": ["ACTIVE"], "to": "ON_HOLD", "roles": "PHYSIO|ADMIN", "pre": {"requireNote": "Why is the plan being put on hold?"}, "implements": ["R16", "R18"]},
+    {"action": "resume", "label": "Resume", "from": ["ON_HOLD"], "to": "ACTIVE", "roles": "PHYSIO|ADMIN", "implements": ["R16"]},
+    {"action": "finish", "label": "Complete plan", "from": ["ACTIVE"], "to": "COMPLETED", "roles": "PHYSIO", "implements": ["R16"]},
+    {"action": "dischargeEarly", "label": "Discharge early", "from": ["ACTIVE", "ON_HOLD"], "to": "DISCHARGED_EARLY", "roles": "PHYSIO|ADMIN", "pre": {"requireNote": "Why is the patient being discharged early?"}, "ui": {"danger": true}, "implements": ["R16", "R18"]}
+  ],
+  "procedures": [
+    {
+      "name": "createPlan",
+      "label": "Create treatment plan",
+      "roles": "PHYSIO|ADMIN",
+      "input": {"patient": {"type": "ref", "entity": "Patient", "required": true, "label": "Patient"}, "physio": {"type": "ref", "entity": "StaffMember", "required": true, "label": "Lead physiotherapist"}, "condition": {"type": "string", "required": true, "label": "Condition"}, "goals": {"type": "text", "label": "Goals"}, "sessionsPlanned": {"type": "int", "required": true, "min": 1, "label": "Sessions planned"}, "startDate": {"type": "date", "required": true, "label": "Start date"}, "pricePerSession": {
+        "type": "money",
+        "required": true,
+        "min": 0,
+        "label": "Price per session"
+      }},
+      "steps": [
+        {"find": "StaffMember", "id": "$input.physio", "as": "ph"},
+        {"assert": {"$ph.jobRole": "PHYSIOTHERAPIST", "$ph.active": true}, "message": "The lead must be an active physiotherapist"},
+        {
+          "create": "TreatmentPlan",
+          "data": {"patient": "$input.patient", "physio": "$input.physio", "condition": "$input.condition", "goals": "$input.goals", "sessionsPlanned": "$input.sessionsPlanned", "startDate": "$input.startDate", "pricePerSession": "$input.pricePerSession"},
+          "as": "p"
+        }
+      ],
+      "returns": {"id": "$p.id", "message": "Plan created."},
+      "implements": ["R5", "R8"]
+    }
+  ]
+}

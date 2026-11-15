@@ -1,0 +1,12 @@
+{"kind": "stateMachine", "name": "stageFlow", "label": "Stage sign-off", "subject": "Stage", "initial": "IN_PROGRESS", "states": ["IN_PROGRESS", "READY_FOR_SIGN_OFF", "SIGNED_OFF"], "final": ["SIGNED_OFF"], "transitions": [
+  {"action": "markReady", "label": "Mark ready for sign-off", "from": "IN_PROGRESS", "to": "READY_FOR_SIGN_OFF", "roles": "SITE_MANAGER|PLANNER", "effects": [
+    {"set": {"readyAt": "$now"}},
+    {"notify": {
+      "to": {"roles": ["PLANNER", "SITE_MANAGER"]},
+      "title": "Stage {name} is ready for sign-off",
+      "kind": "approvals"
+    }}
+  ]},
+  {"action": "signOff", "label": "Client signs off", "from": "READY_FOR_SIGN_OFF", "to": "SIGNED_OFF", "roles": "SITE_MANAGER", "pre": {"requireFields": ["clientName", "signature"]}, "effects": [{"set": {"signedAt": "$now"}}]},
+  {"action": "reject", "label": "Send back to site", "from": "READY_FOR_SIGN_OFF", "to": "IN_PROGRESS", "roles": "SITE_MANAGER", "pre": {"requireNote": "What needs fixing?"}}
+]}

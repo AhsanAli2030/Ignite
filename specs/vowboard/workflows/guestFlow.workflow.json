@@ -1,0 +1,133 @@
+{
+  "kind": "stateMachine",
+  "name": "guestFlow",
+  "subject": "Guest",
+  "initial": "INVITED",
+  "states": ["INVITED", "ATTENDING", "DECLINED"],
+  "final": [],
+  "transitions": [
+    {
+      "action": "accept",
+      "label": "Mark attending",
+      "from": ["INVITED", "DECLINED"],
+      "to": "ATTENDING",
+      "roles": "PLANNER|COUPLE",
+      "pre": {"where": [
+        {"test": {"any": [{"$actor.role": "PLANNER"}, {"$actor.couple.wedding": "$row.wedding"}]}, "message": "That guest belongs to another wedding.", "status": 403}
+      ]},
+      "effects": [
+        {"set": {"respondedAt": "$now"}},
+        {"notify": {"to": {"roles": ["PLANNER"]}, "title": "{name} is attending", "kind": "rsvp"}}
+      ],
+      "implements": ["R1", "R25"]
+    },
+    {
+      "action": "decline",
+      "label": "Mark declined",
+      "from": ["INVITED", "ATTENDING"],
+      "to": "DECLINED",
+      "roles": "PLANNER|COUPLE",
+      "pre": {"where": [
+        {"test": {"any": [{"$actor.role": "PLANNER"}, {"$actor.couple.wedding": "$row.wedding"}]}, "message": "That guest belongs to another wedding.", "status": 403}
+      ]},
+      "effects": [
+        {"set": {"respondedAt": "$now"}},
+        {"if": {"$row.table": {"isNull": false}}, "then": [
+          {"adjust": "SeatingTable", "id": "$row.table", "field": "seatsUsed", "by": -1, "min": 0, "message": "Seat count out of sync"},
+          {"set": {"table": null}}
+        ]},
+        {"notify": {"to": {"roles": ["PLANNER"]}, "title": "{name} declined", "kind": "rsvp"}}
+      ],
+      "implements": ["R1", "R9", "R25"]
+    }
+  ],
+  "procedures": [
+    {
+      "name": "seatGuest",
+      "label": "Seat at table",
+      "subject": "Guest",
+      "roles": "PLANNER|COUPLE",
+      "input": {"table": {"type": "ref", "entity": "SeatingTable", "required": true, "label": "Table"}},
+      "pre": {"where": [
+        {"test": {"$row.state": {"ne": "DECLINED"}}, "message": "A declined guest cannot be seated."},
+        {"test": {"any": [{"$actor.role": "PLANNER"}, {"$actor.couple.wedding": "$row.wedding"}]}, "message": "That guest belongs to another wedding.", "status": 403}
+      ]},
+      "steps": [
+        {"find": "SeatingTable", "id": "$input.table", "as": "t"},
+        {"assert": {"$t.wedding": "$row.wedding"}, "message": "That table belongs to another wedding."},
+        {"if": {"$row.table": {"isNull": false}}, "then": [
+          {"adjust": "SeatingTable", "id": "$row.table", "field": "seatsUsed", "by": -1, "min": 0, "message": "Seat count out of sync"}
+        ]},
+        {"adjust": "SeatingTable", "id": "$input.table", "field": "seatsUsed", "by": 1, "min": 0, "max": "$t.capacity", "message": "That table is full."},
+        {"set": {"table": "$input.table"}}
+      ],
+      "ui": {"successToast": "Guest seated."},
+      "implements": ["R10", "R11", "R12"]
+    },
+    {
+      "name": "unseatGuest",
+      "label": "Unseat",
+      "subject": "Guest",
+      "roles": "PLANNER|COUPLE",
+      "when": ["INVITED", "ATTENDING", "DECLINED"],
+      "pre": {"where": [
+        {"test": {"any": [{"$actor.role": "PLANNER"}, {"$actor.couple.wedding": "$row.wedding"}]}, "message": "That guest belongs to another wedding.", "status": 403}
+      ]},
+      "steps": [
+        {"if": {"$row.table": {"isNull": false}}, "then": [
+          {"adjust": "SeatingTable", "id": "$row.table", "field": "seatsUsed", "by": -1, "min": 0, "message": "Seat count out of sync"},
+          {"set": {"table": null}}
+        ]}
+      ],
+      "implements": ["R10"]
+    },
+    {
+      "name": "addGuest",
+      "label": "Add guest",
+      "roles": "PLANNER|COUPLE",
+      "input": {"wedding": {"type": "ref", "entity": "Wedding", "required": true, "label": "Wedding"}, "name": {"type": "string", "required": true, "label": "Name"}, "dietary": {"type": "string", "label": "Dietary needs"}},
+      "pre": {"where": [
+        {
+          "test": {"any": [{"$actor.role": "PLANNER"}, {"$actor.couple.wedding": "$input.wedding"}]},
+          "message": "That is not your wedding.",
+          "status": 403
+        }
+      ]},
+      "steps": [
+        {
+          "create": "Guest",
+          "data": {"wedding": "$input.wedding", "name": "$input.name", "dietary": "$input.dietary"},
+          "as": "g"
+        }
+      ],
+      "returns": {"id": "$g.id", "message": "Guest added."},
+      "implements": ["R19"]
+    },
+    {
+      "name": "commitImport",
+      "label": "Add reviewed guests",
+      "subject": "GuestImport",
+      "roles": "PLANNER",
+      "steps": [
+        {"each": "$row.rows", "as": "r", "do": [
+          {"if": {"$r.name": {"isNull": false}}, "then": [
+            {"create": "Guest", "data": {"wedding": "$row.wedding", "name": "$r.name", "dietary": "$r.dietary"}}
+          ]}
+        ]},
+        {"aggregate": {
+          "entity": "GuestImport",
+          "id": "$row.id",
+          "set": {"addedCount": {"fn": "count", "of": "GuestImportRow", "via": "guestImport", "where": {"name": {"isNull": false}}}, "skippedCount": {
+            "fn": "count",
+            "of": "GuestImportRow",
+            "via": "guestImport",
+            "where": {"name": {"isNull": true}}
+          }}
+        }},
+        {"set": {"importedAt": "$now"}}
+      ],
+      "ui": {"successToast": "Guests added."},
+      "implements": ["R19", "R20"]
+    }
+  ]
+}

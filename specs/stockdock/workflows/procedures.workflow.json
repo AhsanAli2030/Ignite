@@ -1,0 +1,68 @@
+{"kind": "procedures", "procedures": [
+  {
+    "name": "createProduct",
+    "label": "New product",
+    "roles": "STAFF|MANAGER",
+    "input": {"sku": {"type": "string", "required": true, "max": 60, "label": "SKU"}, "name": {"type": "string", "required": true, "max": 200, "label": "Name"}, "category": {"type": "string", "required": true, "max": 100, "label": "Category"}, "unit": {"type": "enumOf", "of": "Product.unit", "required": true, "label": "Unit"}, "supplier": {"type": "ref", "entity": "Supplier", "label": "Main supplier"}, "unitCost": {"type": "money", "required": true, "min": 0, "label": "Cost price"}, "sellPrice": {"type": "money", "required": true, "min": 0, "label": "Sell price"}, "reorderLevel": {"type": "int", "required": true, "min": 0, "label": "Reorder level"}, "barcode": {"type": "string", "max": 80, "label": "Barcode"}},
+    "steps": [
+      {
+        "create": "Product",
+        "data": {"sku": "$input.sku", "name": "$input.name", "category": "$input.category", "unit": "$input.unit", "supplier": "$input.supplier", "unitCost": "$input.unitCost", "sellPrice": "$input.sellPrice", "reorderLevel": "$input.reorderLevel", "barcode": "$input.barcode", "totalOnHand": 0},
+        "as": "p"
+      }
+    ],
+    "returns": {"id": "$p.id", "message": "Product created."},
+    "implements": ["R35"]
+  },
+  {
+    "name": "updateProduct",
+    "label": "Edit product",
+    "subject": "Product",
+    "roles": "STAFF|MANAGER",
+    "input": {"name": {"type": "string", "required": true, "max": 200, "label": "Name"}, "category": {"type": "string", "required": true, "max": 100, "label": "Category"}, "unit": {"type": "enumOf", "of": "Product.unit", "required": true, "label": "Unit"}, "supplier": {"type": "ref", "entity": "Supplier", "label": "Main supplier"}, "unitCost": {"type": "money", "required": true, "min": 0, "label": "Cost price"}, "sellPrice": {"type": "money", "required": true, "min": 0, "label": "Sell price"}, "reorderLevel": {"type": "int", "required": true, "min": 0, "label": "Reorder level"}, "barcode": {"type": "string", "max": 80, "label": "Barcode"}},
+    "steps": [
+      {"set": {
+        "name": "$input.name",
+        "category": "$input.category",
+        "unit": "$input.unit",
+        "supplier": "$input.supplier",
+        "unitCost": "$input.unitCost",
+        "sellPrice": "$input.sellPrice",
+        "reorderLevel": "$input.reorderLevel",
+        "barcode": "$input.barcode"
+      }}
+    ],
+    "ui": {"successToast": "Product saved."},
+    "implements": ["R35"]
+  },
+  {
+    "name": "createSupplier",
+    "label": "New supplier",
+    "roles": "STAFF|MANAGER",
+    "input": {"name": {"type": "string", "required": true, "max": 200, "label": "Name"}, "email": {"type": "string", "max": 200, "label": "Email"}, "phone": {"type": "string", "max": 60, "label": "Phone"}, "leadTimeDays": {"type": "int", "min": 0, "max": 365, "label": "Lead time (days)"}},
+    "steps": [
+      {
+        "create": "Supplier",
+        "data": {"name": "$input.name", "email": "$input.email", "phone": "$input.phone", "leadTimeDays": "$input.leadTimeDays"},
+        "as": "s"
+      }
+    ],
+    "returns": {"id": "$s.id", "message": "Supplier created."}
+  },
+  {
+    "name": "updateSupplier",
+    "label": "Edit supplier",
+    "subject": "Supplier",
+    "roles": "STAFF|MANAGER",
+    "input": {"name": {"type": "string", "required": true, "max": 200, "label": "Name"}, "email": {"type": "string", "max": 200, "label": "Email"}, "phone": {"type": "string", "max": 60, "label": "Phone"}, "leadTimeDays": {"type": "int", "min": 0, "max": 365, "label": "Lead time (days)"}},
+    "steps": [
+      {"set": {
+        "name": "$input.name",
+        "email": "$input.email",
+        "phone": "$input.phone",
+        "leadTimeDays": "$input.leadTimeDays"
+      }}
+    ],
+    "ui": {"successToast": "Supplier saved."}
+  }
+]}

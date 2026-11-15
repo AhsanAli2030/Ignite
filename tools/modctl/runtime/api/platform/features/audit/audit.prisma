@@ -1,0 +1,22 @@
+// The audit log (P3, `"audit": "log"` on an entity): one row per write, with what changed.
+// No foreign keys: the record can be any entity, and a removed record or person keeps its history.
+
+model AppAudit {
+  id        String   @id @default(cuid())
+  entity    String   @db.VarChar(64)
+  recordId  String   @db.VarChar(64)
+  /// create | update | delete
+  action    String   @db.VarChar(16)
+  /// who did it (a User id; null for the system)
+  actorId   String?  @db.VarChar(64)
+  actorRole String?  @db.VarChar(40)
+  /// what caused it: crud, a workflow action, a procedure, a timer
+  cause     String?  @db.VarChar(191)
+  /// { field: [before, after] } — on create every field set, on delete the row as it was
+  changes   Json?
+  ip        String?  @db.VarChar(64)
+  createdAt DateTime @default(now())
+
+  @@index([entity, recordId, createdAt])
+  @@index([actorId, createdAt])
+}

@@ -9,7 +9,7 @@
  *   do:  register | checkout | timers | create:<Entity> | update:<Entity> | <workflow>.<action> | <procedure>
  *   on:  $alias[.path] | <Entity>:<field>=<value>
  * Each scenario runs once per database (one marker per scenario), so a re-run
- * resumes at the scenario that failed. Aliases (`save`) are scenario-local.
+ * resumes at the scenario that failed. Aliases (`save`) carry over to later scenarios in the same run.
  * A date or datetime input in `with` may be relative ("now+1d@10:00"): it is read against the step's clock.
  */
 import { execa, type ResultPromise } from 'execa';
@@ -314,15 +314,24 @@ export async function replayScenarios(model: AppModel, root: string, opts: { por
   try {
     await r.admin.login(admin.email, admin.password);
     let done = 0;
+    const skippedAliases = new Map<string, string>();
     for (const sc of scenarios) {
       // One marker per scenario: a re-run skips finished scenarios and resumes at the failed one.
       const marker = `scenario-${slug(sc.name)}`;
       if (ok(await r.admin.get(`/platform/test/marker/${marker}`), 'marker').set) {
         for (const s of sc.steps) if ((s.do === 'register' || s.do.startsWith('register:')) && s.with?.email) r.passwords.set(String(s.with.email), String(s.with.password));
+        // what it saved isn't known on a resumed run: a later scenario that names it says so (S18)
+        for (const s of sc.steps) if (s.save) skippedAliases.set(s.save, sc.name);
         done++;
         continue;
       }
-      r.saved.clear(); // aliases are scenario-local
+      // aliases carry from one scenario to the next (S18): "Alice books" can use the $alice an earlier one saved
+      const uses = new Set([...JSON.stringify(sc.steps).matchAll(/"\$([a-zA-Z][a-zA-Z0-9]*)/g)].map((m) => m[1]));
+      for (const name of uses) {
+        if (r.saved.has(name) || sc.steps.some((x) => x.save === name)) continue;
+        const from = skippedAliases.get(name);
+        if (from) throw new Error(`scenario "${sc.name}" uses $${name}, which "${from}" saved — and that one already ran in this database. Replay the scenarios on a fresh database, or name the row by a key (Entity:field=value)`);
+      }
       const t0 = Date.now();
       for (const [i, s] of sc.steps.entries()) {
         try {

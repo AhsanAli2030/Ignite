@@ -1,0 +1,168 @@
+{
+  "kind": "stateMachine",
+  "name": "appointmentFlow",
+  "label": "Appointment",
+  "subject": "Appointment",
+  "initial": "BOOKED",
+  "states": ["BOOKED", "CHECKED_IN", "IN_TREATMENT", "COMPLETED", "CANCELLED", "NO_SHOW"],
+  "final": ["COMPLETED", "CANCELLED", "NO_SHOW"],
+  "transitions": [
+    {
+      "action": "checkIn",
+      "label": "Check in",
+      "from": ["BOOKED"],
+      "to": "CHECKED_IN",
+      "roles": "FRONT_DESK|ADMIN",
+      "effects": [
+        {"set": {"checkedInAt": "$now"}},
+        {"notify": {
+          "to": {"roles": ["FRONT_DESK"]},
+          "title": "{$row.patient.fullName} has checked in",
+          "link": "appointments",
+          "kind": "arrivals"
+        }}
+      ],
+      "implements": ["R16", "R31"]
+    },
+    {"action": "startTreatment", "label": "Start treatment", "from": ["CHECKED_IN"], "to": "IN_TREATMENT", "roles": "PHYSIO", "pre": {"where": [{"test": {"$row.physio.user": "$actor.id"}, "message": "This is not your appointment", "status": 403}]}, "implements": [
+      "R16",
+      "R17"
+    ]},
+    {"action": "complete", "label": "Complete", "from": ["IN_TREATMENT"], "to": "COMPLETED", "roles": "PHYSIO", "pre": {"where": [{"test": {"$row.physio.user": "$actor.id"}, "message": "This is not your appointment", "status": 403}]}, "implements": [
+      "R16",
+      "R17",
+      "R34"
+    ]},
+    {
+      "action": "cancel",
+      "label": "Cancel",
+      "from": ["BOOKED"],
+      "to": "CANCELLED",
+      "roles": "FRONT_DESK|ADMIN|PATIENT",
+      "pre": {"requireNote": "Why is this appointment being cancelled?", "where": [
+        {
+          "test": {"any": [{"$actor.role": {"ne": "PATIENT"}}, {"$row.patient.user": "$actor.id"}]},
+          "message": "You can only cancel your own appointments",
+          "status": 403
+        }
+      ]},
+      "effects": [
+        {"set": {"cancelReason": "$note", "cancelledAt": "$now"}},
+        {"if": {"$row.plan": {"isNull": false}}, "then": [
+          {"if": {"$row.startsAt": {"lt": {"shift": ["$now", "P1D"]}}}, "then": [{"use": "raiseCharge", "with": {"reason": "LATE_CANCELLATION"}}]}
+        ]}
+      ],
+      "ui": {"confirm": "Cancel this appointment? Cancelling less than 24 hours before the start is charged in full.", "danger": true},
+      "implements": ["R14", "R16", "R18", "R19", "R21", "R22", "R33"]
+    },
+    {"action": "markNoShow", "label": "Mark no-show", "from": ["BOOKED"], "to": "NO_SHOW", "roles": "FRONT_DESK|ADMIN", "effects": [{"if": {"$row.plan": {"isNull": false}}, "then": [{"use": "raiseCharge", "with": {"reason": "NO_SHOW"}}]}], "implements": [
+      "R16",
+      "R20",
+      "R22",
+      "R33"
+    ]}
+  ],
+  "procedures": [
+    {
+      "name": "bookAppointment",
+      "label": "Book appointment",
+      "roles": "PATIENT|FRONT_DESK|ADMIN",
+      "input": {"patient": {"type": "ref", "entity": "Patient", "required": true, "label": "Patient"}, "physio": {"type": "ref", "entity": "StaffMember", "required": true, "label": "Physiotherapist"}, "site": {"type": "ref", "entity": "Site", "required": true, "label": "Site"}, "plan": {"type": "ref", "entity": "TreatmentPlan", "label": "Treatment plan"}, "type": {"type": "enumOf", "of": "Appointment.type", "required": true, "label": "Type"}, "startsAt": {"type": "datetime", "required": true, "label": "Starts at"}, "durationMinutes": {
+        "type": "int",
+        "required": true,
+        "min": 15,
+        "label": "Duration (minutes)"
+      }},
+      "pre": {"where": [
+        {"test": {"$input.startsAt": {"gt": "$now"}}, "message": "A booking must start in the future"}
+      ]},
+      "steps": [
+        {"if": {"$actor.role": "PATIENT"}, "then": [
+          {"assert": {"$input.patient": "$actor.patient.id"}, "message": "You can only book for yourself", "status": 403}
+        ]},
+        {"if": {"$actor.role": "FRONT_DESK"}, "then": [
+          {"find": "StaffMember", "where": {"user": "$actor.id"}, "as": "me", "message": "No staff record for your account"},
+          {"assert": {"$input.site": "$me.site"}, "message": "You can only book at your own site", "status": 403}
+        ]},
+        {"find": "StaffMember", "id": "$input.physio", "as": "ph"},
+        {"assert": {"$ph.jobRole": "PHYSIOTHERAPIST", "$ph.active": true}, "message": "Only an active physiotherapist can be booked"},
+        {
+          "forEach": {
+            "entity": "Appointment",
+            "where": {"physio": "$input.physio", "state": {"nin": ["CANCELLED", "NO_SHOW"]}, "startsAt": {
+              "lt": {"shift": ["$input.startsAt", {"minutes": "$input.durationMinutes"}]},
+              "gt": {"shift": ["$input.startsAt", {"days": -1}]}
+            }},
+            "limit": 200
+          },
+          "as": "other",
+          "do": [
+            {
+              "assert": {"$other.startsAt": {
+                "lte": {"shift": ["$input.startsAt", {"minutes": {"neg": "$other.durationMinutes"}}]}
+              }},
+              "message": "The physiotherapist already has an appointment at that time"
+            }
+          ]
+        },
+        {"if": {"$input.plan": {"isNull": false}}, "then": [
+          {"assert": {"$input.type": {"ne": "INITIAL_ASSESSMENT"}}, "message": "An initial assessment cannot be linked to a treatment plan"},
+          {"find": "TreatmentPlan", "id": "$input.plan", "as": "pl"},
+          {"assert": {"$pl.patient": "$input.patient"}, "message": "The plan belongs to a different patient"},
+          {"assert": {"$pl.state": "ACTIVE"}, "message": "Only an active plan takes new bookings"},
+          {"assert": {"$pl.physio": "$input.physio"}, "message": "Book the plan's lead physiotherapist"},
+          {"assert": {"$pl.sessionsRemaining": {"gt": 0}}, "message": "All sessions on this plan are already booked"}
+        ]},
+        {
+          "create": "Appointment",
+          "data": {"patient": "$input.patient", "physio": "$input.physio", "site": "$input.site", "plan": "$input.plan", "type": "$input.type", "startsAt": "$input.startsAt", "durationMinutes": "$input.durationMinutes", "endsAt": {"shift": ["$input.startsAt", {"minutes": "$input.durationMinutes"}]}},
+          "as": "appt"
+        }
+      ],
+      "returns": {"id": "$appt.id", "message": "Appointment booked."},
+      "implements": ["R1", "R2", "R3", "R4", "R6", "R7", "R8", "R14", "R15"]
+    },
+    {
+      "name": "writeNote",
+      "label": "Write treatment note",
+      "subject": "Appointment",
+      "roles": "PHYSIO",
+      "when": ["IN_TREATMENT", "COMPLETED"],
+      "input": {"subjective": {"type": "text", "required": true, "label": "Patient report"}, "treatmentGiven": {"type": "text", "required": true, "label": "Treatment given"}, "painScore": {"type": "int", "min": 0, "max": 10, "label": "Pain score (0-10)"}, "homeExercises": {"type": "text", "label": "Home exercises"}},
+      "pre": {"where": [
+        {"test": {"$row.physio.user": "$actor.id"}, "message": "This is not your appointment", "status": 403}
+      ]},
+      "steps": [
+        {
+          "create": "TreatmentNote",
+          "data": {"appointment": "$row.id", "subjective": "$input.subjective", "treatmentGiven": "$input.treatmentGiven", "painScore": "$input.painScore", "homeExercises": "$input.homeExercises"},
+          "as": "n"
+        }
+      ],
+      "returns": {"id": "$n.id", "message": "Note saved."},
+      "implements": ["R17", "R26"]
+    }
+  ],
+  "fragments": {"raiseCharge": {
+    "params": {"reason": {"doc": "Invoice reason: LATE_CANCELLATION or NO_SHOW"}},
+    "steps": [
+      {"find": "TreatmentPlan", "id": "$row.plan", "as": "chargePlan"},
+      {"if": {"$chargePlan.pricePerSession": {"gt": 0}}, "then": [
+        {"create": "Invoice", "as": "chargeInv", "data": {
+          "patient": "$row.patient",
+          "appointment": "$row.id",
+          "amount": "$chargePlan.pricePerSession",
+          "issuedOn": "$now",
+          "payer": "PATIENT",
+          "reason": "{@reason}"
+        }},
+        {"notify": {
+          "to": "$row.patient.user",
+          "title": "A charge of {money:$chargeInv.amount} has been raised for your missed appointment",
+          "link": "invoices",
+          "kind": "billing"
+        }}
+      ]}
+    ]
+  }}
+}

@@ -1,0 +1,16 @@
+{
+ "$schema": "../../../tools/modctl/schema/app/workflow.v2.schema.json",
+ "kind": "schedule",
+ "name": "dailyDigest",
+ "every": "day at 09:00",
+ "steps": [
+  {
+   "notify": {
+    "to": "ADMIN",
+    "title": "Daily digest",
+    "body": "Today's visits are on the desk.",
+    "kind": "digest"
+   }
+  }
+ ]
+}

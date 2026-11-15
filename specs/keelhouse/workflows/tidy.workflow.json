@@ -1,0 +1,1 @@
+{"$schema": "../../../tools/modctl/schema/app/workflow.v2.schema.json", "kind": "job", "name": "tidyDone", "label": "Move finished tasks to the trash", "each": {"entity": "Task", "where": {"state": "DONE"}}, "as": "task", "do": [{"delete": "$task"}], "batch": 20, "roles": "@MANAGERS"}

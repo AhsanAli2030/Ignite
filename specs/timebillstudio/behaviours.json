@@ -1,0 +1,124 @@
+{
+  "rules": [
+    {"id": "R1", "text": "A client can only see and pay their own invoices, never another client's data.", "kind": "permission", "mechanism": "capability", "why": "Invoices are owned by the client; row-level ownership keeps each client to their own records."},
+    {"id": "R2", "text": "Clients never see draft invoices; an invoice only appears to the client once it has been sent.", "kind": "permission", "mechanism": "workflow", "why": "A draft is still being prepared and is not a bill yet."},
+    {"id": "R3", "text": "Only the freelancer can see and manage clients, projects, time entries and invoices; a client cannot see projects or time entries at all.", "kind": "permission", "mechanism": "capability", "why": "Clients only come to the app to see and settle their invoices."},
+    {"id": "R4", "text": "An invoice becomes OVERDUE automatically when it is still unpaid 30 days after it was sent, i.e. on the first day after its due date.", "kind": "automation", "mechanism": "workflow", "why": "Scheduled job moves SENT invoices past their due date to OVERDUE."},
+    {"id": "R5", "text": "Sending an invoice sets its issue date to today and its due date to 30 days after the issue date.", "kind": "automation", "mechanism": "workflow", "why": "Payment terms are 30 days from sending."},
+    {"id": "R6", "text": "Invoice numbers are generated automatically as INV-YYYY-NNN, in sequence, where YYYY is the year the invoice is created and NNN starts at 001 each year and is never reused.", "kind": "automation", "mechanism": "workflow", "why": "Invoices need unique, gap-free, readable numbers."},
+    {"id": "R7", "text": "A draft invoice is created for one client from all of that client's billable time entries that are not yet on an invoice; those entries are attached to the invoice, and non-billable entries are never put on an invoice.", "kind": "automation", "mechanism": "workflow", "why": "Turning unbilled hours into an invoice quickly is the main goal."},
+    {"id": "R8", "text": "A draft invoice cannot be created for a client who has no unbilled billable hours.", "kind": "validation", "mechanism": "workflow", "why": "An invoice with no hours bills nothing."},
+    {"id": "R9", "text": "Invoice total hours, subtotal, VAT and total are calculated automatically: subtotal is the billable hours multiplied by the client's hourly rate, VAT is 20% of the subtotal, and total is subtotal plus VAT.", "kind": "computation", "mechanism": "workflow", "why": "The freelancer should never add up an invoice by hand."},
+    {"id": "R10", "text": "The hourly rate used on an invoice is the client's rate when the draft is created; changing the client's rate later does not change existing invoices.", "kind": "validation", "mechanism": "workflow", "why": "Issued amounts must not shift when rates change."},
+    {"id": "R11", "text": "Time entries on an invoice are locked and cannot be edited or deleted.", "kind": "validation", "mechanism": "workflow", "why": "Billed hours must match what the client was charged."},
+    {"id": "R12", "text": "Once sent, an invoice is frozen; its hours, amounts, client and notes cannot be changed, and corrections are made by voiding it and issuing a new invoice.", "kind": "validation", "mechanism": "workflow", "why": "A bill the client has received must not change underneath them."},
+    {"id": "R13", "text": "Voiding an invoice needs a note saying why, and releases its time entries so they are unbilled again and can go on a new invoice.", "kind": "automation", "mechanism": "workflow", "why": "Voiding is how a wrong invoice is corrected."},
+    {"id": "R14", "text": "A client can mark their own sent or overdue invoice paid from the app; it is recorded as PAID with today's paid date and payment method CARD.", "kind": "automation", "mechanism": "workflow", "why": "Clients settle their invoices themselves; the app records the payment."},
+    {"id": "R15", "text": "The freelancer can mark a sent or overdue invoice paid by hand, e.g. for bank transfers; it is recorded as PAID with the paid date and payment method BANK_TRANSFER.", "kind": "permission", "mechanism": "workflow", "why": "Some clients pay outside the app."},
+    {"id": "R16", "text": "Only sent or overdue invoices can be marked paid; only the freelancer can void an invoice; PAID and VOID are final.", "kind": "permission", "mechanism": "workflow", "why": "Invoice lifecycle: drafts aren't payable and finished invoices don't move."},
+    {"id": "R17", "text": "Stopping a timer creates a time entry on the chosen project dated the day it started, with the elapsed time rounded to the nearest quarter hour and at least 0.25 hours.", "kind": "computation", "mechanism": "workflow", "why": "Timer time is billed in quarter hours."},
+    {"id": "R18", "text": "Only one timer runs at a time; starting a timer while another is running is refused.", "kind": "validation", "mechanism": "workflow", "why": "The freelancer can only work on one thing at once."},
+    {"id": "R19", "text": "Hours on a time entry must be more than 0 and no more than 24.", "kind": "validation", "mechanism": "capability", "why": "A day has 24 hours; zero-hour entries are meaningless."},
+    {"id": "R20", "text": "Time cannot be logged against a finished (COMPLETED) project.", "kind": "validation", "mechanism": "workflow", "why": "Finished work takes no more hours."},
+    {"id": "R21", "text": "Projects move Active to On hold and back, and Active or On hold to Finished; Finished is final; only the freelancer moves projects.", "kind": "permission", "mechanism": "workflow", "why": "Project lifecycle."},
+    {"id": "R22", "text": "A client's hourly rate must be more than 0, and each client's email is unique.", "kind": "validation", "mechanism": "capability", "why": "Every client is billed at a rate and signs in with their own email."},
+    {"id": "R23", "text": "A client that has projects or invoices cannot be deleted.", "kind": "validation", "mechanism": "capability", "why": "Deleting them would lose billing history."},
+    {"id": "R24", "text": "The freelancer gets an in-app notification when an invoice is paid, when an invoice goes overdue, and when a client has unbilled billable hours dated more than 30 days ago.", "kind": "automation", "mechanism": "workflow", "why": "The freelancer needs to know who owes what and what to bill."},
+    {"id": "R25", "text": "Each invoice can be downloaded as a PDF to send to the client.", "kind": "automation", "mechanism": "unsupported", "why": "The generator has no PDF rendering; the invoice screen shows everything a PDF would, and the browser can print it."}
+  ],
+  "calculations": [
+    {"id": "K1", "name": "Invoice subtotal (cents)", "formula": "round(totalHours * hourlyRate)", "examples": [
+      {"given": {"totalHours": 7.5, "hourlyRate": 8000}, "expect": 60000},
+      {"given": {"totalHours": 0.25, "hourlyRate": 8333}, "expect": 2083},
+      {"given": {"totalHours": 12, "hourlyRate": 9500}, "expect": 114000}
+    ]},
+    {"id": "K2", "name": "Invoice VAT at 20% (cents)", "formula": "round(subtotal * 20 / 100)", "examples": [
+      {"given": {"subtotal": 60000}, "expect": 12000},
+      {"given": {"subtotal": 2083}, "expect": 417},
+      {"given": {"subtotal": 114000}, "expect": 22800}
+    ]},
+    {"id": "K3", "name": "Invoice total (cents)", "formula": "subtotal + vatAmount", "examples": [
+      {"given": {"subtotal": 60000, "vatAmount": 12000}, "expect": 72000},
+      {"given": {"subtotal": 2083, "vatAmount": 417}, "expect": 2500},
+      {"given": {"subtotal": 114000, "vatAmount": 22800}, "expect": 136800}
+    ]},
+    {"id": "K4", "name": "Timer hours (nearest quarter hour, at least 0.25)", "formula": "max(0.25, round(elapsedMinutes / 15) / 4)", "examples": [
+      {"given": {"elapsedMinutes": 97}, "expect": 1.5},
+      {"given": {"elapsedMinutes": 5}, "expect": 0.25},
+      {"given": {"elapsedMinutes": 52}, "expect": 0.75},
+      {"given": {"elapsedMinutes": 53}, "expect": 1},
+      {"given": {"elapsedMinutes": 120}, "expect": 2}
+    ]}
+  ],
+  "journeys": [
+    {
+      "id": "J1",
+      "role": "FREELANCER",
+      "title": "Log hours against a project",
+      "steps": ["Open Log time", "Pick a project", "Enter date, hours and what I did, or start the timer", "Stop the timer when done", "See the entry as unbilled in Time entries"],
+      "cases": ["C1", "C2", "C3", "C4", "C5", "C6", "C7", "C8"]
+    },
+    {
+      "id": "J2",
+      "role": "FREELANCER",
+      "title": "Turn unbilled hours into an invoice and send it",
+      "steps": ["Open Invoices", "Create a draft for a client from their unbilled hours", "Check hours, subtotal, VAT and total", "Send to client"],
+      "cases": ["C9", "C10", "C11", "C12", "C13", "C14", "C15", "C16", "C17"]
+    },
+    {"id": "J3", "role": "FREELANCER", "title": "Get paid and chase what is owed", "steps": ["See unpaid and overdue on the Dashboard", "Open an invoice", "Mark it paid by hand or void it with a note"], "cases": [
+      "C18",
+      "C19",
+      "C20",
+      "C21",
+      "C22",
+      "C23",
+      "C24",
+      "C25"
+    ]},
+    {"id": "J4", "role": "CLIENT", "title": "See and pay my invoices", "steps": ["Sign in", "Open My invoices", "Open a sent or overdue invoice", "Pay it"], "cases": ["C26", "C27", "C28", "C29", "C30"]},
+    {
+      "id": "J5",
+      "role": "FREELANCER",
+      "title": "Manage clients and projects",
+      "steps": ["Add a client with contact and hourly rate", "Add a project for the client", "Put a project on hold, resume or finish it"],
+      "cases": ["C31", "C32", "C33", "C34", "C35"]
+    }
+  ],
+  "cases": [
+    {"id": "C1", "title": "Logs hours by hand", "rules": ["R19"], "kind": "happy", "expect": "A time entry of 3.5 hours on the Northwind website project is saved, billable, with no invoice, and shows as unbilled."},
+    {"id": "C2", "title": "Zero or more than 24 hours refused", "rules": ["R19"], "kind": "refusal", "expect": "Saving an entry with 0 hours is refused, and saving one with 25 hours is refused; no entry is created."},
+    {"id": "C3", "title": "Timer creates a rounded entry", "rules": ["R17"], "kind": "happy", "expect": "A timer started at 09:00 and stopped at 10:37 (97 minutes) creates a time entry of 1.5 hours on the chosen project, dated the day it started, and no timer is left running."},
+    {"id": "C4", "title": "Short timer still logs a quarter hour", "rules": ["R17"], "kind": "edge", "expect": "A timer stopped after 5 minutes creates an entry of 0.25 hours; one stopped after 52 minutes creates 0.75 hours; one stopped after 53 minutes creates 1 hour."},
+    {"id": "C5", "title": "Second timer refused", "rules": ["R18"], "kind": "refusal", "expect": "While a timer is running, starting another timer is refused and only one timer stays running."},
+    {"id": "C6", "title": "No time on a finished project", "rules": ["R20"], "kind": "refusal", "expect": "Logging hours or starting a timer on a COMPLETED project is refused; logging on an ON_HOLD project is allowed."},
+    {"id": "C7", "title": "Invoiced entry cannot be edited", "rules": ["R11"], "kind": "refusal", "expect": "Changing the hours of a time entry that is on an invoice is refused and its hours stay unchanged."},
+    {"id": "C8", "title": "Invoiced entry cannot be deleted", "rules": ["R11"], "kind": "refusal", "expect": "Deleting a time entry that is on an invoice is refused and the entry still exists; an unbilled entry can be deleted."},
+    {"id": "C9", "title": "Draft built from unbilled hours", "rules": ["R7", "R9"], "kind": "happy", "expect": "Northwind (rate 80.00/hour) has unbilled billable entries of 3.5 and 4 hours and a non-billable entry of 1 hour. The new draft has total hours 7.5, subtotal 600.00, VAT 120.00, total 720.00, status DRAFT; the two billable entries are attached to it and the non-billable entry stays without an invoice."},
+    {"id": "C10", "title": "Rounding at a quarter hour", "rules": ["R9"], "kind": "edge", "expect": "A draft for 0.25 hours at a rate of 83.33/hour has subtotal 20.83, VAT 4.17 and total 25.00."},
+    {"id": "C11", "title": "Only that client's hours go on the invoice", "rules": ["R7"], "kind": "edge", "expect": "Creating a draft for Northwind attaches none of another client's unbilled entries, and entries already on an invoice are not attached again."},
+    {"id": "C12", "title": "No unbilled hours, no invoice", "rules": ["R8"], "kind": "refusal", "expect": "Creating a draft for a client whose billable entries are all already invoiced (or who has only non-billable entries) is refused and no invoice is created."},
+    {"id": "C13", "title": "Invoice numbers in sequence", "rules": ["R6"], "kind": "happy", "expect": "The first invoice created in 2026 is INV-2026-001 and the next is INV-2026-002; the first invoice created in 2027 is INV-2027-001."},
+    {"id": "C14", "title": "Rate change does not alter an invoice", "rules": ["R10"], "kind": "edge", "expect": "After a 7.5-hour draft is created at 80.00/hour, raising Northwind's rate to 90.00/hour leaves the invoice at subtotal 600.00, VAT 120.00, total 720.00."},
+    {"id": "C15", "title": "Sending sets the dates", "rules": ["R5"], "kind": "happy", "expect": "Sending a draft on 2026-10-01 sets status SENT, issue date 2026-10-01 and due date 2026-10-31."},
+    {"id": "C16", "title": "Sent invoice is frozen", "rules": ["R12"], "kind": "refusal", "expect": "Changing the hours, total, client or notes of a SENT invoice is refused and the invoice is unchanged; the same edit on a DRAFT is allowed."},
+    {"id": "C17", "title": "Client cannot send or void", "rules": ["R16", "R3"], "kind": "refusal", "expect": "A client trying to send or void an invoice is refused and its status is unchanged."},
+    {"id": "C18", "title": "Goes overdue after 30 days", "rules": ["R4"], "kind": "happy", "expect": "An invoice sent on 2026-10-01 and still unpaid is SENT on 2026-10-31 and becomes OVERDUE on 2026-11-01."},
+    {"id": "C19", "title": "Paid invoices never go overdue", "rules": ["R4"], "kind": "edge", "expect": "An invoice sent on 2026-10-01 and paid on 2026-10-20 stays PAID on 2026-11-01."},
+    {"id": "C20", "title": "Freelancer marks paid by hand", "rules": ["R15"], "kind": "happy", "expect": "Marking an OVERDUE invoice paid on 2026-11-05 sets status PAID, paid on 2026-11-05 and payment method BANK_TRANSFER."},
+    {"id": "C21", "title": "A draft cannot be paid", "rules": ["R16"], "kind": "refusal", "expect": "Marking a DRAFT invoice paid is refused and it stays DRAFT; a PAID or VOID invoice cannot be moved to any other status."},
+    {"id": "C22", "title": "Void needs a note", "rules": ["R13"], "kind": "refusal", "expect": "Voiding a SENT invoice without a note is refused and it stays SENT."},
+    {"id": "C23", "title": "Void releases the hours", "rules": ["R13", "R12"], "kind": "happy", "expect": "Voiding a SENT 7.5-hour invoice with the note 'Wrong rate' sets status VOID, its time entries no longer have an invoice and show as unbilled, and a new draft for the client picks up all 7.5 hours with a new number."},
+    {"id": "C24", "title": "Freelancer is told about payments and overdue invoices", "rules": ["R24"], "kind": "happy", "expect": "When an invoice is marked paid the freelancer gets a notification naming the invoice number; when an invoice becomes OVERDUE the freelancer gets a notification naming the invoice number."},
+    {"id": "C25", "title": "Freelancer is told about old unbilled hours", "rules": ["R24"], "kind": "edge", "expect": "On 2026-11-14 a client with an unbilled billable entry dated 2026-10-14 or earlier triggers a notification to the freelancer; a client whose oldest unbilled entry is dated 2026-10-15 does not."},
+    {"id": "C26", "title": "Client sees only their own sent invoices", "rules": ["R1", "R2"], "kind": "happy", "expect": "Northwind signs in and My invoices lists only Northwind's SENT, OVERDUE, PAID and VOID invoices; Northwind's DRAFT invoice is not listed."},
+    {"id": "C27", "title": "Another client's invoice is hidden", "rules": ["R1"], "kind": "refusal", "expect": "Northwind opening another client's invoice is refused, and marking it paid is refused; that invoice is unchanged."},
+    {"id": "C28", "title": "Client cannot see projects or time", "rules": ["R3"], "kind": "refusal", "expect": "A client opening clients, projects or time entries is refused and sees no data from them."},
+    {"id": "C29", "title": "Client pays an open invoice", "rules": ["R14", "R24"], "kind": "happy", "expect": "Northwind pays its SENT invoice of 720.00 on 2026-11-14; it becomes PAID with paid on 2026-11-14 and payment method CARD, and the freelancer gets a notification."},
+    {"id": "C30", "title": "Client cannot pay a paid invoice", "rules": ["R14", "R16"], "kind": "refusal", "expect": "Northwind paying an invoice that is already PAID is refused and its paid date and method are unchanged."},
+    {"id": "C31", "title": "Adds a client", "rules": ["R22"], "kind": "happy", "expect": "A client Northwind Ltd with contact, email and hourly rate 80.00 is saved."},
+    {"id": "C32", "title": "Bad rate or duplicate email refused", "rules": ["R22"], "kind": "refusal", "expect": "Saving a client with hourly rate 0 is refused, and saving a second client with Northwind's email is refused."},
+    {"id": "C33", "title": "Client with history cannot be deleted", "rules": ["R23"], "kind": "refusal", "expect": "Deleting Northwind, which has projects and invoices, is refused and the client still exists; a new client with nothing attached can be deleted."},
+    {"id": "C34", "title": "Project on hold and back", "rules": ["R21"], "kind": "happy", "expect": "An ACTIVE project put on hold is ON_HOLD, resumed is ACTIVE again, and marked finished is COMPLETED."},
+    {"id": "C35", "title": "Finished project stays finished", "rules": ["R21", "R3"], "kind": "refusal", "expect": "Resuming or putting on hold a COMPLETED project is refused and it stays COMPLETED; a client trying to move any project is refused."}
+  ]
+}

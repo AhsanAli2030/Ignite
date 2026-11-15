@@ -17,10 +17,13 @@ import {
   fieldTy,
   or0,
   resolvePath,
+  SCALAR,
   type Binding,
   type Scope,
+  listMatch,
 } from '../expr';
-import type { AppModel, EntityModel, FieldModel } from '../model';
+import { expandRoles, serverMade, type AppModel, type EntityModel, type FieldModel } from '../model';
+import { minorPerMajor } from '../money';
 import type { Expr, InputField, PreSpec, Step } from '../schema';
 
 export class Out {
@@ -52,6 +55,17 @@ export class Out {
     this.n += 1;
     return `__${prefix}${this.n}`;
   }
+  private aliases = new Set<string>();
+  /**
+   * The JS name a step's `as` binds. A name already used in this body (a fragment used twice, each binding "clash")
+   * gets a fresh one, and the step's scope binds the name to it, so a later `$clash` reads the latest.
+   */
+  alias(name: string): string {
+    let js = aliasJs(name);
+    for (let k = 2; this.aliases.has(js); k++) js = `${aliasJs(name)}_${k}`;
+    this.aliases.add(js);
+    return js;
+  }
   text(): string {
     return this.lines.join('\n');
   }
@@ -70,13 +84,20 @@ function entityOf(model: AppModel, name: string, scope: Scope, where: string): E
 const ACCEPTS: Record<string, string[]> = {
   string: ['string', 'text', 'enum', 'id'],
   text: ['string', 'text', 'enum', 'id'],
-  int: ['int', 'money'],
-  money: ['money', 'int'],
+  // a decimal written to a whole-number field is rounded (half up)
+  int: ['int', 'money', 'decimal'],
+  money: ['money', 'int', 'decimal'],
+  decimal: ['decimal', 'int', 'money'],
   boolean: ['boolean'],
   date: ['date', 'datetime'],
   datetime: ['datetime', 'date'],
   enum: ['enum', 'string'],
   relation: ['id'],
+  json: ['json'],
+  list: ['json'],
+  file: ['json'],
+  geo: ['json'],
+  secret: ['string', 'text'],
 };
 
 /** The values an expression can end up as: itself, or each branch of an `{ if, then, else }`. */
@@ -104,8 +125,19 @@ function checkAssign(f: FieldModel, expr: Expr, b: Binding, scope: Scope, where:
   if (!(ACCEPTS[f.type] ?? [t]).includes(t)) scope.d.error(where, `"${f.name}" is ${want} but the value is ${t}`);
 }
 
-/** `{ field: Expr }` for a write to `entity` → Prisma data object literal (relations → FK). */
-export function compileData(entity: EntityModel, data: Record<string, Expr>, scope: Scope, where: string): string {
+/** A step's query over an entity: A1, only the workspace the step runs for; P5, never what is in the trash. */
+const inWorkspace = (e: EntityModel, whereJs: string): string => {
+  const and = [...(e.tenant ? ['rt.tw(ctx)'] : []), ...(e.trash ? ['{ trashedAt: null }'] : [])];
+  return and.length ? `{ AND: [${and.join(', ')}, ${whereJs}] }` : whereJs;
+};
+/** A1: a row a step makes goes into the workspace the step runs for. */
+const intoWorkspace = (e: EntityModel, dataJs: string): string => (e.tenant ? `{ workspaceId: rt.ws(ctx), ...${dataJs} }` : dataJs);
+
+/**
+ * `{ field: Expr }` for a write to `entity` → Prisma data object literal (relations → FK). `op` says which write:
+ * a many-to-many list is connected on create and replaced on update, and can't be set over many rows at once.
+ */
+export function compileData(entity: EntityModel, data: Record<string, Expr>, scope: Scope, where: string, op: 'create' | 'update' | 'many' = 'update'): string {
   const parts: string[] = [];
   for (const [key, expr] of Object.entries(data)) {
     const w = `${where}/${key}`;
@@ -119,11 +151,31 @@ export function compileData(entity: EntityModel, data: Record<string, Expr>, sco
       continue;
     }
     if (entity.numbering?.field === key) scope.d.error(w, `"${key}" is numbered automatically`);
+    if (f.derived) {
+      scope.d.error(w, `"${key}" is kept by the server (${f.derived.kind === 'computed' ? 'computed from the row' : `a ${f.derived.agg} of ${f.derived.inverse}`}) — a step can't set it`);
+      continue;
+    }
     const b = compileExpr(expr, scope, w);
     checkAssign(f, expr, b, scope, w);
-    const col = f.type === 'relation' ? f.fk! : key;
-    const js = f.type === 'enum' || f.type === 'relation' ? `${b.js} as never` : b.js;
-    parts.push(`${col}: ${js}`);
+    const decimal = b.ty.k === 'scalar' && b.ty.t === 'decimal';
+    if (f.type === 'relation' && f.many) {
+      if (op === 'many') scope.d.error(w, `"${key}" is a many-to-many list: set it on one record at a time`);
+      parts.push(`${key}: { ${op === 'create' ? 'connect' : 'set'}: ((${b.js} ?? []) as string[]).map((id) => ({ id })) }`);
+    } else if (f.type === 'geo') {
+      parts.push(`${key}Lat: rt.values.lat(${b.js}), ${key}Lng: rt.values.lng(${b.js})`);
+    } else if (f.type === 'json' || f.type === 'list' || f.type === 'file') {
+      parts.push(`${key}: rt.values.json(${b.js}) as never`);
+    } else if (f.type === 'secret') {
+      parts.push(`${key}: rt.values.hash(${b.js})`);
+    } else if (f.kind === 'richtext') {
+      parts.push(`${key}: rt.values.clean(${b.js})`);
+    } else if ((f.type === 'int' || f.type === 'money') && decimal) {
+      parts.push(`${key}: rt.values.round(${b.js})`);
+    } else {
+      const col = f.type === 'relation' ? f.fk! : key;
+      const js = f.type === 'enum' || f.type === 'relation' ? `${b.js} as never` : b.js;
+      parts.push(`${col}: ${js}`);
+    }
   }
   return `{ ${parts.join(', ')} }`;
 }
@@ -149,7 +201,7 @@ export function zodForInput(f: InputField, model: AppModel, key = ''): string {
     }
     case 'int':
     case 'money': {
-      const money = (cents: number) => new Intl.NumberFormat(model.locale, { style: 'currency', currency: model.currency }).format(cents / 100);
+      const money = (cents: number) => new Intl.NumberFormat(model.locale, { style: 'currency', currency: model.currency }).format(cents / minorPerMajor(model.currency));
       const shown = f.type === 'money' ? [f.min !== undefined ? `minText: ${JSON.stringify(money(f.min))}` : '', f.max !== undefined ? `maxText: ${JSON.stringify(money(f.max))}` : ''] : [];
       return `zf.int({ ${[opt, label, f.min !== undefined ? `min: ${f.min}` : '', f.max !== undefined ? `max: ${f.max}` : '', ...shown].filter(Boolean).join(', ')} })`;
     }
@@ -180,6 +232,24 @@ export function zodForInput(f: InputField, model: AppModel, key = ''): string {
 export function zodObjectForInputs(inputs: Record<string, InputField>, model: AppModel): string {
   const entries = Object.entries(inputs).map(([k, f]) => `  ${k}: ${zodForInput(f, model, k)},`);
   return `z.object({\n${entries.join('\n')}\n})`;
+}
+
+// ── ids people send (S2) ──────────────────────────────────────────────────────
+
+/**
+ * One check per `ref` input: the id must name a row the caller could read (their own, inside their row filter) that
+ * matches the input's `where`. Machine calls (a trigger, a timer) keep the `where` and skip the ownership part.
+ */
+export function compileRefChecks(inputs: Record<string, InputField>, scope: Scope, where: string): string[] {
+  const out: string[] = [];
+  for (const [name, f] of Object.entries(inputs)) {
+    if (f.type !== 'ref') continue;
+    const e = scope.model.entity.get(f.entity);
+    if (!e) continue;
+    const wh = f.where ? compileWhere(f.where, e, scope, `${where}/${name}/where`) : 'undefined';
+    out.push(`await rt.ref(tx, ctx, ${JSON.stringify(e.name)}, ctx.input?.${name}, ${JSON.stringify(name)}, ${wh});`);
+  }
+  return out;
 }
 
 // ── pre-rules ─────────────────────────────────────────────────────────────────
@@ -222,6 +292,8 @@ export interface StepEnv {
   subject?: EntityModel;
   /** Name of the workflow a bare `transition` targets. */
   workflow?: string;
+  /** How a `stop` ends the steps here (a procedure returns its answer from the values known so far). */
+  exit?: (sc: Scope) => string;
 }
 
 function hasCharge(steps: Step[]): boolean {
@@ -272,9 +344,10 @@ function compileStep(step: Step, sc: Scope, out: Out, env: StepEnv, w: string): 
   if ('update' in step) {
     const e = entityOf(model, step.update, sc, w);
     if (!e) return sc;
-    const claim = `await tx.${e.delegate}.updateMany({ where: ${compileWhere(step.where, e, sc, `${w}/where`)}, data: ${compileData(e, step.set, sc, `${w}/set`)} })`;
+    // through the write gateway (S1): each changed row's rules run; the condition is still decided as the database writes
+    const claim = `await rt.write.updateMany(tx, ctx, ${JSON.stringify(e.name)}, ${inWorkspace(e, compileWhere(step.where, e, sc, `${w}/where`))}, async (__w) => tx.${e.delegate}.updateMany({ where: __w, data: ${compileData(e, step.set, sc, `${w}/set`, 'many')} }))`;
     // `require`: the condition is decided by the database as it writes, so of two people at once exactly one gets it
-    if (step.require) out.line(`if ((${claim}).count === 0) rt.fail(${step.status ?? 409}, ${JSON.stringify(step.message ?? `${e.name} was already taken`)});`);
+    if (step.require) out.line(`if ((${claim}) === 0) rt.fail(${step.status ?? 409}, ${JSON.stringify(step.message ?? `${e.name} was already taken`)});`);
     else {
       if (step.message !== undefined || step.status !== undefined) d.error(w, '`message` and `status` go with `require`');
       out.line(`${claim};`);
@@ -290,8 +363,7 @@ function compileStep(step: Step, sc: Scope, out: Out, env: StepEnv, w: string): 
         d.error(w, '"set" without "on" needs a $row');
         return sc;
       }
-      out.line(`ctx.row = await tx.${env.subject.delegate}.update({ where: { id: ctx.row.id }, data: ${compileData(env.subject, step.set, sc, `${w}/set`)} });`);
-      out.line(`rt.touched(${JSON.stringify(env.subject.name)});`);
+      out.line(`ctx.row = await rt.write.update(tx, ctx, ${JSON.stringify(env.subject.name)}, ctx.row.id, async () => tx.${env.subject.delegate}.update({ where: { id: ctx.row.id }, data: ${compileData(env.subject, step.set, sc, `${w}/set`)} }), ctx.row);`);
       return sc;
     }
     const b = resolvePath(target, sc, `${w}/on`);
@@ -303,8 +375,7 @@ function compileStep(step: Step, sc: Scope, out: Out, env: StepEnv, w: string): 
     const t = out.tmp('t');
     out.line(`const ${t} = ${b.js};`);
     out.line(`if (!${t}) rt.fail(404, ${JSON.stringify(`${e.name} not found`)});`);
-    out.line(`await tx.${e.delegate}.update({ where: { id: ${t}.id }, data: ${compileData(e, step.set, sc, `${w}/set`)} });`);
-    out.line(`rt.touched(${JSON.stringify(e.name)});`);
+    out.line(`await rt.write.update(tx, ctx, ${JSON.stringify(e.name)}, ${t}.id, async () => tx.${e.delegate}.update({ where: { id: ${t}.id }, data: ${compileData(e, step.set, sc, `${w}/set`)} }), ${t});`);
     refreshRow(env, e, `${t}.id`, out);
     return sc;
   }
@@ -313,8 +384,8 @@ function compileStep(step: Step, sc: Scope, out: Out, env: StepEnv, w: string): 
     const e = entityOf(model, step.adjust, sc, w);
     if (!e) return sc;
     const f = e.field.get(step.field);
-    if (!f || (f.type !== 'int' && f.type !== 'money')) {
-      d.error(`${w}/field`, `${e.name}.${step.field} must be an int or money field`);
+    if (!f || (f.type !== 'int' && f.type !== 'money' && f.type !== 'decimal') || f.derived) {
+      d.error(`${w}/field`, `${e.name}.${step.field} must be an int, money or decimal field${f?.derived ? ' (this one is kept by the server)' : ''}`);
       return sc;
     }
     const id = out.tmp('id');
@@ -327,13 +398,13 @@ function compileStep(step: Step, sc: Scope, out: Out, env: StepEnv, w: string): 
     if (step.max !== undefined) guard.push(`lte: (${compileExpr(step.max, sc, `${w}/max`).js}) - ${by}`);
     const where = guard.length ? `{ id: ${id}, ${step.field}: { ${guard.join(', ')} } }` : `{ id: ${id} }`;
     const msg = step.message ?? `${e.name} ${step.field} would go out of range`;
-    out.line(`if ((await tx.${e.delegate}.updateMany({ where: ${where}, data: { ${step.field}: { increment: ${by} } } })).count === 0) rt.fail(409, ${JSON.stringify(msg)});`);
-    out.line(`rt.touched(${JSON.stringify(e.name)});`);
+    out.line(`if (!(await rt.write.adjust(tx, ctx, ${JSON.stringify(e.name)}, ${id}, async () => tx.${e.delegate}.updateMany({ where: ${where}, data: { ${step.field}: { increment: ${by} } } })))) rt.fail(409, ${JSON.stringify(msg)});`);
     out.line(`const ${row} = await tx.${e.delegate}.findUniqueOrThrow({ where: { id: ${id} } });`);
     refreshRow(env, e, id, out);
     if (step.as) {
-      out.line(`const ${aliasJs(step.as)} = { row: ${row}, after: ${row}.${step.field}, before: ${row}.${step.field} - ${by} };`);
-      return declareAlias(sc, step.as, { ty: { k: 'adjust', entity: e.name }, js: aliasJs(step.as) }, w);
+      const av = out.alias(step.as);
+      out.line(`const ${av} = { row: ${row}, after: ${row}.${step.field}, before: ${row}.${step.field} - ${by} };`);
+      return declareAlias(sc, step.as, { ty: { k: 'adjust', entity: e.name }, js: av }, w);
     }
     return sc;
   }
@@ -341,21 +412,29 @@ function compileStep(step: Step, sc: Scope, out: Out, env: StepEnv, w: string): 
   if ('create' in step) {
     const e = entityOf(model, step.create, sc, w);
     if (!e) return sc;
-    let data = compileData(e, step.data, sc, `${w}/data`).slice(0, -2);
+    const dv = out.tmp('data');
+    out.line(`const ${dv} = ${intoWorkspace(e, compileData(e, step.data, sc, `${w}/data`, 'create'))};`);
     const extras: string[] = [];
-    if (e.numbering) extras.push(`${e.numbering.field}: await rt.number(tx, ${JSON.stringify(e.name)})`);
+    // D19: a number in its series (per year, or per parent: the parent is in the data)
+    if (e.numbering) extras.push(`${e.numbering.field}: await rt.number(tx, ${JSON.stringify(e.name)}, ${dv})`);
     if (e.audit) extras.push('createdById: ctx.actor.system ? null : ctx.actor.id', 'updatedById: ctx.actor.system ? null : ctx.actor.id');
     extras.push('createdAt: rt.now()');
-    data = `${data}${data.length > 2 ? ', ' : ''}${extras.join(', ')} }`;
-    // required fields must be supplied
+    // D14: what the server fills in when the step doesn't say ($actor, now+P3D, a setting)
+    for (const f of e.fields) {
+      if (!f.dynamicDefault || Object.prototype.hasOwnProperty.call(step.data, f.name)) continue;
+      const col = f.type === 'relation' ? f.fk! : f.name;
+      extras.push(`${col}: (await rt.values.defaultFor(tx, ${JSON.stringify(e.name)}, ${JSON.stringify(f.name)}, ctx.actor)) as never`);
+    }
+    // required fields must be supplied (the server makes slugs, codes and kept values; a list starts empty)
     for (const f of e.fields) {
       const supplied = Object.prototype.hasOwnProperty.call(step.data, f.name) || e.numbering?.field === f.name;
-      if (!supplied && !f.optional && f.default === undefined) d.error(`${w}/data`, `create ${e.name}: required field "${f.name}" is missing`);
+      if (!supplied && !serverMade(f) && !f.optional && f.default === undefined) d.error(`${w}/data`, `create ${e.name}: required field "${f.name}" is missing`);
     }
-    const v = step.as ? aliasJs(step.as) : out.tmp('created');
-    out.line(`const ${v} = await tx.${e.delegate}.create({ data: ${data} });`);
-    out.line(`rt.touched(${JSON.stringify(e.name)});`);
-    if (e.workflow) out.line(`await rt.created(tx, ctx.actor, ${JSON.stringify(e.name)}, ${v}.id, ctx.cause);`);
+    const v = step.as ? out.alias(step.as) : out.tmp('created');
+    // D13: the parents whose counts this row changes, locked before the insert (see Values.lockParents)
+    if (model.entities.some((p) => p.fields.some((f) => f.derived?.kind === 'rollup' && f.derived.child === e.name))) out.line(`await rt.values.lockParents(tx, rt.registry.entity(${JSON.stringify(e.name)}), [${dv}]);`);
+    // the write gateway records the creation (workflow history), tells live pages, and runs the new row's rules
+    out.line(`const ${v} = await rt.write.create(tx, ctx, ${JSON.stringify(e.name)}, async () => tx.${e.delegate}.create({ data: { ...${dv}, ${extras.join(', ')} } }));`);
     return declareAlias(sc, step.as, { ty: { k: 'row', entity: e.name }, js: v }, w);
   }
 
@@ -372,18 +451,18 @@ function compileStep(step: Step, sc: Scope, out: Out, env: StepEnv, w: string): 
       if (!fieldTy(e, field)) d.error(`${w}/orderBy`, `${e.name} has no field "${field}"`);
       orderBy = `, orderBy: { ${field}: '${dir === 'desc' ? 'desc' : 'asc'}' }`;
     }
-    const v = aliasJs(step.as);
-    out.line(`const ${v} = await tx.${e.delegate}.findFirst({ where: ${where}${orderBy} });`);
+    const v = out.alias(step.as);
+    out.line(`const ${v} = await tx.${e.delegate}.findFirst({ where: ${inWorkspace(e, where)}${orderBy} });`);
     if (step.require !== false) out.line(`if (!${v}) rt.fail(409, ${JSON.stringify(step.message ?? `${e.name} not found`)});`);
     return declareAlias(sc, step.as, { ty: { k: 'row', entity: e.name }, js: v }, w);
   }
 
   if ('each' in step) {
     const src = resolvePath(step.each, sc, `${w}/each`);
-    const v = aliasJs(step.as);
+    const v = out.alias(step.as);
     if (src.ty.k === 'list') {
       const e = model.entity.get(src.ty.entity)!;
-      out.open(`for (const ${v} of await tx.${e.delegate}.findMany({ where: { ${src.ty.fk}: ${src.ty.parentJs} ?? '' }, orderBy: { id: 'asc' } })) {`);
+      out.open(`for (const ${v} of await tx.${e.delegate}.findMany({ where: { ${listMatch(src.ty)} }, orderBy: { id: 'asc' } })) {`);
       compileSteps(step.do, child(sc, { [step.as]: { ty: { k: 'row', entity: e.name }, js: v } }), out, env, `${w}/do`);
       out.close();
     } else if (src.ty.k === 'inputList') {
@@ -398,6 +477,82 @@ function compileStep(step: Step, sc: Scope, out: Out, env: StepEnv, w: string): 
       );
       out.close();
     } else d.error(`${w}/each`, `"${step.each}" is not a list (an inverse relation like $row.lines, or a lines input)`);
+    return sc;
+  }
+
+  if ('forEach' in step) {
+    // L1: the rows a query finds, one at a time (each written through the gateway by the steps inside)
+    const q = step.forEach;
+    const e = entityOf(model, q.entity, sc, `${w}/forEach/entity`);
+    if (!e) return sc;
+    const v = out.alias(step.as);
+    const where = q.where ? compileWhere(q.where, e, sc, `${w}/forEach/where`) : '{}';
+    let orderBy = "{ id: 'asc' }";
+    if (q.orderBy) {
+      const [field, dir] = q.orderBy.split(':');
+      if (!fieldTy(e, field)) d.error(`${w}/forEach/orderBy`, `${e.name} has no field "${field}"`);
+      orderBy = `[{ ${field}: '${dir}' }, { id: 'asc' }]`;
+    }
+    out.open(`for (const ${v} of await tx.${e.delegate}.findMany({ where: ${inWorkspace(e, where)}, orderBy: ${orderBy}, take: ${q.limit ?? 100} })) {`);
+    compileSteps(step.do, child(sc, { [step.as]: { ty: { k: 'row', entity: e.name }, js: v } }), out, env, `${w}/do`);
+    out.close();
+    return sc;
+  }
+
+  if ('delete' in step) {
+    // L1: a row by its alias ("$a", "$row"), or an entity and an id; its delete rules run, and refuse if they must
+    let e: EntityModel | undefined;
+    let idJs = '';
+    if (step.delete.startsWith('$')) {
+      const b = resolvePath(step.delete, sc, `${w}/delete`);
+      if (b.ty.k !== 'row') d.error(`${w}/delete`, `${step.delete} is not a record (delete a row: "$a", or an entity with an id)`);
+      else {
+        e = model.entity.get(b.ty.entity);
+        idJs = `${b.js}?.id`;
+      }
+    } else {
+      e = entityOf(model, step.delete, sc, `${w}/delete`);
+      if (step.id === undefined) d.error(w, `delete ${step.delete} says which row: "id"`);
+      else idJs = compileExpr(step.id, sc, `${w}/id`).js;
+    }
+    if (!e || !idJs) return sc;
+    if (env.subject?.name === e.name && step.delete === '$row') d.warn(`${w}/delete`, `this deletes the record the action runs on: the steps after it read a row that is gone`);
+    out.line(`if (${idJs}) await rt.write.delete(tx, ctx, ${JSON.stringify(e.name)}, String(${idJs}));`);
+    return sc;
+  }
+
+  if ('upsert' in step) {
+    // L1: the one row matching `where` (unique fields), changed by `data`; none: made from `where` and `data`
+    const e = entityOf(model, step.upsert, sc, `${w}/upsert`);
+    if (!e) return sc;
+    const found = out.tmp('found');
+    const v = step.as ? out.alias(step.as) : out.tmp('upserted');
+    const where = compileWhere(step.where, e, sc, `${w}/where`);
+    // the create takes the plain equalities of `where` (an email, a code) as well as `data`
+    const fromWhere: Record<string, Expr> = Object.fromEntries(Object.entries(step.where).filter(([k, c]) => !k.includes('.') && e.field.has(k) && (c === null || ['string', 'number', 'boolean'].includes(typeof c))) as [string, Expr][]);
+    out.line(`const ${found} = await tx.${e.delegate}.findFirst({ where: ${inWorkspace(e, where)} });`);
+    out.line(`let ${v}: typeof ${found};`);
+    out.open(`if (${found}) {`);
+    out.line(`${v} = await rt.write.update(tx, ctx, ${JSON.stringify(e.name)}, ${found}.id, async () => tx.${e.delegate}.update({ where: { id: ${found}.id }, data: ${compileData(e, step.data, sc, `${w}/data`)} }), ${found});`);
+    out.mid('} else {');
+    const dv = out.tmp('data');
+    out.line(`const ${dv} = ${intoWorkspace(e, compileData(e, { ...fromWhere, ...step.data }, sc, `${w}/data`, 'create'))};`);
+    const extras: string[] = [];
+    if (e.numbering) extras.push(`${e.numbering.field}: await rt.number(tx, ${JSON.stringify(e.name)}, ${dv})`);
+    if (e.audit) extras.push('createdById: ctx.actor.system ? null : ctx.actor.id', 'updatedById: ctx.actor.system ? null : ctx.actor.id');
+    extras.push('createdAt: rt.now()');
+    out.line(`${v} = await rt.write.create(tx, ctx, ${JSON.stringify(e.name)}, async () => tx.${e.delegate}.create({ data: { ...${dv}, ${extras.join(', ')} } }));`);
+    out.close();
+    for (const f of e.fields) {
+      const given = f.name in step.data || f.name in fromWhere;
+      if (!given && !serverMade(f) && !f.optional && f.default === undefined && e.numbering?.field !== f.name) d.error(`${w}/data`, `upsert ${e.name}: required field "${f.name}" is missing (when no row matches, one is made from where and data)`);
+    }
+    return declareAlias(sc, step.as, { ty: { k: 'row', entity: e.name }, js: v }, w);
+  }
+
+  if ('stop' in step) {
+    // L1: nothing after this runs (what ran stays done); a procedure still answers, from what is known here
+    out.line(env.exit ? env.exit(sc) : 'return;');
     return sc;
   }
 
@@ -450,7 +605,7 @@ function compileStep(step: Step, sc: Scope, out: Out, env: StepEnv, w: string): 
       const it = out.tmp('t');
       out.line(`let ${fired} = 0;`);
       out.open(
-        `for (const ${it} of await tx.${e.delegate}.findMany({ where: { ${list.ty.fk}: ${list.ty.parentJs} ?? '', state: { in: ${when} as never }${extra} }, select: { id: true }, orderBy: { id: 'asc' } })) {`,
+        `for (const ${it} of await tx.${e.delegate}.findMany({ where: { ${listMatch(list.ty)}, state: { in: ${when} as never }${extra} }, select: { id: true }, orderBy: { id: 'asc' } })) {`,
       );
       out.line(`if (await rt.fire(tx, ctx, ${JSON.stringify(wf.name)}, ${it}.id, ${JSON.stringify(t.action)}, ${opts})) ${fired}++;`);
       out.close();
@@ -465,6 +620,14 @@ function compileStep(step: Step, sc: Scope, out: Out, env: StepEnv, w: string): 
     const users: string[] = [];
     const roles: string[] = [];
     for (const [ti, t] of targets.entries()) {
+      // a role or a group by name ("ADMIN", "@STAFF"): everyone of it who may read the record
+      if (typeof t === 'string' && (t.startsWith('@') || /^[A-Z][A-Z0-9_]*$/.test(t))) {
+        for (const r of expandRoles(t, model.groups, d, `${w}/notify/to/${ti}`)) {
+          if (!model.role.has(r)) d.error(`${w}/notify/to/${ti}`, `unknown role "${r}"`);
+          roles.push(r);
+        }
+        continue;
+      }
       if (typeof t === 'string') {
         const b = resolvePath(t, sc, `${w}/notify/to/${ti}`);
         if (b.ty.k === 'scalar' && b.ty.t === 'id' && b.ty.ref !== 'User') {
@@ -483,8 +646,58 @@ function compileStep(step: Step, sc: Scope, out: Out, env: StepEnv, w: string): 
     const link = n.link ? compileTemplate(n.link, sc, `${w}/notify/link`) : 'null';
     const rec = env.subject ? `entity: ${JSON.stringify(env.subject.name)}, recordId: ctx.row?.id ?? null` : 'entity: null, recordId: null';
     const kind = n.kind ? `, kind: ${JSON.stringify(n.kind)}` : '';
-    out.line(`await rt.notify(tx, { users: [${users.join(', ')}], roles: ${JSON.stringify(roles)} }, { title: ${title}, body: ${body}, link: ${link}, ${rec}${kind}, actorId: ctx.actor?.id ?? null });`);
+    // P1: in the app and/or by email (the Outbox)
+    const channels = n.channels && !(n.channels.length === 1 && n.channels[0] === 'app') ? `, channels: ${JSON.stringify(n.channels)}` : '';
+    out.line(`await rt.notify(tx, { users: [${users.join(', ')}], roles: ${JSON.stringify(roles)} }, { title: ${title}, body: ${body}, link: ${link}, ${rec}${kind}${channels}, actorId: ctx.actor?.id ?? null });`);
     return sc;
+  }
+
+  if ('email' in step) {
+    // P1: a template of backend.emails, written for this step's values, queued in the Outbox (it goes when the write commits)
+    const m = step.email;
+    const tpl = model.emails.get(m.template);
+    if (!tpl) {
+      d.error(`${w}/email/template`, `no email template "${m.template}"${suggest(m.template, model.emails.keys())} (backend.emails)`);
+      return sc;
+    }
+    const to = compileExpr(m.to, sc, `${w}/email/to`);
+    // `data`: more values its template reads as $data.<name>
+    let tsc = sc;
+    if (m.data && Object.keys(m.data).length) {
+      const dv = out.tmp('data');
+      const fields: Record<string, InputField> = {};
+      const parts: string[] = [];
+      for (const [k, x] of Object.entries(m.data)) {
+        const b = compileExpr(x, sc, `${w}/email/data/${k}`);
+        const t = b.ty.k === 'scalar' ? b.ty.t : 'string';
+        fields[k] = { type: (['int', 'money', 'boolean', 'date', 'datetime', 'text'].includes(t) ? t : 'string') as 'string' };
+        parts.push(`${k}: ${b.js}`);
+      }
+      out.line(`const ${dv} = { ${parts.join(', ')} };`);
+      tsc = child(sc, { data: { ty: { k: 'input', fields }, js: dv } });
+    }
+    const subject = compileTemplate(tpl.subject, tsc, `${w}/email/subject`);
+    const text = compileTemplate(tpl.body, tsc, `${w}/email/body`);
+    const cta = tpl.cta ? `{ label: ${compileTemplate(tpl.cta.label, tsc, `${w}/email/cta`)}, url: ${compileTemplate(tpl.cta.url, tsc, `${w}/email/cta`)} }` : 'null';
+    out.line(`await rt.outbox!.send(tx, { to: ${to.js}, template: ${JSON.stringify(m.template)}, subject: ${subject}, text: ${text}, cta: ${cta} });`);
+    return sc;
+  }
+
+  if ('enqueue' in step) {
+    // P2: a background job, queued inside this write (it starts once the write commits)
+    const job = model.jobs.get(step.enqueue.job);
+    if (!job) {
+      d.error(`${w}/enqueue/job`, `no job "${step.enqueue.job}"${suggest(step.enqueue.job, model.jobs.keys())} (a workflow file of kind "job")`);
+      return sc;
+    }
+    const parts = Object.entries(step.enqueue.input ?? {}).map(([k, x]) => {
+      if (!(k in job.input)) d.error(`${w}/enqueue/input/${k}`, `job ${job.name} takes no input "${k}"${suggest(k, Object.keys(job.input))}`);
+      return `${k}: ${compileExpr(x, sc, `${w}/enqueue/input/${k}`).js}`;
+    });
+    for (const [k, f] of Object.entries(job.input)) if ('required' in f && f.required && !(k in (step.enqueue.input ?? {}))) d.error(`${w}/enqueue/input`, `job ${job.name} needs input "${k}"`);
+    const v = step.as ? out.alias(step.as) : out.tmp('job');
+    out.line(`const ${v} = await rt.jobs!.enqueue(tx, ctx.actor, ${JSON.stringify(job.name)}, { ${parts.join(', ')} });`);
+    return declareAlias(sc, step.as, { ty: SCALAR('string'), js: v }, w);
   }
 
   if ('chat' in step) {
@@ -526,8 +739,8 @@ function compileStep(step: Step, sc: Scope, out: Out, env: StepEnv, w: string): 
     for (const [key, spec] of Object.entries(a.set)) {
       const kw = `${w}/aggregate/set/${key}`;
       const target = e.field.get(key);
-      if (!target || (target.type !== 'int' && target.type !== 'money')) {
-        d.error(kw, `${e.name}.${key} must be an int or money field`);
+      if (!target || (target.type !== 'int' && target.type !== 'money' && target.type !== 'decimal')) {
+        d.error(kw, `${e.name}.${key} must be an int, money or decimal field (an average belongs in a decimal: it needs no scale)`);
         continue;
       }
       const [ofName, ofField] = spec.of.split('.');
@@ -542,6 +755,17 @@ function compileStep(step: Step, sc: Scope, out: Out, env: StepEnv, w: string): 
         d.error(kw, `"${spec.of}": ${spec.fn} needs a field (e.g. ${of.name}.rating)`);
         continue;
       }
+      // a total or an average is of numbers (stars kept as ONE…FIVE can't be averaged: keep them as an int 1–5)
+      const ofType = ofField ? of.field.get(ofField)?.type : undefined;
+      const numeric = ofType === 'int' || ofType === 'money' || ofType === 'decimal';
+      if ((spec.fn === 'sum' || spec.fn === 'avg') && !numeric) {
+        d.error(kw, `"${spec.of}": ${spec.fn} needs a number field (int, money, decimal); ${of.name}.${ofField} is ${ofType}`);
+        continue;
+      }
+      if ((spec.fn === 'min' || spec.fn === 'max') && !numeric && ofType !== 'date' && ofType !== 'datetime') {
+        d.error(kw, `"${spec.of}": ${spec.fn} needs a number or a date; ${of.name}.${ofField} is ${ofType}`);
+        continue;
+      }
       const extra = spec.where ? `, ...${compileWhere(spec.where, of, sc, `${kw}/where`)}` : '';
       const where = `{ ${via.fk}: ${id}${extra} }`;
       const v = out.tmp('agg');
@@ -553,7 +777,8 @@ function compileStep(step: Step, sc: Scope, out: Out, env: StepEnv, w: string): 
         out.line(`const ${v} = await tx.${of.delegate}.aggregate({ where: ${where}, _${spec.fn}: { ${ofField}: true } });`);
         const raw = `${v}._${spec.fn}.${ofField}`;
         const fallback = spec.fn === 'sum' || !target.optional ? '0' : 'null';
-        value = spec.scale ? `(${raw} == null ? ${fallback} : Math.round(Number(${raw}) * ${spec.scale}))` : `(${raw} ?? ${fallback})`;
+        // a decimal keeps the exact figure; an int keeps it ×scale (4.3 stored ×10 as 43)
+        value = spec.scale && target.type !== 'decimal' ? `(${raw} == null ? ${fallback} : Math.round(Number(${raw}) * ${spec.scale}))` : `(${raw} ?? ${fallback})`;
       }
       data.push(`${key}: ${value}`);
     }
@@ -591,7 +816,7 @@ function compileStep(step: Step, sc: Scope, out: Out, env: StepEnv, w: string): 
         .map(([k, x]) => `${k}: ${compileExpr(x as never, sc, `${at}/${k}`).js}`)
         .join(', ')} }`;
     if ('quote' in op) {
-      const v = aliasJs(step.as ?? 'q');
+      const v = out.alias(step.as ?? 'q');
       out.line(`const ${v} = await rt.stay!.quoteOrFail(tx, ${args(op.quote, `${w}/stay/quote`)});`);
       return declareAlias(sc, step.as ?? 'q', { ty: { k: 'quote' }, js: v }, w);
     }
@@ -608,7 +833,7 @@ function compileStep(step: Step, sc: Scope, out: Out, env: StepEnv, w: string): 
     }
     const q_ = step.dispatch.quote;
     const args = Object.entries(q_).map(([k, x]) => `${k}: ${compileExpr(x as never, sc, `${w}/dispatch/quote/${k}`).js}`).join(', ');
-    const v = aliasJs(step.as ?? 'q');
+    const v = out.alias(step.as ?? 'q');
     out.line(`const ${v} = await rt.dispatch!.quoteOrFail(tx, { ${args} });`);
     return declareAlias(sc, step.as ?? 'q', { ty: { k: 'tripQuote' }, js: v }, w);
   }
@@ -648,7 +873,7 @@ export function compileLinesChecks(inputs: Record<string, InputField>, sc: Scope
     out.open(`for (const ${li} of (ctx.input.${name} ?? []) as { item: string; quantity: number }[]) {`);
     out.line(`if (${li}Seen.has(${li}.item)) rt.fail(400, 'Each item can only be listed once');`);
     out.line(`${li}Seen.add(${li}.item);`);
-    out.line(`const ${item} = await tx.${e.delegate}.findFirst({ where: { id: ${li}.item, ${list.ty.fk}: ${list.ty.parentJs} ?? '' } });`);
+    out.line(`const ${item} = await tx.${e.delegate}.findFirst({ where: { id: ${li}.item, ${listMatch(list.ty)} } });`);
     out.line(`if (!${item}) rt.fail(400, 'That item is not part of this record');`);
     const itemScope = child(sc, { item: { ty: { k: 'row', entity: e.name }, js: item } });
     const max = compileExpr(f.quantity.max, itemScope, `${where}/${name}/quantity/max`);

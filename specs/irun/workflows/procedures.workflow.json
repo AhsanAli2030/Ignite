@@ -1,0 +1,17 @@
+{"kind": "procedures", "procedures": [
+  {
+    "name": "addMenuItem",
+    "label": "Add menu item",
+    "roles": "MANAGER",
+    "input": {"name": {"type": "string", "required": true, "max": 120, "label": "Name"}, "description": {"type": "text", "max": 1000, "label": "Description"}, "course": {"type": "enumOf", "of": "MenuItem.course", "required": true, "label": "Course"}, "price": {"type": "money", "required": true, "min": 0, "label": "Price"}, "available": {"type": "boolean", "label": "Available tonight", "default": true}},
+    "steps": [
+      {
+        "create": "MenuItem",
+        "data": {"name": "$input.name", "description": "$input.description", "course": "$input.course", "price": "$input.price", "available": "$input.available"},
+        "as": "m"
+      }
+    ],
+    "returns": {"id": "$m.id", "message": "Menu item added."}
+  },
+  {"name": "setPrice", "label": "Set price", "subject": "MenuItem", "roles": "MANAGER", "input": {"price": {"type": "money", "required": true, "min": 0, "label": "Price"}}, "steps": [{"set": {"price": "$input.price"}}], "ui": {"successToast": "Price updated."}}
+]}

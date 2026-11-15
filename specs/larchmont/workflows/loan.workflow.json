@@ -1,0 +1,4 @@
+{"$schema": "../../../tools/modctl/schema/app/workflow.v2.schema.json", "kind": "stateMachine", "name": "loanFlow", "label": "Loan", "subject": "Loan", "initial": "OUT", "states": ["OUT", "RETURNED", "LOST"], "final": ["RETURNED"], "transitions": [
+  {"action": "takeBack", "label": "Take back", "from": ["OUT", "LOST"], "to": "RETURNED", "roles": "@DESK", "effects": [{"set": {"returnedOn": "$now", "overdue": false}}]},
+  {"action": "lose", "label": "Mark lost", "from": "OUT", "to": "LOST", "roles": "@DESK", "pre": {"requireNote": "Say what happened"}}
+]}

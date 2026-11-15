@@ -1,0 +1,24 @@
+{"kind": "fragments", "fragments": {
+  "recountSales": [
+    {"aggregate": {
+      "entity": "Performance",
+      "id": "$row.performance",
+      "set": {"ticketsSold": {"fn": "count", "of": "Ticket", "via": "performance", "where": {"paid": true, "state": ["VALID", "SCANNED"]}}, "revenue": {
+        "fn": "sum",
+        "of": "Ticket.price",
+        "via": "performance",
+        "where": {"paid": true, "state": ["VALID", "SCANNED"]}
+      }}
+    }},
+    {"find": "Performance", "id": "$row.performance", "as": "pf"},
+    {"set": {"occupancyPercent": {"mulDiv": ["$pf.ticketsSold", 100, 1200], "round": "halfUp"}}, "on": "$pf"},
+    {"if": {"$pf.ticketsSold": {"gte": 1080}, "$pf.ninetyAlertSentAt": {"isNull": true}}, "then": [
+      {"set": {"ninetyAlertSentAt": "$now"}, "on": "$pf"},
+      {"notify": {
+        "to": {"roles": ["MANAGER"]},
+        "title": "A performance has passed 90% sold ({$pf.ticketsSold} of 1,200)",
+        "kind": "sales"
+      }}
+    ]}
+  ]
+}}

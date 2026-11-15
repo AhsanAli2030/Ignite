@@ -1,0 +1,58 @@
+{
+  "kind": "stateMachine",
+  "name": "taskFlow",
+  "label": "Task",
+  "subject": "Task",
+  "initial": "TO_DO",
+  "states": ["TO_DO", "DOING", "DONE"],
+  "final": ["DONE"],
+  "transitions": [
+    {"action": "start", "label": "Start", "from": "TO_DO", "to": "DOING", "roles": "CREW|SITE_MANAGER|PLANNER", "effects": [
+      {"set": {"openPredecessors": {"count": "$row.dependsOn", "where": {"state": {"ne": "DONE"}}}}},
+      {"assert": {"$row.openPredecessors": 0}, "message": "Waiting on a task it depends on that is not Done yet"}
+    ]},
+    {"action": "startOverride", "label": "Start anyway", "from": "TO_DO", "to": "DOING", "roles": "SITE_MANAGER|PLANNER", "effects": [{"set": {"openPredecessors": {"count": "$row.dependsOn", "where": {"state": {"ne": "DONE"}}}}}], "ui": {
+      "confirm": "Start although predecessors are not Done?"
+    }},
+    {"action": "finish", "label": "Finish", "from": "DOING", "to": "DONE", "roles": "CREW|SITE_MANAGER|PLANNER"},
+    {"action": "pause", "label": "Back to to do", "from": "DOING", "to": "TO_DO", "roles": "CREW|SITE_MANAGER|PLANNER"},
+    {"action": "reopen", "label": "Reopen", "from": "DONE", "to": "DOING", "roles": "SITE_MANAGER|PLANNER", "pre": {"requireNote": "Why is it being reopened?"}}
+  ],
+  "procedures": [
+    {
+      "name": "rescheduleTask",
+      "label": "Reschedule",
+      "subject": "Task",
+      "roles": "PLANNER",
+      "input": {"startDate": {"type": "date", "required": true}, "endDate": {"type": "date", "required": true}},
+      "pre": {"where": [
+        {"test": {"$input.endDate": {"gte": "$input.startDate"}}, "message": "End can't be before start"}
+      ]},
+      "steps": [
+        {"each": "$row.dependents", "as": "d", "do": [
+          {
+            "if": {"$d.state": "TO_DO"},
+            "then": [
+              {
+                "set": {"startDate": {"shift": ["$d.startDate", {"days": {"days": ["$row.startDate", "$input.startDate"]}}]}, "endDate": {
+                  "shift": ["$d.endDate", {"days": {"days": ["$row.startDate", "$input.startDate"]}}]
+                }},
+                "on": "$d"
+              }
+            ],
+            "else": [
+              {"set": {"clashFlag": true}, "on": "$d"},
+              {"notify": {
+                "to": {"roles": ["PLANNER", "SITE_MANAGER"]},
+                "title": "Task {$d.name} clashes after a reschedule",
+                "kind": "schedule"
+              }}
+            ]
+          }
+        ]},
+        {"set": {"startDate": "$input.startDate", "endDate": "$input.endDate"}}
+      ],
+      "ui": {"successToast": "Rescheduled."}
+    }
+  ]
+}

@@ -12,7 +12,7 @@ import { useRouter } from 'next/navigation';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { cn } from '@/lib/utils';
 import { part, type ElBase } from './el-kit';
-import { imageUrl } from './image';
+import { imageUrl, srcOf } from './image';
 import { t } from './text';
 import type { ViewRow } from './view-hooks';
 
@@ -75,7 +75,7 @@ function Viewer({ photos, at, setAt, onClose, alt, parts, tour, onTour }: { phot
             touch.current = null;
           }}
         >
-          <img key={p.url} src={imageUrl(p.url, 2000)} alt={p.caption ?? alt} className="max-h-full max-w-full object-contain animate-in fade-in-0 duration-300" />
+          <img key={srcOf(p.url) || at} src={imageUrl(p.url, 2000)} alt={p.caption ?? alt} className="max-h-full max-w-full object-contain animate-in fade-in-0 duration-300" />
           {/* the next photo, ready before it is asked for */}
           <link rel="preload" as="image" href={imageUrl(photos[(at + 1) % photos.length].url, 2000)} />
           {photos.length > 1 ? (

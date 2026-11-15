@@ -1,0 +1,185 @@
+{"kind": "procedures", "procedures": [
+  {
+    "name": "postComment",
+    "label": "Post comment",
+    "roles": "STUDENT|TEACHER",
+    "input": {"lesson": {"type": "ref", "entity": "Lesson", "required": true}, "enrolment": {"type": "ref", "entity": "Enrolment"}, "body": {"type": "text", "required": true, "max": 5000, "label": "Message"}, "mentions": {"type": "string", "max": 300, "label": "Mentioned teachers"}},
+    "steps": [
+      {"create": "LessonComment", "data": {
+        "lesson": "$input.lesson",
+        "author": "$actor.id",
+        "body": "$input.body",
+        "mentions": "$input.mentions"
+      }},
+      {"if": {"$input.enrolment": {"isNull": false}}, "then": [
+        {"create": "PointsEntry", "data": {
+          "enrolment": "$input.enrolment",
+          "student": "$actor.student.id",
+          "points": 2,
+          "reason": "DISCUSSION_POST"
+        }}
+      ]},
+      {"if": {"$input.mentions": {"isNull": false}}, "then": [
+        {"find": "Lesson", "id": "$input.lesson", "as": "l"},
+        {"find": "Course", "id": "$l.course", "as": "c"},
+        {"find": "Teacher", "id": "$c.teacher", "as": "t"},
+        {"notify": {"to": "$t.user", "title": "You were mentioned in a lesson discussion", "body": "{$input.body}"}}
+      ]}
+    ],
+    "returns": {"message": "Posted."}
+  },
+  {
+    "name": "saveVideoPosition",
+    "label": "Save video position",
+    "roles": "STUDENT",
+    "input": {"enrolment": {"type": "ref", "entity": "Enrolment", "required": true}, "lesson": {"type": "ref", "entity": "Lesson", "required": true}, "seconds": {"type": "int", "required": true, "min": 0}},
+    "steps": [
+      {"find": "LessonProgress", "where": {"enrolment": "$input.enrolment", "lesson": "$input.lesson"}, "as": "lp", "require": false},
+      {
+        "if": {"$lp": {"isNull": true}},
+        "then": [
+          {"create": "LessonProgress", "data": {
+            "enrolment": "$input.enrolment",
+            "lesson": "$input.lesson",
+            "videoPositionSeconds": "$input.seconds",
+            "finished": false
+          }}
+        ],
+        "else": [
+          {"update": "LessonProgress", "where": {"id": "$lp.id"}, "set": {"videoPositionSeconds": "$input.seconds"}}
+        ]
+      }
+    ],
+    "returns": {"message": "Saved."}
+  },
+  {
+    "name": "resetAttempts",
+    "label": "Reset attempts",
+    "roles": "TEACHER|ADMIN",
+    "input": {"test": {"type": "ref", "entity": "Test", "required": true}, "enrolment": {"type": "ref", "entity": "Enrolment", "required": true}},
+    "steps": [
+      {"find": "Test", "id": "$input.test", "as": "t"},
+      {"find": "Course", "id": "$t.course", "as": "c"},
+      {"assert": {"any": [{"$actor.role": "ADMIN"}, {"$c.teacher": "$actor.teacher.id"}]}, "message": "Only the course's teacher can reset attempts.", "status": 403},
+      {"update": "TestAttempt", "where": {"test": "$input.test", "enrolment": "$input.enrolment"}, "set": {"resetByTeacher": true}}
+    ],
+    "returns": {"message": "Attempts reset."}
+  },
+  {
+    "name": "addLesson",
+    "label": "Add lesson",
+    "roles": "TEACHER|ADMIN",
+    "input": {"course": {"type": "ref", "entity": "Course", "required": true}, "title": {"type": "string", "required": true, "max": 200}, "position": {"type": "int", "required": true, "min": 1}, "body": {"type": "text", "required": true}, "videoUrl": {"type": "string", "max": 500}, "durationMinutes": {"type": "int", "min": 0, "max": 1000}},
+    "steps": [
+      {
+        "create": "Lesson",
+        "data": {"course": "$input.course", "title": "$input.title", "position": "$input.position", "body": "$input.body", "videoUrl": "$input.videoUrl", "durationMinutes": "$input.durationMinutes"},
+        "as": "l"
+      },
+      {"aggregate": {
+        "entity": "Course",
+        "id": "$input.course",
+        "set": {"lessonCount": {"fn": "count", "of": "Lesson", "via": "course"}}
+      }}
+    ],
+    "returns": {"id": "$l.id", "message": "Lesson added."}
+  },
+  {
+    "name": "addTest",
+    "label": "Add test",
+    "roles": "TEACHER|ADMIN",
+    "input": {"course": {"type": "ref", "entity": "Course", "required": true}, "title": {"type": "string", "required": true, "max": 200}, "passMark": {"type": "int", "required": true, "min": 1, "max": 100}, "timeLimitMinutes": {"type": "int", "min": 1, "max": 600}, "maxAttempts": {"type": "int", "min": 1, "max": 20}},
+    "steps": [
+      {
+        "create": "Test",
+        "data": {"course": "$input.course", "title": "$input.title", "passMark": "$input.passMark", "timeLimitMinutes": "$input.timeLimitMinutes", "maxAttempts": {"coalesce": ["$input.maxAttempts", 3]}},
+        "as": "t"
+      }
+    ],
+    "returns": {"id": "$t.id", "message": "Test added."}
+  },
+  {
+    "name": "addQuestion",
+    "label": "Add question",
+    "roles": "TEACHER|ADMIN",
+    "input": {"test": {"type": "ref", "entity": "Test", "required": true}, "prompt": {"type": "text", "required": true}, "options": {"type": "text", "required": true, "label": "Options (one per line)"}, "correctAnswer": {"type": "string", "required": true}, "points": {"type": "int", "required": true, "min": 1, "max": 100}},
+    "steps": [
+      {
+        "create": "Question",
+        "data": {"test": "$input.test", "prompt": "$input.prompt", "options": "$input.options", "correctAnswer": "$input.correctAnswer", "points": "$input.points"},
+        "as": "q"
+      }
+    ],
+    "returns": {"id": "$q.id", "message": "Question added."}
+  },
+  {
+    "name": "submitAttempt",
+    "label": "Submit test answers",
+    "roles": "STUDENT",
+    "input": {"test": {"type": "ref", "entity": "Test", "required": true}, "enrolment": {"type": "ref", "entity": "Enrolment", "required": true}, "answers": {
+      "type": "text",
+      "required": true,
+      "label": "Answers (one per line, in question order)"
+    }},
+    "steps": [
+      {"find": "Enrolment", "id": "$input.enrolment", "as": "en"},
+      {"assert": {"$en.student": "$actor.student.id"}, "message": "Not your enrolment.", "status": 403},
+      {"find": "Test", "id": "$input.test", "as": "t"},
+      {"assert": {"$t.course": "$en.course"}, "message": "That test is not in your course."},
+      {
+        "find": "TestAttempt",
+        "where": {"test": "$input.test", "enrolment": "$input.enrolment", "resetByTeacher": false},
+        "orderBy": "attemptNumber:desc",
+        "as": "prev",
+        "require": false
+      },
+      {
+        "if": {"$prev": {"isNull": true}},
+        "then": [
+          {"create": "TestAttempt", "data": {
+            "test": "$input.test",
+            "enrolment": "$input.enrolment",
+            "attemptNumber": 1,
+            "answers": "$input.answers",
+            "score": 0
+          }}
+        ],
+        "else": [
+          {"assert": {"$prev.attemptNumber": {"lt": "$t.maxAttempts"}}, "message": "No attempts left. Ask your teacher to reset them."},
+          {"create": "TestAttempt", "data": {
+            "test": "$input.test",
+            "enrolment": "$input.enrolment",
+            "attemptNumber": {"add": ["$prev.attemptNumber", 1]},
+            "answers": "$input.answers",
+            "score": 0
+          }}
+        ]
+      }
+    ],
+    "returns": {"message": "Answers submitted. Your teacher will mark them."}
+  },
+  {
+    "name": "gradeAttempt",
+    "label": "Grade attempt",
+    "subject": "TestAttempt",
+    "roles": "TEACHER|ADMIN",
+    "input": {"score": {"type": "int", "required": true, "min": 0, "max": 100, "label": "Score (%)"}},
+    "steps": [
+      {"find": "Test", "id": "$row.test", "as": "t"},
+      {"set": {
+        "score": "$input.score",
+        "passed": {"if": {"$input.score": {"gte": "$t.passMark"}}, "then": true, "else": false}
+      }},
+      {"if": {"$input.score": {"gte": "$t.passMark"}}, "then": [
+        {"find": "Enrolment", "id": "$row.enrolment", "as": "en"},
+        {"create": "PointsEntry", "data": {
+          "enrolment": "$row.enrolment",
+          "student": "$en.student",
+          "points": 50,
+          "reason": "TEST_PASSED"
+        }}
+      ]}
+    ],
+    "returns": {"message": "Attempt graded."}
+  }
+]}

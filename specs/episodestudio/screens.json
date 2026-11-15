@@ -1,0 +1,1136 @@
+{
+  "pages": [
+    {
+      "id": "home",
+      "surface": "site",
+      "path": "/",
+      "title": "Episode Studio",
+      "kind": "home",
+      "about": "Landing page for the production company: what the studio makes, and a sign-in button for the team. Guests arrive here only through their own link."
+    },
+    {
+      "id": "login",
+      "surface": "site",
+      "path": "/sign-in",
+      "title": "Sign in",
+      "kind": "auth",
+      "about": "Team sign-in for producers, hosts and editors, with one-click demo accounts and a dark studio photo panel."
+    },
+    {
+      "id": "guest-availability",
+      "surface": "site",
+      "path": "/free/[token]",
+      "title": "When are you free?",
+      "kind": "content",
+      "about": "Public when2meet-style grid reached by a guest's unique link: the guest clicks and drags across time slots between the grid's start and end dates, submits, and can return via the same link to change slots until the request is closed or the end date passes.",
+      "custom": true
+    },
+    {
+      "id": "overview",
+      "surface": "studio",
+      "path": "/studio",
+      "title": "Overview",
+      "kind": "dashboard",
+      "about": "Everyone's starting point: counts of episodes by stage, the next recordings and episodes waiting on the viewer, scoped to what the viewer may see."
+    },
+    {
+      "id": "producer-dashboard",
+      "surface": "studio",
+      "path": "/studio/producer",
+      "title": "Producer dashboard",
+      "roles": "ADMIN|PRODUCER",
+      "kind": "dashboard",
+      "about": "Episodes by stage, upcoming recordings in the next fortnight, recordings with no confirmed booking, and guests who have not answered their availability link.",
+      "custom": true
+    },
+    {
+      "id": "my-schedule",
+      "surface": "studio",
+      "path": "/studio/my-schedule",
+      "title": "My schedule",
+      "roles": "HOST",
+      "kind": "content",
+      "about": "The host's upcoming recordings by day, each with studio, time, guest and a link to the episode brief.",
+      "custom": true
+    },
+    {
+      "id": "editing-queue",
+      "surface": "studio",
+      "path": "/studio/editing-queue",
+      "title": "Editing queue",
+      "roles": "ADMIN|PRODUCER|EDITOR",
+      "kind": "content",
+      "about": "Recorded and in-editing episodes awaiting draft audio, final audio and show notes, oldest first, with a start-editing move and a link into each episode.",
+      "custom": true
+    },
+    {
+      "id": "episodes",
+      "surface": "studio",
+      "path": "/studio/episodes",
+      "title": "Episodes",
+      "kind": "list",
+      "entity": "Episode",
+      "about": "All episodes with show, host, guest, stage and publish date; filter by stage and show, search by title or code.",
+      "lead": "Every episode from idea to published",
+      "empty": "No episodes yet. Add an idea to start the pipeline."
+    },
+    {
+      "id": "episode",
+      "surface": "studio",
+      "path": "/studio/episodes/[id]",
+      "title": "Episode",
+      "kind": "record",
+      "entity": "Episode",
+      "about": "Episode details, workflow moves, draft audio player with clickable progress bar, rich-text show notes, final audio, the guest's availability results, bookings and the comment thread with @mentions.",
+      "lead": "Brief, moves, audio, notes and conversation in one place",
+      "custom": true
+    },
+    {
+      "id": "episode-new",
+      "surface": "studio",
+      "path": "/studio/episodes/new",
+      "title": "New episode",
+      "roles": "ADMIN|PRODUCER",
+      "kind": "form",
+      "entity": "Episode",
+      "about": "Create an episode: title, show, host, producer, optional guest, brief and planned dates.",
+      "lead": "Start an episode with a working title, show and host"
+    },
+    {
+      "id": "episode-edit",
+      "surface": "studio",
+      "path": "/studio/episodes/[id]/edit",
+      "title": "Edit episode",
+      "roles": "ADMIN|PRODUCER|EDITOR",
+      "kind": "form",
+      "entity": "Episode",
+      "about": "Edit an episode's details, upload links for draft and final audio and write show notes.",
+      "lead": "Update the brief, dates, audio and show notes"
+    },
+    {
+      "id": "episode-board",
+      "surface": "studio",
+      "path": "/studio/board",
+      "title": "Episode board",
+      "kind": "content",
+      "about": "Kanban with columns Idea, Recording, Editing and Published; drag a card to make the matching next move. Producers drag any card, editors only cards in Editing, hosts view only.",
+      "custom": true
+    },
+    {
+      "id": "release-plan",
+      "surface": "studio",
+      "path": "/studio/release-plan",
+      "title": "Release plan",
+      "kind": "content",
+      "about": "Season Gantt: each episode a bar from work start to publish date with dependency links; producers drag bars to change dates, refused if it breaks a dependency, flagged red on a booked day or past the publish target. Editors and hosts view.",
+      "custom": true
+    },
+    {
+      "id": "brainstorm",
+      "surface": "studio",
+      "path": "/studio/brainstorm",
+      "title": "Brainstorm board",
+      "roles": "ADMIN|PRODUCER",
+      "kind": "list",
+      "entity": "IdeaNote",
+      "about": "Free-form board of coloured sticky notes: add, edit and drag notes, then turn a note into an episode card in Idea.",
+      "lead": "Loose ideas before they become episodes",
+      "empty": "The board is empty. Add a sticky note.",
+      "custom": true
+    },
+    {
+      "id": "idea-note-new",
+      "surface": "studio",
+      "path": "/studio/brainstorm/new",
+      "title": "New idea note",
+      "roles": "ADMIN|PRODUCER",
+      "kind": "form",
+      "entity": "IdeaNote",
+      "about": "Add a sticky note with text, colour and optional show.",
+      "lead": "Jot down an idea"
+    },
+    {
+      "id": "guests",
+      "surface": "studio",
+      "path": "/studio/guests",
+      "title": "Guests",
+      "roles": "ADMIN|PRODUCER",
+      "kind": "list",
+      "entity": "Guest",
+      "about": "Guest directory searchable by name or email.",
+      "lead": "Everyone who has been, or will be, on the mic",
+      "empty": "No guests yet. Add one to send an availability link."
+    },
+    {
+      "id": "guest",
+      "surface": "studio",
+      "path": "/studio/guests/[id]",
+      "title": "Guest",
+      "roles": "ADMIN|PRODUCER",
+      "kind": "record",
+      "entity": "Guest",
+      "about": "One guest's contact details and bio, their episodes and availability requests.",
+      "lead": "Contact details, bio and past episodes"
+    },
+    {
+      "id": "guest-new",
+      "surface": "studio",
+      "path": "/studio/guests/new",
+      "title": "New guest",
+      "roles": "ADMIN|PRODUCER",
+      "kind": "form",
+      "entity": "Guest",
+      "about": "Create or edit a guest: name, email, phone, bio.",
+      "lead": "Add a guest to the directory"
+    },
+    {
+      "id": "studios",
+      "surface": "studio",
+      "path": "/studio/studios",
+      "title": "Studios",
+      "roles": "ADMIN|PRODUCER",
+      "kind": "list",
+      "entity": "Studio",
+      "about": "The recording rooms with location, seats and equipment.",
+      "lead": "The two recording rooms",
+      "empty": "No studios yet. Add a room to start booking."
+    },
+    {
+      "id": "studio",
+      "surface": "studio",
+      "path": "/studio/studios/[id]",
+      "title": "Studio",
+      "roles": "ADMIN|PRODUCER",
+      "kind": "record",
+      "entity": "Studio",
+      "about": "One room's details and equipment notes, with its upcoming bookings.",
+      "lead": "Equipment and upcoming sessions"
+    },
+    {
+      "id": "studio-new",
+      "surface": "studio",
+      "path": "/studio/studios/new",
+      "title": "New studio",
+      "roles": "ADMIN",
+      "kind": "form",
+      "entity": "Studio",
+      "about": "Create or edit a studio.",
+      "lead": "Add a recording room"
+    },
+    {
+      "id": "studio-schedule",
+      "surface": "studio",
+      "path": "/studio/schedule",
+      "title": "Studio schedule",
+      "roles": "ADMIN|PRODUCER|HOST",
+      "kind": "list",
+      "entity": "Booking",
+      "about": "Weekly schedule with one row per studio showing bookings by time; overlapping confirmed bookings are highlighted as clashes. Hosts see only their own sessions.",
+      "lead": "Which room is booked when",
+      "custom": true
+    },
+    {
+      "id": "bookings",
+      "surface": "studio",
+      "path": "/studio/bookings",
+      "title": "Bookings",
+      "roles": "ADMIN|PRODUCER",
+      "kind": "list",
+      "entity": "Booking",
+      "about": "List of studio bookings with episode, studio, times and state; filter by studio and state.",
+      "lead": "Every studio session, upcoming first",
+      "empty": "Nothing booked yet. Book a studio for an episode."
+    },
+    {
+      "id": "booking",
+      "surface": "studio",
+      "path": "/studio/bookings/[id]",
+      "title": "Booking",
+      "roles": "ADMIN|PRODUCER",
+      "kind": "record",
+      "entity": "Booking",
+      "about": "A booking's episode, studio and times, with mark-completed and cancel (note required) moves.",
+      "lead": "One recording session"
+    },
+    {
+      "id": "booking-new",
+      "surface": "studio",
+      "path": "/studio/bookings/new",
+      "title": "Book a studio",
+      "roles": "ADMIN|PRODUCER",
+      "kind": "form",
+      "entity": "Booking",
+      "about": "Pick an episode, studio, start and end; a clash with a confirmed booking or an end before the start is refused.",
+      "lead": "Reserve a room for a recording"
+    },
+    {
+      "id": "shows",
+      "surface": "studio",
+      "path": "/studio/shows",
+      "title": "Shows",
+      "roles": "ADMIN|PRODUCER",
+      "kind": "list",
+      "entity": "Show",
+      "about": "Podcast series with cadence and episode counts.",
+      "lead": "Your podcast series",
+      "empty": "No shows yet. Create the first series."
+    },
+    {
+      "id": "show",
+      "surface": "studio",
+      "path": "/studio/shows/[id]",
+      "title": "Show",
+      "roles": "ADMIN|PRODUCER",
+      "kind": "record",
+      "entity": "Show",
+      "about": "One show's description and cadence with the list of its episodes by stage.",
+      "lead": "A series and all its episodes"
+    },
+    {
+      "id": "show-new",
+      "surface": "studio",
+      "path": "/studio/shows/new",
+      "title": "New show",
+      "roles": "ADMIN|PRODUCER",
+      "kind": "form",
+      "entity": "Show",
+      "about": "Create or edit a show: title, description, cadence.",
+      "lead": "Start a new series"
+    },
+    {
+      "id": "availability-requests",
+      "surface": "studio",
+      "path": "/studio/availability",
+      "title": "Availability requests",
+      "roles": "ADMIN|PRODUCER",
+      "kind": "list",
+      "entity": "AvailabilityRequest",
+      "about": "Requests with guest, episode, grid dates and state (Sent, Responded, Closed); filter by state.",
+      "lead": "Links sent to guests and who has answered",
+      "empty": "No requests sent. Invite a guest from an episode."
+    },
+    {
+      "id": "availability-request",
+      "surface": "studio",
+      "path": "/studio/availability/[id]",
+      "title": "Availability request",
+      "roles": "ADMIN|PRODUCER",
+      "kind": "record",
+      "entity": "AvailabilityRequest",
+      "about": "Request details with the copyable guest link, the free slots the guest marked, and a close-request move.",
+      "lead": "The guest link and the slots they marked"
+    },
+    {
+      "id": "availability-request-new",
+      "surface": "studio",
+      "path": "/studio/availability/new",
+      "title": "Send availability link",
+      "roles": "ADMIN|PRODUCER",
+      "kind": "form",
+      "entity": "AvailabilityRequest",
+      "about": "Choose episode, guest and grid dates; a unique guest link is generated.",
+      "lead": "Ask a guest when they are free"
+    },
+    {
+      "id": "availability-slots",
+      "surface": "studio",
+      "path": "/studio/availability/slots",
+      "title": "Free slots",
+      "roles": "ADMIN|PRODUCER",
+      "kind": "list",
+      "entity": "AvailabilitySlot",
+      "about": "All free slots by request with start and end, to compare against studio bookings.",
+      "lead": "Time blocks guests marked free",
+      "empty": "No guest has marked time yet."
+    },
+    {
+      "id": "availability-slot",
+      "surface": "studio",
+      "path": "/studio/availability/slots/[id]",
+      "title": "Free slot",
+      "roles": "ADMIN|PRODUCER",
+      "kind": "record",
+      "entity": "AvailabilitySlot",
+      "about": "A slot's request, guest, episode and times, with a link to book a studio in it.",
+      "lead": "One block of guest time"
+    },
+    {
+      "id": "comments",
+      "surface": "studio",
+      "path": "/studio/comments",
+      "title": "Comments",
+      "kind": "list",
+      "entity": "Comment",
+      "about": "Recent comments across the viewer's episodes with author, episode and mentions; search the text.",
+      "lead": "Team conversation across episodes",
+      "empty": "No comments yet. Start one from an episode."
+    },
+    {
+      "id": "comment",
+      "surface": "studio",
+      "path": "/studio/comments/[id]",
+      "title": "Comment",
+      "kind": "record",
+      "entity": "Comment",
+      "about": "One comment with its author, mentioned teammates and a link back to the episode.",
+      "lead": "A comment and where it was posted"
+    },
+    {
+      "id": "reports",
+      "surface": "studio",
+      "path": "/studio/reports",
+      "title": "Reports",
+      "roles": "ADMIN|PRODUCER",
+      "kind": "dashboard",
+      "about": "Episodes per stage per show by week, booked hours per studio against available hours, and episodes published against planned dates per show.",
+      "custom": true
+    },
+    {
+      "id": "inbox",
+      "surface": "studio",
+      "path": "/studio/notifications",
+      "title": "Notifications",
+      "kind": "inbox",
+      "about": "Mentions, guest availability answers and recordings within 48 hours with no booking."
+    },
+    {
+      "id": "profile",
+      "surface": "studio",
+      "path": "/studio/profile",
+      "title": "Profile and settings",
+      "kind": "settings",
+      "about": "The signed-in person's profile, password and notification preferences.",
+      "lead": "Your name, password and notification choices"
+    }
+  ],
+  "surfaces": {
+    "site": {
+      "layout": "storefront",
+      "access": "public",
+      "basePath": "/",
+      "home": "home"
+    },
+    "studio": {
+      "layout": "console",
+      "access": "ADMIN|PRODUCER|HOST|EDITOR",
+      "basePath": "/studio",
+      "home": "overview",
+      "menu": "studio"
+    }
+  },
+  "navbar": {
+    "notifications": {
+      "roles": "ADMIN|PRODUCER|HOST|EDITOR",
+      "page": "inbox"
+    },
+    "account": {
+      "signedOut": [
+        {
+          "label": "Sign in",
+          "page": "login",
+          "icon": "Mic"
+        }
+      ],
+      "byRole": {
+        "PRODUCER": [
+          {
+            "label": "Producer desk",
+            "page": "producer-dashboard",
+            "icon": "Clapperboard"
+          },
+          {
+            "label": "Release plan",
+            "page": "release-plan",
+            "icon": "GanttChart"
+          },
+          {
+            "label": "Profile",
+            "page": "profile",
+            "icon": "Settings"
+          }
+        ],
+        "HOST": [
+          {
+            "label": "My recordings",
+            "page": "my-schedule",
+            "icon": "CalendarClock"
+          },
+          {
+            "label": "Episode board",
+            "page": "episode-board",
+            "icon": "Kanban"
+          },
+          {
+            "label": "Profile",
+            "page": "profile",
+            "icon": "Settings"
+          }
+        ],
+        "EDITOR": [
+          {
+            "label": "Edit bay",
+            "page": "editing-queue",
+            "icon": "AudioWaveform"
+          },
+          {
+            "label": "Episode board",
+            "page": "episode-board",
+            "icon": "Kanban"
+          },
+          {
+            "label": "Profile",
+            "page": "profile",
+            "icon": "Settings"
+          }
+        ],
+        "ADMIN": [
+          {
+            "label": "Overview",
+            "page": "overview",
+            "icon": "SlidersHorizontal"
+          },
+          {
+            "label": "Reports",
+            "page": "reports",
+            "icon": "ChartNoAxesCombined"
+          },
+          {
+            "label": "Profile",
+            "page": "profile",
+            "icon": "Settings"
+          }
+        ]
+      }
+    }
+  },
+  "footer": {
+    "note": "© Episode Studio",
+    "about": "Planning, booking and publishing for podcast teams."
+  },
+  "menus": {
+    "studio": [
+      {
+        "label": "Today",
+        "items": [
+          {
+            "label": "Overview",
+            "page": "overview",
+            "icon": "LayoutGrid"
+          },
+          {
+            "label": "Producer desk",
+            "page": "producer-dashboard",
+            "icon": "Clapperboard",
+            "roles": "ADMIN|PRODUCER"
+          },
+          {
+            "label": "My schedule",
+            "page": "my-schedule",
+            "icon": "CalendarClock",
+            "roles": "HOST"
+          },
+          {
+            "label": "Editing queue",
+            "page": "editing-queue",
+            "icon": "AudioWaveform",
+            "roles": "ADMIN|PRODUCER|EDITOR",
+            "badge": {
+              "entity": "Episode",
+              "states": [
+                "RECORDED",
+                "EDITING"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "label": "Production",
+        "items": [
+          {
+            "label": "Episodes",
+            "page": "episodes",
+            "icon": "Podcast"
+          },
+          {
+            "label": "Episode board",
+            "page": "episode-board",
+            "icon": "Kanban"
+          },
+          {
+            "label": "Release plan",
+            "page": "release-plan",
+            "icon": "GanttChart"
+          },
+          {
+            "label": "Brainstorm",
+            "page": "brainstorm",
+            "icon": "Lightbulb",
+            "roles": "ADMIN|PRODUCER"
+          },
+          {
+            "label": "Shows",
+            "page": "shows",
+            "icon": "Radio",
+            "roles": "ADMIN|PRODUCER"
+          }
+        ]
+      },
+      {
+        "label": "Guests and rooms",
+        "items": [
+          {
+            "label": "Guest directory",
+            "page": "guests",
+            "icon": "Users",
+            "roles": "ADMIN|PRODUCER"
+          },
+          {
+            "label": "Availability requests",
+            "page": "availability-requests",
+            "icon": "CalendarCheck",
+            "roles": "ADMIN|PRODUCER",
+            "badge": {
+              "entity": "AvailabilityRequest",
+              "states": [
+                "SENT"
+              ]
+            }
+          },
+          {
+            "label": "Studio schedule",
+            "page": "studio-schedule",
+            "icon": "CalendarRange",
+            "roles": "ADMIN|PRODUCER|HOST"
+          },
+          {
+            "label": "Reports",
+            "page": "reports",
+            "icon": "ChartNoAxesCombined",
+            "roles": "ADMIN|PRODUCER"
+          }
+        ]
+      }
+    ]
+  },
+  "labels": {
+    "entities": {
+      "Show": {
+        "name": "Show",
+        "plural": "Shows",
+        "icon": "Radio"
+      },
+      "Episode": {
+        "name": "Episode",
+        "plural": "Episodes",
+        "icon": "Podcast"
+      },
+      "Guest": {
+        "name": "Guest",
+        "plural": "Guests",
+        "icon": "UserRoundCheck"
+      },
+      "Studio": {
+        "name": "Studio",
+        "plural": "Studios",
+        "icon": "Speaker"
+      },
+      "Booking": {
+        "name": "Studio booking",
+        "plural": "Studio bookings",
+        "icon": "DoorOpen"
+      },
+      "AvailabilityRequest": {
+        "name": "Availability request",
+        "plural": "Availability requests",
+        "icon": "CalendarCheck"
+      },
+      "AvailabilitySlot": {
+        "name": "Free slot",
+        "plural": "Free slots",
+        "icon": "Clock"
+      },
+      "Comment": {
+        "name": "Comment",
+        "plural": "Comments",
+        "icon": "MessageSquare"
+      },
+      "IdeaNote": {
+        "name": "Idea note",
+        "plural": "Idea notes",
+        "icon": "StickyNote"
+      },
+      "EpisodeDependency": {
+        "name": "Dependency",
+        "plural": "Dependencies",
+        "icon": "Link"
+      }
+    },
+    "states": {
+      "episodeFlow": {
+        "IDEA": {
+          "text": "Idea",
+          "tone": "muted",
+          "icon": "Lightbulb"
+        },
+        "PLANNING": {
+          "text": "Planning",
+          "tone": "info",
+          "icon": "ClipboardList"
+        },
+        "BOOKED": {
+          "text": "Booked",
+          "tone": "primary",
+          "icon": "CalendarCheck"
+        },
+        "RECORDED": {
+          "text": "Recorded",
+          "tone": "warning",
+          "icon": "Mic"
+        },
+        "EDITING": {
+          "text": "Editing",
+          "tone": "warning",
+          "icon": "AudioWaveform"
+        },
+        "READY": {
+          "text": "Ready to publish",
+          "tone": "success",
+          "icon": "BadgeCheck"
+        },
+        "PUBLISHED": {
+          "text": "Published",
+          "tone": "success",
+          "icon": "Radio"
+        },
+        "CANCELLED": {
+          "text": "Cancelled",
+          "tone": "danger",
+          "icon": "Ban"
+        }
+      },
+      "bookingFlow": {
+        "CONFIRMED": {
+          "text": "Confirmed",
+          "tone": "info",
+          "icon": "CalendarCheck"
+        },
+        "COMPLETED": {
+          "text": "Completed",
+          "tone": "success",
+          "icon": "CircleCheck"
+        },
+        "CANCELLED": {
+          "text": "Cancelled",
+          "tone": "danger",
+          "icon": "Ban"
+        }
+      },
+      "availabilityRequestFlow": {
+        "SENT": {
+          "text": "Sent",
+          "tone": "warning",
+          "icon": "Send"
+        },
+        "RESPONDED": {
+          "text": "Responded",
+          "tone": "success",
+          "icon": "MailCheck"
+        },
+        "CLOSED": {
+          "text": "Closed",
+          "tone": "muted",
+          "icon": "Lock"
+        }
+      }
+    },
+    "enums": {
+      "Show.cadence": {
+        "WEEKLY": {
+          "text": "Weekly"
+        },
+        "FORTNIGHTLY": {
+          "text": "Fortnightly"
+        },
+        "MONTHLY": {
+          "text": "Monthly"
+        },
+        "IRREGULAR": {
+          "text": "Irregular"
+        }
+      },
+      "IdeaNote.colour": {
+        "YELLOW": {
+          "text": "Yellow"
+        },
+        "PINK": {
+          "text": "Pink"
+        },
+        "BLUE": {
+          "text": "Blue"
+        },
+        "GREEN": {
+          "text": "Green"
+        }
+      }
+    },
+    "fields": {
+      "Episode.hostName": "Host",
+      "Episode.planStart": "Work starts",
+      "Episode.audioUrl": "Final audio",
+      "Episode.draftAudioUrl": "Draft audio",
+      "Studio.capacity": "Seats",
+      "AvailabilityRequest.windowStart": "Grid from",
+      "AvailabilityRequest.windowEnd": "Grid to",
+      "AvailabilityRequest.shareLink": "Guest link",
+      "Booking.startsAt": "Starts",
+      "Booking.endsAt": "Ends"
+    }
+  },
+  "auth": {
+    "signInPage": "login",
+    "landing": {
+      "PRODUCER": "producer-dashboard",
+      "HOST": "my-schedule",
+      "EDITOR": "editing-queue",
+      "ADMIN": "overview",
+      "*": "overview"
+    }
+  },
+  "entities": {
+    "Show": {
+      "api": {
+        "list": "ADMIN|PRODUCER|HOST|EDITOR",
+        "detail": "ADMIN|PRODUCER|HOST|EDITOR",
+        "create": "ADMIN|PRODUCER",
+        "update": "ADMIN|PRODUCER",
+        "delete": "ADMIN"
+      },
+      "ui": {
+        "list": [
+          "title",
+          "cadence",
+          "description"
+        ],
+        "form": [
+          "title",
+          "slug",
+          "cadence",
+          "description"
+        ],
+        "search": [
+          "title"
+        ]
+      },
+      "detail": {
+        "include": {
+          "episodes": [
+            "code",
+            "title",
+            "hostName",
+            "publishDate"
+          ]
+        }
+      }
+    },
+    "Guest": {
+      "api": {
+        "list": "ADMIN|PRODUCER",
+        "detail": "ADMIN|PRODUCER",
+        "create": "ADMIN|PRODUCER",
+        "update": "ADMIN|PRODUCER",
+        "delete": "ADMIN"
+      },
+      "ui": {
+        "list": [
+          "name",
+          "email",
+          "phone"
+        ],
+        "form": [
+          "name",
+          "email",
+          "phone",
+          "bio"
+        ],
+        "search": [
+          "name",
+          "email"
+        ]
+      },
+      "detail": {
+        "include": {
+          "episodes": [
+            "code",
+            "title",
+            "publishDate"
+          ],
+          "availabilityRequests": [
+            "episode",
+            "windowStart",
+            "windowEnd"
+          ]
+        }
+      }
+    },
+    "Studio": {
+      "api": {
+        "list": "ADMIN|PRODUCER|HOST",
+        "detail": "ADMIN|PRODUCER|HOST",
+        "create": "ADMIN",
+        "update": "ADMIN|PRODUCER",
+        "delete": "ADMIN"
+      },
+      "ui": {
+        "list": [
+          "name",
+          "location",
+          "capacity"
+        ],
+        "form": [
+          "name",
+          "location",
+          "capacity",
+          "equipment",
+          "bookingSeq"
+        ],
+        "search": [
+          "name",
+          "location"
+        ]
+      },
+      "detail": {
+        "include": {
+          "bookings": [
+            "episode",
+            "startsAt",
+            "endsAt"
+          ]
+        }
+      }
+    },
+    "Episode": {
+      "api": {
+        "list": "ADMIN|PRODUCER|HOST|EDITOR",
+        "detail": "ADMIN|PRODUCER|HOST|EDITOR",
+        "create": "ADMIN|PRODUCER",
+        "update": "ADMIN|PRODUCER|EDITOR",
+        "delete": "ADMIN"
+      },
+      "ui": {
+        "list": [
+          "code",
+          "title",
+          "show",
+          "hostName",
+          "guest",
+          "publishDate"
+        ],
+        "form": [
+          "title",
+          "show",
+          "hostName",
+          "hostUser",
+          "producer",
+          "guest",
+          "brief",
+          "planStart",
+          "publishDate",
+          "draftAudioUrl",
+          "audioUrl",
+          "showNotes"
+        ],
+        "search": [
+          "title",
+          "code",
+          "hostName"
+        ],
+        "dateField": "publishDate"
+      },
+      "detail": {
+        "include": {
+          "comments": [
+            "author",
+            "body",
+            "postedAt"
+          ],
+          "bookings": [
+            "studio",
+            "startsAt",
+            "endsAt"
+          ],
+          "availabilityRequests": [
+            "guest",
+            "windowStart",
+            "windowEnd"
+          ]
+        }
+      }
+    },
+    "EpisodeDependency": {
+      "api": {
+        "list": "ADMIN|PRODUCER|HOST|EDITOR",
+        "detail": "ADMIN|PRODUCER|HOST|EDITOR",
+        "create": "ADMIN|PRODUCER",
+        "update": "ADMIN|PRODUCER",
+        "delete": "ADMIN|PRODUCER"
+      },
+      "ui": {
+        "list": [
+          "episode",
+          "dependsOn"
+        ],
+        "form": [
+          "episode",
+          "dependsOn"
+        ]
+      }
+    },
+    "Booking": {
+      "api": {
+        "list": "ADMIN|PRODUCER|HOST",
+        "detail": "ADMIN|PRODUCER|HOST",
+        "create": "ADMIN|PRODUCER",
+        "update": "ADMIN|PRODUCER",
+        "delete": "ADMIN"
+      },
+      "ui": {
+        "list": [
+          "episode",
+          "studio",
+          "startsAt",
+          "endsAt"
+        ],
+        "form": [
+          "episode",
+          "studio",
+          "startsAt",
+          "endsAt"
+        ],
+        "search": [],
+        "dateField": "startsAt"
+      }
+    },
+    "AvailabilityRequest": {
+      "api": {
+        "list": "ADMIN|PRODUCER",
+        "detail": "ADMIN|PRODUCER",
+        "create": "ADMIN|PRODUCER",
+        "update": "ADMIN|PRODUCER",
+        "delete": "ADMIN"
+      },
+      "ui": {
+        "list": [
+          "episode",
+          "guest",
+          "windowStart",
+          "windowEnd",
+          "respondedAt"
+        ],
+        "form": [
+          "episode",
+          "guest",
+          "windowStart",
+          "windowEnd"
+        ],
+        "search": [],
+        "public": [
+          "windowStart",
+          "windowEnd",
+          "token"
+        ],
+        "publicKey": "token"
+      },
+      "publicWhere": {
+        "state": [
+          "SENT",
+          "RESPONDED"
+        ]
+      },
+      "detail": {
+        "include": {
+          "slots": [
+            "startsAt",
+            "endsAt"
+          ]
+        }
+      }
+    },
+    "Comment": {
+      "api": {
+        "list": "ADMIN|PRODUCER|HOST|EDITOR",
+        "detail": "ADMIN|PRODUCER|HOST|EDITOR",
+        "create": "ADMIN|PRODUCER|HOST|EDITOR",
+        "update": "ADMIN",
+        "delete": "ADMIN"
+      },
+      "ui": {
+        "list": [
+          "episode",
+          "author",
+          "body",
+          "postedAt"
+        ],
+        "form": [
+          "episode",
+          "body"
+        ],
+        "search": [
+          "body",
+          "mentions"
+        ],
+        "dateField": "postedAt"
+      }
+    },
+    "IdeaNote": {
+      "api": {
+        "list": "ADMIN|PRODUCER",
+        "detail": "ADMIN|PRODUCER",
+        "create": "ADMIN|PRODUCER",
+        "update": "ADMIN|PRODUCER",
+        "delete": "ADMIN|PRODUCER"
+      },
+      "ui": {
+        "list": [
+          "text",
+          "colour",
+          "show",
+          "episode"
+        ],
+        "form": [
+          "text",
+          "colour",
+          "show",
+          "posX",
+          "posY"
+        ],
+        "search": [
+          "text"
+        ]
+      }
+    },
+    "AvailabilitySlot": {
+      "api": {
+        "list": "ADMIN|PRODUCER",
+        "detail": "ADMIN|PRODUCER",
+        "create": "ADMIN|PRODUCER",
+        "update": "ADMIN|PRODUCER",
+        "delete": "ADMIN|PRODUCER"
+      },
+      "ui": {
+        "list": [
+          "request",
+          "startsAt",
+          "endsAt"
+        ],
+        "form": [
+          "request",
+          "startsAt",
+          "endsAt"
+        ],
+        "search": [],
+        "dateField": "startsAt"
+      }
+    }
+  }
+}

@@ -5,6 +5,7 @@
  * icons, and for a guest favourite a laurel with the big score.
  */
 import * as React from 'react';
+import { starScore } from './kinds';
 import { cn } from '@/lib/utils';
 import { number, numOf, part, type ElBase, type IconComp } from './el-kit';
 import { ElRating } from './el-rating';
@@ -48,8 +49,7 @@ export function ElReviewSummary({
   v,
 }: ElBase & { rating: unknown; count: unknown; scale?: number; categories?: { label: string; value: unknown; icon?: IconComp }[]; favorite?: unknown; favoriteText?: string }) {
   const n = numOf(count);
-  const div = scale > 5 ? scale : 1;
-  const score = numOf(rating) / div;
+  const score = starScore(numOf(rating), scale);
   const shown = number(score, { minimumFractionDigits: 1, maximumFractionDigits: 2 });
   if (!n) {
     return (
@@ -59,7 +59,7 @@ export function ElReviewSummary({
       </div>
     );
   }
-  const cats = (categories ?? []).map((c) => ({ ...c, score: numOf(c.value) / div }));
+  const cats = (categories ?? []).map((c) => ({ ...c, score: starScore(numOf(c.value), scale) }));
   const catGrid = cats.length ? (
     <div {...part('reviews', 'categories', parts, cn('grid gap-x-8 overflow-hidden', variant === 'hero' ? 'grid-cols-2 gap-y-4 @lg:grid-cols-3 @4xl:grid-cols-6 @4xl:gap-y-0' : 'grid-cols-1 @xl:grid-cols-2'))}>
       {cats.map((c) => {

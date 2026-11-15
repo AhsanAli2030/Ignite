@@ -1,0 +1,89 @@
+{
+  "kind": "stateMachine",
+  "name": "jobFlow",
+  "label": "Job",
+  "subject": "Job",
+  "initial": "UNASSIGNED",
+  "states": ["UNASSIGNED", "SCHEDULED", "EN_ROUTE", "IN_PROGRESS", "AWAITING_SIGNOFF", "COMPLETED", "CANCELLED", "NO_ACCESS", "UNSAFE_CAPPED_OFF"],
+  "final": ["COMPLETED", "CANCELLED"],
+  "transitions": [
+    {"action": "assign", "label": "Assign engineer", "from": ["UNASSIGNED"], "to": "SCHEDULED", "roles": "OFFICE", "pre": {"requireFields": ["engineer"]}, "effects": [
+      {"notify": {"to": "$row.engineer.user", "title": "New job assigned: {date:start}", "kind": "jobs"}}
+    ]},
+    {"action": "setOff", "label": "Set off to job", "from": ["SCHEDULED"], "to": "EN_ROUTE", "roles": "ENGINEER"},
+    {"action": "start", "label": "Start job", "from": ["SCHEDULED", "EN_ROUTE"], "to": "IN_PROGRESS", "roles": "ENGINEER"},
+    {
+      "action": "requestSignoff",
+      "label": "Request customer sign-off",
+      "from": ["IN_PROGRESS"],
+      "to": "AWAITING_SIGNOFF",
+      "roles": "ENGINEER",
+      "effects": [
+        {"find": "JobSheet", "where": {"job": "$row.id", "safetyCheckPassed": false}, "as": "failed", "require": false},
+        {"if": {"$failed.id": {"isNull": false}}, "then": [
+          {"notify": {
+            "to": {"roles": ["OFFICE"]},
+            "title": "Visit finished with failed safety checks",
+            "kind": "safety"
+          }}
+        ]}
+      ],
+      "implements": ["R5"]
+    },
+    {
+      "action": "complete",
+      "label": "Complete with signature",
+      "from": ["AWAITING_SIGNOFF"],
+      "to": "COMPLETED",
+      "roles": "ENGINEER",
+      "pre": {"exists": [
+        {"entity": "JobSheet", "where": {"job": "$row.id", "customerSignature": {"isNull": false}}, "message": "Customer signature must be captured on the job sheet first"}
+      ]},
+      "effects": [{"set": {"completedAt": "$now"}}]
+    },
+    {"action": "unassign", "label": "Unassign", "from": ["SCHEDULED"], "to": "UNASSIGNED", "roles": "OFFICE", "effects": [{"set": {"engineer": null}}]},
+    {"action": "cancel", "label": "Cancel job", "from": ["UNASSIGNED", "SCHEDULED"], "to": "CANCELLED", "roles": "OFFICE", "pre": {"requireNote": "Why is the job cancelled?"}, "ui": {"danger": true}},
+    {
+      "action": "markNoAccess",
+      "label": "Mark no access",
+      "from": ["EN_ROUTE", "IN_PROGRESS"],
+      "to": "NO_ACCESS",
+      "roles": "ENGINEER",
+      "pre": {"requireNote": "Describe the no-access attempt", "exists": [
+        {"entity": "JobSheet", "where": {"job": "$row.id", "photos": {"isNull": false}}, "message": "Attach a photo to the job sheet first"}
+      ]},
+      "effects": [
+        {"notify": {
+          "to": {"roles": ["OFFICE"]},
+          "title": "No access at job on {date:start}",
+          "body": "{$note}",
+          "kind": "visits"
+        }}
+      ]
+    },
+    {
+      "action": "markUnsafe",
+      "label": "Cap off as unsafe",
+      "from": ["IN_PROGRESS"],
+      "to": "UNSAFE_CAPPED_OFF",
+      "roles": "ENGINEER",
+      "pre": {"requireNote": "Describe why the boiler is unsafe", "exists": [
+        {
+          "entity": "JobSheet",
+          "where": {"job": "$row.id", "photos": {"isNull": false}, "warningNoticeSignature": {"isNull": false}},
+          "message": "A photo and the customer's signed warning notice are required"
+        }
+      ]},
+      "effects": [
+        {"notify": {
+          "to": {"roles": ["OFFICE"]},
+          "title": "Boiler capped off as unsafe on {date:start}",
+          "body": "{$note}",
+          "kind": "visits"
+        }}
+      ]
+    },
+    {"action": "rebook", "label": "Rebook with engineer", "from": ["NO_ACCESS", "UNSAFE_CAPPED_OFF"], "to": "SCHEDULED", "roles": "OFFICE", "pre": {"requireFields": ["engineer"]}},
+    {"action": "cancelAfterVisit", "label": "Cancel job", "from": ["NO_ACCESS", "UNSAFE_CAPPED_OFF"], "to": "CANCELLED", "roles": "OFFICE", "pre": {"requireNote": "Why is the job cancelled?"}, "ui": {"danger": true}}
+  ]
+}

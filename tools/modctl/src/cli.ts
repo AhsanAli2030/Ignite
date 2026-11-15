@@ -55,7 +55,7 @@ const USAGE =
   'usage: modctl <install|remove|list|doctor|gen|project|project:sync> [name] [--dry|--check] [--force] [--root=<dir>]\n' +
   '       modctl project <name> --modules=<a,b> [--web-port=3200] [--api-port=3201]\n' +
   '       modctl project:sync <name> [--dry] [--force]   (push chassis fixes into a project)\n' +
-  '       modctl app:check|app:create|app:data|app:gen|app:test <app> [--spec=<dir>] [--replace] [--reset-db] [--no-scenarios]\n' +
+  '       modctl app:check|app:create|app:data|app:gen|app:test <app> [--spec=<dir>] [--replace] [--reset-db] [--no-scenarios] [--no-db]\n' +
   '       modctl app:kit-sync [--check]   (the website kit\'s pieces into the app runtime)\n' +
   '       modctl app:schemas   (write tools/modctl/schema/app/*.json)\n' +
   '       modctl app:fmt <app> [--check]   (spec files in the compact house format)';
@@ -139,6 +139,7 @@ async function main(): Promise<number> {
         out: args.kv.get('out'),
         browser: args.kv.get('browser'),
         headed: flags.has('--headed'),
+        noDb: flags.has('--no-db'),
       };
       if (args.cmd === 'app:check') return app.runAppCheck(args.name, opts);
       if (args.cmd === 'app:create') return app.runAppCreate(args.name, opts);

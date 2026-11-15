@@ -86,3 +86,19 @@ export const ICONS = ['home', 'star', 'heart', 'sun', 'leaf', 'map-pin', 'coffee
 export const LANGUAGES = ['English', 'English, Spanish', 'English, French', 'English, Urdu', 'English, Arabic', 'English, German', 'English, Portuguese'];
 export const CAPTIONS = ['Morning light in the main room', 'View from the front door', 'Freshly renovated', 'The quiet corner', 'Ready for the weekend', 'Details that matter', 'Open and airy', 'Just around the corner'];
 export const TAGS = ['new, popular', 'seasonal', 'staff pick', 'best value', 'limited', 'family friendly', 'accessible', 'eco'];
+/** Short pieces of source code, for `source` fields (a lesson's starter code, a rule, a query). */
+export const SOURCES = [
+  'function total(items) {\n  return items.reduce((sum, item) => sum + item.price * item.qty, 0);\n}\n',
+  'def fizzbuzz(n):\n    for i in range(1, n + 1):\n        if i % 15 == 0:\n            print("FizzBuzz")\n        elif i % 3 == 0:\n            print("Fizz")\n        elif i % 5 == 0:\n            print("Buzz")\n        else:\n            print(i)\n',
+  'SELECT customer, SUM(amount) AS spent\nFROM orders\nWHERE placed_at >= CURRENT_DATE - INTERVAL 30 DAY\nGROUP BY customer\nORDER BY spent DESC;\n',
+  'const greet = (name: string): string => `Hello, ${name}!`;\n\nconsole.log(greet("world"));\n',
+];
+
+/** Short code samples for rich text in an app about code (a lesson's body). */
+export const CODE_SNIPPETS = [
+  'function greet(name) {\n  return `Hello, ${name}!`;\n}\n\nconsole.log(greet("Ada"));',
+  'const total = [3, 5, 8].reduce((sum, n) => sum + n, 0);\nconsole.log(total); // 16',
+  'for (let i = 1; i <= 3; i++) {\n  console.log(`Step ${i}`);\n}',
+  'def area(width, height):\n    return width * height\n\nprint(area(4, 5))',
+  'const user = { name: "Sam", level: 2 };\nconst { name } = user;\nconsole.log(name);',
+];

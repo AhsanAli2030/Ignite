@@ -2,6 +2,7 @@
 
 /** Kit element `rating`: stars that show a score (half stars, the count) or take one (hover preview, a word per star). */
 import * as React from 'react';
+import { starScore } from './kinds';
 import { cn } from '@/lib/utils';
 import { number, numOf, part, type ElBase, type ElForm } from './el-kit';
 import { t, tn } from './text';
@@ -29,7 +30,7 @@ function Display({ value, scale, count, size, variant, parts, className }: { val
   const n = numOf(value, Number.NaN);
   const c = count === undefined || count === null ? undefined : numOf(count);
   // no score yet (or zero, which only a place without reviews has): "New"
-  const score = Number.isNaN(n) || n === 0 ? undefined : n / (scale > 5 ? scale : 1);
+  const score = Number.isNaN(n) || n === 0 ? undefined : starScore(n, scale);
   const label = score === undefined ? t('el.rating.new') : t('el.rating.outOf', { value: number(score, { maximumFractionDigits: 2 }) });
   const fullLabel = c !== undefined && score !== undefined ? `${label}, ${tn('el.rating.reviews', c)}` : label;
   if (score === undefined || c === 0) {

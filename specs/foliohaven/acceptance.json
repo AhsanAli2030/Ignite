@@ -1,0 +1,509 @@
+{"actors": {"admin": {"role": "ADMIN"}}, "cases": [
+  {
+    "id": "C1",
+    "title": "Maya places a posted order",
+    "rules": ["R1", "R2", "R4", "R26", "R28"],
+    "actors": {"m": {"register": "customerSignup"}},
+    "steps": [
+      {
+        "as": "m",
+        "do": "placeOrder",
+        "with": {"fulfilment": "POST", "deliveryAddress": "1 Test Street", "book1": "ref:Book:title=The Salt Road Home", "qty1": 2, "book2": "ref:Book:title=A Lantern for Winter Hollow", "qty2": 1},
+        "save": "o"
+      },
+      {"read": "Order", "on": "$o", "as": "m", "save": "row", "check": [
+        {"path": "$row.state", "equals": "PLACED"},
+        {"path": "$row.total", "equals": 61450}
+      ]},
+      {"list": "Book", "query": {"slug": "a-lantern-for-winter-hollow"}, "as": "m", "save": "b", "check": [{"path": "$b.data.0.stock", "equals": 1}]}
+    ],
+    "browser": true
+  },
+  {"id": "C4", "title": "Ordering more copies than in stock is refused", "rules": ["R2"], "actors": {"m": {"register": "customerSignup"}}, "steps": [
+    {
+      "as": "m",
+      "do": "placeOrder",
+      "with": {"fulfilment": "COLLECT_IN_SHOP", "book1": "ref:Book:title=Quiet Orchards", "qty1": 5},
+      "expect": "refused"
+    },
+    {"list": "Book", "query": {"slug": "quiet-orchards"}, "as": "m", "save": "b", "check": [{"path": "$b.data.0.stock", "equals": 4}]},
+    {
+      "as": "m",
+      "do": "placeOrder",
+      "with": {"fulfilment": "COLLECT_IN_SHOP", "book1": "ref:Book:title=Quiet Orchards", "qty1": 4},
+      "save": "o"
+    },
+    {"list": "Book", "query": {"slug": "quiet-orchards"}, "as": "m", "save": "b2", "check": [{"path": "$b2.data.0.stock", "equals": 0}]}
+  ]},
+  {"id": "C5", "title": "Zero quantity is refused", "rules": ["R2"], "actors": {"m": {"register": "customerSignup"}}, "steps": [
+    {
+      "as": "m",
+      "do": "placeOrder",
+      "with": {"fulfilment": "COLLECT_IN_SHOP", "book1": "ref:Book:title=The Salt Road Home", "qty1": 0},
+      "expect": "refused"
+    }
+  ]},
+  {"id": "C6", "title": "Posted order without an address is refused", "rules": ["R5"], "actors": {"m": {"register": "customerSignup"}}, "steps": [
+    {"as": "m", "do": "placeOrder", "with": {"fulfilment": "POST", "book1": "ref:Book:title=The Salt Road Home", "qty1": 1}, "expect": "refused"},
+    {
+      "as": "m",
+      "do": "placeOrder",
+      "with": {"fulfilment": "COLLECT_IN_SHOP", "book1": "ref:Book:title=The Salt Road Home", "qty1": 1},
+      "save": "o"
+    }
+  ]},
+  {"id": "C7", "title": "No low-stock warning above 2 copies", "rules": ["R28", "R4"], "actors": {"m": {"register": "customerSignup"}}, "steps": [
+    {
+      "as": "m",
+      "do": "placeOrder",
+      "with": {"fulfilment": "COLLECT_IN_SHOP", "book1": "ref:Book:title=The Cartographer's Daughter", "qty1": 2},
+      "save": "o"
+    },
+    {"list": "Book", "query": {"slug": "the-cartographers-daughter"}, "as": "m", "save": "b", "check": [{"path": "$b.data.0.stock", "equals": 40}]}
+  ]},
+  {
+    "id": "C8",
+    "title": "Tom fulfils a posted order",
+    "rules": ["R6", "R8"],
+    "actors": {"m": {"register": "customerSignup"}, "t": {"role": "BOOKSELLER"}},
+    "steps": [
+      {
+        "as": "m",
+        "do": "placeOrder",
+        "with": {"fulfilment": "POST", "deliveryAddress": "1 Test Street", "book1": "ref:Book:title=The Salt Road Home", "qty1": 1},
+        "save": "o"
+      },
+      {"as": "t", "do": "orderFlow.pack", "on": "$o"},
+      {"read": "Order", "on": "$o", "as": "t", "save": "r1", "check": [{"path": "$r1.state", "equals": "PACKED"}]},
+      {"as": "t", "do": "orderFlow.ship", "on": "$o"},
+      {"read": "Order", "on": "$o", "as": "t", "save": "r2", "check": [{"path": "$r2.state", "equals": "SHIPPED"}]},
+      {"as": "t", "do": "orderFlow.deliver", "on": "$o"},
+      {"read": "Order", "on": "$o", "as": "t", "save": "r3", "check": [{"path": "$r3.state", "equals": "DELIVERED"}]}
+    ],
+    "browser": true
+  },
+  {"id": "C9", "title": "Shipping a collect-in-shop order is refused", "rules": ["R6"], "actors": {"m": {"register": "customerSignup"}, "t": {"role": "BOOKSELLER"}}, "steps": [
+    {
+      "as": "m",
+      "do": "placeOrder",
+      "with": {"fulfilment": "COLLECT_IN_SHOP", "book1": "ref:Book:title=The Salt Road Home", "qty1": 1},
+      "save": "o"
+    },
+    {"as": "t", "do": "orderFlow.pack", "on": "$o"},
+    {"as": "t", "do": "orderFlow.ship", "on": "$o", "expect": "refused"},
+    {"read": "Order", "on": "$o", "as": "t", "save": "r", "check": [{"path": "$r.state", "equals": "PACKED"}]}
+  ]},
+  {"id": "C10", "title": "Ready for collection on a posted order is refused", "rules": ["R7"], "actors": {"m": {"register": "customerSignup"}, "t": {"role": "BOOKSELLER"}}, "steps": [
+    {
+      "as": "m",
+      "do": "placeOrder",
+      "with": {"fulfilment": "POST", "deliveryAddress": "1 Test Street", "book1": "ref:Book:title=The Salt Road Home", "qty1": 1},
+      "save": "o"
+    },
+    {"as": "t", "do": "orderFlow.pack", "on": "$o"},
+    {"as": "t", "do": "orderFlow.readyForCollection", "on": "$o", "expect": "refused"},
+    {"read": "Order", "on": "$o", "as": "t", "save": "r", "check": [{"path": "$r.state", "equals": "PACKED"}]}
+  ]},
+  {
+    "id": "C11",
+    "title": "Collect-in-shop order is collected",
+    "rules": ["R7", "R8"],
+    "actors": {"m": {"register": "customerSignup"}, "t": {"role": "BOOKSELLER"}},
+    "steps": [
+      {
+        "as": "m",
+        "do": "placeOrder",
+        "with": {"fulfilment": "COLLECT_IN_SHOP", "book1": "ref:Book:title=The Salt Road Home", "qty1": 1},
+        "save": "o"
+      },
+      {"as": "t", "do": "orderFlow.pack", "on": "$o"},
+      {"as": "t", "do": "orderFlow.readyForCollection", "on": "$o"},
+      {"read": "Order", "on": "$o", "as": "t", "save": "r1", "check": [{"path": "$r1.state", "equals": "READY_FOR_COLLECTION"}]},
+      {"as": "t", "do": "orderFlow.collect", "on": "$o"},
+      {"read": "Order", "on": "$o", "as": "t", "save": "r2", "check": [{"path": "$r2.state", "equals": "COLLECTED"}]}
+    ],
+    "browser": true
+  },
+  {"id": "C12", "title": "Customer can't fulfil orders", "rules": ["R8"], "actors": {"m": {"register": "customerSignup"}}, "steps": [
+    {
+      "as": "m",
+      "do": "placeOrder",
+      "with": {"fulfilment": "COLLECT_IN_SHOP", "book1": "ref:Book:title=The Salt Road Home", "qty1": 1},
+      "save": "o"
+    },
+    {"as": "m", "do": "orderFlow.pack", "on": "$o", "expect": 403},
+    {"read": "Order", "on": "$o", "as": "m", "save": "r", "check": [{"path": "$r.state", "equals": "PLACED"}]}
+  ]},
+  {
+    "id": "C13",
+    "title": "Maya cancels a placed order",
+    "rules": ["R9", "R10"],
+    "actors": {"maya": {"register": true}},
+    "steps": [
+      {"read": "Book", "on": "ref:Book:slug=the-cartographers-daughter", "as": "maya", "save": "b1pre"},
+      {"read": "Book", "on": "ref:Book:slug=the-salt-road-home", "as": "maya", "save": "b2pre"},
+      {
+        "as": "maya",
+        "do": "placeOrder",
+        "with": {"fulfilment": "POST", "deliveryAddress": "1 Test Street", "book1": "ref:Book:slug=the-cartographers-daughter", "qty1": 2, "book2": "ref:Book:slug=the-salt-road-home", "qty2": 1},
+        "save": "order"
+      },
+      {"read": "Order", "on": "$order", "as": "maya", "save": "o1", "check": [
+        {"path": "$o1.total", "equals": 48200},
+        {"path": "$o1.state", "equals": "PLACED"}
+      ]},
+      {"as": "maya", "do": "orderFlow.cancel", "on": "$order", "with": {"note": "Changed my mind"}},
+      {"read": "Order", "on": "$order", "as": "maya", "save": "o2", "check": [
+        {"path": "$o2.state", "equals": "CANCELLED"},
+        {"path": "$o2.refundedTotal", "equals": 48200}
+      ]},
+      {"read": "Book", "on": "ref:Book:slug=the-cartographers-daughter", "as": "maya", "save": "b1post", "check": [{"path": "$b1post.stock", "equals": "$b1pre.stock"}]},
+      {"read": "Book", "on": "ref:Book:slug=the-salt-road-home", "as": "maya", "save": "b2post", "check": [{"path": "$b2post.stock", "equals": "$b2pre.stock"}]}
+    ],
+    "browser": true
+  },
+  {"id": "C14", "title": "Cancelling a shipped order is refused", "rules": ["R9"], "actors": {"maya": {"register": true}, "tom": {"role": "BOOKSELLER"}}, "steps": [
+    {
+      "as": "maya",
+      "do": "placeOrder",
+      "with": {"fulfilment": "POST", "deliveryAddress": "1 Test Street", "book1": "ref:Book:slug=the-cartographers-daughter", "qty1": 2, "book2": "ref:Book:slug=the-salt-road-home", "qty2": 1},
+      "save": "order"
+    },
+    {"as": "tom", "do": "orderFlow.pack", "on": "$order"},
+    {"as": "tom", "do": "orderFlow.ship", "on": "$order"},
+    {"as": "maya", "do": "orderFlow.cancel", "on": "$order", "with": {"note": "Too late"}, "expect": "refused"},
+    {"read": "Order", "on": "$order", "as": "maya", "save": "o", "check": [
+      {"path": "$o.state", "equals": "SHIPPED"},
+      {"path": "$o.refundedTotal", "equals": 0}
+    ]}
+  ]},
+  {"id": "C15", "title": "Cancelling without a reason is refused", "rules": ["R9"], "actors": {"maya": {"register": true}}, "steps": [
+    {
+      "as": "maya",
+      "do": "placeOrder",
+      "with": {"fulfilment": "POST", "deliveryAddress": "1 Test Street", "book1": "ref:Book:slug=the-cartographers-daughter", "qty1": 2, "book2": "ref:Book:slug=the-salt-road-home", "qty2": 1},
+      "save": "order"
+    },
+    {"as": "maya", "do": "orderFlow.cancel", "on": "$order", "with": {}, "expect": "refused"},
+    {"read": "Order", "on": "$order", "as": "maya", "save": "o", "check": [{"path": "$o.state", "equals": "PLACED"}]}
+  ]},
+  {"id": "C26", "title": "Zero seats is refused", "rules": ["R16"], "actors": {"c": {"register": "customerSignup"}}, "steps": [
+    {"as": "c", "do": "bookEvent", "with": {"event": "ref:Event:slug=an-evening-of-poetry-by-candlelight", "seats": 0}, "expect": "refused"},
+    {"list": "EventBooking", "query": {}, "as": "c", "save": "rows", "check": [{"path": "$rows.total", "equals": 0}]}
+  ]},
+  {
+    "id": "C16",
+    "title": "One out-of-stock line is refunded",
+    "rules": ["R11"],
+    "actors": {"maya": {"register": true}, "tom": {"role": "BOOKSELLER"}},
+    "steps": [
+      {
+        "as": "maya",
+        "do": "placeOrder",
+        "with": {"fulfilment": "POST", "deliveryAddress": "1 Test Street", "book1": "ref:Book:slug=the-cartographers-daughter", "qty1": 2, "book2": "ref:Book:slug=the-salt-road-home", "qty2": 1},
+        "save": "order"
+      },
+      {"list": "OrderLine", "query": {"order": "$order.id"}, "as": "tom", "save": "lines", "check": [{"path": "$lines.total", "equals": 2}]},
+      {"as": "tom", "do": "orderLineFlow.refundLine", "on": "$lines.data.1", "with": {"note": "Out of stock"}},
+      {"read": "OrderLine", "on": "$lines.data.1", "as": "tom", "save": "l2", "check": [{"path": "$l2.state", "equals": "REFUNDED_OUT_OF_STOCK"}]},
+      {"read": "OrderLine", "on": "$lines.data.0", "as": "tom", "save": "l1", "check": [{"path": "$l1.state", "equals": "ACTIVE"}]},
+      {"read": "Order", "on": "$order", "as": "maya", "save": "o", "check": [
+        {"path": "$o.refundedTotal", "equals": 22600},
+        {"path": "$o.state", "equals": "PLACED"}
+      ]}
+    ],
+    "browser": true
+  },
+  {"id": "C27", "title": "Booking a cancelled or completed event is refused", "rules": ["R18"], "actors": {"c": {"register": "customerSignup"}}, "steps": [
+    {"as": "c", "do": "bookEvent", "with": {"event": "ref:Event:slug=mystery-night-whodunit-panel", "seats": 1}, "expect": "refused"},
+    {"as": "c", "do": "bookEvent", "with": {"event": "ref:Event:slug=childrens-story-hour-with-puppets", "seats": 1}, "expect": "refused"},
+    {"list": "EventBooking", "query": {}, "as": "c", "save": "rows", "check": [{"path": "$rows.total", "equals": 0}]}
+  ]},
+  {"id": "C28", "title": "Booking an event that has started is refused", "rules": ["R18"], "actors": {"tom": {"role": "BOOKSELLER"}, "c": {"register": "customerSignup"}}, "steps": [
+    {"as": "tom", "do": "editEvent", "on": "ref:Event:slug=an-evening-of-poetry-by-candlelight", "with": {"startsAt": "now+1h", "endsAt": "now+4h", "capacity": 100}},
+    {"clock": "+2h"},
+    {"as": "c", "do": "bookEvent", "with": {"event": "ref:Event:slug=an-evening-of-poetry-by-candlelight", "seats": 1}, "expect": "refused"},
+    {"list": "EventBooking", "query": {}, "as": "c", "save": "rows", "check": [{"path": "$rows.total", "equals": 0}]}
+  ]},
+  {"id": "C17", "title": "Cancelling after a line refund refunds only the rest", "rules": ["R10", "R11"], "actors": {"maya": {"register": true}, "tom": {"role": "BOOKSELLER"}}, "steps": [
+    {"read": "Book", "on": "ref:Book:slug=the-cartographers-daughter", "as": "maya", "save": "b1pre"},
+    {
+      "as": "maya",
+      "do": "placeOrder",
+      "with": {"fulfilment": "POST", "deliveryAddress": "1 Test Street", "book1": "ref:Book:slug=the-cartographers-daughter", "qty1": 2, "book2": "ref:Book:slug=the-salt-road-home", "qty2": 1},
+      "save": "order"
+    },
+    {"read": "Book", "on": "ref:Book:slug=the-salt-road-home", "as": "maya", "save": "b2mid"},
+    {"list": "OrderLine", "query": {"order": "$order.id"}, "as": "tom", "save": "lines"},
+    {"as": "tom", "do": "orderLineFlow.refundLine", "on": "$lines.data.1", "with": {"note": "Out of stock"}},
+    {"as": "maya", "do": "orderFlow.cancel", "on": "$order", "with": {"note": "Changed my mind"}},
+    {"read": "Order", "on": "$order", "as": "maya", "save": "o", "check": [
+      {"path": "$o.state", "equals": "CANCELLED"},
+      {"path": "$o.refundedTotal", "equals": 48200}
+    ]},
+    {"read": "Book", "on": "ref:Book:slug=the-cartographers-daughter", "as": "maya", "save": "b1post", "check": [{"path": "$b1post.stock", "equals": "$b1pre.stock"}]},
+    {"read": "Book", "on": "ref:Book:slug=the-salt-road-home", "as": "maya", "save": "b2post", "check": [{"path": "$b2post.stock", "equals": "$b2mid.stock"}]}
+  ]},
+  {"id": "C18", "title": "Customer can't refund a line", "rules": ["R11"], "actors": {"maya": {"register": true}, "tom": {"role": "BOOKSELLER"}}, "steps": [
+    {
+      "as": "maya",
+      "do": "placeOrder",
+      "with": {"fulfilment": "POST", "deliveryAddress": "1 Test Street", "book1": "ref:Book:slug=the-cartographers-daughter", "qty1": 2, "book2": "ref:Book:slug=the-salt-road-home", "qty2": 1},
+      "save": "order"
+    },
+    {"list": "OrderLine", "query": {"order": "$order.id"}, "as": "tom", "save": "lines"},
+    {"as": "maya", "do": "orderLineFlow.refundLine", "on": "$lines.data.1", "with": {"note": "Out of stock"}, "expect": 403},
+    {"read": "OrderLine", "on": "$lines.data.1", "as": "tom", "save": "l", "check": [{"path": "$l.state", "equals": "ACTIVE"}]},
+    {"read": "Order", "on": "$order", "as": "maya", "save": "o", "check": [{"path": "$o.refundedTotal", "equals": 0}]}
+  ]},
+  {"id": "C30", "title": "Customer cancel inside 48 hours is refused", "rules": ["R19"], "actors": {"tom": {"role": "BOOKSELLER"}, "c": {"register": "customerSignup"}}, "steps": [
+    {"as": "tom", "do": "editEvent", "on": "ref:Event:slug=an-evening-of-poetry-by-candlelight", "with": {"startsAt": "now+49h", "endsAt": "now+52h", "capacity": 100}},
+    {"as": "c", "do": "bookEvent", "with": {"event": "ref:Event:slug=an-evening-of-poetry-by-candlelight", "seats": 2}, "save": "b"},
+    {"clock": "+2h"},
+    {"as": "c", "do": "eventBookingFlow.cancelBooking", "on": "$b", "expect": "refused"},
+    {"read": "EventBooking", "on": "$b", "as": "c", "save": "row", "check": [
+      {"path": "$row.state", "equals": "CONFIRMED"},
+      {"path": "$row.refundedAmount", "equals": 0}
+    ]}
+  ]},
+  {"id": "C19", "title": "Line refund on a delivered order is refused", "rules": ["R12"], "actors": {"maya": {"register": true}, "tom": {"role": "BOOKSELLER"}}, "steps": [
+    {
+      "as": "maya",
+      "do": "placeOrder",
+      "with": {"fulfilment": "POST", "deliveryAddress": "1 Test Street", "book1": "ref:Book:slug=the-cartographers-daughter", "qty1": 2, "book2": "ref:Book:slug=the-salt-road-home", "qty2": 1},
+      "save": "order"
+    },
+    {"as": "tom", "do": "orderFlow.pack", "on": "$order"},
+    {"as": "tom", "do": "orderFlow.ship", "on": "$order"},
+    {"as": "tom", "do": "orderFlow.deliver", "on": "$order"},
+    {"list": "OrderLine", "query": {"order": "$order.id"}, "as": "tom", "save": "lines"},
+    {"as": "tom", "do": "orderLineFlow.refundLine", "on": "$lines.data.1", "with": {"note": "Out of stock"}, "expect": "refused"},
+    {"read": "OrderLine", "on": "$lines.data.1", "as": "tom", "save": "l", "check": [{"path": "$l.state", "equals": "ACTIVE"}]}
+  ]},
+  {"id": "C31", "title": "Cancel at exactly 48 hours is allowed", "rules": ["R19", "R20"], "actors": {"tom": {"role": "BOOKSELLER"}, "c": {"register": "customerSignup"}}, "steps": [
+    {"as": "tom", "do": "editEvent", "on": "ref:Event:slug=an-evening-of-poetry-by-candlelight", "with": {"startsAt": "now+50h", "endsAt": "now+53h", "capacity": 100}},
+    {"as": "c", "do": "bookEvent", "with": {"event": "ref:Event:slug=an-evening-of-poetry-by-candlelight", "seats": 2}, "save": "b"},
+    {"clock": "+2h"},
+    {"as": "c", "do": "eventBookingFlow.cancelBooking", "on": "$b"},
+    {"read": "EventBooking", "on": "$b", "as": "c", "save": "row", "check": [
+      {"path": "$row.state", "equals": "CANCELLED"},
+      {"path": "$row.refundedAmount", "equals": "$row.amountPaid"},
+      {"path": "$row.amountPaid", "gt": 0}
+    ]}
+  ]},
+  {
+    "id": "C20",
+    "title": "Collection reminder at 7 days",
+    "rules": ["R13"],
+    "actors": {"maya": {"register": true}, "tom": {"role": "BOOKSELLER"}},
+    "steps": [
+      {
+        "as": "maya",
+        "do": "placeOrder",
+        "with": {"fulfilment": "COLLECT_IN_SHOP", "book1": "ref:Book:slug=the-cartographers-daughter", "qty1": 2},
+        "save": "order"
+      },
+      {"as": "tom", "do": "orderFlow.pack", "on": "$order"},
+      {"as": "tom", "do": "orderFlow.readyForCollection", "on": "$order"},
+      {"clock": "+7d"},
+      {"do": "timers"},
+      {"read": "Order", "on": "$order", "as": "maya", "save": "o", "check": [
+        {"path": "$o.state", "equals": "READY_FOR_COLLECTION"},
+        {"path": "$o.collectionReminderSentAt", "isNull": false}
+      ]}
+    ],
+    "browser": true
+  },
+  {
+    "id": "C21",
+    "title": "Uncollected order is cancelled at 14 days",
+    "rules": ["R14", "R10"],
+    "actors": {"maya": {"register": true}, "tom": {"role": "BOOKSELLER"}},
+    "steps": [
+      {"read": "Book", "on": "ref:Book:slug=the-cartographers-daughter", "as": "maya", "save": "bpre"},
+      {
+        "as": "maya",
+        "do": "placeOrder",
+        "with": {"fulfilment": "COLLECT_IN_SHOP", "book1": "ref:Book:slug=the-cartographers-daughter", "qty1": 2},
+        "save": "order"
+      },
+      {"as": "tom", "do": "orderFlow.pack", "on": "$order"},
+      {"as": "tom", "do": "orderFlow.readyForCollection", "on": "$order"},
+      {"clock": "+14d"},
+      {"do": "timers"},
+      {"read": "Order", "on": "$order", "as": "maya", "save": "o", "check": [
+        {"path": "$o.state", "equals": "CANCELLED"},
+        {"path": "$o.total", "equals": 25600},
+        {"path": "$o.refundedTotal", "equals": 25600}
+      ]},
+      {"read": "Book", "on": "ref:Book:slug=the-cartographers-daughter", "as": "maya", "save": "bpost", "check": [{"path": "$bpost.stock", "equals": "$bpre.stock"}]}
+    ],
+    "browser": true
+  },
+  {"id": "C22", "title": "Early cancel of an uncollected order is refused", "rules": ["R14"], "actors": {"maya": {"register": true}, "tom": {"role": "BOOKSELLER"}}, "steps": [
+    {
+      "as": "maya",
+      "do": "placeOrder",
+      "with": {"fulfilment": "COLLECT_IN_SHOP", "book1": "ref:Book:slug=the-cartographers-daughter", "qty1": 2},
+      "save": "order"
+    },
+    {"as": "tom", "do": "orderFlow.pack", "on": "$order"},
+    {"as": "tom", "do": "orderFlow.readyForCollection", "on": "$order"},
+    {"clock": "+13d"},
+    {"as": "tom", "do": "orderFlow.expireCollection", "on": "$order", "with": {"note": "Uncollected"}, "expect": "refused"},
+    {"read": "Order", "on": "$order", "as": "maya", "save": "o", "check": [{"path": "$o.state", "equals": "READY_FOR_COLLECTION"}]}
+  ]},
+  {
+    "id": "C23",
+    "title": "Maya books seats at the poetry reading",
+    "rules": ["R15", "R16", "R17", "R27"],
+    "actors": {"maya": {"register": true}, "tom": {"role": "BOOKSELLER"}},
+    "steps": [
+      {"as": "tom", "do": "editEvent", "on": "ref:Event:slug=an-evening-of-poetry-by-candlelight", "with": {"startsAt": "now+{n}d@10:00", "endsAt": "now+{n}d@12:00", "capacity": 40}},
+      {"as": "maya", "do": "bookEvent", "with": {"event": "ref:Event:slug=an-evening-of-poetry-by-candlelight", "seats": 2}, "save": "bk"},
+      {"read": "EventBooking", "on": "$bk", "as": "maya", "save": "b", "check": [
+        {"path": "$b.state", "equals": "CONFIRMED"},
+        {"path": "$b.seats", "equals": 2},
+        {"path": "$b.amountPaid", "equals": 7800}
+      ]}
+    ],
+    "browser": true
+  },
+  {
+    "id": "C33",
+    "title": "Shop cancels an event",
+    "rules": ["R21"],
+    "actors": {"tom": {"role": "BOOKSELLER"}, "eleanor": {"role": "OWNER"}, "c1": {"register": "customerSignup"}, "c2": {"register": "customerSignup"}, "c3": {"register": "customerSignup"}, "c4": {"register": "customerSignup"}},
+    "steps": [
+      {"as": "tom", "do": "editEvent", "on": "ref:Event:slug=meet-the-author-book-signing", "with": {"startsAt": "now+10h", "endsAt": "now+13h", "capacity": 100}},
+      {"as": "c4", "do": "bookEvent", "with": {"event": "ref:Event:slug=meet-the-author-book-signing", "seats": 1}, "save": "b4"},
+      {"as": "tom", "do": "eventBookingFlow.cancelBooking", "on": "$b4"},
+      {"read": "EventBooking", "on": "$b4", "as": "c4", "save": "b4before"},
+      {"as": "c1", "do": "bookEvent", "with": {"event": "ref:Event:slug=meet-the-author-book-signing", "seats": 1}, "save": "b1"},
+      {"as": "c2", "do": "bookEvent", "with": {"event": "ref:Event:slug=meet-the-author-book-signing", "seats": 2}, "save": "b2"},
+      {"as": "c3", "do": "bookEvent", "with": {"event": "ref:Event:slug=meet-the-author-book-signing", "seats": 3}, "save": "b3"},
+      {"as": "eleanor", "do": "eventFlow.cancelEvent", "on": "ref:Event:slug=meet-the-author-book-signing", "with": {"note": "Author unwell"}},
+      {"read": "EventBooking", "on": "$b1", "as": "c1", "save": "r1", "check": [
+        {"path": "$r1.state", "equals": "CANCELLED"},
+        {"path": "$r1.refundedAmount", "equals": "$r1.amountPaid"}
+      ]},
+      {"read": "EventBooking", "on": "$b2", "as": "c2", "save": "r2", "check": [
+        {"path": "$r2.state", "equals": "CANCELLED"},
+        {"path": "$r2.refundedAmount", "equals": "$r2.amountPaid"}
+      ]},
+      {"read": "EventBooking", "on": "$b3", "as": "c3", "save": "r3", "check": [
+        {"path": "$r3.state", "equals": "CANCELLED"},
+        {"path": "$r3.refundedAmount", "equals": "$r3.amountPaid"}
+      ]},
+      {"read": "EventBooking", "on": "$b4", "as": "c4", "save": "r4", "check": [
+        {"path": "$r4.state", "equals": "CANCELLED"},
+        {"path": "$r4.refundedAmount", "equals": "$b4before.refundedAmount"}
+      ]},
+      {"read": "Event", "on": "ref:Event:slug=meet-the-author-book-signing", "as": "eleanor", "save": "ev", "check": [
+        {"path": "$ev.state", "equals": "CANCELLED"},
+        {"path": "$ev.cancelReason", "equals": "Author unwell"}
+      ]}
+    ],
+    "browser": true
+  },
+  {"id": "C34", "title": "Cancelling an event without a reason is refused", "rules": ["R21"], "actors": {"tom": {"role": "BOOKSELLER"}, "c": {"register": "customerSignup"}}, "steps": [
+    {"as": "tom", "do": "editEvent", "on": "ref:Event:slug=an-evening-of-poetry-by-candlelight", "with": {"startsAt": "now+6d", "endsAt": "now+6d@23:00", "capacity": 100}},
+    {"as": "c", "do": "bookEvent", "with": {"event": "ref:Event:slug=an-evening-of-poetry-by-candlelight", "seats": 1}, "save": "b"},
+    {"as": "tom", "do": "eventFlow.cancelEvent", "on": "ref:Event:slug=an-evening-of-poetry-by-candlelight", "expect": "refused"},
+    {"read": "Event", "on": "ref:Event:slug=an-evening-of-poetry-by-candlelight", "as": "tom", "save": "ev", "check": [{"path": "$ev.state", "equals": "SCHEDULED"}]},
+    {"read": "EventBooking", "on": "$b", "as": "c", "save": "row", "check": [{"path": "$row.state", "equals": "CONFIRMED"}]}
+  ]},
+  {
+    "id": "C35",
+    "title": "Tom checks Maya in",
+    "rules": ["R22", "R17"],
+    "actors": {"tom": {"role": "BOOKSELLER"}, "c": {"register": "customerSignup"}},
+    "steps": [
+      {"as": "tom", "do": "editEvent", "on": "ref:Event:slug=an-evening-of-poetry-by-candlelight", "with": {"startsAt": "now+7d", "endsAt": "now+7d@23:00", "capacity": 100}},
+      {"as": "c", "do": "bookEvent", "with": {"event": "ref:Event:slug=an-evening-of-poetry-by-candlelight", "seats": 2}, "save": "b"},
+      {"read": "Event", "on": "ref:Event:slug=an-evening-of-poetry-by-candlelight", "as": "tom", "save": "before"},
+      {"as": "tom", "do": "eventBookingFlow.checkIn", "on": "$b"},
+      {"read": "EventBooking", "on": "$b", "as": "c", "save": "row", "check": [
+        {"path": "$row.state", "equals": "ATTENDED"},
+        {"path": "$row.seats", "equals": 2}
+      ]},
+      {"read": "Event", "on": "ref:Event:slug=an-evening-of-poetry-by-candlelight", "as": "tom", "save": "after", "check": [{"path": "$after.seatsBooked", "equals": "$before.seatsBooked"}]}
+    ],
+    "browser": true
+  },
+  {"id": "C40", "title": "Nearly sold out warning at 80%", "rules": ["R29"], "actors": {"c": {"register": true}}, "steps": [
+    {"as": "c", "do": "bookEvent", "with": {"event": "ref:Event:slug=an-evening-of-poetry-by-candlelight", "seats": 27}, "save": "b1"},
+    {"as": "c", "do": "bookEvent", "with": {"event": "ref:Event:slug=an-evening-of-poetry-by-candlelight", "seats": 1}, "save": "b2"},
+    {"read": "Event", "on": "ref:Event:slug=an-evening-of-poetry-by-candlelight", "as": "c", "save": "e31", "check": [{"path": "$e31.nearlyFullNotified", "equals": false}]},
+    {"as": "c", "do": "bookEvent", "with": {"event": "ref:Event:slug=an-evening-of-poetry-by-candlelight", "seats": 1}, "save": "b3"},
+    {"read": "Event", "on": "ref:Event:slug=an-evening-of-poetry-by-candlelight", "as": "c", "save": "e32", "check": [{"path": "$e32.nearlyFullNotified", "equals": true}]}
+  ]},
+  {"id": "C36", "title": "Customer check-in is refused", "rules": ["R22"], "actors": {"tom": {"role": "BOOKSELLER"}, "c": {"register": "customerSignup"}}, "steps": [
+    {"as": "tom", "do": "editEvent", "on": "ref:Event:slug=an-evening-of-poetry-by-candlelight", "with": {"startsAt": "now+8d", "endsAt": "now+8d@23:00", "capacity": 100}},
+    {"as": "c", "do": "bookEvent", "with": {"event": "ref:Event:slug=an-evening-of-poetry-by-candlelight", "seats": 1}, "save": "b"},
+    {"as": "c", "do": "eventBookingFlow.checkIn", "on": "$b", "expect": 403},
+    {"as": "c", "do": "bookEvent", "with": {"event": "ref:Event:slug=an-evening-of-poetry-by-candlelight", "seats": 1}, "save": "b2"},
+    {"as": "c", "do": "eventBookingFlow.cancelBooking", "on": "$b2"},
+    {"as": "tom", "do": "eventBookingFlow.checkIn", "on": "$b2", "expect": "refused"},
+    {"read": "EventBooking", "on": "$b", "as": "c", "save": "row", "check": [{"path": "$row.state", "equals": "CONFIRMED"}]}
+  ]},
+  {"id": "C41", "title": "Customers only see their own orders", "rules": ["R30"], "actors": {"a": {"register": true}, "b": {"register": true}}, "steps": [
+    {
+      "as": "a",
+      "do": "placeOrder",
+      "with": {"fulfilment": "COLLECT_IN_SHOP", "book1": "ref:Book:slug=the-salt-road-home", "qty1": 1},
+      "save": "ord"
+    },
+    {"as": "a", "do": "bookEvent", "with": {"event": "ref:Event:slug=an-evening-of-poetry-by-candlelight", "seats": 1}, "save": "bk"},
+    {"read": "Order", "on": "$ord", "as": "b", "expect": 403},
+    {"as": "b", "do": "orderFlow.cancel", "on": "$ord", "with": {"note": "not mine"}, "expect": 403},
+    {"read": "EventBooking", "on": "$bk", "as": "b", "expect": 403},
+    {"as": "b", "do": "eventBookingFlow.cancelBooking", "on": "$bk", "expect": 403},
+    {"list": "Order", "query": {}, "as": "b", "save": "bo", "check": [{"path": "$bo.total", "equals": 0}]},
+    {"list": "EventBooking", "query": {}, "as": "b", "save": "bb", "check": [{"path": "$bb.total", "equals": 0}]},
+    {"list": "Order", "query": {}, "as": "a", "save": "ao", "check": [{"path": "$ao.total", "equals": 1}]}
+  ]},
+  {"id": "C25", "title": "Overbooking is refused", "rules": ["R16", "R17"], "actors": {"tom": {"role": "BOOKSELLER"}, "c": {"register": "customerSignup"}}, "steps": [
+    {"as": "tom", "do": "editEvent", "on": "ref:Event:slug=an-evening-of-poetry-by-candlelight", "with": {"startsAt": "now+5d", "endsAt": "now+5d@23:00", "capacity": 100}},
+    {"read": "Event", "on": "ref:Event:slug=an-evening-of-poetry-by-candlelight", "as": "tom", "save": "before"},
+    {"as": "c", "do": "bookEvent", "with": {"event": "ref:Event:slug=an-evening-of-poetry-by-candlelight", "seats": 1000}, "expect": "refused"},
+    {"read": "Event", "on": "ref:Event:slug=an-evening-of-poetry-by-candlelight", "as": "tom", "save": "mid", "check": [{"path": "$mid.seatsBooked", "equals": "$before.seatsBooked"}]},
+    {"as": "c", "do": "bookEvent", "with": {"event": "ref:Event:slug=an-evening-of-poetry-by-candlelight", "seats": 2}, "save": "b"}
+  ]},
+  {
+    "id": "C29",
+    "title": "Maya cancels 72 hours before",
+    "rules": ["R19", "R20", "R17"],
+    "actors": {"tom": {"role": "BOOKSELLER"}, "c": {"register": "customerSignup"}},
+    "steps": [
+      {"as": "tom", "do": "editEvent", "on": "ref:Event:slug=an-evening-of-poetry-by-candlelight", "with": {"startsAt": "now+72h", "endsAt": "now+76h", "capacity": 100}},
+      {"as": "c", "do": "bookEvent", "with": {"event": "ref:Event:slug=an-evening-of-poetry-by-candlelight", "seats": 2}, "save": "b"},
+      {"read": "Event", "on": "ref:Event:slug=an-evening-of-poetry-by-candlelight", "as": "tom", "save": "before"},
+      {"as": "c", "do": "eventBookingFlow.cancelBooking", "on": "$b"},
+      {"read": "EventBooking", "on": "$b", "as": "c", "save": "row", "check": [
+        {"path": "$row.state", "equals": "CANCELLED"},
+        {"path": "$row.refundedAmount", "equals": "$row.amountPaid"},
+        {"path": "$row.amountPaid", "gt": 0}
+      ]}
+    ],
+    "browser": true
+  },
+  {
+    "id": "C32",
+    "title": "Staff cancel close to the event",
+    "rules": ["R19", "R20"],
+    "actors": {"tom": {"role": "BOOKSELLER"}, "c": {"register": "customerSignup"}},
+    "steps": [
+      {"as": "tom", "do": "editEvent", "on": "ref:Event:slug=an-evening-of-poetry-by-candlelight", "with": {"startsAt": "now+3h", "endsAt": "now+6h", "capacity": 100}},
+      {"as": "c", "do": "bookEvent", "with": {"event": "ref:Event:slug=an-evening-of-poetry-by-candlelight", "seats": 1}, "save": "b"},
+      {"clock": "+1h"},
+      {"as": "tom", "do": "eventBookingFlow.cancelBooking", "on": "$b"},
+      {"read": "EventBooking", "on": "$b", "as": "c", "save": "row", "check": [
+        {"path": "$row.state", "equals": "CANCELLED"},
+        {"path": "$row.refundedAmount", "equals": "$row.amountPaid"},
+        {"path": "$row.amountPaid", "gt": 0}
+      ]}
+    ],
+    "browser": true
+  }
+]}

@@ -1,0 +1,138 @@
+{
+  "v": 1,
+  "id": "mounted-print-timeline-8b08",
+  "status": "proven",
+  "origin": "50b83ea1f032",
+  "createdAt": "2026-11-14",
+  "card": {
+    "summary": "A centred, single-column site inside a dark frame, with full-bleed pictures, calm passages between them and timelines hung from a thin centre line.",
+    "suits": "Hospitality, travel, places to stay, venues, studios and other organisations that sell an atmosphere and have a few sequences or stages to show.",
+    "avoid": "Dense catalogues, data-heavy services, shops with many products, and organisations that need grids, comparison tables or lots of text per page.",
+    "mood": "Quiet, cinematic, editorial, unhurried",
+    "surface": "mixed",
+    "density": "sparse",
+    "aliases": [
+      "hotel",
+      "lodge",
+      "guesthouse",
+      "inn",
+      "retreat",
+      "resort",
+      "bed and breakfast",
+      "venue",
+      "travel",
+      "hospitality",
+      "restaurant",
+      "studio"
+    ],
+    "cinematic": true
+  },
+  "fingerprint": {
+    "align": "centred",
+    "build": "framed-page",
+    "lists": "timeline",
+    "pictures": "full-bleed",
+    "opening": "picture-over",
+    "ending": "picture-scene",
+    "header": "menu-only",
+    "footer": "colophon",
+    "labels": "sentence-case"
+  },
+  "family": {
+    "name": "Mounted Print Timeline",
+    "idea": "Every page is a photographic print held in a dark mount: slow footage fills the window, words sit centred beneath it, and repeated things hang from one thin vertical line.",
+    "photos": "lead",
+    "paper": false,
+    "structure": [
+      "The whole page sits inside a mount: the body wrapper gets `p-2 md:p-4 bg-ink` once in the layout chrome, and each Section is the print inside it; pictures and clips run to the frame's inner edge, never to the viewport edge.",
+      "Everything is on one centre line: headings and copy in `mx-auto max-w-2xl text-center`; no left-set blocks and no two-column text.",
+      "Pictures are full-bleed within the frame: `VideoBand`, `ParallaxLayers` or a `Photo fill` in `relative min-h-[70svh]`, words at the foot of the picture in a centred `Container`.",
+      "Each moving section is followed by a calm canvas section with `pad=\"lg\"` and at most 60 words; never two pictures back to back.",
+      "Sequences (stages, a day, steps) hang from a centred vertical `w-px bg-rule` line with entries alternating either side on md and stacked beside it at 390 px.",
+      "No cards, no grids of boxes, no shadows; spacing and the frame do the separating."
+    ],
+    "headings": "Section headings `mx-auto max-w-[20ch] text-center text-title font-normal`, in the serif, with one italic phrase allowed. A quiet sentence-case caption may sit below a picture in `mt-3 text-sm text-muted text-center`. No tracked capitals, no numbers above headings.",
+    "lists": "Timeline only: a centred `relative` column with `absolute left-1/2 top-0 h-full w-px bg-rule`, each entry a `size-2 rounded-full bg-accent` node on the line and a block `md:w-1/2` alternating sides (`md:pr-12 md:text-right` / `md:ml-auto md:pl-12`), title `text-2xl font-heading`, text `text-muted`. Items can be entries with a `Photo aspect=\\\"3/2\\\"` inside the block. Prices are a line in the entry, `tabular-nums`. FAQs on Contact use `Accordion` in `max-w-2xl mx-auto`.",
+    "pictures": "Photography leads: full-width scenes of the place and its work. Full width of the frame, never small or boxed; at most three per page, each with a calm section after it. Clips through the cinematic pieces only.",
+    "tones": [
+      "canvas",
+      "surface",
+      "ink",
+      "accent"
+    ],
+    "toneRule": "Canvas is the deep page, ink the dark mount and picture sections, surface for the timeline sections, accent only for timeline nodes, the button and one italic word.",
+    "scales": [
+      "editorial",
+      "display"
+    ],
+    "radius": [
+      0,
+      2
+    ],
+    "buttons": [
+      "square"
+    ],
+    "buttonRule": "One `LinkButton` per screen, square, labelled with the primary action or a verb and noun, no arrow. Text links are `underline decoration-1 underline-offset-[6px] hover:text-mark-text`.",
+    "moves": [
+      "reveal",
+      "split-text",
+      "image-reveal",
+      "parallax",
+      "stagger"
+    ],
+    "fonts": [
+      [
+        "cormorant",
+        "instrument-sans"
+      ],
+      [
+        "eb-garamond",
+        "manrope"
+      ]
+    ],
+    "colours": [
+      "The canvas is the deep quiet field, ink is the dark mount and the picture sections, surface carries the timeline sections, and the accent marks only the timeline nodes, the one button and one italic word."
+    ],
+    "heroes": [
+      "`VideoBand height=\\\"screen\\\" align=\\\"end\\\" overlay=\\\"bottom\\\"` of slow footage inside the frame, with a centred `SplitText as=\\\"h1\\\" by=\\\"line\\\"` in `text-display` at its foot, one `text-lede` line and the primary action."
+    ],
+    "innerOpenings": [
+      "A `Photo fill` band in `relative min-h-[55svh]` with the page title centred at its foot in `text-display`, then a canvas section with one centred `text-lede` paragraph."
+    ],
+    "closings": [
+      "A final full-frame picture scene, `min-h-[80svh]`, of the place at night, with one centred heading and the the primary action button over a `bottom` veil."
+    ],
+    "headers": [
+      "`ScrollHeader className=\\\"fixed inset-x-0\\\" hideOnScroll` within the frame: logo centred-left as wordmark, and only `MobileMenu`-style menu button on the right at all widths, with the primary action inside the menu panel; scrolled state `bg-ink/80 backdrop-blur-md`."
+    ],
+    "footers": [
+      "A small centred colophon on ink: wordmark, address, phone as `tel:` and email, the page links in one wrapping row, and `site.footer.note` in `text-sm text-muted`."
+    ],
+    "rhythms": [
+      "Picture, quiet, line, quiet, picture: a moving or still full-frame picture, a short centred passage with `pad=\\\"lg\\\"`, a timeline, again; never two pictures adjacent."
+    ],
+    "pageShape": "Home leads with the moving hero, then a short centred welcome, a timeline of stages, a full-frame picture with one line, items as a short timeline of three, a calm quote or note, and the closing scene with the primary action. No eyebrow.",
+    "example": "A sequence on `tone=\\\"surface\\\" pad=\\\"lg\\\"`: centred heading in `text-title`, then a `relative` column with a centred `w-px bg-rule` line and four `Stagger` entries alternating sides, each with a accent node, a `text-2xl font-heading` entry name and two lines in `text-muted`. At 390 px the line moves to `left-2` and entries stack at `pl-8 text-left`."
+  },
+  "look": {
+    "language": "The site has one recurring drawn mark, `IdeaMark`, set at the head of every page and repeated wherever a section wants a device with no words. The page is a print in a mount: the chrome gives the body `p-2 md:p-4 bg-ink`, pictures and clips run to the frame's inner edge, and everything sits on one centre line in `mx-auto max-w-2xl text-center`. On a clip the heading is `text-display font-normal` serif, set by `SplitText by=\"line\"` in at most three lines, centred at the foot of the picture over `overlay=\"bottom\"`, with one `text-lede` line and one square the primary action `LinkButton` (no arrow); after every clip or full-frame photo comes a calm `Section tone=\"canvas\" pad=\"lg\"` of at most 60 words, so the page breathes picture, quiet, line, quiet, picture and never shows two pictures adjacent. Section headings use `PlateHeading`: `text-title font-normal`, max 20ch, one phrase in italic (the only place `text-mark-text` colour may touch a word), with a `IdeaMark` beneath; small text is sentence-case `text-sm text-muted`, never tracked capitals, never numbers above headings. Repeated things hang from `SequenceLine` on `tone=\"surface\"`, accent nodes on a `w-px bg-rule` line, alternating sides on md and stacked at `pl-8` on phones; no cards, grids of boxes or shadows. Prices and figures are `tabular-nums` in the body face, a plain line inside the entry; text links are `underline decoration-1 underline-offset-[6px] hover:text-mark-text`, buttons darken on hover and nothing else moves but the photographs, which settle by `ImageReveal` or drift by `Parallax speed={0.15}`. The site speaks quietly as a single centred `text-lede` sentence on the pale canvas, and at its strongest as a full-frame clip on the dark `ink` tone with the display heading at its foot; a page may break one rule for its memorable moment (the home page's layered scene through `ParallaxLayers`, a heading run off the centre line, the mark drawn across the whole frame)."
+  },
+  "chrome": {
+    "header": "A `ScrollHeader className=\"fixed inset-x-0\" hideOnScroll` placed inside the dark mount (inset to the frame's `p-2 md:p-4`), transparent over the opening clip with the wordmark `Logo mode=\"wordmark\"` in canvas-coloured serif at centre-left and only the `MobileMenu` button on the right at every width; the menu panel holds `site.nav.links` stacked and centred in `text-title font-normal` with the square the primary action button below. Once the page scrolls it takes `bg-ink/80 backdrop-blur-md`, hides going down and returns going up, the same on a phone.",
+    "footer": "A small centred colophon on the ink tone inside the mount: a large `IdeaMark size=\"lg\"` drawn across the frame, the wordmark beneath it, then the address, the phone as a `tel:` link and the email as a `mailto:` link in underlined text links. The page links sit in one wrapping centred row, the social link after them, and `site.footer.note` closes it in `text-sm text-muted`; at 390 px everything simply stacks on the centre line."
+  },
+  "pieces": [
+    {
+      "file": "plate-heading.tsx",
+      "role": "device"
+    },
+    {
+      "file": "sequence-line.tsx",
+      "role": "device"
+    },
+    {
+      "file": "idea-mark.tsx",
+      "role": "idea"
+    }
+  ]
+}

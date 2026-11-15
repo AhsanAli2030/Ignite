@@ -1,0 +1,268 @@
+{
+ "app": {
+  "name": "Inkwell",
+  "slug": "probecms",
+  "oneLiner": "A blog and magazine: writers draft articles in a rich editor with headings, images and links; editors review and publish; readers comment.",
+  "audience": "Readers, writers and editors",
+  "locale": "en-GB",
+  "currency": "USD",
+  "timezone": "Europe/London"
+ },
+ "context": {
+  "persona": "owner",
+  "industry": "Online magazine",
+  "scale": "Small to start",
+  "today": "Spreadsheets and email",
+  "goals": "Writers write well-formatted articles, editors publish them, anyone can read and comment",
+  "depth": "standard",
+  "depthLocked": true
+ },
+ "roles": [
+  {
+   "key": "reader",
+   "label": "Reader",
+   "description": "Reads and comments",
+   "staff": false,
+   "landsOn": "home"
+  },
+  {
+   "key": "writer",
+   "label": "Writer",
+   "description": "Writes articles",
+   "staff": true,
+   "landsOn": "myDrafts"
+  },
+  {
+   "key": "editor",
+   "label": "Editor",
+   "description": "Reviews and publishes",
+   "staff": true,
+   "landsOn": "reviewQueue"
+  }
+ ],
+ "records": [
+  {
+   "key": "article",
+   "label": "Article",
+   "description": "A piece of writing",
+   "fields": [
+    {
+     "key": "title",
+     "label": "Title",
+     "type": "text",
+     "required": true
+    },
+    {
+     "key": "body",
+     "label": "Body",
+     "type": "longText",
+     "required": true,
+     "notes": "Rich text: headings, bold, links, inline images, embedded video"
+    },
+    {
+     "key": "cover",
+     "label": "Cover",
+     "type": "image",
+     "required": false
+    },
+    {
+     "key": "tags",
+     "label": "Tags",
+     "type": "text",
+     "required": false
+    }
+   ]
+  },
+  {
+   "key": "comment",
+   "label": "Comment",
+   "description": "A reader comment, can reply to another comment",
+   "fields": [
+    {
+     "key": "body",
+     "label": "Comment",
+     "type": "longText",
+     "required": true
+    },
+    {
+     "key": "article",
+     "label": "Article",
+     "type": "relation",
+     "required": true,
+     "relation": {
+      "to": "article",
+      "many": false
+     }
+    },
+    {
+     "key": "parent",
+     "label": "Replying to",
+     "type": "relation",
+     "required": false,
+     "relation": {
+      "to": "comment",
+      "many": false
+     }
+    }
+   ]
+  }
+ ],
+ "lifecycles": [
+  {
+   "record": "article",
+   "states": [
+    {
+     "key": "DRAFT",
+     "label": "Draft"
+    },
+    {
+     "key": "IN_REVIEW",
+     "label": "In review"
+    },
+    {
+     "key": "PUBLISHED",
+     "label": "Published",
+     "final": true
+    }
+   ],
+   "moves": [
+    {
+     "key": "submit",
+     "label": "Submit",
+     "from": [
+      "DRAFT"
+     ],
+     "to": "IN_REVIEW",
+     "roles": [
+      "writer"
+     ]
+    },
+    {
+     "key": "publish",
+     "label": "Publish",
+     "from": [
+      "IN_REVIEW"
+     ],
+     "to": "PUBLISHED",
+     "roles": [
+      "editor"
+     ]
+    },
+    {
+     "key": "back",
+     "label": "Send back",
+     "from": [
+      "IN_REVIEW"
+     ],
+     "to": "DRAFT",
+     "roles": [
+      "editor"
+     ]
+    }
+   ]
+  }
+ ],
+ "rules": [
+  {
+   "text": "Writers format the body with a rich text editor (headings, bold, lists, links, images).",
+   "kind": "validation"
+  },
+  {
+   "text": "Each save keeps a version; an editor can compare and restore an older version.",
+   "kind": "automation"
+  },
+  {
+   "text": "Visitors can comment without an account; comments are moderated.",
+   "kind": "permission"
+  },
+  {
+   "text": "Replies nest under the comment they answer.",
+   "kind": "validation"
+  },
+  {
+   "text": "Articles can be scheduled to publish at a future time.",
+   "kind": "automation"
+  }
+ ],
+ "screens": [
+  {
+   "key": "home",
+   "title": "Home",
+   "roles": [
+    "reader"
+   ],
+   "purpose": "Latest articles, by tag",
+   "kind": "public"
+  },
+  {
+   "key": "myDrafts",
+   "title": "My drafts",
+   "roles": [
+    "writer"
+   ],
+   "purpose": "Write and edit",
+   "kind": "list"
+  },
+  {
+   "key": "reviewQueue",
+   "title": "Review",
+   "roles": [
+    "editor"
+   ],
+   "purpose": "Articles waiting",
+   "kind": "list"
+  }
+ ],
+ "notifications": [
+  {
+   "when": "An article is published",
+   "to": "Subscribers by email"
+  }
+ ],
+ "reports": [
+  {
+   "title": "Most read",
+   "measures": "Views per article",
+   "roles": [
+    "editor"
+   ]
+  }
+ ],
+ "design": {
+  "direction": "Studio designs an original look",
+  "palette": {
+   "canvas": "",
+   "ink": "",
+   "accent": ""
+  },
+  "typeface": {
+   "heading": "",
+   "body": ""
+  },
+  "density": "comfortable",
+  "corners": "rounded",
+  "darkMode": true,
+  "fromPerson": false
+ },
+ "demo": {
+  "personas": [
+   {
+    "name": "Maya",
+    "role": "reader",
+    "story": "Reads on the train"
+   },
+   {
+    "name": "Daniel",
+    "role": "writer",
+    "story": "Writes about food"
+   },
+   {
+    "name": "Priya",
+    "role": "editor",
+    "story": "Edits the food section"
+   }
+  ],
+  "volume": "small"
+ },
+ "openQuestions": []
+}

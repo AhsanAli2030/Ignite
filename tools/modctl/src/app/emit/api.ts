@@ -15,7 +15,8 @@
 import type { EmitFile } from '../../gen/def';
 import type { Diagnostics } from '../diagnostics';
 import { suggest } from '../diagnostics';
-import { compileExpr, compilePredicate, resolvePath, staticWhere, type Binding, type Scope } from '../expr';
+import { compileComputed, computedScope } from '../derived';
+import { compileExpr, compilePredicate, compileWhere, resolvePath, staticWhere, type Binding, type Scope } from '../expr';
 import { codeFiles } from '../code-modules';
 import { parseDuration, humanize, kebab, lowerFirst, ownRecordKey, rolesOf, upperFirst, type AppModel, type EntityModel, type FieldModel, type WorkflowModel } from '../model';
 import type { Step } from '../schema';
@@ -23,7 +24,7 @@ import { emitPrismaSchema } from './prisma';
 import {
   compileData,
   compileLinesChecks,
-  compilePre,
+  compilePre, compileRefChecks,
   compileSteps,
   hasCharge,
   linesItemEntity,
@@ -35,6 +36,12 @@ import {
 const q = (s: string) => JSON.stringify(s);
 const arr = (xs: readonly string[]) => `[${xs.map(q).join(', ')}]`;
 const pascal = (s: string) => upperFirst(s);
+
+/** GET /<app>/time for an app whose pages keep time on the server's clock (a time tracker); dispatch has its own. */
+function clockRoute(model: AppModel): boolean {
+  // a data-only plan (no frontend yet) has no pages
+  return !model.dispatch && /"el":\s*"timeTracker"/.test(JSON.stringify([model.frontend?.pages ?? null, model.frontend?.views ?? null]));
+}
 
 export function scopeOf(model: AppModel, d: Diagnostics, where: string, vars: Record<string, Binding>): Scope {
   return { model, d, where, vars: new Map(Object.entries(vars)), tx: 'tx' };
@@ -52,29 +59,72 @@ function behaviour(rowType: string, body: (out: Out) => void, extraParams = '', 
 }
 
 function zodField(f: FieldModel, optional: boolean): string {
+  const opts = (...xs: string[]) => `{ ${xs.filter(Boolean).join(', ')} }`;
   const o = optional ? 'optional: true' : '';
   switch (f.type) {
     case 'string':
-      return `zf.string({ ${o} })`;
+      switch (f.kind) {
+        case 'email':
+          return `zf.email(${opts(o)})`;
+        case 'url':
+          return `zf.url(${opts(o)})`;
+        case 'phone':
+          return `zf.phone(${opts(o)})`;
+        case 'color':
+          return `zf.color(${opts(o)})`;
+        case 'slug':
+          return 'zf.slug()';
+        case 'code':
+          return `zf.code({ length: ${f.length ?? 8} })`;
+        case 'time':
+          return `zf.time(${opts(o)})`;
+      }
+      return `zf.string(${opts(o)})`;
     case 'text':
-      return `zf.text({ ${o} })`;
+      return `zf.text(${opts(o, f.kind === 'richtext' || f.kind === 'markdown' ? 'max: 1_000_000' : f.kind === 'source' ? 'max: 200_000' : '')})`;
     case 'int':
-      return `zf.int({ ${o} })`;
+      return `zf.int(${opts(o, f.kind === 'duration' ? 'min: 0' : '')})`;
     case 'money':
-      return `zf.int({ ${[o, 'min: 0'].filter(Boolean).join(', ')} })`;
+      return `zf.int(${opts(o, 'min: 0', f.big ? 'max: Number.MAX_SAFE_INTEGER' : '')})`;
+    case 'decimal':
+      return `zf.decimal(${opts(o, `scale: ${f.scale ?? 2}`)})`;
     case 'boolean':
-      return `zf.boolean({ ${o} })`;
+      return `zf.boolean(${opts(o)})`;
     case 'date':
     case 'datetime':
-      return `zf.date({ ${o} })`;
+      return `zf.date(${opts(o)})`;
     case 'enum':
-      return `zf.enum(${JSON.stringify(f.values)} as [string, ...string[]], { ${o} })`;
+      return `zf.enum(${JSON.stringify(f.values)} as [string, ...string[]], ${opts(o)})`;
+    case 'json':
+      return f.kind === 'address' ? `zf.address(${opts(o)})` : f.kind === 'recurrence' ? `zf.recurrence(${opts(o)})` : f.kind === 'area' ? `zf.area(${opts(o)})` : f.kind === 'form' ? `zf.form(${opts(o)})` : `zf.json(${opts(o)})`;
+    case 'list': {
+      const item = f.of === 'enum' ? `z.enum(${JSON.stringify(f.values)} as [string, ...string[]])` : f.of === 'int' ? 'z.number().int()' : f.of === 'file' ? 'zf.file()' : 'z.string().trim().min(1).max(191)';
+      return `zf.list(${item}, ${opts(o)})`;
+    }
+    case 'file':
+      return `zf.file(${opts(o)})`;
+    case 'geo':
+      return `zf.geo(${opts(o)})`;
+    case 'secret':
+      return `zf.secret(${opts(o)})`;
     case 'relation':
-      return `zf.id({ ${o} })`;
+      return f.many ? `zf.ids(${opts(o)})` : `zf.id(${opts(o)})`;
   }
 }
 
-const col = (f: FieldModel) => (f.type === 'relation' ? f.fk! : f.name);
+/** The key a field is written and filtered by: a relation's id column (a many-to-many list is written by its name). */
+const col = (f: FieldModel) => (f.type === 'relation' && !f.many ? f.fk! : f.name);
+
+/** The columns a field keeps in the database besides (or instead of) its own: a point's two, markdown's HTML. */
+export function columnsOf(f: FieldModel): string[] {
+  if (f.type === 'relation') return f.many ? [f.name] : [f.name, f.fk!];
+  if (f.type === 'geo') return [f.name, `${f.name}Lat`, `${f.name}Lng`];
+  if (f.kind === 'markdown') return [f.name, `${f.name}Html`];
+  return [f.name];
+}
+
+/** Can a list be sorted by this field? (Not by text, a list, a file, a point, data or a secret.) */
+const sortableField = (f: FieldModel) => !['text', 'json', 'list', 'file', 'geo', 'secret'].includes(f.type) && !f.many;
 
 // ── settings ──────────────────────────────────────────────────────────────────
 
@@ -84,7 +134,9 @@ function settingsFile(model: AppModel): string {
     const fn = s.type === 'int' || s.type === 'money' ? 'num' : s.type === 'boolean' ? 'bool' : 'str';
     return `  ${s.name}: ${fn}(${env}, ${JSON.stringify(s.value)}),`;
   });
-  const pub = [...model.settings.values()].filter((s) => s.public).map((s) => `  ${s.name}: S.${s.name},`);
+  // read when asked (getters), so a value an admin changed while the app runs (L8) is the one served
+  const pub = [...model.settings.values()].filter((s) => s.public).map((s) => `  get ${s.name}() {\n    return S.${s.name};\n  },`);
+  const editable = [...model.settings.values()].filter((s) => s.editable);
   return `/** ${model.title} settings — spec values, overridable per environment. */
 const env = (k: string | undefined): string | undefined => (k ? process.env[k] : undefined);
 const num = (k: string | undefined, v: number): number => (env(k) !== undefined && env(k) !== '' ? Number(env(k)) : v);
@@ -102,7 +154,16 @@ ${entries.join('\n')}
 export const PUBLIC_SETTINGS = {
 ${pub.join('\n')}
 };
-`;
+${
+  editable.length
+    ? `
+/** L8: the settings that may be changed while the app runs: who may, and the spec's value to go back to. */
+export const EDITABLE_SETTINGS = {
+${editable.map((s) => `  ${s.name}: { type: ${q(s.type)} as const, roles: ${arr(s.editable!)}, label: ${q(s.label ?? humanize(s.name))}${s.hint ? `, hint: ${q(s.hint)}` : ''}, default: S.${s.name} },`).join('\n')}
+};
+`
+    : ''
+}`;
 }
 
 // ── DTO schemas ───────────────────────────────────────────────────────────────
@@ -116,10 +177,19 @@ function schemaFile(model: AppModel): string {
   for (const e of model.entities) {
     if (!e.api.create.length && !e.api.update.length) continue;
     const fields = writable(e);
-    const create = fields.map((f) => `  ${col(f)}: ${zodField(f, f.optional || f.default !== undefined)},`);
+    const create = fields.map((f) => `  ${col(f)}: ${zodField(f, f.optional || f.default !== undefined || !!f.dynamicDefault || f.type === 'list')},`);
     blocks.push(
       `export const ${e.name}Create = z.object({\n${create.join('\n')}\n});\nexport const ${e.name}Update = ${e.name}Create.partial();`,
     );
+  }
+  // L15: a child row as its parent's save sends it (its own fields, not the parent it belongs to; an id to change one)
+  const nested = new Map<string, string>();
+  for (const p of model.entities) for (const c of p.children ?? []) nested.set(c.entity, c.field);
+  for (const [name, parentField] of nested) {
+    const e = model.entity.get(name)!;
+    const fields = e.fields.filter((f) => !f.system && f.name !== parentField && !f.derived && (e.ui.form.includes(f.name) || !f.optional));
+    const rows = fields.map((f) => `  ${col(f)}: ${zodField(f, f.optional || f.default !== undefined || !!f.dynamicDefault || f.type === 'list')},`);
+    blocks.push(`export const ${e.name}Nested = z.object({\n  id: z.string().min(1).optional(),\n${rows.join('\n')}\n});`);
   }
   return `import { z } from 'zod';\nimport { zf } from '../platform/zod';\n\n${blocks.join('\n\n')}\n`;
 }
@@ -155,12 +225,17 @@ function optionsRoles(model: AppModel, e: EntityModel): string[] {
   return [...roles];
 }
 
+/** At most this many children come with a record's detail; the rest are read page by page (S10). */
+export const INCLUDE_CAP = 100;
+
 /** Prisma select for one `detail.include` entry (forward relation or inverse list). */
 function includeEntry(model: AppModel, e: EntityModel, key: string, fields: string[], d: Diagnostics, publicOnly: boolean): { entity: string; js: string } | undefined {
   const where = `${e.where}/detail/include/${key}`;
   const fwd = e.field.get(key);
   const inv = e.inverses.find((i) => i.name === key);
   const childName = fwd?.type === 'relation' ? fwd.target! : inv?.source;
+  // a list of rows: a back-relation, or either side of a many-to-many
+  const listy = (inv && !inv.unique) || !!fwd?.many;
   if (!childName) {
     d.error(where, `${e.name} has no relation or back-relation "${key}"`);
     return undefined;
@@ -183,15 +258,27 @@ function includeEntry(model: AppModel, e: EntityModel, key: string, fields: stri
       d.error(where, `${childE.name} has no field "${f}"`);
       continue;
     }
-    if (cf.type === 'relation') {
+    if (cf.type === 'relation' && cf.many) {
+      const ls = labelSelect(model, cf.target!);
+      parts.push(`${f}: { select: ${selectObj(ls.select)}, take: ${INCLUDE_CAP} }`);
+    } else if (cf.type === 'relation') {
       const ls = labelSelect(model, cf.external ? 'User' : cf.target!);
       parts.push(`${cf.fk}: true`, `${f}: { select: ${selectObj(ls.select)} }`);
-    } else parts.push(`${f}: true`);
+    } else if (cf.type === 'geo') parts.push(`${f}Lat: true`, `${f}Lng: true`);
+    else if (cf.type === 'secret') d.error(where, `${childE.name}.${f} is a secret: it is never read back`);
+    else {
+      parts.push(`${f}: true`);
+      if (cf.kind === 'markdown') parts.push(`${f}Html: true`);
+    }
   }
   let js = `{ select: { ${parts.join(', ')} }`;
-  if (inv) {
-    js += `, orderBy: { createdAt: 'asc' }`;
-    if (publicOnly && childE.publicWhere) js += `, where: ${JSON.stringify(staticWhere(childE.publicWhere, childE, model, d, `${childE.where}/publicWhere`))}`;
+  // a list is ordered (and capped: S10); a one-to-one back-relation is one row, which Prisma can't order or page
+  if (listy) {
+    js += `, orderBy: { createdAt: 'asc' }, take: ${INCLUDE_CAP}`;
+    // P5: a child list never holds what is in the trash
+    const pubWhere = publicOnly && childE.publicWhere ? staticWhere(childE.publicWhere, childE, model, d, `${childE.where}/publicWhere`) : undefined;
+    const where = childE.trash ? (pubWhere ? { AND: [pubWhere, { trashedAt: null }] } : { trashedAt: null }) : pubWhere;
+    if (where) js += `, where: ${JSON.stringify(where)}`;
   }
   return { entity: childName, js: `${js} }` };
 }
@@ -199,55 +286,89 @@ function includeEntry(model: AppModel, e: EntityModel, key: string, fields: stri
 function metaFor(model: AppModel, e: EntityModel, d: Diagnostics): string {
   const fields: string[] = [];
   const relations: string[] = [];
+  const many: string[] = [];
   for (const f of e.fields) {
     const bits = [`type: ${q(f.type)}`];
     if (f.optional) bits.push('optional: true');
     if (f.values) bits.push(`values: ${arr(f.values)}`);
-    if (f.type === 'relation') {
+    if (f.kind) bits.push(`kind: ${q(f.kind)}`);
+    if (f.of) bits.push(`of: ${q(f.of)}`);
+    if (f.scale !== undefined) bits.push(`scale: ${f.scale}`);
+    if (f.length) bits.push(`length: ${f.length}`);
+    if (f.from) bits.push(`from: ${q(f.from)}`);
+    if (f.derived) bits.push(`derived: ${q(f.derived.kind)}`);
+    if (f.dynamicDefault) bits.push(`dynamicDefault: ${JSON.stringify(f.dynamicDefault)}`);
+    if (f.type === 'relation' && f.many) {
+      bits.push(`target: ${q(f.target!)}`, `fk: ${q(f.fk!)}`, 'many: true');
+      const ls = labelSelect(model, f.target!);
+      many.push(`    ${f.name}: { target: ${q(f.target!)}, select: { ${ls.select.map((s) => `${s}: true`).join(', ')} }, label: ${arr(ls.label)} },`);
+    } else if (f.type === 'relation') {
       bits.push(`target: ${q(f.external ? 'User' : f.target!)}`, `fk: ${q(f.fk!)}`);
       if (f.external) bits.push('external: true');
       const ls = labelSelect(model, f.external ? 'User' : f.target!);
-      relations.push(`    ${f.name}: { target: ${q(f.external ? 'User' : f.target!)}, fk: ${q(f.fk!)}, select: { ${ls.select.map((s) => `${s}: true`).join(', ')} }, label: ${arr(ls.label)} },`);
+      relations.push(`    ${f.name}: { target: ${q(f.external ? 'User' : f.target!)}, fk: ${q(f.fk!)}, select: { ${ls.select.map((s) => `${s}: true`).join(', ')} }, label: ${arr(ls.label)}${f.onDelete === 'Cascade' && !f.external ? ', cascade: true' : ''} },`);
     }
     fields.push(`    ${f.name}: { ${bits.join(', ')} },`);
   }
   const scopes = [...e.scopes.values()].map((s) => {
     const through = s.through ? `, through: { relation: ${q(s.through.relation)}, entity: ${q(s.through.entity)} }` : '';
-    if (s.principal === 'User') return `    ${s.role}: { principal: 'user', userFk: 'id', fk: ${q(s.fk)}, user: true${through} },`;
+    // A2: owned through a path of relations, or through any of several
+    const paths = s.paths ? `, paths: [${s.paths.map((p) => `{ rels: ${arr(p.rels)}, fk: ${q(p.fk)}, direct: ${p.direct} }`).join(', ')}]` : '';
+    if (s.principal === 'User') return `    ${s.role}: { principal: 'user', userFk: 'id', fk: ${q(s.fk)}, user: true${through}${paths} },`;
     const p = model.entity.get(s.principal)!;
     const sc = model.scopes?.find((x) => x.role === s.role);
     const userFk = p.field.get(sc?.userField ?? 'user')?.fk ?? 'userId';
-    return `    ${s.role}: { principal: ${q(p.delegate)}, userFk: ${q(userFk)}, fk: ${q(s.fk)}${through} },`;
+    return `    ${s.role}: { principal: ${q(p.delegate)}, userFk: ${q(userFk)}, fk: ${q(s.fk)}${through}${paths} },`;
   });
-  const listRel = e.ui.list.filter((n) => e.field.get(n)?.type === 'relation');
+  // A3: the rows each role may see at all (literal conditions)
+  const rowFilters = [...e.rows.entries()].map(([role, p]) => `    ${role}: ${JSON.stringify(staticWhere(p, e, model, d, `${e.where}/rows/${role}`))},`);
+  // A4: per role, the fields it never receives (hidden) and those it can't set (locked: also every hidden one)
+  const apiRoles = [...new Set([...e.api.list, ...e.api.detail, ...e.api.create, ...e.api.update, ...e.api.delete])].filter((r) => r !== 'system');
+  const keysOf = (f: FieldModel) => [...new Set(columnsOf(f))];
+  const hiddenFor = (r: string) => e.fields.filter((f) => f.see && !f.see.includes(r)).flatMap(keysOf);
+  const lockedFor = (r: string) => [...new Set([...hiddenFor(r), ...e.fields.filter((f) => f.edit && !f.edit.includes(r)).flatMap(keysOf)])];
+  const hidden = apiRoles.map((r) => [r, hiddenFor(r)] as const).filter(([, f]) => f.length);
+  const locked = apiRoles.map((r) => [r, lockedFor(r)] as const).filter(([, f]) => f.length);
+  for (const f of e.fields) {
+    if (!f.see) continue;
+    if (e.ui.public.includes(f.name)) d.error(`${e.where}/fields/${f.name}/see`, `${f.name} is public (ui.public), so every visitor sees it: drop "see" or take it out of ui.public`);
+    if (e.label.includes(f.name)) d.warn(`${e.where}/fields/${f.name}/see`, `${f.name} names the record (label), so roles outside "see" still read it in pickers and links`);
+  }
+  const listRel = e.ui.list.filter((n) => e.field.get(n)?.type === 'relation' && !e.field.get(n)?.many);
   const sortable = new Set<string>(['createdAt', 'updatedAt']);
   for (const n of e.ui.list) {
     const f = e.field.get(n);
     if (n === 'state' && e.workflow) sortable.add('state');
-    if (f && f.type !== 'text') sortable.add(n);
+    if (f && sortableField(f)) sortable.add(n);
   }
   for (const n of listRel) sortable.add(n);
   if (e.ui.dateField) sortable.add(e.ui.dateField);
   if (e.workflow) sortable.add('state');
-  for (const f of e.fields) if (['int', 'money', 'date', 'datetime', 'string'].includes(f.type) && !e.ui.list.includes(f.name)) sortable.add(f.name);
+  for (const f of e.fields) if (['int', 'money', 'decimal', 'date', 'datetime', 'string', 'boolean', 'enum'].includes(f.type) && !e.ui.list.includes(f.name)) sortable.add(f.name);
   const enums = e.fields.filter((f) => f.type === 'enum').map((f) => f.name);
   const booleans = e.fields.filter((f) => f.type === 'boolean').map((f) => f.name);
-  const fks = e.fields.filter((f) => f.type === 'relation').map((f) => f.fk!);
+  const fks = e.fields.filter((f) => f.type === 'relation' && !f.many).map((f) => f.fk!);
+  // D3: list fields filtered by the values they hold
+  const lists = e.fields.filter((f) => f.type === 'list' && f.of !== 'file').map((f) => f.name);
   // unique scalar fields: a list matches them exactly (a page that loads a record by its slug, its number…)
   const keys = e.fields.filter((f) => f.unique && (f.type === 'string' || f.type === 'int')).map((f) => f.name);
-  const numeric = e.fields.filter((f) => f.type === 'int' || f.type === 'money').map((f) => f.name);
+  const numeric = e.fields.filter((f) => f.type === 'int' || f.type === 'money' || f.type === 'decimal').map((f) => f.name);
   const system = [...e.system].flatMap((n) => {
     const f = e.field.get(n);
     return f?.type === 'relation' ? [n, f.fk!] : [n];
   });
   const includes: string[] = [];
   const includeEntities: string[] = [];
+  const counted: string[] = [];
   for (const [key, flds] of Object.entries(e.detailInclude)) {
     const inc = includeEntry(model, e, key, flds, d, false);
     if (!inc) continue;
     includes.push(`    ${key}: ${inc.js},`);
     includeEntities.push(`    ${key}: ${q(inc.entity)},`);
+    if (e.inverses.some((i) => i.name === key && !i.unique)) counted.push(key);
   }
+  // a capped child list says how many there are in all (`_count`), so a screen can say "100 of 340"
+  if (counted.length) includes.push(`    _count: { select: { ${counted.map((k) => `${k}: true`).join(', ')} } },`);
   // public projection
   let pub = 'undefined';
   if (e.ui.public.length) {
@@ -268,9 +389,15 @@ function metaFor(model: AppModel, e: EntityModel, d: Diagnostics): string {
       }
       if (f.type === 'relation') {
         const t = model.entity.get(f.target!);
-        const tf = (t?.ui.public.length ? t.ui.public : (t?.label ?? [])).filter((x) => t?.field.get(x)?.type !== 'relation');
-        sel.push(`${f.fk}: true`, `${n}: { select: ${selectObj(tf)} }`);
-      } else sel.push(`${n}: true`);
+        const tf = (t?.ui.public.length ? t.ui.public : (t?.label ?? [])).filter((x) => t?.field.get(x)?.type !== 'relation' && t?.field.get(x)?.type !== 'geo');
+        if (f.many) sel.push(`${n}: { select: ${selectObj(tf)}, take: ${INCLUDE_CAP} }`);
+        else sel.push(`${f.fk}: true`, `${n}: { select: ${selectObj(tf)} }`);
+      } else if (f.type === 'geo') sel.push(`${n}Lat: true`, `${n}Lng: true`);
+      else if (f.type === 'secret') d.error(`${e.where}/ui/public`, `${e.name}.${n} is a secret: it can't be public`);
+      else {
+        sel.push(`${n}: true`);
+        if (f.kind === 'markdown') sel.push(`${n}Html: true`);
+      }
     }
     const pubIncludes: string[] = [];
     for (const [key, flds] of Object.entries(e.detailInclude)) {
@@ -288,15 +415,17 @@ function metaFor(model: AppModel, e: EntityModel, d: Diagnostics): string {
     select: { ${sel.join(', ')} },
     where: ${where},
     include: { ${pubIncludes.join(', ')} },
-    search: ${arr(pubFields.filter((f) => f.type === 'string' || f.type === 'text').map((f) => f.name))},
-    sortable: ${arr(['createdAt', ...pubFields.filter((f) => !['text', 'relation'].includes(f.type)).map((f) => f.name)])},
-    filters: { enums: ${arr(pubFields.filter((f) => f.type === 'enum').map((f) => f.name))}, booleans: ${arr(pubFields.filter((f) => f.type === 'boolean').map((f) => f.name))}, fks: ${arr(pubFields.filter((f) => f.type === 'relation').map((f) => f.fk!))} },
+    search: ${arr(pubFields.filter((f) => (f.type === 'string' && f.kind !== 'time' && f.kind !== 'color') || f.type === 'text').map((f) => f.name))},
+    sortable: ${arr(['createdAt', ...pubFields.filter((f) => f.type !== 'relation' && sortableField(f)).map((f) => f.name)])},
+    filters: { enums: ${arr(pubFields.filter((f) => f.type === 'enum').map((f) => f.name))}, booleans: ${arr(pubFields.filter((f) => f.type === 'boolean').map((f) => f.name))}, fks: ${arr(pubFields.filter((f) => f.type === 'relation' && !f.many).map((f) => f.fk!))} },
   }`;
   }
   // invariants + hooks
   const rowType = e.name;
-  const rowScope = (where: string) => scopeOf(model, d, where, { row: { ty: { k: 'row', entity: e.name }, js: 'ctx.row' } });
-  const invByOp: Record<string, string[]> = { create: [], update: [], delete: [] };
+  // hooks and invariants see the row as written ($row) and as it was before the write ($old: null on create, L2)
+  const rowScope = (where: string) =>
+    scopeOf(model, d, where, { row: { ty: { k: 'row', entity: e.name }, js: 'ctx.row' }, old: { ty: { k: 'row', entity: e.name }, js: 'ctx.old' } });
+  const invByOp: Record<string, string[]> = { create: [], update: [], delete: [], edit: [] };
   for (const [i, inv] of e.invariants.entries()) {
     // an invariant says how values must relate: a value that isn't there yet can't break it
     const sc = { ...rowScope(`${e.where}/invariants/${i}`), nullsPass: true };
@@ -316,7 +445,7 @@ function metaFor(model: AppModel, e: EntityModel, d: Diagnostics): string {
     .filter(([, s]) => s.length)
     .map(([op, s]) => `    ${op}: ${behaviour(rowType, (out) => s.forEach((x) => out.line(x)))},`);
   const hookParts: string[] = [];
-  for (const kind of ['afterWrite', 'afterDelete'] as const) {
+  for (const kind of ['afterWrite', 'afterDelete', 'onCreate', 'onUpdate', 'onDelete'] as const) {
     const steps = e.hooks[kind];
     if (!steps.length) continue;
     hookParts.push(
@@ -325,6 +454,47 @@ function metaFor(model: AppModel, e: EntityModel, d: Diagnostics): string {
       })},`,
     );
   }
+  // onChange: a field's steps run after an update that changed it (`state` is the workflow's)
+  const changeParts: string[] = [];
+  for (const [field, steps] of Object.entries(e.hooks.onChange)) {
+    const w = `${e.where}/hooks/onChange/${field}`;
+    if (!e.field.has(field) && !(field === 'state' && e.workflow)) {
+      d.error(w, `${e.name} has no field "${field}"${e.workflow ? '' : ' (and no workflow state)'}`);
+      continue;
+    }
+    if (!steps.length) continue;
+    changeParts.push(`      ${field}: ${behaviour(rowType, (out) => compileSteps(steps, rowScope(w), out, { model, subject: e, workflow: e.workflow }, w))},`);
+  }
+  if (changeParts.length) hookParts.push(`    onChange: {
+${changeParts.join('\n')}
+    },`);
+  // D13: computed values, from the row as written
+  const computedParts: string[] = [];
+  for (const f of e.fields) {
+    if (f.derived?.kind !== 'computed') continue;
+    const w = `${e.where}/fields/${f.name}/computed`;
+    const b = compileComputed(f.derived.expr, computedScope(model, e, d, w), w);
+    computedParts.push(`    ${f.name}: async (ctx: StepCtx<${rowType}>): Promise<unknown> => {\n      const { tx, rt } = ctx;\n      void tx;\n      void rt;\n      return ${b.js};\n    },`);
+  }
+  // D13: the rollups this entity keeps (as a parent) and those its rows count towards (as a child)
+  const rollupJs = (parent: EntityModel, f: FieldModel): string | undefined => {
+    const r = f.derived;
+    if (r?.kind !== 'rollup' || !r.child) return undefined;
+    const child = model.entity.get(r.child)!;
+    const where = r.where ? JSON.stringify(staticWhere(r.where, child, model, d, `${parent.where}/fields/${f.name}/where`)) : undefined;
+    // a kept count changes when rows change, not when time passes: its condition can't name the moment
+    if (where?.includes('"$')) d.error(`${parent.where}/fields/${f.name}/where`, 'a rollup is kept as its rows change, so its condition holds literal values only (no $now, $settings or $actor)');
+    return `{ parent: ${q(parent.name)}, field: ${q(f.name)}, agg: ${q(r.agg)}, child: ${q(r.child)}, fk: ${q(r.fk)}${r.field ? `, childField: ${q(r.field)}` : ''}${where ? `, where: ${where}` : ''} }`;
+  };
+  const rollups = e.fields.map((f) => rollupJs(e, f)).filter((x): x is string => !!x);
+  const feedsOf = (child: string) => model.entities.flatMap((p) => p.fields.filter((f) => f.derived?.kind === 'rollup' && f.derived.child === child).map((f) => rollupJs(p, f)!));
+  const feeds = feedsOf(e.name);
+  // children deleted with a row of this entity that count towards some other parent's rollup
+  const cascades = model.entities.flatMap((c) =>
+    c.fields.filter((f) => f.type === 'relation' && !f.many && f.target === e.name && f.onDelete === 'Cascade' && feedsOf(c.name).length).map((f) => `{ child: ${q(c.name)}, fk: ${q(f.fk!)} }`),
+  );
+  const stamps = !!e.tree || e.fulltext.length > 0 || e.fields.some((f) => f.kind === 'slug' || f.kind === 'code' || f.kind === 'markdown' || f.derived?.kind === 'computed');
+  const treeField = e.tree ? e.field.get(e.tree) : undefined;
   const hasWrite = e.api.create.length || e.api.update.length;
   return `export const ${e.name}Meta: EntityMeta = {
   name: ${q(e.name)},
@@ -351,11 +521,21 @@ ${scopes.join('\n')}
   workflow: ${e.workflow ? `{ name: ${q(e.workflow)}, initial: ${q(e.initial!)}, states: ${arr(e.states!)} }` : 'undefined'},
   search: ${arr(e.ui.search)},
   sortable: ${arr([...sortable])},
-  facets: { enums: ${arr(enums)}, booleans: ${arr(booleans)}, fks: ${arr(fks)}, keys: ${arr(keys)} },
+  facets: { enums: ${arr(enums)}, booleans: ${arr(booleans)}, fks: ${arr(fks)}, keys: ${arr(keys)}${lists.length ? `, lists: ${arr(lists)}` : ''} },
   dateField: ${e.ui.dateField ? q(e.ui.dateField) : 'undefined'},
   numeric: ${arr(numeric)},
-  audit: ${e.audit},
-  numbering: ${e.numbering ? `{ field: ${q(e.numbering.field)}, seq: ${q(e.numbering.seq)}, prefix: ${q(e.numbering.prefix)}, pad: ${e.numbering.pad}, start: ${e.numbering.start} }` : 'undefined'},
+  audit: ${e.audit},${e.import ? `
+  import: { ${e.import.key ? `key: ${q(e.import.key)}` : ''} },` : ''}${e.share ? `
+  share: { people: ${e.share.people}, linkMs: ${e.share.linkMs ?? 'null'} },` : ''}${e.children?.length ? `
+  children: [${e.children.map((c) => `{ key: ${q(c.key)}, entity: ${q(c.entity)}, fk: ${q(model.entity.get(c.entity)!.field.get(c.field)!.fk!)} }`).join(', ')}],` : ''}${model.entities.some((p) => p.children?.some((c) => c.entity === e.name)) ? `
+  nestedSchema: ${e.name}Nested,` : ''}${e.comments ? `
+  comments: { ${e.comments.roles.length ? `roles: ${arr(e.comments.roles)}, ` : ''}editMs: ${e.comments.editMs} },` : ''}${e.trash ? `
+  trash: { keepMs: ${e.trash.keepMs ?? 'null'} },` : ''}${e.tenant ? `
+  tenant: true,` : ''}${e.tenantRoot ? `
+  tenantRoot: true,` : ''}${e.auditLog ? `
+  plugins: ['audit'],` : ''}${e.version ? `
+  version: true,` : ''}
+  numbering: ${e.numbering ? `{ field: ${q(e.numbering.field)}, seq: ${q(e.numbering.seq)}, prefix: ${q(e.numbering.prefix)}, pad: ${e.numbering.pad}, start: ${e.numbering.start}${e.numbering.per ? `, per: ${q(e.numbering.per)}` : ''} }` : 'undefined'},
   createSchema: ${hasWrite && e.api.create.length ? `${e.name}Create` : 'undefined'},
   updateSchema: ${hasWrite && e.api.update.length ? `${e.name}Update` : 'undefined'},
   system: ${arr(system)},
@@ -365,7 +545,12 @@ ${includes.join('\n')}
   includeEntities: {
 ${includeEntities.join('\n')}
   },
-  public: ${pub},${filterMeta(e, d)}${e.ui.rank ? `
+  public: ${pub},${filterMeta(e, d)}${rowFilters.length ? `
+  rows: {
+${rowFilters.join('\n')}
+  },` : ''}${hidden.length ? `
+  hidden: { ${hidden.map(([r, f]) => `${r}: ${arr(f)}`).join(', ')} },` : ''}${locked.length ? `
+  locked: { ${locked.map(([r, f]) => `${r}: ${arr(f)}`).join(', ')} },` : ''}${e.ui.rank ? `
   rank: ${q(e.ui.rank)},` : ''}${e.attachments ? `
   attachments: ${JSON.stringify(e.attachments)},` : ''}
   invariants: {
@@ -374,6 +559,19 @@ ${invParts.join('\n')}
   hooks: {
 ${hookParts.join('\n')}
   },
+${stamps ? `
+  stamps: true,` : ''}${many.length ? `
+  many: {
+${many.join('\n')}
+  },` : ''}${computedParts.length ? `
+  computed: {
+${computedParts.join('\n')}
+  },` : ''}${rollups.length ? `
+  rollups: [${rollups.join(', ')}],` : ''}${feeds.length ? `
+  feeds: [${feeds.join(', ')}],` : ''}${cascades.length ? `
+  cascades: [${cascades.join(', ')}],` : ''}${treeField ? `
+  tree: { field: ${q(treeField.name)}, fk: ${q(treeField.fk!)} },` : ''}${e.fulltext.length ? `
+  fulltext: ${arr(e.fulltext)},` : ''}
 };`;
 }
 
@@ -382,6 +580,7 @@ const RESERVED_PARAMS = ['q', 'state', 'page', 'limit', 'sort', 'from', 'to', 'p
 const FILTER_OPS: Record<string, readonly string[]> = {
   int: ['eq', 'gte', 'lte', 'in'],
   money: ['eq', 'gte', 'lte', 'in'],
+  decimal: ['eq', 'gte', 'lte'],
   date: ['eq', 'gte', 'lte'],
   datetime: ['gte', 'lte'],
   string: ['eq', 'in'],
@@ -420,7 +619,9 @@ function filterMeta(e: EntityModel, d: Diagnostics): string {
 function metaFile(model: AppModel, d: Diagnostics): string {
   const schemaImports = model.entities
     .filter((e) => e.api.create.length || e.api.update.length)
-    .flatMap((e) => [...(e.api.create.length ? [`${e.name}Create`] : []), ...(e.api.update.length ? [`${e.name}Update`] : [])]);
+    .flatMap((e) => [...(e.api.create.length ? [`${e.name}Create`] : []), ...(e.api.update.length ? [`${e.name}Update`] : [])])
+    // L15: the child rows a parent's save carries
+    .concat([...new Set(model.entities.flatMap((p) => (p.children ?? []).map((c) => `${c.entity}Nested`)))]);
   const prismaTypes = model.entities.map((e) => e.name);
   const metas = model.entities.map((e) => metaFor(model, e, d));
   return `import type { ${prismaTypes.join(', ')} } from '../prisma/client';
@@ -460,6 +661,8 @@ function workflowFile(model: AppModel, wf: WorkflowModel, d: Diagnostics): strin
     );
     const vars = { row: { ty: { k: 'row' as const, entity: e.name }, js: 'ctx.row' }, ...inputVars(t.input) };
     const compiled = compilePre(t.pre, scopeOf(model, d, `${t.where}/pre`, vars), `${t.where}/pre`);
+    // S2: the ids its inputs carry are checked before its own rules
+    compiled.all.unshift(...compileRefChecks(t.input, scopeOf(model, d, `${t.where}/input`, vars), `${t.where}/input`));
     if (compiled.all.length) pre.push(`    ${t.action}: ${behaviour(e.name, (out) => compiled.all.forEach((s) => out.line(s)))},`);
     if (compiled.probe.length) probe.push(`    ${t.action}: ${behaviour(e.name, (out) => compiled.probe.forEach((s) => out.line(s)))},`);
     if (t.effects.length) {
@@ -474,8 +677,10 @@ function workflowFile(model: AppModel, wf: WorkflowModel, d: Diagnostics): strin
     if (t.timeout) {
       if (!t.system) d.error(`${t.where}/timeout`, 'a timed transition must include "system" in its roles');
       const since = e.field.get(t.timeout.since);
-      if (!since || (since.type !== 'datetime' && since.type !== 'date')) d.error(`${t.where}/timeout/since`, `${e.name}.${t.timeout.since} must be a datetime field`);
-      const after = 'ms' in t.timeout.after ? `afterMs: ${t.timeout.after.ms}` : `setting: ${q(t.timeout.after.setting)}`;
+      // every row also has the generated createdAt / updatedAt columns: a timer may start from them (S17)
+      const generated = t.timeout.since === 'createdAt' || t.timeout.since === 'updatedAt';
+      if (!generated && (!since || (since.type !== 'datetime' && since.type !== 'date'))) d.error(`${t.where}/timeout/since`, `${e.name}.${t.timeout.since} must be a datetime field (or createdAt / updatedAt)`);
+      const after = 'ms' in t.timeout.after ? `afterMs: ${t.timeout.after.ms}${t.timeout.after.months ? `, afterMonths: ${t.timeout.after.months}` : ''}` : `setting: ${q(t.timeout.after.setting)}`;
       const where = t.timeout.where ? JSON.stringify(staticWhere(t.timeout.where, e, model, d, `${t.where}/timeout/where`)) : '{}';
       timeouts.push(`    { action: ${q(t.action)}, from: ${arr(t.from)}, since: ${q(t.timeout.since)}, ${after}, where: ${where} },`);
     }
@@ -496,7 +701,7 @@ export type ${pascal(wf.name)}Charge = ChargeResult;
 /** ${wf.label} — ${e.name}: ${wf.states.join(' · ')} */
 export const ${wf.name}Workflow: WorkflowDef = {
   name: ${q(wf.name)},
-  entity: ${q(e.name)},
+  entity: ${q(e.name)},${wf.field ? `\n  field: ${q(wf.field)},` : ''}
   initial: ${q(wf.initial)},
   states: ${arr(wf.states)},
   final: ${arr(wf.final)},
@@ -535,15 +740,18 @@ function procedureFile(model: AppModel, name: string, d: Diagnostics): string {
     if (inp.type === 'lines') linesItemEntity(inp.from, scopeOf(model, d, `${p.where}/input/${k}/from`, vars), `${p.where}/input/${k}/from`);
   }
   const compiled = compilePre(p.pre, scopeOf(model, d, `${p.where}/pre`, vars), `${p.where}/pre`);
+  // S2: the ids its inputs carry are checked before its own rules
+  compiled.all.unshift(...compileRefChecks(p.input, scopeOf(model, d, `${p.where}/input`, vars), `${p.where}/input`));
   if (!!p.code === p.steps.length > 0) d.error(p.where, 'a procedure has either `steps` or `code`');
   const run = p.code ? `(ctx) => code.run(codeCtx(ctx))` : behaviour(
     rowType,
     (out) => {
       if (hasCharge(p.steps)) out.line('let charge: ChargeResult = undefined as never;');
       compileLinesChecks(p.input, scopeOf(model, d, `${p.where}/input`, vars), out, `${p.where}/input`);
-      const final = compileSteps(p.steps, scopeOf(model, d, `${p.where}/steps`, vars), out, { model, subject: e, workflow: e?.workflow }, `${p.where}/steps`);
-      const ret = Object.entries(p.returns ?? {}).map(([k, v]) => `${k}: ${compileExpr(v, final, `${p.where}/returns/${k}`).js}`);
-      out.line(`return { ${ret.join(', ')} };`);
+      // the answer, from the values known where the steps end (or where a `stop` ends them early)
+      const answer = (sc: Scope, where = `${p.where}/returns`) => `return { ${Object.entries(p.returns ?? {}).map(([k, v]) => `${k}: ${compileExpr(v, sc, `${where}/${k}`).js}`).join(', ')} };`;
+      const final = compileSteps(p.steps, scopeOf(model, d, `${p.where}/steps`, vars), out, { model, subject: e, workflow: e?.workflow, exit: (sc) => answer(sc) }, `${p.where}/steps`);
+      out.line(answer(final));
     },
     '',
     'Promise<Record<string, unknown>>',
@@ -566,7 +774,8 @@ export const ${p.name}Procedure: ProcedureDef = {
   label: ${q(p.label)},
   entity: ${e ? q(e.name) : 'undefined'},
   roles: ${arr(p.roles)},
-  when: ${p.when ? arr(p.when) : 'undefined'},
+  when: ${p.when ? arr(p.when) : 'undefined'},${p.idempotent ? `
+  idempotent: true,` : ''}
   input: ${Object.keys(p.input).length ? zodObjectForInputs(p.input, model) : 'undefined'},
   probe: ${compiled.probe.length ? behaviour(rowType, (out) => compiled.probe.forEach((s) => out.line(s))) : 'undefined'},
   pre: ${compiled.all.length ? behaviour(rowType, (out) => compiled.all.forEach((s) => out.line(s))) : 'undefined'},
@@ -1005,9 +1214,13 @@ function registrationFile(model: AppModel, r: NonNullable<AppModel['registration
       continue;
     }
     let z = zodField(f, !spec.required);
-    if (spec.max && (f.type === 'string' || f.type === 'text')) z = z.replace('({ ', `({ max: ${spec.max}, `);
+    // a length limit for plain text (an email, a phone or a web address checks its own form and length)
+    if (spec.max && (z.startsWith('zf.string(') || z.startsWith('zf.text('))) z = z.replace('({ ', `({ max: ${spec.max}, `);
     schemaParts.push(`  ${name}: ${z},`);
-    fields.push(`{ name: ${q(name)}${spec.user ? `, user: ${q(spec.user)}` : ''} }`);
+    // a relation field is written through its key, and checked to exist (S14)
+    const rel = f.type === 'relation' && !f.external ? model.entity.get(f.target!) : undefined;
+    const relBits = rel ? `, fk: ${q(f.fk!)}, target: ${q(rel.delegate)}, label: ${q(rel.name)}` : '';
+    fields.push(`{ name: ${q(name)}${spec.user ? `, user: ${q(spec.user)}` : ''}${relBits} }`);
   }
   const after = r.after?.length
     ? behaviour(
@@ -1030,8 +1243,10 @@ function registrationFile(model: AppModel, r: NonNullable<AppModel['registration
 import type { RegistrationConfig } from '../platform/registration';
 import type { StepCtx } from '../platform/types';
 import { zf } from '../platform/zod';
+import { S } from './${model.name}.settings';
 
 void zf;
+void S;
 
 /** Registration capability (${W}). */
 export const REGISTRATION: RegistrationConfig = {
@@ -1049,8 +1264,133 @@ ${schemaParts.join('\n')}
 
 // ── registry, controllers, module ─────────────────────────────────────────────
 
-function registryFile(model: AppModel): string {
+/** T1: the schedules (`<app>.schedules.ts`): each timetable and its compiled steps, run as the system. */
+function schedulesFile(model: AppModel, d: Diagnostics): string | undefined {
+  if (!model.schedules.length) return undefined;
+  const entries = model.schedules.map((s) => {
+    const out = new Out('      ');
+    compileSteps(s.steps, scopeOf(model, d, `${s.where}#/steps`, {}), out, { model, subject: undefined, workflow: undefined }, `${s.where}#/steps`);
+    const e = s.every;
+    return `  {
+    name: ${q(s.name)},
+    text: ${q(e.text)},
+    every: { minute: ${JSON.stringify(e.minute)}, hour: ${JSON.stringify(e.hour)}, dom: ${JSON.stringify(e.dom)}, month: ${JSON.stringify(e.month)}, dow: ${JSON.stringify(e.dow)} },
+    run: async (ctx: StepCtx): Promise<void> => {
+      const { tx, rt } = ctx;
+      void tx;
+      void rt;
+${out.text()}
+    },
+  },`;
+  });
+  return `import type { ScheduleDef } from '../platform/types';
+import type { StepCtx } from '../platform/types';
+import { S } from './${model.name}.settings';
+
+void S;
+
+/** What the app runs by itself on a timetable, in its time zone (${model.timezone}). */
+export const SCHEDULES: ScheduleDef[] = [
+${entries.join('\n')}
+];
+`;
+}
+
+/** P2: the background jobs (`<app>.jobs.ts`): which rows each walks, and one row's work. */
+function jobsFile(model: AppModel, d: Diagnostics): string | undefined {
+  if (!model.jobs.size) return undefined;
+  const entries = [...model.jobs.values()].map((j) => {
+    const e = model.entity.get(j.each.entity);
+    if (!e) return '';
+    const input = Object.keys(j.input).length ? { input: { ty: { k: 'input' as const, fields: j.input as never }, js: 'ctx.input' } } : {};
+    const whereJs = j.each.where ? compileWhere(j.each.where, e, scopeOf(model, d, `${j.where}#/each/where`, input), `${j.where}#/each/where`) : '{}';
+    const out = new Out('      ');
+    const row = { ty: { k: 'row' as const, entity: e.name }, js: 'ctx.row' };
+    compileSteps(j.do, scopeOf(model, d, `${j.where}#/do`, { ...input, row, [j.as]: row }), out, { model, subject: e, workflow: e.workflow }, `${j.where}#/do`);
+    return `  ${q(j.name)}: {
+    label: ${q(j.label)},
+    roles: ${arr(j.roles)},
+    entity: ${q(e.name)},
+    batch: ${j.batch},
+    input: ${Object.keys(j.input).length ? zodObjectForInputs(j.input, model) : 'undefined'},
+    where: async (ctx: StepCtx): Promise<Record<string, unknown>> => {
+      const { tx, rt } = ctx;
+      void tx;
+      void rt;
+      return ${whereJs};
+    },
+    run: async (ctx: StepCtx<${e.name}>): Promise<void> => {
+      const { tx, rt } = ctx;
+      void tx;
+      void rt;
+${out.text()}
+    },
+  },`;
+  });
+  return `import type { ${[...new Set([...model.jobs.values()].map((j) => j.each.entity))].join(', ')} } from '../prisma/client';
+import { z } from 'zod';
+import type { JobDef } from '../platform/types';
+import type { StepCtx } from '../platform/types';
+import { zf } from '../platform/zod';
+import { S } from './${model.name}.settings';
+
+void S;
+void z;
+void zf;
+
+/** The app's background jobs: queued by an \`enqueue\` step or POST /jobs/<name>, run a batch at a time. */
+export const JOBS: Record<string, JobDef> = {
+${entries.join('\n')}
+};
+`;
+}
+
+/** L16: the reads the spec declares, each a query over one entity (`<app>.reads.ts`). */
+function readsFile(model: AppModel, d: Diagnostics): string | undefined {
+  const declared = [...model.reads.values()].filter((r) => r.spec);
+  if (!declared.length) return undefined;
+  const INPUT_TY: Record<string, string> = { int: 'int', string: 'string', date: 'date', datetime: 'datetime', boolean: 'boolean' };
+  const entries = declared.map((r) => {
+    const s = r.spec!;
+    const e = r.rows;
+    const inputs = Object.fromEntries(Object.entries(r.input).map(([k, v]) => [k, { type: INPUT_TY[v.type], required: v.required }]));
+    const scope = scopeOf(model, d, `${s.where_}/where`, { input: { ty: { k: 'input', fields: inputs as never }, js: 'ctx.input' } });
+    const where = s.where ? `async (ctx: StepCtx): Promise<Record<string, unknown>> => {\n      const { tx, rt } = ctx;\n      void tx;\n      void rt;\n      return ${compileWhere(s.where, e, scope, `${s.where_}/where`)};\n    }` : 'undefined';
+    return `  ${q(r.name)}: {
+    public: ${r.public},
+    roles: ${arr(r.roles)},
+    required: ${arr(Object.entries(r.input).filter(([, v]) => v.required).map(([k]) => k))},
+    entity: {
+      name: ${q(e.name)},
+      input: ${JSON.stringify(Object.fromEntries(Object.entries(r.input).map(([k, v]) => [k, v.type])))},
+      where: ${where},
+      orderBy: ${JSON.stringify(s.orderBy.map(([f, dir]) => ({ [f]: dir })))},
+      limit: ${s.limit},
+    },
+  },`;
+  });
+  return `import type { ReadDef } from '../platform/reads';
+import type { StepCtx } from '../platform/types';
+import { S } from './${model.name}.settings';
+
+void S;
+
+/** The reads the spec declares (backend.reads): GET /${model.name}/reads/<name>. */
+export const READS: Record<string, ReadDef> = {
+${entries.join('\n')}
+};
+`;
+}
+
+function registryFile(model: AppModel, d: Diagnostics): string {
   const A = pascal(model.name);
+  const hasReads = [...model.reads.values()].some((r) => r.spec);
+  // P11: named reports, their condition compiled once
+  const reports = [...model.reports.values()].map((r) => {
+    const e = model.entity.get(r.entity);
+    const where = r.where && e ? JSON.stringify(staticWhere(r.where, e, model, d, `${r.where_}/where`)) : undefined;
+    return `    this.registry.reports.set(${q(r.name)}, { entity: ${q(r.entity)}, label: ${q(r.label)}, roles: ${arr(r.roles)}, measures: ${arr(r.measures)}${r.by ? `, by: ${q(r.by)}` : ''}${r.period ? `, period: ${q(r.period)}` : ''}${where ? `, where: ${where}` : ''} });`;
+  });
   const wfImports = model.workflows.map((w) => `import { ${w.name}Workflow } from './workflows/${kebab(w.name)}';`);
   const procImports = model.procedures.map((p) => `import { ${p.name}Procedure } from './procedures/${p.kebab}';`);
   const principals = (model.scopes ?? []).map((s) => {
@@ -1059,8 +1399,8 @@ function registryFile(model: AppModel): string {
   });
   return `import { Injectable, OnModuleInit } from '@nestjs/common';
 import { AppRegistry } from '../platform/registry';
-import { ENTITY_METAS } from './${model.name}.meta';
-import { S } from './${model.name}.settings';
+import { ENTITY_METAS } from './${model.name}.meta';${model.schedules.length ? `\nimport { SCHEDULES } from './${model.name}.schedules';` : ''}${model.jobs.size ? `\nimport { JOBS } from './${model.name}.jobs';` : ''}
+import { ${[...model.settings.values()].some((s) => s.editable) ? 'EDITABLE_SETTINGS, ' : ''}S } from './${model.name}.settings';${hasReads ? `\nimport { READS } from './${model.name}.reads';` : ''}
 ${model.checkout ? `import { CHECKOUT } from './${model.name}.checkout';` : ''}${model.stay ? `\nimport { STAY } from './${model.name}.stay';` : ''}${model.dispatch ? `\nimport { DISPATCH } from './${model.name}.dispatch';` : ''}${model.chat ? `\nimport { CHAT } from './${model.name}.chat';` : ''}${[...new Set([...model.functions.values()].map((f) => f.file))].map((f) => `\nimport * as code_${f} from './code/${f}';`).join('')}
 ${model.registration ? `import { REGISTRATION } from './${model.name}.registration';` : ''}
 ${extraRegistrations(model)
@@ -1076,11 +1416,12 @@ export class ${A}Registry implements OnModuleInit {
   onModuleInit(): void {
     this.registry.currency = ${q(model.currency)};
     this.registry.locale = ${q(model.locale)};
-    this.registry.settings = S;
+    this.registry.timezone = ${q(model.timezone)};${model.auth ? `\n    this.registry.auth = ${JSON.stringify({ appName: model.title, ...model.auth, roleLabels: Object.fromEntries(model.roles.map((r) => [r.name, r.label])) })};` : ''}${model.tenancy ? `\n    this.registry.tenancy = ${JSON.stringify({ entity: model.tenancy.entity, delegate: model.entity.get(model.tenancy.entity)?.delegate, nameField: model.tenancy.nameField, roles: model.tenancy.roles.map((r) => r.name), roleLabels: Object.fromEntries(model.tenancy.roles.map((r) => [r.name, r.label])), manage: model.tenancy.manage, create: model.tenancy.create, tenantEntities: model.tenancy.tenantEntities, ...(model.tenancy.plans ? { plans: model.tenancy.plans } : {}), customRoles: model.tenancy.customRoles, signUp: model.tenancy.signUp })};` : ''}
+    this.registry.settings = S;${model.schedules.length ? '\n    this.registry.schedules = SCHEDULES;' : ''}${model.jobs.size ? '\n    for (const [name, job] of Object.entries(JOBS)) this.registry.jobs.set(name, job);' : ''}${[...model.settings.values()].some((s) => s.editable) ? '\n    this.registry.editableSettings = EDITABLE_SETTINGS;' : ''}${hasReads ? '\n    for (const [name, read] of Object.entries(READS)) this.registry.reads.set(name, read);' : ''}
     for (const meta of ENTITY_METAS) this.registry.entities.set(meta.name, meta);
 ${model.workflows.map((w) => `    this.registry.workflows.set(${q(w.name)}, ${w.name}Workflow);`).join('\n')}
 ${model.procedures.map((p) => `    this.registry.procedures.set(${q(p.name)}, ${p.name}Procedure);`).join('\n')}
-${principals.join('\n')}
+${principals.join('\n')}${reports.length ? `\n${reports.join('\n')}` : ''}
 ${model.checkout ? '    this.registry.checkout = CHECKOUT;' : ''}${model.stay ? '\n    this.registry.stay = STAY;' : ''}${model.dispatch ? '\n    this.registry.dispatch = DISPATCH;' : ''}${model.chat ? '\n    this.registry.chat = CHAT;' : ''}${[...model.functions].map(([n, f]) => `\n    this.registry.functions.set(${q(n)}, code_${f.file}.${n} as (...a: never[]) => unknown);`).join('')}
 ${model.registration ? '    this.registry.registration = REGISTRATION;' : ''}
 ${
@@ -1098,7 +1439,12 @@ ${
 const extraRegistrations = (model: AppModel) => model.registrations.slice(1);
 const registrationConst = (name: string) => `REGISTRATION_${name.replace(/([a-z0-9])([A-Z])/g, '$1_$2').toUpperCase()}`;
 
-const rolesDecorator = (roles: string[]) => `@Roles(${roles.map(q).join(', ')})`;
+/**
+ * The roles guard on a route. A workspace role (A1) is a request's only once it is in its workspace, after the guards
+ * have run: such a route is checked by the runtime instead (CrudService, the workflow and procedure engines).
+ */
+const rolesDecorator = (roles: string[], model?: AppModel) =>
+  model?.tenancy && roles.some((r) => model.tenancy!.roles.some((x) => x.name === r)) ? '// workspace roles: checked once the request is in its workspace' : `@Roles(${roles.map(q).join(', ')})`;
 
 function entityController(model: AppModel, e: EntityModel): string | undefined {
   const rowProcs = model.procedures.filter((p) => p.subject === e.name);
@@ -1109,49 +1455,55 @@ function entityController(model: AppModel, e: EntityModel): string | undefined {
   const m = `${e.name}Meta`;
   const methods: string[] = [];
   if (ops.list.length) {
-    methods.push(`  ${rolesDecorator(ops.list)}
+    methods.push(`  ${rolesDecorator(ops.list, model)}
   @Get()
   list(@CurrentUser() user: AuthUser, @Query() query: Record<string, string>) {
     return this.crud.list(${m}, user, query);
   }
 
-  ${rolesDecorator(ops.list)}
+  ${rolesDecorator(ops.list, model)}
   @Get('summary')
   summary(@CurrentUser() user: AuthUser, @Query() query: Record<string, string>) {
     return this.crud.summary(${m}, user, query);
+  }
+
+  ${rolesDecorator(ops.list, model)}
+  @Get('aggregate')
+  aggregate(@CurrentUser() user: AuthUser, @Query() query: Record<string, string>) {
+    return this.crud.aggregate(${m}, user, query);
   }`);
   }
   const opt = optionsRoles(model, e);
   if (opt.length) {
-    methods.push(`  ${rolesDecorator(opt)}
+    methods.push(`  ${rolesDecorator(opt, model)}
   @Get('options')
   options(@CurrentUser() user: AuthUser, @Query() query: Record<string, string>) {
     return this.crud.options(${m}, user, query);
   }`);
   }
   if (ops.detail.length) {
-    methods.push(`  ${rolesDecorator(ops.detail)}
+    methods.push(`  ${rolesDecorator(ops.detail, model)}
   @Get(':id')
   detail(@CurrentUser() user: AuthUser, @Param('id') id: string) {
     return this.crud.detail(${m}, user, id);
   }`);
   }
   if (ops.create.length) {
-    methods.push(`  ${rolesDecorator(ops.create)}
+    methods.push(`  ${rolesDecorator(ops.create, model)}
   @Post()
   create(@CurrentUser() user: AuthUser, @Body() body: unknown) {
     return this.crud.create(${m}, user, body);
   }`);
   }
   if (ops.update.length) {
-    methods.push(`  ${rolesDecorator(ops.update)}
+    methods.push(`  ${rolesDecorator(ops.update, model)}
   @Patch(':id')
   update(@CurrentUser() user: AuthUser, @Param('id') id: string, @Body() body: unknown) {
     return this.crud.update(${m}, user, id, body);
   }`);
   }
   if (ops.delete.length) {
-    methods.push(`  ${rolesDecorator(ops.delete)}
+    methods.push(`  ${rolesDecorator(ops.delete, model)}
   @Delete(':id')
   @HttpCode(204)
   remove(@CurrentUser() user: AuthUser, @Param('id') id: string) {
@@ -1162,7 +1514,7 @@ function entityController(model: AppModel, e: EntityModel): string | undefined {
     // a board's drop: whoever may change the record or move it along its flow (the service checks which)
     const movers = [...new Set([...ops.update, ...(model.workflows.find((w) => w.subject === e.name)?.transitions.filter((t) => t.http).flatMap((t) => t.roles) ?? [])])];
     if (movers.length) {
-      methods.push(`  ${rolesDecorator(movers)}
+      methods.push(`  ${rolesDecorator(movers, model)}
   @Post(':id/move')
   @HttpCode(200)
   move(@CurrentUser() user: AuthUser, @Param('id') id: string, @Body() body: unknown) {
@@ -1191,11 +1543,11 @@ function entityController(model: AppModel, e: EntityModel): string | undefined {
   if (rowProcs.length) {
     methods.push(`  @Post(':id/actions/:name')
   @HttpCode(200)
-  run(@CurrentUser() user: AuthUser, @Param('id') id: string, @Param('name') name: string, @Body() body: unknown) {
-    return this.procedures.run(PROCEDURE_BY_KEBAB[name] ?? name, ${q(e.name)}, id, user, body);
+  run(@CurrentUser() user: AuthUser, @Param('id') id: string, @Param('name') name: string, @Body() body: unknown, @Headers('idempotency-key') key?: string) {
+    return this.procedures.run(PROCEDURE_BY_KEBAB[name] ?? name, ${q(e.name)}, id, user, body, { key });
   }`);
   }
-  return `import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, Query } from '@nestjs/common';
+  return `import { Body, Controller, Delete, Get, Headers, HttpCode, Param, Patch, Post, Query } from '@nestjs/common';
 import { AuthUser, CurrentUser } from '../../common/decorators/current-user.decorator';
 import { Roles } from '../../common/decorators/roles.decorator';
 import { CrudService } from '../../platform/crud';
@@ -1261,21 +1613,22 @@ function appController(model: AppModel): string {
   const principal = (model.scopes ?? [])[0];
   const pe = principal ? model.entity.get(principal.principal) : undefined;
   // with several scoped roles, each principal gets its own `me/<principal>`, answering only its own role
-  const principals = (model.scopes ?? []).map((s) => model.entity.get(s.principal)).filter((e): e is EntityModel => !!e);
+  // two roles may share one profile entity (S15): one `me/<entity>` route serves both
+  const principals = [...new Map((model.scopes ?? []).map((s) => model.entity.get(s.principal)).filter((e): e is EntityModel => !!e).map((e) => [e.name, e] as const)).values()];
   // a page that reads the signed-in user's own record of a one-per-user entity (not a role's scope) needs its route too
   const scoped = new Set(principals.map((e) => e.name));
   const owned = [...new Set((model.frontend?.pages ?? []).flatMap((p) => Object.values(p.load ?? {}).flatMap((l) => ('principal' in l ? [l.principal] : []))))]
     .map((n) => model.entity.get(n))
     .filter((e): e is EntityModel => !!e && !scoped.has(e.name) && !!ownRecordKey(e));
   const collection = model.procedures.filter((p) => !p.subject);
-  return `import { Body, Controller, Get, HttpCode, NotFoundException, Param, Post${model.stay || model.reads.size ? ', Query' : ''}, Res } from '@nestjs/common';
+  return `import { Body, Controller, Get, Headers, HttpCode, NotFoundException, Param, Post${model.stay || model.reads.size || model.reports.size ? ', Query' : ''}, Res } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { Response } from 'express';
 import { AuthUser, CurrentUser } from '../../common/decorators/current-user.decorator';
 import { Public } from '../../common/decorators/public.decorator';
 import { Roles } from '../../common/decorators/roles.decorator';
 import { PrismaService } from '../../prisma/prisma.service';
-import { CheckoutEngine } from '../../platform/checkout';${model.stay ? "\nimport { StayEngine } from '../../platform/stay';" : ''}${model.dispatch ? "\nimport { DispatchEngine } from '../../platform/dispatch';" : ''}${model.reads.size ? "\nimport { ReadsService } from '../../platform/reads';" : ''}
+import { CheckoutEngine } from '../../platform/checkout';${clockRoute(model) ? "\nimport { Clock } from '../../platform/clock';" : ''}${model.reports.size ? "\nimport { CrudService } from '../../platform/crud';" : ''}${model.stay ? "\nimport { StayEngine } from '../../platform/stay';" : ''}${model.dispatch ? "\nimport { DispatchEngine } from '../../platform/dispatch';" : ''}${model.reads.size ? "\nimport { ReadsService } from '../../platform/reads';" : ''}
 import { ProcedureEngine } from '../../platform/procedures';
 import { RegistrationService } from '../../platform/registration';
 import { ScopeService } from '../../platform/scope';
@@ -1293,7 +1646,7 @@ export class ${A}AppController {
     private prisma: PrismaService,
     private config: ConfigService,
     private procedures: ProcedureEngine,
-    private checkout: CheckoutEngine,${model.stay ? '\n    private stay: StayEngine,' : ''}${model.dispatch ? '\n    private dispatch: DispatchEngine,' : ''}${model.reads.size ? '\n    private reads: ReadsService,' : ''}
+    private checkout: CheckoutEngine,${model.reports.size ? '\n    private crud: CrudService,' : ''}${model.stay ? '\n    private stay: StayEngine,' : ''}${model.dispatch ? '\n    private dispatch: DispatchEngine,' : ''}${clockRoute(model) ? '\n    private clock: Clock,' : ''}${model.reads.size ? '\n    private reads: ReadsService,' : ''}
     private registration: RegistrationService,
     private scope: ScopeService,
   ) {}
@@ -1319,8 +1672,8 @@ ${
     ? `
   @Post('actions/:name')
   @HttpCode(200)
-  run(@CurrentUser() user: AuthUser, @Param('name') name: string, @Body() body: unknown) {
-    return this.procedures.run(PROCEDURE_BY_KEBAB[name] ?? name, null, null, user, body);
+  run(@CurrentUser() user: AuthUser, @Param('name') name: string, @Body() body: unknown, @Headers('idempotency-key') key?: string) {
+    return this.procedures.run(PROCEDURE_BY_KEBAB[name] ?? name, null, null, user, body, { key });
   }
 `
     : ''
@@ -1367,6 +1720,17 @@ ${
 `
       : ''
   }${
+    model.reports.size
+      ? `
+  /** P11: a named report: totals over the rows the reader may see (the report says who may read it). */
+  ${rolesDecorator([...new Set([...model.reports.values()].flatMap((r) => r.roles))], model)}
+  @Get('reports/:name')
+  report(@Param('name') name: string, @CurrentUser() user: AuthUser, @Query() q: Record<string, string>) {
+    return this.crud.report(name, user, q);
+  }
+`
+      : ''
+  }${
     model.reads.size
       ? `
   /** Rows the server works out for this moment (a public route: a read checks who may run it). */
@@ -1374,6 +1738,17 @@ ${
   @Get('reads/:name')
   read(@Param('name') name: string, @CurrentUser() user: AuthUser | undefined, @Query() q: Record<string, string | undefined>) {
     return this.reads.run(name, user, q);
+  }
+`
+      : ''
+  }${
+    clockRoute(model)
+      ? `
+  /** The server's clock: a timer on a device runs on this, not on the device's own clock. */
+  @Public()
+  @Get('time')
+  time() {
+    return { now: this.clock.now().toISOString() };
   }
 `
       : ''
@@ -1510,7 +1885,13 @@ export function emitAppApi(model: AppModel, d: Diagnostics): EmitFile[] {
   if (model.dispatch) push(`${base}/${model.name}.dispatch.ts`, dispatchFile(model, d));
   if (model.chat) push(`${base}/${model.name}.chat.ts`, chatFile(model, d));
   for (const r of extraRegistrations(model)) push(`${base}/${model.name}.registration.${kebab(r.name)}.ts`, registrationFile(model, r, d));
-  push(`${base}/${model.name}.registry.ts`, registryFile(model));
+  push(`${base}/${model.name}.registry.ts`, registryFile(model, d));
+  const reads = readsFile(model, d);
+  if (reads) push(`${base}/${model.name}.reads.ts`, reads);
+  const schedules = schedulesFile(model, d);
+  if (schedules) push(`${base}/${model.name}.schedules.ts`, schedules);
+  const jobs = jobsFile(model, d);
+  if (jobs) push(`${base}/${model.name}.jobs.ts`, jobs);
   const controllers: string[] = [];
   for (const e of model.entities) {
     const c = entityController(model, e);

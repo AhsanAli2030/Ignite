@@ -1,0 +1,1512 @@
+{
+  "version": 2,
+  "app": {"name": "ledgerlinestudio3", "title": "Ledgerline", "description": "I want a budgeting app for my clients: transactions, budgets per category and clear charts.", "currency": "USD", "locale": "en-GB", "timezone": "UTC", "dev": {"webPort": 5528, "apiPort": 5529}},
+  "backend": {
+    "roles": [
+      {"name": "ADVISOR", "label": "Advisor", "staff": true, "description": "Bookkeeper who sees all clients' transactions and budgets, imports and bulk-edits transactions, and sets category budgets"},
+      {"name": "CLIENT", "label": "Client", "staff": false, "description": "Small business owner who sees only their own transactions, budgets and charts"}
+    ],
+    "scopes": [
+      {"role": "CLIENT", "principal": "User", "entities": [
+        {"entity": "ClientAccount", "via": "user"},
+        {"entity": "Category", "through": "client"},
+        {"entity": "ImportBatch", "through": "client"},
+        {"entity": "Transaction", "through": "client"},
+        {"entity": "Budget", "through": "client"},
+        {"entity": "CategorisationRule", "through": "client"},
+        {"entity": "BudgetAlert", "through": "client"}
+      ]}
+    ],
+    "entities": [
+      {
+        "model": "ClientAccount",
+        "label": ["businessName"],
+        "fields": {"user": {"relation": "User", "onDelete": "SetNull", "optional": true, "unique": true}, "code": "string!unique?", "businessName": "string", "contactEmail": "string!unique", "phone": "string?", "notes": "text?", "lastMonthSpendCents": "money=0"},
+        "system": ["code", "lastMonthSpendCents"],
+        "numbering": {"field": "code", "prefix": "CL-", "pad": 3, "start": 1},
+        "api": {"list": "ADMIN|ADVISOR", "detail": "ADMIN|ADVISOR|CLIENT", "create": "ADMIN|ADVISOR", "update": "ADMIN|ADVISOR", "delete": "ADMIN"},
+        "ui": {"list": ["code", "businessName", "contactEmail", "phone", "lastMonthSpendCents"], "form": ["businessName", "contactEmail", "phone", "notes"], "search": ["businessName", "contactEmail", "code"]},
+        "detail": {"include": {
+          "transactions": ["date", "description", "amount", "category"],
+          "budgets": ["category", "month", "limit", "spentCents"],
+          "categories": ["name", "kind", "colour"]
+        }}
+      },
+      {
+        "model": "Category",
+        "label": ["name"],
+        "fields": {"name": "string", "client": {"relation": "ClientAccount", "onDelete": "Restrict", "inverse": "categories"}, "kind": {"values": ["EXPENSE", "INCOME"], "default": "EXPENSE"}, "colour": "string?"},
+        "unique": [["client", "name"]],
+        "api": {"list": "ADMIN|ADVISOR|CLIENT", "detail": "ADMIN|ADVISOR|CLIENT", "create": "ADMIN|ADVISOR", "update": "ADMIN|ADVISOR", "delete": "ADMIN|ADVISOR"},
+        "ui": {"list": ["name", "client", "kind", "colour"], "form": ["name", "client", "kind", "colour"], "search": ["name"]}
+      },
+      {
+        "model": "ImportBatch",
+        "label": ["reference"],
+        "fields": {
+          "reference": "string!unique?",
+          "client": {"relation": "ClientAccount", "onDelete": "Restrict", "inverse": "importBatches"},
+          "fileName": "string?",
+          "rowsInFile": "int=0",
+          "rowsImported": "int=0",
+          "duplicatesSkipped": "int=0",
+          "rowsCategorised": "int=0",
+          "importedAt": "datetime=now"
+        },
+        "system": ["reference", "rowsInFile", "rowsImported", "duplicatesSkipped", "rowsCategorised", "importedAt"],
+        "numbering": {"field": "reference", "prefix": "IMP-", "pad": 4, "start": 1},
+        "api": {"list": "ADMIN|ADVISOR", "detail": "ADMIN|ADVISOR"},
+        "ui": {
+          "list": ["reference", "client", "fileName", "rowsInFile", "rowsImported", "duplicatesSkipped", "rowsCategorised", "importedAt"],
+          "search": ["reference", "fileName"]
+        }
+      },
+      {
+        "model": "Transaction",
+        "label": ["date", "description"],
+        "fields": {
+          "client": {"relation": "ClientAccount", "onDelete": "Restrict", "inverse": "transactions"},
+          "date": "date",
+          "description": "string",
+          "amount": "money",
+          "category": {"relation": "Category", "onDelete": "SetNull", "optional": true, "inverse": "transactions"},
+          "notes": "string?",
+          "importBatch": {"relation": "ImportBatch", "onDelete": "SetNull", "optional": true, "inverse": "transactions"},
+          "categorisedAt": "datetime?",
+          "reviewedAt": "datetime?",
+          "reopenReason": "text?"
+        },
+        "system": ["importBatch", "categorisedAt", "reviewedAt", "reopenReason"],
+        "invariants": [{"test": {"$row.amount": {"gt": 0}}, "message": "Amount must be greater than zero"}],
+        "api": {"list": "ADMIN|ADVISOR|CLIENT", "detail": "ADMIN|ADVISOR|CLIENT", "create": "ADMIN|ADVISOR", "update": "ADMIN|ADVISOR", "delete": "ADMIN|ADVISOR"},
+        "ui": {"list": ["date", "client", "description", "amount", "category", "state"], "form": ["client", "date", "description", "amount", "category", "notes"], "search": ["description", "notes"], "dateField": "date", "filters": {
+          "minAmount": {"field": "amount", "op": "gte"},
+          "maxAmount": {"field": "amount", "op": "lte"}
+        }}
+      },
+      {
+        "model": "Budget",
+        "label": ["month", "category"],
+        "fields": {"client": {"relation": "ClientAccount", "onDelete": "Restrict", "inverse": "budgets"}, "category": {"relation": "Category", "onDelete": "Restrict", "inverse": "budgets"}, "month": "date", "limit": "money", "spentCents": "money=0", "alerted80": "boolean=false", "alerted100": "boolean=false"},
+        "unique": [["client", "category", "month"]],
+        "invariants": [{"test": {"$row.limit": {"gt": 0}}, "message": "Monthly limit must be greater than zero"}],
+        "api": {"list": "ADMIN|ADVISOR|CLIENT", "detail": "ADMIN|ADVISOR|CLIENT", "create": "ADMIN|ADVISOR", "update": "ADMIN|ADVISOR", "delete": "ADMIN|ADVISOR"},
+        "ui": {"list": ["client", "category", "month", "limit", "spentCents"], "form": ["client", "category", "month", "limit"], "dateField": "month"}
+      },
+      {
+        "model": "CategorisationRule",
+        "label": ["name"],
+        "fields": {
+          "name": "string",
+          "client": {"relation": "ClientAccount", "onDelete": "SetNull", "optional": true, "inverse": "rules"},
+          "formula": "text",
+          "priority": "int=100",
+          "active": "boolean=false"
+        },
+        "api": {"list": "ADMIN|ADVISOR", "detail": "ADMIN|ADVISOR", "create": "ADMIN|ADVISOR", "update": "ADMIN|ADVISOR", "delete": "ADMIN|ADVISOR"},
+        "ui": {"list": ["name", "client", "priority", "active"], "form": ["name", "client", "formula", "priority", "active"], "search": ["name", "formula"]}
+      },
+      {
+        "model": "BudgetAlert",
+        "label": ["client", "category", "threshold"],
+        "fields": {"client": {"relation": "ClientAccount", "onDelete": "Cascade", "inverse": "budgetAlerts"}, "category": {"relation": "Category", "onDelete": "Cascade", "inverse": "alerts"}, "month": "date", "threshold": {"values": ["EIGHTY", "HUNDRED"]}, "percentUsed": "int", "sentAt": "datetime=now"},
+        "system": ["sentAt"],
+        "unique": [["client", "category", "month", "threshold"]],
+        "api": {"list": "ADMIN|ADVISOR", "detail": "ADMIN|ADVISOR"},
+        "ui": {"list": ["client", "category", "month", "threshold", "percentUsed", "sentAt"]}
+      }
+    ]
+  },
+  "frontend": {
+    "theme": {"preset": "nature", "font": "jost", "mode": "light", "radius": "lg"},
+    "brand": {"name": "Ledgerline", "tagline": "Your books, kept clear", "logoIcon": "Landmark"},
+    "design": {
+      "colors": {"background": "#F4F8F6", "foreground": "#10201A", "primary": "#0B4D36", "primaryForeground": "#FFFFFF", "card": "#FFFFFF", "muted": "#E6EEEA", "mutedForeground": "#4E6159", "accent": "#0A7A52", "border": "#D3DFD9", "dark": {
+        "background": "#0C1512",
+        "foreground": "#E8F0EC",
+        "primary": "#6FCFA0",
+        "primaryForeground": "#07140E",
+        "card": "#12201B",
+        "muted": "#1A2B24",
+        "mutedForeground": "#9DB3A9",
+        "accent": "#4CC38A",
+        "border": "#25382F"
+      }},
+      "typography": {"heading": "outfit", "body": "jost", "headingWeight": 600, "headingCase": "normal", "headingTracking": "tight", "labels": "upper", "scale": "standard"},
+      "shape": {"corners": "rounded", "buttons": "rounded", "shadows": "deep", "radius": "md"},
+      "spacing": "compact",
+      "header": {"layout": "centered", "logo": "wordmark"},
+      "footer": {"tone": "light"},
+      "sections": {"align": "left"},
+      "console": {"nav": "sidebar", "sidebar": "light"},
+      "account": {"nav": "tabs"},
+      "styles": {"itemCard": "bg-card border border-border rounded-md p-4 relative", "figureNumeral": "font-heading text-3xl tabular-nums text-foreground leading-none", "accentRule": "h-px w-10 bg-accent", "tintedCanvas": "bg-muted/40 rounded-lg p-4 sm:p-6", "cardGrid": "grid gap-5 sm:grid-cols-2 lg:grid-cols-3", "namePlate": "bg-card border border-border rounded-md p-5 flex flex-col gap-2", "placeTag": "text-[11px] uppercase tracking-[0.16em] text-muted-foreground tabular-nums", "columnCount": "font-heading text-accent tabular-nums", "stepSpine": "relative border-l border-border pl-6 ml-3 flex flex-col gap-6", "stepItem": "relative before:absolute before:-left-[29px] before:top-1.5 before:h-2 before:w-2 before:rounded-full before:bg-accent", "nextStepNote": "bg-muted/60 border-l-2 border-accent rounded-md p-5 text-sm text-muted-foreground", "mastheadName": "font-heading text-4xl sm:text-5xl tracking-[0.2em] text-foreground text-center", "recordRail": "flex gap-4 overflow-x-auto snap-x pb-2", "statusStrip": "text-[11px] uppercase tracking-[0.16em] text-muted-foreground border-t border-border py-2 px-4", "signInStatement": "font-heading text-display text-foreground max-w-2xl leading-tight", "smallCaps": "text-[11px] uppercase tracking-[0.18em] text-muted-foreground", "ledgerRule": "border-t border-foreground pt-2 border-b-4 border-double border-b-foreground/70 pb-2", "totalFigure": "font-heading text-3xl font-semibold tabular-nums text-foreground leading-none", "chosenFill": "bg-foreground text-background"},
+      "elements": {
+        "pageHeader": {"variant": "standard", "parts": {
+          "title": "font-heading text-title text-foreground",
+          "eyebrow": "text-[11px] tracking-[0.2em] uppercase text-accent",
+          "lead": "text-sm text-muted-foreground max-w-prose"
+        }},
+        "field": {"variant": "stacked", "parts": {
+          "label": "text-[11px] uppercase tracking-[0.14em] text-muted-foreground",
+          "control": "bg-card border-border",
+          "hint": "text-xs text-muted-foreground"
+        }},
+        "card": {"variant": "horizontal", "parts": {
+          "root": "bg-card border border-border rounded-md",
+          "title": "font-heading text-lg text-foreground",
+          "meta": "text-xs text-muted-foreground tabular-nums"
+        }},
+        "status": {"variant": "dot", "parts": {"text": "text-xs"}},
+        "emptyState": {"variant": "plain", "parts": {
+          "title": "font-heading text-xl text-foreground",
+          "text": "text-sm text-muted-foreground",
+          "icon": "text-accent"
+        }},
+        "dataTable": {"variant": "cards", "parts": {
+          "head": "text-[11px] uppercase tracking-[0.14em] text-muted-foreground",
+          "row": "border-b border-border/70 hover:bg-muted/60",
+          "cell": "py-2.5 text-sm tabular-nums"
+        }},
+        "siteFooter": {"variant": "bigBrand", "parts": {
+          "wordmark": "font-heading text-foreground",
+          "note": "text-xs text-muted-foreground"
+        }},
+        "tabs": {"variant": "pills", "parts": {
+          "tab": "text-xs uppercase tracking-[0.14em] text-muted-foreground data-[state=active]:text-foreground",
+          "count": "text-accent tabular-nums"
+        }},
+        "calendar": {"variant": "split", "parts": {
+          "day": "rounded-md tabular-nums data-[state=selected]:bg-foreground data-[state=selected]:text-background",
+          "header": "font-heading text-foreground",
+          "weekday": "text-[11px] uppercase tracking-[0.14em] text-muted-foreground",
+          "legend": "text-xs text-muted-foreground"
+        }},
+        "schedule": {"variant": "agenda", "parts": {
+          "event": "bg-card border-l-2 border-accent text-foreground text-xs",
+          "now": "bg-accent",
+          "hours": "text-[11px] text-muted-foreground tabular-nums",
+          "title": "font-heading"
+        }},
+        "chart": {"variant": "card", "parts": {
+          "root": "bg-card border border-border rounded-lg",
+          "title": "font-heading text-foreground",
+          "total": "font-heading text-3xl tabular-nums text-foreground",
+          "delta": "text-accent text-xs tabular-nums",
+          "axis": "text-[11px] text-muted-foreground"
+        }},
+        "brand": {"variant": "name", "parts": {
+          "wordmark": "font-heading tracking-[0.18em] text-foreground",
+          "tagline": "text-xs text-muted-foreground"
+        }},
+        "navLinks": {"variant": "underline", "parts": {
+          "link": "text-[11px] uppercase tracking-[0.18em] text-muted-foreground hover:text-foreground",
+          "badge": "bg-accent text-foreground"
+        }},
+        "accountMenu": {
+          "variant": "face",
+          "parts": {"face": "font-heading text-sm bg-muted text-foreground border border-border", "link": "font-heading text-2xl text-foreground", "who": "text-xs text-muted-foreground"},
+          "face": "square",
+          "panel": "sheet",
+          "signedOut": "button"
+        },
+        "mobileNav": {"variant": "sheet", "parts": {
+          "link": "font-heading text-xl text-foreground",
+          "note": "text-xs text-muted-foreground"
+        }},
+        "chat": {"variant": "dock", "parts": {
+          "sender": "font-heading text-sm text-foreground",
+          "day": "text-[11px] uppercase tracking-[0.16em] text-muted-foreground"
+        }},
+        "board": {"variant": "list", "parts": {
+          "column": "bg-muted/50 rounded-md",
+          "columnTitle": "font-heading text-base text-foreground",
+          "count": "text-accent tabular-nums",
+          "card": "bg-card border border-border rounded-md"
+        }},
+        "gantt": {"variant": "lanes", "parts": {
+          "bar": "bg-primary/80 rounded-sm",
+          "today": "border-accent",
+          "barName": "text-xs"
+        }},
+        "attachments": {"variant": "list", "parts": {"chip": "bg-muted text-foreground text-xs"}},
+        "notificationCenter": {"variant": "list", "parts": {
+          "groupLabel": "text-[11px] uppercase tracking-[0.16em] text-muted-foreground",
+          "unreadDot": "bg-accent"
+        }},
+        "headerBar": {"variant": "sticky", "parts": {"root": "bg-background text-foreground border-b border-border"}},
+        "sideBar": {"variant": "rail", "parts": {
+          "panel": "bg-card text-foreground border-r border-border",
+          "toggle": "text-muted-foreground hover:text-foreground"
+        }}
+      },
+      "page": {"wide": "max-w-7xl mx-auto px-4 sm:px-8 py-8", "narrow": "max-w-3xl mx-auto px-4 sm:px-8 py-10"},
+      "customCss": ".tabular-nums{font-variant-numeric:tabular-nums}",
+      "density": "compact",
+      "emphasis": "ink"
+    },
+    "auth": {"signInPage": "login", "landing": {
+      "CLIENT": "client-dashboard",
+      "ADVISOR": "advisor-dashboard",
+      "ADMIN": "advisor-dashboard",
+      "*": "home"
+    }},
+    "surfaces": {
+      "site": {"layout": "storefront", "access": "public", "basePath": "/", "home": "home", "chrome": {
+        "class": "bg-background text-foreground",
+        "main": "min-h-[60vh]",
+        "header": [
+          {"el": "headerBar", "variant": "autoHide", "class": "bg-background/95", "children": [
+            {"el": "div", "class": "max-w-7xl mx-auto px-4 sm:px-8 pt-6 pb-3 flex flex-col items-center gap-1 border-b border-foreground/80", "children": [
+              {"el": "brand", "variant": "stacked", "tagline": true, "class": "text-center", "parts": {"wordmark": "@mastheadName", "tagline": "@smallCaps"}}
+            ]},
+            {"el": "div", "class": "max-w-7xl mx-auto px-4 sm:px-8 py-2 grid grid-cols-[1fr_auto_1fr] items-center gap-4 border-b-4 border-double border-foreground/60", "children": [
+              {"el": "div", "class": "flex items-center", "children": [
+                {
+                  "el": "mobileNav",
+                  "variant": "full",
+                  "side": "top",
+                  "label": "Menu",
+                  "links": [
+                    {"label": "Front page", "to": "home", "exact": true},
+                    {"label": "How the month closes", "to": "how-it-works"},
+                    {"label": "Privacy", "to": "privacy"}
+                  ],
+                  "notes": [{"label": "Clients see figures only after their bookkeeper reviews them"}]
+                }
+              ]},
+              {
+                "el": "navLinks",
+                "variant": "plain",
+                "label": "Site",
+                "links": [
+                  {"label": "Front page", "to": "home", "exact": true},
+                  {"label": "How the month closes", "to": "how-it-works"},
+                  {"label": "Privacy", "to": "privacy"}
+                ],
+                "class": "@smallCaps"
+              },
+              {"el": "div", "class": "flex items-center justify-end gap-3", "children": [
+                {"el": "themeToggle", "variant": "text", "class": "hidden sm:inline-flex text-xs"},
+                {"el": "accountMenu", "variant": "face", "face": "square", "panel": "sheet", "side": "right", "signedOut": "button"}
+              ]}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "mt-24 overflow-hidden", "children": [
+            {"el": "div", "class": "max-w-7xl mx-auto px-4 sm:px-8 pt-10 pb-6 grid gap-6 sm:grid-cols-[2fr_1fr] items-end border-t border-foreground", "children": [
+              {"el": "p", "class": "text-lede text-muted-foreground max-w-md", "text": "Books kept by a bookkeeper, read by the business that owns them."},
+              {"el": "footerLinks", "variant": "list", "columns": [
+                {"title": "Read more", "lines": [
+                  {"label": "How the month closes", "to": "how-it-works"},
+                  {"label": "Privacy", "to": "privacy"},
+                  {"label": "Sign in", "to": "login"}
+                ]}
+              ]}
+            ]},
+            {"el": "div", "class": "px-2 sm:px-4 flex justify-center border-t-4 border-double border-foreground/60 pt-4", "children": [
+              {"el": "brand", "variant": "name", "class": "font-heading text-[17vw] leading-[0.8] tracking-tight text-foreground/90 whitespace-nowrap"}
+            ]},
+            {"el": "div", "class": "max-w-7xl mx-auto px-4 sm:px-8 py-4 flex justify-center", "children": [
+              {"el": "smallPrint", "variant": "stacked", "class": "text-center text-xs text-muted-foreground"}
+            ]}
+          ]}
+        ]
+      }},
+      "client": {"layout": "account", "access": "CLIENT", "basePath": "/my", "home": "client-dashboard", "menu": "client", "chrome": {
+        "header": [
+          {"el": "headerBar", "variant": "sticky", "class": "bg-background border-b border-border", "children": [
+            {"el": "div", "class": "max-w-7xl mx-auto px-4 sm:px-8", "children": [
+              {"el": "div", "class": "relative flex items-center justify-center pt-5 pb-3", "children": [
+                {"el": "div", "class": "absolute left-0 md:hidden", "children": [{"el": "mobileNav", "menu": "client", "side": "left", "theme": true}]},
+                {"el": "brand", "variant": "name", "home": "client-dashboard", "class": "@mastheadName"}
+              ]},
+              {"el": "div", "class": "flex items-center gap-4 border-t border-border py-2", "children": [
+                {"el": "div", "class": "flex-1 hidden md:block"},
+                {"el": "navLinks", "menu": "client", "variant": "underline", "label": "Your books", "class": "justify-center"},
+                {"el": "div", "class": "flex-1 flex items-center justify-end gap-2", "children": [
+                  {"el": "bell"},
+                  {"el": "themeToggle", "variant": "icon"},
+                  {"el": "accountMenu", "variant": "face", "face": "square", "panel": "sheet", "side": "right", "signedOut": "button"}
+                ]}
+              ]}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "mt-20 border-t border-border", "children": [
+            {"el": "div", "class": "max-w-7xl mx-auto px-4 sm:px-8 pt-8 flex flex-col gap-6", "children": [
+              {"el": "div", "class": "flex flex-wrap items-center justify-between gap-4", "children": [
+                {"el": "footerLinks", "variant": "inline", "columns": [
+                  {"title": "Your books", "lines": [
+                    {"label": "My budget", "to": "client-dashboard"},
+                    {"label": "My transactions", "to": "client-transactions"},
+                    {"label": "Spending calendar", "to": "client-calendar"},
+                    {"label": "How it works", "to": "how-it-works"},
+                    {"label": "Privacy", "to": "privacy"}
+                  ]}
+                ]},
+                {"el": "smallPrint", "variant": "inline", "note": "Figures shown are reviewed by your bookkeeper."}
+              ]},
+              {"el": "brand", "variant": "name", "home": "client-dashboard", "class": "block w-full font-heading text-[18vw] leading-none tracking-tight text-foreground/90 -mb-[2vw] overflow-hidden"}
+            ]}
+          ]}
+        ]
+      }},
+      "advisor": {"layout": "console", "access": "ADVISOR|ADMIN", "basePath": "/desk", "home": "advisor-dashboard", "menu": "advisor", "chrome": {
+        "class": "bg-background text-foreground",
+        "main": "min-h-[70vh]",
+        "header": [
+          {"el": "sideBar", "variant": "rail", "label": "Advisor desk", "children": [
+            {"el": "brand", "variant": "mark"},
+            {"el": "navLinks", "variant": "list", "menu": "advisor", "label": "Desk"},
+            {"el": "div", "class": "mt-auto flex flex-col items-center gap-2 pt-4 border-t border-border", "children": [
+              {"el": "bell"},
+              {"el": "themeToggle"},
+              {"el": "accountMenu", "variant": "face", "face": "square", "panel": "sheet"}
+            ]}
+          ]},
+          {"el": "div", "class": "md:hidden flex items-center justify-between gap-3 border-b border-border bg-card px-4 py-3", "children": [
+            {"el": "mobileNav", "menu": "advisor", "label": "Desk"},
+            {"el": "brand", "variant": "name"},
+            {"el": "accountMenu", "variant": "face", "face": "square", "panel": "sheet"}
+          ]},
+          {"el": "div", "class": "hidden md:flex items-center justify-between @statusStrip border-t-0 border-b bg-card", "children": [
+            {"el": "span", "text": "Ledgerline · Advisor desk"},
+            {"el": "span", "text": "Only reviewed rows reach clients"}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "@statusStrip flex flex-wrap justify-between gap-2", "children": [
+            {"el": "span", "text": "Ledgerline books desk"},
+            {"el": "smallPrint", "variant": "inline"}
+          ]}
+        ]
+      }}
+    },
+    "navbar": {"links": [{"label": "How it works", "page": "how-it-works"}], "notifications": {"roles": "CLIENT|ADVISOR|ADMIN", "page": "client-inbox"}, "account": {
+      "signedOut": [{"label": "Sign in", "page": "login", "icon": "KeyRound"}],
+      "byRole": {
+        "CLIENT": [
+          {"label": "My budget", "page": "client-dashboard", "icon": "PiggyBank"},
+          {"label": "My transactions", "page": "client-transactions", "icon": "ReceiptText"},
+          {"label": "Spending calendar", "page": "client-calendar", "icon": "CalendarDays"},
+          {"label": "Settings", "page": "client-settings", "icon": "SlidersHorizontal"}
+        ],
+        "ADVISOR": [
+          {"label": "All clients", "page": "advisor-dashboard", "icon": "BookOpenCheck"},
+          {"label": "Transactions", "page": "transactions", "icon": "Table2"},
+          {"label": "Rules", "page": "rules", "icon": "Wand2"},
+          {"label": "Settings", "page": "advisor-settings", "icon": "SlidersHorizontal"}
+        ],
+        "ADMIN": [
+          {"label": "All clients", "page": "advisor-dashboard", "icon": "BookOpenCheck"},
+          {"label": "Clients", "page": "clients", "icon": "Briefcase"},
+          {"label": "Settings", "page": "advisor-settings", "icon": "SlidersHorizontal"}
+        ]
+      }
+    }},
+    "footer": {"note": "© Ledgerline", "about": "Clear budgets and checked books for small businesses.", "columns": [
+      {"title": "Ledgerline", "links": [
+        {"label": "How it works", "page": "how-it-works"},
+        {"label": "Privacy", "page": "privacy"},
+        {"label": "Sign in", "page": "login"}
+      ]}
+    ]},
+    "menus": {
+      "client": [
+        {"label": "My books", "items": [
+          {"label": "My budget", "page": "client-dashboard", "icon": "PiggyBank"},
+          {"label": "My transactions", "page": "client-transactions", "icon": "ReceiptText"},
+          {"label": "My budgets", "page": "client-budgets", "icon": "Target"},
+          {"label": "Spending calendar", "page": "client-calendar", "icon": "CalendarDays"},
+          {"label": "My categories", "page": "client-categories", "icon": "Tags"}
+        ]},
+        {"label": "Account", "items": [
+          {"label": "Notifications", "page": "client-inbox", "icon": "Bell", "badge": "unread"},
+          {"label": "Settings", "page": "client-settings", "icon": "SlidersHorizontal"}
+        ]}
+      ],
+      "advisor": [
+        {"label": "Overview", "items": [
+          {"label": "All clients", "page": "advisor-dashboard", "icon": "BookOpenCheck"},
+          {"label": "Spending calendar", "page": "advisor-calendar", "icon": "CalendarDays"},
+          {"label": "Budget alerts", "page": "alerts", "icon": "BellRing"}
+        ]},
+        {"label": "Books", "items": [
+          {"label": "Transactions", "page": "transactions", "icon": "Table2", "badge": {"entity": "Transaction", "states": ["IMPORTED"]}},
+          {"label": "Import CSV", "page": "transaction-import", "icon": "FileUp"},
+          {"label": "Import history", "page": "imports", "icon": "History"},
+          {"label": "Budgets", "page": "budgets", "icon": "Target"},
+          {"label": "Rules", "page": "rules", "icon": "Wand2"}
+        ]},
+        {"label": "Clients", "items": [
+          {"label": "Clients", "page": "clients", "icon": "Briefcase"},
+          {"label": "Categories", "page": "categories", "icon": "Tags"}
+        ]},
+        {"label": "Account", "items": [
+          {"label": "Notifications", "page": "advisor-inbox", "icon": "Bell", "badge": "unread"},
+          {"label": "Settings", "page": "advisor-settings", "icon": "SlidersHorizontal"}
+        ]}
+      ]
+    },
+    "labels": {
+      "entities": {"ClientAccount": {"name": "Client", "plural": "Clients", "icon": "Briefcase"}, "Category": {"name": "Category", "plural": "Categories", "icon": "Tags"}, "ImportBatch": {"name": "Import", "plural": "Imports", "icon": "FileUp"}, "Transaction": {"name": "Transaction", "plural": "Transactions", "icon": "ReceiptText"}, "Budget": {"name": "Budget", "plural": "Budgets", "icon": "Target"}, "CategorisationRule": {"name": "Categorisation rule", "plural": "Categorisation rules", "icon": "Wand2"}, "BudgetAlert": {
+        "name": "Budget alert",
+        "plural": "Budget alerts",
+        "icon": "BellRing"
+      }},
+      "states": {"transactionFlow": {
+        "IMPORTED": {"text": "Imported", "tone": "muted", "icon": "Inbox"},
+        "CATEGORISED": {"text": "Categorised", "tone": "info", "icon": "Tag"},
+        "REVIEWED": {"text": "Reviewed", "tone": "success", "icon": "BadgeCheck"}
+      }},
+      "enums": {"Category.kind": {"EXPENSE": {"text": "Expense", "icon": "ArrowUpRight"}, "INCOME": {"text": "Income", "icon": "ArrowDownLeft"}}, "BudgetAlert.threshold": {
+        "EIGHTY": {"text": "80% used", "icon": "TriangleAlert"},
+        "HUNDRED": {"text": "Limit reached", "icon": "OctagonAlert"}
+      }},
+      "fields": {"Budget.limit": "Monthly limit", "Budget.spentCents": "Reviewed spend", "ClientAccount.lastMonthSpendCents": "Last month's spend"}
+    },
+    "pages": [
+      {"id": "home", "surface": "site", "path": "/", "title": "Ledgerline", "layout": "wide", "class": "flex flex-col gap-16", "view": [
+        {"el": "section", "class": "flex flex-col gap-5 pt-2", "children": [
+          {"el": "h1", "class": "font-heading text-title font-semibold text-foreground max-w-3xl", "text": "A café's October, after the bookkeeper closed it"},
+          {"el": "rail", "variant": "peek", "label": "Example budgets for a café in October", "children": [
+            {"el": "div", "class": "@itemCard snap-start min-w-[250px] flex flex-col gap-4", "children": [
+              {"el": "div", "class": "flex items-center justify-between", "children": [
+                {"el": "p", "class": "@placeTag", "text": "Supplies"},
+                {"el": "icon", "icon": "Coffee", "class": "text-muted-foreground"}
+              ]},
+              {"el": "p", "class": "@totalFigure", "text": "$1,008.40"},
+              {"el": "meter", "value": 84, "max": 100, "format": "percent", "label": "of a $1,200 limit", "tone": "auto", "target": 80}
+            ]},
+            {"el": "div", "class": "@itemCard snap-start min-w-[250px] flex flex-col gap-4", "children": [
+              {"el": "div", "class": "flex items-center justify-between", "children": [
+                {"el": "p", "class": "@placeTag", "text": "Payroll"},
+                {"el": "icon", "icon": "Users", "class": "text-muted-foreground"}
+              ]},
+              {"el": "p", "class": "@totalFigure", "text": "$6,420.00"},
+              {"el": "meter", "value": 71, "max": 100, "format": "percent", "label": "of a $9,000 limit", "tone": "auto", "target": 80}
+            ]},
+            {"el": "div", "class": "@itemCard snap-start min-w-[250px] flex flex-col gap-4", "children": [
+              {"el": "div", "class": "flex items-center justify-between", "children": [
+                {"el": "p", "class": "@placeTag", "text": "Rent & utilities"},
+                {"el": "icon", "icon": "Building2", "class": "text-muted-foreground"}
+              ]},
+              {"el": "p", "class": "@totalFigure", "text": "$2,310.75"},
+              {"el": "meter", "value": 96, "max": 100, "format": "percent", "label": "of a $2,400 limit", "tone": "auto", "target": 80}
+            ]},
+            {"el": "div", "class": "@itemCard snap-start min-w-[250px] flex flex-col gap-4", "children": [
+              {"el": "div", "class": "flex items-center justify-between", "children": [
+                {"el": "p", "class": "@placeTag", "text": "Repairs"},
+                {"el": "icon", "icon": "Wrench", "class": "text-muted-foreground"}
+              ]},
+              {"el": "p", "class": "@totalFigure", "text": "$185.00"},
+              {"el": "meter", "value": 37, "max": 100, "format": "percent", "label": "of a $500 limit", "tone": "auto", "target": 80}
+            ]},
+            {"el": "div", "class": "@itemCard snap-start min-w-[250px] flex flex-col gap-4", "children": [
+              {"el": "div", "class": "flex items-center justify-between", "children": [
+                {"el": "p", "class": "@placeTag", "text": "Card fees"},
+                {"el": "icon", "icon": "CreditCard", "class": "text-muted-foreground"}
+              ]},
+              {"el": "p", "class": "@totalFigure", "text": "$142.18"},
+              {"el": "meter", "value": 57, "max": 100, "format": "percent", "label": "of a $250 limit", "tone": "auto", "target": 80}
+            ]}
+          ]},
+          {"el": "div", "class": "flex flex-wrap items-end justify-between gap-6", "children": [
+            {"el": "div", "class": "@ledgerRule flex items-baseline gap-6 min-w-[260px]", "children": [
+              {"el": "span", "class": "@smallCaps", "text": "Reviewed spend"},
+              {"el": "span", "class": "@totalFigure", "text": "$10,066.33"}
+            ]},
+            {"el": "a", "to": "login", "class": "inline-flex items-center gap-2 rounded-md border border-foreground px-4 py-2 text-sm text-foreground hover:bg-muted", "children": [{"el": "icon", "icon": "KeyRound"}, "Open your own books"]}
+          ]}
+        ]},
+        {"el": "section", "class": "@tintedCanvas grid gap-8 lg:grid-cols-[1fr_3fr] items-start", "children": [
+          {"el": "div", "class": "flex flex-col gap-3", "children": [
+            {"el": "h2", "class": "font-heading text-2xl font-semibold text-foreground", "text": "What a client reads"},
+            {"el": "div", "class": "@accentRule"}
+          ]},
+          {"el": "div", "class": "grid gap-5 sm:grid-cols-3", "children": [
+            {"el": "article", "class": "@itemCard flex flex-col gap-3 shadow-sm", "children": [
+              {"el": "icon", "icon": "BadgeCheck", "class": "text-accent"},
+              {"el": "h3", "class": "font-heading text-lg font-semibold text-foreground", "text": "Reviewed spending only"},
+              {"el": "p", "class": "text-sm text-muted-foreground", "text": "Every bank row is checked and given a category by the bookkeeper before it reaches you. Nothing half-sorted shows up in your totals."}
+            ]},
+            {"el": "article", "class": "@itemCard flex flex-col gap-3 shadow-sm", "children": [
+              {"el": "icon", "icon": "CircleDashed", "class": "text-accent"},
+              {"el": "h3", "class": "font-heading text-lg font-semibold text-foreground", "text": "A ring for every budget"},
+              {"el": "p", "class": "text-sm text-muted-foreground", "text": "Each category's monthly limit fills as reviewed spend comes in, so you can see which one is getting close."}
+            ]},
+            {"el": "article", "class": "@itemCard flex flex-col gap-3 shadow-sm", "children": [
+              {"el": "icon", "icon": "CalendarDays", "class": "text-accent"},
+              {"el": "h3", "class": "font-heading text-lg font-semibold text-foreground", "text": "The month, day by day"},
+              {"el": "p", "class": "text-sm text-muted-foreground", "text": "A calendar shaded by how much went out each day. Open a day to see the transactions behind it."}
+            ]}
+          ]}
+        ]},
+        {"el": "section", "class": "flex flex-col gap-3 max-w-2xl", "children": [
+          {"el": "p", "class": "@smallCaps", "text": "For bookkeepers"},
+          {"el": "p", "class": "text-lede text-foreground", "text": "Import a client's bank CSV, let your rules sort the obvious rows, then tick through the rest in a grid and mark them reviewed."},
+          {"el": "a", "to": "how-it-works", "class": "text-sm underline underline-offset-4 text-foreground self-start", "text": "See how a month closes"}
+        ]}
+      ]},
+      {"id": "how-it-works", "surface": "site", "path": "/how-it-works", "title": "How it works", "layout": "wide", "class": "flex flex-col gap-16", "view": [
+        {"el": "pageHeader", "title": "How a month closes", "lead": "Four steps, from the bank's export to the figures a client reads. The bookkeeper does the first three; the client only ever sees the result."},
+        {"el": "section", "class": "grid gap-10 lg:grid-cols-[2fr_1fr] items-start", "children": [
+          {"el": "ol", "class": "@stepSpine", "children": [
+            {"el": "li", "class": "@stepItem flex flex-col gap-1", "children": [
+              {"el": "p", "class": "@placeTag", "text": "Step 1 · Import"},
+              {"el": "h2", "class": "font-heading text-xl font-semibold text-foreground", "text": "The bookkeeper brings in the bank rows"},
+              {"el": "p", "class": "text-muted-foreground", "text": "A client's bank CSV is uploaded against their account. Rows that exactly match one already there — same date, amount and description — are skipped, and the import says how many."}
+            ]},
+            {"el": "li", "class": "@stepItem flex flex-col gap-1", "children": [
+              {"el": "p", "class": "@placeTag", "text": "Step 2 · Rules"},
+              {"el": "h2", "class": "font-heading text-xl font-semibold text-foreground", "text": "Rules sort the obvious ones"},
+              {"el": "p", "class": "text-muted-foreground", "text": "Written rules such as “if description contains UBER then Travel” run in priority order. The first match gives a row its category; rows nothing matches wait for a person."}
+            ]},
+            {"el": "li", "class": "@stepItem flex flex-col gap-1", "children": [
+              {"el": "p", "class": "@placeTag", "text": "Step 3 · Review"},
+              {"el": "h2", "class": "font-heading text-xl font-semibold text-foreground", "text": "Every row is checked by hand"},
+              {"el": "p", "class": "text-muted-foreground", "text": "In a grid, the bookkeeper fixes categories and marks rows reviewed, one at a time or in bulk. A row can't be reviewed without a category, and no rule ever reviews one."}
+            ]},
+            {"el": "li", "class": "@stepItem flex flex-col gap-1", "children": [
+              {"el": "p", "class": "@placeTag", "text": "Step 4 · Read"},
+              {"el": "h2", "class": "font-heading text-xl font-semibold text-foreground", "text": "The client sees reviewed figures"},
+              {"el": "p", "class": "text-muted-foreground", "text": "Budgets, the spending donut and the day-by-day calendar count reviewed rows only. When every row of the month is done, the client gets a summary by email."}
+            ]}
+          ]},
+          {"el": "aside", "class": "@nextStepNote flex flex-col gap-2", "children": [
+            {"el": "p", "class": "font-heading text-base text-foreground", "text": "When something changes"},
+            {"el": "p", "text": "If a reviewed row needs correcting, the bookkeeper reopens it with a note. It leaves the client's totals until it is reviewed again."}
+          ]}
+        ]},
+        {"el": "section", "class": "@tintedCanvas flex flex-col gap-6", "children": [
+          {"el": "h2", "class": "font-heading text-2xl font-semibold text-foreground", "text": "Close to a limit"},
+          {"el": "div", "class": "grid gap-5 sm:grid-cols-2", "children": [
+            {"el": "div", "class": "@itemCard flex flex-col gap-2 shadow-sm", "children": [
+              {"el": "p", "class": "@figureNumeral", "text": "80%"},
+              {"el": "div", "class": "@accentRule"},
+              {"el": "p", "class": "text-sm text-muted-foreground", "text": "When a category's reviewed spend passes four-fifths of its monthly budget, the bookkeeper gets an alert."}
+            ]},
+            {"el": "div", "class": "@itemCard flex flex-col gap-2 shadow-sm", "children": [
+              {"el": "p", "class": "@figureNumeral", "text": "100%"},
+              {"el": "div", "class": "@accentRule"},
+              {"el": "p", "class": "text-sm text-muted-foreground", "text": "A second alert follows when it reaches the limit, so the conversation with the client can happen early."}
+            ]}
+          ]}
+        ]},
+        {"el": "p", "class": "text-lede text-foreground max-w-2xl", "children": [
+          "Already have an account? ",
+          {"el": "a", "to": "login", "class": "underline underline-offset-4", "text": "Sign in to your books"},
+          "."
+        ]}
+      ]},
+      {"id": "privacy", "surface": "site", "path": "/privacy", "title": "Privacy", "layout": "narrow", "class": "flex flex-col gap-12", "view": [
+        {"el": "pageHeader", "title": "Who sees what", "lead": "Ledgerline holds a business's transactions, budgets and categories. Here is who can read them."},
+        {"el": "section", "class": "@tintedCanvas grid gap-5 sm:grid-cols-2", "children": [
+          {"el": "div", "class": "@itemCard flex flex-col gap-3 shadow-sm", "children": [
+            {"el": "icon", "icon": "Store", "class": "text-accent"},
+            {"el": "h2", "class": "font-heading text-lg font-semibold text-foreground", "text": "A client"},
+            {"el": "p", "class": "text-sm text-muted-foreground", "text": "Sees their own business only: its categories, its budgets, and the transactions their bookkeeper has reviewed. Rows still being sorted stay out of view."}
+          ]},
+          {"el": "div", "class": "@itemCard flex flex-col gap-3 shadow-sm", "children": [
+            {"el": "icon", "icon": "BookOpenCheck", "class": "text-accent"},
+            {"el": "h2", "class": "font-heading text-lg font-semibold text-foreground", "text": "The bookkeeper"},
+            {"el": "p", "class": "text-sm text-muted-foreground", "text": "Sees every client they keep books for, including imported rows not yet reviewed, so they can sort, correct and close each month."}
+          ]}
+        ]},
+        {"el": "section", "class": "flex flex-col gap-4 text-foreground", "children": [
+          {"el": "h2", "class": "font-heading text-xl font-semibold", "text": "Changes to the books"},
+          {"el": "p", "class": "text-muted-foreground", "text": "Only the bookkeeper imports, edits, recategorises or deletes transactions. Clients read; they don't change figures."},
+          {"el": "p", "class": "text-muted-foreground", "text": "Notifications go to the people they concern: budget alerts to the bookkeeper, and a monthly summary to the client once their month is reviewed."}
+        ]},
+        {"el": "p", "class": "@nextStepNote", "text": "Questions about what your bookkeeper holds for you are best asked of them directly; they keep your account."}
+      ]},
+      {"id": "login", "surface": "site", "path": "/sign-in", "title": "Sign in", "layout": "auth", "view": [
+        {"el": "main", "class": "min-h-screen bg-background flex items-center", "children": [
+          {"el": "div", "class": "w-full max-w-5xl mx-auto px-4 sm:px-8 py-16 grid gap-12 lg:grid-cols-[3fr_2fr] items-end", "children": [
+            {"el": "div", "class": "flex flex-col gap-6", "children": [
+              {"el": "a", "to": "home", "class": "@smallCaps hover:text-foreground", "text": "Ledgerline"},
+              {"el": "h1", "class": "@signInStatement", "text": "The books are balanced. Come and read them."},
+              {"el": "div", "class": "max-w-sm", "children": [{"el": "use", "view": "closingRule"}]}
+            ]},
+            {"el": "div", "class": "@itemCard p-6 flex flex-col gap-5 shadow-sm", "children": [
+              {"el": "p", "class": "text-sm text-muted-foreground", "text": "Clients and bookkeepers use the same door. Use the email your bookkeeper set up for you."},
+              {"el": "form", "action": {"auth": "signIn"}, "class": "flex flex-col gap-4", "children": [
+                {"el": "field", "name": "email", "label": "Email", "autoComplete": "email"},
+                {"el": "field", "name": "password", "label": "Password", "autoComplete": "current-password"},
+                {"el": "error"},
+                {"el": "button", "action": "submit", "class": "w-full rounded-md bg-primary text-primary-foreground px-4 py-2.5 text-sm font-medium", "text": "Open my books", "pendingText": "Checking…"}
+              ]}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "client-dashboard", "surface": "client", "path": "/my", "title": "My budget", "roles": "CLIENT", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "My budget", "lead": "Only spending your bookkeeper has reviewed is counted here."},
+        {"el": "div", "class": "flex flex-col gap-3 mb-10", "children": [
+          {"el": "figures", "variant": "inline", "items": [
+            {"label": "Reviewed spend, last 30 days", "entity": "Transaction", "metric": "sum.amount", "state": ["REVIEWED"], "period": "30d", "format": "money", "compare": true},
+            {"label": "Budgets set", "entity": "Budget", "to": "client-budgets"}
+          ]},
+          {"el": "use", "view": "closingRule"}
+        ]},
+        {"el": "div", "class": "grid gap-8 lg:grid-cols-5", "children": [
+          {"el": "section", "class": "lg:col-span-3 @tintedCanvas", "children": [
+            {"el": "h2", "class": "font-heading text-title text-foreground", "text": "Where the money went"},
+            {"el": "div", "class": "@accentRule mt-2 mb-5"},
+            {"el": "tabs", "variant": "pills", "param": "span", "tabs": [
+              {"id": "month", "label": "This month", "children": [
+                {"el": "chart", "type": "donut", "source": {"entity": "Transaction", "filter": {"state": ["REVIEWED"]}, "limit": 100}, "field": "amount", "group": "category", "date": "date", "by": "month", "periods": 1, "format": "money", "title": "Reviewed spend by category, this month"}
+              ]},
+              {"id": "quarter", "label": "Last 3 months", "children": [
+                {"el": "chart", "type": "donut", "source": {"entity": "Transaction", "filter": {"state": ["REVIEWED"]}, "limit": 100}, "field": "amount", "group": "category", "date": "date", "by": "month", "periods": 3, "format": "money", "title": "Reviewed spend by category, last 3 months"}
+              ]},
+              {"id": "year", "label": "Last 12 months", "children": [
+                {"el": "chart", "type": "donut", "source": {"entity": "Transaction", "filter": {"state": ["REVIEWED"]}, "limit": 100}, "field": "amount", "group": "category", "date": "date", "by": "month", "periods": 12, "format": "money", "title": "Reviewed spend by category, last 12 months"}
+              ]}
+            ]}
+          ]},
+          {"el": "section", "class": "lg:col-span-2 flex flex-col gap-4", "children": [
+            {"el": "h2", "class": "font-heading text-title text-foreground", "text": "Against your limits"},
+            {"el": "div", "class": "@accentRule"},
+            {
+              "el": "each",
+              "tag": "div",
+              "class": "flex flex-col gap-3",
+              "source": {"entity": "Budget", "sort": "month:desc", "limit": 8},
+              "as": "b",
+              "live": 60,
+              "empty": [
+                {"el": "emptyState", "icon": "Target", "title": "No budgets yet", "text": "Your bookkeeper sets a monthly limit for each spending category. Once they do, each one fills up here as reviewed spend comes in."}
+              ],
+              "children": [
+                {"el": "div", "class": "@itemCard flex items-center gap-4 hover:border-accent", "children": [
+                  {"el": "meter", "value": "$b.spentCents", "max": "$b.limit", "variant": "ring", "format": "percent", "tone": "auto", "target": 80, "size": "md"},
+                  {"el": "span", "class": "flex flex-col gap-1 min-w-0", "children": [
+                    {"el": "a", "to": {"page": "client-budget", "params": {"id": "$b.id"}}, "class": "font-semibold text-foreground truncate after:absolute after:inset-0", "text": "{$b.category}"},
+                    {"el": "span", "class": "@totalFigure text-2xl", "text": "{money:$b.spentCents}"},
+                    {"el": "small", "class": "@placeTag", "text": "of {money:$b.limit} · {month:$b.month}"}
+                  ]}
+                ]}
+              ]
+            },
+            {"el": "a", "to": "client-budgets", "class": "text-sm text-muted-foreground underline underline-offset-4 hover:text-foreground", "text": "See every budget"}
+          ]}
+        ]}
+      ]},
+      {"id": "client-transactions", "surface": "client", "path": "/my/transactions", "title": "My transactions", "roles": "CLIENT", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "My transactions", "lead": "Every row here has been checked by your bookkeeper. Newest first."},
+        {"el": "div", "class": "flex flex-wrap items-end gap-8 py-4", "children": [
+          {"el": "div", "class": "flex flex-col gap-1", "children": [
+            {"el": "p", "class": "@smallCaps", "text": "Reviewed this month"},
+            {"el": "div", "class": "@ledgerRule", "children": [
+              {"el": "stat", "class": "@totalFigure", "source": {"entity": "Transaction", "filter": {"state": ["REVIEWED"]}, "period": "30d"}, "metric": "sum.amount"}
+            ]}
+          ]},
+          {"el": "p", "class": "max-w-sm text-sm text-muted-foreground", "text": "Rows still being sorted out don't appear until they're reviewed, so your totals only ever show checked figures."}
+        ]},
+        {"el": "div", "class": "@tintedCanvas mt-4", "children": [
+          {"el": "block", "block": {
+            "type": "table",
+            "entity": "Transaction",
+            "filter": {"state": ["REVIEWED"]},
+            "columns": ["date", "description", "category", "amount"],
+            "search": true,
+            "facets": ["category"],
+            "sort": "date:desc",
+            "pageSize": 25,
+            "rowLink": {"page": "client-transaction"},
+            "empty": "No reviewed transactions yet. Your bookkeeper adds them here once each month's rows are checked."
+          }}
+        ]}
+      ]},
+      {"id": "client-transaction", "surface": "client", "path": "/my/transactions/[id]", "title": "{$page.t.description}", "roles": "CLIENT", "layout": "narrow", "load": {"t": {"entity": "Transaction", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "client-transactions", "label": "My transactions"}, "title": "{$page.t.description}", "lead": "{date:$page.t.date}"},
+        {"el": "section", "class": "flex flex-col gap-2 py-6", "children": [
+          {"el": "p", "class": "@smallCaps", "text": "Amount"},
+          {"el": "div", "class": "@ledgerRule max-w-xs", "children": [
+            {"el": "p", "class": "@totalFigure text-display", "text": "{money:$page.t.amount}"}
+          ]},
+          {"el": "div", "class": "pt-2", "children": [{"el": "status", "value": "$page.t.state", "audience": "customer"}]}
+        ]},
+        {"el": "div", "class": "@tintedCanvas", "children": [
+          {"el": "facts", "variant": "tiles", "items": [
+            {"label": "Date", "value": "{date:$page.t.date}", "icon": "CalendarDays"},
+            {"label": "Category", "value": "{$page.t.category}", "icon": "Tags"},
+            {"label": "Reviewed", "value": "{date:$page.t.reviewedAt}", "icon": "BadgeCheck"}
+          ]}
+        ]},
+        {"el": "div", "class": "@nextStepNote mt-6", "when": {"$page.t.notes": {"isNull": false}}, "children": [
+          {"el": "p", "class": "@smallCaps pb-1", "text": "Note from your bookkeeper"},
+          {"el": "p", "class": "text-foreground", "text": "{$page.t.notes}"}
+        ]},
+        {"el": "section", "class": "mt-10 flex flex-col gap-3", "children": [
+          {"el": "h2", "class": "font-heading text-title text-foreground", "text": "How this row reached your books"},
+          {"el": "div", "class": "@accentRule"},
+          {"el": "block", "block": {
+            "type": "timeline",
+            "record": "t",
+            "workflow": "transactionFlow",
+            "audience": "customer"
+          }},
+          {"el": "use", "view": "checkedSeal"},
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Something look wrong? Tell your bookkeeper and they can reopen this row for changes."}
+        ]}
+      ]},
+      {"id": "client-budgets", "surface": "client", "path": "/my/budgets", "title": "My budgets", "roles": "CLIENT", "layout": "wide", "query": {"month": "date"}, "view": [
+        {"el": "pageHeader", "title": "My budgets", "lead": "Each ring fills with reviewed spend against the month's limit."},
+        {"el": "form", "class": "flex flex-wrap items-end gap-3 pb-6", "action": {"query": "client-budgets"}, "initial": {"month": "$query.month"}, "children": [
+          {"el": "label", "class": "@smallCaps flex flex-col gap-1", "children": ["Month starting", {"el": "input", "name": "month", "type": "date"}]},
+          {"el": "button", "action": "submit", "text": "Show month"},
+          {"el": "a", "class": "text-sm text-muted-foreground underline", "to": "client-budgets", "exact": true, "text": "All months", "when": {"$query.month": {"isNull": false}}}
+        ]},
+        {"el": "div", "class": "@tintedCanvas", "children": [
+          {
+            "el": "each",
+            "class": "@cardGrid",
+            "when": {"$query.month": {"isNull": false}},
+            "source": {"entity": "Budget", "range": {"days": 31, "from": "$query.month"}, "sort": "month:desc", "limit": 100},
+            "as": "b",
+            "empty": [
+              {"el": "emptyState", "icon": "Target", "title": "No budgets for that month", "text": "Try another month, or ask your bookkeeper to set limits for it.", "action": {"label": "See all months", "to": "client-budgets"}}
+            ],
+            "children": [
+              {"el": "div", "class": "@namePlate", "children": [
+                {"el": "a", "class": "flex flex-col gap-2", "to": {"page": "client-budget", "params": {"id": "$b.id"}}, "children": [
+                  {"el": "span", "class": "@placeTag", "text": "{month:$b.month}"},
+                  {"el": "strong", "class": "font-heading text-xl text-foreground", "text": "{$b.category}"}
+                ]},
+                {"el": "meter", "value": "$b.spentCents", "max": "$b.limit", "format": "percent", "variant": "ring", "tone": "auto", "target": 80, "size": "sm"},
+                {"el": "span", "class": "@totalFigure", "text": "{money:$b.spentCents}"},
+                {"el": "span", "class": "@smallCaps", "text": "of {money:$b.limit} limit"}
+              ]}
+            ]
+          },
+          {
+            "el": "each",
+            "class": "@cardGrid",
+            "when": {"$query.month": {"isNull": true}},
+            "source": {"entity": "Budget", "sort": "month:desc", "limit": 100},
+            "as": "b",
+            "empty": [
+              {"el": "emptyState", "icon": "Target", "title": "No budgets yet", "text": "Your bookkeeper sets a monthly limit per category; they'll show here with your reviewed spend.", "action": {"label": "Back to my budget", "to": "client-dashboard"}}
+            ],
+            "children": [
+              {"el": "div", "class": "@namePlate", "children": [
+                {"el": "a", "class": "flex flex-col gap-2", "to": {"page": "client-budget", "params": {"id": "$b.id"}}, "children": [
+                  {"el": "span", "class": "@placeTag", "text": "{month:$b.month}"},
+                  {"el": "strong", "class": "font-heading text-xl text-foreground", "text": "{$b.category}"}
+                ]},
+                {"el": "meter", "value": "$b.spentCents", "max": "$b.limit", "format": "percent", "variant": "ring", "tone": "auto", "target": 80, "size": "sm"},
+                {"el": "span", "class": "@totalFigure", "text": "{money:$b.spentCents}"},
+                {"el": "span", "class": "@smallCaps", "text": "of {money:$b.limit} limit"}
+              ]}
+            ]
+          }
+        ]}
+      ]},
+      {"id": "client-budget", "surface": "client", "path": "/my/budgets/[id]", "title": "Budget · {$page.b.category}", "roles": "CLIENT", "layout": "wide", "load": {"b": {"entity": "Budget", "by": {"id": "$param.id"}, "live": 60}}, "view": [
+        {"el": "pageHeader", "back": {"to": "client-budgets", "label": "My budgets"}, "eyebrow": "{month:$page.b.month}", "title": "{$page.b.category}"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-3", "children": [
+          {"el": "aside", "class": "@tintedCanvas flex flex-col items-center gap-5 text-center lg:col-span-1 self-start", "children": [
+            {"el": "meter", "value": "$page.b.spentCents", "max": "$page.b.limit", "variant": "ring", "format": "percent", "tone": "auto", "target": 80, "size": "lg", "label": "Of the monthly limit used"},
+            {"el": "div", "class": "@ledgerRule w-full", "children": [
+              {"el": "p", "class": "@smallCaps", "text": "Reviewed spend"},
+              {"el": "p", "class": "@totalFigure mt-1", "text": "{money:$page.b.spentCents}"}
+            ]},
+            {"el": "facts", "variant": "list", "class": "w-full text-left", "items": [
+              {"label": "Monthly limit", "value": "{money:$page.b.limit}", "icon": "Target"},
+              {"label": "Month", "value": "{month:$page.b.month}", "icon": "CalendarDays"}
+            ]}
+          ]},
+          {"el": "section", "class": "lg:col-span-2 flex flex-col gap-5", "children": [
+            {"el": "h2", "class": "font-heading text-title text-foreground", "text": "Reviewed this month"},
+            {"el": "div", "class": "@accentRule"},
+            {
+              "el": "each",
+              "tag": "ol",
+              "class": "@stepSpine",
+              "source": {"entity": "Transaction", "filter": {"state": ["REVIEWED"], "where": {"category": "$page.b.category"}}, "range": {"days": 31, "from": "$page.b.month"}, "sort": "date:desc", "limit": 50},
+              "as": "t",
+              "empty": [
+                {"el": "div", "class": "flex flex-col items-start gap-3", "children": [
+                  {"el": "use", "view": "checkedSeal"},
+                  {"el": "p", "class": "text-muted-foreground", "text": "Nothing reviewed in this category for the month yet. Rows appear here once your bookkeeper has checked them."}
+                ]}
+              ],
+              "children": [
+                {"el": "li", "class": "@stepItem", "children": [
+                  {"el": "a", "to": {"page": "client-transaction", "params": {"id": "$t.id"}}, "class": "flex items-baseline justify-between gap-4 hover:text-accent", "children": [
+                    {"el": "span", "class": "flex flex-col", "children": [
+                      {"el": "time", "class": "@placeTag", "text": "{date:$t.date}"},
+                      {"el": "span", "class": "text-foreground", "text": "{$t.description}"}
+                    ]},
+                    {"el": "span", "class": "font-heading tabular-nums text-foreground", "text": "{money:$t.amount}"}
+                  ]}
+                ]}
+              ]
+            }
+          ]}
+        ]}
+      ]},
+      {"id": "client-calendar", "surface": "client", "path": "/my/calendar", "title": "Spending calendar", "roles": "CLIENT", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Spending calendar", "lead": "Each day is shaded by what you spent once your bookkeeper had reviewed it. Pick a day to see its rows."},
+        {"el": "figures", "variant": "inline", "items": [
+          {"label": "Reviewed spend, last 30 days", "entity": "Transaction", "state": ["REVIEWED"], "metric": "sum.amount", "period": "30d", "format": "money", "compare": true},
+          {"label": "Reviewed rows, last 30 days", "entity": "Transaction", "state": ["REVIEWED"], "period": "30d"}
+        ]},
+        {"el": "div", "class": "@tintedCanvas mt-6", "children": [
+          {
+            "el": "calendar",
+            "source": {"entity": "Transaction", "filter": {"state": ["REVIEWED"]}, "sort": "date:asc", "limit": 100},
+            "date": "date",
+            "heat": "count",
+            "months": 2
+          }
+        ]},
+        {"el": "section", "class": "mt-12 flex flex-col gap-3", "children": [
+          {"el": "h2", "class": "font-heading text-title text-foreground", "text": "The year by day"},
+          {"el": "div", "class": "@accentRule"},
+          {"el": "chart", "type": "calendarHeatmap", "source": {"entity": "Transaction", "filter": {"state": ["REVIEWED"]}, "limit": 100}, "field": "amount", "date": "date", "format": "money", "title": "Reviewed spend per day", "variant": "bare"}
+        ]}
+      ]},
+      {"id": "client-categories", "surface": "client", "path": "/my/categories", "title": "My categories", "roles": "CLIENT", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "My categories", "lead": "How your bookkeeper groups your money in and money out. Each colour is the one used on your charts."},
+        {"el": "div", "class": "@tintedCanvas", "children": [
+          {
+            "el": "each",
+            "source": {"entity": "Category", "sort": "name:asc", "limit": 100},
+            "as": "c",
+            "class": "@cardGrid",
+            "empty": [
+              {"el": "emptyState", "icon": "Tags", "title": "No categories yet", "text": "Your bookkeeper sets these up when your first transactions are imported. Check back after your next review.", "action": {"label": "Back to my budget", "to": "client-dashboard"}}
+            ],
+            "children": [
+              {"el": "div", "class": "@namePlate", "children": [
+                {"el": "p", "class": "@placeTag", "text": "{$c.kind}"},
+                {"el": "h2", "class": "font-heading text-xl text-foreground", "text": "{$c.name}"},
+                {"el": "p", "class": "@smallCaps", "when": {"$c.colour": {"isNull": false}}, "text": "Chart colour {$c.colour}"}
+              ]}
+            ]
+          }
+        ]}
+      ]},
+      {"id": "client-inbox", "surface": "client", "path": "/my/notifications", "title": "Notifications", "roles": "CLIENT", "layout": "wide", "view": [{"el": "pageHeader"}, {"el": "notificationCenter", "limit": 30}]},
+      {"id": "client-settings", "surface": "client", "path": "/my/settings", "title": "Settings", "roles": "CLIENT", "layout": "narrow", "view": [
+        {"el": "pageHeader", "title": "Settings", "lead": "The details we hold for you and how Ledgerline looks on this device."},
+        {"el": "section", "class": "@itemCard flex flex-col gap-4", "children": [
+          {"el": "h2", "class": "font-heading text-lg", "text": "Your profile"},
+          {"el": "div", "class": "@accentRule"},
+          {"el": "facts", "items": [
+            {"label": "Name", "value": "{$user.fullName}", "icon": "User"},
+            {"label": "Email", "value": "{$user.email}", "icon": "Mail"}
+          ]},
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "To change these details, ask your bookkeeper."}
+        ]},
+        {"el": "section", "class": "mt-8 flex items-center justify-between gap-4 border-t border-border pt-6", "children": [
+          {"el": "div", "children": [
+            {"el": "h2", "class": "font-heading text-lg", "text": "Appearance"},
+            {"el": "p", "class": "text-sm text-muted-foreground", "text": "Light or dark, remembered on this device."}
+          ]},
+          {"el": "themeToggle", "variant": "segmented"}
+        ]},
+        {"el": "section", "class": "mt-8 border-t border-border pt-6", "children": [{"el": "button", "action": "signOut", "text": "Sign out of Ledgerline"}]}
+      ]},
+      {"id": "advisor-dashboard", "surface": "advisor", "path": "/desk", "title": "All clients", "roles": "ADVISOR|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "All clients", "lead": "What is waiting on your desk, and who is closest to a limit.", "actions": [
+          {"label": "Import CSV", "to": "transaction-import", "icon": "FileUp"},
+          {"label": "Transactions", "to": "transactions", "icon": "Table2", "variant": "outline"}
+        ]},
+        {"el": "figures", "variant": "inline", "class": "mb-6", "items": [
+          {"label": "rows imported, not yet categorised", "entity": "Transaction", "state": ["IMPORTED"], "to": "transactions"},
+          {"label": "categorised, waiting for review", "entity": "Transaction", "state": ["CATEGORISED"], "to": "transactions"},
+          {"label": "budget alerts this month", "entity": "BudgetAlert", "period": "30d", "to": "alerts"}
+        ]},
+        {"el": "section", "class": "mb-10", "children": [
+          {"el": "h2", "class": "font-heading text-title mb-1", "text": "The month's rows by stage"},
+          {"el": "div", "class": "@accentRule mb-4"},
+          {"el": "board", "variant": "columns", "source": {"entity": "Transaction", "sort": "date:desc"}, "as": "t", "columns": ["IMPORTED", "CATEGORISED", "REVIEWED"], "title": "{$t.description}", "subtitle": "{$t.client}", "meta": "{money:$t.amount} · {date:$t.date}", "to": {"page": "transaction", "params": {"id": "$t.id"}}, "density": "compact", "live": 30}
+        ]},
+        {"el": "div", "class": "grid gap-8 lg:grid-cols-3", "children": [
+          {"el": "section", "class": "lg:col-span-2 @tintedCanvas", "children": [
+            {"el": "div", "class": "flex items-end justify-between mb-4", "children": [
+              {"el": "h2", "class": "font-heading text-title", "text": "Nearest their limit"},
+              {"el": "a", "class": "text-sm text-muted-foreground hover:text-foreground", "to": "budgets", "text": "All budgets"}
+            ]},
+            {
+              "el": "each",
+              "source": {"entity": "Budget", "sort": "spentCents:desc", "limit": 6},
+              "as": "b",
+              "class": "grid gap-4 sm:grid-cols-2 lg:grid-cols-3",
+              "empty": [
+                {"el": "emptyState", "icon": "Target", "title": "No budgets set yet", "text": "Set a monthly limit on a client's expense category to watch it fill.", "action": {"label": "New budget", "to": "budget-new"}}
+              ],
+              "children": [
+                {"el": "div", "class": "@itemCard flex flex-col items-center gap-3 text-center hover:border-accent", "children": [
+                  {"el": "meter", "value": "$b.spentCents", "max": "$b.limit", "variant": "ring", "format": "percent", "tone": "auto", "label": "{$b.category}"},
+                  {"el": "a", "class": "@placeTag", "to": "budgets", "text": "{$b.client}"},
+                  {"el": "span", "class": "text-sm tabular-nums", "text": "{money:$b.spentCents} of {money:$b.limit}"}
+                ]}
+              ]
+            }
+          ]},
+          {"el": "section", "children": [
+            {"el": "use", "view": "closingRule"},
+            {"el": "h2", "class": "font-heading text-title mt-3 mb-3", "text": "Recent alerts"},
+            {
+              "el": "dataTable",
+              "variant": "rows",
+              "source": {"entity": "BudgetAlert", "sort": "sentAt:desc", "limit": 6},
+              "as": "a",
+              "columns": [
+                {"label": "Client", "value": "{$a.client}"},
+                {"label": "Category", "value": "{$a.category}"},
+                {"label": "Used", "value": "{$a.percentUsed}%", "align": "end"}
+              ],
+              "to": "alerts",
+              "empty": "No budget has passed 80% yet."
+            }
+          ]}
+        ]},
+        {"el": "section", "class": "mt-10", "children": [
+          {"el": "h2", "class": "font-heading text-title mb-1", "text": "Last month's spend by client"},
+          {"el": "div", "class": "@accentRule mb-4"},
+          {
+            "el": "each",
+            "source": {"entity": "ClientAccount", "sort": "lastMonthSpendCents:desc", "limit": 12},
+            "as": "c",
+            "class": "@cardGrid",
+            "empty": [
+              {"el": "emptyState", "icon": "Briefcase", "title": "No clients yet", "text": "Add the first business whose books you keep.", "action": {"label": "New client", "to": "client-new"}}
+            ],
+            "children": [
+              {"el": "a", "class": "@namePlate hover:border-accent", "to": {"page": "client-detail", "params": {"id": "$c.id"}}, "children": [
+                {"el": "span", "class": "font-heading text-lg", "text": "{$c.businessName}"},
+                {"el": "span", "class": "@totalFigure", "text": "{money:$c.lastMonthSpendCents}"},
+                {"el": "span", "class": "@smallCaps", "text": "{$c.code} · last month"}
+              ]}
+            ]
+          }
+        ]}
+      ]},
+      {"id": "clients", "surface": "advisor", "path": "/desk/clients", "title": "Clients", "roles": "ADVISOR|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Every business whose books you keep", "actions": [{"label": "New client account", "to": "client-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "cards",
+          "entity": "ClientAccount",
+          "titleField": "code",
+          "fields": ["businessName", "contactEmail", "phone"],
+          "rowLink": {"page": "client-detail"}
+        }}
+      ]},
+      {"id": "client-detail", "surface": "advisor", "path": "/desk/clients/[id]", "title": "{$page.c.businessName}", "roles": "ADVISOR|ADMIN", "layout": "wide", "load": {"c": {"entity": "ClientAccount", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "clients", "label": "All clients"}, "eyebrow": "{$page.c.code}", "title": "{$page.c.businessName}", "lead": "{$page.c.contactEmail}", "actions": [
+          {"label": "Add transaction", "to": "transaction-new", "icon": "Plus"},
+          {"label": "Import CSV", "to": "transaction-import", "icon": "FileUp", "variant": "outline"},
+          {"label": "Edit client", "to": {"page": "client-edit", "params": {"id": "$page.c.id"}}, "icon": "Pencil", "variant": "ghost"}
+        ]},
+        {"el": "div", "class": "@ledgerRule flex items-end justify-between gap-4 mb-8 max-w-md", "children": [
+          {"el": "span", "class": "@smallCaps", "text": "Last month's spend"},
+          {"el": "span", "class": "@totalFigure", "text": "{money:$page.c.lastMonthSpendCents}"}
+        ]},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[1fr_minmax(0,22rem)]", "children": [
+          {"el": "section", "children": [
+            {"el": "h2", "class": "font-heading text-title mb-1", "text": "The books, row by row"},
+            {"el": "div", "class": "@accentRule mb-6"},
+            {
+              "el": "each",
+              "source": {"entity": "Transaction", "filter": {"where": {"client": "$params.id"}}, "sort": "date:desc", "limit": 20},
+              "as": "t",
+              "class": "@stepSpine",
+              "live": 30,
+              "empty": [
+                {"el": "emptyState", "icon": "ReceiptText", "title": "No rows for this client yet", "text": "Import a bank CSV and the rules will categorise what they can.", "action": {"label": "Import CSV", "to": "transaction-import"}}
+              ],
+              "children": [
+                {"el": "div", "class": "@stepItem @itemCard flex flex-col gap-2", "children": [
+                  {"el": "div", "class": "flex flex-wrap items-baseline justify-between gap-3", "children": [
+                    {"el": "a", "class": "font-medium hover:underline", "to": {"page": "transaction", "params": {"id": "$t.id"}}, "text": "{$t.description}"},
+                    {"el": "span", "class": "font-heading tabular-nums", "text": "{money:$t.amount}"}
+                  ]},
+                  {"el": "div", "class": "flex flex-wrap items-center gap-3", "children": [
+                    {"el": "span", "class": "@placeTag", "text": "{date:$t.date}"},
+                    {"el": "span", "class": "text-sm text-muted-foreground", "text": "{$t.category}"},
+                    {"el": "div", "children": [{"el": "status", "value": "$t.state"}]}
+                  ]},
+                  {"el": "div", "class": "flex flex-wrap gap-2", "children": [
+                    {"el": "button", "class": "text-sm", "action": {"transition": "transactionFlow.categorise", "record": "$t"}, "text": "Mark categorised", "pendingText": "Saving…"},
+                    {"el": "button", "class": "text-sm", "action": {"transition": "transactionFlow.review", "record": "$t"}, "text": "Mark reviewed", "pendingText": "Reviewing…"},
+                    {"el": "button", "class": "text-sm", "action": {"transition": "transactionFlow.reopen", "record": "$t"}, "text": "Reopen for changes", "pendingText": "Reopening…"}
+                  ]}
+                ]}
+              ]
+            },
+            {"el": "div", "class": "mt-6 flex items-center gap-3 text-sm text-muted-foreground", "children": [
+              {"el": "use", "view": "checkedSeal"},
+              {"el": "span", "text": "Clients see a row only once it is Reviewed."}
+            ]}
+          ]},
+          {"el": "aside", "class": "flex flex-col gap-6", "children": [
+            {"el": "div", "class": "@namePlate", "children": [
+              {"el": "h2", "class": "font-heading text-lg", "text": "Contact"},
+              {"el": "facts", "record": "$page.c", "fields": ["contactEmail", "phone", "notes"]}
+            ]},
+            {
+              "el": "chart",
+              "type": "donut",
+              "group": "category",
+              "source": {"entity": "Transaction", "filter": {"state": ["REVIEWED"], "where": {"client": "$params.id"}}, "limit": 100},
+              "field": "amount",
+              "format": "money",
+              "title": "Reviewed spend by category"
+            },
+            {"el": "div", "class": "@tintedCanvas", "children": [
+              {"el": "h2", "class": "font-heading text-lg mb-3", "text": "Budgets"},
+              {
+                "el": "each",
+                "source": {"entity": "Budget", "filter": {"where": {"client": "$params.id"}}, "sort": "month:desc", "limit": 6},
+                "as": "b",
+                "class": "grid grid-cols-2 gap-3",
+                "empty": [
+                  {"el": "p", "class": "text-sm text-muted-foreground", "text": "No budgets yet. Set one on an expense category from Budgets."}
+                ],
+                "children": [
+                  {"el": "div", "class": "@itemCard flex flex-col items-center gap-2 text-center", "children": [
+                    {"el": "meter", "value": "$b.spentCents", "max": "$b.limit", "variant": "ring", "format": "percent", "tone": "auto", "size": "sm", "label": "{$b.category}"},
+                    {"el": "span", "class": "@placeTag", "text": "{money:$b.limit} · {month:$b.month}"}
+                  ]}
+                ]
+              }
+            ]},
+            {"el": "div", "class": "@namePlate", "children": [
+              {"el": "h2", "class": "font-heading text-lg", "text": "Categories"},
+              {
+                "el": "each",
+                "source": {"entity": "Category", "filter": {"where": {"client": "$params.id"}}, "sort": "name:asc", "limit": 30},
+                "as": "k",
+                "tag": "ul",
+                "class": "flex flex-col divide-y divide-border",
+                "empty": [
+                  {"el": "p", "class": "text-sm text-muted-foreground", "text": "No categories yet. Add one from Categories."}
+                ],
+                "children": [
+                  {"el": "li", "class": "flex justify-between py-2 text-sm", "children": [
+                    {"el": "span", "text": "{$k.name}"},
+                    {"el": "span", "class": "@placeTag", "text": "{$k.kind}"}
+                  ]}
+                ]
+              }
+            ]},
+            {"el": "div", "class": "@namePlate", "children": [
+              {"el": "h2", "class": "font-heading text-lg", "text": "Imports"},
+              {
+                "el": "each",
+                "source": {"entity": "ImportBatch", "filter": {"where": {"client": "$params.id"}}, "sort": "importedAt:desc", "limit": 5},
+                "as": "i",
+                "tag": "ul",
+                "class": "flex flex-col divide-y divide-border",
+                "empty": [
+                  {"el": "p", "class": "text-sm text-muted-foreground", "text": "Nothing imported for this client yet."}
+                ],
+                "children": [
+                  {"el": "li", "class": "flex flex-col py-2 text-sm", "children": [
+                    {"el": "span", "text": "{$i.fileName}"},
+                    {"el": "span", "class": "@placeTag", "text": "{date:$i.importedAt} · {$i.rowsImported} in · {$i.duplicatesSkipped} skipped"}
+                  ]}
+                ]
+              }
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "client-new", "surface": "advisor", "path": "/desk/clients/new", "title": "New client", "roles": "ADVISOR|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "clients", "label": "Clients"}, "lead": "Add a small business to your books"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Add a small business to your books"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "ClientAccount",
+              "mode": "create",
+              "fields": ["businessName", "contactEmail", "phone", "notes"],
+              "onSuccess": {"page": "clients"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "client-edit", "surface": "advisor", "path": "/desk/clients/[id]/edit", "title": "Edit client", "roles": "ADVISOR|ADMIN", "layout": "wide", "load": {"r": {"entity": "ClientAccount", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "clients", "label": "Clients"}, "lead": "Update this client's details"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Update this client's details"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "ClientAccount",
+              "mode": "edit",
+              "record": "r",
+              "fields": ["businessName", "contactEmail", "phone", "notes"],
+              "onSuccess": {"page": "clients"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "categories", "surface": "advisor", "path": "/desk/categories", "title": "Categories", "roles": "ADVISOR|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Spending and income categories for each client", "actions": [{"label": "New category", "to": "category-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "cards",
+          "entity": "Category",
+          "titleField": "name",
+          "fields": ["client", "kind", "colour"]
+        }}
+      ]},
+      {"id": "category-new", "surface": "advisor", "path": "/desk/categories/new", "title": "New category", "roles": "ADVISOR|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "categories", "label": "Categories"}, "lead": "Add a category to a client's books"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Add a category to a client's books"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Category",
+              "mode": "create",
+              "fields": ["name", "client", "kind", "colour"],
+              "onSuccess": {"page": "categories"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "category-edit", "surface": "advisor", "path": "/desk/categories/[id]/edit", "title": "Edit category", "roles": "ADVISOR|ADMIN", "layout": "wide", "load": {"r": {"entity": "Category", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "categories", "label": "Categories"}, "lead": "Rename or recolour this category"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Rename or recolour this category"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Category",
+              "mode": "edit",
+              "record": "r",
+              "fields": ["name", "client", "kind", "colour"],
+              "onSuccess": {"page": "categories"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "transactions", "surface": "advisor", "path": "/desk/transactions", "title": "Transactions", "roles": "ADVISOR|ADMIN", "layout": "wide", "query": {"minAmount": "money", "maxAmount": "money"}, "view": [
+        {"el": "pageHeader", "title": "Transactions", "lead": "Tick rows to move them on together; change a category straight from its row.", "actions": [
+          {"label": "Import CSV", "to": "transaction-import", "icon": "FileUp"},
+          {"label": "Add one", "to": "transaction-new", "icon": "Plus", "variant": "outline"}
+        ]},
+        {"el": "filters", "page": "transactions", "variant": "inline", "sections": [
+          {"kind": "range", "title": "Amount", "min": "minAmount", "max": "maxAmount", "bounds": [0, 1000000], "step": 500, "histogram": {"entity": "Transaction", "limit": 100}, "field": "amount"}
+        ]},
+        {"el": "block", "block": {
+          "type": "crud",
+          "entity": "Transaction",
+          "columns": ["date", "client", "description", "amount", "category", "state"],
+          "tabs": [
+            {"label": "Imported", "state": ["IMPORTED"]},
+            {"label": "Categorised", "state": ["CATEGORISED"]},
+            {"label": "Reviewed", "state": ["REVIEWED"]}
+          ],
+          "search": true,
+          "sort": "date:desc",
+          "rowLink": {"page": "transaction"},
+          "rowActions": {"transitions": true}
+        }}
+      ]},
+      {"id": "transaction", "surface": "advisor", "path": "/desk/transactions/[id]", "title": "Transaction", "roles": "ADVISOR|ADMIN", "layout": "wide", "load": {"r": {"entity": "Transaction", "by": {"id": "$param.id"}}}, "view": [
+        {
+          "el": "pageHeader",
+          "back": {"to": "transactions", "label": "Transactions"},
+          "title": "{$page.r.date}",
+          "lead": "One entry with its status and history",
+          "actions": [
+            {"label": "Edit", "to": {"page": "transaction-edit", "params": {"id": "$page.r.id"}}, "icon": "Pencil", "variant": "outline"}
+          ],
+          "children": [{"el": "status", "value": "$page.r.state", "size": "md"}]
+        },
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "block", "block": {"type": "workflowActions", "record": "r", "workflow": "transactionFlow"}},
+          {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]", "children": [
+            {"el": "div", "class": "grid min-w-0 content-start gap-10", "children": [
+              {"el": "block", "block": {
+                "type": "timeline",
+                "record": "r",
+                "workflow": "transactionFlow",
+                "title": "History"
+              }}
+            ]},
+            {"el": "div", "class": "grid min-w-0 content-start gap-8", "children": [{"el": "block", "block": {"type": "record", "record": "r"}}]}
+          ]}
+        ]}
+      ]},
+      {"id": "transaction-new", "surface": "advisor", "path": "/desk/transactions/new", "title": "Add transaction", "roles": "ADVISOR|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "transactions", "label": "Transactions"}, "lead": "Enter a single transaction by hand"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Enter a single transaction by hand"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Transaction",
+              "mode": "create",
+              "fields": ["client", "date", "description", "amount", "category", "notes"],
+              "onSuccess": {"page": "transactions"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "transaction-edit", "surface": "advisor", "path": "/desk/transactions/[id]/edit", "title": "Edit transaction", "roles": "ADVISOR|ADMIN", "layout": "wide", "load": {"r": {"entity": "Transaction", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "transactions", "label": "Transactions"}, "lead": "Correct this entry"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Correct this entry"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Transaction",
+              "mode": "edit",
+              "record": "r",
+              "fields": ["client", "date", "description", "amount", "category", "notes"],
+              "onSuccess": {"page": "transactions"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "transaction-import", "surface": "advisor", "path": "/desk/import", "title": "Import transactions", "roles": "ADVISOR|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Import transactions", "lead": "Add a bank row for a client. It lands as Imported, ready for your rules and review."},
+        {"el": "div", "class": "grid gap-8 lg:grid-cols-3", "children": [
+          {"el": "div", "class": "lg:col-span-2 @itemCard", "children": [
+            {"el": "form", "action": {"procedure": "importRow"}, "onDone": {"to": "transactions"}, "class": "grid gap-4 sm:grid-cols-2", "children": [
+              {"el": "div", "class": "sm:col-span-2 flex flex-col gap-2", "children": [
+                {"el": "p", "class": "@smallCaps", "text": "Client"},
+                {"el": "choice", "name": "client", "as": "c", "source": {"entity": "ClientAccount", "sort": "businessName:asc", "limit": 100}, "option": {
+                  "class": "border border-border rounded-md px-3 py-2 text-sm cursor-pointer aria-checked:bg-foreground aria-checked:text-background",
+                  "children": ["{$c.businessName}"]
+                }}
+              ]},
+              {"el": "field", "name": "date"},
+              {"el": "field", "name": "amount"},
+              {"el": "div", "class": "sm:col-span-2", "children": [{"el": "field", "name": "description", "placeholder": "e.g. UBER TRIP 14 MAR"}]},
+              {"el": "error"},
+              {"el": "button", "action": "submit", "text": "Import row", "pendingText": "Importing…"}
+            ]}
+          ]},
+          {"el": "aside", "class": "@nextStepNote flex flex-col gap-3", "children": [
+            {"el": "p", "class": "@smallCaps", "text": "What happens next"},
+            {"el": "p", "text": "The row is saved to the client's books as Imported and recorded in the import history."},
+            {"el": "p", "text": "Categorise and review it from the transactions grid."},
+            {"el": "p", "text": "The client sees nothing until you mark the row Reviewed."}
+          ]}
+        ]}
+      ]},
+      {"id": "imports", "surface": "advisor", "path": "/desk/imports", "title": "Import history", "roles": "ADVISOR|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Every CSV import and what came of it", "actions": [{"label": "New import batch", "to": "transaction-import", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "cards",
+          "entity": "ImportBatch",
+          "titleField": "reference",
+          "fields": ["client", "fileName", "rowsInFile"]
+        }}
+      ]},
+      {"id": "budgets", "surface": "advisor", "path": "/desk/budgets", "title": "Budgets", "roles": "ADVISOR|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Budgets", "lead": "Each ring fills with reviewed spend against the month's limit.", "actions": [{"label": "New budget", "to": "budget-new", "icon": "Plus"}]},
+        {"el": "div", "class": "@tintedCanvas", "children": [
+          {
+            "el": "each",
+            "class": "@cardGrid",
+            "source": {"entity": "Budget", "sort": "month:desc", "limit": 100},
+            "as": "b",
+            "live": 30,
+            "empty": [
+              {"el": "emptyState", "icon": "Target", "title": "No budgets set yet", "text": "Set a monthly limit on a client's expense category to start tracking it.", "action": {"label": "New budget", "to": "budget-new"}}
+            ],
+            "children": [
+              {"el": "div", "class": "@namePlate", "children": [
+                {"el": "div", "class": "flex items-start justify-between gap-4", "children": [
+                  {"el": "div", "class": "flex flex-col gap-1", "children": [
+                    {"el": "p", "class": "@placeTag", "text": "{$b.client} · {month:$b.month}"},
+                    {"el": "h3", "class": "font-heading text-xl", "text": "{$b.category}"}
+                  ]},
+                  {"el": "meter", "value": "$b.spentCents", "max": "$b.limit", "variant": "ring", "tone": "auto", "target": 80, "format": "hidden", "size": "sm"}
+                ]},
+                {"el": "div", "class": "@ledgerRule", "children": [{"el": "p", "class": "@totalFigure", "text": "{money:$b.spentCents}"}]},
+                {"el": "p", "class": "@smallCaps", "text": "of {money:$b.limit} limit"},
+                {"el": "a", "class": "text-sm underline", "to": {"page": "budget-edit", "params": {"id": "$b.id"}}, "text": "Edit budget"}
+              ]}
+            ]
+          }
+        ]}
+      ]},
+      {"id": "budget-new", "surface": "advisor", "path": "/desk/budgets/new", "title": "New budget", "roles": "ADVISOR|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "budgets", "label": "Budgets"}, "lead": "Set a monthly limit for a category"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Set a monthly limit for a category"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Budget",
+              "mode": "create",
+              "fields": ["client", "category", "month", "limit"],
+              "onSuccess": {"page": "budgets"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "budget-edit", "surface": "advisor", "path": "/desk/budgets/[id]/edit", "title": "Edit budget", "roles": "ADVISOR|ADMIN", "layout": "wide", "load": {"r": {"entity": "Budget", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "budgets", "label": "Budgets"}, "lead": "Change this month's limit"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Change this month's limit"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Budget",
+              "mode": "edit",
+              "record": "r",
+              "fields": ["client", "category", "month", "limit"],
+              "onSuccess": {"page": "budgets"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "rules", "surface": "advisor", "path": "/desk/rules", "title": "Categorisation rules", "roles": "ADVISOR|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Rules that sort imported rows, lowest priority number first", "actions": [{"label": "New categorisation rule", "to": "rule-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "cards",
+          "entity": "CategorisationRule",
+          "titleField": "name",
+          "fields": ["client", "priority", "active"]
+        }}
+      ]},
+      {"id": "rule-new", "surface": "advisor", "path": "/desk/rules/new", "title": "New rule", "roles": "ADVISOR|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "New rule", "back": {"to": "rules", "label": "All rules"}, "lead": "Write a formula that sets a category on matching rows."},
+        {"el": "div", "class": "grid gap-8 lg:grid-cols-3", "children": [
+          {"el": "div", "class": "lg:col-span-2 @itemCard", "children": [
+            {"el": "form", "action": {"procedure": "createRule"}, "initial": {"priority": 100}, "onDone": {"to": "rules"}, "class": "flex flex-col gap-4", "children": [
+              {"el": "field", "name": "name"},
+              {"el": "field", "name": "formula", "rows": 6, "placeholder": "if description contains \"UBER\" then Travel", "hint": "Keywords, quoted text and numbers make up the formula."},
+              {"el": "field", "name": "priority"},
+              {"el": "p", "class": "@smallCaps", "text": "Client"},
+              {"el": "p", "class": "text-sm text-muted-foreground", "text": "Leave blank to apply to every client."},
+              {"el": "choice", "name": "client", "as": "c", "source": {"entity": "ClientAccount", "sort": "businessName:asc", "limit": 100}, "option": {
+                "class": "@itemCard aria-checked:bg-foreground aria-checked:text-background",
+                "children": ["{$c.businessName}"]
+              }},
+              {"el": "field", "name": "active"},
+              {"el": "error"},
+              {"el": "button", "action": "submit", "pendingText": "Saving…", "text": "Save rule"}
+            ]}
+          ]},
+          {"el": "aside", "class": "@nextStepNote flex flex-col gap-3", "children": [
+            {"el": "p", "class": "@smallCaps", "text": "How rules run"},
+            {"el": "p", "text": "Active rules run on imported rows in priority order: the lowest number goes first and the first match wins."},
+            {"el": "p", "text": "A match moves the row to Categorised only. Nothing is Reviewed automatically."}
+          ]}
+        ]}
+      ]},
+      {"id": "rule-edit", "surface": "advisor", "path": "/desk/rules/[id]/edit", "title": "Edit rule", "roles": "ADVISOR|ADMIN", "layout": "wide", "load": {"rule": {"entity": "CategorisationRule", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "rules", "label": "All rules"}, "title": "Edit {$page.rule.name}"},
+        {"el": "div", "class": "grid gap-8 lg:grid-cols-3", "children": [
+          {"el": "div", "class": "lg:col-span-2 @itemCard", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "CategorisationRule",
+              "mode": "edit",
+              "record": "rule",
+              "fields": ["name", "client", "formula", "priority", "active"],
+              "onSuccess": {"page": "rules", "toast": "Rule saved"}
+            }}
+          ]},
+          {"el": "aside", "class": "@nextStepNote", "children": [
+            {"el": "p", "class": "@smallCaps", "text": "What happens next"},
+            {"el": "p", "text": "Active rules run on the next import, lowest priority number first; the first match sets the category and moves the row to Categorised."},
+            {"el": "p", "text": "Nothing reaches the client until you mark it Reviewed."}
+          ]}
+        ]}
+      ]},
+      {"id": "advisor-calendar", "surface": "advisor", "path": "/desk/calendar", "title": "Spending calendar", "roles": "ADVISOR|ADMIN", "layout": "wide", "query": {"client": "string"}, "view": [
+        {"el": "pageHeader", "title": "Spending calendar", "lead": "Pick a client to see each day shaded by what they spent."},
+        {"el": "each", "class": "@tintedCanvas mb-8 flex flex-wrap gap-3", "source": {"entity": "ClientAccount", "sort": "businessName:asc", "limit": 50}, "as": "o", "children": [
+          {"el": "a", "to": {"page": "advisor-calendar", "query": {"client": "$o.id"}}, "class": "@itemCard cursor-pointer text-sm", "classIf": [{"when": {"$query.client": "$o.id"}, "class": "@chosenFill"}], "text": "{$o.businessName}"}
+        ]},
+        {"el": "div", "when": {"$query.client": {"isNull": true}}, "children": [
+          {"el": "emptyState", "icon": "CalendarDays", "title": "No client chosen yet", "text": "Choose a business above and its days will fill with spend."}
+        ]},
+        {"el": "div", "when": {"$query.client": {"isNull": false}}, "children": [
+          {
+            "el": "chart",
+            "type": "calendarHeatmap",
+            "source": {"entity": "Transaction", "filter": {"where": {"client": "$query.client"}}, "limit": 100},
+            "field": "amount",
+            "date": "date",
+            "format": "money",
+            "title": "Spend per day",
+            "class": "mb-8"
+          },
+          {"el": "h2", "class": "font-heading text-title mb-1", "text": "Open a day"},
+          {"el": "div", "class": "@accentRule mb-4"},
+          {
+            "el": "calendar",
+            "source": {"entity": "Transaction", "filter": {"where": {"client": "$query.client"}}, "limit": 100},
+            "date": "date",
+            "heat": "count"
+          }
+        ]}
+      ]},
+      {"id": "alerts", "surface": "advisor", "path": "/desk/alerts", "title": "Budget alerts", "roles": "ADVISOR|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Every time a client passed 80% or 100% of a limit"},
+        {"el": "block", "block": {
+          "type": "cards",
+          "entity": "BudgetAlert",
+          "titleField": "client",
+          "fields": ["category", "month", "threshold"]
+        }}
+      ]},
+      {"id": "advisor-inbox", "surface": "advisor", "path": "/desk/notifications", "title": "Notifications", "roles": "ADVISOR|ADMIN", "layout": "wide", "view": [{"el": "pageHeader"}, {"el": "notificationCenter", "limit": 30}]},
+      {"id": "advisor-settings", "surface": "advisor", "path": "/desk/settings", "title": "Settings", "roles": "ADVISOR|ADMIN", "layout": "narrow", "view": [
+        {"el": "pageHeader", "title": "Settings"},
+        {"el": "section", "class": "@namePlate", "children": [
+          {"el": "p", "class": "@smallCaps", "text": "Signed in as"},
+          {"el": "p", "class": "text-title font-heading", "text": "{$user.fullName}"},
+          {"el": "p", "class": "text-muted-foreground", "text": "{$user.email}"}
+        ]},
+        {"el": "section", "class": "@namePlate mt-6", "children": [
+          {"el": "p", "class": "@smallCaps", "text": "Appearance"},
+          {"el": "themeToggle", "variant": "segmented"}
+        ]},
+        {"el": "section", "class": "@nextStepNote mt-6", "children": [
+          {"el": "p", "text": "Budget alerts at 80% and 100% arrive in your notifications."},
+          {"el": "a", "to": "advisor-inbox", "class": "underline", "text": "Open notifications"}
+        ]}
+      ]}
+    ],
+    "views": {
+      "closingRule": [
+        {"el": "drawing", "viewBox": "0 0 96 96", "shapes": [
+          {"kind": "line", "x1": 16, "y1": 30, "x2": 80, "y2": 30, "stroke": "foreground", "strokeWidth": 1.5, "round": true},
+          {"kind": "line", "x1": 44, "y1": 46, "x2": 80, "y2": 46, "stroke": "muted", "strokeWidth": 3, "round": true},
+          {"kind": "line", "x1": 16, "y1": 62, "x2": 80, "y2": 62, "stroke": "mark", "strokeWidth": 2.5, "round": true},
+          {"kind": "line", "x1": 16, "y1": 70, "x2": 80, "y2": 70, "stroke": "mark", "strokeWidth": 2.5, "round": true}
+        ]}
+      ],
+      "checkedSeal": [
+        {"el": "drawing", "viewBox": "0 0 96 96", "shapes": [
+          {"kind": "circle", "cx": 48, "cy": 48, "r": 30, "fill": "none", "stroke": "foreground", "strokeWidth": 1.2},
+          {"kind": "circle", "cx": 48, "cy": 48, "r": 24, "fill": "none", "stroke": "border", "strokeWidth": 1, "strokeDasharray": "2 4"},
+          {"kind": "polyline", "points": "36,49 45,58 61,38", "fill": "none", "stroke": "mark", "strokeWidth": 3, "round": true}
+        ]}
+      ]
+    },
+    "notFound": [
+      {"el": "section", "class": "max-w-3xl mx-auto px-4 sm:px-8 py-24 flex flex-col gap-6", "children": [
+        {"el": "p", "class": "@smallCaps", "text": "Page not found"},
+        {"el": "h1", "class": "font-heading text-title text-foreground", "text": "This entry isn't in the ledger"},
+        {"el": "div", "class": "@accentRule"},
+        {"el": "p", "class": "text-lede text-muted-foreground", "text": "The address may have changed, or the page was never posted. Head back to the front page, or sign in to see your books."},
+        {"el": "div", "class": "flex gap-4 items-center", "children": [
+          {"el": "a", "to": "home", "class": "inline-flex items-center gap-2 rounded-md bg-primary text-primary-foreground px-4 py-2 text-sm", "text": "Back to the front page"},
+          {"el": "a", "to": "login", "class": "text-sm underline underline-offset-4 text-foreground", "text": "Sign in"}
+        ]}
+      ]}
+    ]
+  }
+}

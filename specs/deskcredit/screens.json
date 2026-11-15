@@ -1,0 +1,1254 @@
+{
+  "pages": [
+    {
+      "id": "home",
+      "surface": "site",
+      "path": "/",
+      "title": "DeskCredit",
+      "kind": "home",
+      "about": "Public front door of the coworking space: what hot desks, private offices and meeting rooms cost in credits, how monthly credits work, plans teaser and sign-in / join buttons"
+    },
+    {
+      "id": "pricing",
+      "surface": "site",
+      "path": "/plans",
+      "title": "Plans",
+      "kind": "list",
+      "entity": "Plan",
+      "about": "Public list of active membership plans with monthly credits (or unlimited) and monthly price",
+      "lead": "Pick the plan that fits how often you work here",
+      "empty": "No plans are on offer right now. Check back soon."
+    },
+    {
+      "id": "login",
+      "surface": "site",
+      "path": "/sign-in",
+      "title": "Sign in",
+      "kind": "auth",
+      "about": "Email and password sign-in with one-click demo accounts for member, manager and company admin"
+    },
+    {
+      "id": "join",
+      "surface": "site",
+      "path": "/join",
+      "title": "Become a member",
+      "kind": "auth",
+      "about": "Member self-registration: name, email, phone, company, password"
+    },
+    {
+      "id": "member-home",
+      "surface": "member",
+      "path": "/my",
+      "title": "My credits and bookings",
+      "roles": "MEMBER",
+      "kind": "dashboard",
+      "about": "Credits left this month with a meter against the plan allowance, next upcoming bookings, latest invoice status and a Book now button",
+      "custom": true
+    },
+    {
+      "id": "member-calendar",
+      "surface": "member",
+      "path": "/my/calendar",
+      "title": "Day calendar",
+      "roles": "MEMBER",
+      "kind": "content",
+      "about": "One day, 8:00 to 20:00, every desk and room side by side as columns; free and taken hours shown; pick a free slot to start a booking",
+      "custom": true
+    },
+    {
+      "id": "member-book",
+      "surface": "member",
+      "path": "/my/book",
+      "title": "Book a desk or room",
+      "roles": "MEMBER",
+      "kind": "form",
+      "entity": "Booking",
+      "about": "Pick resource, day, start hour and hours; see the credit cost against credits left before confirming; blocked with a link to buy credits when short",
+      "lead": "Choose your space and hours, we show the credits it costs",
+      "custom": true
+    },
+    {
+      "id": "member-bookings",
+      "surface": "member",
+      "path": "/my/bookings",
+      "title": "My bookings",
+      "roles": "MEMBER",
+      "kind": "list",
+      "entity": "Booking",
+      "about": "The member's own bookings, upcoming first, filter by status, cancel a confirmed booking",
+      "lead": "Everything you have booked, past and upcoming",
+      "empty": "You have not booked anything yet. Book a desk or room to get started."
+    },
+    {
+      "id": "member-booking",
+      "surface": "member",
+      "path": "/my/bookings/[id]",
+      "title": "Booking",
+      "roles": "MEMBER",
+      "kind": "record",
+      "entity": "Booking",
+      "about": "One booking: resource, times, credits charged and refunded, status, cancel button with the refund rule",
+      "lead": "Cancel more than 2 hours before the start to get your credits back"
+    },
+    {
+      "id": "member-credits",
+      "surface": "member",
+      "path": "/my/credits",
+      "title": "Buy extra credits",
+      "roles": "MEMBER",
+      "kind": "form",
+      "entity": "CreditPurchase",
+      "about": "Enter how many extra credits, see the price at $2.00 per credit, confirm; credits are added immediately and billed on the next invoice; lists recent purchases",
+      "lead": "Top up when your monthly credits run short",
+      "custom": true
+    },
+    {
+      "id": "member-invoices",
+      "surface": "member",
+      "path": "/my/invoices",
+      "title": "My invoices",
+      "roles": "MEMBER",
+      "kind": "list",
+      "entity": "Invoice",
+      "about": "The member's own monthly invoices with period, total, due date and status",
+      "lead": "Your monthly bills for plan fee and extra credits",
+      "empty": "No invoices yet. Your first one is created on the 1st of the month."
+    },
+    {
+      "id": "member-invoice",
+      "surface": "member",
+      "path": "/my/invoices/[id]",
+      "title": "Invoice",
+      "roles": "MEMBER",
+      "kind": "record",
+      "entity": "Invoice",
+      "about": "One invoice: plan fee, extra charges, total, due date, status",
+      "lead": "What you are billed for this month"
+    },
+    {
+      "id": "member-profile",
+      "surface": "member",
+      "path": "/my/profile",
+      "title": "Profile",
+      "roles": "MEMBER",
+      "kind": "settings",
+      "entity": "MemberProfile",
+      "about": "Edit name, phone and company; shows current plan and membership status",
+      "lead": "Your details and plan"
+    },
+    {
+      "id": "member-inbox",
+      "surface": "member",
+      "path": "/my/notifications",
+      "title": "Notifications",
+      "roles": "MEMBER",
+      "kind": "inbox",
+      "about": "Booking confirmations and cancellations, low-credit warnings"
+    },
+    {
+      "id": "company-home",
+      "surface": "company",
+      "path": "/company",
+      "title": "My company",
+      "roles": "COMPANY_ADMIN",
+      "kind": "dashboard",
+      "about": "Shared credits left this month, people in the company, upcoming company bookings and latest company invoice",
+      "custom": true
+    },
+    {
+      "id": "company-people",
+      "surface": "company",
+      "path": "/company/people",
+      "title": "People",
+      "roles": "COMPANY_ADMIN",
+      "kind": "list",
+      "entity": "MemberProfile",
+      "about": "People in the admin's own company; add an existing member to the company or remove someone",
+      "lead": "Who can draw on your shared credits",
+      "empty": "No one is in your company yet. Add your first teammate.",
+      "custom": true
+    },
+    {
+      "id": "company-calendar",
+      "surface": "company",
+      "path": "/company/calendar",
+      "title": "Day calendar",
+      "roles": "COMPANY_ADMIN",
+      "kind": "content",
+      "about": "One day, 8:00 to 20:00, all desks and rooms side by side with availability; pick a slot to book",
+      "custom": true
+    },
+    {
+      "id": "company-book",
+      "surface": "company",
+      "path": "/company/book",
+      "title": "Book a desk or room",
+      "roles": "COMPANY_ADMIN",
+      "kind": "form",
+      "entity": "Booking",
+      "about": "Pick resource and hours for a person in the company; shows the cost against the shared pool",
+      "lead": "Bookings draw from your company's shared credits",
+      "custom": true
+    },
+    {
+      "id": "company-bookings",
+      "surface": "company",
+      "path": "/company/bookings",
+      "title": "Company bookings",
+      "roles": "COMPANY_ADMIN",
+      "kind": "list",
+      "entity": "Booking",
+      "about": "Every booking made by people in the company; cancel confirmed ones",
+      "lead": "All bookings by your team",
+      "empty": "Your team has no bookings yet."
+    },
+    {
+      "id": "company-credits",
+      "surface": "company",
+      "path": "/company/credits",
+      "title": "Buy shared credits",
+      "roles": "COMPANY_ADMIN",
+      "kind": "form",
+      "entity": "CreditPurchase",
+      "about": "Buy extra credits into the shared pool at $2.00 each, billed on the next company invoice",
+      "lead": "Top up the pool your team shares",
+      "custom": true
+    },
+    {
+      "id": "company-invoices",
+      "surface": "company",
+      "path": "/company/invoices",
+      "title": "Company invoices",
+      "roles": "COMPANY_ADMIN",
+      "kind": "list",
+      "entity": "Invoice",
+      "about": "The company's monthly invoices with total, due date and status",
+      "lead": "One bill a month for the whole team",
+      "empty": "No company invoices yet."
+    },
+    {
+      "id": "company-inbox",
+      "surface": "company",
+      "path": "/company/notifications",
+      "title": "Notifications",
+      "roles": "COMPANY_ADMIN",
+      "kind": "inbox",
+      "about": "Booking and credit notices for the company"
+    },
+    {
+      "id": "manager-dashboard",
+      "surface": "console",
+      "path": "/manage",
+      "title": "Space overview",
+      "roles": "MANAGER|ADMIN",
+      "kind": "dashboard",
+      "about": "Today's bookings, occupancy by resource, draft invoices to review, overdue invoices, active memberships count and a link to run monthly billing",
+      "custom": true
+    },
+    {
+      "id": "manage-calendar",
+      "surface": "console",
+      "path": "/manage/calendar",
+      "title": "Day calendar",
+      "roles": "MANAGER|ADMIN",
+      "kind": "content",
+      "about": "All desks and rooms for one day, 8:00 to 20:00, who has each slot; click a booking to open it or a free slot to book",
+      "custom": true
+    },
+    {
+      "id": "manage-book",
+      "surface": "console",
+      "path": "/manage/book",
+      "title": "Book for a member",
+      "roles": "MANAGER|ADMIN",
+      "kind": "form",
+      "entity": "Booking",
+      "about": "Choose a member, resource, day and hours; shows the credit cost and the member's balance",
+      "lead": "Make a booking on a member's behalf",
+      "custom": true
+    },
+    {
+      "id": "manage-bookings",
+      "surface": "console",
+      "path": "/manage/bookings",
+      "title": "Bookings",
+      "roles": "MANAGER|ADMIN",
+      "kind": "list",
+      "entity": "Booking",
+      "about": "All bookings, filter by status, resource and day; cancel, mark completed or no-show",
+      "lead": "Every desk and room booking",
+      "empty": "No bookings yet. Bookings appear as members reserve spaces."
+    },
+    {
+      "id": "manage-booking",
+      "surface": "console",
+      "path": "/manage/bookings/[id]",
+      "title": "Booking",
+      "roles": "MANAGER|ADMIN",
+      "kind": "record",
+      "entity": "Booking",
+      "about": "One booking with member, resource, times, credits charged and refunded, and the move buttons",
+      "lead": "Review a booking and close it out"
+    },
+    {
+      "id": "manage-members",
+      "surface": "console",
+      "path": "/manage/members",
+      "title": "Members",
+      "roles": "MANAGER|ADMIN",
+      "kind": "list",
+      "entity": "MemberProfile",
+      "about": "All members with company, phone and email; search by name or email",
+      "lead": "Everyone who uses the space",
+      "empty": "No members yet. They appear when people join or you add one."
+    },
+    {
+      "id": "manage-member",
+      "surface": "console",
+      "path": "/manage/members/[id]",
+      "title": "Member",
+      "roles": "MANAGER|ADMIN",
+      "kind": "record",
+      "entity": "MemberProfile",
+      "about": "One member: plan, membership status and credits, their bookings and invoices",
+      "lead": "All about one member"
+    },
+    {
+      "id": "manage-member-new",
+      "surface": "console",
+      "path": "/manage/members/new",
+      "title": "Add member",
+      "roles": "MANAGER|ADMIN",
+      "kind": "form",
+      "entity": "MemberProfile",
+      "about": "Create a member profile: name, email, phone, company, company account",
+      "lead": "Add someone who walked in"
+    },
+    {
+      "id": "manage-memberships",
+      "surface": "console",
+      "path": "/manage/memberships",
+      "title": "Memberships",
+      "roles": "MANAGER|ADMIN",
+      "kind": "list",
+      "entity": "Membership",
+      "about": "Memberships by status with plan, start date and credits left; pause, resume or cancel",
+      "lead": "Who is on which plan",
+      "empty": "No memberships yet. Create one for a member."
+    },
+    {
+      "id": "manage-membership",
+      "surface": "console",
+      "path": "/manage/memberships/[id]",
+      "title": "Membership",
+      "roles": "MANAGER|ADMIN",
+      "kind": "record",
+      "entity": "Membership",
+      "about": "One membership with plan, dates, credits left and pause, resume, cancel buttons (cancel needs a note and cancels future bookings)",
+      "lead": "Pause, resume or end this membership"
+    },
+    {
+      "id": "manage-membership-new",
+      "surface": "console",
+      "path": "/manage/memberships/new",
+      "title": "Create membership",
+      "roles": "MANAGER|ADMIN",
+      "kind": "form",
+      "entity": "Membership",
+      "about": "Pick a member, a plan and a start date; credits are set from the plan",
+      "lead": "Put a member on a plan"
+    },
+    {
+      "id": "manage-plans",
+      "surface": "console",
+      "path": "/manage/plans",
+      "title": "Plans",
+      "roles": "MANAGER|ADMIN",
+      "kind": "list",
+      "entity": "Plan",
+      "about": "Starter, Pro and Unlimited plans with credits, price and active flag; edit in place",
+      "lead": "The plans members can join",
+      "empty": "No plans yet. Create the first plan."
+    },
+    {
+      "id": "manage-plan-new",
+      "surface": "console",
+      "path": "/manage/plans/new",
+      "title": "New plan",
+      "roles": "MANAGER|ADMIN",
+      "kind": "form",
+      "entity": "Plan",
+      "about": "Create a plan: name, monthly credits or unlimited, monthly price",
+      "lead": "Define a new membership plan"
+    },
+    {
+      "id": "manage-resources",
+      "surface": "console",
+      "path": "/manage/resources",
+      "title": "Desks and rooms",
+      "roles": "MANAGER|ADMIN",
+      "kind": "list",
+      "entity": "Resource",
+      "about": "Bookable desks, offices and rooms with type, capacity, credits per hour and availability",
+      "lead": "Everything members can book",
+      "empty": "No desks or rooms yet. Add the first one."
+    },
+    {
+      "id": "manage-resource-new",
+      "surface": "console",
+      "path": "/manage/resources/new",
+      "title": "Add desk or room",
+      "roles": "MANAGER|ADMIN",
+      "kind": "form",
+      "entity": "Resource",
+      "about": "Create a resource: name, type, capacity, credits per hour",
+      "lead": "Add something members can book"
+    },
+    {
+      "id": "manage-companies",
+      "surface": "console",
+      "path": "/manage/companies",
+      "title": "Companies",
+      "roles": "MANAGER|ADMIN",
+      "kind": "list",
+      "entity": "Company",
+      "about": "Companies with plan, shared credits left, admin and active flag",
+      "lead": "Teams sharing one credit pool",
+      "empty": "No companies yet. Create one for a team."
+    },
+    {
+      "id": "manage-company",
+      "surface": "console",
+      "path": "/manage/companies/[id]",
+      "title": "Company",
+      "roles": "MANAGER|ADMIN",
+      "kind": "record",
+      "entity": "Company",
+      "about": "One company: plan, shared pool, admin, people in it, invoices; add or remove people",
+      "lead": "A team and its shared credits"
+    },
+    {
+      "id": "manage-company-new",
+      "surface": "console",
+      "path": "/manage/companies/new",
+      "title": "New company",
+      "roles": "MANAGER|ADMIN",
+      "kind": "form",
+      "entity": "Company",
+      "about": "Create a company with billing email, plan and optional admin",
+      "lead": "Set up a shared credit pool for a team"
+    },
+    {
+      "id": "manage-purchases",
+      "surface": "console",
+      "path": "/manage/credit-purchases",
+      "title": "Extra credit purchases",
+      "roles": "MANAGER|ADMIN",
+      "kind": "list",
+      "entity": "CreditPurchase",
+      "about": "Extra credits bought by members and companies, amount and the invoice that billed them",
+      "lead": "Credits bought beyond the monthly allowance",
+      "empty": "No extra credits bought yet."
+    },
+    {
+      "id": "manage-invoices",
+      "surface": "console",
+      "path": "/manage/invoices",
+      "title": "Invoices",
+      "roles": "MANAGER|ADMIN",
+      "kind": "list",
+      "entity": "Invoice",
+      "about": "All invoices, filter by status; draft ones waiting for review first",
+      "lead": "Review drafts, send, chase overdue",
+      "empty": "No invoices yet. Run monthly billing to create the drafts."
+    },
+    {
+      "id": "manage-invoice",
+      "surface": "console",
+      "path": "/manage/invoices/[id]",
+      "title": "Invoice",
+      "roles": "MANAGER|ADMIN",
+      "kind": "record",
+      "entity": "Invoice",
+      "about": "One invoice with plan fee, extra credit charges, total and send, mark paid, mark overdue, void buttons",
+      "lead": "Check the amounts before sending"
+    },
+    {
+      "id": "manage-billing",
+      "surface": "console",
+      "path": "/manage/billing",
+      "title": "Monthly billing",
+      "roles": "MANAGER|ADMIN",
+      "kind": "content",
+      "about": "Run the monthly credit reset and draft invoice creation, with the last run's drafts listed for review",
+      "custom": true
+    },
+    {
+      "id": "manage-report",
+      "surface": "console",
+      "path": "/manage/report",
+      "title": "Weekly space report",
+      "roles": "MANAGER|ADMIN",
+      "kind": "dashboard",
+      "about": "Occupancy by resource, credits used against allowance, revenue from invoices and no-show count for the week",
+      "custom": true
+    },
+    {
+      "id": "manage-inbox",
+      "surface": "console",
+      "path": "/manage/notifications",
+      "title": "Notifications",
+      "roles": "MANAGER|ADMIN",
+      "kind": "inbox",
+      "about": "Invoice batch ready, overdue invoices, no-shows, paused and cancelled memberships"
+    }
+  ],
+  "surfaces": {
+    "site": {
+      "layout": "storefront",
+      "access": "public",
+      "basePath": "/",
+      "home": "home"
+    },
+    "member": {
+      "layout": "account",
+      "access": "MEMBER",
+      "basePath": "/my",
+      "home": "member-home",
+      "menu": "member"
+    },
+    "company": {
+      "layout": "account",
+      "access": "COMPANY_ADMIN",
+      "basePath": "/company",
+      "home": "company-home",
+      "menu": "company"
+    },
+    "console": {
+      "layout": "console",
+      "access": "MANAGER|ADMIN",
+      "basePath": "/manage",
+      "home": "manager-dashboard",
+      "menu": "console"
+    }
+  },
+  "navbar": {
+    "links": [
+      {
+        "label": "Plans",
+        "page": "pricing"
+      }
+    ],
+    "notifications": {
+      "roles": "MEMBER",
+      "page": "member-inbox"
+    },
+    "account": {
+      "signedOut": [
+        {
+          "label": "Sign in",
+          "page": "login",
+          "icon": "KeyRound"
+        }
+      ],
+      "byRole": {
+        "MEMBER": [
+          {
+            "label": "My credits",
+            "page": "member-home",
+            "icon": "Coins"
+          },
+          {
+            "label": "Book a space",
+            "page": "member-book",
+            "icon": "CalendarPlus"
+          },
+          {
+            "label": "My invoices",
+            "page": "member-invoices",
+            "icon": "Receipt"
+          },
+          {
+            "label": "Profile",
+            "page": "member-profile",
+            "icon": "IdCard"
+          }
+        ],
+        "COMPANY_ADMIN": [
+          {
+            "label": "My company",
+            "page": "company-home",
+            "icon": "Building2"
+          },
+          {
+            "label": "Team bookings",
+            "page": "company-bookings",
+            "icon": "CalendarCheck"
+          },
+          {
+            "label": "Company invoices",
+            "page": "company-invoices",
+            "icon": "Receipt"
+          }
+        ],
+        "MANAGER": [
+          {
+            "label": "Space overview",
+            "page": "manager-dashboard",
+            "icon": "LayoutGrid"
+          },
+          {
+            "label": "Today's calendar",
+            "page": "manage-calendar",
+            "icon": "CalendarDays"
+          },
+          {
+            "label": "Invoices",
+            "page": "manage-invoices",
+            "icon": "Receipt"
+          }
+        ],
+        "ADMIN": [
+          {
+            "label": "Space overview",
+            "page": "manager-dashboard",
+            "icon": "LayoutGrid"
+          },
+          {
+            "label": "Members",
+            "page": "manage-members",
+            "icon": "Users"
+          },
+          {
+            "label": "Invoices",
+            "page": "manage-invoices",
+            "icon": "Receipt"
+          }
+        ]
+      }
+    }
+  },
+  "footer": {
+    "note": "© DeskCredit coworking",
+    "about": "Desks and meeting rooms by the hour, paid with your membership credits.",
+    "columns": [
+      {
+        "title": "Space",
+        "links": [
+          {
+            "label": "Plans",
+            "page": "pricing"
+          },
+          {
+            "label": "Sign in",
+            "page": "login"
+          },
+          {
+            "label": "Become a member",
+            "page": "join"
+          }
+        ]
+      }
+    ]
+  },
+  "menus": {
+    "member": [
+      {
+        "label": "Book",
+        "items": [
+          {
+            "label": "My credits",
+            "page": "member-home",
+            "icon": "Coins"
+          },
+          {
+            "label": "Day calendar",
+            "page": "member-calendar",
+            "icon": "CalendarDays"
+          },
+          {
+            "label": "Book a space",
+            "page": "member-book",
+            "icon": "CalendarPlus"
+          },
+          {
+            "label": "My bookings",
+            "page": "member-bookings",
+            "icon": "CalendarCheck"
+          }
+        ]
+      },
+      {
+        "label": "Billing",
+        "items": [
+          {
+            "label": "Buy credits",
+            "page": "member-credits",
+            "icon": "CirclePlus"
+          },
+          {
+            "label": "Invoices",
+            "page": "member-invoices",
+            "icon": "Receipt"
+          }
+        ]
+      },
+      {
+        "label": "Me",
+        "items": [
+          {
+            "label": "Notifications",
+            "page": "member-inbox",
+            "icon": "Bell",
+            "badge": "unread"
+          },
+          {
+            "label": "Profile",
+            "page": "member-profile",
+            "icon": "IdCard"
+          }
+        ]
+      }
+    ],
+    "company": [
+      {
+        "label": "Team",
+        "items": [
+          {
+            "label": "My company",
+            "page": "company-home",
+            "icon": "Building2"
+          },
+          {
+            "label": "People",
+            "page": "company-people",
+            "icon": "Users"
+          },
+          {
+            "label": "Day calendar",
+            "page": "company-calendar",
+            "icon": "CalendarDays"
+          },
+          {
+            "label": "Book a space",
+            "page": "company-book",
+            "icon": "CalendarPlus"
+          },
+          {
+            "label": "Team bookings",
+            "page": "company-bookings",
+            "icon": "CalendarCheck"
+          }
+        ]
+      },
+      {
+        "label": "Billing",
+        "items": [
+          {
+            "label": "Buy shared credits",
+            "page": "company-credits",
+            "icon": "CirclePlus"
+          },
+          {
+            "label": "Invoices",
+            "page": "company-invoices",
+            "icon": "Receipt"
+          },
+          {
+            "label": "Notifications",
+            "page": "company-inbox",
+            "icon": "Bell",
+            "badge": "unread"
+          }
+        ]
+      }
+    ],
+    "console": [
+      {
+        "label": "Today",
+        "items": [
+          {
+            "label": "Space overview",
+            "page": "manager-dashboard",
+            "icon": "LayoutGrid"
+          },
+          {
+            "label": "Day calendar",
+            "page": "manage-calendar",
+            "icon": "CalendarDays"
+          },
+          {
+            "label": "Bookings",
+            "page": "manage-bookings",
+            "icon": "CalendarCheck",
+            "badge": {
+              "entity": "Booking",
+              "states": [
+                "CONFIRMED"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "label": "People",
+        "items": [
+          {
+            "label": "Members",
+            "page": "manage-members",
+            "icon": "Users"
+          },
+          {
+            "label": "Memberships",
+            "page": "manage-memberships",
+            "icon": "IdCard"
+          },
+          {
+            "label": "Companies",
+            "page": "manage-companies",
+            "icon": "Building2"
+          }
+        ]
+      },
+      {
+        "label": "Space",
+        "items": [
+          {
+            "label": "Desks and rooms",
+            "page": "manage-resources",
+            "icon": "Armchair"
+          },
+          {
+            "label": "Plans",
+            "page": "manage-plans",
+            "icon": "Layers"
+          }
+        ]
+      },
+      {
+        "label": "Money",
+        "items": [
+          {
+            "label": "Invoices",
+            "page": "manage-invoices",
+            "icon": "Receipt",
+            "badge": {
+              "entity": "Invoice",
+              "states": [
+                "DRAFT",
+                "OVERDUE"
+              ]
+            }
+          },
+          {
+            "label": "Monthly billing",
+            "page": "manage-billing",
+            "icon": "CalendarClock"
+          },
+          {
+            "label": "Weekly report",
+            "page": "manage-report",
+            "icon": "ChartColumn"
+          },
+          {
+            "label": "Notifications",
+            "page": "manage-inbox",
+            "icon": "Bell",
+            "badge": "unread"
+          }
+        ]
+      }
+    ]
+  },
+  "labels": {
+    "entities": {
+      "Plan": {
+        "name": "Plan",
+        "plural": "Plans",
+        "icon": "Layers"
+      },
+      "MemberProfile": {
+        "name": "Member",
+        "plural": "Members",
+        "icon": "User"
+      },
+      "Membership": {
+        "name": "Membership",
+        "plural": "Memberships",
+        "icon": "IdCard"
+      },
+      "Resource": {
+        "name": "Desk or room",
+        "plural": "Desks and rooms",
+        "icon": "Armchair"
+      },
+      "Booking": {
+        "name": "Booking",
+        "plural": "Bookings",
+        "icon": "CalendarCheck"
+      },
+      "Invoice": {
+        "name": "Invoice",
+        "plural": "Invoices",
+        "icon": "Receipt"
+      },
+      "Company": {
+        "name": "Company",
+        "plural": "Companies",
+        "icon": "Building2"
+      },
+      "CreditPurchase": {
+        "name": "Extra credit purchase",
+        "plural": "Extra credit purchases",
+        "icon": "Coins"
+      }
+    },
+    "states": {
+      "bookingFlow": {
+        "CONFIRMED": {
+          "text": "Confirmed",
+          "tone": "success",
+          "icon": "CalendarCheck"
+        },
+        "CANCELLED": {
+          "text": "Cancelled",
+          "tone": "muted",
+          "icon": "CalendarX"
+        },
+        "COMPLETED": {
+          "text": "Completed",
+          "tone": "info",
+          "icon": "CircleCheck"
+        },
+        "NO_SHOW": {
+          "text": "No-show",
+          "tone": "danger",
+          "icon": "UserX"
+        }
+      },
+      "invoiceFlow": {
+        "DRAFT": {
+          "text": "Draft",
+          "tone": "muted",
+          "icon": "FilePen"
+        },
+        "SENT": {
+          "text": "Sent",
+          "tone": "info",
+          "icon": "Send"
+        },
+        "PAID": {
+          "text": "Paid",
+          "tone": "success",
+          "icon": "BadgeCheck"
+        },
+        "OVERDUE": {
+          "text": "Overdue",
+          "tone": "danger",
+          "icon": "AlarmClock"
+        },
+        "VOID": {
+          "text": "Void",
+          "tone": "muted",
+          "icon": "Ban"
+        }
+      },
+      "membershipFlow": {
+        "ACTIVE": {
+          "text": "Active",
+          "tone": "success",
+          "icon": "CircleCheck"
+        },
+        "PAUSED": {
+          "text": "Paused",
+          "tone": "warning",
+          "icon": "Pause"
+        },
+        "CANCELLED": {
+          "text": "Cancelled",
+          "tone": "muted",
+          "icon": "CircleX"
+        }
+      }
+    },
+    "enums": {
+      "Resource.type": {
+        "HOT_DESK": {
+          "text": "Hot desk",
+          "icon": "Armchair"
+        },
+        "PRIVATE_OFFICE": {
+          "text": "Private office",
+          "icon": "DoorClosed"
+        },
+        "MEETING_ROOM_4": {
+          "text": "Meeting room (4)",
+          "icon": "Users"
+        },
+        "MEETING_ROOM_8": {
+          "text": "Meeting room (8)",
+          "icon": "Users"
+        },
+        "MEETING_ROOM_12": {
+          "text": "Meeting room (12)",
+          "icon": "Presentation"
+        }
+      }
+    },
+    "fields": {
+      "Plan.monthlyPrice": "Monthly price",
+      "Resource.creditsPerHour": "Credits per hour",
+      "Membership.creditsRemaining": "Credits left this month",
+      "Company.sharedCreditsRemaining": "Shared credits left"
+    }
+  },
+  "auth": {
+    "signInPage": "login",
+    "registerPage": "join",
+    "landing": {
+      "MEMBER": "member-home",
+      "COMPANY_ADMIN": "company-home",
+      "MANAGER": "manager-dashboard",
+      "ADMIN": "manager-dashboard",
+      "*": "home"
+    }
+  },
+  "entities": {
+    "Plan": {
+      "api": {
+        "list": "MANAGER|ADMIN",
+        "detail": "MANAGER|ADMIN",
+        "create": "MANAGER|ADMIN",
+        "update": "MANAGER|ADMIN",
+        "delete": "ADMIN"
+      },
+      "ui": {
+        "list": [
+          "name",
+          "monthlyCredits",
+          "unlimited",
+          "monthlyPrice",
+          "active"
+        ],
+        "form": [
+          "name",
+          "monthlyCredits",
+          "unlimited",
+          "monthlyPrice",
+          "active"
+        ],
+        "search": [
+          "name"
+        ],
+        "public": [
+          "name",
+          "monthlyCredits",
+          "unlimited",
+          "monthlyPrice"
+        ]
+      },
+      "publicWhere": {
+        "active": [
+          true
+        ]
+      }
+    },
+    "Company": {
+      "api": {
+        "list": "MANAGER|ADMIN|COMPANY_ADMIN",
+        "detail": "MANAGER|ADMIN|COMPANY_ADMIN",
+        "create": "MANAGER|ADMIN",
+        "update": "MANAGER|ADMIN",
+        "delete": "ADMIN"
+      },
+      "ui": {
+        "list": [
+          "name",
+          "plan",
+          "sharedCreditsRemaining",
+          "active"
+        ],
+        "form": [
+          "name",
+          "billingEmail",
+          "plan",
+          "active"
+        ],
+        "search": [
+          "name",
+          "billingEmail"
+        ]
+      }
+    },
+    "Resource": {
+      "api": {
+        "list": "MEMBER|COMPANY_ADMIN|MANAGER|ADMIN",
+        "detail": "MEMBER|COMPANY_ADMIN|MANAGER|ADMIN",
+        "create": "MANAGER|ADMIN",
+        "update": "MANAGER|ADMIN",
+        "delete": "ADMIN"
+      },
+      "ui": {
+        "list": [
+          "name",
+          "type",
+          "capacity",
+          "creditsPerHour",
+          "active"
+        ],
+        "form": [
+          "name",
+          "type",
+          "capacity",
+          "creditsPerHour",
+          "active"
+        ],
+        "search": [
+          "name"
+        ],
+        "filters": {
+          "kind": {
+            "field": "type",
+            "op": "in"
+          }
+        }
+      }
+    },
+    "MemberProfile": {
+      "api": {
+        "list": "MANAGER|ADMIN|COMPANY_ADMIN|MEMBER",
+        "detail": "MANAGER|ADMIN|COMPANY_ADMIN|MEMBER",
+        "create": "MANAGER|ADMIN",
+        "update": "MANAGER|ADMIN|MEMBER",
+        "delete": "ADMIN"
+      },
+      "ui": {
+        "list": [
+          "name",
+          "email",
+          "company",
+          "companyAccount",
+          "phone"
+        ],
+        "form": [
+          "name",
+          "email",
+          "phone",
+          "company",
+          "companyAccount"
+        ],
+        "search": [
+          "name",
+          "email",
+          "company"
+        ]
+      }
+    },
+    "Membership": {
+      "api": {
+        "list": "MANAGER|ADMIN|MEMBER",
+        "detail": "MANAGER|ADMIN|MEMBER",
+        "create": "MANAGER|ADMIN",
+        "update": "MANAGER|ADMIN",
+        "delete": "ADMIN"
+      },
+      "ui": {
+        "list": [
+          "member",
+          "plan",
+          "startDate",
+          "endDate",
+          "creditsRemaining"
+        ],
+        "form": [
+          "member",
+          "plan",
+          "startDate",
+          "endDate"
+        ]
+      }
+    },
+    "Booking": {
+      "api": {
+        "list": "MEMBER|COMPANY_ADMIN|MANAGER|ADMIN",
+        "detail": "MEMBER|COMPANY_ADMIN|MANAGER|ADMIN",
+        "create": "MANAGER|ADMIN",
+        "update": "MANAGER|ADMIN",
+        "delete": "ADMIN"
+      },
+      "ui": {
+        "list": [
+          "member",
+          "resource",
+          "startsAt",
+          "endsAt",
+          "creditsCharged"
+        ],
+        "form": [
+          "member",
+          "resource",
+          "startsAt",
+          "endsAt"
+        ],
+        "dateField": "startsAt"
+      }
+    },
+    "Invoice": {
+      "api": {
+        "list": "MEMBER|COMPANY_ADMIN|MANAGER|ADMIN",
+        "detail": "MEMBER|COMPANY_ADMIN|MANAGER|ADMIN",
+        "create": "MANAGER|ADMIN",
+        "update": "MANAGER|ADMIN",
+        "delete": "ADMIN"
+      },
+      "ui": {
+        "list": [
+          "number",
+          "member",
+          "company",
+          "periodStart",
+          "total",
+          "dueDate"
+        ],
+        "form": [
+          "member",
+          "company",
+          "periodStart",
+          "planFee",
+          "extraCharges",
+          "dueDate"
+        ],
+        "search": [
+          "number"
+        ],
+        "dateField": "periodStart"
+      }
+    },
+    "CreditPurchase": {
+      "api": {
+        "list": "MEMBER|COMPANY_ADMIN|MANAGER|ADMIN",
+        "detail": "MEMBER|COMPANY_ADMIN|MANAGER|ADMIN",
+        "create": "MANAGER|ADMIN",
+        "update": "ADMIN",
+        "delete": "ADMIN"
+      },
+      "ui": {
+        "list": [
+          "member",
+          "company",
+          "credits",
+          "pricePerCredit",
+          "amount",
+          "purchasedAt",
+          "invoice"
+        ],
+        "form": [
+          "member",
+          "company",
+          "credits"
+        ],
+        "dateField": "purchasedAt"
+      }
+    }
+  }
+}

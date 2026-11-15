@@ -1,11 +1,14 @@
-import { Global, Module } from '@nestjs/common';
-import { APP_FILTER } from '@nestjs/core';
+import { Global, MiddlewareConsumer, Module, NestModule } from '@nestjs/common';
+import { APP_FILTER, APP_INTERCEPTOR } from '@nestjs/core';
 import { AuthModule } from '../auth/auth.module';
 import { CheckoutEngine } from './checkout';
 import { Clock } from './clock';
+import { RequestContextInterceptor, SessionCheckInterceptor } from './context';
+import { FEATURE_CONTROLLERS, FEATURE_INTERCEPTORS, FEATURE_MIDDLEWARE, FEATURE_PROVIDERS } from './features';
 import { CrudService } from './crud';
 import { DispatchEngine } from './dispatch';
 import { PrismaExceptionFilter } from './errors';
+import { ProtectMiddleware } from './protect';
 import { AttachmentService, AttachmentsController } from './attachments';
 import { CallService, CallsController } from './calls';
 import { ChatController, ChatService } from './chat';
@@ -22,7 +25,11 @@ import { SequenceService } from './sequence';
 import { StayEngine } from './stay';
 import { TestHooksController } from './test-hooks.controller';
 import { TimersService } from './timers';
+import { TrashController, TrashService } from './trash';
+import { RecordsController, RecordsService } from './records';
+import { Values } from './values';
 import { WorkflowEngine } from './workflow';
+import { WriteGateway } from './write';
 
 /**
  * The app runtime: one instance per API, shared by every generated app
@@ -32,7 +39,7 @@ import { WorkflowEngine } from './workflow';
 @Global()
 @Module({
   imports: [AuthModule],
-  controllers: [NotificationsController, LiveController, AttachmentsController, ChatController, CallsController, TestHooksController],
+  controllers: [NotificationsController, LiveController, AttachmentsController, ChatController, CallsController, TestHooksController, TrashController, RecordsController, ...FEATURE_CONTROLLERS],
   providers: [
     Clock,
     AppRegistry,
@@ -44,6 +51,8 @@ import { WorkflowEngine } from './workflow';
     SequenceService,
     { provide: PaymentGateway, useClass: SimulatedPaymentGateway },
     Runtime,
+    WriteGateway,
+    Values,
     ScopeService,
     WorkflowEngine,
     ProcedureEngine,
@@ -54,7 +63,16 @@ import { WorkflowEngine } from './workflow';
     DispatchEngine,
     RegistrationService,
     TimersService,
+    TrashService,
+    RecordsService,
+    SessionCheckInterceptor,
+    ...FEATURE_PROVIDERS,
     { provide: APP_FILTER, useClass: PrismaExceptionFilter },
+    // S21: an account change counts on the next request; and every request runs in its own context (who, from where)
+    { provide: APP_INTERCEPTOR, useExisting: SessionCheckInterceptor },
+    { provide: APP_INTERCEPTOR, useClass: RequestContextInterceptor },
+    // the features' own (workspaces, accounts): after the account check, in the order the features list them
+    ...FEATURE_INTERCEPTORS,
   ],
   exports: [
     Clock,
@@ -66,6 +84,8 @@ import { WorkflowEngine } from './workflow';
     SequenceService,
     PaymentGateway,
     Runtime,
+    WriteGateway,
+    Values,
     ScopeService,
     WorkflowEngine,
     ProcedureEngine,
@@ -78,4 +98,9 @@ import { WorkflowEngine } from './workflow';
     TimersService,
   ],
 })
-export class PlatformModule {}
+export class PlatformModule implements NestModule {
+  /** A10: security headers, a request budget per address, and a sign-in lockout, before anything else runs. */
+  configure(consumer: MiddlewareConsumer): void {
+    consumer.apply(ProtectMiddleware, ...FEATURE_MIDDLEWARE).forRoutes('*');
+  }
+}

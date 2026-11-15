@@ -1,0 +1,1330 @@
+{
+  "pages": [
+    {
+      "id": "home",
+      "surface": "site",
+      "path": "/",
+      "title": "Vowboard",
+      "kind": "home",
+      "about": "Welcome page for Vowboard, a planner's workspace for each wedding: seating, budget, tasks, the day's schedule and inspiration, with a sign-in button"
+    },
+    {
+      "id": "login",
+      "surface": "site",
+      "path": "/sign-in",
+      "title": "Sign in",
+      "kind": "auth",
+      "about": "Sign in for planners and couples, with one-click demo accounts"
+    },
+    {
+      "id": "schedule-public",
+      "surface": "site",
+      "path": "/schedule/[code]",
+      "title": "Day schedule ·",
+      "kind": "content",
+      "entity": "Wedding",
+      "about": "Read-only running order of the wedding day opened by private link, grouped by part of the day, in the saved order; no sign-in, no editing",
+      "custom": true
+    },
+    {
+      "id": "song-vote",
+      "surface": "site",
+      "path": "/vote/[code]",
+      "title": "Vote for our first dance",
+      "kind": "content",
+      "entity": "SongChoice",
+      "about": "Public page: guest picks their own name from the wedding's guest list, taps one of the song choices, and is taken to the results; a second attempt is blocked and shows results instead",
+      "custom": true
+    },
+    {
+      "id": "song-results",
+      "surface": "site",
+      "path": "/vote/[code]/results",
+      "title": "First-dance results",
+      "kind": "content",
+      "entity": "SongVote",
+      "about": "Public page with a bar per song showing its live vote count",
+      "custom": true
+    },
+    {
+      "id": "planner-dashboard",
+      "surface": "planner",
+      "path": "/studio",
+      "title": "All weddings",
+      "roles": "PLANNER|ADMIN",
+      "kind": "dashboard",
+      "about": "Upcoming weddings with days to go, task progress like 12 of 40, overdue tasks and vendor payments coming due",
+      "custom": true
+    },
+    {
+      "id": "weddings",
+      "surface": "planner",
+      "path": "/studio/weddings",
+      "title": "Weddings",
+      "kind": "list",
+      "entity": "Wedding",
+      "about": "All weddings with date, venue and status; search by name, open one, start a new one",
+      "lead": "Every wedding you are planning, and where each one stands",
+      "empty": "No weddings yet. Create the first one to open its workspace."
+    },
+    {
+      "id": "wedding",
+      "surface": "planner",
+      "path": "/studio/weddings/[id]",
+      "title": "Wedding",
+      "kind": "record",
+      "entity": "Wedding",
+      "about": "Countdown, task progress, links to the wedding's checklist, budget, seating, schedule and inspiration, share links for vendors and song vote, and actions to mark completed or archive",
+      "lead": "One wedding's workspace",
+      "custom": true
+    },
+    {
+      "id": "wedding-new",
+      "surface": "planner",
+      "path": "/studio/weddings/new",
+      "title": "New wedding",
+      "kind": "form",
+      "entity": "Wedding",
+      "about": "Create a wedding workspace",
+      "lead": "Name, date, venue and the couple's email"
+    },
+    {
+      "id": "tasks",
+      "surface": "planner",
+      "path": "/studio/tasks",
+      "title": "Planning checklist",
+      "kind": "list",
+      "entity": "Task",
+      "about": "Board of tasks in To do, In progress and Done columns, filter by wedding and owner; start, complete or reopen",
+      "lead": "Every task by status, across weddings",
+      "empty": "No tasks yet. Add the first planning task.",
+      "custom": true
+    },
+    {
+      "id": "task",
+      "surface": "planner",
+      "path": "/studio/tasks/[id]",
+      "title": "Task",
+      "kind": "record",
+      "entity": "Task",
+      "about": "Task details, due date, owner, status moves and who-does-it assignment",
+      "lead": "One task and who is doing it"
+    },
+    {
+      "id": "task-new",
+      "surface": "planner",
+      "path": "/studio/tasks/new",
+      "title": "New task",
+      "kind": "form",
+      "entity": "Task",
+      "about": "Create a task",
+      "lead": "Add a checklist item to a wedding"
+    },
+    {
+      "id": "vendors",
+      "surface": "planner",
+      "path": "/studio/vendors",
+      "title": "Vendors",
+      "kind": "list",
+      "entity": "Vendor",
+      "about": "Suppliers by service with email and phone",
+      "lead": "Your supplier directory",
+      "empty": "No vendors yet. Add the florist, caterer or DJ."
+    },
+    {
+      "id": "vendor",
+      "surface": "planner",
+      "path": "/studio/vendors/[id]",
+      "title": "Vendor",
+      "kind": "record",
+      "entity": "Vendor",
+      "about": "Vendor contact and the budget lines and schedule items that use them",
+      "lead": "Contact details and where this vendor appears"
+    },
+    {
+      "id": "vendor-new",
+      "surface": "planner",
+      "path": "/studio/vendors/new",
+      "title": "New vendor",
+      "kind": "form",
+      "entity": "Vendor",
+      "about": "Create a vendor",
+      "lead": "Add a supplier"
+    },
+    {
+      "id": "budget",
+      "surface": "planner",
+      "path": "/studio/budget",
+      "title": "Budget",
+      "kind": "list",
+      "entity": "BudgetItem",
+      "about": "Budget lines with estimate, actual, paid, vendor price and margin, filter by wedding and category",
+      "lead": "Every cost with estimate, actual, vendor price and margin",
+      "empty": "No budget lines yet. Add the first cost."
+    },
+    {
+      "id": "budget-line",
+      "surface": "planner",
+      "path": "/studio/budget/[id]",
+      "title": "Budget line",
+      "kind": "record",
+      "entity": "BudgetItem",
+      "about": "Budget line details with vendor, payment due date and the set-prices action",
+      "lead": "One cost, what the couple pays and your margin"
+    },
+    {
+      "id": "budget-new",
+      "surface": "planner",
+      "path": "/studio/budget/new",
+      "title": "New budget line",
+      "kind": "form",
+      "entity": "BudgetItem",
+      "about": "Create a budget line",
+      "lead": "Add a cost to a wedding budget"
+    },
+    {
+      "id": "budget-chart",
+      "surface": "planner",
+      "path": "/studio/budget/split",
+      "title": "Budget split",
+      "roles": "PLANNER|ADMIN",
+      "kind": "dashboard",
+      "entity": "BudgetItem",
+      "about": "Donut of the budget split by category with estimate, actual and paid totals, plus margin per category",
+      "custom": true
+    },
+    {
+      "id": "schedule-items",
+      "surface": "planner",
+      "path": "/studio/schedule",
+      "title": "Schedule items",
+      "kind": "list",
+      "entity": "ScheduleItem",
+      "about": "Schedule entries with time, place, part of day and vendor",
+      "lead": "Every entry in the day's running order",
+      "empty": "Nothing scheduled yet. Add the first moment of the day."
+    },
+    {
+      "id": "schedule-item",
+      "surface": "planner",
+      "path": "/studio/schedule/[id]",
+      "title": "Schedule item",
+      "kind": "record",
+      "entity": "ScheduleItem",
+      "about": "Entry details with vendor involved and order",
+      "lead": "One moment of the day"
+    },
+    {
+      "id": "schedule-item-new",
+      "surface": "planner",
+      "path": "/studio/schedule/new",
+      "title": "New schedule item",
+      "kind": "form",
+      "entity": "ScheduleItem",
+      "about": "Create a schedule item",
+      "lead": "Add to the running order"
+    },
+    {
+      "id": "running-order",
+      "surface": "planner",
+      "path": "/studio/running-order",
+      "title": "Running order",
+      "kind": "list",
+      "entity": "ScheduleItem",
+      "about": "Running order grouped by part of the day, drag to reorder; the saved order shows on the vendor schedule; copy the vendor link",
+      "lead": "Drag items up and down to reorder the day",
+      "empty": "No items in the running order yet.",
+      "custom": true
+    },
+    {
+      "id": "seating",
+      "surface": "planner",
+      "path": "/studio/seating",
+      "title": "Seating",
+      "kind": "list",
+      "entity": "SeatingTable",
+      "about": "Floor plan of round tables with seats used out of capacity; drag unseated guests onto a table; a full table blocks the drop",
+      "lead": "Drag guests onto tables",
+      "empty": "No tables yet. Add tables to start seating.",
+      "custom": true
+    },
+    {
+      "id": "tables",
+      "surface": "planner",
+      "path": "/studio/tables",
+      "title": "Tables",
+      "kind": "list",
+      "entity": "SeatingTable",
+      "about": "Tables with capacity and seats used; change seats",
+      "lead": "Tables with seats and seats used",
+      "empty": "No tables yet. Add the first table."
+    },
+    {
+      "id": "table",
+      "surface": "planner",
+      "path": "/studio/tables/[id]",
+      "title": "Table",
+      "kind": "record",
+      "entity": "SeatingTable",
+      "about": "Table capacity and the guests seated, with change-seats action",
+      "lead": "Who sits here"
+    },
+    {
+      "id": "guests",
+      "surface": "planner",
+      "path": "/studio/guests",
+      "title": "Guests",
+      "kind": "list",
+      "entity": "Guest",
+      "about": "Guests by RSVP with dietary needs and table; filter by wedding and RSVP; mark attending or declined",
+      "lead": "Guests with RSVP, dietary needs and table",
+      "empty": "No guests yet. Add guests or import a spreadsheet."
+    },
+    {
+      "id": "guest",
+      "surface": "planner",
+      "path": "/studio/guests/[id]",
+      "title": "Guest",
+      "kind": "record",
+      "entity": "Guest",
+      "about": "Guest details with RSVP moves and seat or unseat actions",
+      "lead": "RSVP, diet and seat"
+    },
+    {
+      "id": "guest-new",
+      "surface": "planner",
+      "path": "/studio/guests/new",
+      "title": "Add guest",
+      "kind": "form",
+      "entity": "Guest",
+      "about": "Add a guest to a wedding",
+      "lead": "Type a guest in"
+    },
+    {
+      "id": "guest-import",
+      "surface": "planner",
+      "path": "/studio/guests/import",
+      "title": "Import guests",
+      "kind": "form",
+      "entity": "GuestImport",
+      "about": "Pick a wedding, upload a spreadsheet, review rows and problems, then add; imported guests start invited and unseated",
+      "lead": "Upload a spreadsheet of names, RSVPs and dietary needs",
+      "custom": true
+    },
+    {
+      "id": "inspiration",
+      "surface": "planner",
+      "path": "/studio/inspiration",
+      "title": "Inspiration",
+      "kind": "list",
+      "entity": "Inspiration",
+      "about": "Masonry mood board of photos filterable by category and wedding",
+      "lead": "Mood board pins",
+      "empty": "No pins yet. Add the first photo.",
+      "custom": true
+    },
+    {
+      "id": "inspiration-new",
+      "surface": "planner",
+      "path": "/studio/inspiration/new",
+      "title": "New pin",
+      "kind": "form",
+      "entity": "Inspiration",
+      "about": "Add a mood board pin with image, category and source link",
+      "lead": "Pin an idea"
+    },
+    {
+      "id": "songs",
+      "surface": "planner",
+      "path": "/studio/songs",
+      "title": "First-dance songs",
+      "kind": "list",
+      "entity": "SongChoice",
+      "about": "Song choices per wedding with vote counts and the public vote link",
+      "lead": "Candidate songs and their votes",
+      "empty": "No songs yet. Add about five choices."
+    },
+    {
+      "id": "song-new",
+      "surface": "planner",
+      "path": "/studio/songs/new",
+      "title": "New song",
+      "kind": "form",
+      "entity": "SongChoice",
+      "about": "Create a song choice",
+      "lead": "Add a first-dance candidate"
+    },
+    {
+      "id": "votes",
+      "surface": "planner",
+      "path": "/studio/votes",
+      "title": "Song votes",
+      "kind": "list",
+      "entity": "SongVote",
+      "about": "Every vote with guest, song and time",
+      "lead": "Who voted for what",
+      "empty": "No votes yet. Share the vote link with guests."
+    },
+    {
+      "id": "planner-inbox",
+      "surface": "planner",
+      "path": "/studio/notifications",
+      "title": "Notifications",
+      "kind": "inbox",
+      "about": "Notifications for the planner",
+      "lead": "Overdue tasks, RSVPs, votes and payments due"
+    },
+    {
+      "id": "planner-settings",
+      "surface": "planner",
+      "path": "/studio/settings",
+      "title": "Settings",
+      "kind": "settings",
+      "about": "Profile and preferences",
+      "lead": "Your profile and notification preferences"
+    },
+    {
+      "id": "couple-home",
+      "surface": "couple",
+      "path": "/our-wedding",
+      "title": "Our wedding",
+      "roles": "COUPLE",
+      "kind": "dashboard",
+      "about": "Big countdown of days to the wedding day, checklist progress like 12 of 40 and the next tasks",
+      "custom": true
+    },
+    {
+      "id": "couple-tasks",
+      "surface": "couple",
+      "path": "/our-wedding/tasks",
+      "title": "Planning checklist",
+      "roles": "COUPLE",
+      "kind": "list",
+      "entity": "Task",
+      "about": "Board of the wedding's tasks; start and mark done",
+      "lead": "Tasks by status",
+      "empty": "No tasks yet. Your planner will add them.",
+      "custom": true
+    },
+    {
+      "id": "couple-task",
+      "surface": "couple",
+      "path": "/our-wedding/tasks/[id]",
+      "title": "Task",
+      "roles": "COUPLE",
+      "kind": "record",
+      "entity": "Task",
+      "about": "Task details with start and mark done",
+      "lead": "One task"
+    },
+    {
+      "id": "couple-budget",
+      "surface": "couple",
+      "path": "/our-wedding/budget",
+      "title": "Budget",
+      "roles": "COUPLE",
+      "kind": "list",
+      "entity": "BudgetItem",
+      "about": "Lines with estimate, actual and paid; no vendor price or margin",
+      "lead": "What each cost comes to",
+      "empty": "No budget lines yet."
+    },
+    {
+      "id": "couple-budget-line",
+      "surface": "couple",
+      "path": "/our-wedding/budget/[id]",
+      "title": "Budget line",
+      "roles": "COUPLE",
+      "kind": "record",
+      "entity": "BudgetItem",
+      "about": "Estimate, actual, paid and due date for one line",
+      "lead": "One cost"
+    },
+    {
+      "id": "couple-budget-chart",
+      "surface": "couple",
+      "path": "/our-wedding/budget/split",
+      "title": "Budget split",
+      "roles": "COUPLE",
+      "kind": "dashboard",
+      "entity": "BudgetItem",
+      "about": "Donut by category with estimate, actual and paid totals; no margins",
+      "custom": true
+    },
+    {
+      "id": "couple-seating",
+      "surface": "couple",
+      "path": "/our-wedding/seating",
+      "title": "Seating",
+      "roles": "COUPLE",
+      "kind": "list",
+      "entity": "SeatingTable",
+      "about": "Floor plan of round tables with seats used; drag names to seat; full tables block",
+      "lead": "Drag guests onto tables",
+      "empty": "No tables yet.",
+      "custom": true
+    },
+    {
+      "id": "couple-tables",
+      "surface": "couple",
+      "path": "/our-wedding/tables",
+      "title": "Tables",
+      "roles": "COUPLE",
+      "kind": "list",
+      "entity": "SeatingTable",
+      "about": "Tables with capacity and seats used; change seats",
+      "lead": "Tables and seats used",
+      "empty": "No tables yet."
+    },
+    {
+      "id": "couple-guests",
+      "surface": "couple",
+      "path": "/our-wedding/guests",
+      "title": "Guests",
+      "roles": "COUPLE",
+      "kind": "list",
+      "entity": "Guest",
+      "about": "Guests with RSVP, dietary needs and table; add guests, update RSVPs",
+      "lead": "RSVPs, diets and tables",
+      "empty": "No guests yet. Add the first one."
+    },
+    {
+      "id": "couple-guest",
+      "surface": "couple",
+      "path": "/our-wedding/guests/[id]",
+      "title": "Guest",
+      "roles": "COUPLE",
+      "kind": "record",
+      "entity": "Guest",
+      "about": "Guest details with RSVP moves and seat actions",
+      "lead": "RSVP, diet and seat"
+    },
+    {
+      "id": "couple-schedule",
+      "surface": "couple",
+      "path": "/our-wedding/schedule",
+      "title": "Day schedule",
+      "roles": "COUPLE",
+      "kind": "list",
+      "entity": "ScheduleItem",
+      "about": "Timeline of the day grouped by part of the day",
+      "lead": "The wedding day from morning to night",
+      "empty": "Nothing scheduled yet.",
+      "custom": true
+    },
+    {
+      "id": "couple-running-order",
+      "surface": "couple",
+      "path": "/our-wedding/running-order",
+      "title": "Running order",
+      "roles": "COUPLE",
+      "kind": "list",
+      "entity": "ScheduleItem",
+      "about": "Running order list with time, place and vendor, read only",
+      "lead": "The day in order",
+      "empty": "No running order yet."
+    },
+    {
+      "id": "couple-inspiration",
+      "surface": "couple",
+      "path": "/our-wedding/inspiration",
+      "title": "Inspiration",
+      "roles": "COUPLE",
+      "kind": "list",
+      "entity": "Inspiration",
+      "about": "Masonry mood board filterable by category; add pins",
+      "lead": "Your mood board",
+      "empty": "No pins yet. Add your first inspiration.",
+      "custom": true
+    },
+    {
+      "id": "couple-inspiration-new",
+      "surface": "couple",
+      "path": "/our-wedding/inspiration/new",
+      "title": "New pin",
+      "roles": "COUPLE",
+      "kind": "form",
+      "entity": "Inspiration",
+      "about": "Add a pin with image, category and link",
+      "lead": "Pin an idea"
+    },
+    {
+      "id": "couple-songs",
+      "surface": "couple",
+      "path": "/our-wedding/songs",
+      "title": "First-dance songs",
+      "roles": "COUPLE",
+      "kind": "list",
+      "entity": "SongChoice",
+      "about": "Manage song choices and share the vote link",
+      "lead": "Songs guests can vote for",
+      "empty": "No songs yet. Add about five."
+    },
+    {
+      "id": "couple-song-new",
+      "surface": "couple",
+      "path": "/our-wedding/songs/new",
+      "title": "New song",
+      "roles": "COUPLE",
+      "kind": "form",
+      "entity": "SongChoice",
+      "about": "Create a song choice",
+      "lead": "Add a candidate"
+    },
+    {
+      "id": "couple-votes",
+      "surface": "couple",
+      "path": "/our-wedding/votes",
+      "title": "Song votes",
+      "roles": "COUPLE",
+      "kind": "list",
+      "entity": "SongVote",
+      "about": "Votes with guest and song",
+      "lead": "Votes so far",
+      "empty": "No votes yet. Share the link with guests."
+    },
+    {
+      "id": "couple-inbox",
+      "surface": "couple",
+      "path": "/our-wedding/notifications",
+      "title": "Notifications",
+      "roles": "COUPLE",
+      "kind": "inbox",
+      "about": "Notifications for the couple",
+      "lead": "Tasks your planner gives you"
+    },
+    {
+      "id": "couple-settings",
+      "surface": "couple",
+      "path": "/our-wedding/settings",
+      "title": "Settings",
+      "roles": "COUPLE",
+      "kind": "settings",
+      "about": "Profile and preferences",
+      "lead": "Your profile"
+    }
+  ],
+  "surfaces": {
+    "site": {
+      "layout": "storefront",
+      "access": "public",
+      "basePath": "/",
+      "home": "home"
+    },
+    "couple": {
+      "layout": "account",
+      "access": "COUPLE",
+      "basePath": "/our-wedding",
+      "home": "couple-home",
+      "menu": "couple"
+    },
+    "planner": {
+      "layout": "console",
+      "access": "PLANNER|ADMIN",
+      "basePath": "/studio",
+      "home": "planner-dashboard",
+      "menu": "planner"
+    }
+  },
+  "navbar": {
+    "notifications": {
+      "roles": "PLANNER|ADMIN|COUPLE",
+      "page": "planner-inbox"
+    },
+    "account": {
+      "signedOut": [
+        {
+          "label": "Sign in",
+          "page": "login",
+          "icon": "Heart"
+        }
+      ],
+      "byRole": {
+        "PLANNER": [
+          {
+            "label": "All weddings",
+            "page": "planner-dashboard",
+            "icon": "CalendarHeart"
+          },
+          {
+            "label": "Vendors",
+            "page": "vendors",
+            "icon": "Store"
+          },
+          {
+            "label": "Settings",
+            "page": "planner-settings",
+            "icon": "Settings"
+          }
+        ],
+        "ADMIN": [
+          {
+            "label": "All weddings",
+            "page": "planner-dashboard",
+            "icon": "CalendarHeart"
+          },
+          {
+            "label": "Settings",
+            "page": "planner-settings",
+            "icon": "Settings"
+          }
+        ],
+        "COUPLE": [
+          {
+            "label": "Our wedding",
+            "page": "couple-home",
+            "icon": "Heart"
+          },
+          {
+            "label": "Our checklist",
+            "page": "couple-tasks",
+            "icon": "ListChecks"
+          },
+          {
+            "label": "Settings",
+            "page": "couple-settings",
+            "icon": "Settings"
+          }
+        ]
+      }
+    }
+  },
+  "footer": {
+    "note": "© Vowboard",
+    "about": "A workspace for each wedding."
+  },
+  "menus": {
+    "planner": [
+      {
+        "label": "Weddings",
+        "items": [
+          {
+            "label": "All weddings",
+            "page": "planner-dashboard",
+            "icon": "CalendarHeart"
+          },
+          {
+            "label": "Weddings",
+            "page": "weddings",
+            "icon": "Heart"
+          },
+          {
+            "label": "Checklist",
+            "page": "tasks",
+            "icon": "ListChecks"
+          }
+        ]
+      },
+      {
+        "label": "Planning",
+        "items": [
+          {
+            "label": "Budget",
+            "page": "budget",
+            "icon": "Wallet"
+          },
+          {
+            "label": "Running order",
+            "page": "running-order",
+            "icon": "ListOrdered"
+          },
+          {
+            "label": "Inspiration",
+            "page": "inspiration",
+            "icon": "Images"
+          }
+        ]
+      },
+      {
+        "label": "Guests",
+        "items": [
+          {
+            "label": "Seating",
+            "page": "seating",
+            "icon": "Armchair"
+          },
+          {
+            "label": "Guests",
+            "page": "guests",
+            "icon": "Users"
+          },
+          {
+            "label": "First-dance songs",
+            "page": "songs",
+            "icon": "Music"
+          }
+        ]
+      },
+      {
+        "label": "Suppliers",
+        "items": [
+          {
+            "label": "Vendors",
+            "page": "vendors",
+            "icon": "Store"
+          },
+          {
+            "label": "Notifications",
+            "page": "planner-inbox",
+            "icon": "Bell",
+            "badge": "unread"
+          }
+        ]
+      }
+    ],
+    "couple": [
+      {
+        "label": "Our wedding",
+        "items": [
+          {
+            "label": "Countdown",
+            "page": "couple-home",
+            "icon": "Heart"
+          },
+          {
+            "label": "Checklist",
+            "page": "couple-tasks",
+            "icon": "ListChecks"
+          },
+          {
+            "label": "Budget",
+            "page": "couple-budget",
+            "icon": "Wallet"
+          }
+        ]
+      },
+      {
+        "label": "The day",
+        "items": [
+          {
+            "label": "Day schedule",
+            "page": "couple-schedule",
+            "icon": "Clock"
+          },
+          {
+            "label": "Seating",
+            "page": "couple-seating",
+            "icon": "Armchair"
+          },
+          {
+            "label": "Guests",
+            "page": "couple-guests",
+            "icon": "Users"
+          }
+        ]
+      },
+      {
+        "label": "Ideas",
+        "items": [
+          {
+            "label": "Inspiration",
+            "page": "couple-inspiration",
+            "icon": "Images"
+          },
+          {
+            "label": "First-dance songs",
+            "page": "couple-songs",
+            "icon": "Music"
+          },
+          {
+            "label": "Notifications",
+            "page": "couple-inbox",
+            "icon": "Bell",
+            "badge": "unread"
+          }
+        ]
+      }
+    ]
+  },
+  "labels": {
+    "entities": {
+      "Wedding": {
+        "name": "Wedding",
+        "plural": "Weddings",
+        "icon": "Heart"
+      },
+      "Task": {
+        "name": "Task",
+        "plural": "Tasks",
+        "icon": "ListChecks"
+      },
+      "Vendor": {
+        "name": "Vendor",
+        "plural": "Vendors",
+        "icon": "Store"
+      },
+      "BudgetItem": {
+        "name": "Budget line",
+        "plural": "Budget lines",
+        "icon": "Wallet"
+      },
+      "ScheduleItem": {
+        "name": "Schedule item",
+        "plural": "Schedule items",
+        "icon": "Clock"
+      },
+      "SeatingTable": {
+        "name": "Table",
+        "plural": "Tables",
+        "icon": "Circle"
+      },
+      "Guest": {
+        "name": "Guest",
+        "plural": "Guests",
+        "icon": "Users"
+      },
+      "Inspiration": {
+        "name": "Pin",
+        "plural": "Inspiration",
+        "icon": "Images"
+      },
+      "SongChoice": {
+        "name": "Song",
+        "plural": "First-dance songs",
+        "icon": "Music"
+      },
+      "SongVote": {
+        "name": "Vote",
+        "plural": "Song votes",
+        "icon": "Vote"
+      },
+      "GuestImport": {
+        "name": "Guest import",
+        "plural": "Guest imports",
+        "icon": "FileUp"
+      },
+      "Couple": {
+        "name": "Couple",
+        "plural": "Couples",
+        "icon": "HeartHandshake"
+      }
+    },
+    "states": {
+      "taskFlow": {
+        "TODO": {
+          "text": "To do",
+          "tone": "neutral",
+          "icon": "Circle"
+        },
+        "IN_PROGRESS": {
+          "text": "In progress",
+          "tone": "info",
+          "icon": "Loader"
+        },
+        "DONE": {
+          "text": "Done",
+          "tone": "success",
+          "icon": "CheckCircle"
+        }
+      },
+      "weddingFlow": {
+        "PLANNING": {
+          "text": "Planning",
+          "tone": "info",
+          "icon": "CalendarHeart"
+        },
+        "COMPLETED": {
+          "text": "Completed",
+          "tone": "success",
+          "icon": "PartyPopper"
+        },
+        "ARCHIVED": {
+          "text": "Archived",
+          "tone": "muted",
+          "icon": "Archive"
+        }
+      },
+      "guestFlow": {
+        "INVITED": {
+          "text": "Invited",
+          "tone": "neutral",
+          "icon": "Mail"
+        },
+        "ATTENDING": {
+          "text": "Attending",
+          "tone": "success",
+          "icon": "Check"
+        },
+        "DECLINED": {
+          "text": "Declined",
+          "tone": "danger",
+          "icon": "X"
+        }
+      }
+    }
+  },
+  "auth": {
+    "signInPage": "login",
+    "landing": {
+      "PLANNER": "planner-dashboard",
+      "ADMIN": "planner-dashboard",
+      "COUPLE": "couple-home",
+      "*": "home"
+    }
+  },
+  "entities": {
+    "Wedding": {
+      "api": {
+        "list": "PLANNER|ADMIN|COUPLE",
+        "detail": "PLANNER|ADMIN|COUPLE",
+        "create": "PLANNER|ADMIN",
+        "update": "PLANNER|ADMIN",
+        "delete": "ADMIN"
+      },
+      "ui": {
+        "list": [
+          "name",
+          "weddingDate",
+          "venue",
+          "state"
+        ],
+        "form": [
+          "name",
+          "weddingDate",
+          "venue",
+          "coupleEmail"
+        ],
+        "search": [
+          "name",
+          "venue"
+        ],
+        "public": [
+          "name",
+          "weddingDate",
+          "venue",
+          "scheduleShareCode",
+          "voteShareCode"
+        ],
+        "publicKey": "scheduleShareCode"
+      },
+      "publicWhere": {
+        "state": [
+          "PLANNING",
+          "COMPLETED"
+        ]
+      },
+      "detail": {
+        "include": {}
+      }
+    },
+    "Vendor": {
+      "api": {
+        "list": "PLANNER|ADMIN",
+        "detail": "PLANNER|ADMIN",
+        "create": "PLANNER|ADMIN",
+        "update": "PLANNER|ADMIN",
+        "delete": "PLANNER|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "name",
+          "service",
+          "email",
+          "phone"
+        ],
+        "form": [
+          "name",
+          "service",
+          "email",
+          "phone"
+        ],
+        "search": [
+          "name",
+          "email"
+        ]
+      }
+    },
+    "Task": {
+      "api": {
+        "list": "PLANNER|ADMIN|COUPLE",
+        "detail": "PLANNER|ADMIN|COUPLE",
+        "create": "PLANNER|ADMIN",
+        "update": "PLANNER|ADMIN",
+        "delete": "PLANNER|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "title",
+          "wedding",
+          "dueDate",
+          "owner",
+          "state"
+        ],
+        "form": [
+          "wedding",
+          "title",
+          "dueDate",
+          "owner",
+          "notes"
+        ],
+        "search": [
+          "title"
+        ]
+      }
+    },
+    "BudgetItem": {
+      "api": {
+        "list": "PLANNER|ADMIN|COUPLE",
+        "detail": "PLANNER|ADMIN|COUPLE",
+        "create": "PLANNER|ADMIN",
+        "update": "PLANNER|ADMIN",
+        "delete": "PLANNER|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "description",
+          "wedding",
+          "category",
+          "estimate",
+          "actual",
+          "paid"
+        ],
+        "form": [
+          "wedding",
+          "description",
+          "vendor",
+          "category",
+          "estimate",
+          "actual",
+          "paid",
+          "vendorCost",
+          "paymentDueDate"
+        ],
+        "search": [
+          "description"
+        ]
+      }
+    },
+    "ScheduleItem": {
+      "api": {
+        "list": "PLANNER|ADMIN|COUPLE",
+        "detail": "PLANNER|ADMIN|COUPLE",
+        "create": "PLANNER|ADMIN",
+        "update": "PLANNER|ADMIN",
+        "delete": "PLANNER|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "startsAt",
+          "title",
+          "location",
+          "section",
+          "vendor"
+        ],
+        "form": [
+          "wedding",
+          "startsAt",
+          "title",
+          "location",
+          "vendor",
+          "section"
+        ],
+        "search": [
+          "title",
+          "location"
+        ],
+        "public": [
+          "wedding",
+          "startsAt",
+          "title",
+          "location",
+          "section",
+          "sortOrder"
+        ]
+      }
+    },
+    "SeatingTable": {
+      "api": {
+        "list": "PLANNER|ADMIN|COUPLE",
+        "detail": "PLANNER|ADMIN|COUPLE",
+        "create": "PLANNER|ADMIN|COUPLE",
+        "update": "PLANNER|ADMIN|COUPLE",
+        "delete": "PLANNER|ADMIN|COUPLE"
+      },
+      "ui": {
+        "list": [
+          "name",
+          "wedding",
+          "capacity",
+          "seatsUsed"
+        ],
+        "form": [
+          "wedding",
+          "name",
+          "capacity"
+        ],
+        "search": [
+          "name"
+        ]
+      },
+      "detail": {
+        "include": {
+          "guests": [
+            "name",
+            "dietary"
+          ]
+        }
+      }
+    },
+    "Guest": {
+      "api": {
+        "list": "PLANNER|ADMIN|COUPLE",
+        "detail": "PLANNER|ADMIN|COUPLE",
+        "create": "PLANNER|ADMIN|COUPLE",
+        "update": "PLANNER|ADMIN|COUPLE",
+        "delete": "PLANNER|ADMIN|COUPLE"
+      },
+      "ui": {
+        "list": [
+          "name",
+          "wedding",
+          "state",
+          "dietary",
+          "table"
+        ],
+        "form": [
+          "wedding",
+          "name",
+          "dietary"
+        ],
+        "search": [
+          "name",
+          "dietary"
+        ],
+        "public": [
+          "name",
+          "wedding"
+        ]
+      },
+      "publicWhere": {
+        "state": [
+          "INVITED",
+          "ATTENDING"
+        ]
+      }
+    },
+    "Inspiration": {
+      "api": {
+        "list": "PLANNER|ADMIN|COUPLE",
+        "detail": "PLANNER|ADMIN|COUPLE",
+        "create": "PLANNER|ADMIN|COUPLE",
+        "update": "PLANNER|ADMIN|COUPLE",
+        "delete": "PLANNER|ADMIN|COUPLE"
+      },
+      "ui": {
+        "list": [
+          "title",
+          "wedding",
+          "category"
+        ],
+        "form": [
+          "wedding",
+          "title",
+          "category",
+          "link"
+        ],
+        "search": [
+          "title"
+        ]
+      }
+    },
+    "SongChoice": {
+      "api": {
+        "list": "PLANNER|ADMIN|COUPLE",
+        "detail": "PLANNER|ADMIN|COUPLE",
+        "create": "PLANNER|ADMIN|COUPLE",
+        "update": "PLANNER|ADMIN|COUPLE",
+        "delete": "PLANNER|ADMIN|COUPLE"
+      },
+      "ui": {
+        "list": [
+          "title",
+          "artist",
+          "wedding"
+        ],
+        "form": [
+          "wedding",
+          "title",
+          "artist"
+        ],
+        "search": [
+          "title",
+          "artist"
+        ],
+        "public": [
+          "title",
+          "artist",
+          "wedding"
+        ]
+      }
+    },
+    "SongVote": {
+      "api": {
+        "list": "PLANNER|ADMIN|COUPLE",
+        "detail": "PLANNER|ADMIN|COUPLE"
+      },
+      "ui": {
+        "list": [
+          "wedding",
+          "song",
+          "guest",
+          "votedAt"
+        ],
+        "search": [],
+        "public": [
+          "wedding",
+          "song",
+          "guest",
+          "votedAt"
+        ]
+      }
+    },
+    "GuestImport": {
+      "api": {
+        "list": "PLANNER|ADMIN",
+        "detail": "PLANNER|ADMIN",
+        "create": "PLANNER|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "fileName",
+          "wedding",
+          "addedCount",
+          "skippedCount",
+          "importedAt"
+        ],
+        "form": [
+          "wedding",
+          "fileName"
+        ],
+        "search": [
+          "fileName"
+        ]
+      }
+    },
+    "GuestImportRow": {
+      "api": {
+        "list": "PLANNER|ADMIN",
+        "detail": "PLANNER|ADMIN",
+        "create": "PLANNER|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "name",
+          "rsvp",
+          "dietary",
+          "problem"
+        ],
+        "form": [
+          "guestImport",
+          "name",
+          "rsvp",
+          "dietary"
+        ],
+        "search": [
+          "name"
+        ]
+      }
+    }
+  }
+}

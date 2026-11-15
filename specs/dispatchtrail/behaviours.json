@@ -1,0 +1,140 @@
+{
+  "rules": [
+    {"id": "R1", "text": "A job cannot be marked delivered unless the recipient's printed name and their signature are both recorded; no photo is needed.", "kind": "validation", "mechanism": "workflow", "why": "Proof of delivery is the courier's defence in any dispute."},
+    {"id": "R2", "text": "The recipient signs with a finger on the driver's phone screen at drop-off.", "kind": "validation", "mechanism": "unsupported", "why": "The generator has no finger-drawn signature pad. Instead the driver adds the signature as an image with the phone's upload button, for example a photo of a signature on paper. R1 still requires it."},
+    {"id": "R3", "text": "While on shift, a driver's phone sends their GPS position regularly, and the live map shows each on-shift driver at their latest position.", "kind": "automation", "mechanism": "capability", "why": "Live position reporting and the live map come from the built-in dispatch and location capability."},
+    {"id": "R4", "text": "A driver can only send location pings for themselves, and only while they are on shift.", "kind": "validation", "mechanism": "workflow", "why": "Stops off-shift tracking and pings sent under another driver's name."},
+    {"id": "R5", "text": "Drivers only see the jobs assigned to them, with those jobs' stops and proofs of delivery.", "kind": "permission", "mechanism": "workflow", "why": "Brief rule. Customer details are only shared with the driver doing the job."},
+    {"id": "R6", "text": "A driver can only pick up, start, deliver or fail jobs that are assigned to them.", "kind": "permission", "mechanism": "workflow", "why": "Stops a driver from moving another driver's parcel."},
+    {"id": "R7", "text": "A driver can mark a job failed on the spot, but only with a note (e.g. recipient not in); only the dispatcher can then re-attempt it or return it to the depot.", "kind": "permission", "mechanism": "workflow", "why": "Brief rule. The dispatcher decides what happens after a failure."},
+    {"id": "R8", "text": "Each time a job is marked failed, its delivery attempts go up by one (K1); a new job starts at 0 attempts.", "kind": "computation", "mechanism": "workflow", "why": "The attempt count decides whether a re-attempt is allowed."},
+    {"id": "R9", "text": "A failed job can be re-attempted only while it has fewer than 2 delivery attempts (K2). Re-attempting sends it back to Pending with no driver so the dispatcher can reassign it. After two failed attempts it can only be returned to the depot.", "kind": "validation", "mechanism": "workflow", "why": "Brief rule and the guard on the re-attempt move."},
+    {"id": "R10", "text": "Returning a job to the depot and cancelling a job both need a note. A job can only be cancelled while it is Pending or Assigned.", "kind": "validation", "mechanism": "workflow", "why": "Once a parcel has been collected it can't just be cancelled. Every closing decision gets a reason."},
+    {"id": "R11", "text": "Delivered, Returned to depot and Cancelled are final: no further moves are allowed on those jobs.", "kind": "validation", "mechanism": "capability", "why": "The state machine has no moves out of final states."},
+    {"id": "R12", "text": "On the dispatch board a card can only be dragged along a valid move. A drop that isn't a valid move from the card's current status is refused and the card stays where it was.", "kind": "validation", "mechanism": "capability", "why": "The board only allows the state machine's moves."},
+    {"id": "R13", "text": "Reassigning a job is only possible while it is Assigned, and it must pick a different driver. The job then belongs to the new driver alone.", "kind": "validation", "mechanism": "workflow", "why": "Brief: dropping a card on another driver reassigns it. Reassigning is done with the Reassign move by picking the new driver."},
+    {"id": "R14", "text": "Each job has a printable shipping label showing the job reference, customer name and drop-off address.", "kind": "computation", "mechanism": "workflow", "why": "Brief rule. The label screen is built from the job and its drop-off stop."},
+    {"id": "R15", "text": "The label carries a barcode of the job reference, and the driver scans it with the phone camera.", "kind": "validation", "mechanism": "unsupported", "why": "The generator cannot draw barcodes or read them with the camera. The label shows the reference in large print, and the driver types the reference (or uses a keyboard-style scanner) when picking up. R16 still checks it."},
+    {"id": "R16", "text": "Pickup is confirmed only when the reference the driver scans or enters matches the job reference exactly; a dispatcher can confirm pickup without it.", "kind": "validation", "mechanism": "workflow", "why": "Brief rule. Proves the driver collected the right parcel."},
+    {"id": "R17", "text": "When assigning a job, the dispatcher is shown the drivers who cover the job's delivery zone and picks one; nothing is ever auto-assigned.", "kind": "computation", "mechanism": "workflow", "why": "Brief rule. Automatic nearest-driver offers are deliberately not used."},
+    {"id": "R18", "text": "A job can only be assigned or reassigned to a driver who is on shift.", "kind": "validation", "mechanism": "workflow", "why": "Same-day work given to an off-shift driver would sit undelivered."},
+    {"id": "R19", "text": "Drivers must never leave a parcel with a neighbour or in a safe place. If nobody is in, the only option is to mark the job failed with a note; there is no 'left safe' outcome.", "kind": "validation", "mechanism": "workflow", "why": "Brief rule. Delivery always needs the recipient's own name and signature."},
+    {"id": "R20", "text": "Every job reference is unique.", "kind": "validation", "mechanism": "capability", "why": "The reference identifies the parcel on its label and at pickup."},
+    {"id": "R21", "text": "The dispatcher is told when a job is within 30 minutes of its deliver-by time (K3 minutes left 30 or less, including overdue) and is still Pending or Assigned. This happens once per job.", "kind": "automation", "mechanism": "workflow", "why": "Brief notification. Checked on a schedule."},
+    {"id": "R22", "text": "The dispatcher is told whenever a driver marks a delivery as failed.", "kind": "automation", "mechanism": "workflow", "why": "Brief notification."},
+    {"id": "R23", "text": "A driver is told when a job is assigned or reassigned to them.", "kind": "automation", "mechanism": "workflow", "why": "Brief notification. These are in-app only."},
+    {"id": "R24", "text": "The live map draws each on-shift driver's route as a line through their unfinished stops in route order.", "kind": "computation", "mechanism": "capability", "why": "The built-in trip map draws routes."},
+    {"id": "R25", "text": "The live map lists late jobs: jobs whose deliver-by time has passed and that are not Delivered, Returned or Cancelled.", "kind": "computation", "mechanism": "workflow", "why": "Brief: the live map shows late jobs."},
+    {"id": "R26", "text": "When a job is picked up, its pickup stop gets a completed time. When it is delivered, its drop-off stop gets a completed time, and the proof of delivery records the delivery time.", "kind": "automation", "mechanism": "workflow", "why": "Keeps the stops and route in step with the job."},
+    {"id": "R27", "text": "A job has at most one proof of delivery.", "kind": "validation", "mechanism": "workflow", "why": "One parcel is handed over once."},
+    {"id": "R28", "text": "My run shows the driver's stops in route order, lowest first.", "kind": "computation", "mechanism": "workflow", "why": "Brief: a phone-friendly list of my stops in order."},
+    {"id": "R29", "text": "The Deliveries per day report counts Delivered jobs by the UTC day they were delivered, over the last 30 days including today (K4). Failed, returned and cancelled jobs are not counted.", "kind": "computation", "mechanism": "workflow", "why": "Brief report."},
+    {"id": "R30", "text": "The dispatcher outlines delivery zones by clicking points on a city map and sees them as shapes.", "kind": "computation", "mechanism": "unsupported", "why": "The generator has no polygon drawing or zone layer on maps. Instead the outline is typed as an ordered list of latitude/longitude points, and the dispatcher sets the zone on each job, which drives R17."},
+    {"id": "R31", "text": "Only dispatchers create and edit jobs, drivers and delivery zones; drivers cannot.", "kind": "permission", "mechanism": "workflow", "why": "Drivers work the run, the office runs dispatch."},
+    {"id": "R32", "text": "A job's price, when entered, is a recorded amount in cents and cannot be negative; nothing is charged.", "kind": "validation", "mechanism": "workflow", "why": "The price is recorded only. There is no payment step."}
+  ],
+  "calculations": [
+    {"id": "K1", "name": "Attempts after a failure", "formula": "attempts + 1", "examples": [
+      {"given": {"attempts": 0}, "expect": 1},
+      {"given": {"attempts": 1}, "expect": 2}
+    ]},
+    {"id": "K2", "name": "Re-attempts left", "formula": "max(0, 2 - attempts)", "examples": [
+      {"given": {"attempts": 1}, "expect": 1},
+      {"given": {"attempts": 2}, "expect": 0},
+      {"given": {"attempts": 0}, "expect": 2}
+    ]},
+    {"id": "K3", "name": "Minutes left before deliver-by", "formula": "deliverByMinute - nowMinute", "examples": [
+      {"given": {"deliverByMinute": 720, "nowMinute": 690}, "expect": 30},
+      {"given": {"deliverByMinute": 720, "nowMinute": 689}, "expect": 31},
+      {"given": {"deliverByMinute": 720, "nowMinute": 735}, "expect": -15}
+    ]},
+    {"id": "K4", "name": "First day of the 30-day report window", "formula": "todayDay - 29", "examples": [
+      {"given": {"todayDay": 320}, "expect": 291},
+      {"given": {"todayDay": 30}, "expect": 1}
+    ]}
+  ],
+  "journeys": [
+    {
+      "id": "J1",
+      "role": "DISPATCHER",
+      "title": "Take an order and assign it to a driver",
+      "steps": ["Create a job with reference, customer, source, deliver-by, zone and its pickup and drop-off stops", "Print the shipping label", "Choose Assign and pick one of the on-shift drivers who cover the job's zone"],
+      "cases": ["C1", "C2", "C3", "C4", "C22", "C31", "C35"]
+    },
+    {
+      "id": "J2",
+      "role": "DISPATCHER",
+      "title": "Watch drivers live and chase late jobs",
+      "steps": ["Open the live map", "See each on-shift driver's latest position and route line", "Check the late jobs list and the near-deadline alerts"],
+      "cases": ["C23", "C24", "C25", "C26", "C27", "C28"]
+    },
+    {
+      "id": "J3",
+      "role": "DISPATCHER",
+      "title": "Decide what happens to a failed delivery",
+      "steps": ["Open the failed-delivery alert", "Read the driver's note", "Re-attempt (back to Pending) or return to depot with a note"],
+      "cases": ["C16", "C17", "C18", "C19"]
+    },
+    {"id": "J4", "role": "DISPATCHER", "title": "Rearrange work on the dispatch board", "steps": ["Open the dispatch board", "Drag a card along a valid move", "Reassign a job to another driver"], "cases": [
+      "C5",
+      "C6",
+      "C20",
+      "C21"
+    ]},
+    {
+      "id": "J5",
+      "role": "DRIVER",
+      "title": "Work my run and deliver with proof",
+      "steps": ["Open My run", "Pick up a parcel by entering its label reference", "Go out for delivery", "Record the recipient's name and signature and deliver"],
+      "cases": ["C7", "C8", "C9", "C10", "C11", "C12", "C13", "C30", "C32", "C33"]
+    },
+    {"id": "J6", "role": "DRIVER", "title": "Report that nobody was in", "steps": ["Open the job at the door", "Choose Could not deliver", "Write a note and confirm"], "cases": [
+      "C14",
+      "C15"
+    ]},
+    {
+      "id": "J7",
+      "role": "DISPATCHER",
+      "title": "Review deliveries and set up zones",
+      "steps": ["Open Reports to see deliveries per day", "Browse proofs of delivery", "Outline a delivery zone and set its covering drivers"],
+      "cases": ["C29", "C34"]
+    }
+  ],
+  "cases": [
+    {"id": "C1", "title": "Dispatcher creates a phone order", "rules": ["R8", "R31"], "kind": "happy", "expect": "Maya creates job DT-1042 for 'Acme Florist' (source Phone, deliver-by 12:00 UTC) with a Pickup stop at route order 1 and a Drop-off stop at route order 2. The job is Pending, has no driver and 0 delivery attempts."},
+    {"id": "C2", "title": "Duplicate job reference is refused", "rules": ["R20"], "kind": "refusal", "expect": "Creating a second job with reference DT-1042 is refused. Only one job DT-1042 exists."},
+    {"id": "C3", "title": "Assign shows the zone's covering drivers", "rules": ["R17", "R18", "R23"], "kind": "happy", "expect": "DT-1042 is in zone Central, which is covered by Tomás and Priya, both on shift. Driver Sam covers only North. When assigning, the drivers offered first are exactly Tomás and Priya. Maya picks Tomás: the job is Assigned with driver Tomás, and Tomás gets one notification that DT-1042 is assigned to him."},
+    {"id": "C4", "title": "Assigning to an off-shift driver is refused", "rules": ["R18"], "kind": "refusal", "expect": "Driver Lee is not on shift. Assigning DT-1042 to Lee is refused, and the job stays Pending with no driver."},
+    {"id": "C5", "title": "Dispatcher reassigns a job", "rules": ["R13", "R23", "R5"], "kind": "happy", "expect": "DT-1042 is Assigned to Tomás. Maya reassigns it to Priya, who is on shift. The job stays Assigned with driver Priya, and Priya is notified. DT-1042 no longer appears in Tomás's My run and does appear in Priya's."},
+    {"id": "C6", "title": "Reassigning to the same driver is refused", "rules": ["R13"], "kind": "refusal", "expect": "Reassigning DT-1042, already assigned to Priya, to Priya again is refused. Nothing changes and no notification is sent."},
+    {"id": "C7", "title": "Driver sees only their own jobs", "rules": ["R5", "R28"], "kind": "happy", "expect": "Of 10 jobs today, 3 are assigned to Tomás. His My run and job list show exactly those 3 jobs, with their stops sorted by route order 1, 2, 3, …. None of the other 7 jobs can be opened by him."},
+    {"id": "C8", "title": "Driver cannot act on another driver's job", "rules": ["R6", "R5"], "kind": "refusal", "expect": "DT-1050 is assigned to Priya. Tomás trying to pick up, start, deliver or fail DT-1050 is refused, and the job's status and attempts are unchanged."},
+    {"id": "C9", "title": "Pickup with the matching reference", "rules": ["R16", "R26"], "kind": "happy", "expect": "Tomás enters 'DT-1042' on DT-1042, which is Assigned to him. The job becomes Picked up and its Pickup stop gets a completed time. The Drop-off stop is still not completed."},
+    {"id": "C10", "title": "Pickup with the wrong reference is refused", "rules": ["R16"], "kind": "refusal", "expect": "Tomás enters 'DT-1043' on job DT-1042. Pickup is refused, the job stays Assigned and the Pickup stop has no completed time."},
+    {"id": "C11", "title": "Dispatcher overrides pickup", "rules": ["R16"], "kind": "edge", "expect": "The label on DT-1060 is damaged. Maya confirms pickup without a reference and the job becomes Picked up."},
+    {"id": "C12", "title": "Delivery with name and signature", "rules": ["R1", "R26", "R27"], "kind": "happy", "expect": "DT-1042 is Out for delivery with Tomás. He records the name 'J. Okafor' and a signature image, then delivers. The job is Delivered, with exactly one proof of delivery: received by J. Okafor, the signature, and a delivery time equal to the moment of delivery. The Drop-off stop is completed. A second proof for DT-1042 is refused."},
+    {"id": "C13", "title": "Delivery without a name or signature is refused", "rules": ["R1", "R19"], "kind": "refusal", "expect": "Delivering DT-1044 with a signature but no recipient name is refused. Delivering it with a name but no signature is refused. Both times the job stays Out for delivery, and no 'left with neighbour' or 'safe place' option is offered."},
+    {"id": "C14", "title": "Driver marks a delivery failed because nobody was in", "rules": ["R7", "R8", "R19", "R22"], "kind": "happy", "expect": "Priya's job DT-1050 is Out for delivery with 0 attempts. She marks it failed with the note 'Nobody in, no answer on phone'. The job is Failed with 1 delivery attempt, the note is saved, and Maya gets one notification that DT-1050 failed."},
+    {"id": "C15", "title": "Failing without a note is refused", "rules": ["R7"], "kind": "refusal", "expect": "Priya marks DT-1051 failed with an empty note. This is refused, and the job stays Out for delivery with attempts unchanged."},
+    {"id": "C16", "title": "Driver cannot decide what happens after a failure", "rules": ["R7"], "kind": "refusal", "expect": "Priya tries to re-attempt or return DT-1050 (Failed). Both are refused and the job stays Failed."},
+    {"id": "C17", "title": "Dispatcher re-attempts a first failure", "rules": ["R9"], "kind": "happy", "expect": "DT-1050 is Failed with 1 attempt (1 re-attempt left). Maya re-attempts it. The job is Pending with no driver and still 1 attempt, ready to be assigned again."},
+    {"id": "C18", "title": "After two failures only return to depot", "rules": ["R9", "R10", "R8"], "kind": "refusal", "expect": "DT-1050 failed a second time, so it has 2 attempts and 0 re-attempts left. Maya's re-attempt is refused and the job stays Failed. Returning it to the depot without a note is refused. Returning it with the note 'Customer unreachable twice' makes it Returned to depot."},
+    {"id": "C19", "title": "Cancelling only before pickup and with a note", "rules": ["R10"], "kind": "refusal", "expect": "Cancelling Pending job DT-1070 with the note 'Customer cancelled by phone' makes it Cancelled. Cancelling DT-1071 with no note is refused. Cancelling DT-1072, which is Picked up, is refused and it stays Picked up."},
+    {"id": "C20", "title": "Final jobs cannot move", "rules": ["R11", "R12"], "kind": "refusal", "expect": "Delivered job DT-1042, Returned job DT-1050 and Cancelled job DT-1070 offer no moves. Dragging DT-1042 from Delivered to Out for delivery is refused, and it stays Delivered."},
+    {"id": "C21", "title": "Board drag follows valid moves only", "rules": ["R12"], "kind": "edge", "expect": "Dragging Pending job DT-1080 straight to Delivered is refused and the card goes back to Pending. Dragging Assigned job DT-1081 to Picked up (as a dispatcher override) works, and it shows in the Picked up column."},
+    {"id": "C22", "title": "Shipping label shows the parcel details", "rules": ["R14"], "kind": "happy", "expect": "The label for DT-1042 shows reference DT-1042 in large print, customer 'Acme Florist' and the drop-off stop's address."},
+    {"id": "C23", "title": "Near-deadline alert at 30 minutes", "rules": ["R21"], "kind": "happy", "expect": "DT-1090 is Assigned with deliver-by 12:00 UTC. At 11:29, with 31 minutes left, there is no alert. At 11:30, with 30 minutes left, Maya gets one alert for DT-1090. At 11:45 no second alert is sent for it."},
+    {"id": "C24", "title": "No alert once picked up", "rules": ["R21"], "kind": "edge", "expect": "DT-1091 has deliver-by 12:00 UTC and was Picked up at 11:20. At 11:45, with 15 minutes left, no near-deadline alert is sent. DT-1092 is still Pending with deliver-by 11:40, and at 11:45 (5 minutes overdue) it gets an alert."},
+    {"id": "C25", "title": "Live map shows each driver's latest ping", "rules": ["R3"], "kind": "happy", "expect": "Tomás is on shift and sends pings at 10:00, 10:01 and 10:02. The live map shows one marker for Tomás at the 10:02 position, and all 3 pings appear in Location history."},
+    {"id": "C26", "title": "Pings refused off shift or for someone else", "rules": ["R4"], "kind": "refusal", "expect": "Lee is off shift and his ping is refused. Tomás sending a ping as Priya is refused. Neither adds a ping row."},
+    {"id": "C27", "title": "Route line through stops in order", "rules": ["R24", "R28"], "kind": "happy", "expect": "Tomás has unfinished stops at route order 2, 3 and 4; stop 1 is completed. The live map draws his route as a line from his latest position through stops 2, 3 and 4 in that order, and stop 1 is not on the line."},
+    {"id": "C28", "title": "Late jobs list on the live map", "rules": ["R25"], "kind": "happy", "expect": "At 10:15 UTC, DT-1100 (Out for delivery, deliver-by 10:00) is listed as late. DT-1101 (Delivered, deliver-by 09:30) and DT-1102 (Assigned, deliver-by 10:30) are not listed."},
+    {"id": "C29", "title": "Deliveries per day report", "rules": ["R29"], "kind": "happy", "expect": "Today is 2026-11-15. 4 jobs were delivered on 2026-11-14 and 2 on 2026-11-15, 1 job failed today and 1 was delivered on 2026-10-16. The chart covers 2026-10-17 to 2026-11-15 and shows 4 for 11-14 and 2 for 11-15. The failed job is not counted, and the 2026-10-16 delivery falls outside the 30 days."},
+    {"id": "C30", "title": "Drivers cannot run the office", "rules": ["R31"], "kind": "refusal", "expect": "Tomás trying to create a job, edit a driver or edit a delivery zone is refused, and nothing is created or changed."},
+    {"id": "C31", "title": "Recorded price", "rules": ["R32"], "kind": "edge", "expect": "A job price of 1250 cents is saved and shows as $12.50. A price of -100 is refused. A job with no price is saved."},
+    {"id": "C32", "title": "Signature captured as an image", "rules": ["R2", "R1"], "kind": "edge", "expect": "At drop-off Tomás adds the signature with the phone's upload button. The image is saved on the proof of delivery and delivery goes ahead."},
+    {"id": "C33", "title": "Reference typed instead of camera scan", "rules": ["R15", "R16"], "kind": "edge", "expect": "The label shows 'DT-1042' in large print. Tomás types DT-1042 into the pickup field and the job becomes Picked up, the same as a scan."},
+    {"id": "C34", "title": "Zone outlined by typed points", "rules": ["R30", "R17"], "kind": "happy", "expect": "Maya creates zone Central with its outline typed as an ordered list of 5 latitude/longitude points and covering drivers Tomás and Priya. The zone list shows Central with Tomás and Priya, and jobs set to zone Central offer those two drivers when assigning."},
+    {"id": "C35", "title": "Nothing is auto-assigned", "rules": ["R17"], "kind": "edge", "expect": "New job DT-1110 in zone Central stays Pending with no driver, even though Tomás and Priya are on shift and cover Central, until Maya assigns it. No driver gets an offer or notification before then."}
+  ]
+}

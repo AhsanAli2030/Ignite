@@ -1,0 +1,117 @@
+{
+  "kind": "stateMachine",
+  "name": "bookingFlow",
+  "label": "Booking",
+  "subject": "Booking",
+  "initial": "RESERVED",
+  "states": ["RESERVED", "PICKED_UP", "RETURNED", "CANCELLED"],
+  "final": ["RETURNED", "CANCELLED"],
+  "transitions": [
+    {
+      "action": "pickUp",
+      "label": "Mark picked up",
+      "from": "RESERVED",
+      "to": "PICKED_UP",
+      "roles": "COUNTER_STAFF|OWNER",
+      "input": {"pickupMileage": {"type": "int", "required": true, "min": 0, "label": "Mileage at pickup"}, "pickupFuel": {
+        "type": "enumOf",
+        "of": "Booking.pickupFuel",
+        "required": true,
+        "label": "Fuel at pickup"
+      }},
+      "effects": [{"set": {"pickupMileage": "$input.pickupMileage", "pickupFuel": "$input.pickupFuel"}}],
+      "implements": ["R1", "R18"]
+    },
+    {
+      "action": "returnCar",
+      "label": "Mark returned",
+      "from": "PICKED_UP",
+      "to": "RETURNED",
+      "roles": "COUNTER_STAFF|OWNER",
+      "input": {"returnMileage": {"type": "int", "required": true, "min": 0, "label": "Mileage at return"}, "returnFuel": {"type": "enumOf", "of": "Booking.returnFuel", "required": true, "label": "Fuel at return"}, "actualReturnDate": {
+        "type": "date",
+        "required": true,
+        "label": "Actual return date"
+      }},
+      "pre": {"where": [
+        {"test": {"$input.returnMileage": {"gte": "$row.pickupMileage"}}, "message": "Mileage at return can't be lower than at pickup."}
+      ]},
+      "effects": [
+        {"set": {
+          "returnMileage": "$input.returnMileage",
+          "returnFuel": "$input.returnFuel",
+          "actualReturnDate": "$input.actualReturnDate",
+          "lateFee": {"if": {"$input.actualReturnDate": {"gt": "$row.endDate"}}, "then": "$row.car.dailyRate", "else": 0}
+        }},
+        {"update": "Car", "where": {"id": "$row.car"}, "set": {"currentMileage": "$input.returnMileage"}}
+      ],
+      "implements": ["R2", "R3", "R9", "R10", "R18", "R25"]
+    },
+    {
+      "action": "cancel",
+      "label": "Cancel booking",
+      "from": "RESERVED",
+      "to": "CANCELLED",
+      "roles": "CUSTOMER|COUNTER_STAFF|OWNER",
+      "effects": [
+        {"notify": {
+          "to": "$row.customer.user",
+          "title": "Booking {reference} cancelled",
+          "body": "Your booking from {date:startDate} to {date:endDate} was cancelled.",
+          "kind": "bookings"
+        }}
+      ],
+      "ui": {"confirm": "Cancel this booking?", "successToast": "Booking cancelled.", "danger": true},
+      "implements": ["R16", "R17", "R28"]
+    }
+  ],
+  "procedures": [
+    {
+      "name": "book",
+      "label": "Book a car",
+      "roles": "CUSTOMER",
+      "input": {"car": {"type": "ref", "entity": "Car", "required": true, "label": "Car"}, "startDate": {"type": "date", "required": true, "label": "Pickup date"}, "endDate": {"type": "date", "required": true, "label": "Return date"}, "notes": {"type": "text", "max": 1000, "label": "Notes"}},
+      "pre": {"where": [
+        {"test": {"$input.endDate": {"gt": "$input.startDate"}}, "message": "The return date must be after the pickup date."},
+        {"test": {"$input.startDate": {"gte": "$now"}}, "message": "The pickup date can't be in the past."},
+        {
+          "test": {"$input.startDate": {"gte": {"shift": ["$actor.customerProfile.dateOfBirth", {"days": 7670}]}}},
+          "message": "Drivers must be 21 or over on the pickup date."
+        }
+      ]},
+      "steps": [
+        {"update": "Car", "where": {"id": "$input.car", "active": true, "state": "AVAILABLE"}, "set": {"active": true}, "require": true, "message": "That car isn't available for booking."},
+        {"find": "Car", "id": "$input.car", "as": "car"},
+        {
+          "find": "Booking",
+          "where": {"car": "$input.car", "state": ["RESERVED", "PICKED_UP"], "startDate": {"lt": "$input.endDate"}, "endDate": {"gt": "$input.startDate"}},
+          "as": "clash",
+          "require": false
+        },
+        {"assert": {"$clash": {"isNull": true}}, "message": "That car is already booked for some of those dates."},
+        {
+          "create": "Booking",
+          "data": {"customer": "$actor.customerProfile.id", "car": "$input.car", "startDate": "$input.startDate", "endDate": "$input.endDate", "notes": "$input.notes", "totalPrice": {
+            "if": {"$input.endDate": {"gte": {"shift": ["$input.startDate", {"days": 7}]}}},
+            "then": {
+              "mulDiv": [{"mul": [{"days": ["$input.startDate", "$input.endDate"]}, "$car.dailyRate"]}, 9, 10],
+              "round": "halfUp"
+            },
+            "else": {"mul": [{"days": ["$input.startDate", "$input.endDate"]}, "$car.dailyRate"]}
+          }},
+          "as": "b"
+        },
+        {"notify": {
+          "to": "$actor.customerProfile.user",
+          "title": "Booking {$b.reference} confirmed",
+          "body": "Total {money:$b.totalPrice}, pay at the counter at pickup.",
+          "kind": "bookings"
+        }}
+      ],
+      "returns": {"id": "$b.id", "reference": "$b.reference", "totalPrice": "$b.totalPrice", "message": {
+        "fmt": "Booked {$b.reference}: total {money:$b.totalPrice}, pay at the counter."
+      }},
+      "implements": ["R4", "R5", "R6", "R7", "R8", "R12", "R13", "R21", "R23", "R28"]
+    }
+  ]
+}

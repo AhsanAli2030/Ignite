@@ -9,12 +9,13 @@
 import * as React from 'react';
 import { Loader2Icon } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { hasKindControl, KindControl, type KindInfo } from './controls';
 import { part, type ElBase, type ElForm } from './el-kit';
 import { t } from './text';
 
 export interface FieldInfo {
   name: string;
-  kind: 'string' | 'text' | 'int' | 'money' | 'boolean' | 'date' | 'datetime' | 'enum' | 'email' | 'password' | 'card';
+  kind: 'string' | 'text' | 'int' | 'money' | 'boolean' | 'date' | 'datetime' | 'enum' | 'email' | 'password' | 'card' | 'ref';
   label: string;
   required?: boolean;
   min?: number;
@@ -28,6 +29,10 @@ export interface FieldInfo {
   autoComplete?: string;
   /** spans both columns of a two-column form */
   wide?: boolean;
+  /** an entity field of one of the richer types (decimal, a list, a file, a point, rich text …) or a record to pick: drawn by the shared controls (V4, V6) */
+  field?: KindInfo;
+  /** V15: not drawn while its condition doesn't hold (and not sent) */
+  hidden?: boolean;
 }
 
 type Parts = Record<string, string> | undefined;
@@ -38,14 +43,20 @@ const CONTROL =
 function Control({ form, info, parts, id }: ElForm & { info: FieldInfo; parts: Parts; id: string }) {
   if (!form) return null;
   const req = info.required ? { 'aria-required': true as const } : {};
-  const describedBy = info.hint ? { 'aria-describedby': `${id}-hint` } : {};
-  const ctl = (extra?: string) => part('field', 'control', parts, cn(CONTROL, extra));
+  const invalid = !!form.errors?.[info.name];
+  const described = [info.hint ? `${id}-hint` : '', invalid ? `${id}-error` : ''].filter(Boolean).join(' ') || undefined;
+  const describedBy = { ...(described ? { 'aria-describedby': described } : {}), ...(invalid ? { 'aria-invalid': true as const } : {}) };
+  const ctl = (extra?: string) => part('field', 'control', parts, cn(CONTROL, 'aria-[invalid=true]:border-danger', extra));
   const type = info.type;
+  // the richer kinds, and a record to pick (V6: searchable, one or several)
+  if (info.field && (hasKindControl(info.field) || info.field.type === 'relation')) {
+    return <KindControl id={id} info={{ ...info.field, required: info.required }} value={form.values[info.name]} onChange={(v) => form.set(info.name, v)} invalid={invalid} describedBy={described} />;
+  }
   if (info.kind === 'card') {
     const cell = (p: 'number' | 'expiry' | 'cvc' | 'name', label: string, placeholder: string, cls?: string) => (
       <label className={cn('grid gap-1', cls)}>
         <span className="text-xs text-muted-foreground">{label}</span>
-        <input {...form.card(info.name, p)} placeholder={placeholder} {...req} {...ctl('h-11 tabular-nums')} />
+        <input {...form.card(info.name, p)} placeholder={placeholder} {...req} {...(invalid ? { 'aria-invalid': true as const } : {})} {...ctl('h-11 tabular-nums')} />
       </label>
     );
     return (
@@ -98,14 +109,31 @@ function Control({ form, info, parts, id }: ElForm & { info: FieldInfo; parts: P
   if (info.kind === 'int') return <input type="number" {...form.number(info.name)} min={info.min} max={info.max} placeholder={info.placeholder} {...req} {...describedBy} {...ctl('h-11 tabular-nums')} />;
   if (info.kind === 'money') return <input type="text" {...form.money(info.name)} placeholder={info.placeholder} {...req} {...describedBy} {...ctl('h-11 tabular-nums')} />;
   if (info.kind === 'datetime') return <input type="datetime-local" {...form.datetime(info.name)} {...req} {...describedBy} {...ctl('h-11')} />;
-  if (info.kind === 'date') return <input type="date" {...form.input(info.name)} {...req} {...describedBy} {...ctl('h-11')} />;
+  if (info.kind === 'date') {
+    // a date input takes the day alone: a record's date arrives as the day at midnight UTC ("2026-12-31T00:00:00.000Z")
+    const own = form.input(info.name);
+    const day = typeof own.value === 'string' ? own.value.slice(0, 10) : own.value;
+    return <input type="date" {...own} value={day} {...req} {...describedBy} {...ctl('h-11')} />;
+  }
   const inputType = info.kind === 'email' || info.kind === 'password' ? info.kind : type === 'tel' || type === 'url' ? type : 'text';
   const auto = info.autoComplete ?? (info.kind === 'email' ? 'email' : undefined);
   return <input type={inputType} {...form.input(info.name)} placeholder={info.placeholder} autoComplete={auto} {...req} {...describedBy} {...ctl('h-11')} />;
 }
 
+/** The line under a field that says what is wrong with it (V3). */
+function FieldError({ form, name, id, parts }: ElForm & { name: string; id: string; parts: Parts }) {
+  const message = form?.errors?.[name];
+  if (!message) return null;
+  return (
+    <p id={`${id}-error`} {...part('field', 'fieldError', parts, 'text-xs font-medium text-danger')}>
+      {message}
+    </p>
+  );
+}
+
 function FieldRow({ form, info, parts, variant, className }: ElForm & { info: FieldInfo; parts: Parts; variant?: string; className?: string }) {
   const id = form ? form.id(info.name) : info.name;
+  if (info.hidden) return null;
   if (info.kind === 'boolean') {
     return (
       <div {...part('field', 'root', parts, cn('flex items-start gap-3', className))}>
@@ -119,6 +147,7 @@ function FieldRow({ form, info, parts, variant, className }: ElForm & { info: Fi
               {info.hint}
             </span>
           ) : null}
+          <FieldError form={form} name={info.name} id={id} parts={parts} />
         </span>
       </div>
     );
@@ -126,7 +155,7 @@ function FieldRow({ form, info, parts, variant, className }: ElForm & { info: Fi
   const inline = variant === 'inline';
   return (
     <div {...part('field', 'root', parts, cn(inline ? 'grid gap-1.5 sm:grid-cols-[12rem_1fr] sm:items-start sm:gap-6' : 'grid gap-1.5', className))}>
-      <label id={`${id}-label`} htmlFor={info.kind === 'card' || info.type === 'pills' ? undefined : id} {...part('field', 'label', parts, cn('text-sm font-medium text-foreground', inline && 'sm:pt-2.5'))}>
+      <label id={`${id}-label`} htmlFor={info.kind === 'card' || info.type === 'pills' || (info.field && ['duration', 'address'].includes(info.field.kind ?? '')) ? undefined : id} {...part('field', 'label', parts, cn('text-sm font-medium text-foreground', inline && 'sm:pt-2.5'))}>
         {info.label}
         {info.required ? null : <span {...part('field', 'optional', parts, 'ms-1.5 font-normal text-muted-foreground')}>{t('el.field.optional')}</span>}
       </label>
@@ -137,6 +166,7 @@ function FieldRow({ form, info, parts, variant, className }: ElForm & { info: Fi
             {info.hint}
           </p>
         ) : null}
+        <FieldError form={form} name={info.name} id={id} parts={parts} />
       </div>
     </div>
   );
@@ -147,20 +177,51 @@ export function ElField({ form, info, variant, parts, className }: ElBase & ElFo
   return <FieldRow form={form} info={info} parts={parts} variant={variant} className={className} />;
 }
 
-/** A form's whole body when it has no markup of its own: its fields, its error line and its submit button. */
-export function ElFormFields({ form, fields, submit, columns = 1, variant, parts, className }: ElBase & ElForm & { fields: FieldInfo[]; submit: string; columns?: number }) {
+/**
+ * A form's whole body when it has no markup of its own: its fields, its error line and its submit button. A wizard's
+ * step drawn this way (V14) also has Back, and says so when what was typed last time came back (a draft).
+ */
+export function ElFormFields({
+  form,
+  fields,
+  submit,
+  columns = 1,
+  back,
+  draft,
+  variant,
+  parts,
+  className,
+}: ElBase & ElForm & { fields: FieldInfo[]; submit: string; columns?: number; back?: () => void; draft?: { restored: boolean; discard(): void } }) {
   const span = columns === 2 ? 'sm:col-span-2' : undefined;
   return (
     <div {...part('field', 'grid', parts, cn('grid gap-5', columns === 2 && 'sm:grid-cols-2', className))}>
+      {draft?.restored ? (
+        <p role="status" {...part('field', 'draft', parts, cn('flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg bg-muted px-3 py-2 text-sm text-muted-foreground', span))}>
+          {t('el.field.draftRestored')}
+          <button type="button" onClick={draft.discard} className="font-medium text-foreground underline underline-offset-4 outline-none hover:no-underline focus-visible:ring-2 focus-visible:ring-ring">
+            {t('el.field.draftDiscard')}
+          </button>
+        </p>
+      ) : null}
       {fields.map((fi) => (
-        <FieldRow key={fi.name} form={form} info={fi} parts={parts} variant={variant} className={cn((fi.wide || fi.kind === 'text' || fi.kind === 'card' || fi.type === 'textarea') && span)} />
+        <FieldRow key={fi.name} form={form} info={fi} parts={parts} variant={variant} className={cn((fi.wide || fi.kind === 'text' || fi.kind === 'card' || fi.type === 'textarea' || ['richtext', 'markdown', 'address'].includes(fi.field?.kind ?? '')) && span)} />
       ))}
       {form?.error ? (
         <p role="alert" {...part('field', 'error', parts, cn('text-sm font-medium text-danger', span))}>
           {form.error}
         </p>
       ) : null}
-      <div className={span}>
+      <div className={cn(back && 'flex flex-wrap items-center gap-3', span)}>
+        {back ? (
+          <button
+            type="button"
+            onClick={back}
+            data-slot="button"
+            {...part('field', 'back', parts, 'ds-shape inline-flex h-11 items-center justify-center rounded-lg border border-border bg-background px-5 text-sm font-medium text-foreground transition hover:bg-muted')}
+          >
+            {t('common.back')}
+          </button>
+        ) : null}
         <button
           type="submit"
           disabled={form?.pending}

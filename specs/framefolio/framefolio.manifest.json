@@ -1,0 +1,1279 @@
+{
+  "version": 2,
+  "app": {"name": "framefolio", "title": "Frame Folio", "description": "I'm a photographer. Clients book shoots, then view, pick and comment on their photos in private galleries.", "currency": "USD", "locale": "en-GB", "timezone": "UTC", "dev": {"webPort": 5570, "apiPort": 5571}},
+  "backend": {
+    "roles": [
+      {"name": "PHOTOGRAPHER", "label": "Photographer", "staff": true, "description": "Runs the studio, manages bookings, uploads galleries and reads client picks and comments"},
+      {"name": "CLIENT", "label": "Client", "staff": false, "description": "Books shoots and views, picks and comments on photos in their private galleries"}
+    ],
+    "scopes": [
+      {"role": "CLIENT", "principal": "Client", "userField": "user", "entities": [
+        {"entity": "Shoot", "via": "client"},
+        {"entity": "Comment", "via": "author"},
+        {"entity": "Gallery", "through": "shoot"},
+        {"entity": "Photo", "through": "gallery"}
+      ]}
+    ],
+    "entities": [
+      {
+        "model": "Client",
+        "label": ["name"],
+        "fields": {"user": {"relation": "User", "onDelete": "Cascade", "optional": true, "unique": true}, "name": "string", "email": "email!unique", "phone": "phone?"},
+        "api": {"list": "PHOTOGRAPHER|ADMIN", "detail": "PHOTOGRAPHER|ADMIN|CLIENT", "create": "PHOTOGRAPHER|ADMIN", "update": "PHOTOGRAPHER|ADMIN|CLIENT", "delete": "ADMIN"},
+        "ui": {"list": ["name", "email", "phone"], "form": ["name", "email", "phone"], "search": ["name", "email"]},
+        "detail": {"include": {"shoots": ["reference", "shootType", "state"]}}
+      },
+      {
+        "model": "AvailabilitySlot",
+        "label": ["start", "end"],
+        "fields": {"start": "datetime", "end": "datetime", "booked": "boolean=false"},
+        "system": ["booked"],
+        "invariants": [{"test": {"$row.end": {"gt": "$row.start"}}, "message": "The slot must end after it starts"}],
+        "api": {"list": "PHOTOGRAPHER|ADMIN|CLIENT", "detail": "PHOTOGRAPHER|ADMIN|CLIENT", "create": "PHOTOGRAPHER|ADMIN", "update": "PHOTOGRAPHER|ADMIN", "delete": "PHOTOGRAPHER|ADMIN"},
+        "ui": {"list": ["start", "end", "booked"], "form": ["start", "end"], "dateField": "start"}
+      },
+      {
+        "model": "Shoot",
+        "label": ["reference"],
+        "fields": {"reference": "string!unique", "client": {"relation": "Client", "onDelete": "Restrict", "inverse": "shoots"}, "slot": {"relation": "AvailabilitySlot", "onDelete": "Restrict", "inverse": "shoots"}, "shootType": {"values": ["PORTRAIT", "FAMILY", "WEDDING", "EVENT", "COMMERCIAL"]}, "location": "string?", "notes": "text?", "cancelReason": "text?", "cancelledAt": "datetime?", "shotAt": "datetime?", "completedAt": "datetime?"},
+        "system": ["reference", "cancelReason", "cancelledAt", "shotAt", "completedAt"],
+        "numbering": {"field": "reference", "prefix": "SH-", "pad": 4, "start": 1},
+        "api": {"list": "PHOTOGRAPHER|ADMIN|CLIENT", "detail": "PHOTOGRAPHER|ADMIN|CLIENT", "create": "PHOTOGRAPHER|ADMIN", "update": "PHOTOGRAPHER|ADMIN", "delete": "ADMIN"},
+        "ui": {"list": ["reference", "client", "slot", "shootType", "state"], "form": ["client", "slot", "shootType", "location", "notes"], "search": ["reference", "location"]}
+      },
+      {
+        "model": "Gallery",
+        "label": ["title"],
+        "fields": {"shoot": {"relation": "Shoot", "onDelete": "Restrict", "inverse": "galleries"}, "title": "string", "sharedAt": "datetime?", "coverImage": "image?", "featured": "boolean=false", "photoCount": {"count": "photos"}},
+        "system": ["sharedAt"],
+        "api": {"list": "PHOTOGRAPHER|ADMIN|CLIENT", "detail": "PHOTOGRAPHER|ADMIN|CLIENT", "create": "PHOTOGRAPHER|ADMIN", "update": "PHOTOGRAPHER|ADMIN", "delete": "PHOTOGRAPHER|ADMIN"},
+        "ui": {"list": ["title", "shoot", "coverImage", "featured", "sharedAt"], "form": ["shoot", "title", "coverImage", "featured"], "search": ["title"]},
+        "detail": {"include": {"photos": ["image", "caption", "favourite", "editedImage"]}}
+      },
+      {
+        "model": "Photo",
+        "label": ["caption"],
+        "fields": {"gallery": {"relation": "Gallery", "onDelete": "Cascade", "inverse": "photos"}, "image": "file?", "favourite": "boolean=false", "caption": "string?", "editedImage": "image?", "featured": "boolean=false"},
+        "api": {"list": "PHOTOGRAPHER|ADMIN|CLIENT", "detail": "PHOTOGRAPHER|ADMIN|CLIENT", "create": "PHOTOGRAPHER|ADMIN", "update": "PHOTOGRAPHER|ADMIN", "delete": "PHOTOGRAPHER|ADMIN"},
+        "ui": {"list": ["image", "gallery", "caption", "favourite", "featured"], "form": ["gallery", "image", "caption", "editedImage", "featured"], "search": ["caption"], "public": ["image", "caption", "featured"]},
+        "publicWhere": {"featured": [true]},
+        "detail": {"include": {"comments": ["text", "postedAt", "retouchRequest", "retouchDone"]}}
+      },
+      {
+        "model": "Comment",
+        "label": ["text"],
+        "fields": {
+          "photo": {"relation": "Photo", "onDelete": "Cascade", "inverse": "comments"},
+          "author": {"relation": "Client", "onDelete": "Restrict", "optional": true, "inverse": "comments"},
+          "text": "text",
+          "postedAt": "datetime=now",
+          "markup": "image?",
+          "retouchRequest": "boolean=false",
+          "retouchDone": "boolean=false",
+          "retouchDoneAt": "datetime?"
+        },
+        "system": ["postedAt", "retouchDoneAt"],
+        "api": {"list": "PHOTOGRAPHER|ADMIN|CLIENT", "detail": "PHOTOGRAPHER|ADMIN|CLIENT", "create": "PHOTOGRAPHER|ADMIN", "update": "PHOTOGRAPHER|ADMIN", "delete": "PHOTOGRAPHER|ADMIN"},
+        "ui": {"list": ["photo", "author", "text", "postedAt", "retouchRequest", "retouchDone"], "form": ["photo", "text", "retouchRequest"], "search": ["text"], "dateField": "postedAt"}
+      }
+    ]
+  },
+  "frontend": {
+    "theme": {"preset": "graphite", "font": "instrument-sans", "mode": "light", "radius": "lg"},
+    "brand": {"name": "Frame Folio", "tagline": "Private galleries, picked by you", "logoIcon": "Aperture"},
+    "design": {
+      "colors": {"background": "#FFFFFF", "foreground": "#1D1720", "primary": "#8A1F6B", "primaryForeground": "#FFFFFF", "card": "#FFFFFF", "muted": "#F6EFF4", "mutedForeground": "#6A5E69", "accent": "#A3267E", "border": "#EADFE7", "dark": {
+        "background": "#17121A",
+        "foreground": "#F4EDF3",
+        "primary": "#E58BC6",
+        "primaryForeground": "#2A0E22",
+        "card": "#211A25",
+        "muted": "#2B2230",
+        "mutedForeground": "#BFB1BD",
+        "accent": "#E58BC6",
+        "border": "#3A2E3F"
+      }},
+      "typography": {"heading": "chivo", "body": "instrument-sans", "headingWeight": 400, "headingTracking": "tight"},
+      "shape": {"corners": "rounded", "buttons": "pill", "shadows": "deep", "radius": "xl"},
+      "spacing": "airy",
+      "header": {"layout": "classic", "logo": "wordmark"},
+      "footer": {"tone": "dark"},
+      "sections": {"align": "left"},
+      "console": {"nav": "sidebar", "sidebar": "light"},
+      "account": {"nav": "tabs"},
+      "styles": {"pillAction": "rounded-full bg-primary text-primary-foreground px-5 py-2 text-sm font-medium", "pillGhost": "rounded-full bg-muted text-foreground px-5 py-2 text-sm", "labelPlate": "font-mono text-xs uppercase tracking-widest text-muted-foreground", "exhibitTile": "rounded-xl bg-card border border-border shadow-lg overflow-hidden", "exhibitMat": "rounded-xl bg-muted p-6 sm:p-10", "figureLine": "font-mono text-display font-light tracking-tight text-foreground", "softRule": "border-t border-border", "pillTab": "rounded-full border border-border px-4 py-1.5 text-sm hover:bg-muted", "dashedFocus": "focus-visible:outline-dashed focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground", "quietLede": "text-lede font-light text-muted-foreground tracking-tight", "exhibitGap": "grid gap-8 sm:grid-cols-2 lg:grid-cols-3", "fieldPill": "rounded-full border border-border bg-background px-4 py-2"},
+      "elements": {
+        "pageHeader": {"variant": "standard", "parts": {
+          "title": "text-title font-light tracking-tight",
+          "eyebrow": "font-mono text-muted-foreground text-xs uppercase tracking-widest"
+        }},
+        "card": {"variant": "overlay", "parts": {
+          "root": "bg-card border border-border",
+          "media": "rounded-lg overflow-hidden",
+          "title": "text-foreground font-medium tracking-tight",
+          "meta": "font-mono text-muted-foreground text-xs uppercase tracking-widest"
+        }},
+        "status": {"variant": "pill"},
+        "dataTable": {"variant": "cards", "parts": {"card": "rounded-xl shadow-lg border border-border", "number": "font-mono"}},
+        "tabs": {"variant": "vertical", "parts": {"tab": "rounded-full px-4 py-1.5 text-sm"}},
+        "calendar": {"variant": "split", "parts": {
+          "day": "rounded-lg font-mono text-sm",
+          "header": "font-mono text-xs uppercase tracking-widest"
+        }},
+        "gallery": {"variant": "single", "parts": {"tile": "rounded-xl shadow-lg", "counter": "font-mono text-xs tracking-widest"}},
+        "schedule": {"variant": "cards", "parts": {
+          "event": "rounded-xl bg-muted shadow-lg",
+          "weekday": "font-mono text-xs uppercase tracking-widest"
+        }},
+        "map": {"variant": "stacked", "parts": {"pin": "text-primary", "item": "rounded-xl border border-border shadow-lg"}},
+        "chart": {"variant": "split", "parts": {
+          "root": "rounded-xl shadow-lg",
+          "title": "font-mono text-xs uppercase tracking-widest"
+        }},
+        "figures": {"variant": "ruled"},
+        "brand": {"variant": "name", "parts": {"wordmark": "text-foreground font-medium tracking-tight"}},
+        "navLinks": {"variant": "plain", "parts": {"link": "text-foreground text-sm underline-offset-4 hover:underline"}},
+        "accountMenu": {"variant": "button", "face": "circle", "panel": "sheet", "signedOut": "button"},
+        "mobileNav": {"variant": "sheet", "parts": {"link": "text-foreground text-2xl tracking-tight"}},
+        "board": {"variant": "columns", "parts": {
+          "column": "rounded-xl bg-muted",
+          "card": "rounded-xl bg-card shadow-lg border border-border"
+        }},
+        "gantt": {"variant": "roadmap", "parts": {
+          "bar": "rounded-full bg-primary",
+          "group": "font-mono text-xs uppercase tracking-widest"
+        }},
+        "attachments": {"variant": "dropzone", "parts": {
+          "zone": "rounded-xl border-2 border-dashed border-primary bg-muted",
+          "chip": "rounded-full font-mono text-xs"
+        }},
+        "notificationCenter": {"variant": "feed", "parts": {
+          "item": "rounded-xl shadow-lg bg-card",
+          "time": "font-mono text-xs text-muted-foreground"
+        }},
+        "headerBar": {"variant": "sticky"},
+        "sketch": {"variant": "annotate", "parts": {"frame": "rounded-xl shadow-lg", "tool": "rounded-full"}},
+        "slotPicker": {"variant": "grid", "parts": {
+          "slot": "rounded-full font-mono text-sm",
+          "heading": "font-mono text-xs uppercase tracking-widest"
+        }},
+        "thread": {"variant": "cards"}
+      },
+      "page": {"wide": "max-w-[1400px] mx-auto px-6 sm:px-10 py-12", "narrow": "max-w-xl mx-auto px-6 py-12"},
+      "density": "comfortable",
+      "emphasis": "primary"
+    },
+    "auth": {"signInPage": "login", "registerPage": "register", "landing": {
+      "CLIENT": "my-galleries",
+      "PHOTOGRAPHER": "studio-dashboard",
+      "ADMIN": "studio-dashboard",
+      "*": "home"
+    }},
+    "surfaces": {
+      "site": {"layout": "storefront", "access": "public", "basePath": "/", "home": "home", "chrome": {
+        "header": [
+          {"el": "headerBar", "variant": "sticky", "class": "bg-background border-b border-border", "children": [
+            {"el": "div", "class": "max-w-[1400px] mx-auto px-6 sm:px-10 h-16 grid grid-cols-[1fr_auto_1fr] items-center gap-4", "children": [
+              {"el": "div", "class": "flex items-center gap-3", "children": [{"el": "mobileNav", "label": "Menu"}, {"el": "brand", "variant": "name"}]},
+              {"el": "navLinks", "variant": "plain", "class": "text-sm", "links": [
+                {"label": "Portfolio", "to": "portfolio"},
+                {"label": "Shoots", "to": "services"}
+              ]},
+              {"el": "div", "class": "flex justify-end", "children": [
+                {"el": "accountMenu", "variant": "button", "face": "circle", "panel": "sheet", "side": "right", "signedOut": "button"}
+              ]}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "bg-primary text-primary-foreground mt-32", "children": [
+            {"el": "div", "class": "max-w-[1400px] mx-auto px-6 sm:px-10 pt-28 pb-10 grid gap-16 md:grid-cols-[3fr_2fr] md:items-end", "children": [
+              {"el": "p", "class": "text-title font-light tracking-tight max-w-2xl", "text": "One photographer. Portraits, families, weddings, events and commercial work — every shoot ends in a private gallery where you pick the frames you love."},
+              {"el": "div", "class": "space-y-10 md:text-right", "children": [
+                {"el": "footerLinks", "variant": "inline", "columns": [
+                  {"title": "Frame Folio", "lines": [
+                    {"label": "Portfolio", "to": "portfolio"},
+                    {"label": "Shoots we offer", "to": "services"},
+                    {"label": "Book a shoot", "to": "register", "when": "signedOut"},
+                    {"label": "Sign in", "to": "login", "when": "signedOut"},
+                    {"label": "My galleries", "to": "my-galleries", "roles": "CLIENT"},
+                    {"label": "Book a shoot", "to": "book-shoot", "roles": "CLIENT"}
+                  ]}
+                ]},
+                {"el": "div", "class": "flex items-center gap-4 md:justify-end font-mono text-xs uppercase tracking-widest", "children": [{"el": "brand", "variant": "mark"}, {"el": "smallPrint", "variant": "inline"}]}
+              ]}
+            ]}
+          ]}
+        ]
+      }},
+      "client": {"layout": "account", "access": "CLIENT", "basePath": "/my", "home": "my-galleries", "menu": "client", "chrome": {
+        "class": "bg-background text-foreground",
+        "main": "min-h-[70vh]",
+        "header": [
+          {"el": "headerBar", "variant": "sticky", "class": "bg-background border-b border-border", "children": [
+            {"el": "div", "class": "max-w-[1400px] mx-auto px-6 sm:px-10 h-16 grid grid-cols-[auto_1fr_auto] items-center gap-6", "children": [
+              {"el": "div", "class": "flex items-center gap-3", "children": [
+                {"el": "mobileNav", "menu": "client", "label": "Menu"},
+                {"el": "brand", "variant": "name"}
+              ]},
+              {"el": "navLinks", "menu": "client", "variant": "plain", "label": "Your photos and sessions", "class": "justify-self-center text-sm"},
+              {"el": "accountMenu", "variant": "button", "face": "circle", "panel": "sheet", "side": "right", "signedOut": "button"}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "bg-foreground text-background mt-32", "children": [
+            {"el": "div", "class": "max-w-[1400px] mx-auto px-6 sm:px-10 py-24 grid gap-16 md:grid-cols-2", "children": [
+              {"el": "div", "class": "space-y-5 max-w-md", "children": [
+                {"el": "brand", "variant": "name"},
+                {"el": "p", "class": "text-lede font-light tracking-tight", "text": "A one-photographer studio. Your shoot, your private gallery, your picks."},
+                {"el": "p", "class": "font-mono text-xs uppercase tracking-widest opacity-70", "text": "Galleries are seen only by you and Maya"}
+              ]},
+              {"el": "div", "class": "space-y-10 md:justify-self-end", "children": [
+                {"el": "footerLinks", "variant": "list", "columns": [
+                  {"title": "Your folio", "lines": [
+                    {"label": "My galleries", "to": "my-galleries"},
+                    {"label": "Favourites", "to": "my-favourites"},
+                    {"label": "Retouch requests", "to": "my-retouches"},
+                    {"label": "Book a shoot", "to": "book-shoot"},
+                    {"label": "My shoots", "to": "my-shoots"},
+                    {"label": "Account settings", "to": "settings"}
+                  ]}
+                ]},
+                {"el": "smallPrint", "variant": "stacked"}
+              ]}
+            ]}
+          ]}
+        ]
+      }},
+      "account": {"layout": "account", "access": "CLIENT|PHOTOGRAPHER|ADMIN", "basePath": "/account", "home": "activity", "menu": "account", "chrome": {
+        "class": "bg-background",
+        "main": "min-h-[70vh]",
+        "header": [
+          {"el": "headerBar", "variant": "sticky", "class": "bg-background border-b border-border", "children": [
+            {"el": "div", "class": "max-w-[1400px] mx-auto px-6 sm:px-10 h-16 grid grid-cols-[1fr_auto_1fr] items-center gap-4", "children": [
+              {"el": "div", "class": "flex items-center gap-3", "children": [{"el": "mobileNav", "variant": "sheet"}, {"el": "brand", "variant": "name"}]},
+              {"el": "navLinks", "variant": "plain", "class": "text-sm", "label": "Account", "links": [
+                {"label": "Overview", "to": "activity", "exact": true},
+                {"label": "Notifications", "to": "notifications"},
+                {"label": "Settings", "to": "settings"},
+                {"label": "My galleries", "to": "my-galleries", "roles": "CLIENT"},
+                {"label": "Book a shoot", "to": "book-shoot", "roles": "CLIENT"},
+                {"label": "Studio", "to": "studio-dashboard", "roles": "PHOTOGRAPHER|ADMIN"}
+              ]},
+              {"el": "div", "class": "flex items-center justify-end gap-3", "children": [
+                {"el": "accountMenu", "variant": "button", "face": "circle", "panel": "sheet", "side": "right", "signedOut": "button"}
+              ]}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "bg-primary text-primary-foreground mt-32", "children": [
+            {"el": "div", "class": "max-w-[1400px] mx-auto px-6 sm:px-10 py-24 grid gap-16 md:grid-cols-2", "children": [
+              {"el": "div", "class": "space-y-4 max-w-md", "children": [
+                {"el": "brand", "variant": "name"},
+                {"el": "p", "class": "text-lg font-light opacity-80", "text": "Maya Hart's studio for portrait, family and event shoots. Your photos stay in private galleries only you and the photographer can open."}
+              ]},
+              {"el": "div", "class": "flex flex-col gap-10 md:items-end", "children": [
+                {"el": "footerLinks", "variant": "list", "columns": [
+                  {"title": "Your account", "lines": [
+                    {"label": "Overview", "to": "activity"},
+                    {"label": "Notifications", "to": "notifications"},
+                    {"label": "Profile and settings", "to": "settings"},
+                    {"label": "My galleries", "to": "my-galleries", "roles": "CLIENT"},
+                    {"label": "My shoots", "to": "my-shoots", "roles": "CLIENT"},
+                    {"label": "Studio", "to": "studio-dashboard", "roles": "PHOTOGRAPHER|ADMIN"},
+                    {"label": "Portfolio", "to": "portfolio"}
+                  ]}
+                ]},
+                {"el": "smallPrint", "variant": "inline", "class": "opacity-70"}
+              ]}
+            ]}
+          ]}
+        ]
+      }},
+      "studio": {"layout": "console", "access": "PHOTOGRAPHER|ADMIN", "basePath": "/studio", "home": "studio-dashboard", "menu": "studio", "chrome": {
+        "main": "bg-background",
+        "header": [
+          {"el": "sideBar", "variant": "toggle", "label": "Studio", "children": [
+            {"el": "div", "class": "px-4 pt-6 pb-8", "children": [{"el": "brand", "variant": "name", "label": "Studio"}]},
+            {"el": "navLinks", "variant": "list", "menu": "studio", "label": "Studio sections", "class": "px-2"},
+            {"el": "div", "class": "mt-auto px-4 py-6 @softRule flex items-center gap-3", "children": [{"el": "accountMenu", "variant": "button", "face": "circle", "panel": "sheet"}]}
+          ]},
+          {"el": "div", "class": "md:hidden flex items-center justify-between px-4 py-3 border-b border-border bg-background", "children": [
+            {"el": "mobileNav", "menu": "studio", "label": "Studio"},
+            {"el": "brand", "variant": "name"},
+            {"el": "accountMenu", "variant": "button", "face": "circle", "panel": "sheet"}
+          ]}
+        ],
+        "footer": [
+          {"el": "div", "class": "px-6 sm:px-10 py-4 @softRule flex items-center justify-between", "children": [
+            {"el": "p", "class": "@labelPlate", "text": "Frame Folio · Studio"},
+            {"el": "themeToggle", "variant": "text"}
+          ]}
+        ]
+      }}
+    },
+    "navbar": {"links": [{"label": "Portfolio", "page": "portfolio"}, {"label": "Shoots", "page": "services"}], "account": {
+      "signedOut": [{"label": "Book a shoot", "page": "register", "icon": "Camera"}],
+      "byRole": {
+        "CLIENT": [
+          {"label": "My galleries", "page": "my-galleries", "icon": "Images"},
+          {"label": "Book a shoot", "page": "book-shoot", "icon": "CalendarPlus"},
+          {"label": "My shoots", "page": "my-shoots", "icon": "Aperture"},
+          {"label": "Favourites", "page": "my-favourites", "icon": "Star"},
+          {"label": "Settings", "page": "settings", "icon": "Settings"}
+        ],
+        "PHOTOGRAPHER": [
+          {"label": "Studio", "page": "studio-dashboard", "icon": "Camera"},
+          {"label": "Upload gallery", "page": "gallery-upload", "icon": "Upload"},
+          {"label": "Retouch requests", "page": "retouch-requests", "icon": "Brush"},
+          {"label": "Settings", "page": "settings", "icon": "Settings"}
+        ],
+        "ADMIN": [
+          {"label": "Studio", "page": "studio-dashboard", "icon": "Camera"},
+          {"label": "Shoots", "page": "shoots", "icon": "Aperture"},
+          {"label": "Settings", "page": "settings", "icon": "Settings"}
+        ]
+      }
+    }},
+    "footer": {"note": "© Frame Folio", "about": "Portraits, families and events, with private galleries for every client.", "columns": [
+      {"title": "Studio", "links": [
+        {"label": "Portfolio", "page": "portfolio"},
+        {"label": "Shoots we offer", "page": "services"},
+        {"label": "Sign in", "page": "login"}
+      ]}
+    ]},
+    "menus": {
+      "client": [
+        {"label": "My photos", "items": [
+          {"label": "My galleries", "page": "my-galleries", "icon": "Images"},
+          {"label": "Favourites", "page": "my-favourites", "icon": "Star"},
+          {"label": "Retouch requests", "page": "my-retouches", "icon": "Brush"}
+        ]},
+        {"label": "Sessions", "items": [
+          {"label": "Book a shoot", "page": "book-shoot", "icon": "CalendarPlus"},
+          {"label": "My shoots", "page": "my-shoots", "icon": "Aperture"}
+        ]}
+      ],
+      "account": [
+        {"label": "Account", "items": [
+          {"label": "Overview", "page": "activity", "icon": "Home"},
+          {"label": "Notifications", "page": "notifications", "icon": "Bell", "badge": "unread"},
+          {"label": "Settings", "page": "settings", "icon": "Settings"}
+        ]}
+      ],
+      "studio": [
+        {"label": "Today", "items": [
+          {"label": "Studio", "page": "studio-dashboard", "icon": "Camera"},
+          {"label": "Weekly summary", "page": "studio-reports", "icon": "ChartColumn"}
+        ]},
+        {"label": "Sessions", "items": [
+          {"label": "Shoots", "page": "shoots", "icon": "Aperture", "badge": {"entity": "Shoot", "states": ["BOOKED"]}},
+          {"label": "Calendar", "page": "studio-calendar", "icon": "CalendarDays"},
+          {"label": "Availability", "page": "availability", "icon": "Clock"},
+          {"label": "Clients", "page": "clients", "icon": "Users"}
+        ]},
+        {"label": "Photos", "items": [
+          {"label": "Galleries", "page": "galleries", "icon": "Images"},
+          {"label": "Upload gallery", "page": "gallery-upload", "icon": "Upload"},
+          {"label": "All photos", "page": "photos", "icon": "Image"}
+        ]},
+        {"label": "Feedback", "items": [
+          {"label": "Picks and comments", "page": "feedback", "icon": "MessageSquare"},
+          {"label": "Retouch requests", "page": "retouch-requests", "icon": "Brush"},
+          {"label": "Notifications", "page": "notifications", "icon": "Bell", "badge": "unread"}
+        ]}
+      ]
+    },
+    "labels": {
+      "entities": {"Client": {"name": "Client", "plural": "Clients", "icon": "User"}, "AvailabilitySlot": {"name": "Time slot", "plural": "Time slots", "icon": "Clock"}, "Shoot": {"name": "Shoot", "plural": "Shoots", "icon": "Aperture"}, "Gallery": {"name": "Gallery", "plural": "Galleries", "icon": "Images"}, "Photo": {"name": "Photo", "plural": "Photos", "icon": "Image"}, "Comment": {"name": "Comment", "plural": "Comments", "icon": "MessageSquare"}},
+      "states": {
+        "shootFlow": {"BOOKED": {"text": "Booked", "tone": "info", "icon": "CalendarCheck"}, "SHOT": {"text": "Shot", "tone": "primary", "icon": "Camera"}, "GALLERY_SHARED": {"text": "Gallery shared", "tone": "success", "icon": "Images"}, "COMPLETED": {"text": "Completed", "tone": "muted", "icon": "CircleCheck"}, "CANCELLED": {"text": "Cancelled", "tone": "danger", "icon": "CircleX"}},
+        "galleryFlow": {"UPLOADING": {"text": "Uploading", "tone": "warning", "icon": "Upload"}, "SHARED": {"text": "Shared", "tone": "success", "icon": "Send"}}
+      },
+      "enums": {"Shoot.shootType": {
+        "PORTRAIT": {"text": "Portrait"},
+        "FAMILY": {"text": "Family"},
+        "WEDDING": {"text": "Wedding"},
+        "EVENT": {"text": "Event"},
+        "COMMERCIAL": {"text": "Commercial"}
+      }},
+      "fields": {"Photo.favourite": "Picked as favourite", "Gallery.featured": "Show on public portfolio", "Comment.retouchRequest": "Retouch request"},
+      "formats": {"Photo.image": {"image": {"size": "md", "shape": "square"}}, "Photo.editedImage": {"image": {"size": "md", "shape": "square"}}, "Gallery.coverImage": {"image": {"size": "md", "shape": "square"}}, "Comment.markup": {"image": {"size": "md", "shape": "square"}}}
+    },
+    "pages": [
+      {"id": "home", "surface": "site", "path": "/", "title": "Frame Folio", "layout": "wide", "view": [
+        {"el": "section", "class": "grid gap-6 lg:grid-cols-4 lg:auto-rows-[18rem]", "children": [
+          {"el": "div", "class": "@exhibitMat lg:col-span-2 lg:row-span-2 flex flex-col justify-between gap-10", "children": [
+            {"el": "div", "class": "space-y-6", "children": [
+              {"el": "p", "class": "@labelPlate", "text": "Contact sheet 01"},
+              {"el": "h1", "class": "text-display font-light tracking-tight", "text": "You choose the frames. I finish them."},
+              {"el": "p", "class": "@quietLede max-w-md", "text": "Book a time on the calendar. After the shoot your photos arrive in a private gallery, where you star favourites and circle anything you want retouched."}
+            ]},
+            {"el": "div", "class": "flex flex-wrap items-center gap-4", "children": [
+              {"el": "a", "when": "signedOut", "to": "register", "class": "@pillAction @dashedFocus", "text": "Book a shoot"},
+              {"el": "a", "roles": "CLIENT", "to": "book-shoot", "class": "@pillAction @dashedFocus", "text": "Book a shoot"},
+              {"el": "a", "to": "services", "class": "text-sm underline underline-offset-4", "text": "What a shoot includes"}
+            ]}
+          ]},
+          {
+            "el": "each",
+            "tag": "div",
+            "class": "contents",
+            "source": {"entity": "Photo", "public": true, "limit": 4},
+            "as": "p",
+            "empty": [
+              {"el": "div", "class": "lg:col-span-2 lg:row-span-2 flex items-center justify-center", "children": [
+                {"el": "p", "class": "@labelPlate", "text": "New frames are being picked for the front page"}
+              ]}
+            ],
+            "children": [
+              {"el": "figure", "class": "@exhibitTile h-72 lg:h-auto", "children": [
+                {"el": "img", "src": "{$p.image.url}", "alt": "{$p.caption}", "class": "h-full w-full object-cover", "width": 600}
+              ]}
+            ]
+          }
+        ]},
+        {"el": "section", "class": "py-40 max-w-3xl", "children": [
+          {"el": "use", "view": "circledPick"},
+          {"el": "p", "class": "text-title font-light tracking-tight mt-6", "text": "Nothing is sold to you before you see it. Your gallery is shared the moment it is uploaded, and it stays private to you."}
+        ]},
+        {"el": "section", "class": "@softRule pt-12 grid gap-10 md:grid-cols-3", "children": [
+          {"el": "div", "class": "space-y-2", "children": [
+            {"el": "p", "class": "@figureLine", "text": "01"},
+            {"el": "p", "class": "text-sm", "text": "Pick a free slot on the calendar and tell me the kind of shoot."}
+          ]},
+          {"el": "div", "class": "space-y-2", "children": [
+            {"el": "p", "class": "@figureLine", "text": "02"},
+            {"el": "p", "class": "text-sm", "text": "We shoot. You get a notice when your gallery is shared."}
+          ]},
+          {"el": "div", "class": "space-y-2", "children": [
+            {"el": "p", "class": "@figureLine", "text": "03"},
+            {"el": "p", "class": "text-sm", "text": "Star the keepers, comment on any frame, compare the retouched version."}
+          ]}
+        ]},
+        {"el": "section", "class": "pt-40 flex flex-wrap items-baseline justify-between gap-6", "children": [
+          {"el": "h2", "class": "text-title font-light tracking-tight", "text": "More from the sheet"},
+          {"el": "a", "to": "portfolio", "class": "@pillGhost @dashedFocus", "text": "Open the portfolio"}
+        ]}
+      ]},
+      {"id": "portfolio", "surface": "site", "path": "/portfolio", "title": "Portfolio", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Portfolio", "lead": "Frames from recent shoots, chosen for this page with the clients' permission."},
+        {"el": "use", "view": "filmStrip"},
+        {
+          "el": "each",
+          "tag": "div",
+          "class": "mt-12 columns-1 sm:columns-2 lg:columns-3 gap-8",
+          "source": {"entity": "Photo", "public": true, "limit": 100},
+          "as": "p",
+          "empty": [
+            {"el": "emptyState", "icon": "Images", "title": "The portfolio is being hung", "text": "New frames go up after each shoot. Meanwhile, see what a shoot includes.", "action": {"label": "Shoots we offer", "to": "services"}, "variant": "plain"}
+          ],
+          "children": [
+            {"el": "figure", "class": "mb-8 break-inside-avoid space-y-3", "children": [
+              {"el": "div", "class": "@exhibitTile", "children": [
+                {"el": "img", "src": "{$p.image.url}", "alt": "{$p.caption}", "class": "w-full h-auto", "width": 500}
+              ]},
+              {"el": "figcaption", "when": {"$p.caption": {"isNull": false}}, "class": "@labelPlate", "text": "{$p.caption}"}
+            ]}
+          ]
+        },
+        {"el": "section", "class": "pt-32 flex flex-wrap items-center justify-between gap-6 @softRule mt-24", "children": [
+          {"el": "p", "class": "@quietLede", "text": "Want frames like these of your own?"},
+          {"el": "a", "when": "signedOut", "to": "register", "class": "@pillAction @dashedFocus", "text": "Book a shoot"},
+          {"el": "a", "roles": "CLIENT", "to": "book-shoot", "class": "@pillAction @dashedFocus", "text": "Book a shoot"}
+        ]}
+      ]},
+      {"id": "services", "surface": "site", "path": "/services", "title": "Shoots we offer", "layout": "wide", "view": [
+        {"el": "section", "class": "max-w-3xl space-y-6", "children": [
+          {"el": "h1", "class": "text-display font-light tracking-tight", "text": "Five kinds of shoot, one way of working."},
+          {"el": "p", "class": "@quietLede", "text": "Whatever you book, you get the same thing at the end: a private gallery of your photos, shared as soon as they are uploaded."}
+        ]},
+        {"el": "section", "class": "pt-40", "children": [
+          {"el": "p", "class": "@labelPlate mb-8", "text": "The shoots"},
+          {"el": "dl", "class": "divide-y divide-border border-y border-border", "children": [
+            {"el": "div", "class": "grid gap-2 py-8 md:grid-cols-[6rem_16rem_1fr] md:items-baseline", "children": [
+              {"el": "dt", "class": "font-mono text-sm text-muted-foreground", "text": "01"},
+              {"el": "dt", "class": "text-title font-light tracking-tight", "text": "Portrait"},
+              {"el": "dd", "class": "text-muted-foreground", "text": "You on your own, for a profile, a book jacket or a headshot for work."}
+            ]},
+            {"el": "div", "class": "grid gap-2 py-8 md:grid-cols-[6rem_16rem_1fr] md:items-baseline", "children": [
+              {"el": "dt", "class": "font-mono text-sm text-muted-foreground", "text": "02"},
+              {"el": "dt", "class": "text-title font-light tracking-tight", "text": "Family"},
+              {"el": "dd", "class": "text-muted-foreground", "text": "Parents, children, grandparents and the dog, in your kitchen or down at the park."}
+            ]},
+            {"el": "div", "class": "grid gap-2 py-8 md:grid-cols-[6rem_16rem_1fr] md:items-baseline", "children": [
+              {"el": "dt", "class": "font-mono text-sm text-muted-foreground", "text": "03"},
+              {"el": "dt", "class": "text-title font-light tracking-tight", "text": "Wedding"},
+              {"el": "dd", "class": "text-muted-foreground", "text": "The day as it happens, from getting ready to the last dance."}
+            ]},
+            {"el": "div", "class": "grid gap-2 py-8 md:grid-cols-[6rem_16rem_1fr] md:items-baseline", "children": [
+              {"el": "dt", "class": "font-mono text-sm text-muted-foreground", "text": "04"},
+              {"el": "dt", "class": "text-title font-light tracking-tight", "text": "Event"},
+              {"el": "dd", "class": "text-muted-foreground", "text": "Launches, parties and talks, covered quietly so people forget the camera."}
+            ]},
+            {"el": "div", "class": "grid gap-2 py-8 md:grid-cols-[6rem_16rem_1fr] md:items-baseline", "children": [
+              {"el": "dt", "class": "font-mono text-sm text-muted-foreground", "text": "05"},
+              {"el": "dt", "class": "text-title font-light tracking-tight", "text": "Commercial"},
+              {"el": "dd", "class": "text-muted-foreground", "text": "Products, spaces and teams, for your website, menus and press."}
+            ]}
+          ]}
+        ]},
+        {"el": "section", "class": "pt-40 max-w-2xl", "children": [
+          {"el": "p", "class": "text-title font-light tracking-tight", "text": "Booking takes a minute: create an account, open the calendar, click a free time and say where and what. You can cancel yourself up to 48 hours before the shoot."}
+        ]},
+        {"el": "section", "class": "pt-40 grid gap-16 lg:grid-cols-[1fr_2fr]", "children": [
+          {"el": "div", "class": "space-y-4", "children": [
+            {"el": "p", "class": "@labelPlate", "text": "Your private gallery"},
+            {"el": "h2", "class": "text-title font-light tracking-tight", "text": "What you can do with your photos"},
+            {"el": "use", "view": "filmStrip"}
+          ]},
+          {"el": "ul", "class": "grid gap-10 sm:grid-cols-2", "children": [
+            {"el": "li", "class": "space-y-2", "children": [
+              {"el": "icon", "icon": "Star"},
+              {"el": "p", "class": "font-medium", "text": "Star your favourites"},
+              {"el": "p", "class": "text-sm text-muted-foreground", "text": "Tap a star on the frames you want to keep, and find them all again in one list."}
+            ]},
+            {"el": "li", "class": "space-y-2", "children": [
+              {"el": "icon", "icon": "MessageSquare"},
+              {"el": "p", "class": "font-medium", "text": "Comment on any frame"},
+              {"el": "p", "class": "text-sm text-muted-foreground", "text": "Leave a note on a photo and the photographer sees it straight away."}
+            ]},
+            {"el": "li", "class": "space-y-2", "children": [
+              {"el": "icon", "icon": "CircleDashed"},
+              {"el": "p", "class": "font-medium", "text": "Circle a spot to retouch"},
+              {"el": "p", "class": "text-sm text-muted-foreground", "text": "Draw a ring right on the photo and type what you'd like changed."}
+            ]},
+            {"el": "li", "class": "space-y-2", "children": [
+              {"el": "icon", "icon": "Columns2"},
+              {"el": "p", "class": "font-medium", "text": "Compare before and after"},
+              {"el": "p", "class": "text-sm text-muted-foreground", "text": "Drag a handle across the photo to see the raw frame beside the edited one."}
+            ]}
+          ]}
+        ]},
+        {"el": "section", "class": "mt-40 @softRule pt-12 flex flex-wrap items-center justify-between gap-6", "children": [
+          {"el": "h2", "class": "text-title font-light tracking-tight", "text": "Find a time on the calendar."},
+          {"el": "a", "when": "signedOut", "to": "register", "class": "@pillAction @dashedFocus", "text": "Book a shoot"},
+          {"el": "a", "roles": "CLIENT", "to": "book-shoot", "class": "@pillAction @dashedFocus", "text": "Book a shoot"}
+        ]}
+      ]},
+      {"id": "login", "surface": "site", "path": "/sign-in", "title": "Sign in", "layout": "auth", "view": [
+        {"el": "div", "class": "max-w-md mx-auto px-6 py-24", "children": [
+          {"el": "brand", "variant": "name"},
+          {"el": "h1", "class": "text-display font-light tracking-tight mt-16", "text": "Your frames are waiting."},
+          {"el": "p", "class": "@quietLede mt-4", "text": "Sign in to see your galleries, star your picks and book your next shoot."},
+          {"el": "form", "class": "mt-12", "action": {"auth": "signIn"}, "children": [
+            {"el": "field", "name": "email", "label": "Email"},
+            {"el": "field", "name": "password", "label": "Password"},
+            {"el": "error"},
+            {"el": "button", "class": "@pillAction mt-6 w-full", "action": "submit", "text": "Sign in", "pendingText": "Signing in…"}
+          ]},
+          {"el": "p", "class": "@labelPlate mt-12", "children": [
+            "New to Frame Folio? ",
+            {"el": "a", "class": "underline text-foreground", "to": "register", "text": "Create an account"}
+          ]}
+        ]}
+      ]},
+      {"id": "register", "surface": "site", "path": "/join", "title": "Create your account", "layout": "auth", "view": [
+        {"el": "div", "class": "max-w-md mx-auto px-6 py-24", "children": [
+          {"el": "brand", "variant": "name"},
+          {"el": "h1", "class": "text-display font-light tracking-tight mt-16", "text": "Book a shoot with Maya."},
+          {"el": "p", "class": "@quietLede mt-4", "text": "One account holds your bookings and the private galleries from each shoot."},
+          {"el": "form", "class": "mt-12", "action": {"auth": "register"}},
+          {"el": "p", "class": "@labelPlate mt-12", "children": [
+            "Already have an account? ",
+            {"el": "a", "class": "underline text-foreground", "to": "login", "text": "Sign in"}
+          ]}
+        ]}
+      ]},
+      {"id": "my-galleries", "surface": "client", "path": "/my/galleries", "title": "My galleries", "roles": "CLIENT", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "My galleries", "lead": "Every set Maya has shot for you, kept private to you.", "actions": [{"label": "Book a shoot", "to": "book-shoot", "icon": "CalendarPlus"}]},
+        {
+          "el": "each",
+          "source": {"entity": "Gallery", "sort": "sharedAt:desc", "limit": 50},
+          "as": "g",
+          "tag": "div",
+          "class": "mt-16 @exhibitGap",
+          "empty": [
+            {"el": "div", "class": "py-24 flex flex-col items-center gap-6 text-center", "children": [
+              {"el": "use", "view": "circledPick"},
+              {"el": "emptyState", "icon": "Images", "title": "No galleries yet", "text": "Once a shoot is done and Maya shares the photos, they appear here. Start by booking a session.", "action": {"label": "Book a shoot", "to": "book-shoot"}}
+            ]}
+          ],
+          "children": [
+            {"el": "card", "image": "$g.coverImage.url", "title": "{$g.title}", "subtitle": "{$g.shoot}", "meta": "Shared {date:$g.sharedAt}", "status": "$g.state", "audience": "customer", "ratio": "portrait", "to": {"page": "my-gallery", "params": {"id": "$g.id"}}}
+          ]
+        }
+      ]},
+      {"id": "my-gallery", "surface": "client", "path": "/my/galleries/[id]", "title": "{$page.g.title}", "roles": "CLIENT", "layout": "wide", "load": {"g": {"entity": "Gallery", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "band", "tone": "surface", "pad": "lg", "width": "wide", "children": [
+          {"el": "div", "class": "space-y-6", "let": {"n": {"count": "$page.g.photos"}}, "children": [
+            {"el": "a", "to": "my-galleries", "class": "@labelPlate", "text": "← All galleries"},
+            {"el": "h1", "class": "text-display font-light tracking-tight", "text": "{$page.g.title}"},
+            {"el": "div", "class": "flex flex-wrap items-center gap-4", "children": [
+              {"el": "div", "children": [{"el": "status", "value": "$page.g.state", "audience": "customer"}]},
+              {"el": "span", "class": "@labelPlate", "text": "{plural:$n|# frame|# frames}"},
+              {"el": "span", "class": "@labelPlate", "when": {"$page.g.sharedAt": {"isNull": false}}, "text": "Shared {date:$page.g.sharedAt}"}
+            ]},
+            {"el": "p", "class": "@quietLede max-w-2xl", "text": "Open any frame to see it full screen and swipe through the set. Star the ones you love, and circle anything you'd like Maya to retouch."}
+          ]}
+        ]},
+        {"el": "section", "class": "mt-20", "children": [
+          {"el": "gallery", "photos": "$page.g.photos", "src": "image", "caption": "caption", "variant": "grid", "alt": "Photos from {$page.g.title}"}
+        ]},
+        {"el": "section", "class": "mt-32 space-y-6", "children": [
+          {"el": "h2", "class": "text-title font-light tracking-tight", "text": "Frame by frame"},
+          {"el": "use", "view": "filmStrip"}
+        ]},
+        {
+          "el": "each",
+          "source": "$page.g.photos",
+          "as": "ph",
+          "tag": "div",
+          "class": "mt-12 space-y-24",
+          "empty": [
+            {"el": "emptyState", "icon": "Images", "title": "No frames in this gallery yet", "text": "Maya is still uploading. You'll get a notification the moment it's shared.", "action": {"label": "Back to my galleries", "to": "my-galleries"}}
+          ],
+          "children": [
+            {"el": "article", "class": "grid gap-10 lg:grid-cols-[3fr_2fr] pt-12 @softRule", "let": {"star": {"if": {"$ph.favourite": true}, "then": 5, "else": 0}}, "children": [
+              {"el": "div", "class": "space-y-4", "children": [
+                {"el": "div", "when": {"$ph.editedImage": {"isNull": false}}, "class": "@exhibitTile", "children": [
+                  {"el": "imageCompare", "before": "{$ph.image.url}", "after": "{$ph.editedImage.url}"}
+                ]},
+                {"el": "div", "when": {"$ph.editedImage": {"isNull": true}}, "class": "@exhibitTile", "children": [
+                  {"el": "img", "src": "{$ph.image.url}", "alt": "{$ph.caption}", "width": 900, "class": "w-full h-auto"}
+                ]},
+                {"el": "p", "class": "@labelPlate", "text": "{$ph.caption}"},
+                {"el": "p", "class": "text-sm text-muted-foreground", "when": {"$ph.editedImage": {"isNull": false}}, "text": "Drag the handle to compare the original with Maya's retouched version."}
+              ]},
+              {"el": "div", "class": "space-y-8", "children": [
+                {"el": "div", "class": "flex items-center gap-4", "children": [
+                  {"el": "rating", "value": "$star"},
+                  {"el": "form", "when": {"$ph.favourite": false}, "action": {"procedure": "setFavourite", "record": "$ph"}, "initial": {"favourite": true}, "children": [
+                    {"el": "button", "action": "submit", "class": "@pillAction", "text": "Pick as favourite", "pendingText": "Picking…"}
+                  ]},
+                  {"el": "form", "when": {"$ph.favourite": true}, "action": {"procedure": "setFavourite", "record": "$ph"}, "initial": {"favourite": false}, "children": [
+                    {"el": "button", "action": "submit", "class": "@pillGhost", "text": "Unpick", "pendingText": "Saving…"}
+                  ]}
+                ]},
+                {"el": "div", "class": "space-y-4", "children": [
+                  {"el": "h3", "class": "@labelPlate", "text": "Notes on this frame"},
+                  {"el": "each", "source": {"entity": "Comment", "filter": {"where": {"photo": "$ph"}}, "sort": "postedAt:asc", "limit": 30}, "as": "c", "tag": "ul", "class": "space-y-4", "empty": [{"el": "p", "class": "text-sm text-muted-foreground", "text": "No notes yet. Write one below."}], "children": [
+                    {"el": "li", "class": "space-y-1", "children": [
+                      {"el": "p", "class": "@labelPlate", "text": "{$c.author} · {relative:$c.postedAt}"},
+                      {"el": "p", "class": "text-sm", "text": "{$c.text}"},
+                      {"el": "p", "class": "@labelPlate", "when": {"$c.retouchRequest": true}, "text": "Retouch request"}
+                    ]}
+                  ]}
+                ]},
+                {"el": "form", "action": {"procedure": "addComment", "record": "$ph"}, "class": "space-y-4", "children": [
+                  {"el": "sketch", "variant": "annotate", "record": "$ph", "photo": "image", "field": "editedImage", "label": "Circle the spot", "hint": "Draw a ring round anything you'd like retouched."},
+                  {"el": "field", "name": "text", "label": "Your note", "rows": 3, "placeholder": "Soften the shadow under the left eye…"},
+                  {"el": "field", "name": "retouchRequest", "label": "This is a retouch request"},
+                  {"el": "error"},
+                  {"el": "button", "action": "submit", "class": "@pillAction", "text": "Send to Maya", "pendingText": "Sending…"}
+                ]}
+              ]}
+            ]}
+          ]
+        }
+      ]},
+      {"id": "book-shoot", "surface": "client", "path": "/my/book", "title": "Book a shoot", "roles": "CLIENT", "layout": "wide", "query": {"slot": "string"}, "view": [
+        {"el": "pageHeader", "title": "Book a shoot", "lead": "These are the times Maya has free. Click one to hold it for your session."},
+        {"el": "schedule", "source": {"entity": "AvailabilitySlot", "filter": {"where": {"booked": false}}}, "start": "start", "end": "end", "as": "s", "title": "{time:$s.start} – {time:$s.end}", "subtitle": "Free", "to": {"page": "book-shoot", "query": {"slot": "$s.id"}}, "view": "week", "open": 7, "close": 21, "live": 30},
+        {"el": "section", "class": "mt-24 space-y-6", "children": [
+          {"el": "h2", "class": "text-title font-light tracking-tight", "text": "Free times by day"},
+          {"el": "slotPicker", "variant": "grid", "title": "Pick a time", "open": {"entity": "AvailabilitySlot", "filter": {"where": {"booked": false}}}, "openStart": "start", "openEnd": "end", "bookings": {"entity": "AvailabilitySlot", "filter": {"where": {"booked": true}}}, "start": "start", "end": "end", "hours": ["07:00", "21:00"], "length": 60, "days": 30, "to": {"page": "my-shoots"}, "param": "start", "disabled": true}
+        ]},
+        {"el": "section", "class": "mt-24 max-w-xl space-y-8", "children": [
+          {"el": "h2", "class": "text-title font-light tracking-tight", "text": "Your session"},
+          {"el": "form", "action": {"procedure": "bookShoot"}, "initial": {"slot": "$query.slot"}, "class": "space-y-6", "onDone": {"to": "my-shoots"}, "children": [
+            {"el": "p", "class": "@labelPlate", "text": "Time slot"},
+            {"el": "choice", "name": "slot", "as": "o", "source": {"entity": "AvailabilitySlot", "filter": {"where": {"booked": false}}, "sort": "start:asc", "limit": 50}, "option": {
+              "class": "@fieldPill flex items-center justify-between aria-checked:border-accent aria-checked:ring-2 aria-checked:ring-accent",
+              "children": [
+                {"el": "span", "class": "font-mono text-sm", "text": "{weekday:$o.start} {date:$o.start}"},
+                {"el": "span", "class": "font-mono text-sm text-muted-foreground", "text": "{time:$o.start} – {time:$o.end}"}
+              ]
+            }},
+            {"el": "field", "name": "shootType", "label": "Kind of shoot", "type": "pills"},
+            {"el": "field", "name": "location", "label": "Where", "placeholder": "The studio, a park, your home…"},
+            {"el": "field", "name": "notes", "label": "Anything Maya should know", "rows": 4},
+            {"el": "error"},
+            {"el": "p", "class": "text-sm text-muted-foreground", "text": "Booking holds the slot for you straight away and tells Maya. You can cancel up to 48 hours before."},
+            {"el": "button", "action": "submit", "class": "@pillAction", "text": "Book this shoot", "pendingText": "Booking…"}
+          ]}
+        ]}
+      ]},
+      {"id": "my-shoots", "surface": "client", "path": "/my/shoots", "title": "My shoots", "roles": "CLIENT", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "My shoots", "lead": "Every session you've booked. Open one to see the details or cancel.", "actions": [{"label": "Book a shoot", "to": "book-shoot", "icon": "CalendarPlus"}]},
+        {
+          "el": "each",
+          "source": {"entity": "Shoot", "sort": "createdAt:desc", "limit": 50},
+          "as": "s",
+          "class": "@exhibitGap",
+          "children": [
+            {"el": "div", "class": "py-6 @softRule", "children": [
+              {"el": "a", "to": {"page": "my-shoot", "params": {"id": "$s.id"}}, "class": "@dashedFocus block", "children": [
+                {"el": "span", "class": "@labelPlate block", "text": "{$s.reference}"},
+                {"el": "span", "class": "block text-title font-light tracking-tight mt-2", "text": "{$s.shootType}"},
+                {"el": "span", "class": "block font-mono text-sm text-muted-foreground mt-1", "text": "{$s.slot}"},
+                {"el": "span", "class": "block text-sm text-muted-foreground", "text": "{$s.location}"}
+              ]},
+              {"el": "div", "class": "mt-3", "children": [{"el": "status", "value": "$s.state", "audience": "customer"}]}
+            ]}
+          ],
+          "empty": [
+            {"el": "emptyState", "icon": "Aperture", "title": "No shoots booked yet", "text": "Pick a free time on the calendar to book your first session.", "action": {"label": "Book a shoot", "to": "book-shoot"}}
+          ]
+        }
+      ]},
+      {"id": "my-shoot", "surface": "client", "path": "/my/shoots/[id]", "title": "Shoot {$page.s.reference}", "roles": "CLIENT", "layout": "wide", "load": {"s": {"entity": "Shoot", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "band", "tone": "surface", "pad": "lg", "width": "wide", "children": [
+          {"el": "div", "class": "space-y-6", "children": [
+            {"el": "a", "to": "my-shoots", "class": "@labelPlate", "text": "← My shoots"},
+            {"el": "p", "class": "@labelPlate", "text": "{$page.s.reference}"},
+            {"el": "h1", "class": "text-display font-light tracking-tight", "text": "{$page.s.shootType} shoot"},
+            {"el": "div", "class": "flex flex-wrap items-center gap-4", "children": [
+              {"el": "div", "children": [{"el": "status", "value": "$page.s.state", "audience": "customer"}]},
+              {"el": "span", "class": "font-mono text-sm", "text": "{$page.s.slot}"}
+            ]}
+          ]}
+        ]},
+        {"el": "div", "class": "mt-20 grid gap-16 lg:grid-cols-[2fr_1fr]", "children": [
+          {"el": "div", "class": "space-y-16", "children": [
+            {"el": "section", "class": "space-y-6", "children": [
+              {"el": "h2", "class": "text-title font-light tracking-tight", "text": "The session"},
+              {"el": "facts", "record": "$page.s", "fields": ["slot", "shootType", "location", "notes"]}
+            ]},
+            {"el": "section", "class": "space-y-6", "children": [
+              {"el": "h2", "class": "text-title font-light tracking-tight", "text": "Your gallery"},
+              {
+                "el": "each",
+                "source": {"entity": "Gallery", "filter": {"where": {"shoot": "$page.s"}}, "limit": 3},
+                "as": "g",
+                "tag": "div",
+                "class": "@exhibitGap",
+                "empty": [
+                  {"el": "p", "class": "@quietLede", "text": "Your gallery appears here once Maya has shared it. You'll get a notification too."}
+                ],
+                "children": [
+                  {"el": "card", "image": "$g.coverImage.url", "title": "{$g.title}", "meta": "Shared {date:$g.sharedAt}", "status": "$g.state", "audience": "customer", "to": {"page": "my-gallery", "params": {"id": "$g.id"}}}
+                ]
+              }
+            ]},
+            {"el": "section", "class": "space-y-6", "children": [
+              {"el": "h2", "class": "text-title font-light tracking-tight", "text": "History"},
+              {"el": "block", "block": {
+                "type": "timeline",
+                "record": "s",
+                "workflow": "shootFlow",
+                "audience": "customer"
+              }}
+            ]}
+          ]},
+          {"el": "aside", "class": "space-y-4", "when": {"$page.s.state": "BOOKED"}, "children": [
+            {"el": "h2", "class": "@labelPlate", "text": "Need to change plans?"},
+            {"el": "p", "class": "text-sm text-muted-foreground", "text": "You can cancel up to 48 hours before the shoot starts. Your time slot goes back on the calendar, and Maya is told. Closer to the day, message Maya directly."},
+            {"el": "button", "action": {"transition": "shootFlow.clientCancel", "record": "$page.s"}, "class": "@pillGhost", "text": "Cancel booking", "pendingText": "Cancelling…", "unavailable": "disable"}
+          ]}
+        ]}
+      ]},
+      {"id": "my-favourites", "surface": "client", "path": "/my/favourites", "title": "My favourites", "roles": "CLIENT", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "My favourites", "lead": "The frames you starred, from every gallery."},
+        {
+          "el": "each",
+          "source": {"entity": "Photo", "filter": {"where": {"favourite": true}}, "limit": 100},
+          "as": "p",
+          "class": "@exhibitGap",
+          "children": [
+            {"el": "card", "image": "{$p.image.url}", "title": "{$p.caption}", "subtitle": "{$p.gallery}", "to": {"page": "my-gallery", "params": {"id": "$p.gallery.id"}}, "ratio": "portrait"}
+          ],
+          "empty": [
+            {"el": "emptyState", "icon": "Star", "title": "No favourites picked yet", "text": "Open a gallery and tap the star on the photos you love.", "action": {"label": "Open my galleries", "to": "my-galleries"}}
+          ]
+        }
+      ]},
+      {"id": "my-retouches", "surface": "client", "path": "/my/retouches", "title": "My retouch requests", "roles": "CLIENT", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "My retouch requests", "lead": "Spots you circled, and whether Maya has finished them."},
+        {
+          "el": "each",
+          "source": {"entity": "Comment", "filter": {"where": {"retouchRequest": true}}, "sort": "postedAt:desc", "limit": 100},
+          "as": "c",
+          "class": "grid gap-10",
+          "children": [
+            {"el": "article", "class": "grid gap-6 sm:grid-cols-[minmax(0,1fr)_2fr] py-6 @softRule", "children": [
+              {"el": "img", "src": "{$c.markup.url}", "alt": "Marked-up photo", "class": "@exhibitTile w-full", "width": 480},
+              {"el": "div", "children": [
+                {"el": "p", "class": "@labelPlate", "text": "{date:$c.postedAt}"},
+                {"el": "p", "class": "text-lede mt-2", "text": "{$c.text}"},
+                {"el": "p", "class": "mt-4 text-sm font-medium", "when": {"$c.retouchDone": true}, "text": "Done — the edited version is in your gallery."},
+                {"el": "p", "class": "mt-4 text-sm text-muted-foreground", "when": {"$c.retouchDone": false}, "text": "Still being retouched."}
+              ]}
+            ]}
+          ],
+          "empty": [
+            {"el": "emptyState", "icon": "Brush", "title": "No retouch requests", "text": "In a gallery, circle a spot on a photo and add a note to ask for a retouch.", "action": {"label": "Open my galleries", "to": "my-galleries"}}
+          ]
+        }
+      ]},
+      {"id": "activity", "surface": "account", "path": "/account", "title": "Overview", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Hello, {$user.firstName}", "lead": "What has changed since you last looked, and where to go next."},
+        {"el": "figures", "variant": "ruled", "roles": "CLIENT", "class": "mt-10", "items": [
+          {"label": "Galleries", "entity": "Gallery", "to": "my-galleries"},
+          {"label": "Shoots booked", "entity": "Shoot", "state": ["BOOKED"], "to": "my-shoots"},
+          {"label": "Favourites picked", "entity": "Photo", "metric": "by.favourite.true", "to": "my-favourites"}
+        ]},
+        {"el": "figures", "variant": "ruled", "roles": "PHOTOGRAPHER|ADMIN", "class": "mt-10", "items": [
+          {"label": "Shoots coming up", "entity": "Shoot", "state": ["BOOKED"], "to": "shoots"},
+          {"label": "Galleries uploading", "entity": "Gallery", "state": ["UPLOADING"], "to": "galleries"},
+          {"label": "Comments this week", "entity": "Comment", "period": "7d", "to": "feedback"}
+        ]},
+        {"el": "div", "class": "mt-20 grid gap-16 lg:grid-cols-[2fr_1fr]", "children": [
+          {"el": "section", "class": "space-y-6", "children": [
+            {"el": "h2", "class": "@labelPlate", "text": "Latest notifications"},
+            {"el": "notificationCenter", "variant": "feed", "title": "What's new", "limit": 8, "chips": false}
+          ]},
+          {"el": "aside", "class": "space-y-10", "children": [
+            {"el": "div", "roles": "CLIENT", "class": "space-y-5", "children": [
+              {"el": "h2", "class": "@labelPlate", "text": "Your photos"},
+              {
+                "el": "each",
+                "source": {"entity": "Gallery", "sort": "sharedAt:desc", "limit": 2},
+                "as": "g",
+                "tag": "div",
+                "class": "space-y-6",
+                "children": [
+                  {"el": "card", "image": "$g.coverImage.url", "title": "{$g.title}", "meta": "Shared {date:$g.sharedAt}", "ratio": "landscape", "to": {"page": "my-gallery", "params": {"id": "$g.id"}}}
+                ],
+                "empty": [
+                  {"el": "emptyState", "icon": "Images", "title": "No galleries yet", "text": "Your photos appear here once Maya shares them after your shoot.", "action": {"label": "Book a shoot", "to": "book-shoot"}, "variant": "dashed"}
+                ]
+              },
+              {"el": "div", "class": "flex flex-wrap gap-3 pt-2", "children": [
+                {"el": "a", "to": "book-shoot", "class": "@pillAction", "text": "Book a shoot"},
+                {"el": "a", "to": "my-shoots", "class": "@pillGhost", "text": "My shoots"}
+              ]}
+            ]},
+            {"el": "div", "roles": "PHOTOGRAPHER|ADMIN", "class": "space-y-5", "children": [
+              {"el": "h2", "class": "@labelPlate", "text": "Newest client comments"},
+              {
+                "el": "each",
+                "source": {"entity": "Comment", "sort": "postedAt:desc", "limit": 4},
+                "as": "c",
+                "tag": "ul",
+                "class": "divide-y divide-border",
+                "children": [
+                  {"el": "li", "class": "py-4", "children": [
+                    {"el": "a", "to": {"page": "comment", "params": {"id": "$c.id"}}, "class": "block space-y-1", "children": [
+                      {"el": "span", "class": "block text-sm", "text": "{$c.text}"},
+                      {"el": "span", "class": "@labelPlate block", "text": "{$c.author} · {relative:$c.postedAt}"}
+                    ]}
+                  ]}
+                ],
+                "empty": [
+                  {"el": "p", "class": "text-sm text-muted-foreground", "text": "No comments yet. They arrive here when clients write on a shared gallery."}
+                ]
+              },
+              {"el": "div", "class": "flex flex-wrap gap-3 pt-2", "children": [
+                {"el": "a", "to": "studio-dashboard", "class": "@pillAction", "text": "Open the studio"},
+                {"el": "a", "to": "gallery-upload", "class": "@pillGhost", "text": "Upload a gallery"}
+              ]}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "notifications", "surface": "account", "path": "/account/notifications", "title": "Notifications", "layout": "wide", "view": [{"el": "pageHeader"}, {"el": "notificationCenter", "limit": 30}]},
+      {"id": "settings", "surface": "account", "path": "/account/settings", "title": "Profile and settings", "layout": "narrow", "load": {"me": {"principal": "Client"}}, "view": [
+        {"el": "pageHeader", "title": "Profile and settings", "lead": "Your name and phone for the studio."},
+        {"el": "section", "roles": "CLIENT", "class": "mt-10 space-y-6", "children": [
+          {"el": "h2", "class": "@labelPlate", "text": "Contact details"},
+          {"el": "form", "edit": "$page.me", "fields": ["name", "phone"], "submit": "Save details", "onDone": {"toast": "Details saved"}},
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Maya uses these to reach you about your shoots."}
+        ]}
+      ]},
+      {"id": "studio-dashboard", "surface": "studio", "path": "/studio", "title": "Studio", "roles": "PHOTOGRAPHER|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Today in the studio", "lead": "What is booked, what is still uploading, and what your clients have said.", "actions": [
+          {"label": "Upload a gallery", "to": "gallery-upload", "icon": "Upload"},
+          {"label": "Offer a time slot", "to": "availability-new", "icon": "CalendarPlus", "variant": "outline"}
+        ]},
+        {"el": "figures", "variant": "ruled", "class": "mt-8", "items": [
+          {"label": "Shoots booked", "entity": "Shoot", "state": ["BOOKED"], "to": "shoots"},
+          {"label": "Galleries uploading", "entity": "Gallery", "state": ["UPLOADING"], "to": "galleries"},
+          {"label": "Comments this week", "entity": "Comment", "period": "7d", "compare": true, "to": "feedback"},
+          {"label": "Galleries shared, 30 days", "entity": "Gallery", "state": ["SHARED"], "period": "30d"}
+        ]},
+        {"el": "div", "class": "mt-16 grid gap-16 lg:grid-cols-[3fr_2fr]", "children": [
+          {"el": "section", "children": [
+            {"el": "div", "class": "flex items-baseline justify-between", "children": [
+              {"el": "h2", "class": "text-title font-light tracking-tight", "text": "Coming up"},
+              {"el": "a", "to": "studio-calendar", "class": "@labelPlate @dashedFocus", "text": "Open calendar"}
+            ]},
+            {"el": "use", "view": "filmStrip"},
+            {
+              "el": "each",
+              "source": {"entity": "Shoot", "filter": {"state": ["BOOKED"]}, "limit": 8},
+              "as": "s",
+              "tag": "ul",
+              "class": "mt-6 divide-y divide-border",
+              "empty": [
+                {"el": "emptyState", "icon": "CalendarPlus", "title": "No shoots booked yet", "text": "Offer a few free time slots and clients can book them from their account.", "action": {"label": "Offer a time slot", "to": "availability-new"}}
+              ],
+              "children": [
+                {"el": "li", "children": [
+                  {"el": "a", "to": {"page": "shoot", "params": {"id": "$s.id"}}, "class": "flex items-center justify-between gap-6 py-5 @dashedFocus", "children": [
+                    {"el": "span", "class": "flex flex-col", "children": [
+                      {"el": "strong", "class": "text-lg font-medium", "text": "{$s.client}"},
+                      {"el": "span", "class": "@labelPlate", "text": "{$s.reference} · {$s.shootType} · {$s.slot}"}
+                    ]},
+                    {"el": "span", "class": "text-sm text-muted-foreground", "text": "{$s.location}"}
+                  ]}
+                ]}
+              ]
+            },
+            {"el": "div", "class": "mt-14", "children": [
+              {"el": "h2", "class": "text-title font-light tracking-tight", "text": "Still uploading"},
+              {
+                "el": "each",
+                "source": {"entity": "Gallery", "filter": {"state": ["UPLOADING"]}, "limit": 4},
+                "as": "g",
+                "class": "mt-6 grid gap-6 sm:grid-cols-2",
+                "empty": [
+                  {"el": "p", "class": "text-muted-foreground", "text": "Every gallery is shared. Upload the next one when a shoot is done."}
+                ],
+                "children": [
+                  {"el": "card", "title": "{$g.title}", "subtitle": "{$g.shoot}", "status": "$g.state", "ratio": "landscape", "to": {"page": "studio-gallery", "params": {"id": "$g.id"}}}
+                ]
+              }
+            ]}
+          ]},
+          {"el": "aside", "class": "flex flex-col gap-14", "children": [
+            {"el": "section", "class": "@exhibitMat", "children": [
+              {"el": "p", "class": "@labelPlate", "text": "Open retouch requests"},
+              {"el": "div", "class": "flex items-end gap-4", "children": [
+                {"el": "stat", "class": "@figureLine", "source": {
+                  "entity": "Comment",
+                  "filter": {"where": {"retouchRequest": true, "retouchDone": false}}
+                }},
+                {"el": "use", "view": "circledPick"}
+              ]},
+              {"el": "a", "to": "retouch-requests", "class": "@pillAction @dashedFocus mt-4 inline-block", "text": "Work through them"}
+            ]},
+            {"el": "section", "children": [
+              {"el": "h2", "class": "text-title font-light tracking-tight", "text": "New from clients"},
+              {
+                "el": "each",
+                "source": {"entity": "Comment", "sort": "postedAt:desc", "limit": 6},
+                "as": "c",
+                "tag": "ul",
+                "class": "mt-6 divide-y divide-border",
+                "empty": [
+                  {"el": "p", "class": "text-muted-foreground", "text": "No comments yet. They arrive here when a client opens a shared gallery."}
+                ],
+                "children": [
+                  {"el": "li", "children": [
+                    {"el": "a", "to": {"page": "comment", "params": {"id": "$c.id"}}, "class": "block py-4 @dashedFocus", "children": [
+                      {"el": "span", "class": "@labelPlate block", "text": "{$c.author} · {relative:$c.postedAt}"},
+                      {"el": "span", "class": "block mt-1 line-clamp-2", "text": "{$c.text}"}
+                    ]}
+                  ]}
+                ]
+              },
+              {"el": "a", "to": "feedback", "class": "@pillGhost @dashedFocus mt-6 inline-block", "text": "All picks and comments"}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "studio-reports", "surface": "studio", "path": "/studio/summary", "title": "Weekly summary", "roles": "PHOTOGRAPHER|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Weekly summary", "lead": "Shoots finished, galleries shared and photos picked, week by week."},
+        {"el": "figures", "variant": "ruled", "class": "mt-8", "items": [
+          {"label": "Shoots completed this week", "entity": "Shoot", "state": ["COMPLETED"], "period": "7d", "compare": true},
+          {"label": "Galleries shared this week", "entity": "Gallery", "state": ["SHARED"], "period": "7d", "compare": true},
+          {"label": "Comments this week", "entity": "Comment", "period": "7d", "compare": true}
+        ]},
+        {"el": "div", "class": "mt-16 grid gap-12 lg:grid-cols-2", "children": [
+          {"el": "chart", "source": {"entity": "Shoot", "filter": {"state": ["COMPLETED"]}, "limit": 100}, "field": "count", "date": "completedAt", "by": "week", "periods": 12, "mark": "column", "title": "Shoots completed"},
+          {"el": "chart", "source": {"entity": "Gallery", "filter": {"state": ["SHARED"]}, "limit": 100}, "field": "count", "date": "sharedAt", "by": "week", "periods": 12, "mark": "line", "title": "Galleries shared"}
+        ]},
+        {"el": "section", "class": "mt-20", "children": [
+          {"el": "p", "class": "@quietLede max-w-2xl", "text": "Favourites are the frames your clients starred. A rising line means galleries are landing well."},
+          {"el": "chart", "class": "mt-8", "source": {"entity": "Photo", "filter": {"where": {"favourite": true}}, "limit": 100}, "field": "count", "type": "bars", "group": "gallery", "title": "Favourites picked"}
+        ]}
+      ]},
+      {"id": "shoots", "surface": "studio", "path": "/studio/shoots", "title": "Shoots", "roles": "PHOTOGRAPHER|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Every session, from booked to completed", "actions": [{"label": "New shoot", "to": "shoot-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "cards",
+          "entity": "Shoot",
+          "titleField": "reference",
+          "fields": ["client", "slot", "shootType"],
+          "rowLink": {"page": "shoot"}
+        }}
+      ]},
+      {"id": "shoot", "surface": "studio", "path": "/studio/shoots/[id]", "title": "Shoot", "roles": "PHOTOGRAPHER|ADMIN", "layout": "wide", "load": {"r": {"entity": "Shoot", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "band", "tone": "surface", "pad": "sm", "class": "mb-8 rounded-xl", "children": [
+          {"el": "pageHeader", "back": {"to": "shoots", "label": "Shoots"}, "title": "{$page.r.reference}", "lead": "Move this session along", "children": [{"el": "status", "value": "$page.r.state", "size": "md"}]},
+          {"el": "block", "block": {"type": "workflowActions", "record": "r", "workflow": "shootFlow"}}
+        ]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "block", "block": {"type": "record", "record": "r"}},
+          {"el": "block", "block": {"type": "timeline", "record": "r", "workflow": "shootFlow", "title": "History"}}
+        ]}
+      ]},
+      {"id": "shoot-new", "surface": "studio", "path": "/studio/shoots/new", "title": "New shoot", "roles": "PHOTOGRAPHER|ADMIN", "layout": "narrow", "view": [
+        {"el": "pageHeader", "back": {"to": "shoots", "label": "Shoots"}, "lead": "For clients who book by phone or message"},
+        {"el": "block", "block": {
+          "type": "form",
+          "entity": "Shoot",
+          "mode": "create",
+          "fields": ["client", "slot", "shootType", "location", "notes"],
+          "onSuccess": {"page": "shoots"}
+        }}
+      ]},
+      {"id": "studio-calendar", "surface": "studio", "path": "/studio/calendar", "title": "Calendar", "roles": "PHOTOGRAPHER|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Calendar", "lead": "Free and taken time slots, week by week.", "actions": [{"label": "Offer a time slot", "to": "availability-new", "icon": "Plus"}]},
+        {"el": "schedule", "view": "week", "source": {"entity": "AvailabilitySlot"}, "start": "start", "end": "end", "as": "s", "title": "{$s.booked}", "subtitle": "{time:$s.start} – {time:$s.end}", "to": {"page": "availability"}, "open": 7, "close": 21, "live": 30},
+        {"el": "section", "class": "@softRule mt-12 pt-10 max-w-xl", "children": [
+          {"el": "h2", "class": "text-title font-light tracking-tight", "text": "Offer a new slot"},
+          {"el": "p", "class": "@quietLede mt-2", "text": "Clients can book it as soon as it is saved."},
+          {"el": "form", "create": "AvailabilitySlot", "class": "mt-6", "fields": ["start", "end"], "submit": "Offer this slot", "onDone": {"toast": "Slot offered"}}
+        ]}
+      ]},
+      {"id": "availability", "surface": "studio", "path": "/studio/availability", "title": "Availability", "roles": "PHOTOGRAPHER|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "The times clients can book", "actions": [{"label": "New availability slot", "to": "studio-calendar", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "cards",
+          "entity": "AvailabilitySlot",
+          "titleField": "start",
+          "fields": ["end", "booked"],
+          "sort": "start:desc"
+        }}
+      ]},
+      {"id": "availability-new", "surface": "studio", "path": "/studio/availability/new", "title": "Offer a time slot", "roles": "PHOTOGRAPHER|ADMIN", "layout": "narrow", "view": [
+        {"el": "pageHeader", "back": {"to": "availability", "label": "Availability"}, "lead": "Add a free time to the booking calendar"},
+        {"el": "block", "block": {
+          "type": "form",
+          "entity": "AvailabilitySlot",
+          "mode": "create",
+          "fields": ["start", "end"],
+          "onSuccess": {"page": "availability"}
+        }}
+      ]},
+      {"id": "clients", "surface": "studio", "path": "/studio/clients", "title": "Clients", "roles": "PHOTOGRAPHER|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "People you shoot for", "actions": [{"label": "New client", "to": "client-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "cards",
+          "entity": "Client",
+          "titleField": "name",
+          "fields": ["email", "phone"],
+          "rowLink": {"page": "client"}
+        }}
+      ]},
+      {"id": "client", "surface": "studio", "path": "/studio/clients/[id]", "title": "Client", "roles": "PHOTOGRAPHER|ADMIN", "layout": "wide", "load": {"r": {"entity": "Client", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "band", "tone": "surface", "pad": "sm", "class": "mb-8 rounded-xl", "children": [
+          {"el": "pageHeader", "back": {"to": "clients", "label": "Clients"}, "title": "{$page.r.name}", "lead": "Contact and booking history"}
+        ]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "block", "block": {"type": "record", "record": "r"}},
+          {"el": "block", "block": {
+            "type": "related",
+            "record": "r",
+            "include": "shoots",
+            "columns": ["reference", "shootType", "state"],
+            "title": "Shoots"
+          }}
+        ]}
+      ]},
+      {"id": "client-new", "surface": "studio", "path": "/studio/clients/new", "title": "New client", "roles": "PHOTOGRAPHER|ADMIN", "layout": "narrow", "view": [
+        {"el": "pageHeader", "back": {"to": "clients", "label": "Clients"}, "lead": "Add someone who booked offline"},
+        {"el": "block", "block": {
+          "type": "form",
+          "entity": "Client",
+          "mode": "create",
+          "fields": ["name", "email", "phone"],
+          "onSuccess": {"page": "clients"}
+        }}
+      ]},
+      {"id": "galleries", "surface": "studio", "path": "/studio/galleries", "title": "Galleries", "roles": "PHOTOGRAPHER|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Every proof gallery"},
+        {"el": "block", "block": {
+          "type": "cards",
+          "entity": "Gallery",
+          "titleField": "title",
+          "fields": ["shoot", "coverImage", "featured"],
+          "image": "coverImage",
+          "rowLink": {"page": "studio-gallery"}
+        }}
+      ]},
+      {"id": "gallery-upload", "surface": "studio", "path": "/studio/galleries/upload", "title": "Upload gallery", "roles": "PHOTOGRAPHER|ADMIN", "layout": "narrow", "view": [
+        {"el": "pageHeader", "title": "Upload gallery", "lead": "Pick the shoot, name the gallery, then drop the whole folder in."},
+        {
+          "el": "form",
+          "create": "Gallery",
+          "children": [
+            {"el": "field", "name": "shoot", "label": "Shoot"},
+            {"el": "field", "name": "title", "label": "Gallery title", "placeholder": "The Okoye family, autumn"},
+            {"el": "field", "name": "coverImage", "label": "Cover photo"},
+            {"el": "error"},
+            {"el": "p", "class": "@labelPlate mt-6", "text": "The gallery stays private until you share it; the client is told when it is shared."},
+            {"el": "button", "action": "submit", "class": "@pillAction mt-4", "text": "Upload gallery", "pendingText": "Uploading…"}
+          ],
+          "onDone": {"to": {"page": "studio-gallery", "params": {"id": "$result.id"}}, "toast": "Gallery uploaded"}
+        }
+      ]},
+      {"id": "studio-gallery", "surface": "studio", "path": "/studio/galleries/[id]", "title": "{$page.g.title}", "roles": "PHOTOGRAPHER|ADMIN", "layout": "wide", "load": {"g": {"entity": "Gallery", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "band", "tone": "surface", "pad": "lg", "children": [
+          {"el": "a", "to": "galleries", "class": "@labelPlate @dashedFocus", "text": "All galleries"},
+          {"el": "div", "class": "mt-4 flex flex-wrap items-end justify-between gap-6", "children": [
+            {"el": "div", "let": {"n": {"count": "$page.g.photos"}}, "children": [
+              {"el": "h1", "class": "text-display font-light tracking-tight", "text": "{$page.g.title}"},
+              {"el": "div", "class": "mt-3 flex flex-wrap items-center gap-4", "children": [
+                {"el": "div", "children": [{"el": "status", "value": "$page.g.state"}]},
+                {"el": "span", "class": "@labelPlate", "text": "{$page.g.shoot} · {plural:$n|# frame|# frames}"},
+                {"el": "span", "class": "@labelPlate", "when": {"$page.g.sharedAt": {"isNull": false}}, "text": "Shared {date:$page.g.sharedAt}"}
+              ]}
+            ]},
+            {"el": "div", "class": "flex gap-3", "children": [
+              {"el": "a", "to": "gallery-upload", "class": "@pillGhost @dashedFocus", "text": "Add photos"},
+              {"el": "button", "class": "@pillAction @dashedFocus", "action": {"transition": "galleryFlow.share", "record": "$page.g"}, "text": "Share with client", "pendingText": "Sharing…", "onDone": {"toast": "Shared. Your client has been told."}}
+            ]}
+          ]}
+        ]},
+        {"el": "section", "class": "mt-16", "children": [
+          {"el": "h2", "class": "text-title font-light tracking-tight", "text": "Contact sheet"},
+          {"el": "p", "class": "@labelPlate mt-2", "text": "Click a frame to view it full screen and swipe through the rest"},
+          {"el": "gallery", "class": "mt-8", "photos": "$page.g.photos", "src": "image", "caption": "caption", "variant": "grid", "alt": "{$page.g.title}"}
+        ]},
+        {"el": "section", "class": "mt-20 grid gap-12 lg:grid-cols-[2fr_3fr]", "children": [
+          {"el": "div", "children": [
+            {"el": "h2", "class": "text-title font-light tracking-tight", "text": "Cover photo"},
+            {"el": "p", "class": "text-muted-foreground mt-2", "text": "Drag the frame and zoom to crop, then save it as the cover clients see first."},
+            {"el": "fileInput", "class": "mt-6", "record": "$page.g", "field": "coverImage", "crop": 1.5, "label": "Cover", "hint": "A JPEG or PNG"}
+          ]},
+          {"el": "div", "children": [
+            {"el": "h2", "class": "text-title font-light tracking-tight", "text": "Portfolio"},
+            {"el": "p", "class": "text-muted-foreground mt-2", "text": "Switch on to show this gallery's best frames on your public front page."},
+            {"el": "facts", "class": "mt-6", "record": "$page.g", "fields": ["featured", "shoot"], "edit": true},
+            {
+              "el": "dataTable",
+              "class": "mt-8",
+              "source": {"entity": "Photo", "filter": {"where": {"gallery": "$page.g"}}, "limit": 100},
+              "as": "p",
+              "caption": "Frames in this gallery",
+              "columns": [
+                {"label": "Caption", "value": "{$p.caption}"},
+                {"label": "Client pick", "value": "{$p.favourite}"},
+                {"label": "On portfolio", "value": "{$p.featured}", "edit": "featured"}
+              ],
+              "to": {"page": "photo", "params": {"id": "$p.id"}},
+              "empty": "No frames yet. Add photos to this gallery."
+            }
+          ]}
+        ]},
+        {"el": "section", "class": "mt-20", "children": [
+          {"el": "h2", "class": "text-title font-light tracking-tight", "text": "Raw and retouched"},
+          {"el": "p", "class": "@labelPlate mt-2", "text": "Raw on the left, retouched on the right"},
+          {"el": "each", "source": "$page.g.photos", "as": "p", "class": "mt-8 @exhibitGap", "empty": [{"el": "p", "class": "text-muted-foreground", "text": "No frames yet."}], "children": [
+            {"el": "figure", "when": {"$p.editedImage": {"isNull": false}}, "class": "@exhibitTile", "children": [
+              {"el": "div", "class": "grid grid-cols-2", "children": [
+                {"el": "fileInput", "record": "$p", "field": "image", "label": "Raw", "readOnly": true},
+                {"el": "fileInput", "record": "$p", "field": "editedImage", "label": "Retouched", "readOnly": true}
+              ]},
+              {"el": "figcaption", "class": "@labelPlate p-4", "text": "{$p.caption}"}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "photos", "surface": "studio", "path": "/studio/photos", "title": "Photos", "roles": "PHOTOGRAPHER|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Every uploaded photo", "actions": [{"label": "New photo", "to": "gallery-upload", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "cards",
+          "entity": "Photo",
+          "titleField": "caption",
+          "fields": ["image", "gallery", "favourite"],
+          "image": "image",
+          "rowLink": {"page": "photo"}
+        }}
+      ]},
+      {"id": "photo", "surface": "studio", "path": "/studio/photos/[id]", "title": "Photo", "roles": "PHOTOGRAPHER|ADMIN", "layout": "wide", "load": {"r": {"entity": "Photo", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "band", "tone": "surface", "pad": "sm", "class": "mb-8 rounded-xl", "children": [
+          {"el": "pageHeader", "back": {"to": "photos", "label": "Photos"}, "title": "{$page.r.caption}", "lead": "Photo details and client comments"}
+        ]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "block", "block": {"type": "record", "record": "r"}},
+          {"el": "block", "block": {
+            "type": "related",
+            "record": "r",
+            "include": "comments",
+            "columns": ["text", "postedAt", "retouchRequest", "retouchDone"],
+            "title": "Comments"
+          }}
+        ]}
+      ]},
+      {"id": "feedback", "surface": "studio", "path": "/studio/feedback", "title": "Picks and comments", "roles": "PHOTOGRAPHER|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "What clients said about their photos"},
+        {"el": "block", "block": {
+          "type": "cards",
+          "entity": "Comment",
+          "titleField": "text",
+          "fields": ["photo", "author", "postedAt"],
+          "image": "photo",
+          "rowLink": {"page": "comment"},
+          "sort": "postedAt:desc"
+        }}
+      ]},
+      {"id": "comment", "surface": "studio", "path": "/studio/feedback/[id]", "title": "Comment", "roles": "PHOTOGRAPHER|ADMIN", "layout": "wide", "load": {"r": {"entity": "Comment", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "band", "tone": "surface", "pad": "sm", "class": "mb-8 rounded-xl", "children": [
+          {"el": "pageHeader", "back": {"to": "feedback", "label": "Picks and comments"}, "title": "{$page.r.text}", "lead": "Comment and retouch details"}
+        ]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [{"el": "block", "block": {"type": "record", "record": "r"}}]}
+      ]},
+      {"id": "retouch-requests", "surface": "studio", "path": "/studio/retouches", "title": "Retouch requests", "roles": "PHOTOGRAPHER|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Retouch requests", "lead": "Spots clients circled that still need your hand."},
+        {
+          "el": "each",
+          "source": {"entity": "Comment", "filter": {"where": {"retouchRequest": true, "retouchDone": false}}, "sort": "postedAt:desc", "limit": 50},
+          "as": "c",
+          "live": 30,
+          "class": "@exhibitGap",
+          "children": [
+            {"el": "card", "image": "{$c.markup.url}", "title": "{$c.text}", "subtitle": "{$c.author}", "meta": "{date:$c.postedAt}", "to": {"page": "comment", "params": {"id": "$c.id"}}, "children": [
+              {"el": "button", "class": "@pillAction", "action": {"procedure": "finishRetouch", "record": "$c"}, "text": "Mark retouch done", "pendingText": "Saving…"}
+            ]}
+          ],
+          "empty": [
+            {"el": "emptyState", "icon": "Brush", "title": "No retouches waiting", "text": "When a client circles a spot on a photo, it shows up here.", "action": {"label": "See all feedback", "to": "feedback"}}
+          ]
+        }
+      ]}
+    ],
+    "views": {
+      "circledPick": [
+        {"el": "drawing", "viewBox": "0 0 96 96", "shapes": [
+          {"kind": "rect", "x": 20, "y": 24, "width": 56, "height": 48, "rx": 4, "fill": "none", "stroke": "foreground", "strokeWidth": 2},
+          {"kind": "path", "d": "M14 50 C12 22 42 10 70 18 C90 26 88 66 62 78 C36 88 14 74 14 50", "fill": "none", "stroke": "primary", "strokeWidth": 3, "round": true}
+        ]}
+      ],
+      "filmStrip": [
+        {"el": "drawing", "viewBox": "0 0 96 96", "shapes": [
+          {"kind": "rect", "x": 8, "y": 30, "width": 80, "height": 36, "rx": 4, "fill": "none", "stroke": "foreground", "strokeWidth": 2},
+          {"kind": "rect", "x": 16, "y": 38, "width": 16, "height": 20, "rx": 2, "fill": "muted", "stroke": "foreground", "strokeWidth": 1},
+          {"kind": "rect", "x": 40, "y": 38, "width": 16, "height": 20, "rx": 2, "fill": "muted", "stroke": "foreground", "strokeWidth": 1},
+          {"kind": "rect", "x": 64, "y": 38, "width": 16, "height": 20, "rx": 2, "fill": "muted", "stroke": "foreground", "strokeWidth": 1}
+        ]}
+      ]
+    },
+    "notFound": [
+      {"el": "section", "class": "max-w-xl mx-auto px-6 py-32 space-y-6", "children": [
+        {"el": "p", "class": "@labelPlate", "text": "Frame 404"},
+        {"el": "h1", "class": "text-display font-light tracking-tight", "text": "This frame isn't on the sheet."},
+        {"el": "p", "class": "@quietLede", "text": "The page may have moved, or the link was cut short."},
+        {"el": "div", "class": "flex gap-3 pt-4", "children": [
+          {"el": "a", "to": "home", "class": "@pillAction", "text": "Back to the front page"},
+          {"el": "a", "to": "portfolio", "class": "@pillGhost", "text": "See the portfolio"}
+        ]}
+      ]}
+    ]
+  }
+}

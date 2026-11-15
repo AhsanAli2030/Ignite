@@ -1,0 +1,77 @@
+{
+  "kind": "stateMachine",
+  "name": "kitchenTicketFlow",
+  "label": "Kitchen ticket",
+  "subject": "KitchenTicket",
+  "initial": "NEW",
+  "states": ["NEW", "COOKING", "READY"],
+  "final": ["READY"],
+  "transitions": [
+    {"action": "startCooking", "label": "Start cooking", "from": ["NEW"], "to": "COOKING", "roles": "KITCHEN|MANAGER"},
+    {"action": "markReady", "label": "Mark ready", "from": ["COOKING"], "to": "READY", "roles": "KITCHEN|MANAGER", "effects": [
+      {"notify": {"to": {"roles": ["SERVER"]}, "title": "Ticket for {$row.table.name} is ready", "kind": "tickets"}}
+    ]}
+  ],
+  "procedures": [
+    {
+      "name": "sendTicket",
+      "label": "Send ticket",
+      "roles": "SERVER|MANAGER",
+      "input": {"table": {"type": "ref", "entity": "DiningTable", "required": true, "label": "Table"}, "notes": {"type": "text", "max": 1000, "label": "Allergies and notes"}, "menuItem": {"type": "ref", "entity": "MenuItem", "where": {"available": true}, "required": true, "label": "Dish"}, "quantity": {"type": "int", "required": true, "min": 1, "max": 50, "label": "Quantity"}, "note": {
+        "type": "string",
+        "max": 200,
+        "label": "Note for this dish"
+      }},
+      "steps": [
+        {"find": "MenuItem", "id": "$input.menuItem", "as": "m"},
+        {"assert": {"$m.available": true}, "message": "That dish isn't available tonight."},
+        {
+          "create": "KitchenTicket",
+          "data": {"table": "$input.table", "orderedAt": "$now", "notes": "$input.notes", "items": {"fmt": "{$m.course}: {$input.quantity} x {$m.name}"}},
+          "as": "k"
+        },
+        {"create": "OrderLine", "data": {
+          "ticket": "$k.id",
+          "menuItem": "$input.menuItem",
+          "quantity": "$input.quantity",
+          "unitPrice": "$m.price",
+          "note": "$input.note"
+        }}
+      ],
+      "returns": {"id": "$k.id", "message": "Ticket sent to the kitchen."},
+      "implements": ["R6"]
+    },
+    {
+      "name": "addDish",
+      "label": "Add dish",
+      "subject": "KitchenTicket",
+      "roles": "SERVER|MANAGER",
+      "when": ["NEW"],
+      "input": {"menuItem": {"type": "ref", "entity": "MenuItem", "where": {"available": true}, "required": true, "label": "Dish"}, "quantity": {"type": "int", "required": true, "min": 1, "max": 50, "label": "Quantity"}, "note": {
+        "type": "string",
+        "max": 200,
+        "label": "Note for this dish"
+      }},
+      "steps": [
+        {"find": "MenuItem", "id": "$input.menuItem", "as": "m"},
+        {"assert": {"$m.available": true}, "message": "That dish isn't available tonight."},
+        {"create": "OrderLine", "data": {
+          "ticket": "$row.id",
+          "menuItem": "$input.menuItem",
+          "quantity": "$input.quantity",
+          "unitPrice": "$m.price",
+          "note": "$input.note"
+        }},
+        {"set": {
+          "items": {"concat": [
+            {"coalesce": ["$row.items", ""]},
+            "\n",
+            {"fmt": "{$m.course}: {$input.quantity} x {$m.name}"}
+          ]}
+        }}
+      ],
+      "ui": {"successToast": "Dish added."},
+      "implements": ["R6"]
+    }
+  ]
+}

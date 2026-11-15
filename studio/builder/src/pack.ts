@@ -15,6 +15,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { WIDGETS } from '../../../tools/modctl/src/app/views/widgets.ts';
+import { FAMILY_WIDGETS } from '../../../tools/modctl/src/app/views/widgets-families.ts';
 import { supportedFonts } from './fonts.ts';
 
 const read = (root: string, rel: string) => {
@@ -305,7 +306,7 @@ function sharedSectionProps(part: string): string {
  * full reference: nobody writing pages for a salon needs the map's. One rule per element that depends on something; anything
  * not named here is always there.
  */
-export function usableElements(manifest: { backend?: { entities?: unknown[]; capabilities?: Record<string, unknown>; chat?: unknown }; frontend?: { surfaces?: Record<string, { layout?: string }>; labels?: { states?: Record<string, unknown> } } } | null | undefined): (el: string) => boolean {
+export function usableElements(manifest: { backend?: { entities?: unknown[]; capabilities?: Record<string, unknown>; chat?: unknown }; frontend?: { surfaces?: Record<string, { layout?: string }>; labels?: { states?: Record<string, unknown> } } } | null | undefined, asked: Iterable<string> = []): (el: string) => boolean {
   // a manifest names an entity `model`; older callers passed `name`
   const entities = ((manifest?.backend?.entities ?? []) as { name?: string; model?: string; fields?: Record<string, unknown>; attachments?: unknown }[]).map((e) => ({ ...e, name: e.model ?? e.name }));
   const fields = new Set(entities.flatMap((e) => Object.keys(e.fields ?? {}).map((f) => f.toLowerCase())));
@@ -333,6 +334,22 @@ export function usableElements(manifest: { backend?: { entities?: unknown[]; cap
     gantt: entities.some((e) => Object.values(e.fields ?? {}).filter((f) => typeof f === 'string' && /^date(time)?\b/.test(f)).length >= 2),
   };
   for (const el of ['splitText', 'marquee', 'countUp', 'imageReveal', 'pattern', 'grain', 'gradientField', 'imageCompare', 'shaderField', 'featureGrid', 'ctaBand', 'priceTable', 'compareTable', 'testimonials', 'teamGrid', 'logoWall', 'timeline']) when[el] = outward;
+  // the families (signature pad, player, seat plan …) are long references: a writer gets one when the person asked for
+  // what it does (`asked`, from the Brief's components), or when a field of the kind it shows is in the data model
+  const want = new Set(asked);
+  const kind = (k: string) => new RegExp(`"${k}(\\?|\\[\\]|"|!|=)`).test(types);
+  const byKind: Record<string, boolean> = {
+    signaturePad: kind('signature'),
+    mediaPlayer: kind('video') || kind('audio'),
+    pdfViewer: kind('pdf'),
+    codeEditor: kind('source'),
+    colorPicker: kind('color'),
+    formBuilder: kind('form'),
+    formRenderer: kind('form'),
+    recurrence: kind('recurrence'),
+    sketch: false,
+  };
+  for (const el of Object.keys(FAMILY_WIDGETS)) when[el] = want.has(el) || !!byKind[el];
   return (el) => when[el] !== false;
 }
 

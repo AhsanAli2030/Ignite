@@ -45,13 +45,21 @@ export function hasAny(userRoles: readonly string[], allowed: readonly string[] 
 }
 
 /** Build a URL for a page id, filling `[param]` segments. */
-export function pathFor(pageId: string, params: Record<string, string | number | undefined> = {}, query?: Record<string, unknown>): string {
+/** A link's value as it goes in a URL: a related record (`$c.lesson`, the lesson itself) stands for its id, never "[object Object]". */
+const urlValue = (x: unknown): string => {
+  const v = x && typeof x === 'object' && !Array.isArray(x) && !(x instanceof Date) ? (x as { id?: unknown; slug?: unknown }).id ?? '' : x;
+  return v instanceof Date ? v.toISOString() : String(v ?? '');
+};
+
+export function pathFor(pageId: string, params: Record<string, unknown> = {}, query?: Record<string, unknown>): string {
+  // V16: the automatic console has no page of its own in the spec
+  if (pageId === '@console') return '/console';
   const page = SPEC.pages[pageId] ?? SPEC.flows[pageId];
   if (!page) return '/';
-  let path = page.path.replace(/\[([a-zA-Z0-9]+)\]/g, (_, k: string) => encodeURIComponent(String(params[k] ?? '')));
+  let path = page.path.replace(/\[([a-zA-Z0-9]+)\]/g, (_, k: string) => encodeURIComponent(urlValue(params[k])));
   // a value that isn't there (an unset search param, say) is left out, never written as "undefined"
   const given = Object.entries(query ?? {}).filter(([, x]) => x !== undefined && x !== null && x !== '');
-  if (given.length) path += `?${new URLSearchParams(given.map(([k, x]) => [k, String(x)])).toString()}`;
+  if (given.length) path += `?${new URLSearchParams(given.map(([k, x]) => [k, urlValue(x)])).toString()}`;
   return path;
 }
 
@@ -65,8 +73,9 @@ export function linkFor(link: PageLink | undefined, row: Record<string, any> | n
   for (const name of names) {
     const src = link.param?.[name] ?? (name in (ctx.params ?? {}) && !row ? `$params.${name}` : name);
     const value = src.startsWith('$') ? readPath({ ...ctx, row }, src.slice(1)) : row?.[src];
-    if (value === undefined || value === null || value === '') return undefined;
-    params[name] = String(value);
+    const text = value === undefined || value === null ? '' : urlValue(value);
+    if (text === '') return undefined;
+    params[name] = text;
   }
   return pathFor(link.page, params);
 }

@@ -1,0 +1,271 @@
+{"actors": {"admin": {"role": "ADMIN"}}, "cases": [
+  {
+    "id": "C2",
+    "title": "Class pack member books a class",
+    "rules": ["R1"],
+    "actors": {"o": {"role": "OWNER"}, "m": {"register": "memberSignup"}},
+    "steps": [
+      {
+        "as": "o",
+        "do": "createPlan",
+        "with": {"name": "Pack4 {uid}", "kind": "CLASS_PACK", "price": 4000, "credits": 4, "validDays": 30},
+        "save": "plan"
+      },
+      {"get": "me/member", "as": "m", "save": "me"},
+      {"as": "o", "do": "sellMembership", "with": {"member": "$me.id", "plan": "$plan.id", "startDate": "now-1d"}, "save": "ms"},
+      {"as": "m", "do": "book", "on": "seed-class-session-1", "save": "bk"},
+      {"read": "Booking", "on": "$bk", "as": "m", "save": "b", "check": [{"path": "$b.state", "equals": "BOOKED"}]},
+      {"read": "Membership", "on": "$ms", "as": "m", "save": "mr", "check": [
+        {"path": "$mr.creditsRemaining", "equals": 3},
+        {"path": "$mr.state", "equals": "ACTIVE"}
+      ]}
+    ],
+    "browser": true
+  },
+  {"id": "C25", "title": "Cancelled or unpaid Unlimited doesn't renew", "rules": ["R11"], "actors": {"o": {"role": "OWNER"}, "a": {"register": "memberSignup"}, "b": {"register": "memberSignup"}}, "steps": [
+    {"as": "o", "do": "createPlan", "with": {"name": "Unl {uid}", "kind": "UNLIMITED", "price": 5000, "validDays": 1}, "save": "plan"},
+    {"get": "me/member", "as": "a", "save": "ma"},
+    {"get": "me/member", "as": "b", "save": "mb"},
+    {"as": "o", "do": "sellMembership", "with": {"member": "$ma.id", "plan": "$plan.id", "startDate": "now"}, "save": "sa"},
+    {"as": "o", "do": "sellMembership", "with": {"member": "$mb.id", "plan": "$plan.id", "startDate": "now"}, "save": "sb"},
+    {"as": "o", "do": "membershipFlow.cancel", "on": "$sa", "with": {"note": "Member left"}},
+    {"as": "o", "do": "membershipFlow.paymentFailed", "on": "$sb"},
+    {"clock": "+2d"},
+    {"do": "timers"},
+    {"read": "Membership", "on": "$sa", "as": "o", "save": "ra", "check": [{"path": "$ra.state", "equals": "CANCELLED"}]},
+    {"read": "Membership", "on": "$sb", "as": "o", "save": "rb", "check": [{"path": "$rb.state", "equals": "EXPIRED"}]},
+    {"list": "Membership", "query": {"member": "$ma.id"}, "as": "o", "save": "la", "check": [{"path": "$la.total", "equals": 1}]},
+    {"list": "Membership", "query": {"member": "$mb.id"}, "as": "o", "save": "lb", "check": [{"path": "$lb.total", "equals": 1}]}
+  ]},
+  {"id": "C3", "title": "Booking with the last credit exhausts the pack", "rules": ["R1", "R12"], "actors": {"o": {"role": "OWNER"}, "m": {"register": "memberSignup"}}, "steps": [
+    {
+      "as": "o",
+      "do": "createPlan",
+      "with": {"name": "Pack1 {uid}", "kind": "CLASS_PACK", "price": 1000, "credits": 1, "validDays": 30},
+      "save": "plan"
+    },
+    {"get": "me/member", "as": "m", "save": "me"},
+    {"as": "o", "do": "sellMembership", "with": {"member": "$me.id", "plan": "$plan.id", "startDate": "now-1d"}, "save": "ms"},
+    {"as": "m", "do": "book", "on": "seed-class-session-1", "save": "bk"},
+    {"read": "Booking", "on": "$bk", "as": "m", "save": "b", "check": [{"path": "$b.state", "equals": "BOOKED"}]},
+    {"read": "Membership", "on": "$ms", "as": "m", "save": "mr", "check": [
+      {"path": "$mr.creditsRemaining", "equals": 0},
+      {"path": "$mr.state", "equals": "EXHAUSTED"}
+    ]}
+  ]},
+  {"id": "C26", "title": "Class pack expires after 90 days with credits left", "rules": ["R13", "R12"], "actors": {"o": {"role": "OWNER"}, "m": {"register": "memberSignup"}}, "steps": [
+    {
+      "as": "o",
+      "do": "createPlan",
+      "with": {"name": "Pack {uid}", "kind": "CLASS_PACK", "price": 12000, "credits": 4, "validDays": 90},
+      "save": "plan"
+    },
+    {"get": "me/member", "as": "m", "save": "mm"},
+    {"as": "o", "do": "sellMembership", "with": {"member": "$mm.id", "plan": "$plan.id", "startDate": "now"}, "save": "ms"},
+    {"clock": "+90d"},
+    {"do": "timers"},
+    {"read": "Membership", "on": "$ms", "as": "o", "save": "r", "check": [
+      {"path": "$r.state", "equals": "EXPIRED"},
+      {"path": "$r.creditsRemaining", "equals": 4}
+    ]},
+    {"list": "Membership", "query": {"member": "$mm.id"}, "as": "o", "save": "l", "check": [{"path": "$l.total", "equals": 1}]},
+    {"as": "m", "do": "book", "on": "ref:ClassSession:title=Endurance Ride 45", "expect": "refused"}
+  ]},
+  {"id": "C4", "title": "Pack with zero credits can't book", "rules": ["R2"], "actors": {"o": {"role": "OWNER"}, "m": {"register": "memberSignup"}}, "steps": [
+    {
+      "as": "o",
+      "do": "createPlan",
+      "with": {"name": "Pack0 {uid}", "kind": "CLASS_PACK", "price": 1000, "credits": 0, "validDays": 30},
+      "save": "plan"
+    },
+    {"get": "me/member", "as": "m", "save": "me"},
+    {"as": "o", "do": "sellMembership", "with": {"member": "$me.id", "plan": "$plan.id", "startDate": "now-1d"}, "save": "ms"},
+    {"read": "ClassSession", "on": "seed-class-session-1", "as": "o", "save": "before"},
+    {"as": "m", "do": "book", "on": "seed-class-session-1", "expect": "refused"},
+    {"read": "ClassSession", "on": "seed-class-session-1", "as": "o", "save": "after", "check": [{"path": "$after.placesTaken", "equals": "$before.placesTaken"}]},
+    {"list": "Booking", "query": {}, "as": "m", "save": "bks", "check": [{"path": "$bks.total", "equals": 0}]}
+  ]},
+  {
+    "id": "C27",
+    "title": "Failed payment starts a 3-day grace period",
+    "rules": ["R14"],
+    "actors": {"o": {"role": "OWNER"}, "m": {"register": "memberSignup"}},
+    "steps": [
+      {"as": "o", "do": "createPlan", "with": {"name": "Unl {uid}", "kind": "UNLIMITED", "price": 5000, "validDays": 30}, "save": "plan"},
+      {"get": "me/member", "as": "m", "save": "mm"},
+      {"as": "o", "do": "sellMembership", "with": {"member": "$mm.id", "plan": "$plan.id", "startDate": "now"}, "save": "ms"},
+      {"as": "o", "do": "membershipFlow.paymentFailed", "on": "$ms"},
+      {"read": "Membership", "on": "$ms", "as": "o", "save": "r", "check": [
+        {"path": "$r.state", "equals": "PAST_DUE"},
+        {"path": "$r.graceEndsOn", "isNull": false}
+      ]},
+      {"clock": "+2d"},
+      {"as": "m", "do": "book", "on": "ref:ClassSession:title=Endurance Ride 45", "save": "bk"},
+      {"read": "Booking", "on": "$bk", "as": "m", "save": "rb", "check": [{"path": "$rb.state", "equals": "BOOKED"}]}
+    ],
+    "browser": true
+  },
+  {"id": "C17", "title": "Instructors only see their own classes", "rules": ["R6"], "actors": {"i": {"role": "INSTRUCTOR"}}, "steps": [
+    {"read": "ClassSession", "on": "seed-class-session-1", "as": "i", "expect": 403}
+  ]},
+  {"id": "C28", "title": "Grace period over: booking refused", "rules": ["R14", "R15"], "actors": {"o": {"role": "OWNER"}, "m": {"register": "memberSignup"}}, "steps": [
+    {"as": "o", "do": "createPlan", "with": {"name": "Unl {uid}", "kind": "UNLIMITED", "price": 5000, "validDays": 30}, "save": "plan"},
+    {"get": "me/member", "as": "m", "save": "mm"},
+    {"as": "o", "do": "sellMembership", "with": {"member": "$mm.id", "plan": "$plan.id", "startDate": "now"}, "save": "ms"},
+    {"as": "o", "do": "membershipFlow.paymentFailed", "on": "$ms"},
+    {"clock": "+3d"},
+    {"do": "timers"},
+    {"as": "m", "do": "book", "on": "ref:ClassSession:title=Endurance Ride 45", "expect": "refused"}
+  ]},
+  {"id": "C5", "title": "Expired or cancelled membership can't book", "rules": ["R2", "R31"], "actors": {"o": {"role": "OWNER"}, "m": {"register": "memberSignup"}, "n": {"register": "memberSignup"}}, "steps": [
+    {"as": "o", "do": "createPlan", "with": {"name": "UnlE {uid}", "kind": "UNLIMITED", "price": 5000, "validDays": 30}, "save": "plan"},
+    {"get": "me/member", "as": "m", "save": "me"},
+    {"get": "me/member", "as": "n", "save": "ne"},
+    {"as": "o", "do": "sellMembership", "with": {"member": "$me.id", "plan": "$plan.id", "startDate": "now-1d"}, "save": "ms"},
+    {"as": "o", "do": "sellMembership", "with": {"member": "$ne.id", "plan": "$plan.id", "startDate": "now-1d"}, "save": "ns"},
+    {"as": "o", "do": "membershipFlow.expire", "on": "$ms"},
+    {"as": "o", "do": "membershipFlow.cancel", "on": "$ns", "with": {"note": "Member left"}},
+    {"as": "m", "do": "book", "on": "seed-class-session-1", "expect": "refused"},
+    {"as": "n", "do": "book", "on": "seed-class-session-1", "expect": "refused"},
+    {"list": "Booking", "query": {}, "as": "m", "save": "b1", "check": [{"path": "$b1.total", "equals": 0}]},
+    {"list": "Booking", "query": {}, "as": "n", "save": "b2", "check": [{"path": "$b2.total", "equals": 0}]}
+  ]},
+  {"id": "C6", "title": "Member with no membership can't book", "rules": ["R2"], "actors": {"m": {"register": "memberSignup"}}, "steps": [
+    {"as": "m", "do": "book", "on": "seed-class-session-1", "expect": "refused"},
+    {"list": "Booking", "query": {}, "as": "m", "save": "b", "check": [{"path": "$b.total", "equals": 0}]}
+  ]},
+  {
+    "id": "C29",
+    "title": "Payment sorted restores booking",
+    "rules": ["R14"],
+    "actors": {"o": {"role": "OWNER"}, "m": {"register": "memberSignup"}},
+    "steps": [
+      {"as": "o", "do": "createPlan", "with": {"name": "Unl {uid}", "kind": "UNLIMITED", "price": 5000, "validDays": 30}, "save": "plan"},
+      {"get": "me/member", "as": "m", "save": "mm"},
+      {"as": "o", "do": "sellMembership", "with": {"member": "$mm.id", "plan": "$plan.id", "startDate": "now"}, "save": "ms"},
+      {"as": "o", "do": "membershipFlow.paymentFailed", "on": "$ms"},
+      {"clock": "+1d"},
+      {"as": "o", "do": "membershipFlow.paymentRecovered", "on": "$ms"},
+      {"read": "Membership", "on": "$ms", "as": "o", "save": "r", "check": [
+        {"path": "$r.state", "equals": "ACTIVE"},
+        {"path": "$r.graceEndsOn", "isNull": true}
+      ]},
+      {"as": "m", "do": "book", "on": "ref:ClassSession:title=Endurance Ride 45", "save": "bk"},
+      {"read": "Booking", "on": "$bk", "as": "m", "save": "rb", "check": [{"path": "$rb.state", "equals": "BOOKED"}]}
+    ],
+    "browser": true
+  },
+  {
+    "id": "C1",
+    "title": "Unlimited member books a class with free places",
+    "rules": ["R1", "R2", "R17"],
+    "actors": {"o": {"role": "OWNER"}, "m": {"register": "memberSignup"}},
+    "steps": [
+      {"as": "o", "do": "createPlan", "with": {"name": "Unl {uid}", "kind": "UNLIMITED", "price": 5000, "validDays": 30}, "save": "plan"},
+      {"get": "me/member", "as": "m", "save": "me"},
+      {"as": "o", "do": "sellMembership", "with": {"member": "$me.id", "plan": "$plan.id", "startDate": "now-1d"}, "save": "ms"},
+      {"as": "m", "do": "book", "on": "seed-class-session-1", "save": "bk"},
+      {"read": "Booking", "on": "$bk", "as": "m", "save": "b", "check": [
+        {"path": "$b.state", "equals": "BOOKED"},
+        {"path": "$b.membershipId", "equals": "$ms.id"}
+      ]},
+      {"read": "ClassSession", "on": "seed-class-session-1", "as": "o", "save": "after", "check": [{"path": "$after.placesTaken", "gte": 1}]},
+      {"read": "Membership", "on": "$ms", "as": "m", "save": "mr", "check": [{"path": "$mr.state", "equals": "ACTIVE"}]}
+    ],
+    "browser": true
+  },
+  {"id": "C32", "title": "Only one current membership per member", "rules": ["R26"], "actors": {"o": {"role": "OWNER"}, "s": {"register": "memberSignup"}, "j": {"register": "memberSignup"}}, "steps": [
+    {"as": "o", "do": "createPlan", "with": {"name": "Unl {uid}", "kind": "UNLIMITED", "price": 5000, "validDays": 30}, "save": "unl"},
+    {
+      "as": "o",
+      "do": "createPlan",
+      "with": {"name": "Pack {uid}", "kind": "CLASS_PACK", "price": 12000, "credits": 1, "validDays": 90},
+      "save": "pack"
+    },
+    {"get": "me/member", "as": "s", "save": "ms"},
+    {"get": "me/member", "as": "j", "save": "mj"},
+    {"as": "o", "do": "sellMembership", "with": {"member": "$ms.id", "plan": "$unl.id", "startDate": "now"}, "save": "su"},
+    {"as": "o", "do": "sellMembership", "with": {"member": "$ms.id", "plan": "$pack.id", "startDate": "now"}, "expect": "refused"},
+    {"list": "Membership", "query": {"member": "$ms.id"}, "as": "o", "save": "l", "check": [{"path": "$l.total", "equals": 1}]},
+    {"as": "o", "do": "sellMembership", "with": {"member": "$mj.id", "plan": "$pack.id", "startDate": "now"}, "save": "jp"},
+    {"as": "o", "do": "membershipFlow.useLastCredit", "on": "$jp"},
+    {"as": "o", "do": "sellMembership", "with": {"member": "$mj.id", "plan": "$pack.id", "startDate": "now"}, "save": "jp2"}
+  ]},
+  {"id": "C34", "title": "Class pack plan needs credits", "rules": ["R24"], "actors": {"o": {"role": "OWNER"}}, "steps": [
+    {
+      "as": "o",
+      "do": "createPlan",
+      "with": {"name": "NoCredits {uid}", "kind": "CLASS_PACK", "price": 12000, "validDays": 90},
+      "expect": "refused"
+    },
+    {
+      "as": "o",
+      "do": "createPlan",
+      "with": {"name": "NegPrice {uid}", "kind": "CLASS_PACK", "price": -100, "credits": 10, "validDays": 90},
+      "expect": "refused"
+    },
+    {
+      "as": "o",
+      "do": "createPlan",
+      "with": {"name": "ZeroDays {uid}", "kind": "CLASS_PACK", "price": 12000, "credits": 10, "validDays": 0},
+      "expect": "refused"
+    }
+  ]},
+  {
+    "id": "C30",
+    "title": "Owner records a class pack sale",
+    "rules": ["R25"],
+    "actors": {"o": {"role": "OWNER"}, "m": {"register": "memberSignup"}},
+    "steps": [
+      {
+        "as": "o",
+        "do": "createPlan",
+        "with": {"name": "10-class pack {uid}", "kind": "CLASS_PACK", "price": 12000, "credits": 10, "validDays": 90},
+        "save": "plan"
+      },
+      {"get": "me/member", "as": "m", "save": "mm"},
+      {"as": "o", "do": "sellMembership", "with": {"member": "$mm.id", "plan": "$plan.id", "startDate": "now"}, "save": "ms"},
+      {"read": "Membership", "on": "$ms", "as": "o", "save": "r", "check": [
+        {"path": "$r.state", "equals": "ACTIVE"},
+        {"path": "$r.creditsRemaining", "equals": 10},
+        {"path": "$r.autoRenew", "equals": false},
+        {"path": "$r.endDate", "isNull": false}
+      ]}
+    ],
+    "browser": true
+  },
+  {
+    "id": "C24",
+    "title": "Unlimited membership renews on its end date",
+    "rules": ["R11", "R25"],
+    "actors": {"o": {"role": "OWNER"}, "m": {"register": true}},
+    "steps": [
+      {"get": "me/member", "as": "m", "save": "mr"},
+      {"as": "o", "do": "createPlan", "with": {"name": "Unlimited {uid}", "kind": "UNLIMITED", "price": 5000, "validDays": 30}, "save": "plan"},
+      {"as": "o", "do": "sellMembership", "with": {"member": "$mr.id", "plan": "$plan.id", "startDate": "now+0d"}, "save": "ms"},
+      {"read": "Membership", "on": "$ms", "as": "o", "save": "before", "check": [
+        {"path": "$before.state", "equals": "ACTIVE"},
+        {"path": "$before.autoRenew", "equals": true}
+      ]},
+      {"clock": "+30d"},
+      {"do": "timers"},
+      {"read": "Membership", "on": "$ms", "as": "o", "save": "old", "check": [{"path": "$old.state", "equals": "EXPIRED"}]},
+      {"list": "Membership", "query": {"member": "$mr.id"}, "as": "o", "save": "all", "check": [{"path": "$all.total", "equals": 2}]}
+    ],
+    "browser": true
+  },
+  {"id": "C37", "title": "Only the owner manages the schedule and plans", "rules": ["R30"], "actors": {"m": {"register": "memberSignup"}, "i": {"role": "INSTRUCTOR"}}, "steps": [
+    {
+      "as": "m",
+      "do": "createPlan",
+      "with": {"name": "Member Plan {uid}", "kind": "UNLIMITED", "price": 1000, "validDays": 30},
+      "expect": 403
+    },
+    {
+      "as": "i",
+      "do": "createPlan",
+      "with": {"name": "Instructor Plan {uid}", "kind": "UNLIMITED", "price": 1000, "validDays": 30},
+      "expect": 403
+    }
+  ]}
+]}

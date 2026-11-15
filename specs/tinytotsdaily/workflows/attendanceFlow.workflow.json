@@ -1,0 +1,61 @@
+{
+  "kind": "stateMachine",
+  "name": "attendanceFlow",
+  "label": "Attendance",
+  "subject": "Attendance",
+  "initial": "EXPECTED",
+  "states": ["EXPECTED", "CHECKED_IN", "CHECKED_OUT", "ABSENT"],
+  "final": ["CHECKED_OUT", "ABSENT"],
+  "transitions": [
+    {"action": "checkIn", "label": "Check in (scan QR)", "from": ["EXPECTED"], "to": "CHECKED_IN", "roles": "CAREGIVER|OWNER", "effects": [
+      {"set": {"checkedInAt": "$now"}},
+      {"use": "notifyParents", "with": {"text": "Your child was checked in."}}
+    ]},
+    {
+      "action": "checkOut",
+      "label": "Check out with signature",
+      "from": ["CHECKED_IN"],
+      "to": "CHECKED_OUT",
+      "roles": "CAREGIVER|OWNER",
+      "pre": {"requireFields": ["pickedUpBy", "signature"], "where": [
+        {"test": {"$row.pickedUpBy.authorisedPickup": true}, "message": "Only a guardian authorised for pickup can collect a child."}
+      ]},
+      "effects": [
+        {"set": {"checkedOutAt": "$now"}},
+        {"use": "notifyParents", "with": {"text": "Your child was checked out."}}
+      ]
+    },
+    {
+      "action": "approveUnlistedPickup",
+      "label": "Approve unlisted pickup",
+      "from": ["CHECKED_IN"],
+      "to": "CHECKED_OUT",
+      "roles": "OWNER",
+      "pre": {"requireNote": "Who is collecting? Confirm you phoned the parent"},
+      "effects": [
+        {"set": {"checkedOutAt": "$now", "approvalNote": "$note"}},
+        {"use": "notifyParents", "with": {
+          "text": "Your child was checked out by an unlisted person, approved by the owner."
+        }}
+      ],
+      "ui": {"confirm": "Have you phoned the parent?", "danger": true}
+    },
+    {"action": "markAbsent", "label": "Mark absent", "from": ["EXPECTED"], "to": "ABSENT", "roles": "CAREGIVER|OWNER|system", "pre": {"requireNote": "Why is the child absent?"}, "effects": [
+      {"notify": {
+        "to": {"roles": ["OWNER"]},
+        "title": "A child was marked absent",
+        "body": "{$note}",
+        "kind": "attendance"
+      }}
+    ]}
+  ],
+  "fragments": {"notifyParents": {
+    "params": {"text": {"doc": "message"}},
+    "steps": [
+      {"find": "Child", "id": "$row.child", "as": "c"},
+      {"each": "$c.guardians", "as": "g", "do": [
+        {"if": {"$g.user": {"isNull": false}}, "then": [{"notify": {"to": "$g.user", "title": "{@text}", "kind": "attendance"}}]}
+      ]}
+    ]
+  }}
+}

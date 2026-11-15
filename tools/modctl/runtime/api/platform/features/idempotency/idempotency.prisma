@@ -1,0 +1,12 @@
+// Idempotent actions (L9, `"idempotent": true` on a procedure): the first answer per Idempotency-Key, kept for a day.
+
+model AppIdempotency {
+  userId    String   @db.VarChar(64)
+  procedure String   @db.VarChar(120)
+  key       String   @db.VarChar(191)
+  response  Json
+  createdAt DateTime @default(now())
+
+  @@id([userId, procedure, key])
+  @@index([createdAt])
+}

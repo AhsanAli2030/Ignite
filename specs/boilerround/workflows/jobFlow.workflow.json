@@ -1,0 +1,97 @@
+{"kind": "stateMachine", "name": "jobFlow", "label": "Job", "subject": "Job", "initial": "REQUESTED", "states": ["REQUESTED", "SCHEDULED", "EN_ROUTE", "IN_PROGRESS", "AWAITING_SIGNOFF", "COMPLETED", "CANCELLED", "NO_ACCESS"], "final": ["COMPLETED", "CANCELLED"], "transitions": [
+  {"action": "schedule", "label": "Schedule", "from": ["REQUESTED"], "to": "SCHEDULED", "roles": "SCHEDULER", "pre": {"requireFields": ["engineer", "scheduledStart"]}, "effects": [{"notify": {"to": "$row.engineer.user", "title": "Job {reference} scheduled"}}]},
+  {"action": "setOff", "label": "Set off", "from": ["SCHEDULED"], "to": "EN_ROUTE", "roles": "ENGINEER"},
+  {"action": "start", "label": "Start work", "from": ["EN_ROUTE", "SCHEDULED"], "to": "IN_PROGRESS", "roles": "ENGINEER"},
+  {
+    "action": "requestSignoff",
+    "label": "Request sign-off",
+    "from": ["IN_PROGRESS"],
+    "to": "AWAITING_SIGNOFF",
+    "roles": "ENGINEER",
+    "effects": [
+      {"find": "JobPhoto", "where": {"job": "$row.id", "stage": "BEFORE"}, "as": "beforePhoto", "require": false},
+      {"find": "JobPhoto", "where": {"job": "$row.id", "stage": "AFTER"}, "as": "afterPhoto", "require": false},
+      {
+        "assert": {"any": [
+          {"$row.jobType": ["ANNUAL_SERVICE", "RE_INSPECTION"]},
+          {"$beforePhoto.id": {"isNull": false}}
+        ]},
+        "message": "Add at least one before photo first."
+      },
+      {
+        "assert": {"any": [
+          {"$row.jobType": ["ANNUAL_SERVICE", "RE_INSPECTION"]},
+          {"$afterPhoto.id": {"isNull": false}}
+        ]},
+        "message": "Add at least one after photo first."
+      }
+    ],
+    "implements": ["R3"]
+  },
+  {
+    "action": "signOff",
+    "label": "Customer signs off",
+    "from": ["AWAITING_SIGNOFF"],
+    "to": "COMPLETED",
+    "roles": "ENGINEER",
+    "pre": {"exists": [
+      {
+        "entity": "JobSheet",
+        "where": {"job": "$row.id", "signature": {"isNull": false}, "signedByName": {"isNull": false}},
+        "message": "The customer must sign the job sheet with their name before the job can be completed."
+      }
+    ]},
+    "effects": [
+      {"find": "JobSheet", "where": {"job": "$row.id", "signature": {"isNull": false}}, "orderBy": "signedAt:desc", "as": "sheet"},
+      {"if": {"$sheet.outcome": "PARTS_NEEDED"}, "then": [
+        {"notify": {
+          "to": {"roles": ["SCHEDULER"]},
+          "title": "Parts needed on job {reference}: book a follow-up visit",
+          "kind": "followUps"
+        }}
+      ]},
+      {"if": {"$sheet.outcome": ["FIXED", "SERVICED"], "$row.boiler": {"isNull": false}}, "then": [
+        {"find": "Boiler", "id": "$row.boiler", "as": "b"},
+        {"set": {"lastServiceDate": "$now"}, "on": "$b"}
+      ]},
+      {"if": {"$sheet.outcome": "UNSAFE_CONDEMNED"}, "then": [
+        {"notify": {
+          "to": {"roles": ["SCHEDULER"]},
+          "title": "URGENT: boiler condemned on job {reference}. Book a re-inspection.",
+          "link": "schedule",
+          "kind": "safety"
+        }},
+        {"if": {"$row.boiler": {"isNull": false}}, "then": [
+          {"transition": {
+            "workflow": "boilerFlow",
+            "action": "condemn",
+            "target": "$row.boiler",
+            "when": ["IN_SERVICE"],
+            "note": "Condemned on job sheet"
+          }}
+        ]}
+      ]}
+    ],
+    "implements": ["R1"]
+  },
+  {"action": "cancel", "label": "Cancel", "from": ["REQUESTED", "SCHEDULED"], "to": "CANCELLED", "roles": "SCHEDULER", "pre": {"requireNote": "Why is it cancelled?"}, "ui": {"confirm": "Cancel this job?", "danger": true}},
+  {
+    "action": "markNoAccess",
+    "label": "No access",
+    "from": ["EN_ROUTE", "SCHEDULED"],
+    "to": "NO_ACCESS",
+    "roles": "ENGINEER",
+    "pre": {"requireNote": "Why was there no access?"},
+    "effects": [
+      {"notify": {
+        "to": {"roles": ["SCHEDULER"]},
+        "title": "No access on job {reference}",
+        "body": "{$note}",
+        "kind": "noAccess"
+      }}
+    ],
+    "implements": ["R5"]
+  },
+  {"action": "rebook", "label": "Send back to rebook", "from": ["NO_ACCESS"], "to": "REQUESTED", "roles": "SCHEDULER", "effects": [{"set": {"scheduledStart": null}}]},
+  {"action": "cancelNoAccess", "label": "Cancel", "from": ["NO_ACCESS"], "to": "CANCELLED", "roles": "SCHEDULER", "pre": {"requireNote": "Why is it cancelled?"}, "ui": {"danger": true}}
+]}

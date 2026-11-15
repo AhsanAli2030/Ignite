@@ -1,0 +1,141 @@
+{
+  "kind": "stateMachine",
+  "name": "activityFlow",
+  "label": "Activity",
+  "subject": "Activity",
+  "initial": "SUGGESTED",
+  "states": ["SUGGESTED", "CONFIRMED", "DECLINED"],
+  "final": ["DECLINED"],
+  "transitions": [
+    {"action": "confirm", "label": "Confirm", "from": "SUGGESTED", "to": "CONFIRMED", "roles": "ORGANISER", "effects": [{"set": {"confirmedAt": "$now"}}, {"use": "notifyGroup", "with": {"text": "An activity was confirmed"}}], "implements": [
+      "R2",
+      "R24"
+    ]},
+    {
+      "action": "decline",
+      "label": "Decline",
+      "from": "SUGGESTED",
+      "to": "DECLINED",
+      "roles": "ORGANISER",
+      "pre": {"requireNote": "Why is this being declined?"},
+      "effects": [
+        {"set": {"declineReason": "$note", "declinedAt": "$now"}},
+        {"use": "notifyGroup", "with": {"text": "An activity was declined"}}
+      ],
+      "ui": {"danger": true},
+      "implements": ["R2", "R12", "R13", "R24"]
+    },
+    {
+      "action": "reopen",
+      "label": "Move back to suggested",
+      "from": "CONFIRMED",
+      "to": "SUGGESTED",
+      "roles": "ORGANISER",
+      "effects": [
+        {"set": {"confirmedAt": null}},
+        {"use": "notifyGroup", "with": {"text": "An activity was moved back to suggested"}}
+      ],
+      "implements": ["R2", "R24", "R31"]
+    }
+  ],
+  "procedures": [
+    {
+      "name": "suggestActivity",
+      "label": "Suggest an activity",
+      "roles": "ORGANISER|TRAVELLER",
+      "input": {"trip": {"type": "ref", "entity": "Trip", "required": true, "label": "Trip"}, "title": {"type": "string", "required": true, "max": 200, "label": "Title"}, "day": {"type": "date", "required": true, "label": "Day"}, "startTime": {"type": "datetime", "label": "Start time"}, "locationName": {"type": "string", "required": true, "max": 200, "label": "Place"}, "latitudeMicro": {"type": "int", "min": -90000000, "max": 90000000, "label": "Latitude (degrees × 1,000,000)"}, "longitudeMicro": {"type": "int", "min": -180000000, "max": 180000000, "label": "Longitude (degrees × 1,000,000)"}, "details": {
+        "type": "text",
+        "label": "Details"
+      }},
+      "pre": {"where": [
+        {
+          "test": {"any": [
+            {"$input.latitudeMicro": {"isNull": true}, "$input.longitudeMicro": {"isNull": true}},
+            {"$input.latitudeMicro": {"isNull": false}, "$input.longitudeMicro": {"isNull": false}}
+          ]},
+          "message": "Give latitude and longitude together, or neither.",
+          "status": 400
+        }
+      ]},
+      "steps": [
+        {"find": "Trip", "id": "$input.trip", "as": "t"},
+        {"assert": {"$input.day": {"gte": "$t.startDate", "lte": "$t.endDate"}}, "message": "The day must fall within the trip's dates."},
+        {"if": {"$actor.role": "TRAVELLER"}, "then": [
+          {"find": "Invitation", "where": {"trip": "$input.trip", "traveller": "$actor.traveller.id", "state": "ACCEPTED"}, "as": "mine", "message": "You can only suggest activities in trips you have joined."}
+        ]},
+        {"find": "Activity", "where": {"trip": "$input.trip", "day": "$input.day"}, "orderBy": "sortOrder:desc", "as": "last", "require": false},
+        {
+          "create": "Activity",
+          "data": {"trip": "$input.trip", "title": "$input.title", "day": "$input.day", "startTime": "$input.startTime", "locationName": "$input.locationName", "latitudeMicro": "$input.latitudeMicro", "longitudeMicro": "$input.longitudeMicro", "details": "$input.details", "suggestedByUser": "$actor.id", "suggestedBy": {"if": {"$actor.role": "TRAVELLER"}, "then": "$actor.traveller.fullName", "else": "Organiser"}, "sortOrder": {
+            "if": {"$last.id": {"isNull": true}},
+            "then": 1,
+            "else": {"add": ["$last.sortOrder", 1]}
+          }},
+          "as": "a"
+        },
+        {"notify": {
+          "to": {"roles": ["ORGANISER"]},
+          "title": "New activity suggested: {$input.title}",
+          "body": "{$t.name}",
+          "link": "tripPlan",
+          "kind": "suggestions"
+        }}
+      ],
+      "returns": {"id": "$a.id", "message": "Activity suggested."},
+      "implements": ["R10", "R11", "R19", "R23", "R32"]
+    },
+    {
+      "name": "moveUp",
+      "label": "Move up",
+      "subject": "Activity",
+      "roles": "ORGANISER",
+      "steps": [
+        {"find": "Activity", "where": {"trip": "$row.trip", "day": "$row.day", "sortOrder": {"lt": "$row.sortOrder"}}, "orderBy": "sortOrder:desc", "as": "nb", "require": false},
+        {"if": {"$nb.id": {"isNull": false}}, "then": [
+          {"set": {"sortOrder": "$row.sortOrder"}, "on": "$nb"},
+          {"set": {"sortOrder": "$nb.sortOrder"}}
+        ]}
+      ],
+      "implements": ["R3", "R4"]
+    },
+    {
+      "name": "moveDown",
+      "label": "Move down",
+      "subject": "Activity",
+      "roles": "ORGANISER",
+      "steps": [
+        {"find": "Activity", "where": {"trip": "$row.trip", "day": "$row.day", "sortOrder": {"gt": "$row.sortOrder"}}, "orderBy": "sortOrder:asc", "as": "nb", "require": false},
+        {"if": {"$nb.id": {"isNull": false}}, "then": [
+          {"set": {"sortOrder": "$row.sortOrder"}, "on": "$nb"},
+          {"set": {"sortOrder": "$nb.sortOrder"}}
+        ]}
+      ],
+      "implements": ["R3", "R4"]
+    }
+  ],
+  "fragments": {"notifyGroup": {
+    "params": {"text": {"doc": "notification title"}},
+    "steps": [
+      {"notify": {
+        "to": {"roles": ["ORGANISER"]},
+        "title": "{@text}",
+        "body": "{title}",
+        "kind": "activities",
+        "link": "myTrip"
+      }},
+      {"find": "Trip", "id": "$row.trip", "as": "grpTrip"},
+      {"each": "$grpTrip.invitations", "as": "inv", "do": [
+        {"if": {"$inv.state": "ACCEPTED"}, "then": [
+          {"find": "Traveller", "id": "$inv.traveller", "as": "grpTv"},
+          {"notify": {
+            "to": "$grpTv.user",
+            "title": "{@text}",
+            "body": "{title}",
+            "kind": "activities",
+            "link": "myTrip"
+          }}
+        ]}
+      ]}
+    ]
+  }}
+}

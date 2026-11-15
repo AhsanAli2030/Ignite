@@ -1,0 +1,1863 @@
+{
+  "version": 2,
+  "app": {"name": "peoplehub", "title": "People Hub", "description": "I'm HR at a company of 150 people. I want an HR app for our people, onboarding, policies and reviews.", "currency": "USD", "locale": "en-GB", "timezone": "UTC", "dev": {"webPort": 5502, "apiPort": 5503}},
+  "backend": {
+    "roles": [
+      {"name": "HR", "label": "HR", "staff": true, "description": "Manages people, onboarding, policies, review cycles and builds onboarding forms"},
+      {"name": "MANAGER", "label": "Manager", "staff": true, "description": "Sees their team, completes onboarding tasks and reviews"},
+      {"name": "EMPLOYEE", "label": "Employee", "staff": false, "description": "Sees own profile, onboarding tasks, policies and reviews"},
+      {"name": "IT", "label": "IT", "staff": true, "description": "Sets up laptops and accounts for new hires"}
+    ],
+    "scopes": [
+      {"role": "EMPLOYEE", "principal": "Employee", "userField": "user", "entities": [
+        {"entity": "OnboardingCase", "via": "employee"},
+        {"entity": "PolicyAcknowledgement", "via": "employee"},
+        {"entity": "Review", "via": "employee"},
+        {"entity": "SalaryReviewLine", "via": "employee"},
+        {"entity": "OnboardingTask", "via": "owner"}
+      ]}
+    ],
+    "entities": [
+      {"model": "FormTemplate", "label": ["name"], "fields": {"name": "string!unique", "description": "text?", "published": "boolean=false"}, "api": {"list": "ADMIN|HR", "detail": "ADMIN|HR", "create": "ADMIN|HR", "update": "ADMIN|HR", "delete": "ADMIN"}, "ui": {"list": ["name", "description", "published"], "form": ["name", "description", "published"], "search": ["name"]}, "detail": {
+        "include": {"fields": ["label", "fieldType", "required", "position"]}
+      }},
+      {
+        "model": "Policy",
+        "label": ["title", "version"],
+        "fields": {"title": "string", "version": "string", "body": "text", "effectiveDate": "date", "publishedAt": "datetime?", "retiredAt": "datetime?"},
+        "system": ["publishedAt", "retiredAt"],
+        "unique": [["title", "version"]],
+        "api": {"list": "ADMIN|HR|MANAGER|EMPLOYEE|IT", "detail": "ADMIN|HR|MANAGER|EMPLOYEE|IT", "create": "ADMIN|HR", "update": "ADMIN|HR", "delete": "ADMIN"},
+        "ui": {"list": ["title", "version", "effectiveDate"], "form": ["title", "version", "body", "effectiveDate"], "search": ["title"]},
+        "detail": {"include": {"acknowledgements": ["employee", "acknowledgedAt"]}}
+      },
+      {
+        "model": "ReviewCycle",
+        "label": ["name"],
+        "fields": {"name": "string!unique", "startDate": "date", "endDate": "date", "openedAt": "datetime?", "closedAt": "datetime?"},
+        "system": ["openedAt", "closedAt"],
+        "api": {"list": "ADMIN|HR|MANAGER|EMPLOYEE", "detail": "ADMIN|HR|MANAGER|EMPLOYEE", "create": "ADMIN|HR", "update": "ADMIN|HR", "delete": "ADMIN"},
+        "ui": {"list": ["name", "startDate", "endDate"], "form": ["name", "startDate", "endDate"], "search": ["name"]},
+        "detail": {"include": {"reviews": ["employee", "reviewer", "rating"]}}
+      },
+      {
+        "model": "Employee",
+        "label": ["fullName"],
+        "fields": {
+          "code": "string!unique",
+          "user": {"relation": "User", "onDelete": "SetNull", "optional": true, "unique": true},
+          "fullName": "string",
+          "workEmail": "string!unique",
+          "jobTitle": "string",
+          "department": {"values": ["ENGINEERING", "SALES", "MARKETING", "OPERATIONS", "FINANCE", "PEOPLE", "OTHER"]},
+          "startDate": "date",
+          "reportsTo": {"relation": "Employee", "onDelete": "SetNull", "optional": true, "inverse": "directReports"},
+          "phone": "string?",
+          "active": "boolean=true",
+          "skills": "string?"
+        },
+        "system": ["code"],
+        "numbering": {"field": "code", "prefix": "EMP-", "pad": 4, "start": 1},
+        "api": {"list": "ADMIN|HR|MANAGER|EMPLOYEE|IT", "detail": "ADMIN|HR|MANAGER|EMPLOYEE|IT", "create": "ADMIN|HR", "update": "ADMIN|HR", "delete": "ADMIN"},
+        "ui": {"list": ["fullName", "jobTitle", "department", "reportsTo", "startDate", "active"], "form": ["fullName", "workEmail", "jobTitle", "department", "startDate", "reportsTo", "phone", "active", "skills"], "search": [
+          "fullName",
+          "workEmail",
+          "jobTitle"
+        ]},
+        "detail": {"include": {}}
+      },
+      {
+        "model": "FormField",
+        "label": ["label"],
+        "fields": {"form": {"relation": "FormTemplate", "onDelete": "Cascade", "inverse": "fields"}, "label": "string", "fieldType": {"values": ["TEXT", "LONG_TEXT", "DATE", "YES_NO", "NUMBER", "CHOICE"]}, "required": "boolean=false", "choices": "string?", "position": "int"},
+        "ui": {"list": ["form", "label", "fieldType", "required", "position"], "form": ["form", "label", "fieldType", "required", "choices", "position"], "search": ["label"]},
+        "api": {"list": "ADMIN|HR", "detail": "ADMIN|HR", "create": "ADMIN|HR", "update": "ADMIN|HR", "delete": "ADMIN|HR"}
+      },
+      {
+        "model": "OnboardingCase",
+        "label": ["code"],
+        "fields": {"code": "string!unique", "employee": {"relation": "Employee", "onDelete": "Restrict", "inverse": "onboardings"}, "form": {"relation": "FormTemplate", "onDelete": "Restrict", "inverse": "onboardings"}, "startDate": "date", "answers": "text?", "completedAt": "datetime?", "cancelledAt": "datetime?", "cancelReason": "text?"},
+        "system": ["code", "completedAt", "cancelledAt"],
+        "numbering": {"field": "code", "prefix": "ONB-", "pad": 4, "start": 1},
+        "api": {"list": "ADMIN|HR|MANAGER", "detail": "ADMIN|HR|MANAGER", "create": "ADMIN|HR", "update": "ADMIN|HR", "delete": "ADMIN"},
+        "ui": {"list": ["code", "employee", "startDate", "form"], "form": ["employee", "form", "startDate", "answers"], "search": ["code"]},
+        "detail": {"include": {"tasks": ["title", "kind", "owner", "dueDate"]}}
+      },
+      {
+        "model": "PolicyAcknowledgement",
+        "label": ["policy", "employee"],
+        "fields": {"policy": {"relation": "Policy", "onDelete": "Restrict", "inverse": "acknowledgements"}, "employee": {"relation": "Employee", "onDelete": "Restrict", "inverse": "acknowledgements"}, "acknowledgedAt": "datetime=now"},
+        "unique": [["policy", "employee"]],
+        "api": {"list": "ADMIN|HR|MANAGER|EMPLOYEE|IT", "detail": "ADMIN|HR|EMPLOYEE", "create": "ADMIN|HR|EMPLOYEE", "update": "ADMIN", "delete": "ADMIN"},
+        "ui": {"list": ["policy", "employee", "acknowledgedAt"], "form": ["policy", "employee"], "dateField": "acknowledgedAt"}
+      },
+      {
+        "model": "Review",
+        "label": ["cycle", "employee"],
+        "fields": {"cycle": {"relation": "ReviewCycle", "onDelete": "Restrict", "inverse": "reviews"}, "employee": {"relation": "Employee", "onDelete": "Restrict", "inverse": "reviews"}, "reviewer": {"relation": "Employee", "onDelete": "Restrict", "inverse": "reviewsToDo"}, "selfAssessment": "text?", "managerAssessment": "text?", "rating": {"values": ["EXCEEDS", "MEETS", "PARTLY_MEETS", "BELOW"], "optional": true}, "selfSubmittedAt": "datetime?", "sharedAt": "datetime?", "acknowledgedAt": "datetime?", "withoutSelfAssessment": "boolean=false"},
+        "system": ["selfSubmittedAt", "sharedAt", "acknowledgedAt", "withoutSelfAssessment"],
+        "unique": [["cycle", "employee"]],
+        "api": {"list": "ADMIN|HR|MANAGER|EMPLOYEE", "detail": "ADMIN|HR|MANAGER|EMPLOYEE", "create": "ADMIN|HR", "update": "ADMIN|HR|MANAGER|EMPLOYEE", "delete": "ADMIN"},
+        "ui": {"list": ["cycle", "employee", "reviewer", "rating"], "form": [
+          "cycle",
+          "employee",
+          "reviewer",
+          "selfAssessment",
+          "managerAssessment",
+          "rating"
+        ]}
+      },
+      {
+        "model": "Absence",
+        "label": ["employee", "kind", "startDate"],
+        "fields": {"employee": {"relation": "Employee", "onDelete": "Restrict", "inverse": "absences"}, "kind": {"values": ["ANNUAL_LEAVE", "SICK_LEAVE", "TRAINING", "OTHER"]}, "startDate": "date", "endDate": "date", "note": "text?", "decidedAt": "datetime?", "decisionNote": "text?"},
+        "system": ["decidedAt"],
+        "invariants": [
+          {"test": {"$row.endDate": {"gte": "$row.startDate"}}, "message": "The end date can't be before the start"}
+        ],
+        "api": {"list": "ADMIN|HR|MANAGER|EMPLOYEE|IT", "detail": "ADMIN|HR|MANAGER|EMPLOYEE|IT", "create": "ADMIN|HR|MANAGER|EMPLOYEE", "update": "ADMIN|HR|MANAGER|EMPLOYEE", "delete": "ADMIN"},
+        "ui": {"list": ["employee", "kind", "startDate", "endDate"], "form": ["employee", "kind", "startDate", "endDate", "note"], "dateField": "startDate"}
+      },
+      {
+        "model": "SalaryReviewLine",
+        "label": ["cycle", "employee"],
+        "fields": {"cycle": {"relation": "ReviewCycle", "onDelete": "Restrict", "inverse": "salaryLines"}, "employee": {"relation": "Employee", "onDelete": "Restrict", "inverse": "salaryLines"}, "currentSalary": "money", "proposedSalary": "money?", "effectiveDate": "date?", "comment": "string?"},
+        "unique": [["cycle", "employee"]],
+        "api": {"list": "HR|ADMIN", "detail": "HR|ADMIN", "create": "HR|ADMIN", "update": "HR|ADMIN", "delete": "HR|ADMIN"},
+        "ui": {"list": ["cycle", "employee", "currentSalary", "proposedSalary", "effectiveDate", "comment"], "form": [
+          "cycle",
+          "employee",
+          "currentSalary",
+          "proposedSalary",
+          "effectiveDate",
+          "comment"
+        ]}
+      },
+      {
+        "model": "OnboardingTask",
+        "label": ["title"],
+        "fields": {
+          "onboarding": {"relation": "OnboardingCase", "onDelete": "Cascade", "inverse": "tasks"},
+          "title": "string",
+          "kind": {"values": ["CONTRACT", "LAPTOP", "ACCOUNTS", "FIRST_WEEK_CHECKLIST"]},
+          "owner": {"relation": "Employee", "onDelete": "SetNull", "optional": true, "inverse": "ownedTasks"},
+          "dueDate": "date",
+          "completedAt": "datetime?",
+          "blockedReason": "text?"
+        },
+        "system": ["completedAt"],
+        "api": {"list": "ADMIN|HR|MANAGER|EMPLOYEE|IT", "detail": "ADMIN|HR|MANAGER|EMPLOYEE|IT", "create": "ADMIN|HR", "update": "ADMIN|HR|MANAGER|EMPLOYEE|IT", "delete": "ADMIN"},
+        "ui": {"list": ["title", "kind", "onboarding", "owner", "dueDate"], "form": ["onboarding", "title", "kind", "owner", "dueDate"], "search": ["title"]}
+      }
+    ]
+  },
+  "frontend": {
+    "theme": {"preset": "default", "font": "albert-sans", "mode": "light", "radius": "lg"},
+    "brand": {"name": "People Hub", "tagline": "Everyone's first day to their next review", "logoIcon": "Users"},
+    "design": {
+      "colors": {"background": "#FFFFFF", "foreground": "#10231B", "primary": "#14532D", "primaryForeground": "#FFFFFF", "card": "#FFFFFF", "muted": "#EDF5F0", "mutedForeground": "#4A5F55", "accent": "#0E7A5F", "border": "#CFE0D6", "dark": {
+        "background": "#0C1712",
+        "foreground": "#EAF4EE",
+        "primary": "#6FD0A0",
+        "primaryForeground": "#0C1712",
+        "card": "#13241C",
+        "muted": "#1B3025",
+        "mutedForeground": "#A5BDB0",
+        "accent": "#4CC49A",
+        "border": "#2A4538"
+      }},
+      "typography": {"heading": "outfit", "body": "albert-sans"},
+      "shape": {"corners": "rounded", "buttons": "rounded", "shadows": "crisp", "radius": "md"},
+      "spacing": "comfortable",
+      "header": {"layout": "classic", "logo": "wordmark"},
+      "footer": {"tone": "dark"},
+      "sections": {"align": "left"},
+      "console": {"nav": "sidebar", "sidebar": "light"},
+      "account": {"nav": "tabs"},
+      "styles": {"ruledRow": "flex items-center justify-between gap-4 border-b border-border py-3", "outlinedBox": "bg-card border border-border p-5", "labelPlate": "text-xs uppercase tracking-[0.5px] text-muted-foreground", "tightHeadline": "text-display font-medium leading-[0.92] tracking-tight text-foreground", "figureLine": "text-4xl font-medium text-foreground", "mutedNote": "text-sm text-muted-foreground", "tabUnderline": "px-4 py-3 font-medium text-foreground shadow-[inset_0_-4px_0_0_var(--border)]", "tabActive": "shadow-[inset_0_-4px_0_0_var(--ds-accent)]", "bigAction": "bg-primary text-primary-foreground border border-primary px-6 py-5 font-medium", "quietAction": "bg-card text-foreground border border-border px-6 py-5 font-medium hover:bg-muted", "tagPill": "inline-flex items-center border border-border rounded-full px-3 text-sm text-foreground", "stepBand": "border-t border-border py-10 grid gap-6 md:grid-cols-[96px_1fr]", "sectionRule": "border-t border-border pt-8 mt-12"},
+      "elements": {
+        "pageHeader": {"variant": "standard", "parts": {
+          "title": "font-medium tracking-tight text-foreground",
+          "lead": "text-muted-foreground"
+        }},
+        "card": {
+          "parts": {"root": "bg-card border border-border shadow-none hover:border-foreground/40", "title": "font-medium text-foreground"},
+          "variant": "stacked"
+        },
+        "status": {"variant": "pill", "parts": {"root": "border border-border bg-card text-foreground"}},
+        "dataTable": {"variant": "lined", "parts": {
+          "head": "text-xs uppercase tracking-wide text-muted-foreground border-b border-border",
+          "row": "border-b border-border hover:bg-muted"
+        }},
+        "tabs": {"variant": "segmented", "parts": {
+          "tab": "text-foreground font-medium data-[state=selected]:shadow-[inset_0_-4px_0_0_var(--ds-accent)] hover:shadow-[inset_0_-4px_0_0_var(--border)]"
+        }},
+        "calendar": {"variant": "grid", "parts": {
+          "day": "border border-border hover:bg-muted",
+          "header": "font-medium text-foreground"
+        }},
+        "schedule": {"variant": "cards", "parts": {
+          "event": "bg-muted border border-border text-foreground",
+          "cell": "border-border"
+        }},
+        "chart": {"variant": "split", "parts": {"bar": "fill-primary", "title": "font-medium text-foreground"}},
+        "figures": {"variant": "ruled", "parts": {
+          "value": "font-medium text-foreground",
+          "label": "text-xs uppercase tracking-wide text-muted-foreground"
+        }},
+        "brand": {"variant": "name", "parts": {"wordmark": "font-medium tracking-tight text-foreground"}},
+        "navLinks": {"variant": "plain", "parts": {"link": "text-foreground font-medium hover:text-muted-foreground"}},
+        "accountMenu": {"variant": "name", "face": "none", "panel": "dropdown", "signedOut": "button"},
+        "board": {"variant": "list", "parts": {
+          "column": "border-b border-border",
+          "card": "bg-card border border-border hover:bg-muted"
+        }},
+        "gantt": {"variant": "table", "parts": {"bar": "bg-primary text-primary-foreground", "row": "border-b border-border"}},
+        "notificationCenter": {"variant": "split", "parts": {"item": "border-b border-border hover:bg-muted", "unreadDot": "bg-accent"}},
+        "filters": {"variant": "bar"}
+      },
+      "page": {"wide": "max-w-[1200px] mx-auto px-5 sm:px-8 py-12 sm:py-16", "narrow": "max-w-2xl mx-auto px-5 sm:px-8 py-10 sm:py-14"},
+      "density": "comfortable",
+      "emphasis": "tint"
+    },
+    "auth": {"signInPage": "login", "registerPage": "join", "landing": {
+      "ADMIN": "hr-dashboard",
+      "HR": "hr-dashboard",
+      "MANAGER": "my-team",
+      "EMPLOYEE": "my-home",
+      "IT": "it-queue",
+      "*": "my-home"
+    }},
+    "surfaces": {
+      "site": {"layout": "storefront", "access": "public", "basePath": "/", "home": "home", "chrome": {
+        "header": [
+          {"el": "headerBar", "variant": "static", "class": "bg-background border-b border-border", "children": [
+            {"el": "div", "class": "max-w-[1200px] mx-auto px-5 sm:px-8 h-16 grid grid-cols-[auto_1fr_auto] items-center gap-6", "children": [
+              {"el": "brand", "variant": "name"},
+              {"el": "navLinks", "variant": "underline", "class": "justify-self-center text-sm", "label": "Hub", "links": [
+                {"label": "My home", "to": "my-home"},
+                {"label": "Policies", "to": "policies"},
+                {"label": "Org chart", "to": "org-chart"},
+                {"label": "Leave calendar", "to": "absence-calendar"}
+              ]},
+              {"el": "div", "class": "flex items-center gap-4", "children": [
+                {"el": "themeToggle", "variant": "icon"},
+                {"el": "accountMenu", "variant": "name", "face": "none", "panel": "dropdown", "signedOut": "button"},
+                {"el": "mobileNav", "label": "Menu", "side": "right"}
+              ]}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "bg-primary text-primary-foreground mt-24", "children": [
+            {"el": "div", "class": "max-w-[1200px] mx-auto px-5 sm:px-8 pt-20 pb-10 flex flex-col gap-14", "children": [
+              {"el": "div", "class": "grid gap-12 md:grid-cols-2 items-start", "children": [
+                {"el": "div", "class": "flex flex-col gap-4", "children": [
+                  {"el": "p", "class": "text-title font-medium max-w-md", "text": "Who works here, who they report to, what they've signed, when they're away and how their year went."},
+                  {"el": "p", "class": "text-sm opacity-80 max-w-md", "text": "For people who work here. Ask the People team if you can't get in."}
+                ]},
+                {"el": "footerLinks", "variant": "list", "columns": [
+                  {"title": "Your work", "lines": [
+                    {"label": "My home", "to": "my-home"},
+                    {"label": "Policies", "to": "policies"},
+                    {"label": "Reviews", "to": "reviews"},
+                    {"label": "Request leave", "to": "request-leave"},
+                    {"label": "Sign in", "to": "login", "when": "signedOut"},
+                    {"label": "Join with your work email", "to": "join", "when": "signedOut"},
+                    {"label": "Settings", "to": "settings", "when": "signedIn"}
+                  ]}
+                ]}
+              ]},
+              {"el": "div", "class": "border-t border-primary-foreground/20 pt-6 flex flex-wrap items-center justify-between gap-4", "children": [{"el": "smallPrint", "variant": "inline"}, {"el": "brand", "variant": "name"}]}
+            ]}
+          ]}
+        ]
+      }},
+      "hub": {"layout": "account", "access": "ADMIN|HR|MANAGER|EMPLOYEE|IT", "basePath": "/hub", "home": "my-home", "menu": "hub", "chrome": {
+        "main": "min-w-0",
+        "header": [
+          {"el": "sideBar", "variant": "toggle", "label": "People Hub", "children": [
+            {"el": "div", "class": "px-4 pt-6 pb-4 border-b border-border", "children": [{"el": "brand", "variant": "name", "tagline": true}]},
+            {"el": "navLinks", "variant": "list", "menu": "hub", "label": "Hub", "class": "px-2 py-4"},
+            {"el": "div", "class": "mt-auto flex items-center gap-2 border-t border-border px-4 py-4", "children": [
+              {"el": "bell"},
+              {"el": "themeToggle"},
+              {"el": "accountMenu", "variant": "name", "face": "none", "panel": "dropdown", "signedOut": "button"}
+            ]}
+          ]},
+          {"el": "headerBar", "variant": "sticky", "class": "md:hidden", "children": [
+            {"el": "div", "class": "flex items-center justify-between gap-3 border-b border-border bg-background px-4 py-3", "children": [
+              {"el": "mobileNav", "menu": "hub", "theme": true},
+              {"el": "brand", "variant": "name"},
+              {"el": "div", "class": "flex items-center gap-2", "children": [
+                {"el": "bell"},
+                {"el": "accountMenu", "variant": "name", "face": "none", "panel": "dropdown", "signedOut": "button"}
+              ]}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "bg-primary text-primary-foreground", "children": [
+            {"el": "div", "class": "mx-auto grid max-w-[1200px] gap-10 px-5 py-16 sm:px-8 md:grid-cols-[1.4fr_1fr]", "children": [
+              {"el": "div", "class": "space-y-3", "children": [
+                {"el": "brand", "variant": "name"},
+                {"el": "p", "class": "max-w-md text-sm opacity-80", "text": "Where our people, onboarding, policies, reviews and leave are kept, for everyone from their first day to their next review."}
+              ]},
+              {"el": "div", "class": "space-y-4", "children": [
+                {"el": "footerLinks", "variant": "list", "columns": [
+                  {"title": "Around the hub", "lines": [
+                    {"label": "Org chart", "to": "org-chart"},
+                    {"label": "Policies", "to": "policies"},
+                    {"label": "Leave calendar", "to": "absence-calendar"},
+                    {"label": "Settings", "to": "settings"}
+                  ]}
+                ]},
+                {"el": "smallPrint", "variant": "inline"}
+              ]}
+            ]}
+          ]}
+        ]
+      }},
+      "hr": {"layout": "console", "access": "HR|ADMIN", "basePath": "/hr", "home": "hr-dashboard", "menu": "hr", "chrome": {
+        "main": "min-w-0",
+        "header": [
+          {"el": "sideBar", "variant": "toggle", "label": "HR desk", "children": [
+            {"el": "div", "class": "px-4 pt-6 pb-5 border-b border-border", "children": [{"el": "brand", "variant": "name", "label": "HR desk"}]},
+            {"el": "navLinks", "variant": "list", "menu": "hr", "label": "HR desk", "class": "px-2 py-4"},
+            {"el": "div", "class": "mt-auto flex items-center gap-2 border-t border-border px-4 py-4", "children": [
+              {"el": "accountMenu", "variant": "name", "face": "none", "panel": "dropdown"},
+              {"el": "bell"},
+              {"el": "themeToggle"}
+            ]}
+          ]},
+          {"el": "div", "class": "md:hidden flex items-center justify-between gap-3 border-b border-border bg-background px-4 py-3", "children": [
+            {"el": "mobileNav", "menu": "hr", "label": "HR desk"},
+            {"el": "brand", "variant": "name"},
+            {"el": "accountMenu", "variant": "name", "face": "none", "panel": "dropdown"}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "border-t border-border px-5 sm:px-8 py-3", "children": [
+            {"el": "p", "class": "@mutedNote", "text": "HR desk · salary figures stay on this side of People Hub"}
+          ]}
+        ]
+      }}
+    },
+    "navbar": {"notifications": {"roles": "ADMIN|HR|MANAGER|EMPLOYEE|IT", "page": "inbox"}, "account": {
+      "signedOut": [
+        {"label": "Sign in", "page": "login", "icon": "KeyRound"},
+        {"label": "Join the team", "page": "join", "icon": "Sprout"}
+      ],
+      "byRole": {
+        "ADMIN": [
+          {"label": "People desk", "page": "hr-dashboard", "icon": "Users"},
+          {"label": "Settings", "page": "settings", "icon": "Settings"}
+        ],
+        "HR": [
+          {"label": "People desk", "page": "hr-dashboard", "icon": "HeartHandshake"},
+          {"label": "Onboardings", "page": "onboardings", "icon": "Rocket"},
+          {"label": "Settings", "page": "settings", "icon": "Settings"}
+        ],
+        "MANAGER": [
+          {"label": "My team", "page": "my-team", "icon": "UsersRound"},
+          {"label": "Leave requests", "page": "leave-requests", "icon": "CalendarCheck"},
+          {"label": "Settings", "page": "settings", "icon": "Settings"}
+        ],
+        "EMPLOYEE": [
+          {"label": "My home", "page": "my-home", "icon": "House"},
+          {"label": "My reviews", "page": "reviews", "icon": "Star"},
+          {"label": "Request leave", "page": "request-leave", "icon": "Palmtree"},
+          {"label": "Settings", "page": "settings", "icon": "Settings"}
+        ],
+        "IT": [
+          {"label": "Setup queue", "page": "it-queue", "icon": "Laptop"},
+          {"label": "Settings", "page": "settings", "icon": "Settings"}
+        ]
+      }
+    }},
+    "footer": {"note": "© People Hub", "about": "One place for our people, onboarding, policies and reviews.", "columns": [
+      {"title": "Find", "links": [
+        {"label": "Policies", "page": "policies"},
+        {"label": "Org chart", "page": "org-chart"},
+        {"label": "Leave calendar", "page": "absence-calendar"}
+      ]}
+    ]},
+    "menus": {
+      "hub": [
+        {"label": "Work", "items": [
+          {"label": "My home", "page": "my-home", "icon": "House"},
+          {"label": "My team", "page": "my-team", "icon": "UsersRound", "roles": "MANAGER|ADMIN"},
+          {"label": "IT queue", "page": "it-queue", "icon": "Laptop", "roles": "IT|ADMIN"},
+          {"label": "Notifications", "page": "inbox", "icon": "Bell", "badge": "unread"}
+        ]},
+        {"label": "People", "items": [
+          {"label": "People", "page": "people", "icon": "Users", "roles": "HR|MANAGER|ADMIN"},
+          {"label": "Org chart", "page": "org-chart", "icon": "Network"},
+          {"label": "Leave calendar", "page": "absence-calendar", "icon": "CalendarDays"},
+          {"label": "Leave and training", "page": "leave-requests", "icon": "Palmtree", "badge": {"entity": "Absence", "states": ["REQUESTED"]}}
+        ]},
+        {"label": "Onboarding", "items": [
+          {"label": "Onboardings", "page": "onboardings", "icon": "Rocket", "roles": "HR|MANAGER|ADMIN"}
+        ]},
+        {"label": "Policies and reviews", "items": [
+          {"label": "Policies", "page": "policies", "icon": "ScrollText"},
+          {"label": "Reviews", "page": "reviews", "icon": "Star", "roles": "HR|MANAGER|EMPLOYEE|ADMIN"}
+        ]}
+      ],
+      "hr": [
+        {"label": "Overview", "items": [
+          {"label": "HR dashboard", "page": "hr-dashboard", "icon": "LayoutGrid"},
+          {"label": "Reports", "page": "reports", "icon": "ChartColumn"}
+        ]},
+        {"label": "People", "items": [{"label": "People", "page": "people", "icon": "Users"}]},
+        {"label": "Onboarding", "items": [
+          {"label": "Onboardings", "page": "onboardings", "icon": "Rocket"},
+          {"label": "Tasks", "page": "onboarding-tasks", "icon": "ListChecks", "badge": {"entity": "OnboardingTask", "states": ["BLOCKED"]}},
+          {"label": "Onboarding forms", "page": "onboarding-forms", "icon": "FileInput"}
+        ]},
+        {"label": "Policies", "items": [
+          {"label": "Policies", "page": "policies", "icon": "ScrollText"},
+          {"label": "Acknowledgements", "page": "policy-acks", "icon": "BadgeCheck"}
+        ]},
+        {"label": "Reviews and pay", "items": [
+          {"label": "Review cycles", "page": "review-cycles", "icon": "RefreshCw"},
+          {"label": "Reviews", "page": "reviews", "icon": "Star"},
+          {"label": "Salary sheet", "page": "salary-sheet", "icon": "Table", "roles": "HR"}
+        ]}
+      ]
+    },
+    "labels": {
+      "entities": {"Employee": {"name": "Employee", "plural": "People", "icon": "User"}, "FormTemplate": {"name": "Onboarding form", "plural": "Onboarding forms", "icon": "FileInput"}, "FormField": {"name": "Form field", "plural": "Form fields", "icon": "TextCursorInput"}, "OnboardingCase": {"name": "Onboarding", "plural": "Onboardings", "icon": "Rocket"}, "OnboardingTask": {"name": "Onboarding task", "plural": "Onboarding tasks", "icon": "ListChecks"}, "Policy": {"name": "Policy", "plural": "Policies", "icon": "ScrollText"}, "PolicyAcknowledgement": {"name": "Acknowledgement", "plural": "Acknowledgements", "icon": "BadgeCheck"}, "ReviewCycle": {"name": "Review cycle", "plural": "Review cycles", "icon": "RefreshCw"}, "Review": {"name": "Review", "plural": "Reviews", "icon": "Star"}, "Absence": {"name": "Leave or training", "plural": "Leave and training", "icon": "Palmtree"}, "SalaryReviewLine": {
+        "name": "Salary line",
+        "plural": "Salary lines",
+        "icon": "Table"
+      }},
+      "states": {
+        "onboardingCaseFlow": {"IN_PROGRESS": {"text": "In progress", "tone": "info", "icon": "Loader"}, "COMPLETE": {"text": "Complete", "tone": "success", "icon": "CircleCheck"}, "CANCELLED": {"text": "Cancelled", "tone": "muted", "icon": "Ban"}},
+        "onboardingTaskFlow": {"TODO": {"text": "To do", "tone": "neutral", "icon": "Circle"}, "BLOCKED": {"text": "Blocked", "tone": "danger", "icon": "OctagonAlert"}, "DONE": {"text": "Done", "tone": "success", "icon": "CircleCheck"}},
+        "policyFlow": {"DRAFT": {"text": "Draft", "tone": "muted", "icon": "Pencil"}, "PUBLISHED": {"text": "Published", "tone": "success", "icon": "BookOpenCheck"}, "RETIRED": {"text": "Retired", "tone": "neutral", "icon": "Archive"}},
+        "reviewCycleFlow": {"DRAFT": {"text": "Draft", "tone": "muted", "icon": "Pencil"}, "OPEN": {"text": "Open", "tone": "primary", "icon": "DoorOpen"}, "CLOSED": {"text": "Closed", "tone": "neutral", "icon": "Lock"}},
+        "reviewFlow": {"NOT_STARTED": {"text": "Not started", "tone": "muted", "icon": "Circle"}, "SELF_ASSESSMENT": {"text": "Self assessment", "tone": "info", "icon": "PenLine"}, "MANAGER_REVIEW": {"text": "Manager review", "tone": "warning", "icon": "Eye"}, "SHARED": {"text": "Shared with employee", "tone": "primary", "icon": "Share2"}, "ACKNOWLEDGED": {"text": "Acknowledged", "tone": "success", "icon": "CircleCheck"}},
+        "absenceFlow": {"REQUESTED": {"text": "Requested", "tone": "warning", "icon": "Hourglass"}, "APPROVED": {"text": "Approved", "tone": "success", "icon": "CalendarCheck"}, "REJECTED": {"text": "Rejected", "tone": "danger", "icon": "CalendarX"}, "CANCELLED": {"text": "Cancelled", "tone": "muted", "icon": "Ban"}}
+      },
+      "enums": {
+        "Employee.department": {"ENGINEERING": {"text": "Engineering"}, "SALES": {"text": "Sales"}, "MARKETING": {"text": "Marketing"}, "OPERATIONS": {"text": "Operations"}, "FINANCE": {"text": "Finance"}, "PEOPLE": {"text": "People"}, "OTHER": {"text": "Other"}},
+        "FormField.fieldType": {"TEXT": {"text": "Text"}, "LONG_TEXT": {"text": "Long text"}, "DATE": {"text": "Date"}, "YES_NO": {"text": "Yes/No"}, "NUMBER": {"text": "Number"}, "CHOICE": {"text": "Choice"}},
+        "OnboardingTask.kind": {"CONTRACT": {"text": "Contract", "icon": "FileSignature"}, "LAPTOP": {"text": "Laptop", "icon": "Laptop"}, "ACCOUNTS": {"text": "Accounts", "icon": "KeyRound"}, "FIRST_WEEK_CHECKLIST": {"text": "First-week checklist", "icon": "ClipboardList"}},
+        "Review.rating": {"EXCEEDS": {"text": "Exceeds"}, "MEETS": {"text": "Meets"}, "PARTLY_MEETS": {"text": "Partly meets"}, "BELOW": {"text": "Below"}},
+        "Absence.kind": {"ANNUAL_LEAVE": {"text": "Annual leave"}, "SICK_LEAVE": {"text": "Sick leave"}, "TRAINING": {"text": "Training"}, "OTHER": {"text": "Other"}}
+      },
+      "fields": {"Employee.reportsTo": "Reports to", "Employee.active": "Currently employed", "OnboardingCase.startDate": "First day", "Policy.effectiveDate": "Effective from", "ReviewCycle.startDate": "Opens", "ReviewCycle.endDate": "Closes", "Absence.startDate": "From", "Absence.endDate": "To", "FormField.position": "Order", "FormTemplate.published": "In use"}
+    },
+    "pages": [
+      {"id": "home", "surface": "site", "path": "/", "title": "People Hub", "layout": "wide", "view": [
+        {"el": "section", "class": "@stepBand border-t-0 pt-4", "children": [
+          {"el": "div", "class": "flex md:flex-col items-start gap-4", "children": [
+            {"el": "span", "class": "@figureLine tabular-nums text-muted-foreground", "text": "01"},
+            {"el": "use", "view": "reportingLine"}
+          ]},
+          {"el": "div", "class": "flex flex-col gap-10", "children": [
+            {"el": "dl", "class": "grid grid-cols-2 lg:grid-cols-4 border-y border-border", "label": "Who handles each onboarding task", "children": [
+              {"el": "div", "class": "py-4 pr-4 flex flex-col gap-1", "children": [
+                {"el": "dt", "class": "@labelPlate", "text": "Contract"},
+                {"el": "dd", "class": "font-medium", "text": "People team"}
+              ]},
+              {"el": "div", "class": "py-4 pr-4 flex flex-col gap-1", "children": [
+                {"el": "dt", "class": "@labelPlate", "text": "Laptop"},
+                {"el": "dd", "class": "font-medium", "text": "IT"}
+              ]},
+              {"el": "div", "class": "py-4 pr-4 flex flex-col gap-1", "children": [
+                {"el": "dt", "class": "@labelPlate", "text": "Accounts"},
+                {"el": "dd", "class": "font-medium", "text": "IT"}
+              ]},
+              {"el": "div", "class": "py-4 pr-4 flex flex-col gap-1", "children": [
+                {"el": "dt", "class": "@labelPlate", "text": "First-week checklist"},
+                {"el": "dd", "class": "font-medium", "text": "Your manager"}
+              ]}
+            ]},
+            {"el": "h1", "class": "@tightHeadline max-w-4xl", "text": "Your first day starts here, before you walk in."},
+            {"el": "div", "class": "flex flex-wrap items-center gap-5", "children": [
+              {"el": "a", "when": "signedOut", "to": "login", "class": "@bigAction", "text": "Sign in with your work email"},
+              {"el": "a", "when": "signedIn", "to": "my-home", "class": "@bigAction", "text": "Go to my home"},
+              {"el": "a", "when": "signedOut", "to": "join", "class": "underline underline-offset-4 text-sm text-foreground", "text": "Starting soon? Set up your account"}
+            ]}
+          ]}
+        ]},
+        {"el": "section", "class": "@stepBand", "children": [
+          {"el": "span", "class": "@figureLine tabular-nums text-muted-foreground", "text": "02"},
+          {"el": "ol", "class": "grid sm:grid-cols-4 border-b border-border", "label": "The four stages of a review", "children": [
+            {"el": "li", "class": "pb-4 pr-4 flex flex-col gap-1", "children": [
+              {"el": "strong", "class": "font-medium", "text": "You write"},
+              {"el": "span", "class": "@mutedNote", "text": "Your self assessment"}
+            ]},
+            {"el": "li", "class": "pb-4 pr-4 flex flex-col gap-1", "children": [
+              {"el": "strong", "class": "font-medium", "text": "Your manager writes"},
+              {"el": "span", "class": "@mutedNote", "text": "Their assessment and a rating"}
+            ]},
+            {"el": "li", "class": "pb-4 pr-4 flex flex-col gap-1", "children": [
+              {"el": "strong", "class": "font-medium", "text": "It's shared"},
+              {"el": "span", "class": "@mutedNote", "text": "You read it in full"}
+            ]},
+            {"el": "li", "class": "pb-4 pr-4 flex flex-col gap-1", "children": [
+              {"el": "strong", "class": "font-medium", "text": "You acknowledge"},
+              {"el": "span", "class": "@mutedNote", "text": "And the review is closed"}
+            ]}
+          ]},
+          {"el": "span", "class": "hidden md:block"},
+          {"el": "div", "class": "flex flex-col gap-3 max-w-2xl", "children": [
+            {"el": "h2", "class": "text-title font-medium", "text": "Talk about the year, in writing"},
+            {"el": "p", "class": "@mutedNote", "text": "When HR opens a review cycle, everyone currently employed gets a review with their manager as reviewer."}
+          ]}
+        ]},
+        {"el": "section", "class": "@stepBand", "children": [
+          {"el": "span", "class": "@figureLine tabular-nums text-muted-foreground", "text": "03"},
+          {"el": "p", "class": "text-lede text-foreground max-w-3xl", "text": "Published policies sit in one list with their version and the date they take effect. Read one, press Acknowledge, and it's on your record; a new version asks you again."}
+        ]},
+        {"el": "section", "class": "@stepBand", "children": [
+          {"el": "span", "class": "@figureLine tabular-nums text-muted-foreground", "text": "04"},
+          {"el": "div", "class": "grid gap-8 md:grid-cols-2", "children": [
+            {"el": "h2", "class": "text-title font-medium", "text": "Ask for time off, see who's away"},
+            {"el": "p", "class": "@mutedNote", "text": "Request leave with dates and a note; your manager approves or rejects it. Approved leave and training days show on a month calendar, alongside everyone's profile and an org chart built from who reports to whom."}
+          ]}
+        ]}
+      ]},
+      {"id": "login", "surface": "site", "path": "/sign-in", "title": "Sign in", "layout": "auth", "view": [
+        {"el": "band", "tone": "surface", "pad": "lg", "width": "narrow", "class": "min-h-screen flex items-center", "children": [
+          {"el": "pattern"},
+          {"el": "div", "class": "@outlinedBox w-full max-w-md mx-auto p-8 sm:p-10 flex flex-col gap-6", "children": [
+            {"el": "div", "class": "flex items-center justify-between", "children": [{"el": "brand", "variant": "name"}, {"el": "use", "view": "badgeSlot"}]},
+            {"el": "div", "class": "flex flex-col gap-2", "children": [
+              {"el": "h1", "class": "text-title font-medium", "text": "Clip your badge on"},
+              {"el": "p", "class": "@mutedNote", "text": "Sign in with the email address you use at work."}
+            ]},
+            {"el": "form", "action": {"auth": "signIn"}, "class": "flex flex-col gap-4", "onDone": {"to": "my-home"}, "children": [
+              {"el": "field", "name": "email", "label": "Work email", "autoComplete": "email"},
+              {"el": "field", "name": "password", "label": "Password", "autoComplete": "current-password"},
+              {"el": "error"},
+              {"el": "button", "action": "submit", "class": "@bigAction w-full py-3", "text": "Sign in", "pendingText": "Signing in…"}
+            ]},
+            {"el": "p", "class": "@mutedNote border-t border-border pt-5", "children": [
+              "New here? ",
+              {"el": "a", "to": "join", "class": "text-foreground underline underline-offset-4", "text": "Set up your account"}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "join", "surface": "site", "path": "/join", "title": "Join People Hub", "layout": "auth", "view": [
+        {"el": "band", "tone": "surface", "pad": "lg", "width": "narrow", "class": "min-h-screen flex items-center", "children": [
+          {"el": "pattern"},
+          {"el": "div", "class": "@outlinedBox w-full max-w-md mx-auto p-8 sm:p-10 flex flex-col gap-6", "children": [
+            {"el": "div", "class": "flex items-center justify-between", "children": [{"el": "brand", "variant": "name"}, {"el": "use", "view": "badgeSlot"}]},
+            {"el": "div", "class": "flex flex-col gap-2", "children": [
+              {"el": "h1", "class": "text-title font-medium", "text": "Set up your account"},
+              {"el": "p", "class": "@mutedNote", "text": "Use the work email the People team gave you. Once you're in, your onboarding tasks and the policies to read are waiting on your home page."}
+            ]},
+            {"el": "form", "action": {"auth": "signIn"}, "onDone": {"to": "my-home"}},
+            {"el": "p", "class": "@mutedNote border-t border-border pt-5", "children": [
+              "Already have an account? ",
+              {"el": "a", "to": "login", "class": "text-foreground underline underline-offset-4", "text": "Sign in"}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "my-home", "surface": "hub", "path": "/hub", "title": "My home", "layout": "wide", "view": [
+        {"el": "div", "class": "flex items-start gap-5", "children": [
+          {"el": "use", "view": "badgeSlot"},
+          {"el": "pageHeader", "title": "Hello, {$user.firstName}", "lead": "What is waiting for you today: tasks to finish, policies to read, reviews and your next days off.", "actions": [{"label": "Request leave", "to": "request-leave", "icon": "Palmtree"}]}
+        ]},
+        {"el": "figures", "variant": "ruled", "class": "mt-8", "items": [
+          {"label": "Tasks still open", "entity": "OnboardingTask", "state": ["TODO", "BLOCKED"]},
+          {"label": "Policies in force", "entity": "Policy", "state": ["PUBLISHED"], "to": "policies"},
+          {"label": "Reviews in progress", "entity": "Review", "state": ["SELF_ASSESSMENT", "MANAGER_REVIEW", "SHARED"], "to": "reviews"},
+          {"label": "Leave awaiting a decision", "entity": "Absence", "state": ["REQUESTED"], "to": "leave-requests"}
+        ]},
+        {"el": "div", "class": "mt-12 grid gap-12 lg:grid-cols-[1.7fr_1fr]", "children": [
+          {"el": "section", "class": "space-y-12", "children": [
+            {"el": "div", "children": [
+              {"el": "h2", "class": "text-title font-medium text-foreground", "text": "My tasks"},
+              {"el": "p", "class": "@mutedNote mt-1", "text": "Earliest due first. Mark each one done when it is finished."},
+              {
+                "el": "each",
+                "tag": "ul",
+                "class": "mt-4",
+                "live": 30,
+                "source": {"entity": "OnboardingTask", "filter": {"state": ["TODO", "BLOCKED"]}, "sort": "dueDate:asc", "limit": 12},
+                "as": "t",
+                "empty": [
+                  {"el": "emptyState", "icon": "ListChecks", "title": "Nothing on your list", "text": "When HR starts an onboarding with tasks for you, they appear here.", "variant": "plain"}
+                ],
+                "children": [
+                  {"el": "li", "class": "@ruledRow", "children": [
+                    {"el": "div", "class": "min-w-0", "children": [
+                      {"el": "p", "class": "font-medium text-foreground", "text": "{$t.title}"},
+                      {"el": "p", "class": "@mutedNote", "text": "{$t.kind} · due {date:$t.dueDate}"}
+                    ]},
+                    {"el": "div", "class": "flex shrink-0 items-center gap-3", "children": [
+                      {"el": "status", "value": "$t.state", "size": "sm"},
+                      {"el": "button", "class": "text-sm font-medium text-primary underline-offset-4 hover:underline", "action": {"transition": "onboardingTaskFlow.done", "record": "$t"}, "text": "Mark done", "pendingText": "Saving…"}
+                    ]}
+                  ]}
+                ]
+              }
+            ]},
+            {"el": "div", "class": "@sectionRule", "roles": "ADMIN|HR|MANAGER|EMPLOYEE", "children": [
+              {"el": "h2", "class": "text-title font-medium text-foreground", "text": "My reviews"},
+              {
+                "el": "each",
+                "tag": "ul",
+                "class": "mt-4",
+                "source": {"entity": "Review", "filter": {"state": ["NOT_STARTED", "SELF_ASSESSMENT", "MANAGER_REVIEW", "SHARED"]}, "limit": 6},
+                "as": "r",
+                "empty": [
+                  {"el": "p", "class": "@mutedNote py-3", "text": "No review is open for you. HR opens a cycle and your review appears here."}
+                ],
+                "children": [
+                  {"el": "li", "children": [
+                    {"el": "a", "class": "@ruledRow hover:text-primary", "to": {"page": "review", "params": {"id": "$r.id"}}, "children": [
+                      {"el": "span", "class": "min-w-0", "children": [
+                        {"el": "strong", "class": "block font-medium", "text": "{$r.cycle}"},
+                        {"el": "small", "class": "@mutedNote", "text": "Reviewer: {$r.reviewer}"}
+                      ]},
+                      {"el": "icon", "icon": "ChevronRight"}
+                    ]}
+                  ]}
+                ]
+              }
+            ]}
+          ]},
+          {"el": "aside", "class": "space-y-10", "children": [
+            {"el": "div", "children": [
+              {"el": "h2", "class": "@labelPlate", "text": "Policies to read"},
+              {"el": "each", "tag": "ul", "class": "mt-3", "source": {"entity": "Policy", "filter": {"state": ["PUBLISHED"]}, "sort": "effectiveDate:desc", "limit": 6}, "as": "p", "empty": [{"el": "p", "class": "@mutedNote py-3", "text": "No policies are published yet."}], "children": [
+                {"el": "li", "children": [
+                  {"el": "a", "class": "@ruledRow hover:text-primary", "to": {"page": "policy-read", "params": {"id": "$p.id"}}, "children": [
+                    {"el": "span", "text": "{$p.title}"},
+                    {"el": "small", "class": "@mutedNote", "text": "v{$p.version}"}
+                  ]}
+                ]}
+              ]},
+              {"el": "a", "class": "mt-3 inline-block text-sm text-primary underline-offset-4 hover:underline", "to": "my-acks", "text": "What I have already acknowledged"}
+            ]},
+            {"el": "div", "class": "border-t border-border pt-8", "children": [
+              {"el": "h2", "class": "@labelPlate", "text": "My next days off"},
+              {
+                "el": "each",
+                "tag": "ul",
+                "class": "mt-3",
+                "source": {"entity": "Absence", "filter": {"state": ["REQUESTED", "APPROVED"]}, "sort": "startDate:asc", "range": {"days": 120}, "limit": 3},
+                "as": "a",
+                "empty": [
+                  {"el": "p", "class": "@mutedNote py-3", "text": "Nothing booked in the next four months. Request leave when you know your dates."}
+                ],
+                "children": [
+                  {"el": "li", "class": "@ruledRow", "children": [
+                    {"el": "div", "children": [
+                      {"el": "p", "class": "font-medium text-foreground", "text": "{$a.kind}"},
+                      {"el": "p", "class": "@mutedNote", "text": "{date:$a.startDate} – {date:$a.endDate}"}
+                    ]},
+                    {"el": "div", "children": [{"el": "status", "value": "$a.state", "size": "sm"}]}
+                  ]}
+                ]
+              },
+              {"el": "a", "class": "mt-3 inline-block text-sm text-primary underline-offset-4 hover:underline", "to": "absence-calendar", "text": "See the team calendar"}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "my-team", "surface": "hub", "path": "/hub/my-team", "title": "My team", "roles": "MANAGER|ADMIN", "layout": "wide", "load": {"me": {"principal": "Employee"}}, "view": [
+        {"el": "use", "view": "badgeSlot"},
+        {"el": "pageHeader", "title": "My team", "lead": "Leave to decide, reviews waiting on you and how your new starters are getting on."},
+        {"el": "figures", "variant": "ruled", "class": "mt-8", "items": [
+          {"label": "Leave to decide", "entity": "Absence", "state": ["REQUESTED"], "to": "leave-requests"},
+          {"label": "Reviews waiting on you", "entity": "Review", "state": ["MANAGER_REVIEW"], "to": "reviews"},
+          {"label": "Onboarding tasks open", "entity": "OnboardingTask", "state": ["TODO"]},
+          {"label": "Tasks blocked", "entity": "OnboardingTask", "state": ["BLOCKED"]}
+        ]},
+        {"el": "div", "class": "mt-12 grid gap-12 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]", "children": [
+          {"el": "div", "children": [
+            {"el": "section", "children": [
+              {"el": "h2", "class": "text-title font-medium", "text": "Leave to decide"},
+              {"el": "p", "class": "@mutedNote mt-1", "text": "Approved days go straight onto the leave calendar. Rejecting asks you for a reason, which the person sees."},
+              {
+                "el": "each",
+                "tag": "ul",
+                "class": "mt-4",
+                "source": {"entity": "Absence", "filter": {"state": ["REQUESTED"]}, "sort": "startDate:asc", "limit": 20},
+                "as": "a",
+                "live": 30,
+                "empty": [
+                  {"el": "emptyState", "icon": "CalendarCheck", "title": "No leave waiting for you", "text": "When someone on your team asks for time off, it lands here for you to approve.", "action": {"label": "Open the leave calendar", "to": "absence-calendar"}}
+                ],
+                "children": [
+                  {"el": "li", "class": "@ruledRow", "children": [
+                    {"el": "div", "class": "min-w-0", "children": [
+                      {"el": "p", "class": "font-medium", "text": "{$a.employee}"},
+                      {"el": "p", "class": "@mutedNote", "text": "{$a.kind} · {date:$a.startDate} to {date:$a.endDate}"}
+                    ]},
+                    {"el": "div", "class": "flex shrink-0 items-center gap-2", "children": [
+                      {"el": "button", "class": "bg-primary text-primary-foreground px-4 py-2 font-medium", "action": {"transition": "absenceFlow.approve", "record": "$a"}, "text": "Approve", "pendingText": "Approving…"},
+                      {"el": "button", "class": "border border-border px-4 py-2 font-medium hover:bg-muted", "action": {"transition": "absenceFlow.reject", "record": "$a"}, "text": "Reject"}
+                    ]}
+                  ]}
+                ]
+              }
+            ]},
+            {"el": "section", "class": "@sectionRule", "children": [
+              {"el": "h2", "class": "text-title font-medium", "text": "Reviews waiting on you"},
+              {"el": "p", "class": "@mutedNote mt-1", "text": "Self assessments are in. Add your assessment and a rating, then share it with the person."},
+              {
+                "el": "dataTable",
+                "class": "mt-4",
+                "source": {"entity": "Review", "filter": {"state": ["MANAGER_REVIEW"]}, "limit": 30},
+                "as": "r",
+                "columns": [
+                  {"label": "Person", "value": "{$r.employee}"},
+                  {"label": "Cycle", "value": "{$r.cycle}", "hide": "sm"},
+                  {"label": "Status", "status": "$r.state"}
+                ],
+                "to": {"page": "review", "params": {"id": "$r.id"}},
+                "empty": "Nothing waiting: no self assessments have come in for you yet.",
+                "caption": "Reviews waiting on you"
+              }
+            ]}
+          ]},
+          {"el": "aside", "children": [
+            {"el": "section", "children": [
+              {"el": "h2", "class": "text-lg font-medium", "text": "Your direct reports"},
+              {
+                "el": "each",
+                "tag": "ul",
+                "class": "mt-3",
+                "source": {"entity": "Employee", "filter": {"where": {"reportsTo": "$page.me.id"}}, "sort": "fullName:asc", "limit": 30},
+                "as": "p",
+                "empty": [
+                  {"el": "p", "class": "@mutedNote py-3", "text": "No one reports to you yet. HR sets who reports to whom on each profile."}
+                ],
+                "children": [
+                  {"el": "li", "class": "border-b border-border", "children": [
+                    {"el": "a", "class": "flex items-center gap-3 py-3 hover:text-primary", "to": {"page": "employee-profile", "params": {"id": "$p.id"}}, "children": [
+                      {"el": "avatar", "name": "{$p.fullName}", "size": "sm"},
+                      {"el": "span", "class": "min-w-0", "children": [
+                        {"el": "strong", "class": "block font-medium", "text": "{$p.fullName}"},
+                        {"el": "small", "class": "@mutedNote block", "text": "{$p.jobTitle}"}
+                      ]}
+                    ]}
+                  ]}
+                ]
+              }
+            ]},
+            {"el": "section", "class": "@sectionRule", "children": [
+              {"el": "h2", "class": "text-lg font-medium", "text": "Onboarding tasks still open"},
+              {
+                "el": "each",
+                "tag": "ul",
+                "class": "mt-3",
+                "source": {"entity": "OnboardingTask", "filter": {"state": ["TODO", "BLOCKED"]}, "sort": "dueDate:asc", "limit": 8},
+                "as": "t",
+                "live": 60,
+                "empty": [
+                  {"el": "p", "class": "@mutedNote py-3", "text": "Every onboarding task is done. New ones appear when HR starts an onboarding."}
+                ],
+                "children": [
+                  {"el": "li", "class": "@ruledRow", "children": [
+                    {"el": "div", "class": "min-w-0", "children": [
+                      {"el": "p", "class": "font-medium", "text": "{$t.title}"},
+                      {"el": "p", "class": "@mutedNote", "text": "Due {date:$t.dueDate} · {$t.onboarding}"}
+                    ]},
+                    {"el": "div", "children": [{"el": "status", "value": "$t.state", "size": "sm"}]}
+                  ]}
+                ]
+              },
+              {"el": "a", "class": "mt-4 inline-block font-medium text-primary underline underline-offset-4", "to": "onboardings", "text": "All onboardings"}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "hr-dashboard", "surface": "hr", "path": "/hr", "title": "HR dashboard", "roles": "HR|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Today on the people desk", "actions": [
+          {"label": "Start onboarding", "to": "onboarding-start", "icon": "Rocket"},
+          {"label": "New policy", "to": "policy-new", "icon": "ScrollText", "variant": "outline"}
+        ]},
+        {"el": "figures", "variant": "ruled", "items": [
+          {"label": "Open onboardings", "entity": "OnboardingCase", "state": ["IN_PROGRESS"], "to": "onboardings"},
+          {"label": "Tasks to do", "entity": "OnboardingTask", "state": ["TODO"], "to": "onboarding-tasks"},
+          {"label": "Policies in force", "entity": "Policy", "state": ["PUBLISHED"], "to": "policy-acks"},
+          {"label": "Reviews with managers", "entity": "Review", "state": ["MANAGER_REVIEW"], "to": "reviews"}
+        ]},
+        {"el": "div", "class": "mt-10 flex flex-wrap items-baseline gap-x-4 gap-y-2 border-y border-border py-8", "children": [
+          {"el": "stat", "class": "text-display font-medium tabular-nums text-foreground", "source": {"entity": "OnboardingTask", "filter": {"state": ["BLOCKED"]}}},
+          {"el": "p", "class": "text-lede text-foreground", "text": "onboarding tasks are blocked and waiting on someone."},
+          {"el": "a", "class": "text-sm font-medium text-primary underline", "to": "onboarding-tasks", "text": "Unblock them"}
+        ]},
+        {"el": "div", "class": "mt-10 grid gap-12 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "aside", "class": "space-y-8 lg:order-2", "children": [
+            {
+              "el": "dataTable",
+              "variant": "rows",
+              "source": {"entity": "OnboardingTask", "filter": {"state": ["BLOCKED", "TODO"]}, "sort": "dueDate:asc", "limit": 12},
+              "as": "t",
+              "columns": [
+                {"label": "Task", "value": "{$t.title} · {$t.onboarding}"},
+                {"label": "Owner", "value": "{$t.owner}", "hide": "md"},
+                {"label": "Due", "value": "{date:$t.dueDate}"},
+                {"label": "Status", "status": "$t.state"}
+              ],
+              "to": {"page": "onboarding-detail", "params": {"id": "$t.onboarding"}},
+              "empty": "Every onboarding task is done. Start an onboarding when someone new signs.",
+              "caption": "Onboarding tasks needing someone, soonest due first"
+            }
+          ]},
+          {"el": "div", "class": "space-y-8 lg:order-1", "children": [
+            {"el": "chart", "type": "progressRing", "source": {"entity": "Review", "limit": 100}, "group": "state", "title": "Review progress", "variant": "bare"},
+            {"el": "div", "class": "border-t border-border pt-6", "children": [
+              {"el": "h2", "class": "text-lg font-medium mb-2", "text": "Policies people should have read"},
+              {
+                "el": "each",
+                "tag": "div",
+                "source": {"entity": "Policy", "filter": {"state": ["PUBLISHED"]}, "sort": "effectiveDate:desc", "limit": 6},
+                "as": "p",
+                "children": [
+                  {"el": "a", "class": "@ruledRow", "to": {"page": "policy-editor", "params": {"id": "$p.id"}}, "children": [
+                    {"el": "span", "class": "font-medium", "text": "{$p.title}"},
+                    {"el": "span", "class": "@mutedNote", "text": "v{$p.version}"}
+                  ]}
+                ],
+                "empty": [
+                  {"el": "p", "class": "@mutedNote", "text": "Nothing published yet. Write a policy and publish it for people to read."}
+                ]
+              },
+              {"el": "a", "class": "mt-4 inline-block text-sm font-medium text-primary underline", "to": "policy-acks", "text": "Who is still outstanding"}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "reports", "surface": "hr", "path": "/hr/reports", "title": "Reports", "roles": "HR|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Reports", "lead": "The Monday read: onboarding progress, policy acknowledgements and the review cycle."},
+        {"el": "figures", "variant": "ruled", "items": [
+          {"label": "Tasks done this week", "entity": "OnboardingTask", "state": ["DONE"], "period": "7d", "compare": true},
+          {"label": "Tasks blocked", "entity": "OnboardingTask", "state": ["BLOCKED"]},
+          {"label": "Acknowledgements, last 30 days", "entity": "PolicyAcknowledgement", "period": "30d", "compare": true},
+          {"label": "Reviews acknowledged", "entity": "Review", "state": ["ACKNOWLEDGED"]}
+        ]},
+        {"el": "section", "class": "@sectionRule grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "div", "children": [
+            {"el": "h2", "class": "text-title font-medium", "text": "Onboarding progress"},
+            {"el": "p", "class": "@mutedNote mt-2", "text": "Every onboarding task by where it stands. Open the tasks list to chase the blocked ones."},
+            {"el": "a", "class": "mt-4 inline-block text-sm font-medium text-primary underline", "to": "onboarding-tasks", "text": "Open onboarding tasks"}
+          ]},
+          {"el": "chart", "type": "bars", "source": {"entity": "OnboardingTask", "limit": 100}, "group": "state", "title": "Onboarding tasks by status"}
+        ]},
+        {"el": "section", "class": "@sectionRule", "children": [
+          {"el": "h2", "class": "text-title font-medium mb-2", "text": "Policy acknowledgements"},
+          {"el": "p", "class": "@mutedNote mb-6", "text": "How many people have acknowledged each policy version."},
+          {"el": "chart", "type": "bars", "source": {"entity": "PolicyAcknowledgement", "limit": 100}, "group": "policy", "title": "Acknowledgements per policy version", "variant": "bare"}
+        ]},
+        {"el": "section", "class": "@sectionRule grid gap-10 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]", "children": [
+          {"el": "chart", "type": "funnel", "source": {"entity": "Review", "limit": 100}, "group": "state", "title": "Reviews by stage"},
+          {"el": "div", "children": [
+            {"el": "h2", "class": "text-title font-medium", "text": "Review completion"},
+            {"el": "p", "class": "@mutedNote mt-2", "text": "Each review from not started through to acknowledged by the employee."},
+            {"el": "a", "class": "mt-4 inline-block text-sm font-medium text-primary underline", "to": "review-cycles", "text": "Go to review cycles"}
+          ]}
+        ]}
+      ]},
+      {"id": "it-queue", "surface": "hub", "path": "/hub/it-queue", "title": "IT queue", "roles": "IT|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "IT queue", "lead": "Laptops and accounts for new hires, earliest due first. Mark each done, or block it with the reason so HR can see what is holding it up."},
+        {"el": "figures", "variant": "ruled", "class": "mt-8", "items": [
+          {"label": "Laptops to set up", "entity": "OnboardingTask", "metric": "by.kind.LAPTOP", "state": ["TODO"]},
+          {"label": "Accounts to create", "entity": "OnboardingTask", "metric": "by.kind.ACCOUNTS", "state": ["TODO"]},
+          {"label": "Blocked", "entity": "OnboardingTask", "state": ["BLOCKED"]}
+        ]},
+        {"el": "tabs", "class": "mt-10", "param": "tab", "tabs": [
+          {"id": "laptops", "label": "Laptops", "icon": "Laptop", "count": {"entity": "OnboardingTask", "filter": {"state": ["TODO", "BLOCKED"], "where": {"kind": "LAPTOP"}}}, "children": [
+            {
+              "el": "each",
+              "tag": "ul",
+              "live": 30,
+              "source": {"entity": "OnboardingTask", "filter": {"state": ["TODO", "BLOCKED"], "where": {"kind": "LAPTOP"}}, "sort": "dueDate:asc", "limit": 50},
+              "as": "t",
+              "empty": [
+                {"el": "emptyState", "icon": "Laptop", "title": "No laptops waiting", "text": "When HR starts an onboarding, the new hire's laptop task lands here.", "variant": "plain"}
+              ],
+              "children": [
+                {"el": "li", "class": "@ruledRow", "children": [
+                  {"el": "div", "children": [
+                    {"el": "p", "class": "font-medium text-foreground", "text": "{$t.title}"},
+                    {"el": "p", "class": "@mutedNote", "text": "{$t.onboarding} · due {date:$t.dueDate}"}
+                  ]},
+                  {"el": "div", "class": "flex items-center gap-3", "children": [
+                    {"el": "span", "class": "@tagPill", "text": "{$t.state}"},
+                    {"el": "button", "action": {"transition": "onboardingTaskFlow.done", "record": "$t"}, "class": "@bigAction", "text": "Mark done"},
+                    {"el": "button", "action": {"transition": "onboardingTaskFlow.block", "record": "$t"}, "class": "@quietAction", "text": "Block"},
+                    {"el": "button", "action": {"transition": "onboardingTaskFlow.unblock", "record": "$t"}, "class": "@quietAction", "text": "Unblock"}
+                  ]}
+                ]}
+              ]
+            }
+          ]},
+          {"id": "accounts", "label": "Accounts", "icon": "KeyRound", "count": {"entity": "OnboardingTask", "filter": {"state": ["TODO", "BLOCKED"], "where": {"kind": "ACCOUNTS"}}}, "children": [
+            {
+              "el": "each",
+              "tag": "ul",
+              "live": 30,
+              "source": {"entity": "OnboardingTask", "filter": {"state": ["TODO", "BLOCKED"], "where": {"kind": "ACCOUNTS"}}, "sort": "dueDate:asc", "limit": 50},
+              "as": "t",
+              "empty": [
+                {"el": "emptyState", "icon": "KeyRound", "title": "No accounts waiting", "text": "Account tasks appear here as soon as an onboarding starts.", "variant": "plain"}
+              ],
+              "children": [
+                {"el": "li", "class": "@ruledRow", "children": [
+                  {"el": "div", "children": [
+                    {"el": "p", "class": "font-medium text-foreground", "text": "{$t.title}"},
+                    {"el": "p", "class": "@mutedNote", "text": "{$t.onboarding} · due {date:$t.dueDate}"}
+                  ]},
+                  {"el": "div", "class": "flex items-center gap-3", "children": [
+                    {"el": "span", "class": "@tagPill", "text": "{$t.state}"},
+                    {"el": "button", "action": {"transition": "onboardingTaskFlow.done", "record": "$t"}, "class": "@bigAction", "text": "Mark done"},
+                    {"el": "button", "action": {"transition": "onboardingTaskFlow.block", "record": "$t"}, "class": "@quietAction", "text": "Block"},
+                    {"el": "button", "action": {"transition": "onboardingTaskFlow.unblock", "record": "$t"}, "class": "@quietAction", "text": "Unblock"}
+                  ]}
+                ]}
+              ]
+            }
+          ]},
+          {"id": "done", "label": "Done", "icon": "CircleCheck", "children": [
+            {
+              "el": "dataTable",
+              "source": {"entity": "OnboardingTask", "filter": {"state": ["DONE"]}, "sort": "dueDate:desc", "limit": 50},
+              "as": "d",
+              "columns": [
+                {"label": "Task", "value": "{$d.title}"},
+                {"label": "New hire", "value": "{$d.onboarding}"},
+                {"label": "Kind", "value": "{$d.kind}", "hide": "sm"},
+                {"label": "Due", "value": "{date:$d.dueDate}", "align": "end"}
+              ],
+              "empty": "Nothing finished yet.",
+              "caption": "Finished setup tasks"
+            }
+          ]}
+        ]}
+      ]},
+      {"id": "people", "surface": "hub", "path": "/hub/people", "title": "People", "roles": "HR|MANAGER|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "People", "lead": "Everyone at the company. Search by name or title, narrow by department, and give someone a training from their row.", "actions": [{"label": "Add employee", "to": "employee-new", "icon": "UserPlus"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Employee",
+          "columns": ["fullName", "jobTitle", "department", "reportsTo", "startDate", "active"],
+          "search": true,
+          "facets": ["department"],
+          "sort": "fullName:asc",
+          "pageSize": 25,
+          "rowLink": {"page": "employee-profile"},
+          "rowActions": {"procedures": ["assignTraining"]},
+          "empty": "No one matches that search. Clear the department filter or try a first name."
+        }}
+      ]},
+      {"id": "employee-profile", "surface": "hub", "path": "/hub/people/[id]", "title": "{$page.e.fullName}", "layout": "wide", "load": {"e": {"entity": "Employee", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "a", "class": "@mutedNote inline-flex items-center gap-1 hover:text-foreground", "to": "people", "roles": "HR|MANAGER|ADMIN", "children": [{"el": "icon", "icon": "ArrowLeft"}, "All people"]},
+        {"el": "div", "class": "mt-6 grid gap-12 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]", "children": [
+          {"el": "div", "children": [
+            {"el": "use", "view": "badgeSlot"},
+            {"el": "div", "class": "mt-4 flex items-center gap-5", "children": [
+              {"el": "avatar", "name": "{$page.e.fullName}", "size": "xl"},
+              {"el": "div", "children": [
+                {"el": "h1", "class": "@tightHeadline", "text": "{$page.e.fullName}"},
+                {"el": "p", "class": "text-lede text-muted-foreground mt-2", "text": "{$page.e.jobTitle} · {$page.e.department}"}
+              ]}
+            ]},
+            {"el": "section", "class": "@sectionRule", "children": [
+              {"el": "h2", "class": "@labelPlate", "text": "Reporting line"},
+              {"el": "div", "class": "mt-4 flex items-center gap-4", "when": {"$page.e.reportsTo": {"isNull": false}}, "children": [
+                {"el": "span", "class": "font-medium", "text": "{$page.e.fullName}"},
+                {"el": "use", "view": "reportingLine"},
+                {"el": "a", "class": "font-medium text-primary underline underline-offset-4", "to": {"page": "employee-profile", "params": {"id": "$page.e.reportsTo.id"}}, "text": "{$page.e.reportsTo}"}
+              ]},
+              {"el": "p", "class": "@mutedNote mt-4", "when": {"$page.e.reportsTo": {"isNull": true}}, "text": "{$page.e.fullName} doesn't report to anyone here: they sit at the top of the org chart."},
+              {"el": "h3", "class": "mt-8 font-medium", "text": "Reports to {$page.e.fullName}"},
+              {
+                "el": "each",
+                "tag": "ul",
+                "class": "mt-2",
+                "source": {"entity": "Employee", "filter": {"where": {"reportsTo": "$page.e.id"}}, "sort": "fullName:asc", "limit": 50},
+                "as": "p",
+                "empty": [{"el": "p", "class": "@mutedNote py-2", "text": "No direct reports."}],
+                "children": [
+                  {"el": "li", "class": "@ruledRow", "children": [
+                    {"el": "a", "class": "font-medium hover:text-primary", "to": {"page": "employee-profile", "params": {"id": "$p.id"}}, "text": "{$p.fullName}"},
+                    {"el": "span", "class": "@mutedNote", "text": "{$p.jobTitle}"}
+                  ]}
+                ]
+              },
+              {"el": "a", "class": "mt-4 inline-block @mutedNote underline underline-offset-4 hover:text-foreground", "to": "org-chart", "text": "See the whole org chart"}
+            ]},
+            {"el": "section", "class": "@sectionRule", "children": [
+              {"el": "h2", "class": "@labelPlate", "text": "Skills"},
+              {"el": "p", "class": "mt-3 text-lg", "when": {"$page.e.skills": {"isNull": false}}, "text": "{$page.e.skills}"},
+              {"el": "p", "class": "@mutedNote mt-3", "when": {"$page.e.skills": {"isNull": true}}, "text": "No skills added yet."},
+              {"el": "div", "class": "mt-6", "roles": "HR|ADMIN", "children": [
+                {"el": "block", "block": {
+                  "type": "record",
+                  "record": "e",
+                  "edit": true,
+                  "sections": [
+                    {"title": "Profile details", "icon": "IdCard", "fields": [
+                      "fullName",
+                      "workEmail",
+                      "jobTitle",
+                      "department",
+                      "startDate",
+                      "reportsTo",
+                      "phone",
+                      "active",
+                      "skills"
+                    ]}
+                  ]
+                }}
+              ]}
+            ]},
+            {"el": "section", "class": "@sectionRule", "children": [
+              {"el": "h2", "class": "@labelPlate", "text": "Leave and training"},
+              {
+                "el": "dataTable",
+                "class": "mt-3",
+                "source": {"entity": "Absence", "filter": {"where": {"employee": "$page.e.id"}}, "sort": "startDate:desc", "limit": 20},
+                "as": "a",
+                "columns": [
+                  {"label": "Type", "value": "{$a.kind}"},
+                  {"label": "Dates", "value": "{date:$a.startDate} to {date:$a.endDate}"},
+                  {"label": "Status", "status": "$a.state"}
+                ],
+                "empty": "No leave or training booked.",
+                "caption": "Leave and training"
+              }
+            ]}
+          ]},
+          {"el": "aside", "class": "lg:border-l lg:border-border lg:pl-8", "children": [
+            {"el": "div", "when": {"$page.e.active": true}, "class": "text-primary font-medium flex items-center gap-2", "children": [{"el": "icon", "icon": "BadgeCheck"}, "Currently employed"]},
+            {"el": "div", "when": {"$page.e.active": false}, "class": "text-muted-foreground font-medium flex items-center gap-2", "children": [{"el": "icon", "icon": "BadgeX"}, "No longer with the company"]},
+            {"el": "facts", "class": "mt-6", "record": "$page.e", "fields": ["department", "startDate", "workEmail", "phone", "code"]},
+            {"el": "section", "class": "@sectionRule", "roles": "HR|MANAGER|ADMIN", "children": [
+              {"el": "h2", "class": "text-lg font-medium", "text": "Book a training"},
+              {"el": "p", "class": "@mutedNote mt-1", "text": "Training days go onto the calendar as approved straight away."},
+              {"el": "form", "class": "mt-4", "action": {"procedure": "assignTraining", "record": "$page.e"}, "fields": ["startDate", "endDate", "note"], "submit": "Book training", "onDone": {"toast": "Training booked for {$page.e.fullName}"}}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "employee-new", "surface": "hr", "path": "/hr/people/new", "title": "Add employee", "roles": "HR|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Add a person to the directory"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Add a person to the directory"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Employee",
+              "mode": "create",
+              "fields": ["fullName", "workEmail", "jobTitle", "department", "startDate", "reportsTo", "phone", "active", "skills"]
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "org-chart", "surface": "hub", "path": "/hub/org-chart", "title": "Org chart", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Org chart", "lead": "Who reports to whom. Open a lead to see their team, and click any name for the full profile."},
+        {"el": "div", "class": "mt-10 grid gap-12 lg:grid-cols-[1.7fr_1fr]", "children": [
+          {"el": "section", "children": [
+            {
+              "el": "each",
+              "tag": "div",
+              "class": "space-y-2",
+              "source": {"entity": "Employee", "filter": {"where": {"active": true}}, "sort": "fullName:asc", "limit": 100},
+              "as": "lead",
+              "empty": [
+                {"el": "emptyState", "icon": "Network", "title": "No one on the chart yet", "text": "People appear here once HR adds them with who they report to.", "variant": "plain"}
+              ],
+              "children": [
+                {"el": "details", "class": "group border-b border-border", "children": [
+                  {"el": "summary", "class": "flex cursor-pointer list-none items-center justify-between gap-4 py-3", "children": [
+                    {"el": "span", "class": "flex items-center gap-3", "children": [
+                      {"el": "icon", "icon": "ChevronRight", "class": "text-muted-foreground transition-transform group-open:rotate-90"},
+                      {"el": "avatar", "name": "{$lead.fullName}", "size": "sm"},
+                      {"el": "span", "children": [
+                        {"el": "strong", "class": "block font-medium text-foreground", "text": "{$lead.fullName}"},
+                        {"el": "small", "class": "@mutedNote", "text": "{$lead.jobTitle} · {$lead.department}"}
+                      ]}
+                    ]},
+                    {"el": "a", "class": "text-sm text-primary underline-offset-4 hover:underline", "to": {"page": "employee-profile", "params": {"id": "$lead.id"}}, "text": "Profile"}
+                  ]},
+                  {"el": "div", "class": "ml-4 border-l border-border pb-4 pl-6", "children": [
+                    {
+                      "el": "each",
+                      "tag": "ul",
+                      "source": {"entity": "Employee", "filter": {"where": {"reportsTo": "$lead.id"}}, "sort": "fullName:asc", "limit": 50},
+                      "as": "r",
+                      "empty": [{"el": "p", "class": "@mutedNote py-2", "text": "No one reports to {$lead.fullName}."}],
+                      "children": [
+                        {"el": "li", "class": "relative", "children": [
+                          {"el": "a", "class": "@ruledRow hover:text-primary", "to": {"page": "employee-profile", "params": {"id": "$r.id"}}, "children": [
+                            {"el": "span", "children": [
+                              {"el": "strong", "class": "block font-medium", "text": "{$r.fullName}"},
+                              {"el": "small", "class": "@mutedNote", "text": "{$r.jobTitle}"}
+                            ]},
+                            {"el": "icon", "icon": "ChevronRight"}
+                          ]}
+                        ]}
+                      ]
+                    }
+                  ]}
+                ]}
+              ]
+            }
+          ]},
+          {"el": "aside", "class": "space-y-8", "children": [
+            {"el": "use", "view": "reportingLine"},
+            {"el": "div", "children": [
+              {"el": "h2", "class": "@labelPlate", "text": "The company"},
+              {"el": "figures", "variant": "ruled", "class": "mt-3", "items": [
+                {"label": "People currently employed", "entity": "Employee", "metric": "total"},
+                {"label": "In Engineering", "entity": "Employee", "metric": "by.department.ENGINEERING"}
+              ]}
+            ]},
+            {"el": "p", "class": "@mutedNote", "text": "The chart follows each person's Reports to. If someone sits in the wrong place, ask HR to change who they report to on their profile."}
+          ]}
+        ]}
+      ]},
+      {"id": "onboarding-forms", "surface": "hr", "path": "/hr/onboarding-forms", "title": "Onboarding forms", "roles": "HR|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "The forms new hires fill in, and which are in use"},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "FormTemplate",
+          "search": true,
+          "empty": "No forms yet. Build your first onboarding form."
+        }}
+      ]},
+      {"id": "form-builder", "surface": "hr", "path": "/hr/onboarding-forms/[id]", "title": "{$page.f.name}", "roles": "HR|ADMIN", "layout": "wide", "load": {"f": {"entity": "FormTemplate", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "onboarding-forms", "label": "All onboarding forms"}, "title": "{$page.f.name}", "lead": "{$page.f.description}"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[1fr_340px]", "children": [
+          {"el": "section", "children": [
+            {"el": "h2", "class": "@labelPlate mb-2", "text": "Fields, in the order a new hire sees them"},
+            {
+              "el": "dataTable",
+              "source": {"entity": "FormField", "filter": {"where": {"form": "$page.f"}}, "sort": "position:asc", "limit": 100},
+              "as": "x",
+              "columns": [
+                {"label": "Order", "value": "{$x.position}"},
+                {"label": "Label", "value": "{$x.label}"},
+                {"label": "Type", "value": "{$x.fieldType}"},
+                {"label": "Required", "value": "{$x.required}", "hide": "sm"},
+                {"label": "Choices", "value": "{$x.choices}", "hide": "md"}
+              ],
+              "empty": "No fields yet. Add the first one beside this list.",
+              "caption": "Form fields"
+            },
+            {"el": "div", "class": "@sectionRule", "children": [
+              {"el": "h2", "class": "text-title font-medium mb-4", "text": "Move a field"},
+              {"el": "each", "source": {"entity": "FormField", "filter": {"where": {"form": "$page.f"}}, "sort": "position:asc", "limit": 100}, "as": "x", "children": [
+                {"el": "div", "class": "@ruledRow", "children": [
+                  {"el": "span", "text": "{$x.position}. {$x.label}"},
+                  {"el": "form", "action": {"procedure": "moveFormField", "record": "$x"}, "fields": ["position"], "submit": "Move"}
+                ]}
+              ]}
+            ]}
+          ]},
+          {"el": "aside", "class": "space-y-8", "children": [
+            {"el": "div", "class": "@outlinedBox", "children": [
+              {"el": "h2", "class": "font-medium mb-3", "text": "Add a field"},
+              {
+                "el": "form",
+                "action": {"procedure": "addFormField", "record": "$page.f"},
+                "fields": [
+                  "label",
+                  "fieldType",
+                  "required",
+                  {"name": "choices", "hint": "For a choice field: options separated by commas."}
+                ],
+                "submit": "Add field"
+              }
+            ]},
+            {"el": "div", "children": [
+              {"el": "p", "class": "@labelPlate", "text": "In use"},
+              {"el": "p", "class": "mt-1", "text": "{$page.f.published}"},
+              {"el": "p", "class": "@mutedNote mt-2", "text": "Only forms in use can be chosen when starting an onboarding."}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "form-fields", "surface": "hr", "path": "/hr/form-fields", "title": "Form fields", "roles": "HR|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Every field across onboarding forms", "actions": [{"label": "New form field", "to": "form-field-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "FormField",
+          "search": true,
+          "empty": "No fields yet. Add fields from the form builder.",
+          "facets": ["fieldType"]
+        }}
+      ]},
+      {"id": "form-field-new", "surface": "hr", "path": "/hr/form-fields/new", "title": "Add form field", "roles": "HR|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "form-fields", "label": "Form fields"}, "lead": "Add a single field to a form"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Add a single field to a form"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "FormField",
+              "mode": "create",
+              "fields": ["form", "label", "fieldType", "required", "choices", "position"],
+              "onSuccess": {"page": "form-fields"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "onboardings", "surface": "hub", "path": "/hub/onboardings", "title": "Onboardings", "roles": "HR|MANAGER|ADMIN", "layout": "wide", "view": [
+        {"el": "use", "view": "badgeSlot"},
+        {"el": "pageHeader", "title": "Onboardings", "lead": "Every new hire, folded by stage. Open one to see their tasks and form answers.", "children": [
+          {"el": "a", "to": "onboarding-start", "roles": "HR|ADMIN", "class": "@bigAction inline-flex items-center gap-2", "children": [{"el": "icon", "icon": "Rocket"}, "Start onboarding"]}
+        ]},
+        {"el": "figures", "items": [
+          {"label": "In progress", "entity": "OnboardingCase", "state": ["IN_PROGRESS"]},
+          {"label": "Tasks blocked", "entity": "OnboardingTask", "state": ["BLOCKED"], "to": "onboarding-tasks"},
+          {"label": "Tasks to do", "entity": "OnboardingTask", "state": ["TODO"]}
+        ]},
+        {"el": "div", "class": "@sectionRule", "children": [
+          {"el": "board", "source": {"entity": "OnboardingCase"}, "as": "o", "title": "{$o.employee}", "subtitle": "First day {date:$o.startDate}", "meta": "{$o.code} · {$o.form}", "due": "$o.startDate", "to": {"page": "onboarding-detail", "params": {"id": "$o.id"}}, "live": 30}
+        ]}
+      ]},
+      {"id": "onboarding-detail", "surface": "hub", "path": "/hub/onboardings/[id]", "title": "Onboarding {$page.c.code}", "roles": "HR|MANAGER|ADMIN", "layout": "wide", "load": {"c": {"entity": "OnboardingCase", "by": {"id": "$param.id"}, "live": 20}}, "view": [
+        {"el": "a", "class": "@mutedNote inline-flex items-center gap-1 hover:text-foreground", "to": "onboardings", "children": [{"el": "icon", "icon": "ArrowLeft"}, "All onboardings"]},
+        {"el": "div", "class": "mt-6 grid gap-12 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]", "children": [
+          {"el": "div", "children": [
+            {"el": "use", "view": "badgeSlot"},
+            {"el": "h1", "class": "@tightHeadline mt-4", "text": "{$page.c.employee}"},
+            {"el": "p", "class": "text-lede text-muted-foreground mt-3", "text": "First day {date:$page.c.startDate} · {$page.c.code}"},
+            {"el": "section", "class": "@sectionRule", "children": [
+              {"el": "h2", "class": "text-title font-medium", "text": "Tasks"},
+              {"el": "p", "class": "@mutedNote mt-1", "text": "Contract sits with HR, laptop and accounts with IT, and the first-week checklist with the manager."},
+              {
+                "el": "each",
+                "tag": "ul",
+                "class": "mt-4",
+                "source": {"entity": "OnboardingTask", "filter": {"where": {"onboarding": "$page.c.id"}}, "sort": "dueDate:asc", "limit": 30},
+                "as": "t",
+                "live": 20,
+                "empty": [{"el": "p", "class": "@mutedNote py-3", "text": "This onboarding has no tasks yet."}],
+                "children": [
+                  {"el": "li", "class": "@ruledRow flex-wrap", "children": [
+                    {"el": "div", "class": "min-w-0", "children": [
+                      {"el": "p", "class": "font-medium", "text": "{$t.title}"},
+                      {"el": "p", "class": "@mutedNote", "text": "{$t.kind} · due {date:$t.dueDate} · {$t.owner}"},
+                      {"el": "p", "class": "text-sm text-destructive mt-1", "when": {"$t.state": "BLOCKED"}, "text": "Blocked: {$t.blockedReason}"}
+                    ]},
+                    {"el": "div", "class": "flex shrink-0 items-center gap-2", "children": [
+                      {"el": "div", "children": [{"el": "status", "value": "$t.state", "size": "sm"}]},
+                      {"el": "button", "class": "bg-primary text-primary-foreground px-3 py-1.5 text-sm font-medium", "action": {"transition": "onboardingTaskFlow.done", "record": "$t"}, "text": "Mark done", "pendingText": "Saving…"},
+                      {"el": "button", "class": "border border-border px-3 py-1.5 text-sm font-medium hover:bg-muted", "action": {"transition": "onboardingTaskFlow.block", "record": "$t"}, "text": "Block"},
+                      {"el": "button", "class": "border border-border px-3 py-1.5 text-sm font-medium hover:bg-muted", "action": {"transition": "onboardingTaskFlow.unblock", "record": "$t"}, "text": "Unblock"}
+                    ]}
+                  ]}
+                ]
+              }
+            ]},
+            {"el": "section", "class": "@sectionRule", "children": [
+              {"el": "h2", "class": "text-title font-medium", "text": "Form answers"},
+              {"el": "p", "class": "@mutedNote mt-1", "text": "From the form {$page.c.form}."},
+              {"el": "p", "class": "mt-4 whitespace-pre-line leading-relaxed", "when": {"$page.c.answers": {"isNull": false}}, "text": "{$page.c.answers}"},
+              {"el": "p", "class": "@mutedNote mt-4", "when": {"$page.c.answers": {"isNull": true}}, "text": "No answers yet. They appear here once the new hire fills in the form."}
+            ]},
+            {"el": "section", "class": "@sectionRule", "children": [
+              {"el": "h2", "class": "text-title font-medium", "text": "History"},
+              {"el": "block", "block": {
+                "type": "timeline",
+                "record": "c",
+                "workflow": "onboardingCaseFlow",
+                "showNotes": true
+              }}
+            ]}
+          ]},
+          {"el": "aside", "class": "lg:border-l lg:border-border lg:pl-8", "children": [
+            {"el": "div", "children": [{"el": "status", "value": "$page.c.state", "size": "lg"}]},
+            {"el": "div", "class": "mt-6 grid gap-2", "roles": "HR|ADMIN", "when": {"$page.c.state": "IN_PROGRESS"}, "children": [
+              {"el": "button", "class": "@bigAction w-full", "action": {"transition": "onboardingCaseFlow.complete", "record": "$page.c"}, "text": "Mark onboarding complete", "pendingText": "Completing…", "unavailable": "disable"},
+              {"el": "p", "class": "@mutedNote", "text": "Every task needs to be done first."},
+              {"el": "button", "class": "@quietAction w-full mt-2", "action": {"transition": "onboardingCaseFlow.cancel", "record": "$page.c"}, "text": "Cancel onboarding"}
+            ]},
+            {"el": "p", "class": "@mutedNote mt-4", "when": {"$page.c.state": "CANCELLED"}, "text": "Cancelled: {$page.c.cancelReason}"},
+            {"el": "facts", "class": "mt-8", "record": "$page.c", "fields": ["employee", "startDate", "form", "completedAt"]},
+            {"el": "a", "class": "mt-6 inline-block font-medium text-primary underline underline-offset-4", "to": {"page": "employee-profile", "params": {"id": "$page.c.employee.id"}}, "text": "Open {$page.c.employee}'s profile"}
+          ]}
+        ]}
+      ]},
+      {"id": "onboarding-start", "surface": "hr", "path": "/hr/onboardings/start", "title": "Start onboarding", "roles": "HR|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "onboardings", "label": "Onboardings"}, "lead": "Pick the new hire, the form they fill in and their first day."},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[1fr_320px]", "children": [
+          {"el": "form", "action": {"procedure": "startOnboarding"}, "onDone": {"to": "onboardings"}, "class": "space-y-6", "children": [
+            {"el": "label", "for": "employee", "class": "@labelPlate", "text": "New hire"},
+            {"el": "choice", "name": "employee", "as": "e", "source": {"entity": "Employee", "sort": "fullName:asc", "limit": 100}, "option": {
+              "class": "@ruledRow aria-checked:font-medium aria-checked:text-primary",
+              "children": ["{$e.fullName}"]
+            }},
+            {"el": "label", "for": "form", "class": "@labelPlate", "text": "Onboarding form"},
+            {"el": "choice", "name": "form", "as": "f", "source": {"entity": "FormTemplate", "sort": "name:asc", "limit": 100}, "option": {
+              "class": "@ruledRow aria-checked:font-medium aria-checked:text-primary",
+              "children": ["{$f.name}"]
+            }},
+            {"el": "field", "name": "startDate", "label": "First day"},
+            {"el": "error"},
+            {"el": "button", "action": "submit", "class": "@bigAction", "text": "Start onboarding", "pendingText": "Starting…"}
+          ]},
+          {"el": "aside", "class": "border-l border-border pl-6 space-y-4", "children": [
+            {"el": "h2", "class": "font-medium", "text": "What happens next"},
+            {"el": "p", "class": "@mutedNote", "text": "Tasks are created and given out by kind: the contract to HR, the laptop and accounts to IT, the first-week checklist to the new hire's manager."},
+            {"el": "p", "class": "@mutedNote", "text": "Each owner is notified, and the onboarding appears on the board as in progress."}
+          ]}
+        ]}
+      ]},
+      {"id": "onboarding-tasks", "surface": "hub", "path": "/hub/onboarding-tasks", "title": "Onboarding tasks", "roles": "HR|MANAGER|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Onboarding tasks", "lead": "Contracts, laptops, accounts and first-week checklists for every new hire. Blocked ones come first."},
+        {"el": "figures", "items": [
+          {"label": "Blocked", "entity": "OnboardingTask", "state": ["BLOCKED"]},
+          {"label": "To do", "entity": "OnboardingTask", "state": ["TODO"]},
+          {"label": "Done", "entity": "OnboardingTask", "state": ["DONE"]}
+        ]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "OnboardingTask",
+          "columns": ["title", "kind", "onboarding", "owner", "dueDate"],
+          "tabs": [
+            {"label": "Blocked", "state": ["BLOCKED"]},
+            {"label": "To do", "state": ["TODO"]},
+            {"label": "Done", "state": ["DONE"]}
+          ],
+          "search": true,
+          "facets": ["kind", "owner"],
+          "sort": "dueDate:asc",
+          "pageSize": 30,
+          "rowActions": {"transitions": true},
+          "empty": "Nothing here. Tasks appear when HR starts an onboarding."
+        }}
+      ]},
+      {"id": "policies", "surface": "hub", "path": "/hub/policies", "title": "Policies", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Policies", "lead": "The rules we all work by. Read each published version and acknowledge it.", "actions": [
+          {"label": "My acknowledgements", "to": "my-acks", "icon": "BadgeCheck", "variant": "outline"}
+        ]},
+        {
+          "el": "dataTable",
+          "source": {"entity": "Policy", "filter": {"state": ["PUBLISHED"]}, "sort": "effectiveDate:desc", "limit": 100},
+          "as": "p",
+          "caption": "Published policies",
+          "columns": [
+            {"label": "Policy", "value": "{$p.title}"},
+            {"label": "Version", "value": "{$p.version}"},
+            {"label": "Effective from", "value": "{date:$p.effectiveDate}", "hide": "sm"},
+            {"label": "Status", "status": "$p.state"}
+          ],
+          "to": {"page": "policy-read", "params": {"id": "$p.id"}},
+          "empty": "No policies are published yet. HR will post them here."
+        },
+        {"el": "div", "class": "@sectionRule", "children": [
+          {"el": "h2", "class": "text-title font-medium", "text": "Already acknowledged"},
+          {"el": "p", "class": "@mutedNote", "text": "Your most recent confirmations. A new version needs a fresh acknowledgement."},
+          {
+            "el": "each",
+            "tag": "div",
+            "source": {"entity": "PolicyAcknowledgement", "sort": "acknowledgedAt:desc", "limit": 8},
+            "as": "a",
+            "children": [
+              {"el": "div", "class": "@ruledRow", "children": [
+                {"el": "span", "text": "{$a.policy}"},
+                {"el": "time", "class": "@mutedNote", "text": "{date:$a.acknowledgedAt}"}
+              ]}
+            ],
+            "empty": [
+              {"el": "emptyState", "icon": "ScrollText", "title": "Nothing acknowledged yet", "text": "Open a policy above, read it, and press Acknowledge."}
+            ]
+          }
+        ]}
+      ]},
+      {"id": "policy-read", "surface": "hub", "path": "/hub/policies/[id]", "title": "{$page.p.title}", "layout": "wide", "load": {"p": {"entity": "Policy", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "policies", "label": "All policies"}, "title": "{$page.p.title}", "lead": "Version {$page.p.version}, in force from {date:$page.p.effectiveDate}"},
+        {"el": "div", "class": "mt-10 grid gap-12 lg:grid-cols-[1.8fr_1fr]", "children": [
+          {"el": "article", "class": "max-w-prose", "children": [
+            {"el": "div", "class": "whitespace-pre-line text-base leading-relaxed text-foreground", "text": "{$page.p.body}"}
+          ]},
+          {"el": "aside", "class": "space-y-8 lg:border-l lg:border-border lg:pl-8", "children": [
+            {"el": "div", "children": [{"el": "status", "value": "$page.p.state"}]},
+            {"el": "div", "when": {"$page.p.state": "PUBLISHED"}, "roles": "EMPLOYEE", "class": "space-y-3", "children": [
+              {"el": "p", "class": "text-sm text-foreground", "text": "Read it through, then confirm. Your acknowledgement is recorded against this version with today's date, and HR can see it."},
+              {"el": "button", "class": "@bigAction w-full", "action": {"procedure": "acknowledgePolicy", "record": "$page.p"}, "text": "I have read this policy", "pendingText": "Recording…"}
+            ]},
+            {"el": "p", "when": {"$page.p.state": "RETIRED"}, "class": "@mutedNote", "text": "This version is retired and no longer needs acknowledging."},
+            {"el": "facts", "record": "$page.p", "fields": ["version", "effectiveDate", "publishedAt"]},
+            {"el": "a", "class": "inline-block text-sm text-primary underline-offset-4 hover:underline", "to": "my-acks", "text": "Policies I have acknowledged"}
+          ]}
+        ]}
+      ]},
+      {"id": "policy-editor", "surface": "hr", "path": "/hr/policies/[id]", "title": "{$page.policy.title}", "roles": "HR|ADMIN", "layout": "wide", "load": {"policy": {"entity": "Policy", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "policies", "label": "All policies"}, "title": "{$page.policy.title}", "lead": "Version {$page.policy.version} · effective from {date:$page.policy.effectiveDate}"},
+        {"el": "div", "class": "grid gap-12 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]", "children": [
+          {"el": "div", "children": [
+            {"el": "article", "class": "border-t border-border pt-6", "children": [
+              {"el": "p", "class": "@labelPlate mb-3", "text": "Policy text"},
+              {"el": "p", "class": "whitespace-pre-line leading-relaxed text-foreground", "text": "{$page.policy.body}"}
+            ]},
+            {"el": "section", "class": "@sectionRule", "children": [
+              {"el": "h2", "class": "text-title font-medium mb-1", "text": "Edit this version"},
+              {"el": "p", "class": "@mutedNote mb-6", "text": "Use # for headings and - for bullet points. For changes people must re-read, create a new version instead."},
+              {"el": "block", "block": {
+                "type": "form",
+                "entity": "Policy",
+                "mode": "edit",
+                "record": "policy",
+                "fields": ["title", "version", "body", "effectiveDate"],
+                "onSuccess": {"toast": "Policy saved"}
+              }}
+            ]}
+          ]},
+          {"el": "aside", "class": "space-y-8", "children": [
+            {"el": "div", "class": "border-t border-border pt-6 space-y-4", "children": [
+              {"el": "div", "children": [{"el": "status", "value": "$page.policy.state", "size": "lg"}]},
+              {"el": "div", "class": "flex flex-wrap gap-3", "children": [
+                {"el": "button", "class": "@bigAction", "action": {"transition": "policyFlow.publish", "record": "$page.policy"}, "text": "Publish for everyone", "pendingText": "Publishing…"},
+                {"el": "button", "class": "@quietAction", "action": {"transition": "policyFlow.retire", "record": "$page.policy"}, "text": "Retire this version", "pendingText": "Retiring…"}
+              ]},
+              {"el": "facts", "record": "$page.policy", "fields": ["version", "effectiveDate", "publishedAt", "retiredAt"]}
+            ]},
+            {"el": "div", "class": "border-t border-border pt-6", "children": [
+              {"el": "h2", "class": "text-lg font-medium mb-2", "text": "Acknowledged by"},
+              {
+                "el": "each",
+                "tag": "div",
+                "live": 30,
+                "source": {"entity": "PolicyAcknowledgement", "filter": {"where": {"policy": "$page.policy"}}, "sort": "acknowledgedAt:desc", "limit": 100},
+                "as": "a",
+                "children": [
+                  {"el": "div", "class": "@ruledRow", "children": [
+                    {"el": "span", "class": "font-medium", "text": "{$a.employee}"},
+                    {"el": "time", "class": "@mutedNote", "text": "{date:$a.acknowledgedAt}"}
+                  ]}
+                ],
+                "empty": [
+                  {"el": "p", "class": "@mutedNote", "text": "No one has acknowledged this version yet. Once it is published, people see it on their Policies page."}
+                ]
+              }
+            ]},
+            {"el": "div", "class": "border-t border-border pt-6", "children": [
+              {"el": "h2", "class": "text-lg font-medium mb-2", "text": "History"},
+              {"el": "block", "block": {"type": "timeline", "record": "policy", "workflow": "policyFlow"}}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "policy-new", "surface": "hr", "path": "/hr/policies/new", "title": "New policy", "roles": "HR|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Start a policy draft"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Start a policy draft"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Policy",
+              "mode": "create",
+              "fields": ["title", "version", "body", "effectiveDate"]
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "policy-acks", "surface": "hr", "path": "/hr/acknowledgements", "title": "Policy acknowledgements", "roles": "HR|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Who has confirmed which policy version"},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "PolicyAcknowledgement",
+          "search": false,
+          "sort": "acknowledgedAt:desc",
+          "empty": "Nobody has acknowledged a policy yet."
+        }}
+      ]},
+      {"id": "my-acks", "surface": "hub", "path": "/hub/my-acknowledgements", "title": "My acknowledgements", "layout": "narrow", "view": [
+        {"el": "pageHeader", "title": "My acknowledgements", "lead": "Each policy version you have confirmed you read, and when."},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "PolicyAcknowledgement",
+          "scope": "own",
+          "columns": ["policy", "acknowledgedAt"],
+          "sort": "acknowledgedAt:desc",
+          "empty": "You haven't acknowledged a policy yet. Open Policies to read the ones waiting for you."
+        }},
+        {"el": "p", "class": "@sectionRule @mutedNote", "children": [{"el": "a", "to": "policies", "text": "Go to policies"}]}
+      ]},
+      {"id": "review-cycles", "surface": "hr", "path": "/hr/review-cycles", "title": "Review cycles", "roles": "HR|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Rounds of performance reviews", "actions": [{"label": "New review cycle", "to": "review-cycle-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "ReviewCycle",
+          "search": true,
+          "rowLink": {"page": "review-cycle"},
+          "empty": "No cycles yet. Create one, then open it to create everyone's review.",
+          "tabs": [
+            {"label": "All"},
+            {"label": "Draft", "state": ["DRAFT"]},
+            {"label": "Open", "state": ["OPEN"]},
+            {"label": "Closed", "state": ["CLOSED"]}
+          ]
+        }}
+      ]},
+      {"id": "review-cycle", "surface": "hr", "path": "/hr/review-cycles/[id]", "title": "Review cycle", "roles": "HR|ADMIN", "layout": "wide", "load": {"r": {"entity": "ReviewCycle", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "review-cycles", "label": "Review cycles"}, "title": "{$page.r.name}", "lead": "One cycle and its reviews", "children": [{"el": "status", "value": "$page.r.state", "size": "md"}]},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_20rem]", "children": [
+          {"el": "div", "class": "grid min-w-0 content-start gap-10", "children": [
+            {"el": "block", "block": {"type": "record", "record": "r"}},
+            {"el": "block", "block": {
+              "type": "related",
+              "record": "r",
+              "include": "reviews",
+              "columns": ["employee", "reviewer", "rating"],
+              "title": "Reviews"
+            }}
+          ]},
+          {"el": "div", "class": "grid min-w-0 content-start gap-8", "children": [
+            {"el": "block", "block": {"type": "workflowActions", "record": "r", "workflow": "reviewCycleFlow"}},
+            {"el": "block", "block": {
+              "type": "timeline",
+              "record": "r",
+              "workflow": "reviewCycleFlow",
+              "title": "History"
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "review-cycle-new", "surface": "hr", "path": "/hr/review-cycles/new", "title": "New review cycle", "roles": "HR|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "review-cycles", "label": "Review cycles"}, "lead": "Set the name and dates of a review round"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Set the name and dates of a review round"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "ReviewCycle",
+              "mode": "create",
+              "fields": ["name", "startDate", "endDate"],
+              "onSuccess": {"page": "review-cycles"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "reviews", "surface": "hub", "path": "/hub/reviews", "title": "Reviews", "roles": "HR|MANAGER|EMPLOYEE|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Reviews", "lead": "Performance reviews in every cycle, from self assessment to acknowledgement."},
+        {"el": "tabs", "param": "tab", "tabs": [
+          {"id": "open", "label": "In progress", "count": {"entity": "Review", "filter": {"state": ["NOT_STARTED", "SELF_ASSESSMENT", "MANAGER_REVIEW", "SHARED"]}}, "children": [
+            {
+              "el": "dataTable",
+              "source": {"entity": "Review", "filter": {"state": ["NOT_STARTED", "SELF_ASSESSMENT", "MANAGER_REVIEW", "SHARED"]}, "limit": 100},
+              "as": "r",
+              "caption": "Reviews in progress",
+              "columns": [
+                {"label": "Person", "value": "{$r.employee}"},
+                {"label": "Cycle", "value": "{$r.cycle}", "hide": "sm"},
+                {"label": "Reviewer", "value": "{$r.reviewer}", "hide": "md"},
+                {"label": "Status", "status": "$r.state"}
+              ],
+              "to": {"page": "review", "params": {"id": "$r.id"}},
+              "empty": "No reviews in progress. They appear when HR opens a review cycle."
+            }
+          ]},
+          {"id": "done", "label": "Acknowledged", "children": [
+            {
+              "el": "dataTable",
+              "source": {"entity": "Review", "filter": {"state": ["ACKNOWLEDGED"]}, "limit": 100},
+              "as": "r",
+              "caption": "Acknowledged reviews",
+              "columns": [
+                {"label": "Person", "value": "{$r.employee}"},
+                {"label": "Cycle", "value": "{$r.cycle}", "hide": "sm"},
+                {"label": "Rating", "value": "{$r.rating}"},
+                {"label": "Status", "status": "$r.state"}
+              ],
+              "to": {"page": "review", "params": {"id": "$r.id"}},
+              "empty": "No finished reviews yet."
+            }
+          ]}
+        ]}
+      ]},
+      {"id": "review", "surface": "hub", "path": "/hub/reviews/[id]", "title": "Review", "roles": "HR|MANAGER|EMPLOYEE|ADMIN", "layout": "wide", "load": {"r": {"entity": "Review", "by": {"id": "$param.id"}, "live": 20}}, "view": [
+        {"el": "a", "class": "@mutedNote inline-flex items-center gap-1 hover:text-foreground", "to": "reviews", "children": [{"el": "icon", "icon": "ArrowLeft"}, "All reviews"]},
+        {"el": "div", "class": "mt-6 grid gap-12 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]", "children": [
+          {"el": "div", "children": [
+            {"el": "use", "view": "badgeSlot"},
+            {"el": "h1", "class": "@tightHeadline mt-4", "text": "{$page.r.employee}"},
+            {"el": "p", "class": "text-lede text-muted-foreground mt-3", "text": "{$page.r.cycle} · reviewed by {$page.r.reviewer}"},
+            {"el": "section", "class": "@sectionRule", "children": [
+              {"el": "h2", "class": "text-title font-medium", "text": "Self assessment"},
+              {"el": "div", "class": "mt-4", "roles": "EMPLOYEE", "when": {"$page.r.state": "SELF_ASSESSMENT"}, "children": [
+                {"el": "p", "class": "@mutedNote mb-4", "text": "What went well this cycle, what was hard, and what you want to do next. Save as often as you like; your manager sees it once you submit."},
+                {"el": "block", "block": {
+                  "type": "form",
+                  "entity": "Review",
+                  "mode": "edit",
+                  "record": "r",
+                  "fields": ["selfAssessment"]
+                }}
+              ]},
+              {"el": "p", "class": "mt-4 whitespace-pre-line leading-relaxed", "when": {"$page.r.selfAssessment": {"isNull": false}}, "text": "{$page.r.selfAssessment}"},
+              {
+                "el": "p",
+                "class": "@mutedNote mt-4",
+                "when": {"all": [
+                  {"$page.r.selfAssessment": {"isNull": true}},
+                  {"$page.r.withoutSelfAssessment": true}
+                ]},
+                "text": "Reviewed without a self assessment: none came in before the cycle closed."
+              },
+              {
+                "el": "p",
+                "class": "@mutedNote mt-4",
+                "when": {"all": [
+                  {"$page.r.selfAssessment": {"isNull": true}},
+                  {"$page.r.withoutSelfAssessment": false}
+                ]},
+                "text": "Not written yet."
+              }
+            ]},
+            {"el": "section", "class": "@sectionRule", "children": [
+              {"el": "h2", "class": "text-title font-medium", "text": "Manager assessment"},
+              {"el": "div", "class": "mt-4", "roles": "MANAGER|ADMIN", "when": {"$page.r.state": "MANAGER_REVIEW"}, "children": [
+                {"el": "p", "class": "@mutedNote mb-4", "text": "Write your assessment and choose a rating. Both are needed before you can share the review."},
+                {"el": "block", "block": {
+                  "type": "form",
+                  "entity": "Review",
+                  "mode": "edit",
+                  "record": "r",
+                  "fields": ["managerAssessment", "rating"]
+                }}
+              ]},
+              {"el": "div", "when": {"$page.r.state": ["SHARED", "ACKNOWLEDGED"]}, "children": [
+                {"el": "p", "class": "mt-4 @labelPlate", "text": "Rating"},
+                {"el": "p", "class": "@figureLine mt-1", "text": "{$page.r.rating}"},
+                {"el": "p", "class": "mt-6 whitespace-pre-line leading-relaxed", "text": "{$page.r.managerAssessment}"}
+              ]},
+              {"el": "p", "class": "@mutedNote mt-4", "when": {"$page.r.state": ["NOT_STARTED", "SELF_ASSESSMENT"]}, "text": "The manager writes this once the self assessment is in."}
+            ]},
+            {"el": "section", "class": "@sectionRule", "children": [
+              {"el": "h2", "class": "text-title font-medium", "text": "History"},
+              {"el": "block", "block": {"type": "timeline", "record": "r", "workflow": "reviewFlow"}}
+            ]}
+          ]},
+          {"el": "aside", "class": "lg:border-l lg:border-border lg:pl-8", "children": [
+            {"el": "div", "children": [{"el": "status", "value": "$page.r.state", "size": "lg"}]},
+            {"el": "div", "class": "mt-6 grid gap-3", "children": [
+              {"el": "button", "class": "@bigAction w-full", "action": {"transition": "reviewFlow.start", "record": "$page.r"}, "text": "Start review", "pendingText": "Starting…"},
+              {"el": "button", "class": "@bigAction w-full", "action": {"transition": "reviewFlow.submitSelf", "record": "$page.r"}, "text": "Submit self assessment", "pendingText": "Submitting…", "unavailable": "disable"},
+              {"el": "button", "class": "@bigAction w-full", "action": {"transition": "reviewFlow.share", "record": "$page.r"}, "text": "Share with {$page.r.employee}", "pendingText": "Sharing…", "unavailable": "disable"},
+              {"el": "button", "class": "@bigAction w-full", "action": {"transition": "reviewFlow.acknowledge", "record": "$page.r"}, "text": "I've read my review", "pendingText": "Saving…"},
+              {"el": "button", "class": "@quietAction w-full", "action": {"transition": "reviewFlow.reviewWithoutSelf", "record": "$page.r"}, "text": "Review without self assessment"}
+            ]},
+            {"el": "p", "class": "@mutedNote mt-4", "when": {"$page.r.state": "SELF_ASSESSMENT"}, "text": "Submitting tells your manager it's ready. HR is told about any review finished without a self assessment."},
+            {"el": "facts", "class": "mt-8", "record": "$page.r", "fields": [
+              "cycle",
+              "employee",
+              "reviewer",
+              "selfSubmittedAt",
+              "sharedAt",
+              "acknowledgedAt"
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "absence-calendar", "surface": "hub", "path": "/hub/calendar", "title": "Leave and training calendar", "layout": "wide", "query": {"department": {"of": "Employee.department"}}, "view": [
+        {"el": "pageHeader", "title": "Who's away", "lead": "Approved leave and training days, person by person.", "actions": [{"label": "Request leave", "to": "request-leave", "icon": "Palmtree"}]},
+        {
+          "el": "each",
+          "as": "d",
+          "groupBy": {"day": "startDate"},
+          "source": {"entity": "Absence", "filter": {"state": ["APPROVED"]}, "range": {"days": 31}, "sort": "startDate:asc", "limit": 100},
+          "empty": [{"el": "p", "class": "@mutedNote", "text": "Nobody is away in the next month."}],
+          "children": [
+            {"el": "h2", "class": "@labelPlate pt-6", "text": "{weekday:$d.date} · {date:$d.date}"},
+            {"el": "each", "tag": "ul", "source": "$d.items", "as": "a", "children": [
+              {"el": "li", "class": "@ruledRow", "children": [
+                {"el": "p", "text": "{$a.employee} · {$a.kind}"},
+                {"el": "p", "class": "@mutedNote", "text": "{date:$a.startDate} – {date:$a.endDate}"}
+              ]}
+            ]}
+          ]
+        },
+        {"el": "div", "class": "@sectionRule", "children": [
+          {"el": "p", "class": "@mutedNote", "text": "Only approved days show here. Requests waiting for a manager are on the leave list."},
+          {"el": "a", "to": "leave-requests", "class": "text-sm font-medium text-foreground underline", "text": "Open leave and training"}
+        ]}
+      ]},
+      {"id": "leave-requests", "surface": "hub", "path": "/hub/leave", "title": "Leave and training", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Leave and training", "lead": "Requests waiting for a decision, and every day already agreed.", "actions": [
+          {"label": "Request leave", "to": "request-leave", "icon": "Palmtree"},
+          {"label": "Calendar", "to": "absence-calendar", "icon": "CalendarDays", "variant": "outline"}
+        ]},
+        {"el": "tabs", "param": "tab", "tabs": [
+          {"id": "waiting", "label": "Waiting", "count": {"entity": "Absence", "filter": {"state": ["REQUESTED"]}}, "children": [
+            {
+              "el": "each",
+              "tag": "div",
+              "source": {"entity": "Absence", "filter": {"state": ["REQUESTED"]}, "sort": "startDate:asc", "limit": 100},
+              "as": "a",
+              "live": 30,
+              "empty": [
+                {"el": "emptyState", "icon": "CalendarCheck", "title": "Nothing waiting for a decision", "text": "New leave requests appear here as soon as someone sends one.", "action": {"label": "Request leave", "to": "request-leave"}}
+              ],
+              "children": [
+                {"el": "div", "class": "@ruledRow", "children": [
+                  {"el": "div", "children": [
+                    {"el": "p", "class": "font-medium text-foreground", "text": "{$a.employee}"},
+                    {"el": "p", "class": "@mutedNote", "text": "{$a.kind} · {date:$a.startDate} – {date:$a.endDate}"}
+                  ]},
+                  {"el": "div", "class": "flex items-center gap-2", "children": [
+                    {"el": "status", "value": "$a.state"},
+                    {"el": "button", "action": {"transition": "absenceFlow.approve", "record": "$a"}, "text": "Approve", "class": "bg-primary text-primary-foreground px-3 py-1.5 text-sm font-medium"},
+                    {"el": "button", "action": {"transition": "absenceFlow.reject", "record": "$a"}, "text": "Reject", "class": "border border-border px-3 py-1.5 text-sm"},
+                    {"el": "button", "action": {"transition": "absenceFlow.cancel", "record": "$a"}, "text": "Cancel", "class": "border border-border px-3 py-1.5 text-sm"}
+                  ]}
+                ]}
+              ]
+            }
+          ]},
+          {"id": "agreed", "label": "Approved", "children": [
+            {
+              "el": "dataTable",
+              "source": {"entity": "Absence", "filter": {"state": ["APPROVED"]}, "sort": "startDate:desc", "limit": 100},
+              "as": "a",
+              "columns": [
+                {"label": "Person", "value": "{$a.employee}"},
+                {"label": "Type", "value": "{$a.kind}"},
+                {"label": "From", "value": "{date:$a.startDate}"},
+                {"label": "To", "value": "{date:$a.endDate}", "hide": "sm"},
+                {"label": "Status", "status": "$a.state"}
+              ],
+              "empty": "No approved leave or training yet."
+            }
+          ]},
+          {"id": "closed", "label": "Rejected or cancelled", "children": [
+            {
+              "el": "dataTable",
+              "source": {"entity": "Absence", "filter": {"state": ["REJECTED", "CANCELLED"]}, "sort": "startDate:desc", "limit": 100},
+              "as": "a",
+              "columns": [
+                {"label": "Person", "value": "{$a.employee}"},
+                {"label": "Type", "value": "{$a.kind}"},
+                {"label": "From", "value": "{date:$a.startDate}"},
+                {"label": "Status", "status": "$a.state"}
+              ],
+              "empty": "Nothing rejected or cancelled."
+            }
+          ]}
+        ]}
+      ]},
+      {"id": "request-leave", "surface": "hub", "path": "/hub/leave/request", "title": "Request leave", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Request leave", "back": {"to": "leave-requests", "label": "Leave and training"}},
+        {"el": "div", "class": "grid gap-10 md:grid-cols-[2fr_1fr]", "children": [
+          {
+            "el": "form",
+            "action": {"procedure": "requestLeave"},
+            "onDone": {"to": "leave-requests"},
+            "fields": [
+              "kind",
+              "startDate",
+              "endDate",
+              {"name": "note", "label": "Anything your manager should know", "rows": 4}
+            ],
+            "submit": "Send request"
+          },
+          {"el": "aside", "class": "border-l border-border pl-6", "children": [
+            {"el": "h2", "class": "font-medium", "text": "What happens next"},
+            {"el": "p", "class": "@mutedNote mt-2", "text": "Your manager is told and approves or rejects it. Once approved, your days show on the leave calendar."},
+            {"el": "p", "class": "@mutedNote mt-3", "text": "You can cancel a request until it's taken, from Leave and training."}
+          ]}
+        ]}
+      ]},
+      {"id": "salary-sheet", "surface": "hr", "path": "/hr/salary", "title": "Salary review sheet", "roles": "HR", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Everyone's current and proposed salary. Visible to HR only.", "actions": [{"label": "Add salary line", "to": "salary-line-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "crud",
+          "entity": "SalaryReviewLine",
+          "columns": ["employee", "cycle", "currentSalary", "proposedSalary", "effectiveDate", "comment"],
+          "search": true,
+          "sort": "employee:asc"
+        }}
+      ]},
+      {"id": "salary-line-new", "surface": "hr", "path": "/hr/salary/new", "title": "Add salary line", "roles": "HR", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "salary-sheet", "label": "Salary review sheet"}, "lead": "Add one person to a cycle's salary sheet"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Add one person to a cycle's salary sheet"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "SalaryReviewLine",
+              "mode": "create",
+              "fields": ["cycle", "employee", "currentSalary", "proposedSalary", "effectiveDate", "comment"],
+              "onSuccess": {"page": "salary-sheet"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "inbox", "surface": "hub", "path": "/hub/notifications", "title": "Notifications", "layout": "wide", "view": [{"el": "pageHeader"}, {"el": "notificationCenter", "limit": 30}]},
+      {"id": "settings", "surface": "hub", "path": "/hub/settings", "title": "Settings", "layout": "narrow", "view": [
+        {"el": "pageHeader", "title": "Settings", "lead": "Your sign-in details and how People Hub looks for you."},
+        {"el": "facts", "items": [
+          {"label": "Name", "value": "{$user.fullName}", "icon": "User"},
+          {"label": "Work email", "value": "{$user.email}", "icon": "Mail"}
+        ]},
+        {"el": "div", "class": "@sectionRule @ruledRow", "children": [
+          {"el": "div", "children": [
+            {"el": "p", "class": "font-medium", "text": "Appearance"},
+            {"el": "p", "class": "@mutedNote", "text": "Light or dark, on this device."}
+          ]},
+          {"el": "themeToggle", "variant": "segmented"}
+        ]},
+        {"el": "div", "class": "@ruledRow", "children": [
+          {"el": "div", "children": [
+            {"el": "p", "class": "font-medium", "text": "Notifications"},
+            {"el": "p", "class": "@mutedNote", "text": "Overdue tasks, leave requests, reviews and policy reminders land in your inbox."}
+          ]},
+          {"el": "a", "to": "inbox", "class": "@tagPill", "text": "Open inbox"}
+        ]},
+        {"el": "p", "class": "@mutedNote mt-8", "text": "To change your name or password, ask the People team; they keep employee records up to date."}
+      ]}
+    ],
+    "views": {
+      "badgeSlot": [
+        {"el": "drawing", "viewBox": "0 0 96 96", "shapes": [
+          {"kind": "rect", "x": 22, "y": 10, "width": 52, "height": 76, "rx": 10, "fill": "none", "stroke": "foreground", "strokeWidth": 3},
+          {"kind": "rect", "x": 38, "y": 18, "width": 20, "height": 6, "rx": 3, "fill": "mark", "stroke": "none"},
+          {"kind": "circle", "cx": 48, "cy": 44, "r": 9, "fill": "none", "stroke": "foreground", "strokeWidth": 3},
+          {"kind": "line", "x1": 34, "y1": 68, "x2": 62, "y2": 68, "stroke": "border", "strokeWidth": 3, "round": true}
+        ]}
+      ],
+      "reportingLine": [
+        {"el": "drawing", "viewBox": "0 0 96 96", "shapes": [
+          {"kind": "circle", "cx": 48, "cy": 18, "r": 9, "fill": "primary", "stroke": "none"},
+          {"kind": "path", "d": "M48 27 V48 M20 48 H76 M20 48 V68 M76 48 V68", "fill": "none", "stroke": "mark", "strokeWidth": 3, "round": true},
+          {"kind": "circle", "cx": 20, "cy": 76, "r": 8, "fill": "none", "stroke": "foreground", "strokeWidth": 3},
+          {"kind": "circle", "cx": 76, "cy": 76, "r": 8, "fill": "none", "stroke": "foreground", "strokeWidth": 3}
+        ]}
+      ],
+      "hubTaskRow": [
+        {"el": "li", "class": "@ruledRow", "children": [
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "p", "class": "font-medium text-foreground", "text": "{$t.title}"},
+            {"el": "p", "class": "@mutedNote", "text": "For {$t.onboarding} · due {date:$t.dueDate}"},
+            {"el": "p", "when": {"$t.state": "BLOCKED"}, "class": "text-sm text-foreground", "text": "Blocked: {$t.blockedReason}"}
+          ]},
+          {"el": "div", "class": "flex shrink-0 items-center gap-3", "children": [
+            {"el": "status", "value": "$t.state", "size": "sm"},
+            {"el": "button", "class": "text-sm font-medium text-primary underline-offset-4 hover:underline", "action": {"transition": "onboardingTaskFlow.done", "record": "$t"}, "text": "Mark done", "pendingText": "Saving…"},
+            {"el": "button", "class": "text-sm text-muted-foreground underline-offset-4 hover:underline", "action": {"transition": "onboardingTaskFlow.block", "record": "$t"}, "text": "Block", "pendingText": "Saving…"},
+            {"el": "button", "class": "text-sm text-muted-foreground underline-offset-4 hover:underline", "action": {"transition": "onboardingTaskFlow.unblock", "record": "$t"}, "text": "Unblock", "pendingText": "Saving…"}
+          ]}
+        ]}
+      ]
+    },
+    "notFound": [
+      {"el": "section", "class": "max-w-2xl mx-auto px-5 sm:px-8 py-24 flex flex-col gap-6", "children": [
+        {"el": "use", "view": "badgeSlot"},
+        {"el": "h1", "class": "@tightHeadline", "text": "No one by that name here"},
+        {"el": "p", "class": "text-lede text-muted-foreground", "text": "This address doesn't lead to a page in People Hub. It may have moved, or the link was mistyped."},
+        {"el": "div", "class": "flex gap-4", "children": [
+          {"el": "a", "to": "home", "class": "@bigAction", "text": "Back to the front page"},
+          {"el": "a", "to": "my-home", "class": "@quietAction", "text": "Go to my home"}
+        ]}
+      ]}
+    ]
+  }
+}

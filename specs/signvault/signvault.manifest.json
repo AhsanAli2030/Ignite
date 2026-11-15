@@ -1,0 +1,1408 @@
+{
+  "version": 2,
+  "app": {"name": "signvault", "title": "SignVault", "description": "A contract vault for our law firm: folders in an expandable tree, drafting, in-app PDF reading, client signatures and a full audit trail.", "currency": "USD", "locale": "en-GB", "timezone": "UTC", "dev": {"webPort": 5522, "apiPort": 5523}},
+  "backend": {
+    "roles": [
+      {"name": "PARTNER", "label": "Partner", "staff": true, "description": "Approves contracts for sending and sees all matters"},
+      {"name": "LAWYER", "label": "Lawyer", "staff": true, "description": "Drafts contracts, files them in folders and sends them for signature"},
+      {"name": "CLIENT", "label": "Client", "staff": false, "description": "Reads and signs contracts sent to them"}
+    ],
+    "scopes": [
+      {"role": "CLIENT", "principal": "Client", "userField": "user", "entities": [
+        {"entity": "Contract", "via": "client"},
+        {"entity": "Signature", "through": "contract"},
+        {"entity": "AuditEvent", "through": "contract"},
+        {"entity": "Comment", "through": "contract"}
+      ]}
+    ],
+    "entities": [
+      {
+        "model": "Client",
+        "label": ["fullName"],
+        "fields": {"user": {"relation": "User", "onDelete": "Cascade", "unique": true}, "fullName": "string", "email": "string!unique", "company": "string?"},
+        "api": {"list": "ADMIN|PARTNER|LAWYER", "detail": "ADMIN|PARTNER|LAWYER", "create": "ADMIN|PARTNER|LAWYER", "update": "ADMIN|PARTNER|LAWYER"},
+        "ui": {"list": ["fullName", "company", "email"], "form": ["user", "fullName", "email", "company"], "search": ["fullName", "company", "email"]}
+      },
+      {
+        "model": "Folder",
+        "audit": true,
+        "label": ["name"],
+        "fields": {
+          "name": "string",
+          "parent": {"relation": "Folder", "onDelete": "SetNull", "optional": true, "inverse": "children"},
+          "description": "text?"
+        },
+        "unique": [["parent", "name"]],
+        "api": {"list": "ADMIN|PARTNER|LAWYER", "detail": "ADMIN|PARTNER|LAWYER", "create": "ADMIN|PARTNER|LAWYER", "update": "ADMIN", "delete": "ADMIN"},
+        "ui": {"list": ["name", "parent", "description"], "form": ["name", "parent", "description"], "search": ["name"]}
+      },
+      {
+        "model": "Contract",
+        "audit": true,
+        "label": ["code", "title"],
+        "fields": {
+          "code": "string!unique",
+          "title": "string",
+          "folder": {"relation": "Folder", "onDelete": "Restrict", "inverse": "contracts"},
+          "client": {"relation": "Client", "onDelete": "SetNull", "optional": true, "inverse": "contracts"},
+          "clientName": "string",
+          "clientEmail": "string",
+          "body": "text",
+          "pdf": "string?",
+          "expiresOn": "date?",
+          "submittedAt": "datetime?",
+          "approvedAt": "datetime?",
+          "sentAt": "datetime?",
+          "viewedAt": "datetime?",
+          "signedAt": "datetime?",
+          "changesNote": "text?",
+          "withdrawReason": "text?",
+          "declineReason": "text?"
+        },
+        "system": ["code", "submittedAt", "approvedAt", "sentAt", "viewedAt", "signedAt", "changesNote", "withdrawReason", "declineReason"],
+        "numbering": {"field": "code", "prefix": "CT-", "pad": 4, "start": 1},
+        "api": {"list": "CLIENT|ADMIN|PARTNER|LAWYER", "detail": "CLIENT|ADMIN|PARTNER|LAWYER", "create": "LAWYER|ADMIN", "update": "LAWYER|ADMIN"},
+        "attachments": {"accept": ["pdf", "office"], "maxMb": 25},
+        "ui": {
+          "list": ["code", "title", "clientName", "folder", "expiresOn"],
+          "form": ["title", "folder", "client", "clientName", "clientEmail", "body", "pdf", "expiresOn"],
+          "search": ["title", "code", "clientName"],
+          "dateField": "sentAt"
+        }
+      },
+      {
+        "model": "ReferenceFile",
+        "audit": true,
+        "label": ["name"],
+        "fields": {"name": "string", "folder": {"relation": "Folder", "onDelete": "Restrict", "inverse": "referenceFiles"}, "file": "string", "uploadedAt": "datetime=now"},
+        "api": {"list": "ADMIN|PARTNER|LAWYER", "detail": "ADMIN|PARTNER|LAWYER", "create": "ADMIN|PARTNER|LAWYER", "update": "ADMIN|LAWYER", "delete": "ADMIN"},
+        "ui": {"list": ["name", "folder", "uploadedAt"], "form": ["name", "folder", "file"], "search": ["name"], "dateField": "uploadedAt"}
+      },
+      {
+        "model": "Signature",
+        "label": ["signerName"],
+        "fields": {"contract": {"relation": "Contract", "onDelete": "Restrict", "inverse": "signatures"}, "signerName": "string", "signatureImage": "string", "signedAt": "datetime=now", "ipAddress": "string?"},
+        "api": {"list": "CLIENT|ADMIN|PARTNER|LAWYER", "detail": "CLIENT|ADMIN|PARTNER|LAWYER", "create": "CLIENT"},
+        "ui": {"list": ["contract", "signerName", "signedAt", "ipAddress"], "form": ["contract", "signerName", "signatureImage"], "search": ["signerName"], "dateField": "signedAt"}
+      },
+      {
+        "model": "AuditEvent",
+        "label": ["action", "occurredAt"],
+        "fields": {
+          "contract": {"relation": "Contract", "onDelete": "SetNull", "optional": true, "inverse": "auditEvents"},
+          "action": "string",
+          "actor": "string",
+          "occurredAt": "datetime=now",
+          "note": "text?"
+        },
+        "api": {"list": "ADMIN|PARTNER|LAWYER", "detail": "ADMIN|PARTNER|LAWYER"},
+        "ui": {"list": ["occurredAt", "action", "actor", "contract"], "search": ["action", "actor", "note"], "dateField": "occurredAt"}
+      },
+      {
+        "model": "Comment",
+        "label": ["author", "postedAt"],
+        "fields": {"contract": {"relation": "Contract", "onDelete": "Restrict", "inverse": "comments"}, "author": "string", "body": "text", "mentions": "string?", "postedAt": "datetime=now"},
+        "system": ["postedAt"],
+        "api": {"list": "ADMIN|PARTNER|LAWYER", "detail": "ADMIN|PARTNER|LAWYER", "create": "ADMIN|PARTNER|LAWYER"},
+        "ui": {"list": ["contract", "author", "body", "postedAt"], "form": ["contract", "author", "body", "mentions"], "search": ["body", "author"], "dateField": "postedAt"}
+      }
+    ]
+  },
+  "frontend": {
+    "theme": {"preset": "nature", "font": "figtree", "mode": "light", "radius": "sm"},
+    "brand": {"name": "SignVault", "tagline": "Every contract, drafted, signed and accounted for", "logoIcon": "FileSignature"},
+    "design": {
+      "colors": {"background": "#F5EFE0", "foreground": "#1B2A4A", "primary": "#1B2A4A", "primaryForeground": "#F5EFE0", "card": "#FBF7EC", "muted": "#EAE3CF", "mutedForeground": "#4F5A73", "accent": "#58730F", "border": "#D6CDB4", "dark": {
+        "background": "#0F1A30",
+        "foreground": "#F1EBDA",
+        "primary": "#E9DFC2",
+        "primaryForeground": "#0F1A30",
+        "card": "#16233D",
+        "muted": "#1F2E4D",
+        "mutedForeground": "#B5BDD0",
+        "accent": "#B4CC4A",
+        "border": "#2E3F63"
+      }},
+      "typography": {"heading": "montserrat", "body": "figtree", "headingWeight": 600, "headingTracking": "tight", "labels": "upper"},
+      "shape": {"corners": "square", "buttons": "square", "shadows": "crisp"},
+      "spacing": "comfortable",
+      "header": {"layout": "classic", "logo": "wordmark"},
+      "footer": {"tone": "dark"},
+      "sections": {"align": "left"},
+      "console": {"nav": "sidebar", "sidebar": "light"},
+      "account": {"nav": "tabs"},
+      "styles": {"openingBand": "bg-primary text-primary-foreground rounded-2xl px-6 py-14 md:px-12 md:py-24", "compressedHeadline": "text-display leading-[0.96] tracking-tight font-semibold", "creamButton": "bg-muted text-foreground rounded-lg px-5 py-2.5 hover:opacity-90", "inkButton": "bg-foreground text-background rounded-lg px-5 py-2.5 hover:opacity-90", "quietLink": "underline underline-offset-4 text-foreground hover:opacity-70", "hairlineCard": "bg-card border border-border rounded-2xl p-6", "ghostPlate": "border border-white/20 rounded-2xl p-6 text-primary-foreground", "ruledRow": "border-b border-border py-4 flex items-center justify-between gap-4", "bodyCopy": "leading-relaxed text-foreground", "figureLine": "flex flex-wrap gap-x-10 gap-y-3 text-muted-foreground border-t border-border pt-4", "screenFrame": "border border-border rounded-2xl overflow-hidden bg-card", "labelPlate": "text-xs uppercase tracking-wide text-muted-foreground"},
+      "elements": {
+        "pageHeader": {"parts": {
+          "title": "text-foreground tracking-tight leading-[0.96]",
+          "lead": "text-muted-foreground leading-relaxed"
+        }},
+        "card": {
+          "parts": {"root": "bg-card border border-border rounded-2xl shadow-none", "title": "text-foreground", "meta": "text-muted-foreground"},
+          "variant": "stacked"
+        },
+        "status": {"variant": "text"},
+        "dataTable": {"variant": "lined", "parts": {"head": "text-muted-foreground", "row": "border-b border-border"}},
+        "tabs": {"variant": "segmented"},
+        "calendar": {"variant": "year", "parts": {
+          "header": "text-foreground uppercase tracking-wide",
+          "day": "border border-border/60 text-foreground",
+          "heat": "bg-accent/20"
+        }},
+        "gallery": {"variant": "mosaic", "parts": {
+          "tile": "border border-border bg-muted",
+          "caption": "text-muted-foreground uppercase tracking-wide text-xs"
+        }},
+        "map": {"variant": "inset", "parts": {
+          "pin": "bg-accent text-primary-foreground",
+          "item": "border-b border-border py-3",
+          "card": "bg-card border border-border"
+        }},
+        "chart": {"variant": "bare", "parts": {
+          "title": "uppercase tracking-wide text-xs text-muted-foreground",
+          "bar": "fill-primary",
+          "area": "fill-accent"
+        }},
+        "figures": {"variant": "inline"},
+        "brand": {"parts": {"wordmark": "text-foreground tracking-tight"}},
+        "navLinks": {"variant": "plain", "parts": {"link": "text-foreground/80 hover:text-foreground"}},
+        "accountMenu": {"variant": "face", "face": "circle", "panel": "dropdown", "signedOut": "links"},
+        "board": {"variant": "columns", "parts": {
+          "column": "bg-muted/50 border border-border",
+          "card": "bg-card border border-border",
+          "columnTitle": "uppercase tracking-wide text-xs text-muted-foreground"
+        }},
+        "gantt": {"variant": "roadmap", "parts": {
+          "bar": "bg-primary",
+          "milestone": "bg-accent",
+          "group": "text-foreground uppercase tracking-wide"
+        }},
+        "attachments": {"variant": "grid", "parts": {
+          "tile": "bg-card border border-border",
+          "name": "text-foreground",
+          "meta": "text-muted-foreground"
+        }},
+        "notificationCenter": {"variant": "cards", "parts": {
+          "item": "bg-card border border-border",
+          "unreadDot": "bg-accent",
+          "groupLabel": "uppercase tracking-wide text-xs text-muted-foreground"
+        }},
+        "headerBar": {"variant": "overlay"},
+        "filters": {"variant": "bar"},
+        "schedule": {"variant": "timeline"},
+        "thread": {"variant": "cards"}
+      },
+      "page": {"wide": "max-w-[1200px] mx-auto px-5 md:px-8 py-12 md:py-20", "narrow": "max-w-2xl mx-auto px-5 md:px-8 py-12 md:py-16"},
+      "density": "comfortable",
+      "emphasis": "tint"
+    },
+    "auth": {"signInPage": "login", "landing": {
+      "ADMIN": "admin-dashboard",
+      "PARTNER": "approval-queue",
+      "LAWYER": "my-contracts",
+      "CLIENT": "client-home",
+      "*": "home"
+    }},
+    "surfaces": {
+      "site": {"layout": "storefront", "access": "public", "basePath": "/", "home": "home", "chrome": {
+        "header": [
+          {"el": "headerBar", "variant": "overlay", "class": "text-primary-foreground data-[state=scrolled]:bg-background data-[state=scrolled]:text-foreground data-[state=scrolled]:border-b data-[state=scrolled]:border-border", "children": [
+            {"el": "div", "class": "max-w-[1200px] mx-auto px-5 md:px-8 h-16 flex items-center justify-between gap-6", "children": [
+              {"el": "brand", "variant": "inline"},
+              {"el": "accountMenu", "variant": "face", "face": "circle", "panel": "dropdown", "signedOut": "links"}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "children": [
+            {"el": "band", "tone": "ink", "pad": "lg", "width": "wide", "children": [
+              {"el": "div", "class": "flex flex-col md:flex-row md:items-end md:justify-between gap-8", "children": [
+                {"el": "h2", "class": "text-title font-semibold tracking-tight max-w-xl", "text": "A contract is waiting for you? Open it here."},
+                {"el": "a", "to": "login", "class": "@creamButton shrink-0", "text": "Sign in to SignVault"}
+              ]}
+            ]},
+            {"el": "div", "class": "max-w-[1200px] mx-auto px-5 md:px-8 py-4 flex flex-wrap items-center justify-between gap-3 @labelPlate", "children": [
+              {"el": "smallPrint", "variant": "inline"},
+              {"el": "span", "text": "Private vault of the firm and its clients"}
+            ]}
+          ]}
+        ]
+      }},
+      "portal": {"layout": "account", "access": "CLIENT", "basePath": "/portal", "home": "client-home", "menu": "portal", "chrome": {
+        "header": [
+          {"el": "headerBar", "variant": "overlay", "children": [
+            {"el": "div", "class": "max-w-[1200px] mx-auto px-5 md:px-8 h-16 flex items-center gap-6", "children": [
+              {"el": "mobileNav", "menu": "portal", "label": "Your contracts"},
+              {"el": "brand", "variant": "inline", "label": "Client portal"},
+              {"el": "navLinks", "menu": "portal", "variant": "underline", "label": "Your contracts", "class": "ml-auto"},
+              {"el": "accountMenu", "variant": "face", "face": "circle", "panel": "dropdown", "signedOut": "links"}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "mt-20", "children": [
+            {"el": "div", "class": "bg-primary text-primary-foreground", "children": [
+              {"el": "div", "class": "max-w-[1200px] mx-auto px-5 md:px-8 py-16 md:py-20 flex flex-col md:flex-row md:items-end md:justify-between gap-8", "children": [
+                {"el": "h2", "class": "text-title font-semibold tracking-tight max-w-xl", "text": "Every contract the firm has sent you, kept on one shelf."},
+                {"el": "a", "to": "client-contracts", "class": "@creamButton", "text": "See all my contracts"}
+              ]}
+            ]},
+            {"el": "div", "class": "max-w-[1200px] mx-auto px-5 md:px-8 py-4 flex items-center justify-between gap-4 text-xs text-muted-foreground", "children": [
+              {"el": "smallPrint", "variant": "inline"},
+              {"el": "span", "class": "@labelPlate", "text": "Client portal"}
+            ]}
+          ]}
+        ]
+      }},
+      "vault": {"layout": "console", "access": "ADMIN|PARTNER|LAWYER", "basePath": "/vault", "home": "contract-folders", "menu": "vault", "chrome": {
+        "class": "bg-background text-foreground",
+        "main": "min-h-screen",
+        "header": [
+          {"el": "sideBar", "variant": "toggle", "label": "The vault", "class": "border-r border-border bg-card", "children": [
+            {"el": "div", "class": "px-4 pt-6 pb-4 border-b border-border", "children": [{"el": "brand", "variant": "inline", "label": "Vault"}]},
+            {"el": "navLinks", "variant": "list", "menu": "vault", "label": "Vault sections", "class": "px-2 py-4 flex-1"},
+            {"el": "div", "class": "border-t border-border px-4 py-4 flex items-center justify-between gap-3", "children": [
+              {"el": "accountMenu", "variant": "face", "face": "circle", "panel": "dropdown", "align": "start"},
+              {"el": "bell"}
+            ]}
+          ]},
+          {"el": "div", "class": "md:hidden flex items-center justify-between gap-3 border-b border-border bg-card px-4 py-3", "children": [
+            {"el": "mobileNav", "menu": "vault", "label": "Menu"},
+            {"el": "brand", "variant": "name"},
+            {"el": "div", "class": "flex items-center gap-2", "children": [{"el": "bell"}, {"el": "accountMenu", "variant": "face", "face": "circle"}]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "border-t border-border px-5 md:px-8 py-3 flex items-center justify-between gap-4 @labelPlate", "children": [
+            {"el": "smallPrint", "variant": "inline", "note": "Every move, view and signature is written to the audit trail."}
+          ]}
+        ]
+      }}
+    },
+    "navbar": {"notifications": {"roles": "ADMIN|PARTNER|LAWYER", "page": "notifications"}, "account": {
+      "signedOut": [{"label": "Sign in", "page": "login", "icon": "KeyRound"}],
+      "byRole": {
+        "ADMIN": [
+          {"label": "Administration", "page": "admin-dashboard", "icon": "Landmark"},
+          {"label": "Audit trail", "page": "audit-trail", "icon": "ScrollText"},
+          {"label": "Settings", "page": "settings", "icon": "SlidersHorizontal"}
+        ],
+        "PARTNER": [
+          {"label": "Awaiting approval", "page": "approval-queue", "icon": "Stamp"},
+          {"label": "Audit trail", "page": "audit-trail", "icon": "ScrollText"},
+          {"label": "Settings", "page": "settings", "icon": "SlidersHorizontal"}
+        ],
+        "LAWYER": [
+          {"label": "My contracts", "page": "my-contracts", "icon": "Briefcase"},
+          {"label": "Folders", "page": "contract-folders", "icon": "FolderTree"},
+          {"label": "Settings", "page": "settings", "icon": "SlidersHorizontal"}
+        ],
+        "CLIENT": [
+          {"label": "Contracts for you", "page": "client-home", "icon": "FileSignature"},
+          {"label": "My signatures", "page": "client-signatures", "icon": "PenLine"},
+          {"label": "Settings", "page": "client-settings", "icon": "SlidersHorizontal"}
+        ]
+      }
+    }},
+    "footer": {"note": "© SignVault, the firm's contract vault", "about": "Contracts drafted, approved and signed, with every step on record."},
+    "menus": {
+      "vault": [
+        {"label": "Contracts", "items": [
+          {"label": "Folders", "page": "contract-folders", "icon": "FolderTree"},
+          {"label": "All contracts", "page": "all-contracts", "icon": "Files"},
+          {"label": "My contracts", "page": "my-contracts", "icon": "Briefcase", "roles": "LAWYER", "badge": {"entity": "Contract", "states": ["DRAFT"]}},
+          {"label": "Awaiting approval", "page": "approval-queue", "icon": "Stamp", "roles": "PARTNER", "badge": {"entity": "Contract", "states": ["IN_REVIEW"]}},
+          {"label": "Reference files", "page": "reference-files", "icon": "Archive"},
+          {"label": "Signatures", "page": "signatures", "icon": "PenLine"}
+        ]},
+        {"label": "People", "items": [
+          {"label": "Clients", "page": "clients", "icon": "Users"},
+          {"label": "Comments", "page": "comments", "icon": "MessagesSquare"},
+          {"label": "Notifications", "page": "notifications", "icon": "Bell", "badge": "unread"}
+        ]},
+        {"label": "Oversight", "items": [
+          {"label": "Reports", "page": "reports", "icon": "ChartColumn"},
+          {"label": "Audit trail", "page": "audit-trail", "icon": "ScrollText", "roles": "ADMIN|PARTNER"},
+          {"label": "Administration", "page": "admin-dashboard", "icon": "Landmark", "roles": "ADMIN"},
+          {"label": "Folder structure", "page": "folders-admin", "icon": "FolderCog", "roles": "ADMIN"}
+        ]}
+      ],
+      "portal": [
+        {"label": "Your contracts", "items": [
+          {"label": "Awaiting signature", "page": "client-home", "icon": "FileSignature", "badge": {"entity": "Contract", "states": ["SENT"]}},
+          {"label": "All contracts", "page": "client-contracts", "icon": "Files"},
+          {"label": "My signatures", "page": "client-signatures", "icon": "PenLine"},
+          {"label": "Notices", "page": "client-notifications", "icon": "Bell", "badge": "unread"},
+          {"label": "Settings", "page": "client-settings", "icon": "SlidersHorizontal"}
+        ]}
+      ]
+    },
+    "labels": {
+      "entities": {"Client": {"name": "Client", "plural": "Clients", "icon": "Users"}, "Folder": {"name": "Folder", "plural": "Folders", "icon": "Folder"}, "Contract": {"name": "Contract", "plural": "Contracts", "icon": "FileText"}, "ReferenceFile": {"name": "Reference file", "plural": "Reference files", "icon": "Archive"}, "Signature": {"name": "Signature", "plural": "Signatures", "icon": "PenLine"}, "AuditEvent": {"name": "Audit event", "plural": "Audit trail", "icon": "ScrollText"}, "Comment": {"name": "Comment", "plural": "Comments", "icon": "MessageSquareText"}},
+      "states": {"contractFlow": {
+        "DRAFT": {"text": "Draft", "tone": "muted", "customerText": "Being prepared", "icon": "PencilLine"},
+        "IN_REVIEW": {"text": "In partner review", "tone": "info", "customerText": "Being prepared", "icon": "Hourglass"},
+        "APPROVED": {"text": "Approved", "tone": "primary", "customerText": "Being prepared", "icon": "BadgeCheck"},
+        "SENT": {"text": "Sent to client", "tone": "warning", "customerText": "Waiting for your signature", "icon": "Send"},
+        "SIGNED": {"text": "Signed", "tone": "success", "customerText": "Signed", "icon": "FileCheck"},
+        "DECLINED": {"text": "Declined", "tone": "danger", "customerText": "Declined", "icon": "FileX"},
+        "EXPIRED": {"text": "Expired", "tone": "neutral", "customerText": "Expired", "icon": "CalendarX"}
+      }},
+      "fields": {"Contract.expiresOn": "Signature deadline", "Contract.clientName": "Client name", "Contract.pdf": "Contract PDF", "Contract.body": "Contract text"}
+    },
+    "pages": [
+      {"id": "home", "surface": "site", "path": "/", "title": "SignVault", "layout": "full", "view": [
+        {"el": "band", "tone": "ink", "pad": "lg", "width": "wide", "children": [
+          {"el": "div", "class": "pt-16 md:pt-24 grid gap-10 md:grid-cols-12 md:items-end", "children": [
+            {"el": "div", "class": "md:col-span-5 flex flex-col gap-6", "children": [
+              {"el": "use", "view": "signatureLine"},
+              {"el": "h1", "class": "@compressedHeadline", "text": "The firm's contracts, from first draft to your signature."},
+              {"el": "p", "class": "text-lede opacity-80 max-w-md", "text": "SignVault is where our lawyers file and draft contracts, where partners approve them, and where clients read and sign what is sent to them."},
+              {"el": "div", "children": [
+                {"el": "a", "to": "login", "class": "@creamButton inline-block", "text": "Sign in"}
+              ]}
+            ]},
+            {"el": "figure", "class": "md:col-span-7", "children": [
+              {"el": "img", "src": "unsplash:1450101499163-c8848c66ca85", "alt": "A hand signing a printed agreement with a pen", "eager": true, "width": 800, "class": "w-full aspect-[4/3] object-cover rounded-sm"}
+            ]}
+          ]}
+        ]},
+        {"el": "section", "class": "max-w-[1200px] mx-auto px-5 md:px-8 py-16 md:py-24 grid gap-10 md:grid-cols-12", "children": [
+          {"el": "div", "class": "md:col-span-4", "children": [
+            {"el": "h2", "class": "text-title font-semibold tracking-tight pb-4 border-b border-border", "text": "How a contract moves"},
+            {"el": "p", "class": "@bodyCopy mt-4 text-muted-foreground", "text": "Each step is written to the contract's audit trail, with who did it and when."}
+          ]},
+          {"el": "ol", "class": "md:col-span-8 md:col-start-5 border-t border-border", "children": [
+            {"el": "li", "class": "@ruledRow justify-start", "children": [
+              {"el": "span", "class": "@labelPlate w-12 tabular-nums", "text": "1.1"},
+              {"el": "p", "class": "@bodyCopy", "text": "A lawyer drafts the contract and files it in its matter's folder."}
+            ]},
+            {"el": "li", "class": "@ruledRow justify-start", "children": [
+              {"el": "span", "class": "@labelPlate w-12 tabular-nums", "text": "1.2"},
+              {"el": "p", "class": "@bodyCopy", "text": "A partner reviews it, and approves it or returns it with changes."}
+            ]},
+            {"el": "li", "class": "@ruledRow justify-start", "children": [
+              {"el": "span", "class": "@labelPlate w-12 tabular-nums", "text": "1.3"},
+              {"el": "p", "class": "@bodyCopy", "text": "The client reads it here and signs with a finger or mouse, or declines with a reason."}
+            ]},
+            {"el": "li", "class": "@ruledRow justify-start", "children": [
+              {"el": "span", "class": "@labelPlate w-12 tabular-nums", "text": "1.4"},
+              {"el": "p", "class": "@bodyCopy", "text": "Signed, it is locked, and a print-ready copy carries the drawn signature and date."}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "login", "surface": "site", "path": "/sign-in", "title": "Sign in", "layout": "auth", "view": [
+        {"el": "div", "class": "min-h-screen grid md:grid-cols-12", "children": [
+          {"el": "band", "tone": "ink", "pad": "lg", "width": "full", "class": "md:col-span-7 flex", "children": [
+            {"el": "div", "class": "flex flex-col justify-between gap-16 h-full min-h-[40vh] md:min-h-[80vh] px-2 md:px-6", "children": [
+              {"el": "brand", "variant": "inline"},
+              {"el": "div", "class": "flex flex-col gap-6", "children": [
+                {"el": "p", "class": "text-display font-semibold tracking-tight leading-[0.92]", "text": "Read. Sign. Recorded."},
+                {"el": "use", "view": "signatureLine"},
+                {"el": "p", "class": "opacity-75 max-w-md", "text": "For the firm's staff and the clients it sends contracts to."}
+              ]}
+            ]}
+          ]},
+          {"el": "div", "class": "md:col-span-5 flex items-center px-6 md:px-12 py-14 bg-background", "children": [
+            {"el": "div", "class": "w-full max-w-sm mx-auto", "children": [
+              {"el": "h1", "class": "text-title font-semibold tracking-tight pb-4 border-b border-border", "text": "Sign in"},
+              {"el": "p", "class": "text-muted-foreground mt-4 mb-8", "text": "Use the email address the firm has on record for you."},
+              {"el": "form", "action": {"auth": "signIn"}, "class": "flex flex-col gap-5", "children": [
+                {"el": "field", "name": "email", "label": "Email address"},
+                {"el": "field", "name": "password", "label": "Password"},
+                {"el": "error"},
+                {"el": "button", "action": "submit", "class": "@inkButton w-full", "text": "Open the vault", "pendingText": "Checking…"}
+              ]},
+              {"el": "p", "class": "@labelPlate mt-10", "children": [
+                {"el": "a", "to": "home", "class": "@quietLink", "text": "Back to the front page"}
+              ]}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "client-home", "surface": "portal", "path": "/portal", "title": "Contracts for you", "roles": "CLIENT", "layout": "wide", "view": [
+        {"el": "band", "tone": "ink", "pad": "lg", "children": [
+          {"el": "div", "class": "flex flex-col gap-8", "children": [
+            {"el": "div", "class": "flex items-start gap-4", "children": [
+              {"el": "use", "view": "signatureLine"},
+              {"el": "h1", "class": "@compressedHeadline", "text": "Contracts for you"}
+            ]},
+            {"el": "div", "class": "flex flex-wrap items-baseline gap-x-3 gap-y-2 text-lede max-w-3xl", "children": [
+              {"el": "span", "text": "You have"},
+              {"el": "stat", "class": "text-display font-semibold tabular-nums", "source": {"entity": "Contract", "filter": {"state": ["SENT"]}}},
+              {"el": "span", "text": "contracts waiting for your signature, and"},
+              {"el": "stat", "class": "text-display font-semibold tabular-nums", "source": {"entity": "Contract", "filter": {"state": ["SIGNED"]}}},
+              {"el": "span", "text": "already signed and kept on file."}
+            ]}
+          ]}
+        ]},
+        {"el": "section", "class": "pt-12", "children": [
+          {"el": "h2", "class": "text-title font-semibold border-b border-border pb-3", "text": "1. Waiting for your signature"},
+          {
+            "el": "each",
+            "tag": "div",
+            "source": {"entity": "Contract", "filter": {"state": ["SENT"]}, "sort": "expiresOn:asc", "limit": 50},
+            "live": 30,
+            "as": "c",
+            "children": [
+              {"el": "div", "class": "@ruledRow", "children": [
+                {"el": "div", "class": "flex flex-col gap-1 min-w-0", "children": [
+                  {"el": "a", "to": {"page": "client-contract", "params": {"id": "$c.id"}}, "class": "text-lg font-semibold hover:underline underline-offset-4", "text": "{$c.title}"},
+                  {"el": "p", "class": "@labelPlate", "text": "{$c.code} · sign by {date:$c.expiresOn}"}
+                ]},
+                {"el": "div", "class": "flex items-center gap-4 shrink-0", "children": [
+                  {"el": "countdown", "to": "$c.expiresOn", "prefix": "Within", "variant": "text", "warnBelow": 4320, "doneText": "Deadline passed"},
+                  {"el": "a", "to": {"page": "sign-contract", "params": {"id": "$c.id"}}, "class": "@inkButton", "text": "Read and sign"}
+                ]}
+              ]}
+            ],
+            "empty": [
+              {"el": "div", "class": "flex items-center gap-6 py-8", "children": [
+                {"el": "use", "view": "sealRing"},
+                {"el": "p", "class": "text-muted-foreground max-w-md", "text": "Nothing needs your signature right now. When the firm sends you a contract it will appear here first, and we will send you a notice."}
+              ]}
+            ]
+          }
+        ]},
+        {"el": "section", "class": "pt-14", "children": [
+          {"el": "h2", "class": "text-title font-semibold border-b border-border pb-3", "text": "2. Settled"},
+          {
+            "el": "each",
+            "tag": "div",
+            "source": {"entity": "Contract", "filter": {"state": ["SIGNED", "DECLINED", "EXPIRED"]}, "sort": "sentAt:desc", "limit": 20},
+            "as": "c",
+            "children": [
+              {"el": "a", "to": {"page": "client-contract", "params": {"id": "$c.id"}}, "class": "@ruledRow hover:bg-muted", "children": [
+                {"el": "span", "class": "flex flex-col gap-1 min-w-0", "children": [
+                  {"el": "strong", "class": "font-medium", "text": "{$c.title}"},
+                  {"el": "small", "class": "@labelPlate", "text": "{$c.code}"}
+                ]},
+                {"el": "span", "class": "text-sm text-muted-foreground shrink-0", "text": "{$c.state}"}
+              ]}
+            ],
+            "empty": [
+              {"el": "p", "class": "text-muted-foreground py-6", "text": "Contracts you have signed or declined will be listed here once you have answered them."}
+            ]
+          },
+          {"el": "div", "class": "pt-6", "children": [
+            {"el": "a", "to": "client-contracts", "class": "@quietLink", "text": "Every contract sent to you"}
+          ]}
+        ]}
+      ]},
+      {"id": "client-contracts", "surface": "portal", "path": "/portal/contracts", "title": "All my contracts", "roles": "CLIENT", "layout": "wide", "query": {"q": "string"}, "view": [
+        {"el": "band", "tone": "ink", "pad": "lg", "children": [
+          {"el": "div", "class": "flex flex-col gap-6", "children": [
+            {"el": "div", "class": "flex items-start gap-4", "children": [
+              {"el": "use", "view": "signatureLine"},
+              {"el": "h1", "class": "@compressedHeadline", "text": "All my contracts"}
+            ]},
+            {"el": "p", "class": "text-lede max-w-2xl", "text": "Every contract the firm has sent you, with where it stands and when it must be signed."}
+          ]}
+        ]},
+        {"el": "section", "class": "pt-10 flex flex-col gap-6", "children": [
+          {"el": "form", "action": {"query": "client-contracts"}, "initial": {"q": "$query.q"}, "class": "flex gap-3 max-w-xl", "children": [
+            {"el": "input", "name": "q", "type": "text", "placeholder": "Search by contract title", "label": "Search contracts", "class": "flex-1"},
+            {"el": "button", "action": "submit", "class": "@inkButton", "text": "Search"}
+          ]},
+          {
+            "el": "dataTable",
+            "variant": "lined",
+            "source": {"entity": "Contract", "query": {"q": "$query.q"}, "sort": "sentAt:desc", "limit": 100},
+            "as": "c",
+            "caption": "Contracts sent to you",
+            "columns": [
+              {"label": "Reference", "value": "{$c.code}", "hide": "sm"},
+              {"label": "Contract", "value": "{$c.title}"},
+              {"label": "Sent", "value": "{date:$c.sentAt}", "hide": "md"},
+              {"label": "Sign by", "value": "{date:$c.expiresOn}", "align": "end"},
+              {"label": "Where it stands", "status": "$c.state"}
+            ],
+            "to": {"page": "client-contract", "params": {"id": "$c.id"}},
+            "empty": "No contracts match. Clear the search to see everything the firm has sent you."
+          }
+        ]}
+      ]},
+      {"id": "client-contract", "surface": "portal", "path": "/portal/contracts/[id]", "title": "{$page.c.title}", "roles": "CLIENT", "layout": "wide", "load": {"c": {"entity": "Contract", "by": {"id": "$param.id"}, "live": 15}}, "view": [
+        {"el": "band", "tone": "ink", "pad": "lg", "children": [
+          {"el": "div", "class": "flex flex-col gap-6", "children": [
+            {"el": "a", "to": "client-contracts", "class": "@labelPlate", "text": "All my contracts"},
+            {"el": "div", "class": "flex items-start gap-4", "children": [
+              {"el": "use", "view": "signatureLine"},
+              {"el": "h1", "class": "@compressedHeadline", "text": "{$page.c.title}"}
+            ]},
+            {"el": "div", "children": [
+              {"el": "status", "value": "$page.c.state", "audience": "customer", "size": "lg"}
+            ]},
+            {"el": "facts", "variant": "inline", "items": [
+              {"label": "Reference", "value": "{$page.c.code}"},
+              {"label": "Prepared for", "value": "{$page.c.clientName}"},
+              {"label": "Sign by", "value": "{date:$page.c.expiresOn}"}
+            ]},
+            {"el": "div", "when": {"$page.c.state": "SENT"}, "class": "flex flex-wrap items-center gap-4 pt-2", "children": [
+              {"el": "countdown", "to": "$page.c.expiresOn", "prefix": "Signature needed within", "variant": "pill", "warnBelow": 4320, "doneText": "The signing deadline has passed"},
+              {"el": "a", "to": {"page": "sign-contract", "params": {"id": "$page.c.id"}}, "class": "@creamButton", "text": "Read and sign"},
+              {"el": "button", "action": {"transition": "contractFlow.decline", "record": "$page.c"}, "class": "@quietLink", "text": "Decline with a reason", "pendingText": "Declining…"}
+            ]},
+            {"el": "div", "when": {"$page.c.state": "SIGNED"}, "class": "flex flex-wrap items-center gap-4 pt-2", "children": [
+              {"el": "p", "text": "Signed {datetime:$page.c.signedAt}"},
+              {"el": "a", "to": {"page": "client-print", "params": {"id": "$page.c.id"}}, "class": "@creamButton", "text": "Print signed copy"}
+            ]}
+          ]}
+        ]},
+        {"el": "section", "class": "grid gap-10 md:grid-cols-12 pt-12", "children": [
+          {"el": "article", "class": "md:col-span-8", "children": [
+            {"el": "h2", "class": "text-title font-semibold border-b border-border pb-3", "text": "1. The contract"},
+            {"el": "div", "class": "@screenFrame mt-6 p-6 md:p-10", "children": [
+              {"el": "p", "class": "@bodyCopy whitespace-pre-line", "text": "{$page.c.body}"}
+            ]}
+          ]},
+          {"el": "aside", "class": "md:col-span-4 flex flex-col gap-4", "children": [
+            {"el": "p", "class": "@labelPlate", "text": "Before you sign"},
+            {"el": "p", "class": "text-muted-foreground", "text": "Read every clause. When you sign, your drawn signature and the time are kept with this contract and recorded in its history. If something is wrong, decline and tell us why — your lawyer is notified."}
+          ]}
+        ]},
+        {"el": "section", "when": {"$page.c.state": "SIGNED"}, "class": "pt-12", "children": [
+          {"el": "h2", "class": "text-title font-semibold border-b border-border pb-3", "text": "2. Your signature"},
+          {
+            "el": "each",
+            "source": {"entity": "Signature", "filter": {"where": {"contract": "$page.c.id"}}, "limit": 1},
+            "as": "s",
+            "children": [
+              {"el": "div", "class": "flex flex-wrap items-end gap-10 pt-6", "children": [
+                {"el": "div", "class": "flex flex-col gap-2", "children": [
+                  {"el": "img", "src": "{$s.signatureImage}", "alt": "Signature of {$s.signerName}", "class": "h-24 w-auto border-b border-foreground"},
+                  {"el": "p", "text": "{$s.signerName} · {datetime:$s.signedAt}"}
+                ]},
+                {"el": "use", "view": "sealRing"}
+              ]}
+            ],
+            "empty": [
+              {"el": "p", "class": "text-muted-foreground pt-6", "text": "Your signature is being filed. Check back in a moment."}
+            ]
+          }
+        ]},
+        {"el": "section", "class": "pt-12", "children": [
+          {"el": "h2", "class": "text-title font-semibold border-b border-border pb-3", "text": "History"},
+          {"el": "block", "block": {
+            "type": "timeline",
+            "record": "c",
+            "workflow": "contractFlow",
+            "audience": "customer"
+          }}
+        ]}
+      ]},
+      {"id": "sign-contract", "surface": "portal", "path": "/portal/contracts/[id]/sign", "title": "Sign {$page.c.title}", "roles": "CLIENT", "layout": "wide", "load": {"c": {"entity": "Contract", "by": {"id": "$param.id"}, "live": 15}}, "view": [
+        {"el": "band", "tone": "ink", "pad": "lg", "children": [
+          {"el": "div", "class": "flex flex-col gap-6", "children": [
+            {"el": "a", "to": {"page": "client-contract", "params": {"id": "$page.c.id"}}, "class": "@labelPlate", "text": "Back to the contract"},
+            {"el": "div", "class": "flex items-start gap-4", "children": [
+              {"el": "use", "view": "signatureLine"},
+              {"el": "h1", "class": "@compressedHeadline", "text": "{$page.c.title}"}
+            ]},
+            {"el": "facts", "variant": "inline", "items": [
+              {"label": "Reference", "value": "{$page.c.code}"},
+              {"label": "Prepared for", "value": "{$page.c.clientName}"},
+              {"label": "Sign by", "value": "{date:$page.c.expiresOn}"}
+            ]}
+          ]}
+        ]},
+        {"el": "section", "class": "pt-12", "children": [
+          {"el": "h2", "class": "text-title font-semibold border-b border-border pb-3", "text": "1. Read the contract"},
+          {"el": "div", "class": "@screenFrame mt-6 p-6 md:p-10 max-h-[70vh] overflow-y-auto", "children": [
+            {"el": "p", "class": "@bodyCopy whitespace-pre-line", "text": "{$page.c.body}"}
+          ]}
+        ]},
+        {"el": "section", "class": "pt-14", "when": {"$page.c.state": "SENT"}, "children": [
+          {"el": "h2", "class": "text-title font-semibold border-b border-border pb-3", "text": "2. Sign"},
+          {"el": "div", "class": "grid gap-10 md:grid-cols-12 pt-6", "children": [
+            {
+              "el": "form",
+              "class": "md:col-span-8 flex flex-col gap-6",
+              "action": {"transition": "contractFlow.sign", "record": "$page.c"},
+              "onDone": {"to": {"page": "client-contract", "params": {"id": "$page.c.id"}}, "toast": "Signed. A copy is kept on file with the firm."},
+              "children": [
+                {"el": "field", "name": "signerName", "label": "Your full name", "hint": "As it should appear under your signature.", "autoComplete": "name"},
+                {"el": "field", "name": "signatureImage", "label": "Your signature"},
+                {"el": "error"},
+                {"el": "div", "class": "flex flex-wrap items-center gap-6 pt-2", "children": [
+                  {"el": "button", "action": "submit", "class": "@inkButton", "text": "Sign this contract", "pendingText": "Signing…"},
+                  {"el": "button", "action": {"transition": "contractFlow.decline", "record": "$page.c"}, "class": "@quietLink", "text": "Decline with a reason", "pendingText": "Declining…"}
+                ]}
+              ]
+            },
+            {"el": "aside", "class": "md:col-span-4 flex flex-col gap-4 border-l border-border pl-6", "children": [
+              {"el": "p", "class": "@labelPlate", "text": "What happens next"},
+              {"el": "p", "class": "text-muted-foreground", "text": "Your signature, your name and the time are kept with this contract and written to its history. Your lawyer is told at once, and you can print the signed copy from the contract page."},
+              {"el": "p", "class": "@labelPlate pt-4", "text": "If something is wrong"},
+              {"el": "p", "class": "text-muted-foreground", "text": "Decline and give your reason. Your lawyer is notified and the contract stops here."}
+            ]}
+          ]}
+        ]},
+        {"el": "section", "class": "pt-14", "when": {"not": {"$page.c.state": "SENT"}}, "children": [
+          {"el": "div", "class": "flex items-center gap-6 border-t border-border pt-8", "children": [
+            {"el": "use", "view": "sealRing"},
+            {"el": "div", "class": "flex flex-col gap-2", "children": [
+              {"el": "p", "class": "text-lg font-semibold", "text": "This contract is not open for signing."},
+              {"el": "a", "to": {"page": "client-contract", "params": {"id": "$page.c.id"}}, "class": "@quietLink", "text": "See where it stands"}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "client-print", "surface": "portal", "path": "/portal/contracts/[id]/print", "title": "Print · {$page.c.title}", "roles": "CLIENT", "layout": "narrow", "load": {"c": {"entity": "Contract", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "div", "class": "flex items-center justify-between gap-4 border-b border-border pb-4 print:hidden", "children": [
+          {"el": "a", "to": {"page": "client-contract", "params": {"id": "$page.c.id"}}, "class": "@quietLink", "text": "Back to the contract"},
+          {"el": "button", "when": {"$page.c.state": "SIGNED"}, "action": {"procedure": "printSigned", "record": "$page.c"}, "class": "@inkButton", "text": "Print", "pendingText": "Recording…"}
+        ]},
+        {"el": "div", "when": {"not": {"$page.c.state": "SIGNED"}}, "class": "pt-10", "children": [
+          {"el": "emptyState", "icon": "FileSignature", "title": "This contract isn't signed yet", "text": "A print-ready copy is made once you have signed it.", "action": {
+            "label": "Open the contract",
+            "to": {"page": "client-contract", "params": {"id": "$page.c.id"}}
+          }}
+        ]},
+        {"el": "article", "when": {"$page.c.state": "SIGNED"}, "class": "pt-10 flex flex-col gap-8", "children": [
+          {"el": "header", "class": "flex flex-col gap-2 border-b border-border pb-6", "children": [
+            {"el": "p", "class": "@labelPlate", "text": "{$page.c.code}"},
+            {"el": "h1", "class": "text-title font-semibold", "text": "{$page.c.title}"},
+            {"el": "p", "class": "text-muted-foreground", "text": "Between the firm and {$page.c.clientName}"}
+          ]},
+          {"el": "p", "class": "@bodyCopy whitespace-pre-line", "text": "{$page.c.body}"},
+          {
+            "el": "each",
+            "source": {"entity": "Signature", "filter": {"where": {"contract": "$page.c.id"}}, "limit": 1},
+            "as": "s",
+            "children": [
+              {"el": "footer", "class": "flex flex-wrap items-end justify-between gap-8 border-t border-border pt-8", "children": [
+                {"el": "div", "class": "flex flex-col gap-2", "children": [
+                  {"el": "img", "src": "{$s.signatureImage}", "alt": "Signature of {$s.signerName}", "class": "h-24 w-auto border-b border-foreground"},
+                  {"el": "p", "class": "font-semibold", "text": "{$s.signerName}"},
+                  {"el": "p", "class": "text-muted-foreground", "text": "Signed {datetime:$s.signedAt}"}
+                ]},
+                {"el": "use", "view": "sealRing"}
+              ]}
+            ],
+            "empty": [
+              {"el": "p", "class": "text-muted-foreground", "text": "The signature record is still being filed."}
+            ]
+          }
+        ]}
+      ]},
+      {"id": "client-signatures", "surface": "portal", "path": "/portal/signatures", "title": "My signatures", "roles": "CLIENT", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "My signatures", "lead": "Every signature you have given on a contract from the firm, newest first."},
+        {
+          "el": "dataTable",
+          "source": {"entity": "Signature", "sort": "signedAt:desc", "limit": 100},
+          "as": "s",
+          "caption": "Your signatures",
+          "columns": [
+            {"label": "Contract", "value": "{$s.contract}"},
+            {"label": "Signed as", "value": "{$s.signerName}"},
+            {"label": "Date", "value": "{datetime:$s.signedAt}", "align": "end"}
+          ],
+          "to": {"page": "client-signature", "params": {"id": "$s.id"}},
+          "empty": "You have not signed anything yet. Contracts waiting for you are under Awaiting signature."
+        }
+      ]},
+      {"id": "client-signature", "surface": "portal", "path": "/portal/signatures/[id]", "title": "Signature by {$page.s.signerName}", "roles": "CLIENT", "layout": "wide", "load": {"s": {"entity": "Signature", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "band", "tone": "ink", "pad": "lg", "children": [
+          {"el": "div", "class": "flex flex-col gap-5", "children": [
+            {"el": "a", "to": "client-signatures", "class": "@labelPlate", "text": "My signatures"},
+            {"el": "div", "class": "flex items-start gap-4", "children": [
+              {"el": "use", "view": "signatureLine"},
+              {"el": "h1", "class": "@compressedHeadline", "text": "{$page.s.signerName}"}
+            ]},
+            {"el": "facts", "variant": "inline", "items": [
+              {"label": "Signed", "value": "{datetime:$page.s.signedAt}"},
+              {"label": "Contract", "value": "{$page.s.contract}"}
+            ]}
+          ]}
+        ]},
+        {"el": "section", "class": "grid gap-10 md:grid-cols-12 pt-12 items-end", "children": [
+          {"el": "div", "class": "md:col-span-8 flex flex-col gap-3", "children": [
+            {"el": "p", "class": "@labelPlate", "text": "As drawn"},
+            {"el": "img", "src": "{$page.s.signatureImage}", "alt": "Signature of {$page.s.signerName}", "class": "h-40 w-auto border-b border-foreground"},
+            {"el": "p", "class": "text-muted-foreground", "text": "{$page.s.signerName} · {date:$page.s.signedAt}"}
+          ]},
+          {"el": "div", "class": "md:col-span-4", "children": [{"el": "use", "view": "sealRing"}]}
+        ]},
+        {"el": "section", "class": "pt-12", "children": [
+          {"el": "h2", "class": "text-title font-semibold border-b border-border pb-3", "text": "The contract it belongs to"},
+          {"el": "div", "class": "@ruledRow", "children": [
+            {"el": "p", "text": "{$page.s.contract}"},
+            {"el": "a", "to": {"page": "client-contract", "params": {"id": "$page.s.contract.id"}}, "class": "@quietLink", "text": "Open the contract"}
+          ]}
+        ]}
+      ]},
+      {"id": "client-notifications", "surface": "portal", "path": "/portal/notifications", "title": "Notices", "roles": "CLIENT", "layout": "wide", "view": [{"el": "pageHeader"}, {"el": "notificationCenter", "limit": 30}]},
+      {"id": "client-settings", "surface": "portal", "path": "/portal/settings", "title": "Settings", "roles": "CLIENT", "layout": "narrow", "view": [
+        {"el": "pageHeader", "title": "Settings", "lead": "The account the firm sends your contracts to."},
+        {"el": "facts", "items": [
+          {"label": "Name", "value": "{$user.fullName}"},
+          {"label": "Email", "value": "{$user.email}"}
+        ]},
+        {"el": "p", "class": "@bodyCopy mt-8 text-muted-foreground", "text": "To change your name, company or email, write to the lawyer handling your contract and the firm will update your record."},
+        {"el": "div", "class": "mt-8 border-t border-border pt-6 flex gap-4", "children": [
+          {"el": "button", "action": "toggleTheme", "class": "@creamButton", "text": "Switch light or dark"},
+          {"el": "button", "action": "signOut", "class": "@inkButton", "text": "Sign out"}
+        ]}
+      ]},
+      {"id": "contract-folders", "surface": "vault", "path": "/vault/contracts", "title": "Contracts", "layout": "wide", "roles": "ADMIN|PARTNER|LAWYER", "query": {"folder": "string"}, "view": [
+        {"el": "pageHeader", "title": "Contracts", "lead": "Choose a folder to see its contracts and reference files.", "actions": [
+          {"label": "Draft contract", "to": "contract-new"},
+          {"label": "Add reference file", "to": "reference-file-new", "variant": "outline"},
+          {"label": "New folder", "to": "folder-new", "variant": "ghost"}
+        ]},
+        {"el": "div", "class": "grid gap-10 md:grid-cols-[260px_1fr]", "children": [
+          {"el": "nav", "label": "Folders", "children": [
+            {"el": "p", "class": "@labelPlate mb-3", "text": "Folders"},
+            {
+              "el": "each",
+              "tag": "ul",
+              "source": {"entity": "Folder", "sort": "name:asc", "limit": 100},
+              "as": "f",
+              "empty": [
+                {"el": "emptyState", "title": "No folders yet", "text": "Create the first folder to start filing contracts.", "action": {"label": "New folder", "to": "folder-new"}}
+              ],
+              "children": [
+                {"el": "li", "class": "@ruledRow py-2", "children": [
+                  {"el": "a", "to": {"page": "contract-folders", "query": {"folder": "$f.id"}}, "class": "@quietLink", "text": "{$f.name}"},
+                  {"el": "small", "class": "text-muted-foreground", "text": "{$f.parent}"}
+                ]}
+              ]
+            }
+          ]},
+          {"el": "section", "children": [
+            {"el": "h2", "class": "text-title mb-4", "text": "Contracts in this folder"},
+            {
+              "el": "dataTable",
+              "source": {"entity": "Contract", "filter": {"where": {"folder": "$query.folder"}}, "sort": "title:asc", "limit": 100},
+              "as": "c",
+              "columns": [
+                {"label": "Code", "value": "{$c.code}"},
+                {"label": "Title", "value": "{$c.title}"},
+                {"label": "Client", "value": "{$c.clientName}", "hide": "sm"},
+                {"label": "Deadline", "value": "{date:$c.expiresOn}", "hide": "md"},
+                {"label": "State", "status": "$c.state"}
+              ],
+              "to": {"page": "contract-detail", "params": {"id": "$c.id"}},
+              "empty": "No contracts filed here. Draft one and choose this folder."
+            },
+            {"el": "hr", "class": "my-10 border-border"},
+            {"el": "h2", "class": "text-title mb-4", "text": "Reference files"},
+            {
+              "el": "dataTable",
+              "source": {"entity": "ReferenceFile", "filter": {"where": {"folder": "$query.folder"}}, "sort": "uploadedAt:desc", "limit": 100},
+              "as": "r",
+              "columns": [
+                {"label": "File", "value": "{$r.name}"},
+                {"label": "Uploaded", "value": "{date:$r.uploadedAt}", "align": "end"}
+              ],
+              "to": {"page": "reference-file", "params": {"id": "$r.id"}},
+              "empty": "No reference files here. Add one to keep it with this folder."
+            }
+          ]}
+        ]}
+      ]},
+      {"id": "all-contracts", "surface": "vault", "path": "/vault/all-contracts", "title": "All contracts", "roles": "ADMIN|PARTNER|LAWYER", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Every contract in the vault", "actions": [{"label": "New contract", "to": "contract-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Contract",
+          "search": true,
+          "sort": "sentAt:desc",
+          "rowLink": {"page": "contract-detail"},
+          "empty": "No contracts yet. Draft the first one from the Contracts page.",
+          "tabs": [
+            {"label": "All"},
+            {"label": "Draft", "state": ["DRAFT"]},
+            {"label": "In partner review", "state": ["IN_REVIEW"]},
+            {"label": "Approved", "state": ["APPROVED"]},
+            {"label": "Sent to client", "state": ["SENT"]},
+            {"label": "Signed", "state": ["SIGNED"]},
+            {"label": "Declined", "state": ["DECLINED"]},
+            {"label": "Expired", "state": ["EXPIRED"]}
+          ]
+        }}
+      ]},
+      {"id": "contract-detail", "surface": "vault", "path": "/vault/contracts/[id]", "title": "{$page.c.title}", "roles": "ADMIN|PARTNER|LAWYER", "layout": "wide", "load": {"c": {"entity": "Contract", "by": {"id": "$param.id"}, "live": 10}}, "view": [
+        {"el": "band", "tone": "ink", "pad": "lg", "children": [
+          {"el": "a", "to": "all-contracts", "class": "@labelPlate", "text": "← All contracts"},
+          {"el": "div", "class": "mt-6 flex flex-col gap-6 md:flex-row md:items-end md:justify-between", "children": [
+            {"el": "div", "class": "flex flex-col gap-3", "children": [
+              {"el": "use", "view": "signatureLine"},
+              {"el": "p", "class": "@labelPlate", "text": "Contract {$page.c.code}"},
+              {"el": "h1", "class": "@compressedHeadline", "text": "{$page.c.title}"},
+              {"el": "div", "children": [{"el": "status", "value": "$page.c.state", "size": "lg"}]},
+              {"el": "facts", "record": "$page.c", "fields": ["clientName", "clientEmail", "folder", "expiresOn"], "variant": "inline"}
+            ]},
+            {"el": "div", "class": "flex flex-wrap gap-3 md:justify-end", "children": [
+              {"el": "button", "action": {"transition": "contractFlow.submitForReview", "record": "$page.c"}, "class": "@creamButton", "text": "Submit for review", "pendingText": "Submitting…"},
+              {"el": "button", "action": {"transition": "contractFlow.approve", "record": "$page.c"}, "class": "@creamButton", "text": "Approve", "pendingText": "Approving…"},
+              {"el": "button", "action": {"transition": "contractFlow.requestChanges", "record": "$page.c"}, "class": "@ghostPlate py-2.5", "text": "Request changes"},
+              {"el": "button", "action": {"transition": "contractFlow.send", "record": "$page.c"}, "class": "@creamButton", "text": "Send to client", "pendingText": "Sending…"},
+              {"el": "button", "action": {"transition": "contractFlow.withdraw", "record": "$page.c"}, "class": "@ghostPlate py-2.5", "text": "Pull back to draft"},
+              {"el": "button", "action": {"transition": "contractFlow.expire", "record": "$page.c"}, "class": "@ghostPlate py-2.5", "text": "Mark expired"},
+              {"el": "a", "when": {"$page.c.state": "DRAFT"}, "roles": "ADMIN|LAWYER", "to": {"page": "contract-edit", "params": {"id": "$page.c.id"}}, "class": "@ghostPlate py-2.5", "text": "Edit draft"},
+              {"el": "a", "when": {"$page.c.state": "SIGNED"}, "to": {"page": "print-contract", "params": {"id": "$page.c.id"}}, "class": "@creamButton", "text": "Print signed copy"}
+            ]}
+          ]}
+        ]},
+        {"el": "div", "class": "grid gap-12 md:grid-cols-12 mt-12", "children": [
+          {"el": "section", "class": "md:col-span-8 flex flex-col gap-4", "children": [
+            {"el": "h2", "class": "text-title font-semibold border-b border-border pb-3", "text": "1. The contract"},
+            {"el": "p", "when": {"$page.c.state": "DRAFT"}, "class": "text-sm text-muted-foreground", "text": "The text can be changed while the contract is in draft."},
+            {"el": "div", "class": "@screenFrame px-6 py-8 md:px-10 md:py-12", "children": [
+              {"el": "p", "class": "@bodyCopy whitespace-pre-line max-w-prose", "text": "{$page.c.body}"}
+            ]},
+            {"el": "p", "when": {"$page.c.pdf": {"isNull": false}}, "class": "text-sm text-muted-foreground", "text": "A PDF is filed with this contract: {$page.c.pdf}"}
+          ]},
+          {"el": "aside", "class": "md:col-span-4 flex flex-col gap-4", "children": [
+            {"el": "h2", "class": "text-title font-semibold border-b border-border pb-3", "text": "2. Signature"},
+            {
+              "el": "each",
+              "source": {"entity": "Signature", "filter": {"where": {"contract": "$page.c.id"}}, "sort": "signedAt:desc", "limit": 1},
+              "as": "s",
+              "empty": [
+                {"el": "p", "class": "text-muted-foreground", "text": "Not signed yet. Once the client signs, their drawn signature appears here."}
+              ],
+              "children": [
+                {"el": "div", "class": "flex flex-col gap-3", "children": [
+                  {"el": "use", "view": "sealRing"},
+                  {"el": "img", "src": "{$s.signatureImage}", "alt": "Signature of {$s.signerName}", "width": 320, "class": "border-b border-foreground pb-2 max-h-28 object-contain"},
+                  {"el": "p", "class": "font-semibold", "text": "{$s.signerName}"},
+                  {"el": "p", "class": "@labelPlate", "text": "Signed {datetime:$s.signedAt}"},
+                  {"el": "a", "to": {"page": "signature", "params": {"id": "$s.id"}}, "class": "@quietLink text-sm", "text": "Signature record"}
+                ]}
+              ]
+            },
+            {"el": "div", "when": {"$page.c.state": "DECLINED"}, "class": "border-t border-border pt-4", "children": [
+              {"el": "p", "class": "@labelPlate", "text": "Declined by the client"},
+              {"el": "p", "class": "@bodyCopy", "text": "{$page.c.declineReason}"}
+            ]},
+            {"el": "div", "when": {"$page.c.changesNote": {"isNull": false}}, "class": "border-t border-border pt-4", "children": [
+              {"el": "p", "class": "@labelPlate", "text": "Changes asked for"},
+              {"el": "p", "class": "@bodyCopy", "text": "{$page.c.changesNote}"}
+            ]}
+          ]}
+        ]},
+        {"el": "section", "class": "mt-16 grid gap-10 md:grid-cols-12", "children": [
+          {"el": "div", "class": "md:col-span-7 flex flex-col", "children": [
+            {"el": "div", "class": "flex items-end justify-between gap-4 border-b border-border pb-3", "children": [
+              {"el": "h2", "class": "text-title font-semibold", "text": "3. Internal comments"},
+              {"el": "a", "to": "comment-new", "class": "@quietLink text-sm", "text": "Write a comment"}
+            ]},
+            {"el": "p", "class": "text-sm text-muted-foreground pt-3", "text": "Staff only. Clients never see these. Tag a colleague with @ to notify them."},
+            {
+              "el": "each",
+              "tag": "div",
+              "source": {"entity": "Comment", "filter": {"where": {"contract": "$page.c.id"}}, "sort": "postedAt:asc", "limit": 50},
+              "as": "m",
+              "live": 15,
+              "empty": [
+                {"el": "p", "class": "py-6 text-muted-foreground", "text": "No comments on this contract yet. Write one to raise a point with the partner or a colleague."}
+              ],
+              "children": [
+                {"el": "div", "class": "border-b border-border py-4 flex gap-4", "children": [
+                  {"el": "avatar", "name": "{$m.author}", "size": "sm"},
+                  {"el": "div", "class": "flex flex-col gap-1", "children": [
+                    {"el": "p", "class": "text-sm", "children": [
+                      {"el": "strong", "text": "{$m.author}"},
+                      {"el": "span", "class": "text-muted-foreground", "text": " · {relative:$m.postedAt}"}
+                    ]},
+                    {"el": "p", "class": "@bodyCopy whitespace-pre-line", "text": "{$m.body}"},
+                    {"el": "p", "when": {"$m.mentions": {"isNull": false}}, "class": "@labelPlate", "text": "Tagged: {$m.mentions}"}
+                  ]}
+                ]}
+              ]
+            }
+          ]},
+          {"el": "div", "class": "md:col-span-5 flex flex-col", "children": [
+            {"el": "h2", "class": "text-title font-semibold border-b border-border pb-3", "text": "4. Audit trail"},
+            {
+              "el": "each",
+              "tag": "ol",
+              "class": "list-decimal pl-6 marker:text-muted-foreground",
+              "source": {"entity": "AuditEvent", "filter": {"where": {"contract": "$page.c.id"}}, "sort": "occurredAt:asc", "limit": 100},
+              "as": "e",
+              "live": 15,
+              "empty": [
+                {"el": "p", "class": "py-6 text-muted-foreground", "text": "Nothing recorded yet. Each move on this contract will be logged here."}
+              ],
+              "children": [
+                {"el": "li", "class": "border-b border-border py-3 pl-2", "children": [
+                  {"el": "a", "to": {"page": "audit-event", "params": {"id": "$e.id"}}, "class": "flex flex-col gap-0.5", "children": [
+                    {"el": "strong", "text": "{$e.action}"},
+                    {"el": "span", "class": "text-sm text-muted-foreground", "text": "{$e.actor} · {datetime:$e.occurredAt}"}
+                  ]}
+                ]}
+              ]
+            }
+          ]}
+        ]}
+      ]},
+      {"id": "contract-new", "surface": "vault", "path": "/vault/contracts/new", "title": "Draft contract", "layout": "wide", "roles": "ADMIN|LAWYER", "view": [
+        {"el": "pageHeader", "back": {"to": "contract-folders", "label": "Contracts"}, "title": "Draft contract"},
+        {"el": "div", "class": "grid gap-12 md:grid-cols-[1fr_280px]", "children": [
+          {"el": "block", "block": {
+            "type": "form",
+            "entity": "Contract",
+            "mode": "create",
+            "fields": ["title", "folder", "client", "clientName", "clientEmail", "body", "pdf", "expiresOn"],
+            "onSuccess": {"page": "contract-detail", "toast": "Draft saved"}
+          }},
+          {"el": "aside", "class": "border-l border-border pl-6 space-y-4", "children": [
+            {"el": "p", "class": "@labelPlate", "text": "What happens next"},
+            {"el": "p", "class": "@bodyCopy", "text": "1.1 The contract is saved as a draft you can keep editing."},
+            {"el": "p", "class": "@bodyCopy", "text": "1.2 Submit it for partner review; once approved it can be sent to the client."},
+            {"el": "p", "class": "@bodyCopy text-muted-foreground", "text": "You need a title, a folder, the client's name and email, and the contract text."}
+          ]}
+        ]}
+      ]},
+      {"id": "contract-edit", "surface": "vault", "path": "/vault/contracts/[id]/edit", "title": "Edit contract", "roles": "ADMIN|LAWYER", "layout": "wide", "load": {"r": {"entity": "Contract", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "all-contracts", "label": "All contracts"}, "lead": "Contract text can only be changed while it is a draft"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Contract text can only be changed while it is a draft"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Contract",
+              "mode": "edit",
+              "record": "r",
+              "fields": ["title", "folder", "client", "clientName", "clientEmail", "body", "pdf", "expiresOn"],
+              "onSuccess": {"page": "all-contracts"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "print-contract", "surface": "vault", "path": "/vault/contracts/[id]/print", "title": "Print · {$page.c.title}", "roles": "ADMIN|PARTNER|LAWYER", "layout": "narrow", "load": {"c": {"entity": "Contract", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "div", "class": "print:hidden flex flex-wrap items-center justify-between gap-4 border-b border-border pb-4 mb-10", "children": [
+          {"el": "a", "to": {"page": "contract-detail", "params": {"id": "$page.c.id"}}, "class": "@quietLink text-sm", "text": "← Back to the contract"},
+          {"el": "div", "when": {"$page.c.state": "SIGNED"}, "class": "flex items-center gap-3", "children": [
+            {"el": "span", "class": "text-sm text-muted-foreground", "text": "Log the print, then use your browser's print command."},
+            {"el": "button", "action": {"procedure": "printSigned", "record": "$page.c"}, "class": "@inkButton", "text": "Log this print", "pendingText": "Logging…"}
+          ]}
+        ]},
+        {"el": "div", "when": {"not": {"$page.c.state": "SIGNED"}}, "class": "flex flex-col items-start gap-4 py-10", "children": [
+          {"el": "use", "view": "sealRing"},
+          {"el": "h1", "class": "text-title font-semibold", "text": "Only signed contracts can be printed"},
+          {"el": "p", "class": "text-muted-foreground", "text": "This contract is not signed yet. Its signed copy will be ready here once the client signs."}
+        ]},
+        {"el": "article", "when": {"$page.c.state": "SIGNED"}, "class": "flex flex-col gap-8", "children": [
+          {"el": "header", "class": "flex flex-col gap-2 border-b border-foreground pb-6", "children": [
+            {"el": "p", "class": "@labelPlate", "text": "Contract {$page.c.code}"},
+            {"el": "h1", "class": "text-title font-semibold", "text": "{$page.c.title}"},
+            {"el": "p", "class": "text-muted-foreground", "text": "Between the firm and {$page.c.clientName} · signed {date:$page.c.signedAt}"}
+          ]},
+          {"el": "p", "class": "@bodyCopy whitespace-pre-line", "text": "{$page.c.body}"},
+          {
+            "el": "each",
+            "source": {"entity": "Signature", "filter": {"where": {"contract": "$page.c.id"}}, "sort": "signedAt:desc", "limit": 1},
+            "as": "s",
+            "empty": [
+              {"el": "p", "class": "text-muted-foreground", "text": "The signature record could not be found for this contract."}
+            ],
+            "children": [
+              {"el": "div", "class": "mt-6 grid grid-cols-3 items-end gap-6 border-t border-border pt-8", "children": [
+                {"el": "div", "class": "col-span-2 flex flex-col gap-2", "children": [
+                  {"el": "img", "src": "{$s.signatureImage}", "alt": "Signature of {$s.signerName}", "width": 360, "class": "max-h-28 object-contain object-left border-b border-foreground pb-2"},
+                  {"el": "p", "class": "font-semibold", "text": "{$s.signerName}"},
+                  {"el": "p", "class": "@labelPlate", "text": "Signed {datetime:$s.signedAt}"}
+                ]},
+                {"el": "div", "class": "flex justify-end", "children": [{"el": "use", "view": "sealRing"}]}
+              ]}
+            ]
+          }
+        ]}
+      ]},
+      {"id": "approval-queue", "surface": "vault", "path": "/vault/approvals", "title": "Awaiting my approval", "roles": "PARTNER", "layout": "wide", "view": [
+        {"el": "div", "class": "flex items-start gap-4", "children": [
+          {"el": "use", "view": "signatureLine"},
+          {"el": "pageHeader", "eyebrow": "Partner review", "title": "Awaiting my approval"}
+        ]},
+        {"el": "div", "class": "text-title leading-snug max-w-3xl mt-8 text-foreground", "children": [
+          {"el": "stat", "source": {"entity": "Contract", "filter": {"state": ["IN_REVIEW"]}}, "class": "font-semibold tabular-nums"},
+          " in partner review are waiting on your decision, and ",
+          {"el": "stat", "source": {"entity": "Contract", "filter": {"state": ["SENT"]}}, "class": "font-semibold tabular-nums"},
+          " sent to clients are still unsigned."
+        ]},
+        {"el": "section", "class": "mt-14 border-t border-border pt-8", "children": [
+          {"el": "h2", "class": "text-xl font-semibold", "text": "1. For your decision"},
+          {"el": "p", "class": "@labelPlate mt-1", "text": "Approve to release for sending, or send back with a note"},
+          {
+            "el": "each",
+            "tag": "div",
+            "class": "mt-4",
+            "source": {"entity": "Contract", "filter": {"state": ["IN_REVIEW"]}, "sort": "submittedAt:asc", "limit": 30},
+            "as": "c",
+            "live": 30,
+            "empty": [
+              {"el": "emptyState", "icon": "Stamp", "title": "Nothing waits for your approval", "text": "When a lawyer submits a draft for review it appears here.", "action": {"label": "Browse all contracts", "to": "all-contracts"}}
+            ],
+            "children": [
+              {"el": "div", "class": "@ruledRow", "children": [
+                {"el": "div", "class": "min-w-0", "children": [
+                  {"el": "a", "class": "font-medium hover:underline underline-offset-4", "to": {"page": "contract-detail", "params": {"id": "$c.id"}}, "text": "{$c.title}"},
+                  {"el": "p", "class": "text-sm text-muted-foreground", "text": "{$c.code} · {$c.clientName} · {$c.folder} · submitted {relative:$c.submittedAt}"}
+                ]},
+                {"el": "div", "class": "flex gap-2 shrink-0", "children": [
+                  {"el": "button", "class": "@inkButton", "action": {"transition": "contractFlow.approve", "record": "$c"}, "text": "Approve", "pendingText": "Approving…"},
+                  {"el": "button", "class": "@creamButton", "action": {"transition": "contractFlow.requestChanges", "record": "$c"}, "text": "Request changes"}
+                ]}
+              ]}
+            ]
+          }
+        ]},
+        {"el": "section", "class": "mt-14 border-t border-border pt-8", "children": [
+          {"el": "h2", "class": "text-xl font-semibold", "text": "2. Sent, nearest deadline first"},
+          {
+            "el": "dataTable",
+            "class": "mt-4",
+            "source": {"entity": "Contract", "filter": {"state": ["SENT"]}, "sort": "expiresOn:asc", "limit": 8},
+            "as": "c",
+            "columns": [
+              {"label": "Contract", "value": "{$c.title}"},
+              {"label": "Client", "value": "{$c.clientName}", "hide": "sm"},
+              {"label": "Sent", "value": "{date:$c.sentAt}", "hide": "md"},
+              {"label": "Deadline", "value": "{date:$c.expiresOn}", "align": "end"}
+            ],
+            "to": {"page": "contract-detail", "params": {"id": "$c.id"}},
+            "empty": "No contracts are out with clients right now.",
+            "caption": "Sent contracts by deadline"
+          }
+        ]},
+        {"el": "section", "class": "mt-14 border-t border-border pt-8", "children": [
+          {"el": "h2", "class": "text-xl font-semibold", "text": "3. Every contract, by state"},
+          {"el": "chart", "class": "mt-4", "type": "bars", "group": "state", "source": {"entity": "Contract", "limit": 100}, "field": "count", "title": "Contracts by state"}
+        ]}
+      ]},
+      {"id": "my-contracts", "surface": "vault", "path": "/vault/mine", "title": "My contracts", "roles": "LAWYER", "layout": "wide", "view": [
+        {"el": "div", "class": "flex items-start gap-4", "children": [
+          {"el": "use", "view": "signatureLine"},
+          {"el": "pageHeader", "eyebrow": "Your desk", "title": "My contracts", "actions": [{"label": "New contract", "to": "contract-new", "icon": "FilePlus"}]}
+        ]},
+        {"el": "div", "class": "text-lede text-muted-foreground mt-4 max-w-3xl", "children": [
+          "You have ",
+          {"el": "stat", "source": {"entity": "Contract", "filter": {"state": ["DRAFT"]}}, "class": "font-semibold text-foreground tabular-nums"},
+          " drafts on the table and ",
+          {"el": "stat", "source": {"entity": "Contract", "filter": {"state": ["SENT"]}}, "class": "font-semibold text-foreground tabular-nums"},
+          " out with clients for signature."
+        ]},
+        {"el": "board", "class": "mt-8", "source": {"entity": "Contract"}, "as": "c", "title": "{$c.title}", "to": {"page": "contract-detail", "params": {"id": "$c.id"}}},
+        {"el": "p", "class": "@labelPlate mt-10 border-t border-border pt-4", "text": "Drag a card to the next column to move it on: drafts go to partner review, approved contracts go to the client."}
+      ]},
+      {"id": "reports", "surface": "vault", "path": "/vault/reports", "title": "Reports", "roles": "ADMIN|PARTNER|LAWYER", "content": [
+        {"type": "welcome", "heading": "Reports", "text": "Contracts by state each week, average days from draft to signed per week and lawyer (admin and partner), and contracts expiring in the next 7 days with client and lawyer"},
+        {"type": "kpi", "entity": "Folder", "metric": "total"},
+        {"type": "kpi", "entity": "Contract", "metric": "total"},
+        {"type": "kpi", "entity": "Signature", "metric": "total"},
+        {"type": "kpi", "entity": "AuditEvent", "metric": "total"}
+      ]},
+      {"id": "signatures", "surface": "vault", "path": "/vault/signatures", "title": "Signatures", "roles": "ADMIN|PARTNER|LAWYER", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Who signed what, and when"},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Signature",
+          "search": true,
+          "sort": "signedAt:desc",
+          "rowLink": {"page": "signature"},
+          "empty": "No contract has been signed yet."
+        }}
+      ]},
+      {"id": "signature", "surface": "vault", "path": "/vault/signatures/[id]", "title": "Signature", "roles": "ADMIN|PARTNER|LAWYER", "layout": "wide", "load": {"r": {"entity": "Signature", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "band", "tone": "surface", "pad": "sm", "class": "mb-8 rounded-xl", "children": [
+          {"el": "pageHeader", "back": {"to": "signatures", "label": "Signatures"}, "title": "{$page.r.signerName}", "lead": "The signature as captured"}
+        ]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [{"el": "block", "block": {"type": "record", "record": "r"}}]}
+      ]},
+      {"id": "audit-trail", "surface": "vault", "path": "/vault/audit", "title": "Audit trail", "roles": "ADMIN|PARTNER", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Every move, view, print and signature, never editable"},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "AuditEvent",
+          "search": true,
+          "sort": "occurredAt:desc",
+          "rowLink": {"page": "audit-event"},
+          "empty": "Nothing has happened yet. Events appear as contracts move."
+        }}
+      ]},
+      {"id": "audit-event", "surface": "vault", "path": "/vault/audit/[id]", "title": "Audit event", "roles": "ADMIN|PARTNER|LAWYER", "layout": "wide", "load": {"r": {"entity": "AuditEvent", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "band", "tone": "surface", "pad": "sm", "class": "mb-8 rounded-xl", "children": [
+          {"el": "pageHeader", "back": {"to": "audit-trail", "label": "Audit trail"}, "title": "{$page.r.action}", "lead": "A single entry of the trail"}
+        ]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [{"el": "block", "block": {"type": "record", "record": "r"}}]}
+      ]},
+      {"id": "comments", "surface": "vault", "path": "/vault/comments", "title": "Internal comments", "roles": "ADMIN|PARTNER|LAWYER", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "What colleagues are saying about contracts", "actions": [{"label": "New comment", "to": "comment-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Comment",
+          "search": true,
+          "sort": "postedAt:desc",
+          "rowLink": {"page": "comment"},
+          "empty": "No comments yet. Add one from a contract page."
+        }}
+      ]},
+      {"id": "comment", "surface": "vault", "path": "/vault/comments/[id]", "title": "Comment", "roles": "ADMIN|PARTNER|LAWYER", "layout": "wide", "load": {"r": {"entity": "Comment", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "band", "tone": "surface", "pad": "sm", "class": "mb-8 rounded-xl", "children": [
+          {"el": "pageHeader", "back": {"to": "comments", "label": "Internal comments"}, "title": "{$page.r.author}", "lead": "An internal note, never shown to clients"}
+        ]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [{"el": "block", "block": {"type": "record", "record": "r"}}]}
+      ]},
+      {"id": "comment-new", "surface": "vault", "path": "/vault/comments/new", "title": "New comment", "roles": "ADMIN|PARTNER|LAWYER", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "comments", "label": "Internal comments"}, "lead": "Tagging a colleague with @ notifies them"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Tagging a colleague with @ notifies them"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Comment",
+              "mode": "create",
+              "fields": ["contract", "author", "body", "mentions"],
+              "onSuccess": {"page": "comments"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "reference-files", "surface": "vault", "path": "/vault/reference-files", "title": "Reference files", "roles": "ADMIN|PARTNER|LAWYER", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Files kept on record, never sent for signature", "actions": [{"label": "New reference file", "to": "reference-file-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "ReferenceFile",
+          "search": true,
+          "sort": "uploadedAt:desc",
+          "rowLink": {"page": "reference-file"},
+          "empty": "No reference files yet. Drop files onto a folder to add some."
+        }}
+      ]},
+      {"id": "reference-file", "surface": "vault", "path": "/vault/reference-files/[id]", "title": "Reference file", "roles": "ADMIN|PARTNER|LAWYER", "layout": "wide", "load": {"r": {"entity": "ReferenceFile", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "band", "tone": "surface", "pad": "sm", "class": "mb-8 rounded-xl", "children": [
+          {"el": "pageHeader", "back": {"to": "reference-files", "label": "Reference files"}, "title": "{$page.r.name}", "lead": "A reference file in its folder"}
+        ]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [{"el": "block", "block": {"type": "record", "record": "r"}}]}
+      ]},
+      {"id": "reference-file-new", "surface": "vault", "path": "/vault/reference-files/new", "title": "Add reference file", "roles": "ADMIN|PARTNER|LAWYER", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "reference-files", "label": "Reference files"}, "lead": "Stored in the folder and never sent for signature"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Stored in the folder and never sent for signature"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "ReferenceFile",
+              "mode": "create",
+              "fields": ["name", "folder", "file"],
+              "onSuccess": {"page": "reference-files"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "folder", "surface": "vault", "path": "/vault/folders/[id]", "title": "Folder", "roles": "ADMIN|PARTNER|LAWYER", "layout": "wide", "load": {"r": {"entity": "Folder", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "band", "tone": "surface", "pad": "sm", "class": "mb-8 rounded-xl", "children": [
+          {"el": "pageHeader", "back": {"to": "contract-folders", "label": "Contracts"}, "title": "{$page.r.name}", "lead": "What is filed in this folder", "actions": [
+            {"label": "Edit", "to": {"page": "folder-edit", "params": {"id": "$page.r.id"}}, "icon": "Pencil", "variant": "outline"}
+          ]}
+        ]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [{"el": "block", "block": {"type": "record", "record": "r"}}]}
+      ]},
+      {"id": "folder-new", "surface": "vault", "path": "/vault/folders/new", "title": "New folder", "roles": "ADMIN|PARTNER|LAWYER", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "contract-folders", "label": "Contracts"}, "lead": "Folders nest as deep as the firm needs"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Folders nest as deep as the firm needs"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Folder",
+              "mode": "create",
+              "fields": ["name", "parent", "description"],
+              "onSuccess": {"page": "contract-folders"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "clients", "surface": "vault", "path": "/vault/clients", "title": "Clients", "roles": "ADMIN|PARTNER|LAWYER", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "The people and companies contracts are sent to", "actions": [{"label": "New client", "to": "client-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Client",
+          "search": true,
+          "rowLink": {"page": "client"},
+          "empty": "No clients yet. Add one before sending a contract."
+        }}
+      ]},
+      {"id": "client", "surface": "vault", "path": "/vault/clients/[id]", "title": "Client", "roles": "ADMIN|PARTNER|LAWYER", "layout": "wide", "load": {"r": {"entity": "Client", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "band", "tone": "surface", "pad": "sm", "class": "mb-8 rounded-xl", "children": [
+          {"el": "pageHeader", "back": {"to": "clients", "label": "Clients"}, "title": "{$page.r.fullName}", "lead": "A client and their contracts"}
+        ]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [{"el": "block", "block": {"type": "record", "record": "r"}}]}
+      ]},
+      {"id": "client-new", "surface": "vault", "path": "/vault/clients/new", "title": "New client", "roles": "ADMIN|PARTNER|LAWYER", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "clients", "label": "Clients"}, "lead": "Details used when sending contracts"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Details used when sending contracts"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Client",
+              "mode": "create",
+              "fields": ["user", "fullName", "email", "company"],
+              "onSuccess": {"page": "clients"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "folders-admin", "surface": "vault", "path": "/vault/admin/folders", "title": "Folder structure", "roles": "ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Keep the folder tree tidy", "actions": [{"label": "New folder", "to": "folder-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Folder",
+          "search": true,
+          "rowLink": {"page": "folder"},
+          "empty": "No folders yet. Create the first one."
+        }}
+      ]},
+      {"id": "folder-edit", "surface": "vault", "path": "/vault/admin/folders/[id]/edit", "title": "Edit folder", "roles": "ADMIN", "layout": "wide", "load": {"r": {"entity": "Folder", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "contract-folders", "label": "Contracts"}, "lead": "Moving a folder moves everything inside it"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Moving a folder moves everything inside it"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Folder",
+              "mode": "edit",
+              "record": "r",
+              "fields": ["name", "parent", "description"],
+              "onSuccess": {"page": "contract-folders"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "admin-dashboard", "surface": "vault", "path": "/vault/admin", "title": "Administration", "roles": "ADMIN", "layout": "wide", "view": [
+        {"el": "div", "class": "flex items-start gap-4", "children": [
+          {"el": "use", "view": "signatureLine"},
+          {"el": "pageHeader", "eyebrow": "Firm administration", "title": "Administration", "actions": [
+            {"label": "New folder", "to": "folder-new", "icon": "FolderPlus"},
+            {"label": "Audit trail", "to": "audit-trail", "variant": "outline"}
+          ]}
+        ]},
+        {"el": "div", "class": "text-title leading-snug max-w-3xl mt-8", "children": [
+          "The vault holds ",
+          {"el": "stat", "source": {"entity": "Contract"}, "class": "font-semibold tabular-nums"},
+          " contracts across ",
+          {"el": "stat", "source": {"entity": "Folder"}, "class": "font-semibold tabular-nums"},
+          " folders for ",
+          {"el": "stat", "source": {"entity": "Client"}, "class": "font-semibold tabular-nums"},
+          " clients; ",
+          {"el": "stat", "source": {"entity": "Contract", "filter": {"state": ["SIGNED"]}}, "class": "font-semibold tabular-nums"},
+          " are signed and sealed."
+        ]},
+        {"el": "section", "class": "mt-14 border-t border-border pt-8", "children": [
+          {"el": "h2", "class": "text-xl font-semibold", "text": "1. Contracts by state"},
+          {"el": "chart", "class": "mt-4", "type": "bars", "group": "state", "source": {"entity": "Contract", "limit": 100}, "field": "count", "title": "Contracts by state"}
+        ]},
+        {"el": "section", "class": "mt-14 border-t border-border pt-8 grid gap-12 md:grid-cols-2", "children": [
+          {"el": "div", "children": [
+            {"el": "div", "class": "flex items-baseline justify-between", "children": [
+              {"el": "h2", "class": "text-xl font-semibold", "text": "2. Folder structure"},
+              {"el": "a", "class": "@quietLink text-sm", "to": "folders-admin", "text": "Manage folders"}
+            ]},
+            {
+              "el": "each",
+              "tag": "ul",
+              "class": "mt-3",
+              "source": {"entity": "Folder", "sort": "name:asc", "limit": 8},
+              "as": "f",
+              "empty": [
+                {"el": "emptyState", "icon": "FolderTree", "title": "No folders yet", "text": "Create the first folder to start filing contracts.", "action": {"label": "New folder", "to": "folder-new"}}
+              ],
+              "children": [
+                {"el": "li", "class": "@ruledRow", "children": [
+                  {"el": "a", "class": "font-medium hover:underline underline-offset-4", "to": {"page": "folder", "params": {"id": "$f.id"}}, "text": "{$f.name}"},
+                  {"el": "span", "class": "text-sm text-muted-foreground", "text": "{$f.parent}"}
+                ]}
+              ]
+            }
+          ]},
+          {"el": "div", "children": [
+            {"el": "div", "class": "flex items-baseline justify-between", "children": [
+              {"el": "h2", "class": "text-xl font-semibold", "text": "3. Clients"},
+              {"el": "a", "class": "@quietLink text-sm", "to": "client-new", "text": "Add a client"}
+            ]},
+            {
+              "el": "each",
+              "tag": "ul",
+              "class": "mt-3",
+              "source": {"entity": "Client", "sort": "fullName:asc", "limit": 8},
+              "as": "k",
+              "empty": [
+                {"el": "emptyState", "icon": "Users", "title": "No clients on file", "text": "Add a client before sending them a contract.", "action": {"label": "Add a client", "to": "client-new"}}
+              ],
+              "children": [
+                {"el": "li", "class": "@ruledRow", "children": [
+                  {"el": "a", "class": "font-medium hover:underline underline-offset-4", "to": {"page": "client", "params": {"id": "$k.id"}}, "text": "{$k.fullName}"},
+                  {"el": "span", "class": "text-sm text-muted-foreground truncate", "text": "{$k.company}"}
+                ]}
+              ]
+            }
+          ]}
+        ]},
+        {"el": "section", "class": "mt-14 border-t border-border pt-8", "children": [
+          {"el": "h2", "class": "text-xl font-semibold", "text": "4. Latest in the audit trail"},
+          {
+            "el": "dataTable",
+            "class": "mt-4",
+            "source": {"entity": "AuditEvent", "sort": "occurredAt:desc", "limit": 10},
+            "as": "e",
+            "columns": [
+              {"label": "When", "value": "{datetime:$e.occurredAt}"},
+              {"label": "Action", "value": "{$e.action}"},
+              {"label": "Who", "value": "{$e.actor}", "hide": "sm"},
+              {"label": "Contract", "value": "{$e.contract}", "hide": "md"}
+            ],
+            "to": {"page": "audit-event", "params": {"id": "$e.id"}},
+            "empty": "Nothing has been recorded yet.",
+            "caption": "Recent audit events"
+          }
+        ]}
+      ]},
+      {"id": "notifications", "surface": "vault", "path": "/vault/notifications", "title": "Notifications", "roles": "ADMIN|PARTNER|LAWYER", "layout": "wide", "view": [{"el": "pageHeader"}, {"el": "notificationCenter", "limit": 30}]},
+      {"id": "settings", "surface": "vault", "path": "/vault/settings", "title": "Settings", "layout": "narrow", "roles": "ADMIN|PARTNER|LAWYER", "view": [
+        {"el": "pageHeader", "title": "Settings", "lead": "Your account at the firm."},
+        {"el": "facts", "items": [
+          {"label": "Name", "value": "{$user.fullName}"},
+          {"label": "Email", "value": "{$user.email}"}
+        ]},
+        {"el": "hr", "class": "my-8 border-border"},
+        {"el": "p", "class": "@bodyCopy text-muted-foreground", "text": "To change your name or password, ask the firm administrator."},
+        {"el": "div", "class": "mt-6", "children": [
+          {"el": "button", "action": "signOut", "class": "@inkButton", "text": "Sign out"}
+        ]}
+      ]}
+    ],
+    "views": {
+      "signatureLine": [
+        {"el": "drawing", "viewBox": "0 0 96 96", "shapes": [
+          {"kind": "path", "d": "M22 40 L34 56 M34 40 L22 56", "fill": "none", "stroke": "primary", "strokeWidth": 3, "round": true},
+          {"kind": "path", "d": "M40 62 C50 40 56 70 62 48 S76 52 84 44", "fill": "none", "stroke": "mark", "strokeWidth": 2.5, "round": true},
+          {"kind": "line", "x1": 12, "y1": 68, "x2": 88, "y2": 68, "stroke": "foreground", "strokeWidth": 2, "round": true}
+        ]}
+      ],
+      "sealRing": [
+        {"el": "drawing", "viewBox": "0 0 96 96", "shapes": [
+          {"kind": "circle", "cx": 48, "cy": 48, "r": 34, "fill": "none", "stroke": "primary", "strokeWidth": 2},
+          {"kind": "circle", "cx": 48, "cy": 48, "r": 28, "fill": "none", "stroke": "mark", "strokeWidth": 1.5, "strokeDasharray": "2 4"},
+          {"kind": "polyline", "points": "36,48 45,57 61,39", "fill": "none", "stroke": "primary", "strokeWidth": 3, "round": true}
+        ]}
+      ]
+    },
+    "notFound": [
+      {"el": "section", "class": "max-w-2xl mx-auto px-5 md:px-8 pt-32 pb-24", "children": [
+        {"el": "p", "class": "@labelPlate", "text": "Error 404"},
+        {"el": "h1", "class": "text-title font-semibold tracking-tight mt-3 pb-4 border-b border-border", "text": "There is no page at this address"},
+        {"el": "p", "class": "@bodyCopy mt-6", "text": "The link may be old or mistyped. Contracts sent to you are found after signing in."},
+        {"el": "div", "class": "mt-8 flex flex-wrap gap-6 items-center", "children": [
+          {"el": "a", "to": "login", "class": "@inkButton", "text": "Sign in"},
+          {"el": "a", "to": "home", "class": "@quietLink", "text": "Back to the front page"}
+        ]}
+      ]}
+    ]
+  }
+}

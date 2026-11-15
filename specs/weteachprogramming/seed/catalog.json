@@ -1,0 +1,238 @@
+{
+  "Student": [
+    {"user": "samgrant@weteachprogramming.dev", "name": "Sam Grant", "email": "samgrant@weteachprogramming.dev"},
+    {"user": "leolarsen@weteachprogramming.dev", "name": "Leo Larsen", "email": "leolarsen@weteachprogramming.dev"},
+    {"user": "marcusfischer@weteachprogramming.dev", "name": "Marcus Fischer", "email": "marcusfischer@weteachprogramming.dev"},
+    {"user": "tariqkowalski@weteachprogramming.dev", "name": "Tariq Kowalski", "email": "tariqkowalski@weteachprogramming.dev"},
+    {"user": "samuelsilva@weteachprogramming.dev", "name": "Samuel Silva", "email": "samuelsilva@weteachprogramming.dev"},
+    {"user": "inesturner@weteachprogramming.dev", "name": "Ines Turner", "email": "inesturner@weteachprogramming.dev"},
+    {"user": "zanerahman@weteachprogramming.dev", "name": "Zane Rahman", "email": "zanerahman@weteachprogramming.dev"},
+    {"user": "ravikaur@weteachprogramming.dev", "name": "Ravi Kaur", "email": "ravikaur@weteachprogramming.dev"}
+  ],
+  "Course": [
+    {"title": "Python for Absolute Beginners", "summary": "Learn to write your first programs in Python: variables, loops, functions and simple data. No experience needed.", "published": false, "slug": "python-for-absolute-beginners"},
+    {"title": "JavaScript Fundamentals", "summary": "A gentle start to web pages with HTML and CSS. You will build and style a personal profile page from scratch.", "slug": "javascript-fundamentals"},
+    {"title": "HTML and CSS Foundations", "summary": "Get comfortable with JavaScript in the browser, from variables and conditionals to responding to clicks on the page.", "slug": "html-and-css-foundations"},
+    {"title": "Git and GitHub Essentials", "summary": "Work through the building blocks of computer science, including sorting, searching and Big O, using short Python exercises.", "level": "BEGINNER", "slug": "git-and-github-essentials"},
+    {"title": "SQL and Databases", "summary": "Build small command-line tools in Python, reading files, parsing arguments and handling errors cleanly.", "published": true, "slug": "sql-and-databases"},
+    {"title": "Data Structures in Python", "summary": "Design and query relational databases with SQL. Covers joins, grouping and how to model real data sensibly.", "slug": "data-structures-in-python"},
+    {"title": "Algorithms Step by Step", "summary": "Go deeper with JavaScript: closures, promises, async code and modules, with a challenge at the end of every module.", "published": true, "slug": "algorithms-step-by-step"},
+    {"title": "TypeScript in Practice", "summary": "Learn how Git and GitHub work, from your first commit to branching, merging and resolving conflicts with a team.", "published": true, "slug": "typescript-in-practice"},
+    {"title": "React from Scratch", "summary": "Build a REST API with Node and Express, including routing, validation, authentication and testing.", "level": "ADVANCED", "slug": "react-from-scratch"},
+    {"title": "Node.js and Express APIs", "level": "ADVANCED", "slug": "nodejs-and-express-apis"},
+    {"title": "Testing Your Code with Pytest", "summary": "Learn data structures such as stacks, queues, trees and graphs, and when to choose each one in real code.", "level": "BEGINNER", "published": true, "slug": "testing-your-code-with-pytest"},
+    {"title": "Command Line Confidence", "summary": "Build interactive interfaces with React, covering components, state, effects and fetching data from an API.", "slug": "command-line-confidence"},
+    {"title": "Object-Oriented Design in Java", "summary": "Practise solving timed problems with dynamic programming, recursion and graph search, aimed at coding interview rounds.", "slug": "object-oriented-design-in-java"},
+    {"title": "Async JavaScript Deep Dive", "summary": "Learn how to design systems that scale: caching, queues, database sharding and handling failure in production.", "level": "BEGINNER", "published": true, "slug": "async-javascript-deep-dive"}
+  ],
+  "Challenge": [
+    {"title": "FizzBuzz Reloaded", "brief": "Write a function fizzbuzz(n) that returns a list of strings from 1 to n. Use Fizz for multiples of 3, Buzz for multiples of 5 and FizzBuzz for both.", "starterCode": "SELECT customer, SUM(amount) AS spent\nFROM orders\nWHERE placed_at >= CURRENT_DATE - INTERVAL 30 DAY\nGROUP BY customer\nORDER BY spent DESC;\n", "opensOn": "now-111d", "closesOn": "now-106d", "maxPoints": 47, "testCases": "fizzbuzz(5) -> [\"1\",\"2\",\"Fizz\",\"4\",\"Buzz\"]\nfizzbuzz(15)[-1] -> \"FizzBuzz\"", "slug": "fizzbuzz-reloaded", "state": "DRAFT"},
+    {"title": "Reverse a String", "brief": "Write reverse(text) that returns the text backwards. Do not use a built-in reverse helper.", "starterCode": "SELECT customer, SUM(amount) AS spent\nFROM orders\nWHERE placed_at >= CURRENT_DATE - INTERVAL 30 DAY\nGROUP BY customer\nORDER BY spent DESC;\n", "opensOn": "now-95d", "closesOn": "now-40d", "testCases": "reverse(\"code\") -> \"edoc\"\nreverse(\"\") -> \"\"", "slug": "reverse-a-string", "state": "LIVE"},
+    {"title": "Palindrome Checker", "brief": "Write is_palindrome(text) that ignores case, spaces and punctuation and returns True when the text reads the same both ways.", "opensOn": "now-117d", "closesOn": "now-18d", "maxPoints": 95, "testCases": "is_palindrome(\"A man, a plan, a canal: Panama\") -> True\nis_palindrome(\"hello\") -> False", "slug": "palindrome-checker", "state": "DRAFT"},
+    {"title": "Count the Vowels", "brief": "Write count_vowels(text) that returns how many of a, e, i, o and u appear, upper or lower case.", "starterCode": "def fizzbuzz(n):\n    for i in range(1, n + 1):\n        if i % 15 == 0:\n            print(\"FizzBuzz\")\n        elif i % 3 == 0:\n            print(\"Fizz\")\n        elif i % 5 == 0:\n            print(\"Buzz\")\n        else:\n            print(i)\n", "opensOn": "now-54d", "closesOn": "now-51d", "testCases": "count_vowels(\"Programming\") -> 3\ncount_vowels(\"rhythm\") -> 0", "slug": "count-the-vowels", "state": "LIVE"},
+    {"title": "Two Sum", "brief": "Given a list of numbers and a target, return the indexes of the two numbers that add up to the target. Aim for a single pass.", "opensOn": "now-83d", "closesOn": "now-36d", "testCases": "two_sum([2,7,11,15], 9) -> [0,1]\ntwo_sum([3,3], 6) -> [0,1]", "slug": "two-sum", "state": "CLOSED"},
+    {"title": "Word Frequency Counter", "brief": "Write word_counts(text) that returns a dictionary of how often each word appears, ignoring case and punctuation.", "starterCode": "const greet = (name: string): string => `Hello, ${name}!`;\n\nconsole.log(greet(\"world\"));\n", "opensOn": "now-63d", "closesOn": "now-46d", "maxPoints": 3, "testCases": "word_counts(\"the cat and The hat\") -> {\"the\":2,\"cat\":1,\"and\":1,\"hat\":1}", "slug": "word-frequency-counter", "state": "DRAFT"}
+  ],
+  "Tournament": [
+    {"name": "Autumn Knockout Cup", "startsOn": "now+6d", "state": "DRAFT", "id": "seed-tournament-1"},
+    {"name": "Spring Code Clash", "startsOn": "now+21d", "state": "RUNNING", "id": "seed-tournament-2"},
+    {"name": "Winter Showdown", "startsOn": "now-20d", "state": "DRAFT", "id": "seed-tournament-3"},
+    {"name": "Summer Sprint Series", "startsOn": "now+42d", "state": "RUNNING", "id": "seed-tournament-4"},
+    {"name": "Beginners Bracket Battle", "startsOn": "now+8d", "state": "FINISHED", "id": "seed-tournament-5"},
+    {"name": "Term One Grand Final", "startsOn": "now+10d", "state": "DRAFT", "id": "seed-tournament-6"}
+  ],
+  "Module": [
+    {"course": "html-and-css-foundations", "title": "Getting Set Up", "id": "seed-module-1"},
+    {"course": "testing-your-code-with-pytest", "title": "Variables and Types", "position": 2, "id": "seed-module-2"},
+    {"course": "react-from-scratch", "title": "Making Decisions with Conditionals", "position": 3, "id": "seed-module-3"},
+    {"course": "python-for-absolute-beginners", "title": "Loops and Repetition", "position": 4, "id": "seed-module-4"},
+    {"course": "data-structures-in-python", "title": "Functions and Scope", "id": "seed-module-5"},
+    {"course": "object-oriented-design-in-java", "title": "Working with Lists", "position": 6, "id": "seed-module-6"},
+    {"course": "python-for-absolute-beginners", "title": "Strings and Text", "position": 7, "id": "seed-module-7"},
+    {"course": "command-line-confidence", "title": "Dictionaries and Maps", "id": "seed-module-8"},
+    {"course": "nodejs-and-express-apis", "title": "Reading and Writing Files", "position": 9, "id": "seed-module-9"},
+    {"course": "async-javascript-deep-dive", "title": "Handling Errors", "id": "seed-module-10"},
+    {"course": "object-oriented-design-in-java", "title": "Modules and Packages", "id": "seed-module-11"},
+    {"course": "git-and-github-essentials", "title": "Debugging Strategies", "id": "seed-module-12"},
+    {"course": "testing-your-code-with-pytest", "title": "Recursion Basics", "position": 13, "id": "seed-module-13"},
+    {"course": "typescript-in-practice", "title": "Putting It All Together", "position": 14, "id": "seed-module-14"}
+  ],
+  "Submission": [
+    {"challenge": "two-sum", "student": "samuelsilva@weteachprogramming.dev", "code": "SELECT customer, SUM(amount) AS spent\nFROM orders\nWHERE placed_at >= CURRENT_DATE - INTERVAL 30 DAY\nGROUP BY customer\nORDER BY spent DESC;\n", "score": 9, "submittedAt": "now-2d@18:45", "testsPassed": 3, "testsTotal": 49, "id": "seed-submission-1"},
+    {"challenge": "word-frequency-counter", "student": "inesturner@weteachprogramming.dev", "code": "def fizzbuzz(n):\n    for i in range(1, n + 1):\n        if i % 15 == 0:\n            print(\"FizzBuzz\")\n        elif i % 3 == 0:\n            print(\"Fizz\")\n        elif i % 5 == 0:\n            print(\"Buzz\")\n        else:\n            print(i)\n", "score": 10, "testsPassed": 34, "id": "seed-submission-2"},
+    {"challenge": "reverse-a-string", "student": "ravikaur@weteachprogramming.dev", "code": "SELECT customer, SUM(amount) AS spent\nFROM orders\nWHERE placed_at >= CURRENT_DATE - INTERVAL 30 DAY\nGROUP BY customer\nORDER BY spent DESC;\n", "score": 2, "submittedAt": "now-27d@16:45", "testsPassed": 88, "testsTotal": 59, "id": "seed-submission-3"},
+    {"challenge": "palindrome-checker", "student": "leolarsen@weteachprogramming.dev", "code": "const greet = (name: string): string => `Hello, ${name}!`;\n\nconsole.log(greet(\"world\"));\n", "score": 2, "testsPassed": 32, "id": "seed-submission-4"},
+    {"challenge": "reverse-a-string", "student": "marcusfischer@weteachprogramming.dev", "code": "SELECT customer, SUM(amount) AS spent\nFROM orders\nWHERE placed_at >= CURRENT_DATE - INTERVAL 30 DAY\nGROUP BY customer\nORDER BY spent DESC;\n", "submittedAt": "now-87d@12:30", "testsPassed": 82, "testsTotal": 97, "id": "seed-submission-5"},
+    {"challenge": "palindrome-checker", "student": "leolarsen@weteachprogramming.dev", "code": "function total(items) {\n  return items.reduce((sum, item) => sum + item.price * item.qty, 0);\n}\n", "score": 10, "testsPassed": 25, "id": "seed-submission-6"},
+    {"challenge": "palindrome-checker", "student": "zanerahman@weteachprogramming.dev", "code": "const greet = (name: string): string => `Hello, ${name}!`;\n\nconsole.log(greet(\"world\"));\n", "submittedAt": "now-37d@18:00", "testsPassed": 57, "id": "seed-submission-7"},
+    {"challenge": "word-frequency-counter", "student": "zanerahman@weteachprogramming.dev", "code": "const greet = (name: string): string => `Hello, ${name}!`;\n\nconsole.log(greet(\"world\"));\n", "score": 2, "id": "seed-submission-8"},
+    {"challenge": "word-frequency-counter", "student": "inesturner@weteachprogramming.dev", "code": "const greet = (name: string): string => `Hello, ${name}!`;\n\nconsole.log(greet(\"world\"));\n", "score": 6, "submittedAt": "now-33d@16:15", "testsPassed": 77, "testsTotal": 46, "id": "seed-submission-9"},
+    {"challenge": "reverse-a-string", "student": "zanerahman@weteachprogramming.dev", "code": "const greet = (name: string): string => `Hello, ${name}!`;\n\nconsole.log(greet(\"world\"));\n", "score": 6, "submittedAt": "now-26d@12:45", "id": "seed-submission-10"},
+    {"challenge": "word-frequency-counter", "student": "leolarsen@weteachprogramming.dev", "code": "const greet = (name: string): string => `Hello, ${name}!`;\n\nconsole.log(greet(\"world\"));\n", "score": 2, "testsPassed": 31, "testsTotal": 20, "id": "seed-submission-11"},
+    {"challenge": "fizzbuzz-reloaded", "student": "samuelsilva@weteachprogramming.dev", "code": "function total(items) {\n  return items.reduce((sum, item) => sum + item.price * item.qty, 0);\n}\n", "score": 10, "testsTotal": 55, "id": "seed-submission-12"},
+    {"challenge": "two-sum", "student": "samuelsilva@weteachprogramming.dev", "code": "SELECT customer, SUM(amount) AS spent\nFROM orders\nWHERE placed_at >= CURRENT_DATE - INTERVAL 30 DAY\nGROUP BY customer\nORDER BY spent DESC;\n", "score": 8, "submittedAt": "now-81d@11:45", "testsPassed": 23, "testsTotal": 50, "id": "seed-submission-13"},
+    {"challenge": "count-the-vowels", "student": "tariqkowalski@weteachprogramming.dev", "code": "def fizzbuzz(n):\n    for i in range(1, n + 1):\n        if i % 15 == 0:\n            print(\"FizzBuzz\")\n        elif i % 3 == 0:\n            print(\"Fizz\")\n        elif i % 5 == 0:\n            print(\"Buzz\")\n        else:\n            print(i)\n", "score": 6, "submittedAt": "now-78d@08:15", "testsPassed": 38, "testsTotal": 13, "id": "seed-submission-14"}
+  ],
+  "CodingDay": [
+    {"student": "samgrant@weteachprogramming.dev", "id": "seed-coding-day-1"},
+    {"student": "tariqkowalski@weteachprogramming.dev", "minutesCoded": 90, "day": "now-1d", "id": "seed-coding-day-2"},
+    {"student": "leolarsen@weteachprogramming.dev", "minutesCoded": 45, "day": "now-1d", "id": "seed-coding-day-3"},
+    {"student": "ravikaur@weteachprogramming.dev", "minutesCoded": 30, "day": "now-1d", "id": "seed-coding-day-4"},
+    {"student": "samuelsilva@weteachprogramming.dev", "minutesCoded": 30, "id": "seed-coding-day-5"},
+    {"student": "samgrant@weteachprogramming.dev", "minutesCoded": 90, "day": "now-3d", "id": "seed-coding-day-6"},
+    {"student": "ravikaur@weteachprogramming.dev", "minutesCoded": 45, "day": "now-6d", "id": "seed-coding-day-7"},
+    {"student": "marcusfischer@weteachprogramming.dev", "minutesCoded": 60, "id": "seed-coding-day-8"},
+    {"student": "samuelsilva@weteachprogramming.dev", "minutesCoded": 30, "day": "now-1d", "id": "seed-coding-day-9"},
+    {"student": "zanerahman@weteachprogramming.dev", "day": "now-1d", "id": "seed-coding-day-10"},
+    {"student": "ravikaur@weteachprogramming.dev", "minutesCoded": 90, "id": "seed-coding-day-11"},
+    {"student": "samuelsilva@weteachprogramming.dev", "minutesCoded": 90, "day": "now-3d", "id": "seed-coding-day-12"},
+    {"student": "leolarsen@weteachprogramming.dev", "day": "now-3d", "id": "seed-coding-day-13"},
+    {"student": "inesturner@weteachprogramming.dev", "id": "seed-coding-day-14"}
+  ],
+  "TournamentRound": [
+    {"tournament": "seed-tournament-3", "round": 94, "closesOn": "now-7d@12:00", "id": "seed-tournament-round-1"},
+    {"tournament": "seed-tournament-3", "round": 93, "closesOn": "now-87d@10:15", "challenge": "palindrome-checker", "id": "seed-tournament-round-2"},
+    {"tournament": "seed-tournament-3", "round": 61, "closesOn": "now-47d@12:45", "id": "seed-tournament-round-3"},
+    {"tournament": "seed-tournament-4", "round": 95, "closesOn": "now-75d@13:15", "challenge": "count-the-vowels", "id": "seed-tournament-round-4"},
+    {"tournament": "seed-tournament-6", "round": 62, "closesOn": "now-1d@13:45", "challenge": "fizzbuzz-reloaded", "id": "seed-tournament-round-5"},
+    {"tournament": "seed-tournament-6", "round": 42, "closesOn": "now-100d@16:45", "id": "seed-tournament-round-6"},
+    {"tournament": "seed-tournament-4", "round": 15, "closesOn": "now-68d@09:15", "challenge": "fizzbuzz-reloaded", "id": "seed-tournament-round-7"},
+    {"tournament": "seed-tournament-1", "round": 76, "closesOn": "now-78d@14:30", "challenge": "count-the-vowels", "id": "seed-tournament-round-8"},
+    {"tournament": "seed-tournament-3", "round": 43, "closesOn": "now-102d@14:30", "challenge": "palindrome-checker", "id": "seed-tournament-round-9"},
+    {"tournament": "seed-tournament-3", "round": 40, "closesOn": "now-5d@15:00", "challenge": "word-frequency-counter", "id": "seed-tournament-round-10"},
+    {"tournament": "seed-tournament-5", "round": 43, "closesOn": "now-103d@11:00", "challenge": "reverse-a-string", "id": "seed-tournament-round-11"},
+    {"tournament": "seed-tournament-6", "round": 77, "closesOn": "now-4d@18:00", "challenge": "two-sum", "id": "seed-tournament-round-12"},
+    {"tournament": "seed-tournament-6", "round": 89, "closesOn": "now-87d@14:00", "challenge": "two-sum", "id": "seed-tournament-round-13"},
+    {"tournament": "seed-tournament-2", "round": 40, "closesOn": "now-98d@18:00", "challenge": "two-sum", "id": "seed-tournament-round-14"}
+  ],
+  "TournamentMatch": [
+    {"tournament": "seed-tournament-6", "round": 69, "slot": 92, "playerA": "leolarsen@weteachprogramming.dev", "playerB": "samuelsilva@weteachprogramming.dev", "challenge": "count-the-vowels", "scoreA": 0, "seedA": 83, "seedB": 62, "id": "seed-tournament-match-1"},
+    {"tournament": "seed-tournament-3", "round": 23, "slot": 41, "playerA": "samgrant@weteachprogramming.dev", "playerB": "tariqkowalski@weteachprogramming.dev", "winner": "inesturner@weteachprogramming.dev", "challenge": "reverse-a-string", "scoreB": 10, "seedA": 81, "seedB": 75, "id": "seed-tournament-match-2"},
+    {"tournament": "seed-tournament-1", "round": 15, "slot": 78, "playerA": "zanerahman@weteachprogramming.dev", "playerB": "samgrant@weteachprogramming.dev", "winner": "ravikaur@weteachprogramming.dev", "challenge": "count-the-vowels", "scoreA": 3, "scoreB": 3, "seedA": 72, "seedB": 14, "id": "seed-tournament-match-3"},
+    {"tournament": "seed-tournament-1", "round": 4, "slot": 75, "playerA": "ravikaur@weteachprogramming.dev", "playerB": "samgrant@weteachprogramming.dev", "winner": "samuelsilva@weteachprogramming.dev", "scoreA": 7, "scoreB": 7, "seedA": 6, "seedB": 13, "id": "seed-tournament-match-4"},
+    {"tournament": "seed-tournament-5", "round": 1, "slot": 32, "playerB": "zanerahman@weteachprogramming.dev", "winner": "samgrant@weteachprogramming.dev", "challenge": "count-the-vowels", "scoreA": 8, "scoreB": 8, "seedA": 71, "seedB": 94, "id": "seed-tournament-match-5"},
+    {"tournament": "seed-tournament-1", "round": 37, "slot": 55, "playerA": "samuelsilva@weteachprogramming.dev", "winner": "ravikaur@weteachprogramming.dev", "challenge": "reverse-a-string", "scoreB": 5, "seedA": 42, "seedB": 57, "id": "seed-tournament-match-6"},
+    {"tournament": "seed-tournament-5", "round": 42, "slot": 19, "playerA": "samuelsilva@weteachprogramming.dev", "playerB": "ravikaur@weteachprogramming.dev", "winner": "ravikaur@weteachprogramming.dev", "challenge": "fizzbuzz-reloaded", "scoreA": 0, "scoreB": 8, "seedB": 23, "id": "seed-tournament-match-7"},
+    {"tournament": "seed-tournament-2", "round": 91, "slot": 77, "playerA": "tariqkowalski@weteachprogramming.dev", "playerB": "ravikaur@weteachprogramming.dev", "winner": "leolarsen@weteachprogramming.dev", "challenge": "fizzbuzz-reloaded", "scoreB": 1, "seedA": 8, "id": "seed-tournament-match-8"},
+    {"tournament": "seed-tournament-4", "round": 36, "slot": 65, "playerA": "inesturner@weteachprogramming.dev", "winner": "marcusfischer@weteachprogramming.dev", "challenge": "reverse-a-string", "scoreA": 9, "scoreB": 2, "id": "seed-tournament-match-9"},
+    {"tournament": "seed-tournament-2", "round": 38, "slot": 20, "playerB": "inesturner@weteachprogramming.dev", "winner": "tariqkowalski@weteachprogramming.dev", "seedA": 55, "seedB": 84, "id": "seed-tournament-match-10"},
+    {"tournament": "seed-tournament-1", "round": 47, "slot": 42, "playerA": "inesturner@weteachprogramming.dev", "playerB": "tariqkowalski@weteachprogramming.dev", "challenge": "word-frequency-counter", "scoreB": 3, "seedA": 89, "seedB": 41, "id": "seed-tournament-match-11"},
+    {"tournament": "seed-tournament-6", "round": 8, "slot": 15, "playerA": "zanerahman@weteachprogramming.dev", "playerB": "leolarsen@weteachprogramming.dev", "challenge": "two-sum", "scoreA": 8, "scoreB": 1, "seedA": 25, "seedB": 19, "id": "seed-tournament-match-12"},
+    {"tournament": "seed-tournament-6", "round": 13, "slot": 92, "playerA": "leolarsen@weteachprogramming.dev", "playerB": "zanerahman@weteachprogramming.dev", "winner": "ravikaur@weteachprogramming.dev", "challenge": "reverse-a-string", "seedB": 74, "id": "seed-tournament-match-13"},
+    {"tournament": "seed-tournament-4", "round": 43, "slot": 2, "playerA": "samuelsilva@weteachprogramming.dev", "playerB": "leolarsen@weteachprogramming.dev", "winner": "marcusfischer@weteachprogramming.dev", "challenge": "fizzbuzz-reloaded", "scoreB": 0, "seedA": 16, "seedB": 84, "id": "seed-tournament-match-14"}
+  ],
+  "Lesson": [
+    {
+      "module": "seed-module-9",
+      "title": "Opening a File with a with Block",
+      "position": 1,
+      "body": "Files let your program keep data after it stops running. Use open() with the 'r' mode to read a text file, and always wrap it in a with block so it closes itself. Try reading notes.txt line by line and printing each one.",
+      "video": "/demo/video/weteachprogramming-Lesson-1.mp4",
+      "starterCode": "def fizzbuzz(n):\n    for i in range(1, n + 1):\n        if i % 15 == 0:\n            print(\"FizzBuzz\")\n        elif i % 3 == 0:\n            print(\"Fizz\")\n        elif i % 5 == 0:\n            print(\"Buzz\")\n        else:\n            print(i)\n",
+      "quiz": {"questions": [
+        {"id": "q1", "label": "How did you hear about us?", "kind": "choice", "choices": ["A friend", "Online", "A poster", "Other"], "required": true},
+        {"id": "q2", "label": "How would you rate your visit?", "kind": "rating", "required": true},
+        {"id": "q3", "label": "Anything we could do better?", "kind": "longText"}
+      ]},
+      "id": "seed-lesson-1"
+    },
+    {
+      "module": "seed-module-6",
+      "title": "Adding and Removing List Items",
+      "body": "Before writing any code you need a working editor and a way to run Python. Install the latest Python from python.org, then open a terminal and type python --version to check it worked. If you see a version number, you are ready to go.",
+      "video": "/demo/video/weteachprogramming-Lesson-2.mp4",
+      "starterCode": "function total(items) {\n  return items.reduce((sum, item) => sum + item.price * item.qty, 0);\n}\n",
+      "quiz": {"questions": [
+        {"id": "q1", "label": "How did you hear about us?", "kind": "choice", "choices": ["A friend", "Online", "A poster", "Other"], "required": true},
+        {"id": "q2", "label": "How would you rate your visit?", "kind": "rating", "required": true},
+        {"id": "q3", "label": "Anything we could do better?", "kind": "longText"}
+      ]},
+      "id": "seed-lesson-2"
+    },
+    {
+      "module": "seed-module-5",
+      "title": "Parameters and Return Values",
+      "position": 3,
+      "body": "Every program you write lives in a file that ends in .py. Create a new file called hello.py, type print('Hello, world!') and save it. Run it from the terminal with python hello.py and you should see your first line of output.",
+      "starterCode": "function total(items) {\n  return items.reduce((sum, item) => sum + item.price * item.qty, 0);\n}\n",
+      "quiz": {"questions": [
+        {"id": "q1", "label": "How did you hear about us?", "kind": "choice", "choices": ["A friend", "Online", "A poster", "Other"], "required": true},
+        {"id": "q2", "label": "How would you rate your visit?", "kind": "rating", "required": true},
+        {"id": "q3", "label": "Anything we could do better?", "kind": "longText"}
+      ]},
+      "id": "seed-lesson-3"
+    },
+    {
+      "module": "seed-module-4",
+      "title": "Slicing Part of a List",
+      "position": 4,
+      "body": "Your terminal is the quickest way to run and test code. Learn three commands: cd to move into a folder, ls to list what is inside, and python to run a script. Practise by moving into your project folder and running hello.py again.",
+      "video": "/demo/video/weteachprogramming-Lesson-4.mp4",
+      "quiz": {"questions": [
+        {"id": "q1", "label": "How did you hear about us?", "kind": "choice", "choices": ["A friend", "Online", "A poster", "Other"], "required": true},
+        {"id": "q2", "label": "How would you rate your visit?", "kind": "rating", "required": true},
+        {"id": "q3", "label": "Anything we could do better?", "kind": "longText"}
+      ]},
+      "id": "seed-lesson-4"
+    },
+    {
+      "module": "seed-module-13",
+      "title": "Installing Python and Running Hello World",
+      "body": "A variable is a name that points to a value. Python works out the type for you, so age = 21 is an integer and name = 'Priya' is a string. Use the type() function to check, and try changing a variable to a different type.",
+      "video": "/demo/video/weteachprogramming-Lesson-5.mp4",
+      "starterCode": "function total(items) {\n  return items.reduce((sum, item) => sum + item.price * item.qty, 0);\n}\n",
+      "quiz": {"questions": [
+        {"id": "q1", "label": "How did you hear about us?", "kind": "choice", "choices": ["A friend", "Online", "A poster", "Other"], "required": true},
+        {"id": "q2", "label": "How would you rate your visit?", "kind": "rating", "required": true},
+        {"id": "q3", "label": "Anything we could do better?", "kind": "longText"}
+      ]},
+      "id": "seed-lesson-5"
+    },
+    {
+      "module": "seed-module-14",
+      "title": "Counting with a for Loop",
+      "position": 6,
+      "body": "To save results, open a file in 'w' mode and call write() with a string. Be careful, because 'w' replaces whatever was in the file, while 'a' adds to the end. Write three lines to scores.txt, then read them back to check.",
+      "video": "/demo/video/weteachprogramming-Lesson-6.mp4",
+      "starterCode": "function total(items) {\n  return items.reduce((sum, item) => sum + item.price * item.qty, 0);\n}\n",
+      "quiz": {"questions": [
+        {"id": "q1", "label": "How did you hear about us?", "kind": "choice", "choices": ["A friend", "Online", "A poster", "Other"], "required": true},
+        {"id": "q2", "label": "How would you rate your visit?", "kind": "rating", "required": true},
+        {"id": "q3", "label": "Anything we could do better?", "kind": "longText"}
+      ]},
+      "id": "seed-lesson-6"
+    }
+  ],
+  "LessonCompletion": [
+    {"student": "samgrant@weteachprogramming.dev", "lesson": "seed-lesson-6", "id": "seed-lesson-completion-1"},
+    {"student": "leolarsen@weteachprogramming.dev", "lesson": "seed-lesson-4", "id": "seed-lesson-completion-2"},
+    {"student": "samuelsilva@weteachprogramming.dev", "lesson": "seed-lesson-3", "completedAt": "now-34d@11:30", "id": "seed-lesson-completion-3"},
+    {"student": "leolarsen@weteachprogramming.dev", "lesson": "seed-lesson-3", "completedAt": "now-88d@09:15", "id": "seed-lesson-completion-4"},
+    {"student": "zanerahman@weteachprogramming.dev", "lesson": "seed-lesson-3", "id": "seed-lesson-completion-5"},
+    {"student": "tariqkowalski@weteachprogramming.dev", "lesson": "seed-lesson-1", "completedAt": "now-23d@14:00", "id": "seed-lesson-completion-6"},
+    {"student": "samgrant@weteachprogramming.dev", "lesson": "seed-lesson-4", "id": "seed-lesson-completion-7"},
+    {"student": "leolarsen@weteachprogramming.dev", "lesson": "seed-lesson-1", "completedAt": "now-25d@12:45", "id": "seed-lesson-completion-8"},
+    {"student": "zanerahman@weteachprogramming.dev", "lesson": "seed-lesson-1", "completedAt": "now-90d@17:15", "id": "seed-lesson-completion-9"},
+    {"student": "samgrant@weteachprogramming.dev", "lesson": "seed-lesson-2", "completedAt": "now-61d@13:45", "id": "seed-lesson-completion-10"},
+    {"student": "ravikaur@weteachprogramming.dev", "lesson": "seed-lesson-2", "completedAt": "now-87d@16:30", "id": "seed-lesson-completion-11"},
+    {"student": "zanerahman@weteachprogramming.dev", "lesson": "seed-lesson-5", "id": "seed-lesson-completion-12"},
+    {"student": "tariqkowalski@weteachprogramming.dev", "lesson": "seed-lesson-3", "completedAt": "now-9d@11:45", "id": "seed-lesson-completion-13"},
+    {"student": "inesturner@weteachprogramming.dev", "lesson": "seed-lesson-5", "completedAt": "now-28d@11:00", "id": "seed-lesson-completion-14"}
+  ],
+  "QuizAttempt": [
+    {"student": "samgrant@weteachprogramming.dev", "lesson": "seed-lesson-6", "correctAnswers": 44, "totalQuestions": 28, "answeredAt": "now-118d@12:00", "id": "seed-quiz-attempt-1"},
+    {"student": "ravikaur@weteachprogramming.dev", "lesson": "seed-lesson-6", "correctAnswers": 88, "totalQuestions": 19, "answeredAt": "now-107d@11:45", "id": "seed-quiz-attempt-2"},
+    {"student": "samgrant@weteachprogramming.dev", "lesson": "seed-lesson-6", "id": "seed-quiz-attempt-3"},
+    {"student": "samgrant@weteachprogramming.dev", "lesson": "seed-lesson-6", "correctAnswers": 84, "totalQuestions": 28, "answeredAt": "now-75d@12:15", "id": "seed-quiz-attempt-4"},
+    {"student": "ravikaur@weteachprogramming.dev", "lesson": "seed-lesson-2", "totalQuestions": 84, "id": "seed-quiz-attempt-5"},
+    {"student": "leolarsen@weteachprogramming.dev", "lesson": "seed-lesson-6", "correctAnswers": 82, "id": "seed-quiz-attempt-6"},
+    {"student": "samgrant@weteachprogramming.dev", "lesson": "seed-lesson-6", "correctAnswers": 69, "totalQuestions": 29, "id": "seed-quiz-attempt-7"},
+    {"student": "marcusfischer@weteachprogramming.dev", "lesson": "seed-lesson-2", "id": "seed-quiz-attempt-8"},
+    {"student": "zanerahman@weteachprogramming.dev", "lesson": "seed-lesson-6", "correctAnswers": 22, "totalQuestions": 17, "answeredAt": "now-20d@09:00", "id": "seed-quiz-attempt-9"},
+    {"student": "samgrant@weteachprogramming.dev", "lesson": "seed-lesson-1", "answeredAt": "now-41d@16:30", "id": "seed-quiz-attempt-10"},
+    {"student": "ravikaur@weteachprogramming.dev", "lesson": "seed-lesson-3", "correctAnswers": 53, "id": "seed-quiz-attempt-11"},
+    {"student": "zanerahman@weteachprogramming.dev", "lesson": "seed-lesson-6", "totalQuestions": 66, "answeredAt": "now-50d@14:45", "id": "seed-quiz-attempt-12"},
+    {"student": "samgrant@weteachprogramming.dev", "lesson": "seed-lesson-5", "totalQuestions": 40, "id": "seed-quiz-attempt-13"},
+    {"student": "samuelsilva@weteachprogramming.dev", "lesson": "seed-lesson-1", "totalQuestions": 74, "answeredAt": "now-118d@10:30", "id": "seed-quiz-attempt-14"}
+  ]
+}

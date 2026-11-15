@@ -1,0 +1,173 @@
+{
+  "rules": [
+    {"id": "R1", "text": "A couple sees only their own wedding; nothing from any other wedding is listed or can be opened by them.", "kind": "permission", "mechanism": "capability", "why": "Brief: the couple sees only their own wedding."},
+    {"id": "R2", "text": "The couple never sees a budget line's vendor price or margin: not in the budget list, the budget chart or the budget report.", "kind": "permission", "mechanism": "capability", "why": "Brief: the couple sees only what they pay, never the vendor's price or the margin."},
+    {"id": "R3", "text": "Vendors do not sign in: the schedule link with the wedding's share code shows that wedding's day schedule read-only, and a wrong or missing code shows nothing.", "kind": "permission", "mechanism": "workflow", "why": "Brief: vendors open the schedule through a private link and can only view it."},
+    {"id": "R4", "text": "The countdown shows the days remaining from today until the wedding day, and shows 0 on the day itself and afterwards.", "kind": "computation", "mechanism": "capability", "why": "Brief: the countdown shows days remaining until the wedding day."},
+    {"id": "R5", "text": "Checklist progress shows tasks marked done out of all tasks for the wedding, like 12 of 40, with the matching percentage.", "kind": "computation", "mechanism": "capability", "why": "Brief: checklist progress like 12 of 40."},
+    {"id": "R6", "text": "What the couple pays on a budget line is its actual when recorded, otherwise its estimate; the margin is what the couple pays minus the vendor's price, and it is zero when the line is passed through at cost or has no vendor price.", "kind": "computation", "mechanism": "workflow", "why": "Brief: margin is the difference; lines passed through at cost have zero margin."},
+    {"id": "R7", "text": "Only the planner adds and edits budget lines; they need no couple approval and the couple sees them straight away, read-only.", "kind": "permission", "mechanism": "capability", "why": "Brief: budget lines need no couple approval; the couple just sees them."},
+    {"id": "R8", "text": "Dragging a schedule item up or down saves the new running order, and the public vendor schedule shows the same order.", "kind": "automation", "mechanism": "workflow", "why": "Brief: schedule items can be dragged to reorder and the order shows on the public schedule."},
+    {"id": "R9", "text": "When a guest is marked declined, they are removed from their table automatically.", "kind": "automation", "mechanism": "workflow", "why": "Brief rule."},
+    {"id": "R10", "text": "The couple can update RSVPs and seat guests themselves, for their own wedding only.", "kind": "permission", "mechanism": "capability", "why": "Brief rule."},
+    {"id": "R11", "text": "A table can never be seated over its capacity: dropping a guest on a full table is refused and the guest stays in the unseated list.", "kind": "validation", "mechanism": "workflow", "why": "Brief: dropping a ninth guest on a table of 8 is blocked and snaps back."},
+    {"id": "R12", "text": "A guest can only be seated at a table of their own wedding, and a declined guest cannot be seated.", "kind": "validation", "mechanism": "workflow", "why": "Implied: seating must stay inside one wedding and match the declined-unseats rule."},
+    {"id": "R13", "text": "A table's seats must be a whole number of at least 1 and cannot be lowered below the number of guests already seated at it.", "kind": "validation", "mechanism": "workflow", "why": "Implied: otherwise a table could end up over capacity."},
+    {"id": "R14", "text": "Guests vote for the first-dance song on a public page opened by the wedding's vote link, with no sign-in; a wrong code shows nothing.", "kind": "permission", "mechanism": "workflow", "why": "Brief: public vote page with no sign-in."},
+    {"id": "R15", "text": "Vote counts per song are worked out live from the votes cast and shown as one bar per song with its count.", "kind": "computation", "mechanism": "capability", "why": "Brief rule."},
+    {"id": "R16", "text": "On the vote page a guest picks their name from the wedding's guest list and can vote only once per wedding; a second attempt is refused and shows the results instead.", "kind": "validation", "mechanism": "workflow", "why": "Brief rule."},
+    {"id": "R17", "text": "Right after voting, the guest is taken straight to the results showing a bar per song with its vote count.", "kind": "automation", "mechanism": "workflow", "why": "Brief rule."},
+    {"id": "R18", "text": "A vote must be for a song of the same wedding and by a guest of the same wedding.", "kind": "validation", "mechanism": "workflow", "why": "Implied: votes cannot cross weddings."},
+    {"id": "R19", "text": "The planner or the couple can type guests in one by one, and the planner can import a CSV spreadsheet of guests (name, RSVP, dietary needs) into a wedding after reviewing it; imported guests start as Invited and unseated.", "kind": "automation", "mechanism": "workflow", "why": "Brief rule."},
+    {"id": "R20", "text": "In a guest import, rows with no name are flagged in the review and are not added.", "kind": "validation", "mechanism": "workflow", "why": "Implied: every guest needs a name."},
+    {"id": "R21", "text": "The planner or the couple can start a task or mark it done; only the planner can reopen a done task.", "kind": "permission", "mechanism": "workflow", "why": "Brief task lifecycle."},
+    {"id": "R22", "text": "Only the planner moves a wedding from Planning to Completed and from Completed to Archived; an archived wedding cannot move again.", "kind": "permission", "mechanism": "workflow", "why": "Brief wedding lifecycle."},
+    {"id": "R23", "text": "A task is overdue when its due date is before today and it is not done.", "kind": "computation", "mechanism": "capability", "why": "Implied: the dashboard and alerts show overdue tasks."},
+    {"id": "R24", "text": "The planner gets an in-app notice when a task becomes overdue.", "kind": "automation", "mechanism": "workflow", "why": "Brief notification."},
+    {"id": "R25", "text": "The planner gets an in-app notice when a guest's RSVP changes to attending or declined.", "kind": "automation", "mechanism": "workflow", "why": "Brief notification."},
+    {"id": "R26", "text": "The planner gets an in-app notice when a guest votes for the first-dance song.", "kind": "automation", "mechanism": "workflow", "why": "Brief notification."},
+    {"id": "R27", "text": "When a wedding is 30 days out and still has unfinished tasks, the planner gets one in-app notice for it.", "kind": "automation", "mechanism": "workflow", "why": "Brief notification."},
+    {"id": "R28", "text": "The planner gets an in-app notice when an unpaid budget line's payment is due within the next 7 days (today included); paid lines never alert.", "kind": "automation", "mechanism": "workflow", "why": "Brief: a vendor payment is coming due."},
+    {"id": "R29", "text": "When the planner sets a task's owner to Couple, the couple gets an in-app notice.", "kind": "automation", "mechanism": "workflow", "why": "Brief notification."},
+    {"id": "R30", "text": "Every week the planner gets an in-app summary of upcoming weddings with days to go, overdue tasks, and budget paid against estimate.", "kind": "automation", "mechanism": "workflow", "why": "Brief notification and report."},
+    {"id": "R31", "text": "The budget split totals estimate, actual and paid per category and shows them as a donut; paid counts what the couple pays on lines marked paid; the planner also sees margin per category.", "kind": "computation", "mechanism": "capability", "why": "Brief report: budget by category."},
+    {"id": "R32", "text": "Each table shows seats used (guests seated at it) out of its capacity, and seats free.", "kind": "computation", "mechanism": "capability", "why": "Brief: seats used out of capacity per table."},
+    {"id": "R33", "text": "Estimate, actual and vendor price can never be negative.", "kind": "validation", "mechanism": "capability", "why": "Implied: costs are never below zero."},
+    {"id": "R34", "text": "Only the planner creates weddings, manages vendors and schedule items, and imports guests; the couple cannot open the vendor directory or the guest import.", "kind": "permission", "mechanism": "capability", "why": "Brief screens: vendors, schedule items and import are planner only."},
+    {"id": "R35", "text": "The couple can add and edit tasks, inspiration pins and first-dance song choices for their own wedding.", "kind": "permission", "mechanism": "capability", "why": "Brief screens and demo story: the couple ticks off tasks and adds pins."},
+    {"id": "R36", "text": "The planner dashboard lists weddings still in Planning, soonest first, each with days to go, checklist progress and overdue task count; completed and archived weddings are not listed.", "kind": "computation", "mechanism": "capability", "why": "Brief dashboard: upcoming weddings."},
+    {"id": "R37", "text": "Each new wedding gets its own unguessable schedule link code and song vote link code automatically, different from each other.", "kind": "automation", "mechanism": "workflow", "why": "Brief: unguessable codes in the public links."}
+  ],
+  "calculations": [
+    {"id": "K1", "name": "Days to go", "formula": "max(0, weddingDay - today)", "examples": [
+      {"given": {"weddingDay": 20862, "today": 20772}, "expect": 90},
+      {"given": {"weddingDay": 20772, "today": 20772}, "expect": 0},
+      {"given": {"weddingDay": 20770, "today": 20772}, "expect": 0}
+    ]},
+    {"id": "K2", "name": "Checklist progress percent", "formula": "round(100 * tasksDone / max(totalTasks, 1))", "examples": [
+      {"given": {"tasksDone": 12, "totalTasks": 40}, "expect": 30},
+      {"given": {"tasksDone": 0, "totalTasks": 0}, "expect": 0},
+      {"given": {"tasksDone": 40, "totalTasks": 40}, "expect": 100}
+    ]},
+    {"id": "K3", "name": "Budget line margin", "formula": "couplePays - vendorPrice", "examples": [
+      {"given": {"couplePays": 250000, "vendorPrice": 220000}, "expect": 30000},
+      {"given": {"couplePays": 150000, "vendorPrice": 150000}, "expect": 0}
+    ]},
+    {"id": "K4", "name": "Category estimate total", "formula": "estimate1 + estimate2 + estimate3", "examples": [
+      {"given": {"estimate1": 120000, "estimate2": 80000, "estimate3": 50000}, "expect": 250000},
+      {"given": {"estimate1": 120000, "estimate2": 0, "estimate3": 0}, "expect": 120000}
+    ]},
+    {"id": "K5", "name": "Paid total", "formula": "amount1 * paid1 + amount2 * paid2", "examples": [
+      {"given": {"amount1": 120000, "paid1": 1, "amount2": 80000, "paid2": 0}, "expect": 120000},
+      {"given": {"amount1": 120000, "paid1": 0, "amount2": 80000, "paid2": 0}, "expect": 0}
+    ]},
+    {"id": "K6", "name": "Song vote share percent", "formula": "round(100 * songVotes / max(totalVotes, 1))", "examples": [
+      {"given": {"songVotes": 3, "totalVotes": 10}, "expect": 30},
+      {"given": {"songVotes": 0, "totalVotes": 0}, "expect": 0}
+    ]},
+    {"id": "K7", "name": "Seats free at a table", "formula": "capacity - seated", "examples": [
+      {"given": {"capacity": 8, "seated": 5}, "expect": 3},
+      {"given": {"capacity": 8, "seated": 8}, "expect": 0}
+    ]},
+    {"id": "K8", "name": "Budget paid against estimate percent", "formula": "round(100 * paidTotal / max(estimateTotal, 1))", "examples": [
+      {"given": {"paidTotal": 1800000, "estimateTotal": 2400000}, "expect": 75},
+      {"given": {"paidTotal": 0, "estimateTotal": 0}, "expect": 0}
+    ]},
+    {"id": "K9", "name": "Days until payment due", "formula": "paymentDueDay - today", "examples": [
+      {"given": {"paymentDueDay": 20779, "today": 20772}, "expect": 7},
+      {"given": {"paymentDueDay": 20772, "today": 20772}, "expect": 0},
+      {"given": {"paymentDueDay": 20780, "today": 20772}, "expect": 8}
+    ]}
+  ],
+  "journeys": [
+    {
+      "id": "J1",
+      "role": "PLANNER",
+      "title": "Set up a wedding",
+      "steps": ["Create the wedding with its date and venue", "Add the planning tasks", "Add vendors and budget lines with vendor price and what the couple pays", "Add tables with their seats", "Import the guest spreadsheet and review it", "Share the schedule and vote links"],
+      "cases": ["C39", "C10", "C40", "C2", "C3", "C4", "C34", "C35", "C23", "C24"]
+    },
+    {
+      "id": "J2",
+      "role": "PLANNER",
+      "title": "See what needs attention across weddings",
+      "steps": ["Open the dashboard", "Check overdue tasks", "Check payments coming due", "Assign tasks to the couple", "Read the weekly summary"],
+      "cases": ["C38", "C29", "C30", "C31", "C32", "C33"]
+    },
+    {
+      "id": "J3",
+      "role": "PLANNER",
+      "title": "Build the day's running order",
+      "steps": ["Add schedule items with time, place and vendor", "Drag items into order", "Check the vendor link shows the same order"],
+      "cases": ["C11", "C5"]
+    },
+    {"id": "J4", "role": "PLANNER", "title": "Close out a wedding", "steps": ["Mark the wedding completed", "Archive it"], "cases": ["C28"]},
+    {
+      "id": "J5",
+      "role": "COUPLE",
+      "title": "Follow our wedding",
+      "steps": ["Open our wedding home", "See the countdown and checklist progress", "Tick off tasks", "Add inspiration pins and song choices", "Look at the budget"],
+      "cases": ["C7", "C8", "C9", "C27", "C37", "C1", "C2", "C36"]
+    },
+    {"id": "J6", "role": "COUPLE", "title": "Manage RSVPs and seat our guests", "steps": ["Add or update guests and their RSVPs", "Drag guest names onto tables", "See seats used per table"], "cases": [
+      "C13",
+      "C25",
+      "C12",
+      "C15",
+      "C16",
+      "C17",
+      "C14",
+      "C18",
+      "C26"
+    ]},
+    {"id": "J7", "role": "VENDOR", "title": "See the day's schedule", "steps": ["Open the private schedule link", "Read the running order"], "cases": ["C5", "C6"]},
+    {"id": "J8", "role": "GUEST", "title": "Vote for the first dance", "steps": ["Open the vote link", "Pick my name from the guest list", "Tap a song", "See the results"], "cases": [
+      "C19",
+      "C20",
+      "C21",
+      "C22"
+    ]}
+  ],
+  "cases": [
+    {"id": "C1", "title": "Couple sees only their own wedding", "rules": ["R1"], "kind": "refusal", "expect": "Maya and Daniel see their own tasks, guests and budget only; Hannah and Tom's wedding is not listed, and opening one of its tasks directly is refused."},
+    {"id": "C2", "title": "Couple never sees vendor price or margin", "rules": ["R2", "R6"], "kind": "happy", "expect": "A florist line where the couple pays $2,500.00 and the vendor price is $2,200.00 shows the planner a margin of $300.00; the couple sees only $2,500.00, with no vendor price or margin in the budget list, chart or report."},
+    {"id": "C3", "title": "Line passed through at cost has zero margin", "rules": ["R6"], "kind": "edge", "expect": "A line where the couple pays $1,500.00 and the vendor price is $1,500.00 shows a margin of $0.00."},
+    {"id": "C4", "title": "Estimate used until the actual is recorded", "rules": ["R6"], "kind": "edge", "expect": "A line with estimate $1,800.00, no actual and vendor price $1,600.00 shows the couple pays $1,800.00 and a margin of $200.00; once the actual is set to $1,900.00 the margin becomes $300.00."},
+    {"id": "C5", "title": "Vendor opens the schedule link", "rules": ["R3", "R8"], "kind": "happy", "expect": "Without signing in, the link shows the wedding's schedule items in running order with time, title and place, and no way to add, edit, delete or reorder anything."},
+    {"id": "C6", "title": "Wrong schedule code shows nothing", "rules": ["R3"], "kind": "refusal", "expect": "A schedule link with a wrong code shows a not-found page and no schedule items from any wedding."},
+    {"id": "C7", "title": "Countdown 90 days out", "rules": ["R4"], "kind": "happy", "expect": "With the wedding day 13 February 2027 and today 15 November 2026, the couple home shows 90 days to go."},
+    {"id": "C8", "title": "Countdown on the wedding day", "rules": ["R4"], "kind": "edge", "expect": "On the wedding day itself the countdown shows 0 days, and the day after it still shows 0, never a negative number."},
+    {"id": "C9", "title": "Checklist progress 12 of 40", "rules": ["R5"], "kind": "happy", "expect": "A wedding with 40 tasks, 12 of them done, shows 12 of 40 and 30%; a wedding with no tasks shows 0 of 0 and 0%."},
+    {"id": "C10", "title": "Couple cannot add or edit budget lines", "rules": ["R7"], "kind": "refusal", "expect": "The couple can view budget lines, but creating a line or changing an estimate is refused and nothing is saved."},
+    {"id": "C11", "title": "Reordering the running order", "rules": ["R8"], "kind": "happy", "expect": "Dragging First dance from fifth to third place saves the order; after reloading, and on the vendor link, First dance is third and the items it passed are fourth and fifth."},
+    {"id": "C12", "title": "Declined guest leaves their table", "rules": ["R9", "R32"], "kind": "happy", "expect": "A guest seated at Table 3 (5 of 8 seats used) is marked declined; the guest has no table and Table 3 shows 4 of 8 with 4 seats free."},
+    {"id": "C13", "title": "Couple updates an RSVP", "rules": ["R10", "R25"], "kind": "happy", "expect": "The couple marks an invited guest as attending; the guest shows Attending and the planner gets a notice about the RSVP."},
+    {"id": "C14", "title": "Couple cannot touch another wedding's guests", "rules": ["R10", "R1"], "kind": "refusal", "expect": "Maya and Daniel trying to change the RSVP or table of a guest from Hannah and Tom's wedding is refused and the guest is unchanged."},
+    {"id": "C15", "title": "Ninth guest on a table of 8 is refused", "rules": ["R11"], "kind": "refusal", "expect": "Dropping a ninth guest on a table with 8 seats and 8 seated is refused; the guest stays in the unseated list and the table still shows 8 of 8."},
+    {"id": "C16", "title": "Last seat can be filled", "rules": ["R11", "R32"], "kind": "edge", "expect": "Dropping a guest on a table showing 7 of 8 seats them; the table shows 8 of 8 with 0 seats free."},
+    {"id": "C17", "title": "Declined or other-wedding seating is refused", "rules": ["R12"], "kind": "refusal", "expect": "Seating a declined guest is refused, and seating a guest at a table belonging to another wedding is refused; in both cases the guest stays unseated."},
+    {"id": "C18", "title": "Table seats cannot drop below those seated", "rules": ["R13"], "kind": "refusal", "expect": "Changing a table with 6 guests seated to 5 seats is refused, and creating a table with 0 seats is refused; changing it to 6 seats is allowed."},
+    {"id": "C19", "title": "Guest votes for a first-dance song", "rules": ["R14", "R15", "R17", "R26"], "kind": "happy", "expect": "Without signing in, a guest opens the vote link, picks their name, taps a song with 2 votes; they land on the results where that song's bar shows 3, and the planner gets a vote notice."},
+    {"id": "C20", "title": "Second vote by the same guest is refused", "rules": ["R16"], "kind": "refusal", "expect": "The same guest picking their name again is not allowed to vote; they are shown the results and every song's count is unchanged."},
+    {"id": "C21", "title": "Vote bars reflect the votes", "rules": ["R15"], "kind": "happy", "expect": "With 10 votes cast and 3 for one song, that song's bar shows 3 (30% of votes); a song with no votes shows 0."},
+    {"id": "C22", "title": "Vote across weddings is refused", "rules": ["R18", "R14"], "kind": "refusal", "expect": "A vote naming a song or guest from a different wedding is refused and no vote is recorded; a vote link with a wrong code shows nothing."},
+    {"id": "C23", "title": "Planner imports a guest spreadsheet", "rules": ["R19"], "kind": "happy", "expect": "Importing a CSV with 3 named rows adds 3 guests to the wedding after review, each Invited, with no table, and with their dietary needs kept."},
+    {"id": "C24", "title": "Import row with no name is not added", "rules": ["R20"], "kind": "refusal", "expect": "A CSV with 4 rows, one with an empty name, is flagged in the review; importing adds 3 guests and not the nameless row."},
+    {"id": "C25", "title": "Couple types in a guest", "rules": ["R19", "R10"], "kind": "happy", "expect": "The couple adds a guest by name to their wedding; the guest appears in the guest list and the unseated list."},
+    {"id": "C26", "title": "Couple cannot import or open vendors", "rules": ["R34", "R19"], "kind": "refusal", "expect": "The couple opening the guest import or the vendor directory is refused, and creating a schedule item as the couple is refused."},
+    {"id": "C27", "title": "Task moves and reopening", "rules": ["R21"], "kind": "refusal", "expect": "The couple marks a task done and it shows Done; the couple trying to reopen it is refused; the planner reopens it and it shows To do."},
+    {"id": "C28", "title": "Planner completes and archives a wedding", "rules": ["R22", "R36"], "kind": "happy", "expect": "The planner moves a wedding to Completed, then Archived; it leaves the dashboard; the couple trying to complete a wedding is refused, and an archived wedding offers no further moves."},
+    {"id": "C29", "title": "Overdue task", "rules": ["R23", "R24"], "kind": "happy", "expect": "With today 15 November 2026, a To do task due 10 November is overdue and the planner gets a notice; a done task due the same day is not overdue; a task due 15 November is not overdue."},
+    {"id": "C30", "title": "Wedding 30 days out with unfinished tasks", "rules": ["R27"], "kind": "happy", "expect": "With today 15 November 2026, a wedding on 15 December 2026 with 3 unfinished tasks gives the planner one notice; a wedding the same day with every task done gives none."},
+    {"id": "C31", "title": "Vendor payment coming due", "rules": ["R28"], "kind": "edge", "expect": "With today 15 November 2026, an unpaid line due 22 November (7 days) alerts the planner; an unpaid line due 23 November (8 days) does not; a paid line due 20 November does not."},
+    {"id": "C32", "title": "Task assigned to the couple", "rules": ["R29"], "kind": "happy", "expect": "The planner sets a task's owner to Couple; the couple gets a notice naming the task."},
+    {"id": "C33", "title": "Weekly planner summary", "rules": ["R30"], "kind": "happy", "expect": "The weekly summary lists each wedding in Planning with days to go and overdue task count, and shows budget paid against estimate, e.g. $18,000.00 paid of $24,000.00 estimated is 75%."},
+    {"id": "C34", "title": "Budget split by category", "rules": ["R31"], "kind": "happy", "expect": "Flowers lines with estimates $1,200.00, $800.00 and $500.00 total $2,500.00 estimate; with only the $1,200.00 line marked paid, Flowers paid is $1,200.00; with none paid it is $0.00."},
+    {"id": "C35", "title": "Negative amounts are refused", "rules": ["R33"], "kind": "refusal", "expect": "Saving a budget line with an estimate of -$100.00 or a vendor price of -$50.00 is refused and nothing is saved."},
+    {"id": "C36", "title": "Couple cannot manage schedule items or weddings", "rules": ["R34"], "kind": "refusal", "expect": "The couple creating a wedding or editing a schedule item is refused; they can still view the day schedule."},
+    {"id": "C37", "title": "Couple adds a pin and a song choice", "rules": ["R35"], "kind": "happy", "expect": "The couple adds an inspiration pin in Flowers and a song choice to their own wedding; both appear on their inspiration board and song list."},
+    {"id": "C38", "title": "Planner dashboard", "rules": ["R36", "R23"], "kind": "happy", "expect": "The dashboard lists the Planning weddings soonest first, e.g. Hannah and Tom before Maya and Daniel, each with days to go, done of total tasks and overdue count; completed and archived weddings are absent."},
+    {"id": "C39", "title": "New wedding gets its link codes", "rules": ["R37"], "kind": "happy", "expect": "Creating a wedding gives it a schedule link code and a vote link code automatically; the two differ from each other and from every other wedding's codes."},
+    {"id": "C40", "title": "Planner's new budget line shows to the couple without approval", "rules": ["R7"], "kind": "happy", "expect": "The planner adds a $3,000.00 catering line; the couple sees it straight away with no approval step, and the Catering estimate total rises by $3,000.00."}
+  ]
+}

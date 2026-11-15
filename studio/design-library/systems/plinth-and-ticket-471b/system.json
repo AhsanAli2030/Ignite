@@ -1,0 +1,138 @@
+{
+  "v": 1,
+  "id": "plinth-and-ticket-471b",
+  "status": "proven",
+  "origin": "36df00cc5e32",
+  "createdAt": "2026-11-14",
+  "card": {
+    "summary": "Centred full-width bands that alternate canvas and surface, each showing one item in big type with a small ticket beneath, and one dark band for a scroll-turned 3D object.",
+    "suits": "Shops, studios, galleries, makers and small businesses with a few distinctive things to show one at a time, where each item has a story worth a line or two.",
+    "avoid": "Catalogue-heavy or high-volume businesses that need grids and filters, dense data or news-style sites, and organisations that need to look urgent or clinical.",
+    "mood": "Calm, unhurried, centred and gallery-like, with quiet italic labels and generous space.",
+    "surface": "mixed",
+    "density": "sparse",
+    "aliases": [
+      "shop",
+      "studio",
+      "gallery",
+      "boutique",
+      "maker",
+      "workshop",
+      "showroom",
+      "retailer",
+      "atelier",
+      "dealer",
+      "designer",
+      "collection"
+    ],
+    "experience": "webgl"
+  },
+  "fingerprint": {
+    "align": "centred",
+    "build": "bands",
+    "lists": "big-type",
+    "pictures": "small-inset",
+    "opening": "split",
+    "ending": "signature-line",
+    "header": "centred-mark",
+    "footer": "colophon",
+    "labels": "sentence-case"
+  },
+  "family": {
+    "name": "Plinth and Ticket",
+    "idea": "The site is a walk through rooms: each item stands alone on its own centred band in large serif type, with a small ticket of its story beneath it.",
+    "photos": "support",
+    "paper": false,
+    "structure": [
+      "Every section is a full-width `Section` band with `Container width=\"default\" className=\"text-center\"`; text blocks `mx-auto max-w-2xl`. Bands are generous: `pad=\"lg\"`, one idea per band.",
+      "Bands alternate tone like rooms in a walk-through: canvas, then surface, then canvas; ink is kept for the scroll-turned 3D object band only.",
+      "Under every band's heading sits a small plinth: a short solid bar `mx-auto mt-6 h-1.5 w-16 rounded-site bg-accent`. That is the only ornament.",
+      "A piece is shown one at a time in big type, never in a grid of products: no cards, no catalogue grid, no white background.",
+      "Small photographs sit inset beside text, never wider than `max-w-xs`, `rounded-site`, so stock stays a detail.",
+      "At 390 px everything stacks centred; the opening split becomes model above words."
+    ],
+    "headings": "Section headings `text-title font-heading font-normal` centred, `max-w-[20ch] mx-auto`; one small sentence-case line above in `text-sm text-mark-text italic` (the room's name, e.g. 'Room name'), never uppercase, never tracked.",
+    "lists": "Pieces, makers and reasons are big-type items: each a centred `font-heading text-[clamp(2.25rem,7vw,5.5rem)] leading-none` name, then a ticket underneath: `mx-auto mt-4 max-w-md rounded-site bg-surface px-5 py-3 text-muted` with maker, era and one line of why it lasts. Items arrive by `Stagger`, separated by `space-y-16`. On hover the name turns `text-mark-text`.",
+    "pictures": "Few and small: one `Photo aspect=\\\"4/5\\\"` at `max-w-xs rounded-site` inset beside or below a ticket, revealed with `ImageReveal` direction up. The real stars are the 3D objects; photographs are details of texture and construction.",
+    "tones": [
+      "canvas",
+      "surface",
+      "ink",
+      "accent"
+    ],
+    "toneRule": "Canvas and surface alternate band by band; one ink band per page for the turning object; accent only as text marks, the plinth bar and the one button, never a band fill.",
+    "scales": [
+      "editorial",
+      "display"
+    ],
+    "radius": [
+      2,
+      10
+    ],
+    "buttons": [
+      "pill"
+    ],
+    "buttonRule": "One `LinkButton` per band at most, centred, pill, solid accent for 'the main action'; secondary links are `underline underline-offset-4 decoration-1 hover:text-mark-text`, no arrows.",
+    "moves": [
+      "reveal",
+      "stagger",
+      "split-text",
+      "image-reveal",
+      "parallax"
+    ],
+    "fonts": [
+      [
+        "playfair",
+        "jost"
+      ],
+      [
+        "prata",
+        "karla"
+      ]
+    ],
+    "colours": [
+      "The canvas and surface alternate as quiet fields from band to band, ink is kept for the single band holding the turning 3D object, and the accent appears only as text marks, the small plinth mark under each heading and the one button, never as a band fill."
+    ],
+    "heroes": [
+      "A split on a canvas band: left, a `SplitText as=\\\"h1\\\" by=\\\"line\\\"` at `text-display` with one `text-lede` line and the pill button; right, the 3D piece in `aspect-square` with the accent plinth bar beneath it. At 390 px the object sits above the words, all in the first screen."
+    ],
+    "innerOpenings": [
+      "A centred surface band, `pad=\\\"lg\\\"`: italic sentence-case room name, `h1` at `text-display`, plinth bar, one `text-lede` sentence in `max-w-xl mx-auto`."
+    ],
+    "closings": [
+      "A centred canvas band ending with one quiet signed line in `font-heading italic text-title` built from the address, and an underlined link to book a visit beneath it."
+    ],
+    "headers": [
+      "Centred mark: `Logo` in the middle of a `h-20` bar, nav links split either side in `text-sm`, the visit link at the right end as underlined text; `ScrollHeader scrolledClassName=\\\"bg-canvas/90 backdrop-blur-md\\\"`; on phone the mark left and `MobileMenu`."
+    ],
+    "footers": [
+      "A small centred colophon on surface: wordmark, address and hours in `text-sm text-muted`, one row of links, then the model credits in `text-xs text-muted`."
+    ],
+    "rhythms": [
+      "Slow walk: a 3D band, then a calm big-type list band, then a small-photo story band, with the ink object band in the middle of the page between two quiet canvas bands."
+    ],
+    "pageShape": "Home leads with one piece on its plinth and the visit action; then a band of three to five pieces in big type with tickets; a scroll-turned object in the ink band; a maker story with one small photo; how a visit works in two sentences; the signed closing line. No eyebrow beyond the room name.",
+    "example": "Surface band, `pad=\\\"lg\\\"`, centred: italic 'This season' line, heading, plinth bar. Then a `Stagger` of four pieces, each name at `text-[clamp(2.25rem,7vw,5.5rem)]` with its ticket below in `max-w-md mx-auto rounded-site bg-canvas px-5 py-3 text-muted`, the second with a small `ImageReveal` 4/5 photo of a detail under the ticket at `max-w-xs mx-auto`."
+  },
+  "look": {
+    "language": "The site has one recurring drawn mark, `IdeaMark`, set at the head of every page and repeated wherever a section wants a device with no words. Every band is a centred `Section pad=\"lg\"` with `Container className=\"text-center\"`, alternating canvas and surface like rooms; one ink band per page holds the turning object, and accent never fills a band. Headings come through `RoomHeading`: a sentence-case italic room name in `text-sm text-mark-text italic` (never uppercase or tracked), the heading `text-title font-heading font-normal max-w-[20ch] mx-auto`, then the accent plinth bar `mx-auto mt-6 h-1.5 w-16 rounded-site bg-accent`, the only ornament. Pieces, makers and reasons are big-type items, one at a time, never cards or grids: a centred `font-heading font-normal text-[clamp(2.25rem,7vw,5.5rem)] leading-none` name that turns `text-mark-text` on hover, a `PieceTicket` beneath, arriving by `Stagger` with `space-y-16`; years and prices sit in the body face with `tabular-nums`, large figures in `font-heading text-mark`. Links are `underline underline-offset-4 decoration-1 hover:text-mark-text`, no arrows; one centred pill `LinkButton` per band at most, solid accent for the main action. In 3D bands the words never sit on the object: the opening is a split with the scene in an `aspect-square` box beside an `h1` at `text-display`, the scroll-turned object runs on the ink band with words kept to one side via `textAt`, and the band after any 3D moment is a quiet canvas band of a single paragraph in `max-w-2xl mx-auto`. Quietly the site speaks in an italic room name and a muted ticket; at its strongest one piece's name fills the band at display size with its mark large beside it, and a composer may break the centring once a page for that moment."
+  },
+  "chrome": {
+    "header": "A centred mark: the wordmark sits in the middle of an h-20 bar on canvas, the nav links split evenly either side in text-sm text-muted (hover:text-ink, active text-ink), and the nav CTA (the main action) at the far right as underlined text, underline-offset-4, hover:text-mark-text. ScrollHeader with scrolledClassName=\"bg-canvas/90 backdrop-blur-md\" once scrolled; it stays put rather than hiding, like a shop sign. On a phone the wordmark moves to the left and MobileMenu sits right with the links and CTA.",
+    "footer": "A small centred colophon on a surface band: a IdeaMark punched from the site name in w-24 above the wordmark, then the address, phone, email and opening hours from site settings in text-sm text-muted, then one centred row of footer and social links underlined on hover. Below, the footer note and every line of the models' credits in text-xs text-muted, stacked and centred on a phone as on desktop."
+  },
+  "pieces": [
+    {
+      "file": "room-heading.tsx",
+      "role": "device"
+    },
+    {
+      "file": "piece-ticket.tsx",
+      "role": "device"
+    },
+    {
+      "file": "idea-mark.tsx",
+      "role": "idea"
+    }
+  ]
+}

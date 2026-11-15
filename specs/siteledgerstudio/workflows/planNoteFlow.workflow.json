@@ -1,0 +1,24 @@
+{
+  "kind": "stateMachine",
+  "name": "planNoteFlow",
+  "label": "Planning note",
+  "subject": "PlanNote",
+  "initial": "ON_THE_BOARD",
+  "states": ["ON_THE_BOARD", "CONVERTED"],
+  "final": ["CONVERTED"],
+  "transitions": [
+    {"action": "convertToTask", "label": "Turn into task", "from": "ON_THE_BOARD", "to": "CONVERTED", "roles": "PLANNER", "effects": [
+      {
+        "create": "Task",
+        "data": {"project": "$row.project", "name": "$row.text", "startDate": "$now", "endDate": "$now"},
+        "as": "t"
+      },
+      {"set": {"convertedTask": "$t.id"}}
+    ]}
+  ],
+  "procedures": [
+    {"name": "movePlanNote", "label": "Move note", "subject": "PlanNote", "roles": "PLANNER|SITE_MANAGER", "when": ["ON_THE_BOARD", "CONVERTED"], "input": {"posX": {"type": "int", "required": true}, "posY": {"type": "int", "required": true}}, "steps": [
+      {"set": {"posX": "$input.posX", "posY": "$input.posY"}}
+    ]}
+  ]
+}

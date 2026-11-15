@@ -1,0 +1,8 @@
+{"$schema": "../../../tools/modctl/schema/app/workflow.v2.schema.json", "kind": "stateMachine", "name": "ticketFlow", "label": "Ticket", "subject": "Ticket", "initial": "NEW", "states": ["NEW", "OPEN", "WAITING", "SOLVED", "CLOSED"], "final": ["CLOSED"], "transitions": [
+  {"action": "take", "label": "Take it", "from": "NEW", "to": "OPEN", "roles": "@DESK"},
+  {"action": "wait", "label": "Wait for the customer", "from": "OPEN", "to": "WAITING", "roles": "@DESK"},
+  {"action": "resume", "label": "Customer replied", "from": "WAITING", "to": "OPEN", "roles": "@DESK"},
+  {"action": "solve", "label": "Solve", "from": ["OPEN", "WAITING"], "to": "SOLVED", "roles": "@DESK", "pre": {"requireNote": "Say how it was solved"}},
+  {"action": "reopen", "label": "Reopen", "from": "SOLVED", "to": "OPEN", "roles": "@DESK"},
+  {"action": "close", "label": "Close", "from": "SOLVED", "to": "CLOSED", "roles": "@LEADS"}
+]}

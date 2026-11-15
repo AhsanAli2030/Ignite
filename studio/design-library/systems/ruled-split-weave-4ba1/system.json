@@ -1,0 +1,137 @@
+{
+  "v": 1,
+  "id": "ruled-split-weave-4ba1",
+  "status": "proven",
+  "origin": "fcc90b65cabd",
+  "createdAt": "2026-11-15",
+  "card": {
+    "summary": "A low-density, canvas-only site of facing halves that swap sides, with full-width film between them, lists hung from one drawn line, and one centred closing sentence.",
+    "suits": "Service businesses, clubs, guides, studios and small organisations that run sessions or programmes people book, and that have film and real photographs to show.",
+    "avoid": "Dense catalogues, shops with many products, data-heavy dashboards, and organisations that need cards, panels or heavy colour bands to organise a lot of content.",
+    "mood": "Calm, spacious, quiet and confident, with exact figures and few words.",
+    "surface": "light",
+    "density": "sparse",
+    "aliases": [
+      "clubs",
+      "guides",
+      "tour operators",
+      "instructors",
+      "outdoor businesses",
+      "studios",
+      "coaches",
+      "programmes",
+      "session providers",
+      "experience providers",
+      "schools",
+      "retreats"
+    ],
+    "experience": "cinematic"
+  },
+  "fingerprint": {
+    "align": "split-screen",
+    "build": "continuous",
+    "lists": "timeline",
+    "pictures": "full-bleed",
+    "opening": "picture-over",
+    "ending": "signature-line",
+    "header": "menu-only",
+    "footer": "one-line",
+    "labels": "none"
+  },
+  "family": {
+    "name": "Ruled Split Weave",
+    "idea": "The page alternates calm two-half sections of words and facts, with full-width film between them and a single ruled line from which every list hangs.",
+    "photos": "lead",
+    "paper": false,
+    "structure": [
+      "Below the opening every section is `<Section tone=\"canvas\" pad=\"lg\">` with `<Container width=\"wide\" className=\"grid gap-12 md:grid-cols-2 md:gap-24\">`: two facing halves separated by a wide gap, never a drawn divider.",
+      "No bands of colour and no panels: the page stays on `canvas`; only cinematic pieces bring film in, each running full width between two calm split sections.",
+      "The left half holds words (heading, one `text-lede` sentence, the action); the right half holds facts or one picture filling the half: `relative min-h-[60svh]` with `Photo fill`. Sides swap each section so the page weaves.",
+      "Density is low: at most one heading, one sentence and one list per half. No cards, no shadows, no tiles, no labels above anything.",
+      "On a phone the halves stack words first with `gap-12`, and pictures go full width at `aspect-[4/5]`."
+    ],
+    "headings": "Section headings `text-title font-heading font-medium max-w-[18ch]`, nothing above them. Small text is `text-sm text-muted` used only as exact readings inside lists and captions (“Reading 14, reading 07:42”); no labels anywhere.",
+    "lists": "Items and steps hang from a ruled line, the one line this site draws: `ol relative border-l-2 border-mark pl-8 space-y-10`, each `li` with an `absolute -left-[9px] size-4 rounded-full bg-mark` marker, a `text-sm text-muted` reading (quantity, time, measure) and the name at `text-lede font-heading`. Questions are an `Accordion` in the right half.",
+    "pictures": "Real photographs only, never posed models. They fill their half edge to edge or run full width behind the opening; one per section at most, opened by `ImageReveal direction=\\\"up\\\"` like a slow reveal.",
+    "tones": [
+      "canvas",
+      "surface",
+      "ink",
+      "accent"
+    ],
+    "toneRule": "Calm sections all stay `canvas`; `ink` only for the film pieces' cinema tone; `surface` may sit behind a picture half; `accent` lives only in buttons, markers and the ruled line.",
+    "scales": [
+      "editorial",
+      "calm"
+    ],
+    "radius": [
+      0,
+      6
+    ],
+    "buttons": [
+      "rounded"
+    ],
+    "buttonRule": "One solid `LinkButton` \\\"Book now\\\" per section, in the words half, no arrow. Secondary links `underline decoration-mark underline-offset-4 hover:decoration-2`.",
+    "moves": [
+      "reveal",
+      "image-reveal",
+      "stagger",
+      "parallax",
+      "scroll-progress"
+    ],
+    "fonts": [
+      [
+        "familjen-grotesk",
+        "public-sans"
+      ],
+      [
+        "inter-tight",
+        "inter"
+      ]
+    ],
+    "colours": [
+      "The canvas is the quiet field for every calm section, ink appears only as the cinema tone behind film, a surface may sit behind a picture half, and the accent marks the one action and the drawn line and its markers."
+    ],
+    "heroes": [
+      "A screen-height film (`VideoBand height=\\\"screen\\\"` or `Showreel`) with the `h1` at `text-display max-w-[14ch]` in the left half, one line of readings bottom-right in `text-sm`, the book button under the heading; all in view at 390 px."
+    ],
+    "innerOpenings": [
+      "A split section: `h1` at `text-display` in the left half, one `text-lede` sentence and the page's facts (dates, figures) as `text-sm` lines in the right."
+    ],
+    "closings": [
+      "A single centred line in `text-lede`, like signing off (“See you soon.”), with an underlined Book link, `py-24`, nothing else."
+    ],
+    "headers": [
+      "Only the mark and a menu: `ScrollHeader hideOnScroll className=\\\"fixed inset-x-0\\\" scrolledClassName=\\\"bg-canvas/90 backdrop-blur-md\\\"`, `Logo` left and a menu button right on every width (`MobileMenu` on phones, a small `Book now` link beside it from `md`), floating over the opening film."
+    ],
+    "footers": [
+      "One line in `Container width=\\\"wide\\\" className=\\\"flex flex-wrap justify-between gap-4 py-8 text-sm text-muted\\\"`: name, email, phone, socials."
+    ],
+    "rhythms": [
+      "Calm split, film, calm split: never two clips in a row, and the halves swap sides each time."
+    ],
+    "pageShape": "Leads with film and the booking button. Then: who it's for (split, words and a picture); items on a ruled line; one film piece (acts in sequence); how a visit runs, as a ruled line; questions; sign-off line. No eyebrows.",
+    "example": "Split section on canvas: left half has the heading “A short, clear heading”, one lede sentence and Book now; right half holds the items as a ruled line `ol` with markers, each item a reading (“12 units, 45 min”) over its name, arriving by `Stagger`. At 390 px the ruled line drops under the words."
+  },
+  "look": {
+    "language": "The site has one recurring drawn mark, `IdeaMark`, set at the head of every page and repeated wherever a section wants a device with no words. Below the opening each section is `Section tone=\"canvas\" pad=\"lg\"` with `Container width=\"wide\" className=\"grid gap-12 md:grid-cols-2 md:gap-24\"`: words in one half, facts or one `Photo fill` picture (`relative min-h-[60svh]`, opened by `ImageReveal direction=\"up\"`) in the other, sides swapping each section, film pieces running full width between calm splits and never two clips in a row. Section headings are `text-title font-heading font-medium max-w-[18ch]` with nothing above them; no labels anywhere: small text is `text-sm text-muted` used only as exact readings (`ReadingsLine`: \"Reading 14 · Reading 07:42 · 12 units\"). Numerals are set plain in the body face with real units and thin separators, figures large only as `font-normal text-mark`. One solid `LinkButton` \"Book now\" per section, in the words half, no arrow; other links `underline decoration-mark underline-offset-4 hover:decoration-2`. On film, titles sit lower left at `text-display max-w-[14ch]`, subtitles are lower thirds in `text-lede`, credits in `text-sm`. Quietly the site speaks in one `text-lede` sentence and a reading; at its strongest a single clip fills the screen with a few words, or a `IdeaMark` runs the full width at large size; each page may break one rule for its memorable moment, and every page ends on one centred `text-lede` line with an underlined Book link, `py-24`."
+  },
+  "chrome": {
+    "header": "A `ScrollHeader hideOnScroll className=\"fixed inset-x-0\"` with `scrolledClassName=\"bg-canvas/90 backdrop-blur-md\"` floats light and quiet over the opening film: the wordmark `Logo` on the left, and on the right only a menu button (`MobileMenu` with `site.nav.links` and `site.nav.cta`) on every width. From `md` a small `Book now` link from `site.nav.cta`, underlined in `decoration-mark`, sits beside the menu button. It hides as you scroll down, comes back as you scroll up, and gets a canvas background once the film is behind you.",
+    "footer": "One line on canvas: `Container width=\"wide\" className=\"flex flex-wrap justify-between gap-4 py-8 text-sm text-muted\"` with the site name, the email, the phone and the socials from `site.contact`, each link underlined in `decoration-mark` on hover. On a phone the items wrap onto two or three short lines. A small `IdeaMark` may run full width just above it, with no reading, as the last drawn mark on the page."
+  },
+  "pieces": [
+    {
+      "file": "hang-list.tsx",
+      "role": "device"
+    },
+    {
+      "file": "idea-mark.tsx",
+      "role": "idea"
+    },
+    {
+      "file": "readings-line.tsx",
+      "role": "device"
+    }
+  ]
+}

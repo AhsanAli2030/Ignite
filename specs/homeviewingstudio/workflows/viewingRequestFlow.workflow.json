@@ -1,0 +1,24 @@
+{"kind": "stateMachine", "name": "viewingRequestFlow", "subject": "ViewingRequest", "initial": "REQUESTED", "states": ["REQUESTED", "TIME_PROPOSED", "CONFIRMED", "COMPLETED", "NO_SHOW", "CANCELLED"], "final": ["COMPLETED", "NO_SHOW", "CANCELLED"], "transitions": [
+  {"action": "confirm", "label": "Accept / confirm viewing", "from": ["REQUESTED", "TIME_PROPOSED"], "to": "CONFIRMED", "roles": "AGENT|MANAGER", "effects": [
+    {"set": {"confirmedAt": "$now"}},
+    {"notify": {"to": "$row.property.agent", "title": "Viewing confirmed for {date:preferredAt}", "kind": "viewings"}}
+  ]},
+  {"action": "proposeTime", "label": "Propose another time", "from": ["REQUESTED", "TIME_PROPOSED"], "to": "TIME_PROPOSED", "roles": "AGENT|MANAGER", "input": {"proposedAt": {"type": "datetime", "required": true, "label": "Proposed time"}}, "pre": {"requireNote": "Add a note for the visitor"}, "effects": [{"set": {"proposedAt": "$input.proposedAt", "agentNotes": "$note"}}]},
+  {"action": "complete", "label": "Mark completed", "from": "CONFIRMED", "to": "COMPLETED", "roles": "AGENT|MANAGER"},
+  {"action": "noShow", "label": "Mark no show", "from": "CONFIRMED", "to": "NO_SHOW", "roles": "AGENT|MANAGER"},
+  {"action": "cancel", "label": "Cancel", "from": ["REQUESTED", "TIME_PROPOSED", "CONFIRMED"], "to": "CANCELLED", "roles": "AGENT|MANAGER", "pre": {"requireNote": "Why is it being cancelled?"}, "effects": [{"notify": {"to": "$row.property.agent", "title": "Viewing cancelled", "body": "{$note}", "kind": "viewings"}}], "ui": {
+    "confirm": "Cancel this viewing?",
+    "danger": true
+  }},
+  {"action": "visitorAccept", "label": "Visitor accepts proposed time", "from": "TIME_PROPOSED", "to": "CONFIRMED", "roles": "VISITOR|BUYER", "effects": [
+    {"set": {"preferredAt": "$row.proposedAt", "confirmedAt": "$now"}},
+    {"notify": {"to": "$row.property.agent", "title": "Proposed viewing time accepted", "kind": "viewings"}}
+  ]},
+  {"action": "visitorDecline", "label": "Visitor declines proposed time", "from": "TIME_PROPOSED", "to": "CANCELLED", "roles": "VISITOR|BUYER", "effects": [
+    {"notify": {"to": "$row.property.agent", "title": "Proposed viewing time declined", "kind": "viewings"}}
+  ]},
+  {"action": "visitorCounter", "label": "Visitor suggests a different time", "from": "TIME_PROPOSED", "to": "REQUESTED", "roles": "VISITOR|BUYER", "input": {"preferredAt": {"type": "datetime", "required": true, "label": "Your preferred time"}}, "pre": {"where": [{"test": {"$input.preferredAt": {"gt": "$now"}}, "message": "The time must be in the future."}]}, "effects": [
+    {"set": {"preferredAt": "$input.preferredAt"}},
+    {"notify": {"to": "$row.property.agent", "title": "Visitor suggested another viewing time", "kind": "viewings"}}
+  ]}
+]}

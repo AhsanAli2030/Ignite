@@ -1,0 +1,2085 @@
+{
+  "version": 2,
+  "app": {"name": "vowboard", "title": "Vowboard", "description": "I plan weddings. I want an app for each wedding: seating, budget, tasks, the day's schedule and inspiration.", "currency": "USD", "locale": "en-GB", "timezone": "UTC", "dev": {"webPort": 5534, "apiPort": 5535}},
+  "backend": {
+    "roles": [
+      {"name": "PLANNER", "label": "Planner", "staff": true, "description": "Runs every wedding: sees and edits everything, including vendor margins"},
+      {"name": "COUPLE", "label": "Couple", "staff": false, "description": "Sees their own wedding: countdown, checklist, budget, seating, schedule, inspiration. Never sees vendor margins"}
+    ],
+    "scopes": [{"role": "COUPLE", "principal": "Couple", "userField": "user", "entities": []}],
+    "entities": [
+      {
+        "model": "Wedding",
+        "label": ["name"],
+        "fields": {"code": "string!unique", "name": "string", "weddingDate": "date", "venue": "string?", "coupleEmail": "string?", "coupleUser": {"relation": "User", "onDelete": "SetNull", "optional": true}, "scheduleShareCode": "string!unique?", "voteShareCode": "string!unique?", "completedAt": "datetime?", "archivedAt": "datetime?", "remindFrom": "datetime?", "remindedAt": "datetime?"},
+        "system": ["code", "scheduleShareCode", "voteShareCode", "completedAt", "archivedAt", "remindFrom", "remindedAt"],
+        "numbering": {"field": "code", "prefix": "WED-", "pad": 4, "start": 1},
+        "api": {"list": "PLANNER|ADMIN|COUPLE", "detail": "PLANNER|ADMIN|COUPLE", "create": "PLANNER|ADMIN", "update": "PLANNER|ADMIN", "delete": "ADMIN"},
+        "ui": {"list": ["name", "weddingDate", "venue", "state"], "form": ["name", "weddingDate", "venue", "coupleEmail"], "search": ["name", "venue"], "public": ["name", "weddingDate", "venue", "scheduleShareCode", "voteShareCode"], "publicKey": "scheduleShareCode"},
+        "publicWhere": {"state": ["PLANNING", "COMPLETED"]},
+        "detail": {"include": {}}
+      },
+      {
+        "model": "Vendor",
+        "label": ["name"],
+        "fields": {
+          "name": "string",
+          "service": {"values": ["FLORIST", "CATERER", "DJ_OR_BAND", "PHOTOGRAPHER", "VENUE", "OTHER"]},
+          "email": "string?",
+          "phone": "string?"
+        },
+        "api": {"list": "PLANNER|ADMIN", "detail": "PLANNER|ADMIN", "create": "PLANNER|ADMIN", "update": "PLANNER|ADMIN", "delete": "PLANNER|ADMIN"},
+        "ui": {"list": ["name", "service", "email", "phone"], "form": ["name", "service", "email", "phone"], "search": ["name", "email"]}
+      },
+      {"model": "Couple", "label": ["displayName"], "fields": {
+        "user": {"relation": "User", "onDelete": "Cascade", "unique": true},
+        "wedding": {"relation": "Wedding", "onDelete": "Cascade", "unique": true, "inverse": "couple"},
+        "displayName": "string"
+      }},
+      {
+        "model": "Task",
+        "label": ["title"],
+        "fields": {"wedding": {"relation": "Wedding", "onDelete": "Restrict", "inverse": "tasks"}, "title": "string", "dueDate": "date?", "owner": {"values": ["PLANNER", "COUPLE", "VENDOR"], "optional": true}, "notes": "text?", "completedAt": "datetime?", "overdueNotifiedAt": "datetime?"},
+        "system": ["completedAt", "overdueNotifiedAt"],
+        "api": {"list": "PLANNER|ADMIN|COUPLE", "detail": "PLANNER|ADMIN|COUPLE", "create": "PLANNER|ADMIN", "update": "PLANNER|ADMIN", "delete": "PLANNER|ADMIN"},
+        "ui": {"list": ["title", "wedding", "dueDate", "owner", "state"], "form": ["wedding", "title", "dueDate", "owner", "notes"], "search": ["title"]}
+      },
+      {
+        "model": "BudgetItem",
+        "label": ["description"],
+        "fields": {
+          "wedding": {"relation": "Wedding", "onDelete": "Restrict", "inverse": "budgetItems"},
+          "description": "string",
+          "vendor": {"relation": "Vendor", "onDelete": "SetNull", "optional": true, "inverse": "budgetItems"},
+          "estimate": "money",
+          "actual": "money?",
+          "paid": "boolean=false",
+          "vendorMargin": "money?",
+          "category": {"values": [
+            "FLOWERS",
+            "CATERING",
+            "MUSIC",
+            "PHOTOGRAPHY",
+            "VENUE",
+            "ATTIRE",
+            "STATIONERY",
+            "OTHER"
+          ]},
+          "vendorCost": "money?",
+          "paymentDueDate": "date?",
+          "dueNoticeAt": "datetime?"
+        },
+        "system": ["vendorMargin", "dueNoticeAt"],
+        "invariants": [
+          {"test": {"$row.estimate": {"gte": 0}}, "message": "Estimate can't be negative"},
+          {"test": {"any": [{"$row.actual": {"isNull": true}}, {"$row.actual": {"gte": 0}}]}, "message": "Actual can't be negative"},
+          {
+            "test": {"any": [{"$row.vendorCost": {"isNull": true}}, {"$row.vendorCost": {"gte": 0}}]},
+            "message": "Vendor price can't be negative"
+          }
+        ],
+        "api": {"list": "PLANNER|ADMIN|COUPLE", "detail": "PLANNER|ADMIN|COUPLE", "create": "PLANNER|ADMIN", "update": "PLANNER|ADMIN", "delete": "PLANNER|ADMIN"},
+        "ui": {"list": ["description", "wedding", "category", "estimate", "actual", "paid"], "form": ["wedding", "description", "vendor", "category", "estimate", "actual", "paid", "vendorCost", "paymentDueDate"], "search": [
+          "description"
+        ]}
+      },
+      {
+        "model": "ScheduleItem",
+        "label": ["title"],
+        "fields": {"wedding": {"relation": "Wedding", "onDelete": "Restrict", "inverse": "scheduleItems"}, "startsAt": "datetime", "title": "string", "location": "string?", "vendor": {"relation": "Vendor", "onDelete": "SetNull", "optional": true, "inverse": "scheduleItems"}, "sortOrder": "int=0", "section": {
+          "values": ["CEREMONY", "COCKTAILS", "RECEPTION", "EVENING"],
+          "optional": true
+        }},
+        "ui": {"list": ["startsAt", "title", "location", "section", "vendor"], "form": ["wedding", "startsAt", "title", "location", "vendor", "section"], "search": ["title", "location"], "public": ["wedding", "startsAt", "title", "location", "section", "sortOrder"]},
+        "api": {"list": "PLANNER|ADMIN|COUPLE", "detail": "PLANNER|ADMIN|COUPLE", "create": "PLANNER|ADMIN", "update": "PLANNER|ADMIN", "delete": "PLANNER|ADMIN"}
+      },
+      {
+        "model": "SeatingTable",
+        "label": ["name"],
+        "fields": {"wedding": {"relation": "Wedding", "onDelete": "Restrict", "inverse": "tables"}, "name": "string", "capacity": "int", "seatsUsed": "int=0"},
+        "system": ["seatsUsed"],
+        "invariants": [
+          {"test": {"$row.capacity": {"gte": 1}}, "message": "A table needs at least 1 seat"},
+          {"test": {"$row.seatsUsed": {"lte": "$row.capacity"}}, "message": "That table is full"}
+        ],
+        "api": {"list": "PLANNER|ADMIN|COUPLE", "detail": "PLANNER|ADMIN|COUPLE", "create": "PLANNER|ADMIN|COUPLE", "update": "PLANNER|ADMIN|COUPLE", "delete": "PLANNER|ADMIN|COUPLE"},
+        "ui": {"list": ["name", "wedding", "capacity", "seatsUsed"], "form": ["wedding", "name", "capacity"], "search": ["name"]},
+        "detail": {"include": {"guests": ["name", "dietary"]}}
+      },
+      {
+        "model": "Guest",
+        "label": ["name"],
+        "fields": {
+          "wedding": {"relation": "Wedding", "onDelete": "Restrict", "inverse": "guests"},
+          "name": "string",
+          "dietary": "string?",
+          "table": {"relation": "SeatingTable", "onDelete": "SetNull", "optional": true, "inverse": "guests"},
+          "respondedAt": "datetime?"
+        },
+        "system": ["respondedAt"],
+        "api": {"list": "PLANNER|ADMIN|COUPLE", "detail": "PLANNER|ADMIN|COUPLE", "create": "PLANNER|ADMIN|COUPLE", "update": "PLANNER|ADMIN|COUPLE", "delete": "PLANNER|ADMIN|COUPLE"},
+        "ui": {"list": ["name", "wedding", "state", "dietary", "table"], "form": ["wedding", "name", "dietary"], "search": ["name", "dietary"], "public": ["name", "wedding"]},
+        "publicWhere": {"state": ["INVITED", "ATTENDING"]}
+      },
+      {
+        "model": "Inspiration",
+        "label": ["title"],
+        "fields": {
+          "wedding": {"relation": "Wedding", "onDelete": "Restrict", "inverse": "inspirations"},
+          "title": "string",
+          "category": {"values": ["FLOWERS", "DRESS_AND_SUITS", "DECOR", "CAKE", "STATIONERY", "OTHER"], "optional": true},
+          "link": "string?"
+        },
+        "attachments": true,
+        "api": {"list": "PLANNER|ADMIN|COUPLE", "detail": "PLANNER|ADMIN|COUPLE", "create": "PLANNER|ADMIN|COUPLE", "update": "PLANNER|ADMIN|COUPLE", "delete": "PLANNER|ADMIN|COUPLE"},
+        "ui": {"list": ["title", "wedding", "category"], "form": ["wedding", "title", "category", "link"], "search": ["title"]}
+      },
+      {
+        "model": "SongChoice",
+        "label": ["title"],
+        "fields": {"wedding": {"relation": "Wedding", "onDelete": "Restrict", "inverse": "songChoices"}, "title": "string", "artist": "string?"},
+        "api": {"list": "PLANNER|ADMIN|COUPLE", "detail": "PLANNER|ADMIN|COUPLE", "create": "PLANNER|ADMIN|COUPLE", "update": "PLANNER|ADMIN|COUPLE", "delete": "PLANNER|ADMIN|COUPLE"},
+        "ui": {"list": ["title", "artist", "wedding"], "form": ["wedding", "title", "artist"], "search": ["title", "artist"], "public": ["title", "artist", "wedding"]}
+      },
+      {
+        "model": "SongVote",
+        "label": ["votedAt"],
+        "fields": {"wedding": {"relation": "Wedding", "onDelete": "Restrict", "inverse": "songVotes"}, "song": {"relation": "SongChoice", "onDelete": "Restrict", "inverse": "votes"}, "guest": {"relation": "Guest", "onDelete": "Restrict", "inverse": "votes"}, "votedAt": "datetime=now"},
+        "unique": [["wedding", "guest"]],
+        "api": {"list": "PLANNER|ADMIN|COUPLE", "detail": "PLANNER|ADMIN|COUPLE"},
+        "ui": {"list": ["wedding", "song", "guest", "votedAt"], "search": [], "public": ["wedding", "song", "guest", "votedAt"]}
+      },
+      {
+        "model": "GuestImport",
+        "label": ["fileName"],
+        "fields": {"wedding": {"relation": "Wedding", "onDelete": "Cascade", "inverse": "guestImports"}, "fileName": "string", "addedCount": "int=0", "skippedCount": "int=0", "importedAt": "datetime?"},
+        "system": ["addedCount", "skippedCount", "importedAt"],
+        "api": {"list": "PLANNER|ADMIN", "detail": "PLANNER|ADMIN", "create": "PLANNER|ADMIN"},
+        "ui": {"list": ["fileName", "wedding", "addedCount", "skippedCount", "importedAt"], "form": ["wedding", "fileName"], "search": ["fileName"]}
+      },
+      {
+        "model": "GuestImportRow",
+        "label": ["name"],
+        "fields": {"guestImport": {"relation": "GuestImport", "onDelete": "Cascade", "inverse": "rows"}, "name": "string?", "rsvp": "string?", "dietary": "string?", "problem": "string?"},
+        "api": {"list": "PLANNER|ADMIN", "detail": "PLANNER|ADMIN", "create": "PLANNER|ADMIN"},
+        "ui": {"list": ["name", "rsvp", "dietary", "problem"], "form": ["guestImport", "name", "rsvp", "dietary"], "search": ["name"]}
+      }
+    ]
+  },
+  "frontend": {
+    "theme": {"preset": "violet-bloom", "font": "dm-sans", "mode": "light", "radius": "lg"},
+    "brand": {"name": "Vowboard", "tagline": "One wedding, one workspace", "logoIcon": "Heart"},
+    "design": {
+      "colors": {"background": "#F9E1E3", "foreground": "#2B2A27", "primary": "#0F5F63", "primaryForeground": "#FFFFFF", "card": "#FFF6F5", "muted": "#F1CDD0", "mutedForeground": "#65494D", "accent": "#18808A", "border": "#E3B8BC", "dark": {
+        "background": "#1B1F1D",
+        "foreground": "#F1EBE6",
+        "primary": "#6FCBB5",
+        "primaryForeground": "#10231E",
+        "card": "#242A27",
+        "muted": "#2F3632",
+        "mutedForeground": "#BDB5AE",
+        "accent": "#5BBFA8",
+        "border": "#3C4541"
+      }},
+      "typography": {"heading": "oswald", "body": "dm-sans", "headingWeight": 500, "headingCase": "normal", "headingTracking": "wide", "labels": "upper"},
+      "shape": {"corners": "rounded", "buttons": "rounded", "shadows": "crisp", "radius": "md"},
+      "spacing": "airy",
+      "header": {"layout": "classic", "logo": "wordmark"},
+      "footer": {"tone": "light"},
+      "sections": {"align": "left"},
+      "console": {"nav": "topbar", "sidebar": "light"},
+      "account": {"nav": "tabs"},
+      "styles": {"pastelPanel": "rounded-3xl bg-muted border border-border p-8", "ringCard": "rounded-2xl bg-card border border-border p-6", "zoneLabel": "text-xs font-medium text-muted-foreground", "bigHeading": "text-display font-medium tracking-tight text-foreground", "softLead": "text-lede text-muted-foreground", "ringButton": "rounded-lg border border-border bg-card px-3 py-2 text-sm text-foreground hover:bg-muted", "primaryAction": "rounded-lg bg-primary text-primary-foreground px-4 py-2 text-sm font-medium", "figureLine": "border-t border-border pt-4 text-foreground", "roundChip": "rounded-full bg-muted px-3 py-1 text-xs text-foreground", "ruledRow": "flex items-center justify-between border-b border-border py-4", "fieldBox": "rounded-lg border border-border bg-card p-4 text-foreground", "placeCard": "rounded-2xl bg-card border border-foreground p-6 [box-shadow:4px_4px_0_0_var(--ds-foreground)]", "ribbonTab": "rounded-full bg-primary text-primary-foreground px-3 py-1 text-xs uppercase tracking-wide"},
+      "elements": {
+        "pageHeader": {"variant": "standard", "parts": {
+          "title": "tracking-tight font-medium text-foreground",
+          "lead": "text-muted-foreground"
+        }},
+        "card": {"variant": "overlay", "parts": {
+          "root": "rounded-2xl border border-border bg-card",
+          "title": "font-medium text-foreground",
+          "meta": "text-muted-foreground"
+        }},
+        "status": {"variant": "pill", "parts": {"root": "rounded-full bg-muted text-foreground"}},
+        "dataTable": {"variant": "cards", "parts": {
+          "root": "rounded-2xl border border-border bg-card",
+          "head": "text-muted-foreground"
+        }},
+        "calendar": {"variant": "strip", "parts": {
+          "day": "rounded-2xl text-xl",
+          "header": "uppercase tracking-wide text-muted-foreground"
+        }},
+        "gallery": {"variant": "single", "parts": {"tile": "rounded-2xl border border-border", "caption": "text-muted-foreground"}},
+        "schedule": {"variant": "cards", "parts": {
+          "event": "rounded-2xl border border-foreground bg-card",
+          "toolbar": "uppercase tracking-wide text-muted-foreground"
+        }},
+        "map": {"variant": "frame", "parts": {"card": "rounded-2xl border border-foreground bg-card", "pin": "text-primary"}},
+        "chart": {"variant": "split", "parts": {
+          "root": "rounded-2xl border border-border bg-card",
+          "title": "tracking-wide",
+          "total": "text-foreground"
+        }},
+        "figures": {"variant": "ruled", "parts": {
+          "value": "font-medium tracking-tight text-foreground",
+          "label": "text-muted-foreground"
+        }},
+        "brand": {"variant": "inline", "parts": {"wordmark": "font-medium tracking-tight text-foreground"}},
+        "navLinks": {"variant": "plain", "parts": {"link": "text-sm text-muted-foreground hover:text-foreground"}},
+        "accountMenu": {"variant": "face", "face": "circle", "panel": "dropdown", "signedOut": "links"},
+        "board": {"variant": "list", "parts": {
+          "column": "rounded-2xl bg-muted",
+          "card": "rounded-xl border border-border bg-card",
+          "columnTitle": "uppercase tracking-wide"
+        }},
+        "gantt": {"variant": "lanes", "parts": {
+          "bar": "rounded-full bg-primary text-primary-foreground",
+          "lane": "border-b border-border"
+        }},
+        "attachments": {"variant": "dropzone", "parts": {
+          "zone": "rounded-2xl border-dashed border-border bg-muted",
+          "chip": "rounded-full bg-card border border-border"
+        }},
+        "notificationCenter": {"variant": "feed", "parts": {
+          "item": "rounded-2xl border border-border bg-card",
+          "groupLabel": "uppercase tracking-wide text-muted-foreground"
+        }},
+        "tabs": {"variant": "vertical"}
+      },
+      "page": {"wide": "max-w-7xl mx-auto px-6 md:px-10 py-12", "narrow": "max-w-3xl mx-auto px-6 py-12"},
+      "density": "comfortable",
+      "emphasis": "ink"
+    },
+    "auth": {"signInPage": "login", "landing": {
+      "PLANNER": "planner-dashboard",
+      "ADMIN": "planner-dashboard",
+      "COUPLE": "couple-home",
+      "*": "home"
+    }},
+    "surfaces": {
+      "site": {"layout": "storefront", "access": "public", "basePath": "/", "home": "home", "chrome": {
+        "header": [
+          {"el": "headerBar", "variant": "static", "class": "bg-transparent border-b border-border", "children": [
+            {"el": "div", "class": "max-w-7xl mx-auto px-6 md:px-10 h-16 grid grid-cols-[1fr_auto_1fr] items-center gap-4", "children": [
+              {"el": "div", "class": "flex items-center gap-2", "children": [{"el": "mobileNav", "label": "Menu"}, {"el": "brand"}]},
+              {"el": "navLinks", "variant": "plain", "class": "text-xs", "label": "Site", "links": [
+                {"label": "Home", "to": "home", "exact": true},
+                {"label": "Our wedding", "to": "couple-home", "roles": "COUPLE"},
+                {"label": "Our checklist", "to": "couple-tasks", "roles": "COUPLE"},
+                {"label": "Studio", "to": "planner-dashboard", "roles": "PLANNER|ADMIN"},
+                {"label": "Weddings", "to": "weddings", "roles": "PLANNER|ADMIN"}
+              ]},
+              {"el": "div", "class": "flex justify-end", "children": [
+                {"el": "accountMenu", "variant": "face", "face": "circle", "panel": "dropdown", "signedOut": "links"}
+              ]}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "border-t border-border mt-16", "children": [
+            {"el": "div", "class": "max-w-7xl mx-auto px-6 md:px-10 py-12 grid gap-10 md:grid-cols-[1.2fr_2fr]", "children": [
+              {"el": "div", "class": "space-y-3", "children": [
+                {"el": "brand"},
+                {"el": "p", "class": "text-sm text-muted-foreground max-w-xs", "text": "An independent planner's workspace: one board per wedding, shared with the couple it belongs to."}
+              ]},
+              {"el": "footerLinks", "variant": "columns", "columns": [
+                {"title": "Each board holds", "lines": [
+                  {"label": "Seating and tables"},
+                  {"label": "Budget and payments"},
+                  {"label": "Checklist and the day's running order"},
+                  {"label": "Mood board and first-dance vote"}
+                ]},
+                {"title": "Couples", "lines": [
+                  {"label": "Sign in", "to": "login", "when": "signedOut"},
+                  {"label": "Our wedding", "to": "couple-home", "roles": "COUPLE"},
+                  {"label": "Our checklist", "to": "couple-tasks", "roles": "COUPLE"}
+                ]},
+                {"title": "Planners", "lines": [
+                  {"label": "Sign in", "to": "login", "when": "signedOut"},
+                  {"label": "All weddings", "to": "planner-dashboard", "roles": "PLANNER|ADMIN"},
+                  {"label": "Vendors", "to": "vendors", "roles": "PLANNER|ADMIN"}
+                ]},
+                {"title": "Vendors", "lines": [{"label": "No account needed: your planner sends a private schedule link."}]}
+              ]}
+            ]},
+            {"el": "div", "class": "max-w-7xl mx-auto px-6 md:px-10 pb-8", "children": [{"el": "smallPrint", "variant": "inline"}]}
+          ]}
+        ]
+      }},
+      "couple": {"layout": "account", "access": "COUPLE", "basePath": "/our-wedding", "home": "couple-home", "menu": "couple", "chrome": {
+        "class": "bg-background text-foreground",
+        "main": "min-h-screen",
+        "header": [
+          {"el": "sideBar", "variant": "toggle", "label": "Our wedding", "class": "border-r border-border bg-background", "children": [
+            {"el": "div", "class": "px-4 pt-6 pb-4 border-b border-border", "children": [{"el": "brand", "label": "Our wedding"}]},
+            {"el": "navLinks", "variant": "list", "menu": "couple", "label": "Our wedding", "class": "px-2 py-4"},
+            {"el": "div", "class": "mt-auto flex items-center gap-2 border-t border-border px-4 py-4", "children": [
+              {"el": "accountMenu", "variant": "face", "face": "circle", "panel": "dropdown", "signedOut": "links"},
+              {"el": "bell"},
+              {"el": "themeToggle"}
+            ]}
+          ]},
+          {"el": "headerBar", "variant": "sticky", "class": "md:hidden border-b border-border bg-background", "children": [
+            {"el": "div", "class": "flex items-center justify-between px-4 py-3", "children": [
+              {"el": "mobileNav", "menu": "couple", "label": "Menu"},
+              {"el": "brand"},
+              {"el": "accountMenu", "variant": "face", "face": "circle", "panel": "dropdown", "signedOut": "links"}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "border-t border-border px-6 md:px-10 py-10 mt-16", "children": [
+            {"el": "div", "class": "grid gap-8 md:grid-cols-[1.4fr_2fr]", "children": [
+              {"el": "div", "class": "space-y-2", "children": [
+                {"el": "brand", "variant": "name"},
+                {"el": "p", "class": "text-sm text-muted-foreground max-w-xs", "text": "Your planner keeps the details; this is where the two of you follow along."}
+              ]},
+              {"el": "footerLinks", "variant": "columns", "columns": [
+                {"title": "Getting ready", "lines": [
+                  {"label": "Checklist", "to": "couple-tasks"},
+                  {"label": "Budget", "to": "couple-budget"}
+                ]},
+                {"title": "The day", "lines": [
+                  {"label": "Day schedule", "to": "couple-schedule"},
+                  {"label": "Seating", "to": "couple-seating"},
+                  {"label": "Guests", "to": "couple-guests"}
+                ]},
+                {"title": "Ideas", "lines": [
+                  {"label": "Inspiration", "to": "couple-inspiration"},
+                  {"label": "First-dance songs", "to": "couple-songs"}
+                ]}
+              ]}
+            ]},
+            {"el": "div", "class": "mt-8 border-t border-border pt-4", "children": [{"el": "smallPrint", "note": "Planned with Vowboard"}]}
+          ]}
+        ]
+      }},
+      "planner": {"layout": "console", "access": "PLANNER|ADMIN", "basePath": "/studio", "home": "planner-dashboard", "menu": "planner", "chrome": {
+        "main": "min-h-screen bg-background",
+        "header": [
+          {"el": "sideBar", "variant": "toggle", "label": "Studio", "children": [
+            {"el": "div", "class": "px-4 pt-6 pb-4 border-b border-border", "children": [{"el": "brand", "label": "Studio"}]},
+            {"el": "navLinks", "variant": "list", "menu": "planner", "label": "Studio sections", "class": "flex-1 px-2 py-4"},
+            {"el": "div", "class": "flex items-center gap-2 border-t border-border px-4 py-4", "children": [
+              {"el": "accountMenu", "variant": "face", "face": "circle", "panel": "dropdown", "signedOut": "links"},
+              {"el": "bell"},
+              {"el": "themeToggle"}
+            ]}
+          ]},
+          {"el": "headerBar", "variant": "sticky", "class": "md:hidden", "children": [
+            {"el": "div", "class": "flex items-center justify-between border-b border-border bg-background px-4 py-3", "children": [
+              {"el": "mobileNav", "menu": "planner", "label": "Menu"},
+              {"el": "brand"},
+              {"el": "accountMenu", "variant": "face", "face": "circle", "panel": "dropdown", "signedOut": "links"}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "border-t border-border px-6 py-3", "children": [
+            {"el": "p", "class": "@zoneLabel", "text": "Vowboard studio · every wedding, its own workspace"}
+          ]}
+        ]
+      }}
+    },
+    "navbar": {"notifications": {"roles": "PLANNER|ADMIN|COUPLE", "page": "planner-inbox"}, "account": {
+      "signedOut": [{"label": "Sign in", "page": "login", "icon": "Heart"}],
+      "byRole": {
+        "PLANNER": [
+          {"label": "All weddings", "page": "planner-dashboard", "icon": "CalendarHeart"},
+          {"label": "Vendors", "page": "vendors", "icon": "Store"},
+          {"label": "Settings", "page": "planner-settings", "icon": "Settings"}
+        ],
+        "ADMIN": [
+          {"label": "All weddings", "page": "planner-dashboard", "icon": "CalendarHeart"},
+          {"label": "Settings", "page": "planner-settings", "icon": "Settings"}
+        ],
+        "COUPLE": [
+          {"label": "Our wedding", "page": "couple-home", "icon": "Heart"},
+          {"label": "Our checklist", "page": "couple-tasks", "icon": "ListChecks"},
+          {"label": "Settings", "page": "couple-settings", "icon": "Settings"}
+        ]
+      }
+    }},
+    "footer": {"note": "© Vowboard", "about": "A workspace for each wedding."},
+    "menus": {
+      "planner": [
+        {"label": "Weddings", "items": [
+          {"label": "All weddings", "page": "planner-dashboard", "icon": "CalendarHeart"},
+          {"label": "Weddings", "page": "weddings", "icon": "Heart"},
+          {"label": "Checklist", "page": "tasks", "icon": "ListChecks"}
+        ]},
+        {"label": "Planning", "items": [
+          {"label": "Budget", "page": "budget", "icon": "Wallet"},
+          {"label": "Running order", "page": "running-order", "icon": "ListOrdered"},
+          {"label": "Inspiration", "page": "inspiration", "icon": "Images"}
+        ]},
+        {"label": "Guests", "items": [
+          {"label": "Seating", "page": "seating", "icon": "Armchair"},
+          {"label": "Guests", "page": "guests", "icon": "Users"},
+          {"label": "First-dance songs", "page": "songs", "icon": "Music"}
+        ]},
+        {"label": "Suppliers", "items": [
+          {"label": "Vendors", "page": "vendors", "icon": "Store"},
+          {"label": "Notifications", "page": "planner-inbox", "icon": "Bell", "badge": "unread"}
+        ]}
+      ],
+      "couple": [
+        {"label": "Our wedding", "items": [
+          {"label": "Countdown", "page": "couple-home", "icon": "Heart"},
+          {"label": "Checklist", "page": "couple-tasks", "icon": "ListChecks"},
+          {"label": "Budget", "page": "couple-budget", "icon": "Wallet"}
+        ]},
+        {"label": "The day", "items": [
+          {"label": "Day schedule", "page": "couple-schedule", "icon": "Clock"},
+          {"label": "Seating", "page": "couple-seating", "icon": "Armchair"},
+          {"label": "Guests", "page": "couple-guests", "icon": "Users"}
+        ]},
+        {"label": "Ideas", "items": [
+          {"label": "Inspiration", "page": "couple-inspiration", "icon": "Images"},
+          {"label": "First-dance songs", "page": "couple-songs", "icon": "Music"},
+          {"label": "Notifications", "page": "couple-inbox", "icon": "Bell", "badge": "unread"}
+        ]}
+      ]
+    },
+    "labels": {
+      "entities": {"Wedding": {"name": "Wedding", "plural": "Weddings", "icon": "Heart"}, "Task": {"name": "Task", "plural": "Tasks", "icon": "ListChecks"}, "Vendor": {"name": "Vendor", "plural": "Vendors", "icon": "Store"}, "BudgetItem": {"name": "Budget line", "plural": "Budget lines", "icon": "Wallet"}, "ScheduleItem": {"name": "Schedule item", "plural": "Schedule items", "icon": "Clock"}, "SeatingTable": {"name": "Table", "plural": "Tables", "icon": "Circle"}, "Guest": {"name": "Guest", "plural": "Guests", "icon": "Users"}, "Inspiration": {"name": "Pin", "plural": "Inspiration", "icon": "Images"}, "SongChoice": {"name": "Song", "plural": "First-dance songs", "icon": "Music"}, "SongVote": {"name": "Vote", "plural": "Song votes", "icon": "Vote"}, "GuestImport": {"name": "Guest import", "plural": "Guest imports", "icon": "FileUp"}, "Couple": {"name": "Couple", "plural": "Couples", "icon": "HeartHandshake"}},
+      "states": {
+        "taskFlow": {"TODO": {"text": "To do", "tone": "neutral", "icon": "Circle"}, "IN_PROGRESS": {"text": "In progress", "tone": "info", "icon": "Loader"}, "DONE": {"text": "Done", "tone": "success", "icon": "CheckCircle"}},
+        "weddingFlow": {"PLANNING": {"text": "Planning", "tone": "info", "icon": "CalendarHeart"}, "COMPLETED": {"text": "Completed", "tone": "success", "icon": "PartyPopper"}, "ARCHIVED": {"text": "Archived", "tone": "muted", "icon": "Archive"}},
+        "guestFlow": {"INVITED": {"text": "Invited", "tone": "neutral", "icon": "Mail"}, "ATTENDING": {"text": "Attending", "tone": "success", "icon": "Check"}, "DECLINED": {"text": "Declined", "tone": "danger", "icon": "X"}}
+      }
+    },
+    "pages": [
+      {"id": "home", "surface": "site", "path": "/", "title": "Vowboard", "layout": "full", "view": [
+        {"el": "band", "tone": "surface", "pad": "lg", "width": "wide", "children": [
+          {"el": "div", "class": "grid gap-8 md:grid-cols-6 md:auto-rows-[minmax(14rem,auto)]", "children": [
+            {"el": "article", "class": "@placeCard md:col-span-4 md:row-span-2 flex flex-col justify-between gap-10 p-10", "children": [
+              {"el": "use", "view": "placeCardMark"},
+              {"el": "div", "class": "space-y-6", "children": [
+                {"el": "h1", "class": "@bigHeading max-w-2xl", "text": "Every wedding gets its own board."},
+                {"el": "p", "class": "@softLead max-w-xl", "text": "Seating, budget, the checklist, the day's running order and the mood board for one couple, kept together. The planner sees every board; each couple sees only theirs."}
+              ]},
+              {"el": "div", "class": "flex flex-wrap items-center gap-4", "children": [
+                {"el": "a", "to": "login", "when": "signedOut", "class": "@primaryAction", "text": "Open your board"},
+                {"el": "a", "to": "couple-home", "roles": "COUPLE", "class": "@primaryAction", "text": "Go to our wedding"},
+                {"el": "a", "to": "planner-dashboard", "roles": "PLANNER|ADMIN", "class": "@primaryAction", "text": "Go to the studio"}
+              ]}
+            ]},
+            {"el": "article", "class": "@ringCard md:col-span-2 space-y-4", "children": [
+              {"el": "h2", "class": "@zoneLabel uppercase tracking-wide", "text": "On the calendar"},
+              {
+                "el": "each",
+                "tag": "ul",
+                "class": "space-y-4",
+                "source": {"entity": "Wedding", "public": true, "sort": "weddingDate:asc", "limit": 4},
+                "as": "w",
+                "empty": [
+                  {"el": "p", "class": "text-sm text-muted-foreground", "text": "No weddings on the calendar yet. The planner adds each one as it's booked."}
+                ],
+                "children": [
+                  {"el": "li", "class": "space-y-0.5", "children": [
+                    {"el": "p", "class": "text-lg font-medium text-foreground", "text": "{$w.name}"},
+                    {"el": "p", "class": "text-sm text-muted-foreground", "text": "{date:$w.weddingDate} · {$w.venue}"}
+                  ]}
+                ]
+              }
+            ]},
+            {"el": "article", "class": "@ringCard md:col-span-2 space-y-4", "children": [
+              {"el": "drawing", "viewBox": "0 0 120 120", "height": 88, "shapes": [
+                {"kind": "circle", "cx": 60, "cy": 60, "r": 26, "fill": "none", "stroke": "foreground", "strokeWidth": 2},
+                {"kind": "circle", "cx": 60, "cy": 18, "r": 6, "fill": "mark"},
+                {"kind": "circle", "cx": 90, "cy": 30, "r": 6, "fill": "mark"},
+                {"kind": "circle", "cx": 102, "cy": 60, "r": 6, "fill": "mark"},
+                {"kind": "circle", "cx": 90, "cy": 90, "r": 6, "fill": "mark"},
+                {"kind": "circle", "cx": 60, "cy": 102, "r": 6, "fill": "mark"},
+                {"kind": "circle", "cx": 30, "cy": 90, "r": 6, "fill": "mark"},
+                {"kind": "circle", "cx": 18, "cy": 60, "r": 6, "fill": "none", "stroke": "foreground", "strokeWidth": 2},
+                {"kind": "circle", "cx": 30, "cy": 30, "r": 6, "fill": "none", "stroke": "foreground", "strokeWidth": 2}
+              ]},
+              {"el": "h2", "class": "text-title font-medium text-foreground", "text": "A table of eight takes eight"},
+              {"el": "p", "class": "text-sm text-muted-foreground", "text": "Drag a name onto a round table. When it's full the ninth guest goes back to the unseated list, and anyone who declines leaves their seat free."}
+            ]},
+            {"el": "article", "class": "@pastelPanel md:col-span-3 space-y-3", "children": [
+              {"el": "icon", "icon": "Clock"},
+              {"el": "h2", "class": "text-title font-medium text-foreground", "text": "Vendors get a link, not a login"},
+              {"el": "p", "class": "text-sm text-muted-foreground", "text": "The florist, the band and the caterer open the day's running order from a private link. They can read it, not change it, and it follows the order the planner last saved."}
+            ]},
+            {"el": "article", "class": "@ringCard md:col-span-3 space-y-3", "children": [
+              {"el": "icon", "icon": "Music"},
+              {"el": "h2", "class": "text-title font-medium text-foreground", "text": "Guests choose the first dance"},
+              {"el": "p", "class": "text-sm text-muted-foreground", "text": "Share the vote link. Each guest finds their name, taps one song and sees the count for every song. One vote per guest."}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "login", "surface": "site", "path": "/sign-in", "title": "Sign in", "layout": "auth", "view": [
+        {"el": "band", "tone": "surface", "pad": "lg", "width": "narrow", "class": "min-h-screen flex items-center", "children": [
+          {"el": "pattern"},
+          {"el": "div", "class": "@placeCard relative w-full max-w-md mx-auto space-y-8 p-10", "children": [
+            {"el": "div", "class": "flex items-center justify-between", "children": [{"el": "brand"}, {"el": "use", "view": "ribbonKnot"}]},
+            {"el": "div", "class": "space-y-2", "children": [
+              {"el": "h1", "class": "text-title font-medium tracking-tight text-foreground", "text": "Open your board"},
+              {"el": "p", "class": "text-sm text-muted-foreground", "text": "Planners open the studio with every wedding. Couples open their own."}
+            ]},
+            {"el": "form", "action": {"auth": "signIn"}, "class": "space-y-4", "children": [
+              {"el": "field", "name": "email", "label": "Email", "autoComplete": "email"},
+              {"el": "field", "name": "password", "label": "Password", "autoComplete": "current-password"},
+              {"el": "error"},
+              {"el": "button", "action": "submit", "class": "@primaryAction w-full", "text": "Sign in", "pendingText": "Opening…"}
+            ]},
+            {"el": "p", "class": "text-xs text-muted-foreground", "text": "Supplying a wedding? You don't need an account: ask the planner for the schedule link."}
+          ]}
+        ]}
+      ]},
+      {"id": "schedule-public", "surface": "site", "path": "/schedule/[code]", "title": "Day schedule · {$page.w.name}", "layout": "narrow", "load": {"w": {"entity": "Wedding", "by": {"scheduleShareCode": "$params.code"}, "source": "public"}}, "view": [
+        {"el": "header", "class": "space-y-3 pb-10", "children": [
+          {"el": "p", "class": "@zoneLabel uppercase tracking-wide", "text": "Running order"},
+          {"el": "h1", "class": "@bigHeading", "text": "{$page.w.name}"},
+          {"el": "p", "class": "@softLead", "text": "{date:$page.w.weddingDate} · {$page.w.venue}"},
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Read-only, in the order the planner last saved. Keep this link: if a time moves, this page shows it."}
+        ]},
+        {"el": "div", "class": "space-y-10", "children": [
+          {"el": "section", "class": "space-y-3", "children": [
+            {"el": "h2", "class": "@zoneLabel uppercase tracking-wide", "text": "Ceremony"},
+            {
+              "el": "each",
+              "tag": "ul",
+              "as": "s",
+              "source": {"entity": "ScheduleItem", "public": true, "filter": {"where": {"wedding": "$page.w.id", "section": "CEREMONY"}}, "sort": "sortOrder:asc", "limit": 100},
+              "empty": [{"el": "p", "class": "text-sm text-muted-foreground", "text": "Nothing in the ceremony yet."}],
+              "children": [
+                {"el": "li", "class": "@ruledRow", "children": [
+                  {"el": "span", "class": "text-foreground", "text": "{$s.title} · {$s.location}"},
+                  {"el": "time", "class": "text-sm text-muted-foreground", "text": "{time:$s.startsAt}"}
+                ]}
+              ]
+            }
+          ]},
+          {"el": "section", "class": "space-y-3", "children": [
+            {"el": "h2", "class": "@zoneLabel uppercase tracking-wide", "text": "Cocktails"},
+            {
+              "el": "each",
+              "tag": "ul",
+              "as": "s",
+              "source": {"entity": "ScheduleItem", "public": true, "filter": {"where": {"wedding": "$page.w.id", "section": "COCKTAILS"}}, "sort": "sortOrder:asc", "limit": 100},
+              "empty": [{"el": "p", "class": "text-sm text-muted-foreground", "text": "Nothing at cocktails yet."}],
+              "children": [
+                {"el": "li", "class": "@ruledRow", "children": [
+                  {"el": "span", "class": "text-foreground", "text": "{$s.title} · {$s.location}"},
+                  {"el": "time", "class": "text-sm text-muted-foreground", "text": "{time:$s.startsAt}"}
+                ]}
+              ]
+            }
+          ]},
+          {"el": "section", "class": "space-y-3", "children": [
+            {"el": "h2", "class": "@zoneLabel uppercase tracking-wide", "text": "Reception"},
+            {
+              "el": "each",
+              "tag": "ul",
+              "as": "s",
+              "source": {"entity": "ScheduleItem", "public": true, "filter": {"where": {"wedding": "$page.w.id", "section": "RECEPTION"}}, "sort": "sortOrder:asc", "limit": 100},
+              "empty": [{"el": "p", "class": "text-sm text-muted-foreground", "text": "Nothing at the reception yet."}],
+              "children": [
+                {"el": "li", "class": "@ruledRow", "children": [
+                  {"el": "span", "class": "text-foreground", "text": "{$s.title} · {$s.location}"},
+                  {"el": "time", "class": "text-sm text-muted-foreground", "text": "{time:$s.startsAt}"}
+                ]}
+              ]
+            }
+          ]},
+          {"el": "section", "class": "space-y-3", "children": [
+            {"el": "h2", "class": "@zoneLabel uppercase tracking-wide", "text": "Evening"},
+            {
+              "el": "each",
+              "tag": "ul",
+              "as": "s",
+              "source": {"entity": "ScheduleItem", "public": true, "filter": {"where": {"wedding": "$page.w.id", "section": "EVENING"}}, "sort": "sortOrder:asc", "limit": 100},
+              "empty": [{"el": "p", "class": "text-sm text-muted-foreground", "text": "Nothing in the evening yet."}],
+              "children": [
+                {"el": "li", "class": "@ruledRow", "children": [
+                  {"el": "span", "class": "text-foreground", "text": "{$s.title} · {$s.location}"},
+                  {"el": "time", "class": "text-sm text-muted-foreground", "text": "{time:$s.startsAt}"}
+                ]}
+              ]
+            }
+          ]}
+        ]}
+      ]},
+      {"id": "song-vote", "surface": "site", "path": "/vote/[code]", "title": "Vote for our first dance", "layout": "narrow", "load": {"w": {"entity": "Wedding", "by": {"voteShareCode": "$params.code"}, "source": "public"}}, "view": [
+        {"el": "header", "class": "space-y-3 pb-10 text-center", "children": [
+          {"el": "use", "view": "ribbonKnot"},
+          {"el": "h1", "class": "@bigHeading", "text": "Pick our first dance"},
+          {"el": "p", "class": "@softLead", "text": "{$page.w.name} · {date:$page.w.weddingDate}"}
+        ]},
+        {"el": "div", "class": "space-y-10", "children": [
+          {"el": "section", "class": "@ringCard space-y-4", "children": [
+            {"el": "h2", "class": "text-title font-medium text-foreground", "text": "First, find your name"}
+          ]},
+          {"el": "section", "class": "@pastelPanel space-y-4", "children": [
+            {"el": "h2", "class": "text-title font-medium text-foreground", "text": "Then tap one song"}
+          ]},
+          {"el": "div", "class": "flex flex-wrap items-center justify-between gap-4", "children": [
+            {"el": "p", "class": "text-sm text-muted-foreground", "text": "One vote per guest. Already voted? You'll see the counts instead."}
+          ]}
+        ]},
+        {"el": "p", "class": "pt-8 text-center text-sm", "children": [
+          {"el": "a", "to": {"page": "song-results", "params": {"code": "$params.code"}}, "class": "underline text-muted-foreground", "text": "See the counts so far"}
+        ]}
+      ]},
+      {"id": "song-results", "surface": "site", "path": "/vote/[code]/results", "title": "First-dance results", "layout": "narrow", "load": {"w": {"entity": "Wedding", "by": {"voteShareCode": "$params.code"}, "source": "public"}}, "view": [
+        {"el": "header", "class": "space-y-3 pb-10", "children": [
+          {"el": "p", "class": "@zoneLabel uppercase tracking-wide", "text": "{$page.w.name}"},
+          {"el": "h1", "class": "@bigHeading", "text": "How the first dance is going"},
+          {"el": "p", "class": "@softLead", "text": "Every vote counted so far, one bar per song. Open this page again later to see new votes."}
+        ]},
+        {"el": "section", "class": "@placeCard", "children": [
+          {
+            "el": "chart",
+            "type": "bars",
+            "variant": "bare",
+            "title": "Votes per song",
+            "source": {"entity": "SongVote", "public": true, "filter": {"where": {"wedding": "$page.w"}}, "limit": 100},
+            "field": "count",
+            "group": "song",
+            "format": "number"
+          }
+        ]},
+        {"el": "div", "class": "pt-10 flex flex-wrap items-center gap-6", "children": [
+          {"el": "p", "class": "text-lg text-foreground", "children": [
+            {"el": "stat", "source": {
+              "entity": "SongVote",
+              "public": true,
+              "filter": {"where": {"wedding": "$page.w"}}
+            }},
+            " votes in"
+          ]},
+          {"el": "a", "to": {"page": "song-vote", "params": {"code": "$params.code"}}, "class": "@ringButton", "text": "Back to the vote"}
+        ]}
+      ]},
+      {"id": "planner-dashboard", "surface": "planner", "path": "/studio", "title": "All weddings", "roles": "PLANNER|ADMIN", "layout": "wide", "view": [
+        {"el": "figures", "variant": "ruled", "items": [
+          {"label": "Weddings in planning", "entity": "Wedding", "state": ["PLANNING"], "to": "weddings"},
+          {"label": "Tasks still to start", "entity": "Task", "state": ["TODO"], "to": "tasks"},
+          {"label": "Tasks under way", "entity": "Task", "state": ["IN_PROGRESS"], "to": "tasks"},
+          {"label": "Budget estimated", "entity": "BudgetItem", "metric": "sum.estimate", "format": "money", "to": "budget-chart"}
+        ]},
+        {
+          "el": "each",
+          "tag": "div",
+          "class": "mt-10",
+          "source": {"entity": "Wedding", "filter": {"state": ["PLANNING"]}, "sort": "weddingDate:asc", "limit": 1},
+          "as": "n",
+          "live": 60,
+          "empty": [
+            {"el": "emptyState", "icon": "CalendarHeart", "title": "No weddings in planning", "text": "Start a workspace for the next couple you are planning for.", "action": {"label": "New wedding", "to": "wedding-new"}, "variant": "dashed"}
+          ],
+          "children": [
+            {"el": "a", "to": {"page": "wedding", "params": {"id": "$n.id"}}, "class": "@placeCard flex flex-wrap items-end justify-between gap-6 p-10 hover:bg-muted", "children": [
+              {"el": "span", "class": "min-w-0", "children": [
+                {"el": "span", "class": "@zoneLabel block uppercase tracking-wide", "text": "Next down the aisle"},
+                {"el": "span", "class": "@bigHeading mt-3 block", "text": "{$n.name}"},
+                {"el": "span", "class": "@softLead mt-2 block", "text": "{date:$n.weddingDate} · {$n.venue}"}
+              ]},
+              {"el": "span", "class": "text-display font-medium text-foreground", "text": "{relative:$n.weddingDate}"}
+            ]}
+          ]
+        },
+        {"el": "div", "class": "mt-12 grid gap-10 lg:grid-cols-5", "children": [
+          {"el": "section", "class": "lg:col-span-3 space-y-8", "children": [
+            {"el": "div", "class": "flex items-center gap-3", "children": [
+              {"el": "use", "view": "ribbonKnot"},
+              {"el": "h2", "class": "text-title font-medium text-foreground", "text": "Needs you now"}
+            ]},
+            {"el": "div", "class": "@pastelPanel", "children": [
+              {"el": "h3", "class": "text-lg font-medium text-foreground", "text": "Open tasks, soonest due"},
+              {
+                "el": "each",
+                "tag": "ul",
+                "class": "mt-4",
+                "source": {"entity": "Task", "filter": {"state": ["TODO", "IN_PROGRESS"]}, "sort": "dueDate:asc", "limit": 7},
+                "as": "t",
+                "live": 60,
+                "empty": [
+                  {"el": "p", "class": "text-sm text-muted-foreground", "text": "Nothing open. Every checklist is up to date."}
+                ],
+                "children": [
+                  {"el": "li", "class": "@ruledRow", "children": [
+                    {"el": "a", "to": {"page": "task", "params": {"id": "$t.id"}}, "class": "min-w-0", "children": [
+                      {"el": "span", "class": "block text-sm font-medium text-foreground", "text": "{$t.title}"},
+                      {"el": "span", "class": "block text-xs text-muted-foreground", "text": "{$t.wedding} · due {date:$t.dueDate}"}
+                    ]},
+                    {"el": "div", "children": [{"el": "status", "value": "$t.state", "variant": "dot", "size": "sm"}]}
+                  ]}
+                ]
+              }
+            ]},
+            {"el": "div", "class": "@ringCard", "children": [
+              {"el": "h3", "class": "text-lg font-medium text-foreground", "text": "Vendor payments not yet made"},
+              {
+                "el": "each",
+                "tag": "ul",
+                "class": "mt-4",
+                "source": {"entity": "BudgetItem", "filter": {"where": {"paid": false}}, "sort": "paymentDueDate:asc", "limit": 5},
+                "as": "b",
+                "empty": [
+                  {"el": "p", "class": "text-sm text-muted-foreground", "text": "Every vendor is paid. Nothing is waiting."}
+                ],
+                "children": [
+                  {"el": "li", "children": [
+                    {"el": "a", "to": {"page": "budget-line", "params": {"id": "$b.id"}}, "class": "@ruledRow", "children": [
+                      {"el": "span", "class": "min-w-0", "children": [
+                        {"el": "span", "class": "block text-sm font-medium text-foreground", "text": "{$b.description}"},
+                        {"el": "span", "class": "block text-xs text-muted-foreground", "text": "{$b.wedding} · due {date:$b.paymentDueDate}"}
+                      ]},
+                      {"el": "strong", "class": "text-sm", "text": "{money:$b.estimate}"}
+                    ]}
+                  ]}
+                ]
+              }
+            ]}
+          ]},
+          {"el": "section", "class": "lg:col-span-2", "children": [
+            {"el": "div", "class": "flex items-center justify-between", "children": [
+              {"el": "h2", "class": "text-lg font-medium text-foreground", "text": "Every wedding in planning"},
+              {"el": "a", "to": "wedding-new", "class": "@ringButton", "text": "New wedding"}
+            ]},
+            {"el": "each", "tag": "div", "class": "mt-6 space-y-4", "source": {"entity": "Wedding", "filter": {"state": ["PLANNING"]}, "sort": "weddingDate:asc", "limit": 12}, "as": "w", "live": 60, "empty": [{"el": "p", "class": "text-sm text-muted-foreground", "text": "No weddings in planning yet."}], "children": [
+              {"el": "a", "to": {"page": "wedding", "params": {"id": "$w.id"}}, "class": "@ringCard flex items-center justify-between gap-4 hover:bg-muted", "children": [
+                {"el": "span", "class": "min-w-0", "children": [
+                  {"el": "strong", "class": "block font-medium text-foreground", "text": "{$w.name}"},
+                  {"el": "span", "class": "block text-xs text-muted-foreground", "text": "{date:$w.weddingDate}"}
+                ]},
+                {"el": "span", "class": "@roundChip", "text": "{relative:$w.weddingDate}"}
+              ]}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "weddings", "surface": "planner", "path": "/studio/weddings", "title": "Weddings", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Every wedding you are planning, and where each one stands", "actions": [{"label": "New wedding", "to": "wedding-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "cards",
+          "entity": "Wedding",
+          "titleField": "name",
+          "fields": ["weddingDate", "venue"],
+          "rowLink": {"page": "wedding"}
+        }}
+      ]},
+      {"id": "wedding", "surface": "planner", "path": "/studio/weddings/[id]", "title": "{$page.w.name}", "load": {"w": {"entity": "Wedding", "by": {"id": "$param.id"}}}, "layout": "wide", "view": [
+        {"el": "a", "to": "weddings", "class": "@ringButton inline-flex items-center gap-2", "children": [{"el": "icon", "icon": "ArrowLeft"}, "All weddings"]},
+        {"el": "band", "tone": "surface", "pad": "lg", "class": "mt-6 rounded-3xl", "children": [
+          {"el": "div", "class": "flex flex-wrap items-start justify-between gap-8 px-6", "children": [
+            {"el": "div", "children": [
+              {"el": "div", "class": "flex items-center gap-3", "children": [
+                {"el": "use", "view": "placeCardMark"},
+                {"el": "div", "children": [{"el": "status", "value": "$page.w.state"}]}
+              ]},
+              {"el": "h1", "class": "@bigHeading mt-4", "text": "{$page.w.name}"},
+              {"el": "p", "class": "@softLead mt-2", "text": "{date:$page.w.weddingDate} · {$page.w.venue}"}
+            ]},
+            {"el": "div", "class": "text-right", "children": [
+              {"el": "p", "class": "@zoneLabel uppercase tracking-wide", "text": "The day"},
+              {"el": "p", "class": "text-display font-medium text-foreground", "text": "{relative:$page.w.weddingDate}"},
+              {"el": "div", "class": "mt-2 flex items-baseline justify-end gap-2 text-lg text-foreground", "children": [
+                {"el": "stat", "source": {
+                  "entity": "Task",
+                  "filter": {"state": ["DONE"], "where": {"wedding": "$page.w"}}
+                }},
+                {"el": "span", "class": "text-muted-foreground", "text": "of"},
+                {"el": "stat", "source": {"entity": "Task", "filter": {"where": {"wedding": "$page.w"}}}},
+                {"el": "span", "class": "text-muted-foreground", "text": "tasks done"}
+              ]}
+            ]}
+          ]}
+        ]},
+        {"el": "div", "class": "mt-6 flex flex-wrap gap-3", "children": [
+          {"el": "button", "action": {"transition": "weddingFlow.complete", "record": "$page.w"}, "class": "@primaryAction", "text": "Mark wedding completed", "pendingText": "Saving…"},
+          {"el": "button", "action": {"transition": "weddingFlow.archive", "record": "$page.w"}, "class": "@ringButton", "text": "Archive", "pendingText": "Archiving…"}
+        ]},
+        {"el": "div", "class": "mt-12 grid gap-10 lg:grid-cols-3", "children": [
+          {"el": "section", "class": "lg:col-span-2 space-y-10", "children": [
+            {"el": "div", "children": [
+              {"el": "div", "class": "flex items-center justify-between", "children": [
+                {"el": "h2", "class": "text-title font-medium text-foreground", "text": "Checklist"},
+                {"el": "a", "to": "tasks", "class": "text-sm text-muted-foreground hover:text-foreground", "text": "Open the board"}
+              ]},
+              {
+                "el": "each",
+                "tag": "ul",
+                "class": "mt-4",
+                "source": {"entity": "Task", "filter": {"state": ["TODO", "IN_PROGRESS"], "where": {"wedding": "$page.w"}}, "sort": "dueDate:asc", "limit": 8},
+                "as": "t",
+                "empty": [
+                  {"el": "p", "class": "text-sm text-muted-foreground", "text": "Every task for this wedding is done."}
+                ],
+                "children": [
+                  {"el": "li", "children": [
+                    {"el": "a", "to": {"page": "task", "params": {"id": "$t.id"}}, "class": "@ruledRow", "children": [
+                      {"el": "span", "class": "text-sm font-medium text-foreground", "text": "{$t.title}"},
+                      {"el": "span", "class": "text-xs text-muted-foreground", "text": "{$t.owner} · {date:$t.dueDate}"}
+                    ]}
+                  ]}
+                ]
+              }
+            ]},
+            {"el": "div", "children": [
+              {"el": "div", "class": "flex items-center justify-between", "children": [
+                {"el": "h2", "class": "text-title font-medium text-foreground", "text": "Budget"},
+                {"el": "a", "to": "budget-chart", "class": "text-sm text-muted-foreground hover:text-foreground", "text": "See the split"}
+              ]},
+              {
+                "el": "dataTable",
+                "class": "mt-4",
+                "source": {"entity": "BudgetItem", "filter": {"where": {"wedding": "$page.w"}}, "sort": "paymentDueDate:asc", "limit": 20},
+                "as": "b",
+                "columns": [
+                  {"label": "Line", "value": "{$b.description}"},
+                  {"label": "Category", "value": "{$b.category}", "hide": "sm"},
+                  {"label": "Estimate", "value": "{money:$b.estimate}", "align": "end"},
+                  {"label": "Actual", "value": "{money:$b.actual}", "align": "end"},
+                  {"label": "Margin", "value": "{money:$b.vendorMargin}", "align": "end", "hide": "md"}
+                ],
+                "to": {"page": "budget-line", "params": {"id": "$b.id"}},
+                "empty": "No budget lines yet. Add the first cost from the budget page."
+              }
+            ]}
+          ]},
+          {"el": "aside", "class": "space-y-6", "children": [
+            {"el": "div", "class": "@placeCard", "children": [
+              {"el": "h2", "class": "text-lg font-medium text-foreground", "text": "Share links"},
+              {"el": "p", "class": "mt-1 text-sm text-muted-foreground", "text": "Vendors open the day's schedule without signing in. Guests vote for the first dance the same way."},
+              {"el": "div", "class": "mt-4 flex flex-col gap-2", "children": [
+                {"el": "a", "when": {"$page.w.scheduleShareCode": {"isNull": false}}, "to": {"page": "schedule-public", "params": {"code": "$page.w.scheduleShareCode"}}, "newTab": true, "class": "@ringButton inline-flex items-center gap-2", "children": [{"el": "icon", "icon": "Clock"}, "Vendor schedule"]},
+                {"el": "a", "when": {"$page.w.voteShareCode": {"isNull": false}}, "to": {"page": "song-vote", "params": {"code": "$page.w.voteShareCode"}}, "newTab": true, "class": "@ringButton inline-flex items-center gap-2", "children": [{"el": "icon", "icon": "Music"}, "First-dance vote"]}
+              ]}
+            ]},
+            {"el": "div", "class": "@pastelPanel", "children": [
+              {"el": "h2", "class": "text-lg font-medium text-foreground", "text": "Workspace"},
+              {"el": "ul", "class": "mt-3 space-y-1", "children": [
+                {"el": "li", "children": [
+                  {"el": "a", "to": "seating", "class": "@ruledRow text-sm", "children": ["Seating", {"el": "icon", "icon": "Armchair"}]}
+                ]},
+                {"el": "li", "children": [
+                  {"el": "a", "to": "guests", "class": "@ruledRow text-sm", "children": ["Guests", {"el": "icon", "icon": "Users"}]}
+                ]},
+                {"el": "li", "children": [
+                  {"el": "a", "to": "running-order", "class": "@ruledRow text-sm", "children": ["Running order", {"el": "icon", "icon": "ListOrdered"}]}
+                ]},
+                {"el": "li", "children": [
+                  {"el": "a", "to": "inspiration", "class": "@ruledRow text-sm", "children": ["Inspiration", {"el": "icon", "icon": "Images"}]}
+                ]}
+              ]}
+            ]},
+            {"el": "div", "children": [
+              {"el": "h2", "class": "text-lg font-medium text-foreground", "text": "History"},
+              {"el": "block", "block": {"type": "timeline", "record": "w", "workflow": "weddingFlow"}}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "wedding-new", "surface": "planner", "path": "/studio/weddings/new", "title": "New wedding", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "weddings", "label": "Weddings"}, "lead": "Name, date, venue and the couple's email"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Name, date, venue and the couple's email"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Wedding",
+              "mode": "create",
+              "fields": ["name", "weddingDate", "venue", "coupleEmail"],
+              "onSuccess": {"page": "weddings"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "tasks", "surface": "planner", "path": "/studio/tasks", "title": "Planning checklist", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Planning checklist", "lead": "Every wedding's tasks by stage. Move a task to start it, mark it done or reopen it.", "actions": [{"label": "New task", "to": "task-new", "icon": "Plus"}]},
+        {"el": "tabs", "variant": "pills", "param": "who", "class": "mt-6", "tabs": [
+          {"id": "all", "label": "Everyone", "children": [
+            {"el": "board", "source": {"entity": "Task"}, "as": "t", "title": "{$t.title}", "subtitle": "{$t.wedding}", "due": "$t.dueDate", "tag": "owner", "to": {"page": "task", "params": {"id": "$t.id"}}, "add": "task-new", "density": "compact", "live": 30}
+          ]},
+          {"id": "planner", "label": "Planner", "children": [
+            {"el": "board", "source": {"entity": "Task", "filter": {"where": {"owner": "PLANNER"}}}, "as": "t", "title": "{$t.title}", "subtitle": "{$t.wedding}", "due": "$t.dueDate", "to": {"page": "task", "params": {"id": "$t.id"}}, "density": "compact", "live": 30}
+          ]},
+          {"id": "couple", "label": "Couple", "children": [
+            {"el": "board", "source": {"entity": "Task", "filter": {"where": {"owner": "COUPLE"}}}, "as": "t", "title": "{$t.title}", "subtitle": "{$t.wedding}", "due": "$t.dueDate", "to": {"page": "task", "params": {"id": "$t.id"}}, "density": "compact", "live": 30}
+          ]},
+          {"id": "vendor", "label": "Vendor", "children": [
+            {"el": "board", "source": {"entity": "Task", "filter": {"where": {"owner": "VENDOR"}}}, "as": "t", "title": "{$t.title}", "subtitle": "{$t.wedding}", "due": "$t.dueDate", "to": {"page": "task", "params": {"id": "$t.id"}}, "density": "compact", "live": 30}
+          ]}
+        ]}
+      ]},
+      {"id": "task", "surface": "planner", "path": "/studio/tasks/[id]", "title": "Task", "layout": "wide", "load": {"r": {"entity": "Task", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "band", "tone": "surface", "pad": "sm", "class": "mb-8 rounded-xl", "children": [
+          {"el": "pageHeader", "back": {"to": "tasks", "label": "Planning checklist"}, "title": "{$page.r.title}", "lead": "One task and who is doing it", "children": [{"el": "status", "value": "$page.r.state", "size": "md"}]},
+          {"el": "block", "block": {"type": "workflowActions", "record": "r", "workflow": "taskFlow"}}
+        ]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "block", "block": {"type": "record", "record": "r"}},
+          {"el": "block", "block": {"type": "timeline", "record": "r", "workflow": "taskFlow", "title": "History"}}
+        ]}
+      ]},
+      {"id": "task-new", "surface": "planner", "path": "/studio/tasks/new", "title": "New task", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "tasks", "label": "Planning checklist"}, "lead": "Add a checklist item to a wedding"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Add a checklist item to a wedding"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Task",
+              "mode": "create",
+              "fields": ["wedding", "title", "dueDate", "owner", "notes"],
+              "onSuccess": {"page": "tasks"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "vendors", "surface": "planner", "path": "/studio/vendors", "title": "Vendors", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Your supplier directory", "actions": [{"label": "New vendor", "to": "vendor-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "cards",
+          "entity": "Vendor",
+          "titleField": "name",
+          "fields": ["service", "email", "phone"],
+          "rowLink": {"page": "vendor"}
+        }}
+      ]},
+      {"id": "vendor", "surface": "planner", "path": "/studio/vendors/[id]", "title": "Vendor", "layout": "wide", "load": {"r": {"entity": "Vendor", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "band", "tone": "surface", "pad": "sm", "class": "mb-8 rounded-xl", "children": [
+          {"el": "pageHeader", "back": {"to": "vendors", "label": "Vendors"}, "title": "{$page.r.name}", "lead": "Contact details and where this vendor appears"}
+        ]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [{"el": "block", "block": {"type": "record", "record": "r"}}]}
+      ]},
+      {"id": "vendor-new", "surface": "planner", "path": "/studio/vendors/new", "title": "New vendor", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "vendors", "label": "Vendors"}, "lead": "Add a supplier"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Add a supplier"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Vendor",
+              "mode": "create",
+              "fields": ["name", "service", "email", "phone"],
+              "onSuccess": {"page": "vendors"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "budget", "surface": "planner", "path": "/studio/budget", "title": "Budget", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Every cost with estimate, actual, vendor price and margin", "actions": [{"label": "New budget item", "to": "budget-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "cards",
+          "entity": "BudgetItem",
+          "titleField": "description",
+          "fields": ["wedding", "category", "estimate"],
+          "rowLink": {"page": "budget-line"}
+        }}
+      ]},
+      {"id": "budget-line", "surface": "planner", "path": "/studio/budget/[id]", "title": "Budget line", "layout": "wide", "load": {"r": {"entity": "BudgetItem", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "band", "tone": "surface", "pad": "sm", "class": "mb-8 rounded-xl", "children": [
+          {"el": "pageHeader", "back": {"to": "budget", "label": "Budget"}, "title": "{$page.r.description}", "lead": "One cost, what the couple pays and your margin"}
+        ]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [{"el": "block", "block": {"type": "record", "record": "r"}}]}
+      ]},
+      {"id": "budget-new", "surface": "planner", "path": "/studio/budget/new", "title": "New budget line", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "budget", "label": "Budget"}, "lead": "Add a cost to a wedding budget"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Add a cost to a wedding budget"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "BudgetItem",
+              "mode": "create",
+              "fields": ["wedding", "description", "vendor", "category", "estimate", "actual", "paid", "vendorCost", "paymentDueDate"],
+              "onSuccess": {"page": "budget"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "budget-chart", "surface": "planner", "path": "/studio/budget/split", "title": "Budget split", "roles": "PLANNER|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Budget split", "lead": "Where the money goes across every wedding, by category.", "actions": [
+          {"label": "All budget lines", "to": "budget", "icon": "Wallet", "variant": "outline"}
+        ]},
+        {"el": "figures", "variant": "ruled", "class": "mt-6", "items": [
+          {"label": "Estimated", "entity": "BudgetItem", "metric": "sum.estimate", "format": "money"},
+          {"label": "Actual so far", "entity": "BudgetItem", "metric": "sum.actual", "format": "money"},
+          {"label": "Your margin", "entity": "BudgetItem", "metric": "sum.vendorMargin", "format": "money"},
+          {"label": "Lines not yet paid", "entity": "BudgetItem", "metric": "by.paid.false"}
+        ]},
+        {"el": "div", "class": "mt-10 grid gap-8 lg:grid-cols-5", "children": [
+          {"el": "div", "class": "@ringCard lg:col-span-3", "children": [
+            {"el": "div", "class": "flex items-center gap-3", "children": [
+              {"el": "use", "view": "ribbonKnot"},
+              {"el": "h2", "class": "text-title font-medium text-foreground", "text": "Estimate by category"}
+            ]},
+            {"el": "chart", "type": "donut", "variant": "bare", "source": {"entity": "BudgetItem", "limit": 100}, "field": "estimate", "group": "category", "format": "money", "title": "Estimate by category"}
+          ]},
+          {"el": "div", "class": "lg:col-span-2 space-y-6", "children": [
+            {"el": "div", "class": "@pastelPanel", "children": [
+              {"el": "h2", "class": "text-lg font-medium text-foreground", "text": "Paid to vendors"},
+              {"el": "chart", "type": "bars", "variant": "bare", "source": {"entity": "BudgetItem", "filter": {"where": {"paid": true}}, "limit": 100}, "field": "actual", "group": "category", "format": "money", "title": "Paid by category"}
+            ]},
+            {"el": "div", "class": "@ringCard", "children": [
+              {"el": "h2", "class": "text-lg font-medium text-foreground", "text": "Margin by category"},
+              {"el": "p", "class": "@zoneLabel mt-1", "text": "Only you see this. Couples never see vendor prices or margins."},
+              {"el": "chart", "type": "bars", "variant": "bare", "source": {"entity": "BudgetItem", "limit": 100}, "field": "vendorMargin", "group": "category", "format": "money", "title": "Margin by category"}
+            ]}
+          ]}
+        ]},
+        {"el": "section", "class": "mt-12", "children": [
+          {"el": "h2", "class": "text-title font-medium text-foreground", "text": "Still to pay"},
+          {
+            "el": "dataTable",
+            "class": "mt-4",
+            "source": {"entity": "BudgetItem", "filter": {"where": {"paid": false}}, "sort": "paymentDueDate:asc", "limit": 30},
+            "as": "b",
+            "columns": [
+              {"label": "Line", "value": "{$b.description}"},
+              {"label": "Wedding", "value": "{$b.wedding}", "hide": "sm"},
+              {"label": "Category", "value": "{$b.category}", "hide": "md"},
+              {"label": "Due", "value": "{date:$b.paymentDueDate}"},
+              {"label": "Estimate", "value": "{money:$b.estimate}", "align": "end"}
+            ],
+            "to": {"page": "budget-line", "params": {"id": "$b.id"}},
+            "empty": "Every line is paid. Nothing is outstanding."
+          }
+        ]}
+      ]},
+      {"id": "schedule-items", "surface": "planner", "path": "/studio/schedule", "title": "Schedule items", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Every entry in the day's running order", "actions": [{"label": "New schedule item", "to": "schedule-item-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "cards",
+          "entity": "ScheduleItem",
+          "titleField": "title",
+          "fields": ["startsAt", "location", "section"],
+          "rowLink": {"page": "schedule-item"}
+        }}
+      ]},
+      {"id": "schedule-item", "surface": "planner", "path": "/studio/schedule/[id]", "title": "Schedule item", "layout": "wide", "load": {"r": {"entity": "ScheduleItem", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "band", "tone": "surface", "pad": "sm", "class": "mb-8 rounded-xl", "children": [
+          {"el": "pageHeader", "back": {"to": "schedule-items", "label": "Schedule items"}, "title": "{$page.r.title}", "lead": "One moment of the day"}
+        ]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [{"el": "block", "block": {"type": "record", "record": "r"}}]}
+      ]},
+      {"id": "schedule-item-new", "surface": "planner", "path": "/studio/schedule/new", "title": "New schedule item", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "schedule-items", "label": "Schedule items"}, "lead": "Add to the running order"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Add to the running order"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "ScheduleItem",
+              "mode": "create",
+              "fields": ["wedding", "startsAt", "title", "location", "vendor", "section"],
+              "onSuccess": {"page": "schedule-items"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "running-order", "surface": "planner", "path": "/studio/running-order", "title": "Running order", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Running order", "lead": "The day from vows to last dance. Change a position and save: vendors see the new order on their schedule.", "actions": [
+          {"label": "New schedule item", "to": "schedule-item-new", "icon": "Plus"},
+          {"label": "All schedule items", "to": "schedule-items", "variant": "outline"}
+        ]},
+        {"el": "div", "class": "mt-10 grid gap-10 lg:grid-cols-3", "children": [
+          {"el": "div", "class": "lg:col-span-2 space-y-8", "children": [
+            {"el": "use", "view": "plannerOrderSection", "with": {"section": "CEREMONY", "heading": "Ceremony"}},
+            {"el": "use", "view": "plannerOrderSection", "with": {"section": "COCKTAILS", "heading": "Cocktails"}},
+            {"el": "use", "view": "plannerOrderSection", "with": {"section": "RECEPTION", "heading": "Reception"}},
+            {"el": "use", "view": "plannerOrderSection", "with": {"section": "EVENING", "heading": "Evening"}}
+          ]},
+          {"el": "aside", "children": [
+            {"el": "div", "class": "@pastelPanel", "children": [
+              {"el": "div", "class": "flex items-center gap-3", "children": [
+                {"el": "use", "view": "ribbonKnot"},
+                {"el": "h2", "class": "text-lg font-medium text-foreground", "text": "Vendor schedule links"}
+              ]},
+              {"el": "p", "class": "mt-2 text-sm text-muted-foreground", "text": "Each wedding has its own private link. Open it and send the address to your florist, caterer or band; they can read it without signing in."},
+              {
+                "el": "each",
+                "tag": "ul",
+                "class": "mt-4",
+                "source": {"entity": "Wedding", "filter": {"state": ["PLANNING", "COMPLETED"]}, "sort": "weddingDate:asc", "limit": 20},
+                "as": "w",
+                "empty": [
+                  {"el": "p", "class": "text-sm text-muted-foreground", "text": "No weddings yet. Start one to get its schedule link."}
+                ],
+                "children": [
+                  {"el": "li", "class": "@ruledRow", "children": [
+                    {"el": "span", "class": "min-w-0", "children": [
+                      {"el": "strong", "class": "block text-sm font-medium text-foreground", "text": "{$w.name}"},
+                      {"el": "span", "class": "block text-xs text-muted-foreground", "text": "{date:$w.weddingDate}"}
+                    ]},
+                    {"el": "a", "when": {"$w.scheduleShareCode": {"isNull": false}}, "to": {"page": "schedule-public", "params": {"code": "$w.scheduleShareCode"}}, "newTab": true, "class": "@ringButton inline-flex items-center gap-1", "children": [{"el": "icon", "icon": "ExternalLink"}, "Open link"]}
+                  ]}
+                ]
+              }
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "seating", "surface": "planner", "path": "/studio/seating", "title": "Seating", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Seating", "lead": "Seats used out of capacity at every table. A full table refuses another guest."},
+        {
+          "el": "each",
+          "source": {"entity": "SeatingTable", "sort": "name:asc", "limit": 100},
+          "as": "t",
+          "live": 10,
+          "class": "grid gap-6 sm:grid-cols-2 lg:grid-cols-3",
+          "empty": [
+            {"el": "emptyState", "icon": "Armchair", "title": "No tables yet", "text": "Add tables on the Tables page, then seat guests here.", "action": {"label": "Go to tables", "to": "tables"}}
+          ],
+          "children": [
+            {"el": "a", "to": {"page": "table", "params": {"id": "$t.id"}}, "class": "@placeCard block", "children": [
+              {"el": "span", "class": "@zoneLabel block", "text": "{$t.wedding}"},
+              {"el": "strong", "class": "text-title block", "text": "{$t.name}"},
+              {"el": "span", "class": "block text-display", "text": "{$t.seatsUsed} of {$t.capacity}"}
+            ]},
+            {"el": "div", "children": [
+              {"el": "meter", "value": "$t.seatsUsed", "max": "$t.capacity", "label": "Seats used", "tone": "primary"}
+            ]}
+          ]
+        },
+        {"el": "section", "class": "@pastelPanel mt-12", "children": [
+          {"el": "h2", "class": "text-title", "text": "Waiting for a seat"},
+          {
+            "el": "each",
+            "source": {"entity": "Guest", "filter": {"state": ["ATTENDING", "INVITED"], "where": {"table": null}}, "sort": "name:asc", "limit": 100},
+            "as": "g",
+            "live": 10,
+            "class": "mt-4 space-y-3",
+            "empty": [
+              {"el": "p", "class": "@softLead", "text": "Everyone attending has a seat. Add guests on the Guests page."}
+            ],
+            "children": [
+              {"el": "form", "action": {"procedure": "seatGuest", "record": "$g"}, "class": "@ruledRow gap-4", "children": [
+                {"el": "span", "class": "font-medium", "text": "{$g.name} · {$g.wedding}"},
+                {"el": "choice", "name": "table", "as": "o", "source": {"entity": "SeatingTable", "sort": "name:asc", "limit": 100}, "option": {
+                  "class": "@roundChip aria-checked:bg-primary aria-checked:text-primary-foreground",
+                  "children": ["{$o.name} · {$o.seatsUsed} of {$o.capacity}"]
+                }},
+                {"el": "error"},
+                {"el": "button", "action": "submit", "class": "@primaryAction", "text": "Seat", "pendingText": "Seating…"}
+              ]}
+            ]
+          }
+        ]}
+      ]},
+      {"id": "tables", "surface": "planner", "path": "/studio/tables", "title": "Tables", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Tables with seats and seats used"},
+        {"el": "block", "block": {
+          "type": "cards",
+          "entity": "SeatingTable",
+          "titleField": "name",
+          "fields": ["wedding", "capacity", "seatsUsed"],
+          "rowLink": {"page": "table"}
+        }}
+      ]},
+      {"id": "table", "surface": "planner", "path": "/studio/tables/[id]", "title": "Table", "layout": "wide", "load": {"r": {"entity": "SeatingTable", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "band", "tone": "surface", "pad": "sm", "class": "mb-8 rounded-xl", "children": [
+          {"el": "pageHeader", "back": {"to": "seating", "label": "Seating"}, "title": "{$page.r.name}", "lead": "Who sits here"}
+        ]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "block", "block": {"type": "record", "record": "r"}},
+          {"el": "block", "block": {
+            "type": "related",
+            "record": "r",
+            "include": "guests",
+            "columns": ["name", "dietary"],
+            "title": "Guests"
+          }}
+        ]}
+      ]},
+      {"id": "guests", "surface": "planner", "path": "/studio/guests", "title": "Guests", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Guests with RSVP, dietary needs and table", "actions": [{"label": "New guest", "to": "guest-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "cards",
+          "entity": "Guest",
+          "titleField": "name",
+          "fields": ["wedding", "dietary", "table"],
+          "rowLink": {"page": "guest"}
+        }}
+      ]},
+      {"id": "guest", "surface": "planner", "path": "/studio/guests/[id]", "title": "Guest", "layout": "wide", "load": {"r": {"entity": "Guest", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "band", "tone": "surface", "pad": "sm", "class": "mb-8 rounded-xl", "children": [
+          {"el": "pageHeader", "back": {"to": "guests", "label": "Guests"}, "title": "{$page.r.name}", "lead": "RSVP, diet and seat", "children": [{"el": "status", "value": "$page.r.state", "size": "md"}]},
+          {"el": "block", "block": {"type": "workflowActions", "record": "r", "workflow": "guestFlow"}}
+        ]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "block", "block": {"type": "record", "record": "r"}},
+          {"el": "block", "block": {"type": "timeline", "record": "r", "workflow": "guestFlow", "title": "History"}}
+        ]}
+      ]},
+      {"id": "guest-new", "surface": "planner", "path": "/studio/guests/new", "title": "Add guest", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "guests", "label": "Guests"}, "lead": "Type a guest in"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Type a guest in"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Guest",
+              "mode": "create",
+              "fields": ["wedding", "name", "dietary"],
+              "onSuccess": {"page": "guests"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "guest-import", "surface": "planner", "path": "/studio/guests/import", "title": "Import guests", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Import guests", "lead": "Name the spreadsheet for a wedding, review its rows, then add them."},
+        {"el": "div", "class": "grid gap-8 lg:grid-cols-3", "children": [
+          {"el": "div", "class": "lg:col-span-2 @ringCard", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "GuestImport",
+              "mode": "create",
+              "fields": ["wedding", "fileName"]
+            }}
+          ]},
+          {"el": "aside", "class": "@placeCard", "children": [
+            {"el": "h2", "class": "text-title", "text": "What happens next"},
+            {"el": "p", "class": "@softLead mt-2", "text": "Each row needs a name; RSVP and dietary needs are optional. Rows with a problem are skipped. Added guests start as invited and unseated."}
+          ]}
+        ]},
+        {"el": "section", "class": "mt-12", "children": [
+          {"el": "h2", "class": "text-title mb-4", "text": "Imports"},
+          {"el": "block", "block": {
+            "type": "table",
+            "entity": "GuestImport",
+            "columns": ["fileName", "wedding", "addedCount", "skippedCount", "importedAt"],
+            "sort": "createdAt:desc",
+            "rowActions": {"procedures": ["commitImport"]},
+            "empty": "No imports yet. Add one above to review its rows."
+          }},
+          {"el": "h2", "class": "text-title mt-10 mb-4", "text": "Rows to review"},
+          {"el": "block", "block": {
+            "type": "table",
+            "entity": "GuestImportRow",
+            "columns": ["name", "rsvp", "dietary", "problem"],
+            "empty": "Rows appear here once an import is added."
+          }}
+        ]}
+      ]},
+      {"id": "inspiration", "surface": "planner", "path": "/studio/inspiration", "title": "Inspiration", "layout": "wide", "query": {"category": {"of": "Inspiration.category"}}, "view": [
+        {"el": "pageHeader", "title": "Inspiration", "lead": "Flowers, dresses, cakes and the rest, pinned for each wedding.", "actions": [{"label": "New pin", "to": "inspiration-new", "icon": "Plus"}]},
+        {"el": "filters", "page": "inspiration", "variant": "bar", "sections": [{"kind": "choice", "title": "Category", "param": "category"}]},
+        {
+          "el": "each",
+          "source": {"entity": "Inspiration", "filter": {"where": {"category": "$query.category"}}, "sort": "createdAt:desc", "limit": 100},
+          "as": "p",
+          "class": "mt-8 columns-1 gap-6 sm:columns-2 lg:columns-3 [&>*]:mb-6 [&>*]:break-inside-avoid",
+          "empty": [
+            {"el": "emptyState", "icon": "Images", "title": "No pins here yet", "text": "Add the first photo for this board.", "action": {"label": "New pin", "to": "inspiration-new"}}
+          ],
+          "children": [
+            {"el": "div", "class": "@placeCard", "children": [
+              {"el": "span", "class": "@roundChip", "text": "{$p.category}"},
+              {"el": "p", "class": "text-title mt-3", "text": "{$p.title}"},
+              {"el": "p", "class": "@zoneLabel mt-1", "text": "{$p.wedding}"}
+            ]}
+          ]
+        }
+      ]},
+      {"id": "inspiration-new", "surface": "planner", "path": "/studio/inspiration/new", "title": "New pin", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "inspiration", "label": "Inspiration"}, "lead": "Pin an idea"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Pin an idea"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Inspiration",
+              "mode": "create",
+              "fields": ["wedding", "title", "category", "link"],
+              "onSuccess": {"page": "inspiration"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "songs", "surface": "planner", "path": "/studio/songs", "title": "First-dance songs", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Candidate songs and their votes", "actions": [{"label": "New song choice", "to": "song-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "cards",
+          "entity": "SongChoice",
+          "titleField": "title",
+          "fields": ["artist", "wedding"]
+        }}
+      ]},
+      {"id": "song-new", "surface": "planner", "path": "/studio/songs/new", "title": "New song", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "songs", "label": "First-dance songs"}, "lead": "Add a first-dance candidate"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Add a first-dance candidate"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "SongChoice",
+              "mode": "create",
+              "fields": ["wedding", "title", "artist"],
+              "onSuccess": {"page": "songs"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "votes", "surface": "planner", "path": "/studio/votes", "title": "Song votes", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Who voted for what"},
+        {"el": "block", "block": {
+          "type": "cards",
+          "entity": "SongVote",
+          "titleField": "votedAt",
+          "fields": ["wedding", "song", "guest"]
+        }}
+      ]},
+      {"id": "planner-inbox", "surface": "planner", "path": "/studio/notifications", "title": "Notifications", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Overdue tasks, RSVPs, votes and payments due"},
+        {"el": "notificationCenter", "limit": 30}
+      ]},
+      {"id": "planner-settings", "surface": "planner", "path": "/studio/settings", "title": "Settings", "layout": "narrow", "view": [
+        {"el": "pageHeader", "title": "Settings", "lead": "Your account and how Vowboard looks for you."},
+        {"el": "section", "class": "@ringCard", "children": [
+          {"el": "h2", "class": "text-title", "text": "Profile"},
+          {"el": "facts", "items": [
+            {"label": "Name", "value": "{$user.fullName}", "icon": "User"},
+            {"label": "Email", "value": "{$user.email}", "icon": "Mail"}
+          ]}
+        ]},
+        {"el": "section", "class": "@pastelPanel mt-8 flex items-center justify-between", "children": [
+          {"el": "p", "class": "font-medium", "text": "Light or dark"},
+          {"el": "themeToggle", "variant": "segmented"}
+        ]},
+        {"el": "div", "class": "mt-8", "children": [
+          {"el": "button", "action": "signOut", "class": "@ringButton", "text": "Sign out"}
+        ]}
+      ]},
+      {"id": "couple-home", "surface": "couple", "path": "/our-wedding", "title": "Our wedding", "roles": "COUPLE", "layout": "wide", "view": [
+        {
+          "el": "each",
+          "source": {"entity": "Wedding", "limit": 1, "sort": "weddingDate:asc"},
+          "as": "w",
+          "empty": [
+            {"el": "emptyState", "icon": "Heart", "title": "Your wedding isn't set up yet", "text": "Your planner adds the wedding workspace; once they do, your countdown appears here.", "variant": "dashed"}
+          ],
+          "children": [
+            {"el": "section", "class": "grid gap-10 md:grid-cols-[1.6fr_1fr] items-end", "children": [
+              {"el": "div", "class": "space-y-4", "children": [
+                {"el": "div", "class": "flex items-center gap-3", "children": [
+                  {"el": "use", "view": "placeCardMark"},
+                  {"el": "p", "class": "@zoneLabel uppercase tracking-wide", "text": "{$w.name}"}
+                ]},
+                {"el": "h1", "class": "@bigHeading", "text": "{relative:$w.weddingDate}"},
+                {"el": "p", "class": "@softLead", "text": "{date:$w.weddingDate}{$w.venue}"}
+              ]},
+              {"el": "div", "class": "@placeCard space-y-2", "children": [
+                {"el": "p", "class": "@zoneLabel uppercase tracking-wide", "text": "Days to go"},
+                {"el": "countdown", "to": "$w.weddingDate", "variant": "clock", "doneText": "It's your wedding day"}
+              ]}
+            ]}
+          ]
+        },
+        {"el": "figures", "variant": "ruled", "class": "mt-12", "items": [
+          {"label": "Tasks done", "entity": "Task", "state": ["DONE"], "to": {"page": "couple-tasks"}},
+          {"label": "Tasks on the checklist", "entity": "Task", "to": {"page": "couple-tasks"}},
+          {"label": "Under way", "entity": "Task", "state": ["IN_PROGRESS"]},
+          {"label": "Guests attending", "entity": "Guest", "state": ["ATTENDING"], "to": {"page": "couple-guests"}}
+        ]},
+        {"el": "section", "class": "mt-12 grid gap-10 md:grid-cols-[2fr_1fr]", "children": [
+          {"el": "div", "class": "space-y-4", "children": [
+            {"el": "div", "class": "flex items-center gap-3", "children": [
+              {"el": "use", "view": "ribbonKnot"},
+              {"el": "h2", "class": "text-title font-medium", "text": "Next on the checklist"}
+            ]},
+            {
+              "el": "each",
+              "tag": "ul",
+              "class": "space-y-3",
+              "source": {"entity": "Task", "filter": {"state": ["TODO", "IN_PROGRESS"]}, "sort": "dueDate:asc", "limit": 6},
+              "as": "t",
+              "live": 30,
+              "empty": [
+                {"el": "emptyState", "icon": "PartyPopper", "title": "Nothing left to tick off", "text": "Every task is done. Have a look at the day schedule next.", "action": {"label": "Day schedule", "to": "couple-schedule"}, "variant": "card"}
+              ],
+              "children": [
+                {"el": "li", "class": "@ringCard flex items-center justify-between gap-4", "children": [
+                  {"el": "a", "to": {"page": "couple-task", "params": {"id": "$t.id"}}, "class": "min-w-0 flex-1", "children": [
+                    {"el": "strong", "class": "block truncate", "text": "{$t.title}"},
+                    {"el": "small", "class": "text-muted-foreground", "text": "Due {date:$t.dueDate}"}
+                  ]},
+                  {"el": "div", "children": [{"el": "status", "value": "$t.state", "audience": "customer"}]},
+                  {"el": "button", "class": "@ringButton", "action": {"transition": "taskFlow.complete", "record": "$t"}, "text": "Mark done", "pendingText": "Saving…"}
+                ]}
+              ]
+            }
+          ]},
+          {"el": "aside", "class": "@pastelPanel space-y-4", "children": [
+            {"el": "p", "class": "@zoneLabel uppercase tracking-wide", "text": "Checklist progress"},
+            {"el": "p", "class": "text-display font-medium", "children": [
+              {"el": "stat", "source": {"entity": "Task", "filter": {"state": ["DONE"]}}},
+              {"el": "span", "class": "text-muted-foreground text-title", "text": " of "},
+              {"el": "stat", "source": {"entity": "Task"}}
+            ]},
+            {"el": "p", "class": "text-sm text-muted-foreground", "text": "Tasks your planner and you have finished so far."},
+            {"el": "a", "class": "@primaryAction inline-block", "to": "couple-tasks", "text": "Open the checklist"}
+          ]}
+        ]}
+      ]},
+      {"id": "couple-tasks", "surface": "couple", "path": "/our-wedding/tasks", "title": "Planning checklist", "roles": "COUPLE", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Planning checklist", "lead": "Start a task when you pick it up, mark it done when it's handled. Your planner adds the tasks."},
+        {"el": "figures", "variant": "inline", "class": "mb-8", "items": [
+          {"label": "done", "entity": "Task", "state": ["DONE"]},
+          {"label": "in progress", "entity": "Task", "state": ["IN_PROGRESS"]},
+          {"label": "still to do", "entity": "Task", "state": ["TODO"]}
+        ]},
+        {"el": "board", "variant": "list", "source": {"entity": "Task"}, "as": "t", "title": "{$t.title}", "subtitle": "{$t.owner}", "due": "$t.dueDate", "tag": "owner", "to": {"page": "couple-task", "params": {"id": "$t.id"}}, "live": 30}
+      ]},
+      {"id": "couple-task", "surface": "couple", "path": "/our-wedding/tasks/[id]", "title": "{$page.t.title}", "roles": "COUPLE", "layout": "wide", "load": {"t": {"entity": "Task", "by": {"id": "$param.id"}, "live": 15}}, "view": [
+        {"el": "band", "tone": "surface", "pad": "lg", "children": [
+          {"el": "a", "to": "couple-tasks", "class": "@zoneLabel inline-flex items-center gap-1 hover:text-foreground", "children": [{"el": "icon", "icon": "ArrowLeft"}, "Back to the checklist"]},
+          {"el": "div", "class": "mt-6 flex flex-col gap-6 md:flex-row md:items-end md:justify-between", "children": [
+            {"el": "div", "class": "flex items-start gap-4", "children": [
+              {"el": "use", "view": "placeCardMark"},
+              {"el": "div", "class": "space-y-3", "children": [
+                {"el": "h1", "class": "@bigHeading", "text": "{$page.t.title}"},
+                {"el": "div", "children": [{"el": "status", "value": "$page.t.state", "audience": "customer"}]}
+              ]}
+            ]},
+            {"el": "div", "class": "flex flex-wrap gap-3", "children": [
+              {"el": "button", "class": "@ringButton", "action": {"transition": "taskFlow.start", "record": "$page.t"}, "text": "Start on it", "pendingText": "Starting…"},
+              {"el": "button", "class": "@primaryAction", "action": {"transition": "taskFlow.complete", "record": "$page.t"}, "text": "Mark done", "pendingText": "Ticking it off…"}
+            ]}
+          ]},
+          {"el": "facts", "class": "mt-8", "variant": "inline", "items": [
+            {"label": "Due", "value": "{date:$page.t.dueDate}", "icon": "CalendarDays"},
+            {"label": "Who does it", "value": "{$page.t.owner}", "icon": "UserRound"},
+            {"label": "For", "value": "{$page.t.wedding}", "icon": "Heart"}
+          ]}
+        ]},
+        {"el": "div", "class": "mt-12 grid gap-10 md:grid-cols-3", "children": [
+          {"el": "section", "class": "md:col-span-2 space-y-4", "children": [
+            {"el": "h2", "class": "text-title font-medium", "text": "Notes from your planner"},
+            {"el": "p", "class": "@softLead whitespace-pre-line", "when": {"$page.t.notes": {"isNull": false}}, "text": "{$page.t.notes}"},
+            {"el": "p", "class": "text-muted-foreground", "when": {"$page.t.notes": {"isNull": true}}, "text": "No notes on this one. If something is unclear, ask your planner before you start."}
+          ]},
+          {"el": "aside", "class": "@ringCard space-y-4", "children": [
+            {"el": "h2", "class": "@zoneLabel uppercase tracking-wide", "text": "What has happened"},
+            {"el": "block", "block": {
+              "type": "timeline",
+              "record": "t",
+              "workflow": "taskFlow",
+              "audience": "customer"
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "couple-budget", "surface": "couple", "path": "/our-wedding/budget", "title": "Budget", "roles": "COUPLE", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Budget", "lead": "What each part of the day costs you, as your planner adds it.", "actions": [{"label": "See the split", "to": "couple-budget-chart", "icon": "PieChart"}]},
+        {"el": "figures", "class": "mt-4", "items": [
+          {"label": "Estimated in total", "entity": "BudgetItem", "metric": "sum.estimate", "format": "money"},
+          {"label": "Actual so far", "entity": "BudgetItem", "metric": "sum.actual", "format": "money"}
+        ]},
+        {"el": "tabs", "class": "mt-10", "param": "tab", "tabs": [
+          {"id": "to-pay", "label": "Still to pay", "count": {"entity": "BudgetItem", "filter": {"where": {"paid": false}}}, "children": [
+            {
+              "el": "dataTable",
+              "source": {"entity": "BudgetItem", "filter": {"where": {"paid": false}}, "sort": "paymentDueDate:asc", "limit": 100},
+              "as": "b",
+              "caption": "Still to pay",
+              "columns": [
+                {"label": "Estimate", "value": "{money:$b.estimate}"},
+                {"label": "What it is", "value": "{$b.description}"},
+                {"label": "Category", "value": "{$b.category}", "hide": "sm"},
+                {"label": "Actual", "value": "{money:$b.actual}", "align": "end"},
+                {"label": "Due", "value": "{date:$b.paymentDueDate}", "align": "end", "hide": "md"}
+              ],
+              "to": {"page": "couple-budget-line", "params": {"id": "$b.id"}},
+              "empty": "Nothing left to pay. New quotes appear here as soon as your planner adds them."
+            }
+          ]},
+          {"id": "paid", "label": "Paid", "count": {"entity": "BudgetItem", "filter": {"where": {"paid": true}}}, "children": [
+            {
+              "el": "dataTable",
+              "source": {"entity": "BudgetItem", "filter": {"where": {"paid": true}}, "sort": "description:asc", "limit": 100},
+              "as": "b",
+              "caption": "Paid",
+              "columns": [
+                {"label": "Actual", "value": "{money:$b.actual}"},
+                {"label": "What it is", "value": "{$b.description}"},
+                {"label": "Category", "value": "{$b.category}", "hide": "sm"},
+                {"label": "Estimate", "value": "{money:$b.estimate}", "align": "end"}
+              ],
+              "to": {"page": "couple-budget-line", "params": {"id": "$b.id"}},
+              "empty": "No payments marked yet. Your planner ticks each line off once it is paid."
+            }
+          ]}
+        ]}
+      ]},
+      {"id": "couple-budget-line", "surface": "couple", "path": "/our-wedding/budget/[id]", "title": "{$page.line.description}", "roles": "COUPLE", "layout": "wide", "load": {"line": {"entity": "BudgetItem", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "a", "to": "couple-budget", "class": "text-sm text-muted-foreground inline-flex items-center gap-1", "children": [{"el": "icon", "icon": "ArrowLeft"}, "Back to the budget"]},
+        {"el": "band", "tone": "surface", "pad": "lg", "class": "mt-4 rounded-3xl", "children": [
+          {"el": "div", "class": "flex flex-wrap items-end justify-between gap-6 px-6", "children": [
+            {"el": "div", "class": "space-y-2", "children": [
+              {"el": "div", "class": "flex items-center gap-3", "children": [
+                {"el": "use", "view": "ribbonKnot"},
+                {"el": "span", "class": "@roundChip", "text": "{$page.line.category}"}
+              ]},
+              {"el": "h1", "class": "text-title font-medium", "text": "{$page.line.description}"},
+              {"el": "p", "class": "text-display font-medium", "text": "{money:$page.line.estimate}"},
+              {"el": "p", "class": "@zoneLabel uppercase tracking-wide", "text": "Estimate"}
+            ]},
+            {"el": "div", "class": "text-right space-y-1", "children": [
+              {"el": "span", "class": "@ribbonTab", "when": {"$page.line.paid": true}, "text": "Paid"},
+              {"el": "span", "class": "@roundChip", "when": {"$page.line.paid": false}, "text": "Not paid yet"},
+              {"el": "p", "class": "text-sm text-muted-foreground", "when": {"$page.line.paymentDueDate": {"isNull": false}}, "text": "Payment due {date:$page.line.paymentDueDate}"}
+            ]}
+          ]}
+        ]},
+        {"el": "section", "class": "mt-10 grid gap-10 md:grid-cols-[2fr_1fr]", "children": [
+          {"el": "div", "class": "space-y-4", "children": [
+            {"el": "h2", "class": "text-lg font-medium", "text": "The figures"},
+            {"el": "facts", "variant": "tiles", "items": [
+              {"label": "Estimate", "value": "{money:$page.line.estimate}", "icon": "Calculator"},
+              {"label": "Actual", "value": "{money:$page.line.actual}", "icon": "Receipt", "hint": "Blank until the final bill is in"},
+              {"label": "Payment due", "value": "{date:$page.line.paymentDueDate}", "icon": "CalendarClock"},
+              {"label": "Supplier", "value": "{$page.line.vendor}", "icon": "Store"}
+            ]}
+          ]},
+          {"el": "aside", "class": "@pastelPanel space-y-3", "children": [
+            {"el": "p", "class": "@zoneLabel uppercase tracking-wide", "text": "Questions about this cost?"},
+            {"el": "p", "class": "text-sm text-muted-foreground", "text": "Your planner sets the prices and marks lines paid. Ask them if anything here looks off."},
+            {"el": "a", "class": "@ringButton inline-block", "to": "couple-budget-chart", "text": "See the budget split"}
+          ]}
+        ]}
+      ]},
+      {"id": "couple-budget-chart", "surface": "couple", "path": "/our-wedding/budget/split", "title": "Budget split", "roles": "COUPLE", "layout": "wide", "view": [
+        {"el": "div", "class": "flex items-center gap-3", "children": [
+          {"el": "use", "view": "ribbonKnot"},
+          {"el": "pageHeader", "title": "Where the budget goes", "lead": "Every line your planner has added, split by category.", "actions": [
+            {"label": "See every line", "to": "couple-budget", "icon": "Wallet", "variant": "outline"}
+          ]}
+        ]},
+        {"el": "figures", "class": "mt-6", "items": [
+          {"label": "Estimated", "entity": "BudgetItem", "metric": "sum.estimate", "format": "money"},
+          {"label": "Actual so far", "entity": "BudgetItem", "metric": "sum.actual", "format": "money"},
+          {"label": "Budget lines", "entity": "BudgetItem", "hint": "across every category"}
+        ]},
+        {"el": "div", "class": "mt-12 grid gap-10 lg:grid-cols-5", "children": [
+          {"el": "section", "class": "@pastelPanel lg:col-span-3", "children": [
+            {"el": "chart", "type": "donut", "source": {"entity": "BudgetItem", "limit": 100}, "group": "category", "field": "estimate", "format": "money", "title": "Estimate by category"}
+          ]},
+          {"el": "section", "class": "lg:col-span-2 space-y-8", "children": [
+            {"el": "chart", "variant": "bare", "type": "bars", "source": {"entity": "BudgetItem", "filter": {"where": {"paid": true}}, "limit": 100}, "group": "category", "field": "actual", "format": "money", "title": "Paid, by category"},
+            {"el": "chart", "variant": "bare", "type": "bars", "source": {"entity": "BudgetItem", "filter": {"where": {"paid": false}}, "limit": 100}, "group": "category", "field": "estimate", "format": "money", "title": "Still to pay, at estimate"}
+          ]}
+        ]}
+      ]},
+      {"id": "couple-seating", "surface": "couple", "path": "/our-wedding/seating", "title": "Seating", "roles": "COUPLE", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Seating", "lead": "Pick a table for each guest who is coming. A table that is full turns the seat away.", "actions": [
+          {"label": "Tables", "to": "couple-tables", "icon": "Circle", "variant": "outline"}
+        ]},
+        {"el": "section", "class": "@pastelPanel", "children": [
+          {"el": "div", "class": "flex items-center gap-3 mb-6", "children": [
+            {"el": "use", "view": "ribbonKnot"},
+            {"el": "h2", "class": "text-lg font-medium", "text": "The room"}
+          ]},
+          {
+            "el": "each",
+            "class": "grid gap-8 grid-cols-2 sm:grid-cols-3 lg:grid-cols-4",
+            "source": {"entity": "SeatingTable", "sort": "name:asc", "limit": 40},
+            "as": "tb",
+            "live": 10,
+            "empty": [
+              {"el": "emptyState", "icon": "Circle", "title": "No tables yet", "text": "Add your reception tables first, then seat your guests here.", "action": {"label": "Add tables", "to": "couple-tables"}, "variant": "dashed"}
+            ],
+            "children": [
+              {"el": "article", "class": "flex flex-col items-center gap-3", "children": [
+                {"el": "a", "to": {"page": "couple-tables"}, "class": "aspect-square w-full max-w-44 rounded-full bg-card border border-foreground [box-shadow:4px_4px_0_0_var(--ds-foreground)] flex flex-col items-center justify-center text-center p-4", "classIf": [{"when": {"$tb.seatsUsed": {"gte": "$tb.capacity"}}, "class": "bg-accent"}], "children": [
+                  {"el": "strong", "class": "text-base", "text": "{$tb.name}"},
+                  {"el": "span", "class": "text-title font-medium", "text": "{$tb.seatsUsed}/{$tb.capacity}"},
+                  {"el": "small", "class": "text-muted-foreground", "text": "seats used"}
+                ]},
+                {"el": "div", "class": "w-full max-w-44", "children": [
+                  {"el": "meter", "value": "$tb.seatsUsed", "max": "$tb.capacity", "format": "hidden", "tone": "success", "size": "sm"}
+                ]}
+              ]}
+            ]
+          }
+        ]},
+        {"el": "section", "class": "mt-12 space-y-4", "children": [
+          {"el": "h2", "class": "text-title font-medium", "text": "Guests coming, and where they sit"},
+          {
+            "el": "each",
+            "tag": "ul",
+            "class": "grid gap-4 md:grid-cols-2",
+            "source": {"entity": "Guest", "filter": {"state": ["ATTENDING"]}, "sort": "name:asc", "limit": 100},
+            "as": "g",
+            "live": 10,
+            "empty": [
+              {"el": "emptyState", "icon": "Users", "title": "No one has said yes yet", "text": "Mark guests attending on the guest list, then seat them here.", "action": {"label": "Guest list", "to": "couple-guests"}, "variant": "card"}
+            ],
+            "children": [
+              {"el": "li", "class": "@ringCard space-y-3", "children": [
+                {"el": "div", "class": "flex items-center justify-between gap-3", "children": [
+                  {"el": "a", "to": {"page": "couple-guest", "params": {"id": "$g.id"}}, "class": "font-medium text-lg", "text": "{$g.name}"},
+                  {"el": "span", "class": "@roundChip", "when": {"$g.table": {"isNull": false}}, "text": "{$g.table}"},
+                  {"el": "span", "class": "text-xs text-muted-foreground", "when": {"$g.table": {"isNull": true}}, "text": "Not seated"}
+                ]},
+                {"el": "form", "class": "flex flex-wrap items-end gap-3", "when": {"$g.table": {"isNull": true}}, "action": {"procedure": "seatGuest", "record": "$g"}, "children": [
+                  {"el": "choice", "name": "table", "as": "t", "class": "flex flex-wrap gap-2", "source": {"entity": "SeatingTable", "sort": "name:asc", "limit": 40}, "option": {
+                    "class": "@roundChip cursor-pointer aria-checked:bg-primary aria-checked:text-primary-foreground",
+                    "children": ["{$t.name}"]
+                  }},
+                  {"el": "button", "class": "@primaryAction", "action": "submit", "text": "Seat", "pendingText": "Seating…"},
+                  {"el": "error"}
+                ]},
+                {"el": "button", "class": "@ringButton", "when": {"$g.table": {"isNull": false}}, "action": {"procedure": "unseatGuest", "record": "$g"}, "text": "Unseat", "pendingText": "Moving…"}
+              ]}
+            ]
+          }
+        ]}
+      ]},
+      {"id": "couple-tables", "surface": "couple", "path": "/our-wedding/tables", "title": "Tables", "roles": "COUPLE", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Tables", "lead": "How many seats each table has, and how many are taken.", "actions": [{"label": "Open the seating plan", "to": "couple-seating", "icon": "Armchair"}]},
+        {
+          "el": "each",
+          "source": {"entity": "SeatingTable", "sort": "name:asc", "limit": 100},
+          "as": "t",
+          "class": "grid gap-6 sm:grid-cols-2 lg:grid-cols-3",
+          "empty": [
+            {"el": "emptyState", "icon": "Circle", "title": "No tables yet", "text": "Your planner sets up the tables; once they are in, you can seat guests on the seating plan.", "action": {"label": "Go to seating", "to": "couple-seating"}}
+          ],
+          "children": [
+            {"el": "div", "class": "@placeCard flex flex-col gap-4", "children": [
+              {"el": "p", "class": "@zoneLabel", "text": "{$t.wedding}"},
+              {"el": "h2", "class": "text-title font-medium", "text": "{$t.name}"},
+              {"el": "meter", "value": "$t.seatsUsed", "max": "$t.capacity", "label": "{$t.seatsUsed} of {$t.capacity} seats taken", "format": "hidden"},
+              {"el": "form", "action": {"procedure": "resizeTable", "record": "$t"}, "initial": {"capacity": "$t.capacity"}, "fields": [{"name": "capacity", "label": "Seats at this table"}], "submit": "Change seats"}
+            ]}
+          ]
+        }
+      ]},
+      {"id": "couple-guests", "surface": "couple", "path": "/our-wedding/guests", "title": "Guests", "roles": "COUPLE", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Guests", "lead": "Everyone you have invited, who is coming, what they eat and where they sit."},
+        {"el": "figures", "items": [
+          {"label": "Invited", "entity": "Guest"},
+          {"label": "Attending", "entity": "Guest", "state": ["ATTENDING"]},
+          {"label": "Still to reply", "entity": "Guest", "state": ["INVITED"]}
+        ]},
+        {"el": "div", "class": "grid gap-8 md:grid-cols-3 mt-10", "children": [
+          {"el": "div", "class": "md:col-span-2", "children": [
+            {"el": "tabs", "param": "rsvp", "tabs": [
+              {"id": "all", "label": "Everyone", "children": [
+                {
+                  "el": "each",
+                  "source": {"entity": "Guest", "sort": "name:asc", "limit": 100},
+                  "as": "g",
+                  "tag": "div",
+                  "class": "grid gap-4 sm:grid-cols-2",
+                  "empty": [
+                    {"el": "emptyState", "icon": "Users", "title": "No guests yet", "text": "Add your first guest with the form beside this list."}
+                  ],
+                  "children": [
+                    {"el": "a", "to": {"page": "couple-guest", "params": {"id": "$g.id"}}, "class": "@placeCard block", "children": [
+                      {"el": "strong", "class": "text-title block", "text": "{$g.name}"},
+                      {"el": "span", "class": "@zoneLabel block mt-1", "text": "{$g.dietary}"},
+                      {"el": "span", "class": "@roundChip inline-block mt-3", "text": "{$g.table}"}
+                    ]}
+                  ]
+                }
+              ]},
+              {"id": "waiting", "label": "Still to reply", "count": {"entity": "Guest", "filter": {"state": ["INVITED"]}}, "children": [
+                {
+                  "el": "each",
+                  "source": {"entity": "Guest", "filter": {"state": ["INVITED"]}, "sort": "name:asc", "limit": 100},
+                  "as": "g",
+                  "tag": "div",
+                  "class": "space-y-3",
+                  "empty": [
+                    {"el": "emptyState", "icon": "Check", "title": "Everyone has replied", "text": "Nothing to chase. Head to seating to place your guests."}
+                  ],
+                  "children": [
+                    {"el": "div", "class": "@ruledRow", "children": [
+                      {"el": "a", "to": {"page": "couple-guest", "params": {"id": "$g.id"}}, "class": "font-medium", "text": "{$g.name}"},
+                      {"el": "div", "class": "flex gap-2", "children": [
+                        {"el": "button", "class": "@ringButton", "action": {"transition": "guestFlow.accept", "record": "$g"}, "text": "Attending"},
+                        {"el": "button", "class": "@ringButton", "action": {"transition": "guestFlow.decline", "record": "$g"}, "text": "Declined"}
+                      ]}
+                    ]}
+                  ]
+                }
+              ]},
+              {"id": "declined", "label": "Declined", "children": [
+                {
+                  "el": "each",
+                  "source": {"entity": "Guest", "filter": {"state": ["DECLINED"]}, "sort": "name:asc", "limit": 100},
+                  "as": "g",
+                  "tag": "div",
+                  "class": "space-y-3",
+                  "empty": [
+                    {"el": "emptyState", "icon": "Heart", "title": "No one has declined", "text": "Guests who can't come will appear here."}
+                  ],
+                  "children": [
+                    {"el": "div", "class": "@ruledRow", "children": [
+                      {"el": "span", "text": "{$g.name}"},
+                      {"el": "button", "class": "@ringButton", "action": {"transition": "guestFlow.accept", "record": "$g"}, "text": "Now attending"}
+                    ]}
+                  ]
+                }
+              ]}
+            ]}
+          ]},
+          {"el": "aside", "class": "@pastelPanel h-fit", "children": [
+            {"el": "h2", "class": "text-title mb-4", "text": "Add a guest"},
+            {"el": "form", "action": {"procedure": "addGuest"}, "children": [
+              {"el": "choice", "name": "wedding", "as": "w", "source": {"entity": "Wedding", "limit": 5}, "option": {
+                "class": "@roundChip aria-checked:bg-primary aria-checked:text-primary-foreground",
+                "children": ["{$w.name}"]
+              }},
+              {"el": "field", "name": "name", "label": "Name"},
+              {"el": "field", "name": "dietary", "label": "Dietary needs", "hint": "Leave blank if none."},
+              {"el": "error"},
+              {"el": "button", "class": "@primaryAction mt-4", "action": "submit", "text": "Add to the list", "pendingText": "Adding…"}
+            ]},
+            {"el": "p", "class": "@zoneLabel mt-4", "text": "New guests start as invited and without a table."}
+          ]}
+        ]}
+      ]},
+      {"id": "couple-guest", "surface": "couple", "path": "/our-wedding/guests/[id]", "title": "{$page.g.name}", "roles": "COUPLE", "layout": "wide", "load": {"g": {"entity": "Guest", "by": {"id": "$param.id"}, "live": 15}}, "view": [
+        {"el": "band", "tone": "surface", "pad": "lg", "children": [
+          {"el": "a", "to": "couple-guests", "class": "@zoneLabel inline-flex items-center gap-1 hover:text-foreground", "children": [{"el": "icon", "icon": "ArrowLeft"}, "All guests"]},
+          {"el": "div", "class": "mt-6 flex flex-col gap-6 md:flex-row md:items-end md:justify-between", "children": [
+            {"el": "div", "class": "flex items-center gap-4", "children": [
+              {"el": "use", "view": "placeCardMark"},
+              {"el": "div", "class": "space-y-3", "children": [
+                {"el": "h1", "class": "@bigHeading", "text": "{$page.g.name}"},
+                {"el": "div", "children": [{"el": "status", "value": "$page.g.state", "audience": "customer"}]}
+              ]}
+            ]},
+            {"el": "div", "class": "flex flex-wrap gap-3", "children": [
+              {"el": "button", "class": "@primaryAction", "action": {"transition": "guestFlow.accept", "record": "$page.g"}, "text": "Mark attending", "pendingText": "Saving…"},
+              {"el": "button", "class": "@ringButton", "action": {"transition": "guestFlow.decline", "record": "$page.g"}, "text": "Mark declined", "pendingText": "Saving…"}
+            ]}
+          ]},
+          {"el": "facts", "class": "mt-8", "variant": "inline", "items": [
+            {"label": "Table", "value": "{$page.g.table}", "icon": "Armchair"},
+            {"label": "Dietary needs", "value": "{$page.g.dietary}", "icon": "Salad"},
+            {"label": "Replied", "value": "{date:$page.g.respondedAt}", "icon": "Mail"}
+          ]}
+        ]},
+        {"el": "div", "class": "mt-12 grid gap-10 md:grid-cols-3", "children": [
+          {"el": "section", "class": "md:col-span-2 space-y-6", "children": [
+            {"el": "h2", "class": "text-title font-medium", "text": "Their seat"},
+            {"el": "p", "class": "@softLead", "when": {"$page.g.table": {"isNull": true}}, "text": "{$page.g.name} has no seat yet. Pick a table with room; a full table won't take another guest."},
+            {"el": "div", "class": "@ringCard flex items-center justify-between gap-4", "when": {"$page.g.table": {"isNull": false}}, "children": [
+              {"el": "p", "class": "text-foreground", "text": "Seated at {$page.g.table}"},
+              {"el": "button", "class": "@ringButton", "action": {"procedure": "unseatGuest", "record": "$page.g"}, "text": "Take off this table", "pendingText": "Unseating…"}
+            ]},
+            {"el": "form", "class": "@pastelPanel space-y-4", "when": {"$page.g.state": ["INVITED", "ATTENDING"]}, "action": {"procedure": "seatGuest", "record": "$page.g"}, "children": [
+              {"el": "p", "class": "@zoneLabel uppercase tracking-wide", "text": "Choose a table"},
+              {
+                "el": "choice",
+                "name": "table",
+                "as": "tb",
+                "source": {"entity": "SeatingTable", "filter": {"where": {"wedding": "$page.g.wedding"}}, "sort": "name:asc", "limit": 50},
+                "option": {"class": "@fieldBox flex items-center justify-between cursor-pointer aria-checked:border-primary aria-checked:bg-muted", "children": [
+                  {"el": "span", "class": "font-medium", "text": "{$tb.name}"},
+                  {"el": "span", "class": "text-sm text-muted-foreground", "text": "{$tb.seatsUsed} of {$tb.capacity} seats"}
+                ]}
+              },
+              {"el": "error"},
+              {"el": "button", "class": "@primaryAction", "action": "submit", "text": "Seat here", "pendingText": "Seating…"}
+            ]}
+          ]},
+          {"el": "aside", "class": "@ringCard space-y-4", "children": [
+            {"el": "h2", "class": "@zoneLabel uppercase tracking-wide", "text": "RSVP history"},
+            {"el": "block", "block": {
+              "type": "timeline",
+              "record": "g",
+              "workflow": "guestFlow",
+              "audience": "customer"
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "couple-schedule", "surface": "couple", "path": "/our-wedding/schedule", "title": "Day schedule", "roles": "COUPLE", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "The day, hour by hour", "lead": "Your planner keeps this running order. Vendors see the same times through their link.", "actions": [
+          {"label": "Running order", "to": "couple-running-order", "icon": "ListOrdered", "variant": "outline"}
+        ]},
+        {"el": "tabs", "param": "part", "tabs": [
+          {"id": "ceremony", "label": "Ceremony", "children": [
+            {
+              "el": "dataTable",
+              "source": {"entity": "ScheduleItem", "filter": {"where": {"section": "CEREMONY"}}, "sort": "sortOrder:asc", "limit": 50},
+              "as": "s",
+              "columns": [
+                {"label": "Time", "value": "{time:$s.startsAt}"},
+                {"label": "What happens", "value": "{$s.title}"},
+                {"label": "Where", "value": "{$s.location}", "hide": "sm"}
+              ],
+              "empty": "Nothing set for the ceremony yet. Your planner adds it here."
+            }
+          ]},
+          {"id": "cocktails", "label": "Cocktails", "children": [
+            {
+              "el": "dataTable",
+              "source": {"entity": "ScheduleItem", "filter": {"where": {"section": "COCKTAILS"}}, "sort": "sortOrder:asc", "limit": 50},
+              "as": "s",
+              "columns": [
+                {"label": "Time", "value": "{time:$s.startsAt}"},
+                {"label": "What happens", "value": "{$s.title}"},
+                {"label": "Where", "value": "{$s.location}", "hide": "sm"}
+              ],
+              "empty": "Nothing set for cocktails yet. Your planner adds it here."
+            }
+          ]},
+          {"id": "reception", "label": "Reception", "children": [
+            {
+              "el": "dataTable",
+              "source": {"entity": "ScheduleItem", "filter": {"where": {"section": "RECEPTION"}}, "sort": "sortOrder:asc", "limit": 50},
+              "as": "s",
+              "columns": [
+                {"label": "Time", "value": "{time:$s.startsAt}"},
+                {"label": "What happens", "value": "{$s.title}"},
+                {"label": "Where", "value": "{$s.location}", "hide": "sm"}
+              ],
+              "empty": "Nothing set for the reception yet. Your planner adds it here."
+            }
+          ]},
+          {"id": "evening", "label": "Evening", "children": [
+            {
+              "el": "dataTable",
+              "source": {"entity": "ScheduleItem", "filter": {"where": {"section": "EVENING"}}, "sort": "sortOrder:asc", "limit": 50},
+              "as": "s",
+              "columns": [
+                {"label": "Time", "value": "{time:$s.startsAt}"},
+                {"label": "What happens", "value": "{$s.title}"},
+                {"label": "Where", "value": "{$s.location}", "hide": "sm"}
+              ],
+              "empty": "Nothing set for the evening yet. Your planner adds it here."
+            }
+          ]}
+        ]}
+      ]},
+      {"id": "couple-running-order", "surface": "couple", "path": "/our-wedding/running-order", "title": "Running order", "roles": "COUPLE", "layout": "narrow", "view": [
+        {"el": "pageHeader", "title": "Running order", "lead": "The day in the order your planner has set. Vendors see this same order through their link."},
+        {
+          "el": "each",
+          "source": {"entity": "ScheduleItem", "sort": "sortOrder:asc", "limit": 100},
+          "as": "s",
+          "tag": "ol",
+          "class": "flex flex-col gap-4",
+          "empty": [
+            {"el": "emptyState", "icon": "Clock", "title": "The running order is still being written", "text": "Your planner adds each moment of the day here. Check the day schedule for what is in so far.", "action": {"label": "See the day schedule", "to": "couple-schedule"}}
+          ],
+          "children": [
+            {"el": "li", "class": "@ringCard flex gap-6 items-baseline", "children": [
+              {"el": "time", "class": "text-title font-medium w-24 shrink-0", "text": "{time:$s.startsAt}"},
+              {"el": "div", "class": "flex flex-col gap-1", "children": [
+                {"el": "p", "class": "font-medium text-foreground", "text": "{$s.title}"},
+                {"el": "p", "class": "text-sm text-muted-foreground", "text": "{$s.location} {$s.section}"},
+                {"el": "p", "when": {"$s.vendor": {"isNull": false}}, "class": "@zoneLabel", "text": "With {$s.vendor}"}
+              ]}
+            ]}
+          ]
+        }
+      ]},
+      {"id": "couple-inspiration", "surface": "couple", "path": "/our-wedding/inspiration", "title": "Inspiration", "roles": "COUPLE", "layout": "wide", "query": {"category": {"of": "Inspiration.category"}}, "view": [
+        {"el": "pageHeader", "title": "Inspiration", "lead": "Flowers, outfits, cake and the little details you keep coming back to.", "actions": [{"label": "Add a pin", "to": "couple-inspiration-new", "icon": "Plus"}]},
+        {"el": "filters", "page": "couple-inspiration", "variant": "bar", "sections": [{"kind": "choice", "title": "Category", "param": "category"}]},
+        {
+          "el": "each",
+          "source": {"entity": "Inspiration", "filter": {"where": {"category": "$query.category"}}, "sort": "createdAt:desc", "limit": 60},
+          "as": "p",
+          "tag": "div",
+          "class": "columns-1 sm:columns-2 lg:columns-3 gap-6 mt-8 [&>*]:mb-6 [&>*]:break-inside-avoid",
+          "empty": [
+            {"el": "emptyState", "icon": "Images", "title": "Your board is empty", "text": "Pin a photo of something you love to start the board.", "action": {"label": "Add a pin", "to": "couple-inspiration-new"}, "variant": "dashed"}
+          ],
+          "children": [
+            {"el": "div", "class": "@ringCard", "children": [
+              {"el": "strong", "class": "block text-title", "text": "{$p.title}"},
+              {"el": "span", "class": "@roundChip inline-block mt-3", "text": "{$p.category}"}
+            ]}
+          ]
+        }
+      ]},
+      {"id": "couple-inspiration-new", "surface": "couple", "path": "/our-wedding/inspiration/new", "title": "New pin", "roles": "COUPLE", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "couple-inspiration", "label": "Inspiration"}, "title": "Pin an idea"},
+        {"el": "div", "class": "grid gap-10 md:grid-cols-3", "children": [
+          {"el": "div", "class": "md:col-span-2", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Inspiration",
+              "mode": "create",
+              "onSuccess": {"page": "couple-inspiration", "toast": "Pinned to your board"}
+            }}
+          ]},
+          {"el": "aside", "class": "@placeCard", "children": [
+            {"el": "p", "class": "@zoneLabel", "text": "What happens next"},
+            {"el": "p", "class": "mt-3 text-sm text-foreground", "text": "Your pin appears on the mood board straight away, and your planner sees it too. Add the source link so they can find the florist or maker behind it."}
+          ]}
+        ]}
+      ]},
+      {"id": "couple-songs", "surface": "couple", "path": "/our-wedding/songs", "title": "First-dance songs", "roles": "COUPLE", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "First-dance songs", "lead": "Put up to five songs to the vote. Guests choose through the link your planner shares.", "actions": [
+          {"label": "Add a song", "to": "couple-song-new", "icon": "Plus"},
+          {"label": "See votes", "to": "couple-votes", "icon": "Vote", "variant": "outline"}
+        ]},
+        {
+          "el": "each",
+          "tag": "div",
+          "class": "grid gap-6 sm:grid-cols-2 lg:grid-cols-3",
+          "source": {"entity": "SongChoice", "sort": "title:asc", "limit": 20},
+          "as": "s",
+          "empty": [
+            {"el": "emptyState", "icon": "Music", "title": "No songs yet", "text": "Add the songs you're torn between and let your guests decide.", "action": {"label": "Add a song", "to": "couple-song-new"}, "variant": "dashed"}
+          ],
+          "children": [
+            {"el": "div", "class": "@placeCard", "children": [
+              {"el": "p", "class": "text-title font-medium", "text": "{$s.title}"},
+              {"el": "p", "class": "@zoneLabel mt-2", "text": "{$s.artist}"}
+            ]}
+          ]
+        },
+        {"el": "each", "source": {"entity": "Wedding", "limit": 1}, "as": "w", "children": [
+          {"el": "div", "class": "@pastelPanel mt-10", "when": {"$w.voteShareCode": {"isNull": false}}, "children": [
+            {"el": "p", "class": "@zoneLabel", "text": "Vote link for guests"},
+            {"el": "a", "class": "mt-2 inline-block text-foreground underline", "to": {"page": "song-vote", "params": {"code": "$w.voteShareCode"}}, "text": "Open the vote page"}
+          ]}
+        ]}
+      ]},
+      {"id": "couple-song-new", "surface": "couple", "path": "/our-wedding/songs/new", "title": "New song", "roles": "COUPLE", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "couple-songs", "label": "First-dance songs"}, "title": "Add a song to the vote"},
+        {"el": "div", "class": "grid gap-10 md:grid-cols-3", "children": [
+          {"el": "div", "class": "md:col-span-2", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "SongChoice",
+              "mode": "create",
+              "onSuccess": {"page": "couple-songs", "toast": "Song added to the vote"}
+            }}
+          ]},
+          {"el": "aside", "class": "@placeCard", "children": [
+            {"el": "p", "class": "@zoneLabel", "text": "What happens next"},
+            {"el": "p", "class": "mt-3 text-sm text-foreground", "text": "The song shows on your guests' vote page at once. The song title is all that's needed; the artist helps guests recognise it."}
+          ]}
+        ]}
+      ]},
+      {"id": "couple-votes", "surface": "couple", "path": "/our-wedding/votes", "title": "Song votes", "roles": "COUPLE", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Song votes", "lead": "Every guest who has voted for your first dance, newest first.", "actions": [{"label": "Manage songs", "to": "couple-songs", "icon": "Music"}]},
+        {"el": "figures", "items": [
+          {"label": "Votes so far", "entity": "SongVote"},
+          {"label": "This week", "entity": "SongVote", "period": "7d"}
+        ]},
+        {
+          "el": "dataTable",
+          "source": {"entity": "SongVote", "sort": "votedAt:desc", "limit": 100},
+          "as": "v",
+          "columns": [
+            {"label": "Guest", "value": "{$v.guest}"},
+            {"label": "Song", "value": "{$v.song}"},
+            {"label": "Voted", "value": "{relative:$v.votedAt}", "align": "end"}
+          ],
+          "empty": "No votes yet. Share the vote link from your songs page so guests can pick.",
+          "caption": "Votes"
+        }
+      ]},
+      {"id": "couple-inbox", "surface": "couple", "path": "/our-wedding/notifications", "title": "Notifications", "roles": "COUPLE", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Tasks your planner gives you"},
+        {"el": "notificationCenter", "limit": 30}
+      ]},
+      {"id": "couple-settings", "surface": "couple", "path": "/our-wedding/settings", "title": "Settings", "roles": "COUPLE", "layout": "narrow", "view": [
+        {"el": "pageHeader", "title": "Settings", "lead": "How Vowboard looks for you."},
+        {"el": "div", "class": "@ringCard space-y-2", "children": [
+          {"el": "p", "class": "@zoneLabel", "text": "Signed in as"},
+          {"el": "p", "class": "text-title", "text": "{$user.fullName}"},
+          {"el": "p", "class": "text-muted-foreground", "text": "{$user.email}"}
+        ]},
+        {"el": "div", "class": "@ruledRow mt-8", "children": [
+          {"el": "span", "text": "Light or dark"},
+          {"el": "themeToggle", "variant": "segmented"}
+        ]},
+        {"el": "div", "class": "mt-8", "children": [
+          {"el": "button", "class": "@ringButton", "action": "signOut", "text": "Sign out"}
+        ]}
+      ]}
+    ],
+    "views": {
+      "placeCardMark": [
+        {"el": "drawing", "viewBox": "0 0 96 96", "shapes": [
+          {"kind": "path", "d": "M12 34 L48 22 L84 34 L84 78 L12 78 Z", "fill": "card", "stroke": "foreground", "strokeWidth": 2},
+          {"kind": "line", "x1": 12, "y1": 34, "x2": 84, "y2": 34, "stroke": "border", "strokeWidth": 2},
+          {"kind": "line", "x1": 28, "y1": 58, "x2": 68, "y2": 58, "stroke": "foreground", "strokeWidth": 2, "round": true},
+          {"kind": "circle", "cx": 48, "cy": 46, "r": 4, "fill": "primary"}
+        ]}
+      ],
+      "ribbonKnot": [
+        {"el": "drawing", "viewBox": "0 0 96 96", "shapes": [
+          {"kind": "path", "d": "M48 48 C30 28 14 40 22 52 C30 62 44 54 48 48 Z", "fill": "muted", "stroke": "primary", "strokeWidth": 2},
+          {"kind": "path", "d": "M48 48 C66 28 82 40 74 52 C66 62 52 54 48 48 Z", "fill": "muted", "stroke": "primary", "strokeWidth": 2},
+          {"kind": "path", "d": "M46 54 L36 80 M50 54 L60 80", "stroke": "primary", "strokeWidth": 2, "round": true, "fill": "none"},
+          {"kind": "circle", "cx": 48, "cy": 49, "r": 5, "fill": "primary"}
+        ]}
+      ],
+      "siteScheduleSection": {"params": {"part": {}, "heading": {}, "none": {}}, "children": [
+        {"el": "section", "class": "@ringCard space-y-4", "children": [
+          {"el": "h2", "class": "text-title font-medium text-foreground", "text": "{@heading}"},
+          {
+            "el": "each",
+            "tag": "ol",
+            "class": "divide-y divide-border",
+            "live": 60,
+            "source": {"entity": "ScheduleItem", "public": true, "filter": {"where": {"wedding": "$page.w", "section": "{@part}"}}, "sort": "sortOrder:asc", "limit": 50},
+            "as": "s",
+            "empty": [{"el": "p", "class": "text-sm text-muted-foreground", "text": "{@none}"}],
+            "children": [
+              {"el": "li", "class": "grid grid-cols-[5.5rem_1fr] gap-4 py-4", "children": [
+                {"el": "time", "class": "text-2xl font-medium tabular-nums text-foreground", "text": "{time:$s.startsAt}"},
+                {"el": "div", "children": [
+                  {"el": "p", "class": "font-medium text-foreground", "text": "{$s.title}"},
+                  {"el": "p", "class": "text-sm text-muted-foreground", "text": "{$s.location}"}
+                ]}
+              ]}
+            ]
+          }
+        ]}
+      ]},
+      "plannerOrderSection": {"params": {"section": {}, "heading": {}}, "children": [
+        {"el": "section", "class": "@ringCard", "children": [
+          {"el": "h2", "class": "text-title font-medium text-foreground", "text": "{@heading}"},
+          {
+            "el": "each",
+            "tag": "ol",
+            "class": "mt-4",
+            "source": {"entity": "ScheduleItem", "filter": {"where": {"section": "{@section}"}}, "sort": "sortOrder:asc", "limit": 100},
+            "as": "s",
+            "live": 30,
+            "empty": [
+              {"el": "p", "class": "text-sm text-muted-foreground", "text": "Nothing in this part of the day yet. Add a schedule item to fill it."}
+            ],
+            "children": [
+              {"el": "li", "class": "@ruledRow gap-4", "children": [
+                {"el": "a", "to": {"page": "schedule-item", "params": {"id": "$s.id"}}, "class": "flex min-w-0 items-baseline gap-4", "children": [
+                  {"el": "time", "class": "w-14 shrink-0 text-lg font-medium text-foreground", "text": "{time:$s.startsAt}"},
+                  {"el": "span", "class": "min-w-0", "children": [
+                    {"el": "strong", "class": "block text-sm font-medium text-foreground", "text": "{$s.title}"},
+                    {"el": "span", "class": "block text-xs text-muted-foreground", "text": "{$s.wedding} · {$s.location} · {$s.vendor}"}
+                  ]}
+                ]},
+                {"el": "form", "action": {"procedure": "moveScheduleItem", "record": "$s"}, "initial": {"sortOrder": "$s.sortOrder"}, "class": "flex shrink-0 items-end gap-2", "children": [
+                  {"el": "field", "name": "sortOrder", "label": "Position", "variant": "inline", "class": "w-28"},
+                  {"el": "error"},
+                  {"el": "button", "action": "submit", "class": "@ringButton", "text": "Move", "pendingText": "Moving…"}
+                ]}
+              ]}
+            ]
+          }
+        ]}
+      ]}
+    },
+    "notFound": [
+      {"el": "div", "class": "max-w-xl mx-auto px-6 py-24 text-center space-y-6", "children": [
+        {"el": "use", "view": "placeCardMark"},
+        {"el": "h1", "class": "@bigHeading", "text": "This card has no seat"},
+        {"el": "p", "class": "@softLead", "text": "The page you followed isn't on any board. If a planner sent you a schedule or vote link, check it was copied in full."},
+        {"el": "a", "to": "home", "class": "@primaryAction inline-flex", "text": "Back to Vowboard"}
+      ]}
+    ]
+  }
+}

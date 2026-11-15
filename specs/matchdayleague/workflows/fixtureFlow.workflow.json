@@ -1,0 +1,83 @@
+{
+  "kind": "stateMachine",
+  "name": "fixtureFlow",
+  "label": "Fixture",
+  "subject": "Fixture",
+  "initial": "SCHEDULED",
+  "states": ["SCHEDULED", "RESULT_SUBMITTED", "APPROVED", "POSTPONED", "CANCELLED"],
+  "final": ["APPROVED", "CANCELLED"],
+  "transitions": [
+    {
+      "action": "submitResult",
+      "label": "Submit result",
+      "from": "SCHEDULED",
+      "to": "RESULT_SUBMITTED",
+      "roles": "REFEREE",
+      "input": {"homeGoals": {"type": "int", "required": true, "min": 0, "max": 50, "label": "Home goals"}, "awayGoals": {"type": "int", "required": true, "min": 0, "max": 50, "label": "Away goals"}, "matchNote": {"type": "text", "label": "Match note"}},
+      "effects": [
+        {"set": {
+          "homeGoals": "$input.homeGoals",
+          "awayGoals": "$input.awayGoals",
+          "matchNote": "$input.matchNote",
+          "submittedAt": "$now"
+        }},
+        {"notify": {"to": {"roles": ["ORGANISER"]}, "title": "Result submitted for approval", "kind": "approvals"}}
+      ],
+      "implements": ["R3"]
+    },
+    {"action": "approveResult", "label": "Approve result", "from": "RESULT_SUBMITTED", "to": "APPROVED", "roles": "ORGANISER", "effects": [{"set": {"approvedAt": "$now"}}], "implements": ["R2"]},
+    {"action": "rejectResult", "label": "Send back to referee", "from": "RESULT_SUBMITTED", "to": "SCHEDULED", "roles": "ORGANISER", "pre": {"requireNote": "Why is the result sent back?"}, "effects": [{"set": {"rejectReason": "$note"}}]},
+    {"action": "postpone", "label": "Postpone", "from": "SCHEDULED", "to": "POSTPONED", "roles": "ORGANISER", "pre": {"requireNote": "Why is it postponed?"}, "effects": [
+      {"set": {"postponeReason": "$note"}},
+      {"notify": {
+        "to": {"roles": ["TEAM_MANAGER", "REFEREE"]},
+        "title": "Fixture postponed",
+        "body": "{$note}",
+        "kind": "fixtures"
+      }}
+    ]},
+    {"action": "reschedule", "label": "Reschedule", "from": "POSTPONED", "to": "SCHEDULED", "roles": "ORGANISER", "input": {"kickoff": {"type": "datetime", "required": true, "label": "New kick-off"}}, "effects": [
+      {"set": {"kickoff": "$input.kickoff"}},
+      {"notify": {
+        "to": {"roles": ["TEAM_MANAGER", "REFEREE"]},
+        "title": "Fixture rescheduled to {datetime:$input.kickoff}",
+        "kind": "fixtures"
+      }}
+    ]},
+    {"action": "cancel", "label": "Cancel", "from": ["SCHEDULED", "POSTPONED"], "to": "CANCELLED", "roles": "ORGANISER", "pre": {"requireNote": "Why is it cancelled?"}, "effects": [{"set": {"cancelReason": "$note"}}], "ui": {"confirm": "Cancel this fixture?", "danger": true}}
+  ],
+  "procedures": [
+    {
+      "name": "createFixture",
+      "label": "Create fixture",
+      "roles": "ORGANISER",
+      "input": {"homeTeam": {"type": "ref", "entity": "Team", "required": true, "label": "Home team"}, "awayTeam": {"type": "ref", "entity": "Team", "required": true, "label": "Away team"}, "kickoff": {"type": "datetime", "required": true, "label": "Kick-off"}, "venue": {"type": "string", "label": "Venue"}, "referee": {"type": "ref", "entity": "Referee", "label": "Referee"}},
+      "pre": {"where": [{"test": {"$input.homeTeam": {"ne": "$input.awayTeam"}}, "message": "A team cannot play itself."}], "notExists": [
+        {
+          "entity": "Fixture",
+          "where": {"kickoff": "$input.kickoff", "state": {"nin": ["CANCELLED"]}, "homeTeam": ["$input.homeTeam", "$input.awayTeam"]},
+          "message": "A team already has a fixture at that kick-off."
+        },
+        {
+          "entity": "Fixture",
+          "where": {"kickoff": "$input.kickoff", "state": {"nin": ["CANCELLED"]}, "awayTeam": ["$input.homeTeam", "$input.awayTeam"]},
+          "message": "A team already has a fixture at that kick-off."
+        }
+      ]},
+      "steps": [
+        {
+          "create": "Fixture",
+          "data": {"homeTeam": "$input.homeTeam", "awayTeam": "$input.awayTeam", "kickoff": "$input.kickoff", "venue": "$input.venue", "referee": "$input.referee"},
+          "as": "f"
+        },
+        {"notify": {
+          "to": {"roles": ["TEAM_MANAGER", "REFEREE"]},
+          "title": "New fixture on {datetime:$input.kickoff}",
+          "kind": "fixtures"
+        }}
+      ],
+      "returns": {"id": "$f.id", "message": "Fixture created."},
+      "implements": ["R4"]
+    }
+  ]
+}

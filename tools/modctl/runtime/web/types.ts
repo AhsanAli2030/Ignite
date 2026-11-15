@@ -14,7 +14,9 @@ export interface SpecRegistration {
 }
 
 export type Tone = 'neutral' | 'muted' | 'primary' | 'info' | 'success' | 'warning' | 'danger';
-export type FieldType = 'string' | 'text' | 'int' | 'money' | 'boolean' | 'date' | 'datetime' | 'enum' | 'relation';
+export type FieldType = 'string' | 'text' | 'int' | 'money' | 'boolean' | 'date' | 'datetime' | 'enum' | 'relation' | 'decimal' | 'json' | 'list' | 'file' | 'geo' | 'secret';
+/** What a value means on top of how it is stored (D6–D10): shown and edited accordingly. */
+export type FieldKind = 'email' | 'url' | 'phone' | 'color' | 'slug' | 'code' | 'time' | 'duration' | 'percent' | 'markdown' | 'richtext' | 'address' | 'image' | 'signature' | 'recurrence' | 'video' | 'audio' | 'pdf' | 'source' | 'area' | 'form';
 
 export interface FieldSpec {
   name: string;
@@ -25,6 +27,14 @@ export interface FieldSpec {
   target?: string;
   fk?: string;
   system?: boolean;
+  /** what the value means (an email, a percent, an image …) */
+  kind?: FieldKind;
+  /** a list: what each item is */
+  of?: 'string' | 'int' | 'enum' | 'file';
+  /** a many-to-many relation: a list of rows */
+  many?: boolean;
+  /** a decimal: places after the point */
+  scale?: number;
 }
 
 export interface EntitySpec {
@@ -49,6 +59,16 @@ export interface EntitySpec {
   rank?: string;
   /** Files on a record: the kinds, size and number the API takes. */
   attachments?: { accept: string[]; maxMb: number; max: number };
+  /** L9: an edit sends the `updatedAt` it read */
+  version?: boolean;
+  /** P5: deletes go to a trash (restorable) */
+  trash?: boolean;
+  /** P6: records have comments */
+  comments?: boolean;
+  /** A5: records can be shared with people and/or by link */
+  share?: { people: boolean; link: boolean };
+  /** P14: records can be imported from spreadsheets (matched by `key`) */
+  import?: { key: string | null };
 }
 
 export type InputType = 'string' | 'text' | 'int' | 'money' | 'boolean' | 'date' | 'datetime' | 'enum' | 'ref' | 'lines' | 'card';
@@ -103,6 +123,8 @@ export interface WorkflowSpec {
   name: string;
   label: string;
   entity: string;
+  /** D15: the enum field a second machine moves (the main machine moves `state`) */
+  field?: string;
   initial: string;
   states: string[];
   final: string[];
@@ -187,6 +209,8 @@ export interface PageSpec {
   aside?: AuthAsideSpec;
   roles?: string[];
   load: Record<string, LoadSpec>;
+  /** V1: what the page remembers while open, and each value's start */
+  state?: Record<string, string | number | boolean | null>;
   blocks: BlockSpec[];
   /** The page is the app's own generated view (web/src/app-gen/views/pages); `blocks` are the kit blocks it embeds. */
   view?: boolean;
@@ -285,7 +309,9 @@ export interface AppSpec {
     landing: { roles: string[]; page: string }[];
     demoAccounts: { label: string; email: string; password: string; icon?: string; description?: string }[];
   };
-  roles: { name: string; label: string; staff: boolean }[];
+  roles: { name: string; label: string; staff: boolean; workspace?: boolean }[];
+  /** a record's own page by entity (its path, with `[id]`): where search results and record links go */
+  recordPages?: Record<string, string>;
   surfaces: Record<string, SurfaceSpec>;
   navbar: {
     links: NavLink[];
@@ -322,6 +348,29 @@ export interface AppSpec {
     order: { entity: string; number: string };
     payment: { entity: string; amount: string };
     shipping: { entity: string; price: string; freeOver?: string };
+  };
+  /** U1–U9, A9: the account lifecycle (`backend.auth`) */
+  account?: {
+    reset: boolean;
+    magicLink: boolean;
+    twoFactor: { offered: boolean; require: string[] };
+    deleteAccount: boolean;
+    admin: string[];
+    invite: { by: string[]; roles: string[] };
+    verify: string[];
+  };
+  /** V16: the automatic back office at /console: who uses it, and whether they work in a workspace there */
+  console?: { roles: string[]; workspace: boolean };
+  /** A1: workspaces (`backend.tenancy`) */
+  tenancy?: {
+    entity: string;
+    roles: { name: string; label: string; description?: string }[];
+    manage: string[];
+    signUp: boolean;
+    customRoles: boolean;
+    plans: string[];
+    /** the page with the workspace's members (where the switcher's "settings" goes) */
+    settingsPage?: string;
   };
   registration?: SpecRegistration;
   /** Present when the app has several sign-ups: each one, `route` being its `account/register/<route>` segment. */

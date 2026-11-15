@@ -1,0 +1,1021 @@
+{
+  "pages": [
+    {
+      "id": "home",
+      "surface": "site",
+      "path": "/",
+      "title": "Join the team",
+      "kind": "home",
+      "about": "Public landing: what it is like to work here, a few open roles pulled from the live jobs, and a button to see all careers"
+    },
+    {
+      "id": "careers",
+      "surface": "site",
+      "path": "/careers",
+      "title": "Careers",
+      "kind": "list",
+      "entity": "Job",
+      "about": "Every open job, searchable by title and filterable by department, location and employment type; open one to read it and apply",
+      "lead": "Roles we are hiring for right now",
+      "empty": "No open roles at the moment. Please check back soon."
+    },
+    {
+      "id": "career-job",
+      "surface": "site",
+      "path": "/careers/[id]",
+      "title": "Job",
+      "kind": "record",
+      "entity": "Job",
+      "about": "One open job in full: department, location, type, closing date, description and an Apply button",
+      "lead": "Read the role, then apply with your CV"
+    },
+    {
+      "id": "apply",
+      "surface": "site",
+      "path": "/careers/[id]/apply",
+      "title": "Apply for",
+      "kind": "form",
+      "entity": "Candidate",
+      "about": "Application form for one job: name, email, phone, how you heard of us, cover letter and a PDF CV upload; submitting creates a candidate in Applied and shows a thank-you",
+      "lead": "Tell us about yourself — it takes a few minutes",
+      "custom": true
+    },
+    {
+      "id": "login",
+      "surface": "site",
+      "path": "/sign-in",
+      "title": "Sign in",
+      "kind": "auth",
+      "about": "Staff sign-in for recruiters, hiring managers, interviewers and admins, with one-click demo accounts"
+    },
+    {
+      "id": "recruiter-home",
+      "surface": "desk",
+      "path": "/desk",
+      "title": "Hiring overview",
+      "roles": "RECRUITER",
+      "kind": "dashboard",
+      "about": "Recruiter dashboard: KPIs for open jobs, new applicants waiting for screening and candidates flagged for review; upcoming interviews list; candidates per stage chart",
+      "custom": true
+    },
+    {
+      "id": "manager-home",
+      "surface": "desk",
+      "path": "/desk/my-jobs",
+      "title": "My jobs",
+      "roles": "HIRING_MANAGER",
+      "kind": "dashboard",
+      "about": "Hiring manager dashboard: jobs I own, shortlisted candidates in Interview, and offers awaiting my decision to hire or reject",
+      "custom": true
+    },
+    {
+      "id": "interviewer-home",
+      "surface": "desk",
+      "path": "/desk/interviewing",
+      "title": "Interviewing today",
+      "roles": "INTERVIEWER",
+      "kind": "dashboard",
+      "about": "Interviewer dashboard: my next interviews, scorecards still to submit and recent comments mentioning me",
+      "custom": true
+    },
+    {
+      "id": "admin-dashboard",
+      "surface": "desk",
+      "path": "/desk/admin",
+      "title": "Company overview",
+      "roles": "ADMIN",
+      "kind": "dashboard",
+      "about": "Admin dashboard: jobs by state, candidates by stage, interviews this week and recent stage changes across all jobs",
+      "custom": true
+    },
+    {
+      "id": "job-board",
+      "surface": "desk",
+      "path": "/desk/board",
+      "title": "Job board",
+      "roles": "RECRUITER|HIRING_MANAGER|ADMIN",
+      "kind": "dashboard",
+      "about": "Kanban for one chosen job with columns Applied to Rejected; recruiters drag candidates between stages (rejecting asks for a note), others view only",
+      "custom": true
+    },
+    {
+      "id": "funnel-report",
+      "surface": "desk",
+      "path": "/desk/funnel",
+      "title": "Hiring funnel",
+      "roles": "RECRUITER|HIRING_MANAGER|ADMIN",
+      "kind": "dashboard",
+      "about": "For a chosen job, a funnel chart of candidates reaching Applied, Screening, Interview, Offer and Hired, with Rejected and Withdrawn counted separately",
+      "custom": true
+    },
+    {
+      "id": "jobs",
+      "surface": "desk",
+      "path": "/desk/jobs",
+      "title": "Jobs",
+      "roles": "RECRUITER|HIRING_MANAGER|ADMIN",
+      "kind": "list",
+      "entity": "Job",
+      "about": "All jobs with state, department and closing date; filter by state, search by title or code, open or add one",
+      "lead": "Every position we are hiring for or have filled",
+      "empty": "No jobs yet. Create the first one and publish it to the careers page."
+    },
+    {
+      "id": "job",
+      "surface": "desk",
+      "path": "/desk/jobs/[id]",
+      "title": "Job",
+      "roles": "RECRUITER|HIRING_MANAGER|ADMIN",
+      "kind": "record",
+      "entity": "Job",
+      "about": "One job with its details, publish and close actions, and the candidates who applied",
+      "lead": "The role, its status and everyone who applied"
+    },
+    {
+      "id": "job-new",
+      "surface": "desk",
+      "path": "/desk/jobs/new",
+      "title": "New job",
+      "roles": "RECRUITER|ADMIN",
+      "kind": "form",
+      "entity": "Job",
+      "about": "Create a job as a draft: title, department, location, type, hiring manager, closing date and description",
+      "lead": "Draft the role, then publish it when ready"
+    },
+    {
+      "id": "job-edit",
+      "surface": "desk",
+      "path": "/desk/jobs/[id]/edit",
+      "title": "Edit job",
+      "roles": "RECRUITER|ADMIN",
+      "kind": "form",
+      "entity": "Job",
+      "about": "Change a job's details",
+      "lead": "Update the role description or closing date"
+    },
+    {
+      "id": "candidates",
+      "surface": "desk",
+      "path": "/desk/candidates",
+      "title": "Candidates",
+      "roles": "RECRUITER|HIRING_MANAGER|ADMIN",
+      "kind": "list",
+      "entity": "Candidate",
+      "about": "All candidates with stage, job and source; filter by stage, job and needs-review, search by name or email",
+      "lead": "Everyone who has applied, and where they are",
+      "empty": "No applications yet. They appear here as soon as someone applies on the careers page."
+    },
+    {
+      "id": "candidate",
+      "surface": "desk",
+      "path": "/desk/candidates/[id]",
+      "title": "Candidate",
+      "roles": "RECRUITER|HIRING_MANAGER|INTERVIEWER|ADMIN",
+      "kind": "record",
+      "entity": "Candidate",
+      "about": "Candidate profile with CV, cover letter, stage actions, interviews, scorecards, stage history and internal comments with @mentions; interviewers see others' scorecards and comments only after submitting their own",
+      "lead": "Profile, interviews, feedback and notes in one place",
+      "custom": true
+    },
+    {
+      "id": "candidate-edit",
+      "surface": "desk",
+      "path": "/desk/candidates/[id]/edit",
+      "title": "Edit candidate",
+      "roles": "RECRUITER|ADMIN",
+      "kind": "form",
+      "entity": "Candidate",
+      "about": "Correct a candidate's contact details, source or CV link",
+      "lead": "Fix contact details or the application source"
+    },
+    {
+      "id": "activity",
+      "surface": "desk",
+      "path": "/desk/activity",
+      "title": "Stage history",
+      "roles": "RECRUITER|ADMIN",
+      "kind": "list",
+      "entity": "StageEvent",
+      "about": "Every stage change across candidates, with who moved them, when and the note given",
+      "lead": "A trail of every move through the pipeline",
+      "empty": "No stage changes yet."
+    },
+    {
+      "id": "my-interviews",
+      "surface": "desk",
+      "path": "/desk/my-interviews",
+      "title": "My interviews",
+      "roles": "INTERVIEWER",
+      "kind": "list",
+      "entity": "Interview",
+      "about": "Interviews assigned to me, upcoming first, with a flag for scorecards still to submit",
+      "lead": "Interviews on your plate and feedback still owed",
+      "empty": "Nothing assigned to you right now."
+    },
+    {
+      "id": "interviews",
+      "surface": "desk",
+      "path": "/desk/interviews",
+      "title": "Interviews",
+      "roles": "RECRUITER|ADMIN",
+      "kind": "list",
+      "entity": "Interview",
+      "about": "Calendar of scheduled interviews by week with a list toggle; click one to open it, or schedule a new one",
+      "lead": "Who is meeting whom, and when",
+      "empty": "No interviews scheduled. Pick a candidate in Screening and schedule one.",
+      "custom": true
+    },
+    {
+      "id": "interview",
+      "surface": "desk",
+      "path": "/desk/interviews/[id]",
+      "title": "Interview",
+      "roles": "RECRUITER|INTERVIEWER|ADMIN",
+      "kind": "record",
+      "entity": "Interview",
+      "about": "One interview: candidate, panel, round, time, place, mark completed or cancel, and the scorecards submitted",
+      "lead": "Details and feedback for this interview"
+    },
+    {
+      "id": "interview-new",
+      "surface": "desk",
+      "path": "/desk/interviews/new",
+      "title": "Schedule interview",
+      "roles": "RECRUITER",
+      "kind": "form",
+      "entity": "Interview",
+      "about": "Schedule an interview: choose candidate, interviewer, round, date and time and location; the interviewer is notified",
+      "lead": "Book a round and tell the panel",
+      "custom": true
+    },
+    {
+      "id": "scorecard-new",
+      "surface": "desk",
+      "path": "/desk/interviews/[id]/scorecard",
+      "title": "Submit scorecard",
+      "roles": "INTERVIEWER",
+      "kind": "form",
+      "entity": "Scorecard",
+      "about": "Rate skills, culture and communication from 1 to 5, pick an overall recommendation and write comments for one interview",
+      "lead": "Rate the candidate and explain your view",
+      "custom": true
+    },
+    {
+      "id": "scorecards",
+      "surface": "desk",
+      "path": "/desk/scorecards",
+      "title": "Scorecards",
+      "roles": "RECRUITER|HIRING_MANAGER|INTERVIEWER|ADMIN",
+      "kind": "list",
+      "entity": "Scorecard",
+      "about": "Submitted scorecards with ratings and recommendation; filter by recommendation, search by candidate; interviewers see their own until they have submitted for that candidate",
+      "lead": "Interview feedback on file",
+      "empty": "No scorecards submitted yet."
+    },
+    {
+      "id": "scorecard",
+      "surface": "desk",
+      "path": "/desk/scorecards/[id]",
+      "title": "Scorecard",
+      "roles": "RECRUITER|HIRING_MANAGER|INTERVIEWER|ADMIN",
+      "kind": "record",
+      "entity": "Scorecard",
+      "about": "One scorecard: the three ratings, recommendation and written comments, with the candidate and interview",
+      "lead": "One interviewer's verdict"
+    },
+    {
+      "id": "comments",
+      "surface": "desk",
+      "path": "/desk/comments",
+      "title": "Comments and mentions",
+      "roles": "RECRUITER|HIRING_MANAGER|INTERVIEWER|ADMIN",
+      "kind": "list",
+      "entity": "Comment",
+      "about": "Comments where I was @mentioned, each linking to the candidate; interviewers only see those on candidates they have scored",
+      "lead": "Where colleagues have tagged you",
+      "empty": "Nobody has mentioned you yet."
+    },
+    {
+      "id": "comment",
+      "surface": "desk",
+      "path": "/desk/comments/[id]",
+      "title": "Comment",
+      "roles": "RECRUITER|HIRING_MANAGER|INTERVIEWER|ADMIN",
+      "kind": "record",
+      "entity": "Comment",
+      "about": "One internal comment in full with author, time, mentioned colleagues and a link to the candidate",
+      "lead": "An internal note, never shown to applicants"
+    },
+    {
+      "id": "inbox",
+      "surface": "desk",
+      "path": "/desk/notifications",
+      "title": "Notifications",
+      "kind": "inbox",
+      "about": "Notifications for me: interviews scheduled, @mentions and candidates flagged for review"
+    },
+    {
+      "id": "settings",
+      "surface": "desk",
+      "path": "/desk/settings",
+      "title": "Settings",
+      "kind": "settings",
+      "about": "My profile, password and notification preferences",
+      "lead": "Your account details"
+    }
+  ],
+  "surfaces": {
+    "site": {
+      "layout": "storefront",
+      "access": "public",
+      "basePath": "/",
+      "home": "home"
+    },
+    "desk": {
+      "layout": "console",
+      "access": "ADMIN|RECRUITER|HIRING_MANAGER|INTERVIEWER",
+      "basePath": "/desk",
+      "home": "recruiter-home",
+      "menu": "desk"
+    }
+  },
+  "navbar": {
+    "links": [
+      {
+        "label": "Careers",
+        "page": "careers"
+      }
+    ],
+    "notifications": {
+      "roles": "ADMIN|RECRUITER|HIRING_MANAGER|INTERVIEWER",
+      "page": "inbox"
+    },
+    "account": {
+      "signedOut": [
+        {
+          "label": "Sign in",
+          "page": "login",
+          "icon": "KeyRound"
+        }
+      ],
+      "byRole": {
+        "RECRUITER": [
+          {
+            "label": "Hiring overview",
+            "page": "recruiter-home",
+            "icon": "Briefcase"
+          },
+          {
+            "label": "Job board",
+            "page": "job-board",
+            "icon": "Kanban"
+          },
+          {
+            "label": "Settings",
+            "page": "settings",
+            "icon": "Settings"
+          }
+        ],
+        "HIRING_MANAGER": [
+          {
+            "label": "My jobs",
+            "page": "manager-home",
+            "icon": "FolderKanban"
+          },
+          {
+            "label": "Job board",
+            "page": "job-board",
+            "icon": "Kanban"
+          },
+          {
+            "label": "Settings",
+            "page": "settings",
+            "icon": "Settings"
+          }
+        ],
+        "INTERVIEWER": [
+          {
+            "label": "My interviews",
+            "page": "my-interviews",
+            "icon": "CalendarCheck"
+          },
+          {
+            "label": "Mentions",
+            "page": "comments",
+            "icon": "AtSign"
+          },
+          {
+            "label": "Settings",
+            "page": "settings",
+            "icon": "Settings"
+          }
+        ],
+        "ADMIN": [
+          {
+            "label": "Company overview",
+            "page": "admin-dashboard",
+            "icon": "Building2"
+          },
+          {
+            "label": "Stage history",
+            "page": "activity",
+            "icon": "History"
+          },
+          {
+            "label": "Settings",
+            "page": "settings",
+            "icon": "Settings"
+          }
+        ]
+      }
+    }
+  },
+  "footer": {
+    "note": "© Hiring Pipeline",
+    "about": "Open roles, honest process, a fair look at every application.",
+    "columns": [
+      {
+        "title": "Careers",
+        "links": [
+          {
+            "label": "Open roles",
+            "page": "careers"
+          },
+          {
+            "label": "Staff sign in",
+            "page": "login"
+          }
+        ]
+      }
+    ]
+  },
+  "menus": {
+    "desk": [
+      {
+        "label": "Hiring",
+        "items": [
+          {
+            "label": "Overview",
+            "page": "recruiter-home",
+            "icon": "LayoutGrid",
+            "roles": "RECRUITER"
+          },
+          {
+            "label": "My jobs",
+            "page": "manager-home",
+            "icon": "FolderKanban",
+            "roles": "HIRING_MANAGER"
+          },
+          {
+            "label": "Interviewing",
+            "page": "interviewer-home",
+            "icon": "Presentation",
+            "roles": "INTERVIEWER"
+          },
+          {
+            "label": "Overview",
+            "page": "admin-dashboard",
+            "icon": "Building2",
+            "roles": "ADMIN"
+          },
+          {
+            "label": "Job board",
+            "page": "job-board",
+            "icon": "Kanban",
+            "roles": "RECRUITER|HIRING_MANAGER|ADMIN"
+          },
+          {
+            "label": "Jobs",
+            "page": "jobs",
+            "icon": "BriefcaseBusiness",
+            "roles": "RECRUITER|HIRING_MANAGER|ADMIN"
+          },
+          {
+            "label": "Candidates",
+            "page": "candidates",
+            "icon": "Users",
+            "roles": "RECRUITER|HIRING_MANAGER|ADMIN",
+            "badge": {
+              "entity": "Candidate",
+              "states": [
+                "APPLIED"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "label": "Interviews",
+        "items": [
+          {
+            "label": "My interviews",
+            "page": "my-interviews",
+            "icon": "CalendarCheck",
+            "roles": "INTERVIEWER",
+            "badge": {
+              "entity": "Interview",
+              "states": [
+                "SCHEDULED"
+              ]
+            }
+          },
+          {
+            "label": "Schedule",
+            "page": "interviews",
+            "icon": "CalendarDays",
+            "roles": "RECRUITER|ADMIN"
+          },
+          {
+            "label": "Scorecards",
+            "page": "scorecards",
+            "icon": "ClipboardCheck"
+          },
+          {
+            "label": "Mentions",
+            "page": "comments",
+            "icon": "AtSign"
+          }
+        ]
+      },
+      {
+        "label": "Insight",
+        "items": [
+          {
+            "label": "Hiring funnel",
+            "page": "funnel-report",
+            "icon": "Filter",
+            "roles": "RECRUITER|HIRING_MANAGER|ADMIN"
+          },
+          {
+            "label": "Stage history",
+            "page": "activity",
+            "icon": "History",
+            "roles": "RECRUITER|ADMIN"
+          }
+        ]
+      },
+      {
+        "label": "You",
+        "items": [
+          {
+            "label": "Notifications",
+            "page": "inbox",
+            "icon": "Bell",
+            "badge": "unread"
+          },
+          {
+            "label": "Settings",
+            "page": "settings",
+            "icon": "Settings"
+          }
+        ]
+      }
+    ]
+  },
+  "labels": {
+    "entities": {
+      "Job": {
+        "name": "Job",
+        "plural": "Jobs",
+        "icon": "BriefcaseBusiness"
+      },
+      "Candidate": {
+        "name": "Candidate",
+        "plural": "Candidates",
+        "icon": "UserRound"
+      },
+      "Interview": {
+        "name": "Interview",
+        "plural": "Interviews",
+        "icon": "CalendarCheck"
+      },
+      "Scorecard": {
+        "name": "Scorecard",
+        "plural": "Scorecards",
+        "icon": "ClipboardCheck"
+      },
+      "Comment": {
+        "name": "Comment",
+        "plural": "Comments",
+        "icon": "MessageSquareText"
+      },
+      "StageEvent": {
+        "name": "Stage change",
+        "plural": "Stage history",
+        "icon": "History"
+      },
+      "InterviewParticipant": {
+        "name": "Panel member",
+        "plural": "Panel",
+        "icon": "Users"
+      },
+      "CommentMention": {
+        "name": "Mention",
+        "plural": "Mentions",
+        "icon": "AtSign"
+      }
+    },
+    "states": {
+      "candidateFlow": {
+        "APPLIED": {
+          "text": "Applied",
+          "tone": "info",
+          "icon": "Inbox"
+        },
+        "SCREENING": {
+          "text": "Screening",
+          "tone": "primary",
+          "icon": "ScanSearch"
+        },
+        "INTERVIEW": {
+          "text": "Interview",
+          "tone": "warning",
+          "icon": "MessagesSquare"
+        },
+        "OFFER": {
+          "text": "Offer",
+          "tone": "primary",
+          "icon": "HandCoins"
+        },
+        "HIRED": {
+          "text": "Hired",
+          "tone": "success",
+          "icon": "BadgeCheck"
+        },
+        "REJECTED": {
+          "text": "Rejected",
+          "tone": "danger",
+          "icon": "XCircle"
+        },
+        "WITHDRAWN": {
+          "text": "Withdrawn",
+          "tone": "muted",
+          "icon": "LogOut"
+        }
+      },
+      "jobFlow": {
+        "DRAFT": {
+          "text": "Draft",
+          "tone": "muted",
+          "icon": "FilePen"
+        },
+        "OPEN": {
+          "text": "Open",
+          "tone": "success",
+          "icon": "DoorOpen"
+        },
+        "CLOSED": {
+          "text": "Closed",
+          "tone": "neutral",
+          "icon": "Lock"
+        }
+      },
+      "interviewFlow": {
+        "SCHEDULED": {
+          "text": "Scheduled",
+          "tone": "info",
+          "icon": "CalendarClock"
+        },
+        "COMPLETED": {
+          "text": "Completed",
+          "tone": "success",
+          "icon": "CheckCircle2"
+        },
+        "CANCELLED": {
+          "text": "Cancelled",
+          "tone": "muted",
+          "icon": "Ban"
+        }
+      }
+    },
+    "enums": {
+      "Job.employmentType": {
+        "FULL_TIME": {
+          "text": "Full-time"
+        },
+        "PART_TIME": {
+          "text": "Part-time"
+        },
+        "CONTRACT": {
+          "text": "Contract"
+        }
+      },
+      "Candidate.source": {
+        "CAREERS_PAGE": {
+          "text": "Careers page"
+        },
+        "REFERRAL": {
+          "text": "Referral"
+        },
+        "JOB_BOARD": {
+          "text": "Job board"
+        },
+        "AGENCY": {
+          "text": "Agency"
+        }
+      },
+      "Interview.round": {
+        "PHONE_SCREEN": {
+          "text": "Phone screen"
+        },
+        "TECHNICAL": {
+          "text": "Technical"
+        },
+        "TEAM_FIT": {
+          "text": "Team fit"
+        },
+        "FINAL": {
+          "text": "Final"
+        }
+      },
+      "Scorecard.recommendation": {
+        "STRONG_HIRE": {
+          "text": "Strong hire",
+          "tone": "success"
+        },
+        "HIRE": {
+          "text": "Hire",
+          "tone": "success"
+        },
+        "NO_HIRE": {
+          "text": "No hire",
+          "tone": "warning"
+        },
+        "STRONG_NO_HIRE": {
+          "text": "Strong no hire",
+          "tone": "danger"
+        }
+      }
+    },
+    "fields": {
+      "Candidate.resumeUrl": "CV (PDF)",
+      "Candidate.needsReview": "Needs recruiter review",
+      "Candidate.scorecardCount": "Scorecards submitted",
+      "Scorecard.skillsRating": "Skills (1-5)",
+      "Scorecard.cultureRating": "Culture (1-5)",
+      "Scorecard.communicationRating": "Communication (1-5)",
+      "Interview.interviewerName": "Interviewers",
+      "Interview.scheduledAt": "Scheduled at"
+    }
+  },
+  "auth": {
+    "signInPage": "login",
+    "landing": {
+      "RECRUITER": "recruiter-home",
+      "HIRING_MANAGER": "manager-home",
+      "INTERVIEWER": "my-interviews",
+      "ADMIN": "admin-dashboard",
+      "*": "home"
+    }
+  },
+  "entities": {
+    "Job": {
+      "api": {
+        "list": "ADMIN|RECRUITER|HIRING_MANAGER|INTERVIEWER",
+        "detail": "ADMIN|RECRUITER|HIRING_MANAGER|INTERVIEWER",
+        "create": "ADMIN|RECRUITER",
+        "update": "ADMIN|RECRUITER",
+        "delete": "ADMIN"
+      },
+      "ui": {
+        "list": [
+          "code",
+          "title",
+          "department",
+          "location",
+          "employmentType",
+          "closingDate",
+          "state"
+        ],
+        "form": [
+          "title",
+          "department",
+          "location",
+          "employmentType",
+          "hiringManager",
+          "closingDate",
+          "description"
+        ],
+        "search": [
+          "title",
+          "code",
+          "department"
+        ],
+        "public": [
+          "code",
+          "title",
+          "department",
+          "location",
+          "description",
+          "employmentType",
+          "closingDate"
+        ],
+        "publicKey": "code",
+        "filters": {
+          "department": {
+            "field": "department",
+            "op": "eq"
+          },
+          "location": {
+            "field": "location",
+            "op": "eq"
+          }
+        }
+      },
+      "publicWhere": {
+        "state": [
+          "OPEN"
+        ]
+      },
+      "detail": {
+        "include": {
+          "candidates": [
+            "code",
+            "fullName",
+            "appliedOn",
+            "state"
+          ]
+        }
+      }
+    },
+    "Candidate": {
+      "api": {
+        "list": "ADMIN|RECRUITER|HIRING_MANAGER|INTERVIEWER",
+        "detail": "ADMIN|RECRUITER|HIRING_MANAGER|INTERVIEWER",
+        "create": "ADMIN|RECRUITER",
+        "update": "ADMIN|RECRUITER",
+        "delete": "ADMIN"
+      },
+      "ui": {
+        "list": [
+          "code",
+          "fullName",
+          "job",
+          "state",
+          "source",
+          "appliedOn",
+          "needsReview"
+        ],
+        "form": [
+          "fullName",
+          "email",
+          "phone",
+          "job",
+          "resumeUrl",
+          "source",
+          "appliedOn",
+          "coverLetter"
+        ],
+        "search": [
+          "fullName",
+          "email",
+          "code"
+        ]
+      },
+      "detail": {
+        "include": {
+          "interviews": [
+            "scheduledAt",
+            "round",
+            "interviewerName",
+            "state"
+          ],
+          "scorecards": [
+            "interviewer",
+            "recommendation",
+            "skillsRating",
+            "cultureRating",
+            "communicationRating"
+          ],
+          "comments": [
+            "author",
+            "body",
+            "postedAt"
+          ],
+          "stageEvents": [
+            "fromStage",
+            "toStage",
+            "note",
+            "occurredAt"
+          ]
+        }
+      }
+    },
+    "Interview": {
+      "api": {
+        "list": "ADMIN|RECRUITER|INTERVIEWER",
+        "detail": "ADMIN|RECRUITER|INTERVIEWER",
+        "create": "ADMIN|RECRUITER",
+        "update": "ADMIN|RECRUITER",
+        "delete": "ADMIN"
+      },
+      "ui": {
+        "list": [
+          "code",
+          "candidate",
+          "round",
+          "scheduledAt",
+          "interviewerName",
+          "location",
+          "state"
+        ],
+        "form": [
+          "candidate",
+          "interviewer",
+          "interviewerName",
+          "scheduledAt",
+          "round",
+          "location"
+        ],
+        "search": [
+          "code",
+          "interviewerName"
+        ],
+        "dateField": "scheduledAt"
+      },
+      "detail": {
+        "include": {
+          "scorecards": [
+            "interviewer",
+            "recommendation",
+            "submittedAt"
+          ]
+        }
+      }
+    },
+    "Scorecard": {
+      "api": {
+        "list": "ADMIN|RECRUITER|HIRING_MANAGER|INTERVIEWER",
+        "detail": "ADMIN|RECRUITER|HIRING_MANAGER|INTERVIEWER",
+        "create": "INTERVIEWER|ADMIN",
+        "update": "ADMIN"
+      },
+      "ui": {
+        "list": [
+          "candidate",
+          "interview",
+          "interviewer",
+          "skillsRating",
+          "cultureRating",
+          "communicationRating",
+          "recommendation",
+          "submittedAt"
+        ],
+        "form": [
+          "interview",
+          "candidate",
+          "skillsRating",
+          "cultureRating",
+          "communicationRating",
+          "recommendation",
+          "comments"
+        ],
+        "search": [
+          "comments"
+        ],
+        "dateField": "submittedAt"
+      }
+    },
+    "Comment": {
+      "api": {
+        "list": "ADMIN|RECRUITER|HIRING_MANAGER|INTERVIEWER",
+        "detail": "ADMIN|RECRUITER|HIRING_MANAGER|INTERVIEWER",
+        "delete": "ADMIN"
+      },
+      "ui": {
+        "list": [
+          "candidate",
+          "author",
+          "body",
+          "mentions",
+          "postedAt"
+        ],
+        "search": [
+          "body",
+          "author"
+        ],
+        "dateField": "postedAt"
+      }
+    },
+    "StageEvent": {
+      "api": {
+        "list": "ADMIN|RECRUITER",
+        "detail": "ADMIN|RECRUITER"
+      },
+      "ui": {
+        "list": [
+          "candidate",
+          "fromStage",
+          "toStage",
+          "note",
+          "actor",
+          "occurredAt"
+        ],
+        "search": [
+          "note"
+        ],
+        "dateField": "occurredAt"
+      }
+    }
+  }
+}

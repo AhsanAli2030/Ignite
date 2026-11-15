@@ -1,0 +1,138 @@
+{
+  "v": 1,
+  "id": "low-footage-timeline-127a",
+  "status": "proven",
+  "origin": "97c844ada4ca",
+  "createdAt": "2026-11-14",
+  "card": {
+    "summary": "Full-bleed footage bands with large low-set headlines alternate with calm, asymmetric canvas bands, a vertical-to-horizontal timeline and a closing accent form band.",
+    "suits": "Experience-led businesses, schools, studios and outdoor or hospitality organisations that sell bookable sessions and have atmospheric footage to show.",
+    "avoid": "Dense catalogues, data-heavy or corporate sites, news and publishing, and organisations with no footage or photography to show.",
+    "mood": "Calm, quiet, spacious and cinematic",
+    "surface": "mixed",
+    "density": "sparse",
+    "aliases": [
+      "school",
+      "lessons",
+      "classes",
+      "courses",
+      "tours",
+      "experiences",
+      "activities",
+      "studio",
+      "retreat",
+      "outdoor business",
+      "tuition",
+      "workshops"
+    ],
+    "cinematic": true
+  },
+  "fingerprint": {
+    "align": "asymmetric",
+    "build": "bands",
+    "lists": "timeline",
+    "pictures": "full-bleed",
+    "opening": "picture-over",
+    "ending": "form-first",
+    "header": "menu-only",
+    "footer": "giant-type",
+    "labels": "pills"
+  },
+  "family": {
+    "name": "Low Footage Timeline",
+    "idea": "The site pairs wide calm footage, with very large quiet type set low in the frame, with a timeline of steps that leads to one booking form.",
+    "photos": "lead",
+    "paper": false,
+    "structure": [
+      "Full-width bands that change tone between neighbours; each band uses `Section pad=\"lg\"` with a `wide` Container, and moving bands (VideoBand, ParallaxLayers) always have a calm canvas or surface band on each side.",
+      "Asymmetric: in a `md:grid-cols-12` grid the heading sits in `md:col-span-7` and the body text is pushed to `md:col-start-8 md:col-span-5` or below it with `md:ml-[33%]`; nothing is centred.",
+      "Lots of air: no more than one heading, one short paragraph and one list per band; reading columns are never wider than `max-w-xl`.",
+      "Words on footage sit at the foot of the frame, `items-end pb-16 md:pb-24`, never in the middle of the sky.",
+      "One full-bleed picture or clip band between every two calm bands; never two in a row.",
+      "At 390 px every grid collapses to one column, and the timeline turns into a vertical line on the left."
+    ],
+    "headings": "Section headings `text-title font-medium tracking-tight max-w-[18ch]`, left in their column. One small pill can sit above a heading only when it says a real fact (a time, a level): `inline-flex rounded-full border px-3 py-1 text-sm`, in sentence case. Body is `text-lede text-muted` for the first sentence, then plain text.",
+    "lists": "Steps, offers and the day itself hang from a timeline: a `border-l-2 border-rule pl-8` list (on desktop, `md:border-l-0 md:border-t-2 md:pt-8 md:grid md:grid-cols-4`), each item with a `size-3 rounded-full bg-accent` dot on the line, a time or level pill, a `text-xl font-medium` title and one or two lines. Prices sit at the end of their item in `tabular-nums font-medium`. FAQs use `Accordion` in a `max-w-2xl` column offset right.",
+    "pictures": "Photography of the place and its people, full-bleed across the band with no frame or rounding, words over the lower third on an `overlay=\\\"bottom\\\"` veil. No stock action shots. Calm bands have no pictures.",
+    "tones": [
+      "canvas",
+      "surface",
+      "ink",
+      "accent"
+    ],
+    "toneRule": "Canvas is a pale light neutral, surface a slightly deeper neutral; ink (a deep tone) carries every footage band and the footer; accent appears once as the booking band at the foot of the page.",
+    "scales": [
+      "display",
+      "calm"
+    ],
+    "radius": [
+      0,
+      6
+    ],
+    "buttons": [
+      "pill"
+    ],
+    "buttonRule": "One solid pill `LinkButton size=\\\"lg\\\"` per band, labelled with a verb and the thing (\\\"Book a date\\\", \\\"See the options\\\"), never an arrow. Text links are `underline underline-offset-4 decoration-1`.",
+    "moves": [
+      "reveal",
+      "split-text",
+      "stagger",
+      "parallax",
+      "image-reveal"
+    ],
+    "fonts": [
+      [
+        "urbanist",
+        "public-sans"
+      ],
+      [
+        "inter-tight",
+        "dm-sans"
+      ]
+    ],
+    "colours": [
+      "The canvas is the pale quiet field, the surface a slightly deeper step, ink carries every footage band and the footer, and the accent appears once as the form band at the foot of the page."
+    ],
+    "heroes": [
+      "`VideoBand height=\\\"screen\\\" align=\\\"end\\\" overlay=\\\"bottom\\\" priority` of the place at first light, with the h1 as `SplitText by=\\\"line\\\"` in `text-display font-medium max-w-[14ch]`, sitting low-left, one `text-lede` line and a pill Book button beside it in `md:flex md:items-end md:justify-between`."
+    ],
+    "innerOpenings": [
+      "A short full-bleed photo band (`min-h-[55svh] items-end`) with the page title in `text-display` at its foot, low-left, and one line; then straight into a calm canvas band."
+    ],
+    "closings": [
+      "An accent band holding the booking form itself: heading in `md:col-span-5`, `SiteForm id=\\\"booking\\\"` in `md:col-start-7 md:col-span-6`, with the phone as a `tel:` link under the heading."
+    ],
+    "headers": [
+      "Menu-only: `ScrollHeader fixed inset-x-0 hideOnScroll` with the logo left and only `MobileMenu` (shown at all widths via a menu button) right, `scrolledClassName=\\\"bg-ink/80 backdrop-blur-md\\\"`, so the first screen is all picture."
+    ],
+    "footers": [
+      "An ink band: one giant line `text-[18vw] md:text-[12vw] leading-none font-medium` of the organisation's name like a horizon, above a single row of address, phone, email and the nav links in `text-sm text-muted flex flex-wrap gap-x-6`."
+    ],
+    "rhythms": [
+      "Moving band, calm band, calm band, moving band, calm band, form: long breaths of air with pad=\"lg\", footage never adjacent to footage."
+    ],
+    "pageShape": "Home leads with footage: hero VideoBand with promise and Book. Then a calm intro (who it's for and what to expect), a timeline of the day or the offers with levels and prices, a ParallaxLayers or video-band moment of the place, a short asymmetric about-the-team band, FAQ for newcomer worries, then the booking form band. No eyebrow except a fact pill.",
+    "example": "The offers band on canvas: heading `text-title max-w-[18ch]` in `md:col-span-7`, a `text-lede text-muted` line offset to `md:col-start-8`. Below, a `Stagger as=\\\"ol\\\"` timeline, `border-l-2 pl-8 md:border-l-0 md:border-t-2 md:grid md:grid-cols-3 md:gap-10 md:pt-8`, each item with an accent dot on the line, a level pill, title `text-xl font-medium` and price in `tabular-nums`."
+  },
+  "look": {
+    "language": "The site has one recurring drawn mark, `IdeaMark`, set at the head of every page and repeated wherever a section wants a device with no words. Section headings are `text-title font-medium tracking-tight max-w-[18ch]` in `md:col-span-7` of a `md:grid-cols-12` grid, body pushed to `md:col-start-8 md:col-span-5`; the first sentence is `text-lede text-muted`, then plain text no wider than `max-w-xl`, and nothing is centred. Small text is a `FactPill` only when it states a real fact (\"6:30 am\", \"All levels\", \"Level 2\"), sentence case, never a decorative label; numerals and prices are `tabular-nums font-medium`. On footage the words sit at the foot of the frame: `VideoBand align=\"end\" overlay=\"bottom\"`, heading `text-display font-medium max-w-[14ch]` via `SplitText by=\"line\"`, `pb-16 md:pb-24`, a `text-lede` line and one pill beside it; after a clip the page breathes out into a canvas band with `pad=\"lg\"`, and footage never touches footage. Buttons are one solid pill `LinkButton size=\"lg\"` per band, a verb plus the thing, no arrows, deepening on hover; text links are `underline underline-offset-4 decoration-1` and lose the underline on hover. Tones move canvas, then surface, then ink (every clip, photo band and the footer) and accent only once, as the booking band holding `SiteForm id=\"booking\"` at the foot of a page. The site speaks quietly with a lede line, a pill and a lot of plain air; at its strongest with display type rising line by line low on the footage, and a page's one memorable moment may break a rule (an oversized `IdeaMark` across the band) if it stays calm."
+  },
+  "chrome": {
+    "header": "A menu-only `ScrollHeader fixed inset-x-0 hideOnScroll` so the first screen is all picture: the wordmark `Logo` left and, on every width, a single menu button on the right that opens the full-screen `MobileMenu` with `site.nav.links` and `site.nav.cta` (\"Book a date\" as the pill inside the panel). Over a clip it sits transparent with canvas-coloured text on the dark veil; once scrolled it takes `scrolledClassName=\"bg-ink/80 backdrop-blur-md\"` and keeps the light text, slipping away on scroll down and returning on scroll up.",
+    "footer": "An ink band with `pad=\"lg\"`: a wide `IdeaMark` runs across the top like a rule, then the organisation's name as one giant line `text-[18vw] md:text-[12vw] leading-none font-medium tracking-tight` like a horizon. Below it, a single row in `text-sm text-muted flex flex-wrap gap-x-6 gap-y-2` holds the address, the phone as a `tel:` link, the email as a `mailto:` link, the social link and the nav links, then `site.footer.note`; on a phone the row wraps into short lines, left-aligned."
+  },
+  "pieces": [
+    {
+      "file": "timeline.tsx",
+      "role": "device"
+    },
+    {
+      "file": "fact-pill.tsx",
+      "role": "device"
+    },
+    {
+      "file": "idea-mark.tsx",
+      "role": "idea"
+    }
+  ]
+}

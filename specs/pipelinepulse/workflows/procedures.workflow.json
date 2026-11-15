@@ -1,0 +1,36 @@
+{"kind": "procedures", "procedures": [
+  {
+    "name": "logActivity",
+    "label": "Log activity",
+    "roles": "SALES_REP|SALES_MANAGER",
+    "input": {"type": {"type": "enumOf", "of": "Activity.type", "required": true, "label": "Type"}, "summary": {"type": "text", "required": true, "max": 5000, "label": "Summary"}, "dueAt": {"type": "datetime", "label": "Due"}, "occurredAt": {"type": "datetime", "label": "Happened at"}, "lead": {"type": "ref", "entity": "Lead", "label": "Lead"}, "deal": {"type": "ref", "entity": "Deal", "label": "Deal"}, "company": {"type": "ref", "entity": "Company", "label": "Company"}},
+    "steps": [
+      {
+        "assert": {"not": {
+          "all": [
+            {"$input.lead": {"isNull": true}},
+            {"$input.deal": {"isNull": true}},
+            {"$input.company": {"isNull": true}}
+          ]
+        }},
+        "message": "Link the activity to a lead, deal or company.",
+        "status": 400
+      },
+      {
+        "create": "Activity",
+        "data": {"type": "$input.type", "summary": "$input.summary", "dueAt": "$input.dueAt", "occurredAt": {"coalesce": ["$input.occurredAt", "$now"]}, "lead": "$input.lead", "deal": "$input.deal", "company": "$input.company", "loggedBy": "$actor.id"},
+        "as": "a"
+      },
+      {"if": {"$input.deal": {"isNull": false}}, "then": [
+        {"find": "Deal", "id": "$input.deal", "as": "d"},
+        {"set": {"lastActivityAt": {"coalesce": ["$input.occurredAt", "$now"]}, "stalled": false}, "on": "$d"}
+      ]},
+      {"if": {"$input.lead": {"isNull": false}, "$input.type": ["CALL", "EMAIL", "MEETING", "DEMO"]}, "then": [
+        {"find": "Lead", "id": "$input.lead", "as": "l"},
+        {"set": {"lastContactedAt": {"coalesce": ["$input.occurredAt", "$now"]}}, "on": "$l"}
+      ]}
+    ],
+    "returns": {"id": "$a.id", "message": "Activity logged."},
+    "implements": ["R16", "R17", "R18", "R32"]
+  }
+]}

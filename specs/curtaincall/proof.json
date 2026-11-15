@@ -1,0 +1,438 @@
+{
+  "gaps": [
+    {
+      "need": "A weekly sales summary sent to the manager automatically every week",
+      "why": "Timers fire per row after a delay from a datetime field; there are no recurring schedules.",
+      "closest": "A per-performance \"Send sales summary\" action the manager runs, notifying tickets sold, revenue and occupancy."
+    },
+    {
+      "need": "Box office walk-up and phone orders for buyers with no account",
+      "why": "Order.patron is a required relation and I couldn't make it optional, so every order needs a Patron row. A unique-index claim on seat per performance also isn't expressible, so qrCode (unique) doubles as the seat claim.",
+      "closest": "Staff pick an existing patron when selling; the ticket code is CC-<performance>-<seat>, unique per seat per performance."
+    },
+    {
+      "need": "Test C20: Performance reaches 90% sold",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C24: Performance outside the run",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C25: Weekly sales summary",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C27: Doors open after curtain-up",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C29: Per-band sales count only real sales",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C1: Priya orders two Dress circle seats for Saturday",
+      "why": "\"addSeat\" is a procedure: write it alone, as \"addSeat\"",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C2: Priya pays within the hold",
+      "why": "\"addSeat\" is a procedure: write it alone, as \"addSeat\"",
+      "closest": "Left out of the proof"
+    }
+  ],
+  "api": {
+    "passed": 12,
+    "failed": 22,
+    "results": [
+      {
+        "id": "G1",
+        "name": "anonymous reads expose only ui.public fields",
+        "ok": true,
+        "ms": 1
+      },
+      {
+        "id": "G2",
+        "name": "rows outside publicWhere are invisible anonymously",
+        "ok": true,
+        "ms": 1
+      },
+      {
+        "id": "G3",
+        "name": "list access follows api.list for every role",
+        "ok": false,
+        "ms": 3521,
+        "error": "ADMIN GET price-bands: expected 403, got 404"
+      },
+      {
+        "id": "G4",
+        "name": "system-only actions have no HTTP route",
+        "ok": false,
+        "ms": 3,
+        "error": "list Order: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/curtaincall/orders?limit=1\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "G5",
+        "name": "each workflow subject's state equals its last history entry",
+        "ok": false,
+        "ms": 2,
+        "error": "list Order: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/curtaincall/orders?limit=25\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "G6",
+        "name": "a list matches a unique field exactly (what a page loading a record by it relies on)",
+        "ok": true,
+        "ms": 1
+      },
+      {
+        "id": "G7",
+        "name": "two new customers can't see each other's rows or anyone else's",
+        "ok": true,
+        "ms": 1388
+      },
+      {
+        "id": "G8",
+        "name": "a new customer can't open or act on somebody else's record",
+        "ok": true,
+        "ms": 489
+      },
+      {
+        "id": "G9",
+        "name": "server-owned fields refuse writes from the API",
+        "ok": true,
+        "ms": 2
+      },
+      {
+        "id": "G10",
+        "name": "pressing the same action twice at once has at most one winner",
+        "ok": true,
+        "ms": 1
+      },
+      {
+        "id": "C26",
+        "name": "Door staff can't void or refund",
+        "ok": false,
+        "ms": 205,
+        "error": "step 1 (GET /curtaincall/tickets?state=VALID&limit=1): expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/curtaincall/tickets?state=VALID&limit=1\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C28",
+        "name": "Map pin off the globe",
+        "ok": true,
+        "ms": 112
+      },
+      {
+        "id": "C30",
+        "name": "Marcus voids a single ticket",
+        "ok": false,
+        "ms": 930,
+        "error": "find PriceBand:name=Premium stalls: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/curtaincall/price-bands?q=Premium%20stalls&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C31",
+        "name": "Box office closes sales",
+        "ok": false,
+        "ms": 68,
+        "error": "bad target \"seed-performance-1\" (expected $alias or Entity:field=value)"
+      },
+      {
+        "id": "C3",
+        "name": "Someone tries to take a seat that's held or sold",
+        "ok": false,
+        "ms": 1566,
+        "error": "step 5 (orderFlow.pay): expected 2xx, got 404 {\"message\":\"Order not found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C5",
+        "name": "Midweek matinee discount",
+        "ok": false,
+        "ms": 704,
+        "error": "bad target \"seed-performance-2\" (expected $alias or Entity:field=value)"
+      },
+      {
+        "id": "C13",
+        "name": "Marcus sells walk-up and phone tickets",
+        "ok": false,
+        "ms": 138,
+        "error": "bad target \"seed-performance-2\" (expected $alias or Entity:field=value)"
+      },
+      {
+        "id": "C6",
+        "name": "Price change doesn't touch tickets already ordered",
+        "ok": false,
+        "ms": 1307,
+        "error": "bad target \"seed-performance-2\" (expected $alias or Entity:field=value)"
+      },
+      {
+        "id": "C14",
+        "name": "Marcus refunds an order",
+        "ok": false,
+        "ms": 37,
+        "error": "bad target \"seed-performance-2\" (expected $alias or Entity:field=value)"
+      },
+      {
+        "id": "C7",
+        "name": "Booking a performance that isn't on sale",
+        "ok": true,
+        "ms": 686
+      },
+      {
+        "id": "C9",
+        "name": "Tom scans a valid ticket",
+        "ok": false,
+        "ms": 916,
+        "error": "step 4 (orderFlow.pay): expected 2xx, got 404 {\"message\":\"Order not found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C15",
+        "name": "Refund without a note",
+        "ok": false,
+        "ms": 84,
+        "error": "bad target \"seed-performance-2\" (expected $alias or Entity:field=value)"
+      },
+      {
+        "id": "C10",
+        "name": "Tom scans the same ticket again",
+        "ok": false,
+        "ms": 806,
+        "error": "step 4 (orderFlow.pay): expected 2xx, got 404 {\"message\":\"Order not found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C16",
+        "name": "Refund after a ticket was used",
+        "ok": false,
+        "ms": 70,
+        "error": "bad target \"seed-performance-2\" (expected $alias or Entity:field=value)"
+      },
+      {
+        "id": "C11",
+        "name": "Ticket for another night",
+        "ok": false,
+        "ms": 2353,
+        "error": "step 4 (orderFlow.pay): expected 2xx, got 404 {\"message\":\"Order not found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C17",
+        "name": "Non-managers can't price or put on sale",
+        "ok": false,
+        "ms": 3129,
+        "error": "bad target \"seed-performance-2\" (expected $alias or Entity:field=value)"
+      },
+      {
+        "id": "C12",
+        "name": "Void ticket at the door",
+        "ok": false,
+        "ms": 4735,
+        "error": "step 4 (orderFlow.pay): expected 2xx, got 404 {\"message\":\"Order not found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C18",
+        "name": "Eleanor sets a midweek discount",
+        "ok": false,
+        "ms": 56,
+        "error": "bad target \"seed-performance-2\" (expected $alias or Entity:field=value)"
+      },
+      {
+        "id": "C19",
+        "name": "Patrons see only their own tickets",
+        "ok": false,
+        "ms": 2703,
+        "error": "step 4 (GET /curtaincall/orders?): expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/curtaincall/orders?\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C21",
+        "name": "Eleanor cancels a performance",
+        "ok": false,
+        "ms": 30,
+        "error": "bad target \"seed-performance-4\" (expected $alias or Entity:field=value)"
+      },
+      {
+        "id": "C22",
+        "name": "Production with impossible dates",
+        "ok": true,
+        "ms": 96
+      },
+      {
+        "id": "C4",
+        "name": "Hold runs out before payment",
+        "ok": false,
+        "ms": 6335,
+        "error": "step 6 (GET /curtaincall/orders/undefined): expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/curtaincall/orders/undefined\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C23",
+        "name": "Duplicate seat",
+        "ok": true,
+        "ms": 184
+      },
+      {
+        "id": "C8",
+        "name": "An order with no seat is refused",
+        "ok": true,
+        "ms": 511
+      }
+    ]
+  },
+  "at": "2026-11-14T20:54:51.818Z",
+  "unproven": [
+    {
+      "where": "workflows/G3",
+      "message": "The test \"list access follows api.list for every role\" failed: ADMIN GET price-bands: expected 403, got 404"
+    },
+    {
+      "where": "workflows/G4",
+      "message": "The test \"system-only actions have no HTTP route\" failed: list Order: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/curtaincall/orders?limit=1\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/G5",
+      "message": "The test \"each workflow subject's state equals its last history entry\" failed: list Order: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/curtaincall/orders?limit=25\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C26",
+      "message": "The test \"Door staff can't void or refund\" failed: step 1 (GET /curtaincall/tickets?state=VALID&limit=1): expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/curtaincall/tickets?state=VALID&limit=1\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C30",
+      "message": "The test \"Marcus voids a single ticket\" failed: find PriceBand:name=Premium stalls: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/curtaincall/price-bands?q=Premium%20stalls&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C31",
+      "message": "The test \"Box office closes sales\" failed: bad target \"seed-performance-1\" (expected $alias or Entity:field=value)"
+    },
+    {
+      "where": "workflows/C3",
+      "message": "The test \"Someone tries to take a seat that's held or sold\" failed: step 5 (orderFlow.pay): expected 2xx, got 404 {\"message\":\"Order not found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C5",
+      "message": "The test \"Midweek matinee discount\" failed: bad target \"seed-performance-2\" (expected $alias or Entity:field=value)"
+    },
+    {
+      "where": "workflows/C13",
+      "message": "The test \"Marcus sells walk-up and phone tickets\" failed: bad target \"seed-performance-2\" (expected $alias or Entity:field=value)"
+    },
+    {
+      "where": "workflows/C6",
+      "message": "The test \"Price change doesn't touch tickets already ordered\" failed: bad target \"seed-performance-2\" (expected $alias or Entity:field=value)"
+    },
+    {
+      "where": "workflows/C14",
+      "message": "The test \"Marcus refunds an order\" failed: bad target \"seed-performance-2\" (expected $alias or Entity:field=value)"
+    },
+    {
+      "where": "workflows/C9",
+      "message": "The test \"Tom scans a valid ticket\" failed: step 4 (orderFlow.pay): expected 2xx, got 404 {\"message\":\"Order not found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C15",
+      "message": "The test \"Refund without a note\" failed: bad target \"seed-performance-2\" (expected $alias or Entity:field=value)"
+    },
+    {
+      "where": "workflows/C10",
+      "message": "The test \"Tom scans the same ticket again\" failed: step 4 (orderFlow.pay): expected 2xx, got 404 {\"message\":\"Order not found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C16",
+      "message": "The test \"Refund after a ticket was used\" failed: bad target \"seed-performance-2\" (expected $alias or Entity:field=value)"
+    },
+    {
+      "where": "workflows/C11",
+      "message": "The test \"Ticket for another night\" failed: step 4 (orderFlow.pay): expected 2xx, got 404 {\"message\":\"Order not found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C17",
+      "message": "The test \"Non-managers can't price or put on sale\" failed: bad target \"seed-performance-2\" (expected $alias or Entity:field=value)"
+    },
+    {
+      "where": "workflows/C12",
+      "message": "The test \"Void ticket at the door\" failed: step 4 (orderFlow.pay): expected 2xx, got 404 {\"message\":\"Order not found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C18",
+      "message": "The test \"Eleanor sets a midweek discount\" failed: bad target \"seed-performance-2\" (expected $alias or Entity:field=value)"
+    },
+    {
+      "where": "workflows/C19",
+      "message": "The test \"Patrons see only their own tickets\" failed: step 4 (GET /curtaincall/orders?): expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/curtaincall/orders?\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C21",
+      "message": "The test \"Eleanor cancels a performance\" failed: bad target \"seed-performance-4\" (expected $alias or Entity:field=value)"
+    },
+    {
+      "where": "workflows/C4",
+      "message": "The test \"Hold runs out before payment\" failed: step 6 (GET /curtaincall/orders/undefined): expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/curtaincall/orders/undefined\",\"error\":\"Not Found\",\"statusCode\":404}"
+    }
+  ],
+  "tier": "complex",
+  "domain": null,
+  "browser": {
+    "app": "curtaincall",
+    "database": "curtaincall_proof_mwh00319",
+    "passed": 0,
+    "failed": 8,
+    "results": [
+      {
+        "id": "C30",
+        "name": "Marcus voids a single ticket",
+        "ok": false,
+        "ms": 1651,
+        "error": "no page offers \"createSeat\" to this person: the screens can't do what the API can"
+      },
+      {
+        "id": "C31",
+        "name": "Box office closes sales",
+        "ok": false,
+        "ms": 23,
+        "error": "bad target \"seed-performance-1\" (expected $alias or Entity:field=value)"
+      },
+      {
+        "id": "C5",
+        "name": "Midweek matinee discount",
+        "ok": false,
+        "ms": 413,
+        "error": "no page offers \"createPriceBand\" to this person: the screens can't do what the API can"
+      },
+      {
+        "id": "C13",
+        "name": "Marcus sells walk-up and phone tickets",
+        "ok": false,
+        "ms": 24,
+        "error": "bad target \"seed-performance-2\" (expected $alias or Entity:field=value)"
+      },
+      {
+        "id": "C14",
+        "name": "Marcus refunds an order",
+        "ok": false,
+        "ms": 21,
+        "error": "bad target \"seed-performance-2\" (expected $alias or Entity:field=value)"
+      },
+      {
+        "id": "C9",
+        "name": "Tom scans a valid ticket",
+        "ok": false,
+        "ms": 384,
+        "error": "no page offers \"createPriceBand\" to this person: the screens can't do what the API can"
+      },
+      {
+        "id": "C18",
+        "name": "Eleanor sets a midweek discount",
+        "ok": false,
+        "ms": 24,
+        "error": "bad target \"seed-performance-2\" (expected $alias or Entity:field=value)"
+      },
+      {
+        "id": "C21",
+        "name": "Eleanor cancels a performance",
+        "ok": false,
+        "ms": 7,
+        "error": "bad target \"seed-performance-4\" (expected $alias or Entity:field=value)"
+      }
+    ]
+  }
+}
