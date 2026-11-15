@@ -109,7 +109,7 @@ function build(o: LiveOptions, mod: typeof import('./stage'), stage: Stage, hook
   let doneAt = -1e9, doneTimer: ReturnType<typeof setTimeout> | undefined, dozing = false, lastInput = performance.now(), lastClick = 0;
   let typing = false, typingAt = 0, typingEl: Element | null = null, hover = false, pressed = false, ctl: Element | null = null;
   let ptr: { x: number; y: number; t: number } | null = null, down: { x: number; y: number } | null = null, grab = { x: 0, y: 0 };
-  let scrollAt = 0, resizeAt = 0, still = 99, peak = 0, thrown = false, lost = 0, dead = false, swap = 0;
+  let scrollAt = 0, resizeAt = 0, still = 99, peak = 0, thrown = false, lost = 0, dead = false, swap = 0, warmed = false;
   let raf = 0, timer: ReturnType<typeof setTimeout> | undefined, last = performance.now(), lastDraw = 0, beatAt = 0, fadeTimer: ReturnType<typeof setTimeout> | undefined;
   let lookOut: [number, number] = [0, 0], poseOut = 'rest', clip = '', carryVel: [number, number] = [0, 0];
   const tracker = M.tracker(100), hang = M.spring({ value: 0, response: .25 });
@@ -310,7 +310,7 @@ function build(o: LiveOptions, mod: typeof import('./stage'), stage: Stage, hook
 
     if (speech) speech.voice?.progress(clamp((now - speech.t0) / speech.dur, 0, 1));
     // drawn at the full rate while it moves, speaks, is carried or reacts, and about 30 a second at rest
-    if (on && (fullRate() || now - lastDraw >= 30)) {
+    if ((on || !warmed) && (fullRate() || now - lastDraw >= 30)) {   // the first frame is drawn while the layer is still hidden: that draw compiles the shaders, and a stall there would eat the fade-in
       const ddt = clamp((now - lastDraw) / 1000, 0, .05); lastDraw = now;
       attention(now, fx, fy);
       inp.mood = driveMood();
@@ -323,7 +323,7 @@ function build(o: LiveOptions, mod: typeof import('./stage'), stage: Stage, hook
       inp.burst = since < 3000 ? clamp(1 - (since - 900) / 1700, 0, 1) : 0;
       const f = drv.step(ddt, now / 1000, inp, stage.body.size);
       lookOut = [quant(f.look[0]), quant(-f.look[1])]; poseOut = f.pose;
-      stage.draw(f);
+      stage.draw(f); warmed = true;
     }
 
     if (document.hidden) return;
