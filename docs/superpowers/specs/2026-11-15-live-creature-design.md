@@ -132,6 +132,26 @@ No mock seam and no API: the creature is driven by signals the pages already pro
 - `three` is in no first-load script.
 - Cinder's runtime, the Kiln bundle and Cinder's own checks (`cinder.spec.ts`, `motion.spec.ts`) are untouched.
 
+## State after "Gather in the product" (plan `2026-11-15-gather-in-product.md`)
+
+Built: on Home and in the workspace Gather takes Cinder's place through `hooks/use-cinder.ts`, with Cinder as the fallback. Checks: `e2e/tests/creature.spec.ts` (project `creature`, 14 tests) and the sweep of every product screen `e2e/tests/shots/creature-sweep.spec.ts` (61 tests).
+
+**Raised with the person: screens where Gather does not fit.** It needs about 100 px above what it stands on. These screens have less, and no perch offset fixes them, so "it never covers text or a control" does not hold there yet. The sweep expects exactly these to fail one named check, with the reason in the spec file, and turns red the day one fits:
+
+| Screen | Sizes | What Gather covers |
+|--------|-------|--------------------|
+| Plan ready, website Plan ready | both | the right half of "Try another look" (the approval card ends 64 px above the composer) |
+| Plan while planning | both | the map piece above the one being planned (pieces are 37 to 40 px apart) |
+| Brief mid-interview, website Brief | 1024 wide | the "Decide for me" option (no map pane, so the composer is the perch) |
+| Website Brief | 1440 wide | the Home node's words (the question note is 44 px under it) |
+| Conversation folded to its rail | 1440 wide | 4 px of its hit box over brief text (rail 40 px wide, Gather 80) |
+
+Also seen, not failing a check: Build with the current page in the middle of a column covers the node above it; on Brief ready, Built and App live its head overlaps an empty part of the card above the composer.
+
+Open decision: how Gather fits where there is no room. Options put to the person: it sinks behind the edge so only its head shows (the designer's pick), it shrinks to fit, or the layouts make room.
+
+To check by hand on a real GPU: in software rendering the page presents no frame for 150 to 460 ms right after the swap.
+
 ## Not built
 
 Voice (step 5b), initiative (5c), pointing (`2026-11-15-pointing-design.md`).
