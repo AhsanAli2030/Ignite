@@ -32,8 +32,10 @@ export default defineConfig({
   reporter: [['list']],
   use: { baseURL: BASE_URL, viewport },
   projects: [
-    // The checks: every spec outside tests/shots, except the timing gates. They are deterministic: nothing in them depends on how fast this machine draws a frame.
-    { name: 'desktop', testIgnore: [/shots\//, MOTION_SPECS] },
+    // The checks: every spec outside tests/shots, except the timing gates and the creature's (its own project, below). They are deterministic: nothing in them depends on how fast this machine draws a frame.
+    { name: 'desktop', testIgnore: [/shots\//, MOTION_SPECS, /creature\.spec\.ts$/] },
+    // The creature's swap (creature.spec.ts): the 3D body, drawn in software where no GPU is, so a run of it is the same on every machine.
+    { name: 'creature', testMatch: /creature\.spec\.ts$/, use: { launchOptions: { args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] } } },
     // Screenshot passes (app next to its artifact): `bun run shots`, specs under tests/shots.
     { name: 'shots', testMatch: /shots\/.*\.spec\.ts/ },
     // The timing gates (motion.spec.ts, cinder.spec.ts): frame by frame, against a production build, on a machine on AC power in the `performance` profile (`bun run motion`).
@@ -43,7 +45,7 @@ export default defineConfig({
   ],
   webServer: [
     // `next dev`, for the checks.
-    ...(runs('desktop', 'shots')
+    ...(runs('desktop', 'shots', 'creature')
       ? [{
           command: `${MOCK_ENV} ./node_modules/.bin/next dev --port ${PORT}`,
           cwd: '..',

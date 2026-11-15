@@ -1,0 +1,297 @@
+import type { APIRequestContext, Page } from '@playwright/test';
+import { test, expect, consoleErrors } from '../fixtures';
+
+/**
+ * Gather's swap (hooks/use-cinder.ts, hooks/character.ts, creature/): every page starts on Cinder, the 3D creature arrives in a chunk of its own
+ * and takes Cinder's place where Cinder was; Cinder is what stays when the creature cannot be drawn. Run in the `creature` project (software
+ * WebGL, so the same on every machine). Every other spec runs on Cinder: the fixtures set `localStorage['studio-body'] = 'cinder'` for them.
+ */
+test.use({ body: 'gather' });
+test.describe.configure({ timeout: 60_000 });   // the creature's code is held for seconds in some of these, and each page of it is held again
+
+const MOCK = '/api/mock/studio';
+const scenario = async (request: APIRequestContext, status: string) =>
+  expect((await request.post(`${MOCK}/_scenario`, { data: { slug: 'harbour', status, finished: true, onePlan: true } })).ok()).toBe(true);
+
+/** How much of an element is drawn: its opacity times its ancestors' (a layer fades as a whole), and 0 where it is not displayed or is `visibility: hidden`. */
+declare global { interface Window { __drawn(el: Element | null): number } }
+test.beforeEach(async ({ page }) => {
+  await page.addInitScript(() => {
+    window.__drawn = (el) => {
+      if (!el || getComputedStyle(el).visibility === 'hidden') return 0;
+      let o = 1;
+      for (let e: Element | null = el; e; e = e.parentElement) {
+        const cs = getComputedStyle(e);
+        if (cs.display === 'none') return 0;
+        o *= +cs.opacity;
+      }
+      return o;
+    };
+  });
+});
+test.afterEach(async ({ page }) => {
+  await page.goto('about:blank');   // a held chunk or stream goes now, not into the next test
+  await page.unrouteAll({ behavior: 'ignoreErrors' });
+});
+
+type Box = { x: number; y: number; width: number; height: number };
+const CINDER = '.k-cinder-layer', CREATURE = '.k-creature-layer';
+const BODY = { [CINDER]: '.k-cinder-live', [CREATURE]: '.k-creature' };
+const CINDER_HIT = '.k-cinder-live__hit', CREATURE_HIT = '.k-creature__hit';
+
+/** The layer is there, is not hidden, and its body is drawn (computed opacity above 0.9: past the fade). */
+const shown = (page: Page, layer: typeof CINDER | typeof CREATURE) => page.evaluate(([l, body]) => {
+  const el = document.querySelector(l);
+  return !!el && !el.hasAttribute('hidden') && window.__drawn(el.querySelector(body)) > 0.9;
+}, [layer, BODY[layer]] as const);
+const isShown = (page: Page, layer: typeof CINDER | typeof CREATURE, timeout = 10_000) => expect.poll(() => shown(page, layer), { timeout }).toBe(true);
+
+/** The bounding box of the character's hit box (the creature's, or with `hit` Cinder's). */
+const bodyBox = (page: Page, hit = CREATURE_HIT) => page.locator(hit).boundingBox();
+/** The box stands on the perch: its bottom is within 24 px above the perch's top edge, its middle inside the perch. */
+const above = (box: Box | null, perch: Box | null) => {
+  if (!box || !perch) return false;
+  const gap = perch.y - (box.y + box.height), mid = box.x + box.width / 2;
+  return gap >= 0 && gap <= 24 && mid >= perch.x && mid <= perch.x + perch.width;
+};
+/** Waits until the character's box stands on what `perch` finds (the perch's box is read again each time: the page moves). */
+const standsOn = (page: Page, perch: ReturnType<Page['locator']>, hit = CREATURE_HIT, timeout = 10_000) =>
+  expect.poll(async () => above(await bodyBox(page, hit), await perch.boundingBox()), { timeout }).toBe(true);
+
+const composer = (page: Page) => page.locator('.k-hstart .k-composer');
+/** The workspace's home for the character (workspace-frame.tsx CINDER_HOME). */
+const workspaceHome = (page: Page) => page.locator('.k-composer, .s-body > .k-rail .k-rail__foot').first();
+/** The page the build is making now. */
+const making = (page: Page) => page.locator('.s-fm-node[data-state="firing"]');
+
+/** The Harbour workspace with a build held at 40% (as build-view.spec.ts opens it): one page is firing, the character works on it. */
+async function building(page: Page, request: APIRequestContext) {
+  await scenario(request, 'BUILDING');
+  await page.goto('/p/harbour');
+  await expect(page.locator('.s-build-map .s-fm-board')).toBeVisible();
+  await expect(making(page)).toHaveCount(1);
+}
+
+/** The creature's code in `next dev`'s chunks: its own files and three.js (Turbopack names a chunk after the modules in it). */
+const CREATURE_CODE = /\/_next\/static\/chunks\/[^?]*(creature|three_build)[^?]*\.js/;
+
+/**
+ * Holds the chunks of the creature's code for `ms` each, so the swap comes late: the page itself, which has to load for any of this to be seen, goes at
+ * once. The code comes in two steps (the module, then the stage and three.js), and each is held. `held()` is how many were: a test that needs the
+ * delay says so, so a rename of the chunks fails it instead of letting it pass without one.
+ */
+async function delayChunks(page: Page, ms = 3000) {
+  let held = 0;
+  await page.route(CREATURE_CODE, async (route) => {
+    held++;
+    await new Promise((done) => setTimeout(done, ms));
+    await route.continue().catch(() => {});   // the page went away while it was held
+  });
+  return { held: () => held };
+}
+
+/** The creature's code has arrived: its layer is in the page (made hidden; the hook unhides it when nothing has Cinder in its hand). */
+const arrived = (page: Page, timeout = 30_000) => expect(page.locator(CREATURE)).toBeAttached({ timeout });
+
+/** Which layers are not hidden, every 100 ms from the first page load: at the swap, never two characters and never none. */
+async function watchLayers(page: Page) {
+  await page.addInitScript(() => {
+    const w = window as unknown as { __layers: { cinder: boolean; creature: boolean }[] };
+    const on = (sel: string) => { const l = document.querySelector(sel); return !!l && !l.hasAttribute('hidden'); };
+    w.__layers = [];
+    setInterval(() => w.__layers.push({ cinder: on('.k-cinder-layer'), creature: on('.k-creature-layer') }), 100);
+  });
+  return async () => {
+    const all = await page.evaluate(() => (window as unknown as { __layers: { cinder: boolean; creature: boolean }[] }).__layers);
+    // from a second before the creature's: the page itself unmounts and mounts Cinder's layer as it loads, and that is not the swap
+    return all.slice(Math.max(0, all.findIndex((s) => s.creature) - 10));
+  };
+}
+
+/** A page error from now on (a console error is for the tests that say so). */
+function pageErrors(page: Page) {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  return errors;
+}
+
+test.describe('the creature takes over', () => {
+  test('Home: Gather takes over', async ({ page }) => {
+    await page.goto('/');
+    await isShown(page, CREATURE);
+    await expect(page.locator(CINDER)).toHaveAttribute('hidden', '');
+    await standsOn(page, composer(page));
+  });
+
+  test('late swap keeps the work: Gather sits on the page being built, one layer at every moment', async ({ page, request }) => {
+    const delay = await delayChunks(page);
+    const layers = await watchLayers(page);
+    await building(page, request);
+    await isShown(page, CINDER);
+    await isShown(page, CREATURE, 30_000);
+    expect(delay.held(), 'the creature\'s code was held').toBeGreaterThan(0);
+    await expect(page.locator(CINDER)).toHaveAttribute('hidden', '');
+    await standsOn(page, making(page));
+    expect(above(await bodyBox(page), await workspaceHome(page).boundingBox()), 'not on the composer').toBe(false);
+    const seen = await layers();
+    expect(seen.filter((s) => s.cinder && !s.creature).length, 'sampled on Cinder before the swap').toBeGreaterThan(0);
+    expect(seen.filter((s) => s.creature && !s.cinder).length, 'sampled on the creature after the swap').toBeGreaterThan(0);
+    expect(seen.filter((s) => s.cinder === s.creature), 'samples with both or neither').toEqual([]);
+  });
+
+  test('swap waits for a held Cinder: nothing takes Cinder out of a hand, it goes when the hand lets go', async ({ page, request }) => {
+    const delay = await delayChunks(page);
+    await building(page, request);
+    await isShown(page, CINDER);
+    const hit = (await bodyBox(page, CINDER_HIT))!;
+    await page.mouse.move(hit.x + hit.width / 2, hit.y + hit.height / 2);
+    await page.mouse.down();
+    await expect.poll(() => page.evaluate(() => window.Kiln.cinder.live().state().pressed)).toBe(true);
+    await arrived(page);   // the creature is ready and waiting for the hand
+    expect(delay.held(), 'the creature\'s code was held').toBeGreaterThan(0);
+    await page.waitForTimeout(1000);   // a swap that ignored the hand would have come in this time
+    expect(await shown(page, CINDER), 'Cinder is still shown').toBe(true);
+    await expect(page.locator(CREATURE)).toHaveAttribute('hidden', '');
+    expect(await page.evaluate(() => window.Kiln.cinder.live().state().pressed), 'still held').toBe(true);
+    await page.mouse.up();
+    await isShown(page, CREATURE, 2000);
+  });
+
+  test('reduced motion: the creature is put where it goes, never moved across the page', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.addInitScript(() => {
+      const w = window as unknown as { __box: { x: number; y: number; o: number }[] };
+      let n = -1;
+      w.__box = [];
+      const tick = () => {
+        const layer = document.querySelector('.k-creature-layer'), group = document.querySelector('.k-creature'), hit = document.querySelector('.k-creature__hit');
+        if (n < 0 && layer && !layer.hasAttribute('hidden')) n = 0;   // from its layer unhidden: 120 frames
+        if (n >= 0 && n < 120 && group && hit) { const r = hit.getBoundingClientRect(); w.__box.push({ x: r.left, y: r.top, o: window.__drawn(group) }); n++; }
+        requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    });
+    await page.goto('/');
+    await isShown(page, CREATURE);
+    await expect.poll(() => page.evaluate(() => (window as unknown as { __box: unknown[] }).__box.length), { timeout: 20_000 }).toBe(120);
+    const box = await page.evaluate(() => (window as unknown as { __box: { x: number; y: number; o: number }[] }).__box);
+    // from the first frame it can be seen at all (a move while it is invisible is the loop catching up with its perch)
+    const seen = box.slice(box.findIndex((b) => b.o > 0.05));
+    expect(seen.length).toBeGreaterThan(10);
+    const steps = seen.slice(1).map((b, i) => Math.hypot(b.x - seen[i].x, b.y - seen[i].y));
+    expect(Math.max(...steps), `the largest move between frames, in px`).toBeLessThanOrEqual(2);
+  });
+
+  test('cross-fade: Cinder fades out as Gather fades in, never both drawn', async ({ page }) => {
+    await page.addInitScript(() => {
+      const w = window as unknown as { __fade: { k: number; c: number }[] };
+      let go = false;
+      w.__fade = [];
+      const tick = () => {
+        const layer = document.querySelector('.k-creature-layer'), group = document.querySelector('.k-creature'), wrap = document.querySelector('.k-cinder-live');
+        // the layer is seen unhidden in one frame and read from the next: a read in the frame it is shown would be the first style the layer ever has
+        if (go && group && wrap && !(w.__fade.length > 10 && w.__fade[w.__fade.length - 11].c >= 0.999)) w.__fade.push({ k: window.__drawn(wrap), c: window.__drawn(group) });   // until it has been drawn for 10 frames
+        if (layer && !layer.hasAttribute('hidden')) go = true;
+        requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    });
+    await page.goto('/');
+    await isShown(page, CREATURE);
+    await expect.poll(() => page.evaluate(() => { const f = (window as unknown as { __fade: { c: number }[] }).__fade; return f.length > 10 && f[f.length - 11].c >= 0.999; }), { timeout: 20_000 }).toBe(true);
+    const f = await page.evaluate(() => (window as unknown as { __fade: { k: number; c: number }[] }).__fade);
+    const full = f.findIndex((s) => s.c >= 0.999);
+    expect(full, 'the creature reaches 1').toBeGreaterThan(-1);
+    expect(f.slice(0, full).some((s) => s.c > 0.05 && s.c < 0.95), 'the creature passes through a value between 0.05 and 0.95 on its way in').toBe(true);
+    expect(f.some((s) => s.k > 0.05 && s.k < 0.95), 'Cinder passes through a value between 0.05 and 0.95 on its way out').toBe(true);
+    expect(f.filter((s) => s.k > 0.5 && s.c > 0.5), 'samples with both above 0.5').toEqual([]);
+  });
+
+  test('route change: the creature goes with the person to the next page, still one layer', async ({ page, request }) => {
+    await scenario(request, 'DRAFTING');
+    await page.goto('/');
+    await isShown(page, CREATURE);
+    await page.locator('a.k-ptile').filter({ hasText: 'Harbour Clinics' }).first().click();
+    await expect(page).toHaveURL(/\/p\/harbour/);
+    await expect.poll(async () => [await shown(page, CINDER), await shown(page, CREATURE)], { timeout: 2000 }).toEqual([false, true]);
+    await standsOn(page, workspaceHome(page), CREATURE_HIT, 2000);
+  });
+
+  test('static marks step aside: no Cinder drawn in the ErrorCard while the creature is the live character', async ({ page, request }) => {
+    await scenario(request, 'FAILED');
+    await page.goto('/p/harbour?view=build');
+    await expect(page.locator('.k-err')).toBeVisible();
+    await isShown(page, CREATURE);
+    await expect(page.locator('.k-err .k-cinder')).toHaveCount(0);
+  });
+});
+
+test.describe('Cinder stays', () => {
+  test.describe('forced', () => {
+    test.use({ body: 'cinder' });
+    test('forced to Cinder: the creature never comes', async ({ page }) => {
+      const three: string[] = [];
+      page.on('request', (r) => /three_build/.test(r.url()) && three.push(r.url()));
+      await page.goto('/');
+      await isShown(page, CINDER);
+      await page.waitForTimeout(3000);   // a page that is not forced has its creature in about this time (the test above): there is nothing to wait for here, only a time to wait out
+      expect(await shown(page, CINDER)).toBe(true);
+      await expect(page.locator(CREATURE)).toHaveCount(0);
+      expect(three, 'the creature\'s 3D code is not even asked for').toEqual([]);
+    });
+  });
+
+  test('no 3D: Cinder stays', async ({ page }) => {
+    const errors = pageErrors(page);
+    await page.addInitScript(() => {
+      const get = HTMLCanvasElement.prototype.getContext;
+      HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, kind: string, ...rest: unknown[]) {
+        return /^(experimental-)?webgl2?$/.test(kind) ? null : (get as (...a: unknown[]) => unknown).call(this, kind, ...rest);
+      } as typeof get;
+    });
+    await page.goto('/');
+    await isShown(page, CINDER);
+    await page.waitForTimeout(3000);   // the creature is asked for as the page mounts and refuses at once: what it would do next has been done
+    expect(await shown(page, CINDER)).toBe(true);
+    await expect(page.locator(`${CREATURE}:not([hidden])`)).toHaveCount(0);
+    expect(errors).toEqual([]);
+  });
+
+  test('context lost twice: the first comes back, the second sends Cinder to where the work is', async ({ page, request }) => {
+    const errors = pageErrors(page);
+    await building(page, request);
+    await isShown(page, CREATURE, 30_000);
+    // a context lost by the extension stays lost until it is asked to restore, as a driver's would after a moment
+    const lose = () => page.evaluate(() => {
+      const gl = document.querySelector<HTMLCanvasElement>('.k-creature canvas')!.getContext('webgl2')!, ext = gl.getExtension('WEBGL_lose_context')!;
+      ext.loseContext();
+      setTimeout(() => ext.restoreContext(), 100);
+    });
+    await lose();
+    await expect.poll(() => page.evaluate(() => document.querySelector<HTMLCanvasElement>('.k-creature canvas')!.getContext('webgl2')!.isContextLost()), { message: 'context restored' }).toBe(false);
+    await page.waitForTimeout(1500);   // the creature must still be the one on screen
+    expect(await shown(page, CREATURE), 'one loss is not the end').toBe(true);
+    await lose();
+    await isShown(page, CINDER);
+    await expect(page.locator(CREATURE)).toBeHidden();
+    await standsOn(page, making(page), CINDER_HIT);
+    expect(errors).toEqual([]);
+  });
+
+  test('left before it loads: nothing is drawn on the page it left for', async ({ page }) => {
+    const errors = consoleErrors(page);
+    const delay = await delayChunks(page);
+    await page.goto('/');
+    await isShown(page, CINDER);
+    await page.getByRole('button', { name: 'Account' }).click();
+    await page.getByRole('menuitem', { name: 'Settings' }).click();   // a move inside the app, before the creature's code has arrived
+    await expect(page).toHaveURL(/\/settings/);
+    await expect(page.getByRole('switch', { name: 'Check the look after each build' })).toBeEnabled();
+    await arrived(page);   // it arrives, and finds nobody to take over for
+    expect(delay.held(), 'the creature\'s code was held').toBeGreaterThan(0);
+    await page.waitForTimeout(1000);
+    await expect(page.locator(`${CREATURE}:not([hidden])`)).toHaveCount(0);
+    await expect(page.locator(`${CINDER}:not([hidden])`)).toHaveCount(0);
+    expect(errors).toEqual([]);
+  });
+});

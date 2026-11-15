@@ -80,12 +80,17 @@ export async function answered(page: Page, route: RegExp, act: () => Promise<unk
 export const test = base.extend<{
   /** false: no persisted user, for the sign-in screen. */
   signedIn: boolean;
+  /** Which body the page's character has: 'cinder' keeps the creature off every page (what the specs measuring Cinder need), 'gather' lets it take over. */
+  body: 'cinder' | 'gather';
   artifact: (name: string, options?: ArtifactOptions) => Promise<string>;
 }>({
   signedIn: [true, { option: true }],
+  body: ['cinder', { option: true }],
 
-  page: async ({ page, signedIn }, provide) => {
+  page: async ({ page, signedIn, body }, provide) => {
     if (signedIn) await page.addInitScript((value) => localStorage.setItem('auth-storage', value), SIGNED_IN);
+    // hooks/use-cinder.ts BODY_KEY
+    await page.addInitScript((b) => { if (b === 'cinder') localStorage.setItem('studio-body', 'cinder'); else localStorage.removeItem('studio-body'); }, body);
     const open = new Set<Request>();
     writing.set(page, open);
     page.on('request', (r) => { if (r.method() !== 'GET' && r.url().includes('/api/mock/')) open.add(r); });
