@@ -144,6 +144,13 @@ const studio = {
     await selectVariant(gltf, prep.root, null);
     return out;
   },
+  /** Puts a look on the model and keeps it, so the parts and the turn are drawn in it (nothing: its own colours). */
+  async wear(look: { variant?: string; paint?: Paint } | null, base = '') {
+    await selectVariant(gltf, prep.root, look?.variant ?? null);
+    paint(prep, look?.paint, base);
+    await new Promise((r) => setTimeout(r, look?.paint ? 600 : 0));
+    return true;
+  },
   /** One look, as the site will paint it. */
   async look(look: { variant?: string; paint?: Paint }, size = 384, base = '') {
     await selectVariant(gltf, prep.root, look.variant ?? null);

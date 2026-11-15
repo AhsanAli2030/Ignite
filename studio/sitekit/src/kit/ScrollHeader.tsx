@@ -81,13 +81,20 @@ export function ScrollHeader({ hideOnScroll = false, threshold = 16, className, 
     const el = ref.current;
     if (!el) return;
     const root = document.documentElement;
-    const publish = () => root.style.setProperty('--header-height', `${el.offsetHeight}px`);
+    // --header-flow: the room it takes above the page's first section (none when it floats over it), which a
+    // full-screen opening leaves so its words and actions stay on the first screen
+    const publish = () => {
+      root.style.setProperty('--header-height', `${el.offsetHeight}px`);
+      const floats = ['fixed', 'absolute'].includes(getComputedStyle(el).position);
+      root.style.setProperty('--header-flow', floats ? '0px' : `${el.offsetHeight}px`);
+    };
     publish();
     const observer = new ResizeObserver(publish);
     observer.observe(el);
     return () => {
       observer.disconnect();
       root.style.removeProperty('--header-height');
+      root.style.removeProperty('--header-flow');
     };
   }, []);
 

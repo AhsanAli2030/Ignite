@@ -44,7 +44,7 @@ import { chooseFamily, designRules, directionFromSite, directionText, drawDirect
 import { sectionFile } from './generate.ts';
 import { checkOptions } from './style.ts';
 import { aiCandidate, dropModel, prepareModel, readModels, searchModels, type ModelCandidate } from './model-source.ts';
-import { lookAtModel, modelDetailsSchema, modelPartsSheet, setModelDetails, type Picture } from './model-details.ts';
+import { lookAtModel, modelDetailsSchema, modelPartsSheet, redrawFlat, setModelDetails, type Picture } from './model-details.ts';
 import { meshyOn, meshyStart, sketchfabOn } from './remote-models.ts';
 import { clipSheet, dropVideo, ownClips, ownSheet, prepareReel, prepareVideo, readVideos, searchClips, videoSearchOn, videosDir, type Candidate as Clip } from './video-source.ts';
 import { recentCinemaLooks } from './depth-worlds.ts';
@@ -684,7 +684,18 @@ async function setModelDetailsTool(ctx: Ctx, key: string, details: unknown) {
   const r = await setModelDetails(ctx.slug, key, parsed.data);
   if (!r.ok) return reply(`Not saved. ${r.problems.join('; ')}`, true);
   lane('content', 'working', `Set up model:${key}: ${r.model?.looks.length ?? 0} looks, ${r.model?.hotspots.length ?? 0} hotspots`);
-  return { content: [{ type: 'text' as const, text: `Saved. Check the pictures: each hotspot's dot should sit on the feature it names (pick again where one doesn't), and each look should read as its name. Looks by name: ${r.model?.looks.map((l) => `"${l.name}"`).join(', ') || 'none'}.` }, ...pictures(r.pictures)], isError: false };
+  // on a site that also shows it taken apart and turned (3D Parallax), those pictures wear the same look as the live pieces
+  const flat = ctx.styles.includes('depth') && !!(r.model?.cut?.length || r.model?.turn);
+  const wear = flat ? parsed.data.pictures ?? (parsed.data.looks?.length ? r.model!.looks[0]?.name : undefined) : undefined;
+  let drawn = '';
+  if (wear) {
+    const job = redrawFlat(ctx.slug, key, wear)
+      .then(() => { emit({ type: 'note', text: `Drew model:${key}'s parts and turn in its look "${wear}"` }); })
+      .catch((e) => { log(`model ${key}: redraw in "${wear}": ${(e as Error).message}`); });
+    gl.preparing.set(key, job);
+    drawn = ` Its parts and its turn (parts-breakdown, scroll-turn) are being drawn again in the look "${wear}" (a minute): show it in that look on the live pieces too, so it is the same thing both ways (set pictures to another look's name to change it).`;
+  }
+  return { content: [{ type: 'text' as const, text: `Saved. Check the pictures: each hotspot's dot should sit on the feature it names (pick again where one doesn't), and each look should read as its name. Looks by name: ${r.model?.looks.map((l) => `"${l.name}"`).join(', ') || 'none'}.${drawn}` }, ...pictures(r.pictures)], isError: false };
 }
 
 /** Starts a model made from one of the person's photos (Meshy), prepared in the background like any other. */
@@ -812,7 +823,7 @@ function contentTools(ctx: Ctx, opts: { onDone: (summary: string) => void }): An
   ] : [];
   const webgl: AnyTool[] = ctx.gl && live ? [
     def(tool('look_at_model', 'Shows a chosen model closely, once it is prepared: its five views with a grid (for placing hotspots), each material lit in turn (which part is which), its own colourways, how many separate parts it has.', { key: z.string() }, async ({ key }) => lookAtModelTool(ctx, key))),
-    def(tool('set_model_details', 'Gives a chosen model what the showroom pieces use: parts (a material and what it is: "upper"), looks (colourways: one of its own variants, or parts painted with a colour and a finish), and hotspots (features picked on a view: x and y across it, 0 to 1). Shows where they landed.', { key: z.string(), details: OBJECT }, async ({ key, details }) => setModelDetailsTool(ctx, key, details))),
+    def(tool('set_model_details', `Gives a chosen model what the showroom pieces use: parts (a material and what it is: "upper"), looks (colourways: one of its own variants, or parts painted with a colour and a finish), and hotspots (features picked on a view: x and y across it, 0 to 1). Shows where they landed.${flat ? ' pictures: the look (by name) its parts and turn are drawn in, to match the live pieces (by default its first look).' : ''}`, { key: z.string(), details: OBJECT }, async ({ key, details }) => setModelDetailsTool(ctx, key, details))),
     ...(meshyOn() ? [def(tool('model_from_photo', 'Makes a 3D model from one of the person\'s own product photos (a minute or three, and it costs): use it for their real product when no model of it exists. The photo should show the product alone, whole, on a plain background.', { key: z.string(), asset: z.string(), alt: z.string() }, async ({ key, asset, alt }) => modelFromPhoto(ctx, key, asset, alt)))] : []),
   ] : [];
   return [

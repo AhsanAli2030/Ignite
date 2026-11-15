@@ -13,7 +13,7 @@ import path from 'node:path';
 import { MODEL_VIEWS, modelHotspotSchema, modelLookSchema, type ModelView, type SiteModel } from 'studio-shared';
 import { z } from 'zod';
 import { modelsDir, readModels, writeModels } from './model-source.ts';
-import { openModel } from './model-studio.ts';
+import { openModel, renderCut, renderTurn } from './model-studio.ts';
 
 export type Picture = { label: string; data: Buffer; mime: 'image/webp' | 'image/png' };
 
@@ -21,6 +21,8 @@ export const modelDetailsSchema = z.object({
   parts: z.array(z.object({ material: z.string(), area: z.string().min(1).max(30) })).max(16).optional(),
   looks: z.array(modelLookSchema).max(8).optional(),
   hotspots: z.array(modelHotspotSchema.pick({ id: true, title: true, text: true, view: true, x: true, y: true })).max(8).optional(),
+  /** On a site that is also 3D Parallax: the look (by name) its parts and turn are drawn in, to match the live pieces. */
+  pictures: z.string().optional(),
 });
 export type ModelDetails = z.infer<typeof modelDetailsSchema>;
 
@@ -99,6 +101,29 @@ export async function setModelDetails(slug: string, key: string, input: ModelDet
     for (const [view, pts] of byView) pictures.push({ label: `hotspots on the ${view} view`, data: await st.dots(view, pts, 560), mime: 'image/webp' });
     if (input.looks) for (const l of next.looks.slice(0, 6)) pictures.push({ label: `look "${l.name}"`, data: await st.look({ variant: l.variant, paint: l.paint }, 320), mime: 'image/webp' });
     return { ok: true, problems: [], pictures, model: next };
+  } finally {
+    await st.close();
+  }
+}
+
+/**
+ * Draws a model's parallax pictures (its parts and its turn) again, in one of its looks, so a site that shows it both
+ * taken apart and live shows the same thing. The parts keep their order: the geometry is the same.
+ */
+export async function redrawFlat(slug: string, key: string, lookName: string | null): Promise<SiteModel> {
+  const m = readModels(slug).find((x) => x.key === key);
+  if (!m) throw new Error(`model:${key} isn't ready`);
+  const look = lookName ? m.looks.find((l) => l.name === lookName) : null;
+  if (lookName && !look) throw new Error(`model:${key} has no look "${lookName}" (${m.looks.map((l) => `"${l.name}"`).join(', ') || 'none'})`);
+  const st = await openModel(glbOf(slug, m));
+  try {
+    await st.wear(look ? { variant: look.variant, paint: look.paint } : null);
+    const dir = path.join(modelsDir(slug), key);
+    const cut = m.cut?.length ? await renderCut(st, dir) : undefined;
+    const turn = m.turn ? await renderTurn(st, dir, m.turn.frames, m.turn.size) : undefined;
+    const next: SiteModel = { ...m, ...(cut ? { cut } : {}), ...(turn ? { turn } : {}) };
+    writeModels(slug, readModels(slug).map((x) => (x.key === key ? next : x)));
+    return next;
   } finally {
     await st.close();
   }

@@ -34,7 +34,7 @@ export interface LandscapeProps {
   children?: ReactNode;
 }
 
-const HEIGHT = { screen: 'min-h-[100svh]', tall: 'min-h-[80svh]', band: 'min-h-[56svh]' } as const;
+const HEIGHT = { screen: 'min-h-[calc(100svh-var(--header-flow,0px))]', tall: 'min-h-[80svh]', band: 'min-h-[56svh]' } as const;
 
 function Layer({ id, shape, i, count, progress, lookX, finish, on, phone }: { id: string; shape: ReturnType<typeof landscape>[number]; i: number; count: number; progress: MotionValue<number>; lookX: MotionValue<number>; finish: string; on: boolean; phone: boolean }) {
   // far layers drift down with the scroll (they seem to lag), near ones barely: the depth of the whole world

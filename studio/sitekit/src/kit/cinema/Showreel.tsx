@@ -31,7 +31,7 @@ export function Showreel({ src, watch = 'Watch the film', film = true, children,
   const { allowed } = useClipsAllowed();
   const [open, setOpen] = useState(false);
   return (
-    <section data-tone="cinema" data-cinema="" className={cn('relative isolate flex min-h-[100svh] flex-col justify-end overflow-hidden', className)}>
+    <section data-tone="cinema" data-cinema="" className={cn('relative isolate flex min-h-[calc(100svh-var(--header-flow,0px))] flex-col justify-end overflow-hidden', className)}>
       <div aria-hidden="true" className="absolute inset-0 -z-10">
         {clip && <ClipPoster clip={clip} priority={priority} />}
         {clip && allowed && <ClipVideo clip={clip} />}

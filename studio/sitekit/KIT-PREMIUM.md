@@ -37,7 +37,8 @@ turning when the product can be held).
 - On a site that is both 3D Parallax and 3D WebGL, a chosen model is ready both ways: `PartsBreakdown` and `ScrollTurn`
   show it taken apart and turned by the scroll (pictures), and `ProductViewer`, `ProductHero`, `Model3D` and the other
   WebGL pieces draw it live. Show one model once each way at most, on different sections, the breakdown first (how it
-  is made), the live viewer after (now hold it).
+  is made), the live viewer after (now hold it). The pictures wear the look the plan chose for them: give the live
+  pieces the same `look`.
 - A clip and a drawn world never share a section: a `VideoBand` beside a `Landscape` is two sections.
 
 **On the page**

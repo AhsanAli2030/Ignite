@@ -21,7 +21,9 @@ real footage of the place tells it better.
    matches the other.
 2. Then the media: clips (`find_videos`, `choose_video`, `make_reel`), photos for depth (`prepare_picture`), models
    (`find_models`, `choose_model`, then `look_at_model` and `set_model_details` for live 3D, `model_parts` for a
-   breakdown). On a site that is both 3D Parallax and 3D WebGL, a chosen model is ready both ways.
+   breakdown). On a site that is both 3D Parallax and 3D WebGL, a chosen model is ready both ways, and its parts and
+   turn are drawn in the look `set_model_details` names in `pictures` (its first look by default): use that look on the
+   live pieces too, so it is the same thing both ways.
 3. Then the pages, home first.
 
 ## Pacing (checked when a page is put)

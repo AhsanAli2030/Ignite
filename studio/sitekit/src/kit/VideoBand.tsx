@@ -6,7 +6,7 @@ import type { VideoOverlay } from './internal/video';
 import { Container } from './Section';
 
 const HEIGHT = {
-  screen: 'min-h-[calc(100svh-var(--header-height,0px))]',
+  screen: 'min-h-[calc(100svh-var(--header-flow,0px))]',
   tall: 'min-h-[78svh]',
   band: 'min-h-[56svh]',
   /** A cinema frame: 2.39 to 1, wide and short, like a film still. */

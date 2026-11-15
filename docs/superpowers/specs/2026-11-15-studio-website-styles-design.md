@@ -6,8 +6,10 @@ Date: 2026-11-15. Status: implemented; the cinematic style is described in more 
 ## The choice
 
 The website interview shows three style cards (`studio/web/src/components/studio/site/experience.tsx`): **Cinematic**,
-**3D Parallax**, **3D WebGL**. The person picks at most one, which is stored as `brief.experience`:
-`'standard' | 'cinematic' | 'depth' | 'webgl'`.
+**3D Parallax**, **3D WebGL**. The person picks none, one, or several, stored as `brief.experience`: a list of
+`'cinematic' | 'depth' | 'webgl'` in that order. Two or three make a **Premium** site:
+`2026-11-15-studio-premium-styles-design.md`. (Until then it was one value, `'standard' | 'cinematic' | 'depth' |
+'webgl'`; every stored brief still reads, as the list.)
 
 - Only the person sets it. The interviewer's patches to `experience` (and the old `cinematic`) are dropped, and Explore
   keeps the stored value.

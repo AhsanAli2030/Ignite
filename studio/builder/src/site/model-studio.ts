@@ -116,6 +116,8 @@ export interface ModelStudio {
   masks(size?: number): Promise<{ name: string; image: Buffer }[]>;
   variants(size?: number): Promise<{ name: string; image: Buffer }[]>;
   look(look: { variant?: string; paint?: Paint }, size?: number): Promise<Buffer>;
+  /** Keeps a look on the model for what is drawn next (the parts, the turn); null for its own colours. */
+  wear(look: { variant?: string; paint?: Paint } | null): Promise<void>;
   resolve(points: { view: ModelView; x: number; y: number }[]): Promise<({ point: [number, number, number]; normal: [number, number, number] } | null)[]>;
   dots(view: ModelView, points: { n: number; point: [number, number, number] }[], size?: number): Promise<Buffer>;
   /** The model as parts, each rendered alone from one camera: see model-studio-page.ts `parts`. */
@@ -167,6 +169,7 @@ export async function openModel(glb: string, size = 1024): Promise<ModelStudio> 
       masks: async (n = 384) => (await call<{ name: string; image: string }[]>('masks', n)).map((m) => ({ name: m.name, image: bytes(m.image) })),
       variants: async (n = 384) => (await call<{ name: string; image: string }[]>('variants', n)).map((m) => ({ name: m.name, image: bytes(m.image) })),
       look: async (look, n = 384) => bytes(await call<string>('look', look, n, '/media/finishes')),
+      wear: async (look) => { await call<boolean>('wear', look, '/media/finishes'); },
       resolve: (points) => call('resolve', points),
       dots: async (view, points, n = 640) => bytes(await call<string>('dots', view, points, n)),
       parts: async (n = 1200, view = 'three-quarter', max = 8) => {

@@ -51,7 +51,7 @@ export function SubjectTitle({ scene, title, as: Tag = 'h1', frame = true, child
   const head = (1 - tall + pic.box[1] * tall) * 100;
   const titleTop = `max(9%, calc(${(head + 5).toFixed(1)}% - 0.78 * var(--st-size)))`;
   return (
-    <section ref={ref} data-tone="cinema" data-depth="" className={cn('relative isolate flex min-h-[100svh] flex-col justify-end overflow-hidden', className)}>
+    <section ref={ref} data-tone="cinema" data-depth="" className={cn('relative isolate flex min-h-[calc(100svh-var(--header-flow,0px))] flex-col justify-end overflow-hidden', className)}>
       {/* the rest of the screen: the background, wide, soft and dark */}
       <div aria-hidden="true" className="absolute inset-0 -z-40">
         <Photo src={cut ? pic.back : pic.photo} alt="" fill sizes="40vw" imgClassName="scale-110 blur-2xl" />
