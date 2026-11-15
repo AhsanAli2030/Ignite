@@ -115,6 +115,25 @@ function pageErrors(page: Page) {
   return errors;
 }
 
+type Run = { cls: string; seconds: number; to: string };
+/**
+ * The opacity transitions the browser starts from now on, in order: which element (its classes), how long (computed `transition-duration`, in
+ * seconds) and where to (the inline end value). Read from `transitionrun`, so no animation frame has to land inside a fade for it to be seen.
+ */
+async function watchFades(page: Page) {
+  await page.addInitScript(() => {
+    const w = window as unknown as { __runs: Run[] };
+    w.__runs = [];
+    document.addEventListener('transitionrun', (e) => {
+      if (e.propertyName !== 'opacity') return;
+      const el = e.target as HTMLElement, cs = getComputedStyle(el), props = cs.transitionProperty.split(', '), i = props.findIndex((p) => p === 'opacity' || p === 'all');
+      w.__runs.push({ cls: el.className, seconds: parseFloat(cs.transitionDuration.split(', ')[i < 0 ? 0 : i]), to: el.style.opacity });
+    }, true);
+  });
+  return () => page.evaluate(() => (window as unknown as { __runs: Run[] }).__runs);
+}
+const ran = (runs: Run[], cls: string, to: string) => runs.some((r) => r.cls.split(' ').includes(cls) && r.seconds > 0 && r.to === to);
+
 test.describe('the creature takes over', () => {
   test('Home: Gather takes over', async ({ page }) => {
     await page.goto('/');
@@ -159,43 +178,56 @@ test.describe('the creature takes over', () => {
     await isShown(page, CREATURE, 2000);
   });
 
-  test('reduced motion: the creature is put where it goes, never moved across the page', async ({ page }) => {
+  test('reduced motion: the swap is a cross-fade, and the creature fades between places, never crossing the page', async ({ page, request }) => {
+    test.setTimeout(90_000);
     await page.emulateMedia({ reducedMotion: 'reduce' });
+    const fades = await watchFades(page);
     await page.addInitScript(() => {
-      const w = window as unknown as { __box: { x: number; y: number; o: number }[] };
-      let n = -1;
-      w.__box = [];
+      const w = window as unknown as { __at: { x: number; y: number; o: number }[] };
+      w.__at = [];
       const tick = () => {
         const layer = document.querySelector('.k-creature-layer'), group = document.querySelector('.k-creature'), hit = document.querySelector('.k-creature__hit');
-        if (n < 0 && layer && !layer.hasAttribute('hidden')) n = 0;   // from its layer unhidden: 120 frames
-        if (n >= 0 && n < 120 && group && hit) { const r = hit.getBoundingClientRect(); w.__box.push({ x: r.left, y: r.top, o: window.__drawn(group) }); n++; }
+        if (layer && !layer.hasAttribute('hidden') && group && hit && w.__at.length < 6000) { const r = hit.getBoundingClientRect(); w.__at.push({ x: r.left, y: r.top, o: window.__drawn(group) }); }
         requestAnimationFrame(tick);
       };
       requestAnimationFrame(tick);
     });
-    await page.goto('/');
-    await isShown(page, CREATURE);
-    await expect.poll(() => page.evaluate(() => (window as unknown as { __box: unknown[] }).__box.length), { timeout: 20_000 }).toBe(120);
-    const box = await page.evaluate(() => (window as unknown as { __box: { x: number; y: number; o: number }[] }).__box);
-    // from the first frame it can be seen at all (a move while it is invisible is the loop catching up with its perch)
-    const seen = box.slice(box.findIndex((b) => b.o > 0.05));
-    expect(seen.length).toBeGreaterThan(10);
-    const steps = seen.slice(1).map((b, i) => Math.hypot(b.x - seen[i].x, b.y - seen[i].y));
-    expect(Math.max(...steps), `the largest move between frames, in px`).toBeLessThanOrEqual(2);
+    // a build that plays on: the character works on the page being written and goes to the next one when it is made, a trip
+    expect((await request.post(`${MOCK}/_scenario`, { data: { slug: 'harbour', status: 'BUILDING', onePlan: true, play: true } })).ok()).toBe(true);
+    await page.goto('/p/harbour');
+    await isShown(page, CREATURE, 30_000);
+    // (a) the swap: the creature fades in and Cinder's layer fades out
+    expect(ran(await fades(), 'k-creature', '1'), 'an opacity transition to 1 ran on the creature at the swap').toBe(true);
+    expect(ran(await fades(), 'k-cinder-layer', '0'), 'an opacity transition to 0 ran on Cinder\'s layer at the swap').toBe(true);
+    // (b) the trip to the next page: it fades out where it is and in at the new place (opacity to 0, then to 1) ...
+    await expect.poll(async () => {
+      const rs = (await fades()).filter((r) => r.cls.split(' ').includes('k-creature')), first = rs.findIndex((r) => r.to === '1');
+      const out = rs.findIndex((r, i) => i > first && r.to === '0');
+      return first >= 0 && out > first && rs.some((r, i) => i > out && r.to === '1');
+    }, { message: 'the creature faded out and in again for a trip', timeout: 60_000 }).toBe(true);
+    await expect.poll(() => page.evaluate(() => { const a = (window as unknown as { __at: { o: number }[] }).__at; return a.length > 30 && a.slice(-20).every((s) => s.o >= 0.999); }), { timeout: 10_000 }).toBe(true);
+    const at = await page.evaluate(() => (window as unknown as { __at: { x: number; y: number; o: number }[] }).__at);
+    // ... and every frame it was drawn in is at a place it rested at: where it was, or where it went, never on the way (a glide is drawn at a different place each frame)
+    const places: { x: number; y: number }[] = [];
+    for (let i = 0, from = 0; i <= at.length; i++) {
+      if (i < at.length && Math.hypot(at[i].x - at[i - 1 < 0 ? 0 : i - 1].x, at[i].y - at[i - 1 < 0 ? 0 : i - 1].y) <= 2) continue;
+      if (i - from >= 4) places.push(at[from + Math.floor((i - from) / 2)]);   // 4 frames running in one spot: it rested there
+      from = i;
+    }
+    const seen = at.filter((s) => s.o > 0.1);
+    expect(seen.length, 'frames it was drawn in').toBeGreaterThan(30);
+    expect(Math.hypot(seen[seen.length - 1].x - seen[0].x, seen[seen.length - 1].y - seen[0].y), 'it went to another place (px)').toBeGreaterThan(50);
+    const between = seen.filter((s) => places.every((p) => Math.hypot(s.x - p.x, s.y - p.y) > 8));
+    expect(between, `frames it was drawn in away from every place it rested at (${places.length} places: ${places.map((p) => `${Math.round(p.x)},${Math.round(p.y)}`).join(' ')})`).toEqual([]);
   });
 
   test('cross-fade: Cinder fades out as Gather fades in, never both drawn', async ({ page }) => {
+    const fades = await watchFades(page);
     await page.addInitScript(() => {
-      const w = window as unknown as { __fade: { k: number; c: number }[]; __runs: { cls: string; seconds: number; to: string }[] };
+      const w = window as unknown as { __fade: { k: number; c: number }[] };
       let go = false;
       w.__fade = [];
-      w.__runs = [];
-      // whether a fade ran is read from the transitions the browser started, which no frame has to land in; the frames below are for the one thing a sparse set cannot get wrong
-      document.addEventListener('transitionrun', (e) => {
-        if (e.propertyName !== 'opacity') return;
-        const el = e.target as HTMLElement, cs = getComputedStyle(el), props = cs.transitionProperty.split(', '), i = props.findIndex((p) => p === 'opacity' || p === 'all');
-        w.__runs.push({ cls: el.className, seconds: parseFloat(cs.transitionDuration.split(', ')[i < 0 ? 0 : i]), to: el.style.opacity });
-      }, true);
+      // the frames are for the one thing a sparse set cannot get wrong: both bodies above 0.5 in one frame
       const tick = () => {
         const layer = document.querySelector('.k-creature-layer'), group = document.querySelector('.k-creature'), wrap = document.querySelector('.k-cinder-live');
         // the layer is seen unhidden in one frame and read from the next: a read in the frame it is shown would be the first style the layer ever has
@@ -208,11 +240,10 @@ test.describe('the creature takes over', () => {
     await page.goto('/');
     await isShown(page, CREATURE);
     await expect.poll(() => page.evaluate(() => { const f = (window as unknown as { __fade: { c: number }[] }).__fade; return f.length > 10 && f[f.length - 11].c >= 0.999; }), { timeout: 20_000 }).toBe(true);
-    const { f, runs } = await page.evaluate(() => { const w = window as unknown as { __fade: { k: number; c: number }[]; __runs: { cls: string; seconds: number; to: string }[] }; return { f: w.__fade, runs: w.__runs }; });
-    // an opacity transition ran on each body: the creature's own (to 1), and Cinder's whole layer (to 0: its body's own fade is undone by Kiln a frame later, so only the layer's is a fade out)
-    const ran = (cls: string, to: string) => runs.some((r) => r.cls.split(' ').includes(cls) && r.seconds > 0 && r.to === to);
-    expect(ran('k-creature', '1'), `an opacity transition to 1 ran on the creature (runs: ${JSON.stringify(runs)})`).toBe(true);
-    expect(ran('k-cinder-layer', '0'), `an opacity transition to 0 ran on Cinder's layer (runs: ${JSON.stringify(runs)})`).toBe(true);
+    const f = await page.evaluate(() => (window as unknown as { __fade: { k: number; c: number }[] }).__fade), runs = await fades();
+    // a fade ran on each body: the creature's own (to 1), and Cinder's whole layer (to 0: its body's own fade is undone by Kiln a frame later, so only the layer's is a fade out)
+    expect(ran(runs, 'k-creature', '1'), `an opacity transition to 1 ran on the creature (runs: ${JSON.stringify(runs)})`).toBe(true);
+    expect(ran(runs, 'k-cinder-layer', '0'), `an opacity transition to 0 ran on Cinder's layer (runs: ${JSON.stringify(runs)})`).toBe(true);
     expect(f.findIndex((s) => s.c >= 0.999), 'the creature reaches 1').toBeGreaterThan(-1);
     expect(f.filter((s) => s.k > 0.5 && s.c > 0.5), 'samples with both above 0.5').toEqual([]);
   });
