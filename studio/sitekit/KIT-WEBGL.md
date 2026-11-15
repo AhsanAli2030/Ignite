@@ -1,12 +1,13 @@
 
 ## 3D WebGL pieces
 
-This site is **3D WebGL**: the person asked for real 3D, drawn live with three.js. These pieces are for it alone; three.js
-itself is never imported (the kit draws it). Every piece loads its 3D only when it nears the screen, takes the site's own
-colours, and has a still in the server's HTML: a glow for a drawn scene, the model's render for a model, with its words,
-features and colourways as real text and buttons. Without WebGL or JavaScript that still is what shows. The pieces that
-show a product are **handled by the visitor**: dragged (or swiped sideways) to turn, pinched or buttoned to zoom, turned
-to a view, a feature, a colourway. Under reduced motion they still draw, but nothing moves unless the visitor moves it.
+The person chose **3D WebGL** for this site: real 3D, drawn live with three.js. These pieces exist only on a site whose
+person chose it; three.js itself is never imported (the kit draws it). Every piece loads its 3D only when it nears the
+screen, takes the site's own colours, and has a still in the server's HTML: a glow for a drawn scene, the model's render
+for a model, with its words, features and colourways as real text and buttons. Without WebGL or JavaScript that still is
+what shows. The pieces that show a product are **handled by the visitor**: dragged (or swiped sideways) to turn, pinched
+or buttoned to zoom, turned to a view, a feature, a colourway. Under reduced motion they still draw, but nothing moves
+unless the visitor moves it.
 
 Models are `model:<key>` exactly as the plan gives them. A model's colourways ("looks") and features ("hotspots") were
 set by the plan on the model itself: pieces show them without being told; a `look` prop is one of those names.

@@ -9,7 +9,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { ArrowRight, ArrowUp, PanelRightOpen } from 'lucide-react';
 import { toast } from 'sonner';
-import { SITE_REVIEW_AT, SITE_DIMENSIONS, SITE_STAGES, applySitePatch, isBlocked, siteCoverage, siteLint, siteStageOf, type SiteBrief, type SiteDimensionKey } from 'studio-shared';
+import { SITE_REVIEW_AT, SITE_DIMENSIONS, SITE_STAGES, applySitePatch, hasStyle, isBlocked, siteCoverage, siteLint, siteStageOf, type SiteBrief, type SiteDimensionKey } from 'studio-shared';
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
 import { AgentAvatar } from '@/components/studio/avatar/agent-avatar';
 import { EmptyNote, Ghost, Kbd } from '@/components/studio/primitives';
@@ -228,8 +228,8 @@ export function SiteInterview({ slug }: { slug: string }) {
               </div>
             )}
             <ExperienceChoice slug={slug} value={brief.experience} disabled={busy} className="mb-3" />
-            {brief.experience === 'webgl' && <OwnModels slug={slug} className="mb-3" />}
-            {brief.experience === 'cinematic' && <OwnVideos slug={slug} className="mb-3" />}
+            {(hasStyle(brief, 'webgl') || hasStyle(brief, 'depth')) && <OwnModels slug={slug} className="mb-3" />}
+            {hasStyle(brief, 'cinematic') && <OwnVideos slug={slug} className="mb-3" />}
             <form onSubmit={(e) => { e.preventDefault(); send(draft); }} className={cn('overflow-hidden rounded-lg border bg-card shadow-[var(--shadow-sm)] transition-colors focus-within:border-foreground/50', voice.listening ? 'border-danger/40' : 'border-border-strong')}>
               {voice.listening && <Listening d={dictate} />}
               {assets.length > 0 && <AssetChips slug={slug} assets={assets} className="border-b border-border px-3 py-2.5" />}

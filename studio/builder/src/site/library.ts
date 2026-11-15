@@ -12,7 +12,7 @@
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { MOTION_EFFECTS, siteBriefSchema, type SiteBrief } from 'studio-shared';
+import { MOTION_EFFECTS, STYLE_IDS, siteBriefSchema, type SiteBrief } from 'studio-shared';
 import { z } from 'zod';
 import { supportedFonts } from '../fonts.ts';
 import { AXES, KNOWN, closest, isFingerprint, rulesFrom, type Fingerprint } from './axes.ts';
@@ -51,8 +51,11 @@ export const systemSchema = z.object({
     mood: z.string().default(''), surface: z.enum(['light', 'dark', 'mixed']).default('light'), density: z.enum(['sparse', 'moderate', 'dense']).default('moderate'),
     /** Words a shortlist may also match on (a brand document's tags): never shown to a visitor. */
     aliases: z.array(z.string()).default([]),
-    /** Made for a site of this style (cinematic, depth, webgl): offered only to one, and never to any other. */
-    experience: z.enum(['cinematic', 'depth', 'webgl']).optional(),
+    /**
+     * Made for a site of these styles: one (cinematic, depth, webgl, stored as the string, as before) or a Premium
+     * combination (stored as the list). Offered only to a site with the same set, and never to any other.
+     */
+    experience: z.union([z.enum(STYLE_IDS), z.array(z.enum(STYLE_IDS)).min(2)]).optional(),
     /** Saved before the styles had one field: true is the cinematic style. */
     cinematic: z.boolean().optional(),
   }),

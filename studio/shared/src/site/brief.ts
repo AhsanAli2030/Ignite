@@ -15,11 +15,22 @@ export const IMAGERY = ['photography', 'illustration', 'abstract', 'typographic'
 export const MOTION_LEVELS = ['calm', 'lively', 'bold'] as const;
 export const ASSET_KINDS = ['logo', 'photo'] as const;
 /**
- * The site's style, one at most: cinematic (video), depth (3D parallax, no WebGL) or webgl (three.js scenes). Only the
- * person chooses it, with the cards on the interview (never an agent); with `standard` a site is made exactly as before.
+ * The site's styles: none, one or several of cinematic (video), depth (3D parallax, no WebGL) and webgl (three.js
+ * scenes). Only the person chooses them, with the cards on the interview (never an agent). With none a site is made
+ * exactly as before; with one, that style's site; with two or three, a Premium site that choreographs them together.
  */
-export const EXPERIENCES = ['standard', 'cinematic', 'depth', 'webgl'] as const;
-export type Experience = (typeof EXPERIENCES)[number];
+export const STYLE_IDS = ['cinematic', 'depth', 'webgl'] as const;
+export type Style = (typeof STYLE_IDS)[number];
+/** The styles in the fixed order, no repeats: the same set always reads the same. */
+export type Experience = Style[];
+/** Kept for old readers: `standard` was the name of no style. */
+export const EXPERIENCES = ['standard', ...STYLE_IDS] as const;
+
+/** Any stored shape of the styles, as the list: 'standard' → [], 'depth' → ['depth'], a list kept in order. */
+export function normaliseExperience(raw: unknown): Style[] {
+  const items = Array.isArray(raw) ? raw : typeof raw === 'string' ? [raw] : [];
+  return STYLE_IDS.filter((s) => items.includes(s));
+}
 
 export const sitePageSchema = z.object({
   key,
@@ -92,11 +103,15 @@ export const siteSourceSchema = z.object({
   skipped: z.array(z.string()).default([]),
 });
 
-/** A brief saved before the styles had one field: `cinematic: true` is the cinematic style. */
+/**
+ * A brief saved before the styles were a list: one string ('standard', 'depth', …), or older still `cinematic: true`.
+ * Every shape reads as the list.
+ */
 const withExperience = (raw: unknown) => {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return raw;
   const { cinematic, ...rest } = raw as Record<string, unknown>;
-  return rest.experience === undefined && cinematic === true ? { ...rest, experience: 'cinematic' } : rest;
+  const experience = rest.experience === undefined && cinematic === true ? ['cinematic'] : normaliseExperience(rest.experience);
+  return { ...rest, experience };
 };
 
 export const siteBriefSchema = z.preprocess(withExperience, z.object({
@@ -145,7 +160,7 @@ export const siteBriefSchema = z.preprocess(withExperience, z.object({
   motion: z.object({ level: z.enum(MOTION_LEVELS).default('lively'), ideas: z.array(z.string()).default([]) }).default({ level: 'lively', ideas: [] }),
   seo: z.object({ title: z.string().default(''), description: z.string().default('') }).default({ title: '', description: '' }),
   openQuestions: z.array(z.string()).default([]),
-  experience: z.enum(EXPERIENCES).default('standard'),
+  experience: z.array(z.enum(STYLE_IDS)).default([]).transform(normaliseExperience),
 }));
 
 export type SiteBrief = z.infer<typeof siteBriefSchema>;

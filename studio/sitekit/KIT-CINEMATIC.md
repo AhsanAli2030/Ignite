@@ -1,11 +1,11 @@
 
 ## Cinematic pieces
 
-This site is **Cinematic**: the person asked for film. These pieces are for it alone. Its clips are `video:<key>`
-(chosen by the plan, cut to their best seconds, graded in one look, looped, framed upright for phones, encoded small);
-never write a raw `<video>` or `<canvas>`. Every clip plays muted, only while in view, AV1 first; the page gets one
-"Pause video" switch on its own (never add one). Every piece is its poster and its words without JavaScript, under
-reduced motion and with data saving on, so the words are always in the server's HTML.
+The person chose **Cinematic** for this site: film. These pieces exist only on a site whose person chose it. Its clips
+are `video:<key>` (chosen by the plan, cut to their best seconds, graded in one look, looped, framed upright for phones,
+encoded small); never write a raw `<video>` or `<canvas>`. Every clip plays muted, only while in view, AV1 first; the
+page gets one "Pause video" switch on its own (never add one). Every piece is its poster and its words without
+JavaScript, under reduced motion and with data saving on, so the words are always in the server's HTML.
 
 The plan's `cinema` look says how the film feels: its `grade` (already in the footage), its `film` (grain, vignette,
 cinema bars: pass them where a piece takes `film`), its `pace` (slow: few long shots; cut: brisker) and its `type`

@@ -7,7 +7,7 @@ import { motionStore, useClipCount, usePaused } from './motion';
 
 /**
  * The page's one "pause the video" switch: fixed in a corner while any clip is playing on the page, by keyboard as by
- * pointer. Mounted by the clips themselves (into the body, once), so a writer never places it.
+ * pointer (bottom left on a wide screen, bottom right on a phone, clear of an opening's actions). Mounted by the clips themselves (into the body, once), so a writer never places it.
  */
 export function MotionToggle() {
   const count = useClipCount();
@@ -22,7 +22,8 @@ export function MotionToggle() {
       data-motion-toggle=""
       onClick={() => motionStore.setPaused(!paused)}
       aria-pressed={paused}
-      className="kit-motion-toggle fixed bottom-4 left-4 z-40 inline-flex items-center gap-2 rounded-full border border-rule bg-canvas/80 px-3 py-1.5 text-xs font-medium text-ink backdrop-blur-md"
+      // on a phone, the right-hand corner: the actions of an opening sit at the left, on the bottom of the screen
+      className="kit-motion-toggle fixed bottom-4 right-4 z-40 md:left-4 md:right-auto inline-flex items-center gap-2 rounded-full border border-rule bg-canvas/80 px-3 py-1.5 text-xs font-medium text-ink backdrop-blur-md"
     >
       {paused ? <Play className="size-3.5" aria-hidden="true" /> : <Pause className="size-3.5" aria-hidden="true" />}
       {paused ? 'Play video' : 'Pause video'}

@@ -4,8 +4,8 @@
  */
 import { copyFileSync, cpSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import type { SiteAsset, SiteBrief, SiteLook, SitePlan } from 'studio-shared';
-import { KIT_DIR, ROOT, pageFile, siteDir, specDir, writeAtomic } from './common.ts';
+import { stylesOf, type SiteAsset, type SiteBrief, type SiteLook, type SitePlan, type Style } from 'studio-shared';
+import { KIT_DIR, ROOT, pageFile, readBrief, siteDir, specDir, writeAtomic } from './common.ts';
 import { footerStubSource, generated, headerStubSource, pageRouteSource, sectionFile, sectionStubSource } from './generate.ts';
 import { readModels, modelsDir } from './model-source.ts';
 import { readVideos, videosDir } from './video-source.ts';
@@ -57,6 +57,16 @@ function packageJson(slug: string, webPort: number) {
   }, null, 2);
 }
 
+/** The styles in the site's brief (none when it has no brief yet). */
+function briefStyles(slug: string): Style[] {
+  const file = path.join(specDir(slug), 'brief.json');
+  try {
+    return existsSync(file) ? stylesOf(readBrief(file)) : [];
+  } catch {
+    return [];
+  }
+}
+
 /** Copies the uploads into public/media and rewrites the lookup: run again whenever new ones arrive. */
 export function syncAssets(slug: string, assets: SiteAsset[]) {
   const dir = siteDir(slug);
@@ -94,11 +104,12 @@ export function syncPictures(slug: string) {
 }
 
 /**
- * A WebGL site's 3D models into public/media/models/<key>/, their lookup into src/site/models.ts, and the credits its
+ * A WebGL (or 3D parallax) site's 3D models into public/media/models/<key>/, their lookup into src/site/models.ts, and the credits its
  * footer shows into src/site/credits.ts. Every site has both files, which the kit imports: on any other site, empty.
  */
 export function syncModels(slug: string) {
   const dir = siteDir(slug);
+  const live = briefStyles(slug).includes('webgl');
   const target = path.join(dir, 'public', 'media', 'models');
   const models = readModels(slug);
   rmSync(target, { recursive: true, force: true });
@@ -107,8 +118,8 @@ export function syncModels(slug: string) {
     const from = path.join(modelsDir(slug), m.key);
     if (!existsSync(path.join(from, m.files.glb))) continue;
     // the site needs the model and its still; Studio's other renders stay in the spec. A model rendered for a parallax
-    // site (taken apart, turned) is shown only as those pictures: it never needs its GLB.
-    const flat = !!(m.cut?.length || m.turn);
+    // site (taken apart, turned) is shown only as those pictures: it needs its GLB only when the site is 3D WebGL too.
+    const flat = !!(m.cut?.length || m.turn) && !live;
     mkdirSync(path.join(target, m.key), { recursive: true });
     for (const f of flat ? [m.files.poster] : [m.files.glb, m.files.poster]) copyFileSync(path.join(from, f), path.join(target, m.key, f));
     if (m.cut?.length && existsSync(path.join(from, 'cut'))) cpSync(path.join(from, 'cut'), path.join(target, m.key, 'cut'), { recursive: true });

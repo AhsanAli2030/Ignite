@@ -2,7 +2,7 @@
 import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { STYLES, styleOf, siteAssetSchema, siteBriefSchema, siteLookSchema, sitePlanSchema, siteReferenceSchema, type SiteAsset, type SiteBrief, type SiteLook, type SitePlan, type SiteReference } from 'studio-shared';
+import { STYLES, isPremiumStyles, stylesOf, siteAssetSchema, siteBriefSchema, siteLookSchema, sitePlanSchema, siteReferenceSchema, type SiteAsset, type SiteBrief, type SiteLook, type SitePlan, type SiteReference } from 'studio-shared';
 import { z } from 'zod';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -23,15 +23,22 @@ export function need(name: string): string {
 export const specDir = (slug: string) => path.join(ROOT, 'site-specs', slug);
 export const siteDir = (slug: string) => path.join(ROOT, 'gen-sites', slug);
 export const KIT_DIR = path.join(ROOT, 'studio', 'sitekit');
-/** The kit's reference, and the pieces of the site's style only for a site whose person chose it. */
+/**
+ * The kit's reference, and the pieces of each style the person chose, only for their site. A Premium site (two or
+ * three styles) also gets KIT-PREMIUM.md, before the styles' own docs: how they share one site.
+ */
 export const kitDoc = (brief?: Pick<SiteBrief, 'experience'> | null) => {
-  const style = styleOf(brief);
-  return `${readFileSync(path.join(KIT_DIR, 'KIT.md'), 'utf8')}${style ? readFileSync(path.join(KIT_DIR, STYLES[style].kitDoc), 'utf8') : ''}`;
+  const styles = stylesOf(brief);
+  const read = (f: string) => readFileSync(path.join(KIT_DIR, f), 'utf8');
+  return `${read('KIT.md')}${isPremiumStyles(styles) ? read('KIT-PREMIUM.md') : ''}${styles.map((s) => read(STYLES[s].kitDoc)).join('')}`;
 };
-/** A prompt addendum of the site's style (`plan-content` → plan-content-depth.md), or nothing for a standard site. */
+/**
+ * The prompt addenda of the site's styles (`plan-content` → plan-content-depth.md), or nothing for a standard site. A
+ * Premium site gets the premium preface first (plan-content-premium.md), then each chosen style's addendum.
+ */
 export const stylePrompt = (base: string, brief?: Pick<SiteBrief, 'experience'> | null) => {
-  const style = styleOf(brief);
-  return style ? prompt(`${base}-${style}.md`) : '';
+  const styles = stylesOf(brief);
+  return [...(isPremiumStyles(styles) ? [prompt(`${base}-premium.md`)] : []), ...styles.map((s) => prompt(`${base}-${s}.md`))].join('\n\n');
 };
 
 /**

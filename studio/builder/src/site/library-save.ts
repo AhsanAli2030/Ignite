@@ -10,7 +10,7 @@ import { readFileSync, readdirSync, existsSync } from 'node:fs';
 import path from 'node:path';
 import { tool } from '@anthropic-ai/claude-agent-sdk';
 import { z } from 'zod';
-import { styleOf, type SiteAsset, type SiteBrief } from 'studio-shared';
+import { stylesOf, type SiteAsset, type SiteBrief, type Style } from 'studio-shared';
 import { abort, def, reply, run, type Agent } from '../agent.ts';
 import { log } from '../events.ts';
 import { supportedFonts } from '../fonts.ts';
@@ -20,6 +20,9 @@ import { distanceTo, findLeaks, IDEA_FILE, IDEA_NAME, candidates, importOrder, l
 import { LiveTypes } from './live-types.ts';
 import { readFullDirection, type Direction } from './seed.ts';
 import type { Fingerprint } from './axes.ts';
+
+/** A card's styles: none left out, one as its name (as before), a Premium set as the list. */
+const cardStyles = (styles: Style[]) => (styles.length === 0 ? {} : { experience: styles.length === 1 ? styles[0] : styles });
 
 const LIBRARIAN_MODEL = 'claude-sonnet-5-5';
 /** A new design must differ from every one in the library by more than this many axes. */
@@ -121,7 +124,7 @@ export async function prepare(slug: string, brief: SiteBrief, assets: SiteAsset[
   let result: Prepared | null = null;
   let compiler: LiveTypes | null = null;
   // a shared design can't use anyone's uploads: no asset keys exist for it
-  const checkCtx = await loadCheckContext([], { style: styleOf(brief) });
+  const checkCtx = await loadCheckContext([], { styles: stylesOf(brief) });
 
   const submit = def(tool('generalise', 'The design with the client taken out: its name and card, the swaps, the renames and which piece is the idea.', shape, async (said: Said) => {
     const done = apply(original, pieces, said);
@@ -147,7 +150,7 @@ export async function prepare(slug: string, brief: SiteBrief, assets: SiteAsset[
       if (!problems.length) {
         const system = {
           v: 1 as const, id: makeId(said.name, originOf(slug)), status: 'proven' as const, origin: originOf(slug), createdAt: new Date().toISOString().slice(0, 10),
-          card: { summary: said.summary, suits: said.suits, avoid: said.avoid, mood: said.mood, surface: said.surface, density: said.density, aliases: said.aliases, ...(styleOf(brief) ? { experience: styleOf(brief)! } : {}) },
+          card: { summary: said.summary, suits: said.suits, avoid: said.avoid, mood: said.mood, surface: said.surface, density: said.density, aliases: said.aliases, ...cardStyles(stylesOf(brief)) },
           fingerprint: direction!.fingerprint as Fingerprint,
           family: {
             name: said.name, idea: said.idea, photos: f.photos, paper: f.paper,

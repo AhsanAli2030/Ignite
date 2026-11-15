@@ -1,12 +1,13 @@
 
 ## 3D parallax pieces
 
-This site is **3D Parallax**: the person asked for depth as the page scrolls. These pieces are for it alone. They are
-built from real 3D transforms (perspective and depth), SVG and canvas, never WebGL: a model on this site is pictures of
-it that Studio rendered (its parts, a turn). Each owns its 3D wrappers: never put `overflow-hidden`, `filter`,
-`opacity`, `blur`, `clip-path`, `mask`, `mix-blend-*` or `backdrop-*` classes on them or on their direct wrapper (any
-of those flattens the depth). Every one is the flat, finished layout without JavaScript and under reduced motion, so the
-words are always in the server's HTML.
+The person chose **3D Parallax** for this site: depth as the page scrolls. These pieces exist only on a site whose
+person chose it. They are built from real 3D transforms (perspective and depth), SVG and canvas, never WebGL: through
+them a model is pictures of it that Studio rendered (its parts, a turn). Only on a site that is also 3D WebGL do the
+WebGL pieces show the same model live. Each owns its 3D wrappers: never put `overflow-hidden`, `filter`, `opacity`,
+`blur`, `clip-path`, `mask`, `mix-blend-*` or `backdrop-*` classes on them or on their direct wrapper (any of those
+flattens the depth). Every one is the flat, finished layout without JavaScript and under reduced motion, so the words
+are always in the server's HTML.
 
 The plan's `depth_world` says what this site's depth is made of (a drawn landscape, photos cut into planes, a product
 taken apart, a gallery, an architecture of lines): use its pieces, its `camera`, its `atmosphere` and its `reveal`
