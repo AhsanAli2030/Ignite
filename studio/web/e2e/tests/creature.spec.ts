@@ -320,6 +320,36 @@ test.describe('a perch in a scroller', () => {
   });
 });
 
+test.describe('Gather peeks', () => {
+  test('peeks: with little room above its perch it stands behind the edge, whole when carried, behind it again when let go', async ({ page, request }) => {
+    const WHOLE = 84;   // the hit box of a whole Gather: 76 px, and 4 px all round (place.ts BODY_PX)
+    await scenario(request, 'SPEC_READY');
+    await page.goto('/p/harbour?view=plan');
+    await expect(page.locator('.k-approval').filter({ hasText: /The plan is ready/ })).toBeVisible();
+    await isShown(page, CREATURE, 30_000);
+    await page.mouse.move(2, 2);
+    const perch = page.locator('.k-composer').first(), again = page.getByRole('button', { name: 'Try another look' });
+    const height = async () => (await bodyBox(page))?.height ?? 0;
+    /** Behind the composer's edge: its hit box ends there, and is short of a whole body. */
+    const sunk = async () => { const [b, p] = [await bodyBox(page), await perch.boundingBox()]; return !!b && !!p && Math.abs(b.y + b.height - p.y) <= 2 && b.height < WHOLE - 10 && b.x + b.width / 2 >= p.x && b.x + b.width / 2 <= p.x + p.width; };
+    await expect.poll(sunk, { message: 'sunk behind the composer\'s edge', timeout: 15_000 }).toBe(true);
+    const [b, t] = [(await bodyBox(page))!, (await again.boundingBox())!];
+    expect(b.x < t.x + t.width && b.x + b.width > t.x && b.y < t.y + t.height && b.y + b.height > t.y, `Gather's hit box ${JSON.stringify(b)} is over "Try another look" ${JSON.stringify(t)}`).toBe(false);
+    // pressed and carried: whole
+    await page.mouse.move(b.x + b.width / 2, b.y + b.height - 10);
+    await page.mouse.down();
+    await expect.poll(height, { message: 'whole under a hand', timeout: 5000 }).toBeGreaterThanOrEqual(WHOLE - 1);
+    await page.mouse.move(b.x + b.width / 2 + 30, b.y - 60, { steps: 6 });
+    await expect.poll(() => page.evaluate(() => (document.querySelector('.k-creature__hit') as HTMLElement).hasAttribute('data-pressed'))).toBe(true);
+    expect(await height(), 'whole when carried').toBeGreaterThanOrEqual(WHOLE - 1);
+    // let go over the composer: it lands there and is behind its edge again
+    const p = (await perch.boundingBox())!;
+    await page.mouse.move(p.x + p.width / 2, p.y - 40, { steps: 8 });
+    await page.mouse.up();
+    await expect.poll(sunk, { message: 'sunk again where it landed', timeout: 15_000 }).toBe(true);
+  });
+});
+
 test.describe('Cinder stays', () => {
   test.describe('forced', () => {
     test.use({ body: 'cinder' });
