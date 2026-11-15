@@ -22,7 +22,8 @@ export function Scenery({ kind, seed, hour = 'dusk', finish = 'flat', className 
   const rnd = seeded(`sun:${seed}`);
   const sun = { left: `${10 + rnd() * 70}%`, top: `${6 + rnd() * 18}%`, width: `${16 + rnd() * 8}%` };
   return (
-    <div aria-hidden="true" data-fit-allow="" data-hour={hour} data-dark={dark ? '' : undefined} className={cn('kit-landscape relative overflow-hidden', className)}>
+    // its own tone: a dusk view keeps its pale sky inside a dark section, and a night view its dark one on a light page
+    <div aria-hidden="true" data-fit-allow="" data-tone={dark ? 'cinema' : 'canvas'} data-hour={hour} data-dark={dark ? '' : undefined} className={cn('kit-landscape relative overflow-hidden', className)}>
       <div className="kit-ls-sky absolute inset-0" />
       {dark && <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="xMidYMin slice" className="absolute inset-0 h-full w-full"><path d={stars(seed, 50)} className="kit-ls-stars" /></svg>}
       <div className="kit-ls-sun absolute" style={sun} />

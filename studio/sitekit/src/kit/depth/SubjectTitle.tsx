@@ -44,7 +44,12 @@ export function SubjectTitle({ scene, title, as: Tag = 'h1', frame = true, child
   const cut = pic.cutout;
   // the photo at its own shape, as tall as the screen and standing on its bottom edge: a portrait stands whole in a wide
   // screen; a wide photo on a phone is cropped at the sides, around its subject
-  const box: CSSProperties = { aspectRatio: `${pic.width} / ${pic.height}`, height: '100%', left: `${50 - (pic.focal[0] - 0.5) * (ratio > 1 ? 60 : 20)}%` };
+  // (a little shorter on a phone, so the head clears the title)
+  const tall = phone ? 0.86 : 1;
+  const box: CSSProperties = { aspectRatio: `${pic.width} / ${pic.height}`, height: `${tall * 100}%`, left: `${50 - (pic.focal[0] - 0.5) * (ratio > 1 ? 60 : 20)}%` };
+  // the title sits just above the subject's head, which covers its lower part: like a cover, it still reads
+  const head = (1 - tall + pic.box[1] * tall) * 100;
+  const titleTop = `max(9%, calc(${(head + 5).toFixed(1)}% - 0.78 * var(--st-size)))`;
   return (
     <section ref={ref} data-tone="cinema" data-depth="" className={cn('relative isolate flex min-h-[100svh] flex-col justify-end overflow-hidden', className)}>
       {/* the rest of the screen: the background, wide, soft and dark */}
@@ -60,10 +65,10 @@ export function SubjectTitle({ scene, title, as: Tag = 'h1', frame = true, child
         <span className="kit-video-scrim" data-strength="soft" />
       </motion.div>
       {/* the title is the page's real heading; the subject in front hides some of it, as on a cover */}
-      <div className="pointer-events-none absolute inset-x-0 -z-20 flex justify-center px-[var(--gutter)]" style={{ top: `${Math.max(9, Math.min(40, pic.box[1] * 100 + 3))}%` }}>
+      <div className="pointer-events-none absolute inset-x-0 -z-20 flex justify-center px-[var(--gutter)] [--st-size:clamp(4rem,1rem+14vw,16rem)]" style={{ top: titleTop }}>
         {/* the subject stands in front of the title on purpose: what is behind its letters is partly the subject */}
         <motion.div data-fit-skip="" style={on ? { y: titleY, x: leanX } : undefined}>
-          <Tag className="text-center font-heading text-[clamp(4rem,1rem+14vw,16rem)] font-bold uppercase leading-[0.82]">
+          <Tag className="text-center font-heading text-[length:var(--st-size)] font-bold uppercase leading-[0.82]">
             <motion.span className="block" style={on ? { letterSpacing: spread } : undefined}>{title}</motion.span>
           </Tag>
         </motion.div>
