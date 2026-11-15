@@ -219,6 +219,9 @@ test.describe('the creature takes over', () => {
     expect(Math.hypot(seen[seen.length - 1].x - seen[0].x, seen[seen.length - 1].y - seen[0].y), 'it went to another place (px)').toBeGreaterThan(50);
     const between = seen.filter((s) => places.every((p) => Math.hypot(s.x - p.x, s.y - p.y) > 8));
     expect(between, `frames it was drawn in away from every place it rested at (${places.length} places: ${places.map((p) => `${Math.round(p.x)},${Math.round(p.y)}`).join(' ')})`).toEqual([]);
+    // ... and it is never carried more than 40 px between two frames while it is drawn above 0.5: a long move is a fade out, a put and a fade in
+    const jumps = at.slice(1).flatMap((s, i) => (s.o > 0.5 && at[i].o > 0.5 ? [Math.hypot(s.x - at[i].x, s.y - at[i].y)] : []));
+    expect(Math.max(0, ...jumps), 'the largest move between two frames it was drawn above 0.5 in (px)').toBeLessThanOrEqual(40);
   });
 
   test('cross-fade: Cinder fades out as Gather fades in, never both drawn', async ({ page }) => {
