@@ -8,7 +8,7 @@ import './creature.css';
 import type { BodyFactory, CreatureName } from './body';
 import { createDriver, type DriveInput, type DriveMood } from './drive';
 import { clamp, reduced } from './math';
-import { BOX, CONTROL, TEXT_FIELD, clipOf, roomAt, scrollersOf, seatFor, seen, type Foot } from './place';
+import { BOX, CONTROL, TEXT_FIELD, clipOf, roomAt, scrollersOf, seatFor, seen, type Box, type Foot } from './place';
 import { createSays } from './says';
 import type { Stage } from './stage';
 
@@ -72,7 +72,7 @@ async function start(o: LiveOptions): Promise<CreatureLive> {
   return (current = build(o, mod, stage, hooks));
 }
 
-type Seat = { el: Element; /** Its middle, as an offset from the edge's left. */ px: number; /** The clear height above the edge there (place.ts `roomAt`). */ room: number; chain: Element[]; /** How far the window and its scrollers are scrolled, as a sum: a change is a scroll, and the perch is followed 1:1. */ sig: number };
+type Seat = { el: Element; /** Its middle, as an offset from the edge's left. */ px: number; /** The clear height above the edge there (place.ts `roomAt`), and the size it is drawn at there (`sizeAt`). */ room: number; size: number; chain: Element[]; /** How far the window and its scrollers are scrolled, as a sum: a change is a scroll, and the perch is followed 1:1. */ sig: number };
 const scrollSig = (chain: Element[]) => chain.reduce((a, e) => a + e.scrollTop + e.scrollLeft, scrollX + scrollY);
 type Trip = { el: Element; res: (ok: boolean) => void; viaHome: boolean };
 const noop = () => {};
@@ -90,14 +90,17 @@ function build(o: LiveOptions, mod: typeof import('./stage'), stage: Stage, hook
     audience: () => !layer.hidden && !document.hidden,
     typing: () => { const a = document.activeElement as HTMLInputElement | null; return !!a?.matches?.(TEXT_FIELD) && !!a.value; },
   });
-  const L = stage.layout;
+  const L = stage.layout, size = M.spring({ value: 1, response: .3 });   // size: how big it is drawn, 1 to .7 (`sizeAt`)
+  /** The layout as the page sees it, at size `s`: the canvas's (at full size) scaled about the point it stands on. Everything outside the canvas reads the layout here; the hit box, in the canvas, reads `L`. */
+  const lay = (s = size.value) => ({ w: L.bodyW * s, h: L.bodyH * s, unit: L.unit * s, rise: (L.ground - L.bodyY) * s, stand: (L.ground - L.bodyY + L.bodyH / 2) * s });
+  /** What it takes up above an edge at size `s`. */
+  const foot = (s?: number): Foot => { const b = lay(s); return { hw: b.w / 2 + 6, hh: b.stand + 6 }; };
   /** The hit box and the clear-spot check come from the body's own size. Its height is the part that shows (`frame`). */
   let hitH = 0;
-  const fitBody = () => { hit.style.cssText = `left:${BOX / 2 - L.bodyW / 2 - 4}px;top:${L.bodyY - L.bodyH / 2 - 4}px;width:${L.bodyW + 8}px;height:${hitH = L.bodyH + 8}px`; };
-  /** From the perch's edge up to the middle of the body, and to the top of it. */
-  const rise = () => L.ground - L.bodyY;
-  const stand = () => rise() + L.bodyH / 2;
-  const foot = (): Foot => ({ hw: L.bodyW / 2 + 6, hh: stand() + 6 });
+  const fitBody = () => {
+    hit.style.cssText = `left:${BOX / 2 - L.bodyW / 2 - 4}px;top:${L.bodyY - L.bodyH / 2 - 4}px;width:${L.bodyW + 8}px;height:${hitH = L.bodyH + 8}px`;
+    group.style.transformOrigin = `${BOX / 2}px ${L.ground}px`;   // it is sized about the point it stands on
+  };
   fitBody();
 
   // ---- state
@@ -120,8 +123,8 @@ function build(o: LiveOptions, mod: typeof import('./stage'), stage: Stage, hook
   /** The first home that can be seen, else the first (as Kiln's Cinder does): a folded pane's composer is still in the page, laid out to nothing, and the rail's foot is home then. */
   const homeEl = () => { const all = [...document.querySelectorAll(api.homeSelector)]; return all.find((e) => seen(e)) ?? all[0] ?? null; };
   const onScreen = () => {
-    const b = mode === 'drag' || !seat ? clipOf([]) : clipOf(seat.chain), hw = L.bodyW / 2 + 8;
-    return pos.x.value + hw > b.l && pos.x.value - hw < b.r && pos.y.value > b.t && pos.y.value - rise() - L.bodyH / 2 - 8 < b.b;
+    const b = mode === 'drag' || !seat ? clipOf([]) : clipOf(seat.chain), hw = lay().w / 2 + 8;
+    return pos.x.value + hw > b.l && pos.x.value - hw < b.r && pos.y.value > b.t && pos.y.value - lay().stand - 8 < b.b;
   };
   /**
    * Where the seat's spot on the edge is now, with the hit box inside the window across (a perch narrower than the body, or too near the window's edge, is stood on
@@ -133,15 +136,22 @@ function build(o: LiveOptions, mod: typeof import('./stage'), stage: Stage, hook
     if (!seat?.el.isConnected) return null;
     const r = seat.el.getBoundingClientRect();
     if (!r.width && !r.height) return null;
-    const m = L.bodyW / 2 + 10, hx = L.bodyW / 2 + 5;   // the hit box is 4 px wider than the body all round, and 1 px more for the device pixel it is placed on
-    const x = r.left + (r.width > 2 * m ? clamp(seat.px, m, r.width - m) : r.width / 2), c = clipOf(seat.chain);
-    return { x: x > c.l && x < c.r ? clamp(x, hx, innerWidth - hx) : x, y: r.top };
+    return { x: spotX(r, seat.px, size.value, clipOf(seat.chain)), y: r.top };
+  };
+  /** Its x on the edge of `r` for the spot `px` along it, at size `s`. */
+  const spotX = (r: DOMRect, px: number, s: number, c: Box) => {
+    const w = lay(s).w, m = w / 2 + 10, hx = w / 2 + 5;   // the hit box is 4 px wider than the body all round, and 1 px more for the device pixel it is placed on
+    const x = r.left + (r.width > 2 * m ? clamp(px, m, r.width - m) : r.width / 2);
+    return x > c.l && x < c.r ? clamp(x, hx, innerWidth - hx) : x;
   };
   /**
    * The room it has beyond a whole body, in px, where it stands: negative, and it sits lower by that much, behind the edge (nothing of it is drawn under the edge). In the air, in a hand,
    * on a trip to another perch: none (it is whole). A shuffle along the same edge keeps it; so does a fade out (under reduced motion, a trip: `sit` sets it again where it comes in).
    */
   const slack = () => (!seat || pressed || mode === 'drag' || (mode === 'glide' && trip) ? Infinity : seat.room - foot().hh);
+  /** How far it sits lower, and how big it is drawn, where it is now. */
+  const sunk = () => Math.max(0, -slack());
+  const sizeNow = () => (seat && slack() !== Infinity ? seat.size : 1);
   const setMood = (m: CinderMood) => {
     if (m !== mood) drv.wobble();
     mood = m; clearTimeout(doneTimer);
@@ -154,17 +164,30 @@ function build(o: LiveOptions, mod: typeof import('./stage'), stage: Stage, hook
     for (const t of [trip, waiting, pending]) t?.res(false);
     trip = waiting = pending = null;
   };
+  /**
+   * The size at a spot `px` along el's edge: the largest of 1, .9, .8 and .7 at which its eyes show (`room - 6 >= peek * size`, the room measured for that size's footprint,
+   * standing where it would stand at that size), else .7; and the room there.
+   */
+  function sizeAt(el: Element, px: number, chain: Element[]) {
+    const r = el.getBoundingClientRect(), c = clipOf(chain);
+    let s = 1, room = 0;
+    for (s of [1, .9, .8, .7]) { room = roomAt(spotX(r, px, s, c), r.top, foot(s), c.t, el); if (room - 6 >= L.peek * s) break; }
+    return { size: s, room };
+  }
+  /** The spot on el's edge nearest `from` with room for all of it, else the one with most (place.ts `seatFor`), and the size and the room there. */
+  const fit = (el: Element, from: number, chain: Element[]) => { const s = seatFor(el, from, foot(1), chain); return { px: s.px, ...sizeAt(el, s.px, chain) }; };
   function sit(el: Element, nearX?: number) {
     clearTimeout(fadeTimer);   // a fade still on its way to another place must not end by putting it back there (that fade's own timer is the one calling this)
-    const chain = scrollersOf(el), s = seatFor(el, nearX ?? (pos.x.value > 0 ? pos.x.value : el.getBoundingClientRect().left), foot(), chain);
-    seat = { el, px: s.px, room: s.room, chain, sig: scrollSig(chain) };
+    const chain = scrollersOf(el), s = fit(el, nearX ?? (pos.x.value > 0 ? pos.x.value : el.getBoundingClientRect().left), chain);
+    seat = { el, ...s, chain, sig: scrollSig(chain) };
+    mode = 'rest'; size.set(sizeNow());   // simply there: sized and sunk already
     const t = at();   // none for a perch with no layout: the next look sends it home, from where it came
     if (t) pos.set(t.x, t.y); else if (nearX !== undefined) pos.x.set(nearX);
-    mode = 'rest'; still = 99; sink.set(Math.max(0, -slack())); wake();   // simply there: sunk already
+    still = 99; sink.set(sunk()); wake();
   }
   function glideTo(el: Element, res: (ok: boolean) => void, throwAt?: number) {
-    const chain = scrollersOf(el), was = seat, s = seatFor(el, throwAt ?? pos.x.value, foot(), chain);
-    seat = { el, px: s.px, room: s.room, chain, sig: scrollSig(chain) };
+    const chain = scrollersOf(el), was = seat, s = fit(el, throwAt ?? pos.x.value, chain);
+    seat = { el, ...s, chain, sig: scrollSig(chain) };
     const t = at();
     if (!t) { seat = was; if (mode === 'drag') mode = 'rest'; res(false); return; }   // a perch with no layout is no place to glide to (let go over one, it stays where it is)
     const dist = Math.hypot(t.x - pos.x.value, t.y - pos.y.value), response = clamp(.3 + dist / 2600, .3, .62);
@@ -191,15 +214,16 @@ function build(o: LiveOptions, mod: typeof import('./stage'), stage: Stage, hook
     if (reduced()) { fadeTo(el, res); return; }
     glideTo(el, res);
   }
-  /** On the edge and let alone: the room above it is measured again, and it moves aside if text or a control has come over it and a spot where all of it fits, or (its eyes not seen) one with more room, is near. */
+  /** On the edge and let alone: its room and size are measured again, and it moves aside along the edge if a spot where it is bigger, or where all of it fits (and not here), is near. */
   function settle() {
     if (mode !== 'rest' || pressed || !seat) return;
-    const f = foot(), was = Math.max(0, f.hh - seat.room);
-    seat.room = roomAt(pos.x.value, pos.y.value, f, clipOf(seat.chain).t, seat.el);
-    if (reduced() && Math.abs(Math.max(0, f.hh - seat.room) - was) > JUMP && drawn()) { fadeTo(seat.el, noop); return; }   // a long change while it is drawn is a fade out, a put and a fade in
-    if (seat.room >= f.hh) return;
-    const s = seatFor(seat.el, pos.x.value, f, seat.chain);
-    if ((s.room >= f.hh || (seat.room - 6 < L.peek && s.room > seat.room)) && Math.abs(s.px - seat.px) > 10) { seat.px = s.px; seat.room = s.room; ease(.35); }
+    const shows = (room: number, s: number) => Math.min(lay(s).stand, room - 6), was = shows(seat.room, seat.size);
+    Object.assign(seat, sizeAt(seat.el, seat.px, seat.chain));
+    if (reduced() && Math.abs(shows(seat.room, seat.size) - was) > JUMP && drawn()) { fadeTo(seat.el, noop); return; }   // a long change while it is drawn is a fade out, a put and a fade in
+    const whole = (room: number, s: number) => room >= foot(s).hh;
+    if (seat.size === 1 && whole(seat.room, 1)) return;
+    const s = fit(seat.el, pos.x.value, seat.chain);
+    if ((s.size > seat.size || (s.size === seat.size && whole(s.room, s.size) && !whole(seat.room, seat.size))) && Math.abs(s.px - seat.px) > 10) { Object.assign(seat, s); ease(.35); }
   }
   /** Along to where the seat is now, on a spring from where it is (a perch that jumped, a shuffle): no trip. */
   function ease(response: number) {
@@ -290,7 +314,8 @@ function build(o: LiveOptions, mod: typeof import('./stage'), stage: Stage, hook
     if (mode === 'drag') {
       hang.step(dt);
       const ax = ptr!.x - grab.x, ay = ptr!.y - grab.y + hang.value;
-      pos.set(M.band(ax, L.bodyW / 2, innerWidth - L.bodyW / 2, innerWidth), M.band(ay, L.ground - L.bodyY + L.bodyH, innerHeight - 4, innerHeight));
+      const b = lay();
+      pos.set(M.band(ax, b.w / 2, innerWidth - b.w / 2, innerWidth), M.band(ay, b.rise + b.h, innerHeight - 4, innerHeight));
       tracker.push(now, pos.x.value, pos.y.value);
       carryVel = tracker.velocity(now);
       return;
@@ -321,23 +346,26 @@ function build(o: LiveOptions, mod: typeof import('./stage'), stage: Stage, hook
     upkeep(now);
     integrate(dt, now);   // every frame: a perch that is scrolled is followed 1:1, whatever rate it is drawn at
 
-    const room = slack(), want = Math.max(0, -room);   // sunk by what it lacks (under reduced motion it is set, not run); with no seat, or fading out, it keeps what it has
-    if (seat && mode !== 'fade') { if (reduced()) sink.set(want); else { sink.to(want); sink.step(dt); } }
-    const fx = pos.x.value, fy = pos.y.value - rise() + sink.value, on = rendering(), out = mode !== 'rest' || !on || pressed;
+    // sized, and sunk by what it lacks (the same under reduced motion, but set, not run); with no seat, or fading out, it keeps what it has
+    if (seat && mode !== 'fade') {
+      if (reduced()) { size.set(sizeNow()); sink.set(sunk()); } else { size.to(sizeNow()); size.step(dt); sink.to(sunk()); sink.step(dt); }
+    }
+    const b = lay(), room = slack();
+    const fx = pos.x.value, fy = pos.y.value - b.rise + sink.value, on = rendering(), out = mode !== 'rest' || !on || pressed;
     // placed: a whole device pixel, in the frame that places the tag
     const dpr = window.devicePixelRatio || 1, px = (v: number) => Math.round(v * dpr) / dpr, ty = px(pos.y.value - L.ground + sink.value);
-    group.style.transform = `translate3d(${px(fx - BOX / 2)}px,${ty}px,0)`;
+    group.style.transform = `translate3d(${px(fx - BOX / 2)}px,${ty}px,0) scale(${size.value})`;
     group.style.opacity = !seat || layer.hidden || !onScreen() || mode === 'fade' ? '0' : '1';
     if (group.hasAttribute('data-out') !== (group.style.opacity === '0')) group.toggleAttribute('data-out', group.style.opacity === '0');
     // the hit box is the part that shows: it ends 1 px above the edge it is behind
-    const top = L.bodyY - L.bodyH / 2 - 4, h = Math.max(0, Math.min(L.bodyH + 8, pos.y.value - 1 - ty - top));
+    const top = L.bodyY - L.bodyH / 2 - 4, h = Math.max(0, Math.min(L.bodyH + 8, L.ground + (pos.y.value - 1 - ty - L.ground) / size.value - top));
     if (h !== hitH) { hitH = h; hit.style.height = `${h}px`; }
     // and nothing is drawn under that edge (the shadow, the hands, the glow), nor outside the scroller the perch is in
     const chained = mode === 'rest' && !!seat?.chain.length, c = chained || sink.value > 0 ? clipOf(chained ? seat!.chain : []) : null;
     const cp = c ? `inset(${c.t}px ${innerWidth - c.r}px ${innerHeight - Math.min(c.b, sink.value > 0 ? px(pos.y.value) : c.b)}px ${c.l}px)` : '';
     if (cp !== clip) { clip = cp; layer.style.clipPath = cp; }
     const pane = seat?.el.closest('[data-pane]') ?? seat?.chain[0];
-    says.place({ x: fx, y: Math.min(fy, pos.y.value - (stand() - sink.value) / 2), half: L.bodyW / 2 + 16, lim: pane ? pane.getBoundingClientRect().right : innerWidth, out: out || !seat || !onScreen() });
+    says.place({ x: fx, y: Math.min(fy, pos.y.value - (b.stand - sink.value) / 2), half: b.w / 2 + 16, lim: pane ? pane.getBoundingClientRect().right : innerWidth, out: out || !seat || !onScreen() });
 
     if (mode === 'drag') {   // where it will land, from where the body's speed would take it
       const end = { x: fx + M.project(carryVel[0]), y: pos.y.value + M.project(carryVel[1]) }, el = pickPerch(end.x, end.y);
@@ -358,7 +386,7 @@ function build(o: LiveOptions, mod: typeof import('./stage'), stage: Stage, hook
       const since = now - doneAt;
       inp.burst = since < 3000 ? clamp(1 - (since - 900) / 1700, 0, 1) : 0;
       const f = drv.step(ddt, now / 1000, inp, stage.body.size);
-      f.lift = Math.min(f.lift, Math.max(0, room) / L.unit);   // a hop never lifts it above its room
+      f.lift = Math.min(f.lift, Math.max(0, room) / b.unit);   // a hop never lifts it above its room
       lookOut = [quant(f.look[0]), quant(-f.look[1])]; poseOut = f.pose;
       stage.draw(f); warmed = true;
     }
