@@ -14,10 +14,16 @@ in a hand). Never import `@/creature` from a product page or component: only the
 ## Files
 
 - `live.ts`: the behaviour. Where it is, trips between perches, what it looks at, being carried, dozing, speaking. It never looks inside a body.
-- `drive.ts`: mood and events turned into the numbers of one `BodyFrame`. `place.ts`: where on a perch's edge it can stand without covering text or a control.
+- `drive.ts`: mood and events turned into the numbers of one `BodyFrame`. `place.ts`: how much room there is above a perch's edge (up to the text or control over it), and where on the edge there is most.
 - `stage.ts`: the three.js scene, camera and canvas. It is a chunk of its own (loaded by `live()`), so none of three.js is in a page's first load.
 - `body.ts`: the contract. `bodies.ts`: Bisque, Clinker and Gather. `floating.ts`: what the three share (two hands floating beside a painted face).
 - `says.ts`: the tag. `creature.css`: its layer (`.k-creature-layer`, body `.k-creature`, hit box `.k-creature__hit`).
+
+## Tight spots: it peeks
+
+Where there is less room above the perch's top edge than its height (up to the nearest text or control, or the top of the window, less a 6 px gap), it sits lower by the difference and nothing of it is drawn under that edge: it stands behind the piece and looks over it, and never covers anything.
+The room is `roomAt` in `place.ts` (the same "text or a control" as `covered`); the cut is the layer's `clip-path`, the hit box is the part that shows, and `sink` in `live.ts` is the one spring that sinks and rises it (set, under reduced motion). A hop never lifts it above its room; carried, it is whole.
+`peek` is in `BodySize` (world units from the top of the body down through the bottom of its eyes, wide open; default all of it), and is `layout.peek` in px: how much must show for its eyes to be seen. Below that, it still shows only what fits. It decides when it moves aside along the edge (`settle`).
 
 ## `CreatureBody`
 

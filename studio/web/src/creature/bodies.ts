@@ -1,6 +1,7 @@
 /**
  * The three bodies drawn in code, ported from design/kiln/prototypes/creature.html: Bisque (fired clay, dipped in glaze), Clinker
  * (coal, split open on one side) and Gather (molten glass). Each is a `CreatureBody` made with `floatingBody`.
+ * Each `size.peek` is its top down through the bottom of its eyes, wide open, as the face is drawn (of its 76 px: Gather 44, Bisque 31, Clinker 41).
  */
 import * as THREE from 'three';
 import type { BodyFrame, CreatureBody, CreatureName } from './body';
@@ -54,7 +55,7 @@ function bisque(): CreatureBody {
     const tip = new THREE.Mesh(new THREE.SphereGeometry(.203, 24, 12, 0, TAU, 0, 1.05), glaze); tip.rotation.z = -Math.PI / 2; m.add(tip); g.add(m); return g;
   };
   return floatingBody({
-    body, face, hands: [hand(-1), hand(1)], size: { width: 2.05, height: 2.3 }, motion: { bob: .045, hz: .42, squash: .3 },
+    body, face, hands: [hand(-1), hand(1)], size: { width: 2.05, height: 2.3, peek: .93 }, motion: { bob: .045, hz: .42, squash: .3 },
     heat(h, t, f) {
       heatCol(.06 + h * .86, lineMat.color);
       const hot = clamp((h - .7) / .3, 0, 1);
@@ -111,7 +112,7 @@ function clinker(): CreatureBody {
   const hand = (flip: number) => { const g = new THREE.Group(), m = new THREE.Mesh(lump(.2, 0, 0, 1, 1), rock); m.scale.set(flip * 1.35, .76, .8); g.add(m); return g; };
   const pebbles = [0, 1, 2].map((i) => { const m = new THREE.Mesh(lump(.075 + i * .02, 0, 0, 1, 1), rock); m.userData.at = new THREE.Vector3(); inner.add(m); return m; });
   return floatingBody({
-    body, face, hands: [hand(-1), hand(1)], size: { width: 2.1, height: 1.95 }, motion: { bob: .03, hz: .3, squash: .12 },
+    body, face, hands: [hand(-1), hand(1)], size: { width: 2.1, height: 1.95, peek: 1.06 }, motion: { bob: .03, hz: .3, squash: .12 },
     heat(h, t, f) {
       heatCol(.04 + h * .9, seamMat.color);
       pebbles.forEach((m, i) => {   // a few pebbles circle it: faster when it is hot, and they settle on the ground when it sleeps
@@ -177,7 +178,7 @@ function gather(): CreatureBody {
   const hand = (i: number) => { const g = new THREE.Group(); g.add(new THREE.Mesh(new THREE.SphereGeometry(.19, 24, 16), mats[i])); return g; };
   const rim = mat.uniforms.uRim.value as THREE.Color;
   return floatingBody({
-    body, face, hands: [hand(0), hand(1)], size: { width: 2, height: 2.1 }, motion: { bob: .07, hz: .6, squash: 1.6, stretch: true },
+    body, face, hands: [hand(0), hand(1)], size: { width: 2, height: 2.1, peek: 1.23 }, motion: { bob: .07, hz: .6, squash: 1.6, stretch: true },
     heat(h) { mat.uniforms.uHeat.value = h; mat.uniforms.uSpread.value = lerp(1.05, 2.7, Math.pow(h, 1.5)); mats.forEach((m) => { m.uniforms.uHeat.value = h; m.uniforms.uSpread.value = lerp(.22, .5, h); }); },
     light(isLight) { rim.set(isLight ? '#8e97aa' : '#aab4c8'); },
   });

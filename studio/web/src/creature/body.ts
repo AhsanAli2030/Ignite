@@ -67,6 +67,8 @@ export interface BodyFrame {
 export interface BodySize {
   width: number;
   height: number;
+  /** How much of the body must show for its eyes to be seen: world units from the top of the box down through the bottom of the eyes (default: all of it). A creature with less room than that still shows only what fits. */
+  peek?: number;
 }
 
 export interface CreatureBody {

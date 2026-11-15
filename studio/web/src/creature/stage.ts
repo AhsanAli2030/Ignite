@@ -15,8 +15,8 @@ const GAP = .2;
 const FOV = 22;
 const N_SPARK = 14;
 
-/** Where things are in the box, in CSS px from its top-left: the middle of the shadow on the perch's edge, the middle of the body, and px per world unit. */
-export interface Layout { ground: number; bodyY: number; unit: number; bodyW: number; bodyH: number }
+/** Where things are in the box, in CSS px from its top-left: the middle of the shadow on the perch's edge, the middle of the body, and px per world unit. `peek`: how many px from the top of the body its eyes are seen through. */
+export interface Layout { ground: number; bodyY: number; unit: number; bodyW: number; bodyH: number; peek: number }
 
 export const named = (name: CreatureName): CreatureBody => BODIES[name]();
 
@@ -52,7 +52,7 @@ export function createStage(first: CreatureBody, on: { lost(): void; restored():
   const sparks = new THREE.Points(sparkGeo, new THREE.PointsMaterial({ color: 0xffa040, size: .075, transparent: true, depthWrite: false, toneMapped: false })); sparks.frustumCulled = false; scene.add(sparks);
 
   let body = first, light = false, lost = false;
-  const layout: Layout = { ground: 0, bodyY: 0, unit: 1, bodyW: 0, bodyH: BODY_PX };
+  const layout: Layout = { ground: 0, bodyY: 0, unit: 1, bodyW: 0, bodyH: BODY_PX, peek: BODY_PX };
   let groundY = 0, k = 1;
 
   /** Fits the camera to the body so it is BODY_PX tall in the box, and works out where everything is in the box. */
@@ -63,7 +63,7 @@ export function createStage(first: CreatureBody, on: { lost(): void; restored():
     const at = (x: number, y: number) => new THREE.Vector3(x, y, 0).project(camera);
     const m = at(0, 0), g = at(0, groundY), e = at(1, 0);
     layout.bodyY = (1 - m.y) / 2 * BOX; layout.ground = (1 - g.y) / 2 * BOX; layout.unit = (e.x - m.x) / 2 * BOX;
-    layout.bodyW = body.size.width * layout.unit; layout.bodyH = body.size.height * layout.unit;
+    layout.bodyW = body.size.width * layout.unit; layout.bodyH = body.size.height * layout.unit; layout.peek = (body.size.peek ?? body.size.height) * layout.unit;
     shadow.position.set(0, groundY, 0); floor.position.set(0, groundY + .005 * k, 0); halo.position.set(0, 0, -1.2 * k); halo.scale.setScalar(5 * k);
   }
   const relight = () => {
