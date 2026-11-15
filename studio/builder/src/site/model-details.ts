@@ -117,3 +117,39 @@ if (import.meta.main) {
   }
   process.exit(0);
 }
+
+/**
+ * A model taken apart for a parallax page, as the agent sees it: the whole with each part's number where its leader
+ * line starts, then each part alone, numbered. A parts-breakdown card names its part by that number.
+ */
+export async function modelPartsSheet(slug: string, key: string): Promise<{ text: string; pictures: Picture[] }> {
+  const m = readModels(slug).find((x) => x.key === key);
+  if (!m) throw new Error(`model:${key} isn't chosen`);
+  if (!m.cut?.length) throw new Error(`model:${key} wasn't taken apart (it has ${m.meshes} part${m.meshes === 1 ? '' : 's'}): choose a model with three or more separate parts, or use scroll-turn`);
+  const dir = path.join(modelsDir(slug), key, 'cut');
+  const sharp = (await import('sharp')).default;
+  const size = 720;
+  const dots = m.cut.map((p, i) => {
+    const x = Math.round(p.anchor[0] * size), y = Math.round(p.anchor[1] * size);
+    return `<circle cx="${x}" cy="${y}" r="15" fill="#e11d48" stroke="#fff" stroke-width="2"/><text x="${x}" y="${y + 6}" font-size="17" font-family="sans-serif" font-weight="700" text-anchor="middle" fill="#fff">${i + 1}</text>`;
+  }).join('');
+  const whole = await sharp({ create: { width: size, height: size, channels: 3, background: '#f2f1ee' } })
+    .composite([{ input: await sharp(path.join(dir, 'whole.webp')).resize(size, size).toBuffer() }, { input: Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}">${dots}</svg>`) }])
+    .webp({ quality: 82 }).toBuffer();
+  const tile = 220;
+  const tiles = await Promise.all(m.cut.map(async (p, i) => {
+    const img = await sharp(path.join(dir, p.file)).resize(tile - 20, tile - 44, { fit: 'contain', background: { r: 0, g: 0, b: 0, alpha: 0 } }).toBuffer();
+    const label = Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${tile}" height="34"><text x="10" y="24" font-size="18" font-family="sans-serif" font-weight="700" fill="#e11d48">${i + 1}</text><text x="34" y="24" font-size="13" font-family="sans-serif" fill="#333">${(p.materials[0] ?? p.meshes[0] ?? '').replace(/[<&>]/g, '').slice(0, 26)}</text></svg>`);
+    return sharp({ create: { width: tile, height: tile, channels: 3, background: '#f2f1ee' } }).composite([{ input: label, top: 0, left: 0 }, { input: img, top: 38, left: 10 }]).png().toBuffer();
+  }));
+  const cols = 4;
+  const rows = Math.ceil(tiles.length / cols);
+  const sheet = await sharp({ create: { width: tile * cols, height: tile * rows, channels: 3, background: '#ffffff' } })
+    .composite(tiles.map((input, i) => ({ input, left: (i % cols) * tile, top: Math.floor(i / cols) * tile }))).webp({ quality: 80 }).toBuffer();
+  const text = [
+    `model:${key} comes apart into ${m.cut.length} parts${m.turn ? ', and has a turn for scroll-turn' : ''}. Their numbers (farthest first) are what a parts-breakdown card names as copy.items[].part.`,
+    ...m.cut.map((p, i) => `${i + 1}: materials ${p.materials.join(', ') || 'none'}; meshes ${p.meshes.filter(Boolean).join(', ') || 'unnamed'}`),
+    'Name each part by what you see in the pictures, not by its material name. Only give a card to a part a visitor would care about; a crumb needs none.',
+  ].join('\n');
+  return { text, pictures: [{ label: 'The whole, each part numbered where its line starts', data: whole, mime: 'image/webp' }, { label: 'Each part alone', data: sheet, mime: 'image/webp' }] };
+}

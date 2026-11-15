@@ -18,7 +18,7 @@ export const STYLES: Record<Style, {
   kitDoc: string;
 }> = {
   cinematic: { label: 'Cinematic', pitch: 'Background video, layered parallax and video that plays as you scroll.', effects: CINEMATIC_EFFECTS, kitDoc: 'KIT-CINEMATIC.md' },
-  depth: { label: '3D Parallax', pitch: 'Depth as you scroll: layered scenes, a camera that moves through the page, cards and type in 3D.', effects: DEPTH_EFFECTS, kitDoc: 'KIT-DEPTH.md' },
+  depth: { label: '3D Parallax', pitch: 'Worlds in depth: drawn landscapes, photos cut into layers, products that come apart as you scroll, zooms through words.', effects: DEPTH_EFFECTS, kitDoc: 'KIT-DEPTH.md' },
   webgl: { label: '3D WebGL', pitch: 'Real 3D, drawn live: products visitors pick up, turn, zoom and recolour, guided tours and live scenes.', effects: WEBGL_EFFECTS, kitDoc: 'KIT-WEBGL.md' },
 };
 

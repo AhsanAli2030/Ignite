@@ -26,8 +26,17 @@ export const MOTION_EFFECTS = [
  * design family's moves, so a site without it is planned exactly as before.
  */
 export const CINEMATIC_EFFECTS = ['video', 'video-band', 'parallax-layers', 'scroll-video'] as const;
-/** The 3D parallax pieces (no WebGL): only on a site whose style is depth. */
-export const DEPTH_EFFECTS = ['depth-scene', 'depth-dolly', 'tilt-reveal', 'card-stack-3d', 'carousel-3d', 'type-3d', 'depth-floor'] as const;
+/**
+ * The 3D parallax pieces (no WebGL): only on a site whose style is depth. The first seven are the originals; then the
+ * worlds drawn in code, photos made into planes, things that come apart, reveals and tracks.
+ */
+export const DEPTH_EFFECTS = [
+  'depth-scene', 'depth-dolly', 'tilt-reveal', 'card-stack-3d', 'carousel-3d', 'type-3d', 'depth-floor',
+  'depth-landscape', 'parts-breakdown', 'scroll-turn', 'photo-depth', 'subject-title', 'zoom-through', 'depth-reveal',
+  'photo-shatter', 'depth-track', 'infinite-zoom', 'split-scroll', 'atmosphere',
+] as const;
+/** The depth pieces that pin and take over the screen while the page scrolls past: at most three on a page, with calm between. */
+export const DEPTH_PINNED = ['depth-dolly', 'card-stack-3d', 'carousel-3d', 'parts-breakdown', 'scroll-turn', 'zoom-through', 'depth-track', 'infinite-zoom'] as const;
 /**
  * The three.js pieces: only on a site whose style is webgl. The first three are scenes; the rest are the showroom, a
  * product the visitor holds: turns, zooms, recolours, tours and compares.
@@ -44,8 +53,11 @@ export const STYLE_EFFECTS = [...CINEMATIC_EFFECTS, ...DEPTH_EFFECTS, ...WEBGL_E
 /** The background a section sits on: the kit's Section tones. */
 export const SECTION_TONES = ['canvas', 'surface', 'ink', 'accent'] as const;
 
-/** A picture: an Unsplash photo id or an uploaded asset's key. A cinematic site also has `video:<key>`, a clip it chose. */
-export const MEDIA_REF = /^(unsplash:[A-Za-z0-9_-]{6,}|asset:[a-z][a-z0-9-]*|video:[a-z][a-z0-9-]*|model:[a-z][a-z0-9-]*)$/;
+/**
+ * A picture: an Unsplash photo id or an uploaded asset's key. A cinematic site also has `video:<key>`, a clip it chose;
+ * a WebGL or depth site `model:<key>`, a 3D model; a depth site `scene:<key>`, a photo Studio cut out and sliced by depth.
+ */
+export const MEDIA_REF = /^(unsplash:[A-Za-z0-9_-]{6,}|asset:[a-z][a-z0-9-]*|video:[a-z][a-z0-9-]*|model:[a-z][a-z0-9-]*|scene:[a-z][a-z0-9-]*)$/;
 /** A chosen clip's key: `video:<key>`. A WebGL site's chosen 3D model is `model:<key>`, keyed the same way. */
 export const VIDEO_KEY = /^[a-z][a-z0-9-]{0,30}$/;
 export const MODEL_KEY = VIDEO_KEY;
@@ -85,6 +97,31 @@ export const planPageSchema = z.object({
 
 const linkSchema = z.object({ label: z.string().min(1), page: z.string().optional(), href: z.string().optional() });
 
+/** What a 3D parallax site's depth is made of: its world. Chosen once a site, so no two depth sites feel alike. */
+export const DEPTH_WORLDS = ['landscape', 'diorama', 'product', 'gallery', 'architectural'] as const;
+/** The worlds Landscape draws in code. */
+export const LANDSCAPE_KINDS = ['mountains', 'hills', 'dunes', 'sea', 'city', 'forest', 'canyon', 'shapes'] as const;
+export const DEPTH_CAMERAS = ['tilt', 'dolly', 'crane'] as const;
+export const DEPTH_ATMOSPHERES = ['none', 'dust', 'bokeh', 'fireflies', 'snow', 'petals', 'leaks', 'fog'] as const;
+export const DEPTH_REVEALS = ['blinds', 'iris', 'curtain', 'shutter', 'diagonal'] as const;
+
+export const depthWorldSchema = z.object({
+  world: z.enum(DEPTH_WORLDS),
+  /** For a drawn world: what it draws, and how (flat colour, paper cut with shadows, or painted with soft light). */
+  landscape: z.enum(LANDSCAPE_KINDS).optional(),
+  finish: z.enum(['flat', 'paper', 'painted']).default('flat'),
+  /** dusk, day or night: the hour a drawn world is set at. */
+  hour: z.enum(['day', 'dusk', 'night']).default('dusk'),
+  /** How the camera moves through a scene as the page scrolls. */
+  camera: z.enum(DEPTH_CAMERAS).default('tilt'),
+  atmosphere: z.enum(DEPTH_ATMOSPHERES).default('none'),
+  /** How pictures open on this site. */
+  reveal: z.enum(DEPTH_REVEALS).default('blinds'),
+  /** Why this world, for this business, in a line. */
+  why: z.string().default(''),
+});
+export type SiteDepthWorld = z.infer<typeof depthWorldSchema>;
+
 export const sitePlanSchema = z.object({
   nav: z.object({ links: z.array(linkSchema).default([]), cta: linkSchema.optional() }).default({ links: [] }),
   footer: z.object({ columns: z.array(z.object({ title: z.string(), links: z.array(linkSchema).default([]) })).default([]), note: z.string().default('') }).default({ columns: [], note: '' }),
@@ -92,6 +129,8 @@ export const sitePlanSchema = z.object({
   forms: z.array(siteFormSchema).default([]),
   /** How the header and footer are composed, decided in the Plan. */
   chrome: z.object({ header: z.string().default(''), footer: z.string().default('') }).default({ header: '', footer: '' }),
+  /** A 3D parallax site's world (only on one): what its depth is made of, set by the Plan before its pages. */
+  depth: depthWorldSchema.optional(),
 });
 
 export type SitePlan = z.infer<typeof sitePlanSchema>;
@@ -171,8 +210,56 @@ export const siteModelSchema = z.object({
   hotspots: z.array(modelHotspotSchema).max(8).default([]),
   /** Its size before it was normalised, in its own units. */
   size: vec3.optional(),
+  /**
+   * For a 3D parallax page (no WebGL): the model taken apart into pictures of its parts (`cut/parts/<n>.webp`, farthest
+   * first), each with where it goes and where a leader line starts on it; and a turn of it as stills (`turn/<n>.webp`).
+   */
+  cut: z.array(modelCutPartSchema()).optional(),
+  turn: z.object({ frames: z.number(), size: z.number() }).optional(),
 });
 export type SiteModel = z.infer<typeof siteModelSchema>;
+
+function modelCutPartSchema() {
+  return z.object({
+    file: z.string(),
+    meshes: z.array(z.string()).default([]),
+    materials: z.array(z.string()).default([]),
+    box: z.tuple([z.number(), z.number(), z.number(), z.number()]),
+    anchor: z.tuple([z.number(), z.number()]),
+    out: vec3,
+    near: z.number(),
+  });
+}
+export type ModelCutPart = z.infer<ReturnType<typeof modelCutPartSchema>>;
+
+/** A depth site's prepared photo key: `scene:<key>`. */
+export const PICTURE_KEY = VIDEO_KEY;
+
+/**
+ * A photo a depth site uses as `scene:<key>`: Studio found its subject and its depth (picture-studio.ts) and made, in
+ * site-specs/<slug>/pictures/<key>/, the photo, the subject cut out, the background without it, and depth planes.
+ */
+export const sitePictureSchema = z.object({
+  key: z.string().regex(PICTURE_KEY),
+  /** `unsplash:<id>` or `asset:<key>`. */
+  source: z.string(),
+  alt: z.string().default(''),
+  width: z.number(),
+  height: z.number(),
+  coverage: z.number(),
+  confidence: z.number(),
+  box: z.tuple([z.number(), z.number(), z.number(), z.number()]),
+  touches: z.array(z.enum(['top', 'right', 'bottom', 'left'])).default([]),
+  focal: z.tuple([z.number(), z.number()]),
+  inFront: z.boolean().default(false),
+  /** Whether the cut-out passed Studio's checks: only then may a piece stand the subject in front of its background. */
+  cutout: z.boolean().default(false),
+  files: z.object({
+    photo: z.string(), back: z.string(), subject: z.string(), depth: z.string(),
+    bands: z.array(z.object({ file: z.string(), near: z.number() })),
+  }),
+});
+export type SitePicture = z.infer<typeof sitePictureSchema>;
 
 /**
  * A clip a cinematic site uses, as `video:<key>`: where it came from and the files Studio made of it (in
@@ -201,8 +288,15 @@ export function modelRefs(s: PlanSection): string[] {
   return [...new Set([...s.media.filter((m) => m.startsWith('model:')), ...fromItems])];
 }
 
+/** Every prepared photo a section shows: in its media and its copy.items, as `scene:<key>`. */
+export function sceneRefs(s: PlanSection): string[] {
+  const items = Array.isArray(s.copy.items) ? s.copy.items : [];
+  const fromItems = items.flatMap((it) => (typeof it === 'object' && typeof it.media === 'string' && it.media.startsWith('scene:') ? [it.media] : []));
+  return [...new Set([...s.media.filter((m) => m.startsWith('scene:')), ...fromItems])];
+}
+
 /** Problems that make a plan unbuildable: a reference that doesn't resolve, home missing or not first. */
-export function planProblems(plan: SitePlan, assets: readonly string[] = [], videos?: readonly string[], models?: readonly string[]): string[] {
+export function planProblems(plan: SitePlan, assets: readonly string[] = [], videos?: readonly string[], models?: readonly string[], pictures?: readonly string[]): string[] {
   const out: string[] = [];
   const pages = new Set(plan.pages.map((p) => p.key));
   const have = new Set(assets);
@@ -212,6 +306,9 @@ export function planProblems(plan: SitePlan, assets: readonly string[] = [], vid
   // likewise a WebGL plan's models
   const chosen = new Set(models ?? []);
   for (const p of plan.pages) for (const s of p.sections) for (const m of modelRefs(s)) if (!chosen.has(m.replace(/^model:/, ''))) out.push(`${p.title} → ${s.id} uses a 3D model that wasn't chosen (${m})`);
+  // and a depth plan's prepared photos
+  const prepared = new Set(pictures ?? []);
+  for (const p of plan.pages) for (const s of p.sections) for (const m of sceneRefs(s)) if (!prepared.has(m.slice(6))) out.push(`${p.title} → ${s.id} uses a prepared photo that wasn't made (${m})`);
   if (!plan.pages.length) out.push('The plan has no pages');
   else if (plan.pages[0].path !== '/') out.push('The home page ("/") must come first');
   const seen = new Set<string>();

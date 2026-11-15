@@ -9,6 +9,7 @@ import { KIT_DIR, ROOT, pageFile, siteDir, specDir, writeAtomic } from './common
 import { footerStubSource, generated, headerStubSource, pageRouteSource, sectionFile, sectionStubSource } from './generate.ts';
 import { readModels, modelsDir } from './model-source.ts';
 import { readVideos, videosDir } from './video-source.ts';
+import { picturesDir, readPictures } from './picture-source.ts';
 
 /** Copied from the kit every time: agents can't edit these, so a fix to the kit reaches the site. */
 const KIT_ROOT = ['next.config.ts', 'tsconfig.json', 'postcss.config.mjs', 'next-env.d.ts', '.env.example', 'src/components/studio-bridge.tsx', 'src/kit'];
@@ -67,6 +68,29 @@ export function syncAssets(slug: string, assets: SiteAsset[]) {
   }
   syncVideos(slug);
   syncModels(slug);
+  syncPictures(slug);
+}
+
+/**
+ * A 3D parallax site's prepared photos into public/media/pictures/<key>/, and their lookup into src/site/pictures.ts.
+ * Every site has the file, which the kit imports: on any other site it is empty.
+ */
+export function syncPictures(slug: string) {
+  const dir = siteDir(slug);
+  const target = path.join(dir, 'public', 'media', 'pictures');
+  rmSync(target, { recursive: true, force: true });
+  const entries: string[] = [];
+  for (const p of readPictures(slug)) {
+    const from = path.join(picturesDir(slug), p.key);
+    if (!existsSync(path.join(from, p.files.photo))) continue;
+    // the planes and the cut-out; the depth map stays in the spec
+    mkdirSync(path.join(target, p.key, 'bands'), { recursive: true });
+    for (const f of [p.files.photo, p.files.back, p.files.subject, ...p.files.bands.map((b) => b.file)]) if (existsSync(path.join(from, f))) copyFileSync(path.join(from, f), path.join(target, p.key, f));
+    const at = (f: string) => `/media/pictures/${p.key}/${f}`;
+    const entry = { photo: at(p.files.photo), subject: at(p.files.subject), back: at(p.files.back), bands: p.files.bands.map((b) => ({ src: at(b.file), near: b.near })), width: p.width, height: p.height, alt: p.alt, cutout: p.cutout, box: p.box, focal: p.focal };
+    entries.push(`  ${JSON.stringify(p.key)}: ${JSON.stringify(entry)},`);
+  }
+  writeAtomic(path.join(dir, 'src', 'site', 'pictures.ts'), `import type { SitePictures } from '@/kit';\n\nexport const pictures: SitePictures = {${entries.length ? `\n${entries.join('\n')}\n` : ''}};\n`);
 }
 
 /**
@@ -82,9 +106,13 @@ export function syncModels(slug: string) {
   for (const m of models) {
     const from = path.join(modelsDir(slug), m.key);
     if (!existsSync(path.join(from, m.files.glb))) continue;
-    // the site needs the model and its still; Studio's other renders stay in the spec
+    // the site needs the model and its still; Studio's other renders stay in the spec. A model rendered for a parallax
+    // site (taken apart, turned) is shown only as those pictures: it never needs its GLB.
+    const flat = !!(m.cut?.length || m.turn);
     mkdirSync(path.join(target, m.key), { recursive: true });
-    for (const f of [m.files.glb, m.files.poster]) copyFileSync(path.join(from, f), path.join(target, m.key, f));
+    for (const f of flat ? [m.files.poster] : [m.files.glb, m.files.poster]) copyFileSync(path.join(from, f), path.join(target, m.key, f));
+    if (m.cut?.length && existsSync(path.join(from, 'cut'))) cpSync(path.join(from, 'cut'), path.join(target, m.key, 'cut'), { recursive: true });
+    if (m.turn && existsSync(path.join(from, 'turn'))) cpSync(path.join(from, 'turn'), path.join(target, m.key, 'turn'), { recursive: true });
     const entry = {
       glb: `/media/models/${m.key}/${m.files.glb}`, poster: `/media/models/${m.key}/${m.files.poster}`, alt: m.alt, name: m.name,
       ...(m.materials.some((x) => x.area) ? { parts: m.materials.filter((x) => x.area).map((x) => ({ material: x.name, area: x.area })) } : {}),
@@ -92,6 +120,8 @@ export function syncModels(slug: string) {
       ...(m.looks.length ? { looks: m.looks } : {}),
       ...(m.hotspots.length ? { hotspots: m.hotspots.map(({ id, title, text, point, normal }) => ({ id, title, text, point, normal })) } : {}),
       ...(m.meshes ? { meshes: m.meshes } : {}),
+      ...(m.cut?.length ? { cut: { whole: `/media/models/${m.key}/cut/whole.webp`, parts: m.cut.map((x) => ({ src: `/media/models/${m.key}/cut/${x.file}`, box: x.box, anchor: x.anchor, out: x.out })) } } : {}),
+      ...(m.turn ? { turn: { base: `/media/models/${m.key}/turn/`, frames: m.turn.frames, size: m.turn.size } } : {}),
     };
     entries.push(`  ${JSON.stringify(m.key)}: ${JSON.stringify(entry)},`);
   }

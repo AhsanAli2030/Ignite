@@ -103,7 +103,48 @@ export interface SiteModel {
   hotspots?: SiteModelHotspot[];
   /** Separate meshes in it: an exploded view needs three or more. */
   meshes?: number;
+  /**
+   * The model taken apart into pictures, for a 3D parallax page (no WebGL): `whole` is all of it, `parts` each part alone
+   * from the same camera, farthest first, so laid over each other they are the whole again.
+   */
+  cut?: { whole: string; parts: SiteModelPart[] };
+  /** A full turn of it as stills, for a turn the scroll plays: `frames` of them, `<base><n>.webp` (`m<n>` for phones). */
+  turn?: { base: string; frames: number; size: number };
 }
+
+/** One part of a model taken apart: its picture, its box on the frame, where it goes and where a leader line starts. */
+export interface SiteModelPart {
+  src: string;
+  /** Its box on the frame, 0 to 1: [x, y, w, h]. */
+  box: [number, number, number, number];
+  /** Where a leader line starts on it, 0 to 1 of the frame. */
+  anchor: [number, number];
+  /** Where it goes when the model comes apart: across and down (fractions of the frame), and towards the camera. */
+  out: [number, number, number];
+}
+
+/**
+ * A photo prepared by Studio for a 3D parallax page, used as `scene:<key>`: the photo, its subject cut out, the
+ * background without the subject, and planes by depth (farthest first). Paths under public/.
+ */
+export interface SitePicture {
+  photo: string;
+  /** The subject alone, on nothing: only when `cutout` (Studio checked it reads as a clean cut-out). */
+  subject: string;
+  /** The photo with the subject taken out and the place filled. */
+  back: string;
+  bands: { src: string; near: number }[];
+  width: number;
+  height: number;
+  alt: string;
+  cutout: boolean;
+  /** The subject's box, 0 to 1: [x, y, w, h], and its middle. */
+  box: [number, number, number, number];
+  focal: [number, number];
+}
+
+/** Prepared photos by key, used as `scene:<key>`. */
+export type SitePictures = Record<string, SitePicture>;
 
 /** 3D models by key, used as `model:<key>`. */
 export type SiteModels = Record<string, SiteModel>;

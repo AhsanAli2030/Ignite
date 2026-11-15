@@ -22,14 +22,20 @@ export type CheckCtx = {
   style?: Style | null;
   /** A cinematic site's clips, by key (`video:<key>`). */
   videoKeys?: Set<string>;
-  /** A WebGL site's 3D models, by key (`model:<key>`). */
+  /** A WebGL (or 3D parallax) site's 3D models, by key (`model:<key>`). */
   modelKeys?: Set<string>;
+  /** A 3D parallax site's prepared photos, by key (`scene:<key>`). */
+  sceneKeys?: Set<string>;
 };
 
 /** Each style's own kit pieces: on a site of another style, or of none, they don't exist, as before. */
 export const STYLE_KIT: Record<Style, string[]> = {
   cinematic: ['BackgroundVideo', 'VideoBand', 'ParallaxLayers', 'ScrollVideo', 'SiteVideos', 'SiteVideo'],
-  depth: ['DepthScene', 'DepthDolly', 'TiltReveal', 'CardStack3D', 'Carousel3D', 'Type3D', 'DepthFloor'],
+  depth: [
+    'DepthScene', 'DepthDolly', 'TiltReveal', 'CardStack3D', 'Carousel3D', 'Type3D', 'DepthFloor',
+    'Landscape', 'LandscapeKind', 'PartsBreakdown', 'BreakdownPart', 'BreakdownItem', 'ScrollTurn', 'PhotoDepth', 'SubjectTitle', 'ZoomThrough', 'ShutterReveal', 'PhotoShatter', 'DepthTrack', 'InfiniteZoom', 'SplitScroll', 'Atmosphere', 'AtmosphereKind',
+    'SitePictures', 'SitePicture', 'SiteModelPart',
+  ],
   webgl: [
     'Scene3D', 'Model3D', 'SceneSection', 'SiteModels', 'SiteModel', 'Scene3DPreset', 'SiteModelLook', 'SiteModelHotspot',
     'ProductViewer', 'ProductHero', 'ProductLineup', 'LineupItem', 'Configurator3D', 'ConfigPart', 'ConfigColor', 'ModelTour', 'ExplodedView', 'Compare3D', 'CompareItem', 'MaterialStudy', 'MaterialSample',
@@ -37,7 +43,7 @@ export const STYLE_KIT: Record<Style, string[]> = {
 };
 export const CINEMATIC_KIT = STYLE_KIT.cinematic;
 /** What a check needs to know of the site's style: given by checkOptions in style.ts. */
-export type CheckOptions = { style?: Style | null; videoKeys?: string[]; modelKeys?: string[] };
+export type CheckOptions = { style?: Style | null; videoKeys?: string[]; modelKeys?: string[]; sceneKeys?: string[] };
 export type CheckResult = { ok: boolean; reasons: string[]; fixed: string[]; code: string };
 
 const MAX_BYTES = 80_000;
@@ -60,7 +66,8 @@ export async function loadCheckContext(assetKeys: string[], opts: CheckOptions =
   return {
     kitNames, lucideNames: new Set(Object.keys(lucide)), assetKeys: new Set(assetKeys), style,
     ...(style === 'cinematic' ? { videoKeys: new Set(opts.videoKeys ?? []) } : {}),
-    ...(style === 'webgl' ? { modelKeys: new Set(opts.modelKeys ?? []) } : {}),
+    ...(style === 'webgl' || style === 'depth' ? { modelKeys: new Set(opts.modelKeys ?? []) } : {}),
+    ...(style === 'depth' ? { sceneKeys: new Set(opts.sceneKeys ?? []) } : {}),
   };
 }
 
@@ -206,8 +213,11 @@ export function checkFile(rel: string, source: string, ctx: CheckCtx): CheckResu
   for (const m of live.matchAll(/asset:([a-z][a-z0-9-]*)/g)) if (!ctx.assetKeys.has(m[1])) reasons.push(`There is no upload "${m[1]}". The uploads are: ${[...ctx.assetKeys].join(', ') || 'none'}`);
   if (ctx.videoKeys) for (const m of live.matchAll(/['"`]video:([a-z][a-z0-9-]*)/g)) if (!ctx.videoKeys.has(m[1])) reasons.push(`There is no clip "video:${m[1]}". The clips are: ${[...ctx.videoKeys].map((k) => `video:${k}`).join(', ') || 'none'}`);
   if (ctx.modelKeys) for (const m of live.matchAll(/['"`]model:([a-z][a-z0-9-]*)/g)) if (!ctx.modelKeys.has(m[1])) reasons.push(`There is no 3D model "model:${m[1]}". The models are: ${[...ctx.modelKeys].map((k) => `model:${k}`).join(', ') || 'none'}`);
+  if (ctx.sceneKeys) for (const m of live.matchAll(/['"`]scene:([a-z][a-z0-9-]*)/g)) if (!ctx.sceneKeys.has(m[1])) reasons.push(`There is no prepared photo "scene:${m[1]}". The prepared photos are: ${[...ctx.sceneKeys].map((k) => `scene:${k}`).join(', ') || 'none'}`);
+  // a model on a parallax site is pictures of it: it is never drawn live there
+  if (ctx.style === 'depth' && /<(?:Model3D|ProductViewer|ProductHero)\b/.test(live)) reasons.push('A 3D parallax site has no live 3D: show a model through PartsBreakdown or ScrollTurn');
   // the pieces that set their own (cinema) tone already make their words light: the canvas colour there is the dark one
-  if (ctx.style && /<(?:VideoBand|ParallaxLayers|ScrollVideo|DepthScene|DepthDolly|SceneSection)\b/.test(live) && /\btext-canvas\b/.test(live)) reasons.push('On a VideoBand, ParallaxLayers, ScrollVideo, DepthScene, DepthDolly or SceneSection the words are already light (the cinema tone): use text-ink and text-muted, or no colour class, never text-canvas');
+  if (ctx.style && /<(?:VideoBand|ParallaxLayers|ScrollVideo|DepthScene|DepthDolly|SceneSection|SubjectTitle|ZoomThrough|InfiniteZoom)\b/.test(live) && /\btext-canvas\b/.test(live)) reasons.push('On a VideoBand, ParallaxLayers, ScrollVideo, DepthScene, DepthDolly, SubjectTitle, ZoomThrough, InfiniteZoom or SceneSection the words are already light (the cinema tone): use text-ink and text-muted, or no colour class, never text-canvas');
   // three.js is only ever reached through the kit's sealed pieces
   if (/from\s+['"](?:three|@react-three\/[\w-]+)(?:\/[^'"]*)?['"]/.test(code)) reasons.push('three.js is drawn by the kit: use its pieces from @/kit (Scene3D, ProductViewer, ProductLineup …)');
   if (/\.html?['"]/.test(live) && /href=/.test(live)) reasons.push('Links go to the site\'s routes, not .html files');
@@ -305,6 +315,7 @@ function selfTest() {
   // a cinematic site: its pieces and its clips, and no raw <video>; any other site is exactly as it was
   const cine: CheckCtx = { ...ctx, kitNames: new Set([...ctx.kitNames, 'VideoBand']), style: 'cinematic', videoKeys: new Set(['hero']) };
   const gl: CheckCtx = { ...ctx, kitNames: new Set([...ctx.kitNames, 'Model3D', 'Scene3D', 'ProductViewer', 'ProductLineup']), style: 'webgl', modelKeys: new Set(['chair', 'shoe']) };
+  const depth: CheckCtx = { ...ctx, kitNames: new Set([...ctx.kitNames, 'Landscape', 'SubjectTitle', 'PhotoDepth', 'PartsBreakdown']), style: 'depth', modelKeys: new Set(['camera']), sceneKeys: new Set(['portrait']) };
   const cineCases: [string, CheckCtx, string, boolean, string?][] = [
     ['a chosen clip', cine, "import { VideoBand } from '@/kit';\nexport const A = () => <VideoBand src=\"video:hero\"><h1>Hi</h1></VideoBand>;\n", true],
     ['a clip not chosen', cine, "import { VideoBand } from '@/kit';\nexport const A = () => <VideoBand src=\"video:sea\"><h1>Hi</h1></VideoBand>;\n", false, 'no clip'],
@@ -320,6 +331,15 @@ function selfTest() {
     ['a lineup naming a model not chosen', gl, "import { ProductLineup } from '@/kit';\nexport const A = () => <ProductLineup items={[{ model: 'model:shoe', title: 'A' }, { model: 'model:boot', title: 'B' }]} />;\n", false, 'no 3D model'],
     ['a showroom piece on another site', ctx, "import { ProductViewer } from '@/kit';\nexport const A = () => <ProductViewer model=\"model:shoe\" />;\n", false, 'The kit has no "ProductViewer"'],
     ['dark words on the cinema tone', gl, "import { SceneSection } from '@/kit';\nexport const A = () => <SceneSection preset=\"blob\"><h2 className=\"text-canvas\">Hi</h2></SceneSection>;\n", false, 'never text-canvas'],
+    // a 3D parallax site: its own pieces, its prepared photos and its taken-apart models; never live 3D
+    ['a drawn world on a depth site', depth, "import { Landscape } from '@/kit';\nexport const A = () => <Landscape kind=\"mountains\"><h1>Hi</h1></Landscape>;\n", true],
+    ['a prepared photo', depth, "import { SubjectTitle } from '@/kit';\nexport const A = () => <SubjectTitle scene=\"scene:portrait\" title=\"Jo\" />;\n", true],
+    ['a photo not prepared', depth, "import { PhotoDepth } from '@/kit';\nexport const A = () => <PhotoDepth scene=\"scene:harbour\" />;\n", false, 'no prepared photo'],
+    ['a chosen model taken apart', depth, "import { PartsBreakdown } from '@/kit';\nexport const A = () => <PartsBreakdown model=\"model:camera\" items={[{ title: 'Lens', part: 1 }]} />;\n", true],
+    ['a model not chosen, taken apart', depth, "import { PartsBreakdown } from '@/kit';\nexport const A = () => <PartsBreakdown model=\"model:kettle\" items={[]} />;\n", false, 'no 3D model'],
+    ['live 3D on a depth site', depth, "import { ProductViewer } from '@/kit';\nexport const A = () => <ProductViewer model=\"model:camera\" />;\n", false, 'The kit has no "ProductViewer"'],
+    ['a depth piece on another site', ctx, "import { Landscape } from '@/kit';\nexport const A = () => <Landscape kind=\"sea\" />;\n", false, 'The kit has no "Landscape"'],
+    ['dark words on a subject title', depth, "import { SubjectTitle } from '@/kit';\nexport const A = () => <SubjectTitle scene=\"scene:portrait\" title=\"Jo\"><p className=\"text-canvas\">Hi</p></SubjectTitle>;\n", false, 'never text-canvas'],
   ];
   for (const [name, c, code, want, needle] of cineCases) {
     const r = checkFile(sec, code, c);

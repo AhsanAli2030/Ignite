@@ -408,6 +408,14 @@ export class SiteService {
     return abs;
   }
 
+  /** A 3D parallax site's prepared photo (`scene:<key>`): the photo, or its subject cut out. */
+  picture(p: ProjectRow, key: string, which: string) {
+    if (!MODEL_KEY.test(key) || !/^(photo|subject)$/.test(which)) throw new NotFoundException('No such picture');
+    const abs = path.join(this.specDir(p.slug), 'pictures', key, `${which}.webp`);
+    if (!existsSync(abs)) throw new NotFoundException('No such picture');
+    return abs;
+  }
+
   /* ---------- the Inbox ---------- */
 
   outbox(p: ProjectRow) {

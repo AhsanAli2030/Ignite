@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { FOV, VIEWS, paint, prepare, selectVariant, variantsOf, viewPosition, type Paint, type Prepared, type ViewId } from '../../../sitekit/src/kit/webgl/product/core';
+import { FOV, VIEWS, explodeVectors, paint, prepare, selectVariant, variantsOf, viewPosition, type Paint, type Prepared, type ViewId } from '../../../sitekit/src/kit/webgl/product/core';
 
 let renderer: THREE.WebGLRenderer;
 let scene: THREE.Scene;
@@ -178,7 +178,136 @@ const studio = {
   async dots(view: ViewId, points: { n: number; point: [number, number, number] }[], size = 640) {
     return dotted(view, size, points);
   },
+  /**
+   * The model as parts, for a parallax page that takes it apart without WebGL: each part rendered alone, from one
+   * camera, on nothing, so laid over each other they are the whole again. With each, where it goes when the model comes
+   * apart (on the picture, and towards or away from the camera), how near it is, and a point on it for a leader line.
+   */
+  parts(size = 1200, view: ViewId = 'three-quarter', max = 8) {
+    return renderParts(size, view, max);
+  },
+  /** A full turn of the model, `frames` stills, each a webp on nothing: for a turn scrubbed by the scroll. */
+  turn(frames = 48, size = 900, pitch = 0.32) {
+    const cam = new THREE.PerspectiveCamera(FOV, 1, 0.01, 100);
+    const d = viewPosition('front', prep.radius, 1);
+    const dist = d.length();
+    cam.position.set(0, Math.sin(pitch) * dist, Math.cos(pitch) * dist);
+    cam.lookAt(0, 0, 0);
+    renderer.setSize(size, size, false);
+    const out: string[] = [];
+    const start = prep.root.rotation.y;
+    for (let i = 0; i < frames; i++) {
+      // starts at three-quarter, as the poster shows it
+      prep.root.rotation.y = start - Math.PI / 4 + (i / frames) * Math.PI * 2;
+      prep.root.updateMatrixWorld(true);
+      renderer.render(scene, cam);
+      out.push(renderer.domElement.toDataURL('image/webp', 0.86));
+    }
+    prep.root.rotation.y = start;
+    prep.root.updateMatrixWorld(true);
+    return out;
+  },
 };
+
+/** Groups the meshes into at most `max` parts: each mesh alone when there are few, else close ones together. */
+function groupParts(max: number): THREE.Mesh[][] {
+  const box = new THREE.Box3();
+  const items = prep.meshes.map((mesh) => {
+    box.setFromObject(mesh);
+    const size = box.getSize(new THREE.Vector3()).length();
+    return { mesh, centre: box.getCenter(new THREE.Vector3()), size };
+  });
+  // a crumb (a screw, a decal) rides with the part nearest it rather than flying off on its own
+  const big = Math.max(...items.map((i) => i.size), 1e-6);
+  const main = items.filter((i) => i.size > big * 0.08);
+  const crumbs = items.filter((i) => i.size <= big * 0.08);
+  let groups = main.map((i) => ({ centre: i.centre.clone(), members: [i] }));
+  // too many: merge the two closest groups until there are `max`
+  while (groups.length > max) {
+    let best = [0, 1], dist = Infinity;
+    for (let a = 0; a < groups.length; a++) for (let b = a + 1; b < groups.length; b++) {
+      const d = groups[a].centre.distanceTo(groups[b].centre);
+      if (d < dist) { dist = d; best = [a, b]; }
+    }
+    const [a, b] = best;
+    const members = [...groups[a].members, ...groups[b].members];
+    const centre = members.reduce((s, m) => s.add(m.centre), new THREE.Vector3()).divideScalar(members.length);
+    groups = groups.filter((_, i) => i !== a && i !== b).concat({ centre, members });
+  }
+  for (const c of crumbs) {
+    let at = 0, dist = Infinity;
+    groups.forEach((g, i) => { const d = g.centre.distanceTo(c.centre); if (d < dist) { dist = d; at = i; } });
+    if (groups[at]) groups[at].members.push(c);
+    else groups.push({ centre: c.centre.clone(), members: [c] });
+  }
+  return groups.map((g) => g.members.map((m) => m.mesh));
+}
+
+function renderParts(size: number, view: ViewId, max: number) {
+  const cam = camera(view, size);
+  renderer.setSize(size, size, false);
+  const groups = groupParts(max);
+  const vectors = new Map(explodeVectors(prep).map((v) => [v.mesh, v]));
+  const whole = (() => { renderer.render(scene, cam); return renderer.domElement.toDataURL('image/webp', 0.9); })();
+  const box = new THREE.Box3();
+  const toScreen = (p: THREE.Vector3) => { const v = p.clone().project(cam); return [(v.x + 1) / 2, (1 - v.y) / 2] as const; };
+  const camDir = new THREE.Vector3();
+  cam.getWorldDirection(camDir);
+  const parts = groups.map((meshes) => {
+    for (const m of prep.meshes) m.visible = meshes.includes(m);
+    renderer.render(scene, cam);
+    // only the part's own pixels: its box on the frame, cropped
+    const c = Object.assign(document.createElement('canvas'), { width: size, height: size });
+    const g = c.getContext('2d')!;
+    g.drawImage(renderer.domElement, 0, 0);
+    const px = g.getImageData(0, 0, size, size).data;
+    let x0 = size, y0 = size, x1 = -1, y1 = -1, sx = 0, sy = 0, cnt = 0;
+    for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+      if (px[(y * size + x) * 4 + 3] < 24) continue;
+      if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+      sx += x; sy += y; cnt++;
+    }
+    if (!cnt) return null;
+    // the leader line starts on the part itself: its opaque pixel nearest its middle
+    const mx = sx / cnt, my = sy / cnt;
+    let ax = mx, ay = my, best = Infinity;
+    for (let y = y0; y <= y1; y += 2) for (let x = x0; x <= x1; x += 2) {
+      if (px[(y * size + x) * 4 + 3] < 200) continue;
+      const d = (x - mx) ** 2 + (y - my) ** 2;
+      if (d < best) { best = d; ax = x; ay = y; }
+    }
+    const w = x1 - x0 + 1, h = y1 - y0 + 1;
+    const crop = Object.assign(document.createElement('canvas'), { width: w, height: h });
+    crop.getContext('2d')!.drawImage(c, x0, y0, w, h, 0, 0, w, h);
+    // where it goes: the mean of its meshes' ways out, seen from the camera
+    const centre = new THREE.Vector3(), out = new THREE.Vector3();
+    for (const m of meshes) {
+      centre.add(box.setFromObject(m).getCenter(new THREE.Vector3()));
+      const v = vectors.get(m);
+      if (v) out.add(v.out.clone().transformDirection(m.parent!.matrixWorld).multiplyScalar(v.out.length() * m.parent!.matrixWorld.getMaxScaleOnAxis()));
+    }
+    centre.divideScalar(meshes.length);
+    out.divideScalar(meshes.length);
+    const [cx, cy] = toScreen(centre);
+    const [ox, oy] = toScreen(centre.clone().add(out));
+    const r = (v: number) => Math.round(v * 1000) / 1000;
+    return {
+      image: crop.toDataURL('image/webp', 0.9),
+      meshes: meshes.map((m) => m.name || ''),
+      materials: [...new Set(meshes.flatMap((m) => (Array.isArray(m.material) ? m.material : [m.material]).map((x) => x.name)))],
+      box: [r(x0 / size), r(y0 / size), r(w / size), r(h / size)],
+      anchor: [r(ax / size), r(ay / size)],
+      // on the frame (fractions of it), and towards the camera (fractions of the model's radius)
+      out: [r(ox - cx), r(oy - cy), r(-out.dot(camDir) / prep.radius)],
+      // how near the camera its middle is: what draws it over the others
+      near: r(-centre.clone().sub(cam.position).dot(camDir)),
+    };
+  }).filter((p): p is NonNullable<typeof p> => !!p);
+  for (const m of prep.meshes) m.visible = true;
+  // farthest first: the order they are laid over each other
+  parts.sort((a, b) => b.near - a.near);
+  return { whole, parts };
+}
 
 (window as unknown as { studio: typeof studio }).studio = studio;
 document.title = 'ready';

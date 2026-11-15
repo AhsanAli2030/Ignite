@@ -306,6 +306,12 @@
     transform: rotateX(-88deg) translateZ(-24px);
     opacity: 0;
   }
+  .kit-type3d[data-mode='cascade'] .kit-type3d-word { transform-origin: 50% 50%; }
+  .kit-type3d[data-mode='cascade'][data-state='out'] .kit-type3d-word { transform: translateZ(320px) translateY(-30%); }
+  .kit-type3d[data-mode='cylinder'] .kit-type3d-word { transform-origin: 0% 50%; }
+  .kit-type3d[data-mode='cylinder'][data-state='out'] .kit-type3d-word { transform: rotateY(-80deg) translateZ(40px); }
+  .kit-type3d[data-mode='unblur'] .kit-type3d-word { transition-property: transform, opacity, filter; }
+  .kit-type3d[data-mode='unblur'][data-state='out'] .kit-type3d-word { transform: translateZ(-260px); filter: blur(10px); }
 
   /* DepthFloor: lines in the tone's own rule colour, fading into the distance. */
   .kit-depth-floor {
@@ -315,6 +321,66 @@
     background-size: var(--floor-gap, 64px) var(--floor-gap, 64px);
     mask-image: linear-gradient(to bottom, transparent 0%, black 18%, black 55%, transparent 100%);
   }
+
+  /* Landscape: a drawn world in the tone's own colours. Far layers fade into the haze of the sky, near ones are nearly the
+     ink (on a light sky) or nearly black (on a dark one); the glow is the accent low on the horizon. */
+  .kit-landscape {
+    --ls-sky: var(--canvas);
+    --ls-glow: color-mix(in oklab, var(--accent) 42%, var(--canvas));
+    --ls-haze: color-mix(in oklab, var(--ls-glow) 34%, var(--ls-sky));
+    --ls-near: color-mix(in oklab, var(--ink) 86%, var(--accent));
+  }
+  .kit-landscape[data-dark] {
+    --ls-sky: color-mix(in oklab, var(--ink) 8%, var(--canvas));
+    --ls-glow: color-mix(in oklab, var(--accent) 34%, var(--canvas));
+    --ls-haze: color-mix(in oklab, var(--ink) 22%, var(--canvas));
+    --ls-near: color-mix(in oklab, #000 55%, var(--canvas));
+  }
+  .kit-landscape[data-hour='day'] { --ls-glow: color-mix(in oklab, var(--accent) 18%, var(--canvas)); }
+  .kit-ls-sky { background: linear-gradient(to bottom, var(--ls-sky) 0%, var(--ls-sky) 30%, var(--ls-glow) 78%, var(--ls-haze) 100%); }
+  .kit-ls-sun {
+    left: 64%;
+    top: 22%;
+    width: clamp(7rem, 16vw, 15rem);
+    aspect-ratio: 1;
+    border-radius: 50%;
+    background: radial-gradient(circle, color-mix(in oklab, var(--accent) 30%, #fff) 0 34%, color-mix(in oklab, var(--accent) 55%, transparent) 36%, transparent 70%);
+    opacity: 0.85;
+  }
+  .kit-landscape[data-dark] .kit-ls-sun { background: radial-gradient(circle, color-mix(in oklab, var(--ink) 92%, var(--canvas)) 0 24%, color-mix(in oklab, var(--ink) 18%, transparent) 27%, transparent 62%); top: 18%; left: 70%; }
+  .kit-landscape[data-hour='day'] .kit-ls-sun { top: 14%; opacity: 0.6; }
+  .kit-ls-cloud { fill: color-mix(in oklab, var(--ls-glow) 30%, #fff); }
+  .kit-landscape[data-dark] .kit-ls-cloud { fill: color-mix(in oklab, var(--ink) 16%, var(--canvas)); }
+  .kit-ls-stars { fill: color-mix(in oklab, var(--ink) 70%, transparent); }
+  .kit-ls-lights { fill: color-mix(in oklab, var(--accent) 60%, #ffd9a0); }
+  .kit-landscape:not([data-dark]) .kit-ls-lights { opacity: 0; }
+  .kit-ls-paper { filter: drop-shadow(0 -6px 12px rgb(0 0 0 / 0.22)); }
+
+  /* Atmosphere washes: light leaks (the accent, burnt in) and fog (the tone's own haze), drifting with the scroll. */
+  .kit-leak, .kit-fog { position: absolute; inset: -20% -30%; }
+  .kit-leak-a { background: radial-gradient(40% 50% at 18% 30%, color-mix(in oklab, var(--accent) 45%, transparent), transparent 70%); mix-blend-mode: screen; opacity: 0.55; }
+  .kit-leak-b { background: radial-gradient(35% 45% at 82% 70%, color-mix(in oklab, var(--accent) 30%, #ffcf8a), transparent 70%); mix-blend-mode: screen; opacity: 0.35; }
+  .kit-fog-a { background: linear-gradient(to top, color-mix(in oklab, var(--canvas) 70%, transparent) 0%, transparent 38%), radial-gradient(60% 18% at 30% 72%, color-mix(in oklab, var(--ink) 10%, var(--canvas)), transparent 70%); opacity: 0.7; }
+  .kit-fog-b { background: radial-gradient(55% 14% at 70% 60%, color-mix(in oklab, var(--ink) 12%, var(--canvas)), transparent 70%); opacity: 0.55; }
+
+  /* PartsBreakdown: the lit part bright, the rest drawn back; numbered dots in the mark colour. */
+  .kit-part { transform-style: preserve-3d; will-change: transform; }
+  .kit-part img { transition: filter 0.4s ease-out; }
+  .kit-part[data-lit='off'] img { filter: saturate(0.55) brightness(0.72); }
+  .kit-part[data-lit='on'] img { filter: drop-shadow(0 0 18px color-mix(in oklab, var(--mark) 45%, transparent)); }
+  .kit-part-dot { background: var(--mark); color: var(--canvas); box-shadow: 0 0 0 4px color-mix(in oklab, var(--mark) 25%, transparent); }
+
+  /* Pieces' small parts: the wall ZoomThrough cuts a word from, the doors of a curtain reveal, words over pictures. */
+  .kit-zoom-wall { fill: var(--canvas); }
+  .kit-dolly-haze { background: radial-gradient(ellipse 38% 30% at 50% 50%, color-mix(in oklab, var(--ink) 7%, transparent), transparent 70%); }
+  .kit-curtain { background: var(--surface); border: 1px solid var(--rule); backface-visibility: hidden; }
+  .kit-subject-foot { background: linear-gradient(to top, color-mix(in oklab, var(--canvas) 92%, transparent) 0%, color-mix(in oklab, var(--canvas) 84%, transparent) 45%, transparent); }
+  .kit-track-words { background: linear-gradient(to top, color-mix(in oklab, var(--canvas) 86%, transparent) 40%, transparent); }
+  .kit-split-words { background: color-mix(in oklab, var(--canvas) 88%, transparent); backdrop-filter: blur(6px); }
+
+  /* Leader lines from a part to its card, drawn on as the card arrives. */
+  .kit-callout-line { fill: none; stroke: var(--mark); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+  .kit-callout-dot { fill: var(--mark); }
 
   /* SplitText */
   .kit-split-mask {

@@ -25,7 +25,7 @@ import { siteModelSchema, type SiteModel } from 'studio-shared';
 import { z } from 'zod';
 import { ROOT, specDir, writeAtomic } from './common.ts';
 import { KHRONOS_MODELS, khronosByName, khronosLink, khronosSource, khronosThumb, searchKhronos } from './khronos-models.ts';
-import { openModel, renderInto } from './model-studio.ts';
+import { openModel, renderCut, renderInto, renderTurn } from './model-studio.ts';
 import { MESHY_CREDIT, meshySource, searchSketchfab, sketchfabCredit, sketchfabOn, sketchfabSource, type SketchfabModel } from './remote-models.ts';
 
 const run = promisify(execFile);
@@ -264,7 +264,12 @@ async function sourceOf(slug: string, found: ModelCandidate): Promise<{ file: st
 }
 
 /** A model chosen for this site, made ready under `key`: optimised, looked at, rendered. */
-export async function prepareModel(slug: string, key: string, found: ModelCandidate, opts: { alt?: string } = {}): Promise<SiteModel> {
+/**
+ * Makes a candidate into this site's model:<key>: one optimised GLB, Studio's renders of it, and what it is made of.
+ * `flat`: for a 3D parallax site, which has no WebGL: also the model taken apart into pictures of its parts, and a
+ * turn of it as stills (model-studio.ts renderCut, renderTurn).
+ */
+export async function prepareModel(slug: string, key: string, found: ModelCandidate, opts: { alt?: string; flat?: boolean } = {}): Promise<SiteModel> {
   const { file, cache } = await sourceOf(slug, found);
   const out = path.join(modelsDir(slug), key);
   rmSync(out, { recursive: true, force: true });
@@ -290,10 +295,13 @@ export async function prepareModel(slug: string, key: string, found: ModelCandid
   }
   try {
     const files = await renderInto(st, out);
+    const cut = opts.flat ? await renderCut(st, out) : undefined;
+    const turn = opts.flat ? await renderTurn(st, out, 48, 960) : undefined;
     const model = siteModelSchema.parse({
       key, source: found.id, name: found.name, alt: opts.alt || found.name, credit: found.credit, licence: found.licence, link: found.link,
       triangles: st.info.triangles, bytes: statSync(glb).size, files: { glb: 'model.glb', ...files },
       materials: st.info.materials.map((name) => ({ name, area: '' })), meshes: st.info.meshes, variants: st.info.variants, size: st.info.size,
+      ...(cut ? { cut } : {}), ...(turn ? { turn } : {}),
     });
     writeModels(slug, [...readModels(slug).filter((m) => m.key !== key), model]);
     return model;

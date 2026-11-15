@@ -1,7 +1,7 @@
 'use client';
 
-import { motion, useMotionValueEvent, useScroll, useTransform } from 'motion/react';
-import { useRef, useState } from 'react';
+import { motion, useMotionValueEvent, useScroll, useTransform, type MotionValue } from 'motion/react';
+import { useRef, useState, type ReactNode } from 'react';
 import { cn } from '../cn';
 import { Photo } from '../Photo';
 import { PERSPECTIVE, useDepth } from './internal';
@@ -18,7 +18,21 @@ export interface Carousel3DProps {
   items: RingItem[];
   /** The words above the ring. */
   heading?: string;
+  /** ring: cards round a circle; helix: round a rising spiral; coverflow: in a row, the side ones turned away. */
+  shape?: 'ring' | 'helix' | 'coverflow';
+  /** The front card's picture, blurred, behind everything: the backdrop takes each card's colour in turn. */
+  backdrop?: boolean;
   className?: string;
+}
+
+/** One card of a coverflow: in a row, the ones beside the middle turned away and set back. */
+function Flow({ i, pos, width, phone, children }: { i: number; pos: MotionValue<number>; width: number; phone: boolean; children: ReactNode }) {
+  const d = useTransform(pos, (p) => i - p);
+  const x = useTransform(d, (v) => Math.sign(v) * Math.min(Math.abs(v), 3) * width * (phone ? 0.42 : 0.62) + Math.sign(v) * (Math.abs(v) > 0.5 ? width * 0.12 : Math.abs(v) * width * 0.24));
+  const rotateY = useTransform(d, (v) => Math.max(-58, Math.min(58, -v * 58)));
+  const z = useTransform(d, (v) => -Math.min(Math.abs(v), 3) * 160);
+  const zIndex = useTransform(d, (v) => 100 - Math.round(Math.abs(v) * 10));
+  return <motion.div className="absolute inset-0" style={{ x, rotateY, z, zIndex }}>{children}</motion.div>;
 }
 
 /**
@@ -26,7 +40,7 @@ export interface Carousel3DProps {
  * round to the front in turn. For a collection, a menu, a range of rooms or products. Without JavaScript or with reduced
  * motion, a plain grid. No `overflow-hidden` on any ancestor: it breaks the pin.
  */
-export function Carousel3D({ items, heading, className }: Carousel3DProps) {
+export function Carousel3D({ items, heading, shape = 'ring', backdrop = false, className }: Carousel3DProps) {
   const ref = useRef<HTMLElement>(null);
   const { on, phone } = useDepth();
   const list = items.slice(0, 10);
@@ -36,6 +50,10 @@ export function Carousel3D({ items, heading, className }: Carousel3DProps) {
   const radius = Math.round((width / 2) / Math.tan(Math.PI / n) + (phone ? 16 : 40));
   const { scrollYProgress } = useScroll({ target: ref, offset: ['start start', 'end end'] });
   const turn = useTransform(scrollYProgress, [0, 1], [0, -360 * ((n - 1) / n)]);
+  // a helix climbs as it turns: each card a step higher, the whole spiral sinking so the front one stays in place
+  const rise = phone ? 34 : 54;
+  const climb = useTransform(scrollYProgress, [0, 1], [0, (n - 1) * rise]);
+  const pos = useTransform(scrollYProgress, [0, 1], [0, list.length - 1]);
   const [front, setFront] = useState(0);
   useMotionValueEvent(scrollYProgress, 'change', (p) => setFront(Math.round(p * (n - 1)) % n));
 
@@ -60,16 +78,31 @@ export function Carousel3D({ items, heading, className }: Carousel3DProps) {
 
   return (
     <section ref={ref} data-depth="" className={cn('relative', className)} style={{ height: `${Math.max(2.5, n * 0.55) * 100}svh` }}>
-      <div className="sticky top-0 flex h-svh flex-col justify-center gap-10 overflow-x-clip">
-        {heading && <h2 className="mx-auto w-full max-w-[72rem] px-[var(--gutter)] font-heading text-title">{heading}</h2>}
-        <div className="relative mx-auto h-[min(26rem,52svh)]" style={{ width, perspective: `${PERSPECTIVE * 1.4}px` }}>
-          <motion.div className="absolute inset-0" style={{ transformStyle: 'preserve-3d', rotateY: turn, z: -radius }}>
-            {list.map((it, i) => (
-              <div key={i} className="absolute inset-0" style={{ transform: `rotateY(${(i * 360) / n}deg) translateZ(${radius}px)`, backfaceVisibility: 'hidden' }}>
-                {card(it, i, true)}
+      <div className="sticky top-0 isolate flex h-svh flex-col justify-center gap-10 overflow-x-clip">
+        {backdrop && (
+          <div aria-hidden="true" data-fit-allow="" className="pointer-events-none absolute inset-0 -z-10 overflow-hidden">
+            {list.map((it, i) => it.media && (
+              <div key={i} className={cn('absolute inset-[-10%] transition-opacity duration-700', i === front ? 'opacity-40' : 'opacity-0')}>
+                <Photo src={it.media} alt="" fill sizes="40vw" imgClassName="blur-3xl saturate-150" />
               </div>
             ))}
-          </motion.div>
+          </div>
+        )}
+        {heading && <h2 className="mx-auto w-full max-w-[72rem] px-[var(--gutter)] font-heading text-title">{heading}</h2>}
+        <div className="relative mx-auto h-[min(26rem,52svh)]" style={{ width, perspective: `${PERSPECTIVE * 1.4}px` }}>
+          {shape === 'coverflow' ? (
+            <div className="absolute inset-0" style={{ transformStyle: 'preserve-3d' }}>
+              {list.map((it, i) => <Flow key={i} i={i} pos={pos} width={width} phone={phone}>{card(it, i, true)}</Flow>)}
+            </div>
+          ) : (
+            <motion.div className="absolute inset-0" style={{ transformStyle: 'preserve-3d', rotateY: turn, z: -radius, y: shape === 'helix' ? climb : 0 }}>
+              {list.map((it, i) => (
+                <div key={i} className="absolute inset-0" style={{ transform: `rotateY(${(i * 360) / n}deg) translateZ(${radius}px)${shape === 'helix' ? ` translateY(${-i * rise}px)` : ''}`, backfaceVisibility: 'hidden' }}>
+                  {card(it, i, true)}
+                </div>
+              ))}
+            </motion.div>
+          )}
         </div>
       </div>
     </section>

@@ -118,7 +118,25 @@ export interface ModelStudio {
   look(look: { variant?: string; paint?: Paint }, size?: number): Promise<Buffer>;
   resolve(points: { view: ModelView; x: number; y: number }[]): Promise<({ point: [number, number, number]; normal: [number, number, number] } | null)[]>;
   dots(view: ModelView, points: { n: number; point: [number, number, number] }[], size?: number): Promise<Buffer>;
+  /** The model as parts, each rendered alone from one camera: see model-studio-page.ts `parts`. */
+  parts(size?: number, view?: ModelView, max?: number): Promise<{ whole: Buffer; parts: (Omit<CutPart, 'file'> & { image: Buffer })[] }>;
+  /** A full turn, `frames` stills on nothing. */
+  turn(frames?: number, size?: number): Promise<Buffer[]>;
   close(): Promise<void>;
+}
+
+/** One part of a model taken apart (written into models/<key>/cut/parts.json). */
+export interface CutPart {
+  file: string;
+  meshes: string[];
+  materials: string[];
+  /** Its box on the frame, 0 to 1: [x, y, w, h]. */
+  box: [number, number, number, number];
+  /** Where a leader line starts on it, 0 to 1 of the frame. */
+  anchor: [number, number];
+  /** Where it goes when the model comes apart: across and down the frame (fractions of it), and towards the camera (of the model's radius). */
+  out: [number, number, number];
+  near: number;
 }
 
 const bytes = (dataUrl: string) => Buffer.from(dataUrl.slice(dataUrl.indexOf(',') + 1), 'base64');
@@ -151,6 +169,11 @@ export async function openModel(glb: string, size = 1024): Promise<ModelStudio> 
       look: async (look, n = 384) => bytes(await call<string>('look', look, n, '/media/finishes')),
       resolve: (points) => call('resolve', points),
       dots: async (view, points, n = 640) => bytes(await call<string>('dots', view, points, n)),
+      parts: async (n = 1200, view = 'three-quarter', max = 8) => {
+        const r = await call<{ whole: string; parts: (Omit<CutPart, 'file'> & { image: string })[] }>('parts', n, view, max);
+        return { whole: bytes(r.whole), parts: r.parts.map((p) => ({ ...p, image: bytes(p.image) })) };
+      },
+      turn: async (frames = 48, n = 900) => (await call<string[]>('turn', frames, n)).map(bytes),
       close: async () => {
         files.delete(token);
         await ctx.close().catch(() => {});
@@ -179,6 +202,34 @@ export async function renderInto(studio: ModelStudio, dir: string): Promise<{ po
   return { poster: 'poster.png', views };
 }
 
+/**
+ * Writes a model taken apart into `dir`/cut: whole.webp, parts/<n>.webp and parts.json (farthest part first). For a
+ * 3D parallax page, which has no WebGL: the parts are pictures moved in CSS depth.
+ */
+export async function renderCut(studio: ModelStudio, dir: string, size = 1200): Promise<CutPart[]> {
+  const { whole, parts } = await studio.parts(size);
+  const out = path.join(dir, 'cut');
+  mkdirSync(path.join(out, 'parts'), { recursive: true });
+  writeFileSync(path.join(out, 'whole.webp'), whole);
+  const list: CutPart[] = parts.map(({ image, ...p }, i) => {
+    writeFileSync(path.join(out, 'parts', `${i}.webp`), image);
+    return { file: `parts/${i}.webp`, ...p };
+  });
+  writeFileSync(path.join(out, 'parts.json'), JSON.stringify(list, null, 2));
+  return list;
+}
+
+/** Writes a full turn into `dir`/turn: <n>.webp at full size, and m<n>.webp at half for phones. */
+export async function renderTurn(studio: ModelStudio, dir: string, frames = 48, size = 960): Promise<{ frames: number; size: number }> {
+  const out = path.join(dir, 'turn');
+  mkdirSync(out, { recursive: true });
+  const big = await studio.turn(frames, size);
+  big.forEach((b, i) => writeFileSync(path.join(out, `${i}.webp`), b));
+  const small = await studio.turn(frames, Math.round(size / 2));
+  small.forEach((b, i) => writeFileSync(path.join(out, `m${i}.webp`), b));
+  return { frames, size };
+}
+
 if (import.meta.main) {
   const [glb, out = path.join(process.cwd(), 'model-studio-out')] = process.argv.slice(2);
   if (!glb) throw new Error('usage: model-studio.ts <file.glb> [outDir]');
@@ -194,6 +245,9 @@ if (import.meta.main) {
   console.log('resolve', JSON.stringify(hits));
   const ok = hits.flatMap((h, i) => (h ? [{ n: i + 1, point: h.point }] : []));
   writeFileSync(path.join(out, 'dots-side.webp'), await st.dots('side', ok));
+  const cut = await renderCut(st, out);
+  console.log('parts', JSON.stringify(cut.map((p) => ({ meshes: p.meshes.length, out: p.out, anchor: p.anchor }))));
+  console.log('turn', JSON.stringify(await renderTurn(st, out, 24, 640)));
   await st.close();
   console.log(`done in ${Date.now() - t} ms → ${out}`);
   process.exit(0);

@@ -3,6 +3,7 @@
 import Image, { type ImageLoaderProps } from 'next/image';
 import { useEffect, useState, type CSSProperties } from 'react';
 import { assets } from '@/site/assets';
+import { pictures } from '@/site/pictures';
 import { cn } from './cn';
 import { aspectRatio } from './internal/aspect';
 
@@ -48,11 +49,17 @@ function resolveSource(src: unknown): Source | null {
     const source = asset?.src ? fromPath(asset.src) : null;
     return source && asset ? { ...source, alt: asset.alt, width: asset.width, height: asset.height, isLogo: source.isLogo || asset.kind === 'logo' } : null;
   }
+  if (src.startsWith('scene:')) {
+    // a photo Studio prepared for a depth page: shown as the plain photo wherever a piece wants just the picture
+    const key = src.slice('scene:'.length);
+    const p = Object.hasOwn(pictures, key) ? pictures[key] : undefined;
+    return p ? { url: p.photo, alt: p.alt, width: p.width, height: p.height } : null;
+  }
   return fromPath(src);
 }
 
 export interface PhotoProps {
-  /** `unsplash:<id>`, `asset:<key>` or `/path`. */
+  /** `unsplash:<id>`, `asset:<key>`, `scene:<key>` (a photo prepared for depth) or `/path`. */
   src: string;
   /** Describes the picture. Defaults to the asset's own alt; empty marks it as decoration. */
   alt?: string;

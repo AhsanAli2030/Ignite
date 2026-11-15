@@ -21,8 +21,8 @@ import path from 'node:path';
 import { tool } from '@anthropic-ai/claude-agent-sdk';
 import { z } from 'zod';
 import {
-  CINEMATIC_EFFECTS, MEDIA_REF, MODEL_FINISHES, MODEL_KEY, MOTION_EFFECTS, modelRefs, SECTION_TONES, SITE_PATH, STYLES, VIDEO_KEY, styleOf, styleOfEffect, blockCatalogText, blockProblems, contrastIssues, planBlockSchema, planPageSchema, planProblems, siteFormSchema, siteLookSchema, sitePlanSchema,
-  type PlanBlock, type PlanPage, type Style, type PlanSection, type SiteAsset, type SiteBrief, type SiteLook, type SiteModel, type SitePlan, type SiteReference,
+  CINEMATIC_EFFECTS, DEPTH_PINNED, MEDIA_REF, MODEL_FINISHES, MODEL_KEY, MOTION_EFFECTS, PICTURE_KEY, depthWorldSchema, modelRefs, sceneRefs, SECTION_TONES, SITE_PATH, STYLES, VIDEO_KEY, styleOf, styleOfEffect, blockCatalogText, blockProblems, contrastIssues, planBlockSchema, planPageSchema, planProblems, siteFormSchema, siteLookSchema, sitePlanSchema,
+  type PlanBlock, type PlanPage, type Style, type PlanSection, type SiteAsset, type SiteBrief, type SiteLook, type SiteModel, type SitePicture, type SitePlan, type SiteReference,
 } from 'studio-shared';
 import { CHART_ADAPTERS, chartProblem, type ChartRow } from '../../../sitekit/src/kit/charts/adapters.ts';
 import { abort, costStopped, def, reply, run, setMaxCost, zodWhy, type Agent, type AnyTool } from '../agent.ts';
@@ -44,9 +44,11 @@ import { chooseFamily, designRules, directionFromSite, directionText, drawDirect
 import { sectionFile } from './generate.ts';
 import { checkOptions } from './style.ts';
 import { aiCandidate, dropModel, prepareModel, readModels, searchModels, type ModelCandidate } from './model-source.ts';
-import { lookAtModel, modelDetailsSchema, setModelDetails, type Picture } from './model-details.ts';
+import { lookAtModel, modelDetailsSchema, modelPartsSheet, setModelDetails, type Picture } from './model-details.ts';
 import { meshyOn, meshyStart, sketchfabOn } from './remote-models.ts';
 import { dropVideo, prepareVideo, readVideos, searchClips, videoSearchOn, type Candidate as Clip } from './video-source.ts';
+import { dropPicture, preparePictureFor, readPictures } from './picture-source.ts';
+import { recentDepthWorlds } from './depth-worlds.ts';
 
 const CONTENT_MODEL = 'claude-sonnet-5-5';
 const LOOK_MODEL = 'claude-opus-5-5';
@@ -105,7 +107,8 @@ function pageWordProblems(p: PlanPage, family: Family | null, real = false, styl
     const foreign = s.motion.filter((m) => { const st = styleOfEffect(m); return st !== null && st !== style; });
     if (foreign.length) out.push(`"${s.id}": ${foreign.join(', ')} ${style ? `belong to another website style: this site is ${STYLES[style].label}, whose moves are ${STYLES[style].effects.join(', ')}` : "belong to a website style this site doesn't have"}`);
     if (style !== 'cinematic' && s.media.some((m) => m.startsWith('video:'))) out.push(`"${s.id}": this site isn't cinematic: no video: clips`);
-    if (style !== 'webgl' && s.media.some((m) => m.startsWith('model:'))) out.push(`"${s.id}": this site isn't 3D WebGL: no model: 3D models`);
+    if (style !== 'webgl' && style !== 'depth' && s.media.some((m) => m.startsWith('model:'))) out.push(`"${s.id}": this site isn't 3D WebGL or 3D Parallax: no model: 3D models`);
+    if (style !== 'depth' && s.media.some((m) => m.startsWith('scene:'))) out.push(`"${s.id}": this site isn't 3D Parallax: no scene: prepared photos`);
     if (family?.photos === 'none' && s.media.some((m) => m.startsWith('unsplash:'))) out.push(`"${s.id}": this design family uses no stock photographs: what it needs to show is drawn in code, so take them out`);
     // a style's own pieces are the style's, not the family's: never counted against its moves
     const moves = family ? s.motion.filter((m) => !(family.moves as readonly string[]).includes(m) && styleOfEffect(m) === null) : [];
@@ -164,23 +167,80 @@ const hasMove = (s: PlanSection, m: string) => (s.motion as string[]).includes(m
 /** How many sections of the whole site (this page as it is now) use a move. */
 const siteCount = (p: PlanPage, plan: SitePlan, m: string) => plan.pages.filter((x) => x.key !== p.key).flatMap((x) => x.sections).filter((s) => hasMove(s, m)).length + p.sections.filter((s) => hasMove(s, m)).length;
 
-/** How a 3D parallax page uses its depth: the words each piece needs, the once-a-site moments, calm between them. */
-function depthProblems(p: PlanPage, plan: SitePlan): string[] {
+/** A 3D parallax site's prepared photos (scene:<key>): made, and what Studio found in each. */
+type Pictures = { prepared: Set<string>; records: () => SitePicture[] };
+
+/** The depth pieces that show one model taken apart or turned: the model in the section's media. */
+const DEPTH_MODEL = ['parts-breakdown', 'scroll-turn'];
+/** Moments big enough to happen once on a whole site. */
+const DEPTH_ONCE = ['depth-dolly', 'parts-breakdown', 'scroll-turn', 'zoom-through', 'infinite-zoom'];
+/** Pinned pieces that never open a page: the visitor should first see where they are. */
+const NEVER_FIRST = ['depth-dolly', 'parts-breakdown', 'scroll-turn', 'zoom-through', 'infinite-zoom', 'photo-shatter', 'depth-track'];
+
+/** How a 3D parallax page uses its depth: the words and pictures each piece needs, the once-a-site moments, calm between them. */
+function depthProblems(p: PlanPage, plan: SitePlan, models?: Models, pictures?: Pictures): string[] {
   const out: string[] = [];
+  const recs = new Map((models?.records() ?? []).map((m) => [m.key, m]));
+  const pics = new Map((pictures?.records() ?? []).map((x) => [x.key, x]));
   let deep = 0;
   p.sections.forEach((s, i) => {
-    if (hasMove(s, 'depth-scene') && (s.media.length < 1 || s.media.length > 4)) out.push(`"${s.id}": depth-scene takes one to four layers in its media, back to front`);
-    if (hasMove(s, 'depth-dolly')) {
-      if (i === 0) out.push(`"${s.id}": a depth-dolly never opens a page`);
-      if (itemsOf(s) < 3 || itemsOf(s) > 6) out.push(`"${s.id}": a depth-dolly flies through three to six frames: copy.items`);
+    const photos = s.media.filter((m) => m.startsWith('unsplash:') || m.startsWith('asset:'));
+    const scenes = s.media.filter((m) => m.startsWith('scene:'));
+    const mods = s.media.filter((m) => m.startsWith('model:'));
+    const n = itemsOf(s);
+    for (const m of mods) if (!models?.chosen.has(m.slice(6))) out.push(`"${s.id}": ${m} hasn't been chosen: find_models, then choose_model (chosen so far: ${[...(models?.chosen ?? [])].map((k) => `model:${k}`).join(', ') || 'none'})`);
+    for (const m of scenes) if (!pictures?.prepared.has(m.slice(6))) out.push(`"${s.id}": ${m} hasn't been prepared: prepare_picture first (prepared so far: ${[...(pictures?.prepared ?? [])].map((k) => `scene:${k}`).join(', ') || 'none'})`);
+    if (mods.length && !DEPTH_MODEL.some((m) => hasMove(s, m))) out.push(`"${s.id}": a model on a parallax page shows through parts-breakdown (taken apart) or scroll-turn (turned by the scroll): add one to its motion, or take the model out`);
+    if (hasMove(s, 'depth-scene')) {
+      if (scenes.length > 1 || (scenes.length === 1 && s.media.length > 1)) out.push(`"${s.id}": depth-scene is made of one prepared photo (scene:) or of one to four layered pictures, not both`);
+      else if (!scenes.length && (s.media.length < 1 || s.media.length > 4)) out.push(`"${s.id}": depth-scene takes one to four layers in its media, back to front, or one scene: prepared photo`);
     }
-    if (hasMove(s, 'card-stack-3d') && (itemsOf(s) < 3 || itemsOf(s) > 6)) out.push(`"${s.id}": card-stack-3d stacks three to six copy.items`);
-    if (hasMove(s, 'carousel-3d') && (itemsOf(s) < 5 || itemsOf(s) > 10)) out.push(`"${s.id}": carousel-3d turns a ring of five to ten copy.items`);
+    if (hasMove(s, 'depth-dolly') && (n < 3 || n > 6)) out.push(`"${s.id}": a depth-dolly flies through three to six frames: copy.items`);
+    if (hasMove(s, 'card-stack-3d') && (n < 3 || n > 6)) out.push(`"${s.id}": card-stack-3d stacks three to six copy.items`);
+    if (hasMove(s, 'carousel-3d') && (n < 5 || n > 10)) out.push(`"${s.id}": carousel-3d turns a ring of five to ten copy.items`);
     if (hasMove(s, 'type-3d') && !s.heading.trim()) out.push(`"${s.id}": type-3d sets the heading in 3D: give it one`);
-    if (['depth-scene', 'depth-dolly', 'card-stack-3d', 'carousel-3d'].some((m) => hasMove(s, m))) deep++;
+    if (hasMove(s, 'parts-breakdown')) {
+      const m = mods[0] ? recs.get(mods[0].slice(6)) : undefined;
+      if (mods.length + scenes.length !== 1) out.push(`"${s.id}": parts-breakdown takes apart exactly one thing: one model:<key> (or one scene:<key>) in its media`);
+      const parts = m?.cut?.length ?? (scenes[0] ? (pics.get(scenes[0].slice(6))?.files.bands.length ?? 0) : 0);
+      if (m && parts < 3) out.push(`"${s.id}": model:${m.key} comes apart into ${parts} part${parts === 1 ? '' : 's'}; parts-breakdown needs three or more (model_parts shows them)`);
+      if (n < 3 || n > 8) out.push(`"${s.id}": parts-breakdown has one card a part, three to eight: copy.items, each { title, text, part }`);
+      itemRecords(s).forEach((it, k) => {
+        const part = Number(it.part);
+        if (it.part !== undefined && (!Number.isInteger(part) || part < 1 || (parts && part > parts))) out.push(`"${s.id}": copy.items[${k}].part is a part's number, 1 to ${parts || 'its count'}, as model_parts numbers them`);
+      });
+    }
+    if (hasMove(s, 'scroll-turn')) {
+      const m = mods[0] ? recs.get(mods[0].slice(6)) : undefined;
+      if (mods.length !== 1) out.push(`"${s.id}": scroll-turn turns exactly one model:<key>, in its media`);
+      else if (m && !m.turn) out.push(`"${s.id}": model:${m.key} has no turn: choose it again (it is rendered for parallax when chosen on this site)`);
+      if (n < 2 || n > 5) out.push(`"${s.id}": scroll-turn shows two to five captions as it turns: copy.items`);
+    }
+    if (hasMove(s, 'photo-depth') && (scenes.length !== 1)) out.push(`"${s.id}": photo-depth shows one prepared photo: one scene:<key> in its media (prepare_picture)`);
+    if (hasMove(s, 'subject-title')) {
+      if (scenes.length !== 1) out.push(`"${s.id}": subject-title stands one prepared photo's subject in front of the title: one scene:<key> in its media`);
+      const pic = scenes[0] ? pics.get(scenes[0].slice(6)) : undefined;
+      if (pic && !pic.cutout) out.push(`"${s.id}": scene:${pic.key} has no clean cut-out (prepare_picture said why): pick a photo with one clear subject, or use depth-scene with it`);
+      if (i !== 0) out.push(`"${s.id}": subject-title opens a page: make it the first section`);
+      if (!s.heading.trim() || s.heading.trim().split(/\s+/).length > 3) out.push(`"${s.id}": subject-title's heading is the giant title behind the subject: one to three short words`);
+    }
+    if (hasMove(s, 'zoom-through') && photos.length + scenes.length !== 1) out.push(`"${s.id}": zoom-through flies into one picture: one photo in its media (and copy.word, a word of up to eight letters, or copy.shape)`);
+    if (hasMove(s, 'depth-reveal') && !(photos.length + scenes.length)) out.push(`"${s.id}": depth-reveal opens a picture: give it one in its media`);
+    if (hasMove(s, 'photo-shatter')) {
+      if (photos.length + scenes.length !== 1) out.push(`"${s.id}": photo-shatter breaks one photo apart: one in its media`);
+      if (n < 2 || n > 4) out.push(`"${s.id}": photo-shatter shows two to four short lines in the gap: copy.items`);
+    }
+    if (hasMove(s, 'depth-track') && (n < 4 || n > 10)) out.push(`"${s.id}": depth-track carries four to ten panels: copy.items`);
+    if (hasMove(s, 'infinite-zoom')) {
+      if (n < 3 || n > 6) out.push(`"${s.id}": infinite-zoom dives through three to six pictures: copy.items, each with its media`);
+      itemRecords(s).forEach((it, k) => { if (!it.media) out.push(`"${s.id}": copy.items[${k}] needs "media": a photo it dives into`); });
+    }
+    if (hasMove(s, 'split-scroll') && (photos.length < 6 || photos.length > 12)) out.push(`"${s.id}": split-scroll runs six to twelve photos in its media`);
+    if (NEVER_FIRST.some((m) => hasMove(s, m)) && i === 0) out.push(`"${s.id}": ${NEVER_FIRST.find((m) => hasMove(s, m))} never opens a page`);
+    if (DEPTH_PINNED.some((m) => hasMove(s, m)) || hasMove(s, 'depth-scene') || hasMove(s, 'depth-landscape') || hasMove(s, 'subject-title')) deep++;
   });
   if (deep > 3) out.push(`${deep} deep 3D sections on one page: three at most, with calm ones between`);
-  if (siteCount(p, plan, 'depth-dolly') > 1) out.push('a depth-dolly is once on the whole site');
+  for (const once of DEPTH_ONCE) if (siteCount(p, plan, once) > 1) out.push(`a ${once} is once on the whole site`);
   return out;
 }
 
@@ -238,13 +298,13 @@ function webglProblems(p: PlanPage, plan: SitePlan, models: Models): string[] {
 }
 
 /** The site's style as a page is checked against it, with its chosen clips or models. */
-type PageStyle = { style: Style | null; clips?: Clips; models?: Models };
+type PageStyle = { style: Style | null; clips?: Clips; models?: Models; pictures?: Pictures };
 
 async function pageProblems(p: PlanPage, plan: SitePlan, assets: SiteAsset[], family: Family | null, seen: Set<string>, real = false, allowedLinks?: Set<string>, st: PageStyle = { style: null }): Promise<string[]> {
   const out = [
     ...pageWordProblems(p, family, real, st.style), ...(allowedLinks ? linkProblems(p, plan, allowedLinks) : []),
     ...(st.style === 'cinematic' && st.clips ? cinematicProblems(p, plan, st.clips) : []),
-    ...(st.style === 'depth' ? depthProblems(p, plan) : []),
+    ...(st.style === 'depth' ? depthProblems(p, plan, st.models, st.pictures) : []),
     ...(st.style === 'webgl' && st.models ? webglProblems(p, plan, st.models) : []),
   ];
   const keys = new Set(assets.map((a) => a.key));
@@ -341,8 +401,10 @@ type Ctx = {
   style: Style | null;
   /** A cinematic site: its clips, the ones looked at, and those still being prepared. */
   cinema: Cinema | null;
-  /** A WebGL site: its 3D models, the ones looked at, and those still being prepared. */
+  /** A WebGL site (or a 3D parallax one, which takes its models apart): its 3D models, the ones looked at, and those still being prepared. */
   gl: Gl | null;
+  /** A 3D parallax site: its prepared photos. */
+  depth: { pictures: Pictures } | null;
 };
 
 type Cinema = { clips: Clips; seen: Map<string, Clip>; preparing: Map<string, Promise<void>>; failed: Map<string, string> };
@@ -526,6 +588,52 @@ async function modelFromPhoto(ctx: Ctx, key: string, asset: string, alt: string)
   return reply({ ok: true, use: `model:${key}`, note: 'It takes a minute or three: go on planning; look_at_model waits for it.' });
 }
 
+const DEPTH_WORLD_LIST = 'landscape (a world drawn in code: mountains, hills, dunes, sea, city, forest, canyon or shapes), diorama (real photos cut into planes: a person, a place), product (a thing taken apart and turned), gallery (pictures in tracks, zooms and shatters), architectural (lines, floors, fly-throughs)';
+
+/** A parallax site's world, once: what its depth is made of. */
+function setDepthWorld(ctx: Ctx, world: unknown) {
+  const parsed = depthWorldSchema.safeParse(world);
+  if (!parsed.success) return reply(zodWhy(parsed.error), true);
+  if (parsed.data.world === 'landscape' && !parsed.data.landscape) return reply('A landscape world says what it draws: landscape is one of mountains, hills, dunes, sea, city, forest, canyon, shapes.', true);
+  ctx.plan = { ...ctx.plan, depth: parsed.data };
+  savePlan(ctx);
+  lane('content', 'working', `Chose the depth world: ${parsed.data.world}${parsed.data.landscape ? ` (${parsed.data.landscape})` : ''}`);
+  return reply({ ok: true, world: parsed.data });
+}
+
+/** Prepares a photo for depth: its subject cut out, its planes; shows them, and says if the cut-out can stand in front. */
+async function preparePictureTool(ctx: Ctx, key: string, photo: string, alt: string) {
+  const depth = ctx.depth!;
+  if (!PICTURE_KEY.test(key)) return reply('The key is short, lower case, with dashes: "portrait", "harbour".', true);
+  const src = photo.trim();
+  if (src.startsWith('unsplash:') && !ctx.viewed.has(src.slice(9).replace(/^photo-/, ''))) return reply(`Look at ${src} first (view_photos): you can't prepare a picture you haven't seen.`, true);
+  if (!alt.trim()) return reply('Say what the photo shows, in a plain line (alt).', true);
+  lane('content', 'working', `Preparing a photo for depth: ${alt.trim().slice(0, 50)}`);
+  try {
+    const r = await preparePictureFor(ctx.slug, key, src, alt.trim(), ctx.assets);
+    depth.pictures.prepared.add(key);
+    const facts = `scene:${key} is ready: ${r.picture.files.bands.length} planes, the subject covers ${Math.round(r.picture.coverage * 100)}% of the frame.`;
+    const verdict = r.problems.length ? `Its cut-out can't stand in front (${r.problems.join('; ')}): use it for depth-scene, photo-depth or a parts-breakdown of its planes, not subject-title.` : 'Its cut-out is clean: it can stand in front of a title (subject-title) or in front of the words of a depth-scene.';
+    return { content: [{ type: 'text' as const, text: `${facts} ${verdict} The picture shows: the photo, the cut-out, the background left behind, then the planes far to near.` }, { type: 'image' as const, data: r.sheet.toString('base64'), mimeType: 'image/webp' }], isError: false };
+  } catch (e) {
+    return reply(`Couldn't prepare it (${(e as Error).message.slice(0, 200)}): try another photo.`, true);
+  }
+}
+
+/** A chosen model taken apart: the whole with numbered parts, and each part. */
+async function modelPartsTool(ctx: Ctx, key: string) {
+  const gl = ctx.gl!;
+  await gl.preparing.get(key);
+  if (gl.failed.has(key)) return reply(`model:${key} couldn't be prepared (${gl.failed.get(key)!.slice(0, 160)}): choose another.`, true);
+  try {
+    const r = await modelPartsSheet(ctx.slug, key);
+    lane('content', 'working', `Looking at model:${key} taken apart`);
+    return { content: [{ type: 'text' as const, text: r.text }, ...pictures(r.pictures)], isError: false };
+  } catch (e) {
+    return reply((e as Error).message, true);
+  }
+}
+
 /** Takes a model for this site under a key, and starts preparing its GLB while the plan goes on. */
 function chooseModel(ctx: Ctx, key: string, id: string, alt: string) {
   const gl = ctx.gl!;
@@ -535,7 +643,7 @@ function chooseModel(ctx: Ctx, key: string, id: string, alt: string) {
   if (!alt.trim()) return reply('Say what the model shows, in a plain line (alt).', true);
   gl.models.chosen.add(key);
   gl.failed.delete(key);
-  const job = prepareModel(ctx.slug, key, found, { alt: alt.trim() })
+  const job = prepareModel(ctx.slug, key, found, { alt: alt.trim(), flat: ctx.style === 'depth' })
     .then((m) => emit({ type: 'note', text: `Prepared the 3D model model:${key} (${Math.round(m.bytes / 1024)} KB)` }))
     .catch((e) => {
       gl.failed.set(key, (e as Error).message);
@@ -555,15 +663,22 @@ async function clipsReady(ctx: Ctx): Promise<string[]> {
     ...[...(ctx.gl?.failed ?? [])].map(([k, why]) => `the 3D model model:${k} couldn't be prepared (${why.slice(0, 120)}): choose another, or draw it in code`),
   ];
 }
-/** The chosen clips and models, as planProblems takes them: only for a site of that style. */
-const chosenMedia = (ctx: Ctx): [string[] | undefined, string[] | undefined] => [ctx.cinema ? [...ctx.cinema.clips.chosen] : undefined, ctx.gl ? [...ctx.gl.models.chosen] : undefined];
+/** The chosen clips, models and prepared photos, as planProblems takes them: only for a site of that style. */
+const chosenMedia = (ctx: Ctx): [string[] | undefined, string[] | undefined, string[] | undefined] => [ctx.cinema ? [...ctx.cinema.clips.chosen] : undefined, ctx.gl ? [...ctx.gl.models.chosen] : undefined, ctx.depth ? [...ctx.depth.pictures.prepared] : undefined];
 
 function contentTools(ctx: Ctx, opts: { onDone: (summary: string) => void }): AnyTool[] {
   const cinematic: AnyTool[] = ctx.cinema ? [
     def(tool('find_videos', 'Searches stock video and shows you each clip\'s first frame. A clip you haven\'t seen can\'t be chosen.', { query: z.string(), orientation: z.enum(['landscape', 'portrait']).optional() }, async ({ query, orientation }) => findVideos(ctx, query, orientation))),
     def(tool('choose_video', 'Takes a clip you looked at for this site, as video:<key>. scroll: true for the clip a scroll-video plays.', { key: z.string(), clip: z.string(), alt: z.string(), scroll: z.boolean().optional() }, async ({ key, clip, alt, scroll }) => chooseVideo(ctx, key, clip, alt, scroll))),
   ] : [];
-  const webgl: AnyTool[] = ctx.gl ? [
+  const depth: AnyTool[] = ctx.depth ? [
+    def(tool('set_depth_world', `Sets what this parallax site's depth is made of, once, before its pages: world (${DEPTH_WORLD_LIST}), and for a drawn world its landscape and finish, the hour, the camera, the atmosphere and how pictures open (reveal). Say why in a line.`, { world: OBJECT }, async ({ world }) => setDepthWorld(ctx, world))),
+    def(tool('prepare_picture', 'Prepares a photo for depth, as scene:<key>: Studio finds its subject and its depth, cuts the subject out and slices the rest into planes (about twenty seconds). Shows you the photo, the cut-out, the background left behind and the planes, and says whether the cut-out is clean enough to stand in front (subject-title needs that). The photo is unsplash:<id> you have viewed, or asset:<key>.', { key: z.string(), photo: z.string(), alt: z.string() }, async ({ key, photo, alt }) => preparePictureTool(ctx, key, photo, alt))),
+    def(tool('find_models', `Searches 3D models and shows you each one: the business's own uploads first, then curated product models (a sneaker, sofas, chairs, lamps), Poly Haven's free models (furniture, cameras, props, tools, lighting)${sketchfabOn() ? ' and Sketchfab' : ''}. On this site a model is never shown live: Studio renders it into pictures of its parts (parts-breakdown) and a turn (scroll-turn). A model you haven't seen can't be chosen.`, { query: z.string() }, async ({ query }) => findModels(ctx, query))),
+    def(tool('choose_model', 'Takes a 3D model you looked at for this site, as model:<key>, and renders its parts and a turn of it (a minute or two, in the background).', { key: z.string(), id: z.string(), alt: z.string() }, async ({ key, id, alt }) => chooseModel(ctx, key, id, alt))),
+    def(tool('model_parts', 'Shows a chosen model taken apart, once it is ready: the whole with each part numbered, and each part alone. A parts-breakdown card names a part by that number (copy.items[].part).', { key: z.string() }, async ({ key }) => modelPartsTool(ctx, key))),
+  ] : [];
+  const webgl: AnyTool[] = ctx.gl && ctx.style === 'webgl' ? [
     def(tool('find_models', `Searches 3D models and shows you each one: the business's own uploads first, then curated product models (a sneaker, sofas, chairs, lamps), Poly Haven's free models (furniture, props, food, plants, tools, lighting)${sketchfabOn() ? ' and Sketchfab' : ''}. A model you haven't seen can't be chosen.`, { query: z.string() }, async ({ query }) => findModels(ctx, query))),
     def(tool('choose_model', 'Takes a 3D model you looked at for this site, as model:<key>.', { key: z.string(), id: z.string(), alt: z.string() }, async ({ key, id, alt }) => chooseModel(ctx, key, id, alt))),
     def(tool('look_at_model', 'Shows a chosen model closely, once it is prepared: its five views with a grid (for placing hotspots), each material lit in turn (which part is which), its own colourways, how many separate parts it has.', { key: z.string() }, async ({ key }) => lookAtModelTool(ctx, key))),
@@ -573,6 +688,7 @@ function contentTools(ctx: Ctx, opts: { onDone: (summary: string) => void }): An
   return [
     ...cinematic,
     ...webgl,
+    ...depth,
     def(tool('view_photos', `Shows you Unsplash photographs by id, up to ${PHOTOS_AT_ONCE} at once, so you can see what they really show. A picture you haven't seen can't go in a page.`, { ids: z.array(z.string()) }, async ({ ids }) => viewPhotos(ctx, ids))),
     def(tool('set_shell', 'The navigation, footer and forms. Call it before the pages.', { shell: OBJECT }, async ({ shell }) => {
       const parsed = sitePlanSchema.pick({ nav: true, footer: true, forms: true }).safeParse(shell);
@@ -587,7 +703,7 @@ function contentTools(ctx: Ctx, opts: { onDone: (summary: string) => void }): An
     def(tool('put_page', 'Adds a page, or replaces the page with the same key: all its sections and words.', { page: OBJECT }, async ({ page }) => {
       const parsed = planPageSchema.safeParse(page);
       if (!parsed.success) return reply(zodWhy(parsed.error), true);
-      const problems = [...await pageProblems(parsed.data, ctx.plan, ctx.assets, ctx.family, ctx.viewed, !!ctx.reference, ctx.reference ? allowedLinks(ctx) : undefined, { style: ctx.style, clips: ctx.cinema?.clips, models: ctx.gl?.models }), ...parsed.data.sections.flatMap((s) => chartFactProblems(s, JSON.stringify(ctx.brief))), ...shaderProblems(parsed.data.sections, ctx.brief)];
+      const problems = [...await pageProblems(parsed.data, ctx.plan, ctx.assets, ctx.family, ctx.viewed, !!ctx.reference, ctx.reference ? allowedLinks(ctx) : undefined, { style: ctx.style, clips: ctx.cinema?.clips, models: ctx.gl?.models, pictures: ctx.depth?.pictures }), ...parsed.data.sections.flatMap((s) => chartFactProblems(s, JSON.stringify(ctx.brief))), ...shaderProblems(parsed.data.sections, ctx.brief)];
       if (problems.length) return reply(`Not saved. ${problems.slice(0, 8).join('; ')}`, true);
       const at = ctx.plan.pages.findIndex((x) => x.key === parsed.data.key);
       const pages = [...ctx.plan.pages];
@@ -609,7 +725,7 @@ function contentTools(ctx: Ctx, opts: { onDone: (summary: string) => void }): An
       return reply({ ok: true, pages: pages.map((x) => x.key) });
     })),
     def(tool('done', 'Finish: a one-line summary. Refused while the plan has unresolved problems.', { summary: z.string() }, async ({ summary }) => {
-      const problems = [...await clipsReady(ctx), ...planProblems(ctx.plan, ctx.assets.map((a) => a.key), ...chosenMedia(ctx))];
+      const problems = [...await clipsReady(ctx), ...planProblems(ctx.plan, ctx.assets.map((a) => a.key), ...chosenMedia(ctx)), ...(ctx.depth && !ctx.plan.depth ? ['this parallax site has no world yet: set_depth_world'] : [])];
       // a page of the brief left out is told once: the agent may have folded it into another on purpose
       const missing = ctx.editing || ctx.missingToldOnce ? [] : ctx.brief.pages.filter((p) => !ctx.plan.pages.some((x) => x.key === p.key || x.path === p.path)).map((p) => p.title);
       if (missing.length) ctx.missingToldOnce = true;
@@ -854,6 +970,8 @@ async function composer(ctx: Ctx, key: string) {
   const text = [
     `<look>\n${JSON.stringify({ summary: look.summary, character: look.character, type: look.type, shape: look.shape, motion: look.motion, imagery: look.imagery })}\n</look>`,
     `<design_language>\n${look.language}\n</design_language>`,
+    ctx.plan.depth ? `<depth_world>\n${JSON.stringify(ctx.plan.depth)}\n</depth_world>` : '',
+    ctx.depth ? depthMediaText(ctx) : '',
     ctx.direction ? directionText(ctx.direction, ctx.brief) : '',
     pieces ? `<signature_pieces>${pieces}</signature_pieces>` : '',
     `<site_map>\n${ctx.plan.pages.map((p) => `- ${p.title} (${p.path}): ${p.sections.map((s) => s.kind).join(', ')}`).join('\n')}\n</site_map>`,
@@ -865,6 +983,17 @@ async function composer(ctx: Ctx, key: string) {
   await run(agent, text, id);
   if (!finished && !costStopped()) await run(agent, 'You stopped before set_composition. Call it now, with every section.', `${id}-2`);
   say(finished ? 'done' : 'failed', finished ? `${first.sections.length} section${first.sections.length === 1 ? '' : 's'} composed` : 'Left to the writers');
+}
+
+/** What the composer knows of a parallax site's prepared photos and taken-apart models. */
+function depthMediaText(ctx: Ctx): string {
+  const pics = ctx.depth!.pictures.records();
+  const mods = ctx.gl?.models.records() ?? [];
+  const lines = [
+    ...pics.map((p) => `scene:${p.key}: ${p.alt}; ${p.width}×${p.height}; subject box ${p.box.join(', ')}; ${p.cutout ? 'clean cut-out' : 'no clean cut-out'}; ${p.files.bands.length} planes`),
+    ...mods.map((m) => `model:${m.key}: ${m.alt}; ${m.cut?.length ?? 0} parts${m.turn ? '; a turn' : ''}`),
+  ];
+  return lines.length ? `<depth_media>\n${lines.join('\n')}\n</depth_media>` : '';
 }
 
 /** An existing look's language as classes, for a site that had no ready-made sections when its look was written. */
@@ -1014,6 +1143,16 @@ async function setDirection(ctx: Ctx, old?: Direction | null) {
   emit({ type: 'note', text: `Chose the ${family.name} design family for this organisation, clear of recent sites` });
 }
 
+/** What a parallax site's content agent is told: its tools, and the worlds the studio's last parallax sites used, to keep clear of. */
+function depthHint(ctx: Ctx): string {
+  const recent = recentDepthWorlds(ctx.slug, 4);
+  return [
+    'This site is 3D Parallax. First decide what its depth is made of (set_depth_world), from this business: its world, the camera, the air, how pictures open. Then plan the pages with that world\'s pieces.',
+    'Real photos become depth with prepare_picture (a subject cut out, planes by depth). A real product comes apart with find_models, choose_model and model_parts. A drawn world (depth-landscape) needs no pictures at all.',
+    recent.length ? `The studio's last parallax sites were: ${recent.map((r) => `${r.world}${r.landscape ? ` (${r.landscape})` : ''}, ${r.reveal} reveals, ${r.camera} camera`).join('; ')}. Make this one feel different: another world, or the same world drawn another way, unless this business's own nature calls for it.` : '',
+  ].filter(Boolean).join(' ');
+}
+
 async function contentAgent(ctx: Ctx) {
   let summary = '';
   const agent: Agent = {
@@ -1035,7 +1174,7 @@ async function contentAgent(ctx: Ctx) {
   const moves = ctx.follow ? `The motion moves there are: ${MOTION_EFFECTS.join(', ')}.` : '';
   const clips = ctx.style === 'cinematic' ? (videoSearchOn() ? 'This site is cinematic: find and choose its clips (find_videos, choose_video) as you plan the pages.' : 'This site is cinematic, but video search isn\'t set up here: make its moving moments from photographs (parallax-layers).')
     : ctx.style === 'webgl' ? 'This site is 3D WebGL: its 3D moments are drawn live. Where real products tell the story, find and choose 3D models (find_models, choose_model), look at each (look_at_model) and set its parts, looks and hotspots (set_model_details) before the pages that show it; otherwise a scene is drawn in code (scene-3d).'
-    : ctx.style === 'depth' ? 'This site is 3D Parallax: plan its depth moments (depth-scene, depth-dolly, card-stack-3d, carousel-3d, type-3d, tilt-reveal, depth-floor) as you write the pages.'
+    : ctx.style === 'depth' ? depthHint(ctx)
     : '';
   const text = [dataBlock('brief', briefText(ctx.brief)), industryNotes(ctx.brief), `<uploads>\n${assetList(own)}\n</uploads>`, clips, fromSite, ctx.family ? familyForContent(ctx.family) : '', moves, ctx.follow ? 'Plan this website: set_shell, then put_page for every page, home first, then done.' : 'Plan this website: look at the photographs you might use, then set_shell, then put_page for every page, home first, then done.'].filter(Boolean).join('\n\n');
   if (ctx.follow) ctx.picturesToldOnce = true;
@@ -1181,7 +1320,8 @@ async function main() {
     composed: readComposed(slug), composing: new Map(), recompose: new Set(), pieces: new Map(), check: null, types: null,
     reference, follow, ingested: readIngested(slug),
     style: styleOf(brief),
-    gl: styleOf(brief) === 'webgl' ? { models: { chosen: new Set(readModels(slug).map((m) => m.key)), records: () => readModels(slug) }, seen: new Map(), preparing: new Map(), failed: new Map() } : null,
+    gl: styleOf(brief) === 'webgl' || styleOf(brief) === 'depth' ? { models: { chosen: new Set(readModels(slug).map((m) => m.key)), records: () => readModels(slug) }, seen: new Map(), preparing: new Map(), failed: new Map() } : null,
+    depth: styleOf(brief) === 'depth' ? { pictures: { prepared: new Set(readPictures(slug).map((p) => p.key)), records: () => readPictures(slug) } } : null,
     cinema: styleOf(brief) === 'cinematic' ? { clips: { chosen: new Set(readVideos(slug).map((v) => v.key)), scroll: new Set(readVideos(slug).filter((v) => v.files.scrub).map((v) => v.key)) }, seen: new Map(), preparing: new Map(), failed: new Map() } : null,
     // a run from the start on a rebuilt site begins clean, so nothing of an earlier read stays
     plan: (reference && mode === 'build' ? null : existing) ?? sitePlanSchema.parse({ forms: brief.contact.forms.map((f) => siteFormSchema.parse(f)) }),
@@ -1251,6 +1391,10 @@ async function main() {
   if (ctx.gl && !errors.length) {
     const used = new Set(ctx.plan.pages.flatMap((p) => p.sections.flatMap(modelRefs)).map((m) => m.replace(/^model:/, '')));
     for (const m of readModels(slug)) if (!used.has(m.key)) dropModel(slug, m.key);
+  }
+  if (ctx.depth && !errors.length) {
+    const used = new Set(ctx.plan.pages.flatMap((p) => p.sections.flatMap(sceneRefs)).map((m) => m.slice(6)));
+    for (const p of readPictures(slug)) if (!used.has(p.key)) dropPicture(slug, p.key);
   }
   const warnings = ctx.plan.pages.reduce((n, p) => n + p.sections.filter((s) => s.samples.length).length, 0);
   emit({ type: 'spec.check', ok: !errors.length, errors: errors.length, warnings, round: 1 });

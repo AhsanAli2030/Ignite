@@ -239,6 +239,16 @@ export class ProjectsController {
     createReadStream(abs).pipe(res);
   }
 
+  /** A 3D parallax site's prepared photo: `photo` (as it is) or `subject` (cut out): what the Plan page shows for `scene:<key>`. */
+  @Get(':slug/site/pictures/:key/:which')
+  async picture(@CurrentUser() user: AuthUser, @Param('slug') slug: string, @Param('key') key: string, @Param('which') which: string, @Res() res: Response) {
+    const abs = this.sites.picture(await this.site(user, slug), key, which);
+    res.setHeader('Content-Type', 'image/webp');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Cache-Control', 'private, no-cache');
+    createReadStream(abs).pipe(res);
+  }
+
   /** What visitors sent through the site's forms, newest first (the preview's Inbox). */
   @Get(':slug/site/outbox')
   async outbox(@CurrentUser() user: AuthUser, @Param('slug') slug: string) {

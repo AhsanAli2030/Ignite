@@ -37,6 +37,7 @@ export const siteLookSchema = z.object({
   voice: z.object({ heading: z.string().default(''), title: z.string().default(''), figure: z.string().default('') }).optional(),
 });
 
+
 export type SiteLook = z.infer<typeof siteLookSchema>;
 export type SitePalette = z.infer<typeof paletteSchema>;
 

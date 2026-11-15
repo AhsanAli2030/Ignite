@@ -18,16 +18,20 @@ export interface StackCard {
 export interface CardStack3DProps {
   /** Three to six cards. */
   items: StackCard[];
+  /** How a covered card goes: back (tips back and sinks), fold (folds forward, like a page turned down), scatter (sinks askew, like prints on a table). */
+  fall?: 'back' | 'fold' | 'scatter';
   className?: string;
 }
 
-function Card({ card, index }: { card: StackCard; index: number }) {
+function Card({ card, index, fall }: { card: StackCard; index: number; fall: NonNullable<CardStack3DProps['fall']> }) {
   const ref = useRef<HTMLLIElement>(null);
   const { on, phone } = useDepth();
   // from the moment this card pins until it has scrolled a card's height: it sinks back as the next one covers it
   const { scrollYProgress } = useScroll({ target: ref, offset: ['start start', 'end start'] });
   const scale = useTransform(scrollYProgress, [0, 1], [1, 0.9]);
-  const rotateX = useTransform(scrollYProgress, [0, 1], [0, phone ? 5 : 9]);
+  const rotateX = useTransform(scrollYProgress, [0, 1], [0, (fall === 'fold' ? -14 : fall === 'scatter' ? 3 : 9) * (phone ? 0.55 : 1)]);
+  const rotateZ = useTransform(scrollYProgress, [0, 1], [0, fall === 'scatter' ? (index % 2 ? 4 : -5) : 0]);
+  const x = useTransform(scrollYProgress, [0, 1], ['0%', fall === 'scatter' ? (index % 2 ? '3%' : '-3%') : '0%']);
   const z = useTransform(scrollYProgress, [0, 1], [0, -120]);
   const shade = useTransform(scrollYProgress, [0, 1], [0, 0.45]);
   return (
@@ -35,7 +39,7 @@ function Card({ card, index }: { card: StackCard; index: number }) {
       <motion.article
         // a card with a picture takes the screen; one of words only is as tall as its words, with room to breathe
         className={cn('relative grid overflow-hidden rounded-site border border-rule bg-surface', card.media ? 'h-[min(70svh,34rem)] md:grid-cols-2' : 'min-h-[min(44svh,20rem)]')}
-        style={on ? { scale, rotateX, z, transformOrigin: '50% 0%' } : undefined}
+        style={on ? { scale, rotateX, rotateZ, x, z, transformOrigin: fall === 'fold' ? '50% 100%' : '50% 0%' } : undefined}
       >
         {card.media && (
           <div className="relative max-md:hidden">
@@ -59,10 +63,10 @@ function Card({ card, index }: { card: StackCard; index: number }) {
  * the distance. For three to six steps, offers or chapters. Without JavaScript or with reduced motion, cards one after
  * another. No `overflow-hidden` on any ancestor: it breaks the pin.
  */
-export function CardStack3D({ items, className }: CardStack3DProps) {
+export function CardStack3D({ items, fall = 'back', className }: CardStack3DProps) {
   return (
     <ol data-depth="" className={cn('relative mx-auto flex w-full max-w-[72rem] flex-col gap-6 px-[var(--gutter)]', className)}>
-      {items.slice(0, 6).map((c, i) => <Card key={i} card={c} index={i} />)}
+      {items.slice(0, 6).map((c, i) => <Card key={i} card={c} index={i} fall={fall} />)}
     </ol>
   );
 }

@@ -18,13 +18,18 @@ export interface DepthDollyProps {
   frames: DollyFrame[];
   /** The section's tone. */
   tone?: 'canvas' | 'surface' | 'ink' | 'accent' | 'cinema';
+  /** straight: frames one behind another; curve: set to either side, so the camera weaves between them as it goes. */
+  path?: 'straight' | 'curve';
   className?: string;
 }
+
+/** How far to the side a frame sits on a curving path, in px. */
+const WEAVE = 340;
 
 /** How far apart the frames sit, in px. */
 const GAP = 1500;
 
-function Frame({ frame, index, count, progress, active, phone }: { frame: DollyFrame; index: number; count: number; progress: MotionValue<number>; active: boolean; phone: boolean }) {
+function Frame({ frame, index, count, progress, active, phone, side }: { frame: DollyFrame; index: number; count: number; progress: MotionValue<number>; active: boolean; phone: boolean; side: number }) {
   // the camera reaches frame i at progress i / (count - 1); it is clear a little before and gone a little after
   const at = count > 1 ? index / (count - 1) : 0;
   const step = count > 1 ? 1 / (count - 1) : 1;
@@ -43,7 +48,7 @@ function Frame({ frame, index, count, progress, active, phone }: { frame: DollyF
       // shown in turn: the measurements read the one in front
       data-fit-skip={active ? undefined : ''}
       className="absolute inset-0 flex items-center justify-center px-[var(--gutter)]"
-      style={{ z: -index * GAP * (phone ? 0.6 : 1), opacity: first ? leaving : last ? arriving : passing }}
+      style={{ z: -index * GAP * (phone ? 0.6 : 1), x: side, rotateY: side ? -side / 40 : 0, opacity: first ? leaving : last ? arriving : passing }}
     >
       <div className={cn('grid w-full max-w-[64rem] items-center gap-8 md:grid-cols-2 md:gap-14', !frame.media && 'md:grid-cols-1 md:text-center')}>
         {frame.media && <Photo src={frame.media} alt="" aspect="4/3" sizes="(min-width: 768px) 40vw, 90vw" className={cn('rounded-site', flip && 'md:order-2')} />}
@@ -62,7 +67,7 @@ function Frame({ frame, index, count, progress, active, phone }: { frame: DollyF
  * a journey, a process, the rooms of a place: once on a site. Without JavaScript or with reduced motion, the frames
  * one after another. No `overflow-hidden` on any ancestor: it breaks the pin.
  */
-export function DepthDolly({ frames, tone = 'cinema', className }: DepthDollyProps) {
+export function DepthDolly({ frames, tone = 'cinema', path = 'straight', className }: DepthDollyProps) {
   const ref = useRef<HTMLElement>(null);
   const { on, phone } = useDepth();
   const list = frames.slice(0, 6);
@@ -70,6 +75,10 @@ export function DepthDolly({ frames, tone = 'cinema', className }: DepthDollyPro
   const { scrollYProgress } = useScroll({ target: ref, offset: ['start start', 'end end'] });
   const travel = (list.length - 1) * GAP * (phone ? 0.6 : 1);
   const z = useTransform(scrollYProgress, [0, 1], [0, travel]);
+  // on a curve each frame sits to one side, and the camera swings across to meet it
+  const sides = list.map((_, i) => (path === 'curve' ? (i % 2 ? 1 : -1) * WEAVE * (phone ? 0.25 : 1) : 0));
+  const x = useTransform(scrollYProgress, list.length > 1 ? list.map((_, i) => i / (list.length - 1)) : [0, 1], list.length > 1 ? sides.map((v) => -v) : [0, 0]);
+  const turn = useTransform(x, (v) => v / 60);
   useMotionValueEvent(scrollYProgress, 'change', (p) => setActive(Math.min(list.length - 1, Math.round(p * (list.length - 1)))));
 
   if (!on) {
@@ -93,10 +102,12 @@ export function DepthDolly({ frames, tone = 'cinema', className }: DepthDollyPro
   return (
     // a screen and a half of scrolling for each frame
     <section ref={ref} data-tone={tone} data-depth="" className={cn('relative', className)} style={{ height: `${list.length * 150}svh` }}>
-      <div className="sticky top-0 h-svh" style={{ perspective: `${PERSPECTIVE}px` }}>
-        <motion.ol className="absolute inset-0" style={{ transformStyle: 'preserve-3d', z }}>
-          {list.map((f, i) => <Frame key={i} frame={f} index={i} count={list.length} progress={scrollYProgress} active={i === active} phone={phone} />)}
+      <div className="sticky top-0 h-svh [overflow-x:clip]" style={{ perspective: `${PERSPECTIVE}px` }}>
+        <motion.ol className="absolute inset-0" style={{ transformStyle: 'preserve-3d', z, x, rotateY: turn }}>
+          {list.map((f, i) => <Frame key={i} frame={f} index={i} count={list.length} progress={scrollYProgress} active={i === active} phone={phone} side={sides[i]} />)}
         </motion.ol>
+        {/* haze in the distance, so the frames come out of it */}
+        <span aria-hidden="true" className="kit-dolly-haze pointer-events-none absolute inset-0" />
       </div>
     </section>
   );
