@@ -73,4 +73,46 @@ The content agent decides the film's look and the depth world first, in one pale
   - a standard site, and each style alone as before;
   - the Premium limits;
   - one model, live and taken apart, on 3D Parallax + 3D WebGL.
-- All 57 stored briefs (in the replica's and the main checkout's site-specs) read correctly, in every old shape.
+- All 63 stored briefs (in the replica's and the main checkout's site-specs) read correctly, in every old shape.
+- **kit:fit**, one gallery at a time: `/kit/premium`, `/kit/cinematic`, `/kit/depth` and `/kit/webgl` all fit, 28 looks
+  each.
+- **Interaction checks** (scratchpad `prem-interact.ts`): 11 on `/kit/premium` and 22 on `/kit/cinematic`, all
+  passing. On the Premium page:
+  - one pause switch for every clip, which pauses them all;
+  - the model comes apart, then draws live and turns when dragged;
+  - the knockout opens as the page scrolls into the word;
+  - one live WebGL context at a time;
+  - on a phone, the switch is clear of the opening's actions and the page never scrolls sideways.
+- **Six sites built end to end** by the replica Studio from interview briefs (driver: scratchpad `prem1/`):
+  - **Regression, one per kind, each made as before:**
+    - Velvet & Oak Home (standard): only the ordinary motion, no style pieces;
+    - Saltline Sea Swims (Cinematic): a cool grade, a scroll-played swim with subtitles, a split reel;
+    - Isla Venn Studio (3D Parallax): a subject in front of her name, a 3D carousel, an infinite zoom;
+    - Tick & Shutter Works (3D WebGL): a live product opening, a lineup, an exploded camera.
+  - **Halden Sound** (Premium, all three styles):
+    - the film's look (bleach) and the depth world (a product on paper) were chosen together, each one's reason
+      naming the other;
+    - the home page: the radio live, calm, the radio taken apart, calm, the radio turned by the scroll;
+    - `/radio`: a live viewer and a film band;
+    - `/workshop`: a showreel opening and film acts with title cards.
+  - **Corrie Bothy Trails** (Premium, Cinematic + 3D Parallax):
+    - footage graded duotone in the same blue-grey and ember as the drawn dusk mountains;
+    - a drawn opening, a portal of firelight, a depth track of routes, a film close.
+- **Older sites:** the 21 earlier style sites, plus the six new ones, were refreshed onto the new kit and typecheck
+  with no errors.
+- **Fixes the builds led to:**
+  - **One model, one look:** Halden's live radio wore walnut, while its parts and turn showed the model's own white.
+    On 3D Parallax + 3D WebGL the parts and the turn are now drawn again in the look `set_model_details` names
+    (`pictures`, the first look by default), in about 30 s.
+  - **Openings and an in-flow header:** with a header that sits in the page, a full-screen Showreel pushed "Watch the
+    film" below the first screen. `ScrollHeader` now publishes `--header-flow`, and Showreel, VideoBand and
+    SubjectTitle leave that room. A Landscape stays a whole screen: shortening it raised its ridges into the words
+    (caught by kit:fit on `/kit/depth`).
+  - **The pause switch:**
+    - it sits bottom right on a phone, clear of an opening's actions;
+    - it steps out of the way while no clip is on or near the screen (it covered Saltline's footer);
+    - it stays while it has keyboard focus.
+  - **VideoPortal:** the window starts below the words above it. A display heading in `before` was covered by the
+    growing film (Corrie).
+  - **Corrie's opening** was fixed by two change requests (`/`). The first shrank the heading to a label, and the
+    second gave it back its size. The heading, line and action are now on the first screen, over the fog.
