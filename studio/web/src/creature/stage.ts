@@ -84,10 +84,12 @@ export function createStage(first: CreatureBody, on: { lost(): void; restored():
     /** Swaps the body in place: the same frame is drawn with the new body next. The old one is freed. */
     setBody(next: CreatureBody) { scene.remove(body.object); body.dispose(); body = next; scene.add(body.object); fit(); relight(); },
     setLight(isLight: boolean) { if (isLight !== light) { light = isLight; relight(); } },
-    draw(f: BodyFrame) {
+    /** `sunk`: it is behind its perch's edge, and the contact shadow is not drawn. */
+    draw(f: BodyFrame, sunk = false) {
       if (lost) return;
       if (dpr() !== ratio) { ratio = dpr(); renderer.setPixelRatio(ratio); renderer.setSize(BOX, BOX, false); }
       body.draw(f);
+      shadow.visible = !sunk;
       const h = body.size.height, air = (f.lift - groundY) / k, heat = f.heat;
       shadow.scale.setScalar((2.9 - air * .45) * k); (shadow.material as THREE.MeshBasicMaterial).opacity = (light ? .2 : .6) * clamp(1.5 - air * .45, .3, 1);
       floor.scale.setScalar((3.4 + heat) * k); (floor.material as THREE.MeshBasicMaterial).opacity = heat * heat * (light ? .32 : .5);

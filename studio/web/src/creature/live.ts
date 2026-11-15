@@ -72,7 +72,7 @@ async function start(o: LiveOptions): Promise<CreatureLive> {
   return (current = build(o, mod, stage, hooks));
 }
 
-type Seat = { el: Element; /** Its middle, as an offset from the edge's left. */ px: number; /** The clear height above the edge there (place.ts `roomAt`), and the size it is drawn at there (`sizeAt`). */ room: number; size: number; chain: Element[]; /** How far the window and its scrollers are scrolled, as a sum: a change is a scroll, and the perch is followed 1:1. */ sig: number };
+type Seat = { el: Element; /** Its middle, as an offset from the edge's left. */ px: number; /** The clear height above the edge there (place.ts `roomAt`), and the size it is drawn at there (`sizeAt`). */ room: number; size: number; /** What the last look at it saw (its box, size and room): the search for a better spot runs when this changes. */ key: string; chain: Element[]; /** How far the window and its scrollers are scrolled, as a sum: a change is a scroll, and the perch is followed 1:1. */ sig: number };
 const scrollSig = (chain: Element[]) => chain.reduce((a, e) => a + e.scrollTop + e.scrollLeft, scrollX + scrollY);
 type Trip = { el: Element; res: (ok: boolean) => void; viaHome: boolean };
 const noop = () => {};
@@ -100,6 +100,7 @@ function build(o: LiveOptions, mod: typeof import('./stage'), stage: Stage, hook
   const fitBody = () => {
     hit.style.cssText = `left:${BOX / 2 - L.bodyW / 2 - 4}px;top:${L.bodyY - L.bodyH / 2 - 4}px;width:${L.bodyW + 8}px;height:${hitH = L.bodyH + 8}px`;
     group.style.transformOrigin = `${BOX / 2}px ${L.ground}px`;   // it is sized about the point it stands on
+    group.setAttribute('data-peek', L.peek.toFixed(1));   // px from its top, at full size, through its eyes: what the e2e specs measure the part that shows against
   };
   fitBody();
 
@@ -145,10 +146,9 @@ function build(o: LiveOptions, mod: typeof import('./stage'), stage: Stage, hook
     return x > c.l && x < c.r ? clamp(x, hx, innerWidth - hx) : x;
   };
   /**
-   * The room it has beyond a whole body, in px, where it stands: negative, and it sits lower by that much, behind the edge (nothing of it is drawn under the edge). In the air, in a hand,
-   * on a trip to another perch: none (it is whole). A shuffle along the same edge keeps it; so does a fade out (under reduced motion, a trip: `sit` sets it again where it comes in).
+   * The room it has beyond a whole body, in px, where it stands: negative, and it sits lower by that much, behind the edge (nothing of it is drawn under the edge). In the air (carried, on a trip to another perch): none (it is whole; a press alone does not lift it). A shuffle along the same edge keeps it; so does a fade out (under reduced motion, a trip: `sit` sets it again where it comes in).
    */
-  const slack = () => (!seat || pressed || mode === 'drag' || (mode === 'glide' && trip) ? Infinity : seat.room - foot().hh);
+  const slack = () => (!seat || mode === 'drag' || (mode === 'glide' && trip) ? Infinity : seat.room - foot().hh);
   /** How far it sits lower, and how big it is drawn, where it is now. */
   const sunk = () => Math.max(0, -slack());
   const sizeNow = () => (seat && slack() !== Infinity ? seat.size : 1);
@@ -164,22 +164,27 @@ function build(o: LiveOptions, mod: typeof import('./stage'), stage: Stage, hook
     for (const t of [trip, waiting, pending]) t?.res(false);
     trip = waiting = pending = null;
   };
+  const SIZES = [1, .9, .8, .7];
   /**
    * The size at a spot `px` along el's edge: the largest of 1, .9, .8 and .7 at which its eyes show (`room - 6 >= peek * size`, the room measured for that size's footprint,
-   * standing where it would stand at that size), else .7; and the room there.
+   * standing where it would stand at that size), else .7; and the room there. A `kept` size stays until the room passes its threshold by 3 px (and only that size and the
+   * next are measured: a bigger footprint never has more room than a smaller one).
    */
-  function sizeAt(el: Element, px: number, chain: Element[]) {
-    const r = el.getBoundingClientRect(), c = clipOf(chain);
-    let s = 1, room = 0;
-    for (s of [1, .9, .8, .7]) { room = roomAt(spotX(r, px, s, c), r.top, foot(s), c.t, el); if (room - 6 >= L.peek * s) break; }
-    return { size: s, room };
+  function sizeAt(el: Element, px: number, chain: Element[], kept?: number) {
+    const r = el.getBoundingClientRect(), c = clipOf(chain), slop = kept === undefined ? 0 : 3;
+    const at = (s: number) => roomAt(spotX(r, px, s, c), r.top, foot(s), c.t, el), need = (s: number) => L.peek * s + 6;
+    let i = kept === undefined ? 0 : SIZES.indexOf(kept), room = at(SIZES[i]);
+    const start = i;
+    while (i < 3 && room < need(SIZES[i]) - slop) room = at(SIZES[++i]);
+    while (i === start && i > 0 && room >= need(SIZES[i - 1]) + slop) { const up = at(SIZES[i - 1]); if (up < need(SIZES[i - 1]) + slop) break; room = up; i--; }
+    return { size: SIZES[i], room };
   }
   /** The spot on el's edge nearest `from` with room for all of it, else the one with most (place.ts `seatFor`), and the size and the room there. */
   const fit = (el: Element, from: number, chain: Element[]) => { const s = seatFor(el, from, foot(1), chain); return { px: s.px, ...sizeAt(el, s.px, chain) }; };
   function sit(el: Element, nearX?: number) {
     clearTimeout(fadeTimer);   // a fade still on its way to another place must not end by putting it back there (that fade's own timer is the one calling this)
     const chain = scrollersOf(el), s = fit(el, nearX ?? (pos.x.value > 0 ? pos.x.value : el.getBoundingClientRect().left), chain);
-    seat = { el, ...s, chain, sig: scrollSig(chain) };
+    seat = { el, ...s, chain, sig: scrollSig(chain), key: '' };
     mode = 'rest'; size.set(sizeNow());   // simply there: sized and sunk already
     const t = at();   // none for a perch with no layout: the next look sends it home, from where it came
     if (t) pos.set(t.x, t.y); else if (nearX !== undefined) pos.x.set(nearX);
@@ -187,7 +192,7 @@ function build(o: LiveOptions, mod: typeof import('./stage'), stage: Stage, hook
   }
   function glideTo(el: Element, res: (ok: boolean) => void, throwAt?: number) {
     const chain = scrollersOf(el), was = seat, s = fit(el, throwAt ?? pos.x.value, chain);
-    seat = { el, ...s, chain, sig: scrollSig(chain) };
+    seat = { el, ...s, chain, sig: scrollSig(chain), key: '' };
     const t = at();
     if (!t) { seat = was; if (mode === 'drag') mode = 'rest'; res(false); return; }   // a perch with no layout is no place to glide to (let go over one, it stays where it is)
     const dist = Math.hypot(t.x - pos.x.value, t.y - pos.y.value), response = clamp(.3 + dist / 2600, .3, .62);
@@ -214,12 +219,15 @@ function build(o: LiveOptions, mod: typeof import('./stage'), stage: Stage, hook
     if (reduced()) { fadeTo(el, res); return; }
     glideTo(el, res);
   }
-  /** On the edge and let alone: its room and size are measured again, and it moves aside along the edge if a spot where it is bigger, or where all of it fits (and not here), is near. */
+  /** On the edge and let alone: its room and size are measured again, and, if what it stands on changed, it moves aside along the edge if a spot where it is bigger, or where all of it fits (and not here), is near. */
   function settle() {
     if (mode !== 'rest' || pressed || !seat) return;
     const shows = (room: number, s: number) => Math.min(lay(s).stand, room - 6), was = shows(seat.room, seat.size);
-    Object.assign(seat, sizeAt(seat.el, seat.px, seat.chain));
+    Object.assign(seat, sizeAt(seat.el, seat.px, seat.chain, seat.size));
     if (reduced() && Math.abs(shows(seat.room, seat.size) - was) > JUMP && drawn()) { fadeTo(seat.el, noop); return; }   // a long change while it is drawn is a fade out, a put and a fade in
+    const box = seat.el.getBoundingClientRect(), key = [box.left, box.top, box.width, box.height, seat.room].map(Math.round).join() + `,${seat.size}`;
+    if (key === seat.key) return;   // nothing it stands on has changed since the last look: the search below would find what it found
+    seat.key = key;
     const whole = (room: number, s: number) => room >= foot(s).hh;
     if (seat.size === 1 && whole(seat.room, 1)) return;
     const s = fit(seat.el, pos.x.value, seat.chain);
@@ -389,7 +397,7 @@ function build(o: LiveOptions, mod: typeof import('./stage'), stage: Stage, hook
       f.lift = Math.min(f.lift, Math.max(0, room) / b.unit);   // a hop never lifts it above its room
       f.pitch -= Math.max(0, f.pitch) * clamp(sink.value / 12, 0, 1);   // sunk, the face does not tip down behind the edge (eased in over the first px of sinking)
       lookOut = [quant(f.look[0]), quant(-f.look[1])]; poseOut = f.pose;
-      stage.draw(f); warmed = true;
+      stage.draw(f, sink.value > 0); warmed = true;
     }
 
     if (document.hidden) return;
