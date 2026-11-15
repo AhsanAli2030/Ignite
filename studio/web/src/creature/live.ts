@@ -181,6 +181,7 @@ function build(o: LiveOptions, mod: typeof import('./stage'), stage: Stage, hook
   /** Along to where the seat is now, on a spring from where it is (a perch that jumped, a shuffle): no trip. */
   function ease(response: number) {
     const t = at(); if (!t) return;
+    if (reduced()) { pos.set(t.x, t.y); return; }   // under reduced motion it is put there, with no spring
     pos.to(t.x, t.y, { response, damping: 1 }); mode = 'glide'; peak = 0; last = performance.now(); wake();
   }
   function arrive() {
