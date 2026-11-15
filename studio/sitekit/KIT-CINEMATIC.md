@@ -13,7 +13,9 @@ cinema bars: pass them where a piece takes `film`), its `pace` (slow: few long s
 
 **Openings**
 - `Showreel({ src, watch?, film?, priority?, children })`: the reel (several clips joined) loops behind the words, and
-  "Watch the film" opens it in a player with real controls. Its own section; first on a page.
+  "Watch the film" opens it in a player with real controls. Its own section; first on a page. Its `children` are only
+  the words (a heading, a line, one action): no heights or full-screen wrappers of your own (it is already the screen),
+  and no "watch" link of your own (its button is the one).
 - `VideoBand({ src, height?, align?, overlay?, position?, priority?, width?, film?, children })`: a section on a clip.
   `height` screen (a hero), tall, band, or scope (a 2.39:1 cinema frame); `film` true (grain and vignette) or
   `{ grain, vignette, letterbox: 'still'|'open', leaks }`. Its own section.
