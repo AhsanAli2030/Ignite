@@ -219,6 +219,23 @@ export class ProjectsController {
     return this.sites.removeOwnModel(await this.site(user, slug), key);
   }
 
+  /** A cinematic site's own clips (.mp4 / .mov): the person's real footage, which the Plan offers first. */
+  @Get(':slug/site/own-videos')
+  async ownVideos(@CurrentUser() user: AuthUser, @Param('slug') slug: string) {
+    return this.sites.ownVideos(await this.site(user, slug)).map(({ key, label, bytes }) => ({ key, label, bytes }));
+  }
+
+  @Post(':slug/site/own-videos')
+  @UseInterceptors(FileInterceptor('file', { limits: { fileSize: 210 * 1024 * 1024, files: 1 } }))
+  async addOwnVideo(@CurrentUser() user: AuthUser, @Param('slug') slug: string, @UploadedFile() file: { originalname: string; size: number; buffer: Buffer } | undefined, @Body() body: Record<string, unknown>) {
+    return this.sites.addOwnVideo(await this.site(user, slug), file, body ?? {});
+  }
+
+  @Delete(':slug/site/own-videos/:key')
+  async removeOwnVideo(@CurrentUser() user: AuthUser, @Param('slug') slug: string, @Param('key') key: string) {
+    return this.sites.removeOwnVideo(await this.site(user, slug), key);
+  }
+
   /** One of Studio's renders of a chosen model, from a fixed view. */
   @Get(':slug/site/models/:key/views/:view')
   async modelView(@CurrentUser() user: AuthUser, @Param('slug') slug: string, @Param('key') key: string, @Param('view') view: string, @Res() res: Response) {

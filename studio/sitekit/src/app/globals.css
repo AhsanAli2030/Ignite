@@ -378,6 +378,25 @@
   .kit-track-words { background: linear-gradient(to top, color-mix(in oklab, var(--canvas) 86%, transparent) 40%, transparent); }
   .kit-split-words { background: color-mix(in oklab, var(--canvas) 88%, transparent); backdrop-filter: blur(6px); }
 
+  /* Cinematic film over a clip: vignette, grain (an SVG noise tile jittered in steps), cinema bars, light leaks. */
+  .kit-film-vignette { background: radial-gradient(ellipse 75% 70% at 50% 50%, transparent 55%, color-mix(in oklab, #000 55%, transparent) 100%); }
+  .kit-film-grain {
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .5 0 0 0 0 .5 0 0 0 0 .5 0 0 0 1.4 -.25'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+    opacity: 0.22;
+    mix-blend-mode: overlay;
+  }
+  .kit-film-bar { background: #050505; }
+  .kit-film-leak { background: radial-gradient(40% 60% at 8% 20%, color-mix(in oklab, var(--accent) 50%, #ffb36b) 0%, transparent 70%), radial-gradient(30% 50% at 95% 85%, color-mix(in oklab, #ff7a59 60%, transparent), transparent 70%); mix-blend-mode: screen; opacity: 0.32; }
+  .kit-motion-toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+  /* a film's title card, its subtitles, the line between two clips, words spoken over a clip, the reel's scrubber */
+  .kit-title-card { background: #050505; color: #f5f2ea; --muted: #a8a49a; }
+  .kit-subtitle { text-shadow: 0 1px 2px rgb(0 0 0 / 0.85), 0 0 18px rgb(0 0 0 / 0.5); }
+  .kit-split-line { background: color-mix(in oklab, var(--ink) 70%, transparent); box-shadow: 0 0 24px color-mix(in oklab, var(--ink) 40%, transparent); }
+  .kit-spoken { text-shadow: 0 2px 18px rgb(0 0 0 / 0.45); }
+  .kit-mosaic-line { background: color-mix(in oklab, var(--canvas) 70%, transparent); backdrop-filter: blur(8px); }
+  .kit-reel-range { accent-color: var(--accent); }
+  .kit-reel-dialog::backdrop { backdrop-filter: blur(4px); }
+
   /* Leader lines from a part to its card, drawn on as the card arrives. */
   .kit-callout-line { fill: none; stroke: var(--mark); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
   .kit-callout-dot { fill: var(--mark); }

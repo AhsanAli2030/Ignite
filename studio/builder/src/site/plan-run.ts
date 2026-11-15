@@ -21,7 +21,7 @@ import path from 'node:path';
 import { tool } from '@anthropic-ai/claude-agent-sdk';
 import { z } from 'zod';
 import {
-  CINEMATIC_EFFECTS, DEPTH_PINNED, MEDIA_REF, MODEL_FINISHES, MODEL_KEY, MOTION_EFFECTS, PICTURE_KEY, depthWorldSchema, modelRefs, sceneRefs, SECTION_TONES, SITE_PATH, STYLES, VIDEO_KEY, styleOf, styleOfEffect, blockCatalogText, blockProblems, contrastIssues, planBlockSchema, planPageSchema, planProblems, siteFormSchema, siteLookSchema, sitePlanSchema,
+  CINEMATIC_EFFECTS, CINEMA_PINNED, cinemaLookSchema, DEPTH_PINNED, MEDIA_REF, MODEL_FINISHES, MODEL_KEY, MOTION_EFFECTS, PICTURE_KEY, depthWorldSchema, modelRefs, sceneRefs, SECTION_TONES, SITE_PATH, STYLES, VIDEO_KEY, styleOf, styleOfEffect, blockCatalogText, blockProblems, contrastIssues, planBlockSchema, planPageSchema, planProblems, siteFormSchema, siteLookSchema, sitePlanSchema,
   type PlanBlock, type PlanPage, type Style, type PlanSection, type SiteAsset, type SiteBrief, type SiteLook, type SiteModel, type SitePicture, type SitePlan, type SiteReference,
 } from 'studio-shared';
 import { CHART_ADAPTERS, chartProblem, type ChartRow } from '../../../sitekit/src/kit/charts/adapters.ts';
@@ -46,7 +46,8 @@ import { checkOptions } from './style.ts';
 import { aiCandidate, dropModel, prepareModel, readModels, searchModels, type ModelCandidate } from './model-source.ts';
 import { lookAtModel, modelDetailsSchema, modelPartsSheet, setModelDetails, type Picture } from './model-details.ts';
 import { meshyOn, meshyStart, sketchfabOn } from './remote-models.ts';
-import { dropVideo, prepareVideo, readVideos, searchClips, videoSearchOn, type Candidate as Clip } from './video-source.ts';
+import { clipSheet, dropVideo, ownClips, ownSheet, prepareReel, prepareVideo, readVideos, searchClips, videoSearchOn, videosDir, type Candidate as Clip } from './video-source.ts';
+import { recentCinemaLooks } from './depth-worlds.ts';
 import { dropPicture, preparePictureFor, readPictures } from './picture-source.ts';
 import { recentDepthWorlds } from './depth-worlds.ts';
 
@@ -137,28 +138,57 @@ function linkProblems(p: PlanPage, plan: SitePlan, allowed: Set<string>): string
 type Clips = { chosen: Set<string>; scroll: Set<string> };
 
 /** How a cinematic page uses its moving moments: clips that exist, the right media for each piece, calm between them. */
+/** The cinematic moves that show a clip, and how many clips each takes from its media (or its copy.items). */
+const CLIP_MOVES = ['video', 'video-band', 'video-type', 'video-portal', 'video-mosaic', 'video-words', 'video-reel', 'video-credits', 'scroll-video'];
+const ITEM_CLIP_MOVES = ['video-acts', 'video-split', 'video-gallery'];
+/** Moments big enough to happen once on a whole site. */
+const CINEMA_ONCE = ['scroll-video', 'video-acts', 'video-reel', 'video-credits'];
+/** Pinned or full-screen moments that never open a page. */
+const CINEMA_NEVER_FIRST = ['scroll-video', 'video-acts', 'video-portal', 'video-mosaic', 'video-split', 'video-credits'];
+
+/** How a cinematic page uses its clips: chosen ones, the right number for each piece, the once-a-site moments, calm between. */
 function cinematicProblems(p: PlanPage, plan: SitePlan, clips: Clips): string[] {
   const out: string[] = [];
   const has = (s: PlanSection, m: string) => (s.motion as string[]).includes(m);
   let moving = 0;
   p.sections.forEach((s, i) => {
     const vids = s.media.filter((m) => m.startsWith('video:'));
-    for (const v of vids) if (!clips.chosen.has(v.slice(6))) out.push(`"${s.id}": ${v} hasn't been chosen: call choose_video with a clip you looked at (chosen so far: ${[...clips.chosen].map((k) => `video:${k}`).join(', ') || 'none'})`);
-    if ((has(s, 'video') || has(s, 'video-band')) && vids.length !== 1) out.push(`"${s.id}": a video or video-band section has exactly one video: clip in its media`);
+    const items = Array.isArray(s.copy.items) ? s.copy.items : [];
+    const itemVids = items.flatMap((it) => (typeof it === 'object' && typeof it.media === 'string' && it.media.startsWith('video:') ? [it.media] : []));
+    for (const v of [...vids, ...itemVids]) if (!clips.chosen.has(v.slice(6))) out.push(`"${s.id}": ${v} hasn't been chosen: call choose_video (or make_reel) first (chosen so far: ${[...clips.chosen].map((k) => `video:${k}`).join(', ') || 'none'})`);
+    const one = CLIP_MOVES.filter((m) => has(s, m));
+    if (one.length > 1) out.push(`"${s.id}": one cinematic piece a section (${one.join(', ')})`);
+    if (one.length && !has(s, 'scroll-video') && vids.length !== 1) out.push(`"${s.id}": ${one[0]} shows exactly one video: clip, in its media`);
     if (has(s, 'parallax-layers') && (s.media.length < 2 || s.media.length > 4)) out.push(`"${s.id}": parallax-layers takes two to four layers in its media, back to front`);
     if (has(s, 'scroll-video')) {
-      if (i === 0) out.push(`"${s.id}": a scroll-video never opens a page`);
       if (vids.length !== 1) out.push(`"${s.id}": a scroll-video plays one video: clip`);
       else if (!clips.scroll.has(vids[0].slice(6))) out.push(`"${s.id}": ${vids[0]} wasn't chosen for the scroll: choose_video again with scroll: true`);
-      const items = Array.isArray(s.copy.items) ? s.copy.items.length : 0;
-      if (items < 2 || items > 5) out.push(`"${s.id}": a scroll-video's captions are two to five copy.items`);
+      if (items.length < 2 || items.length > 5) out.push(`"${s.id}": a scroll-video's captions are two to five copy.items`);
     }
-    if (vids.length && !s.motion.some(isCinematic)) out.push(`"${s.id}": a clip shows through a cinematic move: add video, video-band, parallax-layers or scroll-video to its motion`);
-    if (has(s, 'video') || has(s, 'video-band') || has(s, 'parallax-layers')) moving++;
+    if (has(s, 'video-type')) {
+      const w = String(s.copy.word ?? '').trim();
+      if (!w || /\s/.test(w) || w.length > 10) out.push(`"${s.id}": video-type sets one word of up to ten letters, the clip playing inside it: copy.word`);
+    }
+    if (has(s, 'video-acts')) {
+      if (items.length < 3 || items.length > 5) out.push(`"${s.id}": video-acts tells three to five acts: copy.items, each { title, text, media: "video:<key>" }`);
+      if (itemVids.length !== items.length) out.push(`"${s.id}": every act needs its own clip: copy.items[].media`);
+    }
+    if (has(s, 'video-split') && (items.length !== 2 || itemVids.length !== 2)) out.push(`"${s.id}": video-split sets two clips side by side: two copy.items, each with media`);
+    if (has(s, 'video-gallery') && (items.length < 4 || items.length > 9 || itemVids.length !== items.length)) out.push(`"${s.id}": video-gallery shows four to nine films: copy.items, each with media`);
+    if ((has(s, 'video-mosaic') || has(s, 'video-words')) && (items.length < 2 || items.length > (has(s, 'video-words') ? 5 : 4))) out.push(`"${s.id}": ${has(s, 'video-mosaic') ? 'video-mosaic shows two to four' : 'video-words says two to five'} short lines: copy.items`);
+    if (has(s, 'video-credits') && (items.length < 4 || items.length > 12)) out.push(`"${s.id}": video-credits rolls four to twelve credits: copy.items, each { role, name }`);
+    if (has(s, 'video-reel') && i !== 0) out.push(`"${s.id}": a video-reel opens a page: make it the first section`);
+    if (CINEMA_NEVER_FIRST.some((m) => has(s, m)) && i === 0) out.push(`"${s.id}": ${CINEMA_NEVER_FIRST.find((m) => has(s, m))} never opens a page`);
+    if (vids.length && !s.motion.some(isCinematic)) out.push(`"${s.id}": a clip shows through a cinematic move: add one to its motion`);
+    if ([...CLIP_MOVES, ...ITEM_CLIP_MOVES, 'parallax-layers'].some((m) => has(s, m))) moving++;
   });
-  if (moving > 2) out.push(`${moving} moving sections on one page: two at most, so they land`);
-  const scrolls = plan.pages.filter((x) => x.key !== p.key).flatMap((x) => x.sections).filter((s) => (s.motion as string[]).includes('scroll-video')).length + p.sections.filter((s) => has(s, 'scroll-video')).length;
-  if (scrolls > 1) out.push('a scroll-video is once on the whole site');
+  if (moving > 3) out.push(`${moving} sections on clips on one page: three at most, with calm ones between, so each lands`);
+  const pinned = p.sections.filter((s) => CINEMA_PINNED.some((m) => has(s, m))).length;
+  if (pinned > 2) out.push(`${pinned} pinned film moments on one page: two at most`);
+  for (const once of CINEMA_ONCE) {
+    const n = plan.pages.filter((x) => x.key !== p.key).flatMap((x) => x.sections).filter((s) => (s.motion as string[]).includes(once)).length + p.sections.filter((s) => has(s, once)).length;
+    if (n > 1) out.push(`a ${once} is once on the whole site`);
+  }
   return out;
 }
 
@@ -466,27 +496,81 @@ async function findVideos(ctx: Ctx, query: string, orientation?: 'landscape' | '
   } catch (e) {
     return reply(`The search failed (${(e as Error).message}). Try once more, or make the moment from photographs: parallax-layers.`, true);
   }
+  // the person's own footage first, every search, until it is chosen
+  const own = ownClips(ctx.slug).filter((c) => !cinema.seen.has(c.id));
+  list = [...own, ...list];
   if (!list.length) return reply(`No clips for "${query}": try other words.`);
+  // each clip as a contact sheet: six frames across it with timecodes, cuts marked red, its best uncut stretch in green
   const shown = await Promise.all(list.map(async (c) => {
     cinema.seen.set(c.id, c);
-    const head = { type: 'text' as const, text: `${c.id}: ${Math.round(c.duration)} s, ${c.width}×${c.height}${c.alt ? ` (tagged: ${c.alt})` : ''}` };
     try {
-      if (!c.poster) throw new Error('no first frame');
-      // Pexels resizes on request; Pixabay's thumbnails are already small
-      const r = await fetch(c.id.startsWith('pexels:') ? `${c.poster.replace(/\?.*$/, '')}?auto=compress&cs=tinysrgb&w=420` : c.poster, { signal: AbortSignal.timeout(10_000) });
-      if (!r.ok) throw new Error(String(r.status));
-      const type = (r.headers.get('content-type') ?? '').split(';')[0].trim();
-      return [head, { type: 'image' as const, data: Buffer.from(await r.arrayBuffer()).toString('base64'), mimeType: ['image/png', 'image/webp'].includes(type) ? type : 'image/jpeg' }];
+      const { sheet, text } = c.id.startsWith('upload:') ? await ownSheet(c) : await clipSheet(c);
+      const whose = c.id.startsWith('upload:') ? ` — THE PERSON'S OWN FOOTAGE ("${c.alt}"): use it where it fits` : c.alt ? ` (tagged: ${c.alt})` : '';
+      return [{ type: 'text' as const, text: `${c.id}: ${text}${whose}` }, { type: 'image' as const, data: sheet.toString('base64'), mimeType: 'image/webp' }];
     } catch {
-      return [{ ...head, text: `${head.text} (its first frame couldn't be loaded: you can't see it)` }];
+      return [{ type: 'text' as const, text: `${c.id}: ${Math.round(c.duration)} s, ${c.width}×${c.height}${c.alt ? ` (tagged: ${c.alt})` : ''} (its frames couldn't be loaded: you can't see it)` }];
     }
   }));
   return { content: shown.flat(), isError: false };
 }
 
-/** Takes a clip for this site under a key, and starts preparing its files while the plan goes on. */
-function chooseVideo(ctx: Ctx, key: string, clip: string, alt: string, scroll = false) {
+/** A site's cinema look, once, before its clips: the grade every clip is made in, its film, its pace, its type. */
+function setCinemaLook(ctx: Ctx, look: unknown) {
+  const parsed = cinemaLookSchema.safeParse(look);
+  if (!parsed.success) return reply(zodWhy(parsed.error), true);
+  const before = ctx.plan.cinema?.grade;
+  ctx.plan = { ...ctx.plan, cinema: parsed.data };
+  savePlan(ctx);
+  lane('content', 'working', `Chose the film's look: ${parsed.data.grade}, ${parsed.data.pace}`);
+  const regrade = before && before !== parsed.data.grade && ctx.cinema!.clips.chosen.size ? ' The clips already chosen were graded in the old look: choose them again to regrade.' : '';
+  return reply({ ok: true, look: parsed.data, note: `Every clip you choose from now on is graded ${parsed.data.grade}.${regrade}` });
+}
+
+/** A chosen clip as Studio made it: graded frames across it, its phone framing, its poster. */
+async function videoFramesTool(ctx: Ctx, key: string) {
   const cinema = ctx.cinema!;
+  await cinema.preparing.get(key);
+  if (cinema.failed.has(key)) return reply(`video:${key} couldn't be prepared (${cinema.failed.get(key)!.slice(0, 160)}): choose another.`, true);
+  const v = readVideos(ctx.slug).find((x) => x.key === key);
+  if (!v) return reply(`video:${key} isn't chosen.`, true);
+  const dir = path.join(videosDir(ctx.slug), key);
+  const { analyse, contactSheet } = await import('./footage.ts');
+  try {
+    const clip = path.join(dir, v.files.mp4);
+    const sheet = await contactSheet(clip, await analyse(clip), { width: 720 });
+    const pics: { label: string; data: Buffer; mime: 'image/webp' }[] = [{ label: `video:${key} as made (${v.duration} s, graded ${v.grade ?? 'natural'}${v.loop ? ', looped' : ''})`, data: sheet, mime: 'image/webp' }];
+    if (v.files.posterMobile && existsSync(path.join(dir, v.files.posterMobile))) pics.push({ label: 'How a phone frames it (upright, around its subject)', data: readFileSync(path.join(dir, v.files.posterMobile)), mime: 'image/webp' });
+    return { content: pics.flatMap((p) => [{ type: 'text' as const, text: p.label }, { type: 'image' as const, data: p.data.toString('base64'), mimeType: p.mime }]), isError: false };
+  } catch (e) {
+    return reply((e as Error).message, true);
+  }
+}
+
+/** Joins chosen clips into a reel (a showreel, a montage opening), once they are prepared. */
+async function makeReelTool(ctx: Ctx, key: string, clips: string[], transition: 'fade' | 'fadeblack' | 'wipeleft' | 'hblur', alt: string) {
+  const cinema = ctx.cinema!;
+  if (!VIDEO_KEY.test(key)) return reply('The key is short, lower case, with dashes: "reel".', true);
+  const keys = clips.map((c) => c.replace(/^video:/, ''));
+  if (keys.length < 3 || keys.length > 6) return reply('A reel joins three to six chosen clips.', true);
+  const missing = keys.filter((k) => !cinema.clips.chosen.has(k));
+  if (missing.length) return reply(`Choose these first: ${missing.map((k) => `video:${k}`).join(', ')}.`, true);
+  await Promise.all(keys.map((k) => cinema.preparing.get(k)));
+  cinema.clips.chosen.add(key);
+  cinema.failed.delete(key);
+  const job = prepareReel(ctx.slug, key, keys, transition, alt.trim() || 'A reel')
+    .then((v) => emit({ type: 'note', text: `Made the reel video:${key} (${v.duration} s)` }))
+    .catch((e) => { cinema.failed.set(key, (e as Error).message); cinema.clips.chosen.delete(key); log(`reel ${key}: ${(e as Error).message}`); });
+  cinema.preparing.set(key, job);
+  lane('content', 'working', `Cutting a reel of ${keys.length} clips`);
+  return reply({ ok: true, use: `video:${key}` });
+}
+
+const luma = (h: string) => { const c = [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)); return c[0] * 0.3 + c[1] * 0.59 + c[2] * 0.11; };
+
+/** Takes a clip for this site under a key, and starts preparing its files while the plan goes on. */
+function chooseVideo(ctx: Ctx, key: string, clip: string, alt: string, scroll = false, window?: { start: number; length?: number }) {
+  const cinema = ctx.cinema!;
+  if (!ctx.plan.cinema) return reply('Set the film\'s look first (set_cinema_look): every clip is graded in it as it is prepared.', true);
   if (!VIDEO_KEY.test(key)) return reply('The key is short, lower case, with dashes: "hero", "kitchen-pass".', true);
   const found = cinema.seen.get(String(clip).trim());
   if (!found) return reply(`You haven't looked at "${clip}": find it with find_videos first, and give its id as shown ("pixabay:123").`, true);
@@ -494,7 +578,11 @@ function chooseVideo(ctx: Ctx, key: string, clip: string, alt: string, scroll = 
   cinema.clips.chosen.add(key);
   if (scroll) cinema.clips.scroll.add(key); else cinema.clips.scroll.delete(key);
   cinema.failed.delete(key);
-  const job = prepareVideo(ctx.slug, key, { stock: found }, { scrub: scroll, alt: alt.trim() })
+  // the duotone takes the site's own darkest and lightest colours (the look's, or the brief's until the look is set)
+  const pal = ctx.look?.palette.light;
+  const palette = pal ? (luma(pal.ink) < luma(pal.canvas) ? { dark: pal.ink, light: pal.canvas } : { dark: pal.canvas, light: pal.ink }) : undefined;
+  const from = found.id.startsWith('upload:') ? { file: found.file, alt: found.alt, source: found.id } : { stock: found };
+  const job = prepareVideo(ctx.slug, key, from, { scrub: scroll, alt: alt.trim(), grade: ctx.plan.cinema.grade, palette, window })
     .then((v) => emit({ type: 'note', text: `Prepared the clip video:${key} (${v.duration} s)` }))
     .catch((e) => {
       cinema.failed.set(key, (e as Error).message);
@@ -668,8 +756,11 @@ const chosenMedia = (ctx: Ctx): [string[] | undefined, string[] | undefined, str
 
 function contentTools(ctx: Ctx, opts: { onDone: (summary: string) => void }): AnyTool[] {
   const cinematic: AnyTool[] = ctx.cinema ? [
-    def(tool('find_videos', 'Searches stock video and shows you each clip\'s first frame. A clip you haven\'t seen can\'t be chosen.', { query: z.string(), orientation: z.enum(['landscape', 'portrait']).optional() }, async ({ query, orientation }) => findVideos(ctx, query, orientation))),
-    def(tool('choose_video', 'Takes a clip you looked at for this site, as video:<key>. scroll: true for the clip a scroll-video plays.', { key: z.string(), clip: z.string(), alt: z.string(), scroll: z.boolean().optional() }, async ({ key, clip, alt, scroll }) => chooseVideo(ctx, key, clip, alt, scroll))),
+    def(tool('set_cinema_look', 'Sets the film\'s look, once, before choosing clips: grade (natural, warm, cool, teal-orange, bleach, noir, duotone in the site\'s own colours), film { grain, vignette, letterbox }, pace (slow or cut), type (display, subtitles, credits), and why.', { look: OBJECT }, async ({ look }) => setCinemaLook(ctx, look))),
+    def(tool('find_videos', 'Searches stock video and shows you each clip as a contact sheet: six frames across it with timecodes, the frames just after a cut marked red, its best uncut stretch outlined green, and a line on how it moves. A clip you haven\'t seen can\'t be chosen.', { query: z.string(), orientation: z.enum(['landscape', 'portrait']).optional() }, async ({ query, orientation }) => findVideos(ctx, query, orientation))),
+    def(tool('choose_video', 'Takes a clip you looked at for this site, as video:<key>: Studio cuts it to its best uncut seconds (or `window`: { start, length } in seconds), grades it in the site\'s look, loops it, frames it for phones. scroll: true for the clip a scroll-video plays.', { key: z.string(), clip: z.string(), alt: z.string(), scroll: z.boolean().optional(), window: z.object({ start: z.number(), length: z.number().optional() }).optional() }, async ({ key, clip, alt, scroll, window }) => chooseVideo(ctx, key, clip, alt, scroll, window))),
+    def(tool('video_frames', 'Shows a chosen clip as Studio made it (graded, cut, looped), and how a phone frames it. Waits for it to be ready.', { key: z.string() }, async ({ key }) => videoFramesTool(ctx, key))),
+    def(tool('make_reel', 'Joins three to six chosen clips into one reel (for a video-reel opening or the gallery\'s showreel), with a transition: fade, fadeblack (a dip to black), wipeleft, hblur (a whip pan).', { key: z.string(), clips: z.array(z.string()), transition: z.enum(['fade', 'fadeblack', 'wipeleft', 'hblur']), alt: z.string() }, async ({ key, clips, transition, alt }) => makeReelTool(ctx, key, clips, transition, alt))),
   ] : [];
   const depth: AnyTool[] = ctx.depth ? [
     def(tool('set_depth_world', `Sets what this parallax site's depth is made of, once, before its pages: world (${DEPTH_WORLD_LIST}), and for a drawn world its landscape and finish, the hour, the camera, the atmosphere and how pictures open (reveal). Say why in a line.`, { world: OBJECT }, async ({ world }) => setDepthWorld(ctx, world))),
@@ -725,7 +816,7 @@ function contentTools(ctx: Ctx, opts: { onDone: (summary: string) => void }): An
       return reply({ ok: true, pages: pages.map((x) => x.key) });
     })),
     def(tool('done', 'Finish: a one-line summary. Refused while the plan has unresolved problems.', { summary: z.string() }, async ({ summary }) => {
-      const problems = [...await clipsReady(ctx), ...planProblems(ctx.plan, ctx.assets.map((a) => a.key), ...chosenMedia(ctx)), ...(ctx.depth && !ctx.plan.depth ? ['this parallax site has no world yet: set_depth_world'] : [])];
+      const problems = [...await clipsReady(ctx), ...planProblems(ctx.plan, ctx.assets.map((a) => a.key), ...chosenMedia(ctx)), ...(ctx.depth && !ctx.plan.depth ? ['this parallax site has no world yet: set_depth_world'] : []), ...(ctx.cinema && videoSearchOn() && !ctx.plan.cinema ? ['this cinematic site has no look yet: set_cinema_look'] : [])];
       // a page of the brief left out is told once: the agent may have folded it into another on purpose
       const missing = ctx.editing || ctx.missingToldOnce ? [] : ctx.brief.pages.filter((p) => !ctx.plan.pages.some((x) => x.key === p.key || x.path === p.path)).map((p) => p.title);
       if (missing.length) ctx.missingToldOnce = true;
@@ -971,6 +1062,7 @@ async function composer(ctx: Ctx, key: string) {
     `<look>\n${JSON.stringify({ summary: look.summary, character: look.character, type: look.type, shape: look.shape, motion: look.motion, imagery: look.imagery })}\n</look>`,
     `<design_language>\n${look.language}\n</design_language>`,
     ctx.plan.depth ? `<depth_world>\n${JSON.stringify(ctx.plan.depth)}\n</depth_world>` : '',
+    ctx.plan.cinema ? `<cinema_look>\n${JSON.stringify(ctx.plan.cinema)}\n</cinema_look>` : '',
     ctx.depth ? depthMediaText(ctx) : '',
     ctx.direction ? directionText(ctx.direction, ctx.brief) : '',
     pieces ? `<signature_pieces>${pieces}</signature_pieces>` : '',
@@ -1143,6 +1235,15 @@ async function setDirection(ctx: Ctx, old?: Direction | null) {
   emit({ type: 'note', text: `Chose the ${family.name} design family for this organisation, clear of recent sites` });
 }
 
+/** What a cinematic site's content agent is told: its tools, and the looks the studio's last cinematic sites had. */
+function cinemaHint(ctx: Ctx): string {
+  const recent = recentCinemaLooks(ctx.slug, 4);
+  return [
+    'This site is cinematic. First set the film\'s look (set_cinema_look): its grade, its film, its pace, its type. Then find and choose its clips (find_videos shows contact sheets; choose_video), and plan the pages with the cinematic pieces.',
+    recent.length ? `The studio's last cinematic sites were graded: ${recent.map((r) => `${r.grade} (${r.pace}, ${r.type})`).join('; ')}. Make this one look different, unless this business's own nature calls for the same.` : '',
+  ].filter(Boolean).join(' ');
+}
+
 /** What a parallax site's content agent is told: its tools, and the worlds the studio's last parallax sites used, to keep clear of. */
 function depthHint(ctx: Ctx): string {
   const recent = recentDepthWorlds(ctx.slug, 4);
@@ -1172,7 +1273,7 @@ async function contentAgent(ctx: Ctx) {
   ].filter(Boolean).join('\n\n') : '';
   // a site rebuilt as it is has no family to name the moves
   const moves = ctx.follow ? `The motion moves there are: ${MOTION_EFFECTS.join(', ')}.` : '';
-  const clips = ctx.style === 'cinematic' ? (videoSearchOn() ? 'This site is cinematic: find and choose its clips (find_videos, choose_video) as you plan the pages.' : 'This site is cinematic, but video search isn\'t set up here: make its moving moments from photographs (parallax-layers).')
+  const clips = ctx.style === 'cinematic' ? (videoSearchOn() ? cinemaHint(ctx) : 'This site is cinematic, but video search isn\'t set up here: make its moving moments from photographs (parallax-layers).')
     : ctx.style === 'webgl' ? 'This site is 3D WebGL: its 3D moments are drawn live. Where real products tell the story, find and choose 3D models (find_models, choose_model), look at each (look_at_model) and set its parts, looks and hotspots (set_model_details) before the pages that show it; otherwise a scene is drawn in code (scene-3d).'
     : ctx.style === 'depth' ? depthHint(ctx)
     : '';
@@ -1385,7 +1486,9 @@ async function main() {
   const errors = [...await clipsReady(ctx), ...planProblems(ctx.plan, assets.map((a) => a.key), ...chosenMedia(ctx)), ...(look ? contrastIssues(look) : ['There is no look'])];
   // clips chosen and then left out of every page aren't carried into the site
   if (ctx.cinema && !errors.length) {
-    const used = new Set(ctx.plan.pages.flatMap((p) => p.sections.flatMap((s) => s.media)).filter((m) => m.startsWith('video:')).map((m) => m.slice(6)));
+    // clips named in a section's media or its items (acts, a split, a gallery)
+    const named = ctx.plan.pages.flatMap((p) => p.sections.flatMap((s) => [...s.media, ...(Array.isArray(s.copy.items) ? s.copy.items.flatMap((it) => (typeof it === 'object' && typeof it.media === 'string' ? [it.media] : [])) : [])]));
+    const used = new Set(named.filter((m) => m.startsWith('video:')).map((m) => m.slice(6)));
     for (const v of readVideos(slug)) if (!used.has(v.key)) dropVideo(slug, v.key);
   }
   if (ctx.gl && !errors.length) {

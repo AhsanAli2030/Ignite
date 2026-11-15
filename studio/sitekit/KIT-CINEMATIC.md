@@ -1,46 +1,65 @@
 
 ## Cinematic pieces
 
-This site is **cinematic**: the person asked for moving pictures. These four pieces are for it alone. A clip is
-`video:<key>`, one the plan chose, listed in the section's `media`. Never write a `<video>` tag yourself, and never make up
-a key.
+This site is **Cinematic**: the person asked for film. These pieces are for it alone. Its clips are `video:<key>`
+(chosen by the plan, cut to their best seconds, graded in one look, looped, framed upright for phones, encoded small);
+never write a raw `<video>` or `<canvas>`. Every clip plays muted, only while in view, AV1 first; the page gets one
+"Pause video" switch on its own (never add one). Every piece is its poster and its words without JavaScript, under
+reduced motion and with data saving on, so the words are always in the server's HTML.
 
-- `BackgroundVideo({ src, overlay?: 'soft'|'strong'|'bottom'|'none', position?, priority? })`: a muted, looping clip that
-  fills its nearest positioned parent, behind the words. Put it first inside `Section tone="cinema"` and the words after
-  it, `relative`. The cinema tone is the site's darker colour with the lighter on it, whichever way the palette runs:
-  clips always sit on it. `overlay` is the veil that keeps the words readable: `soft` (default) for a heading and
-  a line, `strong` for a paragraph, `bottom` for words at the foot, `none` only when no words sit on it. Its poster is
-  what shows without JavaScript, under reduced motion, and until the clip plays, so the section must read on it.
-- `VideoBand({ src, height?: 'screen'|'tall'|'band', align?: 'start'|'center'|'end', overlay?, position?, priority?, width?, id?, children })`:
-  a whole section on a clip, on the cinema tone, the words in a `Container`. The usual cinematic hero is
-  `<VideoBand src="video:hero" height="screen" priority>` with the `h1`, a line and the main action, set large. Use it
-  instead of a `Section`, not inside one. Later on a page, `height="band"` for one strong moment between calmer sections.
-- `ParallaxLayers({ layers: { src, depth, className?, position?, cutout? }[], overlay?, contentDepth?, priority?, className?, children })`:
-  depth for the top of a page. Two to four layers, back to front: the first fills the section (a landscape, a room, or a
-  `video:` clip), the next sit in front, ideally an upload with transparency (`cutout: true` shows it whole), placed with `className`
-  (`'right-[6%] bottom-0 w-[40%] aspect-[3/4]'`). `depth` is how far each slides as the page scrolls away: about `0.5` at
-  the back, `0.25` in the middle, `0.1` in front. The words go in `children`, in a `Container`. Its own section, on the
-  cinema tone; set its height in `className` (`min-h-[100svh]` for a hero).
-- `ScrollVideo({ src, steps: { title, text? }[], overlay?, align?: 'left'|'center' })`: the scroll plays the clip. The
-  section pins and scrolling moves the video forward while two to five captions change. For a process, a journey, a
-  reveal: once on a site, never in the hero. No `overflow-hidden` on any ancestor: it breaks the pin. Without
-  JavaScript it is the poster with every caption, stacked.
+The plan's `cinema` look says how the film feels: its `grade` (already in the footage), its `film` (grain, vignette,
+cinema bars: pass them where a piece takes `film`), its `pace` (slow: few long shots; cut: brisker) and its `type`
+(display, subtitles, credits): follow it in every section, so the site is one film.
 
-In a section's `motion`: video → `VideoBand` (or `BackgroundVideo` in a layout of your own), video-band → `VideoBand`,
-parallax-layers → `ParallaxLayers` (its `media` are the layers, back to front), scroll-video → `ScrollVideo` (its
-`copy.items` are the steps). `video:` ids exactly as the plan gives them. A section built on one of these is itself the
-section: don't wrap it in a `Section`.
+**Openings**
+- `Showreel({ src, watch?, film?, priority?, children })`: the reel (several clips joined) loops behind the words, and
+  "Watch the film" opens it in a player with real controls. Its own section; first on a page.
+- `VideoBand({ src, height?, align?, overlay?, position?, priority?, width?, film?, children })`: a section on a clip.
+  `height` screen (a hero), tall, band, or scope (a 2.39:1 cinema frame); `film` true (grain and vignette) or
+  `{ grain, vignette, letterbox: 'still'|'open', leaks }`. Its own section.
+- `TitleKnockout({ src, word, line?, zoom?, tone?, as?, children })`: one giant word (up to ten letters) with the clip
+  playing inside its letters, cut from a wall in the tone's colour. With `zoom` the section pins and scrolling flies
+  into a letter until the clip fills the screen, then `children` arrive. The word is the heading. Its own section.
 
-An opening on a clip fits the first screen: at 1440 × 900 and on a phone, its heading, line and main action are all in
-view without scrolling. Keep the heading to three lines at most (a wider measure, or `text-title` sizes for a long one),
-so the moving picture shows around the words rather than behind a wall of them.
+**Moving through the film**
+- `FilmActs({ acts, letterbox?, film? })`: the page as a film in acts: three to five `{ title, text, media, label? }`,
+  each a full screen that opens on a black title card, dissolves into its clip, shows its line as a subtitle and sinks
+  back as the next act slides over. Once on a site, never first. Its own section.
+- `VideoPortal({ src, before?, shape?, film?, children })`: a small window of film grows to fill the screen as the page
+  scrolls; `before` (an eyebrow and heading) sits above the window, `children` arrive once it is full. `shape` frame or
+  circle. Never first. Its own section.
+- `ScrollVideo({ src, steps, captions?, letterbox?, timecode?, overlay?, align? })`: the scroll plays the clip (eased;
+  stills on a phone) while two to five `steps` change: `captions` cards (a title and a line) or subtitles (lower thirds,
+  the way a film reads); `letterbox` and `timecode` for the cutting-room feel. The clip must have been chosen for the
+  scroll. Once on a site, never first. Its own section.
+- `SplitReel({ sides, winner? })`: two clips side by side, `[{ media, title, text }, …]`; the line between slides as
+  the page scrolls until one fills the screen. Stacked on a phone. Its own section.
+- `VideoMosaic({ src, lines })`: the playing clip comes apart into tiles that drift, two to four `lines` showing in the
+  gaps, then they come back together. Never first. Its own section.
 
-On these pieces the words are already light (the cinema tone): use `text-ink` and `text-muted`, or no colour class,
-never `text-canvas`.
+**Words and walls of film**
+- `VideoWords({ src, lines, height?, as? })`: two to five short lines arriving word by word in time with the clip.
+  Its own section.
+- `ReelGallery({ items, heading?, columns?, tone? })`: four to nine films `{ media, title, text? }`: a pointer scrubs
+  through a card's frames, the card in the middle of a phone's screen plays, and any opens in the player. Its own
+  section.
+- `CreditsRoll({ src, heading?, credits, end? })`: a closing section set as end credits, `{ role, name }` in two
+  columns rolling over a slow, dimmed clip. Its own section; last on a page.
+- `ParallaxLayers({ layers, overlay?, contentDepth?, priority?, children })`: two to four pictures (a `video:` clip at
+  the back, photos or cut-outs in front) moving at different speeds. Its own section.
+- `BackgroundVideo({ src, overlay?, position?, priority? })`: a clip behind anything, filling its positioned parent.
+  `Film({ grain?, vignette?, letterbox?, leaks? })`: the film laid over a section's clip, under its words.
 
-Nothing sits over a clip's words: no sticky, fixed or absolute drawing, tape, grain or band may cross a `VideoBand`,
-`ParallaxLayers` or `ScrollVideo` (a pinned caption under a sticky decoration can't be read). Decorate the sections
-around them instead.
+**Effect ids to pieces**: video-reel → `Showreel`; video / video-band → `VideoBand` (`video` is the screen-height
+opening); video-type → `TitleKnockout` (copy.word); video-acts → `FilmActs` (copy.items, each with media);
+video-portal → `VideoPortal`; scroll-video → `ScrollVideo` (copy.items are the steps); video-split → `SplitReel`
+(copy.items, two, each with media); video-mosaic → `VideoMosaic` (copy.items are the lines); video-words →
+`VideoWords` (copy.items are the lines); video-gallery → `ReelGallery` (copy.items with media); video-credits →
+`CreditsRoll` (copy.items as role and name); parallax-layers → `ParallaxLayers`; film → `Film` in the section.
+No `overflow-hidden` on any ancestor of a pinned piece (`FilmActs`, `VideoPortal`, `ScrollVideo`, `SplitReel`,
+`VideoMosaic`, a zooming `TitleKnockout`): it breaks the pin.
 
-A cinematic site still reads: put the important words in the HTML, keep a clip's section short of anything that must be
-read at length, and keep calm sections between the moving ones. One clip in view at a time.
+On every piece above the words are already light (the cinema tone): use `text-ink` and `text-muted`, or no colour
+class, never `text-canvas`. One clip playing in a screen at a time, two at most (a split). An opening fits the first
+screen: at 1440 × 900 and on a phone, its heading (three lines at most), line and main action are all in view. Calm
+sections between the moving ones, so each one lands.

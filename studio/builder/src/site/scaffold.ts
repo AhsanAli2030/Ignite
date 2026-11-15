@@ -149,7 +149,13 @@ export function syncVideos(slug: string) {
     if (!existsSync(path.join(from, v.files.mp4))) continue;
     cpSync(from, path.join(target, v.key), { recursive: true });
     const at = (f?: string) => (f ? `/media/video/${v.key}/${f}` : undefined);
-    const entry = { mp4: at(v.files.mp4), webm: at(v.files.webm), mobile: at(v.files.mobile), scrub: at(v.files.scrub), poster: at(v.files.poster), width: v.width, height: v.height, duration: v.duration, alt: v.alt };
+    const entry = {
+      mp4: at(v.files.mp4), webm: at(v.files.webm), mobile: at(v.files.mobile), scrub: at(v.files.scrub), poster: at(v.files.poster),
+      av1: at(v.files.av1), mobileAv1: at(v.files.mobileAv1), posterMobile: at(v.files.posterMobile), sprite: at(v.files.sprite),
+      ...(v.files.frames ? { frames: { base: `/media/video/${v.key}/frames/`, count: v.files.frames } } : {}),
+      width: v.width, height: v.height, duration: v.duration, alt: v.alt,
+      ...(v.focal ? { focal: v.focal } : {}), ...(v.lqip ? { lqip: v.lqip } : {}), ...(v.loop ? { loop: true } : {}),
+    };
     entries.push(`  ${JSON.stringify(v.key)}: ${JSON.stringify(entry)},`);
   }
   writeAtomic(path.join(dir, 'src', 'site', 'videos.ts'), `import type { SiteVideos } from '@/kit';\n\nexport const videos: SiteVideos = {${entries.length ? `\n${entries.join('\n')}\n` : ''}};\n`);

@@ -14,7 +14,7 @@
  */
 import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { createWriteStream, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, statSync } from 'node:fs';
+import { createWriteStream, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { Readable } from 'node:stream';
@@ -23,6 +23,7 @@ import { promisify } from 'node:util';
 import { siteVideoSchema, type SiteVideo } from 'studio-shared';
 import { z } from 'zod';
 import { ROOT, specDir, writeAtomic } from './common.ts';
+import type { Grade, Palette } from './footage.ts';
 
 const run = promisify(execFile);
 
@@ -41,12 +42,13 @@ export const videoProvider = (): Provider | null => (process.env.PIXABAY_API_KEY
 export const videoSearchOn = () => videoProvider() !== null;
 const NAME: Record<Provider, string> = { pixabay: 'Pixabay', pexels: 'Pexels' };
 
-const cacheDir = () => path.join(ROOT, 'studio-data', 'video-cache');
+/** Downloads and searches, shared by the main checkout and every replica (like the ML models). */
+const cacheDir = () => path.join(ROOT.split(`${path.sep}.claude${path.sep}worktrees${path.sep}`)[0], 'studio-data', 'video-cache');
 export const videosDir = (slug: string) => path.join(specDir(slug), 'videos');
 const videosFile = (slug: string) => path.join(specDir(slug), 'videos.json');
 
-/** One clip found: its id is "<provider>:<number>". `file`: the MP4 to start from. */
-export type Candidate = { id: string; width: number; height: number; duration: number; poster: string; by: string; alt: string; file: string };
+/** One clip found: its id is "<provider>:<number>". `file`: the MP4 to start from; `preview`: its smallest rendition. */
+export type Candidate = { id: string; width: number; height: number; duration: number; poster: string; by: string; alt: string; file: string; preview?: string };
 
 async function getJson(url: string, init: RequestInit, who: string): Promise<unknown> {
   const r = await fetch(url, { ...init, signal: AbortSignal.timeout(15_000) });
@@ -81,7 +83,8 @@ function pixabayCandidate(h: PixabayHit): Candidate | null {
   if (!best) return null;
   const poster = h.videos.medium?.thumbnail || h.videos.large?.thumbnail || h.videos.small?.thumbnail || '';
   const alt = h.tags.split(',').map((t) => t.trim()).filter(Boolean).slice(0, 4).join(', ');
-  return { id: `pixabay:${h.id}`, width: best.width!, height: best.height!, duration: h.duration, poster, by: h.user, alt: alt ? alt[0].toUpperCase() + alt.slice(1) : '', file: best.url! };
+  const preview = h.videos.tiny?.url || h.videos.small?.url || best.url!;
+  return { id: `pixabay:${h.id}`, width: best.width!, height: best.height!, duration: h.duration, poster, by: h.user, alt: alt ? alt[0].toUpperCase() + alt.slice(1) : '', file: best.url!, preview };
 }
 
 async function pixabay(params: Record<string, string>): Promise<PixabayHit[]> {
@@ -111,7 +114,8 @@ function pexelsCandidate(v: PexelsVideo): Candidate | null {
   if (!best) return null;
   // the slug in a Pexels address is its title: "woman-surfing-on-a-wave-1234567"
   const alt = decodeURIComponent(v.url.split('/').filter(Boolean).pop() ?? '').replace(/-?\d+$/, '').replace(/-/g, ' ').trim();
-  return { id: `pexels:${v.id}`, width: v.width, height: v.height, duration: v.duration, poster: v.image, by: v.user?.name ?? '', alt: alt ? alt[0].toUpperCase() + alt.slice(1) : '', file: best.link };
+  const small = mp4.sort((a, b) => a.width! - b.width!)[0];
+  return { id: `pexels:${v.id}`, width: v.width, height: v.height, duration: v.duration, poster: v.image, by: v.user?.name ?? '', alt: alt ? alt[0].toUpperCase() + alt.slice(1) : '', file: best.link, preview: small?.link ?? best.link };
 }
 
 async function searchPexels(query: string, orientation: 'landscape' | 'portrait', count: number): Promise<Candidate[]> {
@@ -152,6 +156,50 @@ async function stockSource(found: Candidate): Promise<{ file: string; credit: st
   const out = { file, credit: found.by ? `Video by ${found.by} on ${NAME[provider]}` : `Video from ${NAME[provider]}`, alt: found.alt };
   writeAtomic(meta, JSON.stringify(out));
   return out;
+}
+
+/**
+ * What the Plan sees of a clip it might use: a contact sheet (six frames with timecodes, cuts marked, its best uncut
+ * stretch outlined) from its smallest rendition, and a line on how long it is, where it cuts and how it moves. Cached.
+ */
+export async function clipSheet(found: Candidate): Promise<{ sheet: Buffer; text: string }> {
+  const [provider, id] = found.id.split(':');
+  const dir = path.join(cacheDir(), `${provider}-${id}`);
+  const sheetFile = path.join(dir, 'sheet.webp');
+  const textFile = path.join(dir, 'sheet.txt');
+  if (existsSync(sheetFile) && existsSync(textFile)) return { sheet: readFileSync(sheetFile), text: readFileSync(textFile, 'utf8') };
+  mkdirSync(dir, { recursive: true });
+  const file = existsSync(path.join(dir, 'source.mp4')) ? path.join(dir, 'source.mp4') : path.join(dir, 'preview.mp4');
+  if (!existsSync(file)) {
+    const r = await fetch(found.preview ?? found.file, { signal: AbortSignal.timeout(60_000) });
+    if (!r.ok || !r.body) throw new Error(`its preview didn't download (${r.status})`);
+    await pipeline(Readable.fromWeb(r.body as never), createWriteStream(`${file}.part`));
+    renameSync(`${file}.part`, file);
+  }
+  const { analyse, contactSheet, describe } = await import('./footage.ts');
+  const a = await analyse(file);
+  const sheet = await contactSheet(file, a, { width: 720 });
+  const text = describe(a);
+  writeFileSync(sheetFile, sheet);
+  writeFileSync(textFile, text);
+  return { sheet, text };
+}
+
+/** The person's own clips (uploaded on the interview), as candidates: offered before any stock. */
+export function ownClips(slug: string): Candidate[] {
+  try {
+    const list = JSON.parse(readFileSync(path.join(specDir(slug), 'own-videos.json'), 'utf8')) as { key: string; label: string; file: string }[];
+    return list.map((m) => ({ id: `upload:${m.key}`, width: 0, height: 0, duration: 0, poster: '', by: '', alt: m.label, file: path.join(specDir(slug), 'own-videos', path.basename(m.file)) }));
+  } catch {
+    return [];
+  }
+}
+
+/** An upload's contact sheet, from the file itself (kept beside it). */
+export async function ownSheet(c: Candidate): Promise<{ sheet: Buffer; text: string }> {
+  const { analyse, contactSheet, describe } = await import('./footage.ts');
+  const a = await analyse(c.file);
+  return { sheet: await contactSheet(c.file, a, { width: 720 }), text: describe(a) };
 }
 
 /* ---------- ffmpeg ---------- */
@@ -215,11 +263,29 @@ export function dropVideo(slug: string, key: string) {
   rmSync(path.join(videosDir(slug), key), { recursive: true, force: true });
 }
 
-/** A clip chosen for this site, made ready under `key`. `from`: a clip a search found, or a file (the person's upload). */
-export async function prepareVideo(slug: string, key: string, from: { stock: Candidate } | { file: string; alt?: string }, opts: { scrub?: boolean; alt?: string } = {}): Promise<SiteVideo> {
+/**
+ * A clip chosen for this site, made ready under `key` by the footage studio (footage.ts): its best uncut seconds (or
+ * `window`), graded in the site's look, looped, framed for phones, encoded small. `from`: a clip a search found, or a
+ * file (the person's upload).
+ */
+export async function prepareVideo(slug: string, key: string, from: { stock: Candidate } | { file: string; alt?: string; source?: string }, opts: { scrub?: boolean; alt?: string; grade?: Grade; palette?: Palette; window?: { start: number; length?: number } } = {}): Promise<SiteVideo> {
   const src = 'stock' in from ? await stockSource(from.stock) : { file: from.file, credit: '', alt: from.alt ?? '' };
-  const made = await encode(src.file, path.join(videosDir(slug), key), opts);
-  const video = siteVideoSchema.parse({ key, source: 'stock' in from ? from.stock.id : 'upload', alt: opts.alt || src.alt, credit: src.credit, ...made });
+  const { makeClip } = await import('./footage.ts');
+  const { subjectOf } = await import('./picture-studio.ts');
+  const made = await makeClip(src.file, path.join(videosDir(slug), key), { grade: opts.grade, palette: opts.palette, window: opts.window, scrub: opts.scrub, subject: subjectOf });
+  const video = siteVideoSchema.parse({ key, source: 'stock' in from ? from.stock.id : (from.source ?? 'upload'), alt: opts.alt || src.alt, credit: src.credit, ...made, grade: opts.grade ?? 'natural' });
+  saveVideo(slug, video);
+  return video;
+}
+
+/** A reel: chosen clips (already prepared, so already graded) joined with a transition into one more clip, `key`. */
+export async function prepareReel(slug: string, key: string, keys: string[], transition: 'fade' | 'fadeblack' | 'wipeleft' | 'hblur', alt: string): Promise<SiteVideo> {
+  const all = readVideos(slug);
+  const clips = keys.map((k) => all.find((v) => v.key === k));
+  if (clips.some((c) => !c)) throw new Error(`not every clip is prepared yet (${keys.filter((k, i) => !clips[i]).join(', ')})`);
+  const { makeMontage } = await import('./footage.ts');
+  const made = await makeMontage(clips.map((c) => path.join(videosDir(slug), c!.key, c!.files.mp4)), path.join(videosDir(slug), key), transition);
+  const video = siteVideoSchema.parse({ key, source: 'reel', alt, credit: [...new Set(clips.map((c) => c!.credit).filter(Boolean))].join('; '), ...made, montage: keys, grade: clips[0]!.grade });
   saveVideo(slug, video);
   return video;
 }

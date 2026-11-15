@@ -15,6 +15,7 @@ import { imageInfo } from './image-info';
 const iso = (d: Date | null | undefined) => (d ? d.toISOString() : null);
 export const MAX_UPLOAD_BYTES = 8 * 1024 * 1024;
 export const MAX_MODEL_BYTES = 40 * 1024 * 1024;
+export const MAX_VIDEO_BYTES = 200 * 1024 * 1024;
 const MAX_ASSETS = 60;
 const KEY = /^[a-z][a-z0-9-]*$/;
 
@@ -389,6 +390,56 @@ export class SiteService {
     if (!m) throw new NotFoundException('No such model');
     rmSync(path.join(this.specDir(p.slug), 'own-models', path.basename(m.file)), { force: true });
     writeFileSync(this.ownModelsFile(p.slug), JSON.stringify(list.filter((x) => x.key !== key), null, 2));
+    return { ok: true };
+  }
+
+  /* ---------- the person's own footage (a cinematic site) ---------- */
+
+  private ownVideosFile(slug: string) {
+    return path.join(this.specDir(slug), 'own-videos.json');
+  }
+
+  ownVideos(p: ProjectRow): { key: string; label: string; file: string; bytes: number }[] {
+    try {
+      const list = JSON.parse(readFileSync(this.ownVideosFile(p.slug), 'utf8'));
+      return Array.isArray(list) ? list.filter((m) => m && /^own[0-9]+$/.test(m.key) && typeof m.file === 'string') : [];
+    } catch {
+      return [];
+    }
+  }
+
+  /**
+   * One of the person's own clips (.mp4 or .mov, checked by its header): the Plan offers it first, and Studio cuts,
+   * grades and encodes it like any other. Up to 200 MB, four a site. Its sound is never used.
+   */
+  addOwnVideo(p: ProjectRow, file: Upload | undefined, meta: { label?: unknown }) {
+    if (!file?.buffer?.length) throw new BadRequestException('Choose a video file to upload');
+    if (file.size > MAX_VIDEO_BYTES) throw new BadRequestException('That clip is over 200 MB: trim it, or export it smaller');
+    const b = file.buffer;
+    // MP4 and QuickTime files both start with a box whose type is "ftyp" (or, in older QuickTime, "moov"/"mdat"/"wide")
+    const box = b.length > 12 ? b.subarray(4, 8).toString('latin1') : '';
+    if (!['ftyp', 'moov', 'mdat', 'wide', 'free'].includes(box)) throw new BadRequestException('That isn’t an .mp4 or .mov video. Export it as MP4 and try again');
+    const list = this.ownVideos(p);
+    if (list.length >= 4) throw new BadRequestException('A site can hold four of your clips; remove one first');
+    const n = Math.max(0, ...list.map((m) => Number(m.key.slice(3)))) + 1;
+    const key = `own${n}`;
+    const ext = /\.mov$/i.test(String(file.originalname ?? '')) ? 'mov' : 'mp4';
+    const label = (typeof meta.label === 'string' && meta.label.trim() ? meta.label : String(file.originalname ?? '').replace(/\.[^.]*$/, '')).replace(/[-_]+/g, ' ').replace(/[^\p{L}\p{N} .,'&()]/gu, '').trim().slice(0, 80) || key;
+    const dir = path.join(this.specDir(p.slug), 'own-videos');
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(path.join(dir, `${key}.${ext}`), b);
+    const next = [...list, { key, label, file: `${key}.${ext}`, bytes: b.length }];
+    writeFileSync(`${this.ownVideosFile(p.slug)}.tmp`, JSON.stringify(next, null, 2));
+    renameSync(`${this.ownVideosFile(p.slug)}.tmp`, this.ownVideosFile(p.slug));
+    return { key, label, bytes: b.length };
+  }
+
+  removeOwnVideo(p: ProjectRow, key: string) {
+    const list = this.ownVideos(p);
+    const m = list.find((x) => x.key === key);
+    if (!m) throw new NotFoundException('No such clip');
+    rmSync(path.join(this.specDir(p.slug), 'own-videos', path.basename(m.file)), { force: true });
+    writeFileSync(this.ownVideosFile(p.slug), JSON.stringify(list.filter((x) => x.key !== key), null, 2));
     return { ok: true };
   }
 

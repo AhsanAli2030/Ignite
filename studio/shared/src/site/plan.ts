@@ -25,7 +25,12 @@ export const MOTION_EFFECTS = [
  * The cinematic pieces, by id: only on a site whose brief is cinematic (the person asked for it), and never in a
  * design family's moves, so a site without it is planned exactly as before.
  */
-export const CINEMATIC_EFFECTS = ['video', 'video-band', 'parallax-layers', 'scroll-video'] as const;
+export const CINEMATIC_EFFECTS = [
+  'video', 'video-band', 'parallax-layers', 'scroll-video',
+  'video-type', 'video-portal', 'video-acts', 'video-mosaic', 'video-split', 'video-gallery', 'video-reel', 'video-words', 'video-credits', 'film',
+] as const;
+/** The cinematic pieces that pin and hold the screen while the page scrolls: at most two on a page, with calm between. */
+export const CINEMA_PINNED = ['scroll-video', 'video-acts', 'video-portal', 'video-mosaic', 'video-split'] as const;
 /**
  * The 3D parallax pieces (no WebGL): only on a site whose style is depth. The first seven are the originals; then the
  * worlds drawn in code, photos made into planes, things that come apart, reveals and tracks.
@@ -122,6 +127,21 @@ export const depthWorldSchema = z.object({
 });
 export type SiteDepthWorld = z.infer<typeof depthWorldSchema>;
 
+/** How a cinematic site's footage is graded: every clip the same, so stock reads as one film. */
+export const CINEMA_GRADES = ['natural', 'warm', 'cool', 'teal-orange', 'bleach', 'noir', 'duotone'] as const;
+
+export const cinemaLookSchema = z.object({
+  grade: z.enum(CINEMA_GRADES),
+  /** The film laid over it, in the page (never baked into the footage). */
+  film: z.object({ grain: z.boolean().default(true), vignette: z.boolean().default(true), letterbox: z.boolean().default(false) }).default({ grain: true, vignette: true, letterbox: false }),
+  /** slow: few long shots, long holds; cut: brisker, more clips, sharper transitions. */
+  pace: z.enum(['slow', 'cut']).default('slow'),
+  /** How words sit on the footage: display (big type), subtitles (lower thirds), credits (small caps, film credits). */
+  type: z.enum(['display', 'subtitles', 'credits']).default('display'),
+  why: z.string().default(''),
+});
+export type SiteCinemaLook = z.infer<typeof cinemaLookSchema>;
+
 export const sitePlanSchema = z.object({
   nav: z.object({ links: z.array(linkSchema).default([]), cta: linkSchema.optional() }).default({ links: [] }),
   footer: z.object({ columns: z.array(z.object({ title: z.string(), links: z.array(linkSchema).default([]) })).default([]), note: z.string().default('') }).default({ columns: [], note: '' }),
@@ -131,6 +151,8 @@ export const sitePlanSchema = z.object({
   chrome: z.object({ header: z.string().default(''), footer: z.string().default('') }).default({ header: '', footer: '' }),
   /** A 3D parallax site's world (only on one): what its depth is made of, set by the Plan before its pages. */
   depth: depthWorldSchema.optional(),
+  /** A cinematic site's look (only on one): its grade, its film, its pace, set by the Plan before it chooses footage. */
+  cinema: cinemaLookSchema.optional(),
 });
 
 export type SitePlan = z.infer<typeof sitePlanSchema>;
@@ -276,8 +298,29 @@ export const siteVideoSchema = z.object({
   height: z.number(),
   /** Seconds, as encoded (trimmed). */
   duration: z.number(),
-  /** File names inside the clip's folder. `scrub`: every frame a keyframe, for a video played by the scroll. */
-  files: z.object({ mp4: z.string(), webm: z.string().optional(), mobile: z.string().optional(), scrub: z.string().optional(), poster: z.string() }),
+  /**
+   * File names inside the clip's folder. `scrub`: every frame a keyframe, for a video played by the scroll. `av1` /
+   * `mobileAv1`: the same in AV1, played first where the browser can. `frames`: stills a phone draws instead of
+   * scrubbing (`frames/<n>.webp`). `sprite`: a strip of small frames, for a pointer that scrubs a card. `posterMobile`:
+   * the poster as the phone file is framed.
+   */
+  files: z.object({
+    mp4: z.string(), webm: z.string().optional(), mobile: z.string().optional(), scrub: z.string().optional(), poster: z.string(),
+    av1: z.string().optional(), mobileAv1: z.string().optional(), posterMobile: z.string().optional(),
+    frames: z.number().optional(), sprite: z.string().optional(),
+  }),
+  /** Where its subject is, 0 to 1 (what a crop keeps). */
+  focal: z.tuple([z.number(), z.number()]).optional(),
+  /** A tiny blurred still, as a data URL, shown before the poster arrives. */
+  lqip: z.string().optional(),
+  /** The seconds of the source it was cut from, its cuts (seconds into the source) and the look it was graded in. */
+  window: z.object({ start: z.number(), length: z.number() }).optional(),
+  cuts: z.array(z.number()).optional(),
+  grade: z.string().optional(),
+  /** Made to loop: its end crossfades into its start. */
+  loop: z.boolean().optional(),
+  /** A montage of several clips (a reel): their keys, in order. */
+  montage: z.array(z.string()).optional(),
 });
 export type SiteVideo = z.infer<typeof siteVideoSchema>;
 

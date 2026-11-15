@@ -181,7 +181,8 @@ function readPieces(arg: { root: string; piece: string }): RawPiece[] {
         if (st.boxShadow !== 'none') say('shadow', st.boxShadow);
         const rad = parseFloat(st.borderTopLeftRadius);
         if (rad > 0 && !allowed) out.radii.push({ k: `${i}:${el.tagName}`, px: st.borderTopLeftRadius.endsWith('%') ? 999 : rad, w: r.width, h: r.height });
-        if (el.matches('img,picture,video,iframe,svg')) out.drawn++;
+        // a canvas is drawn content too (a clip drawn as tiles, a scrubbed sequence)
+        if (el.matches('img,picture,video,iframe,svg,canvas')) out.drawn++;
         const o = st.overflowX;
         // an app's long name may end in "…" when its full words are on it (a title): that is cut short on purpose, not lost
         const shortened = st.textOverflow === 'ellipsis' && !!((el as HTMLElement).title || el.closest('[title]'));

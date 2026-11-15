@@ -30,7 +30,10 @@ export type CheckCtx = {
 
 /** Each style's own kit pieces: on a site of another style, or of none, they don't exist, as before. */
 export const STYLE_KIT: Record<Style, string[]> = {
-  cinematic: ['BackgroundVideo', 'VideoBand', 'ParallaxLayers', 'ScrollVideo', 'SiteVideos', 'SiteVideo'],
+  cinematic: [
+    'BackgroundVideo', 'VideoBand', 'ParallaxLayers', 'ScrollVideo', 'SiteVideos', 'SiteVideo',
+    'Film', 'TitleKnockout', 'VideoPortal', 'FilmActs', 'FilmAct', 'VideoMosaic', 'SplitReel', 'SplitSide', 'ReelGallery', 'ReelItem', 'Showreel', 'VideoWords', 'CreditsRoll', 'Credit',
+  ],
   depth: [
     'DepthScene', 'DepthDolly', 'TiltReveal', 'CardStack3D', 'Carousel3D', 'Type3D', 'DepthFloor',
     'Landscape', 'LandscapeKind', 'PartsBreakdown', 'BreakdownPart', 'BreakdownItem', 'ScrollTurn', 'PhotoDepth', 'SubjectTitle', 'ZoomThrough', 'ShutterReveal', 'PhotoShatter', 'DepthTrack', 'InfiniteZoom', 'SplitScroll', 'Atmosphere', 'AtmosphereKind',
@@ -133,6 +136,7 @@ function codeProblems(code: string, rel: string, cinematic = false): string[] {
     if (t.isElementAccessExpression(n) && t.isIdentifier(n.expression) && ['window', 'document', 'self'].includes(n.expression.text)) out.push(`computed access on ${n.expression.text} is off limits`);
     if ((t.isJsxOpeningElement(n) || t.isJsxSelfClosingElement(n)) && t.isIdentifier(n.tagName) && Object.prototype.hasOwnProperty.call(FORBIDDEN_TAG, n.tagName.text)) out.push(FORBIDDEN_TAG[n.tagName.text]);
     if (cinematic && (t.isJsxOpeningElement(n) || t.isJsxSelfClosingElement(n)) && t.isIdentifier(n.tagName) && n.tagName.text === 'video') out.push('use <BackgroundVideo>, <VideoBand> or <ScrollVideo> from @/kit instead of <video>');
+    if (cinematic && (t.isJsxOpeningElement(n) || t.isJsxSelfClosingElement(n)) && t.isIdentifier(n.tagName) && n.tagName.text === 'canvas') out.push('a clip is drawn by the kit\'s pieces (VideoMosaic, ScrollVideo …), never on a canvas of your own');
     if ((t.isStringLiteral(n) || t.isNoSubstitutionTemplateLiteral(n)) && /^\s*javascript:/i.test(n.text)) out.push('javascript: links are off limits');
     t.forEachChild(n, walk);
   };
@@ -217,7 +221,7 @@ export function checkFile(rel: string, source: string, ctx: CheckCtx): CheckResu
   // a model on a parallax site is pictures of it: it is never drawn live there
   if (ctx.style === 'depth' && /<(?:Model3D|ProductViewer|ProductHero)\b/.test(live)) reasons.push('A 3D parallax site has no live 3D: show a model through PartsBreakdown or ScrollTurn');
   // the pieces that set their own (cinema) tone already make their words light: the canvas colour there is the dark one
-  if (ctx.style && /<(?:VideoBand|ParallaxLayers|ScrollVideo|DepthScene|DepthDolly|SceneSection|SubjectTitle|ZoomThrough|InfiniteZoom)\b/.test(live) && /\btext-canvas\b/.test(live)) reasons.push('On a VideoBand, ParallaxLayers, ScrollVideo, DepthScene, DepthDolly, SubjectTitle, ZoomThrough, InfiniteZoom or SceneSection the words are already light (the cinema tone): use text-ink and text-muted, or no colour class, never text-canvas');
+  if (ctx.style && /<(?:VideoBand|ParallaxLayers|ScrollVideo|DepthScene|DepthDolly|SceneSection|SubjectTitle|ZoomThrough|InfiniteZoom|Showreel|TitleKnockout|VideoPortal|FilmActs|VideoWords|CreditsRoll)\b/.test(live) && /\btext-canvas\b/.test(live)) reasons.push('On the cinema-tone pieces (VideoBand, Showreel, TitleKnockout, VideoPortal, FilmActs, ScrollVideo, VideoWords, CreditsRoll, ParallaxLayers, DepthScene, DepthDolly, SubjectTitle, ZoomThrough, InfiniteZoom, SceneSection) the words are already light: use text-ink and text-muted, or no colour class, never text-canvas');
   // three.js is only ever reached through the kit's sealed pieces
   if (/from\s+['"](?:three|@react-three\/[\w-]+)(?:\/[^'"]*)?['"]/.test(code)) reasons.push('three.js is drawn by the kit: use its pieces from @/kit (Scene3D, ProductViewer, ProductLineup …)');
   if (/\.html?['"]/.test(live) && /href=/.test(live)) reasons.push('Links go to the site\'s routes, not .html files');
@@ -314,12 +318,18 @@ function selfTest() {
   }
   // a cinematic site: its pieces and its clips, and no raw <video>; any other site is exactly as it was
   const cine: CheckCtx = { ...ctx, kitNames: new Set([...ctx.kitNames, 'VideoBand']), style: 'cinematic', videoKeys: new Set(['hero']) };
+  const cineMore: CheckCtx = { ...cine, kitNames: new Set([...cine.kitNames, 'Showreel', 'FilmActs', 'TitleKnockout']) };
   const gl: CheckCtx = { ...ctx, kitNames: new Set([...ctx.kitNames, 'Model3D', 'Scene3D', 'ProductViewer', 'ProductLineup']), style: 'webgl', modelKeys: new Set(['chair', 'shoe']) };
   const depth: CheckCtx = { ...ctx, kitNames: new Set([...ctx.kitNames, 'Landscape', 'SubjectTitle', 'PhotoDepth', 'PartsBreakdown']), style: 'depth', modelKeys: new Set(['camera']), sceneKeys: new Set(['portrait']) };
   const cineCases: [string, CheckCtx, string, boolean, string?][] = [
     ['a chosen clip', cine, "import { VideoBand } from '@/kit';\nexport const A = () => <VideoBand src=\"video:hero\"><h1>Hi</h1></VideoBand>;\n", true],
     ['a clip not chosen', cine, "import { VideoBand } from '@/kit';\nexport const A = () => <VideoBand src=\"video:sea\"><h1>Hi</h1></VideoBand>;\n", false, 'no clip'],
     ['a raw video on a cinematic site', cine, 'export const A = () => <video src="/x.mp4" />;\n', false, 'BackgroundVideo'],
+    ['a showreel on a chosen clip', cineMore, "import { Showreel } from '@/kit';\nexport const A = () => <Showreel src=\"video:hero\"><h1>Hi</h1></Showreel>;\n", true],
+    ['acts naming a clip not chosen', cineMore, "import { FilmActs } from '@/kit';\nexport const A = () => <FilmActs acts={[{ title: 'I', media: 'video:sea' }]} />;\n", false, 'no clip'],
+    ['a canvas on a cinematic site', cineMore, 'export const A = () => <canvas />;\n', false, 'never on a canvas'],
+    ['dark words on a showreel', cineMore, "import { Showreel } from '@/kit';\nexport const A = () => <Showreel src=\"video:hero\"><h1 className=\"text-canvas\">Hi</h1></Showreel>;\n", false, 'never text-canvas'],
+    ['a cinematic piece on another site', ctx, "import { TitleKnockout } from '@/kit';\nexport const A = () => <TitleKnockout src=\"video:hero\" word=\"Hi\" />;\n", false, 'The kit has no "TitleKnockout"'],
     ['a cinematic piece on another site', ctx, "import { VideoBand } from '@/kit';\nexport const A = () => <VideoBand src=\"video:hero\" />;\n", false, 'The kit has no "VideoBand"'],
     ['a raw video elsewhere, as before', ctx, 'export const A = () => <video src="/x.mp4" />;\n', true],
     ['a chosen model', gl, "import { Model3D } from '@/kit';\nexport const A = () => <Model3D src=\"model:chair\" />;\n", true],

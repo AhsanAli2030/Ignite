@@ -326,6 +326,32 @@ export function useRemoveOwnModel(slug: string) {
   });
 }
 
+export const useOwnVideos = (slug: string, enabled = true) =>
+  useQuery({ queryKey: ['studio', 'own-videos', slug], queryFn: () => call<OwnModelView[]>(`/projects/${slug}/site/own-videos`), enabled });
+
+export function useUploadOwnVideo(slug: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ file, label = '' }: { file: File; label?: string }) => {
+      const body = new FormData();
+      body.set('file', file); body.set('label', label);
+      const res = await authed(`${BASE}/projects/${slug}/site/own-videos`, { method: 'POST', body });
+      const out = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error((out as { message?: string }).message ?? 'That clip couldn’t be uploaded');
+      return out as OwnModelView;
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['studio', 'own-videos', slug] }),
+  });
+}
+
+export function useRemoveOwnVideo(slug: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (key: string) => call<{ ok: true }>(`/projects/${slug}/site/own-videos/${key}`, { method: 'DELETE' }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['studio', 'own-videos', slug] }),
+  });
+}
+
 /** Uploads a logo or photo (multipart). */
 export function useUploadAsset(slug: string) {
   const qc = useQueryClient();

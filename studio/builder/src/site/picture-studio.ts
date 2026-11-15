@@ -353,3 +353,25 @@ if (import.meta.main) {
   console.log(`done in ${Date.now() - t} ms → ${out}`);
   process.exit(0);
 }
+
+/**
+ * Where a picture's subject is, from its cut-out alone (no depth, no files): its box and middle, 0 to 1, and how much
+ * of the frame it covers. For a video frame: what a crop must keep.
+ */
+export async function subjectOf(input: Buffer): Promise<{ box: [number, number, number, number]; focal: [number, number]; coverage: number }> {
+  const { data, info } = await sharp(input).resize({ width: 640, withoutEnlargement: true }).removeAlpha().toColourspace('srgb').raw().toBuffer({ resolveWithObject: true });
+  const w = info.width, h = info.height;
+  const { seg, RawImage } = await load();
+  const cut = (await seg(new RawImage(new Uint8ClampedArray(data.buffer, data.byteOffset, data.length), w, h, 3))) as InstanceType<typeof RawImage> | InstanceType<typeof RawImage>[];
+  const img = Array.isArray(cut) ? cut[0] : cut;
+  const m = img.width === w && img.height === h ? img : await img.resize(w, h);
+  let n = 0, sx = 0, sy = 0, x0 = w, y0 = h, x1 = 0, y1 = 0;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    if (m.data[(y * w + x) * m.channels + (m.channels - 1)] < 128) continue;
+    n++; sx += x; sy += y;
+    if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+  }
+  const r = (v: number) => Math.round(v * 1000) / 1000;
+  if (!n) return { box: [0, 0, 1, 1], focal: [0.5, 0.5], coverage: 0 };
+  return { box: [r(x0 / w), r(y0 / h), r((x1 - x0 + 1) / w), r((y1 - y0 + 1) / h)], focal: [r(sx / n / w), r(sy / n / h)], coverage: r(n / (w * h)) };
+}

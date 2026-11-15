@@ -67,6 +67,21 @@ export interface SiteVideo {
   height: number;
   duration: number;
   alt: string;
+  /** The same in AV1, played first where the browser can: smaller for the same picture. */
+  av1?: string;
+  mobileAv1?: string;
+  /** The poster as the phone file is framed (upright, around the subject). */
+  posterMobile?: string;
+  /** Stills a phone draws instead of scrubbing: `<base><n>.webp`, `count` of them. */
+  frames?: { base: string; count: number };
+  /** A strip of 12 small frames side by side, for a pointer to scrub a card. */
+  sprite?: string;
+  /** Where its subject is, 0 to 1: what a crop keeps. */
+  focal?: [number, number];
+  /** A tiny blurred still (a data URL), shown before the poster arrives. */
+  lqip?: string;
+  /** Made to loop with no seam. */
+  loop?: boolean;
 }
 
 /** Clips by key, used as `video:<key>`. */
