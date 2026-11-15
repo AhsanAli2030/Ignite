@@ -36,6 +36,10 @@ export function makeCharacter(first: KilnCinderLive) {
     if (at?.isConnected) next.sit(at, s.x);   // on the clear spot nearest where it was
     if (s.work) void next.work(s.work, { mood: s.mood });
     if (followed) next.follow(...followed);
+    // Cinder's own loop shows it again a frame after its layer is hidden while its perch is still on the page: its layer is faded out here,
+    // in the 180 ms the creature takes to come in (creature.css), and a body that comes back starts from drawn
+    cur.el.style.transition = 'opacity 180ms ease'; cur.el.style.opacity = '0';
+    next.el.style.opacity = '';
     cur.el.hidden = true; next.el.hidden = false;
     cur = next;
   }
