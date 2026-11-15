@@ -5,7 +5,7 @@ import { cn } from '../cn';
 import { observeViewport, useMediaQuery, useReducedMotion } from '../internal/motion';
 import type { SiteVideo } from '../types';
 import { MotionToggle, useMotionToggle } from './MotionToggle';
-import { usePaused } from './motion';
+import { motionStore, usePaused } from './motion';
 
 /** Whether the visitor asked to save data: listened to, so turning it on mid-visit stops the clips. */
 export function useSaveData(): boolean {
@@ -81,6 +81,9 @@ export const ClipVideo = forwardRef<ClipVideoHandle, ClipVideoProps>(function Cl
     io.observe(v);
     return () => io.disconnect();
   }, [key, margin]);
+
+  // the page's switch shows while a clip that plays on its own is on or near the screen
+  useEffect(() => (autoplay && inView ? motionStore.arrive() : undefined), [autoplay, inView]);
 
   useEffect(() => {
     const v = ref.current;
