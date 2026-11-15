@@ -125,6 +125,7 @@ A small tag beside Cinder, in the mono its numbers use, holds a few words. The d
 
 ### Rules
 - **One per page.** A page with the live Cinder drops its static marks and portraits (for example the ErrorCard's mark and the stage footer's mark), so it is never twice in one view.
+- **Gather takes its place when 3D can run.** On Home and in the workspace, Gather (the 3D creature, `studio/web/src/creature/`) stands in for the live Cinder through the same calls; the live Cinder is what shows until Gather is ready and whenever it cannot run (no WebGL, its code did not load, its context lost twice). "One per page" counts both: never Cinder and Gather drawn together, and the static marks step aside for either.
 - **Perches are surfaces people look at:** the composer, brief pieces, record cards, stage pieces, an error card. Never a button, a menu or the top bar.
 - Its mood must tell the truth about what Studio is doing.
 - It is decorative (`aria-hidden`). What it says is announced by the tag's own `role="status"` region; the words in the conversation are Studio's, and the two never say the same thing twice.

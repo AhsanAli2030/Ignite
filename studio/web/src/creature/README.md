@@ -1,0 +1,46 @@
+# The creature (Gather)
+
+Studio's on-screen character, drawn in 3D with three.js. It does what Cinder (Kiln's 2D sprite, `design/kiln/project/components/Cinder/`) does:
+it sits on perches, works on a piece, listens, sleeps, is picked up, and says short true lines in a tag. A page cannot tell which of the two
+it is talking to. Cinder is what shows first, and what shows whenever the creature cannot run.
+
+## Pages reach it only through `useCinder`
+
+`hooks/use-cinder.ts` is the one door. A page calls `useCinder('<home selector>')` and gets a `KilnCinderLive` (`work`, `home`, `sit`, `follow`,
+`mood`, `react`, `attend`, `say`, `hush`, `state`). `hooks/character.ts` keeps one character for the page whose calls go to the current body: Cinder
+first, then the creature once its code has loaded and WebGL works (`swap` carries over the home, mood, place and follow, and waits while Cinder is
+in a hand). Never import `@/creature` from a page or a component: only the hook does. `{ only: 'cinder' }` keeps the creature off one page.
+
+## Files
+
+- `live.ts`: the behaviour. Where it is, trips between perches, what it looks at, being carried, dozing, speaking. It never looks inside a body.
+- `drive.ts`: mood and events turned into the numbers of one `BodyFrame`. `place.ts`: where on a perch's edge it can stand without covering text or a control.
+- `stage.ts`: the three.js scene, camera and canvas. It is a chunk of its own (loaded by `live()`), so none of three.js is in a page's first load.
+- `body.ts`: the contract. `bodies.ts`: Bisque, Clinker and Gather. `floating.ts`: what the three share (two hands floating beside a painted face).
+- `says.ts`: the tag. `creature.css`: its layer (`.k-creature-layer`, body `.k-creature`, hit box `.k-creature__hit`).
+
+## `CreatureBody`
+
+A body is `{ object, size, draw(frame), setLight?(light), dispose() }` and nothing else reaches into it.
+
+- `object`: a three.js `Object3D`, its middle at the origin, +y up, +z toward the viewer. `size`: its box in world units; the camera, the hit box and the clear-spot check come from it.
+- `draw(frame: BodyFrame)`: called every frame it is on screen. Read the frame, do not keep it. It carries eyes (`open`, `look`, `arc`, `droop`), mouth (`mouth`, `mouthWide`, `smile`), `heat`, `breathe`, the turn of the head (`turn`, `pitch`, `roll`), `lift`, `hop`, `squash`, the two `hands` (or `pose` by name) and `carried`. `time` is held at 0 for reduced motion.
+- `dispose()` frees everything the body made.
+
+A new body implements this directly (`src/app/(studio)/dev/creature/plain-body.ts` is a pearl that does, with no hands) or with `floatingBody` in `floating.ts`.
+To register one, add it to `BODIES` in `bodies.ts` and to `CreatureName` in `body.ts`; `live({ creature })` also takes a function that makes the body (it may load a model first).
+
+## Forcing Cinder
+
+`localStorage['studio-body'] = 'cinder'` keeps the creature off every page, and its code is not even requested. Remove the key to let it take over again.
+The e2e fixtures set it for every spec except the ones that look at the creature (`body: 'gather'`).
+
+## Playground
+
+`/dev/creature` (mock mode only: a 404 elsewhere) is a small workspace with a control strip that makes every call of `live()` and every body, and `window.creature` for the console.
+
+## When it cannot run
+
+`live()` rejects with `CreatureUnavailable` and a reason: `kiln` (no `window.Kiln.motion`), `chunk` (its code did not load), `webgl` (no context), `body` (the body's factory threw).
+The hook then keeps Cinder and does not try again until the page is reloaded. A WebGL context lost once comes back; lost a second time, the creature takes itself off the page,
+calls `onUnavailable`, and the hook swaps Cinder back in where the work is. In none of these does the person see an error: Cinder is there.
