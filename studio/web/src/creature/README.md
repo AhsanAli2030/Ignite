@@ -11,6 +11,10 @@ it is talking to. Cinder is what shows first, and what shows whenever the creatu
 first, then the creature once its code has loaded and WebGL works (`swap` carries over the home, mood, place and follow, and waits while Cinder is
 in a hand). Never import `@/creature` from a product page or component: only the hook does (the playground below drives `live()` itself, to show every call). `{ only: 'cinder' }` keeps the creature off one page.
 
+## Pointing
+
+The body has two calls for it, and the page's own code (`components/studio/workspace/use-pointing.ts`) does the rest. `point(el)` goes to `el` as `work` does (to the nearest `data-cinder-perch` around it, so a section is pointed at from its page) and holds the pointing pose along the edge it stands on, toward `el`; where there is no room above that edge to show itself, it points from home. It lasts until a later `work`, `home` or `follow`. `onDrop(x, y)` is asked when it is let go (x, y: the pointer): the element it answers is where it lands, null is where it would land by itself. Cinder has neither: the hook then uses `work`, and nothing is asked on a drop.
+
 ## Files
 
 - `live.ts`: the behaviour. Where it is, trips between perches, what it looks at, being carried, dozing, speaking. It never looks inside a body.

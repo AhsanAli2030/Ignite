@@ -116,6 +116,8 @@ function makePointer(ui: Ui) {
     o.style.transform = `translate3d(${x}px,${y}px,0) scale(${k})`;
     o.style.clipPath = `inset(${Math.max(0, pt - y)}px ${Math.max(0, x + w - pr)}px ${Math.max(0, y + h - pb)}px ${Math.max(0, pl - x)}px)`;
   }
+  /** The character is still where pointing at `el` left it, or at home: no run's driver has taken it somewhere else. `was`: the element it had (it may have left the document). */
+  const keeps = (el: Element, was?: Element | null) => { const w = P.current.cinder?.state().work; return !w || w === was || w.contains(el); };
   /** The character goes to a piece and points (the creature), or works on it in the project's own mood (Cinder). */
   const go = (el: Element) => {
     const c = P.current.cinder;
@@ -127,8 +129,7 @@ function makePointer(ui: Ui) {
     const dt = Math.min((now - s.last) / 1000, .05);
     s.last = now;
     const was = s.held, el = mine();
-    const w = P.current.cinder?.state().work;
-    if (was && el && el !== was && w && (w === was || w.contains(el))) go(el);   // the piece was drawn again (a map lit by the pointer): the character points at the new one, not home
+    if (was && el && el !== was && keeps(el, was)) go(el);   // the piece was drawn again (a map lit by the pointer): the character points at the new one, not home
     if (s.target && !el !== s.gone) { s.gone = !el; ui.gone(s.gone); }   // none: its piece is not in the document, and the target is gone
     draw(s.lit ?? el, dt, now);
     if (s.lit || s.target || (s.pop && !s.pop.settled())) s.raf = requestAnimationFrame(frame);
@@ -178,7 +179,7 @@ function makePointer(ui: Ui) {
     const at = cinder.state().work;   // where it stands to point (a section's page); none: there was no room to show itself, it points from home
     if (at) void cinder.work(at); else { void cinder.home(); cinder.mood('working'); }
     void ran?.then(() => {
-      if (!cinder.state().work?.contains(el)) return;
+      if (!keeps(el, at)) return;
       cinder.mood(P.current.mood ?? 'idle');
       void cinder.react('nod').then(() => cinder.home());
     });
@@ -189,7 +190,7 @@ function makePointer(ui: Ui) {
   const clear = () => {
     const el = s.held, { cinder } = P.current;
     drop();
-    if (el && cinder?.state().work?.contains(el)) void cinder.home();
+    if (el && cinder && keeps(el)) void cinder.home();
   };
   const reset = () => { end(false); if (s.target) drop(); };
 
