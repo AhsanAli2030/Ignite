@@ -87,13 +87,17 @@ function bridgeMain(base: string) {
   const place = (c: Cur | null, state: 'aim' | 'picked') => {
     const o = outline(), el = c && !c.page && levelOf(c), r = el ? rectOf(el) : null;
     if (!el || !r) { o.removeAttribute('data-on'); shown = ''; return null; }
-    const key = [r, state, k].join();
+    // the ring stands 4px off the part; where the part is flush with the page's edge (a section across it) the ring stays inside, so it still shows
+    const W = document.documentElement.clientWidth, H = document.documentElement.clientHeight;
+    const l = r[0] >= 0 ? Math.max(r[0] - 4, 0) : r[0] - 4, t = r[1] >= 0 ? Math.max(r[1] - 4, 0) : r[1] - 4;
+    const rt = r[0] + r[2] <= W ? Math.min(r[0] + r[2] + 4, W) : r[0] + r[2] + 4, bt = r[1] + r[3] <= H ? Math.min(r[1] + r[3] + 4, H) : r[1] + r[3] + 4;
+    const key = [l, t, rt, bt, state, k].join();
     if (key !== shown) {
       shown = key;
       o.style.setProperty('--sp', light() ? RING.light : RING.dark);
       o.style.borderRadius = `${(parseFloat(getComputedStyle(el).borderTopLeftRadius) || 0) + 4}px`;
-      o.style.width = `${r[2] + 8}px`; o.style.height = `${r[3] + 8}px`;
-      o.style.transform = `translate3d(${r[0] - 4}px,${r[1] - 4}px,0) scale(${k})`;
+      o.style.width = `${rt - l}px`; o.style.height = `${bt - t}px`;
+      o.style.transform = `translate3d(${l}px,${t}px,0) scale(${k})`;
       o.dataset.state = state;
     }
     o.setAttribute('data-on', '');
@@ -178,10 +182,12 @@ function bridgeMain(base: string) {
       (el && el !== document.documentElement && el !== document.body ? el : document.scrollingElement || document.documentElement).scrollBy(dx, dy);
     } else if (m.type === 'reveal') { const c = cur ?? held; if (c && !c.page) into(levelOf(c)); }
   });
-  // a bare "." in the app (not in a field) is Studio's key for pointing, which it cannot hear while the app has the focus
+  // a bare "." in the app (not in a field) is Studio's key for pointing, which it cannot hear while the app has the focus; with where the pointer is, which Studio cannot see over the app
+  let over: [number, number] | null = null;
+  addEventListener('pointermove', (e) => { over = [e.clientX, e.clientY]; }, { capture: true, passive: true });
   addEventListener('keydown', (e) => {
     const t = e.target as HTMLElement | null;
-    if (e.key === '.' && !e.metaKey && !e.ctrlKey && !e.altKey && !(t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)))) tell('key', { key: '.' });
+    if (e.key === '.' && !e.metaKey && !e.ctrlKey && !e.altKey && !(t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)))) tell('key', { key: '.', at: over });
   });
   addEventListener('DOMContentLoaded', () => tell('ready', { path: at(), v: 2 }));
 }

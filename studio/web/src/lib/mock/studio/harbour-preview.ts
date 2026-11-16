@@ -93,7 +93,7 @@ a{color:inherit;text-decoration:none}
 .brand{font:600 15px/20px Fraunces,ui-serif,Georgia,serif;color:var(--pr);white-space:nowrap}
 .links{display:flex;gap:20px;min-width:0;overflow:hidden}.links a{color:var(--mfg);font-weight:500;white-space:nowrap;padding:18px 0}.links a[aria-current]{color:var(--fg);font-weight:600;box-shadow:inset 0 -2px 0 var(--pr)}
 .me{display:grid;place-items:center;flex:none;width:32px;height:32px;margin-left:auto;border-radius:999px;background:var(--muted);color:var(--pr);font:600 12px/1 Inter,sans-serif}
-main{flex:1;min-height:0;overflow:auto;display:flex;flex-direction:column;gap:20px;padding:24px}main.center{align-items:center;justify-content:center}
+main{flex:1;min-height:0;overflow:auto;display:flex;flex-direction:column;gap:20px;padding:24px}main>*{flex-shrink:0}main.center{align-items:center;justify-content:center}
 .head{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:12px 16px}.title{display:flex;flex-direction:column;gap:4px;min-width:0}
 .title b{font:600 24px/30px Fraunces,ui-serif,Georgia,serif;letter-spacing:-.015em}.title span{color:var(--mfg)}
 .btn{display:inline-flex;align-items:center;justify-content:center;height:40px;padding:0 16px;border:0;cursor:pointer;border-radius:6px;background:var(--pr);color:var(--prf);font:600 14px/20px Inter,sans-serif;white-space:nowrap}

@@ -30,6 +30,7 @@ import { composerMode, defaultView, viewLabel, viewLocks, VIEWS, type ComposerMo
 import { CommandMenu } from './command-menu';
 import { PhoneTabs, type Tab } from './phone-tabs';
 import { PointingHint } from '../workspace/pointing-hint';
+import type { AppSurface } from '../workspace/point-app';
 import { usePointing } from '../workspace/use-pointing';
 import { TopBar } from './top-bar';
 import { UsageSheet } from './usage-sheet';
@@ -60,6 +61,8 @@ type Workspace = {
   say: (text: string) => void;
   /** Starts pointing at a piece of the screen (the composer's Point button, `.`); null while the composer is off. */
   startPointing: (() => void) | null;
+  /** The App view gives the pointer the framed app to point into (and takes it back when it closes). */
+  pointApp: (app: AppSurface | null) => void;
 };
 
 const Ctx = createContext<Workspace | null>(null);
@@ -229,8 +232,8 @@ export function WorkspaceFrame({ slug }: { slug: string }) {
   // what the panel and the thread show changes with the project, the view or the plan, not with each word typed
   const sheet = search.get('sheet');
   const startPointing = mode !== 'none' ? pointing.start : null;
-  const ws = useMemo<Workspace>(() => ({ slug, project: p, view, setView, detail, setDetail, swapped, toggleSwap, sheet, setSheet, cinder, setAbout, focusComposer, say, startPointing }),
-    [slug, p, view, setView, detail, setDetail, swapped, toggleSwap, sheet, setSheet, cinder, focusComposer, say, startPointing]);
+  const ws = useMemo<Workspace>(() => ({ slug, project: p, view, setView, detail, setDetail, swapped, toggleSwap, sheet, setSheet, cinder, setAbout, focusComposer, say, startPointing, pointApp: pointing.attach }),
+    [slug, p, view, setView, detail, setDetail, swapped, toggleSwap, sheet, setSheet, cinder, focusComposer, say, startPointing, pointing.attach]);
   const Panel = PANELS[view];
   const panel = useMemo(() => <Panel slug={slug} view={view} />, [Panel, slug, view]);
   const planThread = useMemo(() => <PlanThread project={p} setView={setView} />, [p, setView]);

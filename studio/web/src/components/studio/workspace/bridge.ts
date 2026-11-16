@@ -4,10 +4,64 @@
  * Studio's side of the preview link (the app's side: tools/modctl/runtime/web/studio-bridge.tsx). Once the framed
  * app answers Studio's hello, it reports every page it opens and goes where it is asked without reloading. An app
  * generated before the link never answers: `ready` stays false and the caller reloads the frame instead.
+ *
+ * Version 2 (docs/superpowers/specs/2026-11-15-pointing-design.md, "The bridge"): the app's `ready` says `v: 2`, and it can then be pointed
+ * into. Studio asks, the app draws the outline itself and answers with what is under it:
+ *
+ *   Studio → app  aim { x, y } | pick { x?, y? } | step { dir } | widen { dir } | track { marks } | scroll { x, y, dx, dy } | reveal | clear      (each with `n`, which the answer repeats)
+ *   app → Studio  over { n, marks, element, within?, rev } | picked { n, marks, element, within?, rev, view } | rect { rect } | key { key }
+ *
+ * Everything the app says is data: it is read here into a `Hit` with every string capped, and anything else is dropped. A part's `rect` is in the
+ * frame's own pixels. A Hit with no `element` is the page itself (nothing under the pointer is a part).
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-type FromApp = { source?: unknown; type?: unknown; path?: unknown };
+type FromApp = { source?: unknown; type?: unknown; path?: unknown; v?: unknown; n?: unknown };
+
+export type Rect = [number, number, number, number];
+/** What the app says a part is. `tag`, `role`, `name` and `text` come from the app: capped, never HTML. */
+export type Part = { tag: string; role?: string; name?: string; text?: string; rect: Rect };
+export type Hit = {
+  /** The marks of the part and of the parts around it, from the element outward (opaque: never read). None for a part outside every mark. */
+  marks: string[];
+  /** The part; none: the page. */
+  element: Part | null;
+  /** The marked part it sits in, when it is not that part itself. */
+  within?: Pick<Part, 'tag' | 'role' | 'name'>;
+  rev?: string;
+  /** A `step` that went past the last (or first) part and came round to the other end. */
+  wrapped?: boolean;
+  view?: { w: number; h: number; scroll: [number, number]; theme: 'light' | 'dark' };
+};
+export type FromAppMsg =
+  | { type: 'over' | 'picked'; n: number; hit: Hit }
+  | { type: 'rect'; rect: Rect | null; aimed: boolean; gone: boolean }
+  | { type: 'key'; key: string; at: [number, number] | null };
+
+const str = (v: unknown, max: number) => (typeof v === 'string' && v ? v.slice(0, max) : undefined);
+const num = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
+const rectOf = (v: unknown): Rect | null => (Array.isArray(v) && v.length === 4 && v.every(num) ? (v.slice(0, 4) as Rect) : null);
+const partOf = (v: unknown): Part | null => {
+  const p = v as Record<string, unknown> | null, rect = p && rectOf(p.rect), tag = p && str(p.tag, 24);
+  return p && rect && tag ? { tag, role: str(p.role, 24), name: str(p.name, 80), text: str(p.text, 200), rect } : null;
+};
+const hitOf = (m: Record<string, unknown>): Hit => {
+  const within = partOf({ ...(m.within as object), rect: [0, 0, 0, 0] });
+  const v = m.view as Record<string, unknown> | undefined, sc = v && Array.isArray(v.scroll) ? v.scroll : [];
+  return {
+    marks: Array.isArray(m.marks) ? m.marks.filter((x): x is string => typeof x === 'string').slice(0, 24).map((x) => x.slice(0, 200)) : [],
+    element: partOf(m.element),
+    within: within ? { tag: within.tag, role: within.role, name: within.name } : undefined,
+    rev: str(m.rev, 64),
+    wrapped: m.wrapped === true,
+    view: v && num(v.w) && num(v.h) && num(sc[0]) && num(sc[1]) ? { w: v.w, h: v.h, scroll: [sc[0], sc[1]], theme: v.theme === 'dark' ? 'dark' : 'light' } : undefined,
+  };
+};
+
+export type Bridge = ReturnType<typeof useBridge>;
+
+/** How long Studio waits for an answer to `aim` or `pick`: after it the app is taken as one that cannot be pointed into, and the page is the target. */
+export const ANSWER_MS = 400;
 
 export function useBridge(appUrl: string) {
   const origin = (() => {
@@ -19,16 +73,26 @@ export function useBridge(appUrl: string) {
   })();
   const frame = useRef<HTMLIFrameElement | null>(null);
   const [ready, setReady] = useState(false);
+  const [version, setVersion] = useState(0);
   const [path, setPath] = useState<string | null>(null);
   const retries = useRef<ReturnType<typeof setTimeout>[]>([]);
+  const heard = useRef(new Set<(m: FromAppMsg | { type: 'ready' }) => void>());
+  const loaded = useRef(0);
+  const seq = useRef(0);
 
   useEffect(() => {
     const on = (e: MessageEvent) => {
       if (!origin || e.origin !== origin || e.source !== frame.current?.contentWindow) return;
-      const m = e.data as FromApp | null;
-      if (!m || m.source !== 'studio-app' || (m.type !== 'ready' && m.type !== 'route')) return;
-      setReady(true);
-      if (typeof m.path === 'string') setPath(m.path);
+      const m = e.data as (FromApp & Record<string, unknown>) | null;
+      if (!m || m.source !== 'studio-app' || typeof m.type !== 'string') return;
+      if (m.type === 'ready' || m.type === 'route') {
+        setReady(true);
+        if (typeof m.path === 'string') setPath(m.path);
+        if (m.type === 'ready') { setVersion(m.v === 2 ? 2 : 0); heard.current.forEach((f) => f({ type: 'ready' })); }
+      } else if (m.type === 'over' || m.type === 'picked') {
+        if (num(m.n)) heard.current.forEach((f) => f({ type: m.type as 'over' | 'picked', n: m.n as number, hit: hitOf(m) }));
+      } else if (m.type === 'rect') heard.current.forEach((f) => f({ type: 'rect', rect: rectOf(m.rect), aimed: m.aimed === true, gone: m.gone === true }));
+      else if (m.type === 'key' && typeof m.key === 'string') heard.current.forEach((f) => f({ type: 'key', key: (m.key as string).slice(0, 8), at: Array.isArray(m.at) && num(m.at[0]) && num(m.at[1]) ? [m.at[0], m.at[1]] : null }));
     };
     window.addEventListener('message', on);
     return () => window.removeEventListener('message', on);
@@ -42,23 +106,44 @@ export function useBridge(appUrl: string) {
 
   /** The frame (re)loaded: introduce Studio, a few times, as the app may hydrate after its load event. */
   const onLoad = useCallback(() => {
+    loaded.current = Date.now();
     retries.current.forEach(clearTimeout);
     retries.current = [0, 400, 1200, 3000].map((ms) => setTimeout(() => post({ type: 'hello' }), ms));
   }, [post]);
 
   /** A new frame (another device, a reload): it has to answer again before it can be steered. */
   const setFrame = useCallback((el: HTMLIFrameElement | null) => {
-    if (frame.current !== el) setReady(false);
+    if (frame.current !== el) { setReady(false); setVersion(0); loaded.current = 0; }
     frame.current = el;
   }, []);
+
+  /** What the app says (not its routes: those are `path`): `over`, `picked`, `rect`, a `key` of its own, and `ready` again when it was loaded anew. Returns what stops listening. */
+  const listen = useCallback((f: (m: FromAppMsg | { type: 'ready' }) => void) => { heard.current.add(f); return () => { heard.current.delete(f); }; }, []);
+  /** Asks the app something that is answered (`over` or `picked`, with the `n` it was given): the answer, or null when none came in `ANSWER_MS`. */
+  const ask = useCallback((msg: Record<string, unknown>, answer: 'over' | 'picked') => new Promise<Hit | null>((resolve) => {
+    const n = ++seq.current;
+    const stop = listen((m) => { if (m.type === answer && m.n === n) { done(m.hit); } });
+    const timer = setTimeout(() => done(null), ANSWER_MS);
+    function done(hit: Hit | null) { clearTimeout(timer); stop(); resolve(hit); }
+    post({ ...msg, n });
+  }), [listen, post]);
 
   return {
     setFrame,
     onLoad,
     ready,
+    /** 2 once the app said it can be pointed into; 0 before, and for an app built before marks. */
+    version,
+    /** When the frame last finished loading (ms), 0 until it has. */
+    loadedAt: () => loaded.current,
     /** Where the app is now, as it said (path and query), or null before it said. */
     path,
     navigate: useCallback((to: string) => post({ type: 'navigate', path: to }), [post]),
     refresh: useCallback(() => post({ type: 'refresh' }), [post]),
+    post,
+    listen,
+    ask,
+    /** The next `n` for a message that is answered by a later push (`aim`, `step`, `widen`), whose answers `listen` hears. */
+    next: useCallback(() => ++seq.current, []),
   };
 }

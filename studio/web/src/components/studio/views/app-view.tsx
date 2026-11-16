@@ -30,6 +30,8 @@ type Device = 'desktop' | 'tablet' | 'phone';
 const DEVICES: [Device, string, string][] = [['desktop', 'Desktop', 'monitor'], ['tablet', 'Tablet', 'device-tablet'], ['phone', 'Phone', 'device-mobile']];
 /** After the person moves around the preview themselves, following Studio waits this long. */
 const HANDS_OFF_MS = 10_000;
+/** An app that has not answered Studio's hello this long after its frame loaded is one built before the link (or before marks): it can only be pointed at as a page. */
+const STARTING_MS = 3500;
 /** A preview that takes focus this soon after a key in the composer took it from someone typing: it goes back. */
 const TYPING_MS = 1000;
 const same = (a: string, b: string) => (a.split(/[?#]/)[0] || '/') === (b.split(/[?#]/)[0] || '/');
@@ -56,7 +58,7 @@ function useAnswering(url: string, probe: string): boolean | null {
 }
 
 export default function AppView() {
-  const { project: p, slug, cinder } = useWorkspace();
+  const { project: p, slug, cinder, pointApp } = useWorkspace();
   const site = p?.kind === 'SITE';
   const ch = useChange();
   const base = p?.preview?.webUrl ?? '';
@@ -91,8 +93,15 @@ export default function AppView() {
   const asked = useRef<string | null>(null);
   const handsOn = useRef(0);
   const frame = useRef<HTMLIFrameElement | null>(null);
-  const now = useRef({ bridge, at, here, follow: ch.follow });
-  useLayoutEffect(() => { now.current = { bridge, at, here, follow: ch.follow }; });
+  // why pointing into the app is off (read when it is needed: the time since the frame loaded counts)
+  const covered = !!ch.comparing && !asleep;
+  const pointOff = () => asleep ? (down ? 'The preview isn’t answering, so you can’t point at the app.' : 'The preview is asleep. Wake it to point at the app.')
+    : up === null || (!bridge.ready && (!bridge.loadedAt() || Date.now() - bridge.loadedAt() < STARTING_MS)) ? 'The preview is starting. You can point at it once it is up.'
+    : covered ? 'Close Compare to point at the app.'
+    : null;
+  const shown = here || bridge.path ? { id: here?.id, title: here?.title ?? 'This page', path: here?.path ?? at.split(/[?#]/)[0], url: at } : null;   // an app that does not say where it is has no page Studio can name
+  const now = useRef({ bridge, at, here, follow: ch.follow, off: pointOff, shown });
+  useLayoutEffect(() => { now.current = { bridge, at, here, follow: ch.follow, off: pointOff, shown }; });
   const go = (to: string) => {
     asked.current = to;
     if (now.current.bridge.ready) now.current.bridge.navigate(to);
@@ -112,6 +121,17 @@ export default function AppView() {
     else handsOn.current = Date.now();
     landing.current = false;
   }, [bridge.path]);
+  // the pointer (use-pointing.ts) reaches the framed app through this, while the view is open
+  useEffect(() => {
+    pointApp({
+      frame: () => frame.current,
+      device: () => frame.current?.closest<HTMLElement>('.k-deviceframe__device') ?? null,
+      bridge: () => now.current.bridge,
+      page: () => now.current.shown,
+      off: () => now.current.off(),
+    });
+    return () => pointApp(null);
+  }, [pointApp]);
   const { setFrame: bridgeFrame, onLoad: bridgeLoad } = bridge;
   const setFrame = useCallback((el: HTMLIFrameElement | null) => { frame.current = el; bridgeFrame(el); }, [bridgeFrame]);
 
@@ -222,7 +242,7 @@ export default function AppView() {
   }, []);
 
   return (
-    <div className="k-deviceframe k-deviceframe--fill s-live-frame" data-state={state} data-device={device}>
+    <div className="k-deviceframe k-deviceframe--fill s-live-frame" data-state={state} data-device={device} data-point-off={pointOff() ? '' : undefined}>
       <div className="k-deviceframe__bar">
         <Seg label="Device size">
           {DEVICES.map(([d, label, icon]) => (
