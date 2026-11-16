@@ -28,6 +28,8 @@ import { NO_READ } from '@/lib/studio/reads';
 import { composerMode, defaultView, viewLabel, viewLocks, VIEWS, type ComposerMode, type View } from '@/lib/studio/views';
 import { CommandMenu } from './command-menu';
 import { PhoneTabs, type Tab } from './phone-tabs';
+import { PointingHint } from '../workspace/pointing-hint';
+import { usePointing } from '../workspace/use-pointing';
 import { TopBar } from './top-bar';
 import { UsageSheet } from './usage-sheet';
 import { RestoreDialog } from './versions';
@@ -55,6 +57,8 @@ type Workspace = {
   focusComposer: () => void;
   /** Words sent as the person's own, as the composer sends them (a change the zoomed page offers, pressed). */
   say: (text: string) => void;
+  /** Starts pointing at a piece of the screen (the composer's Point button, `.`); null while the composer is off. */
+  startPointing: (() => void) | null;
 };
 
 const Ctx = createContext<Workspace | null>(null);
@@ -163,6 +167,7 @@ export function WorkspaceFrame({ slug }: { slug: string }) {
   const takes = asking || (site && mode === 'answer');   // chips are taken only where a message can carry them: they are not drained by words that are queued or sent to the plan
   const label = viewLabel(p ?? { kind: 'APP' }, view);
   const mood = p ? moodOf(p, interview.reading) : null;
+  const pointing = usePointing({ on: mode !== 'none', cinder, mood, focus: focusComposer, tab, setTab, slug });
 
   // swap sides: measure where the panes are drawn, swap, then slide them from there (FLIP). A CSS transition on `transform`, not a Web Animation: Cinder
   // sees a transition begin and rides its perch from the first frame, and a second swap in the middle goes on from where the panes are drawn.
@@ -219,8 +224,9 @@ export function WorkspaceFrame({ slug }: { slug: string }) {
 
   // what the panel and the thread show changes with the project, the view or the plan, not with each word typed
   const sheet = search.get('sheet');
-  const ws = useMemo<Workspace>(() => ({ slug, project: p, view, setView, detail, setDetail, swapped, toggleSwap, sheet, setSheet, cinder, setAbout, focusComposer, say }),
-    [slug, p, view, setView, detail, setDetail, swapped, toggleSwap, sheet, setSheet, cinder, focusComposer, say]);
+  const startPointing = mode !== 'none' ? pointing.start : null;
+  const ws = useMemo<Workspace>(() => ({ slug, project: p, view, setView, detail, setDetail, swapped, toggleSwap, sheet, setSheet, cinder, setAbout, focusComposer, say, startPointing }),
+    [slug, p, view, setView, detail, setDetail, swapped, toggleSwap, sheet, setSheet, cinder, focusComposer, say, startPointing]);
   const Panel = PANELS[view];
   const panel = useMemo(() => <Panel slug={slug} view={view} />, [Panel, slug, view]);
   const planThread = useMemo(() => <PlanThread project={p} setView={setView} />, [p, setView]);
@@ -234,16 +240,23 @@ export function WorkspaceFrame({ slug }: { slug: string }) {
   const building = p?.status === 'BUILDING';
   const dispatch = (text: string, taken: Taken | null) => {
     const back = (ok: boolean) => { if (ok) words.finish(text); else words.restore(text); };   // the words stay kept until it is known they went, and come back if they did not
-    if (mode === 'answer') { words.begin(text); void interview.ask(text).then(back); }
-    else if (mode === 'edit-plan' || (mode === 'fix' && p?.status === 'SPEC_FAILED')) { words.begin(text); void plan.edit(text, view === 'plan' && about ? { page: about.path, ...(about.sec ? { section: about.sec } : {}) } : undefined).then(back); }
-    else if (mode === 'fix' && p?.status === 'FAILED') { words.begin(text); build.queue(text); words.finish(text); build.fix(); }   // the change waits for the app (kept as queued words); the fix goes now
-    else if (mode === 'stop' && planning) { words.begin(text); plan.queue(text); words.finish(text); }
-    else if (mode === 'stop' && building) { words.begin(text); build.queue(text); words.finish(text); }
+    const target = pointing.take();   // what they pointed at; none when its piece has since left the document (the chip said so: the words go without it)
+    let ran: Promise<unknown> | undefined;   // a request that makes no run (a brief edit): the character stops working on the piece when it ends
+    if (mode === 'answer') {
+      words.begin(text);
+      if (target) { ran = interview.edit(text, target); void ran.then((out) => { if (out === 'unsent') words.restore(text); else words.finish(text); }); }   // a change to the piece, never the answer to the question
+      else void interview.ask(text).then(back);
+    }
+    else if (mode === 'edit-plan' || (mode === 'fix' && p?.status === 'SPEC_FAILED')) { words.begin(text); void plan.edit(text, view === 'plan' && about ? { page: about.path, ...(about.sec ? { section: about.sec } : {}) } : undefined, target).then(back); }
+    else if (mode === 'fix' && p?.status === 'FAILED') { words.begin(text); build.queue(text, target); words.finish(text); build.fix(); }   // the change waits for the app (kept as queued words); the fix goes now
+    else if (mode === 'stop' && planning) { words.begin(text); plan.queue(text, target); words.finish(text); }
+    else if (mode === 'stop' && building) { words.begin(text); build.queue(text, target); words.finish(text); }
     else if (mode === 'change' || mode === 'wake') {
       words.begin(text);
       // an app's change names the images that go with it; a website's reads them all. A change that could not be started gives its words back itself (`giveBack`) and its chips here
-      void change.request(text, site ? [] : taken?.images ?? []).then((out) => { if (out === 'sent') words.finish(text); else if (taken) void attach.restore(taken, out === 'gone'); });
+      void change.request(text, site ? [] : taken?.images ?? [], target).then((out) => { if (out === 'sent') words.finish(text); else if (taken) void attach.restore(taken, out === 'gone'); });
     }
+    pointing.sent(ran);
   };
   // words that refer to an image go after it has been added (its chip says so); until then they show in the thread, and if the image
   // did not go they come back to the composer with its chip and Try again, never sent without it. A website's images go with any message;
@@ -264,7 +277,9 @@ export function WorkspaceFrame({ slug }: { slug: string }) {
   const stop = () => { if (planning) plan.stop(); else if (building) build.stop(); else if (p?.changing) change.stop(); };
   // in the App view the page on screen goes with what is said, as a chip that can be removed
   const here = view === 'app' && (mode === 'change' || mode === 'wake') && change.chip ? change.here : null;
-  const chip = here ? { text: here.title, tech: here.path, tip: 'The page you’re on', removeLabel: 'Remove the page', onRemove: () => change.setChip(false) }
+  const pointed = mode !== 'none' ? pointing.target : null;   // what they pointed at takes the place of the page's chip
+  const chip = pointed ? { text: pointing.gone ? `${pointed.label} (gone)` : pointed.label, icon: 'cursor-click', tip: 'What you say next is about this', removeLabel: 'Remove the target', onRemove: pointing.clear, state: pointing.gone ? 'gone' as const : undefined }
+    : here ? { text: here.title, tech: here.path, tip: 'The page you’re on', removeLabel: 'Remove the page', onRemove: () => change.setChip(false) }
     : view === 'plan' && about && mode !== 'none' ? { text: `About ${about.title}${about.part ? ` › ${about.part}` : ''}`, tip: 'What you say next is about this page', removeLabel: 'Remove the page', onRemove: () => setAbout(null) } : undefined;
   // an approval waits in the thread: the brief when it is ready (interview-brief.js), the plan when it has passed
   const approving = (p?.status === 'SPEC_READY' && !!plan.newest?.run.outcome?.ok && !plan.newest.job.approvedAt) || (p?.status === 'DRAFTING' && p.briefReady);
@@ -314,13 +329,14 @@ export function WorkspaceFrame({ slug }: { slug: string }) {
               <StaleNotice thing={threadStale.thing} read={threadStale.read} />
               <Thread><Interview project={p} setView={setView} />{planThread}{buildThread}{changeThread}{held.map((h) => <YouMsg key={h.key} text={h.text} />)}</Thread>
               <div className="s-composer" data-cinder-scope>
-                <Composer inputRef={composer} mode={mode} value={draft} onChange={setDraft} onSend={send} onStop={stop} chip={chip} images={takes ? attach.chips : undefined} attach={offersImages ? { accept: IMAGE_TYPES, onFiles: attach.add } : undefined} choices={interview.open?.options.length} approve={approving} placeholder={mode === 'answer' && interview.turn?.you ? 'Add more. Studio reads it next' : mode === 'answer' && !interview.open && !interview.reading ? PLACEHOLDER.change : PLACEHOLDER[mode]} />
+                <Composer inputRef={composer} mode={mode} value={draft} onChange={setDraft} onSend={send} onStop={stop} chip={chip} point={mode !== 'none' ? { aiming: pointing.aiming, onToggle: pointing.aiming ? pointing.stop : pointing.start } : undefined} images={takes ? attach.chips : undefined} attach={offersImages ? { accept: IMAGE_TYPES, onFiles: attach.add } : undefined} choices={interview.open?.options.length} approve={approving} placeholder={mode === 'answer' && interview.turn?.you ? 'Add more. Studio reads it next' : mode === 'answer' && !interview.open && !interview.reading ? PLACEHOLDER.change : PLACEHOLDER[mode]} />
               </div>
             </>,
           }}
           b={{ className: 's-panel', label, children: panel }}
         />
         <PhoneTabs tab={shownTab} onTab={setTab} panel={label} />
+        <PointingHint pointing={pointing} />
         </>}
       </div>
       <CommandMenu open={cmdk} onClose={() => setCmdk(false)} />

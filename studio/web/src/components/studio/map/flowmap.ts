@@ -142,9 +142,9 @@ const briefLabel = (n: MapNode, sub: string) => n.name + (sub ? ', ' + sub : '')
 function noteHTML(x: MapNote) {
   /* Not in the artifact's markup: its pending piece (interview-v2 `.s-iv2-pending`) as a note. The state is its own: the question being asked
      is brighter, the ones the interview still holds open are raw, and the anchor's state never reaches it. The tooltip is the whole question. */
-  if (x.kind === 'ask') return '<span class="s-fm-piece s-fm-ask" role="note" tabindex="0" data-note="' + esc(x.id) + '" data-key="note:' + esc(x.id) + '" data-state="' + (x.asking ? 'ask' : 'raw') + '" data-trunc data-cinder-perch aria-label="' + esc(x.tip) + '" data-tip="' + esc(x.tip) + '"><span>' + esc(pick(x.t)) + '</span></span>';
-  if (x.kind === 'rule') return '<button type="button" class="s-fm-piece s-fm-rule" data-note="' + x.id + '" data-key="note:' + x.id + '" data-state="solid" aria-label="' + esc(x.t[0]) + '" data-tip="' + esc(x.tip) + '"><span>' + esc(pick(x.t)) + '</span></button>';
-  return '<button type="button" class="s-fm-piece s-fm-badge" data-note="' + x.id + '" data-key="note:' + x.id + '" data-state="solid" aria-label="' + esc(x.tip) + '" data-tip="' + esc(x.tip) + '">' + I(x.icon || '') + '<span>' + esc(pick(x.t)) + '</span></button>';
+  if (x.kind === 'ask') return '<span class="s-fm-piece s-fm-ask" role="note" tabindex="0" data-note="' + esc(x.id) + '" data-key="note:' + esc(x.id) + '" data-label="' + esc(x.tip) + '" data-state="' + (x.asking ? 'ask' : 'raw') + '" data-trunc data-cinder-perch aria-label="' + esc(x.tip) + '" data-tip="' + esc(x.tip) + '"><span>' + esc(pick(x.t)) + '</span></span>';
+  if (x.kind === 'rule') return '<button type="button" class="s-fm-piece s-fm-rule" data-note="' + x.id + '" data-key="note:' + x.id + '" data-label="' + esc(x.t[0]) + '" data-state="solid" aria-label="' + esc(x.t[0]) + '" data-tip="' + esc(x.tip) + '"><span>' + esc(pick(x.t)) + '</span></button>';
+  return '<button type="button" class="s-fm-piece s-fm-badge" data-note="' + x.id + '" data-key="note:' + x.id + '" data-label="' + esc(x.tip) + '" data-state="solid" aria-label="' + esc(x.tip) + '" data-tip="' + esc(x.tip) + '">' + I(x.icon || '') + '<span>' + esc(pick(x.t)) + '</span></button>';
 }
 const LOOKV = ['canvas', 'surface', 'ink', 'muted', 'accent', 'on', 'soft', 'rule'] as const;
 /** The app's look as --a-* on an element (the board for the default, a node for its own). */
@@ -228,7 +228,7 @@ export class FlowMapEngine {
   /* ---------------- markup ---------------- */
   private secHTML(n: MapNode, s: MapSection, i: number) {
     const lim = this.M.fill[n.id], on = lim == null || i < lim, label = s.label ? pick(s.label) : '';
-    return '<span class="s-fm-sec" data-sec="' + s.id + '" data-kind="' + s.kind + '" data-key="sec:' + n.id + '/' + s.id + '" data-state="' + (on ? 'in' : 'off') + '"' + (n.areas ? ' style="--a:' + s.id + '"' : '') + ' data-tip="' + esc(pick(s.tip)) + '">' +
+    return '<span class="s-fm-sec" data-sec="' + s.id + '" data-kind="' + s.kind + '" data-key="sec:' + n.id + '/' + s.id + '" data-label="' + esc(n.name + ' › ' + (label || pick(s.tip))) + '" data-state="' + (on ? 'in' : 'off') + '"' + (n.areas ? ' style="--a:' + s.id + '"' : '') + ' data-tip="' + esc(pick(s.tip)) + '">' +
       '<span class="s-fm-sec__in">' + (label ? '<span class="s-fm-sec__top"><span class="s-fm-sec__label">' + esc(label) + '</span>' + (s.flag ? '<span class="s-fm-sec__flag" data-tip="' + esc(s.flag) + '">' + I('warning', 'k-i--sm') + '<span class="k-sr">' + esc(s.flag) + '</span></span>' : '') + (s.n != null ? '<span class="s-fm-sec__n k-num">' + s.n + '</span>' : '') + '</span>' : '') +
       '<span class="s-fm-sec__draw" aria-hidden="true">' + drawHTML(s) + '</span></span></span>';
   }
@@ -240,7 +240,7 @@ export class FlowMapEngine {
     const M = this.M, st = M.st[n.id], t = tech(), brief = M.stage === 'brief', sub = (t ? n.route : n.sub) ?? '';
     const custom = !brief && this.o.content ? this.o.content(n, M.stage) : null;
     const slot = brief ? '' : '<span class="s-fm-node__slot">' + (custom != null ? custom : this.planHTML(n)) + '</span>';
-    return '<button type="button" class="s-fm-piece s-fm-node' + (n.gate ? ' s-fm-node--gate' : '') + '" data-node="' + n.id + '" data-key="node:' + n.id + '" data-state="' + st + '"' +
+    return '<button type="button" class="s-fm-piece s-fm-node' + (n.gate ? ' s-fm-node--gate' : '') + '" data-node="' + n.id + '" data-key="node:' + n.id + '" data-label="' + esc(n.name) + '" data-state="' + st + '"' +
       (M.wear[n.id] ? ' data-look' : '') + ' data-cinder-perch aria-label="' + esc(brief ? briefLabel(n, sub) : nodeLabel(n)) + '">' +
       '<span class="s-fm-glow" aria-hidden="true"></span>' +
       '<span class="s-fm-node__head">' + I(n.icon, 'k-i--sm') + '<span class="s-fm-node__name" data-trunc>' + esc(brief ? n.name : t ? n.route : n.name) + '</span>' +
@@ -254,7 +254,7 @@ export class FlowMapEngine {
   }
   private recHTML = (r: MapRecord) => {
     const t = tech(), n = t ? r.cols.length : r.n;
-    return '<button type="button" class="s-fm-piece s-fm-rec" data-rec="' + r.id + '" data-key="rec:' + r.id + '" data-state="' + this.M.st['rec:' + r.id] + '" data-cinder-perch aria-label="' + esc(r.name + ', ' + r.n + ' ' + (r.unit || 'examples')) + '"' + (r.tip ? ' data-tip="' + esc(r.tip) + '"' : '') + '>' +
+    return '<button type="button" class="s-fm-piece s-fm-rec" data-rec="' + r.id + '" data-key="rec:' + r.id + '" data-label="' + esc(r.name) + '" data-state="' + this.M.st['rec:' + r.id] + '" data-cinder-perch aria-label="' + esc(r.name + ', ' + r.n + ' ' + (r.unit || 'examples')) + '"' + (r.tip ? ' data-tip="' + esc(r.tip) + '"' : '') + '>' +
       '<span class="s-fm-glow" aria-hidden="true"></span>' +
       '<span class="s-fm-rec__head"><span class="s-fm-rec__name" data-trunc>' + esc(t ? r.table : r.name) + '</span><span class="s-fm-rec__n" data-tip="' + n + (t ? ' columns' : ' examples') + '"><span class="k-num">' + n + '</span></span></span>' +
       '<span class="s-fm-rec__rows">' + this.recRowsHTML(r) + '</span>' +

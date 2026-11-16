@@ -9,7 +9,9 @@ import { toast } from './toast';
 import { tip } from './tooltip-attrs';
 
 /** What rides along with the message: the page the person is on. Removable. */
-export type ComposerChip = { text: string; tip?: string; icon?: string; removeLabel?: string; onRemove?: () => void; /** Technical's mono line (a page's path). */ tech?: string };
+export type ComposerChip = { text: string; tip?: string; icon?: string; removeLabel?: string; onRemove?: () => void; /** Technical's mono line (a page's path). */ tech?: string; /** `gone`: what it names is not there any more (quiet). */ state?: 'gone' };
+/** "Point at something": the crosshair that picks a piece of the screen for the next words to be about (`aiming`: it is on). */
+export type ComposerPoint = { aiming: boolean; onToggle: () => void };
 
 /** An image attached to the message: being added, attached, or failed (`why`, and Try again). It can be removed unless it is being added. */
 export type ComposerImage = { key: string; name: string; state: 'uploading' | 'done' | 'failed'; why?: string; onRemove?: () => void; onRetry?: () => void };
@@ -25,13 +27,15 @@ const mmss = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, 
  * The microphone dictates into `value` as the words are heard. The home of Cinder is this `.k-composer`; the caller's wrapper
  * brings `data-cinder-scope`.
  */
-export function Composer({ mode, value, onChange, onSend, onStop, chip, images, attach, placeholder, busy = mode === 'stop', choices, approve, voice, inputRef }: {
+export function Composer({ mode, value, onChange, onSend, onStop, chip, point, images, attach, placeholder, busy = mode === 'stop', choices, approve, voice, inputRef }: {
   mode: ComposerMode;
   value: string;
   onChange: (value: string) => void;
   onSend: (text: string) => void;
   onStop: () => void;
   chip?: ComposerChip;
+  /** Where "Point at something" is offered: a button before Send. */
+  point?: ComposerPoint;
   /** Images attached to the message, after the page chip. */
   images?: ComposerImage[];
   /** Where "Add images" is offered: the paperclip, and an image pasted or files dropped on the composer. */
@@ -96,7 +100,7 @@ export function Composer({ mode, value, onChange, onSend, onStop, chip, images, 
       {(chip || !!images?.length) && (
         <div className="k-composer__chips">
           {chip && (
-            <span className="k-chip" {...tip(chip.tip)}>
+            <span className="k-chip" data-state={chip.state} {...tip(chip.tip)}>
               <Icon name={chip.icon ?? 'browser'} size="sm" />
               <span className="k-chip__text">{chip.text}</span>
               {chip.tech && <span className="k-mono s-live-tech">{chip.tech}</span>}
@@ -144,6 +148,9 @@ export function Composer({ mode, value, onChange, onSend, onStop, chip, images, 
             : approve ? <><span className="k-kbd">⌘</span><span className="k-kbd">↵</span><span>to approve</span></>
             : null}
         </span>
+        {point && (
+          <button type="button" className="k-iconbtn k-composer__point" aria-label="Point at something" aria-pressed={point.aiming} {...tip('Point at something', '.')} disabled={off} onClick={point.onToggle}><Icon name="cursor-click" /></button>
+        )}
         <span className="k-composer__rec"><span>{mmss(dictation.seconds)}</span><span className="k-sr">Listening</span></span>
         <span className="k-sendslot">
           <button type="button" className="k-send" aria-label="Send" {...tip('Send', '↵')} disabled={off || empty} inert={busy} onClick={send}><Icon name="arrow-up" /></button>

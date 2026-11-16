@@ -270,6 +270,8 @@ function build(o: LiveOptions, mod: typeof import('./stage'), stage: Stage, hook
     const w = measure?.measureText(lines[lines.length - 1]).width ?? 0, lh = parseFloat(cs.lineHeight) || parseFloat(cs.fontSize) * 1.4;
     return { x: r.left + parseFloat(cs.paddingLeft) + Math.min(w, r.width - 24), y: Math.min(r.bottom - 8, r.top + parseFloat(cs.paddingTop) + lh * (lines.length - .5)) };
   }
+  /** What it points at is in the page and drawn (one on the phone's other tab is not: it stands at home, as when it works on one). */
+  const pointing = () => !!pointEl?.isConnected && pointEl.getClientRects().length > 0;
   /** The attention order: carried or hovered, `attend`, someone typing, a hovered control nearby, its work, the pointer, idle life. */
   function attention(now: number, fx: number, fy: number) {
     inp.look = null; inp.point = null; inp.dir = 1;
@@ -277,8 +279,8 @@ function build(o: LiveOptions, mod: typeof import('./stage'), stage: Stage, hook
     if (workEl?.isConnected) inp.dir = centre(workEl).x >= fx ? 1 : -1;
     if (mode === 'drag') inp.look = [0, -.9];
     else if (hover && seenPtr) inp.look = aim(seenPtr.x, seenPtr.y, fx, fy);
-    else if (pointEl?.isConnected) {   // what it points at: looked at, and the hand goes along the edge it stands on toward it (down into the piece it would cover its words)
-      const c = centre(pointEl), dx = c.x - fx;
+    else if (pointing()) {   // what it points at: looked at, and the hand goes along the edge it stands on toward it (down into the piece it would cover its words)
+      const c = centre(pointEl!), dx = c.x - fx;
       inp.look = aim(c.x, c.y, fx, fy, 200); inp.dir = dx >= 0 ? 1 : -1;
       inp.point = [dx >= 0 ? Math.max(dx, 40) : Math.min(dx, -40), Math.max(fy - c.y, -Math.abs(dx) * .35)];
     }
@@ -292,7 +294,7 @@ function build(o: LiveOptions, mod: typeof import('./stage'), stage: Stage, hook
   }
   function driveMood(): DriveMood {
     if (dozing || mood === 'asleep') return 'asleep';
-    if (pointEl?.isConnected) return 'pointing';
+    if (pointing()) return 'pointing';
     if (mood === 'working' || mood === 'help') return mood;
     if (speech) return 'speaking';
     return mood === 'listening' || typing ? 'listening' : 'idle';

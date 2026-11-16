@@ -21,7 +21,7 @@ const mountCinder = (el: HTMLElement | null) => { if (el) window.Kiln?.cinder.mo
  * mark beside "Didn't work"; by default drawn only when the page has no live Cinder (one Cinder per page, Kiln's rule); `glyph`:
  * otherwise a warning keeps its place (build-run.js).
  */
-export function ErrorCard({ title, sentence, details, state = 'error', verb = 'Fixing it', work, tries = 0, context, fixed, onFix, onRetry, enter, mark, glyph, safe = 'The last working version is still running', className }: {
+export function ErrorCard({ title, sentence, details, state = 'error', verb = 'Fixing it', work, tries = 0, context, fixed, onFix, onRetry, enter, mark, glyph, safe = 'The last working version is still running', piece, className }: {
   title: string;
   sentence: ReactNode;
   /** The raw error. */
@@ -43,6 +43,8 @@ export function ErrorCard({ title, sentence, details, state = 'error', verb = 'F
   glyph?: boolean;
   /** What "Nothing is lost" means here (its tooltip). */
   safe?: string;
+  /** A card that can be pointed at (use-pointing.ts): its key (`job:<id>`) and what a chip names it. */
+  piece?: { key: string; label: string };
   className?: string;
 }) {
   const live = useLiveCinderShown();
@@ -64,7 +66,7 @@ export function ErrorCard({ title, sentence, details, state = 'error', verb = 'F
   const busy = state !== 'error';
 
   return (
-    <div className={cn('k-err', className, enter && 'k-err--in')} data-state={state} role={enter ? 'alert' : 'group'} aria-label={title}>
+    <div className={cn('k-err', className, enter && 'k-err--in')} data-state={state} data-key={piece?.key} data-label={piece?.label} role={enter ? 'alert' : 'group'} aria-label={title}>
       <div className="k-err__full">
         <div className="k-err__in">
           <div className="k-err__head">

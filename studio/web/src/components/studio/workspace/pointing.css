@@ -1,0 +1,38 @@
+/* Pointing (use-pointing.ts). The crosshair while aiming: every pointer over the page is one, except over the character, which is picked up to be dropped on a piece. */
+html[data-aiming], html[data-aiming] :not(.k-creature__hit, .k-cinder-live__hit) { cursor: crosshair !important; }
+
+/* The one outline: focus blue (the only blue in Kiln, never heat), under the character's layer, click-through. It is placed by transform and sized to the piece
+   plus the focus ring's offset (2px of air, a 2px ring) and takes the piece's radius (`--r`); it goes from piece to piece at once, and only its opacity fades.
+   Aiming tints the piece; a pick keeps the ring and drops the tint. A short delay before it fades out keeps it from flickering across the gap between two pieces. */
+.s-point {
+  position: fixed; left: 0; top: 0; z-index: calc(var(--layer-cinder, 30) - 1); box-sizing: border-box; border: 2px solid var(--focus);
+  border-radius: calc(var(--r, 0px) + 4px); opacity: 0; pointer-events: none; will-change: transform, opacity;
+  transition: opacity var(--dur-exit) var(--ease-out) 90ms;
+}
+.s-point[data-on] { opacity: 1; transition-delay: 0s; transition-duration: var(--dur-hover); }
+.s-point::before { content: ""; position: absolute; inset: 0; border-radius: inherit; background: var(--focus); opacity: .1; transition: opacity var(--dur-hover) var(--ease-out); }
+.s-point[data-state="picked"]::before { opacity: 0; }
+@media (prefers-reduced-motion: reduce) { .s-point, .s-point[data-on], .s-point::before { transition: none; } }
+
+/* A target whose piece is no longer there: it stays in the composer, quiet, and the request goes without it */
+.k-chip[data-state="gone"] { color: var(--text-muted); }
+
+/* The button sits against Send, whether or not a key hint (Technical) takes the room between them */
+.k-composer__point { margin-left: auto; }
+.k-composer__point ~ .k-sendslot { margin-left: 0; }
+
+/* Aiming with a finger: a pill over the bottom of the panel, with the way out */
+.s-point-hint { display: none; }
+@media (pointer: coarse), (max-width: 760px) {
+  .s-point-hint {
+    position: fixed; left: 50%; bottom: 64px; z-index: var(--layer-popover); display: flex; align-items: center; gap: 8px; padding: 4px 4px 4px 14px; border-radius: var(--radius-pill);
+    background: var(--surface-raised); box-shadow: var(--shadow-overlay); color: var(--text); font: 500 13px/18px var(--font-sans);
+    white-space: nowrap; opacity: 0; transform: translateX(-50%) translateY(8px); pointer-events: none;
+    transition: opacity var(--dur-exit) var(--ease-out), transform var(--dur-exit) var(--ease-out);
+  }
+  .s-point-hint[data-open] { opacity: 1; transform: translateX(-50%); pointer-events: auto; transition-duration: var(--dur-enter); }
+}
+@media (prefers-reduced-motion: reduce) { .s-point-hint, .s-point-hint[data-open] { transform: translateX(-50%); } }
+
+/* The running app is not Studio's own piece: while aiming it does not answer (pointing into it is a later step) */
+html[data-aiming] iframe { pointer-events: none; }
