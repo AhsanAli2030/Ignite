@@ -3,7 +3,7 @@
 Kiln's icons are Phosphor in its Light weight: thin, filled outlines on a 256 grid that stay crisp at 16px and take the colour of their text.
 
 ## Use
-`<svg class="k-i" aria-hidden="true"><use href="#ph-NAME"/></svg>`, or `Kiln.icon('NAME')` in script. Kiln's runtime adds the sprite of all 161 icons to the page.
+`<svg class="k-i" aria-hidden="true"><use href="#ph-NAME"/></svg>`, or `Kiln.icon('NAME')` in script. Kiln's runtime adds the sprite of all 162 icons to the page.
 
 ## Sizes
 16px (`k-i`) beside 14px text, 14px (`k-i--sm`) beside 12–13px text, 24px (`k-i--lg`) in empty states. Never between.
