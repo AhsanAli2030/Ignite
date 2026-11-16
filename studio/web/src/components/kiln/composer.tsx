@@ -149,7 +149,7 @@ export function Composer({ mode, value, onChange, onSend, onStop, chip, point, i
             : null}
         </span>
         {point && (
-          <button type="button" className="k-iconbtn k-composer__point" aria-label="Point at something" aria-pressed={point.aiming} {...tip('Point at something', '.')} disabled={off} onClick={point.onToggle}><Icon name="cursor-click" /></button>
+          <button type="button" className="k-iconbtn k-composer__point" aria-label="Point at something" aria-pressed={point.aiming} {...tip('Point at something', '.')} disabled={off} onClick={point.onToggle}><Icon name="crosshair" /></button>
         )}
         <span className="k-composer__rec"><span>{mmss(dictation.seconds)}</span><span className="k-sr">Listening</span></span>
         <span className="k-sendslot">

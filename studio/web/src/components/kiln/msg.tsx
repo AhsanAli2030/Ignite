@@ -81,7 +81,7 @@ export function YouMsg({ text, page, images, target }: { text: string; page?: { 
   );
   const targetChip = target && (
     <span className="k-msg__chip k-msg__chip--static" {...tip('What this was about')}>
-      <Icon name="cursor-click" size="sm" />
+      <Icon name="crosshair" size="sm" />
       <span className="k-msg__page">{target.label}</span>
     </span>
   );
