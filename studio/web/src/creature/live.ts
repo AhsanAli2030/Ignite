@@ -41,6 +41,10 @@ export interface CreatureLive extends KilnCinderLive {
   speak(text: string): Promise<boolean>;
   /** Stops speaking at once. */
   quiet(): void;
+  /** Goes to `el` as `work` does, then holds the pointing pose toward it (a hand along the edge it stands on, never down into it) until a later `work`, `home` or `follow`. Resolves when it has arrived (false if a newer trip replaced it). */
+  point(el: Element): Promise<boolean>;
+  /** Asked when it is let go (x, y: where the pointer is): the element it lands on, or null for where it would land by itself. */
+  onDrop?: (x: number, y: number) => Element | null;
   /** Already sitting on `el`, no hop: on the spot of its edge nearest `nearX` (viewport px; where it came from) where all of it fits, else the one with the most room (it sits lower by what it lacks, behind the edge, and never over text or a control). */
   sit(el: Element, nearX?: number): void;
   /** Swaps its body in place (same position, mood and attention). Resolves false if a newer swap replaced this one. */
@@ -108,7 +112,7 @@ function build(o: LiveOptions, mod: typeof import('./stage'), stage: Stage, hook
   const pos = M.point({ x: -300, y: -300 });
   let mode: 'rest' | 'glide' | 'drag' | 'fade' = 'rest';
   let seat: Seat | null = null, trip: { res: (ok: boolean) => void } | null = null, waiting: Trip | null = null, pending: Trip | null = null;
-  let mood: CinderMood = 'idle', workEl: Element | null = null, attendEl: Element | null = null, attendUntil = 0;
+  let mood: CinderMood = 'idle', workEl: Element | null = null, pointEl: Element | null = null, attendEl: Element | null = null, attendUntil = 0;
   let follow: string | Element | (() => Element | null) | null = null, followHit = 0, followWent = false;
   let reaction: { res: (ok: boolean) => void; timer: ReturnType<typeof setTimeout> } | null = null, pendingReact: { kind: Parameters<KilnCinderLive['react']>[0]; res: (ok: boolean) => void } | null = null;
   let speech: { t0: number; dur: number; res: (ok: boolean) => void; voice: ReturnType<typeof says.voice>; timer: ReturnType<typeof setTimeout> } | null = null;
@@ -273,6 +277,11 @@ function build(o: LiveOptions, mod: typeof import('./stage'), stage: Stage, hook
     if (workEl?.isConnected) inp.dir = centre(workEl).x >= fx ? 1 : -1;
     if (mode === 'drag') inp.look = [0, -.9];
     else if (hover && seenPtr) inp.look = aim(seenPtr.x, seenPtr.y, fx, fy);
+    else if (pointEl?.isConnected) {   // what it points at: looked at, and the hand goes along the edge it stands on toward it (down into the piece it would cover its words)
+      const c = centre(pointEl), dx = c.x - fx;
+      inp.look = aim(c.x, c.y, fx, fy, 200); inp.dir = dx >= 0 ? 1 : -1;
+      inp.point = [dx >= 0 ? Math.max(dx, 40) : Math.min(dx, -40), Math.max(fy - c.y, -Math.abs(dx) * .35)];
+    }
     else if (attendEl?.isConnected && now < attendUntil) {
       const c = centre(attendEl); inp.look = aim(c.x, c.y, fx, fy, 200);
       if (Math.hypot(c.x - fx, c.y - fy) > 110) { inp.point = [c.x - fx, fy - c.y]; inp.dir = c.x >= fx ? 1 : -1; }
@@ -283,6 +292,7 @@ function build(o: LiveOptions, mod: typeof import('./stage'), stage: Stage, hook
   }
   function driveMood(): DriveMood {
     if (dozing || mood === 'asleep') return 'asleep';
+    if (pointEl?.isConnected) return 'pointing';
     if (mood === 'working' || mood === 'help') return mood;
     if (speech) return 'speaking';
     return mood === 'listening' || typing ? 'listening' : 'idle';
@@ -467,7 +477,7 @@ function build(o: LiveOptions, mod: typeof import('./stage'), stage: Stage, hook
     pressed = false; down = null; hit.removeAttribute('data-pressed');
     if (wasDrag) {   // the body's speed is handed over: it lands on the perch nearest where that speed would carry it
       const [vx, vy] = tracker.velocity(now).map((v) => clamp(v, -4000, 4000));
-      const x = pos.x.value, y = pos.y.value, el = pickPerch(x + M.project(vx), y + M.project(vy));
+      const x = pos.x.value, y = pos.y.value, el = (ptr && api.onDrop?.(ptr.x, ptr.y)) || pickPerch(x + M.project(vx), y + M.project(vy));   // a piece the page pointed at, else the perch its speed carries it to
       mark.style.opacity = '0';
       if (el) {
         if (reduced()) fadeTo(el, (ok) => ok && backToWork());   // no throw: a fade out where it was let go and in on the perch
@@ -535,17 +545,21 @@ function build(o: LiveOptions, mod: typeof import('./stage'), stage: Stage, hook
     onUnavailable: o.onUnavailable,
     el: layer,
     work(el, opts) {
-      follow = null; workEl = el; setMood(opts?.mood ?? 'working');
+      follow = null; workEl = el; pointEl = null; setMood(opts?.mood ?? 'working');
+      return new Promise((res) => startTrip(el, res, true));
+    },
+    point(el) {
+      follow = null; workEl = pointEl = el; wake();   // its mood is the project's: pointing is only the pose, and the way back is the next `work`
       return new Promise((res) => startTrip(el, res, true));
     },
     home() {
-      follow = null; workEl = null;
+      follow = null; workEl = pointEl = null;
       const h = homeEl();
       return h ? new Promise((res) => startTrip(h, res)) : Promise.resolve(false);
     },
     sit(el, nearX) { cancelTrips(); sit(el, nearX); },
     follow(target, opts) {
-      follow = target; followHit = performance.now(); followWent = false;
+      follow = target; pointEl = null; followHit = performance.now(); followWent = false;
       if (target === null) return;
       setMood(opts?.mood ?? 'working');
     },

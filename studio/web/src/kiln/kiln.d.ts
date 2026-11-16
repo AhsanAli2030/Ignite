@@ -30,6 +30,10 @@ interface KilnCinderLive {
   homeSelector: string;
   /** Its fixed layer: the one `.k-cinder-layer` of the page. */
   el: HTMLElement;
+  /** The creature's (src/creature), not Cinder's: goes to `el` as `work` does, then holds a pointing pose toward it until a later `work`, `home` or `follow`. */
+  point?(el: Element): Promise<boolean>;
+  /** The creature's: asked when it is let go, with where the pointer is. The element it answers is where it lands (a piece pointed at); null: where it would land by itself. */
+  onDrop?: (x: number, y: number) => Element | null;
 }
 
 /** A spring on one axis. Units: px, seconds, px/s. */
