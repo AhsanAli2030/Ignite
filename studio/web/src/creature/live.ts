@@ -327,7 +327,7 @@ function build(o: LiveOptions, mod: typeof import('./stage'), stage: Stage, hook
     }
     if (now - scrollAt > 200 && now - resizeAt > 200) settle();
     if (typing && now - typingAt > 1200) typing = false;
-    if (!dozing && mood === 'idle' && !workEl && !follow && !speech && !reaction && !pressed && mode === 'rest' && !(attendEl && now < attendUntil) && now - lastInput > api.dozeAfter) dozing = true;
+    if (!dozing && mood === 'idle' && !workEl && !pointEl && !follow && !speech && !reaction && !pressed && mode === 'rest' && !(attendEl && now < attendUntil) && now - lastInput > api.dozeAfter) dozing = true;
     if (attendEl && now >= attendUntil) attendEl = null;
   }
   function integrate(dt: number, now: number) {
@@ -424,6 +424,10 @@ function build(o: LiveOptions, mod: typeof import('./stage'), stage: Stage, hook
     if (workEl) all.add(workEl);
     return [...all].filter((e) => e.isConnected && seen(e));
   };
+  /** A perch it can show itself on: its top edge is in view, and there is room above it for its eyes at the smallest size (else it stands behind it, and nothing of it shows). */
+  const standable = (el: Element) => { const c = scrollersOf(el); return seen(el, c) && fit(el, pos.x.value, c).room >= L.peek * SIZES[SIZES.length - 1] + 6; };
+  /** Where it stands to point at `el`: the nearest perch the page has marked around it (a map's page for its section), else `el` itself. */
+  const perchOf = (el: Element) => el.closest('[data-cinder-perch]') ?? el;
   /** The perch a thing let go at (x, y) lands on: the first perch below that point, else the nearest, else home. */
   function pickPerch(x: number, y: number): Element | null {
     let below: Element | null = null, near: Element | null = null, by = Infinity, nd = Infinity;
@@ -479,7 +483,7 @@ function build(o: LiveOptions, mod: typeof import('./stage'), stage: Stage, hook
     pressed = false; down = null; hit.removeAttribute('data-pressed');
     if (wasDrag) {   // the body's speed is handed over: it lands on the perch nearest where that speed would carry it
       const [vx, vy] = tracker.velocity(now).map((v) => clamp(v, -4000, 4000));
-      const x = pos.x.value, y = pos.y.value, pointed = ptr && api.onDrop?.(ptr.x, ptr.y), el = (pointed && seen(pointed) ? pointed : null) ?? pickPerch(x + M.project(vx), y + M.project(vy));   // a piece the page pointed at (when its top edge can be stood on: else it points from where it lands), else the perch its speed carries it to
+      const x = pos.x.value, y = pos.y.value, pointed = ptr && api.onDrop?.(ptr.x, ptr.y), land = pointed && perchOf(pointed), el = (land && standable(land) ? land : null) ?? pickPerch(x + M.project(vx), y + M.project(vy));   // a piece the page pointed at (when it can stand on it and show itself: else it points from where it lands), else the perch its speed carries it to
       mark.style.opacity = '0';
       if (el) {
         if (reduced()) fadeTo(el, (ok) => ok && backToWork());   // no throw: a fade out where it was let go and in on the perch
@@ -551,8 +555,9 @@ function build(o: LiveOptions, mod: typeof import('./stage'), stage: Stage, hook
       return new Promise((res) => startTrip(el, res, true));
     },
     point(el) {
-      follow = null; workEl = pointEl = el; wake();   // its mood is the project's: pointing is only the pose, and the way back is the next `work`
-      return new Promise((res) => startTrip(el, res, true));
+      const perch = perchOf(el), h = homeEl(), on = standable(perch) || !h;   // one it cannot show itself on is pointed at from home
+      follow = null; workEl = on ? perch : null; pointEl = el; wake();   // its mood is the project's: pointing is only the pose, and the way back is the next `work`
+      return new Promise((res) => startTrip(on ? perch : h!, res, true));
     },
     home() {
       follow = null; workEl = pointEl = null;
