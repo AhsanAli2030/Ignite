@@ -282,7 +282,7 @@ function build(o: LiveOptions, mod: typeof import('./stage'), stage: Stage, hook
     else if (pointing()) {   // what it points at: looked at, and the hand goes along the edge it stands on toward it (down into the piece it would cover its words)
       const c = centre(pointEl!), dx = c.x - fx;
       inp.look = aim(c.x, c.y, fx, fy, 200); inp.dir = dx >= 0 ? 1 : -1;
-      inp.point = [dx >= 0 ? Math.max(dx, 40) : Math.min(dx, -40), Math.max(fy - c.y, -Math.abs(dx) * .35)];
+      inp.point = [dx >= 0 ? Math.max(dx, 40) : Math.min(dx, -40), Math.max(fy - c.y, -Math.max(Math.abs(dx), 40) * .5)];
     }
     else if (attendEl?.isConnected && now < attendUntil) {
       const c = centre(attendEl); inp.look = aim(c.x, c.y, fx, fy, 200);
