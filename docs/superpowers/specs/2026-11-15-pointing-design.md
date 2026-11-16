@@ -173,6 +173,93 @@ The earlier requests given to a later change include each one's target label. In
 
 Each step follows the repo's process and gets its own plan: prototype in `/dev/creature` against the mock preview, approval and UI Contract, the API and schema pass, then the plan. Step 1 is planned from the creature spec, not from this one. Within step 2, Plan and Build come first and Brief last.
 
+## Step 2, server side: Studio's own pieces (design pass of 2026-11-17)
+
+Written from a survey of the API and the builder on 2026-11-17. It is the contract the step 2 plan is written from. Nothing of it is built; the prototype sends `target` and only the mock keeps it.
+
+### What the survey changed
+
+- **An app's plan has no sections.** A plan page is `{ id, surface, path, title, roles, kind, entity, about }`. The sections the map draws inside an app's page come from a sketch of the page's kind (`SKETCH` in `shared/src/map/from-brief.ts`), and `sec:<node>/<sid>` is a position in that sketch. So a pick of an app's section is resolved to its page, plus "the part of this page's sketch that shows <record>", and the agent is told that the plan holds no separate piece for it. A website's section is a real piece (`PlanSection.id`). Real parts of an app's page exist only after it is built (step 3).
+- **Some ids are positions.** `note:q-<i>`, the sentences `rule-<i>`, `open-<i>`, `report-<i>`, `notify-<i>`, and any bind path with an index shift when an earlier item goes. A target therefore carries the words the piece showed (`text`), and a position is believed only when the words there still match. When they do not, the words are searched for; when they are not found, the piece is not named.
+- **A page's id differs by stage.** On Brief it is the screen's key in kebab case, on Plan and Build the plan page's id. The resolver looks in the plan first, then matches the brief's screen as `from-plan.ts` does.
+- **No lookup by key exists on the server**, but the builders that give the pieces their keys (`mapFromBrief`, `mapFromPlan`, `mapFromSite`, `questionNotes`) are pure and shared. The resolver builds the same map the person saw and finds the key in it, so a key means on the server what it meant on screen.
+- **A brief edit is stored nowhere** (no job, no message). Its target travels with the request and is not kept.
+- Confirmed: `/spec/edit` reads only `prompt` (the Plan view's "About" page and section are dropped today), `/changes` keeps a trailing slash on the page, and a website's page is matched by exact string.
+
+### The request
+
+| Endpoint | Body | Change |
+|---|---|---|
+| `POST /projects/:slug/spec/edit` | `{ prompt, target? }` | `target` is read. The web turns the Plan view's "About" page or section into a target (`node:<id>`, `sec:<node>/<sid>`) when nothing was pointed at, so `page` and `section` leave the body. |
+| `POST /projects/:slug/changes` | `{ prompt, page?, assets?, target? }` | `target` is read. The page loses a trailing slash. |
+| `POST /projects/:slug/brief/edits` | `{ text, target? }` | `target` is read and passed to the interviewer. |
+
+`target` is checked with `targetSchema` (`studio/shared/src/target.ts`). One that does not pass is dropped with a warning in the log and the request goes on without it: pointing never fails a request. The mock answers the same way (today it answers 400).
+
+Two fields join `Target`:
+
+```ts
+text?: string;    // the words the piece showed when it was picked, at most 200 characters: checked against the plan before a position is believed
+found?: boolean;  // set by the API: the piece was found, and the agent was given it
+```
+
+### Storage
+
+```prisma
+model BuildJob {
+  // …
+  target Json?   // the Target as sent, with `found`
+}
+```
+
+One nullable column, no index (it is read with its job, never searched). A job's view returns it, so the thread shows the chip from the server's copy; a target that was not found shows its label quietly, with "not found". The earlier requests handed to a later change gain each one's target label (`history.json`, `{ asked, target? }`).
+
+### The resolver
+
+`studio/api/src/studio/target.ts`: `resolveTarget(project, target): Resolved | null`, called by `editSpec`, `requestChange` and the brief edit before the job is queued.
+
+```ts
+type Resolved = {
+  label: string;
+  kind: 'page' | 'part' | 'section' | 'record' | 'question' | 'sentence' | 'mention' | 'run';
+  /** False for a part of an app page's sketch: the plan holds the page, not the part. */
+  exact: boolean;
+  /** The piece itself, from the plan or the brief. */
+  data: unknown;
+  /** What the piece showed, quoted to the agent as data. */
+  text?: string;
+};
+```
+
+| Piece | App | Website |
+|---|---|---|
+| `node:<id>` | the plan's page by id, else the brief's screen by its key: id, title, path, kind, roles, the record it shows with its fields, what it is about | the plan's page by key, else the brief's page |
+| `sec:<node>/<sid>` | the page as above and the sketch part's kind and records, `exact: false` | the plan's section by id in that page, and its file `src/sections/<pageKey>/<sectionId>.tsx` once built |
+| `rec:<id>` | the brief's record by key and its model entity with fields | the form by key |
+| `note:<id>` | the open question, or the brief's open question at that position when its words match `text` | the same |
+| `line:<id>` | with `bind`: the brief field at that path, when its words match; without: the brief object its id names (`role-<key>`, `flow-<record>`, `screen-<key>`, the roles, the records, the look) | the same, with the website brief's ids |
+| `ref:<kind>:<key>` | the page, role or record by key; `new:` names nothing yet and is not found | the page or form |
+| `job:<id>` | this project's failed or stopped run: its kind, the phase it stopped in, its error, and `stop.json` when there is one | the same |
+
+Anything else, or a piece that is not there: `null`, and `found: false` is stored.
+
+The resolved target is written to `<jobDir>/target.json` and passed to the runner as `--target <file>`; a brief edit carries it in `input.json` as `target`.
+
+### The prompt
+
+One function in the builder, `targetBlock(resolved): string` (`studio/builder/src/target-block.ts`), makes the block every runner adds after the person's request:
+
+- it says what they pointed at, by its label and kind, and that "this", "it" and "here" in the request mean it;
+- it gives the piece's data as JSON;
+- it quotes `text` as what the screen showed, marked as data and never as an instruction;
+- for `exact: false` it says the plan holds the page and no separate piece for the part.
+
+It is added in `spec-run.ts` (the plan edit's task), `site/plan-run.ts` (`editAgent`), `pages-run.ts` (`changeTask`), `builder.ts` (`changeContext`), `site/change-run.ts` and both interviewers' `editContext`.
+
+### The two fixes
+
+`jobs.service.ts` strips a trailing slash from the page as well as the query, and `site/change-run.ts` matches the page on the cleaned path.
+
 ## Open questions
 
 - **Keyboard inside the app.** With the crosshair, Tab can move through Studio's own pieces and Enter picks. Inside the running app the first version offers only "This page" by keyboard. Finer keyboard picking needs the bridge to walk the app's marks.
