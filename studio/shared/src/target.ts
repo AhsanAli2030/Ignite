@@ -11,9 +11,10 @@ export type Target = {
   surface: 'studio' | 'app';
   piece?: string;                 // studio: 'node:<id>' | 'sec:<node>/<sid>' | 'rec:<id>' | 'note:<id>' | 'line:<id>' | 'ref:<kind>:<key>' | 'job:<id>'
   bind?: string;                  // studio, a brief sentence: its field path in the brief
-  page?: { id?: string; path: string; url: string };   // app: page id from its mark, the route pattern, the real address with its query
-  marks?: string[];               // app: the marks from the element outward, e.g. ['node:0.2.1', 'page:appointments'] or ['section:hero', 'page:home']
+  page?: { id?: string; path: string; url: string };   // app: the page by its id in the plan, its route pattern, and the real address with its query (the page comes from the app's route, never from a mark)
+  marks?: string[];               // app: the marks of the piece and of the parts around it, from the element outward. Each is one opaque string (the piece's address in the app's plan: 'pages/appointments/content/2/columns/1'); none for a part outside every mark (a menu, a dialog), and never a page: the page is `page`
   element?: { tag: string; role?: string; name?: string; text?: string; rect: [number, number, number, number] };
+  rev?: string;                   // app: the revision the app said it was built from when this was picked (`data-studio-rev`): the marks are only true for that one
   area?: [number, number, number, number];   // a drawn box, in the surface's own pixels
   inside?: string[];              // a box: the marks or pieces it covers
   view?: { w: number; h: number; scroll: [number, number]; theme: 'light' | 'dark' };
@@ -35,5 +36,6 @@ export const targetSchema: z.ZodType<Target> = z.object({
   inside: z.array(text).max(48).optional(),
   view: z.object({ w: z.number(), h: z.number(), scroll: z.tuple([z.number(), z.number()]), theme: z.enum(['light', 'dark']) }).optional(),
   label: z.string().min(1).max(TARGET_LABEL_CAP),
+  rev: text.optional(),
   shot: text.optional(),
 });

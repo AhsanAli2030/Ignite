@@ -2,8 +2,13 @@
  * The prototype's stand-in for a generated site: renders a plan in its look as one HTML page per plan page, with
  * reveal and marquee motion, working forms (they land in the Inbox) and the Studio preview bridge. The real site
  * is the Next.js app the build writes into gen-sites/<slug>; this only lets the Preview be reviewed before it exists.
+ *
+ * It also plays the part of a built site the person can point into (preview-bridge.ts): each section is wrapped as the real site wraps it,
+ * `data-section="<id>"` on a `display: contents` element (so the wrapper's own box is nothing and the bridge measures its children), and
+ * `data-studio-rev` on the root is the plan's revision. Nothing smaller than a section has a mark; the page is the route.
  */
 import { familyOf, type PlanSection, type SiteForm, type SiteLook, type SitePlan } from 'studio-shared';
+import { previewBridge, revOf } from '../preview-bridge';
 
 const fam = familyOf;
 const esc = (s: unknown) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
@@ -66,11 +71,11 @@ export function renderSitePage(o: { slug: string; name: string; plan: SitePlan; 
   const btnR = o.look.shape.buttons === 'pill' ? 999 : o.look.shape.buttons === 'square' ? 0 : Math.max(6, r);
   const href = (key?: string, h?: string) => (h ? h : `${base}${(o.plan.pages.find((x) => x.key === key)?.path ?? '/') === '/' ? '' : o.plan.pages.find((x) => x.key === key)!.path}`);
   const scale = o.look.type.scale === 'display' ? 'clamp(2.8rem,7vw,6.2rem)' : o.look.type.scale === 'calm' ? 'clamp(2.2rem,4.5vw,3.6rem)' : 'clamp(2.6rem,6vw,5rem)';
-  const body = page.sections.map((s) => section(s, { slug: o.slug, base, forms: o.plan.forms, plan: o.plan })).join('\n');
+  const body = page.sections.map((s) => `<div data-section="${esc(s.id)}" style="display:contents">${section(s, { slug: o.slug, base, forms: o.plan.forms, plan: o.plan })}</div>`).join('\n');
   const logo = o.look.logo.mode === 'image' && o.logoUrl ? `<img class="logo" src="${o.logoUrl}" alt="${esc(o.name)}"/>` : `<span class="wordmark">${esc(o.name)}</span>`;
   // The fonts load after the first paint: a render-blocking link keeps the page blank until the request answers or gives up.
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/>
-<title>${esc(page.seo.title || `${page.title} — ${o.name}`)}</title><meta name="description" content="${esc(page.seo.description)}"/>
+  return `<!doctype html><html lang="en" data-studio-rev="${revOf(JSON.stringify([o.plan, o.look]))}"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>${esc(page.seo.title || `${page.title} — ${o.name}`)}</title><meta name="description" content="${esc(page.seo.description)}"/>${previewBridge(base)}
 <link rel="preconnect" href="https://fonts.googleapis.com"/><link href="https://fonts.googleapis.com/css2?family=${encodeURIComponent(fam(o.look.type.heading))}:wght@400;500;600;700&family=${encodeURIComponent(fam(o.look.type.body))}:wght@400;500;600&display=swap" rel="stylesheet" media="print" onload="this.media='all'"/>
 <style>
 :root{--canvas:${p.canvas};--surface:${p.surface};--ink:${p.ink};--muted:${p.muted};--accent:${p.accent};--accent-ink:${p.accentInk};--rule:${p.rule};--r:${r}px;--br:${btnR}px}
@@ -114,10 +119,7 @@ footer{border-top:1px solid var(--rule);padding:56px 0;margin-top:40px}footer .c
 document.querySelectorAll('.split').forEach(function(h){var n=0;h.innerHTML=h.textContent.split(' ').map(function(w){return '<span class="w" style="--w:'+(n++)+'">'+w+'</span>'}).join(' ')});
 var io=new IntersectionObserver(function(es){es.forEach(function(e){if(e.isIntersecting){e.target.classList.add('in');io.unobserve(e.target)}})},{threshold:.12});document.querySelectorAll('[data-reveal]').forEach(function(el){io.observe(el)});
 document.querySelectorAll('form[data-form]').forEach(function(f){f.addEventListener('submit',function(ev){ev.preventDefault();var d={};new FormData(f).forEach(function(v,k){d[k]=String(v)});var b=f.querySelector('button');b.disabled=true;b.textContent='Sending…';fetch(BASE+'/__forms/'+f.dataset.form,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(d)}).then(function(r){if(!r.ok)throw 0;f.outerHTML='<div class="sent"><strong>Sent.</strong><p class="muted">'+f.dataset.success+'</p></div>'}).catch(function(){b.disabled=false;b.textContent='Try again'})})});
-var path=function(){var p=location.pathname.slice(BASE.length)||'/';return p+location.search};var parent=null;
-function tell(t){if(window.parent!==window)window.parent.postMessage({source:'studio-app',type:t,path:path()},parent||'*')}
-window.addEventListener('message',function(e){var m=e.data||{};if(m.source!=='studio')return;if(m.type==='hello'){parent=e.origin;tell('ready')}else if(m.type==='navigate'&&typeof m.path==='string'&&m.path.charAt(0)==='/'){var to=BASE+(m.path==='/'?'':m.path);if(location.pathname+location.search!==to)location.href=to}else if(m.type==='refresh'){location.reload()}});
-tell('ready');})();
+})();
 </script></body></html>`;
 }
 
