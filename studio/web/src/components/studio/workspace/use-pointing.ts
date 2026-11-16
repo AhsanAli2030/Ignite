@@ -97,7 +97,7 @@ function makePointer(ui: Ui) {
     // the running app
     app: null as AppSurface | null, unlisten: null as (() => void) | null,
     hit: null as Hit | null,   // what the app said is under the pointer (or stepped to): no element is the page
-    n: 0, wait: 0, waitTimer: undefined as ReturnType<typeof setTimeout> | undefined, aimQ: false, aimed: false, pt: null as [number, number] | null,
+    n: 0, wn: 0, wait: 0, waitTimer: undefined as ReturnType<typeof setTimeout> | undefined, aimQ: false, aimed: false, pt: null as [number, number] | null,
     part: null as Rect | null,   // the picked part's box in the frame's pixels, as the app last said it; none: the whole page
     drop: null as [number, number] | null,   // where the character was let go, until the app has said what is there
     pageId: undefined as string | undefined,   // the page the pick was made on
@@ -134,8 +134,14 @@ function makePointer(ui: Ui) {
   /** The line over the frame: why pointing into the app is off, or that the part is out of view (a button that shows it). */
   const pill = (kind: 'off' | 'away' | null, text = '') => {
     const p = s.pill; if (!p) return;
-    if (!kind) { p.removeAttribute('data-on'); return; }
-    if (p.textContent !== text) p.textContent = text;
+    if (!kind) { p.removeAttribute('data-on'); p.inert = true; return; }
+    if (p.dataset.text !== text || p.dataset.kind !== kind) {
+      p.dataset.text = text;
+      const act = document.createElement('span');   // a line that shows the part: its words, and what pressing it does
+      act.className = 's-point-off__act'; act.textContent = 'Show';
+      p.replaceChildren(text, ...(kind === 'away' ? [act] : []));
+      if (kind === 'away') p.setAttribute('aria-label', `${text}. Show it`); else p.removeAttribute('aria-label');
+    }
     p.dataset.kind = kind; p.inert = kind === 'off'; p.setAttribute('data-on', '');
   };
   /** The reason pointing into the app is off no longer holds, or the pointer is not over it: the line goes (not the one about a part out of view). */
@@ -221,7 +227,7 @@ function makePointer(ui: Ui) {
   /** The ghost: an invisible box over the part, which the character stands on and follows. Out of view it is on the frame's edge nearest the part. */
   function placeGhost() {
     const g = s.ghost!, b = frameBox(), off = !!s.app?.off();
-    if (!b || off || s.away || !(isApp() || s.drop)) { g.removeAttribute('data-on'); s.edge = ''; if (s.pill?.dataset.kind === 'away') pill(null); return; }
+    if (!b || off || s.away || s.gone || !(isApp() || s.drop)) { g.removeAttribute('data-on'); s.edge = ''; if (s.pill?.dataset.kind === 'away') pill(null); return; }
     const v = visible(b.f), R = isApp() ? toStudio(b.r, b.k, s.part ?? [0, 0, b.f.offsetWidth, b.f.offsetHeight]) : [s.drop![0] - 12, s.drop![1] - 12, 24, 24];
     const l = between(R[0], v.l, v.r), r = between(R[0] + R[2], v.l, v.r), t = between(R[1], v.t, v.b), bt = between(R[1] + R[3], v.t, v.b);
     const w = Math.max(r - l, 2), h = Math.max(bt - t, 2);
@@ -345,9 +351,9 @@ function makePointer(ui: Ui) {
   /** Asks the app what is at a point (the pointer's, or the part it has lit when there is none): the answer is the pick. No answer in 400 ms: the page. */
   const pickApp = async (at?: [number, number]) => {
     const a = s.app, b = frameBox();
-    if (!a || !b) return;
+    if (!a || !b) { s.drop = null; return; }
     const why = a.off();
-    if (why) { pill('off', why); say(why); wake(); return; }
+    if (why) { s.drop = null; pill('off', why); say(why); wake(); return; }
     if (!speaks()) { rebuild(); pickIn(null); return; }
     const [x, y] = at ? toFrame(b.r, b.k, at[0], at[1]) : [undefined, undefined];
     pickIn(await a.bridge().ask({ type: 'pick', x, y }, 'picked'));
@@ -375,7 +381,11 @@ function makePointer(ui: Ui) {
       if (m.aimed) { if (s.hit?.element && m.rect) { s.hit = { ...s.hit, element: { ...s.hit.element, rect: m.rect } }; wake(); } return; }
       if (!isApp() || s.away) return;
       if (m.rect) s.part = m.rect;
-      if (m.gone !== s.gone && (m.gone || m.rect)) { s.gone = m.gone; ui.gone(m.gone); }
+      if (m.gone !== s.gone && (m.gone || m.rect)) {   // the part is not in the page (the character goes home: nothing to point at), or is again (it points)
+        if (m.gone && s.ghost && keeps(s.ghost)) void P.current.cinder?.home();
+        s.gone = m.gone; ui.gone(m.gone);
+        if (!m.gone && s.ghost) go(s.ghost);
+      }
       return;
     }
     if (m.type !== 'over' || (m.n && m.n < s.n)) return;
@@ -384,10 +394,10 @@ function makePointer(ui: Ui) {
       const h = m.hit;
       if (h.wrapped && s.pieces?.length) { leaveApp(); setLit(s.pieces[s.dir > 0 ? 0 : s.pieces.length - 1]); s.pieces = null; return; }
       s.pieces = null; lit(h);
-    } else if (isApp()) retarget(m.hit);
+    } else if (isApp() && m.n === s.wn) retarget(m.hit);   // only the answer to a widen: a late answer to an aim that ended is not a new pick
   };
   /** Up and down: the part around the one lit (or picked), and back. */
-  const widen = (dir: 1 | -1) => { s.n = s.app!.bridge().next(); post({ type: 'widen', dir, n: s.n }); };
+  const widen = (dir: 1 | -1) => { s.n = s.wn = s.app!.bridge().next(); post({ type: 'widen', dir, n: s.n }); };
   /** The words that go with it are sent: it goes with them, and the character works on its piece until the run's own drivers move it. `ran`: a request that makes no run (a brief edit) ends the work. */
   const sent = (ran?: Promise<unknown>) => {
     if (!s.target) return;
@@ -442,7 +452,7 @@ function makePointer(ui: Ui) {
     o.className = 's-point'; o.setAttribute('aria-hidden', 'true');
     g.className = 's-point-at'; g.setAttribute('aria-hidden', 'true');
     tg.className = 's-point-tag'; tg.setAttribute('aria-hidden', 'true');
-    pl.type = 'button'; pl.className = 's-point-off';
+    pl.type = 'button'; pl.className = 's-point-off'; pl.inert = true;
     pl.addEventListener('click', () => post({ type: 'reveal' }));
     st.className = 'k-sr'; st.setAttribute('role', 'status'); st.setAttribute('aria-live', 'polite');
     document.body.append(o, g, tg, pl, st);
