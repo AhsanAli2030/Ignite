@@ -477,7 +477,7 @@ function build(o: LiveOptions, mod: typeof import('./stage'), stage: Stage, hook
     pressed = false; down = null; hit.removeAttribute('data-pressed');
     if (wasDrag) {   // the body's speed is handed over: it lands on the perch nearest where that speed would carry it
       const [vx, vy] = tracker.velocity(now).map((v) => clamp(v, -4000, 4000));
-      const x = pos.x.value, y = pos.y.value, el = (ptr && api.onDrop?.(ptr.x, ptr.y)) || pickPerch(x + M.project(vx), y + M.project(vy));   // a piece the page pointed at, else the perch its speed carries it to
+      const x = pos.x.value, y = pos.y.value, pointed = ptr && api.onDrop?.(ptr.x, ptr.y), el = (pointed && seen(pointed) ? pointed : null) ?? pickPerch(x + M.project(vx), y + M.project(vy));   // a piece the page pointed at (when its top edge can be stood on: else it points from where it lands), else the perch its speed carries it to
       mark.style.opacity = '0';
       if (el) {
         if (reduced()) fadeTo(el, (ok) => ok && backToWork());   // no throw: a fade out where it was let go and in on the perch
