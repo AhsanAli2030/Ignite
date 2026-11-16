@@ -158,6 +158,8 @@ test.describe('flow map', () => {
         const uncramped = (html: string) => html.replaceAll(' data-cramped=""', '');
         const unnamed = (html: string) => html.replace(/(<button type="button" class="s-fm-piece s-fm-node[^>]*?) aria-label="[^"]*"/g, '$1');
         const ours = (html: string) => unnamed(uncramped(html).replaceAll('class="s-fm-node__sub" data-trunc=""', 'class="s-fm-node__sub"'));
+        // the port names every piece that can be pointed at (`data-label`: what the composer's chip says, use-pointing.ts); the artifact has no such thing. It is taken off before the boards are compared, and asserted on its own below
+        const unlabelled = (html: string) => html.replace(/ data-label="[^"]*"/g, '');
         const same = async (step: string) => {
           await frame();
           // the port writes its zoom as --fm-z, and the map's own type under it is set larger by as much (the one deliberate difference, at a zoom under 1): the artifact's board
@@ -170,7 +172,8 @@ test.describe('flow map', () => {
           const tree = brief && data.layout === 'tree';
           const flat = (html: string) => (tree ? html.replace(/height: \d+px/g, 'height: _').replace(/ d="[^"]*"/g, ' d=""') : html);
           if (tree && [...a.querySelectorAll<HTMLElement>('.s-fm-node')].some((n) => n.style.height !== '44px')) out.push(`${name}: ${step}: a brief node is not a strip`);
-          if (flat(brief ? ours(a.innerHTML) : uncramped(a.innerHTML)) !== flat(brief ? unnamed(b.innerHTML) : b.innerHTML)) out.push(`${name}: ${step}: the board differs`);
+          if (flat(unlabelled(brief ? ours(a.innerHTML) : uncramped(a.innerHTML))) !== flat(brief ? unnamed(b.innerHTML) : b.innerHTML)) out.push(`${name}: ${step}: the board differs`);
+          if ([...a.querySelectorAll('[data-key]')].some((p) => !p.getAttribute('data-label')?.trim())) out.push(`${name}: ${step}: a piece with a key has no label`);
           if (a.hasAttribute('data-pan') !== b.hasAttribute('data-pan')) out.push(`${name}: ${step}: data-pan differs`);
           if (port.orient() !== art.orient()) out.push(`${name}: ${step}: orientation differs`);
           if (data.layout !== 'tree' && JSON.stringify(port.grid) !== JSON.stringify(art.grid)) out.push(`${name}: ${step}: grid differs`);
