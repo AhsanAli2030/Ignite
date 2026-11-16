@@ -5,6 +5,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import dynamic from 'next/dynamic';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentType } from 'react';
+import type { Target } from 'studio-shared';
 import { Composer } from '@/components/kiln/composer';
 import { YouMsg } from '@/components/kiln/msg';
 import { Notice, NoticeSlot } from '@/components/kiln/notice';
@@ -127,7 +128,9 @@ export function WorkspaceFrame({ slug }: { slug: string }) {
   const flip = useRef<[Element, DOMRect][] | null>(null);
   const slid = useRef(0);   // the timer that hands the panes' transitions back after a swap
   const cinder = useCinder(CINDER_HOME);
-  const giveBack = words.restore;   // words handed back go in front of what has been typed since: they never replace it
+  const giveTarget = useRef<(t: Target) => void>(() => {});   // what they pointed at (`pointing.restore`, made below)
+  const { restore: restoreWords } = words;
+  const giveBack = useCallback((text: string, target?: Target) => { restoreWords(text); if (target) giveTarget.current(target); }, [restoreWords]);   // words handed back go in front of what has been typed since: they never replace it; what they pointed at comes back with them
   const interview = useInterviewHost(slug, p, giveBack);
   const replace = useCallback((set: Record<string, string | null>) => {
     const q = new URLSearchParams(search.toString());
@@ -168,6 +171,7 @@ export function WorkspaceFrame({ slug }: { slug: string }) {
   const label = viewLabel(p ?? { kind: 'APP' }, view);
   const mood = p ? moodOf(p, interview.reading) : null;
   const pointing = usePointing({ on: mode !== 'none', cinder, mood, focus: focusComposer, tab, setTab, slug });
+  useLayoutEffect(() => { giveTarget.current = pointing.restore; });
 
   // swap sides: measure where the panes are drawn, swap, then slide them from there (FLIP). A CSS transition on `transform`, not a Web Animation: Cinder
   // sees a transition begin and rides its perch from the first frame, and a second swap in the middle goes on from where the panes are drawn.
@@ -239,12 +243,12 @@ export function WorkspaceFrame({ slug }: { slug: string }) {
   const planning = p?.status === 'SPECCING' || p?.status === 'READY';
   const building = p?.status === 'BUILDING';
   const dispatch = (text: string, taken: Taken | null) => {
-    const back = (ok: boolean) => { if (ok) words.finish(text); else words.restore(text); };   // the words stay kept until it is known they went, and come back if they did not
     const target = pointing.take();   // what they pointed at; none when its piece has since left the document (the chip said so: the words go without it)
+    const back = (ok: boolean) => { if (ok) words.finish(text); else giveBack(text, target); };   // the words stay kept until it is known they went, and come back (with what they pointed at) if they did not
     let ran: Promise<unknown> | undefined;   // a request that makes no run (a brief edit): the character stops working on the piece when it ends
     if (mode === 'answer') {
       words.begin(text);
-      if (target) { ran = interview.edit(text, target); void ran.then((out) => { if (out === 'unsent') words.restore(text); else words.finish(text); }); }   // a change to the piece, never the answer to the question
+      if (target) { ran = interview.edit(text, target); void ran.then((out) => { if (out === 'unsent') giveBack(text, target); else words.finish(text); }); }   // `failed` and `unsaved` give them back inside the edit   // a change to the piece, never the answer to the question
       else void interview.ask(text).then(back);
     }
     else if (mode === 'edit-plan' || (mode === 'fix' && p?.status === 'SPEC_FAILED')) { words.begin(text); void plan.edit(text, view === 'plan' && about ? { page: about.path, ...(about.sec ? { section: about.sec } : {}) } : undefined, target).then(back); }
@@ -329,7 +333,7 @@ export function WorkspaceFrame({ slug }: { slug: string }) {
               <StaleNotice thing={threadStale.thing} read={threadStale.read} />
               <Thread><Interview project={p} setView={setView} />{planThread}{buildThread}{changeThread}{held.map((h) => <YouMsg key={h.key} text={h.text} />)}</Thread>
               <div className="s-composer" data-cinder-scope>
-                <Composer inputRef={composer} mode={mode} value={draft} onChange={setDraft} onSend={send} onStop={stop} chip={chip} point={mode !== 'none' ? { aiming: pointing.aiming, onToggle: pointing.aiming ? pointing.stop : pointing.start } : undefined} images={takes ? attach.chips : undefined} attach={offersImages ? { accept: IMAGE_TYPES, onFiles: attach.add } : undefined} choices={interview.open?.options.length} approve={approving} placeholder={mode === 'answer' && interview.turn?.you ? 'Add more. Studio reads it next' : mode === 'answer' && !interview.open && !interview.reading ? PLACEHOLDER.change : PLACEHOLDER[mode]} />
+                <Composer inputRef={composer} mode={mode} value={draft} onChange={setDraft} onSend={send} onStop={stop} chip={chip} point={mode !== 'none' ? { aiming: pointing.aiming, onToggle: pointing.aiming ? pointing.stop : pointing.start } : undefined} images={takes ? attach.chips : undefined} attach={offersImages ? { accept: IMAGE_TYPES, onFiles: attach.add } : undefined} choices={interview.open?.options.length} approve={approving} placeholder={pointing.aiming ? 'Click what you mean' : mode === 'answer' && interview.turn?.you ? 'Add more. Studio reads it next' : mode === 'answer' && !interview.open && !interview.reading ? PLACEHOLDER.change : PLACEHOLDER[mode]} />
               </div>
             </>,
           }}

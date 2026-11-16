@@ -135,12 +135,15 @@ function makePointer(ui: Ui) {
     if (s.lit || s.target || (s.pop && !s.pop.settled())) s.raf = requestAnimationFrame(frame);
   }
 
+  /** Aiming ends: the character is back in the project's mood. `restore`: nothing was picked (Esc, Cancel), so the tab is as it was and it points at the old target again. */
   const end = (restore: boolean) => {
     if (!s.aiming) return;
     s.aiming = false; ui.aiming(false);
     document.documentElement.removeAttribute('data-aiming');
     setLit(null); say('');
-    if (restore && s.was !== undefined) P.current.setTab(s.was);
+    const { cinder, mood, setTab } = P.current;
+    cinder?.mood(mood ?? 'idle');
+    if (restore) { if (s.was !== undefined) setTab(s.was); const el = mine(); if (el) go(el); }
     s.was = undefined;
   };
   const start = () => {
@@ -152,6 +155,7 @@ function makePointer(ui: Ui) {
     document.documentElement.setAttribute('data-aiming', '');
     if (narrow()) { s.was = p.tab; p.setTab('panel'); }
     if (typing(document.activeElement)) (document.activeElement as HTMLElement).blur();   // nothing is typed while aiming
+    if (p.cinder) { p.cinder.mood('listening'); if (s.target) void p.cinder.home(); }   // the character attends to the hunt, eyes on the pointer (an old target is pointed at again if nothing is picked)
     say(HINT);
     wake();
   };
@@ -179,7 +183,7 @@ function makePointer(ui: Ui) {
     const at = cinder.state().work;   // where it stands to point (a section's page); none: there was no room to show itself, it points from home
     if (at) void cinder.work(at); else { void cinder.home(); cinder.mood('working'); }
     void ran?.then(() => {
-      if (!keeps(el, at)) return;
+      if (s.target || !keeps(el, at)) return;   // a target is back (the edit did not go) or another is picked: it points, it does not go home
       cinder.mood(P.current.mood ?? 'idle');
       void cinder.react('nod').then(() => cinder.home());
     });
@@ -191,6 +195,14 @@ function makePointer(ui: Ui) {
     const el = s.held, { cinder } = P.current;
     drop();
     if (el && cinder && keeps(el)) void cinder.home();
+  };
+  /** The request that carried it did not go: it is back, as it was picked (the chip, the outline, the character pointing), unless another has been picked since. Its piece may have left meanwhile: it is `gone`, and says so. */
+  const restore = (t: Target) => {
+    if (s.target || !P.current.on) return;
+    s.target = t; s.held = find(t.piece!); s.gone = !s.held;
+    ui.target(t); ui.gone(s.gone);
+    if (s.held) go(s.held);
+    wake();
   };
   const reset = () => { end(false); if (s.target) drop(); };
 
@@ -262,7 +274,7 @@ function makePointer(ui: Ui) {
     cinder.onDrop = (x, y) => { const el = pieceAt(x, y); if (el) pick(el); return el; };
     return () => { cinder.onDrop = undefined; };
   };
-  return { start, stop: () => end(true), clear, take, sent, reset, mount, drive, put: (i: Input) => { P.current = i; } };
+  return { start, stop: () => end(true), clear, take, sent, restore, reset, mount, drive, put: (i: Input) => { P.current = i; } };
 }
 
 export type Pointing = ReturnType<typeof usePointing>;
@@ -277,6 +289,6 @@ export function usePointing(input: Input & { /** Another project starts clean. *
   useEffect(() => pointer.mount(), [pointer]);
   useEffect(() => pointer.drive(cinder, on), [pointer, cinder, on]);
   useEffect(() => () => pointer.reset(), [pointer, on, slug]);   // no composer, or another project: nothing is pointed at
-  const { start, stop, clear, take, sent } = pointer;
-  return useMemo(() => ({ aiming, target, gone, start, stop, clear, take, sent }), [aiming, target, gone, start, stop, clear, take, sent]);
+  const { start, stop, clear, take, sent, restore } = pointer;
+  return useMemo(() => ({ aiming, target, gone, start, stop, clear, take, sent, restore }), [aiming, target, gone, start, stop, clear, take, sent, restore]);
 }
