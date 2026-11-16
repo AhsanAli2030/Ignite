@@ -9,7 +9,7 @@ import { toast } from './toast';
 import { tip } from './tooltip-attrs';
 
 /** What rides along with the message: the page the person is on. Removable. */
-export type ComposerChip = { text: string; tip?: string; icon?: string; removeLabel?: string; onRemove?: () => void; /** Technical's mono line (a page's path). */ tech?: string; /** `gone`: what it names is not there any more (quiet). */ state?: 'gone' };
+export type ComposerChip = { text: string; tip?: string; icon?: string; removeLabel?: string; onRemove?: () => void; /** Technical's mono line (a page's path). */ tech?: string; /** `gone`: what it names is not there any more (quiet). */ state?: 'gone'; /** It may take the whole row (words of a sentence), not the usual 240px. */ wide?: boolean };
 /** "Point at something": the crosshair that picks a piece of the screen for the next words to be about (`aiming`: it is on). */
 export type ComposerPoint = { aiming: boolean; onToggle: () => void };
 
@@ -100,7 +100,7 @@ export function Composer({ mode, value, onChange, onSend, onStop, chip, point, i
       {(chip || !!images?.length) && (
         <div className="k-composer__chips">
           {chip && (
-            <span className="k-chip" data-state={chip.state} {...tip(chip.tip)}>
+            <span className="k-chip" data-state={chip.state} data-wide={chip.wide ? '' : undefined} {...tip(chip.tip)}>
               <Icon name={chip.icon ?? 'browser'} size="sm" />
               <span className="k-chip__text">{chip.text}</span>
               {chip.tech && <span className="k-mono s-live-tech">{chip.tech}</span>}

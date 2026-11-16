@@ -72,7 +72,7 @@ function makePointer(ui: Ui) {
   const P = { current: null as unknown as Input };   // what the page last said (`put`): read by events, which come after it has
   const s = {
     aiming: false, lit: null as HTMLElement | null, target: null as Target | null, held: null as Element | null, gone: false, was: undefined as Tab | null | undefined,
-    x: 0, y: 0, raf: 0, last: 0, at: null as Element | null, chain: [] as Element[], key: '',
+    x: 0, y: 0, raf: 0, last: 0, at: null as Element | null, chain: [] as Element[], key: '', covered: false, coverAt: 0,
     outline: null as HTMLElement | null, status: null as HTMLElement | null, pop: null as KilnSpring | null,
   };
 
@@ -91,17 +91,22 @@ function makePointer(ui: Ui) {
   const mine = () => (s.target ? (s.held?.isConnected ? s.held : (s.held = find(s.target.piece!))) : null);
 
   /** The outline: on what is lit, else on the target; inflated by the focus ring's offset, with the piece's radius, clipped to the panes it scrolls in. */
-  function draw(el: Element | null, dt: number) {
+  function draw(el: Element | null, dt: number, now: number) {
     const o = s.outline!, pop = s.pop;
     if (pop && !pop.settled()) pop.step(dt);
     const r = el?.getBoundingClientRect();
     if (!el || !r || !(r.width + r.height)) { o.removeAttribute('data-on'); return; }
-    if (el !== s.at) { s.at = el; s.chain = clipping(el); o.style.setProperty('--r', `${parseFloat(getComputedStyle(el).borderTopLeftRadius) || 0}px`); }
+    const fresh = el !== s.at;
+    if (fresh) { s.at = el; s.chain = clipping(el); o.style.setProperty('--r', `${parseFloat(getComputedStyle(el).borderTopLeftRadius) || 0}px`); }
     let pl = -Infinity, pt = -Infinity, pr = Infinity, pb = Infinity;
     for (const c of s.chain) { const q = c.getBoundingClientRect(); pl = Math.max(pl, q.left); pt = Math.max(pt, q.top); pr = Math.min(pr, q.right); pb = Math.min(pb, q.bottom); }
     // on when some of it is in view and nothing is over it: a zoom drawn over the map covers the piece it was pointed at, and its outline would float on that
-    const cx = (Math.max(r.left, pl) + Math.min(r.right, pr)) / 2, cy = (Math.max(r.top, pt) + Math.min(r.bottom, pb)) / 2;
-    o.toggleAttribute('data-on', r.right > pl && r.left < pr && r.bottom > pt && r.top < pb && (!!s.lit || !!el.contains(document.elementsFromPoint(cx, cy).find((e) => !e.closest(LAYERS)) ?? null)));
+    if (s.lit) s.covered = false;
+    else if (fresh || now - s.coverAt > 120) {   // asked a few times a second, not every frame
+      const cx = (Math.max(r.left, pl) + Math.min(r.right, pr)) / 2, cy = (Math.max(r.top, pt) + Math.min(r.bottom, pb)) / 2;
+      s.coverAt = now; s.covered = !el.contains(document.elementsFromPoint(cx, cy).find((e) => !e.closest(LAYERS)) ?? null);
+    }
+    o.toggleAttribute('data-on', r.right > pl && r.left < pr && r.bottom > pt && r.top < pb && !s.covered);
     o.dataset.state = s.lit ? 'aim' : 'picked';
     const x = r.left - 4, y = r.top - 4, w = r.width + 8, h = r.height + 8, k = (pop?.value ?? 100) / 100;
     const key = [x, y, w, h, pl, pt, pr, pb, k].map((v) => v.toFixed(2)).join();
@@ -122,9 +127,10 @@ function makePointer(ui: Ui) {
     const dt = Math.min((now - s.last) / 1000, .05);
     s.last = now;
     const was = s.held, el = mine();
-    if (was && el && el !== was && P.current.cinder?.state().work === was) go(el);   // the piece was drawn again (a map lit by the pointer): the character goes to the new one, not home
+    const w = P.current.cinder?.state().work;
+    if (was && el && el !== was && w && (w === was || w.contains(el))) go(el);   // the piece was drawn again (a map lit by the pointer): the character points at the new one, not home
     if (s.target && !el !== s.gone) { s.gone = !el; ui.gone(s.gone); }   // none: its piece is not in the document, and the target is gone
-    draw(s.lit ?? el, dt);
+    draw(s.lit ?? el, dt, now);
     if (s.lit || s.target || (s.pop && !s.pop.settled())) s.raf = requestAnimationFrame(frame);
   }
 
@@ -169,9 +175,10 @@ function makePointer(ui: Ui) {
     drop();
     if (!cinder) return;
     if (!el) { void cinder.home(); return; }
-    void cinder.work(el);
+    const at = cinder.state().work;   // where it stands to point (a section's page); none: there was no room to show itself, it points from home
+    if (at) void cinder.work(at); else { void cinder.home(); cinder.mood('working'); }
     void ran?.then(() => {
-      if (cinder.state().work !== el) return;
+      if (!cinder.state().work?.contains(el)) return;
       cinder.mood(P.current.mood ?? 'idle');
       void cinder.react('nod').then(() => cinder.home());
     });
@@ -182,7 +189,7 @@ function makePointer(ui: Ui) {
   const clear = () => {
     const el = s.held, { cinder } = P.current;
     drop();
-    if (el && cinder?.state().work === el) void cinder.home();
+    if (el && cinder?.state().work?.contains(el)) void cinder.home();
   };
   const reset = () => { end(false); if (s.target) drop(); };
 
