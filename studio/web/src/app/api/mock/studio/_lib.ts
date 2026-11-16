@@ -1,5 +1,6 @@
 /** Helpers shared by the STUDIO mock routes. */
 import { NextResponse } from 'next/server';
+import { targetSchema, type Target } from 'studio-shared';
 
 /**
  * Every handler under /api/mock is wrapped in this, and it is the gate: a route is a test double (fixtures, a read of specs/tidemark
@@ -17,6 +18,13 @@ export const bad = (message: string) => NextResponse.json({ message }, { status:
 export const conflict = (message: string) => NextResponse.json({ message }, { status: 409 });
 /** An answer by a refusal's own status and sentence (lib/mock/studio/assets.ts). */
 export const refused = (r: { status: number; message: string }) => NextResponse.json({ message: r.message }, { status: r.status });
+/** A request's `target` (what the person pointed at), checked as the API checks it: undefined when none was sent, null when it is not a target. */
+export const targetOf = (raw: unknown): Target | null | undefined => {
+  if (raw === undefined || raw === null) return undefined;
+  const t = targetSchema.safeParse(raw);
+  return t.success ? t.data : null;
+};
+export const NOT_A_TARGET = 'That isn’t something Studio can be pointed at';
 export const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /** A text/event-stream response fed by an async writer; `send` frames one event. */

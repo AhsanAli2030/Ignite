@@ -8,7 +8,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { z } from 'zod';
-import type { AssetView, Brief, BriefPatch, Coverage, DesignTokens, InterviewEvent, InterviewPatch, LintItem, LiveEvent, RawEntity, RawRole, RawWorkflow, ScreensPlan, SiteBrief, SiteCoverage, SpecCurrent, SpecVersion, StoredJobEvent } from 'studio-shared';
+import type { AssetView, Brief, BriefPatch, Coverage, DesignTokens, InterviewEvent, InterviewPatch, LintItem, LiveEvent, RawEntity, RawRole, RawWorkflow, ScreensPlan, SiteBrief, SiteCoverage, SpecCurrent, SpecVersion, StoredJobEvent, Target } from 'studio-shared';
 import { containerSchema, settingsSchema } from '@/lib/mock/studio/schemas';
 import type { BriefVersion, Job, Message, Project, Settings, SpecNode } from '@/lib/mock/studio/schemas';
 import { outboxMessageSchema, siteBriefVersionSchema, siteViewSchema, type SiteBriefVersion, type SiteView } from '@/lib/mock/studio/site/schemas';
@@ -405,22 +405,22 @@ export function useApproveBrief(slug: string) {
 export function useEditSpec(slug: string) {
   const qc = useQueryClient();
   return useMutation({
-    // `page`: the page of the plan the words are about (the one zoomed into), `section`: the part or step of it that was pressed. The API reads `prompt` and no more today
-    mutationFn: (x: string | { prompt: string; page: string; section?: string }) => call<Job>(`/projects/${slug}/spec/edit`, { method: 'POST', body: JSON.stringify(typeof x === 'string' ? { prompt: x } : x) }),
+    // `page`: the page of the plan the words are about (the one zoomed into), `section`: the part or step of it that was pressed. `target`: what they pointed at. The API reads `prompt` and no more today
+    mutationFn: (x: string | { prompt: string; page?: string; section?: string; target?: Target }) => call<Job>(`/projects/${slug}/spec/edit`, { method: 'POST', body: JSON.stringify(typeof x === 'string' ? { prompt: x } : x) }),
     onSuccess: () => { qc.invalidateQueries({ queryKey: keys.jobs(slug) }); qc.invalidateQueries({ queryKey: keys.project(slug) }); },
   });
 }
 
 /**
  * A change to the running app, in the person's words (the Preview's chat). `page`: the page they are looking at,
- * so "make this bigger" means that page. `assets`: the keys of the project's images that go with it (an app's; at most six).
+ * so "make this bigger" means that page. `assets`: the keys of the project's images that go with it (an app's; at most six). `target`: what they pointed at.
  */
 export function useRequestChange(slug: string) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (req: string | { prompt: string; page?: string | null; assets?: string[] }) => {
-      const { prompt, page, assets } = typeof req === 'string' ? { prompt: req, page: null, assets: undefined } : req;
-      return call<Job>(`/projects/${slug}/changes`, { method: 'POST', body: JSON.stringify({ prompt, ...(page ? { page } : {}), ...(assets?.length ? { assets } : {}) }) });
+    mutationFn: (req: string | { prompt: string; page?: string | null; assets?: string[]; target?: Target }) => {
+      const { prompt, page, assets, target } = typeof req === 'string' ? { prompt: req, page: null, assets: undefined, target: undefined } : req;
+      return call<Job>(`/projects/${slug}/changes`, { method: 'POST', body: JSON.stringify({ prompt, ...(page ? { page } : {}), ...(assets?.length ? { assets } : {}), ...(target ? { target } : {}) }) });
     },
     onSuccess: () => { qc.invalidateQueries({ queryKey: keys.jobs(slug) }); qc.invalidateQueries({ queryKey: keys.project(slug) }); },
   });
@@ -672,9 +672,9 @@ export async function* followInterview(slug: string, signal?: AbortSignal): Asyn
 
 /**
  * Sends words the person wrote into the brief (a sentence of their own, "Take out: …") and yields the events of their being read:
- * `brief.patch` and `coverage`, then `edit.done`. It is not an answer: no question comes back, no message is made.
+ * `brief.patch` and `coverage`, then `edit.done`. It is not an answer: no question comes back, no message is made. `target`: the piece of the brief they pointed at.
  */
-export const editBrief = (slug: string, text: string, signal?: AbortSignal) => streamed(`/projects/${slug}/brief/edits`, text, signal);
+export const editBrief = (slug: string, text: string, signal?: AbortSignal, target?: Target) => streamed(`/projects/${slug}/brief/edits`, text, signal, target ? { target } : {});
 
 /**
  * Subscribes to a job's events. EventSource reconnects with Last-Event-ID by itself after a drop; a stream that closes

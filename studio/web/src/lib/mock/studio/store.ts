@@ -2,7 +2,7 @@
  * In-memory state behind the mock routes (one copy per dev server, kept on globalThis so hot reload
  * doesn't reset it). Job progress is derived from the wall clock against a recorded script.
  */
-import { ASSET_PENDING, PRICED_MODELS, applyPatch, briefSchema, coverage, emptyBrief, isBlocked, lint, LOOK_REQUEST, pickVersion, rankVersions, stoppedAfter, tileNeed, tilePicture, type AnswerEffects, type Brief, type BriefPatch, type JobEvent, type SpecCurrent, type SpecVersion, type StoredJobEvent, type VersionJob, type VersionRefusal } from 'studio-shared';
+import { ASSET_PENDING, PRICED_MODELS, applyPatch, briefSchema, coverage, emptyBrief, isBlocked, lint, LOOK_REQUEST, pickVersion, rankVersions, stoppedAfter, tileNeed, tilePicture, type AnswerEffects, type Brief, type BriefPatch, type JobEvent, type SpecCurrent, type SpecVersion, type StoredJobEvent, type Target, type VersionJob, type VersionRefusal } from 'studio-shared';
 import { ACCENTS, BRIEFS, TRANSCRIPTS, harbourMid } from './fixtures';
 import { messagesOf, seededAs, startedAs } from './previews';
 import { DOCS, buildRun, changeRun, failingRun, harbourChanges, passingRun, scriptLength, specRun, type Scripted } from './job-scripts';
@@ -22,6 +22,8 @@ type ProjectRow = {
 type JobRow = {
   id: string; number: number; slug: string; kind: 'SPEC' | 'BUILD' | 'CHANGE'; briefVersion: number; script: Scripted[]; startedAt: number; cancelledAt?: number; port: number;
   prompt?: string | null; approvedAt?: string | null; ref?: string | null; pagePath?: string | null;
+  /** What the person pointed at (a plan edit or a change). */
+  target?: Target;
   /** A CHANGE: the keys of the project's images attached to the request. */
   assets?: string[];
   /** Scripted offset (s) after which nothing more happens: the job stays RUNNING (a held scenario, until it is stopped). */
@@ -153,7 +155,7 @@ export function jobView(j: JobRow): Job {
   return {
     id: j.id, number: j.number, projectSlug: j.slug, briefVersion: j.briefVersion, status, phase: phase?.phase ?? 'queued', kind: j.kind,
     prompt: j.prompt ?? null, approvedAt: j.approvedAt ?? null, ref: j.ref ?? null, reply: reply?.text ?? null, needsSpec: reply?.needsSpec ?? null, unchanged: !!reply?.needsSpec || reply?.unchanged,
-    title: reply?.title ?? named?.title ?? null, pagePath: j.pagePath ?? null,
+    title: reply?.title ?? named?.title ?? null, pagePath: j.pagePath ?? null, target: j.target ?? null,
     assets: forJob(db(), j.slug, j.assets ?? []),
     costUsd: usage?.costUsd ?? 0, turns: usage?.turns ?? 0, billing: 'api-key',
     webPort: built ? j.port : null, apiPort: built ? j.port + 1 : null,
@@ -208,7 +210,7 @@ export function startSpec(slug: string): Job {
 }
 
 /** A change to the plan in the person's words, or a new look only. Needs a plan to start from. */
-export function editSpec(slug: string, prompt: string, lookOnly = false): Job | string {
+export function editSpec(slug: string, prompt: string, lookOnly = false, target?: Target): Job | string {
   if (busy(slug)) return 'Something is already running for this project';
   if (!hasPlan(slug)) return 'There is no plan to change yet';
   const prev = planFor(slug)!;
@@ -216,7 +218,7 @@ export function editSpec(slug: string, prompt: string, lookOnly = false): Job | 
   // the one change the prototype knows how to make to the data (Harbour's version 2)
   const next = lookOnly ? shiftLook(prev) : /emergency contact/i.test(prompt) && slug === 'harbour' ? planOf(slug, brief.data, 2) : prev;
   db().plans[slug] = next;
-  return jobView(queue(slug, 'SPEC', specRun(next, { prev, edit: lookOnly ? undefined : prompt, lookOnly }), { prompt: lookOnly ? LOOK_REQUEST : prompt }));
+  return jobView(queue(slug, 'SPEC', specRun(next, { prev, edit: lookOnly ? undefined : prompt, lookOnly }), { prompt: lookOnly ? LOOK_REQUEST : prompt, target }));
 }
 
 /** The change a live Harbour's plan has had: what plan-spec.js's version 2 holds. */
@@ -261,7 +263,7 @@ export function retryJob(id: string): Job | string {
   const j = findJob(id);
   if (!j) return 'No such job';
   if (busy(j.slug)) return 'Something is already running for this project';
-  if (j.kind === 'SPEC') return j.prompt && j.prompt !== LOOK_REQUEST ? editSpec(j.slug, j.prompt) : j.prompt ? editSpec(j.slug, j.prompt, true) : startSpec(j.slug);
+  if (j.kind === 'SPEC') return j.prompt && j.prompt !== LOOK_REQUEST ? editSpec(j.slug, j.prompt, false, j.target) : j.prompt ? editSpec(j.slug, j.prompt, true) : startSpec(j.slug);
   return startBuild(j.slug);
 }
 
@@ -288,14 +290,14 @@ export function cancelJob(id: string) {
 const SHOTS: Record<string, string> = { harbour: '/api/mock/studio/app-shot/harbour' };
 
 /** A change to the running app, in the person's words (a CHANGE job); `assets`: the keys of the project's images that go with it (already checked). */
-export function requestChange(slug: string, prompt: string, pagePath?: string | null, assets: string[] = []): Job | string {
+export function requestChange(slug: string, prompt: string, pagePath?: string | null, assets: string[] = [], target?: Target): Job | string {
   if (!jobsFor(slug).some((j) => j.kind === 'BUILD' && j.status === 'PASSED')) return 'Build the app before asking for changes';
   if (busy(slug)) return 'Something is already running for this project';
   const pages = planFor(slug)!.screens.pages;
   const page = pages.find((p) => p.path === pagePath) ?? pages[0];
   const needsData = /emergency contact|\bnew (field|record|table)\b/i.test(prompt) ? (/emergency contact/i.test(prompt) ? 'Keep each patient’s emergency contact' : prompt) : undefined;
   const images = forJob(db(), slug, assets).map((a) => a.label);
-  return jobView(queue(slug, 'CHANGE', changeRun(prompt, page, { needsData, shots: SHOTS[slug], images }), { prompt, pagePath: pagePath ?? null, ...(assets.length ? { assets } : {}) }));
+  return jobView(queue(slug, 'CHANGE', changeRun(prompt, page, { needsData, shots: SHOTS[slug], images }), { prompt, pagePath: pagePath ?? null, target, ...(assets.length ? { assets } : {}) }));
 }
 
 /**

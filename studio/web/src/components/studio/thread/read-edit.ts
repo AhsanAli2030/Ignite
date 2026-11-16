@@ -1,5 +1,5 @@
 import type { QueryClient } from '@tanstack/react-query';
-import { BRIEF_UNSAVED, EDIT_DROPPED, EDIT_NOTHING, INTERVIEW_READ_FAILED, INTERVIEW_RUN_GRACE_MS, INTERVIEW_TURN_LIMIT_MS, PROJECT_ARCHIVED, type InterviewEvent } from 'studio-shared';
+import { BRIEF_UNSAVED, EDIT_DROPPED, EDIT_NOTHING, INTERVIEW_READ_FAILED, INTERVIEW_RUN_GRACE_MS, INTERVIEW_TURN_LIMIT_MS, PROJECT_ARCHIVED, type InterviewEvent, type Target } from 'studio-shared';
 import { toast } from '@/components/kiln/toast';
 import { StudioError, editBrief, keys } from '@/lib/studio/api';
 import { STUDIO_BUSY, isBusy } from '@/lib/studio/failure';
@@ -27,10 +27,10 @@ export const TAKE_OUT_UNSENT = 'Studio isn’t answering, so that sentence is st
  *    that it failed, reads the brief at once, and again when the server's run would have timed out and saved (the limit and its grace).
  */
 export type EditOutcome = 'recorded' | 'nothing' | 'unsaved' | 'failed' | 'unsent' | 'dropped';
-export async function readEdit(qc: QueryClient, slug: string, text: string, onEvent: (e: InterviewEvent) => void): Promise<EditOutcome> {
+export async function readEdit(qc: QueryClient, slug: string, text: string, onEvent: (e: InterviewEvent) => void, target?: Target): Promise<EditOutcome> {
   let outcome: EditOutcome = 'dropped', final = false, heard = false, archived = false, busy = false;
   try {
-    for await (const e of editBrief(slug, text)) {
+    for await (const e of editBrief(slug, text, undefined, target)) {
       heard = true;
       onEvent(e);
       if (e.type === 'edit.done') [outcome, final] = [e.applied > 0 ? 'recorded' : 'nothing', true];

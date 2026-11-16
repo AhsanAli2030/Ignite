@@ -5,7 +5,7 @@
  */
 import {
   applySitePatch, emptySiteBrief, isBlocked, LOOK_REQUEST, siteBriefSchema, siteCoverage, readInterview, siteLint, siteQuestionsLeft, siteReady, SITE_APPROVE_AT, tileNeed, tilePicture,
-  type AnswerEffects, type BriefPatch, type JobEvent, type SiteAsset, type SiteBrief, type SiteLook, type SitePlan, type StoredJobEvent,
+  type AnswerEffects, type BriefPatch, type JobEvent, type SiteAsset, type SiteBrief, type SiteLook, type SitePlan, type StoredJobEvent, type Target,
 } from 'studio-shared';
 import type { Container, Job, Message, Project, ProjectStatus } from '../schemas';
 import type { Scripted } from '../job-scripts';
@@ -25,6 +25,8 @@ type Row = {
 type JobRow = {
   id: string; number: number; slug: string; kind: 'SPEC' | 'BUILD' | 'CHANGE'; briefVersion: number; script: Scripted[];
   startedAt: number; cancelledAt?: number; port: number; prompt?: string | null; ref?: string | null; pagePath?: string | null; approvedAt?: string | null;
+  /** What the person pointed at (a plan edit or a change). */
+  target?: Target;
   /** Scripted offset (s) after which nothing more happens: the job stays RUNNING (a held scenario, until it is stopped). */
   hold?: number;
   /** The seed's build that never stays over (Lumen Weddings): it starts again once it has been over for a while. */
@@ -120,7 +122,7 @@ function jobView(j: JobRow): Job {
   return {
     id: j.id, number: j.number, projectSlug: j.slug, briefVersion: j.briefVersion, status, phase: phase?.phase ?? 'queued', kind: j.kind,
     prompt: j.prompt ?? null, approvedAt: j.approvedAt ?? null, ref: j.ref ?? null, reply: reply?.text ?? null, needsSpec: null, unchanged: false,
-    title: reply?.title ?? null, pagePath: j.pagePath ?? null, assets: [],
+    title: reply?.title ?? null, pagePath: j.pagePath ?? null, target: j.target ?? null, assets: [],
     costUsd: usage?.costUsd ?? 0, turns: usage?.turns ?? 0, billing: 'subscription',
     webPort: passed ? j.port : null, apiPort: null,
     error: (ev.find((e) => e.type === 'error') as { message?: string } | undefined)?.message ?? null,
@@ -349,7 +351,7 @@ export function approvePlan(slug: string): { spec: Job; job: Job } | string {
   return { spec: jobView(spec), job };
 }
 
-export function editPlan(slug: string, prompt: string, lookOnly = false): Job | string {
+export function editPlan(slug: string, prompt: string, lookOnly = false, target?: Target): Job | string {
   if (busy(slug)) return 'Something is already running for this site';
   const plan = sdb().plans[slug];
   const look = sdb().looks[slug];
@@ -362,7 +364,7 @@ export function editPlan(slug: string, prompt: string, lookOnly = false): Job | 
   }
   const next = applyEdit(plan, prompt);
   sdb().plans[slug] = next;
-  return queue(slug, 'SPEC', planRun(next, look, { edit: prompt, before }), { prompt });
+  return queue(slug, 'SPEC', planRun(next, look, { edit: prompt, before }), { prompt, target });
 }
 
 /**
@@ -499,12 +501,12 @@ export function setSiteScenario(slug: string, status: ProjectStatus, { play = fa
 
 /* ---------- changes ---------- */
 
-export function requestSiteChange(slug: string, prompt: string, pagePath?: string | null): Job | string {
+export function requestSiteChange(slug: string, prompt: string, pagePath?: string | null, target?: Target): Job | string {
   if (!siteJobsFor(slug).some((j) => j.kind === 'BUILD' && j.status === 'PASSED')) return 'Build the site before asking for changes';
   if (busy(slug)) return 'Something is already running for this site';
   const plan = sdb().plans[slug]!;
   const page = plan.pages.find((p) => p.path === (pagePath ?? '/')) ?? plan.pages[0];
-  return queue(slug, 'CHANGE', changeRun(prompt, { key: page.key, title: page.title, path: page.path }), { prompt, pagePath: pagePath ?? null });
+  return queue(slug, 'CHANGE', changeRun(prompt, { key: page.key, title: page.title, path: page.path }), { prompt, pagePath: pagePath ?? null, target });
 }
 
 export function undoSiteChange(slug: string, id: string): Job | string {

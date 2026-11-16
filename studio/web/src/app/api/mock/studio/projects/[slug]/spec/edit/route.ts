@@ -1,4 +1,4 @@
-import { bad, mockRoute, notFound, ok } from '../../../../_lib';
+import { NOT_A_TARGET, bad, mockRoute, notFound, ok, targetOf } from '../../../../_lib';
 import { editSpec, projectRow } from '@/lib/mock/studio/store';
 import { editPlan, isSite } from '@/lib/mock/studio/site/store';
 
@@ -8,8 +8,10 @@ type Ctx = { params: Promise<{ slug: string }> };
 export const POST = mockRoute(async (req: Request, { params }: Ctx) => {
   const { slug } = await params;
   if (!isSite(slug) && !projectRow(slug)) return notFound('No such project');
-  const { prompt } = (await req.json().catch(() => ({}))) as { prompt?: string };
+  const { prompt, target: asked } = (await req.json().catch(() => ({}))) as { prompt?: string; target?: unknown };
   if (!prompt || prompt.trim().length < 4) return bad('Describe the change you want');
-  const r = isSite(slug) ? editPlan(slug, prompt.trim()) : editSpec(slug, prompt.trim());
+  const target = targetOf(asked);
+  if (target === null) return bad(NOT_A_TARGET);
+  const r = isSite(slug) ? editPlan(slug, prompt.trim(), false, target) : editSpec(slug, prompt.trim(), false, target);
   return typeof r === 'string' ? bad(r) : ok(r, 201);
 });

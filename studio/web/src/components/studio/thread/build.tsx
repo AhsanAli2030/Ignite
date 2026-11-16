@@ -94,8 +94,8 @@ export function useBuildHost(slug: string, p: Project | undefined, giveBack: (te
     if (!pending || pending.sent || p?.status !== 'LIVE' || sending.current) return;
     sending.current = true;
     const text = pending.texts.join('\n');
-    requestChange(text, {
-      onSuccess: () => setPending({ texts: pending.texts, sent: true }),
+    requestChange(pending.target ? { prompt: text, target: pending.target } : text, {
+      onSuccess: () => setPending({ texts: pending.texts, sent: true, target: pending.target }),
       onError: (e) => { toast.error(actionFailed(e, 'Studio couldn’t start that change.')); setPending(null); latest.current.giveBack(text); },
       onSettled: () => { sending.current = false; },
     });
@@ -115,6 +115,8 @@ export function useBuildHost(slug: string, p: Project | undefined, giveBack: (te
     /** Words sent while it builds or needs help, as they were sent, until their change is in the thread; `waiting` while they wait for the app to run. */
     words: pending && !(pending.sent && jobs?.some((j) => j.kind === 'CHANGE' && j.prompt === pending.texts.join('\n'))) ? pending.texts : null,
     waiting: !!pending && !pending.sent,
+    /** What the words in `words` pointed at. */
+    target: pending?.target,
     tries,
     /** Which action is on its way: Fix it for me and Carry on are `continue`, Try again is `retry`. */
     acting: acting ? doing?.action ?? null : null,
@@ -156,7 +158,7 @@ export function BuildThread({ project: p, setView }: { project: Project | undefi
   return (
     <>
       {build.turns.map((t, i) => <BuildTurn key={t.runs[0].job.id} turn={t} newest={i === build.turns.length - 1} project={p} setView={setView} />)}
-      {build.words?.map((t, i) => <YouMsg key={i} text={t} />)}
+      {build.words?.map((t, i) => <YouMsg key={i} text={t} target={i === build.words!.length - 1 ? build.target : undefined} />)}
       {build.waiting && <StudioLine text={LATER} />}
     </>
   );
@@ -199,7 +201,7 @@ function TurnBody({ turn, newest, project: p, setView }: { turn: Turn; newest: b
       )}
       {helped && card && (newest || card === 'fixed') && (
         <ErrorCard
-          title="The build didn’t finish" enter={helped.run.watched}
+          title="The build didn’t finish" enter={helped.run.watched} piece={{ key: `job:${helped.job.id}`, label: 'The failed build' }}
           sentence={sentence}
           details={detailsOf(helped.run.error, helped.run.outcome?.stop?.detail, helped.run.outcome?.summary)}
           context={`build ${helped.job.number}${failedPage?.path ? ` · page ${failedPage.path}` : ''} · attempt ${ATTEMPTS - build.tries} of ${ATTEMPTS}`}

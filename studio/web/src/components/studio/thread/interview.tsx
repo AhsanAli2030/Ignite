@@ -25,7 +25,7 @@
  */
 import { useQueryClient } from '@tanstack/react-query';
 import { createContext, useContext, useEffect, useRef, useState } from 'react';
-import { BRIEF_UNSAVED, INTERVIEW_READ_FAILED, NOTE_MAX, applyPatch, applySitePatch, patchOfEvent, type Brief, type BriefPatch, type InterviewEvent, type SiteBrief } from 'studio-shared';
+import { BRIEF_UNSAVED, INTERVIEW_READ_FAILED, NOTE_MAX, applyPatch, applySitePatch, patchOfEvent, type Brief, type BriefPatch, type InterviewEvent, type SiteBrief, type Target } from 'studio-shared';
 import { Answered, AnsweredFold } from '@/components/kiln/answered';
 import { ApprovalCard } from '@/components/kiln/approval';
 import { StudioLine, YouMsg } from '@/components/kiln/msg';
@@ -271,12 +271,12 @@ export function useInterviewHost(slug: string, p: Project | undefined, giveBack:
    * and words that failed or were refused come back to the composer; words that never reached Studio (`unsent`) stay in the document, which sends them
    * again when the browser is online.
    */
-  const runEdit = async (text: string) => {
+  const runEdit = async (text: string, target?: Target) => {
     const site = latest.current.kind === 'SITE';
     let brief: Brief | SiteBrief | null = qc.getQueryData<{ data: Brief | SiteBrief }>(keys.brief(slug))?.data ?? null;
     const outcome = await readEdit(qc, slug, text, (e) => {
       if (e.type === 'brief.patch' && brief) { const next = applied(brief, e, site); if (next !== brief) setLive((brief = next)); }
-    });
+    }, target);
     setLive(null);
     if ((outcome === 'failed' || outcome === 'unsaved') && !text.startsWith('Take out: ')) giveBack(text);   // the person's sentence is in no brief: it is in the composer
     return outcome;
@@ -318,10 +318,10 @@ export function useInterviewHost(slug: string, p: Project | undefined, giveBack:
     answering,
     /** The person's answer to Studio, after any turn under way. Resolves true when Studio read it. */
     ask: (text: string, picked?: number) => queue(() => run(text, picked)),
-    /** Words the person wrote into the brief, after any turn under way: not an answer, so the open question stays open. Resolves how it ended (read-edit.ts `EditOutcome`: `unsent` is for words that never reached Studio). */
-    edit: (text: string): Promise<EditOutcome> => {
+    /** Words the person wrote into the brief (`target`: the piece they pointed at), after any turn under way: not an answer, so the open question stays open. Resolves how it ended (read-edit.ts `EditOutcome`: `unsent` is for words that never reached Studio). */
+    edit: (text: string, target?: Target): Promise<EditOutcome> => {
       let out: EditOutcome = 'failed';
-      return queue(async () => { out = await runEdit(text); return out === 'recorded'; }).then(() => out);
+      return queue(async () => { out = await runEdit(text, target); return out === 'recorded'; }).then(() => out);
     },
     /** Words that did not save go back to the composer. */
     keep: giveBack,

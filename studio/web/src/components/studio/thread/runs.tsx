@@ -5,7 +5,7 @@
  * subscriptions, how long a replay's burst lasts, and Studio's line written in word by word.
  */
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
-import type { LiveEvent, StoredJobEvent } from 'studio-shared';
+import type { LiveEvent, StoredJobEvent, Target } from 'studio-shared';
 import { StudioLine, type Think } from '@/components/kiln/msg';
 import type { Job } from '@/lib/mock/studio/schemas';
 import { subscribeJob } from '@/lib/studio/api';
@@ -36,7 +36,7 @@ export function followJob(id: string, onEvent: (e: StoredJobEvent, burst: boolea
  * that wait are kept (use-kept-words.ts `queuedKey`).
  */
 export function useQueuedWords(giveBack: (text: string) => void, store?: string) {
-  const [pending, setPending] = useState<{ texts: string[]; sent: boolean } | null>(null);
+  const [pending, setPending] = useState<{ texts: string[]; sent: boolean; /** What they pointed at: the last that did, when several go as one. */ target?: Target } | null>(null);
   // the words still waiting are kept in session storage (`store`), so a reload or a session that ends does not drop what the thread said it had taken
   useEffect(() => { if (store) writeList(store, pending && !pending.sent ? pending.texts : []); }, [pending, store]);
   const latest = useRef({ pending, giveBack });
@@ -48,9 +48,9 @@ export function useQueuedWords(giveBack: (text: string) => void, store?: string)
     setPending(null);
     latest.current.giveBack(q.texts.join('\n'));
   }, []);
-  const queue = useCallback((text: string) => {
+  const queue = useCallback((text: string, target?: Target) => {
     if (store) writeList(store, [...readList(store), text]);   // at once: not in the next effect
-    setPending((q) => (q && !q.sent ? { texts: [...q.texts, text], sent: false } : { texts: [text], sent: false }));
+    setPending((q) => (q && !q.sent ? { texts: [...q.texts, text], sent: false, target: target ?? q.target } : { texts: [text], sent: false, target }));
   }, [store]);
   return { pending, setPending, latest, returnQueued, queue };
 }

@@ -70,14 +70,20 @@ export type YouImage = { name: string; href?: string };
 /**
  * Kiln's `k-msg--you`: the person's words as typed, in a quiet block. `[[Today|page:today]]` in `text` is a mention. `page` is
  * where they sent it from: a chip that opens it (its path shows in Technical). `images` are what they attached: a chip each,
- * which opens the image in its own tab.
+ * which opens the image in its own tab. `target`: what they pointed at, a chip that only names it.
  */
-export function YouMsg({ text, page, images }: { text: string; page?: { name: string; path?: string; onOpen?: () => void }; images?: YouImage[] }) {
+export function YouMsg({ text, page, images, target }: { text: string; page?: { name: string; path?: string; onOpen?: () => void }; images?: YouImage[]; target?: { label: string } }) {
   const pageChip = page && (
     <button type="button" className="k-msg__chip" {...tip(`Open ${page.name}`)} onClick={page.onOpen}>
       <Icon name="browser" size="sm" />
       <span className="k-msg__page">{page.name}{page.path && <span className="k-msg__path">{page.path}</span>}</span>
     </button>
+  );
+  const targetChip = target && (
+    <span className="k-msg__chip k-msg__chip--static" {...tip('What this was about')}>
+      <Icon name="cursor-click" size="sm" />
+      <span className="k-msg__page">{target.label}</span>
+    </span>
   );
   // an image opens in its own tab (a button, as the page chip is); one that was removed is a plain label
   const imageChips = images?.map((x, i) => {
@@ -89,7 +95,7 @@ export function YouMsg({ text, page, images }: { text: string; page?: { name: st
   return (
     <div className="k-msg k-msg--you">
       <p className="k-msg__text"><Mentions text={text} /></p>
-      {imageChips?.length ? <div className="s-you-chips">{pageChip}{imageChips}</div> : pageChip}
+      {imageChips?.length || targetChip ? <div className="s-you-chips">{pageChip}{targetChip}{imageChips}</div> : pageChip}
     </div>
   );
 }

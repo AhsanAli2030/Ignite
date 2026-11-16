@@ -11,7 +11,7 @@
  */
 import { useQueryClient } from '@tanstack/react-query';
 import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { type Brief, type MapData, mapFromBrief, mapFromPlan, pascal, readSiteMap, type SiteBrief, withDetails } from 'studio-shared';
+import { type Brief, type MapData, mapFromBrief, mapFromPlan, pascal, readSiteMap, type SiteBrief, type Target, withDetails } from 'studio-shared';
 import { ApprovalCard } from '@/components/kiln/approval';
 import { ErrorCard } from '@/components/kiln/error-card';
 import { StudioLine, YouMsg } from '@/components/kiln/msg';
@@ -139,8 +139,8 @@ export function usePlanHost(slug: string, p: Project | undefined, giveBack: (tex
     if (!pending || pending.sent || p?.status !== 'SPEC_READY' || sending.current) return;
     sending.current = true;
     const text = pending.texts.join('\n');
-    editSpec(text, {
-      onSuccess: () => setPending({ texts: [text], sent: true }),
+    editSpec(pending.target ? { prompt: text, target: pending.target } : text, {
+      onSuccess: () => setPending({ texts: [text], sent: true, target: pending.target }),
       onError: (e) => { toast.error(actionFailed(e, 'Studio couldn’t start that change.')); setPending(null); words.latest.current.giveBack(text); },
       onSettled: () => { sending.current = false; },
     });
@@ -160,8 +160,9 @@ export function usePlanHost(slug: string, p: Project | undefined, giveBack: (tex
     lookup: (jobId: string): 'loading' | 'ready' | 'failed' => (!app || !planned ? 'ready'
       : !versions ? (versionList.error ? 'failed' : 'loading')
       : !versions.some((v) => v.jobId === jobId) && (reading || behind || jobs?.find((j) => j.id === jobId)?.status !== 'PASSED') ? 'loading' : 'ready'),
-    /** Words waiting for the plan, each as it was sent. */
+    /** Words waiting for the plan, each as it was sent, and what they pointed at. */
     pending: waiting,
+    pendingTarget: pending?.target,
     map,
     /** The brief and the jobs this is made from: loading, or why not. */
     read,
@@ -177,14 +178,14 @@ export function usePlanHost(slug: string, p: Project | undefined, giveBack: (tex
     },
     carryOn: () => { if (newest && !retrying) act({ id: newest.job.id, action: 'retry' }, { onError: (e) => toast.error(actionFailed(e, 'Studio couldn’t carry on.', 'This run isn’t here any more.')) }); },
     retrying,
-    /** A change in words: re-plans what it touches. Resolves false when it couldn't start. */
-    edit: (text: string, about?: { page: string; section?: string }) => editSpecAsync(about ? { prompt: text, ...about } : text).then(() => true, (e) => { toast.error(actionFailed(e, 'Studio couldn’t start that change.')); return false; }),
+    /** A change in words: re-plans what it touches. `target`: what they pointed at. Resolves false when it couldn't start. */
+    edit: (text: string, about?: { page: string; section?: string }, target?: Target) => editSpecAsync(about || target ? { prompt: text, ...about, ...(target ? { target } : {}) } : text).then(() => true, (e) => { toast.error(actionFailed(e, 'Studio couldn’t start that change.')); return false; }),
     /** Words sent while Studio plans: shown now, sent when the plan is ready (several go as one change). */
     queue: words.queue,
     approve: (onDone: () => void) => approveSpec(undefined, { onSuccess: onDone, onError: (e) => toast.error(actionFailed(e, 'The plan wasn’t approved.')) }),
     approving: approvePending || approved,
     anotherLook: () => tryLook(undefined, { onError: (e) => toast.error(actionFailed(e, 'Another look couldn’t start.')) }),
-  }), [slug, list, newest, versions, reading, behind, jobs, app, planned, versionList.error, waiting, map, read, unreadable, siteFold, act, retrying, editSpecAsync, approveSpec, approvePending, approved, tryLook, returnQueued, words.queue]);
+  }), [slug, list, newest, versions, reading, behind, jobs, app, planned, versionList.error, waiting, pending?.target, map, read, unreadable, siteFold, act, retrying, editSpecAsync, approveSpec, approvePending, approved, tryLook, returnQueued, words.queue]);
 }
 
 export type PlanHost = ReturnType<typeof usePlanHost>;
@@ -222,7 +223,7 @@ export function PlanThread({ project: p, setView }: { project: Project | undefin
     <>
       {plan.runs.map(({ job, run }, i) => (folded && i < plan.runs.length - 1 ? null
         : <Turn key={job.id} job={job} run={run} index={i + 1} next={plan.runs[i + 1]?.run} newest={i === plan.runs.length - 1} folded={folded} project={p} setView={setView} />))}
-      {plan.pending?.map((t, i) => <YouMsg key={i} text={t} />)}
+      {plan.pending?.map((t, i) => <YouMsg key={i} text={t} target={i === plan.pending!.length - 1 ? plan.pendingTarget : undefined} />)}
     </>
   );
 }
@@ -279,7 +280,7 @@ function Turn({ job, run, index, next, newest, folded, project: p, setView }: { 
   if (folded) return card;
   return (
     <>
-      {run.kind === 'edit' && job.prompt && <YouMsg text={job.prompt} />}
+      {run.kind === 'edit' && job.prompt && <YouMsg text={job.prompt} target={job.target ?? undefined} />}
       {run.kind === 'first' && run.watched && <Streamed text={site ? SITE_INTRO : INTRO} />}
       {say && <Line text={say} stream={run.watched} />}
       <Steps steps={stepItems(run.steps)} enter={run.watched} />
@@ -290,7 +291,7 @@ function Turn({ job, run, index, next, newest, folded, project: p, setView }: { 
       )}
       {run.outcome && !ok && !stopped && newest && (
         <ErrorCard
-          title="The plan didn’t finish" enter={run.watched}
+          title="The plan didn’t finish" enter={run.watched} piece={{ key: `job:${job.id}`, label: 'The failed plan' }}
           sentence={checked ? 'The plan didn’t pass its checks, so it can’t be built yet.' : 'Studio couldn’t finish the plan, so it can’t be built yet.'}
           details={detailsOf(run.error ?? run.outcome.summary, ...(fold?.issues.map((x) => `${x.where}: ${x.message}`) ?? []))}
           // a run that did not pass is not a version: an app's says so; a website's plan keeps its count

@@ -4,7 +4,7 @@
  * Nest endpoints must satisfy the same schemas (the UI Contract).
  */
 import { z } from 'zod';
-import { briefSchema, type AnswerEffects, type TilePicture } from 'studio-shared';
+import { briefSchema, targetSchema, type AnswerEffects, type TilePicture } from 'studio-shared';
 
 /** LIVE: the last build passed and the app answers on its port; STOPPED: it passed but isn't running. */
 /** SPECCING: the Spec stage is writing the data model and workflows; SPEC_READY: they passed and await approval. */
@@ -100,6 +100,8 @@ export const jobSchema = z.object({
   /** A CHANGE's short name (its card in the Preview's chat), and the page the person was on when they asked. */
   title: z.string().nullable().optional(),
   pagePath: z.string().nullable().optional(),
+  /** What the person pointed at when they asked (a plan edit or a CHANGE): the chip their words carry in the thread. */
+  target: targetSchema.nullable().optional(),
   /** A CHANGE's attached images (item 3), as the store has them now: one removed since reads "Removed image" and has no url. */
   assets: z.array(z.object({ key: z.string(), label: z.string(), url: z.string().optional() })).default([]),
   costUsd: z.number(),
