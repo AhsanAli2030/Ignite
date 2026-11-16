@@ -48,10 +48,10 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const openable = (path?: string | null): path is string => !!path && !path.includes('[');
 
 /**
- * `giveBack`: words Studio couldn't take go back to the composer. `giveBackImages`: so do the images of a request made again from the
+ * `giveBack`: words Studio couldn't take go back to the composer, with what they pointed at. `giveBackImages`: so do the images of a request made again from the
  * thread (`retry`); `gone`: one of them was reported gone, so the chips of those that no longer exist go.
  */
-export function useChangeHost(slug: string, p: Project | undefined, giveBack: (text: string) => void, giveBackImages: (images: ChangeAsset[], gone: boolean) => void, setView: (v: View) => void, cinder: CinderApi | null) {
+export function useChangeHost(slug: string, p: Project | undefined, giveBack: (text: string, target?: Target) => void, giveBackImages: (images: ChangeAsset[], gone: boolean) => void, setView: (v: View) => void, cinder: CinderApi | null) {
   const qc = useQueryClient();
   const site = p?.kind === 'SITE', built = !!p?.preview;
   const jobsRead = useJobs(slug, built);
@@ -118,7 +118,7 @@ export function useChangeHost(slug: string, p: Project | undefined, giveBack: (t
   const request = useCallback((text: string, assets: ChangeAsset[] = [], target?: Target): Promise<Requested> => {
     const { here: pg, chip: on, asleep: sleeping, giveBack: back } = latest.current;
     const page = on ? pg : null, key = ++seq.current;
-    const fail = (why: string): Requested => { toast.error(why); setPending((xs) => xs.filter((x) => x.key !== key)); back(text); return 'failed'; };
+    const fail = (why: string): Requested => { toast.error(why); setPending((xs) => xs.filter((x) => x.key !== key)); back(text, target); return 'failed'; };
     const send = () => requestChange({ prompt: text, page: page?.path ?? null, assets: assets.map((a) => a.key), target }).then(
       (j): Requested => { setPending((xs) => xs.map((x) => (x.key === key ? { ...x, id: j.id } : x))); return 'sent'; },
       (e): Requested => {

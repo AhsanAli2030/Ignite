@@ -12,7 +12,7 @@
  */
 import { useQueryClient } from '@tanstack/react-query';
 import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
-import type { MapData } from 'studio-shared';
+import type { MapData, Target } from 'studio-shared';
 import { ErrorCard } from '@/components/kiln/error-card';
 import { StudioLine, YouMsg } from '@/components/kiln/msg';
 import { Notice } from '@/components/kiln/notice';
@@ -36,8 +36,8 @@ type Entry = { job: Job; run: BuildRun };
 /** One build in the thread: its first run, and the runs that continued it. */
 export type Turn = { runs: Entry[] };
 
-/** `giveBack`: words Studio couldn't take go back to the composer. `map`: the plan's map, which names a website's pages. */
-export function useBuildHost(slug: string, p: Project | undefined, giveBack: (text: string) => void, map: MapData | null = null) {
+/** `giveBack`: words Studio couldn't take go back to the composer, with what they pointed at. `map`: the plan's map, which names a website's pages. */
+export function useBuildHost(slug: string, p: Project | undefined, giveBack: (text: string, target?: Target) => void, map: MapData | null = null) {
   const qc = useQueryClient();
   const site = p?.kind === 'SITE';
   const { data: jobs } = useJobs(slug, !!p?.specApproved);
@@ -96,7 +96,7 @@ export function useBuildHost(slug: string, p: Project | undefined, giveBack: (te
     const text = pending.texts.join('\n');
     requestChange(pending.target ? { prompt: text, target: pending.target } : text, {
       onSuccess: () => setPending({ texts: pending.texts, sent: true, target: pending.target }),
-      onError: (e) => { toast.error(actionFailed(e, 'Studio couldn’t start that change.')); setPending(null); latest.current.giveBack(text); },
+      onError: (e) => { toast.error(actionFailed(e, 'Studio couldn’t start that change.')); setPending(null); latest.current.giveBack(text, pending.target); },
       onSettled: () => { sending.current = false; },
     });
   }, [pending, p?.status, requestChange, setPending, latest]);

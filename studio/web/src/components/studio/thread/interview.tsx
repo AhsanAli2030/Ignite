@@ -85,8 +85,8 @@ function applied(brief: Brief | SiteBrief, e: Parameters<typeof patchOfEvent>[0]
 /** Which of `from`'s suggestions `text` is, when it is a pick of one: how the server names a pick. -1: the words were typed, or are the page's own "Decide for me". */
 const pickOf = (text: string, picked: number | undefined, from: Line | null) => (picked !== undefined && from && from.options[picked] === text ? from.at[picked] : -1);
 
-/** `giveBack`: words the page could not keep (a sentence that did not save) go back to the composer. */
-export function useInterviewHost(slug: string, p: Project | undefined, giveBack: (text: string) => void) {
+/** `giveBack`: words the page could not keep (a sentence that did not save) go back to the composer, with the piece they pointed at. */
+export function useInterviewHost(slug: string, p: Project | undefined, giveBack: (text: string, target?: Target) => void) {
   const qc = useQueryClient();
   const messagesRead = useMessages(slug);
   const { data: messages } = messagesRead;
@@ -278,7 +278,7 @@ export function useInterviewHost(slug: string, p: Project | undefined, giveBack:
       if (e.type === 'brief.patch' && brief) { const next = applied(brief, e, site); if (next !== brief) setLive((brief = next)); }
     }, target);
     setLive(null);
-    if ((outcome === 'failed' || outcome === 'unsaved') && !text.startsWith('Take out: ')) giveBack(text);   // the person's sentence is in no brief: it is in the composer
+    if ((outcome === 'failed' || outcome === 'unsaved') && !text.startsWith('Take out: ')) giveBack(text, target);   // the person's sentence is in no brief: it is in the composer
     return outcome;
   };
 

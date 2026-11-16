@@ -32,10 +32,10 @@ export function followJob(id: string, onEvent: (e: StoredJobEvent, burst: boolea
 
 /**
  * Words sent while Studio works: shown in the thread at once, sent when the stage they wait for is ready (`sent`), handed back
- * to the composer (`giveBack`) when it fails or is stopped. Several go as one. `latest` is what the effects that send read. `store`: where the words
+ * to the composer (`giveBack`, with what they pointed at) when it fails or is stopped. Several go as one. `latest` is what the effects that send read. `store`: where the words
  * that wait are kept (use-kept-words.ts `queuedKey`).
  */
-export function useQueuedWords(giveBack: (text: string) => void, store?: string) {
+export function useQueuedWords(giveBack: (text: string, target?: Target) => void, store?: string) {
   const [pending, setPending] = useState<{ texts: string[]; sent: boolean; /** What they pointed at: the last that did, when several go as one. */ target?: Target } | null>(null);
   // the words still waiting are kept in session storage (`store`), so a reload or a session that ends does not drop what the thread said it had taken
   useEffect(() => { if (store) writeList(store, pending && !pending.sent ? pending.texts : []); }, [pending, store]);
@@ -46,7 +46,7 @@ export function useQueuedWords(giveBack: (text: string) => void, store?: string)
     const q = latest.current.pending;
     if (!q || q.sent) return;
     setPending(null);
-    latest.current.giveBack(q.texts.join('\n'));
+    latest.current.giveBack(q.texts.join('\n'), q.target);   // what they pointed at comes back with them
   }, []);
   const queue = useCallback((text: string, target?: Target) => {
     if (store) writeList(store, [...readList(store), text]);   // at once: not in the next effect

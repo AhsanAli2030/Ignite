@@ -48,8 +48,8 @@ function planMap(b: Brief, s: SpecState, sample?: Record<string, Record<string, 
   return withOpenQuestions(withDetails(d), b, false);   // what the interview left undecided stays on the map (spec §11.1: the same map, from the Brief on)
 }
 
-/** `giveBack`: words Studio couldn't take go back to the composer. */
-export function usePlanHost(slug: string, p: Project | undefined, giveBack: (text: string) => void) {
+/** `giveBack`: words Studio couldn't take go back to the composer, with what they pointed at. */
+export function usePlanHost(slug: string, p: Project | undefined, giveBack: (text: string, target?: Target) => void) {
   const qc = useQueryClient();
   const site = p?.kind === 'SITE';
   const planned = !!p && p.briefApproved;   // an app's and a website's plan are the same stage
@@ -141,7 +141,7 @@ export function usePlanHost(slug: string, p: Project | undefined, giveBack: (tex
     const text = pending.texts.join('\n');
     editSpec(pending.target ? { prompt: text, target: pending.target } : text, {
       onSuccess: () => setPending({ texts: [text], sent: true, target: pending.target }),
-      onError: (e) => { toast.error(actionFailed(e, 'Studio couldn’t start that change.')); setPending(null); words.latest.current.giveBack(text); },
+      onError: (e) => { toast.error(actionFailed(e, 'Studio couldn’t start that change.')); setPending(null); words.latest.current.giveBack(text, pending.target); },
       onSettled: () => { sending.current = false; },
     });
   }, [pending, p?.status, editSpec, setPending, words.latest]);
