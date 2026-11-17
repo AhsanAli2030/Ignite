@@ -96,6 +96,7 @@ A small tag beside Cinder, in the mono its numbers use, holds a few words. The d
 | It lands on a piece the answer changed | "New screen", "2 new screens", "Updated" (a website: page) |
 | The brief gets enough in it, while the person is here | "Enough to plan now" |
 | The person clicks Cinder | Where the brief stands: "62% covered, about 4 to go" |
+| A note is added in the App view (pointing at the running app) | "Noted", as the ember it threw lands on the pin |
 
 - Every line is true and comes from a real event or a real number. No small talk, no tips on a timer.
 - **One line at a time.** A line that comes while another is said waits for it (the latest waiting line wins); only a line the person asked for (`asked`, a click) is said at once and replaces it. Nothing else is said while the person is typing (a line they asked for is said whatever is focused). A line that comes while the tab is hidden, or with no Cinder on the page, is dropped, and a hint is not used up by it. A line's time, and a hint's count, begin when the tag is first shown: a line that comes while Cinder is in the air or in a hand is shown when it lands, for its full time, if that is within 3 s; a line that could not be shown by then is stale and is dropped (no hint used up), and the one waiting behind it starts with its own 3 s. A page that takes the layer away hushes it, so a line about one page is never said on another.
@@ -121,6 +122,7 @@ A small tag beside Cinder, in the mono its numbers use, holds a few words. The d
 | It lands on a piece the answer changed | `cinder.say('New screen')` (or the interviewer's own `note`, when it sent one) |
 | The brief has enough in it | `cinder.say('Enough to plan now')` |
 | A click on Cinder | `cinder.say('62% covered, about 4 to go', { asked: true })` |
+| A note is added | `cinder.react('delight')`, an ember to the pin, then `cinder.say('Noted')` (the note being written: `cinder.work(seat, { mood: 'listening' })`, `cinder.attend(field)`, and a `react('nod')` when the person stops for a moment) |
 | The page it talked about is gone | `cinder.hush()` |
 
 ### Rules
