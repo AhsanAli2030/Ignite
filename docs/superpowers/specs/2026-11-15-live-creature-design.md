@@ -173,6 +173,43 @@ Status: the designer's pick of the three options above. The person was shown the
 
 **Checks.** Every screen of the sweep also checks that Gather is seen: its eyes show: the part that shows is at least its `peek` at the size it has (a size it already had may lack 3 px, see above). The sweep's marks for the map pieces, the composer under the answer options, the approval card and the question note are removed: those screens must pass `inside`, `over` and `near` as written. The folded rail at 1440 is a width problem and keeps its mark unless it now passes. One check is added for every screen: while Gather is sunk, its hit box ends at the perch's top edge.
 
+## The view follows the work (design of 2026-11-18)
+
+The person's words: "when we are planning or building and there are elements that are being built in the area that is not in the view and can be accessed after scrolling we do not know anythiing about that and gather also dont move to those when we should move those areas". I proposed what follows and they answered "yes I like like that". The pause and the line at the edge are my additions, approved with the rest.
+
+### What happens today (survey of 2026-11-18)
+
+- A run tells the character to work on the piece being made (`plan-run.ts` and `build-run.ts` `work(id)`). When the piece's top edge is outside the box that clips it, the character parks the trip, goes home, and walks to the piece only when it is scrolled into view (`creature/live.ts` `startTrip`, `waiting`). Nothing scrolls the canvas during a run: `build-run.ts` `light(id)` scrolls only on a click on a step.
+- The map scrolls only when it does not fit (`data-pan`, set when the fit would be under 0.85). It has no method to bring a node into view and does not know when the person moved it.
+- The thread sticks to its end while the person is within 80 px of it. The build's log follows its end and stops when the person scrolls up. The brief does not follow the sentence being written.
+- The App view's "Follow Studio" moves the preview to the page a change is on, and pauses 10 s after the person navigates. Nothing scrolls inside the page.
+- On a phone the tab that is not showing is `display: none`: the run's `work` returns early, and the tab bar has no sign of work on the other tab.
+- Nothing tells a screen reader which piece is being planned or built.
+
+### Design
+
+One small piece, `workspace/follow-work.ts`, used by every run where it calls `work`.
+
+1. **Follow by default.** When the piece being made is not in view, its scroller glides until the piece is, with room above it for the character. The character's parked trip then lands by itself. The glide is a spring on the scroll position, interruptible, and a jump under reduced motion. It brings the piece just into view, it does not centre it.
+2. **The person's hand wins.** A wheel, a touch drag, a drag of the scrollbar or a scrolling key on a scroller stops any glide at once and pauses following for that scroller. Studio never moves a view the person is moving. Following comes back when the person presses Show, when they scroll the work back into view themselves, or when the next run starts.
+3. **While paused, the person still knows.** A line sits at the edge of the pane nearest the work, with an arrow toward it: "Planning Invoices ↓ · Show", "Building Invoices → · Show". It is the pill pointing already draws over the preview ("Search is above · Show"), made one component. The character stands at that edge, working, and looks toward the piece. Show glides there and turns following back on.
+4. **Several at once.** A build can have several pages in hand: the line names the one begun last and counts the rest ("Building Invoices and 2 more ↓"). What was finished out of view while paused is counted until it is seen ("2 pages built ↓").
+5. **Where it applies.**
+
+| Where | The scroller | The piece |
+|---|---|---|
+| Plan and Build, an app or a website | the map, when it does not fit | the page or record being made |
+| Plan, a page zoomed into | the zoom's board, when it scrolls | the step or part being made |
+| Brief, while it is written | the brief's body; the map beside it | the sentence being written; the screen it fires on the map |
+| The conversation | the thread | the step or card that is live. Today it stops following past 80 px and says nothing: it gets the same line |
+| App, during a change | the app itself, through the preview link's `reveal` | the part a note is on. A change with no notes names only its page, which "Follow Studio" already handles |
+| Phone, the tab not showing | | a dot on that tab while work goes on there, and the same line above the tab bar; Show opens the tab |
+
+6. **Never while the person is doing something there.** No glide while they are pointing, have a note open, are carrying the character, or have focus in a field inside that pane.
+7. **Said, not only shown.** One polite status region per workspace says the piece when it changes ("Planning Invoices", "Building Invoices"), at most once a second.
+
+The App view's "Follow Studio" switch and its 10 s pause stay as they are.
+
 ## Not built
 
-Voice (step 5b), initiative (5c), pointing (`2026-11-15-pointing-design.md`).
+Voice (step 5b), initiative (5c), pointing (`2026-11-15-pointing-design.md`), the view following the work (above: designed, not built).
