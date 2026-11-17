@@ -22,9 +22,9 @@ export type Target = {
 };
 
 const text = z.string().max(TARGET_TEXT_CAP);
-/* (said what they are: where null checks are off, as in the API's build, zod reads a tuple's places as optional, and the schema below would not be a Target's) */
-const rect = z.tuple([z.number(), z.number(), z.number(), z.number()]) as unknown as z.ZodType<[number, number, number, number]>;
-const pair = z.tuple([z.number(), z.number()]) as unknown as z.ZodType<[number, number]>;
+// z.tuple's members read as optional under a compiler without strictNullChecks (the API's), so a fixed run of numbers is checked by hand
+const numbers = <T extends number[]>(n: number) => z.custom<T>((v) => Array.isArray(v) && v.length === n && v.every((x) => typeof x === 'number' && Number.isFinite(x)));
+const rect = numbers<[number, number, number, number]>(4);
 
 export const targetSchema: z.ZodType<Target> = z.object({
   surface: z.enum(['studio', 'app']),
@@ -35,7 +35,7 @@ export const targetSchema: z.ZodType<Target> = z.object({
   element: z.object({ tag: text, role: text.optional(), name: text.optional(), text: text.optional(), rect }).optional(),
   area: rect.optional(),
   inside: z.array(text).max(48).optional(),
-  view: z.object({ w: z.number(), h: z.number(), scroll: pair, theme: z.enum(['light', 'dark']) }).optional(),
+  view: z.object({ w: z.number(), h: z.number(), scroll: numbers<[number, number]>(2), theme: z.enum(['light', 'dark']) }).optional(),
   label: z.string().min(1).max(TARGET_LABEL_CAP),
   shot: text.optional(),
 });

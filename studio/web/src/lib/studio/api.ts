@@ -8,7 +8,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { z } from 'zod';
-import { firstReadAnswerSchema, type FirstRead, type FirstReadAnswer, type FirstReadRequest } from 'studio-shared';
 import type { AssetView, Brief, BriefPatch, Coverage, DesignTokens, InterviewEvent, InterviewPatch, LintItem, LiveEvent, RawEntity, RawRole, RawWorkflow, ScreensPlan, SiteBrief, SiteCoverage, SpecCurrent, SpecVersion, StoredJobEvent, Target } from 'studio-shared';
 import { containerSchema, settingsSchema } from '@/lib/mock/studio/schemas';
 import type { BriefVersion, Job, Message, Project, Settings, SpecNode } from '@/lib/mock/studio/schemas';
@@ -16,6 +15,7 @@ import { outboxMessageSchema, siteBriefVersionSchema, siteViewSchema, type SiteB
 import { renewSession, signInHref } from '@/lib/services/session';
 import type { PageCloser } from './closer';
 import { NO_WORDS } from './failure';
+import { firstReadAnswerSchema, type FirstRead, type FirstReadAnswer, type FirstReadRequest } from 'studio-shared';
 
 export const MOCK = process.env.NEXT_PUBLIC_STUDIO_MOCK === '1';
 const API = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3201';
