@@ -9,6 +9,8 @@ const PAGES = [
   { id: 'clinics', name: 'Clinics', path: 'clinics', as: 'manager' }, { id: 'invoices', name: 'Invoices', path: 'invoices', as: 'desk' },
   { id: 'book', name: 'Book online', path: 'book', as: 'public' }, { id: 'sign-in', name: 'Sign in', path: 'sign-in', as: 'public' },
 ] as const;
+/** The pages a built Harbour has a picture of: every one but the gate. */
+export const harbourPages = () => PAGES.filter((p) => p.id !== 'sign-in').map(({ id, name }) => ({ id, name }));
 const ROLES = {
   desk: { me: 'PS', menu: ['today', 'appointments', 'patients', 'invoices'] },
   physio: { me: 'EH', menu: ['my-day', 'appointments', 'patients'] },

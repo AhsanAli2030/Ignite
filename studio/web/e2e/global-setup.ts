@@ -17,6 +17,7 @@ const READS = [
   '/projects/harbour/spec/file?path=README.md', '/projects/harbour/spec/closer?page=today', '/projects/harbour/assets', '/projects/harbour/usage', '/projects/marrowgrain/site', '/projects/ateliertejo/site/outbox',
   '/admin/settings', '/admin/containers', '/jobs/none', '/jobs/none/qa', '/jobs/none/events',
   '/app-preview/harbour', '/app-shot/harbour', '/site-preview/ateliertejo', '/site-shot/ateliertejo',
+  '/projects/harbour/shots/today', '/_firstread',   // Home's tiles walk a built app's pages; the first read's pace is set before the first test of its spec
 ];
 const WRITES: [string, string][] = [
   ['POST', '/jobs/none/cancel'], ['POST', '/jobs/none/continue'], ['POST', '/jobs/none/retry'],
@@ -24,6 +25,7 @@ const WRITES: [string, string][] = [
   ['POST', '/projects'], ['POST', '/projects/none/messages'], ['POST', '/projects/none/brief/approve'], ['POST', '/projects/none/brief/edits'], ['PATCH', '/projects/none/brief'],
   ['POST', '/projects/none/spec/approve'], ['POST', '/projects/none/spec/edit'], ['POST', '/projects/none/spec/look'], ['POST', '/projects/none/preview/wake'],
   ['PATCH', '/projects/none'], ['POST', '/admin/containers/none/stop'], ['POST', '/site-preview/none/__forms/none'],
+  ['POST', '/first-read'], ['POST', '/_firstread'], ['POST', '/_scenario'],   // (the last two are refused for want of what they are told, and change nothing)
 ];
 
 export default async function warm(config: FullConfig) {

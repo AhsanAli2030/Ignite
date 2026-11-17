@@ -10,6 +10,7 @@ import { planOf, type Plan } from './spec-model';
 import { specFolder } from './spec';
 import { previewOrigin, siteContainers } from './site/store';
 import { forJob, type Bag } from './assets';
+import { shotsOf, stopOf } from './home-tiles';
 import type { BriefVersion, Container, Job, Message, Project, ProjectStatus, Settings } from './schemas';
 
 type ProjectRow = {
@@ -426,7 +427,9 @@ function listed(p: ProjectRow): Project {
   try {
     const plan = need !== 'sketch' && hasPlan(p.slug) ? planFor(p.slug) : null;
     const model = plan && { ...plan.model, screens: plan.screens, look: plan.look, seed: plan.seed };
-    return { ...v, picture: tilePicture({ kind: 'APP', brief: latestBrief(p.slug)!.data, model }, need) };
+    const stopped = v.lastBuild && (v.lastBuild.status === 'FAILED' || v.lastBuild.status === 'CANCELLED') && hasPlan(p.slug) ? planFor(p.slug) : null;   // where it got to: the list says (`lastBuild.stop`)
+    const lastBuild = stopped ? { ...v.lastBuild!, stop: stopOf(stopped.screens.pages.map((x) => x.title)) } : v.lastBuild;
+    return { ...v, lastBuild, picture: tilePicture({ kind: 'APP', brief: latestBrief(p.slug)!.data, model }, need), shots: shotsOf(p.slug, v.status) };
   } catch (e) {
     console.warn(`no tile picture for "${p.slug}":`, e);   // as the API: one project that will not draw does not sink the list
     return { ...v, picture: null };

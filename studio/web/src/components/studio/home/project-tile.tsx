@@ -11,11 +11,14 @@
  *   failed    the last version that was made, untouched (the sketch when nothing was); Kiln draws the danger edge
  * What a tile draws comes with the project list (`picture`, studio-shared `tilePicture`): the sketch's page names, or the page
  * the project opens on with the map pieces it needs (every page while it is built, so the lead can draw the one being written).
- * A tile makes no request of its own. It loads its fonts and, for the lead (the building project, else the newest), follows its
- * build's stream and ticks its clock, once it has come on screen. One malformed picture can't blank Home: it is the sketch.
+ * A tile makes no request of its own but its pictures: it draws nothing, loads its fonts and its page pictures only once it is near the
+ * screen, and the lead (the building project, else the newest) follows its build's stream and ticks its clock. One malformed picture can't blank Home: it is the sketch.
+ * The tile answers the hand (use-tile-hand.ts): it leans, presses in, shows the project's other pages as the pointer crosses it (a built app's
+ * own pictures where Studio has them, else the pages of the drawn picture) and can be carried to Gather or the archive tray. What a build is writing
+ * lands one page at a time, with a white-hot line where it is being written (tile.css). A tile under the pointer is held as it was by the list (project-list.tsx) until the pointer goes.
  */
 import Link from 'next/link';
-import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import type { MapLook, MapNode, TilePicture } from 'studio-shared';
 import { ErrorBoundary } from '@/components/common/ErrorBoundary';
 import { Icon } from '@/components/kiln/icon';
@@ -28,7 +31,11 @@ import { srcUrl, subscribeJob } from '@/lib/studio/api';
 import { useDetail, type Detail } from '@/lib/studio/detail';
 import { homeHref, statusWords } from '@/lib/studio/views';
 import { cn } from '@/lib/utils';
+import { hoverTile, landingOf, pinnedProject } from './carry';
 import { fitKilnPage, useResize, useSeen } from './measure';
+import { TileMenu, useProjectActions } from './tile-menu';
+import { brokenPicture, decoded, knownPicture, tagOf, walkOf, type Walk, type WalkPage } from './tile-pages';
+import { useTileHand } from './use-tile-hand';
 
 export type TileState = 'drafting' | 'planned' | 'building' | 'live' | 'failed' | 'archived';
 const STATE: Record<ProjectStatus, TileState> = {
@@ -107,7 +114,7 @@ const lookStyle = (L: MapLook | undefined): CSSProperties | undefined => L && ({
   '--a-soft': L.soft, '--a-rule': L.rule, '--a-head': `'${L.head}', ${L.serif ? 'serif' : 'sans-serif'}`, '--a-body': `'${L.body}', sans-serif`,
 } as CSSProperties);
 
-/** home-tiles.js `northfield()`: the dashed sketch, its title the project's name and its blocks the pages named so far. */
+/** home-tiles.js `northfield()`: the dashed sketch, its title the project's name (or the page's) and its blocks the pages named so far. */
 function Sketch({ name, pages }: { name: string; pages: string[] }) {
   const ref = useRef<HTMLSpanElement>(null);
   useResize(ref, fitKilnPage);
@@ -124,12 +131,12 @@ function Sketch({ name, pages }: { name: string; pages: string[] }) {
   );
 }
 
-/** The page, drawn and scaled to the tile (a new page is a new Page: its key is its node). `kind`: on sheets, in the kiln, or the page made. */
-function Page({ node, parts, ctx, style, kind, lead }: { node: MapNode; parts: MiniPart[]; ctx: MiniCtx; style?: CSSProperties; kind: 'sheet' | 'kiln' | 'made'; lead: boolean }) {
+/** The page, drawn and scaled to the tile (a new page is a new Page: its key is its node). `kind`: on sheets, in the kiln, or the page made. `land`: it is the next page of a build, and arrives. */
+function Page({ node, parts, ctx, style, kind, lead, land }: { node: MapNode; parts: MiniPart[]; ctx: MiniCtx; style?: CSSProperties; kind: 'sheet' | 'kiln' | 'made'; lead: boolean; land: boolean }) {
   const ref = useRef<HTMLSpanElement>(null);
   useResize(ref, lead ? fitLead : fitTile);
   return (
-    <span ref={ref} className={`s-home-pg s-home-pg--${kind}`} style={style} data-look={style && kind !== 'kiln' ? '' : undefined}>
+    <span ref={ref} className={cn('s-home-pg', `s-home-pg--${kind}`, land && 's-home-pg--land')} style={style} data-look={style && kind !== 'kiln' ? '' : undefined}>
       <PageMini node={node} parts={parts} ctx={ctx} />
     </span>
   );
@@ -143,92 +150,148 @@ function useRevision(value: unknown) {
 }
 
 /**
- * The page the project opens on (while the lead builds, the page Studio is writing), in the app's look. `made`: the page was
+ * A page of the project, drawn from the plan in the app's look (while the lead builds, the page being written). `made`: the page was
  * built (live, or the last version of a failed build). A picture that doesn't hold a page to draw throws, and the guard draws the sketch.
  */
-function PageTile({ name, pic, state, run, made, seen, lead }: { name: string; pic: Extract<TilePicture, { kind: 'page' }>; state: TileState; run: BuildRun | null; made: boolean; seen: boolean; lead: boolean }) {
+function PageTile({ name, pic, node, state, run, made, walking, lead }: { name: string; pic: Extract<TilePicture, { kind: 'page' }>; node: MapNode; state: TileState; run: BuildRun | null; made: boolean; walking: boolean; lead: boolean }) {
   const [detail] = useDetail();
   const { map, me, email } = pic;
-  const node = (run?.current && map.nodes.find((n) => n.id === run.current)) || map.nodes.find((n) => n.id === pic.node);
-  useGoogleFonts(seen && node ? [map.look?.head, map.look?.body] : []);   // the app's type, only where its page is drawn and seen
+  useGoogleFonts([map.look?.head, map.look?.body]);   // the app's type, only where its page is drawn and seen (a tile draws nothing before it is near the screen)
   const ctx = useMemo((): MiniCtx => ({ app: name, data: map, me, email, tech: detail === 'technical' }), [name, map, me, email, detail]);
-  if (!node) throw new Error(`The picture's page "${pic.node}" is not in its map`);
+  const [first] = useState(node.id);
   const n = 1 + node.secs.length, all = (b: MiniPart) => Array.from({ length: n }, () => b);
   const parts = state === 'building' ? (run ? partsOf(run.pages.find((x) => x.id === node.id), n) : all('raw')) : all(made ? 'in' : 'plan');
   const style = lookStyle(map.look);
   return (
     <span className="k-ptile__mini" aria-hidden="true">
       {state === 'planned' && <><i className="s-home-sheet" style={style} /><i className="s-home-sheet" style={style} /></>}
-      <Page key={node.id} node={node} parts={parts} ctx={ctx} style={style} kind={state === 'planned' ? 'sheet' : state === 'building' ? 'kiln' : 'made'} lead={lead} />
+      <Page key={node.id} node={node} parts={parts} ctx={ctx} style={style} kind={state === 'planned' ? 'sheet' : state === 'building' ? 'kiln' : 'made'} lead={lead} land={state === 'building' && !walking && node.id !== first} />
     </span>
   );
 }
 
+/** A page's real picture; the drawn page until it loads, or if it won't. */
+function Shot({ src, children }: { src: string; children: React.ReactNode }) {
+  const [broken, setBroken] = useState(false);
+  if (broken || knownPicture(src) === 'bad') return children;
+  // eslint-disable-next-line @next/next/no-img-element -- a session-cookie image from the API, not a static asset
+  return <span className="k-ptile__mini" aria-hidden="true"><img className="s-home-shot" src={src} alt="" decoding="async" draggable={false} onError={() => { brokenPicture(src); setBroken(true); }} /></span>;
+}
+
+/** Throws what was wrong with the picture, inside the guard: the sketch is drawn, and React says why. */
+function Boom({ why }: { why: Error }): never { throw why; }
+
 /**
- * The miniature: the project's picture from the list, the sketch when it has none. It is drawn inside a guard: a picture that
- * won't draw (a malformed payload) shows the sketch, and the guard tries again with the next picture (`rev` counts them: the
- * list keeps the picture it had while it did not change).
+ * The page the picture shows: the project's picture from the list for `pg`. It is drawn inside a guard: a picture that won't draw (a
+ * malformed payload) shows the sketch, and the guard tries again with the next picture (`rev` counts them: the list keeps the picture
+ * it had while it did not change).
  */
-function Mini({ p, state, run, made, seen, lead }: { p: Project; state: TileState; run: BuildRun | null; made: boolean; seen: boolean; lead: boolean }) {
+function Mini({ p, state, run, made, pg, first, walking, lead, broken }: { p: Project; state: TileState; run: BuildRun | null; made: boolean; pg: WalkPage; first: boolean; walking: boolean; lead: boolean; broken?: Error }) {
   const pic = p.picture, rev = useRevision(pic);
+  const sketch = pic?.kind === 'sketch' && first;
+  const drawn = pg.node && pic?.kind === 'page'
+    ? <PageTile name={p.name} pic={pic} node={pg.node} state={state} run={run} made={made} walking={walking} lead={lead} />
+    : <Sketch name={sketch ? p.name : pg.name} pages={sketch ? pic.pages : []} />;
   return (
     <ErrorBoundary key={rev} fallback={<Sketch name={p.name} pages={[]} />}>
-      {pic?.kind === 'sketch' ? <Sketch name={p.name} pages={pic.pages} />
-        : pic ? <PageTile name={p.name} pic={pic} state={state} run={run} made={made} seen={seen} lead={lead} />
-        : <Sketch name={p.name} pages={[]} />}
+      {broken && <Boom why={broken} />}
+      {pg.url ? <Shot src={srcUrl(pg.url)}>{drawn}</Shot> : drawn}
     </ErrorBoundary>
   );
 }
 
-/** A live app's screenshot when Studio has one; the drawn page until then, or if it won't load. */
-function Shot({ src, children }: { src: string; children: React.ReactNode }) {
-  const [broken, setBroken] = useState(false);
-  if (broken) return children;
-  // eslint-disable-next-line @next/next/no-img-element -- a session-cookie image from the API, not a static asset
-  return <span className="k-ptile__mini" aria-hidden="true"><img className="s-home-shot" src={srcUrl(src)} alt="" loading="lazy" onError={() => setBroken(true)} /></span>;
+/**
+ * Which page is drawn: the one wanted, once it can be drawn at once. A real picture is decoded first and the page that is shown stays until then
+ * (the cover is never a blank, nor a half-loaded picture); a page with no picture, or one known to load or not, is shown at once.
+ */
+function useShown(walk: Walk, want: number, seen: boolean) {
+  const urlOf = (i: number) => { const u = walk.pages[i]?.url; return u ? srcUrl(u) : null; };
+  const url = urlOf(want), now = !url || knownPicture(url) !== undefined;
+  const [shown, setShown] = useState(want);
+  if (now && shown !== want) setShown(want);
+  useEffect(() => {
+    if (!seen || !url || now) return;   // (a tile that is not near the screen asks for no picture)
+    let off = false;
+    void decoded(url).then(() => { if (!off) setShown(want); });
+    return () => { off = true; };
+  }, [seen, url, now, want]);
+  return Math.min(now ? want : shown, walk.pages.length - 1);
 }
 
 /* ---------------- the tile ---------------- */
-/** `sm`: the shelf's small tile (name and when); `lead`: the bench's lead (its build streams, its clock ticks); `i`: its place in the page's arrival. */
+/**
+ * `sm`: the shelf's small tile (name and when); `lead`: the bench's lead (its build streams, its clock ticks); `i`: its place in the page's arrival.
+ * The tile is held by use-tile-hand.ts (lean, press, the walk through its pages, carrying) and has a menu (tile-menu.tsx): see them for what the hand does.
+ */
 export function ProjectTile({ p, i, sm, lead = false }: { p: Project; i: number; sm?: boolean; lead?: boolean }) {
   const [detail] = useDetail();
+  const root = useRef<HTMLElement | null>(null);   // the list item that holds the tile and its menu: it is what is carried
   const frame = useRef<HTMLSpanElement>(null);
-  const seen = useSeen(frame);
+  const menu = useRef<HTMLButtonElement>(null);
+  const hint = useId();
+  const [at, setAt] = useState<number | null>(null);   // the page the pointer or the arrow keys walked to; null: the cover
+  const [byKey, setByKey] = useState(false);
+  const [enter] = useState(() => !landingOf(p.slug));   // a tile that was in the air and is home again does not arrive a second time
+  const seen = useSeen(frame, '300px');
   const state = tileState(p);
   const run = useTileBuild(p, lead, seen);
   const clock = p.status === 'BUILDING' ? p.lastBuild?.startedAt : null;   // the build's clock (a plan being written has none)
   useEverySecond(lead && !!clock);
+  const writing = run?.current;   // the page being written
+  const walk = useMemo(() => walkOf(p, writing), [p, writing]);
+  const n = walk.pages.length, page = at === null ? walk.cover : Math.min(at, n - 1);
+  const shown = useShown(walk, page, seen);
+  const actions = useProjectActions(p);
+  useLayoutEffect(() => { root.current = frame.current?.closest('li') ?? null; }, []);
+  useEffect(() => () => { if (pinnedProject()?.slug === p.slug) hoverTile(null); }, [p.slug]);   // a tile that goes (its page is left) does not keep the list from changing
+  useTileHand(root, {
+    slug: p.slug, name: p.name, frame, lean: lead ? 3.5 : 6,
+    walk: { pic: frame, n, at, cover: walk.cover, step: (k, key) => { setAt(k); setByKey(key); root.current?.toggleAttribute('data-by-key', key); } },
+    drop: (where) => (where === 'tray' ? actions.archive(true) : where === 'gather' ? actions.ask() : undefined),
+    menu: () => menu.current?.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 })),   // as a click with a pointer: the menu grows from its button
+    hover: (on) => hoverTile(on ? p : null),
+  });
   const made = state === 'live' || (state === 'failed' && !!p.lastBuild);
-  const mini = <Mini p={p} state={state} run={run} made={made} seen={seen} lead={lead} />;
   const site = p.kind === 'SITE' && <span className="k-ptile__kind" role="img" aria-label="Website" {...tip('Website')}><Icon name="globe" size="sm" /></span>;
-  const meta = p.status === 'DRAFTING' ? `${p.coverage}%` : state === 'building' && clock ? since(clock) : null;
+  const meta = p.status === 'DRAFTING' ? `${p.coverage}%` : p.status === 'BUILDING' && clock ? since(clock) : null;
   const total = run?.pages.length ?? 0, built = run?.pages.filter((x) => x.show === 'built').length ?? 0;
   const next = NEXT[p.status];
   return (
-    <Link className={cn('k-ptile', sm && 'k-ptile--sm')} href={homeHref(p)} data-state={state} data-enter="" style={{ '--k-i': i } as CSSProperties}>
-      <span ref={frame} className="k-ptile__frame">
-        {state === 'building' && <span className="k-ptile__glow" aria-hidden="true" />}
-        {state === 'live' && p.thumb ? <Shot src={p.thumb}>{mini}</Shot> : mini}
-      </span>
-      <span className="k-ptile__foot">
-        {sm ? (
-          <span className="k-ptile__title">
-            <span className="k-ptile__name" data-trunc>{p.name}</span>{site}
-            <span className="k-ptile__aside" {...tip(edited(p.updatedAt))}><span className="k-num">{since(p.updatedAt)}</span> ago</span>
-          </span>
-        ) : (
-          <>
-            <span className="k-ptile__title"><span className="k-ptile__name" data-trunc>{p.name}</span>{site}</span>
-            <span className="k-ptile__meta">
-              <Badge p={p} detail={detail} meta={meta} />
-              {next ? <span className="k-ptile__next">{next}<Icon name="arrow-right" /></span>
-                : total ? <span className="k-ptile__aside"><span className="k-num">{built}</span> of <span className="k-num">{total}</span> pages</span> : null}
+    <>
+      <Link className={cn('k-ptile s-tile__link', sm && 'k-ptile--sm')} href={homeHref(p)} draggable={false} data-state={state} data-enter={enter ? '' : undefined} aria-describedby={n > 1 ? hint : undefined} style={{ '--k-i': i } as CSSProperties}>
+        <span ref={frame} className="k-ptile__frame s-tile__frame">
+          {state === 'building' && <span className="k-ptile__glow" aria-hidden="true" />}
+          {seen ? <Mini p={p} state={state} run={run} made={made} pg={walk.pages[shown]} first={shown === 0} walking={at !== null} lead={lead} broken={walk.broken} /> : <span className="k-ptile__mini" aria-hidden="true" />}
+          {n > 1 && (
+            <>
+              <span className="s-tile__idx" aria-hidden="true" style={{ '--n': n, '--at': page } as CSSProperties}>{walk.pages.map((x, k) => <i key={`${k}:${x.id}`} />)}<b /></span>
+              <span className="s-tile__tag" aria-hidden="true">{tagOf(walk, page)}</span>
+            </>
+          )}
+        </span>
+        <span className="k-ptile__foot">
+          {sm ? (
+            <span className="k-ptile__title">
+              <span className="k-ptile__name" data-trunc>{p.name}</span>{site}
+              <span className="k-ptile__aside" {...tip(edited(p.updatedAt))}><span className="k-num">{since(p.updatedAt)}</span> ago</span>
             </span>
-          </>
-        )}
-        <span className="k-ptile__tech">{p.slug} · {techOf(p)}</span>
-      </span>
-    </Link>
+          ) : (
+            <>
+              <span className="k-ptile__title"><span className="k-ptile__name" data-trunc>{p.name}</span>{site}</span>
+              <span className="k-ptile__meta">
+                <Badge p={p} detail={detail} meta={meta} />
+                {next ? <span className="k-ptile__next">{next}<Icon name="arrow-right" /></span>
+                  : total ? <span className="k-ptile__aside"><span className="k-num">{built}</span> of <span className="k-num">{total}</span> pages</span> : null}
+              </span>
+            </>
+          )}
+          <span className="k-ptile__tech">{p.slug} · {techOf(p)}</span>
+        </span>
+      </Link>
+      <TileMenu p={p} actions={actions} trigger={menu} />
+      {n > 1 && <span id={hint} className="k-sr">The left and right arrow keys look through its pages.</span>}
+      <span className="k-sr" role="status">{byKey && at !== null ? tagOf(walk, page) : ''}</span>
+    </>
   );
 }
 

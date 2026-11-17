@@ -1,12 +1,15 @@
 import { bad, mockRoute, ok } from '../_lib';
 import { createProject, listProjects } from '@/lib/mock/studio/store';
 import { createSite, listSites, rememberOrigin } from '@/lib/mock/studio/site/store';
+import { crowdOf, listIsEmpty } from '@/lib/mock/studio/home-tiles';
 import { setPace } from '@/lib/mock/studio/real-shape';
 import { opening } from '@/lib/mock/studio/turns';
 
 export const GET = mockRoute(async (req: Request) => {
   rememberOrigin(req.url);
-  return ok([...listProjects(), ...listSites()].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)));
+  if (listIsEmpty()) return ok([]);   // a new person (`_scenario { empty: true }`)
+  const own = [...listProjects(), ...listSites()];
+  return ok([...own, ...crowdOf(own)].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)));
 });
 
 export const POST = mockRoute(async (req: Request) => {

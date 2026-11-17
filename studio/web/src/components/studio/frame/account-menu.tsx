@@ -10,9 +10,9 @@ import { useAuthStore } from '@/lib/stores';
 
 /**
  * The avatar's menu. In a workspace (shell.js `accountMenu`): the tools that leave the bar on phones, the theme, sign out.
- * On a page (home-page.js): Settings for admins, the theme as a choice, sign out.
+ * On a page (home-page.js): Search, Settings for admins, the theme as a choice, sign out.
  */
-export function AccountMenu({ workspace }: { workspace?: { onSearch: () => void; onSwap: () => void } }) {
+export function AccountMenu({ workspace, onSearch }: { workspace?: { onSearch: () => void; onSwap: () => void }; onSearch?: () => void }) {
   const { user, logout, hasRole } = useAuthStore();
   const router = useRouter();
   const qc = useQueryClient();
@@ -41,6 +41,7 @@ export function AccountMenu({ workspace }: { workspace?: { onSearch: () => void;
         </>
       ) : (
         <>
+          {onSearch && <MenuItem icon="magnifying-glass" label="Search" keys={['⌘', 'K']} onSelect={onSearch} />}
           {hasRole('ADMIN') && path !== '/settings' && (
             <>
               <MenuItem icon="gear-six" label="Settings" onSelect={() => router.push('/settings')} />

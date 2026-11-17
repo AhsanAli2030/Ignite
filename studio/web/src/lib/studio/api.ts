@@ -8,6 +8,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { z } from 'zod';
+import { firstReadAnswerSchema, type FirstRead, type FirstReadAnswer, type FirstReadRequest } from 'studio-shared';
 import type { AssetView, Brief, BriefPatch, Coverage, DesignTokens, InterviewEvent, InterviewPatch, LintItem, LiveEvent, RawEntity, RawRole, RawWorkflow, ScreensPlan, SiteBrief, SiteCoverage, SpecCurrent, SpecVersion, StoredJobEvent, Target } from 'studio-shared';
 import { containerSchema, settingsSchema } from '@/lib/mock/studio/schemas';
 import type { BriefVersion, Job, Message, Project, Settings, SpecNode } from '@/lib/mock/studio/schemas';
@@ -362,13 +363,25 @@ export function useCreateProject(arrive?: (p: Project) => Promise<void>) {
   const qc = useQueryClient();
   return useMutation({
     mutationKey: createProjectKey,
-    mutationFn: async ({ line, depth, kind = 'APP' }: { line: string; depth: 'quick' | 'standard' | 'thorough'; kind?: 'APP' | 'SITE' }) => {
-      const p = await call<Project>('/projects', { method: 'POST', body: JSON.stringify({ line, depth, kind }) });
+    mutationFn: async ({ line, depth, kind = 'APP', hint }: { line: string; depth: 'quick' | 'standard' | 'thorough'; kind?: 'APP' | 'SITE'; hint?: FirstRead }) => {
+      // `hint`: the first read the person saw beside the composer, so the interview's first question does not contradict it
+      const p = await call<Project>('/projects', { method: 'POST', body: JSON.stringify({ line, depth, kind, hint }) });
       try { await arrive?.(p); } catch { /* the project is made: what was to be done with it is the page's concern */ }
       return p;
     },
     onSuccess: () => qc.invalidateQueries({ queryKey: keys.projects }),
   });
+}
+
+/**
+ * Home's first read of the words in the composer (spec 2026-11-17-studio-home-alive-design.md §2): a small, fast call.
+ * An answer that is not a read Studio can use is a StudioError that says so (`unreadable`); `signal` ends the call (a newer one, or the page's own wait).
+ */
+export async function fetchFirstRead(req: FirstReadRequest, signal: AbortSignal): Promise<FirstReadAnswer> {
+  const body = await call<unknown>('/first-read', { method: 'POST', body: JSON.stringify(req), signal });
+  const read = firstReadAnswerSchema.safeParse(body);
+  if (!read.success) throw new StudioError(UNREADABLE, 200, true);
+  return read.data;
 }
 
 export function useArchiveProject(slug: string) {

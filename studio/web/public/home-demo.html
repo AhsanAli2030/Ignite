@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Home demo</title>
+<!--
+  Studio's Home, set up by hand (spec 2026-11-17-studio-home-alive-design.md). Plain HTML, not linked from the product: open /home-demo.html on a Studio running in mock mode
+  (NEXT_PUBLIC_STUDIO_MOCK=1; a Studio without the mock answers 404 to every button here). It signs this browser in, sets the mock through its test routes
+  (/api/mock/studio/_scenario, /_firstread), keeps what "Since you were here" remembers in this browser (localStorage 'studio-home-seen'), and opens Home.
+  What it changes stays changed on the server until another button changes it: the first read's pace is the one most buttons leave alone.
+-->
+<style>
+  :root { color-scheme: dark light; --bg: #121212; --surface: #1b1b1c; --line: #343436; --ink: #f2f2f3; --muted: #9a9a9f; --focus: #5b9dff; }
+  @media (prefers-color-scheme: light) { :root { --bg: #f6f6f7; --surface: #fff; --line: #d9d9dc; --ink: #151516; --muted: #5f5f66; --focus: #1f64e0; } }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 40px 20px 64px; background: var(--bg); color: var(--ink); font: 400 15px/22px system-ui, -apple-system, 'Segoe UI', sans-serif; }
+  main { max-width: 760px; margin: 0 auto; }
+  h1 { margin: 0 0 4px; font-size: 22px; line-height: 28px; font-weight: 600; letter-spacing: -.01em; }
+  h2 { margin: 36px 0 12px; font-size: 14px; line-height: 20px; font-weight: 600; }
+  p { margin: 0; color: var(--muted); }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px; }
+  button { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+  button:hover { border-color: var(--muted); }
+  button:active { transform: scale(.98); }
+  button:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+  button[disabled] { opacity: .55; cursor: wait; }
+  button b { font-weight: 600; }
+  button span { color: var(--muted); font-size: 13px; line-height: 18px; }
+  #say { position: sticky; bottom: 16px; margin-top: 28px; padding: 10px 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); min-height: 44px; }
+  #say:empty { display: none; }
+  #say[data-bad] { border-color: #d6453d; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Home demo</h1>
+  <p>Each button sets the mock, then opens Home in this tab. Signed in as the harness's admin.</p>
+
+  <h2>Who is looking</h2>
+  <div class="grid">
+    <button data-go="new"><b>A new person</b><span>No projects: the first visit</span></button>
+    <button data-go="seed"><b>Returning person</b><span>The seed; nothing seen yet</span></button>
+    <button data-go="news"><b>With news</b><span>Two went live while away</span></button>
+    <button data-go="quiet"><b>Without news</b><span>Everything live and seen</span></button>
+    <button data-go="crowd"><b>Forty projects</b><span>A long list, one very long name</span></button>
+    <button data-go="archive"><b>Failing archive</b><span>Every archive is refused</span></button>
+  </div>
+
+  <h2>How the first read answers</h2>
+  <div class="grid">
+    <button data-pace="subscription"><b>Subscription</b><span>About 3.5 seconds</span></button>
+    <button data-pace="key"><b>With a key</b><span>About 1 second</span></button>
+    <button data-pace="fail"><b>Fails</b><span>The server cannot read it</span></button>
+    <button data-pace="refuse"><b>Refused</b><span>Too many reads a minute</span></button>
+    <button data-pace="malformed"><b>Malformed</b><span>An answer that is no read</span></button>
+    <button data-pace="hang"><b>Never answers</b><span>Studio gives up at 6 seconds</span></button>
+  </div>
+
+  <div id="say" role="status" aria-live="polite"></div>
+</main>
+<script>
+  // what the harness signs in with (e2e/fixtures.ts SIGNED_IN): the persisted auth store of an admin; the app keeps it when its API cannot be reached
+  const SIGNED_IN = JSON.stringify({ state: { user: { id: 'e2e-admin', email: 'admin@codecraft.dev', firstName: 'Admin', lastName: 'User', fullName: 'Admin User', roles: ['ADMIN'] }, isAuthenticated: true }, version: 0 });
+  const MOCK = '/api/mock/studio';
+  const SEEN = 'studio-home-seen';
+  // the seed's own projects that are not live (the drafts and the archived one stay as they are): "Without news" makes them so
+  const NOT_LIVE = ['harbour', 'lumenweddings', 'copperleaf-lettings', 'marrowgrain', 'northwind-kitchen'];
+  const say = (text, bad) => { const el = document.getElementById('say'); el.textContent = text; el.toggleAttribute('data-bad', !!bad); };
+  const post = async (path, body) => {
+    const r = await fetch(MOCK + path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+    if (!r.ok) throw new Error(path + ' answered ' + r.status + (r.status === 404 ? ': this Studio is not in mock mode' : ''));
+    return r.json();
+  };
+  const list = async () => { const r = await fetch(MOCK + '/projects'); if (!r.ok) throw new Error('projects answered ' + r.status); return r.json(); };
+  // a project as the person last saw it (home/since.ts `snapOf`)
+  const snap = (p, over) => ({ status: p.status, build: p.lastBuild ? { id: p.lastBuild.id, status: p.lastBuild.status } : null, plan: p.spec ? { number: p.spec.number, status: p.spec.status } : null, ...over });
+  const remember = (map) => localStorage.setItem(SEEN, JSON.stringify(map));
+  const seen = (ps, over = {}) => remember(Object.fromEntries(ps.map((p) => [p.slug, snap(p, over[p.slug])])));
+
+  // everything as the seed has it
+  const reset = () => post('/_scenario', { reset: true });
+  const SCENES = {
+    async new() { await reset(); await post('/_scenario', { empty: true }); localStorage.removeItem(SEEN); },
+    async seed() { await reset(); localStorage.removeItem(SEEN); },
+    async news() {
+      await reset();
+      // two apps were building when the person last looked, and are live now
+      const ps = await list();
+      seen(ps, { tidemark: { status: 'BUILDING', build: { id: 'job_tidemark_2', status: 'RUNNING' } }, ateliertejo: { status: 'BUILDING', build: { id: 'job_ateliertejo_2', status: 'RUNNING' } } });
+    },
+    async quiet() {
+      await reset();
+      for (const slug of NOT_LIVE) await post('/_scenario', { slug, status: 'LIVE', finished: true, onePlan: true });
+      seen(await list());
+    },
+    async crowd() { await reset(); await post('/_scenario', { crowd: 40 }); localStorage.removeItem(SEEN); },
+    async archive() { await reset(); await post('/_scenario', { archiveFails: true }); localStorage.removeItem(SEEN); },
+  };
+
+  localStorage.setItem('auth-storage', SIGNED_IN);
+  const buttons = [...document.querySelectorAll('button')];
+  const open = () => { say('Opening Home…'); location.href = '/'; };
+  for (const b of buttons) {
+    b.addEventListener('click', async () => {
+      buttons.forEach((x) => { x.disabled = true; });
+      try {
+        say('Setting it up…');
+        if (b.dataset.go) await SCENES[b.dataset.go]();
+        else await post('/_firstread', { pace: b.dataset.pace });
+        open();
+      } catch (e) {
+        say(String(e && e.message || e), true);
+        buttons.forEach((x) => { x.disabled = false; });
+      }
+    });
+  }
+</script>
+</body>
+</html>
