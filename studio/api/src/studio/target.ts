@@ -122,14 +122,14 @@ function record(src: Sources, key: string | undefined) {
 }
 
 /** A page of an app by the id the person saw: the plan's page, else the brief's screen (the Brief's ids are the screens' keys in kebab case); with its node on the map. */
-function appPage(src: Sources, id: string): { node?: MapNode; data: unknown } | null {
+function appPage(src: Sources, id: string): { node?: MapNode; data: unknown; rec?: string } | null {
   const b = src.brief as Brief, plan = src.model?.screens;
   const p = plan?.pages.find((x) => x.id === id), s = b.screens.find((x) => kebab(x.key) === id);
   if (!p && !s) return null;
   const node = (p ? mapFromPlan(b, plan, src.model) : mapFromBrief(b)).nodes.find((n) => n.id === id);
   const entity = p && b.records.find((r) => pascal(r.label) === p.entity || pascal(r.key) === p.entity)?.key;
-  const rec = record(src, entity ?? node?.secs.find((x) => x.uses.length)?.uses[0]);
-  return { node, data: { ...(p ?? { id, title: s.title, path: `/${id}`, kind: s.kind, roles: s.roles, about: s.purpose }), ...(rec ? { record: rec } : {}) } };
+  const key = entity ?? node?.secs.find((x) => x.uses.length)?.uses[0], rec = record(src, key);
+  return { node, rec: key, data: { ...(p ?? { id, title: s.title, path: `/${id}`, kind: s.kind, roles: s.roles, about: s.purpose }), ...(rec ? { record: rec } : {}) } };
 }
 
 /** A page of a website by key: the plan's, else the brief's. */
@@ -140,6 +140,7 @@ function sitePage(src: Sources, key: string) {
 }
 const siteForm = (src: Sources, key: string) => (src.sitePlan?.forms ?? (src.brief as SiteBrief).contact.forms).find((f) => f.key === key);
 
+const ASKING_WHY = 'This is the question Studio is asking now; it is not in the brief yet.';
 const PART_WHY = 'The plan holds this page and no separate piece for this part: the part is drawn from the page’s kind and shows the records named. Make the change on the page.';
 
 type Out = (kind: Resolved['kind'], data: unknown, exact?: boolean, why?: string) => Resolved;
@@ -149,8 +150,12 @@ function appSection(src: Sources, ref: string, out: Out): Resolved | null {
   const slash = ref.indexOf('/'), page = slash < 0 ? null : appPage(src, ref.slice(0, slash)), sid = ref.slice(slash + 1);
   if (!page) return null;
   const step = /^step:(.+)$/.exec(sid), act = /^act:([^:]+):(.+)$/.exec(sid);
-  if (step) {   // a transition of the record's workflow
-    const t = (src.model?.workflows ?? []).flatMap((w: any) => (w.kind === 'stateMachine' ? (w.transitions ?? []).map((x: object) => ({ workflow: w.name ?? w.subject, ...x })) : [])).find((x: any) => x.action === step[1]);
+  if (step) {   // a transition of the workflow of the page's record (the zoom draws that one: the first record its sections name, else the page's own); action names repeat across records
+    const norm = (v: string) => v.toLowerCase().replace(/[^a-z0-9]/g, '');
+    const machines = (src.model?.workflows ?? []).filter((w: any) => w.kind === 'stateMachine');
+    const subjects = [page.node?.secs.find((x) => x.uses.length)?.uses[0], page.rec].filter(Boolean).map(norm);
+    const own = subjects.map((k) => machines.find((w: any) => norm(w.subject ?? '') === k)).find(Boolean);   // a page with no workflow of its own falls back to the first that has the action
+    const t = (own ? [own] : machines).flatMap((w: any) => (w.transitions ?? []).map((x: object) => ({ workflow: w.name ?? w.subject, ...x }))).find((x: any) => x.action === step[1]);
     return t ? out('part', { page: page.data, step: t }) : null;
   }
   const sec = page.node?.secs.find((s) => s.id === (act ? act[1] : sid));
@@ -191,7 +196,11 @@ export function resolvePiece(src: Sources, t: Target): Resolved | null {
     case 'node': return of('page', page(id));
     case 'sec': return app ? appSection(src, id, out) : siteSection(src, id, out);
     case 'rec': return of('record', rec(id));
-    case 'note': return id.startsWith('q-') ? sentence(line(src, `open-${id.slice(2)}`, undefined, t.text)) : null;   // `q-open`, the question being asked, has no place in the list: its words are looked for
+    case 'note': {
+      if (!id.startsWith('q-')) return null;
+      // `q-open`, the question being asked, has no place in the list: its words are looked for, and when they are not in the brief the pick's own words are the question
+      return sentence(line(src, `open-${id.slice(2)}`, undefined, t.text)) ?? (id === 'q-open' && t.text ? out('question', { text: t.text, asking: true }, false, ASKING_WHY) : null);
+    }
     case 'line': return sentence(line(src, id, t.bind, t.text));
     case 'ref': {   // a mention: `page:<key>`, `role:<key>`, `rec:<key>`; `new:` names nothing yet
       const [what, ...k] = id.split(':'), key = k.join(':');
@@ -201,7 +210,7 @@ export function resolvePiece(src: Sources, t: Target): Resolved | null {
   return null;
 }
 
-/** What a request pointed at, resolved to what the runner reads (`target.json`): the target and the notes. App pieces and notes come with step 3, so those resolve to nothing here. */
+/** What a request pointed at, resolved to what the runner reads (`target.json`): the target and the notes, each as `resolvePiece` has it. One with `surface: 'app'` resolves to nothing until step 3; one with `surface: 'studio'` resolves as a piece does. */
 export function resolveAll(src: Sources, target?: Target, notes: Note[] = []): ResolvedFile {
   const about = target && resolvePiece(src, target);
   const named = notes.flatMap((n, i) => {

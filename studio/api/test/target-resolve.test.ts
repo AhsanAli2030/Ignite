@@ -8,7 +8,7 @@ import { SITES } from '../../web/src/lib/mock/studio/site/fixtures';
 /** The resolver turns what the screen sent (`piece`, `bind`, `text`) into the piece of the brief or the plan it was: one case per row of the spec's table. */
 const harbour = { ...BRIEFS.harbour, openQuestions: ['Do patients pay at the desk or online?', 'Which clinics open on Sundays?', 'Who may refund an invoice?'].map((text) => ({ text, label: '', about: 'page:today' })) };
 const jobs = [{ id: 'j1', kind: 'BUILD', status: 'FAILED', phase: 'pages', error: 'Today did not pass', stop: { kind: 'unresolved', message: 'stuck' } }, { id: 'j2', kind: 'BUILD', status: 'PASSED', phase: 'done', error: null }];
-const app = (plan = true): Sources => ({ kind: 'APP', slug: 'harbour', brief: harbour, model: { ...harbourModel(1), ...(plan ? { screens: HARBOUR_SCREENS } : {}) } as never, sitePlan: null, manifest: null, jobs });
+const app = (plan = true, before: object[] = []): Sources => ({ kind: 'APP', slug: 'harbour', brief: harbour, model: { ...harbourModel(1), workflows: [...before, ...harbourModel(1).workflows], ...(plan ? { screens: HARBOUR_SCREENS } : {}) } as never, sitePlan: null, manifest: null, jobs });
 const pick = (piece: string, extra: Partial<Target> = {}): Target => ({ surface: 'studio', piece, label: piece, ...extra });
 const at = (src: Sources, piece: string, extra?: Partial<Target>) => resolvePiece(src, pick(piece, extra));
 
@@ -31,6 +31,15 @@ describe('an app', () => {
     expect(at(app(), 'sec:today/step:vanish')).toBeNull();
   });
 
+  test('sec: two records share an action name (cancel): the step is the one of the page’s own record, whichever workflow comes first', () => {
+    const invoiceFlow = { kind: 'stateMachine', name: 'invoiceFlow', subject: 'Invoice', transitions: [{ action: 'cancel', from: 'OPEN', to: 'VOID', roles: 'MANAGER' }] };
+    const src = app(true, [invoiceFlow]);
+    expect(at(src, 'sec:today/step:cancel')).toMatchObject({ exact: true, data: { step: { workflow: 'appointmentFlow' } } });
+    expect(at(src, 'sec:invoices/step:cancel')).toMatchObject({ exact: true, data: { step: { workflow: 'invoiceFlow', to: 'VOID' } } });
+    expect(at(src, 'sec:invoices/step:checkIn')).toBeNull();   // the page’s workflow has no such step: the other record’s is not offered
+    expect(at(src, 'sec:clinics/step:cancel')).toMatchObject({ data: { step: { workflow: 'invoiceFlow' } } });   // a page with no workflow of its own: the first that has the action
+  });
+
   test('rec: the brief’s record and its model entity', () => {
     expect(at(app(), 'rec:appointment')).toMatchObject({ kind: 'record', data: { key: 'appointment', entity: { model: 'Appointment' } } });
     expect(at(app(), 'rec:nothing')).toBeNull();
@@ -42,6 +51,14 @@ describe('an app', () => {
     expect(q(2, ' Which  clinics\nopen on Sundays? ')).toMatchObject({ data: { path: 'openQuestions.1' } });   // an earlier question went: the words are now at q-1
     expect(q(2, 'Who pays the courier?')).toBeNull();
     expect(at(app(), 'note:q-2')).toBeNull();   // no words, no belief
+  });
+
+  test('note: q-open, the question being asked: found in the brief by its words, else the pick’s own words are the question', () => {
+    expect(at(app(), 'note:q-open', { text: 'Which clinics open on Sundays?' })).toMatchObject({ kind: 'question', exact: true, data: { path: 'openQuestions.1' } });
+    const asking = at(app(), 'note:q-open', { text: 'Do we take card at the desk?' })!;
+    expect(asking).toMatchObject({ kind: 'question', exact: false, data: { text: 'Do we take card at the desk?', asking: true }, why: 'This is the question Studio is asking now; it is not in the brief yet.' });
+    expect(at(app(), 'note:q-open')).toBeNull();
+    expect(at(app(), 'note:q-7', { text: 'Do we take card at the desk?' })).toBeNull();   // only the question being asked has no place in the list
   });
 
   test('line: a bound sentence by its path and words; one with no bind is the part of the brief its id names', () => {
