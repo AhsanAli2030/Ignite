@@ -20,7 +20,7 @@
 - Text that came from a generated app or from the screen (`element.text`, `element.name`, `label`, `text`) is data: capped by the schema, given to the agent inside a quoted block that says it is data, never placed where it reads as an instruction.
 - The behaviour of the prototype in mock mode does not change. After any task that touches `studio/web`, from `studio/web/e2e`: `E2E_PORT=3260 ./node_modules/.bin/playwright test --project=creature` (17 pass), `--project=shots creature-sweep` (61 pass), and the `desktop` specs `app-view`, `site`, `mock`, `conversation` (220 pass). No dev server may run in `studio/web` while Playwright runs; a server on port 3250 belongs to another worktree, leave it.
 - No tests beyond the one check each task names. Smallest code that does it; no new dependencies.
-- Typecheck: `bunx tsc --noEmit -p studio/api` (covers shared), `bun run typecheck` in `studio/builder`, `./node_modules/.bin/tsc --noEmit` in `studio/web`.
+- Typecheck: `cd studio/api && ./node_modules/.bin/tsc --noEmit -p tsconfig.json` (covers shared; must print nothing), `bun run typecheck` in `studio/builder`, `./node_modules/.bin/tsc --noEmit` in `studio/web`.
 
 ## Review Focus
 
@@ -73,7 +73,7 @@
 - [ ] **Step 1:** `readTarget`, `readNotes` and the test: the Review Focus 5 body gives ten notes in order; a target with a 300-character label gives `undefined` and one warning; `null`, a string and an array give `undefined` / `[]` with no throw.
 - [ ] **Step 2:** The two columns; `prisma generate`.
 - [ ] **Step 3:** Controller and service changes as above; `queue` stores both; `view` returns both.
-- [ ] **Step 4:** `cd studio/api && bun test test/target-body.test.ts`, the existing `bun test` in `studio/api`, `bunx tsc --noEmit -p studio/api`. Commit.
+- [ ] **Step 4:** `cd studio/api && bun test test/target-body.test.ts`, the existing `bun test` in `studio/api`, `cd studio/api && ./node_modules/.bin/tsc --noEmit -p tsconfig.json`. Commit.
 
 ### Task 3: The resolver for Studio's own pieces, and the file the runner reads
 
@@ -93,7 +93,7 @@
 
 - [ ] **Step 1:** `resolvePiece` with a fixture brief and plan (reuse fixtures under `studio/shared/test/map` or `studio/api/test`). Test, one case per row of the spec's table for an app and three for a website, plus Review Focus 3: `note:q-2` with matching words; with words now at `q-1` (found there); with words that are nowhere (null).
 - [ ] **Step 2:** `loadSources`, `found` at request time, the file and argv at run start, `input.json`, `history.json`.
-- [ ] **Step 3:** `cd studio/api && bun test`, `bunx tsc --noEmit -p studio/api`. Commit.
+- [ ] **Step 3:** `cd studio/api && bun test`, `cd studio/api && ./node_modules/.bin/tsc --noEmit -p tsconfig.json`. Commit.
 
 ### Task 4: The block every runner adds
 
@@ -192,7 +192,7 @@
 
 - [ ] **Step 1:** `revOf`, `atMark`, `resolveApp` and the test, on a small manifest fixture with two pages (one a record page) and a small site plan: a column mark with a matching revision (exact, the piece is the column); Review Focus 1 (the same mark, another revision: not exact, no address, `why` set); Review Focus 2 (no marks: not exact, element quoted); a record page address gives `record`; a website section gives its file; a box over two found parts and one missing is not exact and lists two parts.
 - [ ] **Step 2:** `resolveAll` and `loadSources`.
-- [ ] **Step 3:** `cd studio/api && bun test`, `bunx tsc --noEmit -p studio/api`. Commit.
+- [ ] **Step 3:** `cd studio/api && bun test`, `cd studio/api && ./node_modules/.bin/tsc --noEmit -p tsconfig.json`. Commit.
 
 ---
 
