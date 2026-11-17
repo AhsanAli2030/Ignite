@@ -42,7 +42,7 @@ export function wordsFor(hit: Pick<Hit, 'element' | 'area' | 'count'>, title: st
   const { element } = hit;
   if (!element) return { tag: `Page · ${title}`, word: 'Page' };
   const word = kindOf(element);
-  return { tag: clip(element.name ? `${word} · ${element.name}` : word), word };
+  return { tag: clip(element.name && word !== 'Container' ? `${word} · ${element.name}` : word), word };   // a container is named for what it is, not by the words inside it
 }
 
 /** The way down to the element, as the note's popover shows it: the page, then each real ancestor to the element (its kind; the name is its tip), and which of them is picked now. */

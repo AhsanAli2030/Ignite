@@ -17,13 +17,12 @@ export function NotePopover({ pointing }: { pointing: Pointing }) {
   const [kept, setKept] = useState<NoteView | null>(null);
   if (draft && draft !== kept) setKept(draft);   // what it showed stays while it fades
   const v = draft ?? kept, open = !!draft;
-  const input = useRef<HTMLTextAreaElement>(null), crumbs = useRef<HTMLDivElement>(null);
+  const input = useRef<HTMLTextAreaElement>(null);
   useLayoutEffect(() => { place(); });
   useEffect(() => {
     if (open) input.current?.focus({ preventScroll: true });   // the cursor is in the field as it opens, and after another pick moves the note
     else input.current?.blur();
   }, [open, draft?.key]);
-  useEffect(() => { crumbs.current?.querySelector('[aria-current="true"]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }, [draft?.at, draft?.crumbs.length]);
 
   const field = (e: KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.key === 'Enter' && !e.shiftKey && !e.altKey && !e.nativeEvent.isComposing) { e.preventDefault(); add(e.metaKey || e.ctrlKey); }
@@ -35,7 +34,7 @@ export function NotePopover({ pointing }: { pointing: Pointing }) {
       <div className="s-point-note__card">
         {v && (
           <>
-            <div ref={crumbs} className="s-point-note__crumbs" role="group" aria-label="Where this is">
+            <div className="s-point-note__crumbs" role="group" aria-label="Where this is">
               {v.crumbs.map((c, i) => (
                 <Fragment key={i}>
                   {i > 0 && <span className="s-point-note__sep" aria-hidden="true">›</span>}
@@ -49,7 +48,7 @@ export function NotePopover({ pointing }: { pointing: Pointing }) {
             <div className="s-point-note__bar">
               {v.editing && <button type="button" className="k-btn k-btn--ghost k-btn--sm s-point-note__del" onClick={del}><span className="k-btn__label">Delete</span></button>}
               <button type="button" className="k-btn k-btn--ghost k-btn--sm" {...tip('Cancel', 'Esc')} onClick={cancel}><span className="k-btn__label">Cancel</span></button>
-              {v.send && <button type="button" className="k-btn k-btn--secondary k-btn--sm" disabled={!ok} {...tip('Add this note and send everything now', '⌘↵')} onClick={() => add(true)}><span className="k-btn__label">Add and send</span></button>}
+              {v.send && !v.editing && <button type="button" className="k-btn k-btn--secondary k-btn--sm" disabled={!ok} {...tip('Add this note and send everything now', '⌘↵')} onClick={() => add(true)}><span className="k-btn__label">Add and send</span></button>}
               <button type="button" className="k-btn k-btn--primary k-btn--sm" disabled={!ok} onClick={() => add()}><span className="k-btn__label">{v.editing ? 'Save note' : 'Add note'}</span><Kbds keys={['↵']} /></button>
             </div>
           </>

@@ -181,13 +181,17 @@ function bridgeMain(base: string) {
     if (dock) return dock;
     const css = document.createElement('style');
     css.textContent = '#__sx{position:fixed;inset:0;z-index:2147483647;pointer-events:none;overflow:hidden}.__r{position:absolute;left:0;top:0;box-sizing:border-box;border:2px solid var(--sp);opacity:0;will-change:transform,opacity;transition:opacity .09s ease .09s}.__r[data-on]{opacity:1;transition:opacity .12s ease}.__r::before{content:"";position:absolute;inset:0;border-radius:inherit;background:var(--sp);opacity:0}.__r[data-t=aim]::before{opacity:.1}.__r[data-t=area]::before{opacity:.07}.__r[data-t=caught],.__r[data-t=pin]{border-width:1.5px}.__r[data-t=caught]{border-color:color-mix(in srgb,var(--sp) 50%,transparent)}.__r i{position:absolute;left:0;top:0;width:20px;height:20px;margin:-11px 0 0 -11px;border-radius:50%;background:var(--sp);color:var(--spt);box-shadow:0 0 0 2px var(--spt);font:600 11px/20px system-ui,sans-serif;font-style:normal;text-align:center}@media (prefers-reduced-motion:reduce){.__r,.__r[data-on]{transition:none}}';
-    dock = document.createElement('div'); dock.id = '__sx'; dock.setAttribute('aria-hidden', 'true');
+    dock = document.createElement('div'); dock.id = '__sx';
     document.head.append(css); document.body.append(dock);
     return dock;
   };
   const ring = (key: string, t: string) => {
     let o = rings.get(key);
-    if (!o) { o = document.createElement('div'); o.className = '__r'; o.dataset.t = t; if (t === 'pin') o.append(document.createElement('i')); overlay().append(o); rings.set(key, o); }
+    if (!o) {   // an outline is for the eye; a pin has a name, for a screen reader
+      o = document.createElement('div'); o.className = '__r'; o.dataset.t = t;
+      if (t === 'pin') { o.setAttribute('role', 'img'); o.append(document.createElement('i')); } else o.setAttribute('aria-hidden', 'true');
+      overlay().append(o); rings.set(key, o);
+    }
     return o;
   };
   /** A ring round `r` (x, y, w, h), 4px off it; where it is flush with the page's edge the ring stays inside, so it still shows. */
@@ -203,7 +207,7 @@ function bridgeMain(base: string) {
       o.style.width = `${rt - l}px`; o.style.height = `${bt - tp}px`;
       o.style.transform = `translate3d(${l}px,${tp}px,0) scale(${s})`;
       const i = o.firstElementChild as HTMLElement | null;
-      if (i) { i.textContent = String(n); i.style.transform = `translate(${dx}px,${dy}px)`; }
+      if (i) { i.textContent = String(n); i.style.transform = `translate(${dx}px,${dy}px)`; o.setAttribute('aria-label', `Note ${n}`); }
     }
     if (!o.hasAttribute('data-on')) o.setAttribute('data-on', '');
     used.add(key);

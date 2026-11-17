@@ -243,14 +243,14 @@ function makePointer(ui: Ui) {
     const h = s.hit ?? (s.draft && !s.draft.hit.area ? s.draft.hit : null);
     return h && !h.element && !h.area ? s.app?.device() ?? null : null;
   };
-  /** The name tag, over the outline the app draws: above it, else inside its top, else below it; always inside the frame. */
+  /** The name tag, over the outline the app draws: above it, else below it, else inside its top; always inside the frame. */
   function placeTag() {
     const t = s.tag!, b = frameBox(), hit = s.hit;
     if (!hit || !b || !(s.aiming || carrying())) { t.removeAttribute('data-on'); return; }
     const v = visible(b.f), R = hit.element ? toStudio(b.r, b.k, hit.element.rect) : [v.l, v.t, v.r - v.l, v.b - v.t], pad = hit.element ? 4 : 0;
     const tw = t.offsetWidth, th = t.offsetHeight;
     let y = R[1] - pad - 6 - th;
-    if (y < v.t + 4) y = R[3] > th + 24 ? R[1] + 8 : R[1] + R[3] + pad + 6;
+    if (y < v.t + 4) { const below = R[1] + R[3] + pad + 6; y = below + th <= v.b - 4 || R[3] <= th + 24 ? below : R[1] + 8; }   // no room above: under it, else inside its top (over its words, the last resort)
     t.style.transform = `translate3d(${Math.round(between(R[0] - pad, v.l + 4, v.r - tw - 4))}px,${Math.round(between(y, v.t + 4, v.b - th - 4))}px,0)`;
     t.setAttribute('data-on', '');
   }
@@ -391,7 +391,7 @@ function makePointer(ui: Ui) {
    */
   const openDraft = (hit: Hit | null, o: { dropped?: boolean; edit?: Note } = {}) => {
     const p = P.current, page = o.edit?.page ?? s.app?.page() ?? null, h = hit ?? WHOLE, had = s.draft, dropped = o.dropped ?? had?.dropped ?? false;
-    if (!s.aiming) start();   // a note is written with aiming on, whatever opened it (the hand, a chip): the next one is a click away
+    if (!s.aiming) start(false);   // a note is written with aiming on, whatever opened it (the hand, a chip): the next one is a click away (what is under the pointer is what was picked: nothing lights until it moves)
     if (s.hit) lit(null);   // what the pointer had lit is not what was picked (a key picked it): its name tag would sit over the note
     const label = wordsFor(h, page?.title ?? 'This page').tag;
     s.draft = { key: had?.key ?? ++s.dkey, id: o.edit?.id ?? had?.id, hit: h, target: o.edit?.target ?? targetOf(h, page, label), label: o.edit?.target.label ?? label, page, text: o.edit?.text ?? had?.text ?? '', dropped, geo: !o.edit && !!h.area && h.count === undefined };
@@ -406,7 +406,8 @@ function makePointer(ui: Ui) {
     const d = s.draft;
     if (!d) return;
     s.draft = null; ui.draft(null);
-    if (!s.working) { s.part = null; s.clear = null; }
+    s.part = null; s.clear = null;
+    if (s.working) s.posted = '';   // the app says where the part being worked on is again
     appClear();
     const c = P.current.cinder;
     if (s.ghost) c?.attend?.(s.ghost, 0);
@@ -451,6 +452,7 @@ function makePointer(ui: Ui) {
 
   /** The words that go with a request: the notes it carries (their pins stay where they are until the change ends). */
   const takeNotes = (): RequestNote[] => {
+    if (s.draft?.text.trim()) addNote();   // words typed in an open note go with the rest
     const out = s.notes.filter((n) => !n.sent);
     for (const n of out) n.sent = true;
     if (out.length) { s.posted = ''; emitNotes(); }
@@ -516,10 +518,10 @@ function makePointer(ui: Ui) {
     if (restore) { if (s.was !== undefined) setTab(s.was); const el = mine(); if (el) go(el); }
     s.was = undefined;
   }
-  const start = () => {
+  const start = (aim = true) => {
     const p = P.current;
     if (!p.on || s.aiming) return;
-    if (speaks() && !s.app!.off()) { s.n = s.app!.bridge().next(); s.aimed = true; post({ type: 'aim', n: s.n }); }   // where the app's pointer last was, if it is still inside it: Studio cannot see a pointer over the app
+    if (aim && speaks() && !s.app!.off()) { s.n = s.app!.bridge().next(); s.aimed = true; post({ type: 'aim', n: s.n }); }   // where the app's pointer last was, if it is still inside it: Studio cannot see a pointer over the app
     // what the pointer is over lets go of it first (a map piece it lit, a tooltip): the real leaves are held back from here on
     for (const el of document.querySelectorAll(':hover')) for (const t of ['pointerleave', 'mouseleave']) el.dispatchEvent(new PointerEvent(t, { pointerType: 'mouse' }));
     s.aiming = true; ui.aiming(true);
@@ -531,7 +533,7 @@ function makePointer(ui: Ui) {
     say(HINT + (s.app ? HINT_APP : ''));
     const why = s.app?.off();
     if (why) { pill('off', why); say(why); }
-    if (s.px >= 0) aimAt(s.px, s.py);   // what the pointer is already over lights at once, not at its next move
+    if (aim && s.px >= 0) aimAt(s.px, s.py);   // what the pointer is already over lights at once, not at its next move
     wake();
   };
   const drop = () => {
@@ -631,7 +633,7 @@ function makePointer(ui: Ui) {
     clearTimeout(s.workTimer); s.working = s.ran = false;
     s.notes = s.notes.filter((n) => !n.sent); s.part = null; s.clear = null; s.posted = '';
     emitNotes(); wake();
-    if (g && cinder && keeps(g)) void cinder.home();
+    if (g && cinder && keeps(g)) { void cinder.home(); cinder.mood(P.current.mood ?? 'idle'); }
   };
   /** What goes with a request: Studio's own piece, unless it has left the document (the chip says so, and the request goes without). */
   const take = () => (mine() ? s.target ?? undefined : undefined);
@@ -648,7 +650,11 @@ function makePointer(ui: Ui) {
         const n = s.notes.find((x) => x.sent && x.target === b.target);
         if (n) n.sent = false; else if (s.notes.length < NOTES_MAX) s.notes.push({ id: ++s.nid, text: b.text, target: b.target, page: b.target.page ? { ...b.target.page, title: b.target.page.path } : null, sent: false });
       }
-      if (s.working && !s.notes.some((n) => n.sent)) { clearTimeout(s.workTimer); s.working = s.ran = false; s.part = null; s.clear = null; if (s.ghost && P.current.cinder && keeps(s.ghost)) void P.current.cinder.home(); }
+      if (s.working && !s.notes.some((n) => n.sent)) {   // nothing went after all: the character stops working at the part and is as the project's mood has it
+        clearTimeout(s.workTimer); s.working = s.ran = false; s.part = null; s.clear = null;
+        const c = P.current.cinder;
+        if (c && s.ghost && keeps(s.ghost)) { void c.home(); c.mood(P.current.mood ?? 'idle'); }
+      }
       s.posted = ''; emitNotes(); wake();
     }
     if (!t || t.surface !== 'studio' || s.target || !P.current.on) return;   // another is picked since
