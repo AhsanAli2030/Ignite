@@ -5,14 +5,15 @@
  * app answers Studio's hello, it reports every page it opens and goes where it is asked without reloading. An app
  * generated before the link never answers: `ready` stays false and the caller reloads the frame instead.
  *
- * Version 2 (docs/superpowers/specs/2026-11-15-pointing-design.md, "The bridge"): the app's `ready` says `v: 2`, and it can then be pointed
- * into. Studio asks, the app draws the outline itself and answers with what is under it:
+ * Version 3 (docs/superpowers/specs/2026-11-15-pointing-design.md, "The bridge"): the app's `ready` says `v: 3`, and it can then be pointed
+ * into at any element, not only the parts it marks. Studio asks, the app draws the outlines itself (the one under the pointer, the pick, a dragged
+ * area and what it caught, the pin of each note) and answers with what is there:
  *
- *   Studio → app  aim { x?, y? } | pick { x?, y? } | step { dir, fresh? } | widen { dir } | track { marks, at? } | scroll { x, y, dx, dy, fling? } | reveal | clear { keep? }      (each answered one with `n`, which the answer repeats)
- *   app → Studio  over { n, marks, element, within?, rev, clear?, wrapped?, outside? } | picked { n, marks, element, within?, rev, view, clear? } | rect { rect, aimed, gone, clear? } | key { key, at? }
+ *   Studio → app  aim { x?, y? } | pick { x?, y? } | box { x, y, w, h } | step { dir, fresh? } | widen { dir } or { to } | track { marks, path, off? } | notes { list, work? } | scroll { x, y, dx, dy, fling? } | reveal { pad? } | clear { keep? }      (each answered one with `n`, which the answer repeats)
+ *   app → Studio  over { n, marks, element, path?, chain?, level?, rev, clear?, wrapped?, outside? } | picked { n, marks, element, path?, chain?, level?, area?, inside?, count?, rev, view, clear? } | rect { rect, aimed, gone, clear? } | noted { gone, work? } | key { key, at? }
  *
  * Everything the app says is data: it is read here into a `Hit` with every string capped, and anything else is dropped. A part's `rect` is in the
- * frame's own pixels. A Hit with no `element` is the page itself (nothing under the pointer is a part).
+ * frame's own pixels. A Hit with no `element` is the page itself (nothing under the pointer is an element).
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 
@@ -21,13 +22,21 @@ type FromApp = { source?: unknown; type?: unknown; path?: unknown; v?: unknown; 
 export type Rect = [number, number, number, number];
 /** What the app says a part is. `tag`, `role`, `name` and `text` come from the app: capped, never HTML. */
 export type Part = { tag: string; role?: string; name?: string; text?: string; rect: Rect };
+export type Lite = Pick<Part, 'tag' | 'role' | 'name'>;
 export type Hit = {
-  /** The marks of the part and of the parts around it, from the element outward (opaque: never read). None for a part outside every mark. */
+  /** The marks of the marked parts it is in, from the element outward (opaque: never read). None for an element outside every mark. */
   marks: string[];
-  /** The part; none: the page. */
+  /** The element; none: the page. For an area: the element it is measured from. */
   element: Part | null;
-  /** The marked part it sits in, when it is not that part itself. */
-  within?: Pick<Part, 'tag' | 'role' | 'name'>;
+  /** The child index at each step from its nearest marked part (else the body) down to the element. */
+  path?: number[];
+  /** Its real ancestors as far as the page, the element first (each with a box bigger than its child's), and which of them is the element now (the length of the chain: the page). */
+  chain?: Lite[];
+  level?: number;
+  /** A dragged box (in the frame's pixels), the marks of what lies wholly inside it, and how many elements that is. */
+  area?: Rect;
+  inside?: string[];
+  count?: number;
   rev?: string;
   /** How far up there is clear room (nothing with text of its own, no control), as `[x, px]` at points along the top edge of `element`: where the character may stand. */
   clear?: [number, number][];
@@ -40,6 +49,7 @@ export type Hit = {
 export type FromAppMsg =
   | { type: 'over' | 'picked'; n: number; hit: Hit }
   | { type: 'rect'; rect: Rect | null; aimed: boolean; gone: boolean; clear?: [number, number][] }
+  | { type: 'noted'; gone: number[]; work?: { id: number; rect: Rect; clear?: [number, number][] } }
   | { type: 'key'; key: string; at: [number, number] | null };
 
 const str = (v: unknown, max: number) => (typeof v === 'string' && v ? v.slice(0, max) : undefined);
@@ -51,13 +61,19 @@ const partOf = (v: unknown): Part | null => {
 };
 const clearOf = (v: unknown): [number, number][] | undefined =>
   Array.isArray(v) ? v.slice(0, 64).flatMap((q) => (Array.isArray(q) && num(q[0]) && num(q[1]) ? [[q[0], q[1]] as [number, number]] : [])) : undefined;
+const liteOf = (v: unknown): Lite | null => { const p = v as Record<string, unknown> | null, tag = p && str(p.tag, 24); return p && tag ? { tag, role: str(p.role, 24), name: str(p.name, 80) } : null; };
 const hitOf = (m: Record<string, unknown>): Hit => {
-  const within = partOf({ ...(m.within as object), rect: [0, 0, 0, 0] });
   const v = m.view as Record<string, unknown> | undefined, sc = v && Array.isArray(v.scroll) ? v.scroll : [];
+  const marks = (x: unknown) => (Array.isArray(x) ? x.filter((y): y is string => typeof y === 'string').slice(0, 48).map((y) => y.slice(0, 200)) : []);
   return {
-    marks: Array.isArray(m.marks) ? m.marks.filter((x): x is string => typeof x === 'string').slice(0, 24).map((x) => x.slice(0, 200)) : [],
+    marks: marks(m.marks).slice(0, 24),
     element: partOf(m.element),
-    within: within ? { tag: within.tag, role: within.role, name: within.name } : undefined,
+    path: Array.isArray(m.path) && m.path.length <= 32 && m.path.every((i) => num(i) && Number.isInteger(i) && i >= 0) ? (m.path as number[]) : undefined,
+    chain: Array.isArray(m.chain) ? m.chain.slice(0, 20).flatMap((x) => liteOf(x) ?? []) : undefined,
+    level: num(m.level) && m.level >= 0 ? Math.floor(m.level) : undefined,
+    area: rectOf(m.area) ?? undefined,
+    inside: m.area ? marks(m.inside) : undefined,
+    count: num(m.count) && m.count >= 0 ? Math.floor(m.count) : undefined,
     rev: str(m.rev, 64),
     wrapped: m.wrapped === true,
     outside: m.outside === true,
@@ -96,10 +112,14 @@ export function useBridge(appUrl: string) {
       if (m.type === 'ready' || m.type === 'route') {
         setReady(true);
         if (typeof m.path === 'string') setPath(m.path);
-        if (m.type === 'ready') { setVersion(m.v === 2 ? 2 : 0); heard.current.forEach((f) => f({ type: 'ready' })); }
+        if (m.type === 'ready') { setVersion(m.v === 3 ? 3 : 0); heard.current.forEach((f) => f({ type: 'ready' })); }
       } else if (m.type === 'over' || m.type === 'picked') {
         if (num(m.n)) heard.current.forEach((f) => f({ type: m.type as 'over' | 'picked', n: m.n as number, hit: hitOf(m) }));
       } else if (m.type === 'rect') heard.current.forEach((f) => f({ type: 'rect', rect: rectOf(m.rect), aimed: m.aimed === true, gone: m.gone === true, clear: clearOf(m.clear) }));
+      else if (m.type === 'noted') {
+        const w = m.work as Record<string, unknown> | undefined, rect = w && rectOf(w.rect);
+        heard.current.forEach((f) => f({ type: 'noted', gone: Array.isArray(m.gone) ? m.gone.filter(num) : [], work: w && rect && num(w.id) ? { id: w.id, rect, clear: clearOf(w.clear) } : undefined }));
+      }
       else if (m.type === 'key' && typeof m.key === 'string') heard.current.forEach((f) => f({ type: 'key', key: (m.key as string).slice(0, 8), at: Array.isArray(m.at) && num(m.at[0]) && num(m.at[1]) ? [m.at[0], m.at[1]] : null }));
     };
     window.addEventListener('message', on);
@@ -140,7 +160,7 @@ export function useBridge(appUrl: string) {
     setFrame,
     onLoad,
     ready,
-    /** 2 once the app said it can be pointed into; 0 before, and for an app built before marks. */
+    /** 3 once the app said it can be pointed into at any element; 0 before, and for an app built before that (the page is all it can be pointed at). */
     version,
     /** When the frame last finished loading (ms), 0 until it has. */
     loadedAt: () => loaded.current,

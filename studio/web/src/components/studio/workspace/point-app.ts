@@ -1,8 +1,8 @@
 /**
  * Pointing into the running app (docs/superpowers/specs/2026-11-15-pointing-design.md, "Inside the app"): what the pieces of `use-pointing.ts` that are
- * about the app need to know. The words (what a part is called, in the name tag and in the chip), the target a pick makes, and where the framed
+ * about the app need to know. The words (what an element is called, in the name tag, the popover's crumbs and a note's chip), the target a pick makes, and where the framed
  * app's pixels are in Studio's. Nothing here reads a mark: a mark is the app's address for a part, opaque to Studio, and the words come from
- * what the app says the part is (its role, its name, its text) and from the page it is on.
+ * what the app says the element is (its role, its name, its text) and from the page it is on.
  */
 import type { Target } from 'studio-shared';
 import type { Bridge, Hit, Rect } from './bridge';
@@ -23,41 +23,45 @@ export type AppSurface = {
 export const LABEL_MAX = 80;
 export const clip = (s: string, max = LABEL_MAX) => { const t = s.replace(/\s+/g, ' ').trim(); return t.length > max ? `${t.slice(0, max - 1).trimEnd()}…` : t; };
 
-/** What a part is called: by its role, else its tag. `bare`: its own words say it ("Cancel"), so the chip does not add the kind ("Cancel menu item"); so do the kinds that are no kind at all ("Checked in 3", not "Checked in 3 part"). */
-const KIND: Record<string, [word: string, bare?: boolean]> = {
-  link: ['Link'], a: ['Link'], button: ['Button'], textbox: ['Field'], input: ['Field'], textarea: ['Field'], combobox: ['Field'], checkbox: ['Field'], switch: ['Switch'],
-  search: ['Search'], searchbox: ['Search'], form: ['Form'], table: ['Table'], grid: ['Table'], columnheader: ['Column'], row: ['Row', true], cell: ['Cell', true], list: ['List'], listitem: ['Item', true],
-  navigation: ['Navigation'], nav: ['Navigation'], heading: ['Heading'], img: ['Image'], menu: ['Menu'], menuitem: ['Menu item', true], option: ['Option', true], tab: ['Tab'],
-  region: ['Section'], section: ['Section'], group: ['Group'], dialog: ['Dialog'], main: ['Page'],
+/** What an element is called: by its role, else its tag; an element with neither is a container. */
+const KIND: Record<string, string> = {
+  link: 'Link', a: 'Link', button: 'Button', textbox: 'Field', input: 'Field', textarea: 'Field', combobox: 'Field', checkbox: 'Field', switch: 'Switch',
+  search: 'Search', searchbox: 'Search', form: 'Form', table: 'Table', grid: 'Table', columnheader: 'Column', row: 'Row', cell: 'Cell', list: 'List', listitem: 'Item',
+  navigation: 'Navigation', nav: 'Navigation', heading: 'Heading', img: 'Image', icon: 'Icon', svg: 'Icon', menu: 'Menu', menuitem: 'Menu item', option: 'Option', tab: 'Tab',
+  region: 'Section', section: 'Section', group: 'Group', dialog: 'Dialog', main: 'Content', text: 'Text',
 };
-const kindOf = (p: { tag: string; role?: string }, marked: boolean, inside: boolean): [string, boolean?] =>
-  (p.role && KIND[p.role]) || KIND[p.tag] || [marked ? (inside ? 'Part' : 'Section') : 'Element', true];
+export const kindOf = (p: { tag: string; role?: string }) => (p.role && KIND[p.role]) || KIND[p.tag] || 'Container';
 
 /**
  * The words for what is lit or picked, on a page called `title`.
- * - tag: what the name tag on the outline says while aiming ("Table · Appointments", "Button · Confirm", "Menu item · Cancel"): the part's own name, else the page's
- * - chip: what the composer's chip says ("Appointments › Table", "Book online › Confirm button", "Home › Care that fits your week › Book now button", "Appointments › Cancel")
- * - word: the kind alone ("Table"), for the line that says a part is out of view
+ * - tag: what the name tag on the outline says while aiming, and what a note is called ("Cell · 07700 900142", "Text · 312 patients", "Container", "Area · 3 elements")
+ * - word: the kind alone ("Table"), for the line that says an element is out of view
  */
-export function wordsFor(hit: Pick<Hit, 'marks' | 'element' | 'within'>, title: string): { tag: string; chip: string; word: string } {
-  const { element, within } = hit;
-  if (!element) return { tag: `Page · ${title}`, chip: 'This page', word: 'Page' };
-  const marked = hit.marks.length > 0, [word, bare] = kindOf(element, marked, !!within);
-  const same = (n?: string) => !n || n.toLowerCase() === title.toLowerCase();
-  const own = !same(element.name);
-  const last = !own ? word : bare || element.name!.toLowerCase().includes(word.toLowerCase()) ? element.name! : `${element.name} ${word.toLowerCase()}`;   // "Cancel", "Search patients", "Confirm button"
-  const around = within && (same(within.name) ? kindOf(within, true, false)[0] : within.name!);
-  return { tag: clip(`${word} · ${own ? element.name : title}`), chip: clip([title, around, last].filter(Boolean).join(' › ')), word };
+export function wordsFor(hit: Pick<Hit, 'element' | 'area' | 'count'>, title: string): { tag: string; word: string } {
+  if (hit.area) return { tag: hit.count ? `Area · ${hit.count} element${hit.count === 1 ? '' : 's'}` : 'Area', word: 'Area' };
+  const { element } = hit;
+  if (!element) return { tag: `Page · ${title}`, word: 'Page' };
+  const word = kindOf(element);
+  return { tag: clip(element.name ? `${word} · ${element.name}` : word), word };
 }
 
-/** The target for a pick: the part and the parts around it as the app said them, on the page it was on. A pick with no part is the page. */
+/** The way down to the element, as the note's popover shows it: the page, then each real ancestor to the element (its kind; the name is its tip), and which of them is picked now. */
+export function crumbsOf(hit: Hit, title: string): { items: { text: string; tip?: string }[]; at: number; up: number } {
+  const page = { text: title, tip: 'The whole page' };
+  if (hit.area) return { items: [page, { text: 'Area' }], at: 1, up: 0 };
+  const n = hit.chain?.length ?? 0, ups = [...(hit.chain ?? (hit.element ? [hit.element] : []))].reverse();
+  return { items: [page, ...ups.map((p) => ({ text: kindOf(p), tip: p.name }))], at: hit.chain ? n - (hit.level ?? 0) : hit.element ? 1 : 0, up: n };
+}
+
+/** The target for a pick: the element (or the area) as the app said it, on the page it was on. A pick with no element is the page. */
 export function targetOf(hit: Hit, page: ShownPage | null, label: string): Target {
   const e = hit.element;
   return {
     surface: 'app',
     ...(page ? { page: { id: page.id, path: page.path, url: page.url } } : {}),
     ...(hit.marks.length ? { marks: hit.marks } : {}),
-    ...(e ? { element: { tag: e.tag, role: e.role, name: e.name, text: e.text, rect: e.rect } } : {}),
+    ...(e ? { element: { tag: e.tag, role: e.role, name: e.name, text: e.text, rect: e.rect, ...(hit.path ? { path: hit.path } : {}) } } : {}),
+    ...(hit.area ? { area: hit.area, inside: hit.inside ?? [] } : {}),
     ...(hit.rev ? { rev: hit.rev } : {}),
     ...(hit.view ? { view: hit.view } : {}),
     label,
