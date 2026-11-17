@@ -5,7 +5,7 @@
  * (no AI: app:autoseed) and loaded into the app's database (app:data).
  *
  *   bun studio/builder/src/spec-run.ts --job <id> --slug <slug> --brief <file> --dir <jobDir>
- *        --web-port <n> --api-port <n> [--mode build|edit|look --prompt <file>] [--max-cost 8]
+ *        --web-port <n> --api-port <n> [--mode build|edit|look --prompt <file>] [--target <file>] [--max-cost 8]
  *
  * The agents have no file tools: they put entities, workflow files, the look and the screens plan through MCP
  * tools that validate each one with the generator's own schemas at once, so mistakes are fixed on the spot and
@@ -36,6 +36,7 @@ import { authProblem } from './auth.ts';
 import { effort, model, modelProblem } from './models.ts';
 import { Checker } from './checker.ts';
 import { readJson } from './context.ts';
+import { readTargetFile, targetBlock } from './target-block.ts';
 import { displaced, drawSeed, personOf, seedHistory, seedIdsOf, seedPrompt, seedSummary, type DesignSeed, type Person, type SeedIds } from './design-seed.ts';
 import { emit, log } from './events.ts';
 import { cli, lastJson } from './generator.ts';
@@ -61,7 +62,7 @@ const RESERVED_FIELDS = new Set(['id', 'state', 'createdAt', 'updatedAt', 'creat
 /* ---------- arguments ---------- */
 
 /** `look`: only a new look ("Try another look"); the data model, workflows, screens and demo data stay as they are. */
-type Args = { job: string; slug: string; brief: string; dir: string; webPort: number; apiPort: number; mode: 'build' | 'edit' | 'look'; prompt?: string; maxCost: number };
+type Args = { job: string; slug: string; brief: string; dir: string; webPort: number; apiPort: number; mode: 'build' | 'edit' | 'look'; prompt?: string; target?: string; maxCost: number };
 
 function fail(msg: string, code = 1): never {
   log(`✗ ${msg}`);
@@ -79,7 +80,7 @@ function parseArgs(argv: string[]): Args {
   const a: Args = {
     job: need('job'), slug: need('slug'), brief: need('brief'), dir: need('dir'),
     webPort: Number(need('web-port')), apiPort: Number(need('api-port')),
-    mode, prompt: get('prompt'), maxCost: Number(get('max-cost') ?? 8),
+    mode, prompt: get('prompt'), target: get('target'), maxCost: Number(get('max-cost') ?? 8),
   };
   if (!/^[a-z][a-z0-9]*$/.test(a.slug)) fail(`--slug must be one lowercase word (got ${a.slug})`);
   if (mode === 'edit' && !a.prompt) fail('--mode edit needs --prompt <file>');
@@ -845,7 +846,8 @@ async function main() {
     lane('check', 'waiting', 'Runs after the change');
     const ask = readFileSync(a.prompt!, 'utf8').trim();
     const current = `<spec>\n${JSON.stringify({ roles: spec.roles, entities: [...spec.entities.values()], workflows: [...spec.workflows.values()], look: spec.look, screens: spec.screens })}\n</spec>`;
-    await run(editor, `${briefText}\n\n${current}\n\n<change>\n${ask}\n</change>\n\nMake this change now, then call done.`, 'editor');
+    const pointed = targetBlock(readTargetFile(a.target));
+    await run(editor, [briefText, current, `<change>\n${ask}\n</change>`, pointed, 'Make this change now, then call done.'].filter(Boolean).join('\n\n'), 'editor');
     naming = false;
     lane('schema', 'done', `${spec.entities.size} tables`);
     lane('workflows', 'done', `${spec.workflows.size} workflows`);

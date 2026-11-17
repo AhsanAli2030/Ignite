@@ -16,7 +16,7 @@
  * would do to the brief, checked here against the brief as it stands. update_brief is closed once ask has been called.
  * Exit 0 when ask was called, 2 when the turn ended without a question, 1 on a crash or bad input.
  *
- * `--mode edit` (see ../interviewer.ts): the person wrote something into the brief. The input is { brief, version, transcript, edit, open };
+ * `--mode edit` (see ../interviewer.ts): the person wrote something into the brief. The input is { brief, version, transcript, edit, open, target? };
  * the model gets update_brief only and asks nothing, so the question on the screen stays unanswered. Exit 0 when the run ends, 2 when it failed having
  * recorded nothing.
  * Auth follows STUDIO_CLAUDE_AUTH (src/auth.ts): by default the Claude subscription logged in here, through Claude Code; with a key, the Claude API (src/engine.ts).
@@ -29,11 +29,12 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
-import { ASK_LIMITS, NOTE_MAX, SITE_DEPTH_QUESTIONS, SITE_DIMENSIONS, applySitePatch, heldTwins, keepDepth, overLimit, previewEffects, readJsonField, sayable, siteBriefSchema, siteCoverage, siteLint, siteQuestionsLeft, siteReady, siteStageOf, type BriefPatch, type SiteBrief, type SiteDimensionKey } from 'studio-shared';
+import { ASK_LIMITS, NOTE_MAX, SITE_DEPTH_QUESTIONS, SITE_DIMENSIONS, applySitePatch, heldTwins, keepDepth, overLimit, previewEffects, readJsonField, sayable, siteBriefSchema, siteCoverage, siteLint, siteQuestionsLeft, siteReady, siteStageOf, type BriefPatch, type Resolved, type SiteBrief, type SiteDimensionKey } from 'studio-shared';
 import { authProblem } from '../auth.ts';
 import { engineFor, engineTool, toolPatch } from '../engine.ts';
 import { modelProblem } from '../models.ts';
 import { supportedFonts } from '../fonts.ts';
+import { targetBlock } from '../target-block.ts';
 import type { Writing } from '../writing.ts';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -59,7 +60,8 @@ const baseInput = z.object({
  * `answerDetail`: the second line of the suggestion the answer is, when it had one (picked or not).
  */
 const inputSchema = baseInput.extend({ answer: z.string(), answerDetail: z.string().nullish(), picked: z.object({ option: z.number(), applied: z.array(z.unknown()) }).optional() });
-const editInputSchema = baseInput.extend({ edit: z.string().min(1), open: z.string().nullable() });
+/** `target`: what the person pointed at, resolved by the API (a `Resolved`); read by `targetBlock`, which drops what is not one. */
+const editInputSchema = baseInput.extend({ edit: z.string().min(1), open: z.string().nullable(), target: z.unknown().optional() });
 type Line = z.infer<typeof inputSchema>['transcript'][number];
 
 /** The system prompt's addendum for an edit (`--mode edit`): the words are the person's own change to the brief, not an answer. */
@@ -154,7 +156,7 @@ export function context(brief: SiteBrief, version: number, transcript: Line[], a
 }
 
 /** What an edit turn reads: the brief as it stands, the open question (which this edit does not answer) and the person's words. */
-function editContext(brief: SiteBrief, version: number, transcript: Line[], change: string, open: string | null) {
+function editContext(brief: SiteBrief, version: number, transcript: Line[], change: string, open: string | null, target?: Resolved) {
   const cov = siteCoverage(brief);
   const items = siteLint(brief);
   const dims = SITE_DIMENSIONS.map((d) => `${d.label} ${cov.byDimension[d.key]}%`).join(' · ');
@@ -167,8 +169,9 @@ function editContext(brief: SiteBrief, version: number, transcript: Line[], chan
     `<transcript>\n${told(transcript)}\n</transcript>`,
     `<open_question>${open ?? 'none'}</open_question>`,
     `<edit>\n${change}\n</edit>`,
+    targetBlock({ target }),
     'Record what the edit tells you with update_brief, then stop. “Take out: …” means remove that sentence: a patch with op "remove", its path and its words as match. Don’t ask anything.',
-  ].join('\n\n');
+  ].filter(Boolean).join('\n\n');
 }
 
 /** What the model is told when it patches an upload: they are the person's. */
@@ -339,7 +342,7 @@ async function main() {
   if (problem) { out({ type: 'error', message: problem }); process.exit(1); }
 
   const raw = JSON.parse(readFileSync(process.argv[i + 1], 'utf8'));
-  const input = edit ? { ...editInputSchema.parse(raw), answer: '', answerDetail: undefined, picked: undefined } : { ...inputSchema.parse(raw), edit: '', open: null };
+  const input = edit ? { ...editInputSchema.parse(raw), answer: '', answerDetail: undefined, picked: undefined } : { ...inputSchema.parse(raw), edit: '', open: null, target: undefined };
   const initial = siteBriefSchema.parse(input.brief);
   const tools = interviewTools({ brief: initial, transcript: input.transcript, out, log });
 
@@ -349,7 +352,7 @@ async function main() {
   // An edit gets update_brief only: with no ask to call, it cannot ask anything. Nor is it ever "done" early: it ends when the model stops, so a second update_brief (for a problem the first reports) is not lost.
   const res = await engineFor()({
     system: edit ? SYSTEM + EDIT_ADDENDUM : SYSTEM,
-    prompt: edit ? editContext(initial, input.version, input.transcript, input.edit, input.open) : context(initial, input.version, input.transcript, input.answer, input.picked, input.answerDetail),
+    prompt: edit ? editContext(initial, input.version, input.transcript, input.edit, input.open, input.target as Resolved | undefined) : context(initial, input.version, input.transcript, input.answer, input.picked, input.answerDetail),
     tools: edit ? [tools.updateBrief] : [tools.updateBrief, tools.ask, tools.previewAnswers],
     maxTurns: edit ? 4 : 10,
     signal: abort.signal,

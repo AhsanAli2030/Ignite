@@ -5,7 +5,7 @@
  *
  *   bun studio/builder/src/builder.ts --job <id> --slug <slug> --brief <file> --web-port <n> --api-port <n>
  *        [--mode build|fix|review|change] [--resume <sessionId> --feedback <file>] [--max-turns 120] [--max-cost 12] [--dry-run]
- *        [--page <path> --assets <file> --history <file>]
+ *        [--page <path> --assets <file> --history <file> --target <file>]
  *
  * `change`: a change the person asked for in the Preview (the request in --feedback), applied to the
  * running app — a fresh session of the change model that edits the spec and runs app:gen without --seed. `--page`: the page
@@ -35,6 +35,7 @@ import { referencePack } from './pack.ts';
 import { quality, type Quality } from './quality.ts';
 import { readAttached } from './uploads.ts';
 import { readScreens, screensFromManifest, writeScreens } from './screens-file.ts';
+import { readTargetFile, targetBlock } from './target-block.ts';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const PROMPTS = path.join(HERE, '..', 'prompt');
@@ -45,8 +46,8 @@ type Args = {
   mode: Mode; resume?: string; feedback?: string; maxTurns: number; maxCost: number; dryRun: boolean;
   /** The Spec stage's data model, workflows and seed were approved: build the rest around them. */
   frozen: boolean;
-  /** A change: the path of the page the person is looking at, the images attached to the request and the conversation so far (JSON files). */
-  page?: string; assets?: string; history?: string;
+  /** A change: the path of the page the person is looking at, the images attached to the request and the conversation so far (JSON files), and what they pointed at (a ResolvedFile). */
+  page?: string; assets?: string; history?: string; target?: string;
 };
 
 function fail(msg: string, code = 1): never {
@@ -72,7 +73,7 @@ function parseArgs(argv: string[]): Args {
     mode, resume: get('resume'), feedback: get('feedback'),
     maxTurns: Number(get('max-turns') ?? 120), maxCost: Number(get('max-cost') ?? 12), dryRun,
     frozen: argv.includes('--frozen'),
-    page: get('page'), assets: get('assets'), history: get('history'),
+    page: get('page'), assets: get('assets'), history: get('history'), target: get('target'),
   };
   if (!Number.isInteger(a.webPort) || !Number.isInteger(a.apiPort)) fail('--web-port and --api-port must be integers');
   // a fix after the page writers (pages-run) has no session to resume: it starts fresh with the start log
@@ -186,9 +187,9 @@ const OUTCOME: Record<string, string> = {
 function changeContext(a: Args): { conversation: string; where: string; attached: string } {
   const clip = (s: unknown, n: number) => { const t = typeof s === 'string' ? s : ''; return t.length > n ? `${t.slice(0, n - 1)}…` : t; };
   const raw = a.history ? readJson(a.history) : null;
-  const items = (Array.isArray(raw) ? raw : []).filter((x) => x && typeof x.asked === 'string').slice(-8) as { asked: string; images?: string[]; answered?: string; title?: string; outcome?: string }[];
+  const items = (Array.isArray(raw) ? raw : []).filter((x) => x && typeof x.asked === 'string').slice(-8) as { asked: string; target?: string; images?: string[]; answered?: string; title?: string; outcome?: string }[];
   const conversation = items.length
-    ? `<conversation>\n${items.map((h, i) => `${i + 1}. They asked: "${clip(h.asked, 500)}"${h.images?.length ? ` (with the images: ${h.images.map((l) => `‘${clip(l, 60)}’`).join(', ')})` : ''}\n   You answered: "${clip(h.answered, 400) || '(nothing)'}"${h.title ? ` [${h.title}]` : ''}\n   Outcome: ${OUTCOME[h.outcome ?? ''] ?? h.outcome ?? 'made'}`).join('\n')}\n</conversation>\nThat is this conversation so far, oldest first. Read before you change: the app may have changed since (a change undone or failed, another made) — read the manifest as it is now.\n\n`
+    ? `<conversation>\n${items.map((h, i) => `${i + 1}. They asked: "${clip(h.asked, 500)}"${h.target ? ` (pointing at ${JSON.stringify(clip(h.target, 80))})` : ''}${h.images?.length ? ` (with the images: ${h.images.map((l) => `‘${clip(l, 60)}’`).join(', ')})` : ''}\n   You answered: "${clip(h.answered, 400) || '(nothing)'}"${h.title ? ` [${h.title}]` : ''}\n   Outcome: ${OUTCOME[h.outcome ?? ''] ?? h.outcome ?? 'made'}`).join('\n')}\n</conversation>\nThat is this conversation so far, oldest first. Read before you change: the app may have changed since (a change undone or failed, another made) — read the manifest as it is now.\n\n`
     : '';
   const at = a.page?.replace(/[\u0000-\u001f]/g, '').slice(0, 300);
   // this session is shown no pictures: each image is named by its path
@@ -206,11 +207,12 @@ function userPrompt(a: Args, brief: Brief | null): string {
   if (a.mode === 'change') {
     const request = readFileSync(a.feedback!, 'utf8').trim();
     const { conversation, where, attached } = changeContext(a);
+    const block = targetBlock(readTargetFile(a.target)), pointed = block ? `${block}\n\n` : '';
     return `${conversation}The person is looking at their running app (web on :${a.webPort})${where} and asked for a change:
 
 "${request}"
 
-${attached}## Rules
+${pointed}${attached}## Rules
 ${rules}
 - The data model is approved and fixed: roles, entities' fields/system/numbering/unique/audit/expose, the workflow files and the seed. Any change to them is put back.
 - **If the request needs a new field, table, workflow state or rule, change nothing.** Reply with exactly one line: \`NEEDS_SPEC: <the data change it needs, in plain words>\` and stop.

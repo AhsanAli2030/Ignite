@@ -15,7 +15,7 @@
  *
  *   bun studio/builder/src/pages-run.ts --job <id> --slug <slug> --brief <file> --dir <jobDir>
  *        --web-port <n> --api-port <n> [--max-cost 12]
- *        [--mode change --feedback <file> [--page <path>] [--assets <file>] [--history <file>]]
+ *        [--mode change --feedback <file> [--page <path>] [--target <file>] [--assets <file>] [--history <file>]]
  *
  * stdout: NDJSON JobEvents (never a `session`: these sessions are never resumed). Exit 0 = generated (or a change
  * that answered); 2 = a piece still failing after its fixes, or the cost limit; 1 = a crash or bad input;
@@ -26,7 +26,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { tool } from '@anthropic-ai/claude-agent-sdk';
 import { z } from 'zod';
-import { attachmentsNote, briefSchema, buildLead, cleanReason, PAGE_KINDS, sketchOf, type Brief, type LaneState, type PageState, type RawEntity, type RawRole, type ScreenPage, type ScreensPlan, type StepPage, type StepVerb } from 'studio-shared';
+import { attachmentsNote, briefSchema, buildLead, cleanReason, pageAt, PAGE_KINDS, sketchOf, type Brief, type LaneState, type PageState, type RawEntity, type RawRole, type ScreenPage, type ScreensPlan, type StepPage, type StepVerb } from 'studio-shared';
 import { DesignSchema, EntitySchema, FrontendSchema, PageSchema } from '../../../tools/modctl/src/app/schema.ts';
 import { abort, costStopped, def, fixDoneTool, parseJson, reply, run, setMaxCost, zodWhy, type Agent, type AnyTool } from './agent.ts';
 import { DesignNotes, recordStructure, type LookFile } from './design-notes.ts';
@@ -52,6 +52,7 @@ import { pagesPack } from './pack.ts';
 import { partialJson } from './partial-json.ts';
 import { quality } from './quality.ts';
 import { adminAccess, planManifest, readScreens, screensAgent, screensFromManifest, screensTask, writeScreens } from './screens.ts';
+import { readTargetFile, targetBlock } from './target-block.ts';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = process.cwd();
@@ -71,6 +72,8 @@ type Args = {
   resumeManifest: boolean;
   /** A change: the path of the page the person is looking at; the images attached to the request and the conversation so far (JSON files). */
   page?: string; assets?: string; history?: string;
+  /** What the person pointed at: a ResolvedFile (JSON). */
+  target?: string;
 };
 
 /** `at`: the page it is stuck on and why its fixer said, when it is one page (stop.json: the Build page's ErrorCard). */
@@ -91,7 +94,7 @@ function parseArgs(argv: string[]): Args {
   const a: Args = {
     job: need('job'), slug: need('slug'), brief: need('brief'), dir: need('dir'),
     webPort: Number(need('web-port')), apiPort: Number(need('api-port')), maxCost: Number(get('max-cost') ?? 12),
-    mode: get('mode') === 'change' ? 'change' : 'build', feedback: get('feedback'), page: get('page'), assets: get('assets'), history: get('history'),
+    mode: get('mode') === 'change' ? 'change' : 'build', feedback: get('feedback'), page: get('page'), assets: get('assets'), history: get('history'), target: get('target'),
     resumeFrom: get('resume-from'), resumeManifest: argv.includes('--resume-manifest'),
   };
   if (!/^[a-z][a-z0-9-]{1,40}$/.test(a.slug)) fail(`--slug must be lowercase letters, digits and dashes (got ${a.slug})`);
@@ -1848,7 +1851,7 @@ function changeTools(w: Writer): AnyTool[] {
 /* ---------- a change: what the agent is told ---------- */
 
 /** One earlier exchange of the Preview's chat (the worker's history.json); `images`: the labels of what the request attached. */
-type Exchange = { asked: string; images?: string[]; answered: string; title?: string; outcome: string };
+type Exchange = { asked: string; target?: string; images?: string[]; answered: string; title?: string; outcome: string };
 
 function readHistory(file: string | undefined): Exchange[] {
   const raw = file ? readJson(file) : null;
@@ -1857,7 +1860,7 @@ function readHistory(file: string | undefined): Exchange[] {
     .filter((x) => x && typeof x.asked === 'string')
     .slice(-8)
     .map((x) => ({
-      asked: x.asked, answered: typeof x.answered === 'string' ? x.answered : '', ...(typeof x.title === 'string' && x.title ? { title: x.title } : {}), outcome: typeof x.outcome === 'string' ? x.outcome : 'applied',
+      asked: x.asked, ...(typeof x.target === 'string' && x.target ? { target: x.target } : {}), answered: typeof x.answered === 'string' ? x.answered : '', ...(typeof x.title === 'string' && x.title ? { title: x.title } : {}), outcome: typeof x.outcome === 'string' ? x.outcome : 'applied',
       ...(Array.isArray(x.images) && x.images.length ? { images: x.images.filter((l: unknown): l is string => typeof l === 'string').slice(0, 6) } : {}),
     }));
 }
@@ -1872,23 +1875,17 @@ const OUTCOME: Record<string, string> = {
 };
 
 /** The plan's page at a path in the app (a [param] route matches any value there), or null. */
-function pageAtPath(at: string): ScreenPage | null {
-  const bare = at.split(/[?#]/)[0].replace(/\/+$/, '') || '/';
-  const exact = plan.pages.find((p) => p.path === bare);
-  if (exact) return exact;
-  const pattern = (route: string) => new RegExp(`^${route.split('/').map((seg) => (/^\[.+\]$/.test(seg) ? '[^/]+' : seg.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))).join('/')}$`);
-  return plan.pages.find((p) => p.path.includes('[') && pattern(p.path).test(bare)) ?? null;
-}
+const pageAtPath = (at: string): ScreenPage | null => pageAt(plan.pages, at)?.page ?? null;
 
 /** What the change agent is told after the build's own prompt: the conversation, the message, how to make it, the app as it is now. */
-function changeTask(request: string, history: Exchange[], at: string | undefined, attached = ''): string {
+function changeTask(request: string, history: Exchange[], at: string | undefined, attached = '', pointed = ''): string {
   const d = design() as { styles?: Record<string, string> };
   const entities = (current?.backend?.entities ?? []) as RawEntity[];
   const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
   const conversation = history.length
     ? [
       '<conversation>',
-      ...history.map((h, i) => `${i + 1}. They asked: "${clip(h.asked, 500)}"${h.images?.length ? ` (with the images: ${h.images.map((l) => `‘${clip(l, 60)}’`).join(', ')})` : ''}\n   You answered: "${clip(h.answered || '(nothing)', 400)}"${h.title ? ` [${h.title}]` : ''}\n   Outcome: ${OUTCOME[h.outcome] ?? h.outcome}`),
+      ...history.map((h, i) => `${i + 1}. They asked: "${clip(h.asked, 500)}"${h.target ? ` (pointing at ${JSON.stringify(clip(h.target, 80))})` : ''}${h.images?.length ? ` (with the images: ${h.images.map((l) => `‘${clip(l, 60)}’`).join(', ')})` : ''}\n   You answered: "${clip(h.answered || '(nothing)', 400)}"${h.title ? ` [${h.title}]` : ''}\n   Outcome: ${OUTCOME[h.outcome] ?? h.outcome}`),
       '</conversation>',
       'That is this conversation so far, oldest first. Read before you change: the app may have changed since (a change undone or failed, another made) — get_page and get_frontend show it as it is now.',
     ].join('\n')
@@ -1899,6 +1896,7 @@ function changeTask(request: string, history: Exchange[], at: string | undefined
   return [
     conversation,
     `The person is looking at the running app${where}, and wrote:\n\n"${request}"`,
+    pointed,
     attached,
     [
       '## How to answer',
@@ -2012,7 +2010,7 @@ async function change(a: Args) {
       if (said) emit({ type: 'say', text: said });
     },
     ...(pictures.images.length ? { images: pictures.images } : {}),
-  }, changeTask(request, history, at, attachmentsNote(attached, pictures.keys)), 'change');
+  }, changeTask(request, history, at, attachmentsNote(attached, pictures.keys), targetBlock(readTargetFile(a.target))), 'change');
   // a put_page written but never made: its step ends
   for (const [id, sid] of drafting) step('edit', `Stopped on ${stepPage(id)?.title ?? id}`, 'fail', { id: sid, page: stepPage(id) });
   drafting.clear();

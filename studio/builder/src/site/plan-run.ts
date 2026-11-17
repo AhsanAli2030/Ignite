@@ -8,7 +8,7 @@
  * to implement it.
  *
  *   bun studio/builder/src/site/plan-run.ts --job <id> --slug <slug> --brief <file> --dir <jobDir>
- *        [--max-cost 8] [--mode look | --mode edit --prompt <file>]
+ *        [--max-cost 8] [--mode look | --mode edit --prompt <file> [--target <file>]]
  *
  * cwd: the repo root. stdout: NDJSON JobEvents. Exit 0: the plan passes its checks. 2: it doesn't, after its fix
  * rounds, or a cost limit. 1: a crash or bad input.
@@ -31,6 +31,7 @@ import { emit, log } from '../events.ts';
 import { supportedFonts } from '../fonts.ts';
 import { effort, model, modelProblem } from '../models.ts';
 import { partialJson } from '../partial-json.ts';
+import { readTargetFile, targetBlock } from '../target-block.ts';
 import { KIT_DIR, ROOT, arg, briefText, need, prompt, readAssets, readBrief, readLook, readPlan, specDir, writeAtomic, writeLook, writePlan } from './common.ts';
 import { checkFile, loadCheckContext, type CheckCtx } from './checker.ts';
 import { LiveTypes } from './live-types.ts';
@@ -551,7 +552,7 @@ async function lookAgent(ctx: Ctx, extra = '') {
   lane('look', 'done', ctx.look?.summary ?? summary);
 }
 
-async function editAgent(ctx: Ctx, request: string) {
+async function editAgent(ctx: Ctx, request: string, pointed: string) {
   let summary = '';
   const agent: Agent = {
     name: 'plan editor', model: model('PLAN'), effort: effort('GENERATE'), maxTurns: 30,
@@ -560,7 +561,7 @@ async function editAgent(ctx: Ctx, request: string) {
     onDraft: draftLane,
   };
   lane('content', 'working', 'Making your change');
-  const text = `<brief>\n${briefText(ctx.brief)}\n</brief>\n\n<plan>\n${JSON.stringify(ctx.plan)}\n</plan>\n\n<look>\n${JSON.stringify(ctx.look)}\n</look>\n\n<uploads>\n${assetList(ctx.assets)}\n</uploads>\n\n<request>\n${request}\n</request>`;
+  const text = `<brief>\n${briefText(ctx.brief)}\n</brief>\n\n<plan>\n${JSON.stringify(ctx.plan)}\n</plan>\n\n<look>\n${JSON.stringify(ctx.look)}\n</look>\n\n<uploads>\n${assetList(ctx.assets)}\n</uploads>\n\n<request>\n${request}\n</request>${pointed && `\n\n${pointed}`}`;
   await run(agent, text, 'edit');
   if (!ctx.contentDone && !costStopped()) await run(agent, 'You stopped before done. Finish the change and call done.', 'edit-2');
   if (!ctx.contentDone) throw new Error('The change wasn’t finished');
@@ -609,7 +610,7 @@ async function main() {
     // the pages composed again keep to the site's family, whatever is asked of the words
     ctx.direction = readFullDirection(slug);
     ctx.family = familyOf(ctx.direction);
-    await editAgent(ctx, request);
+    await editAgent(ctx, request, targetBlock(readTargetFile(arg('target'))));
     // only the pages whose words changed are composed again
     for (const p of ctx.plan.pages) compose(ctx, p.key);
   } else {
