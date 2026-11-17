@@ -377,10 +377,33 @@ This table replaces the one in "The bridge" above where they differ; the rest st
 | App | `over`, `picked` | adds `path`, `chain`, `level` (`chain`: the element and its ancestors as `{ tag, role?, name? }`); a box adds `area`, `inside`, `count`; `within` is gone | |
 | App | `noted` | `gone: id[]`, `work?: { id, rect, clear? }` | new: the notes not found, and the box (and clear room) of the one being worked on |
 
+## UI Contract: pointing
+UI approved: 2026-11-18
+
+The person tried the prototype on the mock and wrote: "it is much better and we need to now continue deveop it" (after "I like the comment mode"). Read as approval of what the sections "Step 2", "Step 3" and "Comment mode in the app" describe, as built at `d0e2849f`. What they asked for on the way is part of it: any element can be selected, a box can be dragged, Gather can be dropped on anything, the note is written at the element, the pointing icon and cursor are an arrow with click sparks, and Gather sits in the note and listens.
+
+| Screen | Route | Key components |
+|---|---|---|
+| Workspace, every view: point at one of Studio's own pieces | `/p/[slug]` | `workspace/use-pointing.ts` (the one hook), `workspace/pointing.css`, `workspace/pointing-hint.tsx`, `kiln/composer.tsx` (`ComposerPoint`, the Point button, the target chip), `frame/command-menu.tsx` ("Point at something"), `frame/workspace-frame.tsx` (the target rides with what is sent) |
+| App view: comment mode in the running app | `/p/[slug]`, App tab | `workspace/note-popover.tsx`, `workspace/point-app.ts`, `workspace/bridge.ts` (Studio's side of the link), `workspace/ember.ts`, `views/app-view.tsx`, the app's side of the link (`studio-bridge.tsx` in a built app; `lib/mock/studio/preview-bridge.ts` in the mock) |
+| Thread: what was asked, with what it is about | `/p/[slug]` | `kiln/msg.tsx` (the chip, the numbered list of notes), `thread/change.tsx`, `thread/plan.tsx`, `thread/build.tsx`, `thread/interview.tsx`, `kiln/error-card.tsx` (`piece`) |
+| The character | every screen it is on | `creature/live.ts` (`point`, `onDrop`, `clearance`, the seat), `hooks/character.ts` |
+
+### Data contracts
+
+`Target`, `Note`, `targetSchema`, `notesSchema` are in `studio/shared/src/target.ts`. A target or a note that does not pass its schema is dropped with a warning in the log, and the request goes on: pointing never fails a request.
+
+| Screen | Endpoint the real API must satisfy | Body | Answer |
+|---|---|---|---|
+| Plan | `POST /projects/:slug/spec/edit` | `{ prompt, target? }` | the job, with `target` (and its `found`) |
+| Build, App | `POST /projects/:slug/changes` | `{ prompt, page?, assets?, target?, notes? }`; `prompt` may be empty when there are notes | the job, with `target` and `notes` (each note's target with its `found`) |
+| Brief | `POST /projects/:slug/brief/edits` (a stream) | `{ text, target? }` | the stream as today |
+| Thread | the job views the thread already reads | | each job carries `target?` and `notes?` |
+
+The app's side of the link must speak version 3 as in "The bridge" and "The bridge, version 3", and a built app must carry the marks of "A mark is the piece's address in the manifest" and `data-studio-rev`.
+
 ## Open questions
 
-- **Keyboard inside the app.** While pointing, Tab can move through Studio's own pieces and Enter picks. Inside the running app the first version offers only "This page" by keyboard. Finer keyboard picking needs the bridge to walk the app's marks.
-- **How fine a pick is.** The innermost element is picked and the chip shows it with its block. Whether a second press should widen the pick to the block, then the page, is left to the prototype.
 - **Marks in a deployed app.** They are written always, which also puts plan ids in a published app's markup. They could be written only for previews.
 
 ## Verification
