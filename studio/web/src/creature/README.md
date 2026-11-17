@@ -13,7 +13,7 @@ in a hand). Never import `@/creature` from a product page or component: only the
 
 ## Pointing
 
-The body has two calls for it, and the page's own code (`components/studio/workspace/use-pointing.ts`) does the rest. `point(el)` goes to `el` as `work` does (to the nearest `data-cinder-perch` around it, so a section is pointed at from its page) and holds the pointing pose along the edge it stands on, toward `el`; where there is no room above that edge to show itself, it points from home. It lasts until a later `work`, `home` or `follow`. `onDrop(x, y)` is asked when it is let go (x, y: the pointer): the element it answers is where it lands, null is where it would land by itself. Cinder has neither: the hook then uses `work`, and nothing is asked on a drop.
+The body has two calls for it, and the page's own code (`components/studio/workspace/use-pointing.ts`) does the rest. `point(el)` goes to `el` as `work` does (to the nearest `data-cinder-perch` around it, so a section is pointed at from its page) and holds the pointing pose along the edge it stands on, toward `el`; where there is no room above that edge to show itself, it points from home. It lasts until a later `work`, `home` or `follow`. `onDrop(x, y)` is asked when it is let go (x, y: the pointer): the element it answers is where it lands, null is where it would land by itself. Cinder has neither: the hook then uses `work`, and nothing is asked on a drop. A perch marked `data-cinder-small` is stood on at the smallest size whatever the room (the spot a note is written at, where the person let it go).
 
 ## Files
 

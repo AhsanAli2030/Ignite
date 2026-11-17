@@ -26,7 +26,7 @@ Everything below is the design proposed from those three rows.
 
 ## Not in this work
 
-More than one target in a request. Pointing at things by voice. Editing the thing in place (resize handles, inline text edits). Picking by keyboard inside the running app (see Open questions).
+More than one target in a request (the app's notes, below, are the many-in-one; a Studio piece is still one). Pointing at things by voice. Editing the thing in place (resize handles, inline text edits). Picking by keyboard inside the running app (see Open questions).
 
 ## Anti-goals
 
@@ -331,6 +331,43 @@ While aiming, the outline carries a name tag ("Table · Appointments"), so the p
 ### One more check on a website change
 
 `checkFile` refuses a route file that drops a section id the plan has, so a change cannot remove the marks.
+
+## Comment mode in the app (design pass of 2026-11-17, after the first prototype was refused)
+
+The person's words: "we want a dragging functionality that we can drag at any of the elements freely and we are not limiting user and we could also have intuitive container selection just like we have in the claude artifact canvas where we can comment by selecting any elements." Asked what dragging means, they chose: **drag a box to select**, and **drag Gather onto anything**. This replaces the single pick, the fixed list of pickable parts and the chip for an app pick. Studio's own pieces keep their chip.
+
+### The flow
+
+Hover, click, write the note where the element is, add more, send them together.
+
+- **Any element.** While aiming, whatever element has a box under the pointer lights up (a paragraph, a cell, a number, an icon, a plain container) with the name tag ("Cell · 07700 900142", "Text · 312 patients", "Container"). An element with no box is skipped. An icon (an `svg`) is one piece.
+- **Containers.** `↑` is the parent element, `↓` back the way it came. Every real ancestor is a step, except one whose box equals its child's (within 2 px), so each step is visibly bigger; the top is the page.
+- **The note is written at the element.** A click or Enter selects it and opens a popover (`workspace/note-popover.tsx`, drawn in Studio's document; the app draws only outlines) beside the selection, inside the frame's visible area, never over it: right, left, below, above; in the frame's corner where none fits (the whole page is the selection). In it: the crumbs (page › each ancestor › element, each a container to move to), the field with the cursor, Add note (↵), Cancel (Esc), and ⌘/Ctrl+↵ (or the Add and send button) to add and send at once. Another click while it is open moves the note to that element and keeps its words. On a phone it is a sheet above the keyboard, and the app brings the selection above it.
+- **Several notes, one request.** An added note leaves a numbered pin (ring and number, drawn by the app, following scroll and resize). Aiming stays on. The composer lists the notes as numbered chips (the tip shows the words; × removes; a press reopens the popover to change or delete). Send sends the composer's own words, if any, and every note as one request. While the change runs the pins stay; they clear when it ends, fails or is stopped. A send that does not go gives every note back. Words typed in a popover when aiming ends are kept as a note.
+- **Drag a box.** A press that moves more than 4 px draws a box (Studio draws the band: the pointer is Studio's while aiming). On release the app answers with the outermost elements wholly inside it, draws them with a light outline and the area with a ring, and the popover opens at the box ("Area · 3 elements"). A touch drag scrolls and a tap picks; a hold of 350 ms then a drag draws the box. An app that cannot answer gives the area by its box alone ("Area").
+- **Gather.** Dropped on the app it selects exactly the element under the drop point and stays where it was let go, at its smallest size (a perch marked `data-cinder-small`), while the note is written; added or cancelled, it leaves the pin and goes home. After a click it does not travel: it looks at the element from where it is (`attend`). During a run it works at the first pinned part with the clear-room rule.
+- **States.** A note whose element is gone (pin gone, the chip says so, its words still go); the app on another page (pins only on their own page, chips name the page); an app with no version or no answer; asleep, starting or not answering (the line over the frame); reduced motion (no scale, no fade of the rings); phone width; light and dark; the mock website; keyboard only (`.`, Tab through marked parts and controls, `↑` `↓`, Enter, Esc, Esc).
+
+### What a note carries
+
+The `Target` as before (`page`, `marks`, `element`, `view`, `rev`, `label`), with `element.path`: the child index at each step from the nearest marked ancestor (or the body) down to the element; for a box, `area` (frame pixels), `inside` (the marks of what lies wholly in it) and `element`: the element it is measured from (its first caught element, else the one at its centre). The request is `{ prompt, page?, assets?, target?, notes?: { text, target }[] }`: `prompt` is the composer's own words and may be empty when there are notes. Caps: 12 notes, 1000 characters of words each, 32 path steps, plus the existing caps. An address finds its element again by marks and path and says it is still the one by its tag and the start of its words, because a path is only a position.
+
+### The bridge, version 3
+
+This table replaces the one in "The bridge" above where they differ; the rest stands. Only the prototype's mock previews speak it: the two copies of `studio-bridge.tsx` (modctl's runtime, sitekit) must, before a real app can be pointed into again (a version 2 app is "the page" until they do).
+
+| From | Message | Fields | Change |
+|---|---|---|---|
+| App | `ready` | `v: 3` | was 2 |
+| Studio | `aim`, `pick` | as before | any element, not the marked parts and controls |
+| Studio | `box` | `n`, `x`, `y`, `w`, `h` (frame px) | new; answered by `picked` with `area`, `inside`, `count` and the element it is measured from |
+| Studio | `widen` | `n`, `dir` or `to` (a level; the chain's length is the page) | `to` is new; answered by `over` with `chain` and `level` |
+| Studio | `step` | as before | steps through marked parts and controls |
+| Studio | `track` | `marks`, `path`, `tag?`, `text?`, `off?` | finds a selection again after a reload; `off`: the box in its element |
+| Studio | `notes` | `list: { id, n, marks, path, tag?, text?, off? }[]`, `work?` | new: the pins to draw on this page, and the note being worked on |
+| Studio | `reveal` | `note?`, `pad?` | `pad`: bring it above this much covered at the bottom (a phone's sheet) |
+| App | `over`, `picked` | adds `path`, `chain`, `level` (`chain`: the element and its ancestors as `{ tag, role?, name? }`); a box adds `area`, `inside`, `count`; `within` is gone | |
+| App | `noted` | `gone: id[]`, `work?: { id, rect, clear? }` | new: the notes not found, and the box (and clear room) of the one being worked on |
 
 ## Open questions
 
