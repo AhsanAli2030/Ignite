@@ -16,6 +16,9 @@
  * page". What is picked there has no element in Studio's page, so the character is sent to an invisible one (the ghost) that Studio keeps over the part from the
  * part's box as the app reports it, as it scrolls and resizes. A part scrolled out of the frame leaves the ghost at the frame's edge nearest it, and a line there says so.
  * An app that cannot be pointed into (built before marks, or silent for 400 ms) is the page: "This page".
+ * The character never covers text or a control, in the app either: the app says how much clear room there is above the part (`clear`), and the character is told it through
+ * `cinder.clearance`, so it stands there only where it fits and points from home where it does not. A change that is under way keeps its part outlined (`working`) until it ends.
+ * Over a phone's finger the app does not take the touch while aiming: a tap picks, a drag is passed to the app as a scroll (and, let go moving, a fling).
  */
 import { useEffect, useLayoutEffect, useMemo, useState } from 'react';
 import type { Target } from 'studio-shared';
@@ -98,6 +101,10 @@ function makePointer(ui: Ui) {
     app: null as AppSurface | null, unlisten: null as (() => void) | null,
     hit: null as Hit | null,   // what the app said is under the pointer (or stepped to): no element is the page
     n: 0, wn: 0, wait: 0, waitTimer: undefined as ReturnType<typeof setTimeout> | undefined, aimQ: false, aimed: false, pt: null as [number, number] | null,
+    clear: null as [number, number][] | null,   // how far up there is clear room over the picked part's top edge, at points along it (frame px), as the app said
+    fit: false,   // the ghost's top is the part's own top edge (it is in view): the app's room is what is over it
+    working: false, ran: false, workTimer: undefined as ReturnType<typeof setTimeout> | undefined,   // the request went: the part stays outlined until the change ends
+    touch: null as { id: number; x: number; y: number; at: number; vx: number; vy: number; far: number } | null, dragged: false,
     part: null as Rect | null,   // the picked part's box in the frame's pixels, as the app last said it; none: the whole page
     drop: null as [number, number] | null,   // where the character was let go, until the app has said what is there
     pageId: undefined as string | undefined,   // the page the pick was made on
@@ -234,6 +241,7 @@ function makePointer(ui: Ui) {
     g.style.width = `${w}px`; g.style.height = `${h}px`;
     g.style.transform = `translate3d(${l}px,${Math.min(t, v.b - h)}px,0)`;
     g.setAttribute('data-on', '');
+    s.fit = R[1] >= v.t && R[1] <= v.b;
     s.edge = R[1] + R[3] < v.t ? 'above' : R[1] > v.b ? 'below' : R[0] + R[2] < v.l ? 'left' : R[0] > v.r ? 'right' : '';
     if (s.edge && isApp()) {
       const pk = s.target!, word = wordsFor({ marks: pk.marks ?? [], element: pk.element ?? null }, pageName()).word;
@@ -268,7 +276,29 @@ function makePointer(ui: Ui) {
   /** The character goes to a piece and points (the creature), or works on it in the project's own mood (Cinder). */
   const go = (el: Element) => {
     const c = P.current.cinder;
-    if (c) void (c.point ? c.point(el) : c.work(el, { mood: P.current.mood ?? 'idle' }));
+    if (!c) return;
+    if (el === s.ghost) {
+      c.clearance?.(el, give);
+      if (!c.point && !roomed()) { void c.home(); return; }   // Cinder cannot be told where the room is: it goes there only where there is plenty
+    }
+    void (c.point ? c.point(el) : c.work(el, { mood: P.current.mood ?? 'idle' }));
+  };
+  /** How much clear room there is over the picked part (what the app said, in Studio's px): the best of it, for a body that cannot be told where. */
+  const roomed = () => {
+    if (!s.clear || !s.part || !s.fit) return true;
+    return Math.max(0, ...s.clear.map((q) => q[1])) * (frameBox()?.k ?? 1) >= 70;
+  };
+  /** The clear room at x (Studio's px) over the ghost's top edge, for the character: the app's, where it said; none where the ghost is on the frame's edge (Studio's own page is over it), and none before a drop is known. */
+  const give = (cx: number): number | undefined => {
+    const b = frameBox();
+    if (!b || !s.ghost?.hasAttribute('data-on')) return undefined;
+    if (!isApp()) return s.drop ? 0 : undefined;
+    if (!s.fit || !s.clear?.length || !s.part) return undefined;
+    const fx = (cx - b.r.left) / b.k, gap = s.clear.length > 1 ? Math.abs(s.clear[1][0] - s.clear[0][0]) || 24 : 24;
+    let room = Infinity;
+    for (const q of s.clear) if (Math.abs(q[0] - fx) <= gap) room = Math.min(room, q[1]);   // the points either side of it count too: the app looked at one in every `gap` px, and a hand reaches past the body
+    if (room === Infinity) room = s.clear.reduce((a, q) => (Math.abs(q[0] - fx) < Math.abs(a[0] - fx) ? q : a))[1];
+    return room * b.k;
   };
   function frame(now: number) {
     s.raf = 0;
@@ -301,6 +331,7 @@ function makePointer(ui: Ui) {
   const start = () => {
     const p = P.current;
     if (!p.on || s.aiming) return;
+    if (speaks() && !s.app!.off()) { s.n = s.app!.bridge().next(); s.aimed = true; post({ type: 'aim', n: s.n }); }   // where the app's pointer last was, if it is still inside it: Studio cannot see a pointer over the app
     // what the pointer is over lets go of it first (a map piece it lit, a tooltip): the real leaves are held back from here on
     for (const el of document.querySelectorAll(':hover')) for (const t of ['pointerleave', 'mouseleave']) el.dispatchEvent(new PointerEvent(t, { pointerType: 'mouse' }));
     s.aiming = true; ui.aiming(true);
@@ -317,6 +348,7 @@ function makePointer(ui: Ui) {
   };
   const drop = () => {
     if (isApp()) { appClear(); if (s.pill?.dataset.kind === 'away') pill(null); }
+    clearTimeout(s.workTimer); s.working = s.ran = false; s.clear = null;
     s.target = s.held = null; s.gone = false; s.part = null; s.away = false; s.retrack = false; s.pageId = undefined; ui.target(null); ui.gone(false); wake();
   };
   /** A pick: the target is the piece, the character goes to it and points, the composer takes the cursor. */
@@ -337,7 +369,8 @@ function makePointer(ui: Ui) {
   const pickIn = (hit: Hit | null) => {
     const p = P.current, page = s.app?.page() ?? null, h = hit ?? WHOLE, words = wordsFor(h, page?.title ?? 'This page');
     s.target = targetOf(h, page, words.chip);
-    s.part = h.element?.rect ?? null; s.pageId = page ? page.id ?? page.path : undefined; s.drop = null; s.gone = false; s.away = false; s.held = null;
+    s.part = h.element?.rect ?? null; s.clear = h.clear ?? null; s.pageId = page ? page.id ?? page.path : undefined; s.drop = null; s.gone = false; s.away = false; s.held = null;
+    clearTimeout(s.workTimer); s.working = s.ran = false;
     ui.target(s.target); ui.gone(false);
     s.hit = null;
     say(`${words.chip}, picked`);
@@ -363,8 +396,9 @@ function makePointer(ui: Ui) {
     const t = s.target; if (!t || t.surface !== 'app') return;
     const words = wordsFor(hit, pageName()), n = targetOf(hit, null, words.chip);
     s.target = { ...t, marks: n.marks, element: n.element, rev: n.rev ?? t.rev, label: n.label };
-    s.part = hit.element?.rect ?? null;
+    s.part = hit.element?.rect ?? null; s.clear = hit.clear ?? null;
     ui.target(s.target); say(words.chip); wake();
+    if (s.ghost && keeps(s.ghost)) go(s.ghost);   // the part is another: it may have room, or not
   };
   /** What the app tells (version 2): what is under the pointer, how far the picked part has moved, its own key for pointing. */
   const onApp = (m: FromAppMsg | { type: 'ready' }) => {
@@ -381,14 +415,16 @@ function makePointer(ui: Ui) {
       if (m.aimed) { if (s.hit?.element && m.rect) { s.hit = { ...s.hit, element: { ...s.hit.element, rect: m.rect } }; wake(); } return; }
       if (!isApp() || s.away) return;
       if (m.rect) s.part = m.rect;
+      if (m.clear) s.clear = m.clear;
       if (m.gone !== s.gone && (m.gone || m.rect)) {   // the part is not in the page (the character goes home: nothing to point at), or is again (it points)
         if (m.gone && s.ghost && keeps(s.ghost)) void P.current.cinder?.home();
-        s.gone = m.gone; ui.gone(m.gone);
+        s.gone = m.gone; if (!s.working) ui.gone(m.gone);   // while the change is made there is no chip to say it
         if (!m.gone && s.ghost) go(s.ghost);
       }
       return;
     }
     if (m.type !== 'over' || (m.n && m.n < s.n)) return;
+    if (m.hit.outside) return;   // the pointer is not in the app: nothing is under it
     clearTimeout(s.waitTimer); s.wait = 0;
     if (s.aiming || carrying()) {
       const h = m.hit;
@@ -402,6 +438,7 @@ function makePointer(ui: Ui) {
   const sent = (ran?: Promise<unknown>) => {
     if (!s.target) return;
     const app = isApp(), el = mine(), { cinder } = P.current;
+    if (app) { work(); return; }
     drop();
     if (!cinder) return;
     if (!el && !app) { void cinder.home(); return; }
@@ -413,8 +450,28 @@ function makePointer(ui: Ui) {
       void cinder.react('nod').then(() => cinder.home());
     });
   };
+  /**
+   * The request about a part of the app went: the chip goes, and the part stays outlined in the app, with the character working at it where there is room (else where it works
+   * now), until the change ends (`settle`), or a part is picked, or the words come back. Studio's own pieces are let go, as before.
+   */
+  const work = () => {
+    const c = P.current.cinder;
+    s.working = true; s.ran = false; ui.target(null); ui.gone(false);
+    clearTimeout(s.workTimer); s.workTimer = setTimeout(() => settle(false, true), 20_000);   // a change that was never seen to run (it ended before it was read) does not leave the ring on
+    if (c && s.ghost && !s.gone && !s.away && roomed()) { c.clearance?.(s.ghost, give); void c.work(s.ghost); }
+    else if (c) { void c.home(); c.mood('working'); }
+    wake();
+  };
+  /** The change ended (done, failed or stopped): the part is let go. `running`: one is under way now. `late`: the wait for one to be seen is over. */
+  const settle = (running: boolean, late = false) => {
+    if (running) { s.ran = true; return; }
+    if (!s.working || (!s.ran && !late)) return;
+    const g = s.ghost, { cinder } = P.current;
+    drop();
+    if (g && cinder && keeps(g)) void cinder.home();
+  };
   /** What goes with a request: the target, unless its piece has left the document (the chip says so, and the request goes without). */
-  const take = () => (isApp() ? (s.gone ? undefined : s.target ?? undefined) : mine() ? s.target ?? undefined : undefined);
+  const take = () => (s.working ? undefined : isApp() ? (s.gone ? undefined : s.target ?? undefined) : mine() ? s.target ?? undefined : undefined);
   /** The chip is removed: the character goes home, unless it has gone to work on something else. */
   const clear = () => {
     const el = isApp() ? s.ghost : s.held, { cinder } = P.current;
@@ -423,7 +480,8 @@ function makePointer(ui: Ui) {
   };
   /** The request that carried it did not go: it is back, as it was picked (the chip, the outline, the character pointing), unless another has been picked since. Its piece may have left meanwhile: it is `gone`, and says so. */
   const restore = (t: Target) => {
-    if (s.target || !P.current.on) return;
+    if ((s.target && !s.working) || !P.current.on) return;   // another is picked since (one that is only being worked on is let go)
+    if (s.working) drop();
     if (t.surface === 'app') {
       if (!s.app) return;   // the app is not on screen: what was pointed at there cannot be given back
       s.target = t; s.part = t.element?.rect ?? null; s.pageId = t.page ? t.page.id ?? t.page.path : undefined; s.gone = false; s.away = false; s.retrack = true;
@@ -478,7 +536,7 @@ function makePointer(ui: Ui) {
         return;
       }
       if (!s.aiming) {   // with a part of the app picked, up and down make it a larger or a smaller one (where the arrows are not a text field's)
-        if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && isApp() && !s.away && !e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey && (!typing(e.target) || emptyComposer(e.target)) && !modalOpen()) {
+        if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && isApp() && !s.working && !s.away && !e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey && (!typing(e.target) || emptyComposer(e.target)) && !modalOpen()) {
           e.preventDefault(); e.stopPropagation(); widen(e.key === 'ArrowUp' ? 1 : -1);
         }
         return;
@@ -489,8 +547,32 @@ function makePointer(ui: Ui) {
       else if (e.key === 'Tab') { e.preventDefault(); e.stopPropagation(); step(e.shiftKey ? -1 : 1); }
       else if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && s.hit && s.app) { e.preventDefault(); e.stopPropagation(); widen(e.key === 'ArrowUp' ? 1 : -1); }
     };
+    /** A finger dragging over the app while aiming scrolls it (the app does not get the touch): the page moves with the finger. */
+    const drag = (e: PointerEvent) => {
+      const t = s.touch, b = frameBox(); if (!t || !b || e.pointerId !== t.id) return false;
+      const dx = e.clientX - t.x, dy = e.clientY - t.y, now = performance.now(), dt = Math.max(now - t.at, 1);
+      t.far += Math.abs(dx) + Math.abs(dy);
+      if (t.far > 10) s.dragged = true;
+      if (s.dragged && (dx || dy)) {
+        const [fx, fy] = toFrame(b.r, b.k, e.clientX, e.clientY);
+        post({ type: 'scroll', x: fx, y: fy, dx: -dx / b.k, dy: -dy / b.k });
+        t.vx = .7 * t.vx + .3 * (-dx / b.k / dt); t.vy = .7 * t.vy + .3 * (-dy / b.k / dt);   // px/ms, the page's way
+      }
+      t.x = e.clientX; t.y = e.clientY; t.at = now;
+      return s.dragged;
+    };
+    /** The finger lets go: moving, the app goes on scrolling and slows (it holds the momentum); still, it was a tap. */
+    const lift = (e: PointerEvent) => {
+      const t = s.touch, b = frameBox(); if (!t || e.pointerId !== t.id) return;
+      s.touch = null;
+      if (s.dragged && b && performance.now() - t.at < 80 && Math.hypot(t.vx, t.vy) > .05) {
+        const [fx, fy] = toFrame(b.r, b.k, t.x, t.y);
+        post({ type: 'scroll', x: fx, y: fy, dx: 0, dy: 0, fling: [t.vx, t.vy] });
+      }
+    };
     const onMove = (e: PointerEvent) => {
       s.px = e.clientX; s.py = e.clientY;
+      if (s.aiming && s.touch && drag(e)) return;
       if (s.aiming || carrying()) aimAt(e.clientX, e.clientY);
       else { if (s.lit) setLit(null); if (s.hit) leaveApp(); }   // the character is let go
     };
@@ -507,20 +589,30 @@ function makePointer(ui: Ui) {
       if (!s.aiming || ours(e)) return;
       e.stopPropagation();
       if (e.cancelable) e.preventDefault();
-      if (e.type === 'pointerdown' && (e as PointerEvent).pointerType === 'touch') aimAt((e as PointerEvent).clientX, (e as PointerEvent).clientY);   // a finger has no hover: lit under it as it lands
+      if (e.type === 'pointerdown' && (e as PointerEvent).pointerType === 'touch') {   // a finger has no hover: lit under it as it lands
+        const d = e as PointerEvent;
+        aimAt(d.clientX, d.clientY);
+        s.dragged = false;
+        if (s.app && speaks() && !s.app.off() && overApp(d.clientX, d.clientY)) {
+          s.touch = { id: d.pointerId, x: d.clientX, y: d.clientY, at: performance.now(), vx: 0, vy: 0, far: 0 };
+          const b = frameBox(); if (b) { const [fx, fy] = toFrame(b.r, b.k, d.clientX, d.clientY); post({ type: 'scroll', x: fx, y: fy, dx: 0, dy: 0 }); }   // a page still gliding stops under the finger
+        }
+      }
     };
     const onClick = (e: MouseEvent) => {
       if (!s.aiming || ours(e)) return;
       e.stopPropagation(); e.preventDefault();
+      if (s.dragged) { s.dragged = false; return; }   // the end of a drag, not a tap
       if (!e.detail) return;   // a click made by a key (Enter on a button) is not a pick: Enter is
       const el = pieceAt(e.clientX, e.clientY);
       if (el) pick(el);
       else if (s.app && overApp(e.clientX, e.clientY)) void pickApp([e.clientX, e.clientY]);
     };
-    const onUp = () => { if (!s.aiming) { if (s.lit) setLit(null); if (s.hit) leaveApp(); } };
+    const onUp = (e: PointerEvent) => { lift(e); if (!s.aiming) { if (s.lit) setLit(null); if (s.hit) leaveApp(); } };
     addEventListener('keydown', onKey, true);
     document.addEventListener('pointermove', onMove as EventListener, { capture: true, passive: true });
-    addEventListener('pointerup', onUp, true);
+    addEventListener('pointerup', onUp as EventListener, true);
+    addEventListener('pointercancel', onUp as EventListener, true);
     addEventListener('scroll', onScroll, { capture: true, passive: true });
     addEventListener('wheel', onWheel, { capture: true, passive: false });
     for (const t of QUIET) addEventListener(t, quiet, true);
@@ -528,7 +620,8 @@ function makePointer(ui: Ui) {
     return () => {
       removeEventListener('keydown', onKey, true);
       document.removeEventListener('pointermove', onMove as EventListener, true);
-      removeEventListener('pointerup', onUp, true);
+      removeEventListener('pointerup', onUp as EventListener, true);
+      removeEventListener('pointercancel', onUp as EventListener, true);
       removeEventListener('scroll', onScroll, true);
       removeEventListener('wheel', onWheel, true);
       for (const t of QUIET) removeEventListener(t, quiet, true);
@@ -542,6 +635,7 @@ function makePointer(ui: Ui) {
   /** Dropped on a piece: a pick, and the character lands on it (the creature asks when it is let go; Cinder never does). Dropped on the app, it lands where it was let go and the app is asked what is there. */
   const drive = (cinder: CinderApi | null, on: boolean) => {
     if (!cinder || !on) return;
+    if (s.ghost) cinder.clearance?.(s.ghost, give);   // from the first drop: the character asks the room over a part of the app through this, not the page's own look at the frame
     cinder.onDrop = (x, y) => {
       const el = pieceAt(x, y);
       if (el) { pick(el); return el; }
@@ -554,7 +648,7 @@ function makePointer(ui: Ui) {
     };
     return () => { cinder.onDrop = undefined; };
   };
-  return { start, stop: () => end(true), clear, take, sent, restore, reset, mount, drive, attach, put: (i: Input) => { P.current = i; } };
+  return { start, stop: () => end(true), clear, take, sent, settle, restore, reset, mount, drive, attach, put: (i: Input) => { P.current = i; } };
 }
 
 export type Pointing = ReturnType<typeof usePointing>;
@@ -569,6 +663,6 @@ export function usePointing(input: Input) {
   useEffect(() => pointer.mount(), [pointer]);
   useEffect(() => pointer.drive(cinder, on), [pointer, cinder, on]);
   useEffect(() => () => pointer.reset(), [pointer, on, slug]);   // no composer, or another project: nothing is pointed at
-  const { start, stop, clear, take, sent, restore, attach } = pointer;
-  return useMemo(() => ({ aiming, target, gone, start, stop, clear, take, sent, restore, attach }), [aiming, target, gone, start, stop, clear, take, sent, restore, attach]);
+  const { start, stop, clear, take, sent, settle, restore, attach } = pointer;
+  return useMemo(() => ({ aiming, target, gone, start, stop, clear, take, sent, settle, restore, attach }), [aiming, target, gone, start, stop, clear, take, sent, settle, restore, attach]);
 }

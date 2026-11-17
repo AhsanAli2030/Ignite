@@ -8,8 +8,8 @@
  * Version 2 (docs/superpowers/specs/2026-11-15-pointing-design.md, "The bridge"): the app's `ready` says `v: 2`, and it can then be pointed
  * into. Studio asks, the app draws the outline itself and answers with what is under it:
  *
- *   Studio → app  aim { x, y } | pick { x?, y? } | step { dir } | widen { dir } | track { marks } | scroll { x, y, dx, dy } | reveal | clear      (each with `n`, which the answer repeats)
- *   app → Studio  over { n, marks, element, within?, rev } | picked { n, marks, element, within?, rev, view } | rect { rect } | key { key }
+ *   Studio → app  aim { x?, y? } | pick { x?, y? } | step { dir, fresh? } | widen { dir } | track { marks, at? } | scroll { x, y, dx, dy, fling? } | reveal | clear { keep? }      (each answered one with `n`, which the answer repeats)
+ *   app → Studio  over { n, marks, element, within?, rev, clear?, wrapped?, outside? } | picked { n, marks, element, within?, rev, view, clear? } | rect { rect, aimed, gone, clear? } | key { key, at? }
  *
  * Everything the app says is data: it is read here into a `Hit` with every string capped, and anything else is dropped. A part's `rect` is in the
  * frame's own pixels. A Hit with no `element` is the page itself (nothing under the pointer is a part).
@@ -29,13 +29,17 @@ export type Hit = {
   /** The marked part it sits in, when it is not that part itself. */
   within?: Pick<Part, 'tag' | 'role' | 'name'>;
   rev?: string;
+  /** How far up there is clear room (nothing with text of its own, no control), as `[x, px]` at points along the top edge of `element`: where the character may stand. */
+  clear?: [number, number][];
+  /** An `aim` that gave no point, and the pointer is not in the app: nothing is under it. */
+  outside?: boolean;
   /** A `step` that went past the last (or first) part and came round to the other end. */
   wrapped?: boolean;
   view?: { w: number; h: number; scroll: [number, number]; theme: 'light' | 'dark' };
 };
 export type FromAppMsg =
   | { type: 'over' | 'picked'; n: number; hit: Hit }
-  | { type: 'rect'; rect: Rect | null; aimed: boolean; gone: boolean }
+  | { type: 'rect'; rect: Rect | null; aimed: boolean; gone: boolean; clear?: [number, number][] }
   | { type: 'key'; key: string; at: [number, number] | null };
 
 const str = (v: unknown, max: number) => (typeof v === 'string' && v ? v.slice(0, max) : undefined);
@@ -45,6 +49,8 @@ const partOf = (v: unknown): Part | null => {
   const p = v as Record<string, unknown> | null, rect = p && rectOf(p.rect), tag = p && str(p.tag, 24);
   return p && rect && tag ? { tag, role: str(p.role, 24), name: str(p.name, 80), text: str(p.text, 200), rect } : null;
 };
+const clearOf = (v: unknown): [number, number][] | undefined =>
+  Array.isArray(v) ? v.slice(0, 64).flatMap((q) => (Array.isArray(q) && num(q[0]) && num(q[1]) ? [[q[0], q[1]] as [number, number]] : [])) : undefined;
 const hitOf = (m: Record<string, unknown>): Hit => {
   const within = partOf({ ...(m.within as object), rect: [0, 0, 0, 0] });
   const v = m.view as Record<string, unknown> | undefined, sc = v && Array.isArray(v.scroll) ? v.scroll : [];
@@ -54,6 +60,8 @@ const hitOf = (m: Record<string, unknown>): Hit => {
     within: within ? { tag: within.tag, role: within.role, name: within.name } : undefined,
     rev: str(m.rev, 64),
     wrapped: m.wrapped === true,
+    outside: m.outside === true,
+    clear: clearOf(m.clear),
     view: v && num(v.w) && num(v.h) && num(sc[0]) && num(sc[1]) ? { w: v.w, h: v.h, scroll: [sc[0], sc[1]], theme: v.theme === 'dark' ? 'dark' : 'light' } : undefined,
   };
 };
@@ -91,7 +99,7 @@ export function useBridge(appUrl: string) {
         if (m.type === 'ready') { setVersion(m.v === 2 ? 2 : 0); heard.current.forEach((f) => f({ type: 'ready' })); }
       } else if (m.type === 'over' || m.type === 'picked') {
         if (num(m.n)) heard.current.forEach((f) => f({ type: m.type as 'over' | 'picked', n: m.n as number, hit: hitOf(m) }));
-      } else if (m.type === 'rect') heard.current.forEach((f) => f({ type: 'rect', rect: rectOf(m.rect), aimed: m.aimed === true, gone: m.gone === true }));
+      } else if (m.type === 'rect') heard.current.forEach((f) => f({ type: 'rect', rect: rectOf(m.rect), aimed: m.aimed === true, gone: m.gone === true, clear: clearOf(m.clear) }));
       else if (m.type === 'key' && typeof m.key === 'string') heard.current.forEach((f) => f({ type: 'key', key: (m.key as string).slice(0, 8), at: Array.isArray(m.at) && num(m.at[0]) && num(m.at[1]) ? [m.at[0], m.at[1]] : null }));
     };
     window.addEventListener('message', on);

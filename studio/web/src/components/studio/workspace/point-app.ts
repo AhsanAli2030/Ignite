@@ -26,7 +26,7 @@ export const clip = (s: string, max = LABEL_MAX) => { const t = s.replace(/\s+/g
 /** What a part is called: by its role, else its tag. `bare`: its own words say it ("Cancel"), so the chip does not add the kind ("Cancel menu item"); so do the kinds that are no kind at all ("Checked in 3", not "Checked in 3 part"). */
 const KIND: Record<string, [word: string, bare?: boolean]> = {
   link: ['Link'], a: ['Link'], button: ['Button'], textbox: ['Field'], input: ['Field'], textarea: ['Field'], combobox: ['Field'], checkbox: ['Field'], switch: ['Switch'],
-  search: ['Search'], form: ['Form'], table: ['Table'], grid: ['Table'], columnheader: ['Column'], row: ['Row', true], cell: ['Cell', true], list: ['List'], listitem: ['Item', true],
+  search: ['Search'], searchbox: ['Search'], form: ['Form'], table: ['Table'], grid: ['Table'], columnheader: ['Column'], row: ['Row', true], cell: ['Cell', true], list: ['List'], listitem: ['Item', true],
   navigation: ['Navigation'], nav: ['Navigation'], heading: ['Heading'], img: ['Image'], menu: ['Menu'], menuitem: ['Menu item', true], option: ['Option', true], tab: ['Tab'],
   region: ['Section'], section: ['Section'], group: ['Group'], dialog: ['Dialog'], main: ['Page'],
 };

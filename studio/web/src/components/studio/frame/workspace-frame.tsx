@@ -175,6 +175,9 @@ export function WorkspaceFrame({ slug }: { slug: string }) {
   const mood = p ? moodOf(p, interview.reading) : null;
   const pointing = usePointing({ on: mode !== 'none', cinder, mood, focus: focusComposer, tab, setTab, slug });
   useLayoutEffect(() => { giveTarget.current = pointing.restore; });
+  // a part of the app that was pointed at stays outlined while its change is made, and is let go when the change ends (done, failed or stopped)
+  const runningId = change.running?.id, { settle } = pointing;
+  useEffect(() => { settle(!!runningId); }, [runningId, settle]);
 
   // swap sides: measure where the panes are drawn, swap, then slide them from there (FLIP). A CSS transition on `transform`, not a Web Animation: Cinder
   // sees a transition begin and rides its perch from the first frame, and a second swap in the middle goes on from where the panes are drawn.

@@ -52,7 +52,7 @@ const VIEWS: Record<string, (p: string) => string> = {
     return head(`Appointments${at}`, 'Week of 9 November', btn('Book appointment', true, mk(p, 'header/actions/0'))) +
       `<div class="week" role="region" aria-label="Week of 9 November"${mk(p, 'content/0')}>${week.map((d, i) => `<div class="day"${d[2] ? ' data-today' : ''}${mk(p, `content/0/days/${i}`)}><b>${d[0]}</b>${d[1].map((s) => `<span class="slot" role="button" tabindex="0" aria-haspopup="menu"><time>${s[0]}</time><span>${s[1]}</span></span>`).join('')}</div>`).join('')}</div>`;
   },
-  patients: (p) => head(`Patients${at}`, '312 patients', btn('Add patient', false, mk(p, 'header/actions/0'))) + `<div class="search" role="search" aria-label="Search patients"${mk(p, 'content/0')}>Search by name or phone</div>` +
+  patients: (p) => head(`Patients${at}`, '312 patients', btn('Add patient', false, mk(p, 'header/actions/0'))) + `<input class="search" type="search" placeholder="Search by name or phone" aria-label="Search patients"${mk(p, 'content/0')}/>` +
     table(['', 'data-mid', 'data-lo', ''], ['Name', 'Phone', 'Last visit', 'Next'], [
       [who('LB', 'Lena Brandt'), '07700 900142', '3 Nov', 'Today 09:00'], [who('AY', 'Amina Yusuf'), '07700 900318', '27 Oct', 'Today 10:30'], [who('TO', 'Tom Okafor'), '07700 900527', '28 Oct', 'Today 11:15'],
       [who('SN', 'Sara Nilsson'), '07700 900885', '2 Nov', 'Today 12:00'], [who('RP', 'Rafael Pires'), '07700 900611', '6 Nov', 'Today 14:45'], [who('DW', 'Dev Walia'), '07700 900276', '30 Oct', 'Today 15:30'],
@@ -112,7 +112,7 @@ time,.mut{color:var(--mfg)}.cell{min-width:0;overflow:hidden;text-overflow:ellip
 .av{display:grid;place-items:center;flex:none;width:32px;height:32px;border-radius:999px;background:var(--muted);color:var(--pr);font:600 11px/1 Inter,sans-serif}
 .pill{justify-self:end;padding:2px 10px;border-radius:999px;background:var(--muted);color:var(--mfg);font-size:12px;line-height:18px;white-space:nowrap}.pill[data-on]{background:var(--pr);color:var(--prf)}.pill[data-warn]{background:#fbeee0;color:#9a4b0b}
 .sum{justify-self:end;font-weight:500;white-space:nowrap}
-.search{display:flex;align-items:center;height:40px;padding:0 12px;border-radius:6px;background:var(--card);box-shadow:inset 0 0 0 1px var(--border);color:var(--mfg)}
+.search{display:block;width:100%;height:40px;padding:0 12px;border:0;border-radius:6px;background:var(--card);box-shadow:inset 0 0 0 1px var(--border);color:var(--fg);font:400 14px/20px Inter,sans-serif}.search::placeholder{color:var(--mfg);opacity:1}
 .week{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px}.day{display:flex;flex-direction:column;gap:8px;min-width:0}.day>b{padding:0 2px;font:600 13px/18px Inter,sans-serif}.day[data-today]>b{color:var(--pr)}
 .slot{cursor:pointer;display:flex;flex-direction:column;gap:2px;padding:8px 10px;border-radius:6px;background:var(--card);box-shadow:inset 3px 0 0 var(--pr),inset 0 0 0 1px var(--border);min-width:0}.slot>time{font-size:12px;line-height:16px}
 .slot>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px;line-height:18px;font-weight:500}

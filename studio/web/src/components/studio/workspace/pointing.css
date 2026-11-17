@@ -38,6 +38,8 @@ html[data-aiming], html[data-aiming] :not(.k-creature__hit, .k-cinder-live__hit)
 
 /* The running app: while aiming it does not take the pointer, so the pointer stays in Studio's page, which asks the app what is under it (bridge.ts). A frame that cannot be pointed into says so in its cursor. */
 html[data-aiming] iframe { pointer-events: none; }
+/* and a finger over it is the app's to scroll, not the browser's (use-pointing.ts passes the drag on): a tap picks, a drag scrolls */
+html[data-aiming] .k-deviceframe__device, html[data-aiming] .k-deviceframe__device * { touch-action: none; }
 html[data-aiming] .s-live-frame[data-point-off] .k-deviceframe__device, html[data-aiming] .s-live-frame[data-point-off] .k-deviceframe__device * { cursor: not-allowed !important; }
 
 /* The ghost: nothing to see. It is where the part of the app that was pointed at is, so the character has an edge to stand on and follows it; gone with the part. */

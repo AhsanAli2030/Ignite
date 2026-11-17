@@ -6,7 +6,8 @@
  *
  * A mark is one opaque string on `data-studio` (a website's section: `data-section`; its wrapper is `display: contents`, so its box is its children's).
  * The part under the pointer is the innermost marked element or control (a link, a button, a field, a heading, a menu item): a menu or a dialog
- * drawn outside every mark is a part with no marks. The app's revision is `data-studio-rev`, read from the page at each answer.
+ * drawn outside every mark is a part with no marks. The app's revision is `data-studio-rev`, read from the page at each answer. Of a picked part it also says how much clear room
+ * there is above it (`clear`: how far up, at points along its top edge, nothing has text of its own or is a control): where the character may stand, which Studio cannot see into this page to know.
  *
  * `bridgeMain` is written as a function so it is checked like any code, and sent to the page as its own source: it uses nothing outside itself.
  */
@@ -26,6 +27,12 @@ function bridgeMain(base: string) {
   const norm = (s: string | null | undefined) => (s || '').replace(/\s+/g, ' ').trim();
   const markOf = (el: Element) => el.getAttribute('data-studio') || el.getAttribute('data-section');
   const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  let over: [number, number] | null = null, left = 0;   // where the pointer last was in this page, and when it left it (0: it has not): for an `aim` that gives no point, and the `.` key
+  addEventListener('pointermove', (e) => { over = [e.clientX, e.clientY]; left = 0; }, { capture: true, passive: true });
+  for (const t of ['pointerleave', 'mouseleave']) document.documentElement.addEventListener(t, () => { left ||= performance.now(); });
+  /** Where the pointer is, if it is in this page. Studio covering the frame to take the pointer (it starts aiming) makes the page see it leave, so one that left a moment ago is still counted. */
+  const pointer = () => (over && (!left || performance.now() - left < 300) ? over : null);
 
   // ---- what a part is
   const union = (boxes: (Box | null)[]): Box | null => {
@@ -47,7 +54,7 @@ function bridgeMain(base: string) {
   const describe = (el: Element) => {
     const tag = el.tagName.toLowerCase(), text = norm((el as HTMLElement).innerText ?? el.textContent), heading = el.querySelector('h1,h2,h3,h4,h5,h6');
     const name = el.getAttribute('aria-label') || el.getAttribute('alt') || (markOf(el) ? (text.length <= 48 ? text : norm(heading?.textContent)) : text.length <= 60 ? text : '');
-    return { tag, role: el.getAttribute('role') || IMPLICIT[tag], name: name.slice(0, 80), text: text.slice(0, 200), rect: rectOf(el) };
+    return { tag, role: el.getAttribute('role') || (tag === 'input' && (el as HTMLInputElement).type === 'search' ? 'searchbox' : IMPLICIT[tag]), name: name.slice(0, 80), text: text.slice(0, 200), rect: rectOf(el) };
   };
   const light = () => { const m = /(\d+)[, ]+(\d+)[, ]+(\d+)(?:[,/ ]+([\d.]+))?/.exec(getComputedStyle(document.body).backgroundColor); return !m || (m[4] !== undefined && +m[4] === 0) || +m[1] * .3 + +m[2] * .59 + +m[3] * .11 > 128; };
   const scroller = (el: Element) => { for (let p = el.parentElement; p; p = p.parentElement) if (/auto|scroll/.test(getComputedStyle(p).overflowY) && p.scrollHeight > p.clientHeight + 1) return p; return document.scrollingElement || document.documentElement; };
@@ -59,17 +66,43 @@ function bridgeMain(base: string) {
   const levelOf = (c: Cur) => c.levels[c.i];
   const marksOf = (c: Cur) => (c.page ? [] : c.levels.slice(c.i).map(markOf).filter((m): m is string => !!m));
   const live = (c: Cur) => { if (c.page) return true; const el = levelOf(c); if (el.isConnected) return true; const m = markOf(el); const again = m && withMark(m)[0]; if (again) { c.levels = chain(again); c.i = 0; return true; } return false; };
-  const answer = (c: Cur | null, extra?: Record<string, unknown>) => {
+  const answer = (c: Cur | null, extra?: Record<string, unknown>, room = false) => {
     const el = c && !c.page && levelOf(c), outer = c && !c.page && c.levels.slice(c.i + 1).find(markOf);
     const d = el && describe(el), w = outer && describe(outer);
     const rev = document.querySelector('[data-studio-rev]')?.getAttribute('data-studio-rev') || undefined;
-    return { marks: c ? marksOf(c) : [], element: d && d.rect ? d : null, within: w ? { tag: w.tag, role: w.role, name: w.name } : undefined, rev, ...extra };
+    return { marks: c ? marksOf(c) : [], element: d && d.rect ? d : null, within: w ? { tag: w.tag, role: w.role, name: w.name } : undefined, rev, ...(room && d && d.rect ? { clear: clearAbove(d.rect) } : {}), ...extra };
   };
   const view = (c: Cur | null) => { const s = c && !c.page ? scroller(levelOf(c)) : document.scrollingElement; return { w: innerWidth, h: innerHeight, scroll: [s ? s.scrollLeft : 0, s ? s.scrollTop : 0], theme: light() ? 'light' : 'dark' }; };
+  /** Text of its own or a control is drawn at this point (what the character may not stand over). */
+  const CTRL = 'a[href],button,input,textarea,select,summary,label,[role=button],[role=tab],[role=link],[role=menuitem],[role=option],[tabindex]:not([tabindex="-1"])';
+  let rng: Range | null = null;
+  const covered = (x: number, y: number) => {
+    const top = document.elementsFromPoint(x, y).find((e) => e !== ring && e !== document.documentElement && e !== document.body);
+    if (!top) return false;
+    if (top.closest(CTRL)) return true;
+    rng ??= document.createRange();
+    for (const n of top.childNodes) {
+      if (n.nodeType !== 3 || !n.textContent?.trim()) continue;
+      rng.selectNodeContents(n);
+      for (const q of rng.getClientRects()) if (x >= q.left - 3 && x <= q.right + 3 && y >= q.top - 2 && y <= q.bottom + 2) return true;
+    }
+    return false;
+  };
+  /** Over a part's top edge, about every 24px along it and a little past either end: how far up (to 130px, or the page's top) is clear. */
+  const clearAbove = (r: [number, number, number, number]): [number, number][] => {
+    const out: [number, number][] = [], step = Math.max(24, Math.ceil((r[2] + 120) / 40)), W = document.documentElement.clientWidth;
+    for (let x = r[0] - 60; x <= r[0] + r[2] + 60; x += step) {
+      const cx = Math.min(Math.max(x, 4), W - 4), reach = Math.min(130, r[1]);
+      let d = 2;
+      while (d < reach && !covered(cx, r[1] - d)) d += 8;
+      out.push([Math.round(cx), Math.max(0, Math.min(reach, d >= reach ? reach : d - 8))]);
+    }
+    return out;
+  };
   const unitAt = (x: number, y: number): Cur | null => { const el = document.elementFromPoint(x, y)?.closest(SEL); return el ? { levels: chain(el), i: 0, page: false } : null; };
 
   // ---- the outline: one element, click-through, placed by transform; its opacity fades and nothing else is animated but the pick's settle (a spring)
-  let ring: HTMLElement | null = null, k = 1, kv = 0, springing = 0, raf = 0, shown = '';
+  let ring: HTMLElement | null = null, k = 1, kv = 0, springing = 0, raf = 0, shown = '', clearV: [number, number][] | undefined, clearFor = '', clearAt = 0;
   const outline = () => {
     if (ring) return ring;
     const css = document.createElement('style');
@@ -119,7 +152,8 @@ function bridgeMain(base: string) {
     const c = cur ?? held;
     if (c && !live(c)) { if (c === cur) cur = null; else { lost = { mark: markOf(levelOf(c)) }; held = null; } }
     const drawn = cur ?? held, r = place(drawn, cur ? 'aim' : 'picked'), sig = r ? r.map(Math.round).join() : 'none';
-    if (sig !== sent) { sent = sig; tell('rect', { rect: r, aimed: !!cur, gone: !!lost }); }
+    if (!cur && held && r && clearFor !== sig && now - clearAt > 120) { clearV = clearAbove(r); clearFor = sig; clearAt = now; sent = ''; }   // the room above a picked part, again once it has moved and stood still for a moment
+    if (sig !== sent) { sent = sig; tell('rect', { rect: r, aimed: !!cur, gone: !!lost, ...(!cur && held && r ? { clear: clearV } : {}) }); }
     if (cur || held || lost?.mark || springing) raf = requestAnimationFrame(frame);
   };
   const run = () => { if (!raf) raf = requestAnimationFrame(frame); };
@@ -147,6 +181,16 @@ function bridgeMain(base: string) {
     return (!!dy && /auto|scroll/.test(cs.overflowY) && (dy < 0 ? el.scrollTop > 0 : el.scrollTop + el.clientHeight < el.scrollHeight - 1)) || (!!dx && /auto|scroll/.test(cs.overflowX) && (dx < 0 ? el.scrollLeft > 0 : el.scrollLeft + el.clientWidth < el.scrollWidth - 1));
   };
   const finite = (v: unknown): v is number => typeof v === 'number' && isFinite(v);
+  let flung = 0;
+  /** Scrolls what is under (x, y) by (dx, dy): the nearest thing that can scroll that way, else the page. Whether it moved. */
+  const scrollBy = (x: number, y: number, dx: number, dy: number) => {
+    let el: Element | null = document.elementFromPoint(x, y);
+    while (el && !canScroll(el, dx, dy)) el = el.parentElement;
+    const s = el && el !== document.documentElement && el !== document.body ? el : document.scrollingElement || document.documentElement;
+    const [l, t] = [s.scrollLeft, s.scrollTop];
+    s.scrollBy(dx, dy);
+    return s.scrollLeft !== l || s.scrollTop !== t;
+  };
   addEventListener('message', (e) => {
     const m = e.data;
     if (e.source !== parent || !TRUST.test(e.origin) || !m || m.source !== 'studio') return;
@@ -155,7 +199,11 @@ function bridgeMain(base: string) {
     const n = m.n;
     if (m.type === 'navigate') { if (typeof m.path === 'string' && m.path[0] === '/' && m.path[1] !== '/') location.href = base + m.path; }
     else if (m.type === 'refresh') location.reload();
-    else if (m.type === 'aim' && finite(m.x) && finite(m.y)) { pt = { x: m.x, y: m.y }; mode = 'aim'; cur = unitAt(m.x, m.y); sent = ''; tell('over', { n, ...answer(cur) }); run(); }
+    else if (m.type === 'aim') {   // at a point, else where the pointer last was if it is still in this page (and "outside" if it is not)
+      const at = finite(m.x) && finite(m.y) ? [m.x, m.y] : pointer();
+      if (!at) { tell('over', { n, outside: true, marks: [], element: null }); return; }
+      pt = { x: at[0], y: at[1] }; mode = 'aim'; cur = unitAt(at[0], at[1]); sent = ''; tell('over', { n, ...answer(cur) }); run();
+    }
     else if (m.type === 'step') {
       const { to, wrapped } = stepFrom(m.dir < 0 ? -1 : 1, !!m.fresh);
       pt = null; mode = 'aim'; cur = to ? { levels: chain(to), i: 0, page: false } : null;
@@ -166,28 +214,34 @@ function bridgeMain(base: string) {
       if (c && m.dir > 0) { if (!c.page && c.i + 1 < c.levels.length) c.i++; else c.page = true; }
       else if (c && c.page) c.page = false;
       else if (c && c.i > 0) c.i--;
-      sent = ''; tell('over', { n, ...answer(c) }); run();
+      sent = ''; tell('over', { n, ...answer(c, undefined, true) }); run();
     } else if (m.type === 'pick') {
       if (finite(m.x) && finite(m.y)) cur = unitAt(m.x, m.y);
       held = cur; cur = null; mode = 'picked'; lost = null; sent = ''; pop();
-      tell('picked', { n, ...answer(held), view: view(held) }); run();
+      tell('picked', { n, ...answer(held, undefined, true), view: view(held) }); run();
     } else if (m.type === 'track' && Array.isArray(m.marks)) {   // a pick that was made before the page was drawn again: by its mark, else (a part with none: a menu) by where it was
       const mark = typeof m.marks[0] === 'string' ? m.marks[0] : null, el = mark ? withMark(mark)[0] : null, u = !el && Array.isArray(m.at) && finite(m.at[0]) && finite(m.at[1]) ? unitAt(m.at[0], m.at[1]) : null;
       cur = null; held = el ? { levels: chain(el), i: 0, page: false } : u; lost = held ? null : { mark }; sent = ''; run();
     } else if (m.type === 'clear') { cur = null; if (!m.keep) { held = null; lost = null; } sent = ''; run(); }
-    else if (m.type === 'scroll' && finite(m.x) && finite(m.y)) {
-      const dx = finite(m.dx) ? m.dx : 0, dy = finite(m.dy) ? m.dy : 0;
-      let el: Element | null = document.elementFromPoint(m.x, m.y);
-      while (el && !canScroll(el, dx, dy)) el = el.parentElement;
-      (el && el !== document.documentElement && el !== document.body ? el : document.scrollingElement || document.documentElement).scrollBy(dx, dy);
+    else if (m.type === 'scroll' && finite(m.x) && finite(m.y)) {   // a wheel, or a finger dragging; `fling` (px/ms): the finger let go moving, and the page goes on, slowing
+      cancelAnimationFrame(flung);
+      scrollBy(m.x, m.y, finite(m.dx) ? m.dx : 0, finite(m.dy) ? m.dy : 0);
+      if (Array.isArray(m.fling) && finite(m.fling[0]) && finite(m.fling[1]) && !reduced()) {
+        let vx = m.fling[0], vy = m.fling[1], t0 = performance.now();
+        const glide = (t: number) => {
+          const dt = Math.min(t - t0, 50); t0 = t;
+          const f = Math.exp(-dt / 325); vx *= f; vy *= f;
+          if (Math.hypot(vx, vy) < .02 || !scrollBy(m.x, m.y, vx * dt, vy * dt)) return;
+          flung = requestAnimationFrame(glide);
+        };
+        flung = requestAnimationFrame(glide);
+      }
     } else if (m.type === 'reveal') { const c = cur ?? held; if (c && !c.page) into(levelOf(c)); }
   });
   // a bare "." in the app (not in a field) is Studio's key for pointing, which it cannot hear while the app has the focus; with where the pointer is, which Studio cannot see over the app
-  let over: [number, number] | null = null;
-  addEventListener('pointermove', (e) => { over = [e.clientX, e.clientY]; }, { capture: true, passive: true });
   addEventListener('keydown', (e) => {
     const t = e.target as HTMLElement | null;
-    if (e.key === '.' && !e.metaKey && !e.ctrlKey && !e.altKey && !(t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)))) tell('key', { key: '.', at: over });
+    if (e.key === '.' && !e.metaKey && !e.ctrlKey && !e.altKey && !(t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)))) tell('key', { key: '.', at: pointer() });
   });
   addEventListener('DOMContentLoaded', () => tell('ready', { path: at(), v: 2 }));
 }
