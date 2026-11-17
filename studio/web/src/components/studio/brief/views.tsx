@@ -4,7 +4,7 @@
  * Read views of each Brief section: prose, hairline tables and small diagrams, never form chrome.
  */
 import { ArrowRight, Check } from 'lucide-react';
-import { COMPONENTS, RULE_KINDS, type Brief, type BriefField, type BriefLifecycle, type DesignTokens } from 'studio-shared';
+import { COMPONENTS, publicSiteOf, RULE_KINDS, type Brief, type BriefField, type BriefLifecycle, type DesignTokens } from 'studio-shared';
 import { cn } from '@/lib/utils';
 import { Facts, LookView, Swatch } from '../look/look-view';
 import { Eyebrow } from '../primitives';
@@ -23,6 +23,13 @@ function Def({ term, children, mono }: { term: string; children: React.ReactNode
   );
 }
 
+/** What people who aren't signed in see, in words. */
+export const PUBLIC_WORDS = {
+  none: 'Nothing: the app opens on its sign-in page',
+  pages: 'Only the public pages named below (no website)',
+  site: 'A website with a home page, then sign-in',
+} as const;
+
 export function OverviewView({ b }: { b: Brief }) {
   return (
     <div className="space-y-5">
@@ -30,6 +37,7 @@ export function OverviewView({ b }: { b: Brief }) {
       <dl className="border-y border-border">
         <Def term="Name">{b.app.name}</Def>
         <Def term="Audience">{b.app.audience}</Def>
+        <Def term="Before sign-in">{PUBLIC_WORDS[publicSiteOf(b)]}</Def>
         <Def term="Industry">{b.context.industry}</Def>
         <Def term="Scale">{b.context.scale}</Def>
         <Def term="Today">{b.context.today}</Def>

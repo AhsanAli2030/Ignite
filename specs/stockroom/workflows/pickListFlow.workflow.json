@@ -1,0 +1,16 @@
+{"kind": "stateMachine", "name": "pickListFlow", "subject": "PickList", "initial": "TO_PICK", "states": ["TO_PICK", "PICKING", "READY_TO_SHIP", "SHIPPED"], "final": ["SHIPPED"], "transitions": [
+  {"action": "startPicking", "label": "Start picking", "from": ["TO_PICK"], "to": "PICKING", "roles": "PICKER|STOCK_CONTROLLER", "implements": ["R20"]},
+  {
+    "action": "finishPicking",
+    "label": "Ready to ship",
+    "from": ["PICKING"],
+    "to": "READY_TO_SHIP",
+    "roles": "PICKER|STOCK_CONTROLLER",
+    "pre": {"notExists": [
+      {"entity": "PickLine", "where": {"pickList": "$row.id", "state": ["TO_PICK"]}, "message": "Every line must be picked or marked short first."}
+    ]},
+    "effects": [{"set": {"pickedAt": "$now"}}],
+    "implements": ["R12"]
+  },
+  {"action": "ship", "label": "Mark shipped", "from": ["READY_TO_SHIP"], "to": "SHIPPED", "roles": "PICKER|STOCK_CONTROLLER", "implements": ["R20"]}
+]}

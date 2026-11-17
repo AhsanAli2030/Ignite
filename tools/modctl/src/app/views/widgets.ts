@@ -1739,7 +1739,7 @@ export const WIDGETS = {
       overflow: lit('string', `a row is one line: the links that don't fit fold into a "More" menu (the default), or \`none\` leaves them as they are. More than ${7} links in a header is a side menu instead (a sideBar with a \`list\` navLinks)`, ['more', 'none']),
     },
     parts: ['root', 'list', 'link', 'icon', 'badge', 'more', 'moreMenu', 'moreItem'],
-    variants: ['plain', 'underline', 'pill', 'list'],
+    variants: ['plain', 'underline', 'pill', 'list', 'tabs'],
     aria: 'a labelled navigation landmark; the current page\'s link has aria-current="page"',
     keyboard: ['Tab moves through the links', '"More": Enter opens it, arrow keys move, Esc closes and returns to the button'],
     fits: 'every header, a sidebar, a footer row',

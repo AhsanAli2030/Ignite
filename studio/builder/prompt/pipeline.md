@@ -27,11 +27,11 @@ that domain would, and keep going until the gates pass.
 A brief is short; a product is not. **Expand it** the way a senior product designer would for this domain:
 - **Supporting records** a real team needs: people/profiles, settings, reference data (categories, locations,
   rates …), history/audit rows, notes and attachments where useful.
-- **A dashboard per role** — KPIs, a chart or two, and "needs attention" lists with direct actions.
+- **A first screen per role** — built for its main job (a queue, the day, a board, a map …) with direct actions; KPIs and charts only for people who watch numbers.
 - **Every main record**: a list page (search, facets, sort, empty state), a record page (header with status,
   `facts`, related tables, the workflow's action buttons, history/timeline) and create/edit forms.
-- **The rest of a product**: inbox/notifications, settings and profile, admin pages for reference data, a public
-  surface when the brief has outside users (landing, sign-up, booking).
+- **The rest of a product**: inbox/notifications, settings and profile, admin pages for reference data, public
+  pages only as `app.publicSite` says (none: the app opens on its sign-in page at "/"; pages: only the ones named; site: a website).
 - **Targets** (the Stop check holds you to them): entities ≥ max(8, brief records + 4); pages ≥ max(24, 3 × roles
   + 1.5 × entities); a workflow per status-bearing record; `design` with light **and** dark colours, typography,
   ≥ 5 `design.elements` presets and ≥ 10 named `design.styles`; seed ≥ 20 KB with 15–40 believable rows per main

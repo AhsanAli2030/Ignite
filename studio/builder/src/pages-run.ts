@@ -32,11 +32,11 @@ import { DesignNotes, recordStructure, type LookFile } from './design-notes.ts';
 import { stopIn, writeStop } from './stop.ts';
 import { basisOnDisk, loadProgress, saveProgress, type SavedPiece } from './progress.ts';
 import { fallbackChrome, fallbackPages } from './fallback.ts';
-import { HEADER_LINKS_MAX } from '../../../tools/modctl/src/app/views/chrome-lint.ts';
+import { FRAMES, HEADER_LINKS_MAX, type FrameSpec } from '../../../tools/modctl/src/app/views/chrome-lint.ts';
 import { elementDocs, smallFix, type SmallFix } from './fix-prompt.ts';
 import { repairDemoData } from './seed-fix.ts';
 import { fingerprint, type StopKind } from 'studio-shared';
-import { accountProps, completeSeed, optionOf, seedHistory, type SeedIds } from './design-seed.ts';
+import { accountProps, completeSeed, optionOf, seedHistory, seedIdsOf, type SeedIds } from './design-seed.ts';
 import { otherStructures } from './distinct.ts';
 import { authProblem } from './auth.ts';
 import { normalizePhotos, repair } from './autofix.ts';
@@ -56,7 +56,7 @@ import { partialJson } from './partial-json.ts';
 import { measureApp, qualityOn, type AppFinding } from './app-quality.ts';
 import { quality } from './quality.ts';
 import { componentCoverage, componentsForPage, gapText, plannedComponents, type PlannedComponent } from './components-plan.ts';
-import { componentEls } from 'studio-shared';
+import { componentEls, publicSiteOf } from 'studio-shared';
 import { adminAccess, menuLoad, planManifest, readScreens, screensAgent, screensFromManifest, screensTask, writeScreens } from './screens.ts';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -178,8 +178,41 @@ let designNotes = new DesignNotes(ROOT, '', null);
 /** The page that opens the app to outsiders: the public site's home (no public site: the first customer area's). */
 function openingPage(): string | undefined {
   const areas = Object.entries(plan.surfaces);
-  const pick = areas.find(([, s]) => s.access === 'public') ?? areas.find(([, s]) => s.layout !== 'console');
+  const pub = areas.find(([, s]) => s.access === 'public');
+  // a public area whose home is the sign-in page has no home page to compose: the app opens on sign-in
+  if (pub && pub[1].home !== plan.auth?.signInPage) return pub[1].home;
+  const pick = areas.find(([, s]) => s.layout !== 'console' && s.access !== 'public');
   return pick?.[1].home;
+}
+
+/** The pages people land on once signed in (auth.landing): each a home built for that role's main job. */
+function landingPages(): Set<string> {
+  return new Set(Object.values(plan.auth?.landing ?? {}));
+}
+
+/** The look's drawn axes (ids), for the frames each area is drawn in. */
+let seedIds: SeedIds = {};
+
+/** The frames that hold a menu of any length (a side menu, tabs with "More", a page of tiles, a drawer). */
+const ROOMY = ['dual', 'tabbar', 'launcher', 'drawer', 'rail', 'sidebar', 'dock'];
+
+/**
+ * The frame a signed-in area is drawn in: the drawn one (staff areas: navigation; the customers' own area:
+ * accountFrame), unless its menu holds more links than that frame does — then a roomy frame, chosen by the app's
+ * slug so apps don't all fall back to the same one. Public areas have no frame (their header is the Header line).
+ */
+export function frameOf(surfaceId: string): { id: string; text: string; swapped?: string } | null {
+  const area = plan.surfaces[surfaceId];
+  if (!area || area.access === 'public') return null;
+  const axis = area.layout === 'account' ? 'accountFrame' : 'navigation';
+  const drawn = seedIds[axis] ?? (axis === 'accountFrame' ? seedIds.navigation : undefined) ?? 'sidebar';
+  const load = menuLoad(plan, surfaceId);
+  const spec = (FRAMES as Record<string, FrameSpec>)[drawn];
+  if (!spec || !load || load.links <= spec.links) return { id: drawn, text: optionOf(axis, drawn)?.text ?? optionOf('navigation', drawn)?.text ?? drawn };
+  const slug = brief.app?.slug ?? '';
+  const start = [...slug].reduce((n, c) => n + c.charCodeAt(0), 0) % ROOMY.length;
+  const id = [...ROOMY.slice(start), ...ROOMY.slice(0, start)].find((f) => f !== drawn)!;
+  return { id, text: optionOf('navigation', id)!.text, swapped: drawn };
 }
 
 /** Design notes on a piece the checker passed: the reply's `design_notes`, empty when there are none. */
@@ -191,8 +224,8 @@ function designNotesOf(w: Writer, kind: 'page' | 'chrome', name: string): string
   const p = pageOf(name);
   const area = p ? plan.surfaces[p.surface] : undefined;
   const isHome = name === openingPage();
-  // a staff area's opening dashboard is where two consoles look alike
-  const isDashboard = p?.kind === 'dashboard' && area?.layout === 'console' && area.home === name;
+  // the page people land on once signed in (or a staff area's opening dashboard) is where two apps' insides look alike
+  const isDashboard = (landingPages().has(name) && area?.access !== 'public') || (p?.kind === 'dashboard' && area?.layout === 'console' && area.home === name);
   if (!isHome && !isDashboard && !(p?.kind === 'content' && area?.access === 'public')) return [];
   return designNotes.page(w.id, piece.json, isHome, fe.views, isDashboard);
 }
@@ -600,9 +633,12 @@ function writerTools(w: Writer): AnyTool[] {
       checkAll();
       return status(s.fixed.length ? { repaired_for_you: s.fixed } : {});
     })),
-    def(tool('set_chrome', 'Set the header and footer of an area (FORMAT §4.1 "chrome": { class?, main?, header?, footer? }), and on the public site optionally the 404 page (not_found: a list of view nodes).', { surface: z.string(), chrome: OBJECT, not_found: z.array(z.unknown()).optional() }, async ({ surface, chrome, not_found }) => {
+    def(tool('set_chrome', 'Set the header and footer of an area (FORMAT §4.1 "chrome": { frame?, class?, main?, header?, footer? }; a signed-in area\'s "frame" is the one its task names), and on the public site optionally the 404 page (not_found: a list of view nodes).', { surface: z.string(), chrome: OBJECT, not_found: z.array(z.unknown()).optional() }, async ({ surface, chrome, not_found }) => {
       if (!plan.surfaces[surface]) return reply(`Refused: there is no area "${surface}".`, true);
       if (!w.chrome || (w.surface !== '*' && w.surface !== surface)) return reply(`Refused: the header and footer of "${surface}" are another writer's.`, true);
+      // a signed-in area is drawn in its frame, so no two apps' insides are the same shape
+      const want = frameOf(surface);
+      if (want && (chrome as { frame?: unknown }).frame !== want.id) return reply(`Refused: the "${surface}" area is drawn in the "${want.id}" frame — ${want.text}. Set "frame": "${want.id}" and compose that shape.`, true);
       const s = screen('chrome', surface, chrome);
       if (s.zod.length) return reply(`Refused: ${s.zod.slice(0, 4).join('; ')}. Fix it and set it again.`, true);
       const kitChrome = designNotes.refuseChrome(s.json);
@@ -1181,7 +1217,7 @@ function putFallbackPage(pg: ScreenPage): boolean {
 function putFallbackChrome(surface: string): boolean {
   const key = pieceKey('chrome', surface);
   const prev = pieces.get(key);
-  const sc = screen('chrome', surface, fallbackChrome(surface, plan));
+  const sc = screen('chrome', surface, fallbackChrome(surface, plan, frameOf(surface)?.id));
   if (sc.zod.length) return false;
   pieces.set(key, { key, kind: 'chrome', name: surface, json: sc.json, by: 'fallback', zod: [], errors: [], state: 'checking', attempts: 0, fixing: false });
   if (!checker.check(assemble()).errors.some((e) => keyOf(e.owner) === key)) {
@@ -1435,19 +1471,28 @@ function writerTask(w: Writer): string {
   const area = plan.surfaces[w.surface];
   const staff = area?.layout === 'console';
   const load = area && area.layout !== 'storefront' ? menuLoad(plan, w.surface) : null;
-  // the arrangement follows the menu, not the draw: a header row holds only so many links
-  const sideMenu = load && load.links > HEADER_LINKS_MAX
-    ? `\nThis area's menu has ${load.links} links for ${load.role}, more than a header row holds (${HEADER_LINKS_MAX}): whatever the Navigation line says, its navigation is a SIDE MENU — a sideBar (variant "toggle" or "rail") with the brand, the navLinks (variant "list", menu "${area!.menu}") and the account, and below md a bar with a mobileNav. A header row of links is refused for it.`
+  // a signed-in area is drawn in its frame: the frame says where the navigation, the account control and the page title live
+  const frame = frameOf(w.surface);
+  const sideMenu = frame
+    ? `\nThis area's frame: ${frame.text}. Set "frame": "${frame.id}" in its chrome, and compose exactly that shape — the checker refuses a chrome that isn't its frame.${frame.swapped ? ` (Its menu has ${load?.links} links for ${load?.role}: more than a "${frame.swapped}" frame holds, so it is drawn as "${frame.id}" instead.)` : ''} The menu is "${area!.menu ?? ''}"; the account control holds the person's own links only.`
     : '';
+  void HEADER_LINKS_MAX;
   const chrome = w.chrome
-    ? `\nYou also design the header and footer of the "${w.surface}" area: set them first with set_chrome (surface "${w.surface}"), composed from the chrome blocks in your own markup — ${staff ? 'as the direction for staff areas says (the Navigation line)' : 'exactly as the drawn Header, Account control and Footer directions say'}.${area?.access === 'public' ? ' Add the 404 page there too (not_found).' : ''}`
+    ? `\nYou also design the header and footer of the "${w.surface}" area: set them first with set_chrome (surface "${w.surface}"), composed from the chrome blocks in your own markup — ${frame ? 'in its frame (below); a one-line status strip or no footer' : 'exactly as the drawn Header, Account control and Footer directions say'}.${area?.access === 'public' ? ' Add the 404 page there too (not_found).' : ''}`
     : '';
   const chromeWithMenu = chrome ? `${chrome}${sideMenu}` : '';
   const home = w.pages.some((p) => p.id === openingPage())
     ? `\n\`${openingPage()}\` opens the app: compose it as the drawn Home page direction says, with the drawn Section rhythm — never the hero formula.`
     : '';
+  // the pages people land on once signed in: each built for that role's main job, in the drawn shape
+  const lands = landingPages();
+  const workHome = optionOf('workHome', seedIds.workHome)?.text;
+  const landing = w.pages
+    .filter((p) => lands.has(p.id) && p.id !== openingPage())
+    .map((p) => `\n\`${p.id}\` is where ${Object.entries(plan.auth?.landing ?? {}).filter(([, id]) => id === p.id).map(([r]) => r).join(', ')} land once signed in: build it for their main job${workHome ? ` as the First screen line says — ${workHome}` : ''}. Never a row of KPI tiles by habit.`)
+    .join('');
   if (!w.pages.length) return `You write no pages — only the header and footer of the "${w.surface}" area.${chromeWithMenu}\nSet them now, then call done.`;
-  return `Your pages, in this order (area "${w.surface}"):\n${lines.join('\n')}\n${chromeWithMenu}${home}${comps}\nPut them now, two or three to a turn (several put_page calls in one message), then call done.`;
+  return `Your pages, in this order (area "${w.surface}"):\n${lines.join('\n')}\n${chromeWithMenu}${home}${landing}${comps}\nPut them now, two or three to a turn (several put_page calls in one message), then call done.`;
 }
 
 /** Each writer's page in hand, from its streamed put_page: the Build page shows it filling in. */
@@ -1509,17 +1554,20 @@ function directionText(look: (LookFile & { seed?: Record<string, string> | null 
   const props = ids.account ? accountProps(ids.account) : undefined;
   const line = (label: string, text?: string) => (text ? `- ${label}: ${text}` : '');
   const words = look?.fromPerson && brief.design.direction?.trim();
+  const site = publicSiteOf(brief);
   return [
     '## Direction for the pages',
     words ? `The person described the look they want: "${brief.design.direction.trim()}". Their words win on every point they cover (the header, footer, account control or home page included); the lines below fill only what they left open.` : 'Drawn for this app so it looks like no other Studio app: follow it.',
-    line('Header (public and customer areas)', seed.header),
+    site !== 'none' ? line('Header (public pages)', seed.header) : '',
     line('Account control', seed.account && `${seed.account}${props ? ` — accountMenu: ${Object.entries(props).map(([k, v]) => `${k} ${v}`).join(' · ')}` : ''}`),
-    line('Footer', seed.footer),
-    line('Navigation (staff areas)', seed.navigation),
-    line('Home page', seed.home),
-    line('Section rhythm', seed.rhythm),
-    line('Sign-in page', seed.signIn),
-    line('Dashboards', seed.dashboard),
+    site !== 'none' ? line('Footer (public pages)', seed.footer) : '',
+    line('Frame of the staff areas', optionOf('navigation', seedIds.navigation)?.text ?? seed.navigation),
+    line('Frame of the customer area', optionOf('accountFrame', seedIds.accountFrame)?.text),
+    line('First screen after sign-in', optionOf('workHome', seedIds.workHome)?.text),
+    site === 'site' ? line('Home page (the public website)', seed.home) : '',
+    site === 'site' ? line('Section rhythm', seed.rhythm) : '',
+    line('Sign-in page', site === 'none' ? seed.signIn && `${seed.signIn} (the app opens on it, at "/")` : seed.signIn),
+    line('Reports pages (KPIs, for people who watch numbers)', seed.dashboard),
     line('Lists', seed.list),
     line('Record pages', seed.record),
     line('Forms', seed.form),
@@ -1537,8 +1585,8 @@ function takenStructures(): string {
   const others = otherStructures(ROOT, brief.app?.slug ?? '', 12);
   if (!others.length) return '';
   return [
-    '## Chrome and home pages other Studio apps already have — never the same arrangement',
-    ...others.map((o) => `- ${o.slug}: header ${o.labels.header ?? o.structure.header} · account ${o.labels.account ?? o.structure.account} · footer ${o.labels.footer ?? o.structure.footer} · home ${o.labels.home ?? o.structure.home.join(' / ')}`),
+    '## Frames, chrome and first screens other Studio apps already have — never the same arrangement',
+    ...others.map((o) => `- ${o.slug}: ${Object.entries(o.structure.frames ?? {}).map(([k, v]) => `${k === 'console' ? 'staff' : 'customer'} frame ${v}`).join(' · ')}${o.structure.frames && Object.keys(o.structure.frames).length ? ' · ' : ''}header ${o.labels.header ?? o.structure.header} · account ${o.labels.account ?? o.structure.account} · footer ${o.labels.footer ?? o.structure.footer} · home ${o.labels.home ?? o.structure.home.join(' / ')}${o.structure.dashboard.length ? ` · first screen ${o.structure.dashboard.join(' / ')}` : ''}`),
   ].join('\n');
 }
 
@@ -2335,12 +2383,14 @@ async function main() {
   let look = readJson(path.join(spec.dir, 'look.json')) as (LookFile & { summary?: string }) | null;
   // a look approved before the header, footer, account and home directions existed gets them now, drawn away from
   // what other apps have; from here on the build composes its own chrome
-  if (look?.seed && (look.v ?? 1) < 2) {
+  if (look?.seed && ((look.v ?? 1) < 2 || !(look.seedIds as SeedIds | undefined)?.workHome)) {
     const done = completeSeed(look.seed, seedHistory(ROOT, { exclude: a.slug }));
     look = { ...look, v: 2, seed: done.seed, seedIds: done.ids };
     writeFileSync(path.join(spec.dir, 'look.json'), `${JSON.stringify(look, null, 2)}\n`);
   }
   designNotes = new DesignNotes(ROOT, a.slug, look, log);
+  seedIds = { ...seedIdsOf(look?.seed ?? {}), ...((look?.seedIds ?? {}) as SeedIds) };
+  if (seedIds.navigation && !(seedIds.navigation in FRAMES)) seedIds = { ...seedIds, ...seedIdsOf({ navigation: seedIds.navigation }) };
   checker = new Checker(ROOT, a.slug, a.dir);
 
   emit({ type: 'phase', phase: 'manifest', label: 'Writing the pages' });

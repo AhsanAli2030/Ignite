@@ -199,6 +199,8 @@ export interface ParamFragment {
 
 /** A surface's own chrome: its header and footer around every page of the surface. */
 export interface ChromeSpec {
+  /** the area's shape (chrome-lint.ts FRAMES) */
+  frame?: string;
   class?: string;
   main?: string;
   header?: ViewChild[];

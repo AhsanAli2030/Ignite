@@ -11,7 +11,7 @@ still wins over both. Rules:
 - A count-dependent text (marked *plural*) can be a string or plural forms: CLDR categories (`zero`, `one`,
   `two`, `few`, `many`, `other` — `other` required) and exact counts (`"0": "No items"`).
 
-2088 keys in 44 areas. The area is the block or part of the UI that shows the text.
+2100 keys in 44 areas. The area is the block or part of the UI that shows the text.
 
 ## common
 
@@ -722,6 +722,11 @@ still wins over both. Rules:
 | `el.calendar.pickCheckin` | `Select check-in date` |  |
 | `el.calendar.pickCheckout` | `Select check-out date` |  |
 | `el.calendar.pickDate` | `Pick a date` |  |
+| `el.calendar.pickStart` | `Pick the first day` |  |
+| `el.calendar.pickEnd` | `Pick the last day` |  |
+| `el.calendar.addRange` | `Choose the first and last day` |  |
+| `el.calendar.end` | `End` |  |
+| `el.calendar.days` *plural* | one: `{n} day`<br>other: `{n} days` | `{n}` |
 | `el.calendar.addDates` | `Add your travel dates for exact pricing` |  |
 | `el.calendar.checkout` | `Check-out` |  |
 | `el.calendar.weekend` | `This weekend` |  |
@@ -1875,11 +1880,18 @@ still wins over both. Rules:
 | `el.schedule.closed` | `Outside working hours ({open}–{close})` | `{open}` `{close}` |
 | `el.schedule.clash` | `Overlaps {name}` | `{name}` |
 | `el.schedule.awayThen` | `Away at that time` |  |
+| `el.schedule.needsLane` | `Choose a {lane} for it` | `{lane}` |
 | `el.schedule.saving` | `Saving the move…` |  |
 | `el.schedule.moved` | `{booking} moved to {time}.` | `{booking}` `{time}` |
 | `el.schedule.movedLane` | `{booking} moved to {time}, {lane}.` | `{booking}` `{time}` `{lane}` |
 | `el.schedule.putBack` | `{booking} put back.` | `{booking}` |
 | `el.schedule.refused` | `{booking} was not moved: {reason}` | `{booking}` `{reason}` |
+| `el.frame.more` | `More` |  |
+| `el.frame.me` | `Me` |  |
+| `el.frame.breadcrumbs` | `Breadcrumb` |  |
+| `el.frame.launcher` | `Sections` |  |
+| `el.frame.sections` | `Sections` |  |
+| `el.frame.waiting` | `{n} waiting` | `{n}` |
 
 ## account
 

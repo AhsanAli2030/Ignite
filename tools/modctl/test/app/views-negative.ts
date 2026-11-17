@@ -399,7 +399,38 @@ const cases: Case[] = [
     name: 'a header row of nine links in a staff area (a side menu is what holds that many)',
     mutate: (d) => d.frontend.surfaces.desk.chrome.header.push({ el: 'navLinks', links: LINKS9 }),
     where: /volt\.manifest\.json#\/frontend\/surfaces\/desk\/chrome\/header\/\d+/,
-    message: /desk: \S+ sees 9 links in this header row, and a header holds at most 7/,
+    message: /desk: \S+ sees 9 links in this header row, and it holds at most 7/,
+  },
+  // ── frames: a signed-in area drawn in the shape it names ─────────────────
+  {
+    name: 'a "tabbar" frame with no tabBar in its header',
+    mutate: (d) => { d.frontend.surfaces.desk.chrome.frame = 'tabbar'; },
+    where: /volt\.manifest\.json#\/frontend\/surfaces\/desk\/chrome\/frame$/,
+    message: /a "tabbar" frame \(.*\) has a `tabBar` \(variant "bottom" or "side"\) at the top level of its header/,
+  },
+  {
+    name: 'a "dual" frame that also has a sideBar (that is another frame)',
+    mutate: (d) => {
+      d.frontend.surfaces.desk.chrome = { frame: 'dual', header: [{ el: 'dualSide', children: [{ el: 'accountMenu' }] }, { el: 'sideBar', children: [{ el: 'brand' }] }, { el: 'headerBar', children: [{ el: 'mobileNav', links: [{ label: 'Today', to: 'desk-today' }] }] }] };
+    },
+    where: /volt\.manifest\.json#\/frontend\/surfaces\/desk\/chrome\/frame$/,
+    message: /a "dual" frame \(.*\) has no `sideBar`: that is another frame/,
+  },
+  {
+    name: 'a "launcher" frame whose home page has no launcher',
+    mutate: (d) => {
+      d.frontend.surfaces.desk.chrome = { frame: 'launcher', header: [{ el: 'headerBar', children: [{ el: 'brand' }, { el: 'breadcrumbs' }, { el: 'accountMenu' }] }] };
+    },
+    where: /volt\.manifest\.json#\/frontend\/surfaces\/desk\/chrome\/frame$/,
+    message: /a "launcher" frame starts from a page of its sections: put a `launcher` on its home page "desk-today"/,
+  },
+  {
+    name: 'a "column" frame with a row of eight links (it holds 6)',
+    mutate: (d) => {
+      d.frontend.surfaces.desk.chrome = { frame: 'column', header: [{ el: 'headerBar', children: [{ el: 'brand' }, { el: 'navLinks', variant: 'pill', phone: 'scroll', links: LINKS9.slice(0, 8) }, { el: 'accountMenu' }] }] };
+    },
+    where: /volt\.manifest\.json#\/frontend\/surfaces\/desk\/chrome\/header\/\d+/,
+    message: /desk: \S+ sees 8 links in this header row, and it holds at most 6/,
   },
   // ── complex elements: board, gantt, files, chat ───────────────────────────
   {
@@ -943,6 +974,17 @@ const valid: Clean[] = [
     },
     file: 'web/src/app-gen/views/pages/desk-today.tsx',
     expect: /^(?=[\s\S]*import \{ ElBoard \} from '@\/appkit\/el-board';)(?=[\s\S]*<ElBoard v=\{v\})(?=[\s\S]*import \{ ElGantt \} from '@\/appkit\/el-gantt';)/,
+  },
+  {
+    name: 'a "tabbar" frame: the tab bar beside the page, the page padded above it, the frame marked',
+    mutate: (d) => {
+      d.frontend.surfaces.desk.chrome = {
+        frame: 'tabbar',
+        header: [{ el: 'tabBar', variant: 'side', links: [{ label: 'Today', to: 'desk-today', icon: 'Sun' }, { label: 'Schedule', to: 'schedule', icon: 'CalendarDays' }] }, { el: 'headerBar', children: [{ el: 'brand' }, { el: 'breadcrumbs' }] }],
+      };
+    },
+    file: 'web/src/app-gen/views/chrome/desk.tsx',
+    expect: /^(?=[\s\S]*data-frame="tabbar")(?=[\s\S]*<ElTabBar v=\{v\})(?=[\s\S]*pb-\[var\(--frame-bottom,0px\)\])(?=[\s\S]*<ElBreadcrumbs v=\{v\})(?=[\s\S]*md:flex-row)/,
   },
   {
     name: 'nine links in a side menu are fine (only a header row has a limit)',

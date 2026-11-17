@@ -1,0 +1,44 @@
+{"kind": "procedures", "procedures": [
+  {
+    "name": "moveBetweenBins",
+    "label": "Move stock between bins",
+    "roles": "RECEIVER|STOCK_CONTROLLER",
+    "input": {"product": {"type": "ref", "entity": "Product", "required": true, "label": "Product"}, "from": {"type": "ref", "entity": "Location", "required": true, "label": "From bin"}, "to": {"type": "ref", "entity": "Location", "required": true, "label": "To bin"}, "quantity": {"type": "int", "required": true, "min": 1, "label": "Quantity"}},
+    "pre": {"where": [{"test": {"$input.from": {"ne": "$input.to"}}, "message": "Pick two different bins."}]},
+    "steps": [
+      {"use": "moveStock", "with": {
+        "product": "$input.product",
+        "location": "$input.to",
+        "change": "$input.quantity",
+        "reason": "MOVED",
+        "note": "Moved in"
+      }},
+      {"use": "moveStock", "with": {
+        "product": "$input.product",
+        "location": "$input.from",
+        "change": {"neg": "$input.quantity"},
+        "reason": "MOVED",
+        "note": "Moved out"
+      }}
+    ],
+    "ui": {"successToast": "Stock moved."},
+    "implements": ["R27"]
+  },
+  {
+    "name": "writeOffDamaged",
+    "label": "Write off damaged stock",
+    "roles": "RECEIVER|PICKER|STOCK_CONTROLLER",
+    "input": {"product": {"type": "ref", "entity": "Product", "required": true, "label": "Product"}, "location": {"type": "ref", "entity": "Location", "required": true, "label": "Bin"}, "quantity": {"type": "int", "required": true, "min": 1, "label": "Quantity damaged"}, "note": {"type": "string", "required": true, "max": 300, "label": "What happened?"}},
+    "steps": [
+      {"use": "moveStock", "with": {
+        "product": "$input.product",
+        "location": "$input.location",
+        "change": {"neg": "$input.quantity"},
+        "reason": "DAMAGED",
+        "note": "$input.note"
+      }}
+    ],
+    "ui": {"successToast": "Damaged stock written off."},
+    "implements": ["R28"]
+  }
+]}

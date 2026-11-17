@@ -609,8 +609,39 @@ off the page. The default is `plain` for `storefront` and `tinted` for `account`
 - a signed-out visitor goes to the sign-in page with `?next=`;
 - a signed-in person goes to their own landing page.
 
+**Where signing in leads.** After signing in, `?next=` wins only when it names a page the person came for (a
+shared record, a page behind the sign-in): never a sign-in, sign-up or email page, never a public area's home (they
+clicked "Sign in" there, they didn't come for it), never a page their roles can't open. Otherwise they go to their
+`auth.landing` page; a role with no rule goes to the home of the first signed-in area it may open, not to "/".
+Someone already signed in who opens the sign-in page goes on to their landing page too.
+
+**An app with no public pages.** "/" can be the sign-in page itself: one public area at basePath "/" whose `home`
+is the sign-in page (a page with `layout: "auth"` at path "/"), holding only sign-in and sign-up. Nobody sees a
+landing page they didn't ask for, and a signed-in visit to "/" goes straight to the person's landing page.
+
 **Chrome.** `chrome` replaces the layout's header and footer with the surface's own markup, written
 as a view (§4.9).
+
+**Frames.** `chrome.frame` names the shape of a signed-in area: where its navigation, its account control and its
+page title live. The compiler checks the chrome is that shape (it has the frame's blocks, with the variant the frame
+means, and none of another frame's), places the side and bottom bars, pads the page above a bottom bar, and marks the
+area's root with `data-frame`.
+
+| `frame` | The area | Made of | Links one person sees |
+|---|---|---|---|
+| `sidebar` | a grouped side menu beside the page | a top-level `sideBar` (`open` or `toggle`) | any |
+| `rail` | an icon rail that opens to labels, a page-title strip | a top-level `sideBar` (`rail`) | any |
+| `dual` | section icons, and the chosen section's pages beside them | a top-level `dualSide` | any |
+| `topbar` | one top bar holding the links | a `navLinks` row | 7 |
+| `tabs` | a brand bar over a row of section tabs | a `navLinks` (`tabs`) | 9 |
+| `dock` | a slim title bar and a floating dock at the bottom | a top-level `tabBar` (`floating`) | any |
+| `tabbar` | a bottom tab bar on phones, side tabs from md up | a top-level `tabBar` (`bottom` or `side`) | any |
+| `launcher` | no lasting menu: a home of section tiles, breadcrumbs on every page | `breadcrumbs`, and a `launcher` on the home page | any |
+| `drawer` | full-width pages, the menu in a drawer on every screen | a `mobileNav` with `show: "always"` | any |
+| `column` | one narrow centred column with centred links | its own markup (the page is narrow) | 6 |
+
+The account control holds the person's own things (profile, settings, another area they work in, sign out); people get
+around through the frame's menu.
 
 ### 4.2 Navigation
 
@@ -1056,7 +1087,7 @@ name). HTML's content rules are checked:
 | `menu` | `label`, `trigger`, `panel`, `kind`, `side` | A `dropdown` (the default) or a `drawer` that slides in from `side`. `trigger` holds the elements of the button that opens it; `panel` (`class`, `children`) is its content. |
 | `block` | `block` | Embeds a kit block (§4.4): written in place, or the id of one in `frontend.blocks`. Use it for a `crud` table, a `record` with edit, `notifications` or a `diagram`. |
 | `use` | `view`, `with` | Includes a fragment from `frontend.views` (below). It takes only `when` and `roles`. |
-| `pageHeader`, `card`, `calendar`, … | see ELEMENTS.md | One of the 119 **kit elements**: professional UI the kit draws from design tokens — a page's heading, the chrome blocks a header and footer are composed from, form fields, cards, tables, facts, status pills, calendars, a search bar, filters, a map, a message thread, charts … Each binds to the page with props checked at compile time; `variant`, `parts` and `class` restyle it per use, and `design.elements` for the whole app. The catalog, with simple and professional JSON for each, is [ELEMENTS.md](ELEMENTS.md). **Use an element before writing markup.** |
+| `pageHeader`, `card`, `calendar`, … | see ELEMENTS.md | One of the 123 **kit elements**: professional UI the kit draws from design tokens — a page's heading, the chrome blocks a header and footer are composed from, form fields, cards, tables, facts, status pills, calendars, a search bar, filters, a map, a message thread, charts … Each binds to the page with props checked at compile time; `variant`, `parts` and `class` restyle it per use, and `design.elements` for the whole app. The catalog, with simple and professional JSON for each, is [ELEMENTS.md](ELEMENTS.md). **Use an element before writing markup.** |
 
 **Data sources:** `{ "entity", "public"?, "filter"?, "sort"?, "limit"?, "range"?, "period"? }`.
 - **`public: true`** reads through the anonymous API and may show only `ui.public` fields. Without it,

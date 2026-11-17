@@ -20,7 +20,7 @@ import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from '
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { query, type HookCallback, type Options, type SDKMessage } from '@anthropic-ai/claude-agent-sdk';
-import { briefSchema, dataFingerprint, estimateCost, spendOf, type Brief, type GateKey, type PhaseKey, type RawEntity, type RawWorkflow, type SpecModel, type StepVerb, type TokenTotals } from 'studio-shared';
+import { briefSchema, dataFingerprint, estimateCost, publicSiteOf, spendOf, type Brief, type GateKey, type PhaseKey, type RawEntity, type RawWorkflow, type SpecModel, type StepVerb, type TokenTotals } from 'studio-shared';
 import { drawDesignSeed, seedPrompt, seedSummary, type DesignSeed } from './design-seed.ts';
 import { PageAnnouncer, decodeContent, decodeKey } from './live-pages.ts';
 
@@ -264,7 +264,7 @@ ${design ? `\n## Direction for the pages\n- Navigation: ${design.navigation}\n- 
 
 This order replaces the reference's "one Write" for this build: the data part of the manifest is already written.
 
-${design ? seedPrompt(design, !!brief?.design?.fromPerson, brief?.design?.direction ?? '') : ''}`}
+${design ? seedPrompt(design, !!brief?.design?.fromPerson, brief?.design?.direction ?? '', brief ? publicSiteOf(brief) : 'site') : ''}`}
 
 ## The approved brief
 \`\`\`json

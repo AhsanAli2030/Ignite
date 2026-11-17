@@ -1,5 +1,6 @@
 import { Injectable, NestMiddleware } from '@nestjs/common';
 import type { NextFunction, Request, Response } from 'express';
+import { ACCESS_COOKIE } from '../auth/auth.cookies';
 
 /**
  * A10: the basic protections every generated API has, with no extra package:
@@ -62,7 +63,7 @@ export class ProtectMiddleware implements NestMiddleware {
     const path = req.originalUrl.split('?')[0];
     const ip = (String(req.headers['x-forwarded-for'] ?? '').split(',')[0].trim() || req.ip || req.socket?.remoteAddress || 'unknown').slice(0, 64);
     const isAuth = req.method === 'POST' && /\/(auth\/(login|refresh|forgot|reset|magic|two-factor|verify|invites\/accept)|workspaces\/sign-up|account\/(register|password|magic|login)[^/]*)(\/|$)/.test(path);
-    const signedIn = !!(req.headers.cookie && /access_token=/.test(String(req.headers.cookie))) || /^Bearer /i.test(String(req.headers.authorization ?? ''));
+    const signedIn = !!(req.headers.cookie && String(req.headers.cookie).includes(`${ACCESS_COOKIE}=`)) || /^Bearer /i.test(String(req.headers.authorization ?? ''));
 
     if (process.env.APP_RATE !== 'off') {
       const bucket = isAuth ? 'auth' : req.method !== 'GET' && !signedIn ? 'visitorWrite' : 'any';

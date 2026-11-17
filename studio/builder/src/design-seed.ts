@@ -16,7 +16,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { WIDGETS, type WidgetSpec } from '../../../tools/modctl/src/app/views/widgets.ts';
 
-export type Axis = 'character' | 'navigation' | 'colour' | 'hue' | 'type' | 'shape' | 'density' | 'signIn' | 'header' | 'footer' | 'account' | 'home' | 'rhythm' | 'dashboard' | 'list' | 'record' | 'form' | 'chat' | 'board' | 'plan' | 'inbox' | 'files' | 'emphasis' | 'depth' | 'calendar' | 'map' | 'schedule' | 'chart' | 'thread' | 'tabs' | 'card' | 'gallery';
+export type Axis = 'character' | 'navigation' | 'accountFrame' | 'workHome' | 'colour' | 'hue' | 'type' | 'shape' | 'density' | 'signIn' | 'header' | 'footer' | 'account' | 'home' | 'rhythm' | 'dashboard' | 'list' | 'record' | 'form' | 'chat' | 'board' | 'plan' | 'inbox' | 'files' | 'emphasis' | 'depth' | 'calendar' | 'map' | 'schedule' | 'chart' | 'thread' | 'tabs' | 'card' | 'gallery';
 type V1Axis = 'character' | 'navigation' | 'colour' | 'type' | 'shape' | 'density' | 'signIn';
 
 /** A kit element (and, optionally, its variant and literal props) an option can only be drawn with. */
@@ -58,12 +58,27 @@ const ALL: Record<Axis, readonly Option[]> = {
     o('luxury', 'quiet luxury', 'quiet luxury — fine lines, refined serif type, restraint everywhere'),
     o('civic', 'civic', 'civic and trustworthy — clear, sturdy, accessible, plain-spoken'),
   ],
+  // the frame of the staff areas: where their navigation, account control and page title live (chrome.frame,
+  // tools/modctl/src/app/views/chrome-lint.ts FRAMES). Each is a different app shape, not a different header style.
   navigation: [
-    o('side-console', 'grouped side menu', 'a console with a grouped side menu for staff, and a top header for everyone else'),
-    o('own-header', 'own top header', 'a top header written as your own chrome view (FORMAT §4.1 "Chrome"), with section links in it'),
-    o('storefront', 'storefront category bar', 'a storefront-style header with a category bar for public pages, a console for staff'),
-    o('section-tabs', 'header + section tabs', 'a top header with a second row of section tabs (your own chrome view)'),
-    o('icon-rail', 'icon rail', 'staff areas as a sideBar rail — icons down the left with their names as tooltips, and a button that opens the labels beside the page — with a page-title strip on top; everyone else a top header', { needs: [{ el: 'sideBar', variant: 'rail' }] }),
+    o('sidebar', 'grouped side menu', 'frame "sidebar": a grouped side menu beside the page — a top-level `sideBar` (variant "toggle") with the brand, the area\'s menu as a `navLinks` list and the account control at its foot; a slim page-title bar on top; on phones a bar with a `mobileNav`', { needs: [{ el: 'sideBar', variant: 'toggle' }] }),
+    o('rail', 'icon rail', 'frame "rail": an icon rail down the left — a top-level `sideBar` (variant "rail": icons, names as tooltips, a button opens the labels) with the account face at its foot — and a page-title strip on top carrying `breadcrumbs`; on phones a bar with a `mobileNav`', { needs: [{ el: 'sideBar', variant: 'rail' }, { el: 'breadcrumbs' }] }),
+    o('dual', 'two-column side', 'frame "dual": two columns down the side — a top-level `dualSide`: the menu\'s sections as icons, the chosen section\'s pages beside them, the account control and bell at the foot of the icon column; no top bar on desktop; on phones a bar with a `mobileNav`', { needs: [{ el: 'dualSide' }] }),
+    o('topbar', 'one top bar', 'frame "topbar": one top bar — brand left, the menu as a `navLinks` row (underline or plain; the rest folds into "More"), the account control right; nothing down the side', { needs: [{ el: 'navLinks', variant: 'underline' }] }),
+    o('tabs', 'section tabs', 'frame "tabs": a brand bar with the account control, over a full-width row of section tabs (`navLinks`, variant "tabs", phone "scroll") — the current section underlined; nothing down the side', { needs: [{ el: 'navLinks', variant: 'tabs' }] }),
+    o('dock', 'floating dock', 'frame "dock": a slim title bar (brand, `breadcrumbs`, theme) and the sections in a floating dock at the bottom of every screen — a top-level `tabBar` (variant "floating"), its last tab the person\'s own ("Me": account and sign out)', { needs: [{ el: 'tabBar', variant: 'floating' }] }),
+    o('tabbar', 'tab bar', 'frame "tabbar": mobile-first — a slim title bar, and the sections as icon tabs: a top-level `tabBar` (variant "side": a column of tabs down the left from md up, a bottom bar on phones), its last tab the person\'s own', { needs: [{ el: 'tabBar', variant: 'side' }] }),
+    o('launcher', 'launcher home', 'frame "launcher": no lasting menu — the area\'s home is a page of section tiles (`launcher`), and every page has a slim bar with the brand, `breadcrumbs` and the account control; people go back through the crumbs', { needs: [{ el: 'launcher' }, { el: 'breadcrumbs' }] }),
+    o('drawer', 'navigation drawer', 'frame "drawer": full-width pages under a slim bar whose menu button opens the navigation as a drawer on every screen size (`mobileNav`, show "always", the area\'s menu), brand beside it, the account control at the right', { needs: [{ el: 'mobileNav', props: { show: 'always' } }] }),
+    o('column', 'centred column', 'frame "column": one narrow centred column — the brand centred, the menu as centred pills under it (`navLinks`, variant "pill", phone "scroll"), the account control as a word at the top right; pages read like a notebook', { needs: [{ el: 'navLinks', variant: 'pill' }] }),
+  ],
+  // the frame of the customers' own area (layout "account"), drawn apart from the staff frame
+  accountFrame: [
+    o('topbar', 'one top bar', 'frame "topbar": the customer area keeps the site\'s top bar, its own pages as a `navLinks` row in it, the account control at the right'),
+    o('tabs', 'section tabs', 'frame "tabs": a slim bar over a row of tabs (`navLinks`, variant "tabs") for the customer\'s own pages', { needs: [{ el: 'navLinks', variant: 'tabs' }] }),
+    o('tabbar', 'tab bar', 'frame "tabbar": the customer\'s pages as icon tabs at the bottom of the phone and down the side on desktop (`tabBar`, variant "side"), the last tab their own', { needs: [{ el: 'tabBar', variant: 'side' }] }),
+    o('dock', 'floating dock', 'frame "dock": the customer\'s pages in a floating dock at the bottom (`tabBar`, variant "floating")', { needs: [{ el: 'tabBar', variant: 'floating' }] }),
+    o('column', 'centred column', 'frame "column": one narrow centred column with the customer\'s pages as centred pills (`navLinks`, variant "pill")', { needs: [{ el: 'navLinks', variant: 'pill' }] }),
   ],
   colour: [
     o('mono-accent', 'monochrome + one accent', 'monochrome with one vivid accent'),
@@ -167,6 +182,19 @@ const ALL: Record<Axis, readonly Option[]> = {
     o('cards', 'cards', 'cards on a tinted canvas, generous gaps'),
     o('columns', 'column grid', 'a strict column grid with captions in the margin column'),
     o('air', 'air', 'whitespace only, very large gaps'),
+  ],
+  // the page each role lands on once signed in: built for its main job, in this shape
+  workHome: [
+    o('queue', 'work queue', 'a queue: the records waiting for this person, oldest or most urgent first, as rows they act on right there (a button per row for the next move); a one-line count above'),
+    o('today', 'today', 'today: the person\'s day in time order (`calendar` or a timeline of rows), now marked, the next thing large at the top; tomorrow below in small type'),
+    o('board', 'board', 'a board: their work as cards in columns by state, moved with the workflow\'s buttons, each column\'s count in its heading'),
+    o('feed', 'activity feed', 'a feed: what happened since they were last here, newest first, each item linking to its record, with what needs them pinned on top'),
+    o('map', 'map', 'a map: the records with a place on a `map` taking most of the page, a narrow list beside it of those that need attention (no places in the data: a queue instead)'),
+    o('launcher', 'section tiles', 'section tiles: a `launcher` of the person\'s sections, each tile with the count waiting there, and one short row of the most urgent records under it'),
+    o('search', 'search first', 'search first: one large search over their records at the top, recent and pinned records under it as compact rows'),
+    o('inbox', 'inbox first', 'inbox first: their notifications and messages as the page — what changed and who asked — each opening the record it is about'),
+    o('focus', 'one record in focus', 'one thing in focus: the record they are working on now (or the next one) drawn large with its actions, the rest of the queue as a narrow list beside it'),
+    o('overview', 'numbers overview', 'an overview: the few numbers this person watches (`figures`) and one chart, then the work waiting — for people who manage by numbers'),
   ],
   dashboard: [
     o('attention', 'what needs me', 'what needs me now: the work waiting for this person fills the page, oldest first, as rows they can act on from there; the numbers are one line of words above it (`figures`, inline)', { needs: [{ el: 'figures', variant: 'inline' }] }),
@@ -292,11 +320,11 @@ const ALL: Record<Axis, readonly Option[]> = {
 };
 
 /** The order a seed is drawn in: an axis is checked for clashes against the ones drawn before it. */
-export const DRAW_ORDER: readonly Axis[] = ['character', 'colour', 'hue', 'type', 'shape', 'density', 'emphasis', 'depth', 'navigation', 'signIn', 'header', 'account', 'footer', 'home', 'rhythm', 'dashboard', 'list', 'record', 'form', 'chat', 'board', 'plan', 'inbox', 'files', 'calendar', 'map', 'schedule', 'chart', 'thread', 'tabs', 'card', 'gallery'];
+export const DRAW_ORDER: readonly Axis[] = ['character', 'colour', 'hue', 'type', 'shape', 'density', 'emphasis', 'depth', 'navigation', 'accountFrame', 'signIn', 'header', 'account', 'footer', 'home', 'rhythm', 'workHome', 'dashboard', 'list', 'record', 'form', 'chat', 'board', 'plan', 'inbox', 'files', 'calendar', 'map', 'schedule', 'chart', 'thread', 'tabs', 'card', 'gallery'];
 
 /** How each axis is named in prompts and on the Spec page. */
 export const AXIS_LABEL: Record<Axis, string> = {
-  character: 'Character', navigation: 'Navigation', colour: 'Colour', hue: 'Hue', type: 'Type', shape: 'Shape', density: 'Density',
+  character: 'Character', navigation: 'Frame (staff areas)', accountFrame: 'Frame (customer area)', workHome: 'First screen after sign-in', colour: 'Colour', hue: 'Hue', type: 'Type', shape: 'Shape', density: 'Density',
   signIn: 'Sign-in', header: 'Header', footer: 'Footer', account: 'Account control', home: 'Home page', rhythm: 'Section rhythm',
   dashboard: 'Dashboard', list: 'Lists', record: 'Records', form: 'Forms',
   chat: 'Conversations', board: 'Boards', plan: 'Plans (gantt)', inbox: 'Notifications', files: 'Files',
@@ -347,9 +375,58 @@ export function seedIdsOf(seed: Partial<Record<string, string>> | null | undefin
     if (typeof v !== 'string') continue;
     const hit = ALL[axis].find((x) => x.text === v) ?? ALL[axis].find((x) => x.id === v);
     if (hit) out[axis] = hit.id;
+    else if (axis === 'navigation' && LEGACY_NAVIGATION[v]) out[axis] = LEGACY_NAVIGATION[v];
   }
   return out;
 }
+
+/** Words a person uses for an app's shape, and the frame each means (the first that matches wins). */
+const FRAME_WORDS: readonly [RegExp, string][] = [
+  [/\b(bottom tabs?|tabs? (along|at|across) the bottom|tab ?bar|bottom (nav|navigation|bar|menu))\b/i, 'tabbar'],
+  [/\b(single column|one column|notebook)\b/i, 'column'],
+  [/\b(dock)\b/i, 'dock'],
+  [/\b(tiles? (of|for) (the )?sections|launcher|home screen of (icons|sections))\b/i, 'launcher'],
+  [/\b(section tabs|tabs (along|across) the top)\b/i, 'tabs'],
+  [/\b(side ?bar|side menu|menu down the (left|side))\b/i, 'sidebar'],
+];
+
+type FrameBrief = { roles: { key: string; description?: string; staff?: boolean }[]; screens: { roles: string[]; purpose?: string; title?: string }[]; components?: { ask: string; roles?: string[] }[]; design?: { direction?: string } };
+
+/**
+ * The frames the person asked for in their own words (a driver's "bottom tabs", a journal "in one calm column"): what
+ * they said about a staff role's pages pins the staff areas' frame, about a customer's the customer area's; words about
+ * the whole look pin both. The draw keeps them, so a stated wish is never drawn over.
+ */
+export function askedFrames(b: FrameBrief): SeedIds {
+  const frameOf = (text: string) => FRAME_WORDS.find(([re]) => re.test(text))?.[1];
+  const out: SeedIds = {};
+  for (const r of b.roles) {
+    const text = [r.description ?? '', ...b.screens.filter((x) => x.roles.includes(r.key)).map((x) => `${x.title ?? ''} ${x.purpose ?? ''}`), ...(b.components ?? []).filter((c) => c.roles?.includes(r.key)).map((c) => c.ask)].join(' ');
+    const f = frameOf(text);
+    if (!f) continue;
+    const axis = r.staff === false ? 'accountFrame' : 'navigation';
+    if (!out[axis] && ALL[axis].some((o) => o.id === f)) out[axis] = f;
+  }
+  const whole = frameOf(b.design?.direction ?? '');
+  if (whole) {
+    if (!out.navigation && ALL.navigation.some((o) => o.id === whole)) out.navigation = whole;
+    if (!out.accountFrame && ALL.accountFrame.some((o) => o.id === whole)) out.accountFrame = whole;
+  }
+  return out;
+}
+
+/** The navigation options before frames (their ids and texts), as the frame each one drew. */
+const LEGACY_NAVIGATION: Record<string, string> = {
+  'side-console': 'sidebar',
+  'own-header': 'topbar',
+  storefront: 'topbar',
+  'section-tabs': 'tabs',
+  'icon-rail': 'rail',
+  'a console with a grouped side menu for staff, and a top header for everyone else': 'sidebar',
+  'a top header written as your own chrome view (FORMAT §4.1 "Chrome"), with section links in it': 'topbar',
+  'a storefront-style header with a category bar for public pages, a console for staff': 'topbar',
+  'a top header with a second row of section tabs (your own chrome view)': 'tabs',
+};
 
 /* ---------- colour: the LCh hue bands ---------- */
 
@@ -428,6 +505,7 @@ export function seedHistory(root: string, opts: { includeSelf?: string; exclude?
     let look: { drawnAt?: string; seedIds?: SeedIds; seed?: Record<string, string> } | null = null;
     try { look = JSON.parse(readFileSync(file, 'utf8')); } catch { continue; }
     const ids = look?.seedIds && typeof look.seedIds === 'object' ? { ...seedIdsOf(look.seed), ...look.seedIds } : seedIdsOf(look?.seed);
+    if (ids.navigation && LEGACY_NAVIGATION[ids.navigation]) ids.navigation = LEGACY_NAVIGATION[ids.navigation];
     if (!Object.keys(ids).length) continue;
     const at = Date.parse(look?.drawnAt ?? '');
     out.push({ slug, drawnAt: Number.isFinite(at) ? at : statSync(file).mtimeMs, ids });
@@ -572,7 +650,7 @@ function settings(axis: Axis, text: string): string {
 }
 
 /** The direction as the Builder reads it, inside the build prompt (a seed without the v2 axes prints what it has). */
-export function seedPrompt(s: Partial<Record<string, string>>, fromPerson: boolean, direction: string): string {
+export function seedPrompt(s: Partial<Record<string, string>>, fromPerson: boolean, direction: string, site: 'none' | 'pages' | 'site' = 'site'): string {
   const lead = fromPerson && direction.trim()
     ? `The person described the look they want: "${direction.trim()}". Their words win on every point they cover — colours, fonts, the header, the footer, the account control or the home page if they mention them; use the seed below only where they left things open.`
     : 'Nobody described a look: design one yourself, from this business and the seed below. The brief\'s design.density/corners/darkMode are defaults, not wishes.';
@@ -582,18 +660,20 @@ export function seedPrompt(s: Partial<Record<string, string>>, fromPerson: boole
     '## Design direction (drawn for this build)',
     lead,
     line('character', 'Character'),
-    line('navigation', 'Navigation (staff areas)'),
+    line('navigation', 'Frame of the staff areas', ' — their chrome sets "frame" to it'),
+    line('accountFrame', 'Frame of the customer area (if the app has one)', ' — its chrome sets "frame" to it'),
+    line('workHome', 'First screen after sign-in (each role\'s home, built for its main job)'),
     line('colour', 'Colour strategy'),
     line('hue', 'Signal hue family', ' (the brand’s signal colour — primary or accent — sits in this family)'),
     line('type', 'Type'),
     shape && `- Shape: ${shape}`,
-    line('header', 'Header (public and customer areas)'),
+    site !== 'none' ? line('header', 'Header (public pages)') : '',
     line('account', 'Account control'),
-    line('footer', 'Footer', s.footer ? ' (staff areas: a one-line status strip or no footer)' : ''),
-    line('home', 'Home page opening'),
-    line('rhythm', 'Section rhythm'),
-    line('signIn', 'Sign-in page'),
-    line('dashboard', 'Dashboards'),
+    site !== 'none' ? line('footer', 'Footer of the public pages', s.footer ? ' (signed-in areas: a one-line status strip or no footer)' : '') : '',
+    site === 'site' ? line('home', 'Home page opening (the public website)') : '',
+    site === 'site' ? line('rhythm', 'Section rhythm') : '',
+    line('signIn', site === 'none' ? 'Sign-in page (the app opens on it, at "/")' : 'Sign-in page'),
+    line('dashboard', 'Reports pages (for people who watch numbers)'),
     line('list', 'Lists'),
     line('record', 'Record pages'),
     line('form', 'Forms'),
@@ -611,7 +691,7 @@ export function seedPrompt(s: Partial<Record<string, string>>, fromPerson: boole
     line('tabs', 'Tabs'),
     line('card', 'Cards'),
     line('gallery', 'Photo galleries (if records have photos)'),
-    'Interpret it for this business: choose the actual colours, fonts, spacing, arrangement and imagery yourself. Never reuse a palette, font pair, header, footer, account control or home composition from another app — this app must not look like any other app Studio has made.',
+    'Interpret it for this business: choose the actual colours, fonts, spacing, arrangement and imagery yourself. Never reuse a palette, font pair, frame, header, footer, account control or home composition from another app — this app must not look like any other app Studio has made, inside as much as outside.',
   ].filter(Boolean).join('\n');
 }
 
@@ -677,10 +757,10 @@ if (import.meta.main) {
 
   // keep: pinned axes come back exactly (an id, and a v1 text), the rest still drawn
   const history: SeedHistory = draws.map((d, i) => ({ slug: `sim${i}`, drawnAt: i, ids: d.ids })).reverse();
-  const navText = optionOf('navigation', 'section-tabs')!.text;
+  const navText = optionOf('navigation', 'tabs')!.text;
   const pin = { navigation: navText, header: AXES.header[0].id, account: AXES.account[AXES.account.length - 1].id };
   const kept = drawSeed(history, {}, pin, prng(seed + 1));
-  if (kept.ids.navigation !== 'section-tabs' || kept.seed.navigation !== navText) failures.push(`keep: navigation came back as ${kept.ids.navigation}`);
+  if (kept.ids.navigation !== 'tabs' || kept.seed.navigation !== navText) failures.push(`keep: navigation came back as ${kept.ids.navigation}`);
   if (kept.ids.header !== pin.header) failures.push(`keep: header came back as ${kept.ids.header}`);
   if (kept.ids.account !== pin.account) failures.push(`keep: account came back as ${kept.ids.account}`);
   if (DRAW_ORDER.some((a) => !kept.ids[a])) failures.push('keep: some axes were not drawn');

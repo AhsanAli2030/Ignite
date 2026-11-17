@@ -1,0 +1,710 @@
+{
+  "pages": [
+    {
+      "id": "league-table",
+      "surface": "entry",
+      "path": "/",
+      "title": "League table",
+      "kind": "home",
+      "entity": "Team",
+      "about": "Public front page, no sign-in: the league table from approved fixtures only, via the leaderboard element. Ranked by points, goal difference, goals scored; columns played, won, drawn, lost, GF, GA, GD, points. A team name opens its squad page.",
+      "custom": true,
+      "components": [
+        "leaderboard"
+      ]
+    },
+    {
+      "id": "public-fixtures",
+      "surface": "entry",
+      "path": "/fixtures",
+      "title": "Fixtures and results",
+      "kind": "list",
+      "entity": "Fixture",
+      "about": "Public list of fixtures grouped by matchweek/weekend: upcoming with kick-off and venue, played with final score, postponed marked. Filter by team and matchweek; team names link to the squad page.",
+      "lead": "Every match this season, by weekend",
+      "empty": "No fixtures have been published yet. Check back once the organiser sets the schedule.",
+      "custom": true
+    },
+    {
+      "id": "team-public",
+      "surface": "entry",
+      "path": "/teams/[slug]",
+      "title": "Team squad",
+      "kind": "record",
+      "entity": "Team",
+      "about": "Public page for one team: name, short name and home ground, the squad of players with shirt number and position, and the team's fixtures and results.",
+      "lead": "The squad, fixtures and results for this club",
+      "empty": "No players registered yet.",
+      "custom": true
+    },
+    {
+      "id": "sign-in",
+      "surface": "entry",
+      "path": "/sign-in",
+      "title": "Sign in",
+      "kind": "auth",
+      "about": "Sign in for league organisers and team managers, with a link back to the league table."
+    },
+    {
+      "id": "desk-home",
+      "surface": "desk",
+      "path": "/desk",
+      "title": "League desk",
+      "kind": "home",
+      "about": "Launcher page of section tiles for the organiser: Results to approve (with count of waiting), Fixtures, Teams, Players, Outstanding results, Season summary, Notifications, Your profile.",
+      "custom": true
+    },
+    {
+      "id": "approvals",
+      "surface": "desk",
+      "path": "/desk/approvals",
+      "title": "Results to approve",
+      "kind": "list",
+      "entity": "Fixture",
+      "about": "Landing queue: fixtures awaiting approval, oldest submission first, showing teams, submitted score, who submitted and when. A data table with row selection and an Approve button on each row, plus Send back with a note. Opens the fixture.",
+      "lead": "Scores submitted by managers that don't count in the table until you approve them",
+      "empty": "Nothing is waiting for approval. Results will appear here as managers submit them.",
+      "custom": true,
+      "components": [
+        "bulkSelect"
+      ]
+    },
+    {
+      "id": "fixtures",
+      "surface": "desk",
+      "path": "/desk/fixtures",
+      "title": "Fixtures",
+      "kind": "list",
+      "entity": "Fixture",
+      "about": "Every fixture: filter by state, matchweek and team, search by reference or team; open one, or create a new fixture.",
+      "lead": "The full season schedule and results",
+      "empty": "No fixtures yet. Add the first one to start the season."
+    },
+    {
+      "id": "fixture-new",
+      "surface": "desk",
+      "path": "/desk/fixtures/new",
+      "title": "New fixture",
+      "kind": "form",
+      "entity": "Fixture",
+      "about": "Create a fixture: matchweek, home and away team, kick-off, venue and note.",
+      "lead": "Add a match to the schedule"
+    },
+    {
+      "id": "fixture-detail",
+      "surface": "desk",
+      "path": "/desk/fixtures/[id]",
+      "title": "Fixture",
+      "kind": "record",
+      "entity": "Fixture",
+      "about": "One fixture: teams, kick-off, venue, score, state and history, with the organiser's moves: approve, send back with a note, postpone with a note, reschedule with a new kick-off.",
+      "lead": "Match details, score and where it stands"
+    },
+    {
+      "id": "fixture-edit",
+      "surface": "desk",
+      "path": "/desk/fixtures/[id]/edit",
+      "title": "Edit fixture",
+      "kind": "form",
+      "entity": "Fixture",
+      "about": "Change a fixture's matchweek, teams, kick-off, venue or organiser note.",
+      "lead": "Correct the details of this match"
+    },
+    {
+      "id": "outstanding-results",
+      "surface": "desk",
+      "path": "/desk/outstanding",
+      "title": "Results outstanding",
+      "kind": "list",
+      "entity": "Fixture",
+      "about": "Fixtures awaiting approval or still scheduled with kick-off in the past and no result, grouped by matchweek, showing both teams and days waiting. Open a fixture to act.",
+      "lead": "Results still to chase, by matchweek",
+      "empty": "No results outstanding. Every played match has a result.",
+      "custom": true
+    },
+    {
+      "id": "season-summary",
+      "surface": "desk",
+      "path": "/desk/season",
+      "title": "Season summary",
+      "kind": "dashboard",
+      "entity": "Fixture",
+      "about": "Total goals per matchweek chart and teams with the most postponements, with the results outstanding list by matchweek below.",
+      "lead": "How the season is going",
+      "custom": true
+    },
+    {
+      "id": "teams",
+      "surface": "desk",
+      "path": "/desk/teams",
+      "title": "Teams",
+      "kind": "list",
+      "entity": "Team",
+      "about": "The 12 teams: name, short name, home ground, manager email. Search and open one.",
+      "lead": "The clubs in the division",
+      "empty": "No teams yet. Add your first club."
+    },
+    {
+      "id": "team-new",
+      "surface": "desk",
+      "path": "/desk/teams/new",
+      "title": "New team",
+      "kind": "form",
+      "entity": "Team",
+      "about": "Add a team with name, short name, home ground and manager email.",
+      "lead": "Register a club in the division"
+    },
+    {
+      "id": "team-detail",
+      "surface": "desk",
+      "path": "/desk/teams/[id]",
+      "title": "Team",
+      "kind": "record",
+      "entity": "Team",
+      "about": "One team: details, its manager, and its squad of players.",
+      "lead": "Club details and squad",
+      "empty": "No players in this squad yet."
+    },
+    {
+      "id": "team-edit",
+      "surface": "desk",
+      "path": "/desk/teams/[id]/edit",
+      "title": "Edit team",
+      "kind": "form",
+      "entity": "Team",
+      "about": "Edit a team's names, home ground and manager email.",
+      "lead": "Update this club's details"
+    },
+    {
+      "id": "players",
+      "surface": "desk",
+      "path": "/desk/players",
+      "title": "Players",
+      "kind": "list",
+      "entity": "Player",
+      "about": "All registered players across teams, filterable by team and position, search by name.",
+      "lead": "Everyone registered in a squad",
+      "empty": "No players registered yet. Managers add them from their squad page."
+    },
+    {
+      "id": "player-detail",
+      "surface": "desk",
+      "path": "/desk/players/[id]",
+      "title": "Player",
+      "kind": "record",
+      "entity": "Player",
+      "about": "One player: team, shirt number, position, date of birth; edit or remove.",
+      "lead": "Squad registration details"
+    },
+    {
+      "id": "player-new",
+      "surface": "desk",
+      "path": "/desk/players/new",
+      "title": "Add player",
+      "kind": "form",
+      "entity": "Player",
+      "about": "Register a player in any team's squad.",
+      "lead": "Add someone to a squad"
+    },
+    {
+      "id": "desk-inbox",
+      "surface": "desk",
+      "path": "/desk/notifications",
+      "title": "Notifications",
+      "kind": "inbox",
+      "about": "Alerts for submitted results with links straight to the result, and the weekly digest of results waiting."
+    },
+    {
+      "id": "desk-profile",
+      "surface": "desk",
+      "path": "/desk/profile",
+      "title": "Your profile",
+      "kind": "settings",
+      "about": "Your name, email, password and notification preferences.",
+      "lead": "Your details and how we alert you"
+    },
+    {
+      "id": "club-home",
+      "surface": "club",
+      "path": "/club",
+      "title": "Your club",
+      "kind": "home",
+      "about": "Launcher page of section tiles for the team manager: My team, My squad, Fixtures and results, Notifications, Your profile.",
+      "custom": true
+    },
+    {
+      "id": "my-team",
+      "surface": "club",
+      "path": "/club/team",
+      "title": "My team",
+      "kind": "dashboard",
+      "entity": "Fixture",
+      "about": "Landing page: the team's next fixture with a big Submit result button (opening the score form), a note on any result awaiting approval or sent back, and the squad below with a link to manage it.",
+      "custom": true,
+      "components": [
+        "other"
+      ]
+    },
+    {
+      "id": "submit-result",
+      "surface": "club",
+      "path": "/club/fixtures/[id]/result",
+      "title": "Submit result",
+      "kind": "form",
+      "entity": "Fixture",
+      "about": "Enter home and away goals (whole numbers, zero or more) for the fixture and submit; it goes to the organiser for approval.",
+      "lead": "Enter the final score for organiser approval",
+      "custom": true
+    },
+    {
+      "id": "my-squad",
+      "surface": "club",
+      "path": "/club/squad",
+      "title": "My squad",
+      "kind": "list",
+      "entity": "Player",
+      "about": "The manager's own squad: name, shirt number, position; add a player with name and shirt number, and remove one with a small button on each row.",
+      "lead": "Players registered for your team",
+      "empty": "Your squad is empty. Add your first player.",
+      "custom": true,
+      "components": [
+        "other"
+      ]
+    },
+    {
+      "id": "my-squad-add",
+      "surface": "club",
+      "path": "/club/squad/new",
+      "title": "Add player",
+      "kind": "form",
+      "entity": "Player",
+      "about": "Add a player to your squad with name and shirt number, optional position and date of birth.",
+      "lead": "Register a player for your team"
+    },
+    {
+      "id": "my-player-edit",
+      "surface": "club",
+      "path": "/club/squad/[id]/edit",
+      "title": "Edit",
+      "kind": "form",
+      "entity": "Player",
+      "about": "Change a squad player's name, shirt number, position or date of birth.",
+      "lead": "Update this player's details"
+    },
+    {
+      "id": "club-fixtures",
+      "surface": "club",
+      "path": "/club/fixtures",
+      "title": "Our fixtures",
+      "kind": "list",
+      "entity": "Fixture",
+      "about": "Your team's fixtures and results by matchweek; filter by state, open one.",
+      "lead": "Every match for your team",
+      "empty": "No fixtures for your team yet."
+    },
+    {
+      "id": "club-fixture",
+      "surface": "club",
+      "path": "/club/fixtures/[id]",
+      "title": "v",
+      "kind": "record",
+      "entity": "Fixture",
+      "about": "One fixture: teams, kick-off, venue, submitted score and state, with Submit result when still scheduled; lets the other side check a score.",
+      "lead": "Match details and score"
+    },
+    {
+      "id": "club-inbox",
+      "surface": "club",
+      "path": "/club/notifications",
+      "title": "Notifications",
+      "kind": "inbox",
+      "about": "Alerts when the other side submits a score, a result is approved or sent back, or a fixture is postponed."
+    },
+    {
+      "id": "club-profile",
+      "surface": "club",
+      "path": "/club/profile",
+      "title": "Your profile",
+      "kind": "settings",
+      "about": "Your name, email, password and notification preferences.",
+      "lead": "Your details and how we alert you"
+    }
+  ],
+  "surfaces": {
+    "entry": {
+      "layout": "storefront",
+      "access": "public",
+      "basePath": "/",
+      "home": "league-table"
+    },
+    "desk": {
+      "layout": "console",
+      "access": "ORGANISER|ADMIN",
+      "basePath": "/desk",
+      "home": "desk-home",
+      "menu": "desk"
+    },
+    "club": {
+      "layout": "account",
+      "access": "TEAM_MANAGER",
+      "basePath": "/club",
+      "home": "club-home",
+      "menu": "club"
+    }
+  },
+  "navbar": {
+    "account": {
+      "signedOut": [
+        {
+          "label": "Fixtures and results",
+          "page": "public-fixtures",
+          "icon": "CalendarDays"
+        },
+        {
+          "label": "Manager sign in",
+          "page": "sign-in",
+          "icon": "Shirt"
+        }
+      ],
+      "byRole": {
+        "ADMIN": [
+          {
+            "label": "Your profile",
+            "page": "desk-profile",
+            "icon": "IdCard"
+          }
+        ],
+        "ORGANISER": [
+          {
+            "label": "Your profile",
+            "page": "desk-profile",
+            "icon": "IdCard"
+          }
+        ],
+        "TEAM_MANAGER": [
+          {
+            "label": "Your details",
+            "page": "club-profile",
+            "icon": "ClipboardList"
+          }
+        ]
+      }
+    }
+  },
+  "footer": {
+    "note": "© Matchday Table",
+    "about": "Fixtures, results and the league table for our amateur football league.",
+    "columns": [
+      {
+        "title": "The league",
+        "links": [
+          {
+            "label": "League table",
+            "page": "league-table"
+          },
+          {
+            "label": "Fixtures and results",
+            "page": "public-fixtures"
+          },
+          {
+            "label": "Sign in",
+            "page": "sign-in"
+          }
+        ]
+      }
+    ]
+  },
+  "menus": {
+    "desk": [
+      {
+        "label": "Matchday",
+        "items": [
+          {
+            "label": "Results to approve",
+            "page": "approvals",
+            "icon": "CircleCheckBig",
+            "badge": {
+              "entity": "Fixture",
+              "states": [
+                "AWAITING_APPROVAL"
+              ]
+            }
+          },
+          {
+            "label": "Fixtures",
+            "page": "fixtures",
+            "icon": "CalendarDays"
+          },
+          {
+            "label": "Outstanding results",
+            "page": "outstanding-results",
+            "icon": "Hourglass"
+          },
+          {
+            "label": "Season summary",
+            "page": "season-summary",
+            "icon": "Goal"
+          }
+        ]
+      },
+      {
+        "label": "Clubs",
+        "items": [
+          {
+            "label": "Teams",
+            "page": "teams",
+            "icon": "Shield"
+          },
+          {
+            "label": "Players",
+            "page": "players",
+            "icon": "Users"
+          },
+          {
+            "label": "Alerts",
+            "page": "desk-inbox",
+            "icon": "Bell",
+            "badge": "unread"
+          }
+        ]
+      }
+    ],
+    "club": [
+      {
+        "label": "My club",
+        "items": [
+          {
+            "label": "My team",
+            "page": "my-team",
+            "icon": "Shirt"
+          },
+          {
+            "label": "My squad",
+            "page": "my-squad",
+            "icon": "Users"
+          },
+          {
+            "label": "Our fixtures",
+            "page": "club-fixtures",
+            "icon": "CalendarDays"
+          },
+          {
+            "label": "Alerts",
+            "page": "club-inbox",
+            "icon": "Bell",
+            "badge": "unread"
+          }
+        ]
+      }
+    ]
+  },
+  "labels": {
+    "entities": {
+      "Team": {
+        "name": "Team",
+        "plural": "Teams",
+        "icon": "Shield"
+      },
+      "Player": {
+        "name": "Player",
+        "plural": "Players",
+        "icon": "Shirt"
+      },
+      "Fixture": {
+        "name": "Fixture",
+        "plural": "Fixtures",
+        "icon": "CalendarDays"
+      }
+    },
+    "states": {
+      "fixtureFlow": {
+        "SCHEDULED": {
+          "text": "Scheduled",
+          "tone": "info",
+          "icon": "CalendarClock"
+        },
+        "AWAITING_APPROVAL": {
+          "text": "Awaiting approval",
+          "tone": "warning",
+          "icon": "Hourglass"
+        },
+        "PLAYED": {
+          "text": "Played",
+          "tone": "success",
+          "icon": "CircleCheckBig"
+        },
+        "POSTPONED": {
+          "text": "Postponed",
+          "tone": "danger",
+          "icon": "CalendarX"
+        }
+      }
+    },
+    "enums": {
+      "Player.position": {
+        "GOALKEEPER": {
+          "text": "Goalkeeper"
+        },
+        "DEFENDER": {
+          "text": "Defender"
+        },
+        "MIDFIELDER": {
+          "text": "Midfielder"
+        },
+        "FORWARD": {
+          "text": "Forward"
+        }
+      }
+    },
+    "fields": {
+      "Fixture.homeGoals": "Home goals",
+      "Fixture.awayGoals": "Away goals",
+      "Fixture.kickOff": "Kick-off",
+      "Team.homeGround": "Home ground",
+      "Player.shirtNumber": "Shirt number"
+    }
+  },
+  "auth": {
+    "signInPage": "sign-in",
+    "landing": {
+      "ORGANISER": "approvals",
+      "ADMIN": "approvals",
+      "TEAM_MANAGER": "my-team"
+    }
+  },
+  "entities": {
+    "Team": {
+      "api": {
+        "list": "ORGANISER|TEAM_MANAGER|ADMIN",
+        "detail": "ORGANISER|TEAM_MANAGER|ADMIN",
+        "create": "ORGANISER|ADMIN",
+        "update": "ORGANISER|ADMIN",
+        "delete": "ORGANISER|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "name",
+          "shortName",
+          "homeGround",
+          "managerEmail"
+        ],
+        "form": [
+          "name",
+          "shortName",
+          "homeGround",
+          "managerEmail"
+        ],
+        "search": [
+          "name",
+          "shortName"
+        ],
+        "public": [
+          "name",
+          "slug",
+          "shortName",
+          "homeGround"
+        ],
+        "publicKey": "slug"
+      },
+      "detail": {
+        "include": {
+          "players": [
+            "name",
+            "shirtNumber",
+            "position"
+          ]
+        }
+      }
+    },
+    "Player": {
+      "api": {
+        "list": "ORGANISER|TEAM_MANAGER|ADMIN",
+        "detail": "ORGANISER|TEAM_MANAGER|ADMIN",
+        "create": "ORGANISER|TEAM_MANAGER|ADMIN",
+        "update": "ORGANISER|TEAM_MANAGER|ADMIN",
+        "delete": "ORGANISER|TEAM_MANAGER|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "name",
+          "team",
+          "shirtNumber",
+          "position"
+        ],
+        "form": [
+          "name",
+          "team",
+          "shirtNumber",
+          "position",
+          "dateOfBirth"
+        ],
+        "search": [
+          "name"
+        ],
+        "public": [
+          "name",
+          "team",
+          "shirtNumber",
+          "position"
+        ]
+      }
+    },
+    "Fixture": {
+      "api": {
+        "list": "ORGANISER|TEAM_MANAGER|ADMIN",
+        "detail": "ORGANISER|TEAM_MANAGER|ADMIN",
+        "create": "ORGANISER|ADMIN",
+        "update": "ORGANISER|TEAM_MANAGER|ADMIN",
+        "delete": "ORGANISER|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "matchweek",
+          "homeTeam",
+          "awayTeam",
+          "kickOff",
+          "homeGoals",
+          "awayGoals",
+          "state"
+        ],
+        "form": [
+          "matchweek",
+          "homeTeam",
+          "awayTeam",
+          "kickOff",
+          "venue",
+          "organiserNote"
+        ],
+        "search": [
+          "reference",
+          "venue"
+        ],
+        "dateField": "kickOff",
+        "public": [
+          "matchweek",
+          "homeTeam",
+          "awayTeam",
+          "kickOff",
+          "venue",
+          "homeGoals",
+          "awayGoals",
+          "state"
+        ],
+        "filters": {
+          "matchweek": {
+            "field": "matchweek",
+            "op": "eq"
+          }
+        }
+      },
+      "publicWhere": {
+        "state": [
+          "SCHEDULED",
+          "PLAYED",
+          "POSTPONED"
+        ]
+      }
+    }
+  }
+}

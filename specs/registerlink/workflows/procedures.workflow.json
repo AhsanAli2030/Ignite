@@ -1,0 +1,105 @@
+{"kind": "procedures", "procedures": [
+  {
+    "name": "markAttendance",
+    "label": "Mark attendance",
+    "roles": "TEACHER",
+    "input": {"pupil": {"type": "ref", "entity": "Pupil", "required": true, "label": "Pupil"}, "date": {"type": "date", "required": true, "label": "Date"}, "session": {"type": "enumOf", "of": "Attendance.session", "required": true, "label": "Session"}, "mark": {"type": "enumOf", "of": "Attendance.mark", "required": true, "label": "Mark"}, "note": {
+      "type": "string",
+      "label": "Note"
+    }},
+    "steps": [
+      {"find": "Attendance", "where": {"pupil": "$input.pupil", "date": "$input.date", "session": "$input.session"}, "as": "existing", "require": false},
+      {"find": "Pupil", "id": "$input.pupil", "as": "p"},
+      {
+        "if": {"$existing.id": {"isNull": true}},
+        "then": [
+          {
+            "create": "Attendance",
+            "data": {"pupil": "$input.pupil", "date": "$input.date", "session": "$input.session", "mark": "$input.mark", "note": "$input.note", "alerted": {"if": {"$input.mark": ["ABSENT", "LATE"]}, "then": true, "else": false}},
+            "as": "att"
+          },
+          {"if": {"all": [{"$input.mark": ["ABSENT", "LATE"]}, {"$p.parentUser": {"isNull": false}}]}, "then": [
+            {"notify": {
+              "to": "$p.parentUser",
+              "title": "{$p.fullName} was marked {$input.mark} ({$input.session})",
+              "kind": "attendance"
+            }}
+          ]}
+        ],
+        "else": [
+          {"assert": {"$existing.date": {"gte": {"startOf": ["$now", "day"]}}}, "message": "Marks are locked after the day they were taken."},
+          {"update": "Attendance", "where": {"id": "$existing.id"}, "set": {
+            "mark": "$input.mark",
+            "note": "$input.note",
+            "correctedAt": "$now",
+            "alerted": {"if": {"any": [{"$input.mark": ["ABSENT", "LATE"]}, {"$existing.alerted": true}]}, "then": true, "else": false}
+          }},
+          {
+            "if": {"all": [
+              {"any": [{"$input.mark": ["ABSENT", "LATE"]}, {"$existing.alerted": true}]},
+              {"$p.parentUser": {"isNull": false}}
+            ]},
+            "then": [
+              {"notify": {
+                "to": "$p.parentUser",
+                "title": "Correction: {$p.fullName} is now marked {$input.mark} ({$input.session})",
+                "kind": "attendance"
+              }}
+            ]
+          }
+        ]
+      }
+    ],
+    "returns": {"message": "Mark saved."}
+  },
+  {
+    "name": "sendMessage",
+    "label": "Send message",
+    "roles": "TEACHER",
+    "input": {"subject": {"type": "string", "required": true, "label": "Subject"}, "body": {"type": "text", "required": true, "label": "Message"}, "class": {"type": "ref", "entity": "SchoolClass", "required": true, "label": "Class"}, "pupil": {"type": "ref", "entity": "Pupil", "label": "Pupil (empty = whole class)"}},
+    "steps": [
+      {
+        "create": "Message",
+        "data": {"subject": "$input.subject", "body": "$input.body", "class": "$input.class", "pupil": "$input.pupil", "sentAt": "$now"},
+        "as": "m"
+      },
+      {"forEach": {"entity": "Pupil", "where": {"class": "$input.class"}}, "as": "p", "do": [
+        {
+          "if": {"all": [
+            {"$p.parentUser": {"isNull": false}},
+            {"any": [{"$input.pupil": {"isNull": true}}, {"$input.pupil": "$p.id"}]}
+          ]},
+          "then": [
+            {"notify": {
+              "to": "$p.parentUser",
+              "title": "Message: {$input.subject}",
+              "body": "{$input.body}",
+              "kind": "messages"
+            }}
+          ]
+        }
+      ]}
+    ],
+    "returns": {"id": "$m.id", "message": "Message sent."}
+  },
+  {
+    "name": "markSeen",
+    "label": "Seen",
+    "roles": "PARENT",
+    "input": {"message": {"type": "ref", "entity": "Message", "required": true, "label": "Message"}, "pupil": {"type": "ref", "entity": "Pupil", "required": true, "label": "Pupil"}},
+    "steps": [
+      {"find": "Pupil", "id": "$input.pupil", "as": "p"},
+      {"assert": {"$p.parentUser": "$actor.id"}, "message": "That is not your child.", "status": 403},
+      {"find": "MessageReceipt", "where": {"message": "$input.message", "pupil": "$input.pupil"}, "as": "r", "require": false},
+      {"if": {"$r.id": {"isNull": true}}, "then": [
+        {"create": "MessageReceipt", "data": {
+          "message": "$input.message",
+          "pupil": "$input.pupil",
+          "seenAt": "$now",
+          "seenByEmail": "$p.parentEmail"
+        }}
+      ]}
+    ],
+    "returns": {"message": "Marked as seen."}
+  }
+]}

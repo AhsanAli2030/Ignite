@@ -1,0 +1,29 @@
+{"kind": "stateMachine", "name": "returnRequestFlow", "label": "Return request", "subject": "ReturnRequest", "initial": "REQUESTED", "states": ["REQUESTED", "APPROVED", "RECEIVED", "REFUNDED", "REJECTED"], "final": ["REFUNDED", "REJECTED"], "transitions": [
+  {"action": "approve", "label": "Approve return", "from": ["REQUESTED"], "to": "APPROVED", "roles": "OWNER", "effects": [{"set": {"refundAmount": {"min": [{"sub": ["$row.order.total", "$row.order.shippingFee"]}, "$row.order.total"]}}}], "implements": [
+    "R23"
+  ]},
+  {"action": "reject", "label": "Reject return", "from": ["REQUESTED"], "to": "REJECTED", "roles": "OWNER", "pre": {"requireNote": "Why is the return rejected?"}, "implements": ["R8", "R9"]},
+  {"action": "receive", "label": "Mark parcel received", "from": ["APPROVED"], "to": "RECEIVED", "roles": "OWNER"},
+  {
+    "action": "refund",
+    "label": "Refund customer",
+    "from": ["RECEIVED"],
+    "to": "REFUNDED",
+    "roles": "OWNER",
+    "pre": {"where": [
+      {"test": {"$row.refundAmount": {"lte": "$row.order.total"}}, "message": "The refund cannot be more than the order total"}
+    ]},
+    "effects": [
+      {"each": "$row.order.items", "as": "it", "do": [
+        {"find": "SizeStock", "where": {"shoe": "$it.shoe", "size": "$it.size"}, "as": "ss", "message": "Stock row missing"},
+        {"adjust": "SizeStock", "id": "$ss.id", "field": "quantity", "by": "$it.quantity", "min": 0, "message": "Stock cannot be restored"}
+      ]},
+      {"notify": {
+        "to": "$row.order.customer.user",
+        "title": "Your return was refunded: {money:refundAmount}",
+        "kind": "returns"
+      }}
+    ],
+    "implements": ["R10", "R23", "R26"]
+  }
+]}

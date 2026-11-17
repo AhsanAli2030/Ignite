@@ -31,7 +31,7 @@ import type { ViewCtx } from './view-hooks';
 
 type Parts = Record<string, string> | undefined;
 
-interface LinkItem {
+export interface LinkItem {
   label: string;
   to: string;
   icon?: IconComp;
@@ -64,7 +64,7 @@ function shownFor(v: ViewCtx) {
 }
 
 /** frontend.navbar.account for the viewer: signed out, its links; signed in, the links of each of your roles. */
-function accountGroups(v: ViewCtx): NavLink[][] {
+export function accountGroups(v: ViewCtx): NavLink[][] {
   const acct = SPEC.navbar.account;
   const groups = v.user ? acct.byRole.filter((g) => hasAny(v.roles, g.roles)).map((g) => g.links) : v.user === null ? [signedOutLinks()] : [];
   return groups.filter((g) => g.length > 0);
@@ -76,8 +76,8 @@ function signedOutLinks(): NavLink[] {
   return l.length ? l : [{ label: t('el.chrome.signIn'), page: SPEC.auth.signInPage }];
 }
 
-const linkTo = (l: NavLink) => pathFor(l.page, {}, l.query);
-const iconOf = (name?: string): IconComp | undefined => (name ? ICONS[name] : undefined);
+export const linkTo = (l: NavLink) => pathFor(l.page, {}, l.query);
+export const iconOf = (name?: string): IconComp | undefined => (name ? ICONS[name] : undefined);
 const nameOf = (v: ViewCtx) => (v.user ? v.user.fullName || v.user.email : '');
 
 function useMounted(): boolean {
@@ -87,7 +87,7 @@ function useMounted(): boolean {
 }
 
 /** A panel (sheet) that closes when the page changes. */
-function useClosingOnNavigation(): [boolean, (open: boolean) => void] {
+export function useClosingOnNavigation(): [boolean, (open: boolean) => void] {
   const [open, setOpen] = React.useState(false);
   const pathname = usePathname();
   React.useEffect(() => setOpen(false), [pathname]);
@@ -96,7 +96,7 @@ function useClosingOnNavigation(): [boolean, (open: boolean) => void] {
 
 // ── sideBar context ─────────────────────────────────────────────────────────────────────────────────
 
-const SideBarContext = React.createContext<{ collapsed: boolean } | null>(null);
+export const SideBarContext = React.createContext<{ collapsed: boolean } | null>(null);
 
 /** Inside a sideBar: whether it is collapsed to its icons — the blocks in it then hide their words, never cut them off. */
 export const useSideBar = () => React.useContext(SideBarContext);
@@ -168,9 +168,11 @@ const NAV_LINK: Record<string, string> = {
     'relative inline-flex h-10 items-center gap-2 px-3 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground aria-[current=page]:text-foreground after:absolute after:inset-x-3 after:bottom-0 after:h-0.5 after:rounded-full aria-[current=page]:after:bg-[var(--sel,var(--foreground))]',
   pill: 'inline-flex items-center gap-2 rounded-full px-3.5 py-1.5 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground aria-[current=page]:bg-[var(--sel,var(--foreground))] aria-[current=page]:text-[var(--sel-fg,var(--background))]',
   list: 'flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground aria-[current=page]:bg-muted aria-[current=page]:text-foreground',
+  // a row of section tabs under the header: each tab the full height of the row, the current one marked by a bar on the edge
+  tabs: 'relative inline-flex h-11 items-center gap-2 border-b-2 border-transparent px-3 text-sm font-medium text-muted-foreground transition-colors hover:border-border hover:text-foreground aria-[current=page]:border-[var(--sel,var(--primary))] aria-[current=page]:text-foreground',
 };
 
-interface Entry {
+export interface Entry {
   key: string;
   href: string;
   label: string;
@@ -179,7 +181,7 @@ interface Entry {
   badge?: MenuItem['badge'];
 }
 
-function NavEntry({ e, roles, el, cls, parts, onNavigate, compact, hidden, refer }: { e: Entry; roles: string[]; el: string; cls: string; parts: Parts; onNavigate?: () => void; compact?: boolean; hidden?: boolean; refer?: (x: HTMLElement | null) => void }) {
+export function NavEntry({ e, roles, el, cls, parts, onNavigate, compact, hidden, refer }: { e: Entry; roles: string[]; el: string; cls: string; parts: Parts; onNavigate?: () => void; compact?: boolean; hidden?: boolean; refer?: (x: HTMLElement | null) => void }) {
   const n = useMenuBadge(e.badge, roles);
   // compact (a collapsed sideBar): the icon alone, centred, its words kept for screen readers and as a tooltip.
   // A link folded behind "More" stays in the row, unseen, so its width is known when there is room again.
@@ -209,7 +211,7 @@ function NavEntry({ e, roles, el, cls, parts, onNavigate, compact, hidden, refer
 }
 
 /** The entries of `links` (shown to this viewer) or of a frontend.menus key (by role, with badges). */
-function useEntries(v: ViewCtx, links: LinkItem[] | undefined, menu: string | undefined): { entries: Entry[]; roles: string[] } {
+export function useEntries(v: ViewCtx, links: LinkItem[] | undefined, menu: string | undefined): { entries: Entry[]; roles: string[] } {
   const shown = shownFor(v);
   const href = useHref();
   const active = useActive();
@@ -292,7 +294,7 @@ export function ElNavLinks({
     <nav
       ref={root}
       aria-label={label ?? t(menu ? 'shell.sectionNav' : 'shell.mainNav')}
-      {...part('navLinks', 'root', parts, cn(mode === 'hide' && 'max-md:hidden', mode === 'scroll' && 'min-w-0 overflow-x-auto [scrollbar-width:none]', folds && 'flex min-w-0 flex-1 overflow-hidden', className))}
+      {...part('navLinks', 'root', parts, cn(mode === 'hide' && 'max-md:hidden', mode === 'scroll' && 'min-w-0 max-w-full overflow-x-auto [scrollbar-width:none]', folds && 'flex min-w-0 flex-1 overflow-hidden', className))}
     >
       <ul {...part('navLinks', 'list', parts, variant === 'list' ? 'grid gap-1' : cn('flex items-center gap-1', mode === 'scroll' || folds ? 'flex-nowrap' : 'flex-wrap', folds && 'relative'))}>
         {entries.map((e, i) => {

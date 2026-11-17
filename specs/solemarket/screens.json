@@ -1,0 +1,1122 @@
+{
+  "pages": [
+    {
+      "id": "home",
+      "surface": "site",
+      "path": "/",
+      "title": "SoleMarket",
+      "kind": "home",
+      "about": "Bold black-and-orange streetwear home: hero, category tiles (Sneakers, Boots, Sandals, Formal, Sport), newest active shoes, free-shipping-over-$75 note, link to the shop",
+      "custom": true
+    },
+    {
+      "id": "shop",
+      "surface": "site",
+      "path": "/shop",
+      "title": "Shop",
+      "kind": "list",
+      "entity": "Shoe",
+      "about": "The storefront catalogue of visible shoes as photo cards with price: filter by category, search by name or brand, open one",
+      "lead": "Every pair in the shop, ready to ship",
+      "empty": "No shoes match these filters. Clear them to see the whole shop.",
+      "custom": true
+    },
+    {
+      "id": "shoe",
+      "surface": "site",
+      "path": "/shoes/[slug]",
+      "title": "Shoe",
+      "kind": "record",
+      "entity": "Shoe",
+      "about": "One shoe: photo, brand, description, price and a size picker (EU 36-46) showing which sizes are in stock and greying out sold-out ones; signed-in customers continue to checkout with the chosen size and quantity, others are sent to sign in",
+      "lead": "Pick your size and check out",
+      "custom": true
+    },
+    {
+      "id": "help",
+      "surface": "site",
+      "path": "/help",
+      "title": "Delivery & returns",
+      "kind": "content",
+      "about": "Plain-language policies: $5 flat shipping, free over $75, card payment only, unpaid orders cancel after 1 hour, returns within 30 days of delivery for unworn shoes, refund only"
+    },
+    {
+      "id": "login",
+      "surface": "site",
+      "path": "/sign-in",
+      "title": "Sign in",
+      "kind": "auth",
+      "about": "Email and password sign-in with one-click demo accounts for the owner and a customer"
+    },
+    {
+      "id": "register",
+      "surface": "site",
+      "path": "/join",
+      "title": "Create account",
+      "kind": "auth",
+      "about": "Customers register with name, email and password to start ordering"
+    },
+    {
+      "id": "account-home",
+      "surface": "account",
+      "path": "/account",
+      "title": "Your SoleMarket",
+      "roles": "CUSTOMER",
+      "kind": "dashboard",
+      "about": "Customer overview: latest order with its status and tracking number, orders waiting for payment, returns in progress, shortcut back to the shop",
+      "custom": true
+    },
+    {
+      "id": "checkout",
+      "surface": "account",
+      "path": "/account/checkout/[slug]",
+      "title": "Checkout",
+      "roles": "CUSTOMER",
+      "kind": "form",
+      "entity": "Order",
+      "about": "Checkout for the chosen shoe, size and quantity with the shipping address; shows items subtotal, shipping ($5, free over $75) and total, blocks sold-out sizes, places the order; the order page then takes card payment and lets the customer add another shoe",
+      "lead": "Confirm your pair, size and delivery address",
+      "custom": true
+    },
+    {
+      "id": "my-orders",
+      "surface": "account",
+      "path": "/account/orders",
+      "title": "My orders",
+      "roles": "CUSTOMER",
+      "kind": "list",
+      "entity": "Order",
+      "about": "The customer's own orders, newest first, with status, total and tracking number",
+      "lead": "Everything you have ordered",
+      "empty": "You haven't ordered yet. Browse the shop to find your first pair."
+    },
+    {
+      "id": "my-order",
+      "surface": "account",
+      "path": "/account/orders/[id]",
+      "title": "Order",
+      "roles": "CUSTOMER",
+      "kind": "record",
+      "entity": "Order",
+      "about": "One order: items with sizes and prices, shipping fee, total, tracking, status timeline; buttons to pay by card, cancel while unpaid, add another shoe, and request a return once delivered",
+      "lead": "Track this order and manage it",
+      "custom": true
+    },
+    {
+      "id": "my-returns",
+      "surface": "account",
+      "path": "/account/returns",
+      "title": "My returns",
+      "roles": "CUSTOMER",
+      "kind": "list",
+      "entity": "ReturnRequest",
+      "about": "The customer's return requests with reason and status",
+      "lead": "Returns you have asked for",
+      "empty": "No returns. If a delivered pair doesn't fit, request one from the order within 30 days."
+    },
+    {
+      "id": "my-return",
+      "surface": "account",
+      "path": "/account/returns/[id]",
+      "title": "Return for order",
+      "roles": "CUSTOMER",
+      "kind": "record",
+      "entity": "ReturnRequest",
+      "about": "One return: order, reason, note, refund amount and where it stands from requested to refunded",
+      "lead": "Follow your return"
+    },
+    {
+      "id": "return-new",
+      "surface": "account",
+      "path": "/account/orders/[id]/return",
+      "title": "Request a return",
+      "roles": "CUSTOMER",
+      "kind": "form",
+      "entity": "ReturnRequest",
+      "about": "Pick a reason and add a note to request a return for a delivered order within 30 days; unworn shoes, refund only",
+      "lead": "Tell us why the shoes are coming back",
+      "custom": true
+    },
+    {
+      "id": "account-profile",
+      "surface": "account",
+      "path": "/account/profile",
+      "title": "Profile",
+      "roles": "CUSTOMER",
+      "kind": "settings",
+      "entity": "Customer",
+      "about": "Edit name, phone and delivery address",
+      "lead": "Your details and delivery address"
+    },
+    {
+      "id": "account-inbox",
+      "surface": "account",
+      "path": "/account/notifications",
+      "title": "Notifications",
+      "roles": "CUSTOMER",
+      "kind": "inbox",
+      "about": "Messages when an order ships or a return or cancellation is refunded"
+    },
+    {
+      "id": "dashboard",
+      "surface": "console",
+      "path": "/back-room",
+      "title": "Shop floor",
+      "roles": "OWNER|ADMIN",
+      "kind": "dashboard",
+      "about": "Owner's day: paid orders waiting to ship, returns awaiting approval, sizes low on stock (2 or fewer), recent sales chart and recent orders",
+      "custom": true
+    },
+    {
+      "id": "shoes",
+      "surface": "console",
+      "path": "/back-room/shoes",
+      "title": "Shoes",
+      "roles": "OWNER",
+      "kind": "list",
+      "entity": "Shoe",
+      "about": "All shoe styles with photo, brand, category, price and visibility; search, filter by category, open or add",
+      "lead": "Your range of shoe styles",
+      "empty": "No shoes yet. Add your first style and then its sizes."
+    },
+    {
+      "id": "shoe-new",
+      "surface": "console",
+      "path": "/back-room/shoes/new",
+      "title": "New shoe",
+      "roles": "OWNER",
+      "kind": "form",
+      "entity": "Shoe",
+      "about": "Create a shoe: name, brand, description, price, category, photo, visible in shop",
+      "lead": "Add a style to the shop"
+    },
+    {
+      "id": "shoe-detail",
+      "surface": "console",
+      "path": "/back-room/shoes/[id]",
+      "title": "Shoe",
+      "roles": "OWNER",
+      "kind": "record",
+      "entity": "Shoe",
+      "about": "One shoe with its details and the stock held in each size",
+      "lead": "Details and sizes of this style"
+    },
+    {
+      "id": "shoe-edit",
+      "surface": "console",
+      "path": "/back-room/shoes/[id]/edit",
+      "title": "Edit shoe",
+      "roles": "OWNER",
+      "kind": "form",
+      "entity": "Shoe",
+      "about": "Change a shoe's details, price, photo or hide it from the shop",
+      "lead": "Update this style"
+    },
+    {
+      "id": "stock-by-size",
+      "surface": "console",
+      "path": "/back-room/stock",
+      "title": "Stock by size",
+      "roles": "OWNER",
+      "kind": "list",
+      "entity": "SizeStock",
+      "about": "Grid of shoes against EU sizes 36-46 with quantity in stock, edit quantities in place, low and sold-out sizes highlighted",
+      "lead": "How many pairs you hold in every size",
+      "empty": "No stock recorded. Add quantities for each size of a shoe.",
+      "custom": true
+    },
+    {
+      "id": "size-stock",
+      "surface": "console",
+      "path": "/back-room/size-stock",
+      "title": "Size stock rows",
+      "roles": "OWNER",
+      "kind": "list",
+      "entity": "SizeStock",
+      "about": "Every shoe and size row with quantity; filter by size, open or delete",
+      "lead": "All stock rows, one per shoe and size",
+      "empty": "No size rows yet. Add one for a shoe."
+    },
+    {
+      "id": "size-stock-new",
+      "surface": "console",
+      "path": "/back-room/size-stock/new",
+      "title": "Add size stock",
+      "roles": "OWNER",
+      "kind": "form",
+      "entity": "SizeStock",
+      "about": "Choose a shoe, a size and the quantity held",
+      "lead": "Record pairs held in a size"
+    },
+    {
+      "id": "orders",
+      "surface": "console",
+      "path": "/back-room/orders",
+      "title": "Orders",
+      "roles": "OWNER",
+      "kind": "list",
+      "entity": "Order",
+      "about": "Every order newest first: filter by status, search by number or customer, open one",
+      "lead": "Orders to pack, ship and follow",
+      "empty": "No orders yet. They appear here when customers check out."
+    },
+    {
+      "id": "order",
+      "surface": "console",
+      "path": "/back-room/orders/[id]",
+      "title": "Order",
+      "roles": "OWNER",
+      "kind": "record",
+      "entity": "Order",
+      "about": "One order: customer, address, items with sizes, totals, tracking number entry, status timeline; buttons to mark shipped (needs tracking), delivered, cancel, or cancel and refund with a note",
+      "lead": "Process this order",
+      "custom": true
+    },
+    {
+      "id": "order-items",
+      "surface": "console",
+      "path": "/back-room/order-items",
+      "title": "Order items",
+      "roles": "OWNER",
+      "kind": "list",
+      "entity": "OrderItem",
+      "about": "Items sold by shoe and size with quantity, unit price and line amount",
+      "lead": "What has been sold, pair by pair",
+      "empty": "Nothing sold yet."
+    },
+    {
+      "id": "order-item",
+      "surface": "console",
+      "path": "/back-room/order-items/[id]",
+      "title": "Order item",
+      "roles": "OWNER",
+      "kind": "record",
+      "entity": "OrderItem",
+      "about": "One sold line: order, shoe, size, quantity and prices",
+      "lead": "One shoe in one size on an order"
+    },
+    {
+      "id": "customers",
+      "surface": "console",
+      "path": "/back-room/customers",
+      "title": "Customers",
+      "roles": "OWNER",
+      "kind": "list",
+      "entity": "Customer",
+      "about": "Shoppers with email, phone and address; search by name or email",
+      "lead": "Everyone who has an account",
+      "empty": "No customers yet."
+    },
+    {
+      "id": "customer",
+      "surface": "console",
+      "path": "/back-room/customers/[id]",
+      "title": "Customer",
+      "roles": "OWNER",
+      "kind": "record",
+      "entity": "Customer",
+      "about": "One customer's contact details and address",
+      "lead": "Who they are and what they have ordered"
+    },
+    {
+      "id": "returns",
+      "surface": "console",
+      "path": "/back-room/returns",
+      "title": "Returns",
+      "roles": "OWNER",
+      "kind": "list",
+      "entity": "ReturnRequest",
+      "about": "All return requests with order, reason and status; filter by status",
+      "lead": "Returns to approve, receive and refund",
+      "empty": "No returns requested. Good news for the shop."
+    },
+    {
+      "id": "return",
+      "surface": "console",
+      "path": "/back-room/returns/[id]",
+      "title": "Return",
+      "roles": "OWNER",
+      "kind": "record",
+      "entity": "ReturnRequest",
+      "about": "One return: reason, customer note, order, refund amount, status timeline; buttons to approve, reject with a note, mark received and refund",
+      "lead": "Decide and refund this return"
+    },
+    {
+      "id": "reports",
+      "surface": "console",
+      "path": "/back-room/reports",
+      "title": "Weekly sales",
+      "roles": "OWNER|ADMIN",
+      "kind": "dashboard",
+      "about": "Weekly summary from orders and returns: total sales, number of orders, best-selling shoes and sizes, return rate",
+      "custom": true
+    },
+    {
+      "id": "inbox",
+      "surface": "console",
+      "path": "/back-room/notifications",
+      "title": "Notifications",
+      "roles": "OWNER|ADMIN",
+      "kind": "inbox",
+      "about": "Alerts for paid orders, return requests and sizes running low"
+    },
+    {
+      "id": "settings",
+      "surface": "console",
+      "path": "/back-room/settings",
+      "title": "Settings",
+      "roles": "OWNER|ADMIN",
+      "kind": "settings",
+      "about": "Your account details and theme preference",
+      "lead": "Your account and display preferences"
+    }
+  ],
+  "surfaces": {
+    "site": {
+      "layout": "storefront",
+      "access": "public",
+      "basePath": "/",
+      "home": "home"
+    },
+    "account": {
+      "layout": "account",
+      "access": "CUSTOMER",
+      "basePath": "/account",
+      "home": "account-home",
+      "menu": "account"
+    },
+    "console": {
+      "layout": "console",
+      "access": "OWNER|ADMIN",
+      "basePath": "/back-room",
+      "home": "dashboard",
+      "menu": "console"
+    }
+  },
+  "navbar": {
+    "links": [
+      {
+        "label": "All shoes",
+        "page": "shop"
+      },
+      {
+        "label": "Delivery & returns",
+        "page": "help"
+      }
+    ],
+    "announcement": {
+      "text": "Free shipping on orders over $75",
+      "icon": "Truck",
+      "link": {
+        "label": "Shop now",
+        "page": "shop"
+      }
+    },
+    "search": {
+      "page": "shop",
+      "param": "q",
+      "placeholder": "Search shoes or brands"
+    },
+    "notifications": {
+      "roles": "CUSTOMER|OWNER|ADMIN",
+      "page": "account-inbox"
+    },
+    "account": {
+      "signedOut": [
+        {
+          "label": "Sign in to shop",
+          "page": "login",
+          "icon": "Footprints"
+        }
+      ],
+      "byRole": {
+        "CUSTOMER": [
+          {
+            "label": "My orders",
+            "page": "my-orders",
+            "icon": "PackageOpen"
+          },
+          {
+            "label": "My returns",
+            "page": "my-returns",
+            "icon": "Undo2"
+          },
+          {
+            "label": "Delivery details",
+            "page": "account-profile",
+            "icon": "MapPin"
+          }
+        ],
+        "OWNER": [
+          {
+            "label": "Shop floor",
+            "page": "dashboard",
+            "icon": "Store"
+          },
+          {
+            "label": "Orders to ship",
+            "page": "orders",
+            "icon": "Truck"
+          },
+          {
+            "label": "Stock by size",
+            "page": "stock-by-size",
+            "icon": "Ruler"
+          }
+        ],
+        "ADMIN": [
+          {
+            "label": "Shop floor",
+            "page": "dashboard",
+            "icon": "Store"
+          },
+          {
+            "label": "Weekly sales",
+            "page": "reports",
+            "icon": "TrendingUp"
+          }
+        ]
+      }
+    }
+  },
+  "footer": {
+    "note": "© SoleMarket",
+    "about": "Sneakers, boots, sandals and more, in every size.",
+    "columns": [
+      {
+        "title": "Shop",
+        "links": [
+          {
+            "label": "All shoes",
+            "page": "shop"
+          }
+        ]
+      },
+      {
+        "title": "Help",
+        "links": [
+          {
+            "label": "Delivery & returns",
+            "page": "help"
+          },
+          {
+            "label": "My orders",
+            "page": "my-orders"
+          }
+        ]
+      }
+    ],
+    "payments": [
+      "visa",
+      "mastercard",
+      "amex"
+    ],
+    "trust": [
+      {
+        "icon": "Truck",
+        "title": "Free shipping over $75",
+        "text": "Otherwise a flat $5"
+      },
+      {
+        "icon": "Undo2",
+        "title": "30-day returns",
+        "text": "Unworn shoes, refund only"
+      },
+      {
+        "icon": "CreditCard",
+        "title": "Pay by card",
+        "text": "Secure checkout"
+      }
+    ]
+  },
+  "menus": {
+    "account": [
+      {
+        "label": "Your shoes",
+        "items": [
+          {
+            "label": "Overview",
+            "page": "account-home",
+            "icon": "LayoutGrid"
+          },
+          {
+            "label": "My orders",
+            "page": "my-orders",
+            "icon": "PackageOpen"
+          },
+          {
+            "label": "My returns",
+            "page": "my-returns",
+            "icon": "Undo2"
+          },
+          {
+            "label": "Delivery details",
+            "page": "account-profile",
+            "icon": "MapPin"
+          },
+          {
+            "label": "Notifications",
+            "page": "account-inbox",
+            "icon": "Bell",
+            "badge": "unread"
+          }
+        ]
+      }
+    ],
+    "console": [
+      {
+        "label": "Today",
+        "items": [
+          {
+            "label": "Shop floor",
+            "page": "dashboard",
+            "icon": "Store"
+          },
+          {
+            "label": "Weekly sales",
+            "page": "reports",
+            "icon": "TrendingUp"
+          },
+          {
+            "label": "Notifications",
+            "page": "inbox",
+            "icon": "Bell",
+            "badge": "unread"
+          }
+        ]
+      },
+      {
+        "label": "Selling",
+        "items": [
+          {
+            "label": "Orders",
+            "page": "orders",
+            "icon": "Truck",
+            "roles": "OWNER",
+            "badge": {
+              "entity": "Order",
+              "states": [
+                "PAID"
+              ]
+            }
+          },
+          {
+            "label": "Returns",
+            "page": "returns",
+            "icon": "Undo2",
+            "roles": "OWNER",
+            "badge": {
+              "entity": "ReturnRequest",
+              "states": [
+                "REQUESTED"
+              ]
+            }
+          },
+          {
+            "label": "Order items",
+            "page": "order-items",
+            "icon": "ListOrdered",
+            "roles": "OWNER"
+          },
+          {
+            "label": "Customers",
+            "page": "customers",
+            "icon": "Users",
+            "roles": "OWNER"
+          }
+        ]
+      },
+      {
+        "label": "Range & stock",
+        "items": [
+          {
+            "label": "Shoes",
+            "page": "shoes",
+            "icon": "Footprints",
+            "roles": "OWNER"
+          },
+          {
+            "label": "Stock by size",
+            "page": "stock-by-size",
+            "icon": "Ruler",
+            "roles": "OWNER"
+          },
+          {
+            "label": "Size stock rows",
+            "page": "size-stock",
+            "icon": "Table2",
+            "roles": "OWNER"
+          }
+        ]
+      },
+      {
+        "label": "Account",
+        "items": [
+          {
+            "label": "Settings",
+            "page": "settings",
+            "icon": "Settings"
+          }
+        ]
+      }
+    ]
+  },
+  "labels": {
+    "entities": {
+      "Shoe": {
+        "name": "Shoe",
+        "plural": "Shoes",
+        "icon": "Footprints"
+      },
+      "SizeStock": {
+        "name": "Size stock",
+        "plural": "Size stock",
+        "icon": "Ruler"
+      },
+      "Customer": {
+        "name": "Customer",
+        "plural": "Customers",
+        "icon": "Users"
+      },
+      "Order": {
+        "name": "Order",
+        "plural": "Orders",
+        "icon": "PackageOpen"
+      },
+      "OrderItem": {
+        "name": "Order item",
+        "plural": "Order items",
+        "icon": "ListOrdered"
+      },
+      "ReturnRequest": {
+        "name": "Return",
+        "plural": "Returns",
+        "icon": "Undo2"
+      }
+    },
+    "states": {
+      "orderFlow": {
+        "PLACED": {
+          "text": "Awaiting payment",
+          "tone": "warning",
+          "customerText": "Waiting for your payment",
+          "icon": "CreditCard"
+        },
+        "PAID": {
+          "text": "Paid - to ship",
+          "tone": "info",
+          "customerText": "Payment received",
+          "icon": "BadgeCheck"
+        },
+        "SHIPPED": {
+          "text": "Shipped",
+          "tone": "primary",
+          "customerText": "On its way",
+          "icon": "Truck"
+        },
+        "DELIVERED": {
+          "text": "Delivered",
+          "tone": "success",
+          "customerText": "Delivered",
+          "icon": "PackageCheck"
+        },
+        "CANCELLED": {
+          "text": "Cancelled",
+          "tone": "danger",
+          "customerText": "Cancelled",
+          "icon": "XCircle"
+        }
+      },
+      "returnRequestFlow": {
+        "REQUESTED": {
+          "text": "Requested",
+          "tone": "warning",
+          "icon": "Hourglass"
+        },
+        "APPROVED": {
+          "text": "Approved - awaiting parcel",
+          "tone": "info",
+          "icon": "ThumbsUp"
+        },
+        "RECEIVED": {
+          "text": "Parcel received",
+          "tone": "primary",
+          "icon": "PackageCheck"
+        },
+        "REFUNDED": {
+          "text": "Refunded",
+          "tone": "success",
+          "icon": "BadgeDollarSign"
+        },
+        "REJECTED": {
+          "text": "Rejected",
+          "tone": "danger",
+          "icon": "Ban"
+        }
+      }
+    },
+    "enums": {
+      "ReturnRequest.reason": {
+        "DOESN_T_FIT": {
+          "text": "Doesn't fit"
+        },
+        "NOT_AS_DESCRIBED": {
+          "text": "Not as described"
+        },
+        "CHANGED_MY_MIND": {
+          "text": "Changed my mind"
+        },
+        "FAULTY": {
+          "text": "Faulty"
+        },
+        "OTHER": {
+          "text": "Other"
+        }
+      },
+      "Shoe.category": {
+        "SNEAKERS": {
+          "text": "Sneakers"
+        },
+        "BOOTS": {
+          "text": "Boots"
+        },
+        "SANDALS": {
+          "text": "Sandals"
+        },
+        "FORMAL": {
+          "text": "Formal"
+        },
+        "SPORT": {
+          "text": "Sport"
+        }
+      },
+      "SizeStock.size": {
+        "EU_36": {
+          "text": "EU 36"
+        },
+        "EU_37": {
+          "text": "EU 37"
+        },
+        "EU_38": {
+          "text": "EU 38"
+        },
+        "EU_39": {
+          "text": "EU 39"
+        },
+        "EU_40": {
+          "text": "EU 40"
+        },
+        "EU_41": {
+          "text": "EU 41"
+        },
+        "EU_42": {
+          "text": "EU 42"
+        },
+        "EU_43": {
+          "text": "EU 43"
+        },
+        "EU_44": {
+          "text": "EU 44"
+        },
+        "EU_45": {
+          "text": "EU 45"
+        },
+        "EU_46": {
+          "text": "EU 46"
+        }
+      },
+      "OrderItem.size": {
+        "EU_36": {
+          "text": "EU 36"
+        },
+        "EU_37": {
+          "text": "EU 37"
+        },
+        "EU_38": {
+          "text": "EU 38"
+        },
+        "EU_39": {
+          "text": "EU 39"
+        },
+        "EU_40": {
+          "text": "EU 40"
+        },
+        "EU_41": {
+          "text": "EU 41"
+        },
+        "EU_42": {
+          "text": "EU 42"
+        },
+        "EU_43": {
+          "text": "EU 43"
+        },
+        "EU_44": {
+          "text": "EU 44"
+        },
+        "EU_45": {
+          "text": "EU 45"
+        },
+        "EU_46": {
+          "text": "EU 46"
+        }
+      }
+    },
+    "bands": {
+      "SizeStock.quantity": [
+        {
+          "lt": 1,
+          "text": "Sold out",
+          "tone": "danger"
+        },
+        {
+          "lt": 3,
+          "text": "Low stock",
+          "tone": "warning"
+        },
+        {
+          "text": "In stock",
+          "tone": "success"
+        }
+      ]
+    },
+    "fields": {
+      "Order.total": "Total",
+      "Order.itemsSubtotal": "Items subtotal",
+      "Shoe.active": "Visible in shop",
+      "SizeStock.quantity": "Quantity in stock",
+      "ReturnRequest.customerNote": "Customer note"
+    },
+    "formats": {
+      "Shoe.photo": {
+        "image": {
+          "size": "sm",
+          "shape": "square"
+        }
+      },
+      "Customer.name": {
+        "avatar": true
+      }
+    }
+  },
+  "auth": {
+    "signInPage": "login",
+    "registerPage": "register",
+    "landing": {
+      "CUSTOMER": "shop",
+      "OWNER": "dashboard",
+      "ADMIN": "dashboard",
+      "*": "home"
+    }
+  },
+  "entities": {
+    "Shoe": {
+      "api": {
+        "list": "OWNER|CUSTOMER|ADMIN",
+        "detail": "OWNER|CUSTOMER|ADMIN",
+        "create": "OWNER|ADMIN",
+        "update": "OWNER|ADMIN",
+        "delete": "OWNER|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "photo",
+          "name",
+          "brand",
+          "category",
+          "price",
+          "active"
+        ],
+        "form": [
+          "name",
+          "brand",
+          "description",
+          "price",
+          "category",
+          "photo",
+          "active"
+        ],
+        "search": [
+          "name",
+          "brand"
+        ],
+        "public": [
+          "name",
+          "slug",
+          "brand",
+          "description",
+          "price",
+          "category",
+          "photo",
+          "active"
+        ],
+        "publicKey": "slug",
+        "filters": {
+          "categoryIn": {
+            "field": "category",
+            "op": "in"
+          }
+        }
+      },
+      "publicWhere": {
+        "active": [
+          true
+        ]
+      }
+    },
+    "Customer": {
+      "api": {
+        "list": "OWNER|ADMIN",
+        "detail": "OWNER|CUSTOMER|ADMIN",
+        "create": "OWNER|CUSTOMER|ADMIN",
+        "update": "OWNER|CUSTOMER|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "name",
+          "email",
+          "phone"
+        ],
+        "form": [
+          "name",
+          "email",
+          "phone",
+          "address"
+        ],
+        "search": [
+          "name",
+          "email"
+        ]
+      }
+    },
+    "Order": {
+      "api": {
+        "list": "OWNER|CUSTOMER|ADMIN",
+        "detail": "OWNER|CUSTOMER|ADMIN",
+        "create": "OWNER|ADMIN",
+        "update": "OWNER|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "orderNumber",
+          "customer",
+          "placedAt",
+          "total",
+          "state",
+          "trackingNumber"
+        ],
+        "form": [
+          "customer",
+          "shippingAddress",
+          "trackingNumber",
+          "cancelReason"
+        ],
+        "search": [
+          "orderNumber",
+          "trackingNumber"
+        ],
+        "dateField": "placedAt"
+      },
+      "detail": {
+        "include": {
+          "items": [
+            "shoe",
+            "size",
+            "quantity",
+            "unitPrice",
+            "lineAmount"
+          ],
+          "returns": [
+            "reason",
+            "state",
+            "refundAmount"
+          ]
+        }
+      }
+    },
+    "SizeStock": {
+      "api": {
+        "list": "OWNER|CUSTOMER|ADMIN",
+        "detail": "OWNER|CUSTOMER|ADMIN",
+        "create": "OWNER|ADMIN",
+        "update": "OWNER|ADMIN",
+        "delete": "OWNER|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "shoe",
+          "size",
+          "quantity"
+        ],
+        "form": [
+          "shoe",
+          "size",
+          "quantity"
+        ],
+        "public": [
+          "shoe",
+          "size",
+          "quantity"
+        ],
+        "filters": {
+          "sizeIn": {
+            "field": "size",
+            "op": "in"
+          }
+        }
+      }
+    },
+    "OrderItem": {
+      "api": {
+        "list": "OWNER|CUSTOMER|ADMIN",
+        "detail": "OWNER|CUSTOMER|ADMIN",
+        "create": "OWNER|ADMIN",
+        "update": "OWNER|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "order",
+          "shoe",
+          "size",
+          "quantity",
+          "unitPrice",
+          "lineAmount"
+        ],
+        "form": [
+          "order",
+          "shoe",
+          "size",
+          "quantity"
+        ],
+        "filters": {
+          "sizeIn": {
+            "field": "size",
+            "op": "in"
+          }
+        }
+      }
+    },
+    "ReturnRequest": {
+      "api": {
+        "list": "OWNER|CUSTOMER|ADMIN",
+        "detail": "OWNER|CUSTOMER|ADMIN",
+        "create": "OWNER|CUSTOMER|ADMIN",
+        "update": "OWNER|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "order",
+          "reason",
+          "requestedAt",
+          "refundAmount",
+          "state"
+        ],
+        "form": [
+          "order",
+          "reason",
+          "customerNote"
+        ],
+        "dateField": "requestedAt"
+      }
+    }
+  }
+}

@@ -327,7 +327,7 @@ async function main() {
   const cookies = (r?.headers.getSetCookie() ?? []).map((h) => {
     const [pair] = h.split(';');
     const [name, ...v] = pair.split('=');
-    return { name, value: v.join('='), domain: 'localhost', path: name === 'refresh_token' ? '/apis/v1/auth' : '/', httpOnly: true, sameSite: 'Lax' as const };
+    return { name, value: v.join('='), domain: 'localhost', path: /refresh/.test(name) ? '/apis/v1/auth' : '/', httpOnly: true, sameSite: 'Lax' as const };
   });
   if (reuse) {
     const saved = JSON.parse(await Bun.file(path.join(OUT, 'report.json')).text()) as { cells: Record<string, Cell[]> };

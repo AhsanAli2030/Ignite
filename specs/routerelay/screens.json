@@ -1,0 +1,705 @@
+{
+  "pages": [
+    {
+      "id": "sign-in",
+      "surface": "entry",
+      "path": "/",
+      "title": "Sign in",
+      "kind": "auth",
+      "about": "RouteRelay sign-in for dispatchers, drivers and admins; big fields readable on a phone in daylight."
+    },
+    {
+      "id": "live-map",
+      "surface": "dispatch",
+      "path": "/dispatch",
+      "title": "Live map",
+      "roles": "DISPATCHER|ADMIN",
+      "kind": "dashboard",
+      "about": "Dispatcher's home: map with pins for unassigned jobs and live moving driver markers, at-risk and failed jobs red. Pick a driver, see their jobs in a table, tick them, press Reassign and choose another driver.",
+      "custom": true,
+      "components": [
+        "mapPins",
+        "liveTracking",
+        "bulkSelect"
+      ]
+    },
+    {
+      "id": "queue",
+      "surface": "dispatch",
+      "path": "/dispatch/queue",
+      "title": "Dispatch queue",
+      "roles": "DISPATCHER|ADMIN",
+      "kind": "list",
+      "entity": "Job",
+      "about": "What needs a dispatcher now: unassigned jobs, failed jobs with the driver's note and at-risk jobs, each with Assign, Reassign or Cancel moves in one tap.",
+      "lead": "Jobs waiting for a driver, failed runs and anything about to be late.",
+      "empty": "Nothing is waiting. New jobs and failed deliveries will appear here.",
+      "custom": true
+    },
+    {
+      "id": "jobs",
+      "surface": "dispatch",
+      "path": "/dispatch/jobs",
+      "title": "All jobs",
+      "roles": "DISPATCHER|ADMIN",
+      "kind": "list",
+      "entity": "Job",
+      "about": "Every job newest first with status, driver and deliver-by time; at-risk and failed jobs in red; filter by state, priority, driver; search by reference or recipient.",
+      "lead": "Every delivery job, with what is out and what is late.",
+      "empty": "No jobs yet. Type in the first one when a customer calls."
+    },
+    {
+      "id": "job-detail",
+      "surface": "dispatch",
+      "path": "/dispatch/jobs/[id]",
+      "title": "Job",
+      "roles": "DISPATCHER|ADMIN",
+      "kind": "record",
+      "entity": "Job",
+      "about": "One job: addresses, recipient, parcel notes, driver, proof-of-delivery photo, any recipient signature on file, failure note, history, and its moves (assign, reassign, fail, cancel).",
+      "lead": "Everything about this delivery and what you can do next.",
+      "components": [
+        "signaturePad"
+      ]
+    },
+    {
+      "id": "new-job",
+      "surface": "dispatch",
+      "path": "/dispatch/jobs/new",
+      "title": "New job",
+      "roles": "DISPATCHER|ADMIN",
+      "kind": "form",
+      "entity": "Job",
+      "about": "Quick form for when a customer phones or emails: customer, pickup address, drop-off address, recipient, deliver-by time, priority, price and a note. Creates an unassigned job that shows on the live map at once.",
+      "lead": "Type in a job while the customer is on the line."
+    },
+    {
+      "id": "edit-job",
+      "surface": "dispatch",
+      "path": "/dispatch/jobs/[id]/edit",
+      "title": "Edit job",
+      "roles": "DISPATCHER|ADMIN",
+      "kind": "form",
+      "entity": "Job",
+      "about": "Correct a job's addresses, recipient, notes, priority, deliver-by time or price.",
+      "lead": "Fix details before the driver reaches the door."
+    },
+    {
+      "id": "customers",
+      "surface": "dispatch",
+      "path": "/dispatch/customers",
+      "title": "Customers",
+      "roles": "DISPATCHER|ADMIN",
+      "kind": "list",
+      "entity": "Customer",
+      "about": "Every customer with phone, email and usual pickup address; search by name or phone.",
+      "lead": "Businesses and people who book deliveries.",
+      "empty": "No customers yet. Add one, then book their first job."
+    },
+    {
+      "id": "customer-detail",
+      "surface": "dispatch",
+      "path": "/dispatch/customers/[id]",
+      "title": "Customer",
+      "roles": "DISPATCHER|ADMIN",
+      "kind": "record",
+      "entity": "Customer",
+      "about": "One customer's contact details, usual pickup address and their jobs, with a button to book a new job.",
+      "lead": "Contact details and every job booked."
+    },
+    {
+      "id": "customer-new",
+      "surface": "dispatch",
+      "path": "/dispatch/customers/new",
+      "title": "New customer",
+      "roles": "DISPATCHER|ADMIN",
+      "kind": "form",
+      "entity": "Customer",
+      "about": "Add a customer: name, phone, email, usual pickup address.",
+      "lead": "Save a caller so next time is one click."
+    },
+    {
+      "id": "customer-edit",
+      "surface": "dispatch",
+      "path": "/dispatch/customers/[id]/edit",
+      "title": "Edit customer",
+      "roles": "DISPATCHER|ADMIN",
+      "kind": "form",
+      "entity": "Customer",
+      "about": "Update a customer's contact details or usual pickup address.",
+      "lead": "Keep contact details current."
+    },
+    {
+      "id": "drivers",
+      "surface": "dispatch",
+      "path": "/dispatch/drivers",
+      "title": "Drivers",
+      "roles": "DISPATCHER|ADMIN",
+      "kind": "list",
+      "entity": "Driver",
+      "about": "Drivers with vehicle, on-shift status and last seen; filter by vehicle and shift.",
+      "lead": "Your drivers, their vehicles and who is on shift.",
+      "empty": "No drivers yet. Add your first driver."
+    },
+    {
+      "id": "driver-detail",
+      "surface": "dispatch",
+      "path": "/dispatch/drivers/[id]",
+      "title": "Driver",
+      "roles": "DISPATCHER|ADMIN",
+      "kind": "record",
+      "entity": "Driver",
+      "about": "One driver: phone, vehicle, shift status, last known position and the jobs assigned to them.",
+      "lead": "Who they are, where they were last seen and what they carry."
+    },
+    {
+      "id": "driver-new",
+      "surface": "dispatch",
+      "path": "/dispatch/drivers/new",
+      "title": "New driver",
+      "roles": "DISPATCHER|ADMIN",
+      "kind": "form",
+      "entity": "Driver",
+      "about": "Add a driver: name, phone, vehicle.",
+      "lead": "Add someone to the roster."
+    },
+    {
+      "id": "driver-edit",
+      "surface": "dispatch",
+      "path": "/dispatch/drivers/[id]/edit",
+      "title": "Edit driver",
+      "roles": "DISPATCHER|ADMIN",
+      "kind": "form",
+      "entity": "Driver",
+      "about": "Change a driver's phone, vehicle or shift status.",
+      "lead": "Keep the roster correct."
+    },
+    {
+      "id": "daily-summary",
+      "surface": "dispatch",
+      "path": "/dispatch/reports/daily",
+      "title": "Daily summary",
+      "roles": "DISPATCHER|ADMIN",
+      "kind": "dashboard",
+      "about": "Today's jobs delivered, failed and late as big figures with a list of today's failed and late jobs.",
+      "lead": "How today is going.",
+      "custom": true
+    },
+    {
+      "id": "driver-weekly",
+      "surface": "dispatch",
+      "path": "/dispatch/reports/drivers",
+      "title": "Per driver",
+      "roles": "DISPATCHER|ADMIN",
+      "kind": "dashboard",
+      "about": "Deliveries completed per driver each week, as a chart with a table.",
+      "lead": "Who delivered how much this week."
+    },
+    {
+      "id": "delivery-times",
+      "surface": "dispatch",
+      "path": "/dispatch/reports/times",
+      "title": "Delivery times",
+      "roles": "DISPATCHER|ADMIN",
+      "kind": "dashboard",
+      "about": "Average time from picked up to delivered, per week, as a chart.",
+      "lead": "How long runs take, week by week."
+    },
+    {
+      "id": "dispatch-inbox",
+      "surface": "dispatch",
+      "path": "/dispatch/inbox",
+      "title": "Alerts",
+      "roles": "DISPATCHER|ADMIN",
+      "kind": "inbox",
+      "about": "Alerts for failed deliveries and jobs that became at risk, each linking to the job."
+    },
+    {
+      "id": "dispatch-profile",
+      "surface": "dispatch",
+      "path": "/dispatch/profile",
+      "title": "Your details",
+      "roles": "DISPATCHER",
+      "kind": "settings",
+      "about": "Dispatcher's own name, contact details and display preferences.",
+      "lead": "Your own details."
+    },
+    {
+      "id": "next-job",
+      "surface": "driver",
+      "path": "/driver",
+      "title": "Next job",
+      "roles": "DRIVER",
+      "kind": "home",
+      "about": "Phone screen: the driver's next job large, with pickup and drop-off addresses, recipient and parcel notes, and one big button: Mark picked up, then Mark delivered, which opens the phone camera for the proof-of-delivery photo. A secondary Could not deliver asks for a note.",
+      "custom": true,
+      "components": [
+        "imageCrop"
+      ]
+    },
+    {
+      "id": "my-jobs",
+      "surface": "driver",
+      "path": "/driver/jobs",
+      "title": "My jobs",
+      "roles": "DRIVER",
+      "kind": "list",
+      "entity": "Job",
+      "about": "Phone list of the driver's remaining assigned jobs with pickup and drop-off, deliver-by time and priority.",
+      "lead": "What is left on your run.",
+      "empty": "No jobs on your run. The office will assign more."
+    },
+    {
+      "id": "history",
+      "surface": "driver",
+      "path": "/driver/history",
+      "title": "History",
+      "roles": "DRIVER",
+      "kind": "list",
+      "entity": "Job",
+      "about": "Phone list of the driver's delivered and failed jobs, newest first.",
+      "lead": "Jobs you have finished.",
+      "empty": "Nothing finished yet today."
+    },
+    {
+      "id": "driver-job",
+      "surface": "driver",
+      "path": "/driver/jobs/[id]",
+      "title": "Job",
+      "roles": "DRIVER",
+      "kind": "record",
+      "entity": "Job",
+      "about": "One of the driver's jobs: pickup and drop-off, recipient phone, notes, proof photo and the moves they may make.",
+      "lead": "Addresses and next step for this delivery."
+    },
+    {
+      "id": "driver-profile",
+      "surface": "driver",
+      "path": "/driver/profile",
+      "title": "Your details",
+      "roles": "DRIVER",
+      "kind": "settings",
+      "about": "Driver's phone and vehicle, with a Start or end shift switch.",
+      "lead": "Your details and whether you are on shift."
+    },
+    {
+      "id": "admin-home",
+      "surface": "admin",
+      "path": "/admin",
+      "title": "Overview",
+      "roles": "ADMIN",
+      "kind": "dashboard",
+      "about": "Admin's overview: jobs out, late and failed today, drivers on shift, with shortcuts to the dispatch desk, reports and settings."
+    },
+    {
+      "id": "admin-settings",
+      "surface": "admin",
+      "path": "/admin/settings",
+      "title": "Company settings",
+      "roles": "ADMIN",
+      "kind": "settings",
+      "about": "The admin's own details and the company's contact details and display preferences.",
+      "lead": "Your details and company settings."
+    }
+  ],
+  "surfaces": {
+    "entry": {
+      "layout": "storefront",
+      "access": "public",
+      "basePath": "/",
+      "home": "sign-in"
+    },
+    "dispatch": {
+      "layout": "console",
+      "access": "DISPATCHER|ADMIN",
+      "basePath": "/dispatch",
+      "home": "live-map",
+      "menu": "dispatch"
+    },
+    "driver": {
+      "layout": "console",
+      "access": "DRIVER",
+      "basePath": "/driver",
+      "home": "next-job",
+      "menu": "driver"
+    },
+    "admin": {
+      "layout": "console",
+      "access": "ADMIN",
+      "basePath": "/admin",
+      "home": "admin-home",
+      "menu": "admin"
+    }
+  },
+  "navbar": {
+    "notifications": {
+      "roles": "DISPATCHER|ADMIN",
+      "page": "dispatch-inbox"
+    },
+    "account": {
+      "signedOut": [
+        {
+          "label": "Sign in",
+          "page": "sign-in",
+          "icon": "KeyRound"
+        }
+      ],
+      "byRole": {
+        "ADMIN": [
+          {
+            "label": "Company settings",
+            "page": "admin-settings",
+            "icon": "Building2"
+          }
+        ],
+        "DISPATCHER": [
+          {
+            "label": "Your details",
+            "page": "dispatch-profile",
+            "icon": "IdCard"
+          },
+          {
+            "label": "Alerts",
+            "page": "dispatch-inbox",
+            "icon": "BellRing"
+          }
+        ],
+        "DRIVER": [
+          {
+            "label": "Your details and shift",
+            "page": "driver-profile",
+            "icon": "Truck"
+          }
+        ]
+      }
+    }
+  },
+  "footer": {
+    "note": "© RouteRelay"
+  },
+  "menus": {
+    "dispatch": [
+      {
+        "label": "Dispatch",
+        "items": [
+          {
+            "label": "Live map",
+            "page": "live-map",
+            "icon": "MapPinned"
+          },
+          {
+            "label": "Queue",
+            "page": "queue",
+            "icon": "ListTodo",
+            "badge": {
+              "entity": "Job",
+              "states": [
+                "UNASSIGNED",
+                "FAILED"
+              ]
+            }
+          },
+          {
+            "label": "All jobs",
+            "page": "jobs",
+            "icon": "PackageSearch"
+          },
+          {
+            "label": "New job",
+            "page": "new-job",
+            "icon": "PackagePlus"
+          },
+          {
+            "label": "Customers",
+            "page": "customers",
+            "icon": "Contact"
+          },
+          {
+            "label": "Drivers",
+            "page": "drivers",
+            "icon": "Bike"
+          },
+          {
+            "label": "Today",
+            "page": "daily-summary",
+            "icon": "CalendarCheck"
+          },
+          {
+            "label": "Per driver",
+            "page": "driver-weekly",
+            "icon": "ChartColumn"
+          },
+          {
+            "label": "Run times",
+            "page": "delivery-times",
+            "icon": "Timer"
+          }
+        ]
+      }
+    ],
+    "driver": [
+      {
+        "label": "My run",
+        "items": [
+          {
+            "label": "Next job",
+            "page": "next-job",
+            "icon": "Navigation"
+          },
+          {
+            "label": "My jobs",
+            "page": "my-jobs",
+            "icon": "ListChecks"
+          },
+          {
+            "label": "History",
+            "page": "history",
+            "icon": "History"
+          }
+        ]
+      }
+    ],
+    "admin": [
+      {
+        "label": "Admin",
+        "items": [
+          {
+            "label": "Overview",
+            "page": "admin-home",
+            "icon": "Gauge"
+          },
+          {
+            "label": "Live map",
+            "page": "live-map",
+            "icon": "MapPinned"
+          },
+          {
+            "label": "All jobs",
+            "page": "jobs",
+            "icon": "PackageSearch"
+          },
+          {
+            "label": "Customers",
+            "page": "customers",
+            "icon": "Contact"
+          },
+          {
+            "label": "Drivers",
+            "page": "drivers",
+            "icon": "Bike"
+          },
+          {
+            "label": "Today",
+            "page": "daily-summary",
+            "icon": "CalendarCheck"
+          }
+        ]
+      }
+    ]
+  },
+  "labels": {
+    "entities": {
+      "Customer": {
+        "name": "Customer",
+        "plural": "Customers",
+        "icon": "Contact"
+      },
+      "Driver": {
+        "name": "Driver",
+        "plural": "Drivers",
+        "icon": "Bike"
+      },
+      "Job": {
+        "name": "Delivery job",
+        "plural": "Delivery jobs",
+        "icon": "Package"
+      }
+    },
+    "states": {
+      "jobFlow": {
+        "UNASSIGNED": {
+          "text": "Unassigned",
+          "tone": "warning",
+          "icon": "CircleDashed"
+        },
+        "ASSIGNED": {
+          "text": "Assigned",
+          "tone": "info",
+          "icon": "UserCheck"
+        },
+        "PICKED_UP": {
+          "text": "Picked up",
+          "tone": "primary",
+          "icon": "PackageCheck"
+        },
+        "DELIVERED": {
+          "text": "Delivered",
+          "tone": "success",
+          "icon": "CircleCheck"
+        },
+        "FAILED": {
+          "text": "Failed",
+          "tone": "danger",
+          "icon": "TriangleAlert"
+        },
+        "CANCELLED": {
+          "text": "Cancelled",
+          "tone": "muted",
+          "icon": "Ban"
+        }
+      }
+    },
+    "enums": {
+      "Driver.vehicle": {
+        "BIKE": {
+          "text": "Bike",
+          "icon": "Bike"
+        },
+        "CAR": {
+          "text": "Car",
+          "icon": "Car"
+        },
+        "VAN": {
+          "text": "Van",
+          "icon": "Truck"
+        }
+      },
+      "Job.priority": {
+        "STANDARD": {
+          "text": "Standard"
+        },
+        "URGENT": {
+          "text": "Urgent",
+          "icon": "Zap"
+        }
+      }
+    },
+    "fields": {
+      "Job.deliverBy": "Deliver by",
+      "Job.atRisk": "At risk",
+      "Job.proofPhoto": "Proof of delivery",
+      "Driver.onShift": "On shift"
+    }
+  },
+  "auth": {
+    "signInPage": "sign-in",
+    "landing": {
+      "ADMIN": "admin-home",
+      "DISPATCHER": "live-map",
+      "DRIVER": "next-job"
+    }
+  },
+  "entities": {
+    "Customer": {
+      "api": {
+        "list": "DISPATCHER|ADMIN",
+        "detail": "DISPATCHER|ADMIN",
+        "create": "DISPATCHER|ADMIN",
+        "update": "DISPATCHER|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "name",
+          "phone",
+          "email",
+          "defaultPickupAddress"
+        ],
+        "form": [
+          "name",
+          "phone",
+          "email",
+          "defaultPickupAddress"
+        ],
+        "search": [
+          "name",
+          "phone",
+          "email"
+        ]
+      },
+      "detail": {
+        "include": {
+          "jobs": [
+            "reference",
+            "dropoffAddress",
+            "state",
+            "deliverBy"
+          ]
+        }
+      }
+    },
+    "Driver": {
+      "api": {
+        "list": "DISPATCHER|ADMIN|DRIVER",
+        "detail": "DISPATCHER|ADMIN|DRIVER",
+        "create": "DISPATCHER|ADMIN",
+        "update": "DISPATCHER|ADMIN|DRIVER"
+      },
+      "ui": {
+        "list": [
+          "name",
+          "phone",
+          "vehicle",
+          "onShift",
+          "lastSeenAt"
+        ],
+        "form": [
+          "name",
+          "phone",
+          "vehicle",
+          "onShift"
+        ],
+        "search": [
+          "name",
+          "phone"
+        ]
+      },
+      "detail": {
+        "include": {
+          "jobs": [
+            "reference",
+            "dropoffAddress",
+            "state",
+            "deliverBy"
+          ]
+        }
+      }
+    },
+    "Job": {
+      "api": {
+        "list": "DISPATCHER|DRIVER|ADMIN",
+        "detail": "DISPATCHER|DRIVER|ADMIN",
+        "create": "DISPATCHER|ADMIN",
+        "update": "DISPATCHER|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "customer",
+          "dropoffAddress",
+          "priority",
+          "state",
+          "driver",
+          "deliverBy",
+          "atRisk"
+        ],
+        "form": [
+          "customer",
+          "pickupAddress",
+          "dropoffAddress",
+          "recipientName",
+          "recipientPhone",
+          "parcelNotes",
+          "priority",
+          "deliverBy",
+          "price"
+        ],
+        "search": [
+          "reference",
+          "recipientName",
+          "dropoffAddress"
+        ],
+        "dateField": "deliverBy"
+      }
+    }
+  }
+}

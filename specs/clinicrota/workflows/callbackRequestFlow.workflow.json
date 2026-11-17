@@ -1,0 +1,3 @@
+{"kind": "stateMachine", "name": "callbackRequestFlow", "label": "Callback request", "subject": "CallbackRequest", "initial": "OPEN", "states": ["OPEN", "DONE"], "final": ["DONE"], "transitions": [
+  {"action": "markCalled", "label": "Mark called back", "from": ["OPEN"], "to": "DONE", "roles": "RECEPTION", "effects": [{"set": {"completedAt": "$now"}}], "implements": ["R29"]}
+]}

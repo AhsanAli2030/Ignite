@@ -23,9 +23,9 @@ import { useAuthStore } from '@/lib/stores';
 import { cn } from '@/lib/utils';
 import { api, errorMessage, fieldErrors } from './api';
 import { MINOR, interpolate } from './format';
-import { Gate, useSignOut } from './layouts';
+import { Gate, SignedInAway, useSignOut } from './layouts';
 import { BlockView as KitBlock, Problem, usePageLoads } from './page';
-import { hasAny, landingFor, pageForPath, pathFor, SPEC } from './spec';
+import { afterSignIn, hasAny, landingFor, pageForPath, pathFor, SPEC } from './spec';
 import { t } from './text';
 import type { PageCtx } from './types';
 import { Spinner } from './ui';
@@ -164,9 +164,7 @@ export function useQuerySubmit(page: string, kinds: Record<string, string>, para
 // ── session ───────────────────────────────────────────────────────────────────
 
 function nextOr(v: ViewCtx, href: string | undefined, roles: string[]): string {
-  const next = v.query.next;
-  if (next && next.startsWith('/') && !next.startsWith('//')) return next;
-  return href ?? landingFor(roles);
+  return afterSignIn(v.query.next, roles, href);
 }
 
 /** Sign in, then go to `?next`, else `href`, else the role's landing page. */
@@ -696,7 +694,12 @@ export function ViewMenu({
 /** A surface's session and access gate, around the app's own chrome. */
 export function SurfaceGuard({ surface, children }: { surface: string; children: React.ReactNode }) {
   const access = SPEC.surfaces[surface]?.access;
-  return <AuthProvider>{!access || access === 'public' ? children : <Gate roles={access}>{children}</Gate>}</AuthProvider>;
+  return (
+    <AuthProvider>
+      <SignedInAway />
+      {!access || access === 'public' ? children : <Gate roles={access}>{children}</Gate>}
+    </AuthProvider>
+  );
 }
 
 /** Is the current page a bare one (layout "auth": no surface chrome)? */

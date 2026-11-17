@@ -1,0 +1,117 @@
+{"kind": "stateMachine", "name": "fixtureFlow", "label": "Fixture", "subject": "Fixture", "initial": "SCHEDULED", "states": ["SCHEDULED", "AWAITING_APPROVAL", "PLAYED", "POSTPONED"], "final": ["PLAYED"], "transitions": [
+  {
+    "action": "submitResult",
+    "label": "Submit result",
+    "from": ["SCHEDULED"],
+    "to": "AWAITING_APPROVAL",
+    "roles": "TEAM_MANAGER|ORGANISER",
+    "input": {"homeGoals": {"type": "int", "required": true, "min": 0, "label": "Home goals"}, "awayGoals": {"type": "int", "required": true, "min": 0, "label": "Away goals"}},
+    "pre": {"where": [
+      {
+        "test": {"any": [
+          {"$actor.role": "ORGANISER"},
+          {"$row.homeTeam.manager": "$actor.id"},
+          {"$row.awayTeam.manager": "$actor.id"}
+        ]},
+        "message": "You can only submit results for your own team's fixtures.",
+        "status": 403
+      }
+    ]},
+    "effects": [
+      {"set": {
+        "homeGoals": "$input.homeGoals",
+        "awayGoals": "$input.awayGoals",
+        "submittedAt": "$now",
+        "submittedBy": "$actor.id"
+      }},
+      {"notify": {
+        "to": {"roles": ["ORGANISER"]},
+        "title": "Result submitted: {$row.homeTeam.shortName} {$input.homeGoals}-{$input.awayGoals} {$row.awayTeam.shortName}",
+        "link": "approvals",
+        "kind": "approvals"
+      }},
+      {"if": {"$row.homeTeam.manager": {"isNull": false, "ne": "$actor.id"}}, "then": [
+        {"notify": {
+          "to": "$row.homeTeam.manager",
+          "title": "Score submitted: {$row.homeTeam.shortName} {$input.homeGoals}-{$input.awayGoals} {$row.awayTeam.shortName}. Check it is right.",
+          "link": "publicFixtures",
+          "kind": "results"
+        }}
+      ]},
+      {"if": {"$row.awayTeam.manager": {"isNull": false, "ne": "$actor.id"}}, "then": [
+        {"notify": {
+          "to": "$row.awayTeam.manager",
+          "title": "Score submitted: {$row.homeTeam.shortName} {$input.homeGoals}-{$input.awayGoals} {$row.awayTeam.shortName}. Check it is right.",
+          "link": "publicFixtures",
+          "kind": "results"
+        }}
+      ]}
+    ],
+    "ui": {"successToast": "Result submitted for approval."}
+  },
+  {
+    "action": "approveResult",
+    "label": "Approve result",
+    "from": ["AWAITING_APPROVAL"],
+    "to": "PLAYED",
+    "roles": "ORGANISER",
+    "pre": {"where": [
+      {"test": {"$row.homeGoals": {"isNull": false}, "$row.awayGoals": {"isNull": false}}, "message": "The fixture has no score."}
+    ]},
+    "effects": [
+      {"set": {"approvedAt": "$now"}},
+      {"if": {"$row.submittedBy": {"isNull": false}}, "then": [
+        {"notify": {
+          "to": "$row.submittedBy",
+          "title": "Result approved: {$row.homeTeam.shortName} {$row.homeGoals}-{$row.awayGoals} {$row.awayTeam.shortName}",
+          "link": "publicFixtures",
+          "kind": "results"
+        }}
+      ]}
+    ],
+    "ui": {"successToast": "Result approved."}
+  },
+  {
+    "action": "rejectResult",
+    "label": "Send back",
+    "from": ["AWAITING_APPROVAL"],
+    "to": "SCHEDULED",
+    "roles": "ORGANISER",
+    "pre": {"requireNote": "Tell the manager what is wrong with the result"},
+    "effects": [
+      {"set": {"organiserNote": "$note", "homeGoals": null, "awayGoals": null, "submittedAt": null}},
+      {"if": {"$row.submittedBy": {"isNull": false}}, "then": [
+        {"notify": {
+          "to": "$row.submittedBy",
+          "title": "Result sent back: {$row.homeTeam.shortName} v {$row.awayTeam.shortName}",
+          "body": "{$note}",
+          "link": "myTeam",
+          "kind": "results"
+        }}
+      ]}
+    ],
+    "ui": {"danger": true, "noteLabel": "Reason"}
+  },
+  {"action": "postpone", "label": "Postpone", "from": ["SCHEDULED"], "to": "POSTPONED", "roles": "ORGANISER", "pre": {"requireNote": "Why is it postponed?"}, "effects": [
+    {"set": {"postponedAt": "$now", "organiserNote": "$note"}},
+    {"if": {"$row.homeTeam.manager": {"isNull": false}}, "then": [
+      {"notify": {
+        "to": "$row.homeTeam.manager",
+        "title": "Postponed: {$row.homeTeam.shortName} v {$row.awayTeam.shortName}",
+        "body": "{$note}",
+        "link": "publicFixtures",
+        "kind": "fixtures"
+      }}
+    ]},
+    {"if": {"$row.awayTeam.manager": {"isNull": false}}, "then": [
+      {"notify": {
+        "to": "$row.awayTeam.manager",
+        "title": "Postponed: {$row.homeTeam.shortName} v {$row.awayTeam.shortName}",
+        "body": "{$note}",
+        "link": "publicFixtures",
+        "kind": "fixtures"
+      }}
+    ]}
+  ]},
+  {"action": "reschedule", "label": "Reschedule", "from": ["POSTPONED"], "to": "SCHEDULED", "roles": "ORGANISER", "input": {"kickOff": {"type": "datetime", "required": true, "label": "New kick-off"}}, "effects": [{"set": {"kickOff": "$input.kickOff"}}]}
+]}

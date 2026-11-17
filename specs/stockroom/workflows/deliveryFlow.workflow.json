@@ -1,0 +1,50 @@
+{"kind": "stateMachine", "name": "deliveryFlow", "subject": "Delivery", "initial": "EXPECTED", "states": ["EXPECTED", "ARRIVED", "BOOKED_IN", "PUT_AWAY"], "final": ["PUT_AWAY"], "transitions": [
+  {"action": "markArrived", "label": "Mark arrived", "from": ["EXPECTED"], "to": "ARRIVED", "roles": "RECEIVER", "implements": ["R20"]},
+  {
+    "action": "bookIn",
+    "label": "Book in",
+    "from": ["ARRIVED"],
+    "to": "BOOKED_IN",
+    "roles": "RECEIVER",
+    "input": {"receivedQuantity": {"type": "int", "required": true, "min": 0, "label": "Quantity received"}},
+    "effects": [
+      {"set": {
+        "receivedQuantity": "$input.receivedQuantity",
+        "receivedAt": "$now",
+        "variancePercent": {
+          "mulDiv": [{"sub": ["$input.receivedQuantity", "$row.expectedQuantity"]}, 100, "$row.expectedQuantity"],
+          "round": "halfUp"
+        }
+      }},
+      {"find": "Delivery", "id": "$row.id", "as": "d"},
+      {"if": {"any": [{"$d.variancePercent": {"gt": 5}}, {"$d.variancePercent": {"lt": -5}}]}, "then": [
+        {"notify": {
+          "to": {"roles": ["STOCK_CONTROLLER"]},
+          "title": "Delivery {reference} booked in with {$d.variancePercent}% variance",
+          "kind": "variance"
+        }}
+      ]}
+    ],
+    "implements": ["R4", "R6", "R22", "R31"]
+  },
+  {
+    "action": "putAway",
+    "label": "Put away",
+    "from": ["BOOKED_IN"],
+    "to": "PUT_AWAY",
+    "roles": "RECEIVER",
+    "input": {"location": {"type": "ref", "entity": "Location", "required": true, "label": "Put away to"}},
+    "pre": {"where": [{"test": {"$row.receivedQuantity": {"gt": 0}}, "message": "Nothing was received."}]},
+    "effects": [
+      {"set": {"putawayLocation": "$input.location"}},
+      {"use": "moveStock", "with": {
+        "product": "$row.product",
+        "location": "$input.location",
+        "change": "$row.receivedQuantity",
+        "reason": "RECEIVED",
+        "note": "Delivery {reference}"
+      }}
+    ],
+    "implements": ["R1", "R14"]
+  }
+]}

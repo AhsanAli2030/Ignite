@@ -10,7 +10,7 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { accountProps, seedIdsOf, type SeedIds } from './design-seed.ts';
-import { accountSig, chromeSig, cliches, homeTokens, otherStructures, structureIssues, structureOf, type Issue, type OtherStructure } from './distinct.ts';
+import { accountSig, chromeSig, cliches, frameSig, homeTokens, otherStructures, structureIssues, structureOf, type Issue, type OtherStructure } from './distinct.ts';
 import { WIDGETS } from '../../../tools/modctl/src/app/views/widgets.ts';
 import { handRolledRail, offsetMain } from '../../../tools/modctl/src/app/views/chrome-lint.ts';
 
@@ -65,12 +65,15 @@ export class DesignNotes {
     const els = design?.elements;
     const isPublic = area.access === 'public';
     const customer = area.layout !== 'console';
+    const signedIn = !isPublic && (area.layout === 'console' || area.layout === 'account');
     const own = {
       header: isPublic ? chromeSig(chrome?.header ?? [], els, views) || undefined : undefined,
       footer: isPublic ? chromeSig(chrome?.footer ?? [], els, views) || undefined : undefined,
       account: customer ? accountSig(chrome?.header ?? [], els, views) || undefined : undefined,
+      // a signed-in area's frame is compared too: the inside of an app is where people spend their day
+      frame: signedIn ? { layout: area.layout!, id: frameSig(chrome) } : undefined,
     };
-    const issues = structureIssues(own, isPublic ? this.others : [], customer && this.ids.account ? accountProps(this.ids.account) : undefined);
+    const issues = structureIssues(own, isPublic || signedIn ? this.others : [], customer && this.ids.account ? accountProps(this.ids.account) : undefined);
     return this.note(writer, `chrome:${surface}`, issues);
   }
 

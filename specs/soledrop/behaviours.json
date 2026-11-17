@@ -1,0 +1,143 @@
+{
+  "rules": [
+    {"id": "R1", "text": "Stock is held per size of each sneaker; a size with 0 pairs left shows as Sold out and cannot be added to an order.", "kind": "validation", "mechanism": "workflow", "why": "Brief rule; a checkout hook checks pairs left for each size before the order is made."},
+    {"id": "R2", "text": "Confirming checkout records the order straight away with status Paid, the time it was placed and a unique order number; an order never starts in any other status.", "kind": "automation", "mechanism": "workflow", "why": "Brief: an order only exists once paid, starting as Paid. The app records the order and its price; it takes no card payment."},
+    {"id": "R3", "text": "Placing an order takes one pair off the pairs left of each ordered sneaker size.", "kind": "computation", "mechanism": "workflow", "why": "Brief rule; done in the same step that creates the order (K3)."},
+    {"id": "R4", "text": "Cancelling an order puts each of its pairs back into stock in the same size.", "kind": "computation", "mechanism": "workflow", "why": "Brief rule; a hook on the cancel move (K4)."},
+    {"id": "R5", "text": "Only sneakers marked Shown in catalogue appear in the public catalogue; a hidden sneaker's page cannot be opened by visitors or customers.", "kind": "permission", "mechanism": "capability", "why": "Brief rule; a public read filter on the published flag."},
+    {"id": "R6", "text": "Anyone can browse the catalogue and sneaker pages without signing in; placing an order needs a signed-in customer.", "kind": "permission", "mechanism": "capability", "why": "Brief: browsing is open, and orders belong to a customer."},
+    {"id": "R7", "text": "Customers see only their own orders and order lines.", "kind": "permission", "mechanism": "capability", "why": "Brief rule; orders are owned by the customer."},
+    {"id": "R8", "text": "An order line is always exactly one pair: its quantity must be 1.", "kind": "validation", "mechanism": "capability", "why": "Brief: one pair per size per order; quantity cannot exceed 1 or be below 1."},
+    {"id": "R9", "text": "The same sneaker in the same size cannot appear twice on one order.", "kind": "validation", "mechanism": "workflow", "why": "Brief: one pair per size per order; checked when the order is made."},
+    {"id": "R10", "text": "If two buyers check out the last pair of a size at the same moment, the first to confirm gets it; the other is shown 'Just sold out', no order is created for them and pairs left never goes below 0.", "kind": "validation", "mechanism": "workflow", "why": "Brief rule; the stock check and the decrement happen together in one step."},
+    {"id": "R11", "text": "A customer can request a return only while fewer than 30 days have passed since the order was placed; from 30 days on the Return button is hidden and a return request is refused.", "kind": "validation", "mechanism": "workflow", "why": "Brief rule and move guard (K5)."},
+    {"id": "R12", "text": "A return can only be requested by the customer who placed the order, only when the order is Shipped or Delivered, and only with a reason note.", "kind": "validation", "mechanism": "workflow", "why": "Lifecycle move requestReturn: customer only, from Shipped or Delivered, needs a note."},
+    {"id": "R13", "text": "When the owner accepts a return, each returned pair goes back into stock in the same size automatically; refunds are given by the owner outside the app and no refund amount is recorded, so the order total stays as it was.", "kind": "automation", "mechanism": "workflow", "why": "Brief rule; a hook on the accept-return move (K4)."},
+    {"id": "R14", "text": "Each order line keeps the sneaker's price at the moment the order was placed; changing a sneaker's price later does not change existing orders.", "kind": "computation", "mechanism": "workflow", "why": "Every shop needs past orders to keep the price paid; the unit price is copied at checkout."},
+    {"id": "R15", "text": "An order's total is the sum of its line totals, worked out and recorded at checkout; there is no shipping charge, tax or discount.", "kind": "computation", "mechanism": "workflow", "why": "The brief has no shipping, tax or discounts; the total is computed at checkout (K1, K2)."},
+    {"id": "R16", "text": "An order can only be marked Shipped once its tracking number is filled in.", "kind": "validation", "mechanism": "workflow", "why": "Guard on the markShipped move."},
+    {"id": "R17", "text": "Orders move only along these steps: Paid to Packing (packer or owner), Packing to Shipped (packer or owner), Shipped to Delivered (owner), Paid or Packing to Cancelled (owner, with a note), Return requested to Returned (owner) or back to Delivered (owner, with a note); Cancelled and Returned are final.", "kind": "permission", "mechanism": "workflow", "why": "The order lifecycle from the brief."},
+    {"id": "R18", "text": "Packers see the packing queue (orders that are Paid or Packing, oldest placed first), order details and order lines; they cannot cancel orders, mark them delivered, decide returns, or change sneakers and stock.", "kind": "permission", "mechanism": "capability", "why": "Brief roles and screens: packers pick, pack and ship."},
+    {"id": "R19", "text": "Only the owner can add or edit sneakers and change the pairs left in each size.", "kind": "permission", "mechanism": "capability", "why": "Brief: the Sneakers and stock screen is the owner's only."},
+    {"id": "R20", "text": "Pairs left can never be below 0, and a sneaker's price must be more than 0.", "kind": "validation", "mechanism": "capability", "why": "A shop can't hold negative stock or sell for nothing."},
+    {"id": "R21", "text": "Each sneaker's SKU is unique, and each size is listed only once for a sneaker.", "kind": "validation", "mechanism": "capability", "why": "Stock per size only works if a size has one row per sneaker."},
+    {"id": "R22", "text": "A size with exactly 1 pair left counts as Low and a size with 0 counts as Sold out; both are highlighted on the dashboard and the size stock list.", "kind": "computation", "mechanism": "capability", "why": "Brief: dashboard and size stock list highlight low and sold-out sizes; the owner is told at 1 pair left."},
+    {"id": "R23", "text": "The owner gets an in-app notification when a new order arrives, when a size drops to 1 pair or sells out, and when a customer requests a return.", "kind": "automation", "mechanism": "workflow", "why": "Brief notifications to the owner, shown inside the app."},
+    {"id": "R24", "text": "Packers get an in-app notification when a new order is waiting to be packed.", "kind": "automation", "mechanism": "workflow", "why": "Brief notification to packers, shown inside the app."},
+    {"id": "R25", "text": "The weekly summary counts orders placed that week leaving out cancelled ones, counts revenue leaving out cancelled and returned orders, and ranks best-selling sneakers and sizes by pairs sold in the orders that count as revenue.", "kind": "computation", "mechanism": "capability", "why": "Brief report; refunds happen outside the app, so returned orders are left out of revenue (K6, K7)."},
+    {"id": "R26", "text": "An order needs at least one line, the customer's name, email and shipping address.", "kind": "validation", "mechanism": "capability", "why": "Required order fields; packers can't ship without an address."},
+    {"id": "R27", "text": "After placing an order a customer cannot edit it or change its status, except by requesting a return.", "kind": "permission", "mechanism": "workflow", "why": "Lifecycle gives customers only the return move."},
+    {"id": "R28", "text": "The owner's dashboard shows how many orders were placed today, how many are waiting to pack (Paid or Packing), and the low and sold-out sizes.", "kind": "computation", "mechanism": "capability", "why": "Brief dashboard purpose."}
+  ],
+  "calculations": [
+    {"id": "K1", "name": "Order line total", "formula": "unitPrice * quantity", "examples": [
+      {"given": {"unitPrice": 18000, "quantity": 1}, "expect": 18000},
+      {"given": {"unitPrice": 11000, "quantity": 1}, "expect": 11000}
+    ]},
+    {"id": "K2", "name": "Order total (sum of line totals; an absent line counts as 0)", "formula": "line1Total + line2Total + line3Total", "examples": [
+      {"given": {"line1Total": 18000, "line2Total": 11000, "line3Total": 0}, "expect": 29000},
+      {"given": {"line1Total": 18000, "line2Total": 0, "line3Total": 0}, "expect": 18000}
+    ]},
+    {"id": "K3", "name": "Pairs left after an order", "formula": "pairsLeft - orderedQuantity", "examples": [
+      {"given": {"pairsLeft": 3, "orderedQuantity": 1}, "expect": 2},
+      {"given": {"pairsLeft": 1, "orderedQuantity": 1}, "expect": 0}
+    ]},
+    {"id": "K4", "name": "Pairs left after a cancel or accepted return", "formula": "pairsLeft + returnedQuantity", "examples": [
+      {"given": {"pairsLeft": 0, "returnedQuantity": 1}, "expect": 1},
+      {"given": {"pairsLeft": 2, "returnedQuantity": 1}, "expect": 3}
+    ]},
+    {"id": "K5", "name": "Return days left (Return shown only while above 0)", "formula": "max(0, 30 - daysSincePlaced)", "examples": [
+      {"given": {"daysSincePlaced": 12}, "expect": 18},
+      {"given": {"daysSincePlaced": 30}, "expect": 0},
+      {"given": {"daysSincePlaced": 45}, "expect": 0}
+    ]},
+    {"id": "K6", "name": "Weekly revenue", "formula": "allOrdersTotal - cancelledTotal - returnedTotal", "examples": [
+      {"given": {"allOrdersTotal": 94000, "cancelledTotal": 11000, "returnedTotal": 18000}, "expect": 65000},
+      {"given": {"allOrdersTotal": 0, "cancelledTotal": 0, "returnedTotal": 0}, "expect": 0}
+    ]},
+    {"id": "K7", "name": "Weekly order count", "formula": "ordersPlaced - ordersCancelled", "examples": [
+      {"given": {"ordersPlaced": 5, "ordersCancelled": 1}, "expect": 4},
+      {"given": {"ordersPlaced": 0, "ordersCancelled": 0}, "expect": 0}
+    ]}
+  ],
+  "journeys": [
+    {
+      "id": "J1",
+      "role": "CUSTOMER",
+      "title": "Browse and order a pair",
+      "steps": ["Open the catalogue without signing in", "Open a sneaker and see pairs left per size", "Pick a size that isn't sold out", "Sign in as a customer", "Enter name, email and shipping address at checkout", "Confirm the order and see it as Paid"],
+      "cases": ["C1", "C2", "C3", "C4", "C5", "C6", "C7", "C8", "C10"]
+    },
+    {
+      "id": "J2",
+      "role": "CUSTOMER",
+      "title": "Track an order and return it",
+      "steps": ["Open My orders", "See each order with its status badge", "Open an order to see its lines and tracking number", "Press Return on a recent shipped or delivered order and give a reason"],
+      "cases": ["C9", "C11", "C12", "C13", "C14", "C15", "C27"]
+    },
+    {
+      "id": "J3",
+      "role": "PACKER",
+      "title": "Pack and ship orders",
+      "steps": ["Sign in and land on the packing queue", "Take the oldest order at the top", "Start packing it", "Enter the tracking number", "Mark it shipped"],
+      "cases": ["C16", "C17", "C18", "C19", "C20", "C31"]
+    },
+    {
+      "id": "J4",
+      "role": "OWNER",
+      "title": "Manage sneakers and stock",
+      "steps": ["Open Sneakers and stock", "Add a sneaker with SKU, price and photo", "Add each size with its pairs left", "Show it in the catalogue", "Check the size stock list for low and sold-out sizes"],
+      "cases": ["C28", "C29", "C30"]
+    },
+    {
+      "id": "J5",
+      "role": "OWNER",
+      "title": "Handle orders, cancellations and returns",
+      "steps": ["Open All orders and search", "Cancel an order that hasn't shipped, giving a reason", "Mark shipped orders delivered", "Accept or decline return requests"],
+      "cases": ["C21", "C22", "C23", "C24", "C25", "C26", "C32"]
+    },
+    {
+      "id": "J6",
+      "role": "OWNER",
+      "title": "Check the dashboard and weekly summary",
+      "steps": ["Open the dashboard each morning", "See today's orders, orders waiting to pack and low or sold-out sizes", "Open the weekly summary"],
+      "cases": ["C33", "C34"]
+    }
+  ],
+  "cases": [
+    {"id": "C1", "title": "Customer orders one pair", "rules": ["R2", "R3", "R14", "R15", "R26"], "kind": "happy", "expect": "Jordan orders Air Jordan 1 Chicago (price 180.00) in size 43, which had 3 pairs left. One order is created with status Paid, a unique order number, the placed-at time, one line of quantity 1 at unit price 180.00, and a total of 180.00. Size 43 now has 2 pairs left."},
+    {"id": "C2", "title": "Order with two different sneakers", "rules": ["R15", "R3"], "kind": "happy", "expect": "Jordan orders Air Jordan 1 Chicago size 43 (180.00) and Dunk Low Panda size 42 (110.00). The order total is 290.00, and each of those sizes has one pair fewer."},
+    {"id": "C3", "title": "Sold-out size cannot be ordered", "rules": ["R1"], "kind": "refusal", "expect": "Air Jordan 1 Chicago size 44 has 0 pairs left and shows Sold out on the sneaker page. It cannot be picked or added; no order is created and pairs left stays 0."},
+    {"id": "C4", "title": "Two pairs of one size refused", "rules": ["R8"], "kind": "refusal", "expect": "Trying to order quantity 2 of size 43 is refused with a message that only one pair per size is allowed; no order is created and size 43 keeps its 3 pairs."},
+    {"id": "C5", "title": "Same size twice on one order refused", "rules": ["R9"], "kind": "refusal", "expect": "An order with two lines for Air Jordan 1 Chicago size 43 is refused; no order is created and pairs left are unchanged."},
+    {"id": "C6", "title": "Two buyers race for the last pair", "rules": ["R10", "R20"], "kind": "refusal", "expect": "Size 42 has 1 pair left. Jordan confirms checkout first and gets a Paid order; size 42 goes to 0. The second buyer is shown 'Just sold out', no order is created for them, and size 42 stays at 0, never -1."},
+    {"id": "C7", "title": "Hidden sneaker is not public", "rules": ["R5"], "kind": "refusal", "expect": "A sneaker with Shown in catalogue turned off does not appear in the catalogue, and opening its page as a visitor or customer shows not found."},
+    {"id": "C8", "title": "Browse without signing in, sign in to order", "rules": ["R6"], "kind": "happy", "expect": "A visitor who is not signed in can see the catalogue and sneaker pages with prices and pairs left per size. When they go to check out they are asked to sign in, and no order is created until they do."},
+    {"id": "C9", "title": "Customer sees only their own orders", "rules": ["R7"], "kind": "refusal", "expect": "Jordan's My orders shows his 3 orders and none belonging to other customers; opening another customer's order is refused."},
+    {"id": "C10", "title": "Later price change leaves past orders alone", "rules": ["R14"], "kind": "happy", "expect": "After Jordan's order at 180.00, the owner changes Air Jordan 1 Chicago to 200.00. Jordan's order still shows unit price 180.00 and total 180.00; a new order would use 200.00."},
+    {"id": "C11", "title": "Return requested within 30 days", "rules": ["R11", "R12", "R23"], "kind": "happy", "expect": "Jordan's Delivered order placed 12 days ago shows a Return button (18 days left). He gives the reason 'Too small' and the order becomes Return requested; the owner gets a notification."},
+    {"id": "C12", "title": "Return refused after 30 days", "rules": ["R11"], "kind": "refusal", "expect": "A Delivered order placed 31 days ago shows no Return button, and a return request for it is refused; it stays Delivered."},
+    {"id": "C13", "title": "Return window closes at exactly 30 days", "rules": ["R11"], "kind": "edge", "expect": "An order placed exactly 30 days ago has 0 return days left: the Return button is hidden and a return request is refused."},
+    {"id": "C14", "title": "Return without a reason refused", "rules": ["R12"], "kind": "refusal", "expect": "Requesting a return on a Shipped order without a reason note is refused; the order stays Shipped."},
+    {"id": "C15", "title": "Return before shipping refused", "rules": ["R12"], "kind": "refusal", "expect": "An order that is Paid or Packing shows no Return button and a return request for it is refused; its status doesn't change."},
+    {"id": "C16", "title": "Packing queue is oldest first", "rules": ["R18"], "kind": "happy", "expect": "With a Packing order placed 08:00, Paid orders placed 09:00 and 10:00, and a Shipped order placed 07:00, Priya's packing queue lists 08:00, 09:00, 10:00 in that order and does not show the Shipped order."},
+    {"id": "C17", "title": "Packer starts packing", "rules": ["R17"], "kind": "happy", "expect": "Priya presses Start packing on the 09:00 Paid order and it becomes Packing."},
+    {"id": "C18", "title": "Shipping without tracking refused", "rules": ["R16"], "kind": "refusal", "expect": "Priya presses Mark shipped on a Packing order with no tracking number; it is refused and the order stays Packing."},
+    {"id": "C19", "title": "Packer ships with a tracking number", "rules": ["R16", "R17"], "kind": "happy", "expect": "Priya enters tracking number 1Z999AA10123456784 and marks the order shipped; it becomes Shipped and Jordan sees the tracking number on his order."},
+    {"id": "C20", "title": "Packer cannot do owner tasks", "rules": ["R18", "R19", "R17"], "kind": "refusal", "expect": "Priya cannot cancel an order, mark one delivered, accept or decline a return, add a sneaker, or change pairs left; each is refused and nothing changes."},
+    {"id": "C21", "title": "Owner cancels and stock comes back", "rules": ["R4", "R17"], "kind": "happy", "expect": "Marcus cancels a Paid order for Air Jordan 1 Chicago size 43 with the note 'Customer asked to cancel'. The order becomes Cancelled and size 43 goes from 2 back to 3 pairs."},
+    {"id": "C22", "title": "Cancel without a note refused", "rules": ["R17"], "kind": "refusal", "expect": "Cancelling a Paid order without a note is refused; the order stays Paid and stock is unchanged."},
+    {"id": "C23", "title": "Cannot cancel a shipped order", "rules": ["R17"], "kind": "refusal", "expect": "A Shipped order offers no Cancel, and a cancel attempt is refused; it stays Shipped and stock is unchanged."},
+    {"id": "C24", "title": "Accepted return restocks the pair", "rules": ["R13", "R17"], "kind": "happy", "expect": "Marcus accepts the return on Jordan's order for size 42, which had 0 pairs left. The order becomes Returned, size 42 now has 1 pair, the order total still shows 180.00, and no refund amount is recorded."},
+    {"id": "C25", "title": "Declined return goes back to Delivered", "rules": ["R17"], "kind": "happy", "expect": "Marcus declines a return request with the note 'Shoes worn outside'. The order goes back to Delivered and pairs left are unchanged. Declining without a note is refused."},
+    {"id": "C26", "title": "Cancelled and returned orders are final", "rules": ["R17"], "kind": "refusal", "expect": "A Cancelled order and a Returned order offer no further moves; any attempt to change their status is refused."},
+    {"id": "C27", "title": "Customer cannot edit or move an order", "rules": ["R27"], "kind": "refusal", "expect": "Jordan cannot change the address, lines, total or status of a placed order, and cannot start packing, ship or cancel it; each attempt is refused."},
+    {"id": "C28", "title": "Owner adds a sneaker and sizes", "rules": ["R21", "R19"], "kind": "happy", "expect": "Marcus adds Dunk Low Panda with SKU DD1391-100, price 110.00 and sizes 41, 42, 43 with 2 pairs each. A second sneaker with SKU DD1391-100 is refused, and adding size 42 again to Dunk Low Panda is refused."},
+    {"id": "C29", "title": "Negative stock and zero price refused", "rules": ["R20"], "kind": "refusal", "expect": "Setting pairs left to -1 is refused and setting a sneaker's price to 0.00 is refused; the saved values stay as they were."},
+    {"id": "C30", "title": "Low and sold-out sizes flagged", "rules": ["R22", "R23"], "kind": "edge", "expect": "An order takes size 43 from 2 to 1 pair: it is highlighted Low and the owner is notified. The next order takes it to 0: it is highlighted Sold out and the owner is notified again."},
+    {"id": "C31", "title": "Packers told about new orders", "rules": ["R24", "R23"], "kind": "happy", "expect": "When Jordan's order is placed, Priya gets a notification that a new order is waiting to be packed, and Marcus gets a new-order notification."},
+    {"id": "C32", "title": "Owner marks an order delivered", "rules": ["R17"], "kind": "happy", "expect": "Marcus marks a Shipped order delivered and it becomes Delivered; marking a Packing order delivered is refused."},
+    {"id": "C33", "title": "Dashboard counts", "rules": ["R28", "R22"], "kind": "happy", "expect": "With 3 orders placed today, 2 orders Paid and 1 Packing, the dashboard shows Today's orders 3 and Waiting to pack 3, and lists size 43 (1 pair, Low) and size 44 (0 pairs, Sold out)."},
+    {"id": "C34", "title": "Weekly summary numbers", "rules": ["R25"], "kind": "happy", "expect": "In a week with five orders (A: AJ1 size 43, 180.00; B: AJ1 size 42 + Dunk size 42, 290.00; C: Dunk size 43, 110.00, cancelled; D: AJ1 size 43, 180.00, returned; E: AJ1 size 42, 180.00), the summary shows 4 orders, revenue 650.00, best-selling sneaker Air Jordan 1 Chicago with 3 pairs, and best-selling size 42 with 3 pairs."}
+  ]
+}

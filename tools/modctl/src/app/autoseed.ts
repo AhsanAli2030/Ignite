@@ -950,7 +950,12 @@ function value(f: FieldModel, c: Ctx): unknown {
       if (has(n, 'guests', 'adults', 'people', 'attendees', 'party')) return r.int(1, 6);
       if (has(n, 'capacity', 'seats', 'beds', 'size', 'spaces')) return r.int(2, 40);
       if (has(n, 'rating', 'stars')) return r.pick([3, 4, 4, 5, 5]) * (has(n, 'x100') ? 100 : has(n, 'x10') ? 10 : 1);
+      // a match's goals, runs or points per side: a believable scoreline, not a random number up to 100
+      if (has(n, 'goals', 'tries', 'sets', 'frames', 'wickets')) return r.pick([0, 0, 1, 1, 1, 2, 2, 3, 4]);
+      if (/^(home|away)(score|points)$/.test(n)) return r.pick([0, 1, 1, 2, 2, 3, 4]);
       if (has(n, 'score')) return r.int(0, 10);
+      if (has(n, 'shirt', 'jersey', 'squadnumber')) return r.int(1, 30);
+      if (has(n, 'matchweek', 'gameweek', 'round', 'week')) return r.int(1, 12);
       if (n === 'age' || n.endsWith('age')) return r.int(18, 80);
       if (has(n, 'year')) return r.int(2015, 2026);
       if (has(n, 'duration', 'minutes', 'mins', 'length')) return r.pick([30, 45, 60, 90]);

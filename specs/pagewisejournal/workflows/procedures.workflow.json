@@ -1,0 +1,15 @@
+{"kind": "procedures", "procedures": [
+  {
+    "name": "openToday",
+    "label": "Open today's entry",
+    "roles": "OWNER",
+    "input": {"date": {"type": "date", "required": true, "label": "Today (device date)"}},
+    "steps": [
+      {"find": "JournalEntry", "where": {"entryDate": "$input.date"}, "as": "e", "require": false},
+      {"if": {"$e.id": {"isNull": true}}, "then": [
+        {"create": "JournalEntry", "data": {"entryDate": "$input.date", "body": ""}, "as": "e"}
+      ]}
+    ],
+    "returns": {"id": "$e.id"}
+  }
+]}

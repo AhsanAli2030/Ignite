@@ -1,0 +1,24 @@
+{"actors": {"admin": {"role": "ADMIN"}}, "cases": [
+  {"id": "C2", "title": "A driver cannot create a job", "rules": ["R2"], "actors": {"d": {"role": "DRIVER"}}, "steps": [
+    {
+      "as": "d",
+      "do": "createJob",
+      "with": {"customer": "ref:Customer:name=Leo Dubois", "pickupAddress": "4 Mill Lane", "dropoffAddress": "12 High Street", "recipientName": "Jo Bell", "deliverBy": "now+5h"},
+      "expect": 403
+    }
+  ]},
+  {"id": "C4", "title": "Deliver-by in the past or missing details are refused", "rules": ["R6"], "actors": {"p": {"role": "DISPATCHER"}}, "steps": [
+    {
+      "as": "p",
+      "do": "createJob",
+      "with": {"customer": "ref:Customer:name=Leo Dubois", "pickupAddress": "4 Mill Lane", "dropoffAddress": "12 High Street", "recipientName": "Jo Bell", "deliverBy": "now-1h"},
+      "expect": "refused"
+    },
+    {
+      "as": "p",
+      "do": "createJob",
+      "with": {"customer": "ref:Customer:name=Leo Dubois", "pickupAddress": "4 Mill Lane", "recipientName": "Jo Bell", "deliverBy": "now+5h"},
+      "expect": "refused"
+    }
+  ]}
+]}

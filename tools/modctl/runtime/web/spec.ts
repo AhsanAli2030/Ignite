@@ -95,12 +95,43 @@ export function publicHome(): string {
   return s ? pathFor(s.home) : '/';
 }
 
-/** Where a signed-in user with these roles lands. */
+/** Can people with these roles open this page (its area's access, then its own roles)? */
+export function canOpen(page: PageSpec, roles: readonly string[]): boolean {
+  const access = SPEC.surfaces[page.surface]?.access;
+  if (access && access !== 'public' && !hasAny(roles, access)) return false;
+  return !page.roles?.length || hasAny(roles, page.roles);
+}
+
+/** Where a signed-in user with these roles lands: the first landing rule for them whose page they may open. */
 export function landingFor(roles: readonly string[]): string {
   for (const rule of SPEC.auth.landing) {
-    if (rule.roles.length === 0 || roles.some((r) => rule.roles.includes(r))) return pathFor(rule.page);
+    if (rule.roles.length && !roles.some((r) => rule.roles.includes(r))) continue;
+    const page = SPEC.pages[rule.page];
+    if (page && !canOpen(page, roles)) continue;
+    return pathFor(rule.page);
   }
-  return '/';
+  // no rule fits: the home of the first signed-in area they may open, before any public page
+  const area = Object.values(SPEC.surfaces).find((s) => s.access !== 'public' && hasAny(roles, s.access as string[]) && SPEC.pages[s.home]);
+  return area ? pathFor(area.home) : '/';
+}
+
+/** The sign-in, sign-up and email pages: never somewhere to come back to after signing in. */
+const ACCOUNT_PATHS = /^\/(login|forgot|sign-in-link|signup|two-factor|reset\/|verify\/|magic\/|invite\/)/;
+
+/**
+ * Where to go once signed in. `?next` wins only when it is a real page this person came for (a shared record, a
+ * page behind the sign-in): never a sign-in or sign-up page, never a public area's home (the visitor clicked "Sign
+ * in" there, they didn't come for it), never a page their roles can't open. Else `href`, else their landing page.
+ */
+export function afterSignIn(next: string | undefined, roles: readonly string[], href?: string): string {
+  if (next && next.startsWith('/') && !next.startsWith('//')) {
+    const path = next.split(/[?#]/)[0].replace(/(.)\/$/, '$1') || '/';
+    const { page, flow } = pageForPath(path);
+    const publicHome = !!page && SPEC.surfaces[page.surface]?.access === 'public' && SPEC.surfaces[page.surface]?.home === page.id;
+    const useful = flow ? true : page ? page.layout !== 'auth' && !publicHome && canOpen(page, roles) : !ACCOUNT_PATHS.test(path) && path !== '/';
+    if (useful) return next;
+  }
+  return href ?? landingFor(roles);
 }
 
 export function roleLabel(role: string): string {

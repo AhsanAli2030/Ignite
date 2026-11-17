@@ -1,0 +1,15 @@
+{"actors": {"admin": {"role": "ADMIN"}}, "cases": [
+  {"id": "C28", "title": "Reception cannot open the session notes list", "rules": ["R9"], "actors": {"p": {"role": "RECEPTION"}}, "steps": [
+    {"list": "SessionNote", "query": {"limit": 5}, "as": "p", "save": "notes", "expect": 403}
+  ]},
+  {"id": "C42", "title": "Marking a callback done", "rules": ["R29", "R19"], "actors": {"rec": {"role": "RECEPTION"}, "th": {"role": "THERAPIST"}}, "steps": [
+    {"list": "CallbackRequest", "query": {"state": "OPEN", "limit": 1}, "as": "rec", "save": "cb"},
+    {"as": "th", "do": "callbackRequestFlow.markCalled", "on": "$cb.data.0", "expect": 403},
+    {"read": "CallbackRequest", "on": "$cb.data.0", "as": "rec", "save": "still", "check": [{"path": "$still.state", "equals": "OPEN"}]},
+    {"as": "rec", "do": "callbackRequestFlow.markCalled", "on": "$cb.data.0"},
+    {"read": "CallbackRequest", "on": "$cb.data.0", "as": "rec", "save": "after", "check": [
+      {"path": "$after.state", "equals": "DONE"},
+      {"path": "$after.completedAt", "isNull": false}
+    ]}
+  ]}
+]}

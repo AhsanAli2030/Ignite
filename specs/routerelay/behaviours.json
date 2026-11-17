@@ -1,0 +1,121 @@
+{
+  "rules": [
+    {"id": "R1", "text": "A job cannot be marked delivered without a photo of the parcel at the door, taken with the driver's phone camera; no signature is asked for.", "kind": "validation", "mechanism": "workflow", "why": "Guard on the deliver move: proof photo must be present."},
+    {"id": "R2", "text": "Only dispatchers create jobs, typed in when a customer phones or emails; customers and drivers never book or create jobs.", "kind": "permission", "mechanism": "capability", "why": "Create permission on job limited to the dispatcher role."},
+    {"id": "R3", "text": "A new job always starts as Unassigned with no driver and shows on the live map and jobs list straight away.", "kind": "automation", "mechanism": "workflow", "why": "Initial state of the job lifecycle."},
+    {"id": "R4", "text": "Every job gets its own unique reference automatically when it is created (e.g. JOB-0001); the dispatcher does not type it.", "kind": "automation", "mechanism": "capability", "why": "Auto-numbered reference field."},
+    {"id": "R5", "text": "Choosing a customer on the new job form fills in the pickup address from the customer's usual pickup address; the dispatcher can change it.", "kind": "automation", "mechanism": "workflow", "why": "Form default from the related customer."},
+    {"id": "R6", "text": "A job needs a customer, pickup address, drop-off address, recipient name, priority and deliver-by time; a deliver-by time in the past is refused when the job is created.", "kind": "validation", "mechanism": "workflow", "why": "Required fields plus a create-time check on deliver-by."},
+    {"id": "R7", "text": "Assigning or reassigning a job needs a driver to be chosen, and that driver must be on shift.", "kind": "validation", "mechanism": "workflow", "why": "Guard on the assign and reassign moves."},
+    {"id": "R8", "text": "Only dispatchers assign, reassign and cancel jobs.", "kind": "permission", "mechanism": "workflow", "why": "Move roles on the job lifecycle."},
+    {"id": "R9", "text": "Drivers see only jobs assigned to them, and only the assigned driver can mark a job picked up, delivered or could not deliver.", "kind": "permission", "mechanism": "capability", "why": "Row scoping by the signed-in driver, plus move roles."},
+    {"id": "R10", "text": "Drivers cannot change a job's details (customer, addresses, recipient, deliver-by, price, driver); they only move it, add the proof photo and write a failure note.", "kind": "permission", "mechanism": "capability", "why": "Field-level edit permission."},
+    {"id": "R11", "text": "Marking a job picked up records the time it was picked up; marking it delivered records the delivered-at time.", "kind": "automation", "mechanism": "workflow", "why": "Transition hooks set the timestamps."},
+    {"id": "R12", "text": "Marking a job as could not deliver needs a note saying why (e.g. nobody home).", "kind": "validation", "mechanism": "workflow", "why": "needsNote on the fail move."},
+    {"id": "R13", "text": "A failed job returns to the dispatcher's queue with the driver's note so it can be reassigned or cancelled.", "kind": "automation", "mechanism": "workflow", "why": "FAILED is not final; reassign and cancel lead out of it."},
+    {"id": "R14", "text": "A dispatcher can reassign a job that is already picked up (e.g. when a van breaks down) to another driver without marking it failed; the reason note is optional.", "kind": "permission", "mechanism": "workflow", "why": "Reassign move from PICKED_UP to ASSIGNED."},
+    {"id": "R15", "text": "On the live map a dispatcher can pick a driver, see that driver's open jobs, tick several and reassign them all to one other driver in one go; each job follows the normal reassign rules.", "kind": "automation", "mechanism": "workflow", "why": "Bulk action running the assign/reassign move per selected job."},
+    {"id": "R16", "text": "Cancelling a job needs a note; a job can be cancelled only while Unassigned, Assigned or Failed, never once picked up or delivered.", "kind": "validation", "mechanism": "workflow", "why": "Cancel move from-states and needsNote."},
+    {"id": "R17", "text": "Delivered and Cancelled jobs are finished and cannot be moved again.", "kind": "validation", "mechanism": "workflow", "why": "Final states in the lifecycle."},
+    {"id": "R18", "text": "A job is at risk when it is still Unassigned or Assigned (not yet picked up) and the time is 30 minutes or less before its deliver-by time.", "kind": "computation", "mechanism": "workflow", "why": "Scheduled check against deliver-by minus 30 minutes."},
+    {"id": "R19", "text": "At-risk and failed jobs show in red on the dispatcher's live map and jobs list.", "kind": "computation", "mechanism": "capability", "why": "Conditional styling on job state and at-risk flag."},
+    {"id": "R20", "text": "Dispatchers get an in-app alert immediately when a driver marks a job as could not deliver.", "kind": "automation", "mechanism": "workflow", "why": "Hook on the fail move notifies dispatchers."},
+    {"id": "R21", "text": "Dispatchers get an in-app alert once when a job becomes at risk.", "kind": "automation", "mechanism": "workflow", "why": "Scheduled at-risk check notifies dispatchers once per job."},
+    {"id": "R22", "text": "Drivers receive no alerts.", "kind": "permission", "mechanism": "capability", "why": "Notifications target only the dispatcher role."},
+    {"id": "R23", "text": "While a driver is on shift their phone reports their position, which updates their last latitude, longitude and last seen time, and they move live on the dispatcher's map; drivers off shift are not shown on the map.", "kind": "automation", "mechanism": "capability", "why": "Location reporter and live map markers (dispatch live position); no automatic matching is used, dispatchers assign by hand."},
+    {"id": "R24", "text": "The live map shows unassigned jobs at their pickup position; a job with no pickup coordinates is listed beside the map instead of pinned.", "kind": "computation", "mechanism": "capability", "why": "Map pins from pickup latitude/longitude; there is no address lookup."},
+    {"id": "R25", "text": "A driver's Next job is their open job to do next: picked-up jobs come before assigned ones, and within each the earliest deliver-by comes first.", "kind": "computation", "mechanism": "capability", "why": "Sorted query over the driver's own Assigned and Picked-up jobs."},
+    {"id": "R26", "text": "My jobs lists the driver's remaining Assigned and Picked-up jobs; History lists the driver's Delivered and Failed jobs.", "kind": "computation", "mechanism": "capability", "why": "Filtered lists scoped to the signed-in driver."},
+    {"id": "R27", "text": "A job is late when it was delivered after its deliver-by time, or is still not delivered once its deliver-by time has passed.", "kind": "computation", "mechanism": "capability", "why": "Derived from deliver-by and delivered-at."},
+    {"id": "R28", "text": "The daily summary counts today's jobs delivered, failed and late; the weekly reports count deliveries per driver and average the time from pickup to delivery.", "kind": "computation", "mechanism": "capability", "why": "Report aggregates."},
+    {"id": "R29", "text": "A job's price is optional, typed by the dispatcher in US dollars, and cannot be negative; it is recorded, nothing is charged.", "kind": "validation", "mechanism": "capability", "why": "Money field with a minimum of zero."},
+    {"id": "R30", "text": "Only dispatchers add and edit customers and drivers, including a driver's vehicle and on-shift status.", "kind": "permission", "mechanism": "capability", "why": "Create/update permission on customer and driver records."},
+    {"id": "R31", "text": "Each driver signs in as themselves and is linked to exactly one driver record.", "kind": "permission", "mechanism": "capability", "why": "Driver record tied to a sign-in."}
+  ],
+  "calculations": [
+    {"id": "K1", "name": "At-risk from (minutes of the day)", "formula": "deliverBy - 30", "examples": [
+      {"given": {"deliverBy": 900}, "expect": 870},
+      {"given": {"deliverBy": 30}, "expect": 0}
+    ]},
+    {"id": "K2", "name": "Pickup-to-delivery time (minutes)", "formula": "deliveredAt - pickedUpAt", "examples": [
+      {"given": {"deliveredAt": 815, "pickedUpAt": 785}, "expect": 30},
+      {"given": {"deliveredAt": 785, "pickedUpAt": 785}, "expect": 0}
+    ]},
+    {"id": "K3", "name": "Average pickup-to-delivery time for a week (minutes)", "formula": "round(totalMinutes / deliveries)", "examples": [
+      {"given": {"totalMinutes": 125, "deliveries": 3}, "expect": 42},
+      {"given": {"totalMinutes": 30, "deliveries": 1}, "expect": 30}
+    ]},
+    {"id": "K4", "name": "Minutes late", "formula": "max(0, deliveredAt - deliverBy)", "examples": [
+      {"given": {"deliveredAt": 850, "deliverBy": 840}, "expect": 10},
+      {"given": {"deliveredAt": 840, "deliverBy": 840}, "expect": 0},
+      {"given": {"deliveredAt": 820, "deliverBy": 840}, "expect": 0}
+    ]}
+  ],
+  "journeys": [
+    {
+      "id": "J1",
+      "role": "DISPATCHER",
+      "title": "Take a phoned-in job and dispatch it",
+      "steps": ["Open New job", "Choose the customer (usual pickup address fills in)", "Type drop-off, recipient, priority and deliver-by", "Save: the job appears as Unassigned on the live map", "Pick an on-shift driver and assign the job"],
+      "cases": ["C1", "C2", "C3", "C4", "C5", "C6", "C7", "C27", "C28", "C29"]
+    },
+    {
+      "id": "J2",
+      "role": "DRIVER",
+      "title": "Do the next job",
+      "steps": ["Open Next job", "Drive to pickup and press Mark picked up", "Drive to drop-off and press Mark delivered", "Take the photo of the parcel at the door"],
+      "cases": ["C8", "C9", "C10", "C11", "C12", "C22", "C23", "C24", "C26"]
+    },
+    {"id": "J3", "role": "DRIVER", "title": "Report a delivery that could not be made", "steps": ["On the picked-up job press Could not deliver", "Write why", "Submit"], "cases": ["C13", "C14"]},
+    {
+      "id": "J4",
+      "role": "DISPATCHER",
+      "title": "Handle failed and late-running jobs",
+      "steps": ["See the alert or the red job on the map", "Open the job and read the note", "Reassign it to another driver or cancel it"],
+      "cases": ["C15", "C17", "C18", "C19", "C20", "C21"]
+    },
+    {"id": "J5", "role": "DISPATCHER", "title": "Move a broken-down driver's jobs", "steps": ["Pick the driver on the live map", "Tick their open jobs", "Press Reassign and choose another driver"], "cases": [
+      "C16",
+      "C25"
+    ]},
+    {"id": "J6", "role": "DISPATCHER", "title": "Check how the day and week went", "steps": ["Open Daily summary", "Open Deliveries per driver", "Open Average pickup-to-delivery time"], "cases": [
+      "C30",
+      "C31",
+      "C32"
+    ]}
+  ],
+  "cases": [
+    {"id": "C1", "title": "Priya types in a phoned-in job", "rules": ["R2", "R3", "R4", "R6"], "kind": "happy", "expect": "Priya creates a Standard job for customer Acme Florists, drop-off 12 High Street, recipient Jo Bell, deliver-by 15:00 later today. The job is Unassigned with no driver, has a new unique reference, and shows on the live map and the jobs list straight away."},
+    {"id": "C2", "title": "A driver cannot create a job", "rules": ["R2"], "kind": "refusal", "expect": "Marcus tries to create a job and is refused; no job is created."},
+    {"id": "C3", "title": "Usual pickup address fills in", "rules": ["R5"], "kind": "happy", "expect": "Acme Florists' usual pickup address is 4 Mill Lane; choosing Acme on New job fills the pickup address with 4 Mill Lane, and Priya can change it before saving."},
+    {"id": "C4", "title": "Deliver-by in the past or missing details are refused", "rules": ["R6"], "kind": "refusal", "expect": "Creating a job with a deliver-by time one hour ago is refused, and so is a job with no drop-off address; no job is created."},
+    {"id": "C5", "title": "Priya assigns the job to Marcus", "rules": ["R7", "R8", "R25", "R26"], "kind": "happy", "expect": "Marcus is on shift; Priya assigns the job to him. The job is Assigned with driver Marcus, and it appears in Marcus's My jobs and, as his only open job, on his Next job screen."},
+    {"id": "C6", "title": "Assigning to an off-shift driver or with no driver is refused", "rules": ["R7"], "kind": "refusal", "expect": "Assigning the job to Dan, who is off shift, is refused, and assigning with no driver chosen is refused; the job stays Unassigned with no driver."},
+    {"id": "C7", "title": "A driver cannot assign, reassign or cancel", "rules": ["R8"], "kind": "refusal", "expect": "Marcus tries to reassign one of his jobs to Dan and to cancel another; both are refused and the jobs are unchanged."},
+    {"id": "C8", "title": "Marcus picks up the parcel", "rules": ["R11", "R9"], "kind": "happy", "expect": "At 13:05 Marcus presses Mark picked up on his assigned job; the job is Picked up and its picked-up time is 13:05."},
+    {"id": "C9", "title": "Delivered without a photo is refused", "rules": ["R1"], "kind": "refusal", "expect": "Marcus tries to mark the picked-up job delivered without a photo; it is refused and the job stays Picked up with no delivered-at time."},
+    {"id": "C10", "title": "Delivered with a photo", "rules": ["R1", "R11", "R17"], "kind": "happy", "expect": "At 13:40 Marcus takes the door photo and marks the job delivered; no signature is asked for. The job is Delivered, delivered-at is 13:40, the photo is saved, pickup-to-delivery time is 35 minutes, and with deliver-by 15:00 it is 0 minutes late. Trying any further move on it is refused."},
+    {"id": "C11", "title": "Marcus cannot see or move Dan's jobs", "rules": ["R9"], "kind": "refusal", "expect": "A job assigned to Dan does not appear in Marcus's Next job, My jobs or History, opening it directly is refused, and Marcus's attempt to mark it picked up is refused; the job stays as it was."},
+    {"id": "C12", "title": "Drivers cannot edit job details", "rules": ["R10"], "kind": "refusal", "expect": "Marcus tries to change the drop-off address and the price of his assigned job; both are refused and the job keeps its original address and price."},
+    {"id": "C13", "title": "Could not deliver without a note is refused", "rules": ["R12"], "kind": "refusal", "expect": "Marcus presses Could not deliver on a picked-up job with an empty note; it is refused and the job stays Picked up."},
+    {"id": "C14", "title": "Marcus reports nobody home", "rules": ["R12", "R13", "R19", "R20", "R22"], "kind": "happy", "expect": "Marcus marks the job could not deliver with the note 'Nobody home'. The job is Failed with failure note 'Nobody home', shows in red on Priya's live map and jobs list, Priya gets an alert straight away, Marcus gets no alert, and the job appears in Marcus's History."},
+    {"id": "C15", "title": "Priya reassigns the failed job", "rules": ["R13", "R7"], "kind": "happy", "expect": "Priya reassigns the failed job to Dan, who is on shift. The job is Assigned with driver Dan, the failure note 'Nobody home' is still on it, and it is no longer red."},
+    {"id": "C16", "title": "Reassign a picked-up job without failing it", "rules": ["R14", "R7"], "kind": "happy", "expect": "Marcus's van breaks down holding a picked-up job; Priya reassigns it to Dan with no note. The job goes straight to Assigned with driver Dan, it is never Failed, and it leaves Marcus's My jobs and appears in Dan's."},
+    {"id": "C17", "title": "Cancel needs a note and is refused after pickup", "rules": ["R16", "R8"], "kind": "refusal", "expect": "Cancelling an Assigned job with no note is refused; cancelling a Picked-up job is refused even with a note. Both jobs keep their status."},
+    {"id": "C18", "title": "Cancel an unassigned job", "rules": ["R16", "R17"], "kind": "happy", "expect": "Priya cancels an Unassigned job with the note 'Customer called off'; the job is Cancelled, and any later attempt to assign it is refused."},
+    {"id": "C19", "title": "A job becomes at risk", "rules": ["R18", "R19", "R21"], "kind": "happy", "expect": "An Assigned job with deliver-by 15:00 is not at risk at 14:29; at 14:30 it is at risk, shows in red on the live map and jobs list, and Priya gets one alert, not a second one at 14:40. Marcus gets no alert."},
+    {"id": "C20", "title": "A picked-up job is not at risk", "rules": ["R18"], "kind": "edge", "expect": "A job picked up at 14:20 with deliver-by 15:00 is not at risk at 14:45 and no at-risk alert is sent."},
+    {"id": "C21", "title": "An unassigned job also becomes at risk", "rules": ["R18", "R21"], "kind": "edge", "expect": "An Unassigned job with deliver-by 12:00 is at risk at 11:30, shows red, and Priya is alerted once."},
+    {"id": "C22", "title": "Next job order", "rules": ["R25"], "kind": "happy", "expect": "Marcus has a picked-up job due 16:00 and assigned jobs due 15:00 and 15:30; Next job shows the picked-up job due 16:00. Once it is delivered, Next job shows the assigned job due 15:00."},
+    {"id": "C23", "title": "My jobs and History", "rules": ["R26"], "kind": "happy", "expect": "Marcus has 2 Assigned, 1 Picked up, 3 Delivered and 1 Failed job; My jobs lists 3 jobs and History lists 4."},
+    {"id": "C24", "title": "Driver position shows live on the map", "rules": ["R23", "R31"], "kind": "happy", "expect": "Marcus is on shift and signed in on his phone; when his phone reports a new position, his driver record's last latitude, longitude and last seen time update and his marker moves on Priya's live map. Dan, off shift, has no marker."},
+    {"id": "C25", "title": "Bulk reassign a broken-down driver's jobs", "rules": ["R15", "R14", "R7"], "kind": "happy", "expect": "Priya picks Marcus on the map, ticks his 2 Assigned jobs and 1 Picked-up job, presses Reassign and chooses Dan. All 3 jobs are Assigned with driver Dan and none is Failed. Choosing off-shift driver Sam instead is refused and all 3 stay with Marcus."},
+    {"id": "C26", "title": "Driver sign-in sees only their own record", "rules": ["R31", "R30"], "kind": "refusal", "expect": "Marcus signed in is linked to the Marcus driver record; his attempt to change his own vehicle, switch Dan's shift or edit a customer is refused."},
+    {"id": "C27", "title": "Jobs without pickup coordinates", "rules": ["R24"], "kind": "edge", "expect": "An Unassigned job with pickup coordinates is pinned on the live map at its pickup; an Unassigned job with no coordinates is listed beside the map instead, and both can be assigned."},
+    {"id": "C28", "title": "Price is recorded, never negative", "rules": ["R29"], "kind": "refusal", "expect": "Priya saves a job with price 18.50 and it shows as $18.50 (1850 cents); a price of -5.00 is refused; a job with no price saves fine."},
+    {"id": "C29", "title": "Dispatcher manages customers and drivers", "rules": ["R30"], "kind": "happy", "expect": "Priya adds customer Acme Florists with a phone number and adds driver Dan with vehicle Car, then sets Dan on shift; Dan can now be assigned jobs."},
+    {"id": "C30", "title": "Daily summary", "rules": ["R27", "R28"], "kind": "happy", "expect": "Today 5 jobs were delivered (one delivered at 14:10 with deliver-by 14:00, 10 minutes late), 1 failed, and 1 Assigned job's deliver-by of 11:00 has passed. The summary shows delivered 5, failed 1, late 2."},
+    {"id": "C31", "title": "Deliveries per driver this week", "rules": ["R28"], "kind": "happy", "expect": "This week Marcus delivered 3 jobs and Dan 2, and Marcus had 1 failed job; the report shows Marcus 3 and Dan 2."},
+    {"id": "C32", "title": "Average pickup-to-delivery time this week", "rules": ["R28", "R11"], "kind": "happy", "expect": "This week's three deliveries took 30, 45 and 50 minutes from pickup; the average shown is 42 minutes (125 / 3 rounded). Failed jobs are not counted."}
+  ]
+}

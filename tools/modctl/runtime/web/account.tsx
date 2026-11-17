@@ -27,7 +27,7 @@ import { useAuthStore } from '@/lib/stores';
 import { cn } from '@/lib/utils';
 import { account, errorCode, errorMessage, fieldErrors, workspaces, type SignInAnswer } from './api';
 import { AuthLayout } from './auth';
-import { landingFor, pathFor, SPEC } from './spec';
+import { afterSignIn, landingFor, pathFor, SPEC } from './spec';
 import { OtpInput } from './controls';
 import { t } from './text';
 import { useWorkspace, withWorkspaceRole } from './workspace-state';
@@ -54,9 +54,7 @@ export function useSwitchWorkspace() {
 
 /** Where to go after signing in: `next` when it is a page of this app, else the role's landing page. */
 function nextFrom(query: URLSearchParams | null, roles: string[]): string {
-  const next = query?.get('next');
-  if (next && next.startsWith('/') && !next.startsWith('//')) return next;
-  return landingFor(roles);
+  return afterSignIn(query?.get('next') ?? undefined, roles);
 }
 
 /**

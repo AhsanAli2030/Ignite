@@ -9,7 +9,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { tool } from '@anthropic-ai/claude-agent-sdk';
 import { z } from 'zod';
-import { COMPONENTS, type Brief, type ComponentSpec, type RawEntity, type RawRole, type RawWorkflow, type ScreensPlan } from 'studio-shared';
+import { COMPONENTS, publicSiteOf, type Brief, type ComponentSpec, type PublicSite, type RawEntity, type RawRole, type RawWorkflow, type ScreensPlan } from 'studio-shared';
 import { componentsForScreens, plannedComponents } from './components-plan.ts';
 import { def, doneTool, reply, zodWhy, type Agent } from './agent.ts';
 import { log } from './events.ts';
@@ -89,6 +89,68 @@ export function menuLoad(plan: ScreensPlan, surface: string): { role: string; li
   return worst;
 }
 
+/** The page the plan made for one of the brief's screens (by key or title), if any. */
+export function pageForScreen(plan: ScreensPlan, screen: { key: string; title: string }): ScreensPlan['pages'][number] | undefined {
+  return plan.pages.find((p) => norm(p.id) === norm(screen.key)) ?? plan.pages.find((p) => norm(p.title) === norm(screen.title));
+}
+
+/** The areas no one signs in to. */
+const publicAreas = (plan: ScreensPlan) => new Set(Object.entries(plan.surfaces).filter(([, a]) => a.access === 'public').map(([id]) => id));
+
+/**
+ * The way into the app, as the person asked for it (`app.publicSite`): nothing before sign-in unless they wanted it,
+ * so "/" is the sign-in page; never a marketing home they didn't ask for; and everyone lands, once signed in, on the
+ * screen the brief says they start from — never back on a public page. The account menu holds the person's own
+ * things only: the pages they work in are in their area's menu.
+ */
+export function entryProblems(plan: ScreensPlan, brief: Brief, roles: RawRole[]): string[] {
+  const out: string[] = [];
+  const site: PublicSite = publicSiteOf(brief);
+  const open = publicAreas(plan);
+  const signIn = plan.auth.signInPage;
+  const publicScreens = brief.screens.filter((s) => s.kind === 'public');
+  const asked = new Set(publicScreens.map((s) => pageForScreen(plan, s)?.id).filter((x): x is string => !!x));
+  const outside = plan.pages.filter((p) => open.has(p.surface) && p.kind !== 'auth' && !asked.has(p.id));
+  const root = Object.entries(plan.surfaces).find(([, a]) => a.basePath === '/');
+  if (site === 'none') {
+    // legal pages and the like may stay; anything else before sign-in wasn't asked for
+    const extra = outside.filter((p) => p.kind !== 'content');
+    if (extra.length) out.push(`the person wants nothing before sign-in (Public pages: none), but ${extra.slice(0, 5).map((p) => `"${p.id}"`).join(', ')} ${extra.length === 1 ? 'is' : 'are'} public: remove ${extra.length === 1 ? 'it' : 'them'}, or move ${extra.length === 1 ? 'it' : 'them'} into a signed-in area`);
+    if (!root || root[1].access !== 'public' || root[1].home !== signIn) out.push(`the app opens on its sign-in page: the public area at basePath "/" has home "${signIn}" (the sign-in page, kind "auth", path "/") and holds only the sign-in and sign-up pages`);
+  }
+  if (site === 'pages') {
+    const homes = outside.filter((p) => p.kind === 'home');
+    if (homes.length) out.push(`no marketing home (Public pages: only the ones the person named): ${homes.map((p) => `"${p.id}"`).join(', ')} ${homes.length === 1 ? 'goes' : 'go'} — the public area's home is the first of ${publicScreens.map((s) => `"${s.title}"`).join(', ')}`);
+    const home = root && plan.pages.find((p) => p.id === root[1].home);
+    if (root && root[1].access === 'public' && home && !asked.has(home.id) && home.id !== signIn) out.push(`the public area at "/" opens on "${home.id}": make its home the first page the person named (${publicScreens.map((s) => `"${s.title}"`).join(', ')}) or the sign-in page`);
+  }
+  // where each role lands: the screen the brief says it starts from, in an area it works in
+  const pageOf = (id: string | undefined) => plan.pages.find((p) => p.id === id);
+  for (const [who, id] of Object.entries(plan.auth.landing ?? {})) {
+    const p = pageOf(id);
+    if (p && (open.has(p.surface) || p.kind === 'auth')) out.push(`auth.landing "${who}" sends people to "${id}", a public page: everyone signed in lands in an area they work in (their own home there)`);
+  }
+  const roleNames = new Set(roleWords(roles).map((r) => r.name));
+  for (const r of brief.roles) {
+    if (!r.landsOn) continue;
+    const name = [...roleNames].find((n) => norm(n) === norm(r.key) || norm(n) === norm(r.label));
+    const screen = brief.screens.find((s) => s.key === r.landsOn);
+    const page = screen && pageForScreen(plan, screen);
+    if (!name || !page || open.has(page.surface)) continue;
+    if (plan.auth.landing?.[name] !== page.id) out.push(`${name} starts from "${screen!.title}" (the brief): set auth.landing.${name} to "${page.id}"`);
+  }
+  // the account menu: the person's own things (profile, settings, another area they work in), not the way around
+  const menuPages = new Set(Object.values(plan.menus ?? {}).flatMap((sections) => sections.flatMap((x) => x.items.map((i) => i.page).filter(Boolean))));
+  const byRole = ((plan.navbar as { account?: { byRole?: Record<string, { page?: string; label?: string }[]> } }).account?.byRole ?? {}) as Record<string, { page?: string; label?: string }[]>;
+  for (const [who, links] of Object.entries(byRole)) {
+    if (!Array.isArray(links)) continue;
+    const dup = links.filter((l) => l.page && menuPages.has(l.page));
+    if (links.length > 4) out.push(`navbar.account.byRole.${who} has ${links.length} links: the account menu holds the person's own things only (profile, settings, another area they work in) — 4 at most; the pages they work in belong in their area's menu`);
+    else if (dup.length) out.push(`navbar.account.byRole.${who} repeats ${dup.map((l) => `"${l.page}"`).join(', ')} from the area's menu: people get around through the menu, so the account menu keeps only their profile, settings and other areas`);
+  }
+  return out;
+}
+
 function qualityProblems(plan: ScreensPlan, ctx: ScreensCtx, entities: RawEntity[], roles: RawRole[]): string[] {
   const out: string[] = [];
   // every component the person asked for is on a page; a page that places an element is a designed page
@@ -100,16 +162,14 @@ function qualityProblems(plan: ScreensPlan, ctx: ScreensCtx, entities: RawEntity
   }
   for (const p of plan.pages) for (const id of p.components ?? []) if (!(id in COMPONENTS) && !ctx.brief.components.some((c) => c.id === id)) out.push(`page "${p.id}": "${id}" is not one of the brief's components`);
   const want = Math.max(24, Math.ceil(3 * ctx.brief.roles.length + 1.5 * entities.length));
-  if (plan.pages.length < want) out.push(`pages: ${plan.pages.length} of at least ${want} — every record needs a list and a record page, every role a dashboard, plus inbox, profile and settings`);
+  if (plan.pages.length < want) out.push(`pages: ${plan.pages.length} of at least ${want} — every record needs a list and a record page, every role a home of its own, plus inbox, profile and settings`);
   for (const r of ctx.brief.records) {
     const e = entities.find((x) => norm(x.model) === norm(r.key) || norm(x.model) === norm(r.label));
     if (!e) continue;
     const about = plan.pages.filter((p) => p.entity === e.model).length;
     if (about < 2) out.push(`${e.model} (from the brief) needs at least two pages about it (entity "${e.model}"): a list and a record page, or a record page and a form`);
   }
-  for (const role of roleWords(roles).map((r) => r.name)) {
-    if (!plan.pages.some((p) => p.kind === 'dashboard' && (!p.roles || p.roles.split('|').includes(role)))) out.push(`${role} has no dashboard (kind "dashboard" with KPIs and charts)`);
-  }
+  out.push(...entryProblems(plan, ctx.brief, roles));
   // people who may message each other need somewhere to do it: a messages page in each area they work in
   const chat = (ctx.base()?.backend as { chat?: { direct?: unknown[]; records?: unknown[] } } | undefined)?.chat;
   if (chat && (chat.direct?.length || chat.records?.length)) {
@@ -296,7 +356,7 @@ export function screensAgent(root: string, ctx: ScreensCtx, on: { onPlan: (plan:
     model: MODEL,
     effort: 'medium',
     maxTurns: 16,
-    system: `${prompt('spec-screens.md')}\n\n---\n\n${screensPack(root)}`,
+    system: `${prompt('spec-screens.md')}\n\n---\n\n${screensPack(root, publicSiteOf(ctx.brief))}`,
     tools: [
       def(tool(
         'set_screens',
@@ -338,6 +398,24 @@ function draftPages(input: string): unknown[] {
  * What the screens agent is told: the brief, the data model and workflows, the direction, and the bar it is held
  * to, named exactly (the roles that need a dashboard, the records that need pages) so its first plan can pass.
  */
+/** The "Public pages" line: what people who aren't signed in may see, as the person chose it. */
+export function publicLine(brief: Brief): string {
+  const site = publicSiteOf(brief);
+  const named = brief.screens.filter((x) => x.kind === 'public').map((x) => `"${x.title}"`);
+  if (site === 'none') return 'Public pages: none. Nobody asked for a website: the app opens on its sign-in page. Plan one public area at basePath "/" whose home is the sign-in page (kind "auth", path "/"), holding only sign-in and sign-up — no home page, no about, no marketing.';
+  if (site === 'pages') return `Public pages: only the ones the person named (${named.join(', ') || 'see the brief'}). The public area at "/" opens on the first of them (or the sign-in page) — no marketing home, no hero landing page.`;
+  return 'Public pages: a website. The person asked for one: a public area at "/" with a home page (kind "home") and the pages a visitor needs, then sign-in.';
+}
+
+/** Where each role starts, from the brief's `landsOn`. */
+function landingLines(brief: Brief): string {
+  const lines = brief.roles.filter((r) => r.landsOn).map((r) => {
+    const sc = brief.screens.find((x) => x.key === r.landsOn);
+    return `- ${r.label} (${r.key}) starts from "${sc?.title ?? r.landsOn}"${sc?.purpose ? `: ${sc.purpose}` : ''}`;
+  });
+  return lines.length ? `Where each person starts once signed in (their auth.landing page):\n${lines.join('\n')}` : '';
+}
+
 export function screensTask(brief: Brief, roles: RawRole[], entities: RawEntity[], workflows: RawWorkflow[], navigation: string, groups?: Record<string, string>, account?: string): string {
   const want = Math.max(24, Math.ceil(3 * brief.roles.length + 1.5 * entities.length));
   const names = roleWords(roles).map((r) => r.name);
@@ -350,12 +428,15 @@ export function screensTask(brief: Brief, roles: RawRole[], entities: RawEntity[
     `<roles>\n${JSON.stringify(roleWords(roles))}\n</roles>`,
     `<data_model>\n${JSON.stringify(compactEntities(entities))}\n</data_model>`,
     `<workflows>\n${JSON.stringify(compactWorkflows(workflows))}\n</workflows>`,
-    `Navigation direction for this app: ${navigation}`,
+    `Navigation direction for this app (the frame its signed-in areas are drawn in): ${navigation}`,
+    publicLine(brief),
+    landingLines(brief),
     account ? `Account control direction for this app: ${account} — navbar.account.signedOut takes the form it gives, and its words and icons are this business's own.` : '',
     [
       '## The bar your plan is checked against',
       `- At least ${want} pages.`,
-      `- A page of kind "dashboard" that each of ${names.join(', ')} may open (a dashboard without "roles" counts for everyone).`,
+      `- Each of ${names.join(', ')} lands, once signed in, on a home of their own in an area they work in (auth.landing per role, never a public page): the screen the brief says they start from, built for their main job — a queue, a day plan, a board, a map, a feed — not a row of KPIs by habit. A "dashboard" with KPIs and charts only for people who watch numbers.`,
+      '- navbar.account.byRole: the person\'s own things only (profile, settings, another area they also work in), at most 4. The pages they work in are in their area\'s menu.',
       records.length ? `- At least two pages about each of these records (their "entity"): ${records.join(', ')}.` : '',
       `- Role expressions are role names joined with | ("${names.slice(-2).join('|')}"): never a list, never commas, never "*". ${groupNames.length ? `The groups you may use: ${groupNames.map((g) => `@${g}`).join(', ')}.` : 'This app has no role groups (no @NAME): write the roles out.'} What outsiders may read is "ui.public", not "api".`,
     ].filter(Boolean).join('\n'),

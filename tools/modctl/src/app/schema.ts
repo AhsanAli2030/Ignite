@@ -17,6 +17,7 @@
  */
 import { z } from 'zod';
 import { FONT_KEYS } from './fonts';
+import { FRAME_IDS } from './views/chrome-lint';
 import { HTML_TAGS, type ViewNode } from './views/types';
 import { WIDGETS, type Prop as WidgetProp } from './views/widgets';
 
@@ -1352,6 +1353,8 @@ export const ViewNodeSchema: z.ZodType<ViewNode> = z.lazy(() => {
 }) as z.ZodType<ViewNode>;
 export const ViewChildrenSchema = z.array(z.union([z.string(), ViewNodeSchema]));
 const ChromeSchema = z.strictObject({
+  /** the area's shape: where its navigation, account control and page title live (views/chrome-lint.ts FRAMES) */
+  frame: z.enum(FRAME_IDS as [string, ...string[]]).optional(),
   class: ViewClass.optional(),
   main: ViewClass.optional(),
   header: ViewChildrenSchema.optional(),

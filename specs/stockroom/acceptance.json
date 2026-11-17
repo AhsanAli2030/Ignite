@@ -1,0 +1,105 @@
+{"actors": {"admin": {"role": "ADMIN"}}, "cases": [
+  {"id": "C5", "title": "Put away without a bin is refused", "rules": ["R14"], "actors": {"r": {"role": "RECEIVER"}}, "steps": [
+    {"read": "Delivery", "on": "seed-delivery-3", "as": "r", "save": "d"},
+    {"as": "r", "do": "deliveryFlow.putAway", "on": "$d", "with": {}, "expect": 400},
+    {"read": "Delivery", "on": "$d", "as": "r", "save": "after", "check": [{"path": "$after.state", "equals": "BOOKED_IN"}]}
+  ]},
+  {"id": "C6", "title": "Book in without a received quantity is refused", "rules": ["R31"], "actors": {"r": {"role": "RECEIVER"}}, "steps": [
+    {"read": "Delivery", "on": "seed-delivery-2", "as": "r", "save": "d"},
+    {"as": "r", "do": "deliveryFlow.bookIn", "on": "$d", "with": {}, "expect": 400},
+    {"read": "Delivery", "on": "$d", "as": "r", "save": "after", "check": [
+      {"path": "$after.state", "equals": "ARRIVED"},
+      {"path": "$after.variancePercent", "equals": 0}
+    ]}
+  ]},
+  {"id": "C7", "title": "Picker cannot move a delivery", "rules": ["R20"], "actors": {"p": {"role": "PICKER"}}, "steps": [
+    {"read": "Delivery", "on": "seed-delivery-1", "as": "p", "save": "d"},
+    {"as": "p", "do": "deliveryFlow.markArrived", "on": "$d", "expect": 403},
+    {"read": "Delivery", "on": "$d", "as": "p", "save": "after", "check": [{"path": "$after.state", "equals": "EXPECTED"}]}
+  ]},
+  {"id": "C12", "title": "Mark short without a note is refused", "rules": ["R9"], "actors": {"p": {"role": "PICKER"}}, "steps": [
+    {"read": "PickLine", "on": "seed-pick-line-1", "as": "p", "save": "l"},
+    {"as": "p", "do": "pickLineFlow.markShort", "on": "$l", "with": {"found": 0}, "expect": 400},
+    {"read": "PickLine", "on": "$l", "as": "p", "save": "after", "check": [{"path": "$after.state", "equals": "TO_PICK"}]}
+  ]},
+  {"id": "C15", "title": "Only a stock controller resolves a short line", "rules": ["R10"], "actors": {"marcus": {"role": "PICKER"}, "elena": {"role": "STOCK_CONTROLLER"}}, "steps": [
+    {"read": "PickLine", "on": "seed-pick-line-2", "as": "elena", "save": "line"},
+    {"as": "marcus", "do": "pickLineFlow.resolveShort", "on": "$line", "with": {"note": "found 4 in B-02-3, sent separately"}, "expect": 403},
+    {"as": "elena", "do": "pickLineFlow.resolveShort", "on": "$line", "with": {}, "expect": "refused"},
+    {"as": "elena", "do": "pickLineFlow.resolveShort", "on": "$line", "with": {"note": "found 4 in B-02-3, sent separately"}},
+    {"read": "PickLine", "on": "$line", "as": "elena", "save": "after", "check": [{"path": "$after.state", "equals": "RESOLVED"}]}
+  ]},
+  {"id": "C17", "title": "Adjustment refused without the right role or a note", "rules": ["R2", "R20"], "actors": {"marcus": {"role": "PICKER"}, "rec": {"role": "RECEIVER"}, "elena": {"role": "STOCK_CONTROLLER"}}, "steps": [
+    {"read": "CycleCount", "on": "seed-cycle-count-4", "as": "elena", "save": "cc"},
+    {"as": "marcus", "do": "cycleCountFlow.adjust", "on": "$cc", "with": {"note": "two damaged boxes binned"}, "expect": 403},
+    {"as": "rec", "do": "cycleCountFlow.adjust", "on": "$cc", "with": {"note": "two damaged boxes binned"}, "expect": 403},
+    {"as": "elena", "do": "cycleCountFlow.adjust", "on": "$cc", "with": {}, "expect": "refused"},
+    {"read": "CycleCount", "on": "$cc", "as": "elena", "save": "after", "check": [{"path": "$after.state", "equals": "COUNTED"}]}
+  ]},
+  {
+    "id": "C1",
+    "title": "Delivery booked in within tolerance",
+    "rules": ["R4", "R5", "R6"],
+    "actors": {"r": {"role": "RECEIVER"}},
+    "steps": [
+      {"read": "Delivery", "on": "seed-delivery-1", "as": "r", "save": "d"},
+      {"as": "r", "do": "deliveryFlow.markArrived", "on": "$d"},
+      {"as": "r", "do": "deliveryFlow.bookIn", "on": "$d", "with": {"receivedQuantity": 12}},
+      {"read": "Delivery", "on": "$d", "as": "r", "save": "after", "check": [
+        {"path": "$after.state", "equals": "BOOKED_IN"},
+        {"path": "$after.variancePercent", "equals": 0},
+        {"path": "$after.receivedAt", "isNull": false}
+      ]}
+    ],
+    "browser": true
+  },
+  {
+    "id": "C2",
+    "title": "Delivery booked in over tolerance is flagged, not held",
+    "rules": ["R4", "R5", "R6", "R22"],
+    "actors": {"r": {"role": "RECEIVER"}},
+    "steps": [
+      {"read": "Delivery", "on": "seed-delivery-4", "as": "r", "save": "d"},
+      {"as": "r", "do": "deliveryFlow.markArrived", "on": "$d"},
+      {"as": "r", "do": "deliveryFlow.bookIn", "on": "$d", "with": {"receivedQuantity": 13}},
+      {"read": "Delivery", "on": "$d", "as": "r", "save": "after", "check": [
+        {"path": "$after.state", "equals": "BOOKED_IN"},
+        {"path": "$after.variancePercent", "equals": 8.3}
+      ]}
+    ],
+    "browser": true
+  },
+  {
+    "id": "C4",
+    "title": "Put away adds stock with a movement",
+    "rules": ["R14", "R1"],
+    "actors": {"r": {"role": "RECEIVER"}},
+    "steps": [
+      {"read": "Delivery", "on": "seed-delivery-2", "as": "r", "save": "d"},
+      {"as": "r", "do": "deliveryFlow.bookIn", "on": "$d", "with": {"receivedQuantity": 8}},
+      {"as": "r", "do": "deliveryFlow.putAway", "on": "$d", "with": {"location": "ref:Location:code=LOC-1001"}},
+      {"read": "Delivery", "on": "$d", "as": "r", "save": "after", "check": [
+        {"path": "$after.state", "equals": "PUT_AWAY"},
+        {"path": "$after.putAwayAt", "isNull": false}
+      ]},
+      {"list": "StockMovement", "query": {"product": "$after.productId", "reason": "RECEIVED"}, "as": "r", "save": "mv", "check": [{"path": "$mv.total", "gte": 1}]}
+    ],
+    "browser": true
+  },
+  {
+    "id": "C9",
+    "title": "Pick a full line",
+    "rules": ["R13", "R3"],
+    "actors": {"p": {"role": "PICKER"}},
+    "steps": [
+      {"read": "PickLine", "on": "seed-pick-line-1", "as": "p", "save": "l"},
+      {"as": "p", "do": "pickLineFlow.pickLine", "on": "$l"},
+      {"read": "PickLine", "on": "$l", "as": "p", "save": "after", "check": [
+        {"path": "$after.state", "equals": "PICKED"},
+        {"path": "$after.pickedQuantity", "equals": 3}
+      ]},
+      {"read": "StockLevel", "on": "seed-stock-level-4", "as": "p", "save": "sl", "check": [{"path": "$sl.quantity", "equals": 7}]}
+    ],
+    "browser": true
+  }
+]}

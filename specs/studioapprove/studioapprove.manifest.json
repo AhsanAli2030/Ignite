@@ -1,0 +1,1315 @@
+{
+  "version": 2,
+  "app": {"name": "studioapprove", "title": "Studio Approve", "description": "We're a design agency. I want a proper website for the agency with our work and services, and behind it a client portal where clients approve designs and see invoices.", "currency": "USD", "locale": "en-GB", "timezone": "UTC", "dev": {"webPort": 5598, "apiPort": 5599}},
+  "backend": {
+    "roles": [
+      {"name": "CLIENT", "label": "Client", "staff": false, "description": "Signs in to approve designs and view invoices for their own projects only"},
+      {"name": "DESIGNER", "label": "Designer", "staff": true, "description": "Uploads work and sends it to clients for approval; moves projects along the board"},
+      {"name": "STUDIO_MANAGER", "label": "Studio manager", "staff": true, "description": "Sees everything, handles invoices and clients, moves projects along the board"}
+    ],
+    "scopes": [
+      {"role": "CLIENT", "principal": "User", "entities": [
+        {"entity": "ClientAccount", "via": "user"},
+        {"entity": "Project", "through": "client"},
+        {"entity": "DesignProof", "through": "project"},
+        {"entity": "Invoice", "through": "project"}
+      ]}
+    ],
+    "entities": [
+      {
+        "model": "ClientAccount",
+        "label": ["companyName"],
+        "fields": {"user": {"relation": "User", "onDelete": "SetNull", "optional": true, "unique": true}, "companyName": "string!unique", "contactName": "string", "email": "email", "phone": "phone?"},
+        "api": {"list": "DESIGNER|STUDIO_MANAGER|ADMIN", "detail": "DESIGNER|STUDIO_MANAGER|ADMIN", "create": "STUDIO_MANAGER|ADMIN", "update": "STUDIO_MANAGER|ADMIN"},
+        "ui": {"list": ["companyName", "contactName", "email", "phone"], "form": ["companyName", "contactName", "email", "phone"], "search": ["companyName", "contactName", "email"]}
+      },
+      {
+        "model": "CaseStudy",
+        "label": ["title"],
+        "fields": {"title": "string", "slug": "slug<-title", "clientName": "string", "summary": "text", "coverImage": "image?", "published": "boolean=false"},
+        "api": {"list": "DESIGNER|STUDIO_MANAGER|ADMIN", "detail": "DESIGNER|STUDIO_MANAGER|ADMIN", "create": "DESIGNER|STUDIO_MANAGER|ADMIN", "update": "DESIGNER|STUDIO_MANAGER|ADMIN", "delete": "STUDIO_MANAGER|ADMIN"},
+        "attachments": true,
+        "publicWhere": {"published": [true]},
+        "ui": {"list": ["coverImage", "title", "clientName", "published"], "form": ["title", "clientName", "summary", "coverImage", "published"], "search": ["title", "clientName"], "public": ["title", "slug", "clientName", "summary", "coverImage"], "publicKey": "slug"}
+      },
+      {
+        "model": "Service",
+        "label": ["name"],
+        "fields": {"name": "string", "slug": "slug<-name", "summary": "text", "icon": "string?", "sortOrder": "int=0", "published": "boolean=true"},
+        "api": {"list": "DESIGNER|STUDIO_MANAGER|ADMIN", "detail": "DESIGNER|STUDIO_MANAGER|ADMIN", "create": "STUDIO_MANAGER|ADMIN", "update": "STUDIO_MANAGER|ADMIN", "delete": "STUDIO_MANAGER|ADMIN"},
+        "publicWhere": {"published": [true]},
+        "ui": {"list": ["name", "summary", "sortOrder", "published"], "form": ["name", "summary", "icon", "sortOrder", "published"], "public": ["name", "slug", "summary", "icon", "sortOrder"], "publicKey": "slug"}
+      },
+      {
+        "model": "Project",
+        "label": ["name"],
+        "fields": {"name": "string", "client": {"relation": "ClientAccount", "onDelete": "Restrict", "inverse": "projects"}, "leadDesigner": "string?", "dueDate": "date?", "deliveredAt": "datetime?"},
+        "system": ["deliveredAt"],
+        "api": {"list": "CLIENT|DESIGNER|STUDIO_MANAGER|ADMIN", "detail": "CLIENT|DESIGNER|STUDIO_MANAGER|ADMIN", "create": "DESIGNER|STUDIO_MANAGER|ADMIN", "update": "DESIGNER|STUDIO_MANAGER|ADMIN"},
+        "ui": {"list": ["name", "client", "leadDesigner", "dueDate", "state"], "form": ["name", "client", "leadDesigner", "dueDate"], "search": ["name", "leadDesigner"]}
+      },
+      {
+        "model": "DesignProof",
+        "label": ["title", "version"],
+        "fields": {"title": "string", "project": {"relation": "Project", "onDelete": "Restrict", "inverse": "proofs"}, "file": "pdf", "version": "int=1", "clientFeedback": "text?", "approvalSignature": "signature?", "previewImage": "image?", "pinnedNotes": "image?", "sentAt": "datetime?", "remindedAt": "datetime?", "decidedAt": "datetime?"},
+        "system": ["sentAt", "remindedAt", "decidedAt"],
+        "unique": [["project", "title", "version"]],
+        "api": {"list": "CLIENT|DESIGNER|STUDIO_MANAGER|ADMIN", "detail": "CLIENT|DESIGNER|STUDIO_MANAGER|ADMIN", "create": "DESIGNER|STUDIO_MANAGER|ADMIN", "update": "DESIGNER|STUDIO_MANAGER|ADMIN"},
+        "ui": {"list": ["title", "project", "version", "state", "sentAt"], "form": ["title", "project", "file", "version", "previewImage"], "search": ["title"]}
+      },
+      {
+        "model": "Invoice",
+        "label": ["number"],
+        "fields": {"number": "string!unique", "project": {"relation": "Project", "onDelete": "Restrict", "inverse": "invoices"}, "amount": "money", "issueDate": "date=today", "dueDate": "date", "sentAt": "datetime?", "paidAt": "datetime?"},
+        "system": ["number", "sentAt", "paidAt"],
+        "numbering": {"field": "number", "prefix": "INV-", "pad": 4, "start": 1001},
+        "api": {"list": "CLIENT|STUDIO_MANAGER|ADMIN", "detail": "CLIENT|STUDIO_MANAGER|ADMIN", "create": "STUDIO_MANAGER|ADMIN", "update": "STUDIO_MANAGER|ADMIN"},
+        "invariants": [
+          {"test": {"$row.amount": {"gte": 0}}, "message": "Amount can't be negative"},
+          {"on": ["edit"], "test": {"$old.state": {"eq": "DRAFT"}}, "message": "An invoice can't be edited once it is sent"}
+        ],
+        "ui": {"list": ["number", "project", "amount", "issueDate", "dueDate", "state"], "form": ["project", "amount", "issueDate", "dueDate"], "search": ["number"]}
+      },
+      {"model": "Enquiry", "label": ["name", "email"], "fields": {"name": "string", "email": "email", "message": "text", "receivedAt": "datetime=now", "repliedAt": "datetime?"}, "system": ["receivedAt", "repliedAt"], "api": {"list": "STUDIO_MANAGER|ADMIN", "detail": "STUDIO_MANAGER|ADMIN", "update": "STUDIO_MANAGER|ADMIN"}, "ui": {
+        "list": ["name", "email", "message", "receivedAt", "state"],
+        "form": ["name", "email", "message"],
+        "search": ["name", "email", "message"]
+      }}
+    ]
+  },
+  "frontend": {
+    "theme": {"preset": "graphite", "font": "onest", "mode": "light", "radius": "md"},
+    "brand": {"name": "Studio Approve", "tagline": "Designs, signed off in one place", "logoIcon": "PenTool"},
+    "design": {
+      "colors": {"background": "#F7F4EE", "foreground": "#111111", "primary": "#111111", "primaryForeground": "#F7F4EE", "card": "#FFFFFF", "muted": "#ECE7DD", "mutedForeground": "#5A564F", "accent": "#EA4A12", "border": "#DDD6C8", "dark": {
+        "background": "#0A1A1F",
+        "foreground": "#F2EEE6",
+        "primary": "#F2EEE6",
+        "primaryForeground": "#0A1A1F",
+        "card": "#11262C",
+        "muted": "#1A3138",
+        "mutedForeground": "#A9B8BB",
+        "accent": "#FF6A33",
+        "border": "#26414A"
+      }},
+      "typography": {"heading": "onest", "body": "onest", "headingWeight": 600, "headingCase": "normal", "headingTracking": "tight", "labels": "normal"},
+      "shape": {"corners": "rounded", "buttons": "rounded", "shadows": "deep", "radius": "md"},
+      "spacing": "comfortable",
+      "header": {"layout": "classic", "logo": "wordmark"},
+      "footer": {"tone": "dark"},
+      "sections": {"align": "left"},
+      "console": {"nav": "sidebar", "sidebar": "light"},
+      "account": {"nav": "tabs"},
+      "styles": {"openingBand": "bg-primary text-primary-foreground rounded-2xl px-6 py-14 md:px-12 md:py-24", "compressedHeadline": "text-display leading-[0.96] tracking-tight font-semibold", "creamButton": "bg-muted text-foreground rounded-lg px-5 py-2.5 hover:opacity-90", "inkButton": "bg-foreground text-background rounded-lg px-5 py-2.5 hover:opacity-90", "quietLink": "underline underline-offset-4 text-foreground hover:opacity-70", "hairlineCard": "bg-card border border-border rounded-2xl p-6", "ghostPlate": "border border-white/20 rounded-2xl p-6 text-primary-foreground", "ruledRow": "border-b border-border py-4 flex items-center justify-between gap-4", "bodyCopy": "leading-relaxed text-foreground", "figureLine": "flex flex-wrap gap-x-10 gap-y-3 text-muted-foreground border-t border-border pt-4", "screenFrame": "border border-border rounded-2xl overflow-hidden bg-card", "labelPlate": "text-xs uppercase tracking-wide text-muted-foreground"},
+      "elements": {
+        "pageHeader": {"parts": {
+          "title": "text-foreground tracking-tight leading-[0.96]",
+          "lead": "text-muted-foreground leading-relaxed"
+        }},
+        "card": {
+          "parts": {"root": "bg-card border border-border rounded-2xl shadow-none", "title": "text-foreground", "meta": "text-muted-foreground"},
+          "variant": "horizontal"
+        },
+        "status": {"variant": "text"},
+        "dataTable": {"variant": "lined", "parts": {"head": "text-muted-foreground", "row": "border-b border-border"}},
+        "tabs": {"variant": "pills"},
+        "calendar": {"variant": "grid", "parts": {
+          "day": "border-border hover:bg-muted",
+          "header": "text-foreground font-semibold"
+        }},
+        "gallery": {"variant": "grid", "parts": {"tile": "rounded-lg border border-border", "caption": "text-muted-foreground"}},
+        "chart": {"variant": "card", "parts": {
+          "title": "text-foreground font-semibold",
+          "delta": "text-accent",
+          "axis": "text-muted-foreground"
+        }},
+        "figures": {"variant": "inline"},
+        "brand": {"parts": {"wordmark": "text-foreground tracking-tight"}},
+        "navLinks": {"variant": "plain", "parts": {"link": "text-foreground/80 hover:text-foreground"}},
+        "accountMenu": {"variant": "button", "face": "circle", "panel": "sheet", "signedOut": "button"},
+        "chat": {"variant": "dock", "parts": {
+          "bubble": "bg-muted text-foreground",
+          "send": "bg-primary text-primary-foreground",
+          "launcher": "bg-primary text-primary-foreground"
+        }},
+        "board": {"variant": "list", "parts": {
+          "column": "border-b border-border",
+          "columnTitle": "text-foreground font-semibold",
+          "card": "bg-card border border-border"
+        }},
+        "gantt": {"variant": "lanes", "parts": {
+          "bar": "bg-primary text-primary-foreground",
+          "today": "bg-accent",
+          "row": "border-b border-border"
+        }},
+        "attachments": {"variant": "list", "parts": {
+          "file": "border-b border-border",
+          "name": "text-foreground",
+          "meta": "text-muted-foreground"
+        }},
+        "notificationCenter": {"variant": "list", "parts": {
+          "item": "border-b border-border",
+          "unreadDot": "bg-accent",
+          "groupLabel": "text-muted-foreground"
+        }},
+        "headerBar": {"variant": "sticky"},
+        "signaturePad": {"variant": "line", "parts": {
+          "frame": "border border-border bg-card",
+          "baseline": "border-accent",
+          "save": "bg-primary text-primary-foreground"
+        }},
+        "sketch": {"variant": "annotate", "parts": {
+          "toolbar": "bg-muted text-foreground",
+          "pin": "bg-accent text-primary-foreground",
+          "board": "border border-border"
+        }},
+        "pdfViewer": {"variant": "frame", "parts": {"toolbar": "bg-muted text-foreground", "stage": "bg-card border border-border"}},
+        "filters": {"variant": "bar"},
+        "schedule": {"variant": "agenda"}
+      },
+      "page": {"wide": "max-w-[1200px] mx-auto px-5 md:px-8 py-12 md:py-20", "narrow": "max-w-2xl mx-auto px-5 md:px-8 py-12 md:py-16"},
+      "density": "comfortable",
+      "emphasis": "primary"
+    },
+    "auth": {"signInPage": "sign-in", "landing": {
+      "CLIENT": "my-approvals",
+      "DESIGNER": "projects-board",
+      "STUDIO_MANAGER": "projects-board",
+      "ADMIN": "studio-summary"
+    }},
+    "surfaces": {
+      "site": {"layout": "storefront", "access": "public", "basePath": "/", "home": "home", "chrome": {
+        "header": [
+          {"el": "sideBar", "variant": "open", "label": "Studio Approve", "children": [
+            {"el": "div", "class": "flex h-full flex-col gap-12 px-6 py-10", "children": [
+              {"el": "brand", "variant": "stacked", "tagline": true},
+              {"el": "navLinks", "variant": "list", "label": "Site", "links": [
+                {"label": "Studio", "to": "home", "exact": true},
+                {"label": "Our work", "to": "our-work"},
+                {"label": "Services", "to": "services"},
+                {"label": "Contact", "to": "contact"}
+              ]},
+              {"el": "div", "class": "mt-auto flex flex-col gap-4", "children": [
+                {"el": "p", "class": "text-sm text-muted-foreground", "text": "Clients approve designs and see invoices here."},
+                {"el": "accountMenu", "variant": "button", "face": "circle", "panel": "sheet", "side": "left", "signedOut": "button", "label": "Client sign in"}
+              ]}
+            ]}
+          ]},
+          {"el": "headerBar", "variant": "sticky", "class": "md:hidden bg-background border-b border-border", "children": [
+            {"el": "div", "class": "flex items-center justify-between px-5 py-3", "children": [{"el": "brand"}, {"el": "mobileNav", "side": "right", "label": "Menu"}]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "border-t border-border px-5 md:px-12 pt-16 pb-10 mt-24", "children": [
+            {"el": "div", "class": "grid gap-12 md:grid-cols-[1.4fr_2fr]", "children": [
+              {"el": "div", "class": "flex flex-col gap-3 max-w-xs", "children": [
+                {"el": "brand", "variant": "name"},
+                {"el": "p", "class": "text-sm text-muted-foreground leading-relaxed", "text": "An independent studio for brand and digital design. Every round goes to the client in one place, and every sign-off is kept."}
+              ]},
+              {"el": "footerLinks", "variant": "columns", "columns": [
+                {"title": "The studio", "lines": [
+                  {"label": "Our work", "to": "our-work"},
+                  {"label": "Services", "to": "services"}
+                ]},
+                {"title": "Start a project", "lines": [{"label": "Write to us", "to": "contact"}]},
+                {"title": "Clients", "lines": [
+                  {"label": "Sign in to approve", "to": "sign-in", "when": "signedOut"},
+                  {"label": "Your approvals", "to": "my-approvals", "roles": "CLIENT"},
+                  {"label": "Projects board", "to": "projects-board", "roles": "DESIGNER|STUDIO_MANAGER|ADMIN"}
+                ]}
+              ]}
+            ]},
+            {"el": "div", "class": "mt-16 flex flex-wrap items-center justify-between gap-4 border-t border-border pt-6", "children": [
+              {"el": "smallPrint", "variant": "inline"},
+              {"el": "themeToggle", "variant": "text"}
+            ]}
+          ]}
+        ]
+      }},
+      "portal": {"layout": "account", "access": "CLIENT", "basePath": "/portal", "home": "my-approvals", "menu": "portal", "chrome": {
+        "frame": "dock",
+        "class": "bg-background text-foreground",
+        "main": "pb-28",
+        "header": [
+          {"el": "headerBar", "variant": "sticky", "class": "bg-background/95 border-b border-border", "children": [
+            {"el": "div", "class": "max-w-[1200px] mx-auto px-5 md:px-8 h-14 flex items-center justify-between gap-4", "children": [
+              {"el": "div", "class": "flex items-center gap-3", "children": [
+                {"el": "brand", "variant": "inline"},
+                {"el": "span", "class": "hidden sm:inline text-sm text-muted-foreground border-l border-border pl-3", "text": "Client proofs"}
+              ]},
+              {"el": "div", "class": "flex items-center gap-2", "children": [
+                {"el": "accountMenu", "variant": "button", "face": "circle", "panel": "sheet", "signedOut": "button"}
+              ]}
+            ]}
+          ]},
+          {"el": "tabBar", "variant": "floating", "menu": "portal"}
+        ],
+        "footer": [
+          {"el": "footer", "class": "max-w-[1200px] mx-auto px-5 md:px-8 py-6 border-t border-border text-sm text-muted-foreground flex flex-wrap items-center justify-between gap-3", "children": [
+            {"el": "p", "text": "Every round you approve or send back is kept on its project."},
+            {"el": "smallPrint", "variant": "inline"}
+          ]}
+        ]
+      }},
+      "studio": {"layout": "console", "access": "DESIGNER|STUDIO_MANAGER|ADMIN", "basePath": "/studio", "home": "projects-board", "menu": "studio", "chrome": {
+        "frame": "sidebar",
+        "main": "min-w-0",
+        "header": [
+          {"el": "sideBar", "variant": "toggle", "label": "Studio", "children": [
+            {"el": "div", "class": "px-3 pt-5 pb-6", "children": [{"el": "brand", "label": "Studio"}]},
+            {"el": "navLinks", "variant": "list", "menu": "studio", "class": "flex-1 px-2"},
+            {"el": "div", "class": "border-t border-border px-3 py-4 flex items-center gap-2", "children": [
+              {"el": "accountMenu", "variant": "button", "face": "circle", "panel": "sheet"},
+              {"el": "themeToggle"}
+            ]}
+          ]},
+          {"el": "headerBar", "variant": "sticky", "class": "bg-background border-b border-border", "children": [
+            {"el": "div", "class": "flex items-center gap-3 px-5 md:px-8 h-12", "children": [
+              {"el": "div", "class": "md:hidden", "children": [{"el": "mobileNav", "menu": "studio", "theme": true}]},
+              {"el": "div", "class": "md:hidden", "children": [{"el": "brand", "variant": "mark"}]},
+              {"el": "breadcrumbs", "variant": "slash", "class": "min-w-0 flex-1 text-sm text-muted-foreground"}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "border-t border-border px-5 md:px-8 py-3 flex items-center justify-between gap-4 text-xs text-muted-foreground", "children": [
+            {"el": "p", "text": "Studio Approve · the studio side of every proof"},
+            {"el": "a", "to": "projects-board", "class": "@quietLink", "text": "Back to the board"}
+          ]}
+        ]
+      }}
+    },
+    "navbar": {
+      "links": [
+        {"label": "Our work", "page": "our-work"},
+        {"label": "Services", "page": "services"},
+        {"label": "Contact", "page": "contact"}
+      ],
+      "account": {"signedOut": [{"label": "Client sign in", "page": "sign-in", "icon": "KeyRound"}], "byRole": {
+        "CLIENT": [{"label": "Your details", "page": "portal-profile", "icon": "IdCard"}],
+        "DESIGNER": [{"label": "Your details", "page": "studio-profile", "icon": "PenTool"}],
+        "STUDIO_MANAGER": [{"label": "Your details", "page": "studio-profile", "icon": "Briefcase"}],
+        "ADMIN": [{"label": "Your details", "page": "studio-profile", "icon": "ShieldCheck"}]
+      }}
+    },
+    "footer": {"note": "© Studio Approve", "about": "An independent brand and digital design agency.", "columns": [
+      {"title": "Studio", "links": [
+        {"label": "Our work", "page": "our-work"},
+        {"label": "Services", "page": "services"},
+        {"label": "Contact", "page": "contact"}
+      ]},
+      {"title": "Clients", "links": [{"label": "Client sign in", "page": "sign-in"}]}
+    ]},
+    "menus": {
+      "portal": [
+        {"label": "Your work", "items": [
+          {"label": "Needs approval", "page": "my-approvals", "icon": "PenLine", "badge": {"entity": "DesignProof", "states": ["AWAITING_APPROVAL"]}},
+          {"label": "Projects", "page": "my-projects", "icon": "FolderKanban"},
+          {"label": "Invoices", "page": "my-invoices", "icon": "Receipt"},
+          {"label": "Notifications", "page": "portal-inbox", "icon": "Bell", "badge": "unread"}
+        ]}
+      ],
+      "studio": [
+        {"label": "Studio", "items": [
+          {"label": "Projects board", "page": "projects-board", "icon": "Columns3"},
+          {"label": "Projects", "page": "studio-projects", "icon": "FolderKanban"},
+          {"label": "Designs", "page": "designs", "icon": "Palette", "badge": {"entity": "DesignProof", "states": ["CHANGES_REQUESTED"]}},
+          {"label": "Weekly summary", "page": "studio-summary", "icon": "ChartNoAxesColumn", "roles": "STUDIO_MANAGER|ADMIN"},
+          {"label": "Notifications", "page": "studio-inbox", "icon": "Bell", "badge": "unread"}
+        ]},
+        {"label": "Business", "roles": "STUDIO_MANAGER|ADMIN", "items": [
+          {"label": "All invoices", "page": "invoices", "icon": "Receipt", "roles": "STUDIO_MANAGER|ADMIN"},
+          {"label": "Clients", "page": "clients", "icon": "Building2", "roles": "STUDIO_MANAGER|ADMIN"},
+          {"label": "Enquiries", "page": "enquiries", "icon": "Mail", "roles": "STUDIO_MANAGER|ADMIN", "badge": {"entity": "Enquiry", "states": ["NEW"]}}
+        ]},
+        {"label": "Website", "items": [
+          {"label": "Case studies", "page": "case-studies", "icon": "Images"},
+          {"label": "Services", "page": "services-admin", "icon": "Sparkles", "roles": "STUDIO_MANAGER|ADMIN"}
+        ]}
+      ]
+    },
+    "labels": {
+      "entities": {"CaseStudy": {"name": "Case study", "plural": "Case studies", "icon": "Images"}, "ClientAccount": {"name": "Client", "plural": "Clients", "icon": "Building2"}, "Service": {"name": "Service", "plural": "Services", "icon": "Sparkles"}, "Project": {"name": "Project", "plural": "Projects", "icon": "FolderKanban"}, "DesignProof": {"name": "Design", "plural": "Designs", "icon": "Palette"}, "Invoice": {"name": "Invoice", "plural": "Invoices", "icon": "Receipt"}, "Enquiry": {"name": "Enquiry", "plural": "Enquiries", "icon": "Mail"}},
+      "states": {
+        "designProofFlow": {"DRAFT": {"text": "Draft", "tone": "muted", "customerText": "Being prepared", "icon": "FilePen"}, "AWAITING_APPROVAL": {"text": "Awaiting approval", "tone": "warning", "customerText": "Needs your approval", "icon": "Hourglass"}, "APPROVED": {"text": "Approved", "tone": "success", "icon": "BadgeCheck"}, "CHANGES_REQUESTED": {
+          "text": "Changes requested",
+          "tone": "danger",
+          "icon": "MessageSquareWarning"
+        }},
+        "invoiceFlow": {"DRAFT": {"text": "Draft", "tone": "muted", "icon": "FilePen"}, "SENT": {"text": "Sent", "tone": "info", "icon": "Send"}, "OVERDUE": {"text": "Overdue", "tone": "danger", "icon": "AlarmClock"}, "PAID": {"text": "Paid", "tone": "success", "icon": "CircleCheck"}},
+        "enquiryFlow": {"NEW": {"text": "New", "tone": "primary", "icon": "MailPlus"}, "REPLIED": {"text": "Replied", "tone": "success", "icon": "MailCheck"}},
+        "projectFlow": {"BRIEFING": {"text": "Briefing", "tone": "muted", "icon": "ClipboardList"}, "DESIGNING": {"text": "Designing", "tone": "info", "icon": "PenTool"}, "IN_REVIEW": {"text": "In review", "tone": "warning", "icon": "Eye"}, "REVISIONS": {"text": "Revisions", "tone": "danger", "icon": "Undo2"}, "APPROVED": {"text": "Approved", "tone": "success", "icon": "BadgeCheck"}, "DELIVERED": {"text": "Delivered", "tone": "neutral", "icon": "PackageCheck"}}
+      },
+      "fields": {"DesignProof.pinnedNotes": "Pinned notes on the design", "DesignProof.file": "Design PDF", "Project.leadDesigner": "Lead designer"}
+    },
+    "pages": [
+      {"id": "home", "surface": "site", "path": "/", "title": "Studio Approve", "layout": "full", "view": [
+        {"el": "section", "class": "relative w-full", "children": [
+          {"el": "img", "src": "unsplash:1558655146-9f40138edfeb", "alt": "A designer's desk with printed layouts and colour swatches", "eager": true, "width": 1920, "class": "w-full h-[78vh] min-h-[480px] object-cover"},
+          {"el": "div", "class": "absolute bottom-0 left-0 m-4 md:m-10 max-w-md bg-background text-foreground rounded-2xl p-6 md:p-8", "children": [
+            {"el": "use", "view": "cropMarks"},
+            {"el": "h1", "class": "text-title font-semibold tracking-tight leading-tight mt-4", "text": "We design brands and websites, and send every round to you to sign off."},
+            {"el": "a", "to": "our-work", "class": "@quietLink inline-block mt-5", "text": "See the work"}
+          ]}
+        ]},
+        {"el": "section", "class": "max-w-[1200px] mx-auto px-5 md:px-8 pt-32 md:pt-48", "children": [
+          {"el": "div", "class": "flex flex-wrap items-end justify-between gap-6", "children": [
+            {"el": "h2", "class": "text-title font-semibold tracking-tight max-w-xl", "text": "Recent work for coffee roasters, clinics, publishers and makers."},
+            {"el": "a", "to": "our-work", "class": "@quietLink", "text": "All case studies"}
+          ]},
+          {
+            "el": "each",
+            "source": {"entity": "CaseStudy", "public": true, "limit": 3},
+            "as": "c",
+            "class": "grid gap-10 md:grid-cols-3 mt-16",
+            "empty": [
+              {"el": "p", "class": "text-muted-foreground", "text": "Case studies are being written up. Write to us and we'll send examples."}
+            ],
+            "children": [
+              {"el": "card", "variant": "stacked", "image": "$c.coverImage.url", "title": "{$c.title}", "subtitle": "{$c.clientName}", "ratio": "portrait", "to": {"page": "case-study", "params": {"slug": "$c.slug"}}}
+            ]
+          }
+        ]},
+        {"el": "section", "class": "max-w-[1200px] mx-auto px-5 md:px-8 pt-32 md:pt-48 grid gap-12 md:grid-cols-[1fr_2fr]", "children": [
+          {"el": "div", "children": [
+            {"el": "h2", "class": "text-title font-semibold tracking-tight", "text": "What we do"},
+            {"el": "a", "to": "services", "class": "@quietLink inline-block mt-6", "text": "Services in full"}
+          ]},
+          {
+            "el": "each",
+            "source": {"entity": "Service", "public": true, "sort": "sortOrder:asc", "limit": 6},
+            "as": "s",
+            "tag": "div",
+            "class": "border-t border-border",
+            "empty": [
+              {"el": "p", "class": "py-4 text-muted-foreground", "text": "Our services list is being updated. Tell us what you need on the Contact page."}
+            ],
+            "children": [
+              {"el": "div", "class": "@ruledRow items-start", "children": [
+                {"el": "h3", "class": "font-semibold w-48 shrink-0", "text": "{$s.name}"},
+                {"el": "p", "class": "@bodyCopy text-muted-foreground flex-1", "text": "{$s.summary}"}
+              ]}
+            ]
+          }
+        ]},
+        {"el": "section", "class": "max-w-[1200px] mx-auto px-5 md:px-8 py-32 md:py-48", "children": [
+          {"el": "h2", "class": "@compressedHeadline max-w-3xl", "text": "Tell us what you're making."},
+          {"el": "div", "class": "mt-12 flex flex-wrap items-center gap-8", "children": [
+            {"el": "a", "to": "contact", "class": "@inkButton", "text": "Write to the studio"},
+            {"el": "a", "to": "sign-in", "class": "@quietLink text-muted-foreground", "text": "Already a client? Sign in to approve your designs"}
+          ]}
+        ]}
+      ]},
+      {"id": "our-work", "surface": "site", "path": "/work", "title": "Our work", "layout": "wide", "view": [
+        {"el": "use", "view": "cropMarks"},
+        {"el": "pageHeader", "title": "Our work", "lead": "Identities, packaging and websites we have designed and our clients have signed off."},
+        {
+          "el": "each",
+          "source": {"entity": "CaseStudy", "public": true, "limit": 60},
+          "as": "c",
+          "class": "grid gap-x-10 gap-y-20 sm:grid-cols-2 lg:grid-cols-3 mt-20",
+          "empty": [
+            {"el": "emptyState", "icon": "Images", "title": "No case studies on show yet", "text": "We're writing up recent projects. Ask us for examples in the meantime.", "action": {"label": "Write to the studio", "to": "contact"}}
+          ],
+          "children": [
+            {"el": "card", "variant": "stacked", "image": "$c.coverImage.url", "title": "{$c.title}", "subtitle": "{$c.clientName}", "ratio": "portrait", "to": {"page": "case-study", "params": {"slug": "$c.slug"}}}
+          ]
+        },
+        {"el": "div", "class": "mt-32 flex flex-wrap items-center gap-6", "children": [
+          {"el": "p", "class": "text-muted-foreground", "text": "Want to see work for your sector?"},
+          {"el": "a", "to": "contact", "class": "@quietLink", "text": "Ask us"}
+        ]}
+      ]},
+      {"id": "case-study", "surface": "site", "path": "/work/[slug]", "title": "{$page.cs.title}", "layout": "wide", "load": {"cs": {"entity": "CaseStudy", "by": {"slug": "$param.slug"}, "source": "public"}}, "view": [
+        {"el": "a", "to": "our-work", "class": "@quietLink text-sm text-muted-foreground", "text": "All work"},
+        {"el": "div", "class": "mt-12", "children": [{"el": "use", "view": "cropMarks"}]},
+        {"el": "h1", "class": "@compressedHeadline mt-6 max-w-4xl", "text": "{$page.cs.title}"},
+        {"el": "p", "class": "text-lede text-muted-foreground mt-6", "text": "For {$page.cs.clientName}"},
+        {"el": "img", "when": {"$page.cs.coverImage": {"isNull": false}}, "src": "{$page.cs.coverImage.url}", "alt": "{$page.cs.title} for {$page.cs.clientName}", "eager": true, "width": 1200, "class": "mt-16 w-full rounded-2xl object-cover aspect-[16/9]"},
+        {"el": "div", "class": "mt-24 md:mt-32 grid gap-10 md:grid-cols-[1fr_2fr]", "children": [
+          {"el": "p", "class": "@labelPlate", "text": "The work"},
+          {"el": "prose", "value": "{$page.cs.summary}", "variant": "article"}
+        ]},
+        {"el": "div", "class": "mt-32 border-t border-border pt-12 flex flex-wrap items-center justify-between gap-6", "children": [
+          {"el": "p", "class": "text-title font-semibold tracking-tight max-w-xl", "text": "Have something like this in mind?"},
+          {"el": "div", "class": "flex flex-wrap items-center gap-6", "children": [
+            {"el": "a", "to": "contact", "class": "@inkButton", "text": "Write to the studio"},
+            {"el": "a", "to": "our-work", "class": "@quietLink", "text": "More work"}
+          ]}
+        ]}
+      ]},
+      {"id": "services", "surface": "site", "path": "/services", "title": "Services", "layout": "wide", "view": [
+        {"el": "use", "view": "cropMarks"},
+        {"el": "section", "class": "max-w-3xl pt-8 pb-24", "children": [
+          {"el": "h1", "class": "@compressedHeadline", "text": "What we do for the brands we work with"},
+          {"el": "p", "class": "text-lede text-muted-foreground mt-6", "text": "Brand identity, packaging and digital design, made by a small studio and signed off by you, round by round."}
+        ]},
+        {
+          "el": "each",
+          "tag": "div",
+          "class": "border-t border-border",
+          "source": {"entity": "Service", "public": true, "sort": "sortOrder:asc", "limit": 50},
+          "as": "s",
+          "empty": [
+            {"el": "emptyState", "icon": "Sparkles", "title": "Our services are being rewritten", "text": "Tell us what you need and we'll reply within two working days.", "action": {"label": "Get in touch", "to": "contact"}}
+          ],
+          "children": [
+            {"el": "div", "class": "grid md:grid-cols-[1fr_2fr] gap-4 py-12 border-b border-border", "children": [
+              {"el": "h2", "class": "text-title font-semibold", "text": "{$s.name}"},
+              {"el": "p", "class": "@bodyCopy text-lede", "text": "{$s.summary}"}
+            ]}
+          ]
+        },
+        {"el": "section", "class": "pt-32 pb-8 max-w-2xl", "children": [
+          {"el": "h2", "class": "text-title font-semibold", "text": "Have a brief, or half of one?"},
+          {"el": "p", "class": "text-muted-foreground mt-3 mb-8", "text": "Send us a few lines about the project and when you need it."},
+          {"el": "a", "to": "contact", "class": "@inkButton inline-block", "text": "Write to the studio"}
+        ]}
+      ]},
+      {"id": "contact", "surface": "site", "path": "/contact", "title": "Contact", "layout": "wide", "view": [
+        {"el": "section", "class": "max-w-3xl pb-20", "children": [
+          {"el": "h1", "class": "@compressedHeadline", "text": "Tell us about the work"},
+          {"el": "p", "class": "text-lede text-muted-foreground mt-6", "text": "Your message goes straight to our studio manager, Tom, who replies by email."}
+        ]},
+        {"el": "div", "class": "grid md:grid-cols-[1fr_2fr] gap-10 border-t border-border pt-12", "children": [
+          {"el": "div", "children": [
+            {"el": "h2", "class": "font-semibold", "text": "Your message"},
+            {"el": "p", "class": "text-sm text-muted-foreground mt-2", "text": "Who you are, what you need designed, and any dates that matter."}
+          ]},
+          {"el": "form", "create": "Enquiry", "fields": ["name", "email", {"name": "message", "rows": 6}], "submit": "Send to the studio", "onDone": {
+            "to": "home",
+            "toast": "Thanks {$result.name} — we've got your message and will reply soon."
+          }}
+        ]}
+      ]},
+      {"id": "sign-in", "surface": "site", "path": "/sign-in", "title": "Sign in", "layout": "auth", "view": [
+        {"el": "div", "class": "min-h-screen bg-background px-6 py-16 md:px-16 flex flex-col justify-center max-w-3xl", "children": [
+          {"el": "use", "view": "cropMarks"},
+          {"el": "h1", "class": "@compressedHeadline mt-8", "text": "Your designs are waiting for a yes."},
+          {"el": "p", "class": "text-muted-foreground mt-6 mb-12 max-w-md", "text": "Clients go straight to what needs approval. The studio goes to the projects board."},
+          {"el": "div", "class": "max-w-md", "children": [
+            {"el": "form", "action": {"auth": "signIn"}, "children": [
+              {"el": "field", "name": "email", "label": "Email"},
+              {"el": "field", "name": "password", "label": "Password"},
+              {"el": "error"},
+              {"el": "button", "action": "submit", "class": "@inkButton w-full mt-4", "text": "Sign in", "pendingText": "Signing in…"}
+            ]}
+          ]},
+          {"el": "a", "to": "home", "class": "@quietLink text-sm mt-10", "text": "Back to the studio's website"}
+        ]}
+      ]},
+      {"id": "my-approvals", "surface": "portal", "path": "/portal", "title": "Needs your approval", "roles": "CLIENT", "layout": "wide", "view": [
+        {"el": "use", "view": "cropMarks"},
+        {"el": "pageHeader", "title": "Needs your approval", "lead": "Read each design, then sign to approve it or open the round to ask for changes."},
+        {
+          "el": "each",
+          "source": {"entity": "DesignProof", "filter": {"state": ["AWAITING_APPROVAL"]}, "sort": "sentAt:desc", "limit": 20},
+          "as": "d",
+          "live": 30,
+          "tag": "div",
+          "class": "flex flex-col gap-24 mt-12",
+          "empty": [
+            {"el": "emptyState", "icon": "BadgeCheck", "title": "Nothing waits for you", "text": "When the studio sends a design, it appears here. Your projects show where each piece of work stands.", "action": {"label": "See your projects", "to": "my-projects"}}
+          ],
+          "children": [
+            {"el": "article", "class": "grid gap-8 lg:grid-cols-[1fr_340px]", "children": [
+              {"el": "div", "class": "@screenFrame", "children": [{"el": "pdfViewer", "record": "$d", "field": "file", "height": "70vh"}]},
+              {"el": "div", "class": "flex flex-col gap-6", "children": [
+                {"el": "div", "children": [
+                  {"el": "p", "class": "@labelPlate", "text": "{$d.project} · version {$d.version}"},
+                  {"el": "h2", "class": "text-title font-semibold mt-2", "text": "{$d.title}"},
+                  {"el": "p", "class": "text-muted-foreground mt-1", "text": "Sent {relative:$d.sentAt}"}
+                ]},
+                {"el": "signaturePad", "record": "$d", "field": "approvalSignature", "save": "button", "label": "Your signature", "hint": "Sign, save, then approve."},
+                {"el": "div", "class": "flex flex-wrap gap-3", "children": [
+                  {"el": "button", "class": "@inkButton", "action": {"transition": "designProofFlow.approve", "record": "$d"}, "unavailable": "disable", "text": "Approve design", "pendingText": "Approving…"},
+                  {"el": "a", "class": "@quietLink self-center", "to": {"page": "design-round", "params": {"id": "$d.id"}}, "text": "Open round to request changes"}
+                ]}
+              ]}
+            ]}
+          ]
+        }
+      ]},
+      {"id": "design-round", "surface": "portal", "path": "/portal/designs/[id]", "title": "{$page.proof.title}", "roles": "CLIENT", "layout": "wide", "load": {"proof": {"entity": "DesignProof", "by": {"id": "$param.id"}, "live": 10}}, "view": [
+        {"el": "use", "view": "cropMarks"},
+        {"el": "pageHeader", "back": {"to": "my-approvals", "label": "Needs your approval"}, "eyebrow": "{$page.proof.project} · round {$page.proof.version}", "title": "{$page.proof.title}", "lead": "Sent {date:$page.proof.sentAt}. Look it over, mark anything you want changed, then approve or send it back.", "children": [
+          {"el": "div", "children": [{"el": "status", "value": "$page.proof.state", "audience": "customer"}]}
+        ]},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-12 mt-10", "children": [
+          {"el": "div", "class": "lg:col-span-8 flex flex-col gap-12", "children": [
+            {"el": "section", "class": "@screenFrame", "children": [
+              {"el": "img", "src": "{$page.proof.previewImage.url}", "alt": "{$page.proof.title}, round {$page.proof.version}", "class": "w-full h-auto", "width": 1200}
+            ]},
+            {"el": "section", "class": "flex flex-col gap-3", "children": [
+              {"el": "h2", "class": "text-title font-semibold", "text": "Pin your notes on the design"},
+              {"el": "p", "class": "text-muted-foreground", "text": "Draw a ring or drop a pin where something needs to change, and write what you mean beside it."},
+              {"el": "sketch", "variant": "annotate", "record": "$page.proof", "photo": "previewImage", "field": "pinnedNotes", "label": "Your marks", "hint": "Each pin is numbered so the designer can follow your notes."}
+            ]},
+            {"el": "section", "class": "flex flex-col gap-3", "children": [
+              {"el": "h2", "class": "text-title font-semibold", "text": "The full PDF"},
+              {"el": "pdfViewer", "record": "$page.proof", "field": "file", "label": "{$page.proof.title} · v{$page.proof.version}", "height": "70vh"}
+            ]}
+          ]},
+          {"el": "aside", "class": "lg:col-span-4 flex flex-col gap-10", "children": [
+            {"el": "div", "class": "@hairlineCard flex flex-col gap-5", "when": {"$page.proof.state": "AWAITING_APPROVAL"}, "children": [
+              {"el": "div", "class": "flex items-center gap-3", "children": [
+                {"el": "use", "view": "approvalPin"},
+                {"el": "h2", "class": "text-title font-semibold", "text": "Your decision"}
+              ]},
+              {"el": "signaturePad", "record": "$page.proof", "field": "approvalSignature", "save": "button", "label": "Sign to approve", "hint": "Your signature is kept on this round as your sign-off."},
+              {"el": "button", "class": "@inkButton w-full", "action": {"transition": "designProofFlow.approve", "record": "$page.proof"}, "unavailable": "disable", "text": "Approve this round", "pendingText": "Approving…"},
+              {"el": "hr", "class": "border-border"},
+              {"el": "p", "class": "text-sm text-muted-foreground", "text": "Not there yet? Tell the designer what to change. Your note goes to them and the project moves back to revisions."},
+              {"el": "button", "class": "@creamButton w-full", "action": {"transition": "designProofFlow.requestChanges", "record": "$page.proof"}, "text": "Request changes", "pendingText": "Sending…"}
+            ]},
+            {"el": "div", "class": "@hairlineCard flex flex-col gap-3", "when": {"$page.proof.state": "APPROVED"}, "children": [
+              {"el": "div", "class": "flex items-center gap-3", "children": [
+                {"el": "use", "view": "approvalPin"},
+                {"el": "h2", "class": "text-title font-semibold", "text": "You approved this round"}
+              ]},
+              {"el": "p", "class": "text-muted-foreground", "text": "Signed off {date:$page.proof.decidedAt}."},
+              {"el": "signaturePad", "record": "$page.proof", "field": "approvalSignature", "readOnly": true, "label": "Your signature"}
+            ]},
+            {"el": "div", "class": "@hairlineCard flex flex-col gap-3", "when": {"$page.proof.state": "CHANGES_REQUESTED"}, "children": [
+              {"el": "h2", "class": "text-title font-semibold", "text": "You asked for changes"},
+              {"el": "p", "class": "@bodyCopy", "text": "“{$page.proof.clientFeedback}”"},
+              {"el": "p", "class": "text-sm text-muted-foreground", "text": "The designer is working on the next round. It will appear under Needs approval once it is sent."}
+            ]},
+            {"el": "facts", "record": "$page.proof", "fields": ["project", "version", "sentAt", "decidedAt"]},
+            {"el": "section", "class": "flex flex-col gap-3", "children": [
+              {"el": "h2", "class": "@labelPlate", "text": "What has happened to this round"},
+              {"el": "block", "block": {
+                "type": "timeline",
+                "record": "proof",
+                "workflow": "designProofFlow",
+                "audience": "customer"
+              }}
+            ]},
+            {"el": "a", "class": "@quietLink text-sm", "to": {"page": "my-project", "params": {"id": "$page.proof.project.id"}}, "text": "See every round on this project"}
+          ]}
+        ]}
+      ]},
+      {"id": "my-projects", "surface": "portal", "path": "/portal/projects", "title": "Your projects", "roles": "CLIENT", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Your projects", "lead": "Every piece of work we're doing for you, with where it stands now. Open one to see each design round."},
+        {
+          "el": "dataTable",
+          "source": {"entity": "Project", "sort": "dueDate:asc", "limit": 100},
+          "as": "p",
+          "caption": "Your projects",
+          "search": true,
+          "columns": [
+            {"label": "Project", "value": "{$p.name}", "sort": "name"},
+            {"label": "Lead designer", "value": "{$p.leadDesigner}", "hide": "sm"},
+            {"label": "Due", "value": "{date:$p.dueDate}", "sort": "dueDate"},
+            {"label": "Stage", "status": "$p.state"}
+          ],
+          "to": {"page": "my-project", "params": {"id": "$p.id"}},
+          "empty": "No projects yet. When the studio starts work for you, it will show here."
+        }
+      ]},
+      {"id": "my-project", "surface": "portal", "path": "/portal/projects/[id]", "title": "{$page.project.name}", "roles": "CLIENT", "layout": "wide", "load": {"project": {"entity": "Project", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "use", "view": "cropMarks"},
+        {"el": "pageHeader", "back": {"to": "my-projects", "label": "Your projects"}, "title": "{$page.project.name}", "children": [{"el": "div", "children": [{"el": "status", "value": "$page.project.state"}]}]},
+        {"el": "facts", "variant": "inline", "class": "@figureLine mt-6", "items": [
+          {"label": "Lead designer", "value": "{$page.project.leadDesigner}"},
+          {"label": "Due", "value": "{date:$page.project.dueDate}"}
+        ]},
+        {"el": "div", "class": "grid gap-12 lg:grid-cols-12 mt-16", "children": [
+          {"el": "section", "class": "lg:col-span-8 flex flex-col gap-6", "children": [
+            {"el": "h2", "class": "text-title font-semibold", "text": "Design rounds, newest first"},
+            {
+              "el": "each",
+              "tag": "ol",
+              "class": "border-l border-border ml-2 flex flex-col",
+              "source": {"entity": "DesignProof", "filter": {"where": {"project": "$page.project.id"}}, "sort": "version:desc", "limit": 50},
+              "as": "r",
+              "empty": [
+                {"el": "emptyState", "icon": "Palette", "title": "No rounds sent yet", "text": "When the designer sends the first design for this project it appears here and under Needs approval.", "action": {"label": "Back to your projects", "to": "my-projects"}, "variant": "dashed"}
+              ],
+              "children": [
+                {"el": "li", "class": "relative pl-8 py-6 border-b border-border", "children": [
+                  {"el": "span", "class": "absolute -left-1.5 top-8 size-3 rounded-full bg-foreground", "classIf": [{"when": {"$r.state": "AWAITING_APPROVAL"}, "class": "bg-accent"}]},
+                  {"el": "div", "class": "flex flex-wrap items-baseline justify-between gap-3", "children": [
+                    {"el": "a", "class": "text-lg font-semibold hover:opacity-70", "to": {"page": "design-round", "params": {"id": "$r.id"}}, "text": "Round {$r.version} · {$r.title}"},
+                    {"el": "div", "children": [{"el": "status", "value": "$r.state", "audience": "customer"}]}
+                  ]},
+                  {"el": "p", "class": "text-sm text-muted-foreground mt-1", "text": "Sent {date:$r.sentAt}"},
+                  {"el": "blockquote", "class": "@bodyCopy mt-3 border-l-2 border-accent pl-4", "when": {"$r.clientFeedback": {"isNull": false}}, "text": "Your note: “{$r.clientFeedback}”"}
+                ]}
+              ]
+            }
+          ]},
+          {"el": "aside", "class": "lg:col-span-4 flex flex-col gap-4", "children": [
+            {"el": "h2", "class": "@labelPlate", "text": "Project history"},
+            {"el": "activityLog", "variant": "compact", "record": "$page.project", "title": "Stage changes"}
+          ]}
+        ]}
+      ]},
+      {"id": "my-invoices", "surface": "portal", "path": "/portal/invoices", "title": "Invoices", "roles": "CLIENT", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Invoices", "lead": "Every bill for your projects. Open one to see it in full."},
+        {
+          "el": "dataTable",
+          "source": {"entity": "Invoice", "sort": "issueDate:desc"},
+          "as": "i",
+          "search": true,
+          "columns": [
+            {"label": "Number", "value": "{$i.number}"},
+            {"label": "Project", "value": "{$i.project}", "hide": "sm"},
+            {"label": "Amount", "value": "{money:$i.amount}", "align": "end"},
+            {"label": "Due", "value": "{date:$i.dueDate}", "hide": "sm"},
+            {"label": "Status", "status": "$i.state"}
+          ],
+          "to": {"page": "my-invoice", "params": {"id": "$i.id"}},
+          "empty": "No invoices yet. When the studio sends one, it will appear here.",
+          "caption": "Your invoices"
+        }
+      ]},
+      {"id": "my-invoice", "surface": "portal", "path": "/portal/invoices/[id]", "title": "Invoice {$page.invoice.number}", "roles": "CLIENT", "layout": "narrow", "load": {"invoice": {"entity": "Invoice", "by": {"id": "$param.id"}, "live": 30}}, "view": [
+        {"el": "pageHeader", "back": {"to": "my-invoices", "label": "All invoices"}, "eyebrow": "{$page.invoice.project}", "title": "Invoice {$page.invoice.number}", "children": [
+          {"el": "div", "children": [{"el": "status", "value": "$page.invoice.state", "variant": "pill"}]}
+        ]},
+        {"el": "p", "class": "text-display font-semibold tabular-nums mt-12", "text": "{money:$page.invoice.amount}"},
+        {"el": "p", "class": "text-muted-foreground mt-2", "when": {"$page.invoice.state": ["SENT", "OVERDUE"]}, "text": "Due {date:$page.invoice.dueDate}"},
+        {"el": "p", "class": "text-muted-foreground mt-2", "when": {"$page.invoice.state": "PAID"}, "text": "Paid {date:$page.invoice.paidAt}. Thank you."},
+        {"el": "facts", "class": "mt-14", "record": "$page.invoice", "fields": ["number", "project", "amount", "issueDate", "dueDate", "sentAt", "paidAt"]},
+        {"el": "p", "class": "text-sm text-muted-foreground mt-12 border-t border-border pt-6", "text": "Questions about this invoice? Reply to the email it came with and the studio manager will pick it up."}
+      ]},
+      {"id": "portal-inbox", "surface": "portal", "path": "/portal/notifications", "title": "Notifications", "roles": "CLIENT", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "What has happened on your projects."},
+        {"el": "notificationCenter", "limit": 30}
+      ]},
+      {"id": "portal-profile", "surface": "portal", "path": "/portal/profile", "title": "Your details", "roles": "CLIENT", "layout": "narrow", "view": [
+        {"el": "pageHeader", "title": "Your details", "lead": "Your name, sign-in email and how we let you know when a design needs you."},
+        {"el": "dl", "class": "@hairlineCard", "children": [
+          {"el": "div", "class": "@ruledRow", "children": [
+            {"el": "dt", "class": "@labelPlate", "text": "Name"},
+            {"el": "dd", "class": "@bodyCopy", "text": "{$user.fullName}"}
+          ]},
+          {"el": "div", "class": "@ruledRow", "children": [
+            {"el": "dt", "class": "@labelPlate", "text": "Sign-in email"},
+            {"el": "dd", "class": "@bodyCopy", "text": "{$user.email}"}
+          ]}
+        ]},
+        {"el": "p", "class": "@bodyCopy", "children": [
+          {"el": "a", "class": "@quietLink", "to": "portal-inbox", "text": "See your notifications"}
+        ]}
+      ]},
+      {"id": "projects-board", "surface": "studio", "path": "/studio", "title": "Projects board", "roles": "DESIGNER|STUDIO_MANAGER|ADMIN", "layout": "wide", "view": [
+        {"el": "use", "view": "cropMarks"},
+        {"el": "pageHeader", "title": "Projects board", "lead": "Every project by stage. Move a card on when the work is ready for its next step.", "actions": [
+          {"label": "New project", "to": "project-new", "icon": "Plus"},
+          {"label": "Upload design", "to": "design-new", "icon": "Upload", "variant": "outline"}
+        ]},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-12 mt-10", "children": [
+          {"el": "section", "class": "lg:col-span-8 min-w-0", "label": "Projects by stage", "children": [
+            {"el": "board", "source": {"entity": "Project"}, "as": "p", "title": "{$p.name}", "to": {"page": "studio-project", "params": {"id": "$p.id"}}}
+          ]},
+          {"el": "aside", "class": "lg:col-span-4 flex flex-col gap-12", "children": [
+            {"el": "section", "children": [
+              {"el": "h2", "class": "text-title font-semibold", "text": "Back from the client"},
+              {"el": "p", "class": "text-sm text-muted-foreground mt-1", "text": "Rounds where the client asked for changes. Start the next version."},
+              {
+                "el": "each",
+                "tag": "ul",
+                "class": "mt-4",
+                "live": 30,
+                "source": {"entity": "DesignProof", "filter": {"state": ["CHANGES_REQUESTED"]}, "sort": "decidedAt:desc", "limit": 8},
+                "as": "d",
+                "children": [
+                  {"el": "li", "class": "@ruledRow", "children": [
+                    {"el": "a", "to": {"page": "studio-design", "params": {"id": "$d.id"}}, "class": "min-w-0", "children": [
+                      {"el": "strong", "class": "block truncate", "text": "{$d.title} · v{$d.version}"},
+                      {"el": "small", "class": "text-muted-foreground", "text": "{$d.project}"}
+                    ]},
+                    {"el": "div", "children": [{"el": "status", "value": "$d.state"}]}
+                  ]}
+                ],
+                "empty": [
+                  {"el": "div", "class": "flex items-start gap-3 mt-4", "children": [
+                    {"el": "use", "view": "approvalPin"},
+                    {"el": "p", "class": "text-sm text-muted-foreground", "text": "No changes waiting. Nothing has come back from a client."}
+                  ]}
+                ]
+              }
+            ]},
+            {"el": "section", "children": [
+              {"el": "h2", "class": "text-title font-semibold", "text": "With the client"},
+              {"el": "p", "class": "text-sm text-muted-foreground mt-1", "text": "Sent for approval, oldest first. Clients get a reminder after three days."},
+              {
+                "el": "each",
+                "tag": "ul",
+                "class": "mt-4",
+                "live": 30,
+                "source": {"entity": "DesignProof", "filter": {"state": ["AWAITING_APPROVAL"]}, "sort": "sentAt:asc", "limit": 8},
+                "as": "d",
+                "children": [
+                  {"el": "li", "class": "@ruledRow", "children": [
+                    {"el": "a", "to": {"page": "studio-design", "params": {"id": "$d.id"}}, "class": "min-w-0", "children": [
+                      {"el": "strong", "class": "block truncate", "text": "{$d.title} · v{$d.version}"},
+                      {"el": "small", "class": "text-muted-foreground", "text": "{$d.project} · sent {relative:$d.sentAt}"}
+                    ]}
+                  ]}
+                ],
+                "empty": [
+                  {"el": "p", "class": "text-sm text-muted-foreground mt-4", "text": "Nothing is out with a client. Send a draft from Designs."}
+                ]
+              }
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "studio-summary", "surface": "studio", "path": "/studio/summary", "title": "Weekly summary", "roles": "STUDIO_MANAGER|ADMIN", "layout": "wide", "view": [
+        {"el": "use", "view": "cropMarks"},
+        {"el": "pageHeader", "title": "This week at the studio", "lead": "What is waiting on money, on clients and on us. Start at the left."},
+        {"el": "figures", "variant": "inline", "items": [
+          {"label": "Overdue, in all", "entity": "Invoice", "state": ["OVERDUE"], "metric": "sum.amount", "format": "money", "to": "invoices"},
+          {"label": "Projects in review", "entity": "Project", "state": ["IN_REVIEW"], "to": "studio-projects"},
+          {"label": "Designs with clients", "entity": "DesignProof", "state": ["AWAITING_APPROVAL"], "to": "designs"},
+          {"label": "New enquiries", "entity": "Enquiry", "state": ["NEW"], "to": "enquiries"}
+        ]},
+        {"el": "div", "class": "mt-16 grid gap-12 md:grid-cols-2 xl:grid-cols-4", "children": [
+          {"el": "section", "children": [
+            {"el": "div", "class": "flex items-baseline justify-between border-b border-foreground pb-3", "children": [
+              {"el": "h2", "class": "text-title font-semibold", "text": "Overdue invoices"},
+              {"el": "stat", "class": "tabular-nums text-accent font-semibold", "source": {"entity": "Invoice", "filter": {"state": ["OVERDUE"]}}}
+            ]},
+            {
+              "el": "each",
+              "source": {"entity": "Invoice", "filter": {"state": ["OVERDUE"]}, "sort": "dueDate:asc", "limit": 20},
+              "as": "i",
+              "live": 60,
+              "tag": "div",
+              "empty": [
+                {"el": "emptyState", "icon": "CircleCheck", "title": "Nothing overdue", "text": "Every sent invoice is still inside its terms."}
+              ],
+              "children": [
+                {"el": "a", "class": "@ruledRow", "to": {"page": "studio-invoice", "params": {"id": "$i.id"}}, "children": [
+                  {"el": "span", "class": "flex flex-col", "children": [
+                    {"el": "strong", "class": "font-medium", "text": "{$i.number}"},
+                    {"el": "small", "class": "text-muted-foreground", "text": "{$i.project} · due {relative:$i.dueDate}"}
+                  ]},
+                  {"el": "span", "class": "tabular-nums", "text": "{money:$i.amount}"}
+                ]}
+              ]
+            }
+          ]},
+          {"el": "section", "children": [
+            {"el": "div", "class": "flex items-baseline justify-between border-b border-foreground pb-3", "children": [
+              {"el": "h2", "class": "text-title font-semibold", "text": "Stuck in review"},
+              {"el": "stat", "class": "tabular-nums font-semibold", "source": {"entity": "Project", "filter": {"state": ["IN_REVIEW"]}}}
+            ]},
+            {
+              "el": "each",
+              "source": {"entity": "Project", "filter": {"state": ["IN_REVIEW"]}, "sort": "dueDate:asc", "limit": 20},
+              "as": "p",
+              "live": 60,
+              "tag": "div",
+              "empty": [
+                {"el": "emptyState", "icon": "Eye", "title": "No project is waiting on review", "text": "Projects land here when a design goes to the client."}
+              ],
+              "children": [
+                {"el": "a", "class": "@ruledRow", "to": {"page": "studio-project", "params": {"id": "$p.id"}}, "children": [
+                  {"el": "span", "class": "flex flex-col", "children": [
+                    {"el": "strong", "class": "font-medium", "text": "{$p.name}"},
+                    {"el": "small", "class": "text-muted-foreground", "text": "{$p.client} · {$p.leadDesigner}"}
+                  ]},
+                  {"el": "small", "class": "text-muted-foreground", "text": "due {date:$p.dueDate}"}
+                ]}
+              ]
+            }
+          ]},
+          {"el": "section", "children": [
+            {"el": "div", "class": "flex items-baseline justify-between border-b border-foreground pb-3", "children": [
+              {"el": "h2", "class": "text-title font-semibold", "text": "Waiting on clients"},
+              {"el": "stat", "class": "tabular-nums font-semibold", "source": {"entity": "DesignProof", "filter": {"state": ["AWAITING_APPROVAL"]}}}
+            ]},
+            {
+              "el": "each",
+              "source": {"entity": "DesignProof", "filter": {"state": ["AWAITING_APPROVAL"]}, "sort": "sentAt:asc", "limit": 20},
+              "as": "d",
+              "live": 60,
+              "tag": "div",
+              "empty": [
+                {"el": "emptyState", "icon": "Hourglass", "title": "No design is with a client", "text": "Send a draft for approval from Designs."}
+              ],
+              "children": [
+                {"el": "a", "class": "@ruledRow", "to": {"page": "studio-design", "params": {"id": "$d.id"}}, "children": [
+                  {"el": "span", "class": "flex flex-col", "children": [
+                    {"el": "strong", "class": "font-medium", "text": "{$d.title} · v{$d.version}"},
+                    {"el": "small", "class": "text-muted-foreground", "text": "{$d.project}"}
+                  ]},
+                  {"el": "small", "class": "text-muted-foreground", "text": "sent {relative:$d.sentAt}"}
+                ]}
+              ]
+            }
+          ]},
+          {"el": "section", "children": [
+            {"el": "div", "class": "flex items-baseline justify-between border-b border-foreground pb-3", "children": [
+              {"el": "h2", "class": "text-title font-semibold", "text": "New enquiries"},
+              {"el": "stat", "class": "tabular-nums font-semibold", "source": {"entity": "Enquiry", "filter": {"state": ["NEW"]}}}
+            ]},
+            {
+              "el": "each",
+              "source": {"entity": "Enquiry", "filter": {"state": ["NEW"]}, "sort": "receivedAt:desc", "limit": 20},
+              "as": "e",
+              "live": 60,
+              "tag": "div",
+              "empty": [
+                {"el": "emptyState", "icon": "MailCheck", "title": "Every enquiry has a reply", "text": "New messages from the Contact page show up here."}
+              ],
+              "children": [
+                {"el": "a", "class": "@ruledRow", "to": {"page": "studio-enquiry", "params": {"id": "$e.id"}}, "children": [
+                  {"el": "span", "class": "flex flex-col", "children": [
+                    {"el": "strong", "class": "font-medium", "text": "{$e.name}"},
+                    {"el": "small", "class": "text-muted-foreground line-clamp-1", "text": "{$e.message}"}
+                  ]},
+                  {"el": "small", "class": "text-muted-foreground", "text": "{relative:$e.receivedAt}"}
+                ]}
+              ]
+            }
+          ]}
+        ]}
+      ]},
+      {"id": "studio-projects", "surface": "studio", "path": "/studio/projects", "title": "Projects", "roles": "DESIGNER|STUDIO_MANAGER|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "All projects, past and present.", "actions": [{"label": "New project", "to": "project-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Project",
+          "search": true,
+          "rowLink": {"page": "studio-project"},
+          "empty": "No projects yet. Create the first from a client's brief.",
+          "tabs": [
+            {"label": "All"},
+            {"label": "Briefing", "state": ["BRIEFING"]},
+            {"label": "Designing", "state": ["DESIGNING"]},
+            {"label": "In review", "state": ["IN_REVIEW"]},
+            {"label": "Revisions", "state": ["REVISIONS"]},
+            {"label": "Approved", "state": ["APPROVED"]},
+            {"label": "Delivered", "state": ["DELIVERED"]}
+          ]
+        }}
+      ]},
+      {"id": "project-new", "surface": "studio", "path": "/studio/projects/new", "title": "New project", "roles": "DESIGNER|STUDIO_MANAGER|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "studio-projects", "label": "Projects"}, "lead": "Start a new piece of work for a client."},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Start a new piece of work for a client."},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Project",
+              "mode": "create",
+              "fields": ["name", "client", "leadDesigner", "dueDate"],
+              "onSuccess": {"page": "studio-projects"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "studio-project", "surface": "studio", "path": "/studio/projects/[id]", "title": "{$page.p.name}", "roles": "DESIGNER|STUDIO_MANAGER|ADMIN", "layout": "wide", "load": {"p": {"entity": "Project", "by": {"id": "$params.id"}, "live": 30}}, "view": [
+        {"el": "use", "view": "cropMarks"},
+        {
+          "el": "pageHeader",
+          "back": {"to": "studio-projects", "label": "All projects"},
+          "title": "{$page.p.name}",
+          "lead": "For {$page.p.client}",
+          "actions": [
+            {"label": "Upload a new round", "to": "design-new", "icon": "Upload"},
+            {"label": "Edit project", "to": {"page": "project-edit", "params": {"id": "$page.p.id"}}, "icon": "Pencil", "variant": "outline"}
+          ],
+          "children": [{"el": "div", "children": [{"el": "status", "value": "$page.p.state", "size": "lg"}]}]
+        },
+        {"el": "facts", "variant": "inline", "record": "$page.p", "fields": ["client", "leadDesigner", "dueDate"]},
+        {"el": "div", "class": "mt-6 flex flex-wrap gap-3", "children": [
+          {"el": "button", "class": "@inkButton", "action": {"transition": "projectFlow.startDesign", "record": "$page.p"}, "text": "Start designing", "pendingText": "Moving…"},
+          {"el": "button", "class": "@inkButton", "action": {"transition": "projectFlow.sendToReview", "record": "$page.p"}, "text": "Send to review", "pendingText": "Moving…"},
+          {"el": "button", "class": "@creamButton", "action": {"transition": "projectFlow.needsRevisions", "record": "$page.p"}, "text": "Back for revisions", "pendingText": "Moving…"},
+          {"el": "button", "class": "@inkButton", "action": {"transition": "projectFlow.markApproved", "record": "$page.p"}, "text": "Mark approved", "pendingText": "Moving…"},
+          {"el": "button", "class": "@inkButton", "action": {"transition": "projectFlow.deliver", "record": "$page.p"}, "text": "Deliver", "pendingText": "Delivering…"}
+        ]},
+        {"el": "div", "class": "mt-20 grid gap-16 lg:grid-cols-[1fr_320px]", "children": [
+          {"el": "section", "children": [
+            {"el": "h2", "class": "text-title font-semibold", "text": "Design rounds"},
+            {"el": "p", "class": "text-muted-foreground mt-1", "text": "Newest first. Each round keeps the client's words."},
+            {
+              "el": "each",
+              "source": {"entity": "DesignProof", "filter": {"where": {"project": "$page.p.id"}}, "sort": "version:desc", "limit": 50},
+              "as": "d",
+              "live": 30,
+              "tag": "ol",
+              "class": "mt-8 border-l border-border",
+              "empty": [
+                {"el": "emptyState", "icon": "Upload", "title": "No rounds yet", "text": "Upload the first design for this project to send it to the client.", "action": {"label": "Upload a design", "to": "design-new"}, "variant": "dashed"}
+              ],
+              "children": [
+                {"el": "li", "class": "relative pl-8 pb-10", "classIf": [{"when": {"$d.state": "AWAITING_APPROVAL"}, "class": "border-l-2 border-accent -ml-px"}], "children": [
+                  {"el": "div", "class": "flex flex-wrap items-baseline justify-between gap-3", "children": [
+                    {"el": "a", "class": "text-lg font-semibold hover:underline underline-offset-4", "to": {"page": "studio-design", "params": {"id": "$d.id"}}, "text": "Round {$d.version} · {$d.title}"},
+                    {"el": "div", "children": [{"el": "status", "value": "$d.state"}]}
+                  ]},
+                  {"el": "p", "class": "text-sm text-muted-foreground mt-1", "text": "Sent {date:$d.sentAt}", "when": {"$d.sentAt": {"isNull": false}}},
+                  {"el": "blockquote", "class": "mt-3 border-l-2 border-accent pl-4 @bodyCopy", "text": "“{$d.clientFeedback}”", "when": {"$d.clientFeedback": {"isNull": false}}},
+                  {"el": "button", "class": "mt-3 @quietLink", "action": {"transition": "designProofFlow.sendForApproval", "record": "$d"}, "text": "Send this round for approval", "pendingText": "Sending…"}
+                ]}
+              ]
+            }
+          ]},
+          {"el": "aside", "children": [
+            {"el": "activityLog", "variant": "compact", "record": "$page.p", "title": "Project history"}
+          ]}
+        ]}
+      ]},
+      {"id": "project-edit", "surface": "studio", "path": "/studio/projects/[id]/edit", "title": "Edit project", "roles": "DESIGNER|STUDIO_MANAGER|ADMIN", "layout": "wide", "load": {"r": {"entity": "Project", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "studio-projects", "label": "Projects"}, "lead": "Update the project details."},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Update the project details."},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Project",
+              "mode": "edit",
+              "record": "r",
+              "fields": ["name", "client", "leadDesigner", "dueDate"],
+              "onSuccess": {"page": "studio-projects"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "designs", "surface": "studio", "path": "/studio/designs", "title": "Designs", "roles": "DESIGNER|STUDIO_MANAGER|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Designs uploaded and where each stands with the client.", "actions": [{"label": "New design proof", "to": "design-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "DesignProof",
+          "search": true,
+          "rowLink": {"page": "studio-design"},
+          "empty": "No designs uploaded yet. Upload one to send it to a client.",
+          "tabs": [
+            {"label": "All"},
+            {"label": "Draft", "state": ["DRAFT"]},
+            {"label": "Awaiting approval", "state": ["AWAITING_APPROVAL"]},
+            {"label": "Approved", "state": ["APPROVED"]},
+            {"label": "Changes requested", "state": ["CHANGES_REQUESTED"]}
+          ]
+        }}
+      ]},
+      {"id": "design-new", "surface": "studio", "path": "/studio/designs/new", "title": "Upload design", "roles": "DESIGNER|STUDIO_MANAGER|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "designs", "label": "Designs"}, "lead": "Add a new design round for a project."},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Add a new design round for a project."},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "DesignProof",
+              "mode": "create",
+              "fields": ["title", "project", "file", "version", "previewImage"],
+              "onSuccess": {"page": "designs"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "studio-design", "surface": "studio", "path": "/studio/designs/[id]", "title": "{$page.d.title} · v{$page.d.version}", "roles": "DESIGNER|STUDIO_MANAGER|ADMIN", "layout": "wide", "load": {"d": {"entity": "DesignProof", "by": {"id": "$param.id"}, "live": 15}}, "view": [
+        {"el": "pageHeader", "back": {"to": "designs", "label": "All designs"}, "eyebrow": "{$page.d.project}", "title": "{$page.d.title}", "lead": "Version {$page.d.version}", "children": [{"el": "div", "children": [{"el": "status", "value": "$page.d.state"}]}]},
+        {"el": "div", "class": "grid gap-12 lg:grid-cols-12 mt-10", "children": [
+          {"el": "section", "class": "lg:col-span-7 flex flex-col gap-8 min-w-0", "children": [
+            {"el": "div", "class": "relative", "children": [
+              {"el": "use", "view": "cropMarks"},
+              {"el": "gallery", "cover": "{$page.d.previewImage.url}", "alt": "{$page.d.title}, version {$page.d.version}", "variant": "single"}
+            ]},
+            {"el": "pdfViewer", "record": "$page.d", "field": "file", "label": "Design PDF", "height": "70vh"}
+          ]},
+          {"el": "section", "class": "lg:col-span-5 flex flex-col gap-10", "children": [
+            {"el": "div", "when": {"$page.d.state": "DRAFT"}, "class": "@hairlineCard flex flex-col gap-3", "children": [
+              {"el": "h2", "class": "text-title font-semibold", "text": "Ready to send?"},
+              {"el": "p", "class": "text-sm text-muted-foreground", "text": "Sending emails the client and moves the project to In review."},
+              {"el": "div", "children": [
+                {"el": "button", "class": "@inkButton", "action": {"transition": "designProofFlow.sendForApproval", "record": "$page.d"}, "text": "Send for approval", "pendingText": "Sending…"}
+              ]}
+            ]},
+            {"el": "div", "when": {"$page.d.state": "AWAITING_APPROVAL"}, "class": "flex flex-col gap-1", "children": [
+              {"el": "h2", "class": "text-title font-semibold", "text": "With the client"},
+              {"el": "p", "class": "text-sm text-muted-foreground", "text": "Sent {relative:$page.d.sentAt}. They will be reminded after three days."}
+            ]},
+            {"el": "div", "when": {"$page.d.state": "CHANGES_REQUESTED"}, "class": "flex flex-col gap-3", "children": [
+              {"el": "div", "class": "flex items-center gap-2", "children": [
+                {"el": "use", "view": "approvalPin"},
+                {"el": "h2", "class": "text-title font-semibold", "text": "What the client asked for"}
+              ]},
+              {"el": "prose", "value": "{$page.d.clientFeedback}", "variant": "compact"},
+              {"el": "div", "children": [
+                {"el": "a", "to": "design-new", "class": "@inkButton inline-block", "text": "Upload the next version"}
+              ]}
+            ]},
+            {"el": "div", "when": {"$page.d.state": "APPROVED"}, "class": "flex flex-col gap-3", "children": [
+              {"el": "div", "class": "flex items-center gap-2", "children": [
+                {"el": "use", "view": "approvalPin"},
+                {"el": "h2", "class": "text-title font-semibold", "text": "Signed off {date:$page.d.decidedAt}"}
+              ]},
+              {"el": "signaturePad", "record": "$page.d", "field": "approvalSignature", "readOnly": true, "label": "Client signature"}
+            ]},
+            {"el": "div", "when": {"$page.d.pinnedNotes": {"isNull": false}}, "class": "flex flex-col gap-3", "children": [
+              {"el": "h2", "class": "text-title font-semibold", "text": "Notes pinned on the design"},
+              {"el": "sketch", "record": "$page.d", "field": "pinnedNotes", "readOnly": true}
+            ]},
+            {"el": "dl", "class": "@figureLine", "children": [
+              {"el": "div", "children": [
+                {"el": "dt", "class": "text-xs", "text": "Sent"},
+                {"el": "dd", "class": "text-foreground", "text": "{date:$page.d.sentAt}"}
+              ]},
+              {"el": "div", "children": [
+                {"el": "dt", "class": "text-xs", "text": "Decided"},
+                {"el": "dd", "class": "text-foreground", "text": "{date:$page.d.decidedAt}"}
+              ]},
+              {"el": "div", "children": [
+                {"el": "dt", "class": "text-xs", "text": "Reminded"},
+                {"el": "dd", "class": "text-foreground", "text": "{date:$page.d.remindedAt}"}
+              ]}
+            ]},
+            {"el": "div", "children": [
+              {"el": "h2", "class": "text-title font-semibold mb-4", "text": "This round so far"},
+              {"el": "block", "block": {
+                "type": "timeline",
+                "record": "d",
+                "workflow": "designProofFlow",
+                "showNotes": true
+              }}
+            ]},
+            {"el": "a", "to": {"page": "studio-project", "params": {"id": "$page.d.project.id"}}, "class": "@quietLink text-sm", "text": "Open the project and its earlier rounds"}
+          ]}
+        ]}
+      ]},
+      {"id": "invoices", "surface": "studio", "path": "/studio/invoices", "title": "All invoices", "roles": "STUDIO_MANAGER|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Create and track invoices.", "actions": [{"label": "New invoice", "to": "invoice-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Invoice",
+          "search": true,
+          "rowLink": {"page": "studio-invoice"},
+          "empty": "No invoices yet. Create one for a project.",
+          "tabs": [
+            {"label": "All"},
+            {"label": "Draft", "state": ["DRAFT"]},
+            {"label": "Sent", "state": ["SENT"]},
+            {"label": "Overdue", "state": ["OVERDUE"]},
+            {"label": "Paid", "state": ["PAID"]}
+          ]
+        }}
+      ]},
+      {"id": "invoice-new", "surface": "studio", "path": "/studio/invoices/new", "title": "New invoice", "roles": "STUDIO_MANAGER|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "invoices", "label": "All invoices"}, "lead": "Bill a client for a project."},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Bill a client for a project."},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Invoice",
+              "mode": "create",
+              "fields": ["project", "amount", "issueDate", "dueDate"],
+              "onSuccess": {"page": "invoices"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "studio-invoice", "surface": "studio", "path": "/studio/invoices/[id]", "title": "Invoice", "roles": "STUDIO_MANAGER|ADMIN", "layout": "wide", "load": {"r": {"entity": "Invoice", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "invoices", "label": "All invoices"}, "title": "{$page.r.number}", "lead": "The invoice and its status.", "children": [{"el": "status", "value": "$page.r.state", "size": "md"}]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "block", "block": {"type": "workflowActions", "record": "r", "workflow": "invoiceFlow"}},
+          {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]", "children": [
+            {"el": "div", "class": "grid min-w-0 content-start gap-10", "children": [
+              {"el": "block", "block": {
+                "type": "timeline",
+                "record": "r",
+                "workflow": "invoiceFlow",
+                "title": "History"
+              }}
+            ]},
+            {"el": "div", "class": "grid min-w-0 content-start gap-8", "children": [{"el": "block", "block": {"type": "record", "record": "r"}}]}
+          ]}
+        ]}
+      ]},
+      {"id": "clients", "surface": "studio", "path": "/studio/clients", "title": "Clients", "roles": "STUDIO_MANAGER|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Companies we work for.", "actions": [{"label": "New client account", "to": "client-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "ClientAccount",
+          "search": true,
+          "rowLink": {"page": "studio-client"},
+          "empty": "No clients yet. Add the first client."
+        }}
+      ]},
+      {"id": "client-new", "surface": "studio", "path": "/studio/clients/new", "title": "New client", "roles": "STUDIO_MANAGER|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "clients", "label": "Clients"}, "lead": "Add a client company."},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Add a client company."},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "ClientAccount",
+              "mode": "create",
+              "fields": ["companyName", "contactName", "email", "phone"],
+              "onSuccess": {"page": "clients"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "studio-client", "surface": "studio", "path": "/studio/clients/[id]", "title": "Client", "roles": "STUDIO_MANAGER|ADMIN", "layout": "wide", "load": {"r": {"entity": "ClientAccount", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "clients", "label": "Clients"}, "title": "{$page.r.companyName}", "lead": "Contact details and projects."},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [{"el": "block", "block": {"type": "record", "record": "r"}}]}
+      ]},
+      {"id": "case-studies", "surface": "studio", "path": "/studio/case-studies", "title": "Case studies", "roles": "DESIGNER|STUDIO_MANAGER|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "The work shown on the website.", "actions": [{"label": "New case study", "to": "case-study-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "CaseStudy",
+          "search": true,
+          "empty": "No case studies yet. Add one to show on the website."
+        }}
+      ]},
+      {"id": "case-study-new", "surface": "studio", "path": "/studio/case-studies/new", "title": "New case study", "roles": "DESIGNER|STUDIO_MANAGER|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "case-studies", "label": "Case studies"}, "lead": "Add a piece of work to the website."},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Add a piece of work to the website."},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "CaseStudy",
+              "mode": "create",
+              "fields": ["title", "clientName", "summary", "coverImage", "published"],
+              "onSuccess": {"page": "case-studies"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "case-study-edit", "surface": "studio", "path": "/studio/case-studies/[id]", "title": "Edit {$page.cs.title}", "roles": "DESIGNER|STUDIO_MANAGER|ADMIN", "layout": "wide", "load": {"cs": {"entity": "CaseStudy", "by": {"id": "$params.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "case-studies", "label": "All case studies"}, "title": "{$page.cs.title}", "lead": "Changes show on the website as soon as you save, if the study is switched on."},
+        {"el": "a", "class": "@quietLink text-sm", "when": {"$page.cs.published": true}, "to": {"page": "case-study", "params": {"slug": "$page.cs.slug"}}, "newTab": true, "text": "See it on the website"},
+        {"el": "form", "edit": "$page.cs", "class": "mt-12", "onDone": {"to": "case-studies", "toast": "Saved {$result.title}"}, "children": [
+          {"el": "section", "class": "grid gap-6 md:grid-cols-[240px_1fr] border-t border-border py-10", "children": [
+            {"el": "div", "children": [
+              {"el": "h2", "class": "font-semibold", "text": "The work"},
+              {"el": "p", "class": "text-sm text-muted-foreground mt-1", "text": "What it was and who it was for, as visitors will read it."}
+            ]},
+            {"el": "div", "class": "grid gap-5", "children": [
+              {"el": "field", "name": "title"},
+              {"el": "field", "name": "clientName"},
+              {"el": "field", "name": "summary", "rows": 8}
+            ]}
+          ]},
+          {"el": "section", "class": "grid gap-6 md:grid-cols-[240px_1fr] border-t border-border py-10", "children": [
+            {"el": "div", "children": [
+              {"el": "h2", "class": "font-semibold", "text": "Cover"},
+              {"el": "p", "class": "text-sm text-muted-foreground mt-1", "text": "One wide image leads the page and the grid on Our work."}
+            ]},
+            {"el": "div", "children": [{"el": "field", "name": "coverImage"}]}
+          ]},
+          {"el": "section", "class": "grid gap-6 md:grid-cols-[240px_1fr] border-t border-border py-10", "children": [
+            {"el": "div", "children": [
+              {"el": "h2", "class": "font-semibold", "text": "On the website"},
+              {"el": "p", "class": "text-sm text-muted-foreground mt-1", "text": "Switch off to hide it from visitors without losing it."}
+            ]},
+            {"el": "div", "children": [{"el": "field", "name": "published"}]}
+          ]},
+          {"el": "div", "class": "border-t border-border pt-8 flex items-center gap-4", "children": [
+            {"el": "error"},
+            {"el": "button", "class": "@inkButton", "action": "submit", "text": "Save case study", "pendingText": "Saving…"}
+          ]}
+        ]}
+      ]},
+      {"id": "enquiries", "surface": "studio", "path": "/studio/enquiries", "title": "Enquiries", "roles": "STUDIO_MANAGER|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "People who got in touch through the website."},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Enquiry",
+          "search": true,
+          "rowLink": {"page": "studio-enquiry"},
+          "empty": "No enquiries yet. Messages from the Contact page appear here.",
+          "tabs": [{"label": "All"}, {"label": "New", "state": ["NEW"]}, {"label": "Replied", "state": ["REPLIED"]}]
+        }}
+      ]},
+      {"id": "studio-enquiry", "surface": "studio", "path": "/studio/enquiries/[id]", "title": "Enquiry", "roles": "STUDIO_MANAGER|ADMIN", "layout": "wide", "load": {"r": {"entity": "Enquiry", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "enquiries", "label": "Enquiries"}, "title": "{$page.r.name}", "lead": "The message and whether it was answered.", "children": [{"el": "status", "value": "$page.r.state", "size": "md"}]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "block", "block": {"type": "workflowActions", "record": "r", "workflow": "enquiryFlow"}},
+          {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]", "children": [
+            {"el": "div", "class": "grid min-w-0 content-start gap-10", "children": [
+              {"el": "block", "block": {
+                "type": "timeline",
+                "record": "r",
+                "workflow": "enquiryFlow",
+                "title": "History"
+              }}
+            ]},
+            {"el": "div", "class": "grid min-w-0 content-start gap-8", "children": [{"el": "block", "block": {"type": "record", "record": "r"}}]}
+          ]}
+        ]}
+      ]},
+      {"id": "services-admin", "surface": "studio", "path": "/studio/services", "title": "Services", "roles": "STUDIO_MANAGER|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "What the website says we offer.", "actions": [{"label": "New service", "to": "service-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Service",
+          "search": false,
+          "empty": "No services yet. Add what the studio offers."
+        }}
+      ]},
+      {"id": "service-new", "surface": "studio", "path": "/studio/services/new", "title": "New service", "roles": "STUDIO_MANAGER|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "services-admin", "label": "Services"}, "lead": "Add a service to the website."},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Add a service to the website."},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Service",
+              "mode": "create",
+              "fields": ["name", "summary", "icon", "sortOrder", "published"],
+              "onSuccess": {"page": "services-admin"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "studio-inbox", "surface": "studio", "path": "/studio/notifications", "title": "Notifications", "roles": "DESIGNER|STUDIO_MANAGER|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "What needs your attention."},
+        {"el": "notificationCenter", "limit": 30}
+      ]},
+      {"id": "studio-profile", "surface": "studio", "path": "/studio/profile", "title": "Your details", "roles": "DESIGNER|STUDIO_MANAGER|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Your details", "lead": "Your name as clients see it on rounds, the address we email, and what we tell you about."},
+        {"el": "dl", "class": "mt-10 max-w-xl", "children": [
+          {"el": "div", "class": "@ruledRow", "children": [
+            {"el": "dt", "class": "@labelPlate", "text": "Name"},
+            {"el": "dd", "class": "@bodyCopy", "text": "{$user.fullName}"}
+          ]},
+          {"el": "div", "class": "@ruledRow", "children": [
+            {"el": "dt", "class": "@labelPlate", "text": "Email"},
+            {"el": "dd", "class": "@bodyCopy", "text": "{$user.email}"}
+          ]}
+        ]},
+        {"el": "button", "class": "@inkButton mt-8", "action": "signOut", "text": "Sign out"}
+      ]}
+    ],
+    "views": {
+      "cropMarks": [
+        {"el": "drawing", "viewBox": "0 0 96 96", "shapes": [
+          {"kind": "path", "d": "M8 24 V8 H24", "fill": "none", "stroke": "foreground", "strokeWidth": 2, "round": true},
+          {"kind": "path", "d": "M72 8 H88 V24", "fill": "none", "stroke": "foreground", "strokeWidth": 2, "round": true},
+          {"kind": "path", "d": "M88 72 V88 H72", "fill": "none", "stroke": "foreground", "strokeWidth": 2, "round": true},
+          {"kind": "path", "d": "M24 88 H8 V72", "fill": "none", "stroke": "foreground", "strokeWidth": 2, "round": true}
+        ]}
+      ],
+      "approvalPin": [
+        {"el": "drawing", "viewBox": "0 0 96 96", "shapes": [
+          {"kind": "circle", "cx": 48, "cy": 40, "r": 18, "fill": "mark"},
+          {"kind": "circle", "cx": 48, "cy": 40, "r": 6, "fill": "background"},
+          {"kind": "line", "x1": 48, "y1": 58, "x2": 48, "y2": 84, "stroke": "foreground", "strokeWidth": 2, "round": true}
+        ]}
+      ]
+    },
+    "notFound": [
+      {"el": "section", "class": "max-w-2xl px-5 md:px-12 py-24 md:py-40", "children": [
+        {"el": "use", "view": "cropMarks"},
+        {"el": "h1", "class": "@compressedHeadline mt-8", "text": "This sheet isn't in the folder."},
+        {"el": "p", "class": "text-lede text-muted-foreground mt-6", "text": "The page may have moved, or the case study is no longer shown on the website."},
+        {"el": "div", "class": "mt-10 flex flex-wrap gap-6 items-center", "children": [
+          {"el": "a", "to": "our-work", "class": "@inkButton", "text": "See our work"},
+          {"el": "a", "to": "home", "class": "@quietLink", "text": "Back to the studio"}
+        ]}
+      ]}
+    ]
+  }
+}

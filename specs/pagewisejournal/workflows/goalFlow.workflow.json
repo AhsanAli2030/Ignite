@@ -1,0 +1,4 @@
+{"kind": "stateMachine", "name": "goalFlow", "label": "Goal", "subject": "Goal", "initial": "ACTIVE", "states": ["ACTIVE", "ACHIEVED", "DROPPED"], "final": ["ACHIEVED", "DROPPED"], "transitions": [
+  {"action": "achieveGoal", "label": "Mark achieved", "from": ["ACTIVE"], "to": "ACHIEVED", "roles": "OWNER", "effects": [{"set": {"progress": 100}}], "ui": {"successToast": "Goal achieved."}},
+  {"action": "dropGoal", "label": "Drop goal", "from": ["ACTIVE"], "to": "DROPPED", "roles": "OWNER", "ui": {"confirm": "Drop this goal? It stays on your list, marked Dropped."}}
+]}

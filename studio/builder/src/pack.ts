@@ -258,9 +258,30 @@ function signInMechanics(root: string): string {
  * The Spec stage's screens agent: how an app's areas, navigation, menus, pages and labels are written, and the
  * entities' access and presentation keys — so it plans every page and the way around them, never their markup.
  */
-export function screensPack(root: string): string {
+export function screensPack(root: string, site: 'none' | 'pages' | 'site' = 'site'): string {
   const m = json(root, 'specs/haven/haven.manifest.json');
-  const fe = m?.frontend ?? {};
+  const haven = m?.frontend ?? {};
+  // the example's way in follows this app's: with no public pages, "/" is the sign-in page and nothing else is public;
+  // nobody lands on a public page; the account menu holds the person's own things, the menus the way around
+  const publicIds = new Set<string>((haven.pages ?? []).filter((p: { surface: string }) => haven.surfaces?.[p.surface]?.access === 'public').map((p: { id: string }) => p.id));
+  const keep = (p: { id: string }) => site !== 'none' || !publicIds.has(p.id) || p.id === haven.auth?.signInPage || p.id === haven.auth?.registerPage;
+  const fe = {
+    ...haven,
+    surfaces: site === 'none' ? { ...haven.surfaces, site: { ...haven.surfaces?.site, home: haven.auth?.signInPage } } : haven.surfaces,
+    auth: { ...haven.auth, landing: Object.fromEntries(Object.entries(haven.auth?.landing ?? {}).filter(([k]) => k !== '*')) },
+    navbar: {
+      ...haven.navbar,
+      account: {
+        signedOut: site === 'none' ? (haven.navbar?.account?.signedOut ?? []).slice(0, 1) : haven.navbar?.account?.signedOut,
+        byRole: {
+          GUEST: [{ label: 'Your details', page: 'profile', icon: 'IdCard' }],
+          HOST: [{ label: 'Your details', page: 'profile', icon: 'IdCard' }, { label: 'Your own trips', page: 'trips', icon: 'Luggage' }],
+          '@STAFF': [{ label: 'Your details', page: 'profile', icon: 'IdCard' }],
+        },
+      },
+    },
+    pages: (haven.pages ?? []).filter(keep).map((p: { id: string; path: string }) => (site === 'none' && p.id === haven.auth?.signInPage ? { ...p, path: '/' } : p)),
+  };
   const surfaces = unchrome(fe.surfaces);
   return scrub([
     '# Reference: the frontend\'s shell (FORMAT.md §4) — everything you need is here',

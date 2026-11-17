@@ -83,6 +83,43 @@ export function featuresOf(model?: AppModel): string[] {
     .map(([name]) => name);
 }
 
+/** The prefix of an app's session cookies: its name, letters and digits only. */
+export function cookieBase(model?: AppModel): string {
+  return (model?.name ?? 'app').toLowerCase().replace(/[^a-z0-9]/g, '') || 'app';
+}
+
+/** api/src/auth/auth.cookies.ts with this app's own cookie names. */
+function authCookies(base: string): string {
+  return `import type { Response } from 'express';
+
+// Named for this app: apps on one host (localhost:<port>) share cookies whatever the port, so a shared name would let
+// one app's sign-in replace another's.
+export const ACCESS_COOKIE = '${base}_access';
+export const REFRESH_COOKIE = '${base}_refresh';
+
+// The refresh cookie is scoped to the auth routes only, so it isn't sent on
+// every API call. Path includes the global \`/apis/v1\` prefix.
+const REFRESH_PATH = '/apis/v1/auth';
+
+function cookieOpts(secure: boolean, maxAge: number, path: string) {
+  return { httpOnly: true, sameSite: 'lax' as const, secure, path, maxAge };
+}
+
+export function setAuthCookies(
+  res: Response,
+  opts: { accessToken: string; refreshToken: string; accessMaxAge: number; refreshMaxAge: number; secure: boolean },
+): void {
+  res.cookie(ACCESS_COOKIE, opts.accessToken, cookieOpts(opts.secure, opts.accessMaxAge, '/'));
+  res.cookie(REFRESH_COOKIE, opts.refreshToken, cookieOpts(opts.secure, opts.refreshMaxAge, REFRESH_PATH));
+}
+
+export function clearAuthCookies(res: Response, secure: boolean): void {
+  res.clearCookie(ACCESS_COOKIE, { httpOnly: true, sameSite: 'lax', secure, path: '/' });
+  res.clearCookie(REFRESH_COOKIE, { httpOnly: true, sameSite: 'lax', secure, path: REFRESH_PATH });
+}
+`;
+}
+
 export function emitPlatform(model?: AppModel): EmitFile[] {
   const files: EmitFile[] = [];
   const kit = (path: string, contents: string): EmitFile => ({ path, contents, shared: true, source: kitSourceFor(path) });
@@ -114,6 +151,9 @@ export const FEATURE_MIDDLEWARE: any[] = [${used.flatMap((f) => FEATURES[f].midd
 export const FEATURE_INTERCEPTORS: any[] = [${interceptors.map((i) => `{ provide: APP_INTERCEPTOR, useExisting: ${i} }`).join(', ')}];
 `,
   });
+  // the session cookies are named for this app: every app (and Studio's previews) runs on localhost, where cookies
+  // ignore the port, so two apps sharing "access_token" sign each other out ("Session expired")
+  files.push({ path: 'api/src/auth/auth.cookies.ts', contents: authCookies(cookieBase(model)) });
   const prismaDir = join(RUNTIME, 'api', 'prisma');
   files.push(kit('api/prisma/schema/schema.prisma', readFileSync(join(prismaDir, 'schema.prisma'), 'utf8')));
   files.push(kit('api/src/prisma/client.ts', readFileSync(join(prismaDir, 'client.ts'), 'utf8')));

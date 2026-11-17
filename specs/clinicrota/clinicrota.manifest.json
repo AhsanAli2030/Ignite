@@ -1,0 +1,1344 @@
+{
+  "version": 2,
+  "app": {"name": "clinicrota", "title": "Clinic Rota", "description": "I need a system for my physio clinic staff: reception books patients, therapists see their day and write session notes. Patients don't use it, it's just for us.", "currency": "USD", "locale": "en-GB", "timezone": "UTC", "dev": {"webPort": 5592, "apiPort": 5593}},
+  "backend": {
+    "roles": [
+      {"name": "RECEPTION", "label": "Reception", "staff": true, "description": "Registers patients and books, moves and cancels appointments"},
+      {"name": "THERAPIST", "label": "Therapist", "staff": true, "description": "Sees their own day and writes session notes"}
+    ],
+    "entities": [
+      {
+        "model": "Therapist",
+        "label": ["fullName"],
+        "fields": {"user": {"relation": "User", "onDelete": "Cascade", "optional": true, "unique": true}, "fullName": "string", "email": "email!unique", "active": "boolean=true"},
+        "api": {"list": "ADMIN|RECEPTION|THERAPIST", "detail": "ADMIN|RECEPTION|THERAPIST", "create": "ADMIN", "update": "ADMIN", "delete": "ADMIN"},
+        "ui": {"list": ["fullName", "email", "active"], "form": ["fullName", "email", "user", "active"], "search": ["fullName", "email"]}
+      },
+      {
+        "model": "ClinicSettings",
+        "label": ["clinicName"],
+        "fields": {"clinicName": "string", "sessionFee": "money", "defaultDurationMinutes": "int=45"},
+        "api": {"list": "ADMIN|RECEPTION|THERAPIST", "detail": "ADMIN|RECEPTION|THERAPIST", "create": "ADMIN", "update": "ADMIN|RECEPTION"},
+        "ui": {"list": ["clinicName", "sessionFee", "defaultDurationMinutes"], "form": ["clinicName", "sessionFee", "defaultDurationMinutes"]}
+      },
+      {
+        "model": "WorkingHours",
+        "label": ["therapist", "weekday"],
+        "fields": {"therapist": {"relation": "Therapist", "onDelete": "Cascade", "inverse": "workingHours"}, "weekday": {"values": ["MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN"]}, "startTime": "time", "endTime": "time"},
+        "unique": [["therapist", "weekday"]],
+        "api": {"list": "ADMIN|RECEPTION|THERAPIST", "detail": "ADMIN|RECEPTION|THERAPIST", "create": "ADMIN|RECEPTION", "update": "ADMIN|RECEPTION", "delete": "ADMIN|RECEPTION"},
+        "invariants": [
+          {"test": {"$row.endTime": {"gt": "$row.startTime"}}, "message": "End time must be after start time"}
+        ],
+        "ui": {"list": ["therapist", "weekday", "startTime", "endTime"], "form": ["therapist", "weekday", "startTime", "endTime"]}
+      },
+      {
+        "model": "Patient",
+        "label": ["fullName"],
+        "fields": {"code": "string!unique", "fullName": "string", "phone": "phone", "email": "email?", "dateOfBirth": "date?", "notes": "text?"},
+        "system": ["code"],
+        "numbering": {"field": "code", "prefix": "PAT-", "pad": 4, "start": 1},
+        "api": {"list": "ADMIN|RECEPTION|THERAPIST", "detail": "ADMIN|RECEPTION|THERAPIST", "create": "ADMIN|RECEPTION", "update": "ADMIN|RECEPTION", "delete": "ADMIN"},
+        "ui": {"list": ["code", "fullName", "phone", "email", "dateOfBirth"], "form": ["fullName", "phone", "email", "dateOfBirth", "notes"], "search": ["fullName", "phone", "code"]},
+        "detail": {"include": {
+          "appointments": ["reference", "startsAt", "therapist", "state"],
+          "callbackRequests": ["requestedAt", "reason", "state"]
+        }}
+      },
+      {
+        "model": "CallbackRequest",
+        "label": ["patient", "requestedAt"],
+        "fields": {"patient": {"relation": "Patient", "onDelete": "Restrict", "inverse": "callbackRequests"}, "reason": "text", "requestedAt": "datetime=now", "completedAt": "datetime?"},
+        "system": ["completedAt"],
+        "api": {"list": "ADMIN|RECEPTION", "detail": "ADMIN|RECEPTION", "create": "ADMIN|RECEPTION", "update": "ADMIN|RECEPTION", "delete": "ADMIN"},
+        "ui": {"list": ["patient", "reason", "requestedAt", "state"], "form": ["patient", "reason"], "search": ["reason"], "dateField": "requestedAt"}
+      },
+      {
+        "model": "Appointment",
+        "label": ["reference"],
+        "fields": {"reference": "string!unique", "patient": {"relation": "Patient", "onDelete": "Restrict", "inverse": "appointments"}, "therapist": {"relation": "Therapist", "onDelete": "Restrict", "inverse": "appointments"}, "startsAt": "datetime", "durationMinutes": "int=$settings.defaultDurationMinutes", "endsAt": "datetime?", "outsideHoursOverride": "boolean=false", "reason": "text?", "checkedInAt": "datetime?", "startedAt": "datetime?", "completedAt": "datetime?", "cancelledAt": "datetime?", "cancelReason": "text?"},
+        "system": ["reference", "endsAt", "checkedInAt", "startedAt", "completedAt", "cancelledAt"],
+        "numbering": {"field": "reference", "prefix": "APT-", "pad": 5, "start": 1},
+        "unique": [["therapist", "startsAt"]],
+        "indexes": [["state", "startsAt"]],
+        "api": {"list": "ADMIN|RECEPTION|THERAPIST", "detail": "ADMIN|RECEPTION|THERAPIST", "create": "ADMIN|RECEPTION", "update": "ADMIN|RECEPTION", "delete": "ADMIN"},
+        "hooks": {"afterWrite": [
+          {"set": {"endsAt": {"shift": ["$row.startsAt", {"minutes": "$row.durationMinutes"}]}}},
+          {
+            "find": "Appointment",
+            "where": {"therapist": "$row.therapist", "id": {"ne": "$row.id"}, "state": ["BOOKED", "CHECKED_IN", "IN_SESSION"], "startsAt": {"lt": "$row.endsAt"}, "endsAt": {"gt": "$row.startsAt"}},
+            "as": "clash",
+            "require": false
+          },
+          {"assert": {"$clash": {"isNull": true}}, "message": "That therapist is already booked at that time.", "status": 409}
+        ]},
+        "ui": {
+          "list": ["reference", "patient", "therapist", "startsAt", "durationMinutes", "state"],
+          "form": ["patient", "therapist", "startsAt", "durationMinutes", "reason", "outsideHoursOverride"],
+          "search": ["reference", "reason"],
+          "dateField": "startsAt"
+        }
+      },
+      {
+        "model": "SessionNote",
+        "audit": "log",
+        "label": ["appointment"],
+        "fields": {
+          "appointment": {"relation": "Appointment", "onDelete": "Restrict", "unique": true, "inverse": "sessionNote"},
+          "author": {"relation": "Therapist", "onDelete": "SetNull", "optional": true, "inverse": "notes"},
+          "note": "richtext",
+          "writtenAt": "datetime=now"
+        },
+        "system": ["writtenAt"],
+        "api": {"list": "THERAPIST|ADMIN", "detail": "THERAPIST|ADMIN", "create": "THERAPIST|ADMIN", "update": "THERAPIST|ADMIN"},
+        "attachments": true,
+        "ui": {"list": ["appointment", "author", "writtenAt"], "form": ["appointment", "note"], "search": ["note"], "dateField": "writtenAt"}
+      },
+      {
+        "model": "Payment",
+        "label": ["reference"],
+        "fields": {
+          "reference": "string!unique",
+          "appointment": {"relation": "Appointment", "onDelete": "Restrict", "unique": true, "inverse": "payment"},
+          "amount": "money=0",
+          "method": {"values": ["CARD", "CASH", "BANK_TRANSFER"], "optional": true},
+          "paidAt": "datetime?",
+          "waivedReason": "text?"
+        },
+        "system": ["reference", "amount", "paidAt"],
+        "numbering": {"field": "reference", "prefix": "PAY-", "pad": 5, "start": 1},
+        "api": {"list": "ADMIN|RECEPTION", "detail": "ADMIN|RECEPTION", "create": "ADMIN", "update": "ADMIN|RECEPTION"},
+        "ui": {"list": ["reference", "appointment", "amount", "method", "paidAt", "state"], "form": ["appointment", "method", "waivedReason"], "search": ["reference"], "dateField": "paidAt"}
+      }
+    ]
+  },
+  "frontend": {
+    "theme": {"preset": "nature", "font": "quicksand", "mode": "light", "radius": "md"},
+    "brand": {"name": "Clinic Rota", "tagline": "The day's sessions, one tick at a time", "logoIcon": "HeartPulse"},
+    "design": {
+      "colors": {"background": "#FBFCFA", "foreground": "#14211A", "primary": "#1F7A52", "primaryForeground": "#FFFFFF", "card": "#FFFFFF", "muted": "#E8F1EA", "mutedForeground": "#53645A", "accent": "#1F7A52", "border": "#D3E2D7", "dark": {
+        "background": "#0F1713",
+        "foreground": "#E8F0EA",
+        "primary": "#6FCB98",
+        "primaryForeground": "#0A1510",
+        "card": "#16201A",
+        "muted": "#1F2C24",
+        "mutedForeground": "#9DB1A4",
+        "accent": "#6FCB98",
+        "border": "#2B3A31"
+      }},
+      "typography": {"heading": "nunito", "body": "quicksand", "headingWeight": 700, "headingCase": "normal", "headingTracking": "tight", "labels": "upper", "scale": "large"},
+      "shape": {"corners": "rounded", "buttons": "rounded", "shadows": "crisp", "radius": "none"},
+      "spacing": "comfortable",
+      "header": {"layout": "classic", "logo": "wordmark"},
+      "footer": {"tone": "light"},
+      "console": {"nav": "sidebar", "sidebar": "light"},
+      "account": {"nav": "tabs"},
+      "styles": {"ledgerCell": "flex items-center px-5 border-r border-border", "marginGrid": "grid grid-cols-[5rem_1fr] border-t border-border", "marginStamp": "font-mono text-xs tabular-nums tracking-tight text-muted-foreground", "entryRow": "grid grid-cols-[5rem_1fr_auto] items-center gap-4 border-b border-border py-4", "emptySlot": "border border-dashed border-border text-muted-foreground font-mono text-xs uppercase tracking-[0.12em] px-3 py-2", "marginNote": "font-mono text-[11px] uppercase tracking-[0.16em] text-muted-foreground", "groupCount": "font-mono text-xs text-accent tabular-nums", "photoBleed": "relative overflow-hidden min-h-[60vh] bg-muted", "photoVeil": "absolute inset-0 bg-gradient-to-t from-background via-background/40 to-transparent", "driftPhoto": "ds-drift h-full w-full object-cover", "sheetFacts": "divide-y divide-border border-y border-border", "factRow": "grid grid-cols-[10rem_1fr] gap-6 py-3", "nextStepNote": "border-l-2 border-accent pl-5 text-sm text-muted-foreground", "signedNote": "max-w-xl text-lede tracking-tight", "statusStrip": "font-mono text-[11px] uppercase tracking-[0.14em] text-muted-foreground border-t border-border px-6 py-2", "portraitFrame": "aspect-[3/4] overflow-hidden bg-muted", "formPanel": "border border-border bg-card p-6 lg:p-8", "laterNote": "text-sm text-muted-foreground border-t border-border pt-6"},
+      "elements": {
+        "pageHeader": {"variant": "split", "parts": {
+          "eyebrow": "font-mono text-[11px] uppercase tracking-[0.18em] text-accent",
+          "title": "text-title tracking-tight",
+          "lead": "text-muted-foreground max-w-xl",
+          "row": "border-b border-border pb-6"
+        }},
+        "field": {"variant": "stacked", "parts": {
+          "label": "font-mono text-[11px] uppercase tracking-[0.14em] text-muted-foreground",
+          "hint": "text-xs text-muted-foreground",
+          "control": "bg-card border-border"
+        }},
+        "card": {"variant": "poster", "parts": {
+          "root": "border border-border bg-card",
+          "media": "aspect-[4/3] overflow-hidden",
+          "title": "font-semibold tracking-tight",
+          "meta": "font-mono text-xs text-muted-foreground"
+        }},
+        "status": {"variant": "dot", "parts": {"text": "font-mono text-xs uppercase tracking-[0.12em]"}},
+        "emptyState": {"variant": "dashed", "parts": {
+          "root": "border-border",
+          "title": "tracking-tight",
+          "text": "text-muted-foreground",
+          "icon": "text-accent"
+        }},
+        "dataTable": {"variant": "rows", "parts": {
+          "head": "font-mono text-[11px] uppercase tracking-[0.14em] text-muted-foreground",
+          "row": "border-b border-border hover:bg-muted",
+          "cell": "py-4 tabular-nums"
+        }},
+        "tabs": {"variant": "underline", "parts": {
+          "tab": "font-mono text-xs uppercase tracking-[0.14em] data-[state=active]:text-foreground",
+          "count": "font-mono text-accent"
+        }},
+        "calendar": {"variant": "split", "parts": {
+          "day": "data-[state=selected]:bg-foreground data-[state=selected]:text-background",
+          "header": "font-mono text-xs uppercase tracking-[0.14em] text-muted-foreground",
+          "legend": "font-mono text-[11px] text-muted-foreground"
+        }},
+        "schedule": {"variant": "grid", "parts": {
+          "hours": "font-mono text-[11px] text-muted-foreground",
+          "event": "border-l-2 border-accent bg-muted",
+          "now": "bg-accent",
+          "laneHead": "font-mono text-xs uppercase tracking-[0.12em]"
+        }},
+        "map": {"variant": "dot", "parts": {"pin": "bg-accent"}},
+        "chart": {"variant": "kpi", "parts": {
+          "title": "font-mono text-[11px] uppercase tracking-[0.14em] text-muted-foreground",
+          "total": "font-mono tabular-nums tracking-tight",
+          "bar": "fill-chart-1"
+        }},
+        "figures": {"variant": "ruled", "parts": {
+          "value": "font-mono tabular-nums tracking-tight",
+          "label": "font-mono text-[11px] uppercase tracking-[0.14em] text-muted-foreground"
+        }},
+        "brand": {"variant": "inline", "parts": {
+          "wordmark": "font-semibold tracking-tight text-foreground",
+          "mark": "text-accent"
+        }},
+        "navLinks": {"variant": "plain", "parts": {
+          "link": "font-mono text-xs uppercase tracking-[0.14em] text-muted-foreground hover:text-foreground",
+          "badge": "font-mono text-accent"
+        }},
+        "accountMenu": {"variant": "text", "panel": "sheet", "signedOut": "links"},
+        "mobileNav": {"variant": "full", "parts": {
+          "link": "text-2xl tracking-tight text-foreground",
+          "account": "font-mono text-xs uppercase tracking-[0.14em] text-muted-foreground",
+          "note": "font-mono text-xs text-muted-foreground"
+        }},
+        "chat": {"variant": "rail", "parts": {
+          "bubble": "bg-muted text-foreground",
+          "rail": "border-r border-border",
+          "sender": "font-mono text-[11px] uppercase tracking-[0.12em] text-muted-foreground"
+        }},
+        "board": {"variant": "list", "parts": {
+          "columnTitle": "font-mono text-xs uppercase tracking-[0.14em]",
+          "count": "font-mono text-accent",
+          "card": "border border-border bg-card"
+        }},
+        "gantt": {"variant": "lanes", "parts": {
+          "bar": "bg-accent",
+          "today": "bg-accent",
+          "tick": "font-mono text-[11px] text-muted-foreground"
+        }},
+        "attachments": {"variant": "inline", "parts": {"name": "text-sm", "meta": "font-mono text-xs text-muted-foreground"}},
+        "notificationCenter": {"variant": "split", "parts": {
+          "item": "border-b border-border hover:bg-muted",
+          "groupLabel": "font-mono text-[11px] uppercase tracking-[0.14em] text-muted-foreground",
+          "unreadDot": "bg-accent"
+        }},
+        "headerBar": {"variant": "sticky", "parts": {"root": "bg-background border-border text-foreground"}},
+        "sideBar": {"variant": "open", "parts": {"panel": "bg-card border-border text-foreground"}},
+        "thread": {"variant": "bubbles"}
+      },
+      "page": {"wide": "max-w-7xl mx-auto px-6 lg:px-10 py-10", "narrow": "max-w-3xl mx-auto px-6 py-10"},
+      "customCss": ["@keyframes ds-drift { from { transform: scale(1.04) translate3d(0,0,0); } to { transform: scale(1.12) translate3d(-2%,-1.5%,0); } }", ".ds-drift { animation: ds-drift 24s ease-in-out infinite alternate; will-change: transform; }", "@media (prefers-reduced-motion: reduce) { .ds-drift { animation: none; } }"],
+      "density": "spacious",
+      "emphasis": "ink"
+    },
+    "auth": {"signInPage": "sign-in", "landing": {"RECEPTION": "today", "THERAPIST": "my-day", "ADMIN": "admin-home"}},
+    "surfaces": {
+      "entry": {"layout": "storefront", "access": "public", "basePath": "/", "home": "sign-in", "chrome": {
+        "header": [
+          {"el": "headerBar", "variant": "static", "class": "border-b border-border bg-background", "children": [
+            {"el": "div", "class": "mx-auto flex max-w-6xl items-center justify-between gap-6 px-6 py-3", "children": [
+              {"el": "brand", "variant": "inline"},
+              {"el": "div", "class": "flex items-center gap-4", "children": [
+                {"el": "span", "class": "@marginNote hidden sm:inline", "text": "Staff only"},
+                {"el": "mobileNav", "show": "always", "side": "right", "label": "Menu", "links": [{"label": "Staff sign in", "to": "sign-in", "icon": "Stethoscope"}], "notes": [{"label": "Reception and therapists only"}], "children": [
+                  {"el": "accountMenu", "variant": "text", "panel": "sheet", "signedOut": "links"}
+                ]}
+              ]}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "border-t border-border", "children": [
+            {"el": "div", "class": "mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-6 py-4", "children": [
+              {"el": "smallPrint", "variant": "inline", "note": "For the clinic's reception and therapists. Patients are booked by phone or at the desk."},
+              {"el": "themeToggle", "variant": "text"}
+            ]}
+          ]}
+        ]
+      }},
+      "desk": {"layout": "console", "access": "RECEPTION|ADMIN", "basePath": "/desk", "home": "today", "menu": "desk", "chrome": {
+        "frame": "dock",
+        "header": [
+          {"el": "headerBar", "variant": "sticky", "class": "bg-background border-b border-border", "children": [
+            {"el": "div", "class": "flex h-12 items-center gap-5 px-6", "children": [
+              {"el": "brand", "variant": "inline", "label": "Front desk"},
+              {"el": "span", "class": "h-4 border-l border-border"},
+              {"el": "breadcrumbs", "variant": "slash", "class": "min-w-0 flex-1"},
+              {"el": "themeToggle", "variant": "icon"}
+            ]}
+          ]},
+          {"el": "tabBar", "variant": "floating", "menu": "desk"}
+        ],
+        "footer": [
+          {"el": "footer", "class": "@statusStrip pb-24", "children": [{"el": "span", "text": "Clinic Rota · front desk"}]}
+        ]
+      }},
+      "therapist": {"layout": "console", "access": "THERAPIST", "basePath": "/therapist", "home": "my-day", "menu": "therapist", "chrome": {
+        "frame": "dock",
+        "header": [
+          {"el": "headerBar", "variant": "sticky", "class": "bg-background border-b border-border", "children": [
+            {"el": "div", "class": "max-w-7xl mx-auto px-6 lg:px-10 h-12 flex items-center gap-5", "children": [
+              {"el": "brand", "variant": "mark"},
+              {"el": "breadcrumbs", "variant": "slash", "class": "flex-1 min-w-0"},
+              {"el": "themeToggle", "variant": "icon"}
+            ]}
+          ]},
+          {"el": "tabBar", "variant": "floating", "menu": "therapist"}
+        ],
+        "footer": [
+          {"el": "footer", "class": "@statusStrip max-w-7xl mx-auto", "children": [
+            {"el": "span", "text": "Clinic Rota · therapist room · notes stay with therapists"}
+          ]}
+        ]
+      }},
+      "admin": {"layout": "console", "access": "ADMIN", "basePath": "/admin", "home": "admin-home", "menu": "admin", "chrome": {
+        "frame": "dock",
+        "header": [
+          {"el": "headerBar", "variant": "sticky", "class": "bg-background border-b border-border", "children": [
+            {"el": "div", "class": "mx-auto flex h-12 max-w-7xl items-center gap-5 px-6 lg:px-10", "children": [
+              {"el": "brand", "variant": "inline", "label": "Admin"},
+              {"el": "breadcrumbs", "variant": "slash", "class": "hidden sm:flex"},
+              {"el": "div", "class": "ml-auto flex items-center", "children": [{"el": "themeToggle", "variant": "icon"}]}
+            ]}
+          ]},
+          {"el": "tabBar", "variant": "floating", "menu": "admin"}
+        ],
+        "footer": [
+          {"el": "footer", "class": "@statusStrip mx-auto max-w-7xl", "children": [
+            {"el": "smallPrint", "variant": "inline", "note": "Clinic Rota admin · staff accounts and clinic settings"}
+          ]}
+        ]
+      }}
+    },
+    "navbar": {"account": {
+      "signedOut": [{"label": "Staff sign in", "page": "sign-in", "icon": "Stethoscope"}],
+      "byRole": {
+        "RECEPTION": [
+          {"label": "Your details", "page": "desk-profile", "icon": "IdCard"},
+          {"label": "Clinic settings", "page": "clinic-settings", "icon": "Settings2"}
+        ],
+        "THERAPIST": [{"label": "Your details", "page": "therapist-profile", "icon": "IdCard"}],
+        "ADMIN": [
+          {"label": "Your details", "page": "admin-profile", "icon": "IdCard"},
+          {"label": "Clinic settings", "page": "clinic-settings", "icon": "Settings2"}
+        ]
+      }
+    }},
+    "footer": {"note": "© Clinic Rota · staff only"},
+    "menus": {
+      "desk": [
+        {"label": "Front desk", "items": [
+          {"label": "Today", "page": "today", "icon": "ListChecks"},
+          {"label": "Schedule", "page": "schedule", "icon": "CalendarClock"},
+          {"label": "Patients", "page": "patients", "icon": "Users"},
+          {"label": "Appointments", "page": "appointments", "icon": "CalendarCheck"}
+        ]},
+        {"label": "Money and calls", "items": [
+          {"label": "Billing", "page": "billing", "icon": "Receipt", "badge": {"entity": "Payment", "states": ["UNPAID"]}},
+          {"label": "Callbacks", "page": "callbacks", "icon": "PhoneCall", "badge": {"entity": "CallbackRequest", "states": ["OPEN"]}},
+          {"label": "Working hours", "page": "working-hours", "icon": "Clock"},
+          {"label": "Weekly summary", "page": "weekly-summary", "icon": "ChartColumn"}
+        ]}
+      ],
+      "therapist": [
+        {"label": "My work", "items": [
+          {"label": "My day", "page": "my-day", "icon": "Sun"},
+          {"label": "Patients", "page": "t-patients", "icon": "Users"},
+          {"label": "Appointments", "page": "t-appointments", "icon": "CalendarCheck"},
+          {"label": "Session notes", "page": "session-notes", "icon": "NotebookPen"}
+        ]}
+      ],
+      "admin": [
+        {"label": "Clinic", "items": [
+          {"label": "Overview", "page": "admin-home", "icon": "Building2"},
+          {"label": "Therapists", "page": "admin-therapists", "icon": "HeartPulse"}
+        ]}
+      ]
+    },
+    "labels": {
+      "entities": {"Patient": {"name": "Patient", "plural": "Patients", "icon": "User"}, "Appointment": {"name": "Appointment", "plural": "Appointments", "icon": "CalendarCheck"}, "SessionNote": {"name": "Session note", "plural": "Session notes", "icon": "NotebookPen"}, "WorkingHours": {"name": "Working hours", "plural": "Working hours", "icon": "Clock"}, "Payment": {"name": "Payment", "plural": "Payments", "icon": "Receipt"}, "CallbackRequest": {"name": "Callback request", "plural": "Callback requests", "icon": "PhoneCall"}, "ClinicSettings": {"name": "Clinic settings", "plural": "Clinic settings", "icon": "Settings2"}, "Therapist": {"name": "Therapist", "plural": "Therapists", "icon": "HeartPulse"}},
+      "states": {
+        "appointmentFlow": {"BOOKED": {"text": "Booked", "tone": "info", "icon": "CalendarCheck"}, "CHECKED_IN": {"text": "Checked in", "tone": "primary", "icon": "UserCheck"}, "IN_SESSION": {"text": "In session", "tone": "warning", "icon": "Activity"}, "COMPLETED": {"text": "Completed", "tone": "success", "icon": "CircleCheck"}, "CANCELLED": {"text": "Cancelled", "tone": "muted", "icon": "CircleX"}, "NO_SHOW": {"text": "No-show", "tone": "danger", "icon": "UserX"}},
+        "paymentFlow": {"UNPAID": {"text": "Unpaid", "tone": "warning", "icon": "CircleDollarSign"}, "PAID": {"text": "Paid", "tone": "success", "icon": "BadgeCheck"}, "WAIVED": {"text": "Waived", "tone": "muted", "icon": "HandHeart"}},
+        "callbackRequestFlow": {"OPEN": {"text": "Open", "tone": "warning", "icon": "PhoneIncoming"}, "DONE": {"text": "Called back", "tone": "success", "icon": "PhoneOutgoing"}}
+      }
+    },
+    "pages": [
+      {"id": "sign-in", "surface": "entry", "path": "/", "title": "Sign in", "layout": "auth", "view": [
+        {"el": "div", "class": "grid min-h-screen lg:grid-cols-[1.1fr_1fr]", "children": [
+          {"el": "aside", "class": "relative hidden lg:flex flex-col justify-between bg-muted px-12 py-12 border-r border-border", "children": [
+            {"el": "brand", "variant": "inline"},
+            {"el": "div", "class": "grid grid-cols-4 gap-px bg-border border border-border max-w-md", "children": [
+              {"el": "div", "class": "aspect-square bg-background flex items-center justify-center", "children": [
+                {"el": "icon", "icon": "CalendarCheck", "class": "size-8 text-muted-foreground"}
+              ]},
+              {"el": "div", "class": "aspect-square bg-background flex items-center justify-center", "children": [{"el": "icon", "icon": "UserCheck", "class": "size-8 text-muted-foreground"}]},
+              {"el": "div", "class": "aspect-square bg-accent/20 flex items-center justify-center", "children": [{"el": "icon", "icon": "Activity", "class": "size-8 text-foreground"}]},
+              {"el": "div", "class": "aspect-square bg-background flex items-center justify-center border-dashed", "children": [{"el": "span", "class": "@marginStamp", "text": "14:30"}]},
+              {"el": "div", "class": "aspect-square bg-background flex items-center justify-center", "children": [{"el": "icon", "icon": "Bone", "class": "size-8 text-muted-foreground"}]},
+              {"el": "div", "class": "aspect-square bg-background flex items-center justify-center", "children": [{"el": "icon", "icon": "NotebookPen", "class": "size-8 text-muted-foreground"}]},
+              {"el": "div", "class": "aspect-square bg-background flex items-center justify-center", "children": [{"el": "span", "class": "@marginStamp", "text": "45 MIN"}]},
+              {"el": "div", "class": "aspect-square bg-background flex items-center justify-center", "children": [{"el": "icon", "icon": "PhoneCall", "class": "size-8 text-muted-foreground"}]},
+              {"el": "div", "class": "aspect-square bg-background flex items-center justify-center", "children": [{"el": "span", "class": "@marginStamp", "text": "09:00"}]},
+              {"el": "div", "class": "aspect-square bg-background flex items-center justify-center", "children": [{"el": "icon", "icon": "Receipt", "class": "size-8 text-muted-foreground"}]},
+              {"el": "div", "class": "aspect-square bg-background flex items-center justify-center", "children": [{"el": "icon", "icon": "HeartPulse", "class": "size-8 text-muted-foreground"}]},
+              {"el": "div", "class": "aspect-square bg-background flex items-center justify-center", "children": [{"el": "icon", "icon": "CircleCheck", "class": "size-8 text-muted-foreground"}]}
+            ]},
+            {"el": "div", "class": "space-y-4", "children": [
+              {"el": "use", "view": "visitTicks"},
+              {"el": "p", "class": "@marginNote", "text": "Booked, arrived, in session, done"}
+            ]}
+          ]},
+          {"el": "main", "class": "flex flex-col justify-center px-6 py-12 sm:px-12 lg:px-16", "children": [
+            {"el": "div", "class": "w-full max-w-sm", "children": [
+              {"el": "div", "class": "lg:hidden mb-10", "children": [{"el": "brand", "variant": "inline"}]},
+              {"el": "p", "class": "@marginNote text-accent", "text": "Front desk and treatment rooms"},
+              {"el": "h1", "class": "text-title tracking-tight mt-3", "text": "Start the clinic's day"},
+              {"el": "p", "class": "text-muted-foreground mt-3", "text": "Reception opens on today's queue. Therapists open on their own list of patients."},
+              {"el": "div", "class": "mt-8", "children": [
+                {"el": "form", "action": {"auth": "signIn"}, "children": [
+                  {"el": "field", "name": "email", "label": "Work email"},
+                  {"el": "field", "name": "password", "label": "Password"},
+                  {"el": "error"},
+                  {"el": "button", "action": "submit", "class": "w-full", "text": "Sign in", "pendingText": "Signing in…"}
+                ]}
+              ]},
+              {"el": "p", "class": "@laterNote mt-8", "text": "No account yet? Ask the clinic admin to add you as a therapist or receptionist."}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "today", "surface": "desk", "path": "/desk", "title": "Today", "roles": "RECEPTION|ADMIN", "layout": "wide", "view": [
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[1fr_14rem]", "children": [
+          {"el": "div", "children": [
+            {"el": "pageHeader", "eyebrow": "{weekday:$now} at the desk", "title": "What needs you today", "lead": "Tick each one off as it clears. The oldest waits at the top."},
+            {"el": "figures", "variant": "inline", "items": [
+              {"label": "arriving today", "entity": "Appointment", "state": ["BOOKED"], "period": "today"},
+              {"label": "sessions unpaid", "entity": "Payment", "state": ["UNPAID"], "to": "billing"},
+              {"label": "callbacks open", "entity": "CallbackRequest", "state": ["OPEN"], "to": "callbacks"}
+            ]}
+          ]},
+          {"el": "use", "view": "spineQueue"}
+        ]},
+        {"el": "steps", "variant": "checklist", "id": "desk-today", "title": "Before the doors close", "class": "mt-8", "items": [
+          {"label": "Check in everyone arriving", "to": "schedule", "hint": "Each patient booked for today, ticked as they reach the desk."},
+          {"label": "Clear unpaid sessions", "to": "billing", "hint": "Take payment or waive it with a reason."},
+          {"label": "Return every open callback", "to": "callbacks", "hint": "Call the patient, then mark it called back."}
+        ]},
+        {"el": "section", "class": "mt-12", "children": [
+          {"el": "div", "class": "flex items-baseline justify-between border-b border-border pb-2", "children": [
+            {"el": "h2", "class": "@marginNote", "text": "Arriving today"},
+            {"el": "span", "class": "@groupCount", "children": [
+              {"el": "stat", "source": {"entity": "Appointment", "filter": {"state": ["BOOKED"]}, "range": {"days": 1}}}
+            ]}
+          ]},
+          {
+            "el": "each",
+            "source": {"entity": "Appointment", "filter": {"state": ["BOOKED", "CHECKED_IN"]}, "range": {"days": 1}, "sort": "startsAt:asc", "limit": 50},
+            "as": "a",
+            "live": 30,
+            "tag": "div",
+            "empty": [
+              {"el": "p", "class": "@emptySlot mt-4", "text": "No one else is booked in today. New bookings start from the schedule."}
+            ],
+            "children": [
+              {"el": "div", "class": "@entryRow", "children": [
+                {"el": "time", "class": "@marginStamp", "text": "{time:$a.startsAt}"},
+                {"el": "a", "to": {"page": "appointment-record", "params": {"id": "$a.id"}}, "class": "min-w-0", "children": [
+                  {"el": "strong", "class": "block font-medium", "text": "{$a.patient}"},
+                  {"el": "span", "class": "text-sm text-muted-foreground", "text": "with {$a.therapist} · {plural:$a.durationMinutes|# min|# min}"}
+                ]},
+                {"el": "div", "class": "flex items-center gap-3", "children": [
+                  {"el": "status", "value": "$a.state"},
+                  {"el": "button", "action": {"transition": "appointmentFlow.checkIn", "record": "$a"}, "text": "Check in", "pendingText": "Checking in…"}
+                ]}
+              ]}
+            ]
+          }
+        ]},
+        {"el": "section", "class": "mt-12", "children": [
+          {"el": "div", "class": "flex items-baseline justify-between border-b border-border pb-2", "children": [
+            {"el": "h2", "class": "@marginNote", "text": "Unpaid sessions"},
+            {"el": "span", "class": "@groupCount", "children": [
+              {"el": "stat", "source": {"entity": "Payment", "filter": {"state": ["UNPAID"]}}}
+            ]}
+          ]},
+          {"el": "each", "source": {"entity": "Payment", "filter": {"state": ["UNPAID"]}, "sort": "createdAt:asc", "limit": 30}, "as": "p", "live": 30, "tag": "div", "empty": [{"el": "p", "class": "@emptySlot mt-4", "text": "Every completed session is paid or waived."}], "children": [
+            {"el": "div", "class": "@entryRow", "children": [
+              {"el": "span", "class": "@marginStamp", "text": "{money:$p.amount}"},
+              {"el": "a", "to": {"page": "payment-record", "params": {"id": "$p.id"}}, "children": [
+                {"el": "strong", "class": "block font-medium", "text": "{$p.reference}"},
+                {"el": "span", "class": "text-sm text-muted-foreground", "text": "Session {$p.appointment}"}
+              ]},
+              {"el": "form", "action": {"transition": "paymentFlow.markPaid", "record": "$p"}, "class": "flex items-center gap-2", "children": [
+                {"el": "input", "name": "method", "type": "select", "label": "Method"},
+                {"el": "error"},
+                {"el": "button", "action": "submit", "text": "Mark paid", "pendingText": "Saving…"}
+              ]}
+            ]}
+          ]}
+        ]},
+        {"el": "section", "class": "mt-12", "children": [
+          {"el": "div", "class": "flex items-baseline justify-between border-b border-border pb-2", "children": [
+            {"el": "h2", "class": "@marginNote", "text": "Callbacks waiting"},
+            {"el": "span", "class": "@groupCount", "children": [
+              {"el": "stat", "source": {"entity": "CallbackRequest", "filter": {"state": ["OPEN"]}}}
+            ]}
+          ]},
+          {
+            "el": "each",
+            "source": {"entity": "CallbackRequest", "filter": {"state": ["OPEN"]}, "sort": "requestedAt:asc", "limit": 30},
+            "as": "c",
+            "live": 30,
+            "tag": "div",
+            "empty": [
+              {"el": "p", "class": "@emptySlot mt-4", "text": "No one is waiting for a call. Log a request when a patient rings."}
+            ],
+            "children": [
+              {"el": "div", "class": "@entryRow", "children": [
+                {"el": "time", "class": "@marginStamp", "text": "{relative:$c.requestedAt}"},
+                {"el": "a", "to": {"page": "callback-record", "params": {"id": "$c.id"}}, "class": "min-w-0", "children": [
+                  {"el": "strong", "class": "block font-medium", "text": "{$c.patient}"},
+                  {"el": "span", "class": "line-clamp-1 text-sm text-muted-foreground", "text": "{$c.reason}"}
+                ]},
+                {"el": "button", "action": {"transition": "callbackRequestFlow.markCalled", "record": "$c"}, "text": "Called back", "pendingText": "Saving…"}
+              ]}
+            ]
+          }
+        ]}
+      ]},
+      {"id": "schedule", "surface": "desk", "path": "/desk/schedule", "title": "Schedule", "roles": "RECEPTION|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "Front desk · the day", "title": "Schedule", "lead": "One column per therapist. Drag a visit to another time or another therapist to move it.", "actions": [{"label": "Book appointment", "to": "appointment-new", "icon": "CalendarPlus"}], "children": [{"el": "use", "view": "spineQueue"}]},
+        {"el": "figures", "variant": "inline", "items": [
+          {"label": "booked today", "entity": "Appointment", "state": ["BOOKED"], "period": "today"},
+          {"label": "in the building", "entity": "Appointment", "state": ["CHECKED_IN", "IN_SESSION"], "period": "today"},
+          {"label": "done today", "entity": "Appointment", "state": ["COMPLETED"], "period": "today"}
+        ]},
+        {"el": "schedule", "view": "day", "source": {"entity": "Appointment"}, "start": "startsAt", "end": "endsAt", "minutes": 45, "resource": "therapist", "laneSource": {"entity": "Therapist", "filter": {"where": {"active": true}}}, "laneTitle": "fullName", "open": 7, "close": 20, "skip": ["CANCELLED", "NO_SHOW"], "as": "b", "title": "{$b.patient}", "subtitle": "{time:$b.startsAt} · {$b.reference}", "to": {"page": "appointment-record", "params": {"id": "$b.id"}}, "live": 30, "move": true, "snap": 15, "height": "70vh"},
+        {"el": "p", "class": "@nextStepNote mt-8", "text": "A visit you move keeps its patient and length. Cancelled visits and no-shows leave the grid and free their slot."}
+      ]},
+      {"id": "patients", "surface": "desk", "path": "/desk/patients", "title": "Patients", "roles": "RECEPTION|ADMIN", "layout": "wide", "query": {"q": "string"}, "view": [
+        {"el": "pageHeader", "lead": "Everyone treated at the clinic", "actions": [{"label": "New patient", "to": "patient-new", "icon": "Plus"}]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "form", "action": {"query": "patients"}, "initial": {"q": "$query.q"}, "class": "flex max-w-md gap-2", "children": [
+            {"el": "input", "name": "q", "type": "text", "label": "Search patients", "placeholder": "Search patients"},
+            {"el": "button", "action": "submit", "class": "inline-flex shrink-0 items-center rounded-md border border-border px-4 text-sm font-medium text-foreground transition-colors hover:bg-muted", "text": "Search"}
+          ]},
+          {
+            "el": "dataTable",
+            "variant": "rows",
+            "source": {"entity": "Patient", "limit": 50, "query": {"q": "$query.q"}},
+            "as": "r",
+            "columns": [
+              {"label": "Code", "value": "{$r.code}"},
+              {"label": "Full name", "value": "{$r.fullName}"},
+              {"label": "Phone", "value": "{$r.phone}", "hide": "sm"},
+              {"label": "Email", "value": "{$r.email}", "hide": "sm"},
+              {"label": "Date of birth", "value": "{date:$r.dateOfBirth}", "hide": "sm"}
+            ],
+            "to": {"page": "patient-record", "params": {"id": "$r.id"}},
+            "caption": "Patients",
+            "empty": "No patients registered yet. Register the first one."
+          }
+        ]}
+      ]},
+      {"id": "patient-new", "surface": "desk", "path": "/desk/patients/new", "title": "Register patient", "roles": "RECEPTION|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "patients", "label": "Patients"}, "lead": "Add a new patient to the clinic"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Add a new patient to the clinic"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Patient",
+              "mode": "create",
+              "fields": ["fullName", "phone", "email", "dateOfBirth", "notes"],
+              "onSuccess": {"page": "patients"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "patient-edit", "surface": "desk", "path": "/desk/patients/[id]/edit", "title": "Edit patient", "roles": "RECEPTION|ADMIN", "layout": "wide", "load": {"r": {"entity": "Patient", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "patients", "label": "Patients"}, "lead": "Correct a patient's details"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Correct a patient's details"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Patient",
+              "mode": "edit",
+              "record": "r",
+              "fields": ["fullName", "phone", "email", "dateOfBirth", "notes"],
+              "onSuccess": {"page": "patients"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "patient-record", "surface": "desk", "path": "/desk/patients/[id]", "title": "{$page.patient.fullName}", "roles": "RECEPTION|ADMIN", "layout": "wide", "load": {"patient": {"entity": "Patient", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "band", "tone": "surface", "pad": "md", "children": [
+          {"el": "div", "class": "grid gap-8 lg:grid-cols-[1fr_20rem] items-end", "children": [
+            {"el": "div", "class": "space-y-4", "children": [
+              {"el": "use", "view": "visitTicks"},
+              {"el": "pageHeader", "back": {"to": "patients", "label": "All patients"}, "eyebrow": "Patient {$page.patient.code}", "title": "{$page.patient.fullName}", "lead": "{$page.patient.phone}", "actions": [
+                {"label": "Book a visit", "to": "appointment-new", "icon": "CalendarPlus"},
+                {"label": "Log a callback", "to": "callback-new", "icon": "PhoneCall", "variant": "outline"},
+                {"label": "Edit details", "to": {"page": "patient-edit", "params": {"id": "$page.patient.id"}}, "icon": "Pencil", "variant": "ghost"}
+              ]}
+            ]},
+            {"el": "div", "class": "space-y-2", "children": [
+              {"el": "p", "class": "@marginNote", "text": "Next visit"},
+              {
+                "el": "each",
+                "source": {"entity": "Appointment", "filter": {"state": ["BOOKED", "CHECKED_IN"], "where": {"patient": "$page.patient.id"}}, "range": {"days": 365}, "sort": "startsAt:asc", "limit": 1},
+                "as": "n",
+                "children": [
+                  {"el": "a", "to": {"page": "appointment-record", "params": {"id": "$n.id"}}, "class": "block", "children": [
+                    {"el": "span", "class": "block text-title tracking-tight tabular-nums", "text": "{weekday:$n.startsAt} {date:$n.startsAt}, {time:$n.startsAt}"},
+                    {"el": "span", "class": "block text-sm text-muted-foreground", "text": "with {$n.therapist} · {plural:$n.durationMinutes|# minute|# minutes}"}
+                  ]}
+                ],
+                "empty": [{"el": "p", "class": "@emptySlot inline-block", "text": "Nothing booked"}]
+              }
+            ]}
+          ]}
+        ]},
+        {"el": "section", "class": "mt-10 grid gap-10 lg:grid-cols-[1fr_18rem]", "children": [
+          {"el": "div", "children": [
+            {"el": "div", "class": "flex items-baseline gap-3 border-b border-border pb-3", "children": [
+              {"el": "h2", "class": "text-title tracking-tight", "text": "Visits"},
+              {"el": "span", "class": "@groupCount", "children": [
+                {"el": "stat", "source": {"entity": "Appointment", "filter": {"where": {"patient": "$page.patient.id"}}}}
+              ]},
+              {"el": "span", "class": "@marginNote ml-auto", "text": "Newest first"}
+            ]},
+            {
+              "el": "each",
+              "tag": "div",
+              "source": {"entity": "Appointment", "filter": {"where": {"patient": "$page.patient.id"}}, "sort": "startsAt:desc", "limit": 100},
+              "as": "v",
+              "children": [
+                {"el": "div", "class": "@entryRow items-start", "children": [
+                  {"el": "div", "class": "@marginStamp pt-1", "children": [
+                    {"el": "span", "class": "block", "text": "{date:$v.startsAt}"},
+                    {"el": "span", "class": "block", "text": "{time:$v.startsAt}"}
+                  ]},
+                  {"el": "div", "class": "space-y-2", "children": [
+                    {"el": "a", "to": {"page": "appointment-record", "params": {"id": "$v.id"}}, "class": "font-medium hover:underline", "text": "{$v.therapist} · {$v.reference}"},
+                    {"el": "p", "class": "text-sm text-muted-foreground", "when": {"$v.reason": {"isNull": false}}, "text": "{$v.reason}"},
+                    {"el": "div", "class": "flex flex-wrap gap-2", "children": [
+                      {"el": "button", "action": {"transition": "appointmentFlow.checkIn", "record": "$v"}, "text": "Check in", "pendingText": "Checking in…"},
+                      {"el": "button", "action": {"transition": "appointmentFlow.noShow", "record": "$v"}, "text": "Mark no-show", "pendingText": "Saving…"},
+                      {"el": "button", "action": {"transition": "appointmentFlow.cancel", "record": "$v"}, "text": "Cancel", "pendingText": "Cancelling…"}
+                    ]}
+                  ]},
+                  {"el": "div", "class": "flex flex-col items-end gap-1 text-right", "children": [
+                    {"el": "div", "children": [{"el": "status", "value": "$v.state", "variant": "text"}]},
+                    {"el": "each", "source": {"entity": "Payment", "filter": {"where": {"appointment": "$v.id"}}, "limit": 1}, "as": "pay", "children": [
+                      {"el": "a", "to": {"page": "payment-record", "params": {"id": "$pay.id"}}, "class": "@marginStamp hover:underline", "text": "{money:$pay.amount}"},
+                      {"el": "div", "children": [{"el": "status", "value": "$pay.state", "variant": "text", "size": "sm"}]}
+                    ]}
+                  ]}
+                ]}
+              ],
+              "empty": [
+                {"el": "emptyState", "icon": "CalendarPlus", "title": "No visits yet", "text": "Book this patient's first session to start their history.", "action": {"label": "Book a visit", "to": "appointment-new"}}
+              ]
+            }
+          ]},
+          {"el": "aside", "class": "space-y-8", "children": [
+            {"el": "div", "class": "space-y-3", "children": [
+              {"el": "p", "class": "@marginNote", "text": "Contact"},
+              {"el": "facts", "record": "$page.patient", "fields": ["phone", "email", "dateOfBirth"]}
+            ]},
+            {"el": "div", "class": "space-y-2", "when": {"$page.patient.notes": {"isNull": false}}, "children": [
+              {"el": "p", "class": "@marginNote", "text": "Desk notes"},
+              {"el": "p", "class": "@nextStepNote", "text": "{$page.patient.notes}"}
+            ]},
+            {"el": "div", "class": "space-y-2", "children": [
+              {"el": "p", "class": "@marginNote", "text": "Callbacks"},
+              {
+                "el": "each",
+                "tag": "div",
+                "class": "divide-y divide-border border-y border-border",
+                "source": {"entity": "CallbackRequest", "filter": {"where": {"patient": "$page.patient.id"}}, "sort": "requestedAt:desc", "limit": 10},
+                "as": "c",
+                "children": [
+                  {"el": "div", "class": "py-3 space-y-1", "children": [
+                    {"el": "a", "to": {"page": "callback-record", "params": {"id": "$c.id"}}, "class": "block text-sm hover:underline", "text": "{$c.reason}"},
+                    {"el": "div", "class": "flex items-center justify-between gap-2", "children": [
+                      {"el": "span", "class": "@marginStamp", "text": "{relative:$c.requestedAt}"},
+                      {"el": "status", "value": "$c.state", "variant": "text", "size": "sm"}
+                    ]},
+                    {"el": "button", "action": {"transition": "callbackRequestFlow.markCalled", "record": "$c"}, "text": "Mark called back", "pendingText": "Saving…"}
+                  ]}
+                ],
+                "empty": [
+                  {"el": "p", "class": "text-sm text-muted-foreground", "text": "No callbacks logged. Use Log a callback when they ring and need an answer."}
+                ]
+              }
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "appointments", "surface": "desk", "path": "/desk/appointments", "title": "Appointments", "roles": "RECEPTION|ADMIN", "layout": "wide", "query": {"q": "string"}, "view": [
+        {"el": "pageHeader", "lead": "Every booking, with its status", "actions": [{"label": "New appointment", "to": "appointment-new", "icon": "Plus"}]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "form", "action": {"query": "appointments"}, "initial": {"q": "$query.q"}, "class": "flex max-w-md gap-2", "children": [
+            {"el": "input", "name": "q", "type": "text", "label": "Search appointments", "placeholder": "Search appointments"},
+            {"el": "button", "action": "submit", "class": "inline-flex shrink-0 items-center rounded-md border border-border px-4 text-sm font-medium text-foreground transition-colors hover:bg-muted", "text": "Search"}
+          ]},
+          {
+            "el": "dataTable",
+            "variant": "rows",
+            "source": {"entity": "Appointment", "sort": "startsAt:desc", "limit": 50, "query": {"q": "$query.q"}},
+            "as": "r",
+            "columns": [
+              {"label": "Reference", "value": "{$r.reference}"},
+              {"label": "Patient", "value": "{$r.patient}"},
+              {"label": "Therapist", "value": "{$r.therapist}", "hide": "sm"},
+              {"label": "Starts at", "value": "{date:$r.startsAt}", "hide": "sm"},
+              {"label": "Status", "status": "$r.state", "align": "end"}
+            ],
+            "to": {"page": "appointment-record", "params": {"id": "$r.id"}},
+            "caption": "Appointments",
+            "empty": "No appointments booked. Book the first one."
+          }
+        ]}
+      ]},
+      {"id": "appointment-new", "surface": "desk", "path": "/desk/appointments/new", "title": "Book appointment", "roles": "RECEPTION|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "appointments", "label": "Appointments"}, "lead": "Book a patient with a therapist"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Book a patient with a therapist"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Appointment",
+              "mode": "create",
+              "fields": ["patient", "therapist", "startsAt", "durationMinutes", "reason", "outsideHoursOverride"],
+              "onSuccess": {"page": "appointments"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "appointment-record", "surface": "desk", "path": "/desk/appointments/[id]", "title": "Appointment", "roles": "RECEPTION|ADMIN", "layout": "wide", "load": {"r": {"entity": "Appointment", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "band", "tone": "surface", "pad": "sm", "class": "mb-8 rounded-xl", "children": [
+          {"el": "pageHeader", "back": {"to": "appointments", "label": "Appointments"}, "title": "{$page.r.reference}", "lead": "One booking and what can happen next", "children": [{"el": "status", "value": "$page.r.state", "size": "md"}]},
+          {"el": "block", "block": {"type": "workflowActions", "record": "r", "workflow": "appointmentFlow"}}
+        ]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "block", "block": {"type": "record", "record": "r"}},
+          {"el": "block", "block": {
+            "type": "timeline",
+            "record": "r",
+            "workflow": "appointmentFlow",
+            "title": "History"
+          }}
+        ]}
+      ]},
+      {"id": "billing", "surface": "desk", "path": "/desk/billing", "title": "Billing", "roles": "RECEPTION|ADMIN", "layout": "wide", "query": {"q": "string"}, "view": [
+        {"el": "pageHeader", "lead": "Sessions waiting for payment come first"},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "form", "action": {"query": "billing"}, "initial": {"q": "$query.q"}, "class": "flex max-w-md gap-2", "children": [
+            {"el": "input", "name": "q", "type": "text", "label": "Search payments", "placeholder": "Search payments"},
+            {"el": "button", "action": "submit", "class": "inline-flex shrink-0 items-center rounded-md border border-border px-4 text-sm font-medium text-foreground transition-colors hover:bg-muted", "text": "Search"}
+          ]},
+          {
+            "el": "dataTable",
+            "variant": "rows",
+            "source": {"entity": "Payment", "sort": "paidAt:desc", "limit": 50, "query": {"q": "$query.q"}},
+            "as": "r",
+            "columns": [
+              {"label": "Reference", "value": "{$r.reference}"},
+              {"label": "Appointment", "value": "{$r.appointment}"},
+              {"label": "Amount", "value": "{money:$r.amount}", "hide": "sm", "align": "end"},
+              {"label": "Method", "value": "{$r.method}", "hide": "sm"},
+              {"label": "Status", "status": "$r.state", "align": "end"}
+            ],
+            "to": {"page": "payment-record", "params": {"id": "$r.id"}},
+            "caption": "Billing",
+            "empty": "Nothing to collect. Payments appear once sessions are completed."
+          }
+        ]}
+      ]},
+      {"id": "payments", "surface": "desk", "path": "/desk/payments", "title": "Payments", "roles": "RECEPTION|ADMIN", "layout": "wide", "query": {"q": "string"}, "view": [
+        {"el": "pageHeader", "lead": "Every payment with status, method and date paid"},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "form", "action": {"query": "payments"}, "initial": {"q": "$query.q"}, "class": "flex max-w-md gap-2", "children": [
+            {"el": "input", "name": "q", "type": "text", "label": "Search payments", "placeholder": "Search payments"},
+            {"el": "button", "action": "submit", "class": "inline-flex shrink-0 items-center rounded-md border border-border px-4 text-sm font-medium text-foreground transition-colors hover:bg-muted", "text": "Search"}
+          ]},
+          {
+            "el": "dataTable",
+            "variant": "rows",
+            "source": {"entity": "Payment", "sort": "paidAt:desc", "limit": 50, "query": {"q": "$query.q"}},
+            "as": "r",
+            "columns": [
+              {"label": "Reference", "value": "{$r.reference}"},
+              {"label": "Appointment", "value": "{$r.appointment}"},
+              {"label": "Amount", "value": "{money:$r.amount}", "hide": "sm", "align": "end"},
+              {"label": "Method", "value": "{$r.method}", "hide": "sm"},
+              {"label": "Status", "status": "$r.state", "align": "end"}
+            ],
+            "to": {"page": "payment-record", "params": {"id": "$r.id"}},
+            "caption": "Payments",
+            "empty": "No payments yet."
+          }
+        ]}
+      ]},
+      {"id": "payment-record", "surface": "desk", "path": "/desk/payments/[id]", "title": "Payment", "roles": "RECEPTION|ADMIN", "layout": "wide", "load": {"r": {"entity": "Payment", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "band", "tone": "surface", "pad": "sm", "class": "mb-8 rounded-xl", "children": [
+          {"el": "pageHeader", "back": {"to": "billing", "label": "Billing"}, "title": "{$page.r.reference}", "lead": "Amount, method and outcome of one session payment", "children": [{"el": "status", "value": "$page.r.state", "size": "md"}]},
+          {"el": "block", "block": {"type": "workflowActions", "record": "r", "workflow": "paymentFlow"}}
+        ]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "block", "block": {"type": "record", "record": "r"}},
+          {"el": "block", "block": {"type": "timeline", "record": "r", "workflow": "paymentFlow", "title": "History"}}
+        ]}
+      ]},
+      {"id": "callbacks", "surface": "desk", "path": "/desk/callbacks", "title": "Callback requests", "roles": "RECEPTION|ADMIN", "layout": "wide", "query": {"q": "string"}, "view": [
+        {"el": "pageHeader", "lead": "Patients waiting for a call back, open ones first", "actions": [{"label": "New callback request", "to": "callback-new", "icon": "Plus"}]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "form", "action": {"query": "callbacks"}, "initial": {"q": "$query.q"}, "class": "flex max-w-md gap-2", "children": [
+            {"el": "input", "name": "q", "type": "text", "label": "Search callback requests", "placeholder": "Search callback requests"},
+            {"el": "button", "action": "submit", "class": "inline-flex shrink-0 items-center rounded-md border border-border px-4 text-sm font-medium text-foreground transition-colors hover:bg-muted", "text": "Search"}
+          ]},
+          {
+            "el": "dataTable",
+            "variant": "rows",
+            "source": {"entity": "CallbackRequest", "sort": "requestedAt:desc", "limit": 50, "query": {"q": "$query.q"}},
+            "as": "r",
+            "columns": [
+              {"label": "Patient", "value": "{$r.patient}"},
+              {"label": "Reason", "value": "{$r.reason}"},
+              {"label": "Requested at", "value": "{date:$r.requestedAt}", "hide": "sm"},
+              {"label": "Status", "status": "$r.state", "align": "end"}
+            ],
+            "to": {"page": "callback-record", "params": {"id": "$r.id"}},
+            "caption": "Callback requests",
+            "empty": "No one is waiting for a call. New requests appear here."
+          }
+        ]}
+      ]},
+      {"id": "callback-new", "surface": "desk", "path": "/desk/callbacks/new", "title": "Log callback request", "roles": "RECEPTION|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "callbacks", "label": "Callback requests"}, "lead": "Note a patient who needs a call back"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Note a patient who needs a call back"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "CallbackRequest",
+              "mode": "create",
+              "fields": ["patient", "reason"],
+              "onSuccess": {"page": "callbacks"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "callback-record", "surface": "desk", "path": "/desk/callbacks/[id]", "title": "Callback request", "roles": "RECEPTION|ADMIN", "layout": "wide", "load": {"r": {"entity": "CallbackRequest", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "band", "tone": "surface", "pad": "sm", "class": "mb-8 rounded-xl", "children": [
+          {"el": "pageHeader", "back": {"to": "callbacks", "label": "Callback requests"}, "title": "{$page.r.patient}", "lead": "Who to call and why", "children": [{"el": "status", "value": "$page.r.state", "size": "md"}]},
+          {"el": "block", "block": {"type": "workflowActions", "record": "r", "workflow": "callbackRequestFlow"}}
+        ]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "block", "block": {"type": "record", "record": "r"}},
+          {"el": "block", "block": {
+            "type": "timeline",
+            "record": "r",
+            "workflow": "callbackRequestFlow",
+            "title": "History"
+          }}
+        ]}
+      ]},
+      {"id": "working-hours", "surface": "desk", "path": "/desk/working-hours", "title": "Working hours", "roles": "RECEPTION|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "When each therapist normally works", "actions": [{"label": "New working hours", "to": "working-hours-new", "icon": "Plus"}]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {
+            "el": "dataTable",
+            "variant": "rows",
+            "source": {"entity": "WorkingHours", "limit": 50},
+            "as": "r",
+            "columns": [
+              {"label": "Therapist", "value": "{$r.therapist}"},
+              {"label": "Weekday", "value": "{$r.weekday}"},
+              {"label": "Start time", "value": "{$r.startTime}", "hide": "sm"},
+              {"label": "End time", "value": "{$r.endTime}", "hide": "sm"}
+            ],
+            "caption": "Working hours",
+            "empty": "No hours set, so no out-of-hours warnings. Add a therapist's week."
+          }
+        ]}
+      ]},
+      {"id": "working-hours-new", "surface": "desk", "path": "/desk/working-hours/new", "title": "Add working hours", "roles": "RECEPTION|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "working-hours", "label": "Working hours"}, "lead": "Add a therapist's hours for a weekday"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Add a therapist's hours for a weekday"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "WorkingHours",
+              "mode": "create",
+              "fields": ["therapist", "weekday", "startTime", "endTime"],
+              "onSuccess": {"page": "working-hours"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "working-hours-edit", "surface": "desk", "path": "/desk/working-hours/[id]/edit", "title": "Edit working hours", "roles": "RECEPTION|ADMIN", "layout": "wide", "load": {"r": {"entity": "WorkingHours", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "working-hours", "label": "Working hours"}, "lead": "Change a therapist's hours"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Change a therapist's hours"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "WorkingHours",
+              "mode": "edit",
+              "record": "r",
+              "fields": ["therapist", "weekday", "startTime", "endTime"],
+              "onSuccess": {"page": "working-hours"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "clinic-settings", "surface": "desk", "path": "/desk/settings", "title": "Clinic settings", "roles": "RECEPTION|ADMIN", "layout": "narrow", "view": [
+        {
+          "el": "each",
+          "source": {"entity": "ClinicSettings", "sort": "createdAt:asc", "limit": 1},
+          "as": "s",
+          "empty": [
+            {"el": "emptyState", "icon": "Settings2", "title": "No clinic settings yet", "text": "Ask the clinic admin to set the clinic name and session fee before payments are taken."}
+          ],
+          "children": [
+            {"el": "band", "tone": "surface", "pad": "lg", "children": [
+              {"el": "p", "class": "@marginNote text-accent", "text": "Clinic settings"},
+              {"el": "h1", "class": "text-display tracking-tight mt-2", "text": "{$s.clinicName}"},
+              {"el": "div", "class": "mt-6 flex flex-wrap items-baseline gap-x-10 gap-y-3", "children": [
+                {"el": "div", "children": [
+                  {"el": "p", "class": "@marginNote", "text": "Session fee"},
+                  {"el": "p", "class": "text-title font-mono tabular-nums", "text": "{money:$s.sessionFee}"}
+                ]},
+                {"el": "div", "children": [
+                  {"el": "p", "class": "@marginNote", "text": "Default length"},
+                  {"el": "p", "class": "text-title font-mono tabular-nums", "text": "{$s.defaultDurationMinutes} min"}
+                ]}
+              ]}
+            ]},
+            {"el": "section", "class": "mt-10", "children": [
+              {"el": "h2", "class": "@marginNote mb-3", "text": "What these settings do"},
+              {"el": "facts", "record": "$s", "fields": ["clinicName", "sessionFee", "defaultDurationMinutes"], "class": "@sheetFacts"},
+              {"el": "p", "class": "@nextStepNote mt-8", "text": "Every completed session gets a payment for the flat fee above. A changed fee counts for sessions completed from now on; payments already made keep their amount."},
+              {"el": "div", "class": "mt-8", "children": [
+                {"el": "a", "class": "inline-flex items-center gap-2 rounded-md bg-primary px-4 py-2 text-sm text-primary-foreground", "to": {"page": "clinic-settings-edit", "params": {"id": "$s.id"}}, "children": [{"el": "icon", "icon": "Pencil"}, "Edit settings"]}
+              ]},
+              {"el": "p", "class": "@laterNote mt-10", "children": [
+                "Therapists' weekly hours live on their own page: ",
+                {"el": "a", "class": "underline", "to": "working-hours", "text": "Working hours"},
+                "."
+              ]}
+            ]}
+          ]
+        }
+      ]},
+      {"id": "weekly-summary", "surface": "desk", "path": "/desk/weekly-summary", "title": "Weekly summary", "roles": "RECEPTION|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "The last seven days", "title": "Weekly summary", "lead": "How the week went, and the money still to collect."},
+        {"el": "figures", "variant": "inline", "items": [
+          {"label": "sessions completed", "entity": "Appointment", "state": ["COMPLETED"], "period": "7d", "compare": true},
+          {"label": "no-shows", "entity": "Appointment", "state": ["NO_SHOW"], "period": "7d"},
+          {"label": "cancellations", "entity": "Appointment", "state": ["CANCELLED"], "period": "7d"},
+          {"label": "unpaid", "entity": "Payment", "state": ["UNPAID"], "metric": "sum.amount", "format": "money", "to": "billing"}
+        ]},
+        {"el": "section", "class": "mt-10", "children": [
+          {"el": "div", "class": "flex items-baseline gap-3 border-b border-border pb-2", "children": [
+            {"el": "h2", "class": "@marginNote", "text": "Unpaid, oldest first"},
+            {"el": "span", "class": "@groupCount", "children": [
+              {"el": "stat", "source": {"entity": "Payment", "filter": {"state": ["UNPAID"]}}}
+            ]}
+          ]},
+          {
+            "el": "dataTable",
+            "source": {"entity": "Payment", "filter": {"state": ["UNPAID"]}, "sort": "createdAt:asc", "limit": 50},
+            "as": "p",
+            "caption": "Unpaid sessions",
+            "columns": [
+              {"label": "Reference", "value": "{$p.reference}"},
+              {"label": "Session", "value": "{$p.appointment}"},
+              {"label": "Amount", "value": "{money:$p.amount}", "align": "end"},
+              {"label": "Status", "status": "$p.state"}
+            ],
+            "to": {"page": "payment-record", "params": {"id": "$p.id"}},
+            "empty": "Nothing unpaid. Every completed session this week is paid or waived.",
+            "rowActions": ["moves"]
+          }
+        ]},
+        {"el": "section", "class": "mt-12", "children": [
+          {"el": "chart", "type": "bars", "source": {"entity": "Appointment", "range": {"days": 7, "from": "$now"}, "limit": 100}, "group": "state", "field": "count", "title": "Visits by outcome"}
+        ]}
+      ]},
+      {"id": "desk-profile", "surface": "desk", "path": "/desk/me", "title": "Your details", "roles": "RECEPTION|ADMIN", "layout": "narrow", "view": [
+        {"el": "pageHeader", "eyebrow": "Front desk", "title": "Your details", "lead": "Your name and the account you are signed in with."},
+        {"el": "dl", "class": "@sheetFacts", "children": [
+          {"el": "div", "class": "@factRow", "children": [
+            {"el": "dt", "class": "@marginNote", "text": "Name"},
+            {"el": "dd", "text": "{$user.fullName}"}
+          ]},
+          {"el": "div", "class": "@factRow", "children": [
+            {"el": "dt", "class": "@marginNote", "text": "Email"},
+            {"el": "dd", "text": "{$user.email}"}
+          ]}
+        ]},
+        {"el": "div", "class": "@laterNote mt-10 flex items-center justify-between", "children": [
+          {"el": "span", "text": "Leaving the desk for the day?"},
+          {"el": "button", "action": "signOut", "text": "Sign out"}
+        ]}
+      ]},
+      {"id": "my-day", "surface": "therapist", "path": "/therapist", "title": "My day", "roles": "THERAPIST", "layout": "wide", "view": [
+        {"el": "div", "class": "flex items-start justify-between gap-8", "children": [
+          {"el": "pageHeader", "eyebrow": "{weekday:$now} · your list", "title": "My day", "lead": "The next patient first, then the rest of today in time order."},
+          {"el": "use", "view": "spineQueue"}
+        ]},
+        {"el": "figures", "variant": "inline", "class": "mt-2", "items": [
+          {"label": "sessions today", "entity": "Appointment", "period": "today"},
+          {"label": "waiting in reception", "entity": "Appointment", "state": ["CHECKED_IN"]},
+          {"label": "in session now", "entity": "Appointment", "state": ["IN_SESSION"]}
+        ]},
+        {"el": "section", "class": "mt-10 border-t border-border pt-8", "children": [
+          {"el": "p", "class": "@marginNote text-accent", "text": "Next up"},
+          {
+            "el": "each",
+            "source": {"entity": "Appointment", "filter": {"state": ["IN_SESSION", "CHECKED_IN", "BOOKED"]}, "range": {"days": 1}, "sort": "startsAt:asc", "limit": 1},
+            "as": "n",
+            "live": 20,
+            "empty": [
+              {"el": "emptyState", "icon": "Sun", "title": "Nobody else is booked with you today", "text": "Catch up on notes, or look ahead in your appointments.", "action": {"label": "Open appointments", "to": "t-appointments"}}
+            ],
+            "children": [
+              {"el": "div", "class": "grid gap-6 md:grid-cols-[12rem_1fr_auto] items-end py-6", "children": [
+                {"el": "p", "class": "font-mono tabular-nums text-display tracking-tight", "text": "{time:$n.startsAt}"},
+                {"el": "div", "children": [
+                  {"el": "h2", "class": "text-title tracking-tight", "text": "{$n.patient}"},
+                  {"el": "p", "class": "@marginStamp mt-1", "text": "{$n.reference} · {plural:$n.durationMinutes|# minute|# minutes}"},
+                  {"el": "div", "class": "mt-3", "children": [{"el": "status", "value": "$n.state"}]},
+                  {"el": "p", "class": "@nextStepNote mt-4", "when": {"$n.state": "BOOKED"}, "text": "Not arrived yet — reception checks them in, then you can start."}
+                ]},
+                {"el": "div", "class": "flex flex-wrap gap-3", "children": [
+                  {"el": "button", "action": {"transition": "appointmentFlow.startSession", "record": "$n"}, "text": "Start session", "pendingText": "Starting…"},
+                  {"el": "a", "class": "underline underline-offset-4 text-sm self-center", "to": {"page": "t-appointment-record", "params": {"id": "$n.id"}}, "text": "Open and write the note"}
+                ]}
+              ]}
+            ]
+          }
+        ]},
+        {"el": "section", "class": "mt-6", "children": [
+          {"el": "h2", "class": "@marginNote border-b border-border pb-3", "text": "The rest of today"},
+          {"el": "each", "tag": "div", "source": {"entity": "Appointment", "range": {"days": 1}, "sort": "startsAt:asc", "limit": 40}, "as": "a", "live": 30, "empty": [{"el": "p", "class": "@emptySlot mt-4 inline-block", "text": "Nothing booked today"}], "children": [
+            {"el": "div", "class": "@entryRow", "children": [
+              {"el": "time", "class": "@marginStamp", "text": "{time:$a.startsAt}"},
+              {"el": "a", "to": {"page": "t-appointment-record", "params": {"id": "$a.id"}}, "children": [
+                {"el": "strong", "class": "font-medium", "text": "{$a.patient}"},
+                {"el": "span", "class": "@marginStamp ml-3", "text": "{plural:$a.durationMinutes|# min|# min}"}
+              ]},
+              {"el": "div", "class": "flex items-center gap-4", "children": [
+                {"el": "button", "action": {"transition": "appointmentFlow.startSession", "record": "$a"}, "text": "Start"},
+                {"el": "a", "when": {"$a.state": "IN_SESSION"}, "class": "text-sm underline underline-offset-4", "to": {"page": "t-appointment-record", "params": {"id": "$a.id"}}, "text": "Write note"},
+                {"el": "status", "value": "$a.state", "variant": "text"}
+              ]}
+            ]}
+          ]}
+        ]},
+        {"el": "section", "class": "mt-14", "children": [
+          {"el": "h2", "class": "@marginNote mb-4", "text": "What changed for you"},
+          {"el": "notificationCenter", "title": "Messages and changes", "limit": 10}
+        ]}
+      ]},
+      {"id": "t-patients", "surface": "therapist", "path": "/therapist/patients", "title": "Patients", "roles": "THERAPIST", "layout": "wide", "query": {"q": "string"}, "view": [
+        {"el": "pageHeader", "lead": "Find any patient"},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "form", "action": {"query": "t-patients"}, "initial": {"q": "$query.q"}, "class": "flex max-w-md gap-2", "children": [
+            {"el": "input", "name": "q", "type": "text", "label": "Search patients", "placeholder": "Search patients"},
+            {"el": "button", "action": "submit", "class": "inline-flex shrink-0 items-center rounded-md border border-border px-4 text-sm font-medium text-foreground transition-colors hover:bg-muted", "text": "Search"}
+          ]},
+          {
+            "el": "dataTable",
+            "variant": "rows",
+            "source": {"entity": "Patient", "limit": 50, "query": {"q": "$query.q"}},
+            "as": "r",
+            "columns": [
+              {"label": "Code", "value": "{$r.code}"},
+              {"label": "Full name", "value": "{$r.fullName}"},
+              {"label": "Phone", "value": "{$r.phone}", "hide": "sm"},
+              {"label": "Email", "value": "{$r.email}", "hide": "sm"},
+              {"label": "Date of birth", "value": "{date:$r.dateOfBirth}", "hide": "sm"}
+            ],
+            "to": {"page": "t-patient-record", "params": {"id": "$r.id"}},
+            "caption": "Patients",
+            "empty": "No patients registered yet."
+          }
+        ]}
+      ]},
+      {"id": "t-patient-record", "surface": "therapist", "path": "/therapist/patients/[id]", "title": "{$page.p.fullName}", "roles": "THERAPIST", "layout": "wide", "load": {"p": {"entity": "Patient", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "band", "tone": "surface", "pad": "lg", "children": [
+          {"el": "breadcrumbs", "variant": "back"},
+          {"el": "div", "class": "mt-4 flex flex-wrap items-end justify-between gap-6", "children": [
+            {"el": "div", "children": [
+              {"el": "p", "class": "@marginNote text-accent", "text": "Patient {$page.p.code}"},
+              {"el": "h1", "class": "text-display tracking-tight", "text": "{$page.p.fullName}"},
+              {"el": "p", "class": "@marginStamp mt-2", "text": "{$page.p.phone}"}
+            ]},
+            {"el": "use", "view": "visitTicks"}
+          ]},
+          {
+            "el": "each",
+            "source": {
+              "entity": "Appointment",
+              "filter": {"state": ["BOOKED", "CHECKED_IN", "IN_SESSION"], "where": {"patient": "$page.p"}},
+              "sort": "startsAt:asc",
+              "limit": 1
+            },
+            "as": "nx",
+            "empty": [
+              {"el": "p", "class": "@nextStepNote mt-6", "text": "No visit booked yet. Reception books the next one."}
+            ],
+            "children": [
+              {"el": "p", "class": "@nextStepNote mt-6", "text": "Next visit {datetime:$nx.startsAt} with {$nx.therapist}"}
+            ]
+          }
+        ]},
+        {"el": "div", "class": "mt-10 grid gap-12 lg:grid-cols-[1fr_20rem]", "children": [
+          {"el": "section", "children": [
+            {"el": "h2", "class": "@marginNote border-b border-border pb-3", "text": "Visits, newest first"},
+            {
+              "el": "each",
+              "tag": "div",
+              "source": {"entity": "Appointment", "filter": {"where": {"patient": "$page.p"}}, "sort": "startsAt:desc", "limit": 100},
+              "as": "v",
+              "empty": [
+                {"el": "emptyState", "icon": "CalendarCheck", "title": "No visits yet", "text": "Once reception books {$page.p.fullName} in, each visit and its note shows here."}
+              ],
+              "children": [
+                {"el": "div", "class": "@entryRow", "children": [
+                  {"el": "time", "class": "@marginStamp", "text": "{date:$v.startsAt}"},
+                  {"el": "div", "children": [
+                    {"el": "a", "class": "font-medium", "to": {"page": "t-appointment-record", "params": {"id": "$v.id"}}, "text": "{$v.reference} · {$v.therapist}"},
+                    {"el": "each", "source": {"entity": "SessionNote", "filter": {"where": {"appointment": "$v"}}, "limit": 1}, "as": "sn", "empty": [{"el": "p", "class": "@marginStamp mt-1", "text": "No note written"}], "children": [
+                      {"el": "a", "class": "text-sm underline underline-offset-4 mt-1 inline-block", "to": {"page": "session-note-record", "params": {"id": "$sn.id"}}, "text": "Read the session note"}
+                    ]}
+                  ]},
+                  {"el": "status", "value": "$v.state", "variant": "text"}
+                ]}
+              ]
+            }
+          ]},
+          {"el": "aside", "children": [
+            {"el": "h2", "class": "@marginNote mb-3", "text": "Details"},
+            {"el": "facts", "record": "$page.p", "fields": ["phone", "email", "dateOfBirth", "notes"]}
+          ]}
+        ]}
+      ]},
+      {"id": "t-appointments", "surface": "therapist", "path": "/therapist/appointments", "title": "Appointments", "roles": "THERAPIST", "layout": "wide", "query": {"q": "string"}, "view": [
+        {"el": "pageHeader", "lead": "Your sessions, past and upcoming"},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "form", "action": {"query": "t-appointments"}, "initial": {"q": "$query.q"}, "class": "flex max-w-md gap-2", "children": [
+            {"el": "input", "name": "q", "type": "text", "label": "Search appointments", "placeholder": "Search appointments"},
+            {"el": "button", "action": "submit", "class": "inline-flex shrink-0 items-center rounded-md border border-border px-4 text-sm font-medium text-foreground transition-colors hover:bg-muted", "text": "Search"}
+          ]},
+          {
+            "el": "dataTable",
+            "variant": "rows",
+            "source": {"entity": "Appointment", "sort": "startsAt:desc", "limit": 50, "query": {"q": "$query.q"}},
+            "as": "r",
+            "columns": [
+              {"label": "Reference", "value": "{$r.reference}"},
+              {"label": "Patient", "value": "{$r.patient}"},
+              {"label": "Therapist", "value": "{$r.therapist}", "hide": "sm"},
+              {"label": "Starts at", "value": "{date:$r.startsAt}", "hide": "sm"},
+              {"label": "Status", "status": "$r.state", "align": "end"}
+            ],
+            "to": {"page": "t-appointment-record", "params": {"id": "$r.id"}},
+            "caption": "Appointments",
+            "empty": "No appointments yet."
+          }
+        ]}
+      ]},
+      {"id": "t-appointment-record", "surface": "therapist", "path": "/therapist/appointments/[id]", "title": "Appointment", "roles": "THERAPIST", "layout": "wide", "load": {"r": {"entity": "Appointment", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "band", "tone": "surface", "pad": "sm", "class": "mb-8 rounded-xl", "children": [
+          {"el": "pageHeader", "back": {"to": "t-appointments", "label": "Appointments"}, "title": "{$page.r.reference}", "lead": "The session and its note", "children": [{"el": "status", "value": "$page.r.state", "size": "md"}]},
+          {"el": "block", "block": {"type": "workflowActions", "record": "r", "workflow": "appointmentFlow"}}
+        ]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "block", "block": {"type": "record", "record": "r"}},
+          {"el": "block", "block": {
+            "type": "timeline",
+            "record": "r",
+            "workflow": "appointmentFlow",
+            "title": "History"
+          }}
+        ]}
+      ]},
+      {"id": "session-notes", "surface": "therapist", "path": "/therapist/notes", "title": "Session notes", "roles": "THERAPIST", "layout": "wide", "query": {"q": "string"}, "view": [
+        {"el": "pageHeader", "lead": "Notes written for sessions"},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "form", "action": {"query": "session-notes"}, "initial": {"q": "$query.q"}, "class": "flex max-w-md gap-2", "children": [
+            {"el": "input", "name": "q", "type": "text", "label": "Search session notes", "placeholder": "Search session notes"},
+            {"el": "button", "action": "submit", "class": "inline-flex shrink-0 items-center rounded-md border border-border px-4 text-sm font-medium text-foreground transition-colors hover:bg-muted", "text": "Search"}
+          ]},
+          {
+            "el": "dataTable",
+            "variant": "rows",
+            "source": {"entity": "SessionNote", "sort": "writtenAt:desc", "limit": 50, "query": {"q": "$query.q"}},
+            "as": "r",
+            "columns": [
+              {"label": "Appointment", "value": "{$r.appointment}"},
+              {"label": "Author", "value": "{$r.author}"},
+              {"label": "Written at", "value": "{date:$r.writtenAt}", "hide": "sm"}
+            ],
+            "to": {"page": "session-note-record", "params": {"id": "$r.id"}},
+            "caption": "Session notes",
+            "empty": "No notes yet. Write one after a session."
+          }
+        ]}
+      ]},
+      {"id": "session-note-record", "surface": "therapist", "path": "/therapist/notes/[id]", "title": "Session note", "roles": "THERAPIST", "layout": "wide", "load": {"r": {"entity": "SessionNote", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "band", "tone": "surface", "pad": "sm", "class": "mb-8 rounded-xl", "children": [
+          {"el": "pageHeader", "back": {"to": "session-notes", "label": "Session notes"}, "title": "{$page.r.appointment}", "lead": "What was done in the session", "actions": [
+            {"label": "Edit", "to": {"page": "session-note-edit", "params": {"id": "$page.r.id"}}, "icon": "Pencil", "variant": "outline"}
+          ]}
+        ]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "block", "block": {"type": "record", "record": "r"}},
+          {"el": "attachments", "record": "$page.r"}
+        ]}
+      ]},
+      {"id": "session-note-edit", "surface": "therapist", "path": "/therapist/notes/[id]/edit", "title": "Edit session note", "roles": "THERAPIST", "layout": "wide", "load": {"r": {"entity": "SessionNote", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "session-notes", "label": "Session notes"}, "lead": "Update the clinical note"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Update the clinical note"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "SessionNote",
+              "mode": "edit",
+              "record": "r",
+              "fields": ["appointment", "note"],
+              "onSuccess": {"page": "session-notes"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "therapist-profile", "surface": "therapist", "path": "/therapist/me", "title": "Your details", "roles": "THERAPIST", "layout": "narrow", "view": [
+        {"el": "pageHeader", "eyebrow": "{$user.fullName}", "title": "Your details", "lead": "Your name and the email you sign in with."},
+        {"el": "div", "class": "@laterNote mt-10 flex items-center justify-between", "children": [
+          {"el": "p", "text": "Finished for the day? Sign out on shared clinic computers."},
+          {"el": "button", "action": "signOut", "text": "Sign out"}
+        ]}
+      ]},
+      {"id": "admin-home", "surface": "admin", "path": "/admin", "title": "Clinic overview", "roles": "ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "Admin", "title": "What changed in the clinic", "lead": "Notices from the desk and the therapy rooms, newest first. Open one to go to the record it is about.", "actions": [
+          {"label": "Therapists", "to": "admin-therapists", "icon": "HeartPulse"},
+          {"label": "Clinic settings", "to": "clinic-settings", "icon": "Settings2", "variant": "outline"}
+        ]},
+        {"el": "figures", "variant": "inline", "class": "mb-8", "items": [
+          {"label": "active therapists", "entity": "Therapist", "metric": "by.active.true", "to": "admin-therapists"},
+          {"label": "appointments today", "entity": "Appointment", "period": "today"},
+          {"label": "unpaid", "entity": "Payment", "state": ["UNPAID"], "metric": "sum.amount", "format": "money"}
+        ]},
+        {"el": "notificationCenter", "title": "Inbox", "limit": 30},
+        {"el": "p", "class": "@laterNote mt-10", "text": "Working hours and the session fee are kept by reception under Clinic settings; staff accounts are added from Therapists."}
+      ]},
+      {"id": "admin-therapists", "surface": "admin", "path": "/admin/therapists", "title": "Therapists", "roles": "ADMIN", "layout": "wide", "query": {"q": "string"}, "view": [
+        {"el": "pageHeader", "lead": "Everyone who treats patients", "actions": [{"label": "New therapist", "to": "admin-therapist-new", "icon": "Plus"}]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "form", "action": {"query": "admin-therapists"}, "initial": {"q": "$query.q"}, "class": "flex max-w-md gap-2", "children": [
+            {"el": "input", "name": "q", "type": "text", "label": "Search therapists", "placeholder": "Search therapists"},
+            {"el": "button", "action": "submit", "class": "inline-flex shrink-0 items-center rounded-md border border-border px-4 text-sm font-medium text-foreground transition-colors hover:bg-muted", "text": "Search"}
+          ]},
+          {
+            "el": "dataTable",
+            "variant": "rows",
+            "source": {"entity": "Therapist", "limit": 50, "query": {"q": "$query.q"}},
+            "as": "r",
+            "columns": [
+              {"label": "Full name", "value": "{$r.fullName}"},
+              {"label": "Email", "value": "{$r.email}"},
+              {"label": "Active", "value": "{$r.active}", "hide": "sm"}
+            ],
+            "to": {"page": "admin-therapist", "params": {"id": "$r.id"}},
+            "caption": "Therapists",
+            "empty": "No therapists yet. Add one."
+          }
+        ]}
+      ]},
+      {"id": "admin-therapist-new", "surface": "admin", "path": "/admin/therapists/new", "title": "Add therapist", "roles": "ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "admin-therapists", "label": "Therapists"}, "lead": "Add a therapist to the rota"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Add a therapist to the rota"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Therapist",
+              "mode": "create",
+              "fields": ["fullName", "email", "user", "active"],
+              "onSuccess": {"page": "admin-therapists"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "admin-therapist", "surface": "admin", "path": "/admin/therapists/[id]", "title": "Therapist", "roles": "ADMIN", "layout": "wide", "load": {"r": {"entity": "Therapist", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "band", "tone": "surface", "pad": "sm", "class": "mb-8 rounded-xl", "children": [
+          {"el": "pageHeader", "back": {"to": "admin-therapists", "label": "Therapists"}, "title": "{$page.r.fullName}", "lead": "Details and working hours"}
+        ]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [{"el": "block", "block": {"type": "record", "record": "r"}}]}
+      ]},
+      {"id": "admin-profile", "surface": "admin", "path": "/admin/me", "title": "Your details", "roles": "ADMIN", "layout": "narrow", "view": [
+        {"el": "pageHeader", "eyebrow": "Your account", "title": "Your details", "lead": "Your name, email and password for signing in to Clinic Rota."},
+        {"el": "div", "class": "@laterNote mt-10 flex items-center justify-between gap-4", "children": [
+          {"el": "p", "text": "Finished for the day on this computer?"},
+          {"el": "button", "action": "signOut", "class": "border border-border px-4 py-2 text-sm", "text": "Sign out"}
+        ]}
+      ]},
+      {"id": "clinic-settings-edit", "surface": "desk", "path": "/desk/settings/[id]/edit", "title": "Edit clinic settings", "roles": "RECEPTION|ADMIN", "layout": "wide", "load": {"r": {"entity": "ClinicSettings", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "lead": "Change the fee or default session length"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Change the fee or default session length"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "ClinicSettings",
+              "mode": "edit",
+              "record": "r",
+              "fields": ["clinicName", "sessionFee", "defaultDurationMinutes"]
+            }}
+          ]}
+        ]}
+      ]}
+    ],
+    "views": {
+      "spineQueue": [
+        {"el": "drawing", "viewBox": "0 0 96 96", "shapes": [
+          {"kind": "rect", "x": 32, "y": 8, "width": 32, "height": 14, "rx": 6, "fill": "none", "stroke": "border", "strokeWidth": 2},
+          {"kind": "rect", "x": 30, "y": 26, "width": 36, "height": 14, "rx": 6, "fill": "none", "stroke": "foreground", "strokeWidth": 2},
+          {"kind": "rect", "x": 28, "y": 44, "width": 40, "height": 16, "rx": 6, "fill": "mark"},
+          {"kind": "rect", "x": 30, "y": 64, "width": 36, "height": 14, "rx": 6, "fill": "none", "stroke": "foreground", "strokeWidth": 2},
+          {"kind": "rect", "x": 32, "y": 82, "width": 32, "height": 10, "rx": 5, "fill": "none", "stroke": "border", "strokeWidth": 2, "strokeDasharray": "4 3"}
+        ]}
+      ],
+      "visitTicks": [
+        {"el": "drawing", "viewBox": "0 0 96 96", "shapes": [
+          {"kind": "rect", "x": 8, "y": 38, "width": 16, "height": 16, "rx": 3, "fill": "mark"},
+          {"kind": "polyline", "points": "11,46 15,50 21,42", "fill": "none", "stroke": "primary-foreground", "strokeWidth": 2, "round": true},
+          {"kind": "rect", "x": 30, "y": 38, "width": 16, "height": 16, "rx": 3, "fill": "none", "stroke": "foreground", "strokeWidth": 2},
+          {"kind": "rect", "x": 52, "y": 38, "width": 16, "height": 16, "rx": 3, "fill": "none", "stroke": "foreground", "strokeWidth": 2},
+          {"kind": "rect", "x": 74, "y": 38, "width": 16, "height": 16, "rx": 3, "fill": "none", "stroke": "border", "strokeWidth": 2, "strokeDasharray": "4 3"}
+        ]}
+      ]
+    },
+    "notFound": [
+      {"el": "section", "class": "mx-auto max-w-3xl px-6 py-24", "children": [
+        {"el": "p", "class": "@marginNote text-accent", "text": "Not on the rota"},
+        {"el": "h1", "class": "text-display tracking-tight mt-3", "text": "There's no page at this address"},
+        {"el": "p", "class": "text-lede text-muted-foreground mt-4 max-w-xl", "text": "The link may be old or mistyped. Sign in to get back to today's queue or your day."},
+        {"el": "div", "class": "@emptySlot mt-10 inline-flex", "children": [{"el": "a", "to": "sign-in", "text": "Go to sign in"}]}
+      ]}
+    ]
+  }
+}

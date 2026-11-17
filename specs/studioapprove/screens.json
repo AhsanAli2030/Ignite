@@ -1,0 +1,1037 @@
+{
+  "pages": [
+    {
+      "id": "home",
+      "surface": "site",
+      "path": "/",
+      "title": "Studio Approve",
+      "kind": "home",
+      "about": "The agency's front door: editorial hero with the studio's pitch, a strip of featured published case studies, the services offered in brief, and a Contact call to action plus a client sign-in link. Lots of white space, black and off-white with orange accent.",
+      "custom": true
+    },
+    {
+      "id": "our-work",
+      "surface": "site",
+      "path": "/work",
+      "title": "Our work",
+      "kind": "list",
+      "entity": "CaseStudy",
+      "about": "Published case studies as a visual grid of cover image, title and client name; click one to read it in full.",
+      "lead": "Brand and digital work we are proud of.",
+      "empty": "No case studies are published yet. Check back soon."
+    },
+    {
+      "id": "case-study",
+      "surface": "site",
+      "path": "/work/[slug]",
+      "title": "Case study",
+      "kind": "record",
+      "entity": "CaseStudy",
+      "about": "One published case study: large cover image, title, client name and the written summary, with a link back to all work and to Contact.",
+      "lead": "How we helped this client."
+    },
+    {
+      "id": "services",
+      "surface": "site",
+      "path": "/services",
+      "title": "Services",
+      "kind": "content",
+      "about": "What the agency offers: published services in sort order, each with icon, name and summary, ending with a Contact call to action.",
+      "custom": true
+    },
+    {
+      "id": "contact",
+      "surface": "site",
+      "path": "/contact",
+      "title": "Contact",
+      "kind": "form",
+      "entity": "Enquiry",
+      "about": "Public contact form (name, email, message) that sends an enquiry to the studio manager, with a thank-you confirmation after sending.",
+      "lead": "Tell us about your project and we will reply by email."
+    },
+    {
+      "id": "sign-in",
+      "surface": "site",
+      "path": "/sign-in",
+      "title": "Sign in",
+      "kind": "auth",
+      "about": "Sign in for clients and studio staff; clients land on designs needing their approval, staff on the projects board."
+    },
+    {
+      "id": "my-approvals",
+      "surface": "portal",
+      "path": "/portal",
+      "title": "Needs your approval",
+      "roles": "CLIENT",
+      "kind": "list",
+      "entity": "DesignProof",
+      "about": "The client's queue of designs awaiting their decision, newest first. Each card shows the design PDF in an in-page PDF viewer; the client signs with finger or mouse on a signature pad to approve, or opens the round to request changes with a note.",
+      "lead": "Designs waiting for your decision.",
+      "empty": "Nothing needs your approval right now. We will email you when a new design is ready.",
+      "custom": true,
+      "components": [
+        "pdfViewer",
+        "signaturePad"
+      ]
+    },
+    {
+      "id": "design-round",
+      "surface": "portal",
+      "path": "/portal/designs/[id]",
+      "title": "Design round",
+      "roles": "CLIENT",
+      "kind": "record",
+      "entity": "DesignProof",
+      "about": "One design round: the preview image shown large in a lightbox gallery, the PDF, a sketch layer where the client draws marks and pins notes on the design, a comment box, and Approve (with signature) and Request changes (note required) buttons.",
+      "lead": "Review this round and tell us your decision.",
+      "custom": true,
+      "components": [
+        "lightbox",
+        "imageAnnotate"
+      ]
+    },
+    {
+      "id": "my-projects",
+      "surface": "portal",
+      "path": "/portal/projects",
+      "title": "Your projects",
+      "roles": "CLIENT",
+      "kind": "list",
+      "entity": "Project",
+      "about": "The client's own projects with stage badge, lead designer and due date; open one for its history.",
+      "lead": "Everything we are working on for you.",
+      "empty": "You have no projects with us yet."
+    },
+    {
+      "id": "my-project",
+      "surface": "portal",
+      "path": "/portal/projects/[id]",
+      "title": "Project",
+      "roles": "CLIENT",
+      "kind": "record",
+      "entity": "Project",
+      "about": "One project: stage, lead designer, due date, and a timeline of its design rounds, newest first, with each round's status and the client's earlier feedback.",
+      "lead": "Where this project stands and every round so far.",
+      "custom": true,
+      "components": [
+        "timeline"
+      ]
+    },
+    {
+      "id": "my-invoices",
+      "surface": "portal",
+      "path": "/portal/invoices",
+      "title": "Invoices",
+      "roles": "CLIENT",
+      "kind": "list",
+      "entity": "Invoice",
+      "about": "A clean list of the client's own invoices, one row each with number, project, amount, due date and a coloured status badge (draft, sent, paid, overdue); click a row to open the invoice in full.",
+      "lead": "Your invoices and whether they are paid.",
+      "empty": "No invoices yet. They appear here when we send one.",
+      "components": [
+        "other"
+      ]
+    },
+    {
+      "id": "my-invoice",
+      "surface": "portal",
+      "path": "/portal/invoices/[id]",
+      "title": "Invoice",
+      "roles": "CLIENT",
+      "kind": "record",
+      "entity": "Invoice",
+      "about": "One invoice in full: number, project, amount, issue and due dates and status.",
+      "lead": "The full invoice."
+    },
+    {
+      "id": "portal-inbox",
+      "surface": "portal",
+      "path": "/portal/notifications",
+      "title": "Notifications",
+      "roles": "CLIENT",
+      "kind": "inbox",
+      "about": "Alerts for designs sent for approval, reminders after three days, and invoices sent or overdue.",
+      "lead": "What has happened on your projects."
+    },
+    {
+      "id": "portal-profile",
+      "surface": "portal",
+      "path": "/portal/profile",
+      "title": "Your details",
+      "roles": "CLIENT",
+      "kind": "settings",
+      "about": "The client's own name, email and notification preferences.",
+      "lead": "Your account details."
+    },
+    {
+      "id": "projects-board",
+      "surface": "studio",
+      "path": "/studio",
+      "title": "Projects board",
+      "roles": "DESIGNER|STUDIO_MANAGER|ADMIN",
+      "kind": "dashboard",
+      "about": "Kanban board of project cards in columns Briefing, Designing, In review, Revisions, Approved, Delivered; staff drag a card from one stage to the next, following the allowed moves. Cards show client, lead designer and due date and open the project.",
+      "lead": "Every project by stage.",
+      "custom": true,
+      "components": [
+        "kanban"
+      ]
+    },
+    {
+      "id": "studio-summary",
+      "surface": "studio",
+      "path": "/studio/summary",
+      "title": "Weekly summary",
+      "roles": "STUDIO_MANAGER|ADMIN",
+      "kind": "dashboard",
+      "about": "Weekly studio summary: overdue invoices and the total amount overdue, projects stuck in review and for how long, designs awaiting approval, new enquiries.",
+      "lead": "What needs the studio's attention this week.",
+      "custom": true
+    },
+    {
+      "id": "studio-projects",
+      "surface": "studio",
+      "path": "/studio/projects",
+      "title": "Projects",
+      "roles": "DESIGNER|STUDIO_MANAGER|ADMIN",
+      "kind": "list",
+      "entity": "Project",
+      "about": "All projects, filter by stage and client, search by name, open one.",
+      "lead": "All projects, past and present.",
+      "empty": "No projects yet. Create the first from a client's brief."
+    },
+    {
+      "id": "project-new",
+      "surface": "studio",
+      "path": "/studio/projects/new",
+      "title": "New project",
+      "roles": "DESIGNER|STUDIO_MANAGER|ADMIN",
+      "kind": "form",
+      "entity": "Project",
+      "about": "Create a project: name, client, lead designer and due date.",
+      "lead": "Start a new piece of work for a client."
+    },
+    {
+      "id": "studio-project",
+      "surface": "studio",
+      "path": "/studio/projects/[id]",
+      "title": "Project",
+      "roles": "DESIGNER|STUDIO_MANAGER|ADMIN",
+      "kind": "record",
+      "entity": "Project",
+      "about": "One project with stage moves, edit, and a timeline of its design rounds newest first with client feedback; upload a new round from here.",
+      "lead": "The project and its full round history.",
+      "custom": true,
+      "components": [
+        "timeline"
+      ]
+    },
+    {
+      "id": "project-edit",
+      "surface": "studio",
+      "path": "/studio/projects/[id]/edit",
+      "title": "Edit project",
+      "roles": "DESIGNER|STUDIO_MANAGER|ADMIN",
+      "kind": "form",
+      "entity": "Project",
+      "about": "Change a project's name, client, lead designer or due date.",
+      "lead": "Update the project details."
+    },
+    {
+      "id": "designs",
+      "surface": "studio",
+      "path": "/studio/designs",
+      "title": "Designs",
+      "roles": "DESIGNER|STUDIO_MANAGER|ADMIN",
+      "kind": "list",
+      "entity": "DesignProof",
+      "about": "Every design round with project, version and status; filter by status, send drafts for approval, open one.",
+      "lead": "Designs uploaded and where each stands with the client.",
+      "empty": "No designs uploaded yet. Upload one to send it to a client."
+    },
+    {
+      "id": "design-new",
+      "surface": "studio",
+      "path": "/studio/designs/new",
+      "title": "Upload design",
+      "roles": "DESIGNER|STUDIO_MANAGER|ADMIN",
+      "kind": "form",
+      "entity": "DesignProof",
+      "about": "Upload a design PDF and preview image for a project with title and version number.",
+      "lead": "Add a new design round for a project."
+    },
+    {
+      "id": "studio-design",
+      "surface": "studio",
+      "path": "/studio/designs/[id]",
+      "title": "· v",
+      "roles": "DESIGNER|STUDIO_MANAGER|ADMIN",
+      "kind": "record",
+      "entity": "DesignProof",
+      "about": "One round: images large in a lightbox, the PDF, client feedback and signature, status, and Send for approval for drafts.",
+      "lead": "This round and the client's response.",
+      "custom": true,
+      "components": [
+        "lightbox"
+      ]
+    },
+    {
+      "id": "invoices",
+      "surface": "studio",
+      "path": "/studio/invoices",
+      "title": "All invoices",
+      "roles": "STUDIO_MANAGER|ADMIN",
+      "kind": "list",
+      "entity": "Invoice",
+      "about": "Every invoice with status badge, filter by status, overdue highlighted; open one.",
+      "lead": "Create and track invoices.",
+      "empty": "No invoices yet. Create one for a project."
+    },
+    {
+      "id": "invoice-new",
+      "surface": "studio",
+      "path": "/studio/invoices/new",
+      "title": "New invoice",
+      "roles": "STUDIO_MANAGER|ADMIN",
+      "kind": "form",
+      "entity": "Invoice",
+      "about": "Create an invoice for a project: amount, issue date, due date.",
+      "lead": "Bill a client for a project."
+    },
+    {
+      "id": "studio-invoice",
+      "surface": "studio",
+      "path": "/studio/invoices/[id]",
+      "title": "Invoice",
+      "roles": "STUDIO_MANAGER|ADMIN",
+      "kind": "record",
+      "entity": "Invoice",
+      "about": "One invoice in full with Send, Mark overdue and Mark paid moves.",
+      "lead": "The invoice and its status."
+    },
+    {
+      "id": "clients",
+      "surface": "studio",
+      "path": "/studio/clients",
+      "title": "Clients",
+      "roles": "STUDIO_MANAGER|ADMIN",
+      "kind": "list",
+      "entity": "ClientAccount",
+      "about": "Client companies and main contacts; search, open one.",
+      "lead": "Companies we work for.",
+      "empty": "No clients yet. Add the first client."
+    },
+    {
+      "id": "client-new",
+      "surface": "studio",
+      "path": "/studio/clients/new",
+      "title": "New client",
+      "roles": "STUDIO_MANAGER|ADMIN",
+      "kind": "form",
+      "entity": "ClientAccount",
+      "about": "Add a client company with main contact, email and phone.",
+      "lead": "Add a client company."
+    },
+    {
+      "id": "studio-client",
+      "surface": "studio",
+      "path": "/studio/clients/[id]",
+      "title": "Client",
+      "roles": "STUDIO_MANAGER|ADMIN",
+      "kind": "record",
+      "entity": "ClientAccount",
+      "about": "One client with contact details and their projects.",
+      "lead": "Contact details and projects."
+    },
+    {
+      "id": "case-studies",
+      "surface": "studio",
+      "path": "/studio/case-studies",
+      "title": "Case studies",
+      "roles": "DESIGNER|STUDIO_MANAGER|ADMIN",
+      "kind": "list",
+      "entity": "CaseStudy",
+      "about": "Manage what shows on the public website; filter by published.",
+      "lead": "The work shown on the website.",
+      "empty": "No case studies yet. Add one to show on the website."
+    },
+    {
+      "id": "case-study-new",
+      "surface": "studio",
+      "path": "/studio/case-studies/new",
+      "title": "New case study",
+      "roles": "DESIGNER|STUDIO_MANAGER|ADMIN",
+      "kind": "form",
+      "entity": "CaseStudy",
+      "about": "Write a case study: title, client name, summary, cover image and whether to show on the website.",
+      "lead": "Add a piece of work to the website."
+    },
+    {
+      "id": "case-study-edit",
+      "surface": "studio",
+      "path": "/studio/case-studies/[id]",
+      "title": "Edit",
+      "roles": "DESIGNER|STUDIO_MANAGER|ADMIN",
+      "kind": "form",
+      "entity": "CaseStudy",
+      "about": "Edit a case study and publish or hide it on the website.",
+      "lead": "Update this case study."
+    },
+    {
+      "id": "enquiries",
+      "surface": "studio",
+      "path": "/studio/enquiries",
+      "title": "Enquiries",
+      "roles": "STUDIO_MANAGER|ADMIN",
+      "kind": "list",
+      "entity": "Enquiry",
+      "about": "Messages from the Contact page, newest first, each marked replied once followed up.",
+      "lead": "People who got in touch through the website.",
+      "empty": "No enquiries yet. Messages from the Contact page appear here."
+    },
+    {
+      "id": "studio-enquiry",
+      "surface": "studio",
+      "path": "/studio/enquiries/[id]",
+      "title": "Enquiry",
+      "roles": "STUDIO_MANAGER|ADMIN",
+      "kind": "record",
+      "entity": "Enquiry",
+      "about": "One message in full with Mark replied.",
+      "lead": "The message and whether it was answered."
+    },
+    {
+      "id": "services-admin",
+      "surface": "studio",
+      "path": "/studio/services",
+      "title": "Services",
+      "roles": "STUDIO_MANAGER|ADMIN",
+      "kind": "list",
+      "entity": "Service",
+      "about": "The services shown on the website, ordered; edit, hide or add.",
+      "lead": "What the website says we offer.",
+      "empty": "No services yet. Add what the studio offers."
+    },
+    {
+      "id": "service-new",
+      "surface": "studio",
+      "path": "/studio/services/new",
+      "title": "New service",
+      "roles": "STUDIO_MANAGER|ADMIN",
+      "kind": "form",
+      "entity": "Service",
+      "about": "Add a service: name, summary, icon, order and whether it is shown.",
+      "lead": "Add a service to the website."
+    },
+    {
+      "id": "studio-inbox",
+      "surface": "studio",
+      "path": "/studio/notifications",
+      "title": "Notifications",
+      "roles": "DESIGNER|STUDIO_MANAGER|ADMIN",
+      "kind": "inbox",
+      "about": "Alerts when clients approve or request changes, and new enquiries for the manager.",
+      "lead": "What needs your attention."
+    },
+    {
+      "id": "studio-profile",
+      "surface": "studio",
+      "path": "/studio/profile",
+      "title": "Your details",
+      "roles": "DESIGNER|STUDIO_MANAGER|ADMIN",
+      "kind": "settings",
+      "about": "Your own name, email and notification preferences.",
+      "lead": "Your account details."
+    }
+  ],
+  "surfaces": {
+    "site": {
+      "layout": "storefront",
+      "access": "public",
+      "basePath": "/",
+      "home": "home"
+    },
+    "portal": {
+      "layout": "account",
+      "access": "CLIENT",
+      "basePath": "/portal",
+      "home": "my-approvals",
+      "menu": "portal"
+    },
+    "studio": {
+      "layout": "console",
+      "access": "DESIGNER|STUDIO_MANAGER|ADMIN",
+      "basePath": "/studio",
+      "home": "projects-board",
+      "menu": "studio"
+    }
+  },
+  "navbar": {
+    "links": [
+      {
+        "label": "Our work",
+        "page": "our-work"
+      },
+      {
+        "label": "Services",
+        "page": "services"
+      },
+      {
+        "label": "Contact",
+        "page": "contact"
+      }
+    ],
+    "account": {
+      "signedOut": [
+        {
+          "label": "Client sign in",
+          "page": "sign-in",
+          "icon": "KeyRound"
+        }
+      ],
+      "byRole": {
+        "CLIENT": [
+          {
+            "label": "Your details",
+            "page": "portal-profile",
+            "icon": "IdCard"
+          }
+        ],
+        "DESIGNER": [
+          {
+            "label": "Your details",
+            "page": "studio-profile",
+            "icon": "PenTool"
+          }
+        ],
+        "STUDIO_MANAGER": [
+          {
+            "label": "Your details",
+            "page": "studio-profile",
+            "icon": "Briefcase"
+          }
+        ],
+        "ADMIN": [
+          {
+            "label": "Your details",
+            "page": "studio-profile",
+            "icon": "ShieldCheck"
+          }
+        ]
+      }
+    }
+  },
+  "footer": {
+    "note": "© Studio Approve",
+    "about": "An independent brand and digital design agency.",
+    "columns": [
+      {
+        "title": "Studio",
+        "links": [
+          {
+            "label": "Our work",
+            "page": "our-work"
+          },
+          {
+            "label": "Services",
+            "page": "services"
+          },
+          {
+            "label": "Contact",
+            "page": "contact"
+          }
+        ]
+      },
+      {
+        "title": "Clients",
+        "links": [
+          {
+            "label": "Client sign in",
+            "page": "sign-in"
+          }
+        ]
+      }
+    ]
+  },
+  "menus": {
+    "portal": [
+      {
+        "label": "Your work",
+        "items": [
+          {
+            "label": "Needs approval",
+            "page": "my-approvals",
+            "icon": "PenLine",
+            "badge": {
+              "entity": "DesignProof",
+              "states": [
+                "AWAITING_APPROVAL"
+              ]
+            }
+          },
+          {
+            "label": "Projects",
+            "page": "my-projects",
+            "icon": "FolderKanban"
+          },
+          {
+            "label": "Invoices",
+            "page": "my-invoices",
+            "icon": "Receipt"
+          },
+          {
+            "label": "Notifications",
+            "page": "portal-inbox",
+            "icon": "Bell",
+            "badge": "unread"
+          }
+        ]
+      }
+    ],
+    "studio": [
+      {
+        "label": "Studio",
+        "items": [
+          {
+            "label": "Projects board",
+            "page": "projects-board",
+            "icon": "Columns3"
+          },
+          {
+            "label": "Projects",
+            "page": "studio-projects",
+            "icon": "FolderKanban"
+          },
+          {
+            "label": "Designs",
+            "page": "designs",
+            "icon": "Palette",
+            "badge": {
+              "entity": "DesignProof",
+              "states": [
+                "CHANGES_REQUESTED"
+              ]
+            }
+          },
+          {
+            "label": "Weekly summary",
+            "page": "studio-summary",
+            "icon": "ChartNoAxesColumn",
+            "roles": "STUDIO_MANAGER|ADMIN"
+          },
+          {
+            "label": "Notifications",
+            "page": "studio-inbox",
+            "icon": "Bell",
+            "badge": "unread"
+          }
+        ]
+      },
+      {
+        "label": "Business",
+        "roles": "STUDIO_MANAGER|ADMIN",
+        "items": [
+          {
+            "label": "All invoices",
+            "page": "invoices",
+            "icon": "Receipt",
+            "roles": "STUDIO_MANAGER|ADMIN"
+          },
+          {
+            "label": "Clients",
+            "page": "clients",
+            "icon": "Building2",
+            "roles": "STUDIO_MANAGER|ADMIN"
+          },
+          {
+            "label": "Enquiries",
+            "page": "enquiries",
+            "icon": "Mail",
+            "roles": "STUDIO_MANAGER|ADMIN",
+            "badge": {
+              "entity": "Enquiry",
+              "states": [
+                "NEW"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "label": "Website",
+        "items": [
+          {
+            "label": "Case studies",
+            "page": "case-studies",
+            "icon": "Images"
+          },
+          {
+            "label": "Services",
+            "page": "services-admin",
+            "icon": "Sparkles",
+            "roles": "STUDIO_MANAGER|ADMIN"
+          }
+        ]
+      }
+    ]
+  },
+  "labels": {
+    "entities": {
+      "CaseStudy": {
+        "name": "Case study",
+        "plural": "Case studies",
+        "icon": "Images"
+      },
+      "ClientAccount": {
+        "name": "Client",
+        "plural": "Clients",
+        "icon": "Building2"
+      },
+      "Service": {
+        "name": "Service",
+        "plural": "Services",
+        "icon": "Sparkles"
+      },
+      "Project": {
+        "name": "Project",
+        "plural": "Projects",
+        "icon": "FolderKanban"
+      },
+      "DesignProof": {
+        "name": "Design",
+        "plural": "Designs",
+        "icon": "Palette"
+      },
+      "Invoice": {
+        "name": "Invoice",
+        "plural": "Invoices",
+        "icon": "Receipt"
+      },
+      "Enquiry": {
+        "name": "Enquiry",
+        "plural": "Enquiries",
+        "icon": "Mail"
+      }
+    },
+    "states": {
+      "designProofFlow": {
+        "DRAFT": {
+          "text": "Draft",
+          "tone": "muted",
+          "customerText": "Being prepared",
+          "icon": "FilePen"
+        },
+        "AWAITING_APPROVAL": {
+          "text": "Awaiting approval",
+          "tone": "warning",
+          "customerText": "Needs your approval",
+          "icon": "Hourglass"
+        },
+        "APPROVED": {
+          "text": "Approved",
+          "tone": "success",
+          "icon": "BadgeCheck"
+        },
+        "CHANGES_REQUESTED": {
+          "text": "Changes requested",
+          "tone": "danger",
+          "icon": "MessageSquareWarning"
+        }
+      },
+      "invoiceFlow": {
+        "DRAFT": {
+          "text": "Draft",
+          "tone": "muted",
+          "icon": "FilePen"
+        },
+        "SENT": {
+          "text": "Sent",
+          "tone": "info",
+          "icon": "Send"
+        },
+        "OVERDUE": {
+          "text": "Overdue",
+          "tone": "danger",
+          "icon": "AlarmClock"
+        },
+        "PAID": {
+          "text": "Paid",
+          "tone": "success",
+          "icon": "CircleCheck"
+        }
+      },
+      "enquiryFlow": {
+        "NEW": {
+          "text": "New",
+          "tone": "primary",
+          "icon": "MailPlus"
+        },
+        "REPLIED": {
+          "text": "Replied",
+          "tone": "success",
+          "icon": "MailCheck"
+        }
+      },
+      "projectFlow": {
+        "BRIEFING": {
+          "text": "Briefing",
+          "tone": "muted",
+          "icon": "ClipboardList"
+        },
+        "DESIGNING": {
+          "text": "Designing",
+          "tone": "info",
+          "icon": "PenTool"
+        },
+        "IN_REVIEW": {
+          "text": "In review",
+          "tone": "warning",
+          "icon": "Eye"
+        },
+        "REVISIONS": {
+          "text": "Revisions",
+          "tone": "danger",
+          "icon": "Undo2"
+        },
+        "APPROVED": {
+          "text": "Approved",
+          "tone": "success",
+          "icon": "BadgeCheck"
+        },
+        "DELIVERED": {
+          "text": "Delivered",
+          "tone": "neutral",
+          "icon": "PackageCheck"
+        }
+      }
+    },
+    "fields": {
+      "DesignProof.pinnedNotes": "Pinned notes on the design",
+      "DesignProof.file": "Design PDF",
+      "Project.leadDesigner": "Lead designer"
+    }
+  },
+  "auth": {
+    "signInPage": "sign-in",
+    "landing": {
+      "CLIENT": "my-approvals",
+      "DESIGNER": "projects-board",
+      "STUDIO_MANAGER": "projects-board",
+      "ADMIN": "studio-summary"
+    }
+  },
+  "entities": {
+    "ClientAccount": {
+      "api": {
+        "list": "DESIGNER|STUDIO_MANAGER|ADMIN",
+        "detail": "DESIGNER|STUDIO_MANAGER|ADMIN",
+        "create": "STUDIO_MANAGER|ADMIN",
+        "update": "STUDIO_MANAGER|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "companyName",
+          "contactName",
+          "email",
+          "phone"
+        ],
+        "form": [
+          "companyName",
+          "contactName",
+          "email",
+          "phone"
+        ],
+        "search": [
+          "companyName",
+          "contactName",
+          "email"
+        ]
+      }
+    },
+    "CaseStudy": {
+      "api": {
+        "list": "DESIGNER|STUDIO_MANAGER|ADMIN",
+        "detail": "DESIGNER|STUDIO_MANAGER|ADMIN",
+        "create": "DESIGNER|STUDIO_MANAGER|ADMIN",
+        "update": "DESIGNER|STUDIO_MANAGER|ADMIN",
+        "delete": "STUDIO_MANAGER|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "coverImage",
+          "title",
+          "clientName",
+          "published"
+        ],
+        "form": [
+          "title",
+          "clientName",
+          "summary",
+          "coverImage",
+          "published"
+        ],
+        "search": [
+          "title",
+          "clientName"
+        ],
+        "public": [
+          "title",
+          "slug",
+          "clientName",
+          "summary",
+          "coverImage"
+        ],
+        "publicKey": "slug"
+      },
+      "publicWhere": {
+        "published": [
+          true
+        ]
+      }
+    },
+    "Service": {
+      "api": {
+        "list": "DESIGNER|STUDIO_MANAGER|ADMIN",
+        "detail": "DESIGNER|STUDIO_MANAGER|ADMIN",
+        "create": "STUDIO_MANAGER|ADMIN",
+        "update": "STUDIO_MANAGER|ADMIN",
+        "delete": "STUDIO_MANAGER|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "name",
+          "summary",
+          "sortOrder",
+          "published"
+        ],
+        "form": [
+          "name",
+          "summary",
+          "icon",
+          "sortOrder",
+          "published"
+        ],
+        "public": [
+          "name",
+          "slug",
+          "summary",
+          "icon",
+          "sortOrder"
+        ],
+        "publicKey": "slug"
+      },
+      "publicWhere": {
+        "published": [
+          true
+        ]
+      }
+    },
+    "Project": {
+      "api": {
+        "list": "CLIENT|DESIGNER|STUDIO_MANAGER|ADMIN",
+        "detail": "CLIENT|DESIGNER|STUDIO_MANAGER|ADMIN",
+        "create": "DESIGNER|STUDIO_MANAGER|ADMIN",
+        "update": "DESIGNER|STUDIO_MANAGER|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "name",
+          "client",
+          "leadDesigner",
+          "dueDate",
+          "state"
+        ],
+        "form": [
+          "name",
+          "client",
+          "leadDesigner",
+          "dueDate"
+        ],
+        "search": [
+          "name",
+          "leadDesigner"
+        ]
+      }
+    },
+    "DesignProof": {
+      "api": {
+        "list": "CLIENT|DESIGNER|STUDIO_MANAGER|ADMIN",
+        "detail": "CLIENT|DESIGNER|STUDIO_MANAGER|ADMIN",
+        "create": "DESIGNER|STUDIO_MANAGER|ADMIN",
+        "update": "DESIGNER|STUDIO_MANAGER|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "title",
+          "project",
+          "version",
+          "state",
+          "sentAt"
+        ],
+        "form": [
+          "title",
+          "project",
+          "file",
+          "version",
+          "previewImage"
+        ],
+        "search": [
+          "title"
+        ]
+      }
+    },
+    "Invoice": {
+      "api": {
+        "list": "CLIENT|STUDIO_MANAGER|ADMIN",
+        "detail": "CLIENT|STUDIO_MANAGER|ADMIN",
+        "create": "STUDIO_MANAGER|ADMIN",
+        "update": "STUDIO_MANAGER|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "number",
+          "project",
+          "amount",
+          "issueDate",
+          "dueDate",
+          "state"
+        ],
+        "form": [
+          "project",
+          "amount",
+          "issueDate",
+          "dueDate"
+        ],
+        "search": [
+          "number"
+        ]
+      }
+    },
+    "Enquiry": {
+      "api": {
+        "list": "STUDIO_MANAGER|ADMIN",
+        "detail": "STUDIO_MANAGER|ADMIN",
+        "update": "STUDIO_MANAGER|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "name",
+          "email",
+          "message",
+          "receivedAt",
+          "state"
+        ],
+        "form": [
+          "name",
+          "email",
+          "message"
+        ],
+        "search": [
+          "name",
+          "email",
+          "message"
+        ]
+      }
+    }
+  }
+}

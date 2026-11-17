@@ -1,0 +1,3 @@
+{"kind": "stateMachine", "name": "enquiryFlow", "subject": "Enquiry", "initial": "NEW", "states": ["NEW", "REPLIED"], "final": ["REPLIED"], "transitions": [
+  {"action": "markReplied", "label": "Mark replied", "from": ["NEW"], "to": "REPLIED", "roles": "STUDIO_MANAGER", "effects": [{"set": {"repliedAt": "$now"}}]}
+]}

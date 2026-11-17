@@ -1,0 +1,331 @@
+{
+  "gaps": [
+    {
+      "need": "Test C3: Exactly 5% short is not flagged",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C8: Direct edit of a stock quantity is refused",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C10: Picking more than on hand is refused",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C11: Short pick carries on",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C13: Ready to ship with an unpicked line is refused",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C14: Ready to ship and shipped",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C16: Approve a count adjustment",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C18: Confirm a count with no change",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C19: Stock value on the overview",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C20: Low stock and its notification",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C21: Late orders",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C22: Movements cannot be changed",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C23: Duplicate SKU or location code refused",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C24: Bad quantities refused",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C25: Stock can't go below zero",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C26: Move stock between bins",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C27: Wrong product scanned at picking",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C28: Only the manager manages users",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C29: Count accuracy in the weekly summary",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "K1: variance % to one decimal place (5.5 for 211 vs 200)",
+      "why": "Delivery.variancePercent is an int in the contract, so it can only hold whole percentages. A workflow can't change a field's type.",
+      "closest": "Variance is rounded half-up to a whole percent, so 5.5 is stored as 6. The over-5% flag and notification use that rounded value."
+    }
+  ],
+  "api": {
+    "passed": 8,
+    "failed": 12,
+    "results": [
+      {
+        "id": "G1",
+        "name": "anonymous reads expose only ui.public fields",
+        "ok": true,
+        "ms": 0
+      },
+      {
+        "id": "G2",
+        "name": "rows outside publicWhere are invisible anonymously",
+        "ok": true,
+        "ms": 1
+      },
+      {
+        "id": "G3",
+        "name": "list access follows api.list for every role",
+        "ok": true,
+        "ms": 595
+      },
+      {
+        "id": "G4",
+        "name": "system-only actions have no HTTP route",
+        "ok": false,
+        "ms": 1,
+        "error": "list CycleCount: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "G5",
+        "name": "each workflow subject's state equals its last history entry",
+        "ok": false,
+        "ms": 2,
+        "error": "list CycleCount: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "G6",
+        "name": "a list matches a unique field exactly (what a page loading a record by it relies on)",
+        "ok": true,
+        "ms": 0
+      },
+      {
+        "id": "G7",
+        "name": "two new customers can't see each other's rows or anyone else's",
+        "ok": true,
+        "ms": 0
+      },
+      {
+        "id": "G8",
+        "name": "a new customer can't open or act on somebody else's record",
+        "ok": true,
+        "ms": 1
+      },
+      {
+        "id": "G9",
+        "name": "server-owned fields refuse writes from the API",
+        "ok": true,
+        "ms": 1
+      },
+      {
+        "id": "G10",
+        "name": "pressing the same action twice at once has at most one winner",
+        "ok": true,
+        "ms": 0
+      },
+      {
+        "id": "C5",
+        "name": "Put away without a bin is refused",
+        "ok": false,
+        "ms": 12,
+        "error": "bad target \"seed-delivery-3\" (expected $alias or Entity:field=value)"
+      },
+      {
+        "id": "C6",
+        "name": "Book in without a received quantity is refused",
+        "ok": false,
+        "ms": 9,
+        "error": "bad target \"seed-delivery-2\" (expected $alias or Entity:field=value)"
+      },
+      {
+        "id": "C7",
+        "name": "Picker cannot move a delivery",
+        "ok": false,
+        "ms": 6,
+        "error": "bad target \"seed-delivery-1\" (expected $alias or Entity:field=value)"
+      },
+      {
+        "id": "C12",
+        "name": "Mark short without a note is refused",
+        "ok": false,
+        "ms": 6,
+        "error": "bad target \"seed-pick-line-1\" (expected $alias or Entity:field=value)"
+      },
+      {
+        "id": "C15",
+        "name": "Only a stock controller resolves a short line",
+        "ok": false,
+        "ms": 9,
+        "error": "bad target \"seed-pick-line-2\" (expected $alias or Entity:field=value)"
+      },
+      {
+        "id": "C17",
+        "name": "Adjustment refused without the right role or a note",
+        "ok": false,
+        "ms": 12,
+        "error": "bad target \"seed-cycle-count-4\" (expected $alias or Entity:field=value)"
+      },
+      {
+        "id": "C1",
+        "name": "Delivery booked in within tolerance",
+        "ok": false,
+        "ms": 6,
+        "error": "bad target \"seed-delivery-1\" (expected $alias or Entity:field=value)"
+      },
+      {
+        "id": "C2",
+        "name": "Delivery booked in over tolerance is flagged, not held",
+        "ok": false,
+        "ms": 6,
+        "error": "bad target \"seed-delivery-4\" (expected $alias or Entity:field=value)"
+      },
+      {
+        "id": "C4",
+        "name": "Put away adds stock with a movement",
+        "ok": false,
+        "ms": 6,
+        "error": "bad target \"seed-delivery-2\" (expected $alias or Entity:field=value)"
+      },
+      {
+        "id": "C9",
+        "name": "Pick a full line",
+        "ok": false,
+        "ms": 5,
+        "error": "bad target \"seed-pick-line-1\" (expected $alias or Entity:field=value)"
+      }
+    ]
+  },
+  "at": "2026-11-15T19:39:20.350Z",
+  "unproven": [
+    {
+      "where": "workflows/G4",
+      "message": "The test \"system-only actions have no HTTP route\" failed: list CycleCount: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/G5",
+      "message": "The test \"each workflow subject's state equals its last history entry\" failed: list CycleCount: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C5",
+      "message": "The test \"Put away without a bin is refused\" failed: bad target \"seed-delivery-3\" (expected $alias or Entity:field=value)"
+    },
+    {
+      "where": "workflows/C6",
+      "message": "The test \"Book in without a received quantity is refused\" failed: bad target \"seed-delivery-2\" (expected $alias or Entity:field=value)"
+    },
+    {
+      "where": "workflows/C7",
+      "message": "The test \"Picker cannot move a delivery\" failed: bad target \"seed-delivery-1\" (expected $alias or Entity:field=value)"
+    },
+    {
+      "where": "workflows/C12",
+      "message": "The test \"Mark short without a note is refused\" failed: bad target \"seed-pick-line-1\" (expected $alias or Entity:field=value)"
+    },
+    {
+      "where": "workflows/C15",
+      "message": "The test \"Only a stock controller resolves a short line\" failed: bad target \"seed-pick-line-2\" (expected $alias or Entity:field=value)"
+    },
+    {
+      "where": "workflows/C17",
+      "message": "The test \"Adjustment refused without the right role or a note\" failed: bad target \"seed-cycle-count-4\" (expected $alias or Entity:field=value)"
+    },
+    {
+      "where": "workflows/C1",
+      "message": "The test \"Delivery booked in within tolerance\" failed: bad target \"seed-delivery-1\" (expected $alias or Entity:field=value)"
+    },
+    {
+      "where": "workflows/C2",
+      "message": "The test \"Delivery booked in over tolerance is flagged, not held\" failed: bad target \"seed-delivery-4\" (expected $alias or Entity:field=value)"
+    },
+    {
+      "where": "workflows/C4",
+      "message": "The test \"Put away adds stock with a movement\" failed: bad target \"seed-delivery-2\" (expected $alias or Entity:field=value)"
+    },
+    {
+      "where": "workflows/C9",
+      "message": "The test \"Pick a full line\" failed: bad target \"seed-pick-line-1\" (expected $alias or Entity:field=value)"
+    }
+  ],
+  "tier": "complex",
+  "domain": null,
+  "browser": {
+    "app": "stockroom",
+    "database": "stockroom_proof_mwi8yjwag",
+    "passed": 0,
+    "failed": 4,
+    "results": [
+      {
+        "id": "C1",
+        "name": "Delivery booked in within tolerance",
+        "ok": false,
+        "ms": 297,
+        "error": "bad target \"seed-delivery-1\" (expected $alias or Entity:field=value)"
+      },
+      {
+        "id": "C2",
+        "name": "Delivery booked in over tolerance is flagged, not held",
+        "ok": false,
+        "ms": 23,
+        "error": "bad target \"seed-delivery-4\" (expected $alias or Entity:field=value)"
+      },
+      {
+        "id": "C4",
+        "name": "Put away adds stock with a movement",
+        "ok": false,
+        "ms": 16,
+        "error": "bad target \"seed-delivery-2\" (expected $alias or Entity:field=value)"
+      },
+      {
+        "id": "C9",
+        "name": "Pick a full line",
+        "ok": false,
+        "ms": 243,
+        "error": "bad target \"seed-pick-line-1\" (expected $alias or Entity:field=value)"
+      }
+    ]
+  }
+}

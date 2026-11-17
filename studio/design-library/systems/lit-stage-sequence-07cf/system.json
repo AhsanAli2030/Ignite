@@ -1,0 +1,137 @@
+{
+  "v": 1,
+  "id": "lit-stage-sequence-07cf",
+  "status": "proven",
+  "origin": "0eb7cd8d7476",
+  "createdAt": "2026-11-15",
+  "card": {
+    "summary": "A run of rounded full-screen picture panels separated by canvas gaps and calm word panels, all flush left with huge uppercase names and one pill button per panel.",
+    "suits": "Brands, shops and studios with a few strong products or works to show one at a time, where photography or film carries the pitch.",
+    "avoid": "Organisations with dense information to scan, such as large catalogues, directories, documentation, or services needing forms and tables up front.",
+    "mood": "Bold, cinematic, loud-then-quiet",
+    "surface": "dark",
+    "density": "sparse",
+    "aliases": [
+      "brand",
+      "retailer",
+      "shop",
+      "product studio",
+      "label",
+      "maker",
+      "portfolio",
+      "launch site",
+      "apparel",
+      "lifestyle brand",
+      "creative studio",
+      "collection"
+    ],
+    "experience": "cinematic"
+  },
+  "fingerprint": {
+    "align": "flush-left",
+    "build": "inset-panels",
+    "lists": "big-type",
+    "pictures": "full-bleed",
+    "opening": "picture-over",
+    "ending": "picture-scene",
+    "header": "menu-only",
+    "footer": "giant-type",
+    "labels": "pills"
+  },
+  "family": {
+    "name": "Lit Stage Sequence",
+    "idea": "Every item gets its own full-screen rounded stage where the picture fills the frame, its name runs huge at the bottom left, and the action link sits right under it, rolled out one item at a time.",
+    "photos": "lead",
+    "paper": false,
+    "structure": [
+      "One strong left edge: all headings, copy and buttons start at the Container's left, `text-left`, copy `max-w-xl`; nothing centred, nothing pushed right.",
+      "The page is a run of stages: each section is `Section pad=\"sm\"` holding one panel `relative overflow-hidden rounded-site min-h-[80svh] mx-3 md:mx-5`, on one canvas page colour, with `gap` of canvas visible between panels (no full-width bands).",
+      "An item's stage: the photo or clip fills the panel (`Photo fill` absolutely positioned), words sit bottom-left at `absolute inset-x-0 bottom-0 p-6 md:p-12` over a `bg-gradient-to-t from-ink/70` scrim built with the ink token.",
+      "Between two picture stages there is always one calm stage on `surface` with words only: a single statement in big type, `py-20 md:py-28 px-6 md:px-12`.",
+      "Pills are the only small furniture: `rounded-full border px-3 py-1 text-sm` for variant, category or 'In the collection', at most three per stage, in a `flex flex-wrap gap-2` row above the heading.",
+      "No grids of product cards: the collection is a vertical sequence of stages, one item per screen."
+    ],
+    "headings": "Section heading: `text-title font-bold leading-[0.9] tracking-tight` flush left, max `max-w-[14ch]`. An item's name on its stage: `text-display font-bold uppercase leading-[0.85]`. Small text: `text-sm` in pills only; no tracked labels, no monospace captions, no dot-strung details.",
+    "lists": "Big type, one item at a time: items are stacked stages (one per screen); features or reasons are a column of huge lines `text-title font-bold` each with one `text-muted` sentence under it, separated by `py-10` space; FAQ is an `Accordion` with question titles at `text-2xl font-bold`.",
+    "pictures": "Full-bleed inside the panel: every item photo or clip fills its rounded stage edge to edge, close up on the item, words over it bottom-left. Two layers where possible (`DriftLayers` or `Drift speed={0.15}` on the item over a slower background). Only photographs that clearly show the subject; no filler.",
+    "tones": [
+      "canvas",
+      "surface",
+      "ink",
+      "accent"
+    ],
+    "toneRule": "Canvas is the dark gap between stages; picture stages are `ink`, calm word stages `surface`, and one `accent` stage per page carries the boldest line. Never two accent stages.",
+    "scales": [
+      "display"
+    ],
+    "radius": [
+      20,
+      28
+    ],
+    "buttons": [
+      "pill"
+    ],
+    "buttonRule": "One solid pill per stage, `LinkButton size=\"lg\" magnetic`, labelled \"Buy this item\" or a short verb; a secondary `variant=\"outline\"` pill only on the opening. Text links `font-bold underline decoration-2 underline-offset-4`. No arrows.",
+    "moves": [
+      "parallax",
+      "image-reveal",
+      "split-text",
+      "magnetic",
+      "marquee"
+    ],
+    "fonts": [
+      [
+        "anton",
+        "manrope"
+      ],
+      [
+        "bebas",
+        "figtree"
+      ]
+    ],
+    "colours": [
+      "The canvas is the dark gap between panels, picture panels are ink, calm word panels sit on the surface, and the accent marks one boldest statement panel per page and the first pill."
+    ],
+    "heroes": [
+      "The first stage is a clip or photo of an item filling a `rounded-site min-h-[calc(100svh-5rem)] mx-3` panel, with pills, a `text-display` uppercase heading of at most three lines and the buy pill at bottom-left in `p-6 md:p-12`."
+    ],
+    "innerOpenings": [
+      "A short stage `min-h-[50svh] rounded-site mx-3` on `surface`, page title in `text-display font-bold uppercase` bottom-left with one `text-lede` line; a picture fills it only on Collection."
+    ],
+    "closings": [
+      "A last full stage: the brand's best item full-bleed in the panel, a `text-title` line bottom-left and the buy pill, like a final shot before credits."
+    ],
+    "headers": [
+      "Only the mark and a menu: `ScrollHeader className=\"fixed inset-x-0\"` with `Logo` at top-left and the `MobileMenu`-style menu pill at top-right on all sizes, `px-6 py-4`, scrolled state `bg-canvas/80 backdrop-blur-md`."
+    ],
+    "footers": [
+      "A canvas footer with the brand name set giant flush-left `font-heading text-[22vw] md:text-[16vw] leading-none uppercase`, above one row of links, contact and the note in `text-sm text-muted`."
+    ],
+    "rhythms": [
+      "Picture stage, calm word stage, picture stage, accent statement, picture stage: loud, pause, loud, with a single marquee strip of item names once a page."
+    ],
+    "pageShape": "Home leads with one item on its stage and the buy link. Then: a calm statement of the brand, three or four item stages each with name, one line and \"Buy this item\", an accent stage with the boldest line, a marquee of item names, a short FAQ, and a closing picture stage. Items as `{ title, text, media, href }`; no eyebrow, pills only from the brief's words.",
+    "example": "`Section tone=\"ink\" pad=\"sm\"` holding a `relative min-h-[80svh] overflow-hidden rounded-site mx-3` panel with the item's photo `fill` inside `Drift speed={0.15}` and an ink scrim from the bottom. Bottom-left in `p-6 md:p-12`: two pills, the name as `SplitText as=\"h2\" by=\"line\"` in `text-display font-bold uppercase`, one `text-lede` line `max-w-md`, and a magnetic `LinkButton size=\"lg\"` \"Buy this item\"."
+  },
+  "look": {
+    "language": "The site has one recurring drawn mark, `IdeaMark`, set at the head of every page and repeated wherever a section wants a device with no words. Section headings are `text-title font-bold uppercase leading-[0.9] tracking-tight max-w-[14ch]` flush left; an item's name on its stage is the `NamePlate` piece, `text-display font-bold uppercase leading-[0.85]`, rising with `SplitText by=\"line\"`. Small text only lives in `StagePills` (`rounded-full border px-3 py-1 text-sm`, at most three per stage); no tracked labels, no monospace, no dot-strung details, and prices sit as a pill, set in the heading face with `tabular-nums` when shown large. Repeated things come one at a time: items are stacked stages, reasons are a column of `text-title font-bold uppercase` lines each with one `text-muted` sentence under them, `py-10` apart; never a grid of cards. Buttons are one solid magnetic `LinkButton size=\"lg\"` pill per stage that lifts to the pointer, outline only on the opening; text links are `font-bold underline decoration-2 underline-offset-4` and thicken to `decoration-4` on hover; no arrows. Stages are `Section pad=\"sm\"` panels with canvas gaps between, moving ink picture stage, surface word stage, ink picture stage, one accent stage, ink picture stage, with one `Marquee` of item names per page. The quiet voice is a surface stage with one sentence in `text-lede` beside a small IdeaMark; the loudest is the single accent stage where one line fills the panel in `text-display uppercase` over a giant IdeaMark, and a page's memorable moment may break the flush-left rule or let a name bleed off the panel's edge."
+  },
+  "chrome": {
+    "header": "A `ScrollHeader className=\"fixed inset-x-0\"` floating light and quiet over the first stage, `px-6 py-4`: the wordmark `Logo` at top-left with a small `IdeaMark` beside it, and only a menu pill at top-right on every screen size (the `MobileMenu`-style panel holding `site.nav.links` and the cta), with no inline links. It stays transparent over the clip and turns `bg-canvas/80 backdrop-blur-md` once scrolled, hiding on scroll down and coming back on scroll up.",
+    "footer": "A canvas footer with the site name set giant flush-left in `font-heading text-[22vw] md:text-[16vw] leading-none uppercase`, a wide `IdeaMark` just above it. Under it, one row (wrapping into a column on a phone) of the footer column links, the contact email, phone, address and social links, then the footer note, all `text-sm text-muted` with links going `text-ink` and underlined on hover."
+  },
+  "pieces": [
+    {
+      "file": "stage-pills.tsx",
+      "role": "device"
+    },
+    {
+      "file": "idea-mark.tsx",
+      "role": "idea"
+    },
+    {
+      "file": "name-plate.tsx",
+      "role": "device"
+    }
+  ]
+}

@@ -1,0 +1,13 @@
+{"kind": "schedule", "name": "atRiskCheck", "every": "5 minutes", "steps": [
+  {"forEach": {"entity": "Job", "where": {"state": ["UNASSIGNED", "ASSIGNED"], "atRisk": false}, "limit": 1000}, "as": "j", "do": [
+    {"if": {"$j.deliverBy": {"lte": {"shift": ["$now", "PT30M"]}}}, "then": [
+      {"update": "Job", "where": {"id": "$j.id"}, "set": {"atRisk": true}},
+      {"notify": {
+        "to": {"roles": ["DISPATCHER"]},
+        "title": "Job {$j.reference} is at risk",
+        "body": "Not picked up 30 minutes before its deliver-by time.",
+        "kind": "alerts"
+      }}
+    ]}
+  ]}
+]}

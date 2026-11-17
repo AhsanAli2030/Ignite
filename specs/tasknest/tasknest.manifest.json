@@ -1,0 +1,871 @@
+{
+  "version": 2,
+  "app": {"name": "tasknest", "title": "TaskNest", "description": "Wanted to create a simple todo application nothing more", "currency": "GBP", "locale": "en-GB", "timezone": "Europe/London", "dev": {"webPort": 5602, "apiPort": 5603}},
+  "backend": {
+    "roles": [
+      {"name": "MEMBER", "label": "Member", "staff": false, "description": "The single user; signs in and manages their own personal task list"}
+    ],
+    "scopes": [
+      {"role": "MEMBER", "principal": "Member", "userField": "user", "entities": [{"entity": "TaskList", "via": "member"}, {"entity": "Task", "via": "member"}]}
+    ],
+    "entities": [
+      {
+        "model": "Member",
+        "label": ["fullName"],
+        "fields": {"user": {"relation": "User", "onDelete": "Cascade", "unique": true}, "fullName": "string", "email": "string!unique"},
+        "api": {"list": "MEMBER|ADMIN", "detail": "MEMBER|ADMIN", "update": "MEMBER|ADMIN"},
+        "ui": {"list": ["fullName", "email"], "form": ["fullName", "email"], "search": ["fullName", "email"]},
+        "detail": {"include": {"tasks": ["title", "dueDate", "priority", "state"], "lists": ["name", "color"]}}
+      },
+      {
+        "model": "TaskList",
+        "label": ["name"],
+        "fields": {"member": {"relation": "Member", "onDelete": "Cascade", "inverse": "lists"}, "name": "string", "description": "text?", "color": "color?", "openTaskCount": {"count": "tasks", "where": {"state": ["OPEN"]}}},
+        "unique": [["member", "name"]],
+        "api": {"list": "MEMBER|ADMIN", "detail": "MEMBER|ADMIN", "create": "MEMBER", "update": "MEMBER", "delete": "MEMBER"},
+        "ui": {"list": ["name", "color", "openTaskCount", "description"], "form": ["name", "description", "color"], "search": ["name"]},
+        "detail": {"include": {"tasks": ["title", "dueDate", "priority", "state"]}}
+      },
+      {
+        "model": "Task",
+        "label": ["title"],
+        "fields": {"member": {"relation": "Member", "onDelete": "Cascade", "inverse": "tasks"}, "title": "string", "notes": "text?", "dueDate": "date?", "priority": {"values": ["LOW", "MEDIUM", "HIGH"], "default": "MEDIUM"}, "completedAt": "datetime?", "list": {
+          "relation": "TaskList",
+          "onDelete": "SetNull",
+          "optional": true,
+          "inverse": "tasks"
+        }},
+        "system": ["completedAt"],
+        "api": {"list": "MEMBER|ADMIN", "detail": "MEMBER|ADMIN", "create": "MEMBER", "update": "MEMBER", "delete": "MEMBER"},
+        "invariants": [
+          {"on": ["edit"], "test": {"$old.state": {"ne": "DONE"}}, "message": "A done task is locked; reopen it to edit"}
+        ],
+        "ui": {"list": ["title", "dueDate", "priority", "list", "state"], "form": ["title", "notes", "dueDate", "priority", "list"], "search": ["title"], "dateField": "dueDate"}
+      }
+    ]
+  },
+  "frontend": {
+    "theme": {"preset": "nature", "font": "karla", "mode": "light", "radius": "lg"},
+    "brand": {"name": "TaskNest", "tagline": "One list, feathered neatly", "logoIcon": "ListChecks"},
+    "design": {
+      "colors": {"background": "#FBF6EA", "foreground": "#21182F", "primary": "#F0B02A", "primaryForeground": "#241906", "card": "#FFFDF7", "muted": "#F0E8D6", "mutedForeground": "#5E5470", "accent": "#8A5A00", "border": "#E0D5BC", "dark": {
+        "background": "#14101F",
+        "foreground": "#F3EEFA",
+        "primary": "#F2B53A",
+        "primaryForeground": "#1A1206",
+        "card": "#1D1830",
+        "muted": "#2A2342",
+        "mutedForeground": "#B9B0CF",
+        "accent": "#F2B53A",
+        "border": "#3A3158"
+      }},
+      "typography": {"heading": "red-hat-display", "body": "karla", "headingWeight": 700, "headingTracking": "tight"},
+      "shape": {"corners": "rounded", "buttons": "rounded", "shadows": "none", "radius": "md"},
+      "spacing": "comfortable",
+      "header": {"layout": "classic", "logo": "mark"},
+      "footer": {"tone": "light"},
+      "sections": {"align": "left"},
+      "console": {"nav": "sidebar", "sidebar": "light"},
+      "account": {"nav": "tabs"},
+      "styles": {"whisperBox": "bg-card border border-border rounded-xl", "whisperRule": "border-b border-border", "tightHeadline": "font-bold tracking-tight text-foreground", "warmBand": "bg-muted text-foreground", "quietText": "text-muted-foreground", "ruledRow": "flex items-center justify-between gap-4 border-b border-border", "statusPill": "inline-flex items-center rounded-full bg-primary-soft text-primary text-xs font-semibold", "figureLine": "text-title font-bold tracking-tight text-foreground", "pageSheet": "bg-card border border-border rounded-xl", "actionLink": "text-primary font-medium hover:underline", "softButton": "bg-muted text-foreground rounded-md font-medium", "metricCard": "bg-card border border-border rounded-xl", "nestRow": "flex items-center justify-between gap-4 border-b border-border py-3", "eggChip": "inline-flex items-center rounded-full bg-primary text-primary-foreground text-xs font-semibold px-2.5 py-0.5", "overdueFlag": "text-accent font-semibold", "doneLine": "text-muted-foreground line-through"},
+      "elements": {
+        "pageHeader": {"variant": "standard", "parts": {
+          "title": "font-bold tracking-tight text-foreground",
+          "lead": "text-muted-foreground"
+        }},
+        "field": {"variant": "stacked", "parts": {
+          "label": "font-medium text-foreground",
+          "control": "border border-border bg-background rounded-md",
+          "hint": "text-muted-foreground"
+        }},
+        "card": {"variant": "overlay", "parts": {
+          "root": "bg-card border border-border rounded-xl",
+          "title": "font-bold text-foreground",
+          "meta": "text-muted-foreground"
+        }},
+        "status": {"variant": "pill", "parts": {"root": "bg-primary-soft text-primary font-semibold text-xs"}},
+        "dataTable": {"variant": "rows", "parts": {
+          "root": "border border-border rounded-xl bg-card",
+          "row": "border-b border-border"
+        }},
+        "tabs": {"variant": "vertical", "parts": {"tab": "font-medium", "panel": "text-foreground"}},
+        "calendar": {"variant": "split", "parts": {
+          "day": "rounded-lg hover:bg-muted",
+          "header": "font-bold text-foreground",
+          "today": "bg-primary text-primary-foreground"
+        }},
+        "schedule": {"variant": "cards", "parts": {
+          "event": "bg-primary text-primary-foreground rounded-lg",
+          "weekday": "text-muted-foreground"
+        }},
+        "chart": {"variant": "split", "parts": {
+          "bar": "fill-primary",
+          "title": "font-bold text-foreground",
+          "root": "bg-card border border-border rounded-xl"
+        }},
+        "figures": {"variant": "inline", "parts": {
+          "value": "font-bold tracking-tight text-foreground",
+          "label": "text-muted-foreground"
+        }},
+        "brand": {"variant": "inline", "parts": {"wordmark": "font-bold tracking-tight text-foreground"}},
+        "navLinks": {"variant": "tabs", "parts": {"link": "font-medium text-foreground hover:text-primary"}},
+        "accountMenu": {"variant": "face", "face": "circle", "panel": "dropdown", "signedOut": "links"},
+        "board": {"variant": "lanes", "parts": {
+          "column": "bg-muted rounded-xl",
+          "card": "bg-card border border-border rounded-lg",
+          "columnTitle": "font-bold text-foreground"
+        }},
+        "gantt": {"variant": "table", "parts": {
+          "bar": "bg-primary rounded-md",
+          "row": "border-b border-border",
+          "today": "bg-accent"
+        }},
+        "notificationCenter": {"variant": "feed", "parts": {"item": "border-b border-border", "title": "font-bold text-foreground"}},
+        "footerLinks": {"variant": "columns", "parts": {
+          "title": "font-semibold text-foreground",
+          "line": "text-muted-foreground hover:text-foreground"
+        }},
+        "tabBar": {"variant": "side", "parts": {"tab": "font-medium text-muted-foreground", "label": "text-xs"}}
+      },
+      "page": {"wide": "max-w-7xl mx-auto px-6 py-12", "narrow": "max-w-xl mx-auto px-6 py-10"},
+      "density": "comfortable",
+      "emphasis": "primary"
+    },
+    "auth": {"signInPage": "sign-in", "registerPage": "sign-up", "landing": {"MEMBER": "my-tasks", "ADMIN": "admin-home"}},
+    "surfaces": {
+      "entry": {"layout": "storefront", "access": "public", "basePath": "/", "home": "sign-in", "chrome": {
+        "header": [
+          {"el": "headerBar", "variant": "static", "children": [
+            {"el": "div", "class": "max-w-5xl mx-auto px-6 h-14 flex items-center justify-between", "children": [
+              {"el": "brand", "variant": "inline"},
+              {"el": "accountMenu", "variant": "face", "face": "circle", "panel": "dropdown", "signedOut": "links"}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "max-w-5xl mx-auto px-6 py-10 text-center", "children": [
+            {"el": "p", "class": "@quietText text-lede", "text": "One list, feathered neatly. Add it, tick it, let it go."},
+            {"el": "div", "class": "mt-4 flex justify-center", "children": [{"el": "themeToggle", "variant": "text"}]}
+          ]}
+        ]
+      }},
+      "app": {"layout": "account", "access": "MEMBER", "basePath": "/app", "home": "my-tasks", "menu": "app", "chrome": {
+        "frame": "tabs",
+        "header": [
+          {"el": "headerBar", "variant": "static", "class": "bg-background @whisperRule", "children": [
+            {"el": "div", "class": "max-w-7xl mx-auto px-6 h-12 flex items-center justify-between gap-4", "children": [
+              {"el": "brand", "variant": "inline"},
+              {"el": "div", "class": "flex items-center gap-3", "children": [
+                {"el": "themeToggle", "variant": "icon", "label": "Light or dark"},
+                {"el": "accountMenu", "variant": "face", "face": "circle", "panel": "dropdown", "signedOut": "links"}
+              ]}
+            ]},
+            {"el": "div", "class": "max-w-7xl mx-auto px-6", "children": [
+              {"el": "navLinks", "variant": "tabs", "menu": "app", "phone": "scroll", "label": "Your list"}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "max-w-7xl mx-auto px-6 py-4 mt-12 border-t border-border flex items-center justify-between gap-4 text-xs", "children": [
+            {"el": "span", "class": "@quietText", "text": "Dates read day first, weeks start on Monday."},
+            {"el": "smallPrint", "variant": "inline"}
+          ]}
+        ]
+      }},
+      "admin": {"layout": "console", "access": "ADMIN", "basePath": "/admin", "home": "admin-home", "menu": "admin", "chrome": {
+        "frame": "tabbar",
+        "header": [
+          {"el": "tabBar", "variant": "side", "menu": "admin"},
+          {"el": "headerBar", "variant": "sticky", "class": "bg-background @whisperRule", "children": [
+            {"el": "div", "class": "flex items-center justify-between gap-4 px-5 py-2.5", "children": [
+              {"el": "div", "class": "flex items-center gap-3", "children": [
+                {"el": "brand", "variant": "inline"},
+                {"el": "span", "class": "@quietText text-sm hidden sm:inline", "text": "Accounts desk"}
+              ]},
+              {"el": "div", "class": "flex items-center gap-2", "children": [
+                {"el": "themeToggle", "variant": "icon"},
+                {"el": "accountMenu", "variant": "face", "face": "circle", "panel": "dropdown", "signedOut": "links"}
+              ]}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "px-5 py-3 border-t border-border", "children": [
+            {"el": "p", "class": "@quietText text-xs", "text": "TaskNest admin · members keep their own lists; you see them, you don't change them."}
+          ]}
+        ]
+      }}
+    },
+    "navbar": {"account": {
+      "signedOut": [{"label": "Sign in", "page": "sign-in", "icon": "KeyRound"}],
+      "byRole": {"MEMBER": [{"label": "Appearance", "page": "member-settings", "icon": "SunMoon"}], "ADMIN": [{"label": "Appearance", "page": "admin-settings", "icon": "SunMoon"}]}
+    }},
+    "footer": {"note": "© TaskNest"},
+    "menus": {
+      "app": [
+        {"label": "Tasks", "items": [
+          {"label": "My tasks", "page": "my-tasks", "icon": "ListChecks"},
+          {"label": "Today", "page": "today", "icon": "CalendarCheck"},
+          {"label": "Overdue", "page": "overdue", "icon": "AlarmClock"},
+          {"label": "Done", "page": "done-tasks", "icon": "CheckCheck"},
+          {"label": "Lists", "page": "my-lists", "icon": "Layers"},
+          {"label": "Me", "page": "member-profile", "icon": "CircleUser"}
+        ]}
+      ],
+      "admin": [
+        {"label": "Accounts", "items": [
+          {"label": "Overview", "page": "admin-home", "icon": "Gauge"},
+          {"label": "Members", "page": "admin-members", "icon": "Users"},
+          {"label": "All tasks", "page": "admin-tasks", "icon": "ListTodo"},
+          {"label": "All lists", "page": "admin-lists", "icon": "FolderKanban"},
+          {"label": "Me", "page": "admin-profile", "icon": "IdCard"}
+        ]}
+      ]
+    },
+    "labels": {
+      "entities": {"Task": {"name": "Task", "plural": "Tasks", "icon": "ListChecks"}, "TaskList": {"name": "List", "plural": "Lists", "icon": "Layers"}, "Member": {"name": "Member", "plural": "Members", "icon": "User"}},
+      "states": {"taskFlow": {
+        "OPEN": {"text": "Open", "tone": "info", "icon": "Circle"},
+        "DONE": {"text": "Done", "tone": "success", "icon": "CircleCheck"}
+      }},
+      "enums": {"Task.priority": {
+        "LOW": {"text": "Low", "icon": "ArrowDown"},
+        "MEDIUM": {"text": "Medium", "icon": "Minus"},
+        "HIGH": {"text": "High", "icon": "ArrowUp"}
+      }},
+      "fields": {"Task.dueDate": "Due date", "Task.completedAt": "Completed at", "TaskList.openTaskCount": "Open tasks"}
+    },
+    "pages": [
+      {"id": "sign-in", "surface": "entry", "path": "/", "title": "Sign in", "layout": "auth", "view": [
+        {"el": "band", "tone": "canvas", "pad": "lg", "width": "narrow", "class": "min-h-screen flex items-center", "children": [
+          {"el": "pattern", "kind": "dots", "gap": 22, "fade": "edges"},
+          {"el": "div", "class": "relative w-full max-w-md mx-auto", "children": [
+            {"el": "div", "class": "flex justify-center mb-6", "children": [{"el": "use", "view": "nestMark"}]},
+            {"el": "div", "class": "@whisperBox p-8", "children": [
+              {"el": "h1", "class": "@tightHeadline text-title", "text": "Back to your list"},
+              {"el": "p", "class": "@quietText mt-2 mb-6", "text": "Sign in to see what's due today and tick off what's done."},
+              {"el": "form", "action": {"auth": "signIn"}, "children": [
+                {"el": "field", "name": "email", "label": "Email"},
+                {"el": "field", "name": "password", "label": "Password"},
+                {"el": "error"},
+                {"el": "button", "action": "submit", "class": "w-full mt-2", "text": "Open my list", "pendingText": "Opening…"}
+              ]}
+            ]},
+            {"el": "p", "class": "@quietText text-center mt-6", "children": [
+              "New here? ",
+              {"el": "a", "to": "sign-up", "class": "@actionLink", "text": "Start a list"}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "sign-up", "surface": "entry", "path": "/join", "title": "Create account", "layout": "auth", "view": [
+        {"el": "band", "tone": "canvas", "pad": "lg", "width": "narrow", "class": "min-h-screen flex items-center", "children": [
+          {"el": "pattern", "kind": "dots", "gap": 22, "fade": "edges"},
+          {"el": "div", "class": "relative w-full max-w-md mx-auto", "children": [
+            {"el": "div", "class": "flex justify-center mb-6", "children": [{"el": "use", "view": "nestMark"}]},
+            {"el": "div", "class": "@whisperBox p-8", "children": [
+              {"el": "h1", "class": "@tightHeadline text-title", "text": "Start your list"},
+              {"el": "p", "class": "@quietText mt-2 mb-6", "text": "One private list, just for you. New accounts are set up by an administrator, so sign in with the email and password you were given."},
+              {"el": "a", "to": "sign-in", "class": "@actionLink", "text": "Go to sign in"},
+              {"el": "p", "class": "@quietText text-sm mt-4", "text": "You'll land straight on your list, ready for the first task."}
+            ]},
+            {"el": "p", "class": "@quietText text-center mt-6", "children": [
+              "Already have a list? ",
+              {"el": "a", "to": "sign-in", "class": "@actionLink", "text": "Sign in"}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "my-tasks", "surface": "app", "path": "/app", "title": "My tasks", "roles": "MEMBER", "layout": "wide", "query": {"q": "string", "priority": {"of": "Task.priority"}}, "view": [
+        {
+          "el": "div",
+          "let": {"today": {"startOf": ["$now", "day"]}, "yearAgo": {"startOf": [{"shift": ["$now", "-P365D"]}, "day"]}, "recent": {"shift": ["$now", "-PT2M"]}},
+          "class": "flex flex-col gap-10",
+          "children": [
+            {"el": "header", "class": "flex flex-col gap-6 md:flex-row md:items-end md:justify-between", "children": [
+              {"el": "div", "class": "flex flex-col gap-3", "children": [
+                {"el": "use", "view": "nestMark"},
+                {"el": "h1", "class": "@tightHeadline text-display", "children": [
+                  {"el": "stat", "class": "text-primary", "source": {"entity": "Task", "filter": {"state": ["OPEN"]}, "range": {"days": 1}}},
+                  " due today, ",
+                  {"el": "stat", "class": "text-accent", "source": {
+                    "entity": "Task",
+                    "filter": {"state": ["OPEN"]},
+                    "range": {"days": 365, "from": "$yearAgo"}
+                  }},
+                  " overdue"
+                ]},
+                {"el": "p", "class": "@quietText text-lede", "children": [
+                  "Everything still open sits below, soonest first. ",
+                  {"el": "a", "to": "overdue", "class": "@actionLink", "text": "See what's overdue"}
+                ]}
+              ]},
+              {"el": "div", "class": "flex items-center gap-6", "children": [
+                {
+                  "el": "each",
+                  "source": {"entity": "Task", "range": {"days": 1}, "limit": 100},
+                  "groupBy": {"day": "dueDate"},
+                  "as": "d",
+                  "empty": [
+                    {"el": "meter", "value": 0, "max": 1, "variant": "ring", "label": "Nothing due today", "format": "hidden", "size": "md"}
+                  ],
+                  "children": [
+                    {"el": "div", "let": {"total": {"count": "$d.items"}}, "children": [
+                      {
+                        "el": "each",
+                        "source": {"entity": "Task", "filter": {"state": ["DONE"]}, "range": {"days": 1}, "limit": 100},
+                        "groupBy": {"day": "dueDate"},
+                        "as": "e",
+                        "empty": [
+                          {"el": "meter", "value": 0, "max": "$total", "variant": "ring", "label": "Today's tasks ticked off", "hint": "0 of {$total} done", "size": "md", "tone": "primary"}
+                        ],
+                        "children": [
+                          {"el": "div", "let": {"ticked": {"count": "$e.items"}}, "children": [
+                            {"el": "meter", "value": "$ticked", "max": "$total", "variant": "ring", "label": "Today's tasks ticked off", "hint": "{$ticked} of {$total} done", "size": "md", "tone": "primary"}
+                          ]}
+                        ]
+                      }
+                    ]}
+                  ]
+                },
+                {"el": "themeToggle", "variant": "switch", "label": "Dark mode"}
+              ]}
+            ]},
+            {"el": "div", "class": "sticky top-0 z-10 bg-background py-3 @whisperRule", "children": [
+              {"el": "form", "create": "Task", "fields": [{"name": "title", "label": "Add a task", "placeholder": "What needs doing? Press enter to add it"}], "submit": "Add", "onDone": {
+                "toast": "Added “{$result.title}” at Medium priority"
+              }}
+            ]},
+            {"el": "div", "class": "flex flex-col gap-4 md:flex-row md:items-center md:justify-between", "children": [
+              {
+                "el": "searchBar",
+                "page": "my-tasks",
+                "variant": "compact",
+                "where": {"param": "q", "label": "Find a task", "placeholder": "Search titles", "source": {"entity": "Task", "limit": 100}, "field": "title"},
+                "button": "Find"
+              },
+              {
+                "el": "filters",
+                "page": "my-tasks",
+                "variant": "bar",
+                "sections": [{"kind": "choice", "title": "Priority", "param": "priority", "of": "Task.priority"}],
+                "trigger": "Priority"
+              }
+            ]},
+            {"el": "each", "source": {"entity": "Task", "filter": {"state": ["DONE"]}, "sort": "completedAt:desc", "limit": 1}, "live": 5, "as": "j", "children": [
+              {"el": "div", "when": {"$j.completedAt": {"gt": "$recent"}}, "class": "@warmBand rounded-xl px-4 py-3 flex items-center justify-between gap-4", "children": [
+                {"el": "p", "class": "text-sm", "children": ["Ticked off ", {"el": "strong", "text": "{$j.title}"}]},
+                {"el": "button", "action": {"transition": "taskFlow.reopen", "record": "$j"}, "class": "@actionLink text-sm", "text": "Undo", "pendingText": "Putting it back…", "onDone": {"toast": "Back on your list"}}
+              ]}
+            ]},
+            {"el": "section", "class": "flex flex-col", "children": [
+              {"el": "h2", "class": "@tightHeadline text-title mb-2", "text": "Open"},
+              {
+                "el": "each",
+                "tag": "div",
+                "source": {"entity": "Task", "filter": {"state": ["OPEN"]}, "query": {"q": "$query.q", "priority": "$query.priority"}, "sort": "dueDate:asc", "limit": 100},
+                "live": 15,
+                "as": "t",
+                "empty": [
+                  {"el": "emptyState", "icon": "ListChecks", "title": "Nothing open", "text": "Type a task in the box above and press enter, or clear the search and priority filter.", "variant": "plain"}
+                ],
+                "children": [
+                  {"el": "div", "class": "@nestRow py-4", "children": [
+                    {"el": "div", "class": "flex items-center gap-4 min-w-0", "children": [
+                      {"el": "button", "action": {"transition": "taskFlow.complete", "record": "$t"}, "label": "Mark {$t.title} done", "class": "size-6 shrink-0 rounded-full border-2 border-primary hover:bg-primary flex items-center justify-center", "children": [{"el": "icon", "icon": "Check", "class": "size-3.5 text-primary-foreground"}]},
+                      {"el": "div", "class": "min-w-0", "children": [
+                        {"el": "a", "to": {"page": "task-detail", "params": {"id": "$t.id"}}, "class": "text-lg font-medium text-foreground hover:underline", "text": "{$t.title}"},
+                        {"el": "p", "class": "@quietText text-sm", "children": [
+                          {"el": "span", "when": {"$t.dueDate": {"isNull": false}}, "text": "Due {date:$t.dueDate} · "},
+                          {"el": "span", "when": {"$t.dueDate": {"isNull": true}}, "text": "No due date · "},
+                          "{$t.priority} priority",
+                          {"el": "span", "when": {"$t.list": {"isNull": false}}, "text": " · {$t.list}"}
+                        ]}
+                      ]}
+                    ]},
+                    {"el": "div", "class": "flex items-center gap-3 shrink-0", "children": [
+                      {"el": "span", "when": {"all": [{"$t.dueDate": {"isNull": false}}, {"$t.dueDate": {"lt": "$today"}}]}, "class": "@overdueFlag text-sm", "text": "Overdue"},
+                      {"el": "div", "children": [{"el": "status", "value": "$t.state", "variant": "text"}]},
+                      {"el": "rowActions", "record": "$t", "edit": true, "delete": true}
+                    ]}
+                  ]}
+                ]
+              }
+            ]},
+            {"el": "section", "class": "flex flex-col gap-3", "children": [
+              {"el": "use", "view": "twigRule"},
+              {"el": "div", "class": "flex items-baseline justify-between", "children": [
+                {"el": "h2", "class": "@tightHeadline text-title", "text": "Done"},
+                {"el": "a", "to": "done-tasks", "class": "@actionLink text-sm", "text": "All done tasks"}
+              ]},
+              {"el": "p", "class": "@quietText", "text": "Newest first. Pick tasks and choose Clear to delete them for good; it asks before it deletes."},
+              {
+                "el": "dataTable",
+                "variant": "rows",
+                "source": {"entity": "Task", "filter": {"state": ["DONE"]}, "query": {"q": "$query.q"}, "sort": "completedAt:desc"},
+                "as": "t",
+                "columns": [
+                  {"label": "Task", "value": "{$t.title}"},
+                  {"label": "Ticked off", "value": "{datetime:$t.completedAt}", "hide": "sm"},
+                  {"label": "State", "status": "$t.state", "align": "end"}
+                ],
+                "to": {"page": "task-detail", "params": {"id": "$t.id"}},
+                "select": true,
+                "bulk": [{"label": "Clear done", "delete": true, "tone": "danger"}],
+                "rowActions": ["moves", "delete"],
+                "pageSize": 25,
+                "empty": "Nothing ticked off yet. Tick a task above and it lands here.",
+                "caption": "Done tasks"
+              }
+            ]}
+          ]
+        }
+      ]},
+      {"id": "task-detail", "surface": "app", "path": "/app/tasks/[id]", "title": "{$page.task.title}", "roles": "MEMBER", "layout": "wide", "load": {"task": {"entity": "Task", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "div", "class": "grid gap-12 md:grid-cols-[minmax(0,1fr)_17rem]", "let": {"today": {"startOf": ["$now", "day"]}}, "children": [
+          {"el": "article", "class": "min-w-0", "children": [
+            {"el": "a", "to": "my-tasks", "class": "@actionLink text-sm inline-flex items-center gap-1", "children": [{"el": "icon", "icon": "ArrowLeft"}, "Back to my tasks"]},
+            {"el": "div", "class": "mt-6", "children": [{"el": "use", "view": "nestMark"}]},
+            {"el": "h1", "class": "mt-4 text-display @tightHeadline", "classIf": [{"when": {"$page.task.state": "DONE"}, "class": "@doneLine"}], "text": "{$page.task.title}"},
+            {"el": "p", "class": "mt-3 text-lede @overdueFlag", "when": {"$page.task.state": "OPEN", "$page.task.dueDate": {"lt": "$today"}}, "text": "Overdue since {date:$page.task.dueDate}."},
+            {"el": "p", "class": "mt-3 text-lede @quietText", "when": {"$page.task.state": "DONE"}, "text": "Done on {date:$page.task.completedAt}. Reopen it to change anything."},
+            {"el": "div", "class": "mt-10 @whisperRule pb-2", "children": [{"el": "h2", "class": "text-sm @quietText", "text": "Notes"}]},
+            {"el": "div", "class": "mt-4", "when": {"$page.task.notes": {"isNull": false}}, "children": [
+              {"el": "prose", "record": "$page.task", "field": "notes", "variant": "article"}
+            ]},
+            {"el": "p", "class": "mt-4 @quietText", "when": {"$page.task.notes": {"isNull": true}}, "text": "No notes on this one."}
+          ]},
+          {"el": "aside", "class": "flex flex-col gap-6 md:border-l md:border-border md:pl-8", "children": [
+            {"el": "div", "children": [{"el": "status", "value": "$page.task.state", "size": "lg"}]},
+            {"el": "div", "class": "flex flex-col gap-2", "children": [
+              {"el": "button", "class": "w-full", "action": {"transition": "taskFlow.complete", "record": "$page.task"}, "text": "Mark done", "pendingText": "Ticking off…"},
+              {"el": "button", "class": "w-full @softButton px-4 py-2", "action": {"transition": "taskFlow.reopen", "record": "$page.task"}, "text": "Reopen", "pendingText": "Reopening…"},
+              {"el": "a", "class": "@actionLink text-sm", "when": {"$page.task.state": "OPEN"}, "to": {"page": "task-edit", "params": {"id": "$page.task.id"}}, "text": "Edit this task"}
+            ]},
+            {"el": "facts", "record": "$page.task", "fields": ["dueDate", "priority", "list", "completedAt"], "variant": "list"},
+            {"el": "div", "class": "flex items-center justify-between pt-4 border-t border-border", "children": [
+              {"el": "span", "class": "text-sm @quietText", "text": "Delete for good"},
+              {"el": "rowActions", "record": "$page.task", "delete": true, "variant": "menu"}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "task-new", "surface": "app", "path": "/app/tasks/new", "title": "New task", "roles": "MEMBER", "layout": "narrow", "view": [
+        {"el": "pageHeader", "title": "A new task", "lead": "Only the title is needed. The rest can wait."},
+        {"el": "form", "create": "Task", "fields": ["title", "dueDate", "priority", "notes", "list"], "initial": {"priority": "MEDIUM"}, "submit": "Add task", "onDone": {
+          "to": {"page": "task-detail", "params": {"id": "$result.id"}},
+          "toast": "Added “{$result.title}”"
+        }},
+        {"el": "p", "class": "mt-4 text-sm @quietText", "text": "It lands on your list as open, in order of its due date."}
+      ]},
+      {"id": "task-edit", "surface": "app", "path": "/app/tasks/[id]/edit", "title": "Edit task", "roles": "MEMBER", "layout": "narrow", "load": {"task": {"entity": "Task", "by": {"id": "$param.id"}}}, "view": [
+        {
+          "el": "pageHeader",
+          "back": {"to": {"page": "task-detail", "params": {"id": "$page.task.id"}}, "label": "Back to the task"},
+          "title": "Edit {$page.task.title}"
+        },
+        {"el": "div", "when": {"$page.task.state": "DONE"}, "class": "@whisperRule py-6 flex flex-col gap-3", "children": [
+          {"el": "p", "class": "text-lede", "text": "This task is done, so it is locked. Reopen it to change anything."},
+          {"el": "div", "children": [
+            {"el": "button", "action": {"transition": "taskFlow.reopen", "record": "$page.task"}, "text": "Reopen task", "pendingText": "Reopening…"}
+          ]}
+        ]},
+        {"el": "div", "when": {"$page.task.state": "OPEN"}, "children": [
+          {"el": "form", "edit": "$page.task", "fields": ["title", "notes", "dueDate", "priority", "list"], "submit": "Save changes", "onDone": {
+            "to": {"page": "task-detail", "params": {"id": "$result.id"}},
+            "toast": "Saved"
+          }},
+          {"el": "p", "class": "@quietText text-sm mt-3", "text": "Your changes show on your list straight away."}
+        ]}
+      ]},
+      {"id": "today", "surface": "app", "path": "/app/today", "title": "Due today", "roles": "MEMBER", "layout": "wide", "view": [
+        {"el": "use", "view": "nestMark"},
+        {"el": "pageHeader", "title": "Due today", "lead": "What needs doing before the day is out, highest priority first."},
+        {"el": "p", "class": "@quietText text-lede", "children": [
+          {"el": "stat", "class": "@figureLine text-primary", "source": {"entity": "Task", "filter": {"state": ["OPEN"]}, "range": {"days": 1}}},
+          " open for today"
+        ]},
+        {
+          "el": "each",
+          "tag": "div",
+          "class": "mt-6",
+          "live": 20,
+          "source": {"entity": "Task", "filter": {"state": ["OPEN"]}, "range": {"days": 1}, "sort": "priority:desc", "limit": 100},
+          "as": "t",
+          "empty": [
+            {"el": "emptyState", "icon": "CalendarCheck", "title": "Nothing due today", "text": "Enjoy the space, or add a task with today's date.", "action": {"label": "Add a task", "to": "task-new"}}
+          ],
+          "children": [
+            {"el": "div", "class": "@nestRow", "children": [
+              {"el": "button", "class": "@softButton px-3 py-1", "label": "Mark done", "action": {"transition": "taskFlow.complete", "record": "$t"}, "text": "Tick", "pendingText": "…", "onDone": {"toast": "Done: {$t.title}"}},
+              {"el": "a", "class": "flex-1 font-medium", "to": {"page": "task-detail", "params": {"id": "$t.id"}}, "text": "{$t.title}"},
+              {"el": "span", "class": "@quietText text-sm", "text": "{$t.priority} · {$t.list}"}
+            ]}
+          ]
+        }
+      ]},
+      {"id": "overdue", "surface": "app", "path": "/app/overdue", "title": "Overdue", "roles": "MEMBER", "layout": "wide", "view": [
+        {"el": "use", "view": "nestMark"},
+        {"el": "pageHeader", "title": "Overdue", "lead": "Open tasks whose due date has passed, the oldest first. Tick one off or give it a new date."},
+        {
+          "el": "each",
+          "tag": "div",
+          "class": "mt-8",
+          "source": {"entity": "Task", "filter": {"state": ["OPEN"]}, "sort": "dueDate:asc", "limit": 100},
+          "as": "t",
+          "live": 30,
+          "empty": [
+            {"el": "emptyState", "icon": "AlarmClock", "title": "Nothing is overdue", "text": "Every open task is on time. Add something new from your task list.", "action": {"label": "Back to my tasks", "to": "my-tasks"}}
+          ],
+          "children": [
+            {"el": "div", "class": "@nestRow", "when": {"$t.dueDate": {"lt": "$now"}}, "children": [
+              {"el": "button", "class": "@softButton px-3 py-1.5 text-sm", "action": {"transition": "taskFlow.complete", "record": "$t"}, "text": "Mark done", "pendingText": "Ticking…"},
+              {"el": "a", "class": "flex-1 min-w-0", "to": {"page": "task-detail", "params": {"id": "$t.id"}}, "children": [
+                {"el": "strong", "class": "block text-lede text-foreground", "text": "{$t.title}"},
+                {"el": "span", "class": "@quietText text-sm", "text": "Was due {date:$t.dueDate} · {$t.priority} priority"}
+              ]},
+              {"el": "span", "class": "@overdueFlag text-sm", "text": "Overdue"}
+            ]}
+          ]
+        }
+      ]},
+      {"id": "undated", "surface": "app", "path": "/app/someday", "title": "No due date", "roles": "MEMBER", "layout": "wide", "view": [
+        {"el": "use", "view": "nestMark"},
+        {"el": "pageHeader", "title": "No due date", "lead": "Open tasks waiting for a day, most important first."},
+        {"el": "each", "tag": "ul", "as": "t", "source": {"entity": "Task", "filter": {"state": ["OPEN"]}, "sort": "priority:desc", "limit": 100}, "empty": [{"el": "p", "class": "@quietText", "text": "Every open task has a day. Add one from My tasks."}], "children": [
+          {"el": "li", "when": {"$t.dueDate": {"isNull": true}}, "class": "@nestRow", "children": [
+            {"el": "a", "to": {"page": "task-detail", "params": {"id": "$t.id"}}, "class": "@actionLink", "text": "{$t.title}"},
+            {"el": "span", "class": "@quietText", "text": "{$t.priority} · {$t.state}"}
+          ]}
+        ]}
+      ]},
+      {"id": "done-tasks", "surface": "app", "path": "/app/done", "title": "Done", "roles": "MEMBER", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Done", "lead": "Everything you've ticked off, the most recent first. Reopen a task to change it."},
+        {"el": "use", "view": "twigRule"},
+        {
+          "el": "dataTable",
+          "source": {"entity": "Task", "filter": {"state": ["DONE"]}, "sort": "completedAt:desc"},
+          "as": "t",
+          "caption": "Done tasks",
+          "columns": [
+            {"label": "Task", "value": "{$t.title}"},
+            {"label": "Completed", "value": "{datetime:$t.completedAt}", "hide": "sm"},
+            {"label": "Priority", "value": "{$t.priority}", "hide": "md"},
+            {"label": "Status", "status": "$t.state"}
+          ],
+          "to": {"page": "task-detail", "params": {"id": "$t.id"}},
+          "rowActions": ["moves", "delete"],
+          "select": true,
+          "bulk": [{"label": "Delete chosen", "delete": true, "tone": "danger"}],
+          "empty": "Nothing done yet. Tick a task on My tasks and it lands here."
+        },
+        {"el": "p", "class": "@quietText text-sm mt-4", "text": "To clear all done, choose every row with the box at the top and press Delete chosen; you'll be asked first, and deleting is permanent."}
+      ]},
+      {"id": "my-lists", "surface": "app", "path": "/app/lists", "title": "Lists", "roles": "MEMBER", "layout": "wide", "view": [
+        {"el": "use", "view": "nestMark"},
+        {"el": "pageHeader", "title": "Lists", "lead": "Group your tasks into rings like Home or Work. A task can sit in one list or none.", "actions": [{"label": "New list", "to": "list-new", "icon": "Plus"}]},
+        {
+          "el": "dataTable",
+          "class": "mt-8",
+          "source": {"entity": "TaskList", "sort": "name:asc"},
+          "as": "l",
+          "columns": [
+            {"label": "Name", "value": "{$l.name}", "sort": "name"},
+            {"label": "Colour", "value": "{$l.color}", "hide": "sm"},
+            {"label": "Description", "value": "{$l.description}", "hide": "md"},
+            {"label": "Open tasks", "value": "{$l.openTaskCount}", "align": "end"}
+          ],
+          "to": {"page": "list-detail", "params": {"id": "$l.id"}},
+          "rowActions": ["edit", "delete"],
+          "search": true,
+          "empty": "No lists yet. Create one, such as Home or Work, with New list.",
+          "caption": "Your lists"
+        }
+      ]},
+      {"id": "list-detail", "surface": "app", "path": "/app/lists/[id]", "title": "{$page.list.name}", "roles": "MEMBER", "layout": "wide", "load": {"list": {"entity": "TaskList", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "div", "class": "grid gap-12 md:grid-cols-[minmax(0,1fr)_17rem]", "children": [
+          {"el": "section", "class": "min-w-0", "children": [
+            {"el": "a", "to": "my-lists", "class": "@actionLink text-sm inline-flex items-center gap-1", "children": [{"el": "icon", "icon": "ArrowLeft"}, "All lists"]},
+            {"el": "div", "class": "mt-6", "children": [{"el": "use", "view": "nestMark"}]},
+            {"el": "h1", "class": "mt-4 text-display @tightHeadline", "text": "{$page.list.name}"},
+            {"el": "p", "class": "mt-3 text-lede @quietText", "when": {"$page.list.description": {"isNull": false}}, "text": "{$page.list.description}"},
+            {"el": "h2", "class": "mt-12 text-title @tightHeadline", "text": "What sits in this list"},
+            {
+              "el": "dataTable",
+              "class": "mt-4",
+              "source": {"entity": "Task", "filter": {"where": {"list": "$page.list"}}, "sort": "dueDate:asc", "limit": 100},
+              "as": "t",
+              "columns": [
+                {"label": "Task", "value": "{$t.title}"},
+                {"label": "Due", "value": "{date:$t.dueDate}", "hide": "sm"},
+                {"label": "Priority", "value": "{$t.priority}", "hide": "sm"},
+                {"label": "State", "status": "$t.state", "align": "end"}
+              ],
+              "to": {"page": "task-detail", "params": {"id": "$t.id"}},
+              "empty": "Nothing in this list yet. Pick it when you add or edit a task.",
+              "caption": "Tasks in {$page.list.name}"
+            }
+          ]},
+          {"el": "aside", "class": "flex flex-col gap-6 md:border-l md:border-border md:pl-8", "children": [
+            {"el": "facts", "record": "$page.list", "fields": ["openTaskCount"], "variant": "list"},
+            {"el": "colorPicker", "record": "$page.list", "field": "color", "readOnly": true, "label": "Colour tag"},
+            {"el": "a", "class": "@actionLink text-sm", "to": {"page": "list-edit", "params": {"id": "$page.list.id"}}, "text": "Rename or recolour"},
+            {"el": "a", "class": "@actionLink text-sm", "to": "task-new", "text": "Add a task"},
+            {"el": "div", "class": "flex items-center justify-between pt-4 border-t border-border", "children": [
+              {"el": "span", "class": "text-sm @quietText", "text": "Delete this list"},
+              {"el": "rowActions", "record": "$page.list", "delete": true, "variant": "menu"}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "list-new", "surface": "app", "path": "/app/lists/new", "title": "New list", "roles": "MEMBER", "layout": "narrow", "view": [
+        {"el": "pageHeader", "title": "New list", "lead": "A twig ring for tasks that belong together, like Home or Work."},
+        {"el": "form", "create": "TaskList", "fields": ["name", "description", "color"], "submit": "Create list", "onDone": {
+          "to": {"page": "list-detail", "params": {"id": "$result.id"}},
+          "toast": "{$result.name} is ready"
+        }},
+        {"el": "p", "class": "@quietText text-sm mt-4", "text": "Names must be unique. You'll go straight to the new list to start adding tasks."}
+      ]},
+      {"id": "list-edit", "surface": "app", "path": "/app/lists/[id]/edit", "title": "Rename list", "roles": "MEMBER", "layout": "narrow", "load": {"list": {"entity": "TaskList", "by": {"id": "$param.id"}}}, "view": [
+        {
+          "el": "pageHeader",
+          "back": {"to": {"page": "list-detail", "params": {"id": "$page.list.id"}}, "label": "Back to {$page.list.name}"},
+          "title": "Rename {$page.list.name}",
+          "lead": "Change the name, description or colour of this list."
+        },
+        {"el": "form", "edit": "$page.list", "fields": ["name", "description", "color"], "submit": "Save list", "onDone": {
+          "to": {"page": "list-detail", "params": {"id": "$result.id"}},
+          "toast": "Saved {$result.name}"
+        }},
+        {"el": "p", "class": "@quietText text-sm mt-4", "text": "Its tasks stay in the list; only the list's details change. Names must be different from your other lists."}
+      ]},
+      {"id": "member-profile", "surface": "app", "path": "/app/profile", "title": "Your profile", "roles": "MEMBER", "layout": "narrow", "load": {"me": {"principal": "Member"}}, "view": [
+        {"el": "pageHeader", "lead": "Your name and email"},
+        {"el": "block", "block": {
+          "type": "form",
+          "entity": "Member",
+          "mode": "edit",
+          "record": "me",
+          "fields": ["fullName", "email"]
+        }}
+      ]},
+      {"id": "member-settings", "surface": "app", "path": "/app/settings", "title": "Appearance", "roles": "MEMBER", "layout": "narrow", "view": [
+        {"el": "pageHeader", "title": "Appearance", "lead": "How TaskNest looks on this device."},
+        {"el": "div", "class": "@ruledRow py-5", "children": [
+          {"el": "div", "children": [
+            {"el": "p", "class": "font-semibold", "text": "Dark mode"},
+            {"el": "p", "class": "@quietText text-sm", "text": "Starts light on a first visit; your choice is remembered here."}
+          ]},
+          {"el": "themeToggle", "variant": "segmented"}
+        ]},
+        {"el": "div", "class": "py-5", "children": [
+          {"el": "p", "class": "font-semibold", "text": "Dates"},
+          {"el": "p", "class": "@quietText text-sm", "text": "Shown UK style, like 17/11/2026, with weeks starting on Monday."}
+        ]}
+      ]},
+      {"id": "admin-home", "surface": "admin", "path": "/admin", "title": "Overview", "roles": "ADMIN", "layout": "wide", "view": [
+        {"el": "use", "view": "nestMark"},
+        {"el": "pageHeader", "title": "Who joined, and what they keep", "lead": "The newest accounts come first. Open one to see its lists and tasks."},
+        {"el": "figures", "variant": "inline", "class": "mb-10", "items": [
+          {"label": "members", "entity": "Member", "to": "admin-members"},
+          {"label": "lists", "entity": "TaskList", "to": "admin-lists"},
+          {"label": "tasks open", "entity": "Task", "state": ["OPEN"], "to": "admin-tasks"},
+          {"label": "done", "entity": "Task", "state": ["DONE"]}
+        ]},
+        {"el": "section", "class": "mb-14", "children": [
+          {"el": "h2", "class": "@tightHeadline text-title mb-2", "text": "Newest accounts"},
+          {
+            "el": "dataTable",
+            "variant": "rows",
+            "caption": "Newest accounts",
+            "source": {"entity": "Member", "sort": "createdAt:desc", "limit": 20},
+            "as": "m",
+            "columns": [
+              {"label": "Name", "value": "{$m.fullName}"},
+              {"label": "Email", "value": "{$m.email}", "hide": "sm"},
+              {"label": "Joined", "value": "{relative:$m.createdAt}", "align": "end"}
+            ],
+            "to": {"page": "admin-member", "params": {"id": "$m.id"}},
+            "empty": "No one has signed up yet. New accounts appear here the moment they join."
+          }
+        ]},
+        {"el": "band", "tone": "surface", "pad": "md", "children": [
+          {"el": "h2", "class": "@tightHeadline text-title mb-1", "text": "Oldest open tasks"},
+          {"el": "p", "class": "@quietText mb-4", "text": "Tasks that have waited longest for their due date, across every member."},
+          {
+            "el": "dataTable",
+            "variant": "rows",
+            "caption": "Oldest open tasks",
+            "source": {"entity": "Task", "filter": {"state": ["OPEN"]}, "sort": "dueDate:asc", "limit": 10},
+            "as": "t",
+            "columns": [
+              {"label": "Task", "value": "{$t.title}"},
+              {"label": "Member", "value": "{$t.member}", "hide": "sm"},
+              {"label": "Due", "value": "{date:$t.dueDate}"},
+              {"label": "Priority", "value": "{$t.priority}", "hide": "md"},
+              {"label": "State", "status": "$t.state"}
+            ],
+            "to": {"page": "admin-task", "params": {"id": "$t.id"}},
+            "empty": "Every task is done. Nothing is waiting."
+          }
+        ]}
+      ]},
+      {"id": "admin-members", "surface": "admin", "path": "/admin/members", "title": "Members", "roles": "ADMIN", "layout": "wide", "query": {"q": "string"}, "view": [
+        {"el": "pageHeader", "lead": "Everyone with a TaskNest account"},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "form", "action": {"query": "admin-members"}, "initial": {"q": "$query.q"}, "class": "flex max-w-md gap-2", "children": [
+            {"el": "input", "name": "q", "type": "text", "label": "Search members", "placeholder": "Search members"},
+            {"el": "button", "action": "submit", "class": "inline-flex shrink-0 items-center rounded-md border border-border px-4 text-sm font-medium text-foreground transition-colors hover:bg-muted", "text": "Search"}
+          ]},
+          {
+            "el": "dataTable",
+            "variant": "rows",
+            "source": {"entity": "Member", "limit": 50, "query": {"q": "$query.q"}},
+            "as": "r",
+            "columns": [{"label": "Full name", "value": "{$r.fullName}"}, {"label": "Email", "value": "{$r.email}"}],
+            "to": {"page": "admin-member", "params": {"id": "$r.id"}},
+            "caption": "Members",
+            "empty": "No members have signed up yet."
+          }
+        ]}
+      ]},
+      {"id": "admin-member", "surface": "admin", "path": "/admin/members/[id]", "title": "Member", "roles": "ADMIN", "layout": "wide", "load": {"r": {"entity": "Member", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "admin-members", "label": "Members"}, "title": "{$page.r.fullName}", "lead": "One member's account"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_20rem]", "children": [
+          {"el": "div", "class": "grid min-w-0 content-start gap-10", "children": [
+            {"el": "block", "block": {"type": "record", "record": "r"}},
+            {"el": "block", "block": {
+              "type": "related",
+              "record": "r",
+              "include": "tasks",
+              "columns": ["title", "dueDate", "priority", "state"],
+              "title": "Tasks"
+            }},
+            {"el": "block", "block": {
+              "type": "related",
+              "record": "r",
+              "include": "lists",
+              "columns": ["name", "color"],
+              "title": "Lists"
+            }}
+          ]},
+          {"el": "div", "class": "grid min-w-0 content-start gap-8", "children": []}
+        ]}
+      ]},
+      {"id": "admin-tasks", "surface": "admin", "path": "/admin/tasks", "title": "All tasks", "roles": "ADMIN", "layout": "wide", "query": {"q": "string"}, "view": [
+        {"el": "pageHeader", "lead": "Every task across accounts, read only"},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "form", "action": {"query": "admin-tasks"}, "initial": {"q": "$query.q"}, "class": "flex max-w-md gap-2", "children": [
+            {"el": "input", "name": "q", "type": "text", "label": "Search tasks", "placeholder": "Search tasks"},
+            {"el": "button", "action": "submit", "class": "inline-flex shrink-0 items-center rounded-md border border-border px-4 text-sm font-medium text-foreground transition-colors hover:bg-muted", "text": "Search"}
+          ]},
+          {
+            "el": "dataTable",
+            "variant": "rows",
+            "source": {"entity": "Task", "sort": "dueDate:desc", "limit": 50, "query": {"q": "$query.q"}},
+            "as": "r",
+            "columns": [
+              {"label": "Title", "value": "{$r.title}"},
+              {"label": "Due date", "value": "{date:$r.dueDate}"},
+              {"label": "Priority", "value": "{$r.priority}", "hide": "sm"},
+              {"label": "List", "value": "{$r.list}", "hide": "sm"},
+              {"label": "Status", "status": "$r.state", "align": "end"}
+            ],
+            "to": {"page": "admin-task", "params": {"id": "$r.id"}},
+            "caption": "All tasks",
+            "empty": "No tasks exist yet."
+          }
+        ]}
+      ]},
+      {"id": "admin-task", "surface": "admin", "path": "/admin/tasks/[id]", "title": "Task", "roles": "ADMIN", "layout": "wide", "load": {"r": {"entity": "Task", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "admin-tasks", "label": "All tasks"}, "title": "{$page.r.title}", "lead": "One task, read only", "children": [{"el": "status", "value": "$page.r.state", "size": "md"}]},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_20rem]", "children": [
+          {"el": "div", "class": "grid min-w-0 content-start gap-10", "children": [{"el": "block", "block": {"type": "record", "record": "r"}}]},
+          {"el": "div", "class": "grid min-w-0 content-start gap-8", "children": [
+            {"el": "block", "block": {"type": "workflowActions", "record": "r", "workflow": "taskFlow"}},
+            {"el": "block", "block": {"type": "timeline", "record": "r", "workflow": "taskFlow", "title": "History"}}
+          ]}
+        ]}
+      ]},
+      {"id": "admin-lists", "surface": "admin", "path": "/admin/lists", "title": "All lists", "roles": "ADMIN", "layout": "wide", "query": {"q": "string"}, "view": [
+        {"el": "pageHeader", "lead": "Every list across accounts"},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "form", "action": {"query": "admin-lists"}, "initial": {"q": "$query.q"}, "class": "flex max-w-md gap-2", "children": [
+            {"el": "input", "name": "q", "type": "text", "label": "Search lists", "placeholder": "Search lists"},
+            {"el": "button", "action": "submit", "class": "inline-flex shrink-0 items-center rounded-md border border-border px-4 text-sm font-medium text-foreground transition-colors hover:bg-muted", "text": "Search"}
+          ]},
+          {
+            "el": "dataTable",
+            "variant": "rows",
+            "source": {"entity": "TaskList", "limit": 50, "query": {"q": "$query.q"}},
+            "as": "r",
+            "columns": [
+              {"label": "Name", "value": "{$r.name}"},
+              {"label": "Color", "value": "{$r.color}"},
+              {"label": "Open tasks", "value": "{$r.openTaskCount}", "hide": "sm"},
+              {"label": "Description", "value": "{$r.description}", "hide": "sm"}
+            ],
+            "to": {"page": "admin-list", "params": {"id": "$r.id"}},
+            "caption": "All lists",
+            "empty": "No lists exist yet."
+          }
+        ]}
+      ]},
+      {"id": "admin-list", "surface": "admin", "path": "/admin/lists/[id]", "title": "List", "roles": "ADMIN", "layout": "wide", "load": {"r": {"entity": "TaskList", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "admin-lists", "label": "All lists"}, "title": "{$page.r.name}", "lead": "One list, read only"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_20rem]", "children": [
+          {"el": "div", "class": "grid min-w-0 content-start gap-10", "children": [
+            {"el": "block", "block": {"type": "record", "record": "r"}},
+            {"el": "block", "block": {
+              "type": "related",
+              "record": "r",
+              "include": "tasks",
+              "columns": ["title", "dueDate", "priority", "state"],
+              "title": "Tasks"
+            }}
+          ]},
+          {"el": "div", "class": "grid min-w-0 content-start gap-8", "children": []}
+        ]}
+      ]},
+      {"id": "admin-profile", "surface": "admin", "path": "/admin/profile", "title": "Your profile", "roles": "ADMIN", "layout": "narrow", "view": [
+        {"el": "pageHeader", "title": "Your profile", "lead": "Your name, your email and your password. A new email is confirmed from its own inbox."},
+        {"el": "p", "class": "@quietText", "children": ["Signed in as {$user.fullName} ({$user.email})."]}
+      ]},
+      {"id": "admin-settings", "surface": "admin", "path": "/admin/settings", "title": "Appearance", "roles": "ADMIN", "layout": "narrow", "view": [
+        {"el": "pageHeader", "title": "Appearance", "lead": "Light or dark. The choice is kept on this device only."},
+        {"el": "div", "class": "@ruledRow py-6", "children": [
+          {"el": "div", "children": [
+            {"el": "p", "class": "font-semibold text-foreground", "text": "Theme"},
+            {"el": "p", "class": "@quietText text-sm", "text": "TaskNest starts light on a first visit."}
+          ]},
+          {"el": "themeToggle", "variant": "segmented"}
+        ]},
+        {"el": "p", "class": "@quietText text-sm pt-6", "text": "Dates read UK style, like 17/11/2026, and weeks start on Monday."}
+      ]}
+    ],
+    "views": {
+      "nestMark": [
+        {"el": "drawing", "viewBox": "0 0 96 96", "shapes": [
+          {"kind": "path", "d": "M12 56 Q48 94 84 56", "fill": "none", "stroke": "border", "strokeWidth": 3, "round": true},
+          {"kind": "path", "d": "M18 62 Q48 84 78 62", "fill": "none", "stroke": "muted", "strokeWidth": 3, "round": true},
+          {"kind": "ellipse", "cx": 48, "cy": 42, "rx": 15, "ry": 20, "fill": "primary", "stroke": "primary", "strokeWidth": 2},
+          {"kind": "polyline", "points": "40,42 46,49 57,35", "fill": "none", "stroke": "primary-foreground", "strokeWidth": 3, "round": true}
+        ]}
+      ],
+      "twigRule": [
+        {"el": "drawing", "viewBox": "0 0 96 96", "shapes": [
+          {"kind": "path", "d": "M8 52 Q30 40 48 50 T88 46", "fill": "none", "stroke": "border", "strokeWidth": 3, "round": true},
+          {"kind": "circle", "cx": 48, "cy": 50, "r": 5, "fill": "primary"}
+        ]}
+      ]
+    },
+    "notFound": [
+      {"el": "div", "class": "max-w-xl mx-auto px-6 py-24", "children": [
+        {"el": "use", "view": "nestMark"},
+        {"el": "h1", "class": "@tightHeadline text-display mt-6", "text": "This page fell out of the nest."},
+        {"el": "p", "class": "@quietText text-lede mt-4", "text": "The address doesn't lead anywhere in TaskNest. Your tasks are still where you left them."},
+        {"el": "a", "to": "sign-in", "class": "@actionLink inline-block mt-8", "text": "Back to sign in"}
+      ]}
+    ]
+  }
+}

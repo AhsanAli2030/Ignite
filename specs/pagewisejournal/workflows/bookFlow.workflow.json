@@ -1,0 +1,22 @@
+{"kind": "stateMachine", "name": "bookFlow", "label": "Book", "subject": "Book", "initial": "READING", "states": ["READING", "FINISHED"], "final": ["FINISHED"], "transitions": [
+  {
+    "action": "finishBook",
+    "label": "Mark finished",
+    "from": ["READING"],
+    "to": "FINISHED",
+    "roles": "OWNER",
+    "pre": {"where": [
+      {
+        "test": {"any": [
+          {"$row.startedOn": {"isNull": true}},
+          {"$row.finishedOn": {"isNull": true}},
+          {"$row.finishedOn": {"gte": "$row.startedOn"}}
+        ]},
+        "message": "The finished date comes before you started. Could you fix the date?"
+      }
+    ]},
+    "effects": [{"set": {"finishedOn": {"coalesce": ["$row.finishedOn", "$now"]}}}],
+    "ui": {"successToast": "Marked finished."}
+  },
+  {"action": "reopenBook", "label": "Back to reading", "from": ["FINISHED"], "to": "READING", "roles": "OWNER", "ui": {"successToast": "Back to reading."}}
+]}

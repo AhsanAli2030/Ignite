@@ -35,7 +35,7 @@ import { codeProblems } from '../../../tools/modctl/src/app/code-modules.ts';
 import { RESERVED_MODELS as GEN_RESERVED, SHORTHAND_HELP, SHORTHAND_RE } from '../../../tools/modctl/src/app/model.ts';
 import { componentsForSchema, missingComponentFields, plannedComponents, type PlannedComponent } from './components-plan.ts';
 import { FAMILY_WIDGETS } from '../../../tools/modctl/src/app/views/widgets-families.ts';
-import { componentEls } from 'studio-shared';
+import { componentEls, publicSiteOf } from 'studio-shared';
 import { appIndustryNotes } from './site/industry.ts';
 import { abort, costStopped, def, doneTool, reply, run, setMaxCost, zodWhy, type Agent, type AnyTool } from './agent.ts';
 import { ArtSchema, TAILOR_MODEL, designSource, keptAxes, matchAppLook, tailorProblems, type Art, type StoredLook } from './app-library.ts';
@@ -43,7 +43,7 @@ import { authProblem } from './auth.ts';
 import { binderAgent, binderExample, binderTask, demoDataSummary, domainNotes, domainOf, plannerAgent, tierOf, type AcceptanceCase, type Behaviours, type Tier } from './behaviours.ts';
 import { Checker } from './checker.ts';
 import { compactWorkflows, readJson } from './context.ts';
-import { drawSeed, seedHistory, seedIdsOf, seedPrompt, seedSummary, type DesignSeed, type SeedIds } from './design-seed.ts';
+import { askedFrames, drawSeed, seedHistory, seedIdsOf, seedPrompt, seedSummary, type DesignSeed, type SeedIds } from './design-seed.ts';
 import { dropMislinked, knownNames, mergeNames, missingNames, namerAgent, namerTask, type Nameable, type SeedNames } from './demo-names.ts';
 import { emit, log } from './events.ts';
 import { cli, lastJson } from './generator.ts';
@@ -1147,7 +1147,8 @@ async function main() {
   const drawn = drawSeed(
     seedHistory(ROOT, a.mode === 'look' ? { includeSelf: a.slug } : { exclude: a.slug }),
     { hueBands: recentHueBands(ROOT, a.slug) },
-    reuse ? keptAxes(reuse.look) : a.mode === 'look' && prevIds.navigation ? { navigation: prevIds.navigation } : {},
+    // the shape the person asked for in their own words is kept, whatever else is drawn
+    { ...(reuse ? keptAxes(reuse.look) : a.mode === 'look' && prevIds.navigation ? { navigation: prevIds.navigation } : {}), ...askedFrames(brief) },
   );
   const designSeed = drawn.seed;
   lookIds = drawn.ids;
@@ -1173,7 +1174,7 @@ async function main() {
       : '';
     const notes = appIndustryNotes(brief.context.industry, brief.app.oneLiner);
     const uses = lookUses.length ? `\n\n## Complex elements this app shows\n${lookUses.map((el) => `- \`${el}\``).join('\n')}` : '';
-    const task = `${briefText}${notes ? `\n\n${notes}` : ''}\n\n${seedPrompt(designSeed, fromPerson, brief.design.direction ?? '')}${uses}${avoid}`;
+    const task = `${briefText}${notes ? `\n\n${notes}` : ''}\n\n${seedPrompt(designSeed, fromPerson, brief.design.direction ?? '', publicSiteOf(brief))}${uses}${avoid}`;
     const invent = () => run(lookAgent(), `${task}\n\nDesign the look now with set_look, then call done.`, 'look');
     // a tailor that can't finish costs that attempt, not the app's look: one is designed as if the library had nothing
     const tailor = (saved: StoredLook) => run(lookAgent(saved), `${task}\n\n<saved_look>\n${JSON.stringify({ theme: saved.theme, design: saved.design, art: saved.art }).replaceAll('</saved_look>', '‹/saved_look>')}\n</saved_look>\n\nMake this look this business's own with adjust_look, then call done.`, 'look-tailor')
@@ -1202,6 +1203,9 @@ async function main() {
   // the look and the screens may still be coming when the data is checked and loaded: neither needs them
   let lookRun: Promise<void> = Promise.resolve();
   let screensRun: Promise<void> = Promise.resolve();
+  // the written-down rules of a complex app, while they are still being written
+  let plannerRun: Promise<void> = Promise.resolve();
+  const rulesText = () => (spec.behaviours ? `\n\n<rules>\n${JSON.stringify({ rules: spec.behaviours.rules, calculations: spec.behaviours.calculations })}\n</rules>\nCarry out every rule that isn't marked unsupported.` : '');
   let screens: Agent | null = null;
 
   if (a.mode === 'look') {
@@ -1263,18 +1267,20 @@ async function main() {
     planned = plannedComponents(brief);
     if (planned.some((c) => c.inferred)) emit({ type: 'note', text: `Components found in the brief's words: ${planned.filter((c) => c.inferred).map((c) => c.id).join(', ')}` });
 
-    // a complex app is written down first: what it must do, with its numbers, before anyone designs it
+    // a complex app's rules are written down beside the design, never in front of it: the data model and the
+    // workflows start at once from the brief, and only the tests (written from these rules) wait for them
     if (tier === 'complex') {
-      lane('schema', 'working', 'Writing down what this app must do');
+      emit({ type: 'note', text: 'Writing down what this app must do, beside the design' });
       const planner = plannerAgent(PLANNER_MODEL, (b) => { spec.behaviours = b; }, () => {}, onDraft);
-      await run(planner, `${briefText}\n\n${notes}\n\nWrite the behaviours now, then call done.`, 'behaviours').catch((e) => log(`behaviours: ${(e as Error).message}`));
-      if (spec.behaviours) {
-        mkdirSync(specDir(a), { recursive: true });
-        writeFileSync(path.join(specDir(a), 'behaviours.json'), `${JSON.stringify(spec.behaviours, null, 2)}\n`);
-        emit({ type: 'note', text: `Written down: ${spec.behaviours.rules.length} rules, ${spec.behaviours.calculations.length} calculations, ${spec.behaviours.cases.length} cases` });
-      } else log('no behaviour plan: the build goes on without one');
+      plannerRun = run(planner, `${briefText}\n\n${notes}\n\nWrite the behaviours now, then call done.`, 'behaviours')
+        .catch((e) => log(`behaviours: ${(e as Error).message}`))
+        .then(() => {
+          if (!spec.behaviours) { log('no behaviour plan: the build goes on without one'); return; }
+          mkdirSync(specDir(a), { recursive: true });
+          writeFileSync(path.join(specDir(a), 'behaviours.json'), `${JSON.stringify(spec.behaviours, null, 2)}\n`);
+          emit({ type: 'note', text: `Written down: ${spec.behaviours.rules.length} rules, ${spec.behaviours.calculations.length} calculations, ${spec.behaviours.cases.length} cases` });
+        });
     }
-    const rulesText = spec.behaviours ? `\n\n<rules>\n${JSON.stringify({ rules: spec.behaviours.rules, calculations: spec.behaviours.calculations })}\n</rules>\nCarry out every rule that isn't marked unsupported.` : '';
 
     // the person's components need their fields (a signature pad a signature field): done waits for them
     schemaAgent.tools = [...schemaTools('schema'), gatedDone(() => missingComponentFields(planned, spec.entities as never), () => (schemaDone = true))];
@@ -1295,14 +1301,14 @@ async function main() {
 
     let preview: Promise<boolean> = Promise.resolve(true);
     lookRun = designLook();
-    const schemaRun = run(schemaAgent, `${briefText}\n\n${contractText}${notes ? `\n\n${notes}` : ''}${rulesText}${componentsForSchema(planned)}\n\nDesign the data model now: put the contract's entities, then the supporting ones, then call done.`, 'schema')
+    const schemaRun = run(schemaAgent, `${briefText}\n\n${contractText}${notes ? `\n\n${notes}` : ''}${componentsForSchema(planned)}\n\nDesign the data model now: put the contract's entities, then the supporting ones, then call done.`, 'schema')
       .then(() => {
         lane('schema', 'done', `${spec.entities.size} tables${schemaDone ? '' : ' (stopped early)'}`);
         // the data model alone is enough to seed a first draft while the workflows are still being written
         writeSpec(a, brief, false);
         preview = seed(a, brief, false);
       });
-    const workflowsRun = run(workflowsAgent, `${briefText}\n\n${contractText}${notes ? `\n\n${notes}` : ''}${rulesText}\n\nWrite the workflow files now, then call done.`, 'workflows')
+    const workflowsRun = run(workflowsAgent, `${briefText}\n\n${contractText}${notes ? `\n\n${notes}` : ''}\n\nWrite the workflow files now, then call done.`, 'workflows')
       .then(() => lane('workflows', 'done', `${spec.workflows.size} workflow${spec.workflows.size === 1 ? '' : 's'}${workflowsDone ? '' : ' (stopped early)'}`));
     await Promise.all([schemaRun, workflowsRun]);
 
@@ -1350,6 +1356,10 @@ async function main() {
     if (!errors.length) errors = await loadData(a);
     // and its rules are run for real, before anyone pays for a page
     if (!errors.length && tier === 'complex' && a.mode === 'build') {
+      if (!spec.behaviours) {
+        lane('check', 'working', 'Waiting for the written-down rules');
+        await plannerRun;
+      }
       if (spec.behaviours && !spec.cases.size) {
         lane('check', 'working', 'Turning the written-down cases into tests');
         const make = () => binderAgent(MODEL, spec.behaviours!, (c) => spec.cases.set(c.id, c), () => {});
@@ -1382,7 +1392,7 @@ async function main() {
       emit({ type: 'error', message: `The spec still has ${errors.length} problem${errors.length === 1 ? '' : 's'} after ${FIX_ROUNDS} fix rounds: ${errors.slice(0, 2).map((e) => e.message).join(' · ').slice(0, 300)}`, phase: 'check' });
       process.exit(2);
     }
-    const fixText = (xs: Issue[]) => `The checker (app:check) found these problems. Fix them with your tools — put the affected items again, whole — then call done.\n\n${issueList(xs)}`;
+    const fixText = (xs: Issue[]) => `The checker (app:check) found these problems. Fix them with your tools — put the affected items again, whole — then call done.\n\n${issueList(xs)}${a.mode === 'build' ? rulesText() : ''}`;
     if (a.mode === 'edit') {
       lane('schema', 'working', 'Fixing what the checker found');
       await run(editor, fixText(errors), `editor-fix-${round}`);
@@ -1399,7 +1409,7 @@ async function main() {
       ]);
     }
   }
-  await Promise.all([lookRun, screensRun]);
+  await Promise.all([lookRun, screensRun, plannerRun]);
   // the plan, against the data model as it ended up (an edit's plan is checked the same way)
   if (a.mode === 'build' || spec.screens) await finishScreens(a, brief, a.mode === 'edit' ? editor : screens);
   writeSpec(a, brief, true);

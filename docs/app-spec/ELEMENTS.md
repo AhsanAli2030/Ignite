@@ -44,7 +44,7 @@ before/after screenshots of every page at desktop, phone and dark to show the lo
 
 ## The catalog
 
-119 elements. The simple tier is what a small site writes; the professional tier is what HAVEN (an Airbnb-class stays
+123 elements. The simple tier is what a small site writes; the professional tier is what HAVEN (an Airbnb-class stays
 marketplace, `specs/haven`) uses. Both are complete; nothing in the simple tier is a stub. Rows 25–34 are the page's
 own structure — its heading, the site's header and footer, form fields, cards, facts, status pills, empty states and
 tables — which every app used to rebuild in markup. Rows 35–45 are the **chrome blocks**: the pieces an app composes
@@ -171,6 +171,10 @@ its own header and footer from, in its own markup (FORMAT.md §4.9, "Chrome"), s
 | 117 | `formBuilder` | a form people build | questions dragged in or added, kinds, choices, required, right answers and points for a quiz, a live preview; a canvas, a list or editor and preview side by side | surveys, quizzes, intake forms, polls |
 | 118 | `formRenderer` | a built form filled in | answers kept as a record; a quiz scored by the server after it is sent; a poll with live result bars; all at once, one at a time, or as cards | surveys, quizzes, votes, check-ins |
 | 119 | `recurrence` | a repeat rule | the rule in words, the next dates, skipped days; a sentence with Edit, an editor beside its dates, or a month with the repeat days | classes, rotas, maintenance, bookings |
+| 120 | `tabBar` | the area's sections as tabs | icons with live counts along the bottom, as a floating dock, or down the side from md up (a bottom bar on phones); the rest and the person's own links behind a last "More" / "Me" tab | field staff, members, drivers, mobile-first areas |
+| 121 | `breadcrumbs` | where this page sits | each level of the address that is a page, the last one current; chevrons, slashes, or just a link back | launcher frames, record pages, deep areas |
+| 122 | `launcher` | an area's menu as a page | each section a heading over tiles, rows or big icons, each with its live count; the home of a launcher frame | back offices, school and club admin, kiosks |
+| 123 | `dualSide` | two columns down the side | the menu's sections as icon tabs, the chosen section's pages beside them, the account control at the foot | big consoles with many sections |
 
 ## Using an element
 
@@ -353,7 +357,7 @@ fragment; a literal is written into its strings as `{@name}` and checked at each
 | [`logoWall`](#logowall) | The names a business can point to, as a row or a running strip. | `row` `marquee` | 43 B / 102 B |
 | [`timeline`](#timeline) | Things in order: a line, numbered steps, rows, or a sticky picture beside them. | `line` `steps` `rows` `sticky` | 65 B / 125 B |
 | [`brand`](#brand) | The app's brand (frontend.brand): its mark and name as a link home — a mark and the name, the mark alone, the name alone in the display face, or stacked. | `inline` `mark` `name` `stacked` | 14 B / 93 B |
-| [`navLinks`](#navlinks) | A row or list of links — written here, or a frontend.menus key (by role, with live badges) — marking the current page. A header row holds up to 7 links on one line (the rest fold into "More"); a menu with more is a side menu (`list`). Hidden on phones unless it scrolls or shows: a mobileNav holds them there. | `plain` `underline` `pill` `list` | 64 B / 105 B |
+| [`navLinks`](#navlinks) | A row or list of links — written here, or a frontend.menus key (by role, with live badges) — marking the current page. A header row holds up to 7 links on one line (the rest fold into "More"); a menu with more is a side menu (`list`). Hidden on phones unless it scrolls or shows: a mobileNav holds them there. | `plain` `underline` `pill` `list` `tabs` | 64 B / 105 B |
 | [`accountMenu`](#accountmenu) | The account control (frontend.navbar.account): signed in, your role's links and sign out behind a trigger the app chooses — a face, a pill, a name, words, an icon or a button — in a dropdown or a side sheet; signed out, a menu, inline links, one button or nothing. | `face` `pill` `name` `text` `icon` `button` | 20 B / 147 B |
 | [`themeToggle`](#themetoggle) | The light / dark switch: an icon, a switch, words, or a Light | Dark pair. | `icon` `switch` `text` `segmented` | 20 B / 42 B |
 | [`mobileNav`](#mobilenav) | A menu button opening a sheet (or the whole screen) with the brand, the header's links, actions, the account's links and sign out, notes and the theme — on phones, up to tablets, or always. | `sheet` `full` | 18 B / 153 B |
@@ -410,6 +414,10 @@ fragment; a literal is written into its strings as `{@name}` and checked at each
 | [`formBuilder`](#formbuilder) | A form built by hand and kept in a record's `form` field: question types from a palette (click one, or drag it in), each question's words, help, whether it must be answered and its options changed in place, questions duplicated, deleted (with Undo) and put in order by dragging or the keyboard, a right answer and points per question for a quiz, and a preview of the form as people fill it in. Saved a moment after each change (or with Save); the API checks the shape. | `canvas` `list` `split` | 59 B / 123 B |
 | [`formRenderer`](#formrenderer) | A built form (a record's `form` field) filled in and kept as a new row of another entity (its json `answers`, and its link to the form's record). `form`: checks what must be answered, sends and thanks. `quiz`: sends, then shows the score (the server's, when the row it returns has `score`; else worked out on the device and labelled a preview) and which answers were right, never the answers before. `poll`: one choice question whose results show as bars with counts and percentages, kept fresh every few seconds, the person's own vote marked. | `stacked` `steps` `cards` | 128 B / 215 B |
 | [`recurrence`](#recurrence) | A record's repeat rule (a `recurrence` field) as a sentence ("Every week on Mon and Wed, until 30 Jun 2026") with the next dates it falls on, worked out from the rule (daily, weekly on chosen days, monthly, yearly; every N; until a day or for N times; skipped days left out), and changed in place with the kit's repeat editor and Save. `sentence` is the line with an Edit link that opens the editor under it; `panel` keeps the editor open beside a list of the next dates; `calendar` marks the repeat days on a month, where a marked day can be skipped or put back, with the editor below. | `sentence` `panel` `calendar` | 60 B / 139 B |
+| [`tabBar`](#tabbar) | The area's sections as tabs with icons and live counts: a bar along the bottom of every screen (`bottom`), a floating dock (`floating`), or a column of icon tabs down the side from md up that is a bottom bar on phones (`side`). The first few sit on the bar; the rest, and the person's own links and sign out, open in a sheet from a last "More" / "Me" tab. Placed by the compiler at the top level of a chrome's header; the page is padded so nothing hides under it. | `bottom` `floating` `side` | 36 B / 97 B |
+| [`breadcrumbs`](#breadcrumbs) | Where this page sits, from the address: the area's home, then each level that is a page of the app, the last one this page (marked current). `back` shows only a link to the level above. The way around in a frame with no lasting menu (a launcher home), and above a record in any frame. | `chevron` `slash` `back` | 20 B / 75 B |
+| [`launcher`](#launcher) | An area's menu as a page: each section a heading over its pages as tiles (`tiles`), rows (`list`) or big icons (`icons`), each with its live count of what waits there. The home of a launcher frame (no lasting menu: people start here and come back with the breadcrumbs), or a section index. | `tiles` `list` `icons` | 17 B / 74 B |
+| [`dualSide`](#dualside) | Two columns down the side from md up: the menu's sections as icon tabs, and the chosen section's pages beside them under its heading (the section of the current page is chosen on arrival). Its children sit at the foot of the icon column (the account control, the bell, the theme). Placed by the compiler like a sideBar; on phones a mobileNav or a tabBar carries the menu. | `panel` `compact` | 89 B / 190 B |
 
 ### `pageHeader`
 
@@ -2501,6 +2509,11 @@ Drawn by `runtime/web/el-calendar.tsx` (`ElCalendar`); inside a `form` it fills 
 - `el.calendar.pickCheckin`: "Select check-in date"
 - `el.calendar.pickCheckout`: "Select check-out date"
 - `el.calendar.pickDate`: "Pick a date"
+- `el.calendar.pickStart`: "Pick the first day"
+- `el.calendar.pickEnd`: "Pick the last day"
+- `el.calendar.addRange`: "Choose the first and last day"
+- `el.calendar.end`: "End"
+- `el.calendar.days`: one "{n} day" · other "{n} days"
 - `el.calendar.addDates`: "Add your travel dates for exact pricing"
 - `el.calendar.checkout`: "Check-out"
 - `el.calendar.weekend`: "This weekend"
@@ -2807,6 +2820,7 @@ Drawn by `runtime/web/el-schedule.tsx` (`ElSchedule`). Best in: driver and car b
 - `el.schedule.closed`: "Outside working hours ({open}–{close})"
 - `el.schedule.clash`: "Overlaps {name}"
 - `el.schedule.awayThen`: "Away at that time"
+- `el.schedule.needsLane`: "Choose a {lane} for it"
 - `el.schedule.saving`: "Saving the move…"
 - `el.schedule.moved`: "{booking} moved to {time}."
 - `el.schedule.movedLane`: "{booking} moved to {time}, {lane}."
@@ -2891,7 +2905,7 @@ Drawn by `runtime/web/el-map.tsx` (`ElMap`). Best in: venues (AFTERGLOW), studio
 | `height` | string |  | the map's height: a class ("h-80", the default) or CSS ("70vh", "28rem") |
 | `live` | number |  | read the places again every N seconds, and glide each pin to its new spot |
 | `heading` | string |  | each row's heading field, in degrees (`trip` pins turn the vehicle to it) |
-| `route` | boolean |  | draw the line from the pick-up to the drop-off (`trip` pins) |
+| `route` | boolean |  | draw the line from the pick-up to the drop-off (`trip` pins), or through the points in the order they come (a delivery run's stops: sort the source by their order) |
 | `pin` | `price` · `dot` · `trip` |  | price (a pill with the label), dot, or trip (pick-up, drop-off and a vehicle) |
 | `tiles` | `auto` · `light` · `mono` · `warm` · `dark` · `brand` |  | how the streets sit in the look: auto, light, mono, warm, dark (night streets in any theme), brand (grey washed with the brand colour) |
 | `category` | string |  | each row's kind (a field): a colour per kind and a legend that hides and shows each |
@@ -4839,7 +4853,7 @@ Drawn by `runtime/web/el-chrome.tsx` (`ElNavLinks`). Best in: every header, a si
 | `label` | template text |  | the navigation's name, read out (default "Main", or "Section" for a menu) |
 | `phone` | `hide` · `scroll` · `show` |  | below md: hidden (a mobileNav holds them — the default for rows), a scrolling row, or shown (the default for list) |
 | `overflow` | `more` · `none` |  | a row is one line: the links that don't fit fold into a "More" menu (the default), or `none` leaves them as they are. More than 7 links in a header is a side menu instead (a sideBar with a `list` navLinks) |
-| `variant` | `plain` · `underline` · `pill` · `list` |  | the preset; the first is the default |
+| `variant` | `plain` · `underline` · `pill` · `list` · `tabs` |  | the preset; the first is the default |
 | `parts` | map |  | classes per part, e.g. `{ "list": "…" }` |
 | `class` | classes |  | on the root |
 
@@ -9081,5 +9095,239 @@ Drawn by `runtime/web/el-recurrence.tsx` (`ElRecurrence`). Best in: classes and 
 - `el.recurrence.skipHint`: "Pick a marked day to skip it."
 - `el.recurrence.skippedDay`: "{day} skipped. Save to keep it."
 - `el.recurrence.restoredDay`: "{day} put back. Save to keep it."
+
+### `tabBar`
+
+The area's sections as tabs with icons and live counts: a bar along the bottom of every screen (`bottom`), a floating dock (`floating`), or a column of icon tabs down the side from md up that is a bottom bar on phones (`side`). The first few sit on the bar; the rest, and the person's own links and sign out, open in a sheet from a last "More" / "Me" tab. Placed by the compiler at the top level of a chrome's header; the page is padded so nothing hides under it.
+
+Drawn by `runtime/web/el-frame.tsx` (`ElTabBar`). Best in: mobile-first apps (field staff, members, drivers, patients), any area with a handful of main sections.
+
+**Simple** (36 bytes of manifest):
+
+```json
+{
+  "el": "tabBar",
+  "menu": "<menus key>"
+}
+```
+
+**Professional** (97 bytes):
+
+```json
+{
+  "el": "tabBar",
+  "variant": "side",
+  "menu": "<menus key>",
+  "max": 6,
+  "label": "<what these sections are>"
+}
+```
+
+| Prop | Kind | Required | What it does |
+|---|---|---|---|
+| `links` | list of objects |  | the links (or `menu`) |
+| `links[].label` | template text | yes | the words |
+| `links[].to` | page link | yes | the page |
+| `links[].icon` | icon name |  | a lucide icon name, e.g. "Wifi" |
+| `links[].roles` | role expression |  | only for these roles, e.g. "HOST" or "@STAFF" |
+| `links[].when` | `signedIn` · `signedOut` |  | only when signed in, or only when signed out |
+| `links[].exact` | boolean |  | current only on this exact path |
+| `menu` | string |  | a frontend.menus key: its entries for the viewer's roles, with their badges (or `links`) |
+| `label` | template text |  | the navigation's name, read out |
+| `account` | boolean |  | the person's own links and sign out in the last tab's sheet (default true) |
+| `max` | number |  | how many tabs the bar holds, the last one included (default 5; side 7) |
+| `variant` | `bottom` · `floating` · `side` |  | the preset; the first is the default |
+| `parts` | map |  | classes per part, e.g. `{ "list": "…" }` |
+| `class` | classes |  | on the root |
+
+**Parts** (`data-el="tabBar"`, each with `data-part`): `root`, `list`, `tab`, `icon`, `label`, `badge`, `more`, `face`, `sheet`, `sheetTitle`, `account`, `link`, `signOut`.
+
+**Accessibility:** a labelled navigation landmark; the current section has aria-current="page"; the last tab is a button opening a dialog that gives focus back.
+
+**Keyboard:**
+
+- Tab moves through the tabs
+- Enter opens a tab, or the sheet from the last one; Escape closes it
+
+**Words** (override any in `frontend.text`; see TEXT.md):
+
+- `el.frame.more`: "More"
+- `el.frame.me`: "Me"
+- `el.frame.breadcrumbs`: "Breadcrumb"
+- `el.frame.launcher`: "Sections"
+- `el.frame.sections`: "Sections"
+- `el.frame.waiting`: "{n} waiting"
+
+### `breadcrumbs`
+
+Where this page sits, from the address: the area's home, then each level that is a page of the app, the last one this page (marked current). `back` shows only a link to the level above. The way around in a frame with no lasting menu (a launcher home), and above a record in any frame.
+
+Drawn by `runtime/web/el-frame.tsx` (`ElBreadcrumbs`). Best in: every signed-in area: the bar of a launcher frame, the top of record pages.
+
+**Simple** (20 bytes of manifest):
+
+```json
+{
+  "el": "breadcrumbs"
+}
+```
+
+**Professional** (75 bytes):
+
+```json
+{
+  "el": "breadcrumbs",
+  "variant": "slash",
+  "home": "<page id>",
+  "label": "<words>"
+}
+```
+
+| Prop | Kind | Required | What it does |
+|---|---|---|---|
+| `home` | page link |  | the first crumb (default: the area's home page) |
+| `label` | template text |  | the navigation's name, read out (default "Breadcrumb") |
+| `variant` | `chevron` · `slash` · `back` |  | the preset; the first is the default |
+| `parts` | map |  | classes per part, e.g. `{ "list": "…" }` |
+| `class` | classes |  | on the root |
+
+**Parts** (`data-el="breadcrumbs"`, each with `data-part`): `root`, `list`, `link`, `separator`, `current`, `back`.
+
+**Accessibility:** a labelled navigation landmark holding an ordered list; the last crumb is aria-current="page"; separators are hidden from screen readers.
+
+**Keyboard:**
+
+- Tab moves through the crumbs
+
+**Words** (override any in `frontend.text`; see TEXT.md):
+
+- `el.frame.more`: "More"
+- `el.frame.me`: "Me"
+- `el.frame.breadcrumbs`: "Breadcrumb"
+- `el.frame.launcher`: "Sections"
+- `el.frame.sections`: "Sections"
+- `el.frame.waiting`: "{n} waiting"
+
+### `launcher`
+
+An area's menu as a page: each section a heading over its pages as tiles (`tiles`), rows (`list`) or big icons (`icons`), each with its live count of what waits there. The home of a launcher frame (no lasting menu: people start here and come back with the breadcrumbs), or a section index.
+
+Drawn by `runtime/web/el-frame.tsx` (`ElLauncher`). Best in: the home of an area people use by task: back offices, school and club admin, kiosks.
+
+**Simple** (17 bytes of manifest):
+
+```json
+{
+  "el": "launcher"
+}
+```
+
+**Professional** (74 bytes):
+
+```json
+{
+  "el": "launcher",
+  "variant": "icons",
+  "menu": "<menus key>",
+  "label": "<words>"
+}
+```
+
+| Prop | Kind | Required | What it does |
+|---|---|---|---|
+| `menu` | string |  | a frontend.menus key (default: the area's own menu) |
+| `label` | template text |  | its name, read out (default "Sections") |
+| `variant` | `tiles` · `list` · `icons` |  | the preset; the first is the default |
+| `parts` | map |  | classes per part, e.g. `{ "section": "…" }` |
+| `class` | classes |  | on the root |
+
+**Parts** (`data-el="launcher"`, each with `data-part`): `root`, `section`, `heading`, `grid`, `tile`, `iconBox`, `icon`, `label`, `count`.
+
+**Accessibility:** a labelled navigation landmark; each section a labelled region with a heading; counts are read with their words ("3 waiting").
+
+**Keyboard:**
+
+- Tab moves through the tiles; Enter opens one
+
+**Words** (override any in `frontend.text`; see TEXT.md):
+
+- `el.frame.more`: "More"
+- `el.frame.me`: "Me"
+- `el.frame.breadcrumbs`: "Breadcrumb"
+- `el.frame.launcher`: "Sections"
+- `el.frame.sections`: "Sections"
+- `el.frame.waiting`: "{n} waiting"
+
+### `dualSide`
+
+Two columns down the side from md up: the menu's sections as icon tabs, and the chosen section's pages beside them under its heading (the section of the current page is chosen on arrival). Its children sit at the foot of the icon column (the account control, the bell, the theme). Placed by the compiler like a sideBar; on phones a mobileNav or a tabBar carries the menu.
+
+Drawn by `runtime/web/el-frame.tsx` (`ElDualSide`). Best in: big staff consoles: many sections of many pages (operations, clinics, schools, agencies).
+
+**Simple** (89 bytes of manifest):
+
+```json
+{
+  "el": "dualSide",
+  "menu": "<menus key>",
+  "children": [
+    {
+      "el": "accountMenu",
+      "variant": "face"
+    }
+  ]
+}
+```
+
+**Professional** (190 bytes):
+
+```json
+{
+  "el": "dualSide",
+  "variant": "compact",
+  "menu": "<menus key>",
+  "label": "<what this area is>",
+  "children": [
+    {
+      "el": "bell"
+    },
+    {
+      "el": "themeToggle"
+    },
+    {
+      "el": "accountMenu",
+      "variant": "face",
+      "align": "start"
+    }
+  ]
+}
+```
+
+| Prop | Kind | Required | What it does |
+|---|---|---|---|
+| `menu` | string |  | a frontend.menus key with two or more sections (default: the area's own menu) |
+| `label` | template text |  | the landmark's name, read out (default "Sidebar") |
+| `children` | child nodes |  | the foot of the icon column: the account control, the bell, the theme switch |
+| `variant` | `panel` · `compact` |  | the preset; the first is the default |
+| `parts` | map |  | classes per part, e.g. `{ "icons": "…" }` |
+| `class` | classes |  | on the root |
+
+**Parts** (`data-el="dualSide"`, each with `data-part`): `root`, `icons`, `section`, `foot`, `panel`, `heading`, `link`, `icon`, `badge`.
+
+**Accessibility:** a labelled complementary landmark; the sections are a vertical tablist (aria-selected), the pages a tabpanel named by its section, the current page aria-current.
+
+**Keyboard:**
+
+- ↑ ↓ (Home, End) move between the sections and show their pages
+- Tab moves into the pages of the chosen section
+
+**Words** (override any in `frontend.text`; see TEXT.md):
+
+- `el.frame.more`: "More"
+- `el.frame.me`: "Me"
+- `el.frame.breadcrumbs`: "Breadcrumb"
+- `el.frame.launcher`: "Sections"
+- `el.frame.sections`: "Sections"
+- `el.frame.waiting`: "{n} waiting"
 
 <!-- elements:reference:end -->

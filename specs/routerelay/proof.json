@@ -1,0 +1,242 @@
+{
+  "gaps": [
+    {
+      "need": "Test C10: Delivered with a photo",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C12: Drivers cannot edit job details",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C22: Next job order",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C23: My jobs and History",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C25: Bulk reassign a broken-down driver's jobs",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C26: Driver sign-in sees only their own record",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C29: Dispatcher manages customers and drivers",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C30: Daily summary",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C31: Deliveries per driver this week",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C32: Average pickup-to-delivery time this week",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C13: Could not deliver without a note is refused",
+      "why": "no route \"me/driver\": a person's own row is not available in this app",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C27: Jobs without pickup coordinates",
+      "why": "no route \"me/driver\": a person's own row is not available in this app",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C14: Marcus reports nobody home",
+      "why": "no route \"me/driver\": a person's own row is not available in this app",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C5: Priya assigns the job to Marcus",
+      "why": "no route \"me/driver\": a person's own row is not available in this app",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C15: Priya reassigns the failed job",
+      "why": "no route \"me/driver\": a person's own row is not available in this app",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C6: Assigning to an off-shift driver or with no driver is refused",
+      "why": "no route \"me/driver\": a person's own row is not available in this app",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C16: Reassign a picked-up job without failing it",
+      "why": "no route \"me/driver\": a person's own row is not available in this app",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C7: A driver cannot assign, reassign or cancel",
+      "why": "no route \"me/driver\": a person's own row is not available in this app",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C17: Cancel needs a note and is refused after pickup",
+      "why": "no route \"me/driver\": a person's own row is not available in this app",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C8: Marcus picks up the parcel",
+      "why": "no route \"me/driver\": a person's own row is not available in this app",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C18: Cancel an unassigned job",
+      "why": "no route \"me/driver\": a person's own row is not available in this app",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C9: Delivered without a photo is refused",
+      "why": "no route \"me/driver\": a person's own row is not available in this app",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C24: Driver position shows live on the map",
+      "why": "no route \"me/driver\": a person's own row is not available in this app",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C19: A job becomes at risk",
+      "why": "no route \"me/driver\": a person's own row is not available in this app",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C20: A picked-up job is not at risk",
+      "why": "no route \"me/driver\": a person's own row is not available in this app",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C1: Priya types in a phoned-in job",
+      "why": "createJob needs \"priority\"",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C28: Price is recorded, never negative",
+      "why": "createJob needs \"priority\"",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C21: An unassigned job also becomes at risk",
+      "why": "createJob needs \"priority\"",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C3: Usual pickup address fills in",
+      "why": "createJob needs \"priority\"",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C11: Marcus cannot see or move Dan's jobs",
+      "why": "createJob needs \"priority\"",
+      "closest": "Left out of the proof"
+    }
+  ],
+  "api": {
+    "passed": 12,
+    "failed": 0,
+    "results": [
+      {
+        "id": "G1",
+        "name": "anonymous reads expose only ui.public fields",
+        "ok": true,
+        "ms": 1
+      },
+      {
+        "id": "G2",
+        "name": "rows outside publicWhere are invisible anonymously",
+        "ok": true,
+        "ms": 1
+      },
+      {
+        "id": "G3",
+        "name": "list access follows api.list for every role",
+        "ok": true,
+        "ms": 2094
+      },
+      {
+        "id": "G4",
+        "name": "system-only actions have no HTTP route",
+        "ok": true,
+        "ms": 11
+      },
+      {
+        "id": "G5",
+        "name": "each workflow subject's state equals its last history entry",
+        "ok": true,
+        "ms": 191
+      },
+      {
+        "id": "G6",
+        "name": "a list matches a unique field exactly (what a page loading a record by it relies on)",
+        "ok": true,
+        "ms": 45
+      },
+      {
+        "id": "G7",
+        "name": "two new customers can't see each other's rows or anyone else's",
+        "ok": true,
+        "ms": 1
+      },
+      {
+        "id": "G8",
+        "name": "a new customer can't open or act on somebody else's record",
+        "ok": true,
+        "ms": 2
+      },
+      {
+        "id": "G9",
+        "name": "server-owned fields refuse writes from the API",
+        "ok": true,
+        "ms": 162
+      },
+      {
+        "id": "G10",
+        "name": "pressing the same action twice at once has at most one winner",
+        "ok": true,
+        "ms": 0
+      },
+      {
+        "id": "C2",
+        "name": "A driver cannot create a job",
+        "ok": true,
+        "ms": 30
+      },
+      {
+        "id": "C4",
+        "name": "Deliver-by in the past or missing details are refused",
+        "ok": true,
+        "ms": 46
+      }
+    ]
+  },
+  "at": "2026-11-15T19:49:09.365Z",
+  "tier": "complex",
+  "domain": "on-demand",
+  "browser": {
+    "app": "routerelay",
+    "database": "routerelay_proof_mwi9a1ohxr",
+    "passed": 0,
+    "failed": 0,
+    "results": []
+  }
+}

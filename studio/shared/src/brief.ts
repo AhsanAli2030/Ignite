@@ -92,6 +92,8 @@ export const contextSchema = z.object({
 });
 
 export const SCREEN_KINDS = ['dashboard', 'list', 'record', 'board', 'calendar', 'form', 'public'] as const;
+export const PUBLIC_SITE = ['none', 'pages', 'site'] as const;
+export type PublicSite = (typeof PUBLIC_SITE)[number];
 export const RULE_KINDS = ['validation', 'permission', 'computation', 'automation'] as const;
 
 export const briefSchema = z.object({
@@ -100,6 +102,12 @@ export const briefSchema = z.object({
     slug: z.string().default(''),
     oneLiner: z.string().default(''),
     audience: z.string().default(''),
+    /**
+     * What people who aren't signed in see. none: nothing, the app opens on its sign-in page. pages: only the public
+     * pages the person named (a shop, a menu, a page to book from), no marketing home. site: a real website with a
+     * home page. Unset on older briefs: publicSiteOf infers it.
+     */
+    publicSite: z.enum(PUBLIC_SITE).optional(),
     locale: z.string().default('en-GB'),
     currency: z.string().default('USD'),
     timezone: z.string().default('UTC'),
@@ -148,4 +156,22 @@ export type BriefComponent = z.infer<typeof componentSchema>;
 
 export function emptyBrief(): Brief {
   return briefSchema.parse({ app: {}, design: {}, demo: {} });
+}
+
+/** The words that mean the person wants a real website in front of the app. */
+const WEBSITE = /\b(web ?site|landing page|home ?page|marketing site|public site|brochure site)\b/i;
+
+/**
+ * What people who aren't signed in see (`app.publicSite`): what the person chose, and never less than the brief's own
+ * public screens. An older brief without the choice: "site" when the person asked for a website in their words,
+ * "pages" when it has public screens, else "none" — nobody gets a landing page they didn't ask for.
+ */
+export function publicSiteOf(brief: Pick<Brief, 'app' | 'screens' | 'context'>): PublicSite {
+  const publicScreens = brief.screens.some((s) => s.kind === 'public');
+  const chosen = brief.app.publicSite;
+  if (chosen === 'site') return 'site';
+  if (publicScreens) return 'pages';
+  if (chosen) return chosen;
+  const words = [brief.app.oneLiner, brief.app.audience, brief.context.goals, brief.context.today, ...brief.screens.map((s) => `${s.title} ${s.purpose}`)].join(' ');
+  return WEBSITE.test(words) ? 'site' : 'none';
 }

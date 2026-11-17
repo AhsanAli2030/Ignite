@@ -630,7 +630,25 @@ export function cliches(pageView: unknown, views?: Views): string[] {
 
 /* ---------- structure of an app ---------- */
 
-export type Structure = { surface: string; header: string; footer: string; account: string; home: string[]; homePage: string | null; dashboard: string[] };
+export type Structure = { surface: string; header: string; footer: string; account: string; home: string[]; homePage: string | null; dashboard: string[]; frames?: Record<string, string> };
+
+/**
+ * The frame a signed-in area's chrome is drawn in (`chrome.frame`); for an app made before frames, the one its blocks
+ * make: a sideBar (rail or not), a tabBar, a row of tabs, else a top bar.
+ */
+export function frameSig(chrome: Json): string {
+  if (typeof chrome?.frame === 'string') return chrome.frame;
+  const top: Json[] = Array.isArray(chrome?.header) ? chrome.header : [];
+  const side = top.find((n) => n?.el === 'sideBar');
+  if (side) return side.variant === 'rail' ? 'rail' : 'sidebar';
+  if (top.some((n) => n?.el === 'dualSide')) return 'dual';
+  const tab = top.find((n) => n?.el === 'tabBar');
+  if (tab) return tab.variant === 'floating' ? 'dock' : 'tabbar';
+  const text = JSON.stringify(chrome?.header ?? []);
+  if (/"variant":"tabs"/.test(text)) return 'tabs';
+  if (/"show":"always"/.test(text)) return 'drawer';
+  return chrome?.header ? 'topbar' : 'kit';
+}
 
 /** The public surface's header, footer and account signatures and its home page's tokens (no public surface: the first customer area). */
 export function structureOf(manifest: Json): Structure | null {
@@ -647,9 +665,15 @@ export function structureOf(manifest: Json): Structure | null {
   const header = nodesOf(s?.chrome?.header);
   const footer = nodesOf(s?.chrome?.footer);
   const page = (fe.pages ?? []).find((p: Json) => p?.id === s?.home);
-  // the first staff area's opening page: where two consoles look alike
+  // the page the main staff role lands on (else the first staff area's opening page): where two apps' insides look alike
   const console_ = surfaces.find(([, a]) => a?.layout === 'console')?.[1];
-  const staffHome = console_ ? (fe.pages ?? []).find((p: Json) => p?.id === console_.home) : undefined;
+  const pages: Json[] = fe.pages ?? [];
+  const consoles = new Set(surfaces.filter(([, a]) => a?.layout === 'console').map(([id]) => id));
+  const landed = Object.values((fe.auth?.landing ?? {}) as Record<string, string>).map((id) => pages.find((p) => p?.id === id)).find((p) => p && consoles.has(p.surface));
+  const staffHome = landed ?? (console_ ? pages.find((p: Json) => p?.id === console_.home) : undefined);
+  // each kind of signed-in area's frame (the first of its kind)
+  const frames: Record<string, string> = {};
+  for (const [, a] of surfaces) if (a?.access !== 'public' && a?.chrome && (a.layout === 'console' || a.layout === 'account') && !frames[a.layout]) frames[a.layout] = frameSig(a.chrome);
   return {
     surface: name,
     header: header.length ? chromeSig(header, els, views) || 'markup' : kit,
@@ -658,6 +682,7 @@ export function structureOf(manifest: Json): Structure | null {
     home: page?.view ? homeTokens(page.view, views) : page ? ['kit'] : [],
     homePage: page?.id ?? null,
     dashboard: staffHome?.view ? homeTokens(staffHome.view, views) : [],
+    frames,
   };
 }
 
@@ -685,10 +710,14 @@ export function otherStructures(root: string, slug: string, n = 12): OtherStruct
  * The build's checks on the public chrome and home page: C1/C2 the same header/footer signature as another app,
  * C3 an account control other than the one drawn (with the chrome blocks only), H1 a home page composed like another's.
  */
-export function structureIssues(own: { header?: string; footer?: string; account?: string; home?: string[]; dashboard?: string[] }, others: OtherStructure[], drawnAccountProps?: Record<string, string>): Issue[] {
+/** How many of the newest apps a signed-in area's frame may not repeat (there are ten frames). */
+export const FRAME_WINDOW = 4;
+
+export function structureIssues(own: { header?: string; footer?: string; account?: string; home?: string[]; dashboard?: string[]; frame?: { layout: string; id: string } }, others: OtherStructure[], drawnAccountProps?: Record<string, string>): Issue[] {
   const out: Issue[] = [];
-  for (const o of others) {
+  for (const [i, o] of others.entries()) {
     const s = o.structure;
+    if (own.frame && i < FRAME_WINDOW && s.frames?.[own.frame.layout] === own.frame.id) out.push({ rule: own.frame.layout === 'account' ? 'S2' : 'S1', text: `${o.slug}, made just before, has its ${own.frame.layout === 'account' ? 'customer' : 'staff'} area in the same "${own.frame.id}" frame: this app's is the frame its task names, composed so it doesn't read as that app` });
     if (own.header && own.header === s.header) out.push({ rule: 'C1', text: `${o.slug} has the same header (${s.header}${o.labels.header ? `, its "${o.labels.header}" header` : ''}): arrange this app's header differently` });
     if (own.footer && own.footer === s.footer) out.push({ rule: 'C2', text: `${o.slug} has the same footer (${s.footer}${o.labels.footer ? `, its "${o.labels.footer}" footer` : ''}): arrange this app's footer differently` });
     if (own.dashboard?.length && s.dashboard?.length && homeSimilar(own.dashboard, s.dashboard)) out.push({ rule: 'H3', text: `${o.slug}'s dashboard is built the same way (${s.dashboard.join(' / ')} against ${own.dashboard.join(' / ')}): build this one as its own direction says, around what this business watches` });

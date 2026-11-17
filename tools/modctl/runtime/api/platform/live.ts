@@ -15,6 +15,7 @@ import type { Request, Response } from 'express';
 import { AuthUser, CurrentUser } from '../common/decorators/current-user.decorator';
 import { AppRegistry } from './registry';
 import { afterCommit } from './tx';
+import { ACCESS_COOKIE } from '../auth/auth.cookies';
 
 export interface LiveEvent {
   type: string;
@@ -208,7 +209,7 @@ export class LiveBus implements OnModuleDestroy {
 
 /** The session's expiry, read from the access token the guard has already verified. */
 function tokenExpiry(req: Request): number | undefined {
-  const token = (req as Request & { cookies?: Record<string, string> }).cookies?.access_token ?? req.headers.authorization?.replace(/^Bearer\s+/i, '');
+  const token = (req as Request & { cookies?: Record<string, string> }).cookies?.[ACCESS_COOKIE] ?? req.headers.authorization?.replace(/^Bearer\s+/i, '');
   if (!token) return undefined;
   try {
     const payload = JSON.parse(Buffer.from(token.split('.')[1] ?? '', 'base64url').toString('utf8')) as { exp?: number };

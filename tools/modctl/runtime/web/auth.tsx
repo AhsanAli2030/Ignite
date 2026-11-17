@@ -17,7 +17,7 @@ import { account, api, errorCode, errorMessage, type SignInAnswer } from './api'
 import { ResendConfirmation, TwoFactorStep } from './account';
 import type { BlockProps } from './blocks-data';
 import { Brand } from './layouts';
-import { landingFor, pathFor, SPEC } from './spec';
+import { afterSignIn, pathFor, SPEC } from './spec';
 import type { PageCtx, PageSpec } from './types';
 import { Avatar, Icon, ImageBox } from './ui';
 import { t, tn } from './text';
@@ -144,9 +144,7 @@ export function AuthLayout({ page, children }: { page: PageSpec; children: React
 }
 
 function nextOr(ctx: PageCtx, roles: string[]): string {
-  const next = ctx.query.next;
-  if (next && next.startsWith('/') && !next.startsWith('//')) return next;
-  return landingFor(roles);
+  return afterSignIn(ctx.query.next, roles);
 }
 
 /** Text input with a leading icon (and optional trailing control). */

@@ -24,7 +24,7 @@ import { PaymentBadge, SOCIAL } from './brand-icons';
 import { useCartCount } from './cart';
 import { useWorkspaceReady } from './workspace-state';
 import { timeAgo } from './format';
-import { entity as entityOf, hasAny, landingFor, pageForPath, pathFor, roleLabel, SPEC } from './spec';
+import { afterSignIn, entity as entityOf, hasAny, landingFor, pageForPath, pathFor, roleLabel, SPEC } from './spec';
 import type { MenuSection, NavLink } from './types';
 import { Avatar, Icon, ImageBox, Spinner, useRoles } from './ui';
 import { t, tn } from './text';
@@ -561,6 +561,26 @@ function StorefrontFooter() {
   );
 }
 
+/**
+ * Someone already signed in who opens the sign-in page (or an area whose home is its sign-in page, like an app that
+ * opens on sign-in at "/") goes on to where they work. The sign-up page is left alone: a sign-up wizard keeps its
+ * page after the account is made.
+ */
+export function SignedInAway() {
+  const router = useRouter();
+  const pathname = usePathname();
+  const { isAuthenticated, isLoading, hasHydrated, user } = useAuthStore();
+  const { page } = pageForPath(pathname);
+  const away = !!page && (page.id === SPEC.auth.signInPage || (page.layout === 'auth' && SPEC.surfaces[page.surface]?.home === page.id)) && page.id !== SPEC.auth.registerPage;
+  React.useEffect(() => {
+    if (!away || !hasHydrated || isLoading || !isAuthenticated) return;
+    const next = typeof window === 'undefined' ? undefined : new URLSearchParams(window.location.search).get('next') ?? undefined;
+    const to = afterSignIn(next, user?.roles ?? []);
+    if (to.split('?')[0] !== pathname) router.replace(to);
+  }, [away, hasHydrated, isLoading, isAuthenticated, user, pathname, router]);
+  return null;
+}
+
 /** Client gate: signed-out → sign-in (with ?next), wrong role → the role's landing page. */
 export function Gate({ roles, children }: { roles: string[]; children: React.ReactNode }) {
   const router = useRouter();
@@ -996,7 +1016,7 @@ export function SurfaceLayout({ surface, children }: { surface: string; children
   const { page } = pageForPath(pathname);
   const menu = s?.menu ? (SPEC.menus[s.menu] ?? []) : [];
   // Split-screen auth pages render their own full-height layout (no store chrome).
-  if (page?.layout === 'auth') return <AuthProvider>{children}</AuthProvider>;
+  if (page?.layout === 'auth') return <AuthProvider><SignedInAway />{children}</AuthProvider>;
   if (s?.layout === 'console') {
     return (
       <AuthProvider>

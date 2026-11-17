@@ -1,0 +1,34 @@
+{"kind": "fragments", "fragments": {
+  "moveStock": {
+    "params": {"product": {"doc": "product id"}, "location": {"doc": "location id"}, "change": {"doc": "signed quantity"}, "reason": {"doc": "movement reason"}, "note": {"doc": "note"}},
+    "steps": [
+      {"find": "Product", "id": "{@product}", "as": "prev"},
+      {"find": "StockLevel", "where": {"product": "{@product}", "location": "{@location}"}, "as": "sl", "require": false},
+      {"if": {"$sl.id": {"isNull": true}}, "then": [
+        {"create": "StockLevel", "data": {"product": "{@product}", "location": "{@location}", "quantity": 0}, "as": "sl"}
+      ]},
+      {"adjust": "StockLevel", "id": "$sl.id", "field": "quantity", "by": "{@change}", "min": 0, "message": "Not enough stock in that location."},
+      {"create": "StockMovement", "data": {
+        "product": "{@product}",
+        "location": "{@location}",
+        "change": "{@change}",
+        "reason": "{@reason}",
+        "movedAt": "$now",
+        "note": "{@note}"
+      }},
+      {"aggregate": {
+        "entity": "Product",
+        "id": "{@product}",
+        "set": {"onHand": {"fn": "sum", "of": "StockLevel.quantity", "via": "product"}}
+      }},
+      {"find": "Product", "id": "{@product}", "as": "prod"},
+      {"if": {"$prod.onHand": {"lt": "$prod.reorderLevel"}, "$prev.onHand": {"gte": "$prev.reorderLevel"}}, "then": [
+        {"notify": {
+          "to": {"roles": ["MANAGER"]},
+          "title": "{$prod.name} is below its reorder level",
+          "kind": "lowStock"
+        }}
+      ]}
+    ]
+  }
+}}

@@ -1,0 +1,159 @@
+{
+  "rules": [
+    {"id": "R1", "text": "Stock quantities are never edited directly; every change to stock is a stock movement recording the product, location, change, reason, when and who made it.", "kind": "validation", "mechanism": "workflow", "why": "Brief rule: keep counts correct with a record of every change."},
+    {"id": "R2", "text": "Only a stock controller can approve a count adjustment, and must add a note to do so.", "kind": "permission", "mechanism": "workflow", "why": "Brief rule; the adjust move needs a note and is limited to stock controllers."},
+    {"id": "R3", "text": "A picker cannot pick more than the quantity on hand in the location being picked from.", "kind": "validation", "mechanism": "workflow", "why": "Brief rule; stops stock going negative through picking."},
+    {"id": "R4", "text": "Receivers book in the quantity actually received and the delivery is never held or refused because of a difference from the expected quantity.", "kind": "validation", "mechanism": "workflow", "why": "Brief rule: the delivery is never held."},
+    {"id": "R5", "text": "A booked-in delivery whose variance is more than 5% either way (over or under) is flagged red on the receiving screen; 5% or less is not flagged.", "kind": "validation", "mechanism": "capability", "why": "Brief rule and component: red flag on the deliveries screen."},
+    {"id": "R6", "text": "Variance % is calculated automatically from expected and received quantity when a delivery is booked in, and the time it was received is recorded.", "kind": "computation", "mechanism": "workflow", "why": "Brief rule; set by the book-in step, not typed by staff."},
+    {"id": "R7", "text": "An order is late when its required-by date is before today and it is not yet shipped.", "kind": "computation", "mechanism": "capability", "why": "Brief rule; drives the late orders number and report."},
+    {"id": "R8", "text": "Stock value is quantity on hand times unit cost, summed over every stock level; an item with no unit cost adds nothing to stock value.", "kind": "computation", "mechanism": "capability", "why": "Brief rule; shown on the manager overview and reports."},
+    {"id": "R9", "text": "A picker who finds fewer units than a pick line asks for picks what is there and marks the line short with a note; the order carries on and is never held.", "kind": "automation", "mechanism": "workflow", "why": "Brief rule; markShort needs a note."},
+    {"id": "R10", "text": "A short line goes to the stock controller to resolve, and only a stock controller can resolve it, with a note.", "kind": "permission", "mechanism": "workflow", "why": "Brief rule; resolveShort is limited to stock controllers and needs a note."},
+    {"id": "R11", "text": "Each item has its own reorder level; an item is low stock when its total on hand across all locations is below that level (equal to it is not low).", "kind": "computation", "mechanism": "capability", "why": "Brief rule."},
+    {"id": "R12", "text": "A pick list can only be marked ready to ship when none of its lines is still to pick, and the time picking finished is recorded then.", "kind": "validation", "mechanism": "workflow", "why": "Needed so orders don't ship with unpicked lines."},
+    {"id": "R13", "text": "Picking a line takes the picked quantity off the stock in the pick-from location and records a Picked stock movement of minus that quantity.", "kind": "automation", "mechanism": "workflow", "why": "Keeps stock correct through picking (R1)."},
+    {"id": "R14", "text": "A delivery can only be put away once a bin is chosen; putting it away adds the received quantity to that bin and records a Received stock movement.", "kind": "automation", "mechanism": "workflow", "why": "Keeps stock correct through receiving (R1)."},
+    {"id": "R15", "text": "Approving a count adjustment sets the stock in that location to the counted quantity and records a Count adjustment movement for the difference.", "kind": "automation", "mechanism": "workflow", "why": "Counts must correct stock with an audit record."},
+    {"id": "R16", "text": "Confirming a count with no change leaves stock as it is and records no movement.", "kind": "automation", "mechanism": "workflow", "why": "Cycle count lifecycle has a confirm-no-change path."},
+    {"id": "R17", "text": "Stock in any location can never go below zero; a movement that would take it below zero is refused.", "kind": "validation", "mechanism": "workflow", "why": "A real warehouse can't hold negative stock."},
+    {"id": "R18", "text": "Each product's SKU and each location's code is unique, and there is at most one stock level per product per location.", "kind": "validation", "mechanism": "capability", "why": "Scanning, SKU search and stock by location depend on it."},
+    {"id": "R19", "text": "Pick line quantities must be at least 1; received quantity, counted quantity and reorder level must be zero or more; unit cost cannot be negative.", "kind": "validation", "mechanism": "capability", "why": "Basic sense checks on numbers."},
+    {"id": "R20", "text": "Delivery moves are done by receivers; pick list and pick line moves by pickers and stock controllers; count moves by stock controllers; anyone else is refused.", "kind": "permission", "mechanism": "capability", "why": "Roles on each lifecycle move in the brief."},
+    {"id": "R21", "text": "Only the warehouse manager can add staff sign-ins and change their roles.", "kind": "permission", "mechanism": "capability", "why": "Users screen is manager only."},
+    {"id": "R22", "text": "When a delivery is booked in with more than 5% variance, the stock controllers get an in-app notification.", "kind": "automation", "mechanism": "capability", "why": "Brief notification."},
+    {"id": "R23", "text": "When a pick line is marked short, the stock controllers get an in-app notification.", "kind": "automation", "mechanism": "capability", "why": "Brief notification."},
+    {"id": "R24", "text": "When an item's total on hand drops below its reorder level, the manager gets one in-app notification for that drop.", "kind": "automation", "mechanism": "workflow", "why": "Brief notification; fires on crossing the level, not on every movement while low."},
+    {"id": "R25", "text": "When an order goes late (required-by date passed and not shipped), the manager gets an in-app notification once for that order.", "kind": "automation", "mechanism": "workflow", "why": "Brief notification; needs a daily check of required-by dates."},
+    {"id": "R26", "text": "At picking, a scanned barcode or typed SKU must match the line's product to confirm it; a different product shows a mismatch and does not confirm the line.", "kind": "validation", "mechanism": "capability", "why": "Scan and SKU fallback components to pick the right product."},
+    {"id": "R27", "text": "Moving stock between bins takes it from one location and adds it to another as Moved movements, so the item's total on hand does not change.", "kind": "automation", "mechanism": "workflow", "why": "Bins change without editing quantities (R1)."},
+    {"id": "R28", "text": "Writing off damaged stock records a Damaged movement with a note and reduces stock in that location.", "kind": "automation", "mechanism": "workflow", "why": "Damaged is a movement reason."},
+    {"id": "R29", "text": "Stock movements cannot be edited or deleted once recorded.", "kind": "validation", "mechanism": "capability", "why": "The audit trail must be trustworthy."},
+    {"id": "R30", "text": "Count accuracy is the share of finished counts where counted equals expected, shown by zone in the weekly warehouse summary.", "kind": "computation", "mechanism": "capability", "why": "Weekly summary report measure."},
+    {"id": "R31", "text": "A delivery can only be booked in once a received quantity is entered.", "kind": "validation", "mechanism": "workflow", "why": "Variance and putaway need the actual quantity."}
+  ],
+  "calculations": [
+    {"id": "K1", "name": "Delivery variance %", "formula": "round((receivedQuantity - expectedQuantity) * 1000 / expectedQuantity) / 10", "examples": [
+      {"given": {"receivedQuantity": 106, "expectedQuantity": 100}, "expect": 6},
+      {"given": {"receivedQuantity": 97, "expectedQuantity": 100}, "expect": -3},
+      {"given": {"receivedQuantity": 95, "expectedQuantity": 100}, "expect": -5},
+      {"given": {"receivedQuantity": 211, "expectedQuantity": 200}, "expect": 5.5},
+      {"given": {"receivedQuantity": 40, "expectedQuantity": 40}, "expect": 0}
+    ]},
+    {"id": "K2", "name": "Variance size for the red flag (flag when above 5)", "formula": "max(variancePercent, 0 - variancePercent)", "examples": [
+      {"given": {"variancePercent": -5}, "expect": 5},
+      {"given": {"variancePercent": 6}, "expect": 6},
+      {"given": {"variancePercent": -7.5}, "expect": 7.5}
+    ]},
+    {"id": "K3", "name": "Stock value of a stock level (cents)", "formula": "quantity * unitCost", "examples": [
+      {"given": {"quantity": 120, "unitCost": 450}, "expect": 54000},
+      {"given": {"quantity": 0, "unitCost": 450}, "expect": 0},
+      {"given": {"quantity": 35, "unitCost": 0}, "expect": 0}
+    ]},
+    {"id": "K4", "name": "Units below reorder level (low stock when above 0)", "formula": "max(reorderLevel - totalOnHand, 0)", "examples": [
+      {"given": {"reorderLevel": 20, "totalOnHand": 19}, "expect": 1},
+      {"given": {"reorderLevel": 20, "totalOnHand": 20}, "expect": 0},
+      {"given": {"reorderLevel": 20, "totalOnHand": 45}, "expect": 0}
+    ]},
+    {"id": "K5", "name": "Stock after a movement", "formula": "quantityBefore + change", "examples": [
+      {"given": {"quantityBefore": 30, "change": -10}, "expect": 20},
+      {"given": {"quantityBefore": 6, "change": -6}, "expect": 0},
+      {"given": {"quantityBefore": 0, "change": 97}, "expect": 97}
+    ]},
+    {"id": "K6", "name": "Most a picker can pick on a line", "formula": "min(lineQuantity, onHand)", "examples": [
+      {"given": {"lineQuantity": 12, "onHand": 8}, "expect": 8},
+      {"given": {"lineQuantity": 10, "onHand": 30}, "expect": 10},
+      {"given": {"lineQuantity": 10, "onHand": 10}, "expect": 10}
+    ]},
+    {"id": "K7", "name": "Units short on a pick line", "formula": "quantity - pickedQuantity", "examples": [
+      {"given": {"quantity": 10, "pickedQuantity": 6}, "expect": 4},
+      {"given": {"quantity": 10, "pickedQuantity": 10}, "expect": 0},
+      {"given": {"quantity": 5, "pickedQuantity": 0}, "expect": 5}
+    ]},
+    {"id": "K8", "name": "Count adjustment", "formula": "countedQuantity - expectedQuantity", "examples": [
+      {"given": {"countedQuantity": 48, "expectedQuantity": 50}, "expect": -2},
+      {"given": {"countedQuantity": 50, "expectedQuantity": 50}, "expect": 0},
+      {"given": {"countedQuantity": 53, "expectedQuantity": 50}, "expect": 3}
+    ]},
+    {"id": "K9", "name": "Count accuracy %", "formula": "round(matchingCounts * 100 / finishedCounts)", "examples": [
+      {"given": {"matchingCounts": 9, "finishedCounts": 10}, "expect": 90},
+      {"given": {"matchingCounts": 10, "finishedCounts": 10}, "expect": 100},
+      {"given": {"matchingCounts": 2, "finishedCounts": 3}, "expect": 67}
+    ]}
+  ],
+  "journeys": [
+    {
+      "id": "J1",
+      "role": "receiver",
+      "title": "Receive a delivery and put it away",
+      "steps": ["Open Deliveries and find the expected delivery", "Mark it arrived", "Scan the item barcode to confirm the product", "Enter the quantity actually received and book it in", "Open Putaway, choose the bin from the dropdown showing aisle, rack and shelf", "Put it away"],
+      "cases": ["C1", "C2", "C3", "C4", "C5", "C6", "C7"]
+    },
+    {
+      "id": "J2",
+      "role": "picker",
+      "title": "Pick an order",
+      "steps": ["Open the Pick board and take a pick list from To pick", "Start picking", "For each line go to the bin, scan the barcode (or type the SKU)", "Mark the line picked, or pick what is there and mark it short with a note", "Mark the list ready to ship", "Mark it shipped"],
+      "cases": ["C9", "C10", "C11", "C12", "C13", "C14", "C27"]
+    },
+    {
+      "id": "J3",
+      "role": "stockController",
+      "title": "Run a cycle count and approve the result",
+      "steps": ["Open Cycle counts and pick a planned count", "Count the bin and record the count", "Confirm with no change, or approve the adjustment with a note"],
+      "cases": ["C16", "C17", "C18"]
+    },
+    {
+      "id": "J4",
+      "role": "stockController",
+      "title": "Resolve short lines and keep stock right",
+      "steps": ["Open the notification or the Short lines screen", "Check the bin and stock", "Resolve the line with a note", "Move or write off stock where needed"],
+      "cases": ["C15", "C25", "C26", "C8", "C22"]
+    },
+    {
+      "id": "J5",
+      "role": "manager",
+      "title": "Morning check of the warehouse",
+      "steps": ["Sign in and land on the Warehouse overview", "Read stock value, low-stock count and late orders", "Look down the list of work waiting", "Open the weekly warehouse summary in Reports"],
+      "cases": ["C19", "C20", "C21", "C29"]
+    },
+    {
+      "id": "J6",
+      "role": "manager",
+      "title": "Set up staff and items",
+      "steps": ["Open Users and add a staff sign-in with a role", "Open Items and add a product with SKU, reorder level and cost", "Open Locations and add bins"],
+      "cases": ["C23", "C24", "C28"]
+    }
+  ],
+  "cases": [
+    {"id": "C1", "title": "Delivery booked in within tolerance", "rules": ["R4", "R5", "R6"], "kind": "happy", "expect": "Delivery DEL-1001 expected 100, received 97 is Booked in with variance -3.0%, received-at set to the book-in time, not flagged red, and no notification sent"},
+    {"id": "C2", "title": "Delivery booked in over tolerance is flagged, not held", "rules": ["R4", "R5", "R6", "R22"], "kind": "happy", "expect": "Delivery expected 100, received 106 is Booked in (not held) with variance 6.0%, shown red on Deliveries, and each stock controller has one notification about it"},
+    {"id": "C3", "title": "Exactly 5% short is not flagged", "rules": ["R5"], "kind": "edge", "expect": "Delivery expected 100, received 95 is Booked in with variance -5.0% and is not flagged red; no notification is sent"},
+    {"id": "C4", "title": "Put away adds stock with a movement", "rules": ["R14", "R1"], "kind": "happy", "expect": "Booked-in delivery of 97 BOLT-M8 put away to bin A-01-1 (holding 0): delivery is Put away, BOLT-M8 in A-01-1 is 97, and one Received movement of +97 by Priya with the time is recorded"},
+    {"id": "C5", "title": "Put away without a bin is refused", "rules": ["R14"], "kind": "refusal", "expect": "Putting away with no bin chosen is refused; the delivery stays Booked in and no stock or movement changes"},
+    {"id": "C6", "title": "Book in without a received quantity is refused", "rules": ["R31"], "kind": "refusal", "expect": "Book in with received quantity empty is refused; the delivery stays Arrived and has no variance"},
+    {"id": "C7", "title": "Picker cannot move a delivery", "rules": ["R20"], "kind": "refusal", "expect": "Marcus (picker) trying to mark an Expected delivery arrived is refused; it stays Expected"},
+    {"id": "C8", "title": "Direct edit of a stock quantity is refused", "rules": ["R1"], "kind": "refusal", "expect": "Editing the quantity of BOLT-M8 in A-01-1 from 97 to 100 directly is refused for every role; it stays 97 and no movement is recorded"},
+    {"id": "C9", "title": "Pick a full line", "rules": ["R13", "R3"], "kind": "happy", "expect": "Line for 10 BOLT-M8 from bin holding 30 is marked picked: line is Picked with picked 10, bin now holds 20, and one Picked movement of -10 by Marcus is recorded"},
+    {"id": "C10", "title": "Picking more than on hand is refused", "rules": ["R3", "R17"], "kind": "refusal", "expect": "Picking 12 from a bin holding 8 is refused; the bin stays 8, the line stays To pick and no movement is recorded"},
+    {"id": "C11", "title": "Short pick carries on", "rules": ["R9", "R13", "R23"], "kind": "happy", "expect": "Line for 10 from a bin holding 6: picker picks 6 and marks short with note 'bin low'; line is Short with picked 6 (4 short), bin holds 0, one Picked movement of -6, stock controllers notified, and the pick list stays Picking and can still be marked ready to ship"},
+    {"id": "C12", "title": "Mark short without a note is refused", "rules": ["R9"], "kind": "refusal", "expect": "Marking a line short with no note is refused; the line stays To pick"},
+    {"id": "C13", "title": "Ready to ship with an unpicked line is refused", "rules": ["R12"], "kind": "refusal", "expect": "A pick list with one line still To pick cannot be marked ready to ship; it stays Picking and picked-at stays empty"},
+    {"id": "C14", "title": "Ready to ship and shipped", "rules": ["R12", "R20"], "kind": "happy", "expect": "Pick list with one Picked line and one Short line is marked ready to ship with picked-at set, then marked shipped; it is Shipped"},
+    {"id": "C15", "title": "Only a stock controller resolves a short line", "rules": ["R10"], "kind": "refusal", "expect": "Marcus (picker) trying to resolve a Short line is refused; Elena resolving without a note is refused; Elena resolving with note 'found 4 in B-02-3, sent separately' makes the line Resolved"},
+    {"id": "C16", "title": "Approve a count adjustment", "rules": ["R2", "R15", "R1"], "kind": "happy", "expect": "Count of BOLT-M8 in A-01-1 expected 50, counted 48; Elena approves with note 'two damaged boxes binned': count is Adjusted, stock there is 48, and one Count adjustment movement of -2 by Elena with the note is recorded"},
+    {"id": "C17", "title": "Adjustment refused without the right role or a note", "rules": ["R2", "R20"], "kind": "refusal", "expect": "A picker or receiver approving the adjustment is refused; Elena approving with no note is refused; the count stays Counted and stock stays 50"},
+    {"id": "C18", "title": "Confirm a count with no change", "rules": ["R16"], "kind": "happy", "expect": "Count expected 50, counted 50 is confirmed: it is Confirmed, stock stays 50 and no movement is recorded"},
+    {"id": "C19", "title": "Stock value on the overview", "rules": ["R8"], "kind": "happy", "expect": "With 120 BOLT-M8 at unit cost $4.50 and 35 of an item with no unit cost, stock value shows $540.00 (54000 cents)"},
+    {"id": "C20", "title": "Low stock and its notification", "rules": ["R11", "R24"], "kind": "edge", "expect": "Item with reorder level 20 holding 12 + 8 = 20 across two bins is not low stock; picking 1 brings it to 19, it becomes low stock (count goes up by 1) and the manager gets one notification; picking another leaves it low with no second notification"},
+    {"id": "C21", "title": "Late orders", "rules": ["R7", "R25"], "kind": "edge", "expect": "Pick list required by yesterday and Ready to ship is late and the manager is notified once; one required by today is not late; one required by yesterday but Shipped is not late"},
+    {"id": "C22", "title": "Movements cannot be changed", "rules": ["R29"], "kind": "refusal", "expect": "Editing or deleting any stock movement is refused for every role, including the manager; the movement is unchanged"},
+    {"id": "C23", "title": "Duplicate SKU or location code refused", "rules": ["R18"], "kind": "refusal", "expect": "Adding a second product with SKU BOLT-M8, or a second location coded A-01-1, is refused and nothing is saved"},
+    {"id": "C24", "title": "Bad quantities refused", "rules": ["R19"], "kind": "refusal", "expect": "A pick line for 0 units, a received quantity of -1, a reorder level of -5 and a unit cost of -100 are each refused"},
+    {"id": "C25", "title": "Stock can't go below zero", "rules": ["R17", "R28"], "kind": "refusal", "expect": "Writing off 5 damaged from a bin holding 3 is refused and the bin stays 3; writing off 2 with note 'crushed' leaves 1 and records a Damaged movement of -2"},
+    {"id": "C26", "title": "Move stock between bins", "rules": ["R27", "R1"], "kind": "happy", "expect": "Moving 10 BOLT-M8 from A-01-1 (20) to B-02-3 (0) leaves A-01-1 at 10 and B-02-3 at 10, records Moved movements of -10 and +10, and total on hand stays 20"},
+    {"id": "C27", "title": "Wrong product scanned at picking", "rules": ["R26"], "kind": "refusal", "expect": "Scanning the barcode of a different product on a BOLT-M8 line shows a mismatch and does not confirm the line; typing SKU BOLT-M8 in the fallback box confirms it"},
+    {"id": "C28", "title": "Only the manager manages users", "rules": ["R21"], "kind": "refusal", "expect": "Elena (stock controller) adding a user or changing a role is refused; Tom (manager) adding Sam as a picker succeeds"},
+    {"id": "C29", "title": "Count accuracy in the weekly summary", "rules": ["R30"], "kind": "happy", "expect": "Racking zone with 10 finished counts this week, 9 counted equal to expected, shows count accuracy 90%; a zone with 10 of 10 shows 100%"}
+  ]
+}

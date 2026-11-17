@@ -4,7 +4,7 @@
  * Editors for each Brief section. Each works on a draft copy of the whole Brief through `set`,
  * which clones before mutating, so the section can simply assign into it.
  */
-import { COMPONENT_IDS, FIELD_TYPES, RULE_KINDS, SCREEN_KINDS, type Brief } from 'studio-shared';
+import { COMPONENT_IDS, FIELD_TYPES, publicSiteOf, RULE_KINDS, SCREEN_KINDS, type Brief, type PublicSite } from 'studio-shared';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Switch } from '@/components/ui/switch';
@@ -33,6 +33,18 @@ export function OverviewEdit({ d, set }: P) {
     <div className="grid gap-4 sm:grid-cols-2">
       <Field label="Name"><Input className={inp} value={d.app.name} onChange={(e) => set((x) => { x.app.name = e.target.value; })} /></Field>
       <Field label="Audience"><Input className={inp} value={d.app.audience} onChange={(e) => set((x) => { x.app.audience = e.target.value; })} /></Field>
+      <Field label="Before sign-in" className="sm:col-span-2">
+        <Sel
+          label="What people see before they sign in"
+          value={publicSiteOf(d)}
+          options={[
+            { value: 'none', label: 'Nothing: open on the sign-in page' },
+            { value: 'pages', label: 'Only the public pages I named (no website)' },
+            { value: 'site', label: 'A website with a home page' },
+          ]}
+          onChange={(v) => set((x) => { x.app.publicSite = v as PublicSite; })}
+        />
+      </Field>
       <Field label="One-liner" className="sm:col-span-2"><Textarea rows={2} className="bg-card" value={d.app.oneLiner} onChange={(e) => set((x) => { x.app.oneLiner = e.target.value; })} /></Field>
       <Field label="Industry"><Input className={inp} value={d.context.industry} onChange={(e) => set((x) => { x.context.industry = e.target.value; })} /></Field>
       <Field label="Scale"><Input className={inp} value={d.context.scale} onChange={(e) => set((x) => { x.context.scale = e.target.value; })} /></Field>

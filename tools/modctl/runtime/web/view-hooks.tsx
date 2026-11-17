@@ -65,7 +65,8 @@ export interface ViewQuery {
   limit?: number;
   /** from: an ISO date or undefined for today (local midnight); the window is `days` long */
   range?: {
-    from?: string | Date;
+    /** a value the page worked out (`vx.startOf`) may be null: today, then */
+    from?: string | Date | null;
     days: number;
     /** the date field that places a row on the days (default: the table's `ui.dateField`) */
     by?: string;

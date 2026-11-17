@@ -1,0 +1,94 @@
+{
+  "kind": "stateMachine",
+  "name": "orderFlow",
+  "label": "Order fulfilment",
+  "subject": "Order",
+  "initial": "PAID",
+  "states": ["PAID", "PACKING", "SHIPPED", "DELIVERED", "RETURN_REQUESTED", "RETURNED", "CANCELLED"],
+  "final": ["RETURNED", "CANCELLED"],
+  "transitions": [
+    {"action": "startPacking", "label": "Start packing", "from": "PAID", "to": "PACKING", "roles": "PACKER|OWNER", "implements": ["R17"]},
+    {
+      "action": "markShipped",
+      "label": "Mark shipped",
+      "from": "PACKING",
+      "to": "SHIPPED",
+      "roles": "PACKER|OWNER",
+      "pre": {"requireFields": ["trackingNumber"]},
+      "effects": [
+        {"set": {"shippedAt": "$now"}},
+        {"notify": {
+          "to": "$row.customer.user",
+          "title": "Order {orderNumber} has shipped",
+          "body": "Tracking number: {trackingNumber}",
+          "kind": "shipping",
+          "channels": ["app", "email"]
+        }}
+      ],
+      "implements": ["R16", "R17"]
+    },
+    {"action": "markDelivered", "label": "Mark delivered", "from": "SHIPPED", "to": "DELIVERED", "roles": "OWNER", "effects": [{"set": {"deliveredAt": "$now"}}], "implements": ["R17"]},
+    {"action": "cancelOrder", "label": "Cancel order", "from": ["PAID", "PACKING"], "to": "CANCELLED", "roles": "OWNER", "pre": {"requireNote": "Why is the order being cancelled?"}, "effects": [{"set": {"cancelledAt": "$now", "cancelReason": "$note"}}, {"use": "restock"}], "ui": {"confirm": "Cancel this order?", "danger": true}, "implements": ["R4", "R17"]},
+    {
+      "action": "requestReturn",
+      "label": "Return",
+      "from": ["SHIPPED", "DELIVERED"],
+      "to": "RETURN_REQUESTED",
+      "roles": "CUSTOMER",
+      "pre": {"requireNote": "Why are you returning it?", "where": [
+        {"test": {"$now": {"lt": {"shift": ["$row.placedAt", "P30D"]}}}, "message": "The 30-day return window has closed"}
+      ]},
+      "effects": [
+        {"set": {"returnRequestedAt": "$now", "returnReason": "$note"}},
+        {"notify": {
+          "to": {"roles": ["OWNER"]},
+          "title": "Return requested on order {orderNumber}",
+          "body": "{$note}",
+          "kind": "returns"
+        }}
+      ],
+      "implements": ["R11", "R12", "R23", "R27"]
+    },
+    {
+      "action": "approveReturn",
+      "label": "Accept return",
+      "from": "RETURN_REQUESTED",
+      "to": "RETURNED",
+      "roles": "OWNER",
+      "effects": [
+        {"set": {"returnedAt": "$now"}},
+        {"use": "restock"},
+        {"notify": {
+          "to": "$row.customer.user",
+          "title": "Your return for order {orderNumber} was accepted",
+          "kind": "returns"
+        }}
+      ],
+      "implements": ["R13", "R17"]
+    },
+    {
+      "action": "rejectReturn",
+      "label": "Decline return",
+      "from": "RETURN_REQUESTED",
+      "to": "DELIVERED",
+      "roles": "OWNER",
+      "pre": {"requireNote": "Why is the return declined?"},
+      "effects": [
+        {"set": {"returnDeclineReason": "$note"}},
+        {"notify": {
+          "to": "$row.customer.user",
+          "title": "Your return for order {orderNumber} was declined",
+          "body": "{$note}",
+          "kind": "returns"
+        }}
+      ],
+      "implements": ["R17"]
+    }
+  ],
+  "fragments": {"restock": [
+    {"each": "$row.lines", "as": "ln", "do": [
+      {"find": "SizeStock", "where": {"sneaker": "$ln.sneaker", "size": "$ln.size"}, "as": "ss"},
+      {"adjust": "SizeStock", "id": "$ss.id", "field": "quantity", "by": "$ln.quantity", "message": "Could not restock"}
+    ]}
+  ]}
+}

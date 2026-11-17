@@ -1,8 +1,8 @@
 /**
  * The design library for apps: how a finished app is organised and finished, saved after a clean build and reused when it rates
- * 7/10 or more for a new one. The rule is the websites': the structure is kept (navigation, density, how dashboards, lists, records
- * and forms are laid out, the element presets, the named styles), and the colours, the type and the central idea are remade, so
- * two apps from one look are never mistaken for each other.
+ * 7/10 or more for a new one. Only its finish is kept (character, shape, density, the element presets, the named
+ * styles); the colours, the type, the central idea and the whole structure (frame, first screen, header, lists, records, forms)
+ * are remade, so two apps from one look are never mistaken for each other.
  *
  * studio/design-library/apps/<id>/look.json. Code filters first, a strict judge (Haiku) rates what is left, and a tailor (Sonnet)
  * makes a match its own through the same tools and checks as a new look. After a clean build a librarian (Sonnet) takes the client
@@ -77,11 +77,17 @@ export const storedLookSchema = z.object({
 export type StoredLook = z.infer<typeof storedLookSchema>;
 export type AppLook = StoredLook & { dir: string };
 
-/** What a reused look keeps. Colour, hue and type are drawn afresh, so the new app doesn't wear the old one's face. */
-export const KEPT: Axis[] = ['character', 'navigation', 'shape', 'density', 'signIn', 'header', 'footer', 'account', 'home', 'rhythm', 'dashboard', 'list', 'record', 'form'];
-const NEEDED: Axis[] = ['navigation', 'dashboard', 'list', 'record', 'form'];
+/**
+ * What a reused look keeps: its finish only (character, shape, density, with the presets and named styles). Colour, hue
+ * and type are drawn afresh, and so is the whole structure — the frame, the first screen, the header, the account control,
+ * how lists, records and forms are laid out — so an app made from a saved look is never the same app shape as the last.
+ */
+export const KEPT: Axis[] = ['character', 'shape', 'density'];
+/** The structure a look carries, compared when a new look is saved (one too close to a saved one isn't saved). */
+const STRUCTURE: Axis[] = ['character', 'navigation', 'shape', 'density', 'signIn', 'header', 'footer', 'account', 'home', 'rhythm', 'workHome', 'dashboard', 'list', 'record', 'form'];
+const NEEDED: Axis[] = ['character'];
 export const keptAxes = (l: { seedIds: Record<string, string> }): SeedIds => Object.fromEntries(KEPT.filter((a) => optionOf(a, l.seedIds[a])).map((a) => [a, l.seedIds[a]]));
-const differing = (a: Record<string, string | undefined>, b: Record<string, string | undefined>) => KEPT.filter((k) => a[k] !== b[k]).length;
+const differing = (a: Record<string, string | undefined>, b: Record<string, string | undefined>) => STRUCTURE.filter((k) => a[k] !== b[k]).length;
 
 /** Everything wrong with one raw entry; no `look` means it can't be used. */
 export function validateLook(raw: unknown, fonts: Set<string>): { look?: StoredLook; problems: string[] } {
@@ -189,7 +195,7 @@ function shortlist<T extends StoredLook>(list: T[], b: Brief, size = 12): T[] {
 
 const AREA: Partial<Record<Axis, string>> = { navigation: 'staff areas only', header: 'public and customer areas only', footer: 'public and customer areas only', home: 'the public home page', signIn: 'the sign-in page', dashboard: 'staff and customer dashboards', list: 'staff lists', record: 'staff record pages', form: 'staff forms' };
 const structureText = (ids: Record<string, string>) => KEPT.map((a) => { const o = optionOf(a, ids[a]); return o ? `${a}${AREA[a] ? ` (${AREA[a]})` : ''}: ${o.text}` : ''; }).filter(Boolean).join('\n');
-const cardText = (l: StoredLook) => `<look id="${l.id}">\n${dataBlock('card', `${l.card.name}. ${l.art.idea}\nSuits: ${l.card.suits}${l.card.avoid ? `\nAvoid for: ${l.card.avoid}` : ''}${l.card.mood ? `\nMood: ${l.card.mood}` : ''}\nStructure:\n${structureText(l.seedIds)}`)}\n</look>`;
+const cardText = (l: StoredLook) => `<look id="${l.id}">\n${dataBlock('card', `${l.card.name}. ${l.art.idea}\nSuits: ${l.card.suits}${l.card.avoid ? `\nAvoid for: ${l.card.avoid}` : ''}${l.card.mood ? `\nMood: ${l.card.mood}` : ''}\nFinish:\n${structureText(l.seedIds)}`)}\n</look>`;
 
 async function rate(list: AppLook[], brief: Brief): Promise<Map<string, { score: number; why: string }>> {
   const out = new Map<string, { score: number; why: string }>();
@@ -405,7 +411,7 @@ export function settleAppLook(slug: string, brief: Brief, prepared: StoredLook |
 /** Why this app's design is reused or new, for the Studio pages. */
 export function designSource(match: AppMatchResult | null, mode: 'build' | 'edit' | 'look'): DesignSource {
   const chosen = match?.chosen;
-  if (chosen) return { kind: 'reused', text: `Reusing the saved design “${chosen.look.card.name}” (${chosen.score}/10 for this business). Its structure stays; the colours, fonts and main idea are made new.` };
+  if (chosen) return { kind: 'reused', text: `Reusing the saved design “${chosen.look.card.name}” (${chosen.score}/10 for this business). Its finish stays (character, shape, spacing); the colours, fonts, main idea and the whole layout of the app (its frame, first screens, lists and forms) are made new.` };
   const text = mode === 'look' ? 'you asked for another look'
     : !libraryOn() ? 'the shared library is switched off'
     : !match?.considered ? 'no saved design is available for this app yet'
@@ -424,8 +430,8 @@ function selfCheck() {
   const sample = (over: Record<string, unknown> = {}) => ({
     v: 1, id: 'desk-ledger-ab12', status: 'proven', origin: originOf('someapp'), createdAt: '2026-11-09',
     card: { name: 'Desk ledger', summary: 'A dense staff desk of ruled rows.', suits: 'service desks' },
-    seedIds: { navigation: 'icon-rail', dashboard: 'chart-led', list: 'rows', record: 'side-actions', form: 'card', colour: 'bw-neon' },
-    theme: { preset: 'graphite', font: [...fonts][0], mode: 'light', radius: 'lg' },
+    seedIds: { character: 'console', navigation: 'rail', dashboard: 'chart-led', list: 'rows', record: 'side-actions', form: 'card', colour: 'bw-neon' },
+    theme: { preset: 'graphite', font: [...fonts][0] ?? 'inter', mode: 'light', radius: 'lg' },
     design: {
       colors: { ...palette, dark: { ...palette, background: '#111111', foreground: '#ffffff' } }, typography: { heading: 'public-sans', body: 'public-sans' },
       elements: { pageHeader: {}, dataTable: {}, card: {}, emptyState: {}, tabs: {} },
@@ -443,15 +449,16 @@ function selfCheck() {
   ok(`a sound look is taken (${valid.problems.join('; ')})`, !!valid.look);
   ok('a bad id is refused', !validateLook(sample({ id: 'Bad Id' }), fonts).look);
   ok('an id that climbs out of the library is refused', !validateLook(sample({ id: '../x' }), fonts).look);
-  ok('an unknown structure is refused', !validateLook(sample({ seedIds: { navigation: 'nope' } }), fonts).look);
+  ok('an unknown character is refused', !validateLook(sample({ seedIds: { character: 'nope' } }), fonts).look);
   ok('too few styles are refused', !validateLook(sample({ design: { ...sample().design, styles: { a: 'p-1' } } }), fonts).look);
   const art = sample().art;
   ok('a signature that is not a drawing is refused', !validateLook(sample({ art: { ...art, signature: [{ ...art.signature[0], drawing: { el: 'div' } }] } }), fonts).look);
 
+  if (!valid.look) { console.log('sample refused:', valid.problems.join(' | ')); process.exit(1); }
   const look = valid.look!;
   const kept = keptAxes(look);
   ok('colour is not kept', !('colour' in kept) && !('hue' in kept) && !('type' in kept));
-  ok('structure is kept', kept.list === 'rows' && kept.navigation === 'icon-rail');
+  ok('the structure is drawn afresh, the finish kept', !('list' in kept) && !('navigation' in kept) && !('workHome' in kept) && 'character' in kept);
 
   const a = (id: string, origin: string): StoredLook => ({ ...look, id, origin });
   const own = originOf('mine');

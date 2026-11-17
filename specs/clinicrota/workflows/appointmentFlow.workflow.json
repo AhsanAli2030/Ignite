@@ -1,0 +1,82 @@
+{
+  "kind": "stateMachine",
+  "name": "appointmentFlow",
+  "label": "Appointment",
+  "subject": "Appointment",
+  "initial": "BOOKED",
+  "states": ["BOOKED", "CHECKED_IN", "IN_SESSION", "COMPLETED", "CANCELLED", "NO_SHOW"],
+  "final": ["COMPLETED", "CANCELLED", "NO_SHOW"],
+  "transitions": [
+    {"action": "checkIn", "label": "Check in", "from": ["BOOKED"], "to": "CHECKED_IN", "roles": "RECEPTION", "effects": [{"set": {"checkedInAt": "$now"}}], "implements": ["R2", "R19"]},
+    {"action": "startSession", "label": "Start session", "from": ["CHECKED_IN"], "to": "IN_SESSION", "roles": "THERAPIST", "effects": [{"set": {"startedAt": "$now"}}], "implements": ["R2", "R19"]},
+    {
+      "action": "complete",
+      "label": "Mark completed",
+      "from": ["IN_SESSION"],
+      "to": "COMPLETED",
+      "roles": "THERAPIST",
+      "pre": {"exists": [
+        {"entity": "SessionNote", "where": {"appointment": "$row.id"}, "message": "Write the session note before completing"}
+      ]},
+      "effects": [
+        {"set": {"completedAt": "$now"}},
+        {"find": "ClinicSettings", "where": {"clinicName": {"isNull": false}}, "orderBy": "createdAt:asc", "as": "cfg", "message": "Set the session fee in Clinic settings first"},
+        {"create": "Payment", "data": {"appointment": "$row.id", "amount": "$cfg.sessionFee"}, "as": "pay"}
+      ],
+      "implements": ["R1", "R2", "R5", "R6", "R10", "R19", "R23"]
+    },
+    {"action": "cancel", "label": "Cancel", "from": ["BOOKED", "CHECKED_IN"], "to": "CANCELLED", "roles": "RECEPTION", "pre": {"requireNote": "Why is it cancelled?"}, "effects": [{"set": {"cancelledAt": "$now", "cancelReason": "$note"}}], "ui": {"confirm": "Cancel this appointment?", "danger": true}, "implements": ["R2", "R10", "R11", "R19"]},
+    {"action": "noShow", "label": "Mark no-show", "from": ["BOOKED"], "to": "NO_SHOW", "roles": "RECEPTION", "implements": ["R2", "R10", "R19"]}
+  ],
+  "procedures": [
+    {
+      "name": "bookAppointment",
+      "label": "Book appointment",
+      "roles": "RECEPTION",
+      "input": {"patient": {"type": "ref", "entity": "Patient", "required": true, "label": "Patient"}, "therapist": {"type": "ref", "entity": "Therapist", "required": true, "label": "Therapist"}, "startsAt": {"type": "datetime", "required": true, "label": "Starts at"}, "durationMinutes": {
+        "type": "int",
+        "required": true,
+        "min": 1,
+        "max": 480,
+        "label": "Duration (minutes)"
+      }},
+      "steps": [
+        {"update": "Therapist", "where": {"id": "$input.therapist"}, "set": {"active": true}, "require": true, "message": "Therapist not found"},
+        {
+          "find": "Appointment",
+          "where": {"therapist": "$input.therapist", "state": ["BOOKED", "CHECKED_IN", "IN_SESSION"], "startsAt": {"lt": {"shift": ["$input.startsAt", {"minutes": "$input.durationMinutes"}]}}, "endsAt": {"gt": "$input.startsAt"}},
+          "as": "clash",
+          "require": false
+        },
+        {"assert": {"$clash": {"isNull": true}}, "message": "That therapist already has an appointment overlapping this time"},
+        {
+          "create": "Appointment",
+          "data": {"patient": "$input.patient", "therapist": "$input.therapist", "startsAt": "$input.startsAt", "durationMinutes": "$input.durationMinutes", "endsAt": {"shift": ["$input.startsAt", {"minutes": "$input.durationMinutes"}]}},
+          "as": "appt"
+        }
+      ],
+      "returns": {"id": "$appt.id", "message": "Appointment booked."},
+      "implements": ["R3", "R15", "R16"]
+    },
+    {
+      "name": "writeNote",
+      "label": "Write session note",
+      "subject": "Appointment",
+      "roles": "THERAPIST",
+      "when": ["IN_SESSION"],
+      "input": {"note": {"type": "text", "required": true, "label": "Note"}},
+      "pre": {"notExists": [
+        {"entity": "SessionNote", "where": {"appointment": "$row.id"}, "message": "This appointment already has a note"}
+      ]},
+      "steps": [
+        {
+          "create": "SessionNote",
+          "data": {"appointment": "$row.id", "author": "$row.therapist", "note": "$input.note", "writtenAt": "$now"},
+          "as": "n"
+        }
+      ],
+      "returns": {"id": "$n.id", "message": "Note saved."},
+      "implements": ["R7", "R22"]
+    }
+  ]
+}

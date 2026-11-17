@@ -1,0 +1,954 @@
+{
+  "pages": [
+    {
+      "id": "sign-in",
+      "surface": "entry",
+      "path": "/",
+      "title": "Sign in",
+      "kind": "auth",
+      "about": "Staff sign-in for Clinic Rota: email and password, with one-click demo cards for Priya, Daniel and Mei. No sign-up, no public content."
+    },
+    {
+      "id": "today",
+      "surface": "desk",
+      "path": "/desk",
+      "title": "Today",
+      "roles": "RECEPTION|ADMIN",
+      "kind": "dashboard",
+      "about": "Reception's starting queue as a checklist: patients arriving today (check in), completed sessions still unpaid (mark paid), and open callback requests (mark called back). Each row is ticked off in place or opened.",
+      "custom": true,
+      "components": [
+        "checklist"
+      ]
+    },
+    {
+      "id": "schedule",
+      "surface": "desk",
+      "path": "/desk/schedule",
+      "title": "Schedule",
+      "roles": "RECEPTION|ADMIN",
+      "kind": "dashboard",
+      "entity": "Appointment",
+      "about": "Day schedule with one column per therapist. Drag an appointment to another time or therapist to move it; overlaps are blocked and out-of-hours moves warn.",
+      "custom": true,
+      "components": [
+        "resourceSchedule",
+        "dragReschedule"
+      ]
+    },
+    {
+      "id": "patients",
+      "surface": "desk",
+      "path": "/desk/patients",
+      "title": "Patients",
+      "roles": "RECEPTION|ADMIN",
+      "kind": "list",
+      "entity": "Patient",
+      "about": "Find a patient by name, phone or code, and open their record or register a new patient.",
+      "lead": "Everyone treated at the clinic",
+      "empty": "No patients registered yet. Register the first one."
+    },
+    {
+      "id": "patient-new",
+      "surface": "desk",
+      "path": "/desk/patients/new",
+      "title": "Register patient",
+      "roles": "RECEPTION|ADMIN",
+      "kind": "form",
+      "entity": "Patient",
+      "about": "Form with name, phone, email, date of birth and notes.",
+      "lead": "Add a new patient to the clinic"
+    },
+    {
+      "id": "patient-edit",
+      "surface": "desk",
+      "path": "/desk/patients/[id]/edit",
+      "title": "Edit patient",
+      "roles": "RECEPTION|ADMIN",
+      "kind": "form",
+      "entity": "Patient",
+      "about": "Edit a patient's contact details and notes.",
+      "lead": "Correct a patient's details"
+    },
+    {
+      "id": "patient-record",
+      "surface": "desk",
+      "path": "/desk/patients/[id]",
+      "title": "Patient record",
+      "roles": "RECEPTION|ADMIN",
+      "kind": "record",
+      "entity": "Patient",
+      "about": "One patient's details with a timeline of past visits newest first, each with its payment status. Reception sees visits and payments only, never session notes; can book a visit or log a callback.",
+      "lead": "Details, visits and payments",
+      "custom": true,
+      "components": [
+        "timeline"
+      ]
+    },
+    {
+      "id": "appointments",
+      "surface": "desk",
+      "path": "/desk/appointments",
+      "title": "Appointments",
+      "roles": "RECEPTION|ADMIN",
+      "kind": "list",
+      "entity": "Appointment",
+      "about": "All appointments filterable by status, therapist and date, with check-in, cancel and no-show moves.",
+      "lead": "Every booking, with its status",
+      "empty": "No appointments booked. Book the first one."
+    },
+    {
+      "id": "appointment-new",
+      "surface": "desk",
+      "path": "/desk/appointments/new",
+      "title": "Book appointment",
+      "roles": "RECEPTION|ADMIN",
+      "kind": "form",
+      "entity": "Appointment",
+      "about": "Pick patient, therapist, start and length. Overlaps are a hard stop; outside working hours warns and reception may override.",
+      "lead": "Book a patient with a therapist"
+    },
+    {
+      "id": "appointment-record",
+      "surface": "desk",
+      "path": "/desk/appointments/[id]",
+      "title": "Appointment",
+      "roles": "RECEPTION|ADMIN",
+      "kind": "record",
+      "entity": "Appointment",
+      "about": "Appointment details, status timeline, moves (check in, cancel with note, no-show) and its payment. No session note shown.",
+      "lead": "One booking and what can happen next"
+    },
+    {
+      "id": "billing",
+      "surface": "desk",
+      "path": "/desk/billing",
+      "title": "Billing",
+      "roles": "RECEPTION|ADMIN",
+      "kind": "list",
+      "entity": "Payment",
+      "about": "Payments per session with unpaid first; mark paid with a method or waive with a reason.",
+      "lead": "Sessions waiting for payment come first",
+      "empty": "Nothing to collect. Payments appear once sessions are completed."
+    },
+    {
+      "id": "payments",
+      "surface": "desk",
+      "path": "/desk/payments",
+      "title": "Payments",
+      "roles": "RECEPTION|ADMIN",
+      "kind": "list",
+      "entity": "Payment",
+      "about": "Full payment history filterable by status and method.",
+      "lead": "Every payment with status, method and date paid",
+      "empty": "No payments yet."
+    },
+    {
+      "id": "payment-record",
+      "surface": "desk",
+      "path": "/desk/payments/[id]",
+      "title": "Payment",
+      "roles": "RECEPTION|ADMIN",
+      "kind": "record",
+      "entity": "Payment",
+      "about": "Payment details with mark paid and waive moves.",
+      "lead": "Amount, method and outcome of one session payment"
+    },
+    {
+      "id": "callbacks",
+      "surface": "desk",
+      "path": "/desk/callbacks",
+      "title": "Callback requests",
+      "roles": "RECEPTION|ADMIN",
+      "kind": "list",
+      "entity": "CallbackRequest",
+      "about": "Callbacks with open first and a Mark called back button on each.",
+      "lead": "Patients waiting for a call back, open ones first",
+      "empty": "No one is waiting for a call. New requests appear here."
+    },
+    {
+      "id": "callback-new",
+      "surface": "desk",
+      "path": "/desk/callbacks/new",
+      "title": "Log callback request",
+      "roles": "RECEPTION|ADMIN",
+      "kind": "form",
+      "entity": "CallbackRequest",
+      "about": "Choose the patient and write the reason.",
+      "lead": "Note a patient who needs a call back"
+    },
+    {
+      "id": "callback-record",
+      "surface": "desk",
+      "path": "/desk/callbacks/[id]",
+      "title": "Callback request",
+      "roles": "RECEPTION|ADMIN",
+      "kind": "record",
+      "entity": "CallbackRequest",
+      "about": "Callback with patient, reason, request time and Mark called back.",
+      "lead": "Who to call and why"
+    },
+    {
+      "id": "working-hours",
+      "surface": "desk",
+      "path": "/desk/working-hours",
+      "title": "Working hours",
+      "roles": "RECEPTION|ADMIN",
+      "kind": "list",
+      "entity": "WorkingHours",
+      "about": "Each therapist's weekly hours, grouped by therapist.",
+      "lead": "When each therapist normally works",
+      "empty": "No hours set, so no out-of-hours warnings. Add a therapist's week."
+    },
+    {
+      "id": "working-hours-new",
+      "surface": "desk",
+      "path": "/desk/working-hours/new",
+      "title": "Add working hours",
+      "roles": "RECEPTION|ADMIN",
+      "kind": "form",
+      "entity": "WorkingHours",
+      "about": "Choose therapist, weekday, start and end time.",
+      "lead": "Add a therapist's hours for a weekday"
+    },
+    {
+      "id": "working-hours-edit",
+      "surface": "desk",
+      "path": "/desk/working-hours/[id]/edit",
+      "title": "Edit working hours",
+      "roles": "RECEPTION|ADMIN",
+      "kind": "form",
+      "entity": "WorkingHours",
+      "about": "Edit weekday, start and end time.",
+      "lead": "Change a therapist's hours"
+    },
+    {
+      "id": "clinic-settings",
+      "surface": "desk",
+      "path": "/desk/settings",
+      "title": "Clinic settings",
+      "roles": "RECEPTION|ADMIN",
+      "kind": "record",
+      "entity": "ClinicSettings",
+      "about": "Edit the clinic name, the flat session fee used for every payment, and the default session length.",
+      "lead": "Clinic name, flat session fee and default session length"
+    },
+    {
+      "id": "weekly-summary",
+      "surface": "desk",
+      "path": "/desk/weekly-summary",
+      "title": "Weekly summary",
+      "roles": "RECEPTION|ADMIN",
+      "kind": "dashboard",
+      "about": "Sessions completed, no-shows, cancellations and total unpaid amount for the week.",
+      "lead": "How the week went"
+    },
+    {
+      "id": "desk-profile",
+      "surface": "desk",
+      "path": "/desk/me",
+      "title": "Your details",
+      "roles": "RECEPTION|ADMIN",
+      "kind": "settings",
+      "about": "Own name, password and sign out.",
+      "lead": "Your account and sign out"
+    },
+    {
+      "id": "my-day",
+      "surface": "therapist",
+      "path": "/therapist",
+      "title": "My day",
+      "roles": "THERAPIST",
+      "kind": "dashboard",
+      "entity": "Appointment",
+      "about": "Signed-in therapist's appointments today in time order, with the next appointment shown large at the top; start a session or write the note from each.",
+      "custom": true,
+      "components": [
+        "other"
+      ]
+    },
+    {
+      "id": "t-patients",
+      "surface": "therapist",
+      "path": "/therapist/patients",
+      "title": "Patients",
+      "roles": "THERAPIST",
+      "kind": "list",
+      "entity": "Patient",
+      "about": "Search patients by name or phone and open their record.",
+      "lead": "Find any patient",
+      "empty": "No patients registered yet."
+    },
+    {
+      "id": "t-patient-record",
+      "surface": "therapist",
+      "path": "/therapist/patients/[id]",
+      "title": "Patient record",
+      "roles": "THERAPIST",
+      "kind": "record",
+      "entity": "Patient",
+      "about": "Patient details with a timeline of past visits newest first; click a visit to open its session note.",
+      "lead": "Details and full history",
+      "custom": true,
+      "components": [
+        "timeline"
+      ]
+    },
+    {
+      "id": "t-appointments",
+      "surface": "therapist",
+      "path": "/therapist/appointments",
+      "title": "Appointments",
+      "roles": "THERAPIST",
+      "kind": "list",
+      "entity": "Appointment",
+      "about": "Appointments with status, with start session and complete moves.",
+      "lead": "Your sessions, past and upcoming",
+      "empty": "No appointments yet."
+    },
+    {
+      "id": "t-appointment-record",
+      "surface": "therapist",
+      "path": "/therapist/appointments/[id]",
+      "title": "Appointment",
+      "roles": "THERAPIST",
+      "kind": "record",
+      "entity": "Appointment",
+      "about": "Appointment details, start session, write session note, and complete once a note exists.",
+      "lead": "The session and its note"
+    },
+    {
+      "id": "session-notes",
+      "surface": "therapist",
+      "path": "/therapist/notes",
+      "title": "Session notes",
+      "roles": "THERAPIST",
+      "kind": "list",
+      "entity": "SessionNote",
+      "about": "All session notes with patient and date; search and open one.",
+      "lead": "Notes written for sessions",
+      "empty": "No notes yet. Write one after a session."
+    },
+    {
+      "id": "session-note-record",
+      "surface": "therapist",
+      "path": "/therapist/notes/[id]",
+      "title": "Session note",
+      "roles": "THERAPIST",
+      "kind": "record",
+      "entity": "SessionNote",
+      "about": "A session note with its appointment and patient.",
+      "lead": "What was done in the session"
+    },
+    {
+      "id": "session-note-edit",
+      "surface": "therapist",
+      "path": "/therapist/notes/[id]/edit",
+      "title": "Edit session note",
+      "roles": "THERAPIST",
+      "kind": "form",
+      "entity": "SessionNote",
+      "about": "Rich text editor for the note.",
+      "lead": "Update the clinical note"
+    },
+    {
+      "id": "therapist-profile",
+      "surface": "therapist",
+      "path": "/therapist/me",
+      "title": "Your details",
+      "roles": "THERAPIST",
+      "kind": "settings",
+      "about": "Own name, password and sign out.",
+      "lead": "Your account and sign out"
+    },
+    {
+      "id": "admin-home",
+      "surface": "admin",
+      "path": "/admin",
+      "title": "Clinic overview",
+      "roles": "ADMIN",
+      "kind": "dashboard",
+      "about": "Admin's home: active therapists, today's appointment count, unpaid total, and links to staff and settings.",
+      "lead": "Staff and the clinic at a glance"
+    },
+    {
+      "id": "admin-therapists",
+      "surface": "admin",
+      "path": "/admin/therapists",
+      "title": "Therapists",
+      "roles": "ADMIN",
+      "kind": "list",
+      "entity": "Therapist",
+      "about": "Therapists with active flag; add or open one.",
+      "lead": "Everyone who treats patients",
+      "empty": "No therapists yet. Add one."
+    },
+    {
+      "id": "admin-therapist-new",
+      "surface": "admin",
+      "path": "/admin/therapists/new",
+      "title": "Add therapist",
+      "roles": "ADMIN",
+      "kind": "form",
+      "entity": "Therapist",
+      "about": "Name, email, linked user and active.",
+      "lead": "Add a therapist to the rota"
+    },
+    {
+      "id": "admin-therapist",
+      "surface": "admin",
+      "path": "/admin/therapists/[id]",
+      "title": "Therapist",
+      "roles": "ADMIN",
+      "kind": "record",
+      "entity": "Therapist",
+      "about": "Therapist details with weekly hours; edit or deactivate.",
+      "lead": "Details and working hours"
+    },
+    {
+      "id": "admin-profile",
+      "surface": "admin",
+      "path": "/admin/me",
+      "title": "Your details",
+      "roles": "ADMIN",
+      "kind": "settings",
+      "about": "Own name, password and sign out.",
+      "lead": "Your account and sign out"
+    },
+    {
+      "id": "clinic-settings-edit",
+      "surface": "desk",
+      "path": "/desk/settings/[id]/edit",
+      "title": "Edit clinic settings",
+      "roles": "RECEPTION|ADMIN",
+      "kind": "form",
+      "entity": "ClinicSettings",
+      "about": "Edit the clinic name, flat session fee and default session length.",
+      "lead": "Change the fee or default session length"
+    }
+  ],
+  "surfaces": {
+    "entry": {
+      "layout": "storefront",
+      "access": "public",
+      "basePath": "/",
+      "home": "sign-in"
+    },
+    "desk": {
+      "layout": "console",
+      "access": "RECEPTION|ADMIN",
+      "basePath": "/desk",
+      "home": "today",
+      "menu": "desk"
+    },
+    "therapist": {
+      "layout": "console",
+      "access": "THERAPIST",
+      "basePath": "/therapist",
+      "home": "my-day",
+      "menu": "therapist"
+    },
+    "admin": {
+      "layout": "console",
+      "access": "ADMIN",
+      "basePath": "/admin",
+      "home": "admin-home",
+      "menu": "admin"
+    }
+  },
+  "navbar": {
+    "account": {
+      "signedOut": [
+        {
+          "label": "Staff sign in",
+          "page": "sign-in",
+          "icon": "Stethoscope"
+        }
+      ],
+      "byRole": {
+        "RECEPTION": [
+          {
+            "label": "Your details",
+            "page": "desk-profile",
+            "icon": "IdCard"
+          },
+          {
+            "label": "Clinic settings",
+            "page": "clinic-settings",
+            "icon": "Settings2"
+          }
+        ],
+        "THERAPIST": [
+          {
+            "label": "Your details",
+            "page": "therapist-profile",
+            "icon": "IdCard"
+          }
+        ],
+        "ADMIN": [
+          {
+            "label": "Your details",
+            "page": "admin-profile",
+            "icon": "IdCard"
+          },
+          {
+            "label": "Clinic settings",
+            "page": "clinic-settings",
+            "icon": "Settings2"
+          }
+        ]
+      }
+    }
+  },
+  "footer": {
+    "note": "© Clinic Rota · staff only"
+  },
+  "menus": {
+    "desk": [
+      {
+        "label": "Front desk",
+        "items": [
+          {
+            "label": "Today",
+            "page": "today",
+            "icon": "ListChecks"
+          },
+          {
+            "label": "Schedule",
+            "page": "schedule",
+            "icon": "CalendarClock"
+          },
+          {
+            "label": "Patients",
+            "page": "patients",
+            "icon": "Users"
+          },
+          {
+            "label": "Appointments",
+            "page": "appointments",
+            "icon": "CalendarCheck"
+          }
+        ]
+      },
+      {
+        "label": "Money and calls",
+        "items": [
+          {
+            "label": "Billing",
+            "page": "billing",
+            "icon": "Receipt",
+            "badge": {
+              "entity": "Payment",
+              "states": [
+                "UNPAID"
+              ]
+            }
+          },
+          {
+            "label": "Callbacks",
+            "page": "callbacks",
+            "icon": "PhoneCall",
+            "badge": {
+              "entity": "CallbackRequest",
+              "states": [
+                "OPEN"
+              ]
+            }
+          },
+          {
+            "label": "Working hours",
+            "page": "working-hours",
+            "icon": "Clock"
+          },
+          {
+            "label": "Weekly summary",
+            "page": "weekly-summary",
+            "icon": "ChartColumn"
+          }
+        ]
+      }
+    ],
+    "therapist": [
+      {
+        "label": "My work",
+        "items": [
+          {
+            "label": "My day",
+            "page": "my-day",
+            "icon": "Sun"
+          },
+          {
+            "label": "Patients",
+            "page": "t-patients",
+            "icon": "Users"
+          },
+          {
+            "label": "Appointments",
+            "page": "t-appointments",
+            "icon": "CalendarCheck"
+          },
+          {
+            "label": "Session notes",
+            "page": "session-notes",
+            "icon": "NotebookPen"
+          }
+        ]
+      }
+    ],
+    "admin": [
+      {
+        "label": "Clinic",
+        "items": [
+          {
+            "label": "Overview",
+            "page": "admin-home",
+            "icon": "Building2"
+          },
+          {
+            "label": "Therapists",
+            "page": "admin-therapists",
+            "icon": "HeartPulse"
+          }
+        ]
+      }
+    ]
+  },
+  "labels": {
+    "entities": {
+      "Patient": {
+        "name": "Patient",
+        "plural": "Patients",
+        "icon": "User"
+      },
+      "Appointment": {
+        "name": "Appointment",
+        "plural": "Appointments",
+        "icon": "CalendarCheck"
+      },
+      "SessionNote": {
+        "name": "Session note",
+        "plural": "Session notes",
+        "icon": "NotebookPen"
+      },
+      "WorkingHours": {
+        "name": "Working hours",
+        "plural": "Working hours",
+        "icon": "Clock"
+      },
+      "Payment": {
+        "name": "Payment",
+        "plural": "Payments",
+        "icon": "Receipt"
+      },
+      "CallbackRequest": {
+        "name": "Callback request",
+        "plural": "Callback requests",
+        "icon": "PhoneCall"
+      },
+      "ClinicSettings": {
+        "name": "Clinic settings",
+        "plural": "Clinic settings",
+        "icon": "Settings2"
+      },
+      "Therapist": {
+        "name": "Therapist",
+        "plural": "Therapists",
+        "icon": "HeartPulse"
+      }
+    },
+    "states": {
+      "appointmentFlow": {
+        "BOOKED": {
+          "text": "Booked",
+          "tone": "info",
+          "icon": "CalendarCheck"
+        },
+        "CHECKED_IN": {
+          "text": "Checked in",
+          "tone": "primary",
+          "icon": "UserCheck"
+        },
+        "IN_SESSION": {
+          "text": "In session",
+          "tone": "warning",
+          "icon": "Activity"
+        },
+        "COMPLETED": {
+          "text": "Completed",
+          "tone": "success",
+          "icon": "CircleCheck"
+        },
+        "CANCELLED": {
+          "text": "Cancelled",
+          "tone": "muted",
+          "icon": "CircleX"
+        },
+        "NO_SHOW": {
+          "text": "No-show",
+          "tone": "danger",
+          "icon": "UserX"
+        }
+      },
+      "paymentFlow": {
+        "UNPAID": {
+          "text": "Unpaid",
+          "tone": "warning",
+          "icon": "CircleDollarSign"
+        },
+        "PAID": {
+          "text": "Paid",
+          "tone": "success",
+          "icon": "BadgeCheck"
+        },
+        "WAIVED": {
+          "text": "Waived",
+          "tone": "muted",
+          "icon": "HandHeart"
+        }
+      },
+      "callbackRequestFlow": {
+        "OPEN": {
+          "text": "Open",
+          "tone": "warning",
+          "icon": "PhoneIncoming"
+        },
+        "DONE": {
+          "text": "Called back",
+          "tone": "success",
+          "icon": "PhoneOutgoing"
+        }
+      }
+    }
+  },
+  "auth": {
+    "signInPage": "sign-in",
+    "landing": {
+      "RECEPTION": "today",
+      "THERAPIST": "my-day",
+      "ADMIN": "admin-home"
+    }
+  },
+  "entities": {
+    "Therapist": {
+      "api": {
+        "list": "ADMIN|RECEPTION|THERAPIST",
+        "detail": "ADMIN|RECEPTION|THERAPIST",
+        "create": "ADMIN",
+        "update": "ADMIN",
+        "delete": "ADMIN"
+      },
+      "ui": {
+        "list": [
+          "fullName",
+          "email",
+          "active"
+        ],
+        "form": [
+          "fullName",
+          "email",
+          "user",
+          "active"
+        ],
+        "search": [
+          "fullName",
+          "email"
+        ]
+      }
+    },
+    "ClinicSettings": {
+      "api": {
+        "list": "ADMIN|RECEPTION|THERAPIST",
+        "detail": "ADMIN|RECEPTION|THERAPIST",
+        "create": "ADMIN",
+        "update": "ADMIN|RECEPTION"
+      },
+      "ui": {
+        "list": [
+          "clinicName",
+          "sessionFee",
+          "defaultDurationMinutes"
+        ],
+        "form": [
+          "clinicName",
+          "sessionFee",
+          "defaultDurationMinutes"
+        ]
+      }
+    },
+    "WorkingHours": {
+      "api": {
+        "list": "ADMIN|RECEPTION|THERAPIST",
+        "detail": "ADMIN|RECEPTION|THERAPIST",
+        "create": "ADMIN|RECEPTION",
+        "update": "ADMIN|RECEPTION",
+        "delete": "ADMIN|RECEPTION"
+      },
+      "ui": {
+        "list": [
+          "therapist",
+          "weekday",
+          "startTime",
+          "endTime"
+        ],
+        "form": [
+          "therapist",
+          "weekday",
+          "startTime",
+          "endTime"
+        ]
+      }
+    },
+    "Patient": {
+      "api": {
+        "list": "ADMIN|RECEPTION|THERAPIST",
+        "detail": "ADMIN|RECEPTION|THERAPIST",
+        "create": "ADMIN|RECEPTION",
+        "update": "ADMIN|RECEPTION",
+        "delete": "ADMIN"
+      },
+      "ui": {
+        "list": [
+          "code",
+          "fullName",
+          "phone",
+          "email",
+          "dateOfBirth"
+        ],
+        "form": [
+          "fullName",
+          "phone",
+          "email",
+          "dateOfBirth",
+          "notes"
+        ],
+        "search": [
+          "fullName",
+          "phone",
+          "code"
+        ]
+      },
+      "detail": {
+        "include": {
+          "appointments": [
+            "reference",
+            "startsAt",
+            "therapist",
+            "state"
+          ],
+          "callbackRequests": [
+            "requestedAt",
+            "reason",
+            "state"
+          ]
+        }
+      }
+    },
+    "CallbackRequest": {
+      "api": {
+        "list": "ADMIN|RECEPTION",
+        "detail": "ADMIN|RECEPTION",
+        "create": "ADMIN|RECEPTION",
+        "update": "ADMIN|RECEPTION",
+        "delete": "ADMIN"
+      },
+      "ui": {
+        "list": [
+          "patient",
+          "reason",
+          "requestedAt",
+          "state"
+        ],
+        "form": [
+          "patient",
+          "reason"
+        ],
+        "search": [
+          "reason"
+        ],
+        "dateField": "requestedAt"
+      }
+    },
+    "Appointment": {
+      "api": {
+        "list": "ADMIN|RECEPTION|THERAPIST",
+        "detail": "ADMIN|RECEPTION|THERAPIST",
+        "create": "ADMIN|RECEPTION",
+        "update": "ADMIN|RECEPTION",
+        "delete": "ADMIN"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "patient",
+          "therapist",
+          "startsAt",
+          "durationMinutes",
+          "state"
+        ],
+        "form": [
+          "patient",
+          "therapist",
+          "startsAt",
+          "durationMinutes",
+          "reason",
+          "outsideHoursOverride"
+        ],
+        "search": [
+          "reference",
+          "reason"
+        ],
+        "dateField": "startsAt"
+      }
+    },
+    "SessionNote": {
+      "api": {
+        "list": "THERAPIST|ADMIN",
+        "detail": "THERAPIST|ADMIN",
+        "create": "THERAPIST|ADMIN",
+        "update": "THERAPIST|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "appointment",
+          "author",
+          "writtenAt"
+        ],
+        "form": [
+          "appointment",
+          "note"
+        ],
+        "search": [
+          "note"
+        ],
+        "dateField": "writtenAt"
+      }
+    },
+    "Payment": {
+      "api": {
+        "list": "ADMIN|RECEPTION",
+        "detail": "ADMIN|RECEPTION",
+        "create": "ADMIN",
+        "update": "ADMIN|RECEPTION"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "appointment",
+          "amount",
+          "method",
+          "paidAt",
+          "state"
+        ],
+        "form": [
+          "appointment",
+          "method",
+          "waivedReason"
+        ],
+        "search": [
+          "reference"
+        ],
+        "dateField": "paidAt"
+      }
+    }
+  }
+}

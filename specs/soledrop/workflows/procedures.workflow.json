@@ -1,0 +1,52 @@
+{"kind": "procedures", "procedures": [
+  {
+    "name": "placeOrder",
+    "label": "Place order",
+    "roles": "CUSTOMER",
+    "input": {"sneaker": {"type": "ref", "entity": "Sneaker", "where": {"published": true}, "required": true, "label": "Sneaker"}, "size": {"type": "string", "required": true, "label": "Size (EU)"}, "shippingAddress": {
+      "type": "text",
+      "required": true,
+      "label": "Shipping address"
+    }},
+    "steps": [
+      {"find": "Sneaker", "id": "$input.sneaker", "as": "sn"},
+      {"assert": {"$sn.published": true}, "message": "This sneaker is not available."},
+      {"find": "SizeStock", "where": {"sneaker": "$input.sneaker", "size": "$input.size"}, "as": "ss", "message": "That size is not available."},
+      {"adjust": "SizeStock", "id": "$ss.id", "field": "quantity", "by": -1, "min": 0, "message": "Just sold out: someone else got the last pair. You have not been charged.", "as": "stock"},
+      {
+        "create": "Order",
+        "data": {"customer": "$actor.customer.id", "customerName": "$actor.customer.fullName", "email": "$actor.customer.email", "shippingAddress": "$input.shippingAddress", "total": "$sn.price", "placedAt": "$now"},
+        "as": "o"
+      },
+      {"create": "OrderLine", "data": {
+        "order": "$o.id",
+        "sneaker": "$sn.id",
+        "size": "$input.size",
+        "quantity": 1,
+        "unitPrice": "$sn.price"
+      }},
+      {"notify": {"to": {"roles": ["OWNER"]}, "title": "New order {$o.orderNumber}", "kind": "orders"}},
+      {"notify": {
+        "to": {"roles": ["PACKER"]},
+        "title": "Order {$o.orderNumber} is waiting to be packed",
+        "kind": "orders"
+      }},
+      {"notify": {
+        "to": "$actor.id",
+        "title": "Order {$o.orderNumber} confirmed",
+        "body": "Thanks for your order of {$sn.name}, size {$input.size}.",
+        "kind": "orders",
+        "channels": ["app", "email"]
+      }},
+      {"if": {"$stock.after": {"lte": 1}}, "then": [
+        {"notify": {
+          "to": {"roles": ["OWNER"]},
+          "title": "{$sn.name} size {$input.size}: {$stock.after} left",
+          "kind": "stock"
+        }}
+      ]}
+    ],
+    "returns": {"orderId": "$o.id", "message": "Order placed."},
+    "implements": ["R1", "R2", "R3", "R9", "R10", "R14", "R15", "R23", "R24"]
+  }
+]}

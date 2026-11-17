@@ -23,7 +23,7 @@ import { ViewChildrenSchema, type BlockSpec, type InputField, type PageSpec } fr
 import { textFor } from '../text';
 import type { ChromeSpec, ClassIf, FieldOverride, FormAction, Initial, OnDone, ParamFragment, RunAction, ViewChild, ViewCond, ViewNode, ViewSource, ViewTo, WizardStep } from './types';
 import { twJoin } from './tw';
-import { CHROME_BLOCKS, HEADER_LINKS_MAX, SIDE_MENU_ADVICE, handRolledRail, offsetMain, presetLayout } from './chrome-lint';
+import { CHROME_BLOCKS, FRAMES, HEADER_LINKS_MAX, SIDE_MENU_ADVICE, TABS_LINKS_MAX, handRolledRail, offsetMain, presetLayout, type FrameSpec } from './chrome-lint';
 import { WIDGETS, type Prop as WidgetProp, type WidgetEl, type WidgetSpec } from './widgets';
 
 type Json = any;
@@ -325,7 +325,8 @@ class Compiler {
       const o = n as Json;
       if (o.el === 'navLinks' && !inMobile) navs.push({ node: o, at, inSide });
       if (o.el === 'mobileNav') mobiles.push(o);
-      if (o.el === 'siteHeader' || (o.el === 'menu' && o.kind === 'drawer')) drawer = true;
+      // a tabBar is on phones too (along the bottom): it carries the area's sections there
+      if (o.el === 'siteHeader' || (o.el === 'menu' && o.kind === 'drawer') || o.el === 'tabBar') drawer = true;
       for (const [k, v] of Object.entries(o)) if (v && typeof v === 'object') walk(v, `${at}/${k}`, inMobile || o.el === 'mobileNav', inSide || o.el === 'sideBar');
     };
     walk(tree, where, false, false);
@@ -391,9 +392,12 @@ class Compiler {
       const n = count(r);
       if (n > worst.n) worst = { role: r, n };
     }
-    if (worst.n <= HEADER_LINKS_MAX) return;
+    // a frame that holds fewer (a narrow column) says so; a row of tabs holds a few more
+    const frameMost = (FRAMES as Record<string, FrameSpec>)[(surface.chrome as { frame?: string } | undefined)?.frame ?? '']?.links ?? Infinity;
+    const most = Math.min(nav.variant === 'tabs' ? TABS_LINKS_MAX : HEADER_LINKS_MAX, frameMost);
+    if (worst.n <= most) return;
     const who = open ? 'a visitor' : worst.role;
-    const msg = `${surfaceId}: ${who} sees ${worst.n} links in this header row, and a header holds at most ${HEADER_LINKS_MAX}`;
+    const msg = `${surfaceId}: ${who} sees ${worst.n} links in this ${nav.variant === 'tabs' ? 'row of tabs' : 'header row'}, and it holds at most ${most}`;
     if (open) this.d.warn(at, `${msg}: the rest go into a "More" menu; fewer links read better`);
     else this.d.error(at, `${msg}: ${SIDE_MENU_ADVICE}`);
   }
@@ -465,7 +469,10 @@ class Compiler {
           (n.el === 'mobileNav' && n.account !== false) ||
           (n.el === 'button' && n.action === 'signOut'),
       );
-      if (s.access !== 'public' && !account) this.d.warn(at, "people signed in here can't reach their account or sign out: add an `accountMenu` (navbar.account) or a `mobileNav`");
+      if (s.access !== 'public' && !account && !all.some((n) => n.el === 'tabBar' && n.account !== false)) this.d.warn(at, "people signed in here can't reach their account or sign out: add an `accountMenu` (navbar.account) or a `mobileNav`");
+      // a dualSide is hidden on phones, like a sideBar: its sections need a way in there
+      if (all.some((n) => n.el === 'dualSide') && !all.some((n) => n.el === 'mobileNav' || n.el === 'tabBar')) this.d.error(at, 'a dualSide is hidden on phones: put a `mobileNav` (menu: its menu) in a bar shown below md, or a `tabBar`');
+      this.frameChecks(id, s.chrome!, header, at);
       if (s.access === 'public' && gated && signIn && !account) {
         const toSignIn = (to: unknown) => to === signIn || (to && typeof to === 'object' && (to as Json).page === signIn);
         const link = all.some((n) => (n.el === 'a' && toSignIn(n.to)) || (n.el === 'siteHeader' && JSON.stringify(n.actions ?? []).includes(`"${signIn}"`)));
@@ -476,6 +483,37 @@ class Compiler {
       const at = `${this.W}#/frontend/footer`;
       if (fe.footer?.social?.length && !used.has('socialLinks')) this.d.warn(`${at}/social`, 'footer.social is set but no footer draws it: add a `socialLinks`');
       if (fe.footer?.columns?.length && !used.has('footerLinks')) this.d.warn(`${at}/columns`, 'footer.columns is set but no footer draws them: add a `footerLinks`');
+    }
+  }
+
+  /**
+   * An area that names its frame (`chrome.frame`) is drawn as that frame: the blocks the frame is made of are there (at
+   * the top level of the header for the side and bottom bars, with the variant the frame means), and none it never has.
+   * A launcher frame's home is the page of tiles people start from.
+   */
+  private frameChecks(surfaceId: string, ch: ChromeSpec, header: Json[], at: string): void {
+    if (!ch.frame) return;
+    const f = (FRAMES as Record<string, FrameSpec>)[ch.frame];
+    if (!f) return;
+    const top = ((ch.header ?? []) as unknown[]).filter((n): n is Json => !!n && typeof n === 'object');
+    const TOP = new Set(['sideBar', 'dualSide', 'tabBar']);
+    const variantOf = (n: Json): string => {
+      const v = this.withPreset(n).variant;
+      return typeof v === 'string' ? v : ((WIDGETS as Record<string, WidgetSpec>)[n.el]?.variants[0] ?? '');
+    };
+    for (const need of f.needs) {
+      const pool = TOP.has(need.el) ? top : header;
+      const hits = pool.filter((n) => n.el === need.el);
+      const ok = hits.some((n) => (!need.variant || need.variant.includes(variantOf(n))) && (!need.show || this.withPreset(n).show === need.show));
+      if (ok) continue;
+      const how = [need.variant ? `variant ${need.variant.map((v) => `"${v}"`).join(' or ')}` : '', need.show ? `show "${need.show}"` : ''].filter(Boolean).join(', ');
+      this.d.error(`${at}/frame`, `a "${ch.frame}" frame (${f.about}) has a \`${need.el}\`${how ? ` (${how})` : ''}${TOP.has(need.el) ? ' at the top level of its header' : ' in its header'}${hits.length ? `: this one is "${variantOf(hits[0])}"` : ''}`);
+    }
+    for (const el of f.never) if (header.some((n) => n.el === el)) this.d.error(`${at}/frame`, `a "${ch.frame}" frame (${f.about}) has no \`${el}\`: that is another frame`);
+    if (ch.frame === 'launcher') {
+      const s = this.model.frontend.surfaces[surfaceId];
+      const home = this.model.frontend.pages.find((p) => p.id === s?.home);
+      if (home && !JSON.stringify(home.view ?? home.blocks ?? []).includes('"launcher"')) this.d.error(`${at}/frame`, `a "launcher" frame starts from a page of its sections: put a \`launcher\` on its home page "${home.id}"`);
     }
   }
 
@@ -647,31 +685,37 @@ class Compiler {
       f.components.push([`function ${fn}() {`, `  const v = useChrome(${q(surfaceId)});`, '  return (', ...indent(fragment(body), 2), '  );', '}'].join('\n'));
       return fn;
     };
-    // a top-level sideBar sits beside the rest of the frame, in its flow: the page and the footer are never under it,
-    // and nothing has to be offset to make room for it
+    // a top-level sideBar, dualSide or tabBar sits beside the rest of the frame, in its flow: the page and the footer are
+    // never under it, and nothing has to be offset to make room for it (a tabBar along the bottom is fixed, and the page
+    // is padded by the room it says it takes, --frame-bottom)
     const headerNodes = (ch.header ?? []) as ViewChild[];
-    const isSide = (n: ViewChild) => !!n && typeof n === 'object' && (n as { el?: string }).el === 'sideBar';
-    const sideAt = headerNodes.findIndex(isSide);
-    const side = sideAt >= 0 ? part('side', [headerNodes[sideAt]], `${where}/header/${sideAt}`) : undefined;
+    const SIDE = new Set(['sideBar', 'dualSide', 'tabBar']);
+    const isSide = (n: ViewChild) => !!n && typeof n === 'object' && SIDE.has((n as { el?: string }).el ?? '');
+    const sideNodes = headerNodes.filter(isSide);
+    const side = sideNodes.length ? part('side', sideNodes, `${where}/header/${headerNodes.findIndex(isSide)}`) : undefined;
+    const bottom = sideNodes.some((n) => (n as { el?: string }).el === 'tabBar');
     const header = part('header', side ? headerNodes.filter((n) => !isSide(n)) : headerNodes, `${where}/header`);
+    const frameSpec = ch.frame ? (FRAMES as Record<string, FrameSpec>)[ch.frame] : undefined;
+    const mainCls = twJoin(ch.main, frameSpec?.main, bottom ? 'pb-[var(--frame-bottom,0px)]' : undefined);
+    const frameAttr = ch.frame ? ` data-frame=${q(ch.frame)}` : '';
     const dock = this.dockChat(surface.access, access, ch);
     const footer = part('footer', [...((ch.footer ?? []) as ViewChild[]), ...(dock ? [dock] : [])], `${where}/footer`);
     for (const k of ['useChrome', 'useBare', 'SurfaceGuard']) f.kit.add(k);
     const frame = side
       ? [
-          `<div${cls(twJoin(ch.class, 'md:flex md:flex-row'))}>`,
+          `<div${cls(twJoin(ch.class, 'md:flex md:flex-row'))}${frameAttr}>`,
           `  <${side} />`,
           '  <div className="flex min-w-0 flex-1 flex-col">',
           ...(header ? [`    <${header} />`] : []),
-          `    <main${cls(twJoin(ch.main, 'flex-1'))}>{children}</main>`,
+          `    <main${cls(twJoin(mainCls, 'flex-1'))}>{children}</main>`,
           ...(footer ? [`    <${footer} />`] : []),
           '  </div>',
           '</div>',
         ]
       : [
-          `<div${cls(ch.class)}>`,
+          `<div${cls(ch.class)}${frameAttr}>`,
           ...(header ? [`  <${header} />`] : []),
-          `  <main${cls(ch.main)}>{children}</main>`,
+          `  <main${cls(mainCls)}>{children}</main>`,
           ...(footer ? [`  <${footer} />`] : []),
           '</div>',
         ];

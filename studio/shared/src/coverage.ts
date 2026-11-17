@@ -96,7 +96,8 @@ export function coverage(b: Brief): Coverage {
 
   const score: Record<DimensionKey, number> = {
     purpose: part(filled(b.app.name, b.app.oneLiner, b.app.audience), 3),
-    roles: b.roles.length < 2 ? part(b.roles.length, 2) * 0.6 : part(b.roles.filter((r) => r.description).length, b.roles.length),
+    // one kind of person is a whole app when it is one (a private journal, a personal tracker): described, it counts in full
+    roles: b.roles.length === 0 ? 0 : part(b.roles.filter((r) => r.description).length, b.roles.length),
     records: (part(b.records.length, 3) + part(b.records.filter((r) => r.fields.length >= 3).length, Math.max(3, b.records.length))) / 2,
     lifecycles: statusRecords.length === 0
       ? part(b.lifecycles.length, 1)
@@ -108,7 +109,7 @@ export function coverage(b: Brief): Coverage {
     reports: part(b.reports.length, 1),
     // the look is designed at build time; the brief only needs to know whether the person has one in mind
     design: part(filled(b.design.direction), 1),
-    demo: part(b.demo.personas.length, 2),
+    demo: part(b.demo.personas.length, Math.max(1, Math.min(2, b.roles.length))),
   };
 
   // The weakest dimension is the one with the most weight still missing, so the interview asks

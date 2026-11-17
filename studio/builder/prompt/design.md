@@ -26,8 +26,7 @@ own headline and words. Never use the `authForm` block or the kit's `aside` pane
 - **chrome**: each area's header and footer composed from the chrome blocks (FORMAT §4.9) in the drawn arrangement — never `siteHeader` / `siteFooter`.
 
 ## Layout patterns
-- **Dashboard**: pageHeader → a row of 3–4 KPIs → two-column panels (a chart or list beside a table). The first
-  screen of a role answers "what needs me now".
+- **A role's first screen** (where it lands once signed in): built for its main job — a queue of what needs them, their day in time order, a board, a feed, a map, section tiles, one record in focus — with the action at hand. A row of KPIs over panels is one choice among many (for people who watch numbers), never the default.
 - **List**: pageHeader with the primary action → facets and search → a dense table with status chips → a real
   empty state.
 - **Record**: header (title, status, key facts) → primary actions → two-column rows of related panels → activity

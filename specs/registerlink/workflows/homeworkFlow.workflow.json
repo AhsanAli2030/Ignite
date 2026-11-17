@@ -1,0 +1,39 @@
+{
+  "kind": "stateMachine",
+  "name": "homeworkFlow",
+  "label": "Homework",
+  "subject": "Homework",
+  "initial": "CURRENT",
+  "states": ["CURRENT", "PAST"],
+  "final": ["PAST"],
+  "transitions": [
+    {"action": "markPast", "label": "Move to past homework", "from": ["CURRENT"], "to": "PAST", "roles": "TEACHER"},
+    {"action": "autoPast", "label": "Move to past after due date", "from": "CURRENT", "to": "PAST", "roles": "system", "timeout": {"after": "P1D", "since": "dueDate"}}
+  ],
+  "procedures": [
+    {
+      "name": "postHomework",
+      "label": "Post homework",
+      "roles": "TEACHER",
+      "input": {"title": {"type": "string", "required": true, "label": "Title"}, "class": {"type": "ref", "entity": "SchoolClass", "required": true, "label": "Class"}, "instructions": {"type": "text", "required": true, "label": "Instructions"}, "dueDate": {"type": "date", "required": true, "label": "Due date"}},
+      "steps": [
+        {
+          "create": "Homework",
+          "data": {"title": "$input.title", "class": "$input.class", "instructions": "$input.instructions", "setOn": "$now", "dueDate": "$input.dueDate"},
+          "as": "hw"
+        },
+        {"forEach": {"entity": "Pupil", "where": {"class": "$input.class"}}, "as": "p", "do": [
+          {"if": {"$p.parentUser": {"isNull": false}}, "then": [
+            {"notify": {
+              "to": "$p.parentUser",
+              "title": "Homework set: {$input.title}",
+              "body": "Due {date:$input.dueDate}",
+              "kind": "homework"
+            }}
+          ]}
+        ]}
+      ],
+      "returns": {"id": "$hw.id", "message": "Homework posted."}
+    }
+  ]
+}

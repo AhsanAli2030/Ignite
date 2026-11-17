@@ -52,14 +52,12 @@ export function quality(root: string, slug: string, brief?: Brief | null, opts: 
 
   const pageText = pages.map((p) => JSON.stringify(p));
   const pagesFor = (model: string) => pageText.filter((t) => t.includes(`"${model}"`)).length;
-  const rolePages = (role: string) =>
-    pages.filter((p, i) => (!p.roles || String(p.roles).split('|').includes(role)) && /"(chart|kpi|kpiCard|statGrid|kpis)"/.test(pageText[i])).length;
 
   const missing: string[] = [];
   // after an approved spec, the data model, workflows and seed are fixed: only the app itself is judged here
   const frozen = !!opts.frozen;
   if (!frozen && entities.length < want.entities) missing.push(`entities: ${entities.length} of ${want.entities} — add the supporting records a real team needs (people, settings, history, reference data)`);
-  if (pages.length < want.pages) missing.push(`pages: ${pages.length} of ${want.pages} — every record needs a list page and a record page; every role a dashboard; plus inbox, settings/profile, admin`);
+  if (pages.length < want.pages) missing.push(`pages: ${pages.length} of ${want.pages} — every record needs a list page and a record page; every role a home of its own; plus inbox, settings/profile, admin`);
   const thin = entities.filter((e) => pagesFor(e.model) < 1).map((e) => e.model);
   if (thin.length > Math.floor(entities.length * 0.3)) missing.push(`records with no page: ${thin.slice(0, 8).join(', ')} — give each a list page and a record page`);
   if (brief) {
@@ -68,8 +66,12 @@ export function quality(root: string, slug: string, brief?: Brief | null, opts: 
       if (e && pagesFor(e.model) < 2) missing.push(`${e.model} (from the brief) needs both a list page and a record page`);
     }
   }
-  const noDash = roles.filter((r) => rolePages(r) < 1);
-  if (noDash.length) missing.push(`roles without a dashboard (KPIs/charts): ${noDash.join(', ')}`);
+  // everyone signed in lands in an area they work in, never on a public page (a role's home is built for its job:
+  // a dashboard of KPIs is one way among many, so it is no longer asked of every role)
+  const surfaces = (m.frontend?.surfaces ?? {}) as Record<string, { access?: string }>;
+  const pageSurface = new Map(pages.map((p) => [p.id, (p as { surface?: string }).surface ?? '']));
+  const toPublic = Object.entries((m.frontend?.auth?.landing ?? {}) as Record<string, string>).filter(([, id]) => surfaces[pageSurface.get(id) ?? '']?.access === 'public');
+  if (toPublic.length) missing.push(`auth.landing sends ${toPublic.map(([k]) => k).join(', ')} to a public page: land each role in an area it works in`);
   // an approved look was checked (dark palette, fonts, distinctness) when the Spec stage chose it
   const look = !!opts.look;
   if (!look && !design.colors?.dark) missing.push('design.colors.dark — a real dark palette');
