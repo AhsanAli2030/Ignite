@@ -2,7 +2,7 @@
 
 import type { Pointing } from './use-pointing';
 
-/** What a finger cannot see while it aims (there is no pointer to carry a crosshair or a lit piece): what to do, and the way out. Drawn only where the pointer is coarse or the screen is a phone's (pointing.css). */
+/** What a finger cannot see while it aims (there is no pointer to carry the pointing arrow or a lit piece): what to do, and the way out. Drawn only where the pointer is coarse or the screen is a phone's (pointing.css). */
 export function PointingHint({ pointing }: { pointing: Pointing }) {
   const open = pointing.aiming && !pointing.draft;   // while a note is written its sheet is where the pill would be
   return (

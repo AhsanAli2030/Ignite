@@ -10,7 +10,7 @@ import { tip } from './tooltip-attrs';
 
 /** What rides along with the message: the page the person is on. Removable. */
 export type ComposerChip = { text: string; tip?: string; icon?: string; removeLabel?: string; onRemove?: () => void; /** Technical's mono line (a page's path). */ tech?: string; /** `gone`: what it names is not there any more (quiet). */ state?: 'gone'; /** It may take the whole row (words of a sentence), not the usual 240px. */ wide?: boolean };
-/** "Point at something": the crosshair that picks a piece of the screen for the next words to be about (`aiming`: it is on, and the hint slot says Esc cancels, in Simple too: it is a mode, and the way out is not on screen). */
+/** "Point at something": the pointing mode (an arrow with click sparks) that picks a piece of the screen for the next words to be about (`aiming`: it is on, and the hint slot says Esc cancels, in Simple too: it is a mode, and the way out is not on screen). */
 export type ComposerPoint = { aiming: boolean; onToggle: () => void };
 
 /** A note about a part of the app, made by pointing at it (its number is on its pin in the app): its chip opens it, to write again or to delete. `page`: the page it is on, when that is not the one on screen; `gone`: the part is not there any more. */
@@ -167,7 +167,7 @@ export function Composer({ mode, value, onChange, onSend, onStop, chip, point, n
             : null}
         </span>
         {point && (
-          <button type="button" className="k-iconbtn k-composer__point" aria-label="Point at something" aria-pressed={point.aiming} {...tip('Point at something', '.')} disabled={off} onClick={point.onToggle}><Icon name="crosshair" /></button>
+          <button type="button" className="k-iconbtn k-composer__point" aria-label="Point at something" aria-pressed={point.aiming} {...tip('Point at something', '.')} disabled={off} onClick={point.onToggle}><Icon name="cursor-click" /></button>
         )}
         <span className="k-composer__rec"><span>{mmss(dictation.seconds)}</span><span className="k-sr">Listening</span></span>
         <span className="k-sendslot">

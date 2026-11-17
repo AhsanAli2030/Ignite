@@ -289,7 +289,7 @@ export function WorkspaceFrame({ slug }: { slug: string }) {
   // in the App view the page on screen goes with what is said, as a chip that can be removed
   const here = view === 'app' && (mode === 'change' || mode === 'wake') && change.chip ? change.here : null;
   const pointed = mode !== 'none' ? pointing.target : null;   // what they pointed at takes the place of the page's chip
-  const chip = pointed ? { text: pointing.gone ? `${pointed.label} (gone)` : pointed.label, icon: 'crosshair', tip: 'What you say next is about this', removeLabel: 'Remove the target', wide: true, onRemove: pointing.clear, state: pointing.gone ? 'gone' as const : undefined }
+  const chip = pointed ? { text: pointing.gone ? `${pointed.label} (gone)` : pointed.label, icon: 'cursor-click', tip: 'What you say next is about this', removeLabel: 'Remove the target', wide: true, onRemove: pointing.clear, state: pointing.gone ? 'gone' as const : undefined }
     : here ? { text: here.title, tech: here.path, tip: 'The page you’re on', removeLabel: 'Remove the page', onRemove: () => change.setChip(false) }
     : view === 'plan' && about && mode !== 'none' ? { text: `About ${about.title}${about.part ? ` › ${about.part}` : ''}`, tip: 'What you say next is about this page', removeLabel: 'Remove the page', onRemove: () => setAbout(null) } : undefined;
   // an approval waits in the thread: the brief when it is ready (interview-brief.js), the plan when it has passed

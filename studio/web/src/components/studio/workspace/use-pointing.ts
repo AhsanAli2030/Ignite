@@ -2,8 +2,8 @@
 
 /**
  * Pointing (docs/superpowers/specs/2026-11-15-pointing-design.md): the person points at a piece of Studio's own screen and what they say next is about it, or points into the
- * running app and writes a note right there. All of it is here: the crosshair, the outlines, the keys, the picks, the notes and the targets. The character is only told where
- * to go (`cinder.point`, else `work`); with Cinder as the body there is no drop, and the crosshair works the same.
+ * running app and writes a note right there. All of it is here: the pointing arrow, the outlines, the keys, the picks, the notes and the targets. The character is only told where
+ * to go (`cinder.point`, else `work`); with Cinder as the body there is no drop, and the pointing arrow works the same.
  *
  * Studio's own pieces (a map page, section, record or note, a brief sentence, a mention, a failed run's card): the piece under the pointer is outlined at once (never a travel
  * between pieces) and its own clicks and hovers do not fire. The outline is one fixed, click-through element under the character's layer; a frame loop keeps it on the piece

@@ -14,7 +14,7 @@ Today a request carries text, up to six images, and the page on screen. Nothing 
 |---|---|
 | What can be pointed at | All three: things inside the running app, pieces of Studio's own screen, and any area by drawing a box |
 | How the agent learns what it is | The generator marks every piece of a built app with its plan id; a picture is the backup for boxes and for anything unmarked |
-| How to point | Drop Gather on the thing, or use a crosshair |
+| How to point | Drop Gather on the thing, or use the pointing arrow (an arrow with click sparks) |
 
 Everything below is the design proposed from those three rows.
 
@@ -55,14 +55,14 @@ More than one target in a request (the app's notes, below, are the many-in-one; 
 
 ### The flow
 
-1. **Start.** Pick Gather up, or start the crosshair: a Point button in the composer, the `.` key when no text field has focus, or "Point at something" in the command menu. A click on Gather keeps the meaning it has today (it says where things stand).
+1. **Start.** Pick Gather up, or start pointing: a Point button in the composer, the `.` key when no text field has focus, or "Point at something" in the command menu. A click on Gather keeps the meaning it has today (it says where things stand).
 2. **Aim.** What is under the pointer lights up with one outline. On Studio's screen that is the nearest piece with an identity. Over the preview, Studio covers the iframe with a transparent shield so the pointer stays in Studio's document, and sends the position to the app, which draws the outline itself.
-3. **Pick.** Letting Gather go, or a click with the crosshair, picks what is lit. A drag with the crosshair draws a box. Esc leaves without a pick. Dropping Gather where nothing can be picked just moves it, as today.
+3. **Pick.** Letting Gather go, or a click with the pointing arrow, picks what is lit. A drag with the pointing arrow draws a box. Esc leaves without a pick. Dropping Gather where nothing can be picked just moves it, as today.
 4. **Say.** Gather glides to the target and points. The target stays lit. The composer gets a chip naming it ("Book online › Confirm button", "Appointments › Table", "This area") in place of the page chip, and takes focus. Removing the chip removes the target.
 5. **Send.** The request carries the target. It goes to the endpoint the view already uses: the brief edit on Brief (`edit`, never the answer to a question), `/spec/edit` on Plan, `/changes` on Build and App. On Brief the interviewer reads it as "change this piece of the brief as I say".
 6. **Work.** Gather works on the target while the run goes, inside the app too, then nods. The thread shows the request with its chip.
 
-One target per request. With Cinder as the fallback body, the crosshair works and dropping does not.
+One target per request. With Cinder as the fallback body, the pointing arrow works and dropping does not.
 
 ### The target
 
@@ -139,7 +139,7 @@ Additions to `studio/web/src/creature/live.ts`, behind the same interface:
 - `work`, `attend` and `follow` accept a moving box as well as an element, so Gather can stay on something inside the app, fed by the bridge's `rect` messages;
 - `point(target)`: go there, turn, extend a hand.
 
-Pointing itself (the crosshair, the shield, the outline on Studio's pieces, the chip) lives in the workspace, in one hook, not in the creature, so it works with either body.
+Pointing itself (the pointing arrow, the shield, the outline on Studio's pieces, the chip) lives in the workspace, in one hook, not in the creature, so it works with either body.
 
 ### Storage (draft)
 
@@ -160,13 +160,13 @@ The earlier requests given to a later change include each one's target label. In
 - The app does not answer an `aim` or `pick` within 400 ms: the pick becomes "This area" with the box under the pointer.
 - A pick while a run is under way: allowed, and kept in the composer. Sending follows today's rule (the API refuses a request while a job runs; no queue is added). At send the revision check above decides whether the piece can still be named.
 - Reduced motion: no glide, a fade; the outline does not animate.
-- Touch: the Point button starts the crosshair, a tap picks, a drag draws a box.
+- Touch: the Point button starts pointing, a tap picks, a drag draws a box.
 - Two tabs, an expired session, a dropped connection: as for any request today.
 
 ## Order of work
 
 1. **Gather in the product** (step 5a of the creature spec). Dropping to point needs Gather on Home and in the workspace.
-2. **Targets and Studio's own pieces.** The shared type, the crosshair and the drop on Studio's pieces, the chip, `target` accepted and stored on `/spec/edit` and `/changes`, the resolver for Studio pieces, the prompt block, the two fixes.
+2. **Targets and Studio's own pieces.** The shared type, the pointing arrow and the drop on Studio's pieces, the chip, `target` accepted and stored on `/spec/edit` and `/changes`, the resolver for Studio pieces, the prompt block, the two fixes.
 3. **Inside the app.** The marks, bridge version 2, the shield and outline, the resolver for marks, Gather staying on the thing while it is worked on.
 4. **Boxes and pictures.**
 5. **Voice** (creature spec, step 5b), when a text-to-speech key is available.
@@ -379,12 +379,12 @@ This table replaces the one in "The bridge" above where they differ; the rest st
 
 ## Open questions
 
-- **Keyboard inside the app.** With the crosshair, Tab can move through Studio's own pieces and Enter picks. Inside the running app the first version offers only "This page" by keyboard. Finer keyboard picking needs the bridge to walk the app's marks.
+- **Keyboard inside the app.** While pointing, Tab can move through Studio's own pieces and Enter picks. Inside the running app the first version offers only "This page" by keyboard. Finer keyboard picking needs the bridge to walk the app's marks.
 - **How fine a pick is.** The innermost element is picked and the chip shows it with its block. Whether a second press should widen the pick to the block, then the page, is left to the prototype.
 - **Marks in a deployed app.** They are written always, which also puts plan ids in a published app's markup. They could be written only for previews.
 
 ## Verification
 
-- Prototype and product driven in a browser with Playwright, recorded as frames: drop to pick, crosshair pick, box, Esc, the chip, Gather on a moving thing inside the preview, an app without marks, an app that does not answer.
+- Prototype and product driven in a browser with Playwright, recorded as frames: drop to pick, pointing-arrow pick, box, Esc, the chip, Gather on a moving thing inside the preview, an app without marks, an app that does not answer.
 - For each kind of target, the job's `target.json` and the agent's first message are read to confirm the piece named is the piece picked.
 - One real change per kind against a real build: an app element, a website section, a map piece, a box.
