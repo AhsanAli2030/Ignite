@@ -45,6 +45,8 @@ const QUIET = ['pointerdown', 'pointerup', 'mousedown', 'mouseup', 'dblclick', '
 const DRAG_PX = 4, HOLD_MS = 350, HOLD_PX = 10;
 /** The character nods when the person stops for this long after writing this many characters (once for each such pause: not on a key). */
 const NOD_AFTER = 1100, NOD_CHARS = 10;
+/** A part the app is asked to show is brought this far under the frame's top, in the app's px: room above it for the character. */
+const APP_ROOM = 84;
 
 const narrow = () => matchMedia('(max-width: 760px)').matches;   // frame.css: the conversation and the panel are tabs
 /** The words a piece shows (a brief sentence: its sentence, not the field's name beside it). */
@@ -142,6 +144,7 @@ function makePointer(ui: Ui) {
     working: false, ran: false, workTimer: undefined as ReturnType<typeof setTimeout> | undefined,   // the request with notes went: their pins stay until the change ends
     pieces: null as HTMLElement[] | null, dir: 1,   // the pieces of Studio's page a step in the app may come round to
     ghost: null as HTMLElement | null, tag: null as HTMLElement | null, pill: null as HTMLButtonElement | null, band: null as HTMLElement | null, edge: '', told: false,
+    paused: false, out: 0, revealAt: -1e9, roomed: true,   // the part being worked on is out of view: since when; whether the person's hand has the app (following it waits); when the app was last asked to show it
   };
 
   const say = (text: string) => { if (s.status) s.status.textContent = text; };
@@ -255,13 +258,32 @@ function makePointer(ui: Ui) {
   }
   /** The kind of the part being worked on (its note's label up to the dot): what the line over the frame calls it. */
   const workWord = () => s.notes.find((n) => n.sent)?.target.label.split(' · ')[0] ?? 'The part';
+  /** The person's hand is on the app (the pointer is over it, or it has the focus): what moves the part then is theirs. */
+  const handOn = () => { const f = s.app?.frame(); return !!f && (f.matches(':hover') || document.activeElement === f); };
+  /**
+   * The part being worked on is out of view (follow-work.ts, for the running app): the app is asked to show it (`reveal`: a jump, or the app's own smooth scroll) unless the person has
+   * the app (their hand moved it: a part that moves while the pointer is on the app and Studio has not asked is theirs) or is pointing, carrying the character or has a note open; then a
+   * line at the frame's edge says so, with Show. It is left alone while it is in view for a moment: the line comes after the part has been out of view for a beat.
+   */
+  const follow = (skip: boolean) => {
+    const now = performance.now(), out = !!s.edge && !skip && !s.draft;
+    if (!out) {
+      if (s.out && !s.edge && !skip) { s.paused = false; visit(); }   // the part is in view again (shown, or the person scrolled it back): following is back, and the character goes to it
+      s.out = 0;
+      if (s.pill?.dataset.kind === 'away') pill(null);
+      return;
+    }
+    s.out ||= now;
+    if (!s.paused && !s.aiming && !carrying() && now - s.revealAt > 700) { s.revealAt = now; s.roomed = false; post({ type: 'reveal', ...(s.working ? { note: s.notes.find((n) => n.sent)?.id } : {}) }); }
+    if (now - s.out > (s.paused ? 350 : 900)) pill('away', `${workWord()} is ${s.edge === 'above' || s.edge === 'below' ? s.edge : 'out of view'}`);
+  };
   /**
    * The ghost: an invisible box over the part, which the character stands on and follows, or, where the character was let go on the app, a small spot there (where the
    * person put it, drawn small, until the note opens and it hops to its seat). Out of view it is on the frame's edge nearest the part.
    */
   function placeGhost() {
     const g = s.ghost!, b = frameBox(), spot = !!s.drop, part = s.part && (s.draft || s.working) ? s.part : null;
-    if (!b || s.app?.off() || !(spot || part)) { g.removeAttribute('data-on'); g.removeAttribute('data-cinder-small'); s.edge = ''; if (s.pill?.dataset.kind === 'away') pill(null); return; }
+    if (!b || s.app?.off() || !(spot || part)) { g.removeAttribute('data-on'); g.removeAttribute('data-cinder-small'); s.edge = ''; follow(true); return; }
     const v = visible(b.f), R = spot ? [s.drop![0] - 12, s.drop![1], 24, 2] : toStudio(b.r, b.k, part!);
     const l = between(R[0], v.l, v.r), r = between(R[0] + R[2], v.l, v.r), t = between(R[1], v.t, v.b), bt = between(R[1] + R[3], v.t, v.b);
     const w = Math.max(r - l, 2), h = Math.max(bt - t, 2);
@@ -270,8 +292,7 @@ function makePointer(ui: Ui) {
     g.setAttribute('data-on', ''); g.toggleAttribute('data-cinder-small', spot);
     s.fit = R[1] >= v.t && R[1] <= v.b;
     s.edge = R[1] + R[3] < v.t ? 'above' : R[1] > v.b ? 'below' : R[0] + R[2] < v.l ? 'left' : R[0] > v.r ? 'right' : '';
-    if (s.edge && !spot && !s.draft) pill('away', `${workWord()} is ${s.edge === 'above' || s.edge === 'below' ? s.edge : 'out of view'}`);
-    else if (s.pill?.dataset.kind === 'away') pill(null);
+    follow(spot);
   }
   /** The line over the frame sits at its top, or at its bottom for a part that is below. */
   function placePill() {
@@ -639,8 +660,14 @@ function makePointer(ui: Ui) {
       const g = new Set(m.gone);
       if (g.size !== s.lostN.size || [...g].some((i) => !s.lostN.has(i))) { s.lostN = g; emitNotes(); }
       if (s.working && !s.draft) {   // the part being worked on: the character goes to it where there is room
-        const first = !s.part;
+        const first = !s.part, was = s.part;
         s.part = m.work?.rect ?? null; s.clear = m.work?.clear ?? null;
+        if (was && s.part && Math.abs(was[1] - s.part[1]) > 6 && performance.now() - s.revealAt > 900 && handOn()) s.paused = true;   // it moved and Studio did not ask: the person has the app, and following waits
+        if (!s.roomed && s.part && s.part[1] + s.part[3] > 0) {   // shown by `reveal` (to the edge): moved down a little, so the character has room above it
+          s.roomed = true;
+          const lack = APP_ROOM - s.part[1];
+          if (lack > 8) post({ type: 'scroll', x: s.part[0] + s.part[2] / 2, y: Math.max(s.part[1], 0) + 4, dx: 0, dy: -lack });
+        }
         if (first && s.part) visit(); else if (!s.part && s.ghost && keeps(s.ghost)) void P.current.cinder?.home();
         wake();
       }
@@ -671,7 +698,7 @@ function makePointer(ui: Ui) {
   /** The request with notes went: aiming is over, the pins stay and the character works at the first of them until the change ends (`settle`), or the notes come back. */
   const work = () => {
     end(false);
-    s.working = true; s.ran = false; s.part = null; s.clear = null;
+    s.working = true; s.ran = false; s.part = null; s.clear = null; s.paused = false;   // a run begins: following is back
     clearTimeout(s.workTimer); s.workTimer = setTimeout(() => settle(false, true), 20_000);   // a change that was never seen to run (it ended before it was read) does not leave the pins on
     visit(); wake();
   };
@@ -754,7 +781,7 @@ function makePointer(ui: Ui) {
     g.className = 's-point-at'; g.setAttribute('aria-hidden', 'true');
     tg.className = 's-point-tag'; tg.setAttribute('aria-hidden', 'true');
     bd.className = 's-point-band'; bd.setAttribute('aria-hidden', 'true');
-    pl.addEventListener('click', () => post({ type: 'reveal', ...(s.working && !s.draft ? { note: s.notes.find((n) => n.sent)?.id } : {}) }));
+    pl.addEventListener('click', () => { s.paused = false; s.revealAt = performance.now(); post({ type: 'reveal', ...(s.working && !s.draft ? { note: s.notes.find((n) => n.sent)?.id } : {}) }); });
     st.className = 'k-sr'; st.setAttribute('role', 'status'); st.setAttribute('aria-live', 'polite');
     document.body.append(o, g, tg, bd, pl, st);
     const vv = window.visualViewport, keyboard = () => document.documentElement.style.setProperty('--kb', `${vv ? Math.max(0, Math.round(innerHeight - vv.height - vv.offsetTop)) : 0}px`);   // how much of the window a phone's keyboard covers: the note's sheet sits above it

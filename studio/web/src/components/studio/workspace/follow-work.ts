@@ -51,6 +51,7 @@ export type WorkOpts = {
   quiet?: boolean;
 };
 type Piece = WorkOpts & { el: Element; at: number };
+const idOf = (p: Pick<WorkOpts, 'run' | 'key'>) => `${p.run}:${p.key}`;
 type Gone = { el: Element; noun: string; verb: string };
 type Lane = {
   /** The scroller; none for a phone's tab. */
@@ -80,7 +81,8 @@ type Lane = {
 const S = {
   pieces: new Map<string, Piece>(),
   lanes: new Map<Element | string, Lane>(),
-  owner: null as Lane | null,
+  /** The piece the character is working on: the one a run last sent it to (the key of `pieces`). */
+  lead: '',
   host: null as { tab: () => Tab; open: (t: Tab) => void } | null,
   region: null as HTMLElement | null,
   said: { text: '', at: 0, timer: 0 as ReturnType<typeof setTimeout> | 0 },
@@ -167,7 +169,6 @@ function lane(key: Element | string, sc: HTMLElement | null, tab: Tab | undefine
 }
 function retire(key: Element | string, l: Lane) {
   l.glide?.stop(); l.off(); l.line.remove(); S.lanes.delete(key);
-  if (S.owner === l) S.owner = null;
 }
 
 /* ---------------- the glide ---------------- */
@@ -225,10 +226,11 @@ function settle(l: Lane, ps: Piece[], now: number) {
   const n = l.built.length, more = latest?.more?.() ?? 0, name = latest ? `${latest.say}${more ? ` and ${more} more` : ''}` : `${n} ${l.built[0].noun}${n === 1 ? '' : 's'} ${l.built[0].verb}`;
   if (l.visible) { setLine(l.line, 'away', name, l.tab ? (l.tab === 'panel' ? 'right' : 'left') : edgeOf(target)); place(l); } else setLine(l.line, null);
   // the character stands where the work can be seen from: on the piece, or on the line while the piece is out of view and following is paused
-  if (S.owner === l && latest) {
-    const want = l.visible && out ? l.line : latest.el;   // the line fades a moment after the piece is in view again: the character is on the piece by then
+  const lead = ps.find((p) => idOf(p) === S.lead);
+  if (lead) {
+    const want = l.visible && out ? l.line : lead.el;   // the line fades a moment after the piece is in view again: the character is on the piece by then
     if (want !== l.sent) { l.sent = want; void cinderNow()?.work(want); }
-    if (l.visible) cinderNow()?.attend(target, 700);
+    if (l.visible) cinderNow()?.attend(lead.el, 700);
   }
 }
 
@@ -237,9 +239,9 @@ function place(l: Lane) {
   if (!l.visible || !w) return;
   let x: number, y: number;
   if (l.tab) {
-    const bar = document.querySelector('.s-tabs')?.getBoundingClientRect();
+    const bar = document.querySelector('.s-tabs')?.getBoundingClientRect(), composer = document.querySelector('.s-composer')?.getBoundingClientRect();   // above the tab bar; where the conversation shows, above its composer (its buttons are not covered)
     if (!bar) return;
-    x = bar.left + (bar.width - w) / 2; y = bar.top - 8 - h;
+    x = bar.left + (bar.width - w) / 2; y = (composer?.height ? composer.top : bar.top) - 8 - h;
   } else {
     const v = clipOf([l.sc!, ...scrollersOf(l.sc!)]), e = p.dataset.edge;
     x = e === 'left' ? v.l + PAD : e === 'right' ? v.r - PAD - w : v.l + (v.r - v.l - w) / 2;
@@ -295,16 +297,16 @@ function say(text: string) {
 export function followWork(el: Element | null | undefined, o: WorkOpts): Promise<boolean> {
   const c = cinderNow();
   if (!el || !c) return Promise.resolve(false);
-  const p: Piece = { ...o, el, at: S.pieces.get(`${o.run}:${o.key}`)?.at ?? performance.now() };
+  const p: Piece = { ...o, el, at: S.pieces.get(idOf(o))?.at ?? performance.now() };
   if (!el.getClientRects().length && !(S.host && tabOf(el) && narrow())) return Promise.resolve(false);   // not drawn and not on a phone's other tab: a folded pane
-  S.pieces.set(`${o.run}:${o.key}`, p);
+  S.pieces.set(idOf(o), p);
   const l = laneFor(p);
   if (!o.quiet || ![...S.pieces.values()].some((x) => !x.quiet)) say(o.say);   // a piece that is only told is said when it is all there is
   wake();
   if (o.quiet) { if (l && l.run !== o.run) { l.run = o.run; l.paused = null; l.built = []; l.over = false; } tick(); return Promise.resolve(false); }
-  if (!l) { S.owner = null; return c.work(el); }
+  S.lead = idOf(o);
+  if (!l) return c.work(el);
   if (l.run !== o.run) { l.run = o.run; l.paused = null; l.built = []; l.over = false; }
-  S.owner = l;
   l.sent = l.visible ? l.line : el;
   const landed = c.work(l.sent);
   tick();
@@ -312,7 +314,7 @@ export function followWork(el: Element | null | undefined, o: WorkOpts): Promise
 }
 /** The piece is made. Out of view while following is paused, it is counted on the line until it is seen. */
 export function workDone(run: string, key: string, noun: string, verb: string) {
-  const k = `${run}:${key}`, p = S.pieces.get(k);
+  const k = idOf({ run, key }), p = S.pieces.get(k);
   if (!p) return;
   S.pieces.delete(k);
   const l = laneFor(p);
@@ -338,7 +340,7 @@ export function useFollowWork(tab: Tab, open: (t: Tab) => void) {
       for (const [k, l] of [...S.lanes]) retire(k, l);
       clearInterval(S.timer || undefined); S.timer = 0; cancelAnimationFrame(S.raf); S.raf = 0;
       clearTimeout(S.said.timer || undefined); S.said = { text: '', at: 0, timer: 0 };
-      S.pieces.clear(); S.owner = null; S.host = null; S.region = null; S.tabs = ''; r.remove();
+      S.pieces.clear(); S.lead = ''; S.host = null; S.region = null; S.tabs = ''; r.remove();
     };
   }, []);
 }

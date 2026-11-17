@@ -380,8 +380,9 @@ export class PlanRun {
     if (!c || !el) return;
     ++this.cgen;
     c.mood('working');
+    const zoomed = document.querySelector(`.s-pm[data-open][data-page="${CSS.escape(id)}"] .s-pg`);   // a page zoomed into: the piece is its diagram, which is what can be seen of it
     const d = this.board.data(), name = (id.startsWith('rec:') ? d?.records.find((r) => 'rec:' + r.id === id)?.name : d?.nodes.find((n) => n.id === id)?.name) ?? '';
-    void followWork(el, { run: this.id, key: id, say: verb === 'Choosing a look' ? verb : `${verb} ${name}`.trim() });
+    void followWork(zoomed ?? el, { run: this.id, key: id, say: verb === 'Choosing a look' ? verb : `${verb} ${name}`.trim() });
   }
   /** Pieces made: if one was out of view while the view was held still, it is counted on the line until it is seen. */
   protected cooled(...ids: string[]) { for (const id of ids) workDone(this.id, id, id.startsWith('rec:') ? 'record' : 'page', 'planned'); }

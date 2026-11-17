@@ -337,7 +337,7 @@ export function PlanPageZoom({ slug, data, node, model, picked, onPick, onSay, p
 
   return (
     <div
-      ref={root} className="s-pm" role="region" aria-label={`${node.name}, a page of the plan`} tabIndex={-1} data-instant={instant ? '' : undefined}
+      ref={root} className="s-pm" data-page={node.id} role="region" aria-label={`${node.name}, a page of the plan`} tabIndex={-1} data-instant={instant ? '' : undefined}
       onPointerDown={(e) => { if (asking && !(e.target as Element).closest('.s-pg__asks, .s-pg__q')) setAsking(null); }}   // a press anywhere else closes an open mark
     >
       <div ref={plane} className="s-pm__plane">
