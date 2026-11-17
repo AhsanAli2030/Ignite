@@ -164,6 +164,10 @@ model BuildJob {
   title        String?
   /// A CHANGE: the keys of the project's images the person attached to the request (a JSON array of strings, at most six).
   assets       Json?
+  /// What the person pointed at when they asked (a `Target`, with `found` set by the API); null when nothing was.
+  target       Json?
+  /// The notes the person wrote at parts of the app with a change (a JSON array of `Note`, at most twelve), in the order they were numbered.
+  notes        Json?
   /// How Claude was paid for this build: "subscription" (the logged-in Claude plan) or "api-key".
   billing      String    @default("api-key")
   status       JobStatus @default(QUEUED)

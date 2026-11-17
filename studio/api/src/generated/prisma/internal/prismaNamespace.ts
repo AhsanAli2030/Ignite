@@ -1235,6 +1235,8 @@ export const BuildJobScalarFieldEnum = {
   pagePath: 'pagePath',
   title: 'title',
   assets: 'assets',
+  target: 'target',
+  notes: 'notes',
   billing: 'billing',
   status: 'status',
   phase: 'phase',
