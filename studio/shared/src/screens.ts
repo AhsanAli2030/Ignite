@@ -73,5 +73,27 @@ export function buildLead(b: Pick<Brief, 'roles'>, plan: Pick<ScreensPlan, 'page
   return page ? { page, because: null } : null;
 }
 
+/** A route or address as its decoded segments, without query, hash or trailing slashes (a malformed escape is kept as written). */
+const segments = (s: string) => s.split(/[?#]/)[0].split('/').filter(Boolean).map((x) => { try { return decodeURIComponent(x); } catch { return x; } });
+
+/**
+ * The page a real address (`/orders/A%2F1?tab=x`) is, among the plan's routes. An exact path wins; else a `[name]` segment matches one
+ * segment, and its decoded value is `params.name`. `null`: no page has that address.
+ */
+export function pageAt<P extends { path: string }>(pages: P[], address: string): { page: P; params: Record<string, string> } | null {
+  const at = segments(address);
+  const read = (route: string[], loose: boolean) => {
+    if (route.length !== at.length) return null;
+    const params: Record<string, string> = {};
+    for (const [i, seg] of route.entries()) {
+      const name = loose ? /^\[(.+)\]$/.exec(seg)?.[1] : undefined;
+      if (name) params[name] = at[i]; else if (seg !== at[i]) return null;
+    }
+    return params;
+  };
+  for (const loose of [false, true]) for (const page of pages) { const params = read(segments(page.path), loose); if (params) return { page, params }; }
+  return null;
+}
+
 /** A build page's progress, as its card on the Build page shows it. */
 export type PageState = 'planned' | 'writing' | 'checking' | 'fixing' | 'ready' | 'failed';

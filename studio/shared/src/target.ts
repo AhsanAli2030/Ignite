@@ -20,7 +20,9 @@ export type Target = {
   inside?: string[];              // a box: the marks of the outermost parts that lie wholly inside it
   view?: { w: number; h: number; scroll: [number, number]; theme: 'light' | 'dark' };
   label: string;                  // what the chip says
+  text?: string;                  // studio: the words the piece showed when it was picked (at most 200): checked against the plan before a position is believed
   shot?: string;                  // set by the API: the picture's file
+  found?: boolean;                // set by the API: the piece was found, and the agent was given it
 };
 
 const text = z.string().max(TARGET_TEXT_CAP);
@@ -37,8 +39,10 @@ export const targetSchema: z.ZodType<Target> = z.object({
   inside: z.array(text).max(48).optional(),
   view: z.object({ w: z.number(), h: z.number(), scroll: z.tuple([z.number(), z.number()]), theme: z.enum(['light', 'dark']) }).optional(),
   label: z.string().min(1).max(TARGET_LABEL_CAP),
+  text: text.optional(),
   rev: text.optional(),
   shot: text.optional(),
+  found: z.boolean().optional(),
 });
 
 /** One note of a request made with several: its words, and the part of the app it is about (the request's `notes`, in the order they were numbered). */
@@ -47,3 +51,16 @@ export const NOTES_MAX = 12;
 export type Note = { text: string; target: Target };
 export const noteSchema: z.ZodType<Note> = z.object({ text: z.string().trim().min(1).max(NOTE_TEXT_CAP), target: targetSchema });
 export const notesSchema: z.ZodType<Note[]> = z.array(noteSchema).max(NOTES_MAX);
+
+/** A target as the API read it, for the agent (docs/superpowers/specs/2026-11-15-pointing-design.md, "Resolving a target into context"). `data`: what the piece is, by its kind; `why`: one plain sentence for the agent when `exact` is false. */
+export type Resolved = {
+  label: string;
+  kind: 'page' | 'part' | 'section' | 'record' | 'question' | 'sentence' | 'mention' | 'run' | 'element' | 'area';
+  exact: boolean;
+  data: unknown;
+  text?: string;
+  why?: string;
+};
+export type ResolvedNote = { n: number; text: string; about: Resolved };
+/** What is stored with a request: the resolved target and notes. */
+export type ResolvedFile = { target?: Resolved; notes?: ResolvedNote[] };
