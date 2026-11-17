@@ -172,13 +172,14 @@ function build(o: LiveOptions, mod: typeof import('./stage'), stage: Stage, hook
   };
   const SIZES = [1, .9, .8, .7, .6];
   /**
-   * The size at a spot `px` along el's edge: the largest of 1, .9, .8, .7 and .6 at which its eyes show (`room - 6 >= peek * size`, the room measured for that size's footprint,
+   * The size at a spot `px` along el's edge (the smallest, on a perch marked `data-cinder-small`): the largest of 1, .9, .8, .7 and .6 at which its eyes show (`room - 6 >= peek * size`, the room measured for that size's footprint,
    * standing where it would stand at that size), else .6; and the room there. A `kept` size, and only that, stays until the room passes its threshold by 3 px (a size picked
    * fresh needs the exact threshold); only that size and the next are measured: a bigger footprint never has more room than a smaller one.
    */
   function sizeAt(el: Element, px: number, chain: Element[], kept?: number) {
     const r = el.getBoundingClientRect(), c = clipOf(chain), slop = kept === undefined ? 0 : 3;
     const at = (s: number) => roomAt(spotX(r, px, s, c), r.top, foot(s), c.t, el), need = (s: number) => L.peek * s + 6;
+    if (el.hasAttribute('data-cinder-small')) return { size: SIZES[SIZES.length - 1], room: at(SIZES[SIZES.length - 1]) };   // a perch the page marks small (a spot the person put it on, over what they are writing about): the smallest size, whatever the room
     let i = kept === undefined ? 0 : SIZES.indexOf(kept), room = at(SIZES[i]);
     const start = i;
     if (room < need(SIZES[i]) - slop) while (i < SIZES.length - 1) { room = at(SIZES[++i]); if (room >= need(SIZES[i])) break; }
