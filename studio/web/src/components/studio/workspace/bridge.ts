@@ -9,8 +9,8 @@
  * into at any element, not only the parts it marks. Studio asks, the app draws the outlines itself (the one under the pointer, the pick, a dragged
  * area and what it caught, the pin of each note) and answers with what is there:
  *
- *   Studio → app  aim { x?, y? } | pick { x?, y? } | box { x, y, w, h } | step { dir, fresh? } | widen { dir } or { to } | track { marks, path, off? } | notes { list, work? } | scroll { x, y, dx, dy, fling? } | reveal { pad? } | clear { keep? }      (each answered one with `n`, which the answer repeats)
- *   app → Studio  over { n, marks, element, path?, chain?, level?, rev, clear?, wrapped?, outside? } | picked { n, marks, element, path?, chain?, level?, area?, inside?, count?, rev, view, clear? } | rect { rect, aimed, gone, clear? } | noted { gone, work? } | key { key, at? }
+ *   Studio → app  aim { x?, y? } | pick { x?, y? } | box { x, y, w, h } | step { dir, fresh? } | widen { dir } or { to } | track { marks, path, off? } | notes { list (a note with `hold: true` is not drawn: its pin's place is told, `noted.held`), work? } | scroll { x, y, dx, dy, fling? } | reveal { pad? } | clear { keep? }      (each answered one with `n`, which the answer repeats)
+ *   app → Studio  over { n, marks, element, path?, chain?, level?, rev, clear?, wrapped?, outside? } | picked { n, marks, element, path?, chain?, level?, area?, inside?, count?, rev, view, clear? } | rect { rect, aimed, gone, clear? } | noted { gone, work?, held? } | key { key, at? }
  *
  * Everything the app says is data: it is read here into a `Hit` with every string capped, and anything else is dropped. A part's `rect` is in the
  * frame's own pixels. A Hit with no `element` is the page itself (nothing under the pointer is an element).
@@ -50,7 +50,7 @@ export type Hit = {
 export type FromAppMsg =
   | { type: 'over' | 'picked'; n: number; hit: Hit }
   | { type: 'rect'; rect: Rect | null; aimed: boolean; gone: boolean; clear?: [number, number][] }
-  | { type: 'noted'; gone: number[]; work?: { id: number; rect: Rect; clear?: [number, number][] } }
+  | { type: 'noted'; gone: number[]; work?: { id: number; rect: Rect; clear?: [number, number][] }; held?: { id: number; at: [number, number] } }
   | { type: 'key'; key: string; at: [number, number] | null };
 
 const str = (v: unknown, max: number) => (typeof v === 'string' && v ? v.slice(0, max) : undefined);
@@ -118,8 +118,8 @@ export function useBridge(appUrl: string) {
         if (num(m.n)) heard.current.forEach((f) => f({ type: m.type as 'over' | 'picked', n: m.n as number, hit: hitOf(m) }));
       } else if (m.type === 'rect') heard.current.forEach((f) => f({ type: 'rect', rect: rectOf(m.rect), aimed: m.aimed === true, gone: m.gone === true, clear: clearOf(m.clear) }));
       else if (m.type === 'noted') {
-        const w = m.work as Record<string, unknown> | undefined, rect = w && rectOf(w.rect);
-        heard.current.forEach((f) => f({ type: 'noted', gone: Array.isArray(m.gone) ? m.gone.filter(num) : [], work: w && rect && num(w.id) ? { id: w.id, rect, clear: clearOf(w.clear) } : undefined }));
+        const w = m.work as Record<string, unknown> | undefined, rect = w && rectOf(w.rect), h = m.held as Record<string, unknown> | undefined;
+        heard.current.forEach((f) => f({ type: 'noted', gone: Array.isArray(m.gone) ? m.gone.filter(num) : [], work: w && rect && num(w.id) ? { id: w.id, rect, clear: clearOf(w.clear) } : undefined, held: h && num(h.id) && Array.isArray(h.at) && num(h.at[0]) && num(h.at[1]) ? { id: h.id, at: [h.at[0], h.at[1]] } : undefined }));
       }
       else if (m.type === 'key' && typeof m.key === 'string') heard.current.forEach((f) => f({ type: 'key', key: (m.key as string).slice(0, 8), at: Array.isArray(m.at) && num(m.at[0]) && num(m.at[1]) ? [m.at[0], m.at[1]] : null }));
     };

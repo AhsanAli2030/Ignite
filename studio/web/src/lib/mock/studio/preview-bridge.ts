@@ -23,7 +23,7 @@ function bridgeMain(base: string) {
   /** Where an element is, as Studio keeps it for a note: the marks and path find it, its tag and the start of its words say it is still the one (a path is only a position: take a sibling away and it points at the next). */
   type Addr = { marks: string[]; path: number[]; tag?: string; text?: string };
   type Cur = { levels: Element[]; i: number; page: boolean; key: Addr };
-  type Entry = Addr & { id: number; n: number; off?: Box; el: Element | null };
+  type Entry = Addr & { id: number; n: number; off?: Box; el: Element | null; hold?: boolean };
   type Area = { anchor: Element | null; off: Box; fixed: Box; caught: Element[]; key: Addr };
   const ancestors = (location as Location & { ancestorOrigins?: DOMStringList }).ancestorOrigins;
   let parentOrigin: string | null = null;
@@ -188,6 +188,8 @@ function bridgeMain(base: string) {
   // ---- the outlines: one overlay, click-through, rings placed by transform; only opacity fades, and the pick's settle is a spring
   let dock: HTMLElement | null = null, k = 1, kv = 0, raf = 0, last = 0, themeAt = 0;
   const rings = new Map<string, HTMLElement>(), shown = new Map<string, string>(), used = new Set<string>();
+  const pops = new Map<string, { k: number; kv: number }>();   // a pin's number as it pops in: its scale, on a spring that overshoots a little
+  let popAt = 0;
   const overlay = () => {
     if (dock) return dock;
     const css = document.createElement('style');
@@ -200,7 +202,7 @@ function bridgeMain(base: string) {
     let o = rings.get(key);
     if (!o) {   // an outline is for the eye; a pin has a name, for a screen reader
       o = document.createElement('div'); o.className = '__r'; o.dataset.t = t;
-      if (t === 'pin') { o.setAttribute('role', 'img'); o.append(document.createElement('i')); } else o.setAttribute('aria-hidden', 'true');
+      if (t === 'pin') { o.setAttribute('role', 'img'); o.append(document.createElement('i')); if (!reduced()) { pops.set(key, { k: .4, kv: 0 }); popAt = 0; } } else o.setAttribute('aria-hidden', 'true');   // a new pin's number pops in
       overlay().append(o); rings.set(key, o);
     }
     return o;
@@ -232,20 +234,23 @@ function bridgeMain(base: string) {
     }
     return cornerAt(st.k, l, tp, rt, bt, W, H);
   };
+  let held: { id: number; at: [number, number] } | null = null;   // where a note's pin would go, for a note Studio asked to hold back (it throws something there first)
   /** A ring round `r` (x, y, w, h), 4px off it; where it is flush with the page's edge the ring stays inside, so it still shows. */
-  const put = (key: string, t: string, r: Box, radius = 0, n?: number) => {
-    const o = ring(key, t), W = document.documentElement.clientWidth, H = document.documentElement.clientHeight, s = t === 'sel' ? k : 1;
+  const put = (key: string, t: string, r: Box, radius = 0, n?: number, hold?: number) => {
+    const W = document.documentElement.clientWidth, H = document.documentElement.clientHeight, s = t === 'sel' ? k : 1;
     const inset = t === 'caught' || t === 'area' ? 0 : 4;   // a drawn box is where it was drawn
     const l = r[0] >= 0 ? Math.max(r[0] - inset, 0) : r[0] - inset, tp = r[1] >= 0 ? Math.max(r[1] - inset, 0) : r[1] - inset;
     const rt = r[0] + r[2] <= W ? Math.min(r[0] + r[2] + inset, W) : r[0] + r[2] + inset, bt = r[1] + r[3] <= H ? Math.min(r[1] + r[3] + inset, H) : r[1] + r[3] + inset;
-    const [cx, cy] = n === undefined ? [l, tp] : numberAt(key, l, tp, rt, bt, W, H), dx = cx - l, dy = cy - tp, sig = [l, tp, rt, bt, s, n, radius, dx, dy].join();
+    const [cx, cy] = n === undefined ? [l, tp] : numberAt(key, l, tp, rt, bt, W, H), dx = cx - l, dy = cy - tp;
+    if (hold !== undefined) { held = { id: hold, at: [cx, cy] }; return; }   // told where, not drawn
+    const o = ring(key, t), pk = pops.get(key)?.k ?? 1, sig = [l, tp, rt, bt, s, n, radius, dx, dy, pk].join();
     if (shown.get(key) !== sig) {
       shown.set(key, sig);
       o.style.borderRadius = `${radius + inset}px`;
       o.style.width = `${rt - l}px`; o.style.height = `${bt - tp}px`;
       o.style.transform = `translate3d(${l}px,${tp}px,0) scale(${s})`;
       const i = o.firstElementChild as HTMLElement | null;
-      if (i) { i.textContent = String(n); i.style.transform = `translate(${dx}px,${dy}px)`; o.setAttribute('aria-label', `Note ${n}`); }   // the number's centre is on the ring's corner the margin puts it at
+      if (i) { i.textContent = String(n); i.style.transform = `translate(${dx}px,${dy}px) scale(${pk})`; o.setAttribute('aria-label', `Note ${n}`); }   // the number's centre is on the ring's corner the margin puts it at
     }
     if (!o.hasAttribute('data-on')) o.setAttribute('data-on', '');
     used.add(key);
@@ -261,6 +266,12 @@ function bridgeMain(base: string) {
   const frame = (now: number) => {
     raf = 0; tick = now;
     if (springing) last = settle(now, last || now - 16);
+    if (pops.size) {   // damped to .62 of critical, response .3 s: the number overshoots by a few percent and settles
+      const w = 2 * Math.PI / .3, dt = Math.min((now - (popAt || now - 16)) / 1000, .05);
+      popAt = now;
+      for (const [key, p] of pops) { p.kv += (-w * w * (p.k - 1) - 2 * .62 * w * p.kv) * dt; p.k += p.kv * dt; if (Math.abs(p.k - 1) < .002 && Math.abs(p.kv) < .02) pops.delete(key); }
+    }
+    held = null;
     if (scrolled && cur && !cur.page && pt) {   // what is under a pointer that has not moved changes as the page scrolls
       const u = unitAt(pt.x, pt.y);
       if (!u || levelOf(u) !== levelOf(cur)) { cur = u; tell('over', answer(u, { n: 0 })); }
@@ -285,7 +296,7 @@ function bridgeMain(base: string) {
       const r = e.el && rectOf(e.el);
       if (!e.el || !r) { gone.push(e.id); continue; }
       const q: Box = e.off ? [r[0] + e.off[0], r[1] + e.off[1], e.off[2], e.off[3]] : r;
-      put(`p${e.id}`, 'pin', q, e.off ? 0 : radius(e.el), e.n);
+      put(`p${e.id}`, 'pin', q, e.off ? 0 : radius(e.el), e.n, e.hold ? e.id : undefined);
       if (e.id === work) w = { id: e.id, rect: q };
     }
     for (const [key, o] of rings) {
@@ -303,9 +314,9 @@ function bridgeMain(base: string) {
     }
     const wk = w ? w.rect.map(Math.round).join() : '';
     if (w && workFor !== wk && now - workAt > 120) { workV = clearAbove(w.rect); workFor = wk; workAt = now; sentNotes = ''; }
-    const sn = `${gone.join()}|${wk}`;
-    if ((notes.length || sentNotes) && sn !== sentNotes) { sentNotes = sn; tell('noted', { gone, ...(w ? { work: { id: w.id, rect: w.rect, clear: workV } } : {}) }); }
-    if (cur || sel || area || lost || notes.length || springing) raf = requestAnimationFrame(frame);
+    const hd = held as { id: number; at: [number, number] } | null, sn = `${gone.join()}|${wk}|${hd ? `${hd.id},${hd.at.map(Math.round)}` : ''}`;
+    if ((notes.length || sentNotes) && sn !== sentNotes) { sentNotes = sn; tell('noted', { gone, ...(w ? { work: { id: w.id, rect: w.rect, clear: workV } } : {}), ...(hd ? { held: hd } : {}) }); }
+    if (cur || sel || area || lost || notes.length || springing || pops.size) raf = requestAnimationFrame(frame);
   };
   /** Draws now, in the task that changed what is drawn, not a frame later. */
   const run = () => { cancelAnimationFrame(raf); raf = 0; frame(performance.now()); };
@@ -346,7 +357,7 @@ function bridgeMain(base: string) {
   const addrIn = (x: Record<string, unknown>): Addr | null => (Array.isArray(x?.marks) && Array.isArray(x.path)
     ? { marks: x.marks.filter((m): m is string => typeof m === 'string'), path: x.path.filter(finite), tag: str(x.tag, 24), text: str(x.text, 60) } : null);
   const offIn = (v: unknown) => (Array.isArray(v) && v.length === 4 && v.every(finite) ? v as Box : undefined);
-  const entries = (v: unknown): Entry[] => (Array.isArray(v) ? v.slice(0, 24).flatMap((x: Record<string, unknown>) => { const a = addrIn(x); return a && finite(x.id) && finite(x.n) ? [{ ...a, id: x.id, n: x.n, off: offIn(x.off), el: null }] : []; }) : []);
+  const entries = (v: unknown): Entry[] => (Array.isArray(v) ? v.slice(0, 24).flatMap((x: Record<string, unknown>) => { const a = addrIn(x); return a && finite(x.id) && finite(x.n) ? [{ ...a, id: x.id, n: x.n, off: offIn(x.off), el: null, hold: x.hold === true }] : []; }) : []);
   addEventListener('message', (e) => {
     const m = e.data;
     if (e.source !== parent || !TRUST.test(e.origin) || !m || m.source !== 'studio') return;
