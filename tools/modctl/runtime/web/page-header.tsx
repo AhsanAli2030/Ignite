@@ -24,12 +24,13 @@ export function crumbsFor(page: PageSpec, title: string): { label: string; href?
   return out;
 }
 
-export function HeaderActions({ actions, className }: { actions?: ActionLink[]; className?: string }) {
+/** `mark` is the header's address in the manifest (`pages/<id>/header`): action `i` is marked `<mark>/actions/<i>`. */
+export function HeaderActions({ actions, mark, className }: { actions?: ActionLink[]; mark?: string; className?: string }) {
   if (!actions?.length) return null;
   return (
     <div className={cn('flex flex-wrap items-center gap-2', className)}>
       {actions.map((a, i) => (
-        <Button key={a.label} asChild size="sm" variant={a.variant === 'outline' ? 'outline' : a.variant === 'ghost' ? 'ghost' : i === 0 ? 'default' : 'outline'} className="gap-1.5">
+        <Button key={a.label} asChild data-studio={mark && `${mark}/actions/${i}`} size="sm" variant={a.variant === 'outline' ? 'outline' : a.variant === 'ghost' ? 'ghost' : i === 0 ? 'default' : 'outline'} className="gap-1.5">
           <Link href={pathFor(a.page, {}, a.query)}>
             {a.icon && <Icon name={a.icon} />}
             {a.label}
@@ -77,7 +78,7 @@ export function PageHeader({ title, subtitle, header, page, className }: { title
           </div>
         </div>
       </div>
-      <HeaderActions actions={header?.actions} />
+      <HeaderActions actions={header?.actions} mark={page && `pages/${page.id}/header`} />
     </div>
   );
 }

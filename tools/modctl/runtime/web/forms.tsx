@@ -24,21 +24,18 @@ function Problem({ text }: { text?: string }) {
   );
 }
 
-/** The form fields of an entity, as controls (relations post their FK). */
-export function entityControls(entity: EntitySpec, fields?: string[], roles: readonly string[] = []): Control[] {
+/** The form fields of an entity, as controls (relations post their FK), each with its place (`k`) in the list it came from. */
+function controlsAt(entity: EntitySpec, fields?: string[], roles: readonly string[] = []): { c: Control; k: number }[] {
   // A scoped role's owner ("my" customer, "my" patient) is stamped by the API — never asked for.
   const mine = new Set(roles.map((r) => entity.owner[r]).filter(Boolean));
-  return (fields ?? entity.form)
-    .filter((n) => !mine.has(n))
-    .map((n) => entity.fields[n])
-    .filter(Boolean)
-    .map((f) => controlFromField(entity, f));
+  return (fields ?? entity.form).flatMap((n, k) => (!mine.has(n) && entity.fields[n] ? [{ c: controlFromField(entity, entity.fields[n]), k }] : []));
 }
 
 export function EntityForm({
   entity,
   record,
   fields,
+  mark,
   onSaved,
   onCancel,
   submitLabel,
@@ -46,13 +43,16 @@ export function EntityForm({
   entity: EntitySpec;
   record?: any;
   fields?: string[];
+  /** The form block's address in the manifest: each of its `fields` is marked `<mark>/fields/<k>`. */
+  mark?: string;
   onSaved?: (row: any) => void;
   onCancel?: () => void;
   submitLabel?: string;
 }) {
   const qc = useQueryClient();
   const roles = useRoles();
-  const controls = React.useMemo(() => entityControls(entity, fields, roles), [entity, fields, roles]);
+  const placed = React.useMemo(() => controlsAt(entity, fields, roles), [entity, fields, roles]);
+  const controls = React.useMemo(() => placed.map((x) => x.c), [placed]);
   const [values, setValues] = React.useState<Record<string, any>>(() =>
     Object.fromEntries(controls.map((c) => [c.name, record ? (record[c.name] ?? null) : initialValue(c)])),
   );
@@ -80,8 +80,8 @@ export function EntityForm({
   return (
     <form onSubmit={submit} className="grid gap-4">
       <div className="grid gap-4 sm:grid-cols-2">
-        {controls.map((c) => (
-          <div key={c.name} className={c.type === 'text' || c.type === 'boolean' ? 'sm:col-span-2' : undefined}>
+        {placed.map(({ c, k }) => (
+          <div key={c.name} data-studio={fields && mark ? `${mark}/fields/${k}` : undefined} className={c.type === 'text' || c.type === 'boolean' ? 'sm:col-span-2' : undefined}>
             <FieldInput c={c} value={values[c.name]} onChange={(v) => setValues((s) => ({ ...s, [c.name]: v }))} />
           </div>
         ))}

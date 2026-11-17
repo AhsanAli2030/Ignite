@@ -420,7 +420,7 @@ function StorefrontHeader() {
   if (SPEC.design.header.layout === 'centered') {
     // Search · brand · tools on one row; the navigation centred on a second.
     return (
-      <header className="sticky top-0 z-40">
+      <header data-studio="navbar" className="sticky top-0 z-40">
         <AnnouncementBar />
         <div className="border-b border-border/70 bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/85">
           <div className="mx-auto grid h-16 max-w-7xl grid-cols-[1fr_auto_1fr] items-center gap-2 px-4 sm:h-[76px] sm:px-6">
@@ -450,7 +450,7 @@ function StorefrontHeader() {
     );
   }
   return (
-    <header className="sticky top-0 z-40">
+    <header data-studio="navbar" className="sticky top-0 z-40">
       <AnnouncementBar />
       <div className="border-b border-border/60 bg-background/80 backdrop-blur-xl supports-[backdrop-filter]:bg-background/70">
         <div className="mx-auto flex h-16 max-w-7xl items-center gap-2 px-4 sm:px-6">
@@ -481,7 +481,7 @@ function StorefrontFooter() {
   // A dark footer is a .dark subtree: it takes the design's dark palette, whatever the page's mode.
   const dark = SPEC.design.footer.tone === 'dark';
   return (
-    <footer className={cn('mt-[var(--ds-gap,5rem)] border-t', dark ? 'dark border-transparent bg-background text-foreground' : 'border-border/70 bg-muted/30')}>
+    <footer data-studio="footer" className={cn('mt-[var(--ds-gap,5rem)] border-t', dark ? 'dark border-transparent bg-background text-foreground' : 'border-border/70 bg-muted/30')}>
       {f?.trust?.length ? (
         <div className="border-b border-border/70">
           <ul className="mx-auto grid max-w-7xl gap-6 px-4 py-8 sm:grid-cols-2 sm:px-6 lg:grid-cols-4">
@@ -658,14 +658,14 @@ export function useMenu(sections: MenuSection[]) {
 }
 
 /** One scrollable row of menu entries, the active one scrolled into view: pills (phones) or underlined tabs. */
-function PillMenu({ sections, variant = 'pills' }: { sections: MenuSection[]; variant?: 'pills' | 'tabs' }) {
+function PillMenu({ sections, variant = 'pills', mark }: { sections: MenuSection[]; variant?: 'pills' | 'tabs'; mark?: string }) {
   const { visible, activeHref } = useMenu(sections);
   const ref = React.useRef<HTMLElement>(null);
   React.useEffect(() => {
     ref.current?.querySelector('[aria-current="page"]')?.scrollIntoView({ inline: 'center', block: 'nearest' });
   }, [activeHref]);
   return (
-    <nav ref={ref} aria-label={t('shell.sectionNav')} className="-mx-4 overflow-x-auto px-4 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+    <nav ref={ref} data-studio={mark} aria-label={t('shell.sectionNav')} className="-mx-4 overflow-x-auto px-4 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
       <ul className={cn('flex w-max', variant === 'tabs' ? 'gap-8' : 'gap-2')}>
         {visible
           .flatMap((s) => s.items)
@@ -696,10 +696,10 @@ function PillMenu({ sections, variant = 'pills' }: { sections: MenuSection[]; va
   );
 }
 
-function SideMenu({ sections, onNavigate }: { sections: MenuSection[]; onNavigate?: () => void }) {
+function SideMenu({ sections, onNavigate, mark }: { sections: MenuSection[]; onNavigate?: () => void; mark?: string }) {
   const { roles, visible, activeHref } = useMenu(sections);
   return (
-    <nav className="grid gap-6" aria-label={t('shell.sectionNav')}>
+    <nav data-studio={mark} className="grid gap-6" aria-label={t('shell.sectionNav')}>
       {visible.map((s) => (
         <div key={s.label}>
           <p className="mb-2 px-3 text-[11px] font-semibold uppercase tracking-[0.14em] text-muted-foreground/80">{s.label}</p>
@@ -834,7 +834,7 @@ function ConsoleSheet({ open, setOpen, menu, dark }: { open: boolean; setOpen: (
   );
 }
 
-function ConsoleShell({ surface, menu, children }: { surface: string; menu: MenuSection[]; children: React.ReactNode }) {
+function ConsoleShell({ surface, menu, mark, children }: { surface: string; menu: MenuSection[]; mark?: string; children: React.ReactNode }) {
   const [open, setOpen] = React.useState(false);
   const roles = useRoles();
   const { visible, activeHref } = useMenu(menu);
@@ -865,7 +865,7 @@ function ConsoleShell({ surface, menu, children }: { surface: string; menu: Menu
               <Menu className="h-5 w-5" />
             </Button>
             <Brand href={landingFor(roles)} />
-            <nav aria-label={t('shell.sectionNav')} className="ml-6 hidden items-center gap-1 lg:flex">
+            <nav data-studio={mark} aria-label={t('shell.sectionNav')} className="ml-6 hidden items-center gap-1 lg:flex">
               {visible.map((s) => (
                 <TopMenuSection key={s.label} section={s} roles={roles} activeHref={activeHref} />
               ))}
@@ -888,7 +888,7 @@ function ConsoleShell({ surface, menu, children }: { surface: string; menu: Menu
           <Brand href={landingFor(roles)} />
         </div>
         <div className="flex-1 overflow-y-auto px-3 pb-6 pt-3">
-          <SideMenu sections={menu} />
+          <SideMenu sections={menu} mark={mark} />
         </div>
         <div className="border-t border-border/70 p-3">
           <UserCard />
@@ -911,14 +911,14 @@ function ConsoleShell({ surface, menu, children }: { surface: string; menu: Menu
   );
 }
 
-function AccountShell({ menu, children }: { menu: MenuSection[]; children: React.ReactNode }) {
+function AccountShell({ menu, mark, children }: { menu: MenuSection[]; mark?: string; children: React.ReactNode }) {
   const user = useAuthStore((s) => s.user);
   if (SPEC.design.account.nav === 'tabs') {
     return (
       <div className="min-h-[calc(100vh-4rem)]">
         <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:py-10">
           <div className="mb-8 border-b border-border/70">
-            <PillMenu sections={menu} variant="tabs" />
+            <PillMenu sections={menu} variant="tabs" mark={mark} />
           </div>
           {children}
         </div>
@@ -939,12 +939,12 @@ function AccountShell({ menu, children }: { menu: MenuSection[]; children: React
                 </span>
               </div>
             )}
-            <SideMenu sections={menu} />
+            <SideMenu sections={menu} mark={mark} />
           </div>
         </aside>
         <div className="min-w-0">
           <div className="mb-6 lg:hidden">
-            <PillMenu sections={menu} />
+            <PillMenu sections={menu} mark={mark} />
           </div>
           {children}
         </div>
@@ -959,13 +959,14 @@ export function SurfaceLayout({ surface, children }: { surface: string; children
   const pathname = usePathname();
   const { page } = pageForPath(pathname);
   const menu = s?.menu ? (SPEC.menus[s.menu] ?? []) : [];
+  const menuMark = s?.menu ? `menus/${s.menu}` : undefined;
   // Split-screen auth pages render their own full-height layout (no store chrome).
   if (page?.layout === 'auth') return <AuthProvider>{children}</AuthProvider>;
   if (s?.layout === 'console') {
     return (
       <AuthProvider>
         <Gate roles={s.access === 'public' ? [] : s.access}>
-          <ConsoleShell surface={surface} menu={menu}>
+          <ConsoleShell surface={surface} menu={menu} mark={menuMark}>
             {children}
           </ConsoleShell>
         </Gate>
@@ -975,7 +976,7 @@ export function SurfaceLayout({ surface, children }: { surface: string; children
   const body =
     s?.layout === 'account' ? (
       <Gate roles={s.access === 'public' ? [] : s.access}>
-        <AccountShell menu={menu}>{children}</AccountShell>
+        <AccountShell menu={menu} mark={menuMark}>{children}</AccountShell>
       </Gate>
     ) : (
       children

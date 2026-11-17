@@ -341,4 +341,6 @@ export interface PageCtx {
   records: Record<string, any>;
   roles: string[];
   audience: 'staff' | 'customer';
+  /** A page block's address in the manifest (`pages/<id>/content/<i>`); the marks of its columns and fields extend it. Not set on a view page. */
+  mark?: string;
 }

@@ -104,7 +104,10 @@ export function EntityTable(o: TableOpts) {
     limit,
   };
   const query = useQuery({ queryKey: ['list', e.name, params], queryFn: () => api.list(e.name, params) });
-  const columns = (o.columns ?? e.list).filter((c) => c === 'state' || c === 'createdAt' || c === 'updatedAt' || e.fields[c]);
+  // a column, facet or tab is marked by its place in the manifest's list, taken before any is left out (the entity's own default list is not in the manifest)
+  const listed = (o.columns ?? e.list).map((c, k) => ({ c, k: o.columns ? k : undefined })).filter(({ c }) => c === 'state' || c === 'createdAt' || c === 'updatedAt' || e.fields[c]);
+  const columns = listed.map((x) => x.c);
+  const mark = (kind: 'columns' | 'facets' | 'tabs', k?: number) => (o.ctx.mark && k !== undefined ? `${o.ctx.mark}/${kind}/${k}` : undefined);
   const canCreate = o.create && hasAny(roles, e.access.create);
   const canEdit = o.edit && hasAny(roles, e.access.update);
   const canRemove = o.remove && hasAny(roles, e.access.delete);
@@ -150,13 +153,13 @@ export function EntityTable(o: TableOpts) {
           <Input value={q} onChange={(ev) => (setQ(ev.target.value), setPage(1))} placeholder={t('table.search.placeholder', { entities: e.plural })} className="h-9 w-56 rounded-lg pl-9" aria-label={t('table.search.label', { entities: e.plural })} />
         </div>
       )}
-      {(o.facets ?? []).map((name) => {
+      {(o.facets ?? []).map((name, fi) => {
         const f = e.fields[name];
         if (!f) return null;
         const key = f.type === 'relation' ? f.fk! : name;
         if (f.type === 'relation') {
           return (
-            <div key={name} className="w-52">
+            <div key={name} data-studio={mark('facets', fi)} className="w-52">
               <RelationSelect
                 c={{ name: key, label: f.label, type: 'ref', required: false, entity: f.target }}
                 value={facetValues[key] ?? null}
@@ -168,7 +171,7 @@ export function EntityTable(o: TableOpts) {
         const values = f.type === 'boolean' ? ['true', 'false'] : (f.values ?? []);
         return (
           <Select key={name} value={facetValues[key] || '__all__'} onValueChange={(v) => (setFacetValues((s) => ({ ...s, [key]: v === '__all__' ? '' : v })), setPage(1))}>
-            <SelectTrigger className="h-9 w-auto min-w-44 gap-2 rounded-lg" aria-label={f.label}>
+            <SelectTrigger data-studio={mark('facets', fi)} className="h-9 w-auto min-w-44 gap-2 rounded-lg" aria-label={f.label}>
               <SelectValue placeholder={f.label} />
             </SelectTrigger>
             <SelectContent>
@@ -200,7 +203,7 @@ export function EntityTable(o: TableOpts) {
                 {o.tabs.map((tb, i) => {
                   const n = tabCount(tb);
                   return (
-                    <TabsTrigger key={tb.label} value={String(i)} className="gap-1.5 rounded-lg">
+                    <TabsTrigger key={tb.label} value={String(i)} data-studio={mark('tabs', i)} className="gap-1.5 rounded-lg">
                       {tb.label}
                       {n !== undefined && <span className="rounded-full bg-muted-foreground/10 px-1.5 text-[11px] tabular-nums text-muted-foreground">{n}</span>}
                     </TabsTrigger>
@@ -230,6 +233,7 @@ export function EntityTable(o: TableOpts) {
                     return (
                       <TableHead
                         key={c}
+                        data-studio={mark('columns', listed[ci].k)}
                         className={cn('h-10 whitespace-nowrap text-xs font-medium uppercase tracking-wide text-muted-foreground', ci === 0 && 'pl-5', sortable && 'cursor-pointer select-none hover:text-foreground')}
                         onClick={() => sortBy(c)}
                         aria-sort={sf === c ? (sd === 'asc' ? 'ascending' : 'descending') : undefined}
@@ -564,7 +568,7 @@ export function RelatedBlock({ block, ctx }: BlockProps) {
             <TableHeader>
               <TableRow className="border-b border-border/70 bg-muted/40 hover:bg-muted/40">
                 {block.columns.map((c: string, ci: number) => (
-                  <TableHead key={c} className={cn('h-10 whitespace-nowrap text-xs font-medium uppercase tracking-wide text-muted-foreground', ci === 0 && 'pl-5')}>
+                  <TableHead key={c} data-studio={ctx.mark && `${ctx.mark}/columns/${ci}`} className={cn('h-10 whitespace-nowrap text-xs font-medium uppercase tracking-wide text-muted-foreground', ci === 0 && 'pl-5')}>
                     {fieldLabel(child.fields[c], c)}
                   </TableHead>
                 ))}
@@ -609,6 +613,7 @@ export function FormBlock({ block, ctx }: BlockProps) {
         entity={e}
         record={record}
         fields={block.fields}
+        mark={ctx.mark}
         onSaved={(row) => {
           if (block.onSuccess?.toast) toast.success(block.onSuccess.toast);
           const href = block.onSuccess?.page ? linkFor({ page: block.onSuccess.page }, row, { params: ctx.params }) : undefined;
@@ -939,7 +944,7 @@ const STAFF_COLUMNS = ['name', 'email', 'role', 'status', 'joined'] as const;
 type StaffColumn = (typeof STAFF_COLUMNS)[number];
 
 /** The staff accounts (the roles marked staff), from GET /<app>/staff — admins only. */
-export function StaffUsersBlock({ block }: BlockProps) {
+export function StaffUsersBlock({ block, ctx }: BlockProps) {
   const [q, setQ] = React.useState('');
   const query = useQuery({ queryKey: ['staff'], queryFn: api.staff });
   const columns: StaffColumn[] = block.columns ?? [...STAFF_COLUMNS];
@@ -982,7 +987,7 @@ export function StaffUsersBlock({ block }: BlockProps) {
               <TableHeader>
                 <TableRow className="border-y border-border/70 bg-muted/40 hover:bg-muted/40">
                   {columns.map((c, ci) => (
-                    <TableHead key={c} className={cn('h-10 whitespace-nowrap text-xs font-medium uppercase tracking-wide text-muted-foreground', ci === 0 && 'pl-5')}>
+                    <TableHead key={c} data-studio={block.columns && ctx.mark && `${ctx.mark}/columns/${ci}`} className={cn('h-10 whitespace-nowrap text-xs font-medium uppercase tracking-wide text-muted-foreground', ci === 0 && 'pl-5')}>
                       {head[c]}
                     </TableHead>
                   ))}

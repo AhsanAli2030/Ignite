@@ -190,13 +190,24 @@ function PageBody({ page, params }: { page: PageSpec; params: Record<string, str
     if (title) document.title = t('page.documentTitle', { title });
   }, [title]);
   const layout = page.layout ?? 'default';
-  const blocks = page.blocks.filter((b) => hasAny(roles, b.roles));
+  // A block's mark is its place in the manifest's `content`, so it is taken before the role filter.
+  const shown = page.blocks.flatMap((b, at) => (hasAny(roles, b.roles) ? [{ b, mark: `pages/${page.id}/content/${at}` }] : []));
+  const blocks = shown.map((s) => s.b);
   const render = (b: (typeof blocks)[number], i: number) => {
     const C = BLOCKS[b.type];
-    return C ? <C key={i} block={b} ctx={ctx} /> : null;
+    return C ? <C key={i} block={b} ctx={{ ...ctx, mark: shown[i].mark }} /> : null;
   };
   if (layout === 'auth') {
-    return <AuthLayout page={page}>{loading ? <Spinner /> : failed ? <Problem error={failed} /> : blocks.map(render)}</AuthLayout>;
+    // `contents`: the wrapper has no box, so the layout stays as it was
+    const marked = (b: (typeof blocks)[number], i: number) => {
+      const el = render(b, i);
+      return el && (
+        <div key={i} className="contents" data-studio={shown[i].mark}>
+          {el}
+        </div>
+      );
+    };
+    return <AuthLayout page={page}>{loading ? <Spinner /> : failed ? <Problem error={failed} /> : blocks.map(marked)}</AuthLayout>;
   }
   const isConsole = surface?.layout === 'console';
   const storefront = surface?.layout === 'storefront';
@@ -218,7 +229,7 @@ function PageBody({ page, params }: { page: PageSpec; params: Record<string, str
     return (
       <div className="pb-6">
         {blocks.map((b, i) => (
-          <section key={i} className={cn(fullBleed(b) ? '' : cn('mx-auto w-full max-w-7xl px-4 sm:px-6', i === 0 ? 'pt-8' : 'pt-[var(--ds-gap-sm,3.5rem)] sm:pt-[var(--ds-gap,5rem)]'))}>
+          <section key={i} data-studio={shown[i].mark} className={cn(fullBleed(b) ? '' : cn('mx-auto w-full max-w-7xl px-4 sm:px-6', i === 0 ? 'pt-8' : 'pt-[var(--ds-gap-sm,3.5rem)] sm:pt-[var(--ds-gap,5rem)]'))}>
             {render(b, i)}
           </section>
         ))}
@@ -233,8 +244,8 @@ function PageBody({ page, params }: { page: PageSpec; params: Record<string, str
           const C = BLOCKS[b.type];
           if (!C) return null;
           return (
-            <div key={i} className={cn('col-span-12 min-w-0', SPAN[b.span ?? 12])}>
-              <C block={b} ctx={ctx} />
+            <div key={i} data-studio={shown[i].mark} className={cn('col-span-12 min-w-0', SPAN[b.span ?? 12])}>
+              <C block={b} ctx={{ ...ctx, mark: shown[i].mark }} />
             </div>
           );
         })}
