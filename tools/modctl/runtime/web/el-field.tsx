@@ -104,11 +104,11 @@ function Control({ form, info, parts, id }: ElForm & { info: FieldInfo; parts: P
   return <input type={inputType} {...form.input(info.name)} placeholder={info.placeholder} autoComplete={auto} {...req} {...describedBy} {...ctl('h-11')} />;
 }
 
-function FieldRow({ form, info, parts, variant, className }: ElForm & { info: FieldInfo; parts: Parts; variant?: string; className?: string }) {
+function FieldRow({ form, info, parts, variant, className, mark }: ElForm & { info: FieldInfo; parts: Parts; variant?: string; className?: string; mark?: string }) {
   const id = form ? form.id(info.name) : info.name;
   if (info.kind === 'boolean') {
     return (
-      <div {...part('field', 'root', parts, cn('flex items-start gap-3', className))}>
+      <div {...part('field', 'root', parts, cn('flex items-start gap-3', className))} data-studio={mark}>
         <input type="checkbox" {...form?.checkbox(info.name)} className="mt-0.5 size-4 shrink-0 rounded border-input accent-[var(--primary)]" />
         <span className="grid gap-0.5">
           <label htmlFor={id} {...part('field', 'label', parts, 'text-sm font-medium text-foreground')}>
@@ -125,7 +125,7 @@ function FieldRow({ form, info, parts, variant, className }: ElForm & { info: Fi
   }
   const inline = variant === 'inline';
   return (
-    <div {...part('field', 'root', parts, cn(inline ? 'grid gap-1.5 sm:grid-cols-[12rem_1fr] sm:items-start sm:gap-6' : 'grid gap-1.5', className))}>
+    <div {...part('field', 'root', parts, cn(inline ? 'grid gap-1.5 sm:grid-cols-[12rem_1fr] sm:items-start sm:gap-6' : 'grid gap-1.5', className))} data-studio={mark}>
       <label id={`${id}-label`} htmlFor={info.kind === 'card' || info.type === 'pills' ? undefined : id} {...part('field', 'label', parts, cn('text-sm font-medium text-foreground', inline && 'sm:pt-2.5'))}>
         {info.label}
         {info.required ? null : <span {...part('field', 'optional', parts, 'ms-1.5 font-normal text-muted-foreground')}>{t('el.field.optional')}</span>}
@@ -143,8 +143,8 @@ function FieldRow({ form, info, parts, variant, className }: ElForm & { info: Fi
 }
 
 /** One input of the enclosing form: label, control, hint. */
-export function ElField({ form, info, variant, parts, className }: ElBase & ElForm & { info: FieldInfo }) {
-  return <FieldRow form={form} info={info} parts={parts} variant={variant} className={className} />;
+export function ElField({ form, info, variant, mark, parts, className }: ElBase & ElForm & { info: FieldInfo }) {
+  return <FieldRow form={form} info={info} parts={parts} variant={variant} className={className} mark={mark} />;
 }
 
 /** A form's whole body when it has no markup of its own: its fields, its error line and its submit button. */

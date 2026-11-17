@@ -581,9 +581,9 @@ class Compiler {
     const f = new ViewFile(this, where);
     const base = (): Scope => ({ vars: new Map(), props: [], wizard: false, chrome: true, roles: access, inline: false, interactive: false, using: [] });
     const name = `${pascal(surfaceId)}Chrome`;
-    const part = (key: 'header' | 'footer' | 'side', nodes: ViewChild[], at: string) => {
+    const part = (key: 'header' | 'footer' | 'side', nodes: ViewChild[], at: string, index?: number[]) => {
       if (!nodes.length) return undefined;
-      const body = this.children(f, nodes, base(), at);
+      const body = this.children(f, nodes, base(), at, index);
       const fn = `${pascal(surfaceId)}${key === 'header' ? 'Header' : key === 'side' ? 'Side' : 'Footer'}`;
       f.components.push([`function ${fn}() {`, `  const v = useChrome(${q(surfaceId)});`, '  return (', ...indent(fragment(body), 2), '  );', '}'].join('\n'));
       return fn;
@@ -593,8 +593,9 @@ class Compiler {
     const headerNodes = (ch.header ?? []) as ViewChild[];
     const isSide = (n: ViewChild) => !!n && typeof n === 'object' && (n as { el?: string }).el === 'sideBar';
     const sideAt = headerNodes.findIndex(isSide);
-    const side = sideAt >= 0 ? part('side', [headerNodes[sideAt]], `${where}/header/${sideAt}`) : undefined;
-    const header = part('header', side ? headerNodes.filter((n) => !isSide(n)) : headerNodes, `${where}/header`);
+    // each node keeps its place in the manifest's header (the side bar is taken out of it), so its mark is right
+    const side = sideAt >= 0 ? part('side', [headerNodes[sideAt]], `${where}/header`, [sideAt]) : undefined;
+    const header = part('header', side ? headerNodes.filter((n) => !isSide(n)) : headerNodes, `${where}/header`, side ? headerNodes.flatMap((n, i) => (isSide(n) ? [] : [i])) : undefined);
     const footer = part('footer', (ch.footer ?? []) as ViewChild[], `${where}/footer`);
     for (const k of ['useChrome', 'useBare', 'SurfaceGuard']) f.kit.add(k);
     const frame = side
@@ -685,10 +686,26 @@ class Compiler {
 
   // ── nodes ──────────────────────────────────────────────────────────────────
 
-  children(f: ViewFile, kids: ViewChild[], scope: Scope, where: string): string[] {
+  /** `at`: where each of `kids` sits in the manifest's list, when the list was filtered before (a chrome header without its side bar). */
+  children(f: ViewFile, kids: ViewChild[], scope: Scope, where: string, at?: number[]): string[] {
     const out: string[] = [];
-    kids.forEach((k, i) => out.push(...(typeof k === 'string' ? [this.text(f, k, scope, `${where}/${i}`)] : this.node(f, k, scope, `${where}/${i}`))));
+    kids.forEach((k, i) => out.push(...(typeof k === 'string' ? [this.text(f, k, scope, `${where}/${at?.[i] ?? i}`)] : this.node(f, k, scope, `${where}/${at?.[i] ?? i}`))));
     return out;
+  }
+
+  /** A node's address in the manifest, relative to `frontend` (`pages/<id>/view/0/children/2`): what Studio reads off its element. */
+  mark(where: string): string {
+    return where.slice(where.indexOf('#/frontend/') + '#/frontend/'.length);
+  }
+
+  /** The mark of a node's own element, as an attribute (inert: it styles nothing and does nothing). */
+  studio(where: string): string {
+    return `data-studio=${q(this.mark(where))}`;
+  }
+
+  /** The mark of a kit element or runtime component, as the `mark` prop it puts on its root element. */
+  markProp(where: string): string {
+    return `mark=${q(this.mark(where))}`;
   }
 
   /** text + children of a node, as JSX child lines */
@@ -826,7 +843,7 @@ class Compiler {
       else attrs.push(`htmlFor={${scope.form.handle}.id(${q(n.for)})}`);
     }
     if (n.label !== undefined) attrs.push(`aria-label={${this.attrText(f, n.label, scope, `${where}/label`)}}`);
-    attrs.push(...this.className(f, n.class, n.classIf, scope, where));
+    attrs.push(this.studio(where), ...this.className(f, n.class, n.classIf, scope, where));
     if (VOID.has(tag)) {
       if (n.text !== undefined || n.children?.length) this.d.error(where, `<${tag}> takes no content`);
       return [`<${tag}${spaced(attrs)} />`];
@@ -852,7 +869,7 @@ class Compiler {
     }
     attrs.push(`alt={${this.attrText(f, n.alt ?? '', scope, `${where}/alt`)}}`);
     attrs.push(n.eager ? 'loading="eager"' : 'loading="lazy"');
-    attrs.push(...this.className(f, n.class, n.classIf, scope, where));
+    attrs.push(this.studio(where), ...this.className(f, n.class, n.classIf, scope, where));
     if (n.text !== undefined || n.children?.length) this.d.error(where, '<img> takes no content');
     return [`<img ${attrs.join(' ')} />`];
   }
@@ -865,7 +882,7 @@ class Compiler {
     if (n.href !== undefined) {
       if (n.to !== undefined) this.d.error(where, 'give `to` (a page) or `href` (outside the app), not both');
       if (!/^(https:\/\/|mailto:|tel:|#)/.test(n.href)) this.d.error(`${where}/href`, 'href is for https://, mailto:, tel: or #anchor links — use `to` for the app\'s own pages');
-      const attrs = [`href=${q(n.href)}`, ...(n.newTab ? ['target="_blank"', 'rel="noopener noreferrer"'] : []), ...(n.label !== undefined ? [`aria-label={${this.attrText(f, n.label, scope, `${where}/label`)}}`] : []), ...this.className(f, n.class, n.classIf, scope, where)];
+      const attrs = [`href=${q(n.href)}`, ...(n.newTab ? ['target="_blank"', 'rel="noopener noreferrer"'] : []), ...(n.label !== undefined ? [`aria-label={${this.attrText(f, n.label, scope, `${where}/label`)}}`] : []), this.studio(where), ...this.className(f, n.class, n.classIf, scope, where)];
       return wrap('a', attrs, kids);
     }
     if (n.to === undefined) {
@@ -874,7 +891,7 @@ class Compiler {
     }
     f.kit.add('ViewLink');
     const { href, next } = this.to(f, n.to, scope, `${where}/to`);
-    const attrs = [`href={${href}}`, ...(n.exact ? ['exact'] : []), ...(next ? ['next'] : []), ...label, ...this.className(f, n.class, n.classIf, scope, where)];
+    const attrs = [`href={${href}}`, ...(n.exact ? ['exact'] : []), ...(next ? ['next'] : []), ...label, this.markProp(where), ...this.className(f, n.class, n.classIf, scope, where)];
     return wrap('ViewLink', attrs, kids);
   }
 
@@ -907,7 +924,7 @@ class Compiler {
     f.icons.add(n.icon);
     if (n.text !== undefined || n.children?.length) this.d.error(where, 'an icon takes no content (put text beside it)');
     const label = n.label !== undefined ? [`role="img"`, `aria-label={${this.attrText(f, n.label, scope, `${where}/label`)}}`] : ['aria-hidden'];
-    return [`<${n.icon}Icon ${[...label, ...this.className(f, n.class, n.classIf, scope, where)].join(' ')} />`];
+    return [`<${n.icon}Icon ${[...label, this.studio(where), ...this.className(f, n.class, n.classIf, scope, where)].join(' ')} />`];
   }
 
   block(f: ViewFile, n: Extract<ViewNode, { el: 'block' }>, scope: Scope, where: string): string[] {
@@ -921,7 +938,8 @@ class Compiler {
     const index = f.blocks.length;
     f.blocks.push(spec);
     f.kit.add('BlockView');
-    const tag = n.class ? `<div${cls(n.class)}>` : undefined;
+    // a block with no class has no element of its own, so no mark; inside it BlockView's index is not the manifest's
+    const tag = n.class ? `<div ${this.studio(where)}${cls(n.class)}>` : undefined;
     const line = `<BlockView v={v} index={${index}} />`;
     return tag ? [tag, `  ${line}`, '</div>'] : [line];
   }
@@ -935,6 +953,7 @@ class Compiler {
       ...(n.kind === 'drawer' ? ['kind="drawer"'] : []),
       ...(n.side ? [`side=${q(n.side)}`] : []),
       `label={${this.attrText(f, n.label, scope, `${where}/label`)}}`,
+      this.markProp(where),
       ...(n.class ? [`className=${q(n.class)}`] : []),
       ...(n.panel.class ? [`panelClassName=${q(n.panel.class)}`] : []),
       `trigger={<>${trigger.map((l) => l.trim()).join('')}</>}`,
@@ -1022,7 +1041,7 @@ class Compiler {
     const attrs = ['v={v}', `form={${form.handle}}`, `info={${this.fieldInfo(f, info, node as unknown as FieldOverride, scope, where)}}`];
     if (node.variant !== undefined) attrs.push(`variant=${q(String(node.variant))}`);
     if (node.parts !== undefined) attrs.push(`parts={${JSON.stringify(node.parts)}}`);
-    attrs.push(...this.className(f, node.class as string | undefined, (node as { classIf?: ClassIf }).classIf, scope, where));
+    attrs.push(this.markProp(where), ...this.className(f, node.class as string | undefined, (node as { classIf?: ClassIf }).classIf, scope, where));
     if (!f.els.has('field')) f.els.set('field', new Set());
     f.els.get('field')!.add('ElField');
     return [`<ElField ${attrs.join(' ')} />`];
@@ -1128,7 +1147,7 @@ class Compiler {
     if (node.title !== undefined) attrs.push(`title={${this.attrText(f, String(node.title), scope, `${where}/title`)}}`);
     if (node.variant !== undefined) attrs.push(`variant=${q(String(node.variant))}`);
     if (node.parts !== undefined) attrs.push(`parts={${JSON.stringify(node.parts)}}`);
-    attrs.push(...this.className(f, node.class as string | undefined, (node as { classIf?: ClassIf }).classIf, scope, where));
+    attrs.push(this.markProp(where), ...this.className(f, node.class as string | undefined, (node as { classIf?: ClassIf }).classIf, scope, where));
     if (!f.els.has('facts')) f.els.set('facts', new Set());
     f.els.get('facts')!.add('ElFeatureList');
     return [`<ElFeatureList ${attrs.join(' ')} />`];
@@ -1227,7 +1246,7 @@ class Compiler {
       }
     }
     this.widgetChecks(ctx, node);
-    attrs.push(...this.className(f, node.class as string | undefined, n.classIf, scope, where));
+    attrs.push(this.markProp(where), ...this.className(f, node.class as string | undefined, n.classIf, scope, where));
     if (!f.els.has(spec.module)) f.els.set(spec.module, new Set());
     f.els.get(spec.module)!.add(spec.component);
     return wrap(spec.component, attrs, children);
@@ -1594,7 +1613,9 @@ class Compiler {
     const tag = n.tag ?? (n.class || n.classIf ? 'div' : undefined);
     if (tag) this.contentModel(tag, scope, where);
     if (n.text !== undefined) this.d.error(`${where}/text`, 'an each repeats its `children`');
-    const wrapAttrs = this.className(f, n.class, n.classIf, scope, where);
+    const classes = this.className(f, n.class, n.classIf, scope, where);
+    // an each with no tag (and no class) draws no element of its own, so it has no mark
+    const wrapAttrs = [this.studio(where), ...classes];
     // a tbody / thead each repeats table rows; its empty and loading slots are rows too, in the same tag
     const group = tag === 'tbody' || tag === 'thead';
     const rows: Scope = group ? { ...scope, table: 'group' } : scope;
@@ -1649,7 +1670,7 @@ class Compiler {
     if (n.scroll === 'end') {
       // a thread: the kit keeps the box scrolled to its newest row unless the reader scrolled up
       f.kit.add('ViewScroll');
-      body = wrap('ViewScroll', [...wrapAttrs, 'watch={list.rows.length}'], mapLines);
+      body = wrap('ViewScroll', [this.markProp(where), ...classes, 'watch={list.rows.length}'], mapLines);
     } else body = tag ? wrap(tag, wrapAttrs, mapLines) : fragment(mapLines);
     f.kit.add('useViewList');
     const hooks = [`const list = useViewList(${src.obj});`];
@@ -1690,7 +1711,7 @@ class Compiler {
     }
     f.kit.add('fmt');
     const early = [n.hideZero ? 'if (!n) return null;' : 'if (n === undefined) return null;'];
-    const body = [`<span${spaced(this.className(f, n.class, n.classIf, scope, where))}>{fmt.${money ? 'money' : 'number'}(n)}</span>`];
+    const body = [`<span${spaced([this.studio(where), ...this.className(f, n.class, n.classIf, scope, where)])}>{fmt.${money ? 'money' : 'number'}(n)}</span>`];
     return [this.component(f, n.name ?? 'stat', scope, [hook], early, body)];
   }
 
@@ -1819,7 +1840,7 @@ class Compiler {
     const inner: Scope = { ...scope, inline: true, interactive: true };
     const kids = this.content(f, n, inner, where);
     const label = n.label !== undefined ? [`aria-label={${this.attrText(f, n.label, scope, `${where}/label`)}}`] : [];
-    const classes = this.className(f, n.class, n.classIf, scope, where);
+    const classes = [this.studio(where), ...this.className(f, n.class, n.classIf, scope, where)];
     const pendingKids = (busy: string) =>
       n.pendingText === undefined
         ? kids
@@ -2112,7 +2133,7 @@ class Compiler {
       f.kit.add('useViewForm');
       f.kitTypes.add('ViewForm');
       hooks.push(`const f = useViewForm({ required: {}, submit: go${initial ? `, initial: ${initial}` : ''} });`);
-      const body = wrap('form', ['onSubmit={f.submit}', 'noValidate', 'role="search"', ...this.className(f, n.class, n.classIf, scope, where)], kids);
+      const body = wrap('form', ['onSubmit={f.submit}', 'noValidate', 'role="search"', this.studio(where), ...this.className(f, n.class, n.classIf, scope, where)], kids);
       return [this.component(f, n.name ?? 'search', scope, hooks, [], body)];
     }
     if ('auth' in n.action) {
@@ -2131,7 +2152,7 @@ class Compiler {
     f.kitTypes.add('ViewForm');
     const say = 'auth' in n.action ? '' : ', say: run.wording';
     hooks.push(`const f = useViewForm({ required: ${required}, submit: ${submit}${say}${done && !('auth' in n.action) ? `, done: ${done.obj}` : ''}${initial ? `, initial: ${initial}` : ''} });`);
-    const body = wrap('form', ['onSubmit={f.submit}', 'noValidate', ...this.className(f, n.class, n.classIf, scope, where)], kids);
+    const body = wrap('form', ['onSubmit={f.submit}', 'noValidate', this.studio(where), ...this.className(f, n.class, n.classIf, scope, where)], kids);
     return [this.component(f, n.name ?? ('auth' in n.action ? n.action.auth : 'form'), scope, hooks, [], body)];
   }
 
@@ -2197,7 +2218,7 @@ class Compiler {
     n.steps.forEach((st, i) => {
       stepLines.push(`{w.step === ${i + 1} ? (`, ...indent(wrap('form', ['onSubmit={w.submit}', 'noValidate', ...(st.class ? [`className=${q(st.class)}`] : [])], stepBodies[i])), ') : null}');
     });
-    const body = wrap('div', this.className(f, n.class, n.classIf, scope, where), [...header, ...stepLines]);
+    const body = wrap('div', [this.studio(where), ...this.className(f, n.class, n.classIf, scope, where)], [...header, ...stepLines]);
     return [this.component(f, n.name ?? 'wizard', scope, hooks, ['if (!w.ready) return <PageLoading />;'], body)];
   }
 
@@ -2278,7 +2299,7 @@ class Compiler {
     }
     form.bound.push({ name: n.name, step: form.step });
     const h = form.handle;
-    const classes = this.className(f, n.class, n.classIf, scope, where);
+    const classes = [this.studio(where), ...this.className(f, n.class, n.classIf, scope, where)];
     const ph = n.placeholder !== undefined ? [`placeholder={${this.attrText(f, n.placeholder, scope, `${where}/placeholder`)}}`] : [];
     const aria = [...(n.label !== undefined ? [`aria-label={${this.attrText(f, n.label, scope, `${where}/label`)}}`] : []), ...(info.required ? ['aria-required'] : [])];
     const auto = n.autoComplete ? [`autoComplete=${q(n.autoComplete)}`] : [];
@@ -2341,7 +2362,7 @@ class Compiler {
     const many = !!n.multiple;
     if (many && !info.multiple) this.d.error(`${where}/multiple`, `"${n.name}" holds one value; \`multiple\` needs a list input (a query param { of, multiple: true })`);
     if (!many && info.multiple) this.d.error(where, `"${n.name}" is a list: give the choice \`multiple: true\``);
-    const group = [many ? 'role="group"' : 'role="radiogroup"', ...(n.label !== undefined ? [`aria-label={${this.attrText(f, n.label, scope, `${where}/label`)}}`] : []), ...this.className(f, n.class, n.classIf, scope, where)];
+    const group = [many ? 'role="group"' : 'role="radiogroup"', ...(n.label !== undefined ? [`aria-label={${this.attrText(f, n.label, scope, `${where}/label`)}}`] : []), this.studio(where), ...this.className(f, n.class, n.classIf, scope, where)];
     const option = (alias: string, valueJs: string, keyJs: string, inner: Scope) => {
       const kids = this.children(f, n.option.children, { ...inner, interactive: true }, `${where}/option/children`);
       return wrap('div', [`key={${keyJs}}`, `{...${h}.${many ? 'toggle' : 'option'}(${q(n.name)}, ${valueJs})}`, ...this.className(f, n.option.class, n.option.classIf, inner, `${where}/option`)], kids);
@@ -2385,7 +2406,7 @@ class Compiler {
       return [];
     }
     const h = scope.form.handle;
-    return [`{${h}.error ? <p role="alert"${spaced(this.className(f, n.class, n.classIf, scope, where))}>{${h}.error}</p> : null}`];
+    return [`{${h}.error ? <p role="alert"${spaced([this.studio(where), ...this.className(f, n.class, n.classIf, scope, where)])}>{${h}.error}</p> : null}`];
   }
 
   // ── components ─────────────────────────────────────────────────────────────

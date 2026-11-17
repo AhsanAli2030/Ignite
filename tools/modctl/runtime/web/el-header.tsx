@@ -55,6 +55,7 @@ export function ElPageHeader({
   actions,
   size = 'md',
   variant = 'standard',
+  mark,
   parts,
   className,
   children,
@@ -105,6 +106,7 @@ export function ElPageHeader({
         parts,
         cn('grid gap-4 pb-8', variant === 'banner' && 'mb-8 rounded-2xl bg-muted/60 px-6 py-8 sm:px-8', centered && 'justify-items-center text-center', className),
       )}
+      data-studio={mark}
     >
       {back ? (
         <Link

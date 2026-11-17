@@ -31,6 +31,7 @@ export function ElTable({
   caption,
   workflow,
   variant = 'lined',
+  mark,
   parts,
   className,
 }: ElBase & { source: ViewQuery; columns: Column[]; to?: (r: ViewRow) => string; empty?: string; caption?: string; workflow?: string }) {
@@ -38,7 +39,7 @@ export function ElTable({
   const cell = (c: Column, r: ViewRow) => (c.status ? <ElStatus v={undefined as never} value={c.status(r)} workflow={workflow} /> : (c.value?.(r) ?? ''));
   if (list.loading) {
     return (
-      <div {...part('dataTable', 'root', parts, cn('grid gap-2', className))} aria-busy>
+      <div {...part('dataTable', 'root', parts, cn('grid gap-2', className))} data-studio={mark} aria-busy>
         {[0, 1, 2].map((i) => (
           <div key={i} className="h-12 animate-pulse rounded-lg bg-muted motion-reduce:animate-none" />
         ))}
@@ -58,7 +59,7 @@ export function ElTable({
   const striped = variant === 'striped';
   const cards = variant === 'cards';
   return (
-    <div {...part('dataTable', 'root', parts, cn('w-full', className))}>
+    <div {...part('dataTable', 'root', parts, cn('w-full', className))} data-studio={mark}>
       {/* phones (and the cards variant): one card per row */}
       <ul className={cn('grid gap-3', !cards && 'sm:hidden')} aria-label={caption}>
         {list.rows.map((r) => (

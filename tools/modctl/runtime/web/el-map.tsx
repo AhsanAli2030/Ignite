@@ -99,6 +99,7 @@ export function ElMap({
   height = 'h-80',
   pick,
   variant = 'price',
+  mark,
   parts,
   className,
 }: ElBase &
@@ -323,7 +324,7 @@ export function ElMap({
         const r = box.current!.getBoundingClientRect();
         zoomBy(e.deltaY < 0 ? 1 : -1, { x: e.clientX - r.left, y: e.clientY - r.top });
       }}
-      {...part('map', 'root', parts, cn('relative isolate touch-none select-none overflow-hidden rounded-2xl bg-muted outline-none focus-visible:ring-2 focus-visible:ring-ring', height, className))}
+      {...part('map', 'root', parts, cn('relative isolate touch-none select-none overflow-hidden rounded-2xl bg-muted outline-none focus-visible:ring-2 focus-visible:ring-ring', height, className))} data-studio={mark}
     >
       <div aria-hidden {...part('map', 'tiles', parts, cn('absolute inset-0', TILE_TONE))}>
         {tiles.map((tl) => (

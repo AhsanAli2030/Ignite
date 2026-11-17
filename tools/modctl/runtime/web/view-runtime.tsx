@@ -481,6 +481,7 @@ export function ViewLink({
   exact,
   next,
   label,
+  mark,
   className,
   children,
 }: {
@@ -488,6 +489,8 @@ export function ViewLink({
   exact?: boolean;
   next?: boolean;
   label?: string;
+  /** Its address in the manifest, written on the link as `data-studio`. */
+  mark?: string;
   className?: string;
   children?: React.ReactNode;
 }) {
@@ -501,7 +504,7 @@ export function ViewLink({
   const base = href.split('?')[0];
   const active = exact || base === '/' ? pathname === base : pathname === base || pathname.startsWith(`${base}/`);
   return (
-    <Link href={target} aria-current={active ? 'page' : undefined} aria-label={label} className={className}>
+    <Link href={target} aria-current={active ? 'page' : undefined} aria-label={label} data-studio={mark} className={className}>
       {children}
     </Link>
   );
@@ -512,6 +515,7 @@ export function ViewMenu({
   kind = 'dropdown',
   side = 'right',
   label,
+  mark,
   className,
   panelClassName,
   trigger,
@@ -520,6 +524,8 @@ export function ViewMenu({
   kind?: 'dropdown' | 'drawer';
   side?: 'left' | 'right';
   label: string;
+  /** Its address in the manifest, written on the trigger (the panel is drawn outside the page) as `data-studio`. */
+  mark?: string;
   className?: string;
   panelClassName?: string;
   trigger: React.ReactNode;
@@ -531,7 +537,7 @@ export function ViewMenu({
   if (kind === 'drawer') {
     return (
       <Sheet open={open} onOpenChange={setOpen}>
-        <SheetTrigger className={className} aria-label={label}>
+        <SheetTrigger data-studio={mark} className={className} aria-label={label}>
           {trigger}
         </SheetTrigger>
         <SheetContent side={side} className={panelClassName}>
@@ -545,7 +551,7 @@ export function ViewMenu({
   }
   return (
     <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger className={className} aria-label={label}>
+      <PopoverTrigger data-studio={mark} className={className} aria-label={label}>
         {trigger}
       </PopoverTrigger>
       <PopoverContent align="end" className={panelClassName}>
@@ -578,7 +584,7 @@ export function BlockView({ v, index }: { v: ViewCtx; index: number }) {
  * A box that stays scrolled to its newest content (a message thread): it follows new rows while the reader is
  * near the end, and leaves them alone once they scroll up to read history.
  */
-export function ViewScroll({ watch, className, children }: { watch: unknown; className?: string; children?: React.ReactNode }) {
+export function ViewScroll({ watch, mark, className, children }: { watch: unknown; mark?: string; className?: string; children?: React.ReactNode }) {
   const ref = React.useRef<HTMLDivElement>(null);
   const pinned = React.useRef(true);
   React.useLayoutEffect(() => {
@@ -589,6 +595,7 @@ export function ViewScroll({ watch, className, children }: { watch: unknown; cla
     <div
       ref={ref}
       className={className}
+      data-studio={mark}
       data-el="scroll"
       role="log"
       aria-live="polite"

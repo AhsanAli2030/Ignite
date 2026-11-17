@@ -103,7 +103,7 @@ export const useSideBar = () => React.useContext(SideBarContext);
 
 // ── brand ───────────────────────────────────────────────────────────────────────────────────────────
 
-export function ElBrand({ home, label, tagline, variant: asked = 'inline', parts, className }: ElBase & { home?: string; label?: string; tagline?: boolean }) {
+export function ElBrand({ home, label, tagline, variant: asked = 'inline', mark: studio, parts, className }: ElBase & { home?: string; label?: string; tagline?: boolean }) {
   const b = SPEC.brand;
   const inSide = useSideBar();
   // a collapsed sideBar has room for the mark alone; an open one stacks the area's name under the brand's
@@ -146,7 +146,7 @@ export function ElBrand({ home, label, tagline, variant: asked = 'inline', parts
   ) : null;
   return (
     // never wider than what holds it: a long name or tagline gives way (an ellipsis) inside it
-    <span {...part('brand', 'root', parts, cn('inline-flex min-w-0 max-w-full items-center gap-3', variant === 'stacked' && 'flex-col gap-1.5 text-center', className))}>
+    <span {...part('brand', 'root', parts, cn('inline-flex min-w-0 max-w-full items-center gap-3', variant === 'stacked' && 'flex-col gap-1.5 text-center', className))} data-studio={studio}>
       <Link
         href={home ?? '/'}
         aria-label={showName ? undefined : t('el.nav.home', { brand: b.name })}
@@ -234,6 +234,7 @@ export function ElNavLinks({
   label,
   phone,
   variant = 'plain',
+  mark,
   parts,
   className,
 }: ElBase & { links?: LinkItem[]; menu?: string; label?: string; phone?: 'hide' | 'scroll' | 'show' }) {
@@ -244,7 +245,7 @@ export function ElNavLinks({
   return (
     <nav
       aria-label={label ?? t(menu ? 'shell.sectionNav' : 'shell.mainNav')}
-      {...part('navLinks', 'root', parts, cn(mode === 'hide' && 'max-md:hidden', mode === 'scroll' && 'min-w-0 overflow-x-auto [scrollbar-width:none]', className))}
+      {...part('navLinks', 'root', parts, cn(mode === 'hide' && 'max-md:hidden', mode === 'scroll' && 'min-w-0 overflow-x-auto [scrollbar-width:none]', className))} data-studio={mark}
     >
       <ul {...part('navLinks', 'list', parts, variant === 'list' ? 'grid gap-1' : cn('flex items-center gap-1', mode === 'scroll' ? 'flex-nowrap' : 'flex-wrap'))}>
         {entries.map((e) => (
@@ -257,7 +258,7 @@ export function ElNavLinks({
 
 // ── themeToggle ─────────────────────────────────────────────────────────────────────────────────────
 
-export function ElThemeToggle({ label, variant: asked = 'icon', parts, className }: ElBase & { label?: string }) {
+export function ElThemeToggle({ label, variant: asked = 'icon', mark, parts, className }: ElBase & { label?: string }) {
   const { resolvedTheme, setTheme } = useTheme();
   const variant = useSideBar()?.collapsed && (asked === 'text' || asked === 'segmented') ? 'icon' : asked;
   const mounted = useMounted();
@@ -271,7 +272,7 @@ export function ElThemeToggle({ label, variant: asked = 'icon', parts, className
         aria-checked={mounted ? dark : undefined}
         aria-label={label ?? t('el.chrome.darkMode')}
         onClick={() => set(!dark)}
-        {...part('themeToggle', 'root', parts, cn('inline-flex h-6 w-11 shrink-0 items-center rounded-full border border-border bg-muted p-0.5 transition-colors dark:bg-primary', RING, className))}
+        {...part('themeToggle', 'root', parts, cn('inline-flex h-6 w-11 shrink-0 items-center rounded-full border border-border bg-muted p-0.5 transition-colors dark:bg-primary', RING, className))} data-studio={mark}
       >
         <span {...part('themeToggle', 'thumb', parts, 'flex size-5 items-center justify-center rounded-full bg-background text-foreground shadow-sm transition-transform dark:translate-x-5')}>
           <SunIcon aria-hidden className="size-3 dark:hidden" />
@@ -283,7 +284,7 @@ export function ElThemeToggle({ label, variant: asked = 'icon', parts, className
   if (variant === 'segmented') {
     const opt = 'rounded-full px-3 py-1 text-xs font-medium transition-colors';
     return (
-      <div role="group" aria-label={label ?? t('el.nav.theme')} {...part('themeToggle', 'root', parts, cn('inline-flex items-center gap-0.5 rounded-full border border-border p-0.5', className))}>
+      <div role="group" aria-label={label ?? t('el.nav.theme')} {...part('themeToggle', 'root', parts, cn('inline-flex items-center gap-0.5 rounded-full border border-border p-0.5', className))} data-studio={mark}>
         <button
           type="button"
           aria-pressed={mounted ? !dark : undefined}
@@ -308,7 +309,7 @@ export function ElThemeToggle({ label, variant: asked = 'icon', parts, className
       <button
         type="button"
         onClick={() => set(!dark)}
-        {...part('themeToggle', 'root', parts, cn('inline-flex w-fit items-center gap-2 rounded-md px-2 py-1.5 text-sm text-muted-foreground transition hover:text-foreground', RING, className))}
+        {...part('themeToggle', 'root', parts, cn('inline-flex w-fit items-center gap-2 rounded-md px-2 py-1.5 text-sm text-muted-foreground transition hover:text-foreground', RING, className))} data-studio={mark}
       >
         <SunMoonIcon aria-hidden {...part('themeToggle', 'icon', parts, 'size-4')} />
         <span {...part('themeToggle', 'label', parts)}>{label ?? t('el.nav.theme')}</span>
@@ -320,7 +321,7 @@ export function ElThemeToggle({ label, variant: asked = 'icon', parts, className
       type="button"
       onClick={() => set(!dark)}
       aria-label={label ?? t('shell.toggleTheme')}
-      {...part('themeToggle', 'root', parts, cn('inline-flex size-10 shrink-0 items-center justify-center rounded-full text-muted-foreground transition hover:bg-muted hover:text-foreground', RING, className))}
+      {...part('themeToggle', 'root', parts, cn('inline-flex size-10 shrink-0 items-center justify-center rounded-full text-muted-foreground transition hover:bg-muted hover:text-foreground', RING, className))} data-studio={mark}
     >
       <SunIcon aria-hidden className="size-[18px] dark:hidden" />
       <MoonIcon aria-hidden className="hidden size-[18px] dark:block" />
@@ -371,6 +372,7 @@ export function ElAccountMenu({
   signedOut = 'menu',
   theme,
   variant = 'face',
+  mark,
   parts,
   className,
 }: ElBase & {
@@ -390,12 +392,12 @@ export function ElAccountMenu({
   const inSide = useSideBar();
   const compact = !!inSide?.collapsed;
   const root = (state: string, children: React.ReactNode) => (
-    <span {...part('accountMenu', 'root', parts, cn('inline-flex shrink-0 items-center gap-1', className), state)}>{children}</span>
+    <span {...part('accountMenu', 'root', parts, cn('inline-flex shrink-0 items-center gap-1', className), state)} data-studio={mark}>{children}</span>
   );
 
   // the session isn't known yet (server render, hydration): hold the space, show nothing either way
   if (v.user === undefined) {
-    return <span aria-hidden {...part('accountMenu', 'root', parts, cn('inline-block h-10 shrink-0', variant === 'face' || variant === 'icon' ? 'w-10' : 'w-24', className), 'loading')} />;
+    return <span aria-hidden {...part('accountMenu', 'root', parts, cn('inline-block h-10 shrink-0', variant === 'face' || variant === 'icon' ? 'w-10' : 'w-24', className), 'loading')} data-studio={mark} />;
   }
 
   if (v.user === null && signedOut !== 'menu') {
@@ -619,6 +621,7 @@ export function ElMobileNav({
   show = 'phone',
   children,
   variant = 'sheet',
+  mark,
   parts,
   className,
 }: ElBase & {
@@ -668,6 +671,7 @@ export function ElMobileNav({
               className,
             ),
           )}
+          data-studio={mark}
         >
           <Glyph aria-hidden {...part('mobileNav', 'icon', parts, 'size-5')} />
           {label ? <span {...part('mobileNav', 'label', parts)}>{label}</span> : null}
@@ -748,11 +752,11 @@ export function ElMobileNav({
 
 // ── bell ────────────────────────────────────────────────────────────────────────────────────────────
 
-export function ElBell({ v, parts, className }: ElBase) {
+export function ElBell({ v, mark, parts, className }: ElBase) {
   const n = SPEC.navbar.notifications;
   if (!n || !v.user) return null;
   return (
-    <span {...part('bell', 'root', parts, cn('inline-flex shrink-0', className))}>
+    <span {...part('bell', 'root', parts, cn('inline-flex shrink-0', className))} data-studio={mark}>
       <NotificationBell page={n.page} triggerClassName={parts?.trigger} />
     </span>
   );
@@ -768,7 +772,7 @@ const BAR: Record<string, string> = {
 };
 
 /** The header landmark, aware of the scroll: `data-state` is top, scrolled or (autoHide, scrolling down) hidden. */
-export function ElHeaderBar({ children, variant = 'sticky', parts, className }: ElBase & { children?: React.ReactNode }) {
+export function ElHeaderBar({ children, variant = 'sticky', mark, parts, className }: ElBase & { children?: React.ReactNode }) {
   const [state, setState] = React.useState<'top' | 'scrolled' | 'hidden'>('top');
   const reduced = usePrefersReducedMotion();
   React.useEffect(() => {
@@ -784,7 +788,7 @@ export function ElHeaderBar({ children, variant = 'sticky', parts, className }: 
     window.addEventListener('scroll', on, { passive: true });
     return () => window.removeEventListener('scroll', on);
   }, [variant, reduced]);
-  return <header {...part('headerBar', 'root', parts, cn('z-40 w-full', BAR[variant] ?? BAR.sticky, className), variant === 'static' ? undefined : state)}>{children}</header>;
+  return <header {...part('headerBar', 'root', parts, cn('z-40 w-full', BAR[variant] ?? BAR.sticky, className), variant === 'static' ? undefined : state)} data-studio={mark}>{children}</header>;
 }
 
 // ── sideBar ─────────────────────────────────────────────────────────────────────────────────────────
@@ -796,7 +800,7 @@ export function ElHeaderBar({ children, variant = 'sticky', parts, className }: 
  * with the words; `toggle`: a button collapses it to icons and back, remembered on this device; `open`: always open.
  * While collapsed, the blocks inside read useSideBar() and hide their words instead of being cut off.
  */
-export function ElSideBar({ v, children, label, side = 'left', variant = 'open', parts, className }: ElBase & { children?: React.ReactNode; label?: string; side?: 'left' | 'right' }) {
+export function ElSideBar({ v, children, label, side = 'left', variant = 'open', mark, parts, className }: ElBase & { children?: React.ReactNode; label?: string; side?: 'left' | 'right' }) {
   const rail = variant === 'rail';
   const toggle = variant === 'toggle';
   const key = `sideBar:${v.surface}`;
@@ -855,6 +859,7 @@ export function ElSideBar({ v, children, label, side = 'left', variant = 'open',
         ),
         collapsed ? 'collapsed' : 'open',
       )}
+      data-studio={mark}
     >
       <div
         {...part(
@@ -887,7 +892,7 @@ export function ElSideBar({ v, children, label, side = 'left', variant = 'open',
 
 // ── footer blocks ───────────────────────────────────────────────────────────────────────────────────
 
-export function ElFooterLinks({ v, columns, variant = 'columns', parts, className }: ElBase & { columns?: FooterColumn[] }) {
+export function ElFooterLinks({ v, columns, variant = 'columns', mark, parts, className }: ElBase & { columns?: FooterColumn[] }) {
   const shown = shownFor(v);
   const href = useHref();
   const fromSpec: FooterColumn[] = (SPEC.footer?.columns ?? []).map((c) => ({ title: c.title, lines: c.links.map((l) => ({ label: l.label, to: linkTo(l) })) }));
@@ -908,7 +913,7 @@ export function ElFooterLinks({ v, columns, variant = 'columns', parts, classNam
     );
   if (variant === 'inline') {
     return (
-      <div {...part('footerLinks', 'root', parts, className)}>
+      <div {...part('footerLinks', 'root', parts, className)} data-studio={mark}>
         <ul {...part('footerLinks', 'list', parts, 'flex flex-wrap items-center gap-x-6 gap-y-2')}>
           {cols.flatMap((c) =>
             c.lines.map((l, i) => (
@@ -920,7 +925,7 @@ export function ElFooterLinks({ v, columns, variant = 'columns', parts, classNam
     );
   }
   return (
-    <div {...part('footerLinks', 'root', parts, cn(variant === 'list' ? 'grid gap-6' : 'grid gap-8 [grid-template-columns:repeat(auto-fit,minmax(9rem,1fr))]', className))}>
+    <div {...part('footerLinks', 'root', parts, cn(variant === 'list' ? 'grid gap-6' : 'grid gap-8 [grid-template-columns:repeat(auto-fit,minmax(9rem,1fr))]', className))} data-studio={mark}>
       {cols.map((c) => (
         <div key={c.title} {...part('footerLinks', 'column', parts, 'grid content-start gap-3')}>
           <p {...part('footerLinks', 'title', parts, 'text-sm font-semibold text-foreground')}>{c.title}</p>
@@ -935,11 +940,11 @@ export function ElFooterLinks({ v, columns, variant = 'columns', parts, classNam
   );
 }
 
-export function ElSocialLinks({ label, variant = 'icons', parts, className }: ElBase & { label?: string }) {
+export function ElSocialLinks({ label, variant = 'icons', mark, parts, className }: ElBase & { label?: string }) {
   const items = SPEC.footer?.social ?? [];
   if (!items.length) return null;
   return (
-    <ul aria-label={label ?? t('el.chrome.social')} {...part('socialLinks', 'root', parts, cn('flex flex-wrap items-center', variant === 'text' ? 'gap-x-5 gap-y-2' : 'gap-2', className))}>
+    <ul aria-label={label ?? t('el.chrome.social')} {...part('socialLinks', 'root', parts, cn('flex flex-wrap items-center', variant === 'text' ? 'gap-x-5 gap-y-2' : 'gap-2', className))} data-studio={mark}>
       {items.map((s) => {
         const m = SOCIAL[s.network];
         if (!m) return null;
@@ -972,12 +977,12 @@ export function ElSocialLinks({ label, variant = 'icons', parts, className }: El
   );
 }
 
-export function ElSmallPrint({ note, payments, variant = 'inline', parts, className }: ElBase & { note?: string; payments?: boolean }) {
+export function ElSmallPrint({ note, payments, variant = 'inline', mark, parts, className }: ElBase & { note?: string; payments?: boolean }) {
   const year = new Date().getFullYear();
   const noteText = note ?? SPEC.footer?.note;
   const methods = payments ? (SPEC.footer?.payments ?? []) : [];
   return (
-    <div {...part('smallPrint', 'root', parts, cn(variant === 'stacked' ? 'grid gap-2' : 'flex flex-wrap items-center gap-x-4 gap-y-2', 'text-xs text-muted-foreground', className))}>
+    <div {...part('smallPrint', 'root', parts, cn(variant === 'stacked' ? 'grid gap-2' : 'flex flex-wrap items-center gap-x-4 gap-y-2', 'text-xs text-muted-foreground', className))} data-studio={mark}>
       <p {...part('smallPrint', 'copyright', parts)}>{t('shell.copyright', { year: String(year), brand: SPEC.brand.name })}</p>
       {noteText ? <p {...part('smallPrint', 'note', parts)}>{noteText}</p> : null}
       {methods.length ? (

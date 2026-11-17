@@ -31,6 +31,7 @@ export function ElStatus({
   audience = 'staff',
   size = 'sm',
   variant = 'pill',
+  mark,
   parts,
   className,
 }: ElBase & { value: unknown; workflow?: string; audience?: 'staff' | 'customer'; size?: string }) {
@@ -40,11 +41,11 @@ export function ElStatus({
   const Icon = l.icon ? ICONS[l.icon] : undefined;
   const text = SIZE[size] ?? SIZE.sm;
   if (variant === 'text') {
-    return <span {...part('status', 'root', parts, cn('font-medium', text, className), tone)}>{l.text}</span>;
+    return <span {...part('status', 'root', parts, cn('font-medium', text, className), tone)} data-studio={mark}>{l.text}</span>;
   }
   if (variant === 'dot') {
     return (
-      <span {...part('status', 'root', parts, cn('inline-flex items-center gap-2 font-medium text-foreground', text, className), tone)}>
+      <span {...part('status', 'root', parts, cn('inline-flex items-center gap-2 font-medium text-foreground', text, className), tone)} data-studio={mark}>
         <span aria-hidden {...part('status', 'dot', parts, cn('size-2 shrink-0 rounded-full', DOT[tone] ?? DOT.neutral))} />
         <span {...part('status', 'text', parts)}>{l.text}</span>
       </span>
@@ -59,6 +60,7 @@ export function ElStatus({
         cn('ds-pill inline-flex w-fit items-center gap-1 whitespace-nowrap rounded-full border px-2.5 py-0.5 font-medium', TONE_CLASS[tone] ?? TONE_CLASS.neutral, text, className),
         tone,
       )}
+      data-studio={mark}
     >
       {Icon ? (
         <span {...part('status', 'icon', parts)}>
@@ -76,6 +78,7 @@ export function ElEmptyState({
   icon: Icon,
   action,
   variant = 'dashed',
+  mark,
   parts,
   className,
 }: ElBase & { title: string; text?: string; icon?: IconComp; action?: { label: string; to: string } }) {
@@ -93,6 +96,7 @@ export function ElEmptyState({
           className,
         ),
       )}
+      data-studio={mark}
     >
       {Icon ? (
         <span {...part('emptyState', 'icon', parts, 'mb-2 flex size-12 items-center justify-center rounded-full bg-muted text-muted-foreground')}>

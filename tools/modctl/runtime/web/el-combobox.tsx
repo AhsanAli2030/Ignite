@@ -70,6 +70,7 @@ export function ComboField({
   options,
   placeholder,
   recent,
+  mark,
   parts,
   autoFocus,
   onPick,
@@ -82,6 +83,7 @@ export function ComboField({
   options: Option[];
   placeholder?: string;
   recent?: boolean;
+  mark?: string;
   parts?: Record<string, string>;
   autoFocus?: boolean;
   onPick?(v: string): void;
@@ -121,7 +123,7 @@ export function ComboField({
     }
   };
   return (
-    <div {...part('combobox', 'root', parts, cn('relative', className))}>
+    <div {...part('combobox', 'root', parts, cn('relative', className))} data-studio={mark}>
       <div className="relative">
         <SearchIcon aria-hidden className="pointer-events-none absolute start-3.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
         <input
@@ -221,6 +223,7 @@ export function ElCombobox({
   icon,
   placeholder,
   recent,
+  mark,
   parts,
   className,
 }: ElBase & ElForm & { name: string; options?: Option[]; source?: ViewQuery; field?: string; hint?: string; icon?: IconComp; placeholder?: string; recent?: boolean }) {
@@ -232,6 +235,7 @@ export function ElCombobox({
       options={suggestions}
       placeholder={placeholder}
       recent={recent}
+      mark={mark}
       parts={parts}
       className={className}
     />

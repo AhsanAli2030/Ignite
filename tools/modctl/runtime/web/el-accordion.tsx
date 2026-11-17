@@ -15,7 +15,7 @@ interface Item {
 const ROOT: Record<string, string> = { plain: 'divide-y divide-border border-y border-border', separated: 'grid gap-3', card: 'grid gap-3' };
 const ITEM: Record<string, string> = { plain: '', separated: 'rounded-xl border border-border', card: 'rounded-2xl bg-card shadow-sm ring-1 ring-border' };
 
-export function ElAccordion({ items, type = 'single', defaultOpen, variant = 'plain', parts, className }: ElBase & { items: Item[]; type?: 'single' | 'multiple'; defaultOpen?: number }) {
+export function ElAccordion({ items, type = 'single', defaultOpen, variant = 'plain', mark, parts, className }: ElBase & { items: Item[]; type?: 'single' | 'multiple'; defaultOpen?: number }) {
   const [open, setOpen] = React.useState<Set<number>>(() => new Set(defaultOpen === undefined ? [] : [defaultOpen]));
   const uid = React.useId();
   const refs = React.useRef<(HTMLButtonElement | null)[]>([]);
@@ -41,7 +41,7 @@ export function ElAccordion({ items, type = 'single', defaultOpen, variant = 'pl
   };
   const pad = variant === 'plain' ? 'py-5' : 'px-5 py-4';
   return (
-    <div {...part('accordion', 'root', parts, cn(ROOT[variant] ?? ROOT.plain, className))}>
+    <div {...part('accordion', 'root', parts, cn(ROOT[variant] ?? ROOT.plain, className))} data-studio={mark}>
       {items.map((item, i) => {
         const on = open.has(i);
         const Icon = item.icon;

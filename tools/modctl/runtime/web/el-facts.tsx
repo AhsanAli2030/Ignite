@@ -20,12 +20,12 @@ interface Fact {
   hint?: string;
 }
 
-export function ElFacts({ items = [], variant = 'list', parts, className }: ElBase & { items?: Fact[] }) {
+export function ElFacts({ items = [], variant = 'list', mark, parts, className }: ElBase & { items?: Fact[] }) {
   const shown = items.filter((f) => f.value !== '' && f.value !== undefined && f.value !== null);
   if (!shown.length) return null;
   if (variant === 'inline') {
     return (
-      <p {...part('facts', 'root', parts, cn('flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground', className))}>
+      <p {...part('facts', 'root', parts, cn('flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground', className))} data-studio={mark}>
         {shown.map((f, i) => (
           <React.Fragment key={`${f.label ?? ''}-${i}`}>
             {i > 0 ? <span aria-hidden>·</span> : null}
@@ -40,7 +40,7 @@ export function ElFacts({ items = [], variant = 'list', parts, className }: ElBa
   }
   const tiles = variant === 'tiles';
   return (
-    <dl {...part('facts', 'root', parts, cn(tiles ? 'grid gap-3 sm:grid-cols-2 lg:grid-cols-3' : 'grid divide-y divide-border', className))}>
+    <dl {...part('facts', 'root', parts, cn(tiles ? 'grid gap-3 sm:grid-cols-2 lg:grid-cols-3' : 'grid divide-y divide-border', className))} data-studio={mark}>
       {shown.map((f, i) => {
         const Icon = f.icon;
         return (
@@ -97,6 +97,7 @@ export function ElFeatureList({
   showAll,
   title,
   variant = 'list',
+  mark,
   parts,
   className,
 }: ElBase & { groups?: FeatureGroup[]; limit?: number; columns?: number; showAll?: string; title?: string }) {
@@ -107,7 +108,7 @@ export function ElFeatureList({
   const first = limit && limit < all.length ? all.slice(0, limit) : all;
   const grid = cn('grid gap-x-8 gap-y-4', columns === 2 && 'sm:grid-cols-2');
   return (
-    <div {...part('facts', 'root', parts, cn('grid gap-6', className))}>
+    <div {...part('facts', 'root', parts, cn('grid gap-6', className))} data-studio={mark}>
       <ul {...part('facts', 'list', parts, grid)}>
         {first.map((f) => (
           <FeatureItem key={f.label} f={f} parts={parts} tiles={tiles} />

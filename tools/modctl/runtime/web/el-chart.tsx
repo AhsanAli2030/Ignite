@@ -39,6 +39,7 @@ export function ElChart({
   title,
   compare,
   variant = 'column',
+  mark,
   parts,
   className,
 }: ElBase & { source: ViewQuery; field: string; date: string; by?: By; periods?: number; format?: 'money' | 'number'; title?: string; compare?: boolean }) {
@@ -93,7 +94,7 @@ export function ElChart({
     e.preventDefault();
   };
   return (
-    <figure {...part('chart', 'root', parts, cn('grid min-w-0 gap-4', className), list.loading ? 'loading' : undefined)}>
+    <figure {...part('chart', 'root', parts, cn('grid min-w-0 gap-4', className), list.loading ? 'loading' : undefined)} data-studio={mark}>
       <div {...part('chart', 'header', parts, 'flex flex-wrap items-end justify-between gap-3')}>
         <div>
           {title ? <figcaption {...part('chart', 'title', parts, 'text-sm font-medium text-muted-foreground')}>{title}</figcaption> : null}

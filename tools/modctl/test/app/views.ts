@@ -61,8 +61,11 @@ contains(volt, `${PAGES}/schedule.tsx`, 'a client page with grouped days, role c
 contains(volt, `${PAGES}/join.tsx`, 'the join wizard: steps, typed form values, exclusive conditions', [
   'useWizard(',
   '{fmt.money(w.values.plan?.priceCents)}',
-  '(w.values.plan != null) ? <span>{"Pay "}',
-  '(w.values.plan == null) ? <span>{"Pick a plan above"}</span> : null',
+  // every element carries its place in the manifest (data-studio): the wizard's step 2, child 4
+  '(w.values.plan != null) ? (',
+  '<span data-studio="pages/join/view/0/children/1/steps/2/children/4/children/0">',
+  '{"Pay "}',
+  '(w.values.plan == null) ? <span data-studio="pages/join/view/0/children/1/steps/2/children/4/children/1">{"Pick a plan above"}</span> : null',
 ]);
 contains(volt, `${PAGES}/join.tsx`, 'literal text is escaped, never spliced in raw', [`"You're in. Let's train."`]);
 contains(volt, 'web/src/app/(site)/schedule/page.tsx', 'the route is a server component with static metadata', [

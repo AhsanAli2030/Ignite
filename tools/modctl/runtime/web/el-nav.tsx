@@ -378,6 +378,7 @@ export function ElSiteHeader({
   bottom,
   children,
   variant = 'bar',
+  mark,
   parts,
   className,
 }: ElBase & {
@@ -498,6 +499,7 @@ export function ElSiteHeader({
         ),
         variant === 'transparent' ? (clear ? 'clear' : 'solid') : undefined,
       )}
+      data-studio={mark}
     >
       {top ? <div {...part('siteHeader', 'top', parts)}>{top}</div> : null}
       {bar}
@@ -514,6 +516,7 @@ export function ElSiteFooter({
   theme,
   children,
   variant = 'columns',
+  mark,
   parts,
   className,
 }: ElBase & { about?: string; columns?: FooterColumn[]; note?: string; theme?: boolean; children?: React.ReactNode }) {
@@ -578,7 +581,7 @@ export function ElSiteFooter({
     </div>
   );
   return (
-    <footer {...part('siteFooter', 'root', parts, cn('mt-24 border-t border-border bg-card/40', className))}>
+    <footer {...part('siteFooter', 'root', parts, cn('mt-24 border-t border-border bg-card/40', className))} data-studio={mark}>
       <div
         {...part(
           'siteFooter',

@@ -18,6 +18,7 @@ export function ElRail({
   dots,
   label,
   variant = 'cards',
+  mark,
   parts,
   className,
 }: ElBase & { children?: React.ReactNode; title?: string; action?: { label: string; to: string }; dots?: boolean; label?: string }) {
@@ -103,7 +104,7 @@ export function ElRail({
     </div>
   );
   return (
-    <section aria-label={name} {...part('rail', 'root', parts, cn('group/rail grid gap-4', overlay && 'relative', className))}>
+    <section aria-label={name} {...part('rail', 'root', parts, cn('group/rail grid gap-4', overlay && 'relative', className))} data-studio={mark}>
       {!overlay && (hasHeader || page.count > 1) ? (
         <div {...part('rail', 'header', parts, 'flex items-end justify-between gap-4')}>
           {title ? <h2 {...part('rail', 'title', parts, 'ds-display text-xl font-semibold text-foreground sm:text-2xl')}>{title}</h2> : <span />}

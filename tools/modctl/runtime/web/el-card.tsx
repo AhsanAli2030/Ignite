@@ -71,6 +71,7 @@ export function ElCard({
   overlay,
   children,
   variant = 'stacked',
+  mark,
   parts,
   className,
 }: ElBase & {
@@ -174,6 +175,7 @@ export function ElCard({
           className,
         ),
       )}
+      data-studio={mark}
     >
       {media}
       {body}

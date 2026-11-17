@@ -17,6 +17,8 @@ export interface ElBase {
   /** extra classes per part, from the manifest (`parts: { day: "…" }`) */
   parts?: Record<string, string>;
   className?: string;
+  /** The piece's address in the manifest (`pages/<id>/view/0/children/2`), written on the element's root as `data-studio`. Inert. */
+  mark?: string;
 }
 
 /** An element that binds to the enclosing form's inputs. */

@@ -45,6 +45,7 @@ export function ElCountdown({
   doneText,
   warnBelow = 60,
   variant = 'text',
+  mark,
   parts,
   className,
 }: ElBase & { to: unknown; prefix?: string; doneText?: string; warnBelow?: number }) {
@@ -68,7 +69,7 @@ export function ElCountdown({
       ? cn('inline-flex items-center gap-1.5 rounded-full ds-shape px-2.5 py-1 text-xs font-medium', done ? 'bg-muted text-muted-foreground' : warn ? 'bg-warning-soft text-warning' : 'bg-primary-soft text-primary')
       : cn('inline-flex items-baseline gap-1 text-sm', done ? 'text-muted-foreground' : warn ? 'text-warning' : 'text-foreground');
   return (
-    <span role="timer" aria-live="off" {...part('countdown', 'root', parts, cn(look, className), state)}>
+    <span role="timer" aria-live="off" {...part('countdown', 'root', parts, cn(look, className), state)} data-studio={mark}>
       {done ? (
         <span {...part('countdown', 'time', parts)}>{doneText ?? t('el.countdown.done')}</span>
       ) : (

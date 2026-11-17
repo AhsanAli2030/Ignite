@@ -184,7 +184,7 @@ function Body({ sections, values, set, parts }: { sections: Section[]; values: V
   );
 }
 
-export function ElFilters({ page, sections, count, trigger, variant = 'dialog', parts, className }: ElBase & { page: string; sections: Section[]; count?: ViewQuery; trigger?: string }) {
+export function ElFilters({ page, sections, count, trigger, variant = 'dialog', mark, parts, className }: ElBase & { page: string; sections: Section[]; count?: ViewQuery; trigger?: string }) {
   const router = useRouter();
   const pathname = usePathname();
   const search = useSearchParams();
@@ -234,7 +234,7 @@ export function ElFilters({ page, sections, count, trigger, variant = 'dialog', 
   );
   if (variant === 'inline') {
     return (
-      <div {...part('filters', 'panel', parts, cn('rounded-3xl border border-border bg-card', className))}>
+      <div {...part('filters', 'panel', parts, cn('rounded-3xl border border-border bg-card', className))} data-studio={mark}>
         <div className="px-6">
           <Body sections={sections} values={values} set={set} parts={parts} />
         </div>
@@ -251,12 +251,16 @@ export function ElFilters({ page, sections, count, trigger, variant = 'dialog', 
       ) : null}
     </span>
   );
-  const triggerClass = part(
-    'filters',
-    'trigger',
-    parts,
-    cn('inline-flex h-11 items-center rounded-xl border border-border bg-card px-4 text-sm font-medium text-foreground outline-none transition-colors hover:border-foreground focus-visible:ring-2 focus-visible:ring-ring', active && 'border-foreground ring-1 ring-foreground', className),
-  );
+  // the panel is drawn outside the page, so the trigger is the filters' own element
+  const triggerClass = {
+    ...part(
+      'filters',
+      'trigger',
+      parts,
+      cn('inline-flex h-11 items-center rounded-xl border border-border bg-card px-4 text-sm font-medium text-foreground outline-none transition-colors hover:border-foreground focus-visible:ring-2 focus-visible:ring-ring', active && 'border-foreground ring-1 ring-foreground', className),
+    ),
+    'data-studio': mark,
+  };
   const head = (Title: typeof DialogTitle, Desc: typeof DialogDescription) => (
     <div className="relative flex items-center justify-center border-b border-border px-14 py-4">
       <Title className="text-base font-semibold text-foreground">{t('el.filters.title')}</Title>

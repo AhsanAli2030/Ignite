@@ -34,6 +34,7 @@ export function ElMeter({
   segments = 5,
   size = 'md',
   variant = 'bar',
+  mark,
   parts,
   className,
 }: ElBase & {
@@ -69,7 +70,7 @@ export function ElMeter({
     const r = (px - stroke) / 2;
     const circ = 2 * Math.PI * r;
     return (
-      <div {...aria} {...part('meter', 'root', parts, cn('inline-flex items-center gap-3', className), tn)}>
+      <div {...aria} {...part('meter', 'root', parts, cn('inline-flex items-center gap-3', className), tn)} data-studio={mark}>
         <span className="relative inline-flex shrink-0" style={{ width: px, height: px }}>
           <svg width={px} height={px} viewBox={`0 0 ${px} ${px}`} className="-rotate-90" aria-hidden>
             <circle cx={px / 2} cy={px / 2} r={r} fill="none" strokeWidth={stroke} {...part('meter', 'track', parts, 'stroke-muted')} />
@@ -98,7 +99,7 @@ export function ElMeter({
   }
   const h = size === 'sm' ? 'h-1' : size === 'lg' ? 'h-2.5' : 'h-1.5';
   return (
-    <div {...aria} {...part('meter', 'root', parts, cn('grid gap-1.5', className), tn)}>
+    <div {...aria} {...part('meter', 'root', parts, cn('grid gap-1.5', className), tn)} data-studio={mark}>
       {label || shown ? (
         <div className="flex items-baseline justify-between gap-3">
           {label ? <span {...part('meter', 'label', parts, 'truncate text-sm text-foreground')}>{label}</span> : <span />}

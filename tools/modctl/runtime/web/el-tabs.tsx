@@ -46,7 +46,7 @@ const TAB: Record<string, (on: boolean) => string> = {
     cn('inline-flex shrink-0 items-center whitespace-nowrap rounded-full ds-shape px-4 py-1.5 text-sm font-medium transition-colors', on ? 'bg-card text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'),
 };
 
-export function ElTabs({ tabs, param, default: initial, variant = 'underline', parts, className }: ElBase & { tabs: Tab[]; param?: string; default?: string }) {
+export function ElTabs({ tabs, param, default: initial, variant = 'underline', mark, parts, className }: ElBase & { tabs: Tab[]; param?: string; default?: string }) {
   const search = useSearchParams();
   const router = useRouter();
   const pathname = usePathname();
@@ -76,7 +76,7 @@ export function ElTabs({ tabs, param, default: initial, variant = 'underline', p
     select(tabs[next].id);
   };
   return (
-    <div {...part('tabs', 'root', parts, cn('grid gap-6', className))}>
+    <div {...part('tabs', 'root', parts, cn('grid gap-6', className))} data-studio={mark}>
       <div role="tablist" {...part('tabs', 'list', parts, LIST[variant] ?? LIST.underline)}>
         {tabs.map((tab, i) => {
           const on = tab.id === current;

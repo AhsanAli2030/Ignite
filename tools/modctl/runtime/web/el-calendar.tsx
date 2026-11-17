@@ -251,6 +251,7 @@ export function ElCalendar({
   price,
   bookingPage,
   variant = 'inline',
+  mark,
   parts,
   className,
 }: ElBase &
@@ -482,7 +483,7 @@ export function ElCalendar({
     ) : null;
 
   const grid = (
-    <div {...part('calendar', 'root', parts, cn('grid gap-5', host && 'gap-8'), days.loading ? 'loading' : undefined)}>
+    <div {...part('calendar', 'root', parts, cn('grid gap-5', host && 'gap-8'), days.loading ? 'loading' : undefined)} data-studio={mark}>
       {summary}
       {presets && mode === 'range' ? (
         <div {...part('calendar', 'presets', parts, 'flex flex-wrap gap-2')}>

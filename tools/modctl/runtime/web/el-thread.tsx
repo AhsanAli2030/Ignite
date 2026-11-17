@@ -38,6 +38,7 @@ export function ElThread({
   live = 10,
   placeholder,
   variant = 'bubbles',
+  mark,
   parts,
   className,
 }: ElBase & {
@@ -169,7 +170,7 @@ export function ElThread({
     );
   }
   return (
-    <div {...part('thread', 'root', parts, cn('relative flex min-h-0 flex-col', className))}>
+    <div {...part('thread', 'root', parts, cn('relative flex min-h-0 flex-col', className))} data-studio={mark}>
       <div
         ref={log}
         role="log"

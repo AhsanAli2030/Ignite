@@ -41,7 +41,7 @@ interface Guests {
 
 type Seg = 'where' | 'from' | 'to' | 'who';
 
-export function ElSearchBar({ v, page, where, dates, guests, button, variant = 'pill', parts, className }: ElBase & { page: string; where?: Where; dates?: Dates; guests?: Guests; button?: string }) {
+export function ElSearchBar({ v, page, where, dates, guests, button, variant = 'pill', mark, parts, className }: ElBase & { page: string; where?: Where; dates?: Dates; guests?: Guests; button?: string }) {
   const router = useRouter();
   const pathname = usePathname();
   const search = useSearchParams();
@@ -201,7 +201,7 @@ export function ElSearchBar({ v, page, where, dates, guests, button, variant = '
     const line = [whereText || t('el.search.anywhere'), a && b ? `${formatDay(a)} – ${formatDay(b)}` : t('el.search.anyWeek'), guests ? who : ''].filter(Boolean);
     return (
       <Sheet open={sheet} onOpenChange={setSheet}>
-        <SheetTrigger {...part('search', 'root', parts, cn('flex w-full items-center gap-3 rounded-full ds-shape border border-border bg-card px-4 py-3 text-start shadow-md outline-none focus-visible:ring-2 focus-visible:ring-ring', className))}>
+        <SheetTrigger {...part('search', 'root', parts, cn('flex w-full items-center gap-3 rounded-full ds-shape border border-border bg-card px-4 py-3 text-start shadow-md outline-none focus-visible:ring-2 focus-visible:ring-ring', className))} data-studio={mark}>
           <SearchIcon aria-hidden className="size-5 shrink-0 text-foreground" />
           <span className="min-w-0">
             <span className="block truncate text-sm font-semibold text-foreground">{line[0]}</span>
@@ -228,7 +228,7 @@ export function ElSearchBar({ v, page, where, dates, guests, button, variant = '
 
   if (variant === 'stacked') {
     return (
-      <div role="search" ref={root} {...part('search', 'root', parts, cn('grid gap-3 rounded-3xl border border-border bg-card p-4 shadow-sm', className))}>
+      <div role="search" ref={root} {...part('search', 'root', parts, cn('grid gap-3 rounded-3xl border border-border bg-card p-4 shadow-sm', className))} data-studio={mark}>
         {where ? (
           <div className="grid gap-1.5">
             <span className="text-xs font-semibold text-foreground">{where.label ?? t('el.search.where')}</span>
@@ -262,7 +262,7 @@ export function ElSearchBar({ v, page, where, dates, guests, button, variant = '
           setExpanded(true);
           setOpen(where ? 'where' : dates ? 'from' : 'who');
         }}
-        {...part('search', 'root', parts, cn('inline-flex items-center gap-1 rounded-full ds-shape border border-border bg-card py-1.5 pe-1.5 ps-5 text-sm shadow-sm outline-none transition-shadow hover:shadow-md focus-visible:ring-2 focus-visible:ring-ring', className))}
+        {...part('search', 'root', parts, cn('inline-flex items-center gap-1 rounded-full ds-shape border border-border bg-card py-1.5 pe-1.5 ps-5 text-sm shadow-sm outline-none transition-shadow hover:shadow-md focus-visible:ring-2 focus-visible:ring-ring', className))} data-studio={mark}
       >
         <span className="font-semibold text-foreground">{whereText || t('el.search.anywhere')}</span>
         <span aria-hidden className="mx-3 h-5 w-px bg-border" />
@@ -287,7 +287,7 @@ export function ElSearchBar({ v, page, where, dates, guests, button, variant = '
       ref={root}
       // focus moving on past the bar closes its panel
       onBlur={(e) => open && e.relatedTarget && !e.currentTarget.contains(e.relatedTarget as Node) && setOpen(null)}
-      {...part('search', 'root', parts, cn('relative', className))}
+      {...part('search', 'root', parts, cn('relative', className))} data-studio={mark}
     >
       <div className={cn('flex items-center rounded-full ds-shape border border-border p-1.5 shadow-md transition-colors', open ? 'bg-muted' : 'bg-card')}>
         {where ? segBtn('where', where.label ?? t('el.search.where'), whereText || (where.placeholder ?? t('el.search.wherePlaceholder')), !whereText, 'flex-[1.4]') : null}

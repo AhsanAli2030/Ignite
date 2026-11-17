@@ -189,6 +189,7 @@ export function ElGallery({
   link,
   tourTo,
   variant = 'mosaic',
+  mark,
   parts,
   className,
 }: ElBase & { photos?: unknown; cover?: unknown; src?: string; caption?: string; group?: string; alt?: string; link?: string; tourTo?: string }) {
@@ -201,7 +202,7 @@ export function ElGallery({
   // whatever opened the viewer or the tour has focus again once both are closed
   const opener = React.useRef<HTMLElement | null>(null);
   if (!photos.length) {
-    return <div aria-hidden {...part('gallery', 'root', parts, cn('aspect-[4/3] rounded-2xl bg-muted', className), 'empty')} />;
+    return <div aria-hidden {...part('gallery', 'root', parts, cn('aspect-[4/3] rounded-2xl bg-muted', className), 'empty')} data-studio={mark} />;
   }
   const remember = () => {
     if (!opener.current && document.activeElement instanceof HTMLElement) opener.current = document.activeElement;
@@ -255,7 +256,7 @@ export function ElGallery({
     };
     const img = (p: Photo, i: number) => <img src={imageUrl(p.url, 900)} alt={p.caption ?? alt} loading={i === 0 ? 'eager' : 'lazy'} draggable={false} {...part('gallery', 'image', parts, 'size-full object-cover')} />;
     return (
-      <div {...part('gallery', 'root', parts, cn('group/gallery relative overflow-hidden rounded-2xl bg-muted', className))}>
+      <div {...part('gallery', 'root', parts, cn('group/gallery relative overflow-hidden rounded-2xl bg-muted', className))} data-studio={mark}>
         <div
           ref={track}
           onScroll={(e) => setSlide(Math.round(Math.abs(e.currentTarget.scrollLeft) / Math.max(1, e.currentTarget.clientWidth)))}
@@ -305,7 +306,7 @@ export function ElGallery({
   // the tour as a page's content: every photo by room, each opening the viewer
   if (variant === 'tour') {
     return (
-      <div {...part('gallery', 'root', parts, className)}>
+      <div {...part('gallery', 'root', parts, className)} data-studio={mark}>
         <TourBody photos={photos} onOpen={open} alt={alt} inline />
         {overlays}
       </div>
@@ -313,7 +314,7 @@ export function ElGallery({
   }
   if (variant === 'grid') {
     return (
-      <div {...part('gallery', 'root', parts, cn('grid grid-cols-2 gap-2 sm:grid-cols-3', className))}>
+      <div {...part('gallery', 'root', parts, cn('grid grid-cols-2 gap-2 sm:grid-cols-3', className))} data-studio={mark}>
         {photos.map((_, i) => tile(i, 'aspect-[4/3] rounded-xl', 800, i < 3))}
         {overlays}
       </div>
@@ -322,7 +323,7 @@ export function ElGallery({
   // mosaic: one large, four small (fewer photos: a simpler layout); a carousel on phones
   const n = Math.min(photos.length, 5);
   return (
-    <div {...part('gallery', 'root', parts, cn('relative', className))}>
+    <div {...part('gallery', 'root', parts, cn('relative', className))} data-studio={mark}>
       <div className="sm:hidden">
         <ElGallery v={undefined as never} photos={photosRaw} cover={cover} src={src} caption={caption} group={group} alt={alt} variant="carousel" className="aspect-[4/3] rounded-none" />
       </div>

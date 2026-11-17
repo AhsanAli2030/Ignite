@@ -35,6 +35,7 @@ export function RangeSlider({
   onChange,
   format = 'number',
   histogram,
+  mark,
   parts,
   label,
   showInputs = true,
@@ -46,6 +47,7 @@ export function RangeSlider({
   onChange(low: number | undefined, high: number | undefined): void;
   format?: 'number' | 'money';
   histogram?: number[];
+  mark?: string;
   parts?: Record<string, string>;
   label?: string;
   showInputs?: boolean;
@@ -118,7 +120,7 @@ export function RangeSlider({
     );
   };
   return (
-    <div {...part('range', 'root', parts, 'grid gap-4')} aria-label={label}>
+    <div {...part('range', 'root', parts, 'grid gap-4')} data-studio={mark} aria-label={label}>
       {histogram ? (
         <div aria-hidden {...part('range', 'histogram', parts, 'flex h-16 items-end gap-px px-3.5')}>
           {histogram.map((c, i) => {
@@ -174,6 +176,7 @@ export function ElRange({
   field,
   label,
   variant = 'default',
+  mark,
   parts,
   className,
 }: ElBase & ElForm & { min: string; max: string; bounds: number[]; step?: number; format?: 'number' | 'money'; histogram?: ViewQuery; field?: string; label?: string }) {
@@ -190,6 +193,7 @@ export function ElRange({
         high={high}
         format={format}
         histogram={histogram ? hist : undefined}
+        mark={mark}
         parts={parts}
         label={label}
         showInputs={variant !== 'default' || true}

@@ -457,7 +457,7 @@ const valid: Clean[] = [
       add(d, 'home', { el: 'accordion', type: 'multiple', items: [{ title: 'Lockers?', icon: 'Lock', children: ['Yes.'] }] });
     },
     file: 'web/src/app-gen/views/pages/home.tsx',
-    expect: /^(?=[\s\S]*import \{ ElMeter \} from '@\/appkit\/el-meter';)(?=[\s\S]*import \{ ElAccordion \} from '@\/appkit\/el-accordion';)(?=[\s\S]*<ElMeter v=\{v\} value=\{7\} max=\{10\} label=\{"Spots"\} variant="segmented" parts=\{\{"fill":"bg-primary"\}\} \/>)(?=[\s\S]*icon: LockIcon)/,
+    expect: /^(?=[\s\S]*import \{ ElMeter \} from '@\/appkit\/el-meter';)(?=[\s\S]*import \{ ElAccordion \} from '@\/appkit\/el-accordion';)(?=[\s\S]*<ElMeter v=\{v\} value=\{7\} max=\{10\} label=\{"Spots"\} variant="segmented" parts=\{\{"fill":"bg-primary"\}\} mark="[^"]+" \/>)(?=[\s\S]*icon: LockIcon)/,
   },
   {
     name: 'a search form fills its page\'s typed query, and a list reads it (empty params left out)',
@@ -504,7 +504,7 @@ const valid: Clean[] = [
       add(d, 'schedule', { el: 'each', as: 'x', source: { entity: 'ClassSession', public: true, limit: 2 }, children: [{ el: 'use', view: 'sessionCard', with: { s: '$x' } }] });
     },
     file: 'web/src/app-gen/views/pages/schedule.tsx',
-    expect: /<p data-view="[a-zA-Z]+" className="text-muted-foreground">\{fmt\.text\(\$x\?\.title\)\}<\/p>/,
+    expect: /<p data-view="[a-zA-Z]+" data-studio="[^"]+" className="text-muted-foreground">\{fmt\.text\(\$x\?\.title\)\}<\/p>/,
   },
   {
     name: 'a live list kept at its end, and a quick-fill button in a form',
@@ -518,7 +518,7 @@ const valid: Clean[] = [
       });
     },
     file: 'web/src/app-gen/views/pages/my-bookings.tsx',
-    expect: /useViewList\(\{ entity: "Booking", limit: 20, live: 15 \}\)[\s\S]*<ViewScroll className="max-h-64 overflow-y-auto" watch=\{list\.rows\.length\}>/,
+    expect: /useViewList\(\{ entity: "Booking", limit: 20, live: 15 \}\)[\s\S]*<ViewScroll mark="[^"]+" className="max-h-64 overflow-y-auto" watch=\{list\.rows\.length\}>/,
   },
   {
     name: 'a tbody each holds table rows, and its empty slot is a row too',
@@ -551,7 +551,7 @@ const valid: Clean[] = [
     },
     file: 'web/src/app-gen/views/pages/coaches.tsx',
     expect:
-      /^(?=[\s\S]*<div className="mx-auto max-w-6xl px-6 py-12 grid gap-8">)(?=[\s\S]*<ElPageHeader v=\{v\} title=\{"Coaches"\} eyebrow=\{"The team"\} variant="split" parts=\{\{"eyebrow":"text-primary"\}\} \/>)(?=[\s\S]*className="rounded-2xl border border-border p-6 text-sm text-muted-foreground")/,
+      /^(?=[\s\S]*<div className="mx-auto max-w-6xl px-6 py-12 grid gap-8">)(?=[\s\S]*<ElPageHeader v=\{v\} title=\{"Coaches"\} eyebrow=\{"The team"\} variant="split" parts=\{\{"eyebrow":"text-primary"\}\} mark="[^"]+" \/>)(?=[\s\S]*className="rounded-2xl border border-border p-6 text-sm text-muted-foreground")/,
   },
   {
     name: 'a form with no children draws its own fields, error and submit button',
@@ -571,7 +571,7 @@ const valid: Clean[] = [
       };
     },
     file: 'web/src/app-gen/views/chrome/site.tsx',
-    expect: /^(?=[\s\S]*<ElSiteHeader v=\{v\} links=\{\[\{ label: "Schedule", to: "\/schedule" \}\]\} actions=\{\[\{ label: "Join", to: "\/join", variant: "primary" \}\]\} theme=\{"bar"\} \/>)(?=[\s\S]*<ElSiteFooter v=\{v\} about=\{"A studio\."\})/,
+    expect: /^(?=[\s\S]*<ElSiteHeader v=\{v\} links=\{\[\{ label: "Schedule", to: "\/schedule" \}\]\} actions=\{\[\{ label: "Join", to: "\/join", variant: "primary" \}\]\} theme=\{"bar"\} mark="[^"]+" \/>)(?=[\s\S]*<ElSiteFooter v=\{v\} about=\{"A studio\."\})/,
   },
   {
     name: "cards and status pills over a list: the state worded by the row's workflow",
@@ -583,7 +583,7 @@ const valid: Clean[] = [
         children: [{ el: 'card', title: '{$s.title}', subtitle: '{$s.coachName}', image: 'unsplash:1571019613454-1cb2f99b2d8b', children: [{ el: 'status', value: '$s.state' }] }],
       }),
     file: 'web/src/app-gen/views/pages/schedule.tsx',
-    expect: /^(?=[\s\S]*<ElCard v=\{v\} title=\{fmt\.text\(\$s\?\.title\)\} image=\{"unsplash:1571019613454-1cb2f99b2d8b"\} subtitle=\{fmt\.text\(\$s\?\.coachName\)\}>)(?=[\s\S]*<ElStatus v=\{v\} value=\{\$s\?\.state\} workflow="sessionFlow" \/>)/,
+    expect: /^(?=[\s\S]*<ElCard v=\{v\} title=\{fmt\.text\(\$s\?\.title\)\} image=\{"unsplash:1571019613454-1cb2f99b2d8b"\} subtitle=\{fmt\.text\(\$s\?\.coachName\)\} mark="[^"]+">)(?=[\s\S]*<ElStatus v=\{v\} value=\{\$s\?\.state\} workflow="sessionFlow" mark="[^"]+" \/>)/,
   },
   {
     name: "a wizard step requires what a later step's action needs (not only the next one's)",

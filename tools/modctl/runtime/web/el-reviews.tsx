@@ -43,6 +43,7 @@ export function ElReviewSummary({
   favorite,
   favoriteText,
   variant = 'full',
+  mark,
   parts,
   className,
   v,
@@ -53,7 +54,7 @@ export function ElReviewSummary({
   const shown = number(score, { minimumFractionDigits: 1, maximumFractionDigits: 2 });
   if (!n) {
     return (
-      <div {...part('reviews', 'root', parts, cn('rounded-2xl border border-border p-6', className), 'empty')}>
+      <div {...part('reviews', 'root', parts, cn('rounded-2xl border border-border p-6', className), 'empty')} data-studio={mark}>
         <p className="text-base font-semibold text-foreground">{t('el.reviews.noneTitle')}</p>
         <p className="mt-1 text-sm text-muted-foreground">{t('el.reviews.noneText')}</p>
       </div>
@@ -94,7 +95,7 @@ export function ElReviewSummary({
   ) : null;
   if (variant === 'hero' || (variant === 'full' && favorite)) {
     return (
-      <div {...part('reviews', 'root', parts, cn('@container grid gap-10', className), favorite ? 'favorite' : undefined)}>
+      <div {...part('reviews', 'root', parts, cn('@container grid gap-10', className), favorite ? 'favorite' : undefined)} data-studio={mark}>
         <div className="grid justify-items-center gap-3 text-center">
           <div {...part('reviews', 'laurel', parts, 'flex items-center gap-1 text-foreground')}>
             <Laurel className="h-20 w-10 sm:h-28 sm:w-14" />
@@ -110,7 +111,7 @@ export function ElReviewSummary({
   }
   if (variant === 'compact') {
     return (
-      <div {...part('reviews', 'root', parts, cn('flex flex-wrap items-center gap-2', className))}>
+      <div {...part('reviews', 'root', parts, cn('flex flex-wrap items-center gap-2', className))} data-studio={mark}>
         <ElRating v={v} value={rating} scale={scale} variant="compact" />
         <span aria-hidden className="text-muted-foreground">·</span>
         <span {...part('reviews', 'count', parts, 'text-sm font-medium text-foreground underline underline-offset-4')}>{tn('el.reviews.count', n)}</span>
@@ -118,7 +119,7 @@ export function ElReviewSummary({
     );
   }
   return (
-    <div {...part('reviews', 'root', parts, cn('@container grid gap-6', className))}>
+    <div {...part('reviews', 'root', parts, cn('@container grid gap-6', className))} data-studio={mark}>
       <div className="flex flex-wrap items-center gap-3">
         <span {...part('reviews', 'score', parts, 'ds-display text-3xl font-semibold tabular-nums text-foreground')}>{shown}</span>
         <span {...part('reviews', 'stars', parts)}>

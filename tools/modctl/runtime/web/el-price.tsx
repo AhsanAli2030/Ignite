@@ -78,6 +78,7 @@ export function ElPriceSummary({
   note,
   payout = false,
   variant = 'full',
+  mark,
   parts,
   className,
 }: ElBase & { listing?: unknown; checkIn?: unknown; checkOut?: unknown; guests?: unknown; record?: unknown; note?: string; payout?: boolean }) {
@@ -104,7 +105,7 @@ export function ElPriceSummary({
   }
   if (live && q.isLoading) {
     return (
-      <div aria-busy {...part('price', 'root', parts, cn('grid gap-3', className), 'loading')}>
+      <div aria-busy {...part('price', 'root', parts, cn('grid gap-3', className), 'loading')} data-studio={mark}>
         {[0, 1, 2].map((i) => (
           <div key={i} className="flex justify-between gap-4">
             <span className="h-4 w-2/5 animate-pulse rounded bg-muted" />
@@ -125,7 +126,7 @@ export function ElPriceSummary({
   const { lines, total, totalLabel } = linesOf(data, payout);
   const receipt = variant === 'receipt';
   return (
-    <div {...part('price', 'root', parts, cn('grid gap-4', receipt && 'rounded-2xl border border-border p-5', className), q.isFetching ? 'updating' : 'ready')}>
+    <div {...part('price', 'root', parts, cn('grid gap-4', receipt && 'rounded-2xl border border-border p-5', className), q.isFetching ? 'updating' : 'ready')} data-studio={mark}>
       {variant === 'compact' ? (
         <button
           type="button"

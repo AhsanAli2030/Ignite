@@ -25,7 +25,7 @@ function Star({ fill, size, parts, state }: { fill: number; size: string; parts?
   );
 }
 
-function Display({ value, scale, count, size, variant, parts, className }: { value: unknown; scale: number; count?: unknown; size: string; variant: string; parts?: Record<string, string>; className?: string }) {
+function Display({ value, scale, count, size, variant, parts, className, mark }: { value: unknown; scale: number; count?: unknown; size: string; variant: string; parts?: Record<string, string>; className?: string; mark?: string }) {
   const n = numOf(value, Number.NaN);
   const c = count === undefined || count === null ? undefined : numOf(count);
   // no score yet (or zero, which only a place without reviews has): "New"
@@ -34,7 +34,7 @@ function Display({ value, scale, count, size, variant, parts, className }: { val
   const fullLabel = c !== undefined && score !== undefined ? `${label}, ${tn('el.rating.reviews', c)}` : label;
   if (score === undefined || c === 0) {
     return (
-      <span {...part('rating', 'root', parts, cn('inline-flex items-center gap-1 text-sm font-medium text-foreground', className), 'new')}>
+      <span {...part('rating', 'root', parts, cn('inline-flex items-center gap-1 text-sm font-medium text-foreground', className), 'new')} data-studio={mark}>
         <Star fill={1} size={size === 'lg' ? 'md' : 'sm'} parts={parts} />
         <span {...part('rating', 'value', parts)}>{t('el.rating.new')}</span>
       </span>
@@ -47,6 +47,7 @@ function Display({ value, scale, count, size, variant, parts, className }: { val
         role="img"
         aria-label={fullLabel}
         {...part('rating', 'root', parts, cn('inline-flex items-center gap-1 text-sm', variant === 'badge' && 'rounded-full ds-shape bg-card px-2 py-0.5 shadow-sm ring-1 ring-border', className))}
+        data-studio={mark}
       >
         <Star fill={1} size="sm" parts={parts} />
         <span {...part('rating', 'value', parts, 'font-semibold tabular-nums text-foreground')}>{shown}</span>
@@ -55,7 +56,7 @@ function Display({ value, scale, count, size, variant, parts, className }: { val
     );
   }
   return (
-    <span role="img" aria-label={fullLabel} {...part('rating', 'root', parts, cn('inline-flex items-center gap-2', className))}>
+    <span role="img" aria-label={fullLabel} {...part('rating', 'root', parts, cn('inline-flex items-center gap-2', className))} data-studio={mark}>
       <span className="inline-flex gap-0.5">
         {[0, 1, 2, 3, 4].map((i) => (
           <Star key={i} fill={Math.max(0, Math.min(1, score - i))} size={size} parts={parts} />
@@ -67,7 +68,7 @@ function Display({ value, scale, count, size, variant, parts, className }: { val
   );
 }
 
-function Input({ form, name, labels, size, parts, className }: { form: NonNullable<ElForm['form']>; name: string; labels?: string[]; size: string; parts?: Record<string, string>; className?: string }) {
+function Input({ form, name, labels, size, parts, className, mark }: { form: NonNullable<ElForm['form']>; name: string; labels?: string[]; size: string; parts?: Record<string, string>; className?: string; mark?: string }) {
   const value = numOf(form.values[name], 0);
   const [hover, setHover] = React.useState(0);
   const refs = React.useRef<(HTMLButtonElement | null)[]>([]);
@@ -86,7 +87,7 @@ function Input({ form, name, labels, size, parts, className }: { form: NonNullab
     refs.current[next - 1]?.focus();
   };
   return (
-    <div {...part('rating', 'root', parts, cn('inline-flex flex-wrap items-center gap-3', className), value ? 'set' : 'empty')}>
+    <div {...part('rating', 'root', parts, cn('inline-flex flex-wrap items-center gap-3', className), value ? 'set' : 'empty')} data-studio={mark}>
       <div role="radiogroup" aria-label={t('el.rating.inputLabel')} className="inline-flex" onMouseLeave={() => setHover(0)}>
         {[1, 2, 3, 4, 5].map((n) => (
           <button
@@ -124,9 +125,10 @@ export function ElRating({
   labels,
   size = 'md',
   variant = 'stars',
+  mark,
   parts,
   className,
 }: ElBase & ElForm & { value?: unknown; name?: string; scale?: number; count?: unknown; labels?: string[]; size?: string }) {
-  if (name && form) return <Input form={form} name={name} labels={labels} size={size} parts={parts} className={className} />;
-  return <Display value={value} scale={scale} count={count} size={size} variant={variant} parts={parts} className={className} />;
+  if (name && form) return <Input form={form} name={name} labels={labels} size={size} parts={parts} className={className} mark={mark} />;
+  return <Display value={value} scale={scale} count={count} size={size} variant={variant} parts={parts} className={className} mark={mark} />;
 }

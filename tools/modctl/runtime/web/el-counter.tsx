@@ -102,7 +102,7 @@ export function CounterRows({ rows, store, max, parts, dense }: { rows: CounterR
   );
 }
 
-export function ElCounter({ form, rows, max: maxRaw, summary, variant = 'rows', parts, className }: ElBase & ElForm & { rows: CounterRow[]; max?: unknown; summary?: string }) {
+export function ElCounter({ form, rows, max: maxRaw, summary, variant = 'rows', mark, parts, className }: ElBase & ElForm & { rows: CounterRow[]; max?: unknown; summary?: string }) {
   const max = maxRaw === undefined || maxRaw === null ? undefined : numOf(maxRaw);
   const store: CountStore = {
     get: (name) => numOf(form?.values[name], rows.find((r) => r.name === name)?.min ?? 0),
@@ -143,7 +143,7 @@ export function ElCounter({ form, rows, max: maxRaw, summary, variant = 'rows', 
     );
   }
   return (
-    <div {...part('counter', 'root', parts, cn(variant === 'compact' && '[&_[data-part=row]]:py-2', className))}>
+    <div {...part('counter', 'root', parts, cn(variant === 'compact' && '[&_[data-part=row]]:py-2', className))} data-studio={mark}>
       <CounterRows rows={rows} store={store} max={max} parts={parts} dense={variant === 'compact'} />
     </div>
   );
