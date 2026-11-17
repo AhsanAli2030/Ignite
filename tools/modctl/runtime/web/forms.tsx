@@ -43,7 +43,7 @@ export function EntityForm({
   entity: EntitySpec;
   record?: any;
   fields?: string[];
-  /** The form block's address in the manifest: each of its `fields` is marked `<mark>/fields/<k>`. */
+  /** Where the block's `fields` list lives in the manifest: each field is marked `<mark>/fields/<k>`. */
   mark?: string;
   onSaved?: (row: any) => void;
   onCancel?: () => void;

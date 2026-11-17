@@ -107,7 +107,7 @@ export function EntityTable(o: TableOpts) {
   // a column, facet or tab is marked by its place in the manifest's list, taken before any is left out (the entity's own default list is not in the manifest)
   const listed = (o.columns ?? e.list).map((c, k) => ({ c, k: o.columns ? k : undefined })).filter(({ c }) => c === 'state' || c === 'createdAt' || c === 'updatedAt' || e.fields[c]);
   const columns = listed.map((x) => x.c);
-  const mark = (kind: 'columns' | 'facets' | 'tabs', k?: number) => (o.ctx.mark && k !== undefined ? `${o.ctx.mark}/${kind}/${k}` : undefined);
+  const mark = (kind: 'columns' | 'facets' | 'tabs', k?: number) => (o.ctx.lists && k !== undefined ? `${o.ctx.lists}/${kind}/${k}` : undefined);
   const canCreate = o.create && hasAny(roles, e.access.create);
   const canEdit = o.edit && hasAny(roles, e.access.update);
   const canRemove = o.remove && hasAny(roles, e.access.delete);
@@ -568,7 +568,7 @@ export function RelatedBlock({ block, ctx }: BlockProps) {
             <TableHeader>
               <TableRow className="border-b border-border/70 bg-muted/40 hover:bg-muted/40">
                 {block.columns.map((c: string, ci: number) => (
-                  <TableHead key={c} data-studio={ctx.mark && `${ctx.mark}/columns/${ci}`} className={cn('h-10 whitespace-nowrap text-xs font-medium uppercase tracking-wide text-muted-foreground', ci === 0 && 'pl-5')}>
+                  <TableHead key={c} data-studio={ctx.lists && `${ctx.lists}/columns/${ci}`} className={cn('h-10 whitespace-nowrap text-xs font-medium uppercase tracking-wide text-muted-foreground', ci === 0 && 'pl-5')}>
                     {fieldLabel(child.fields[c], c)}
                   </TableHead>
                 ))}
@@ -613,7 +613,7 @@ export function FormBlock({ block, ctx }: BlockProps) {
         entity={e}
         record={record}
         fields={block.fields}
-        mark={ctx.mark}
+        mark={ctx.lists}
         onSaved={(row) => {
           if (block.onSuccess?.toast) toast.success(block.onSuccess.toast);
           const href = block.onSuccess?.page ? linkFor({ page: block.onSuccess.page }, row, { params: ctx.params }) : undefined;
@@ -987,7 +987,7 @@ export function StaffUsersBlock({ block, ctx }: BlockProps) {
               <TableHeader>
                 <TableRow className="border-y border-border/70 bg-muted/40 hover:bg-muted/40">
                   {columns.map((c, ci) => (
-                    <TableHead key={c} data-studio={block.columns && ctx.mark && `${ctx.mark}/columns/${ci}`} className={cn('h-10 whitespace-nowrap text-xs font-medium uppercase tracking-wide text-muted-foreground', ci === 0 && 'pl-5')}>
+                    <TableHead key={c} data-studio={block.columns && ctx.lists && `${ctx.lists}/columns/${ci}`} className={cn('h-10 whitespace-nowrap text-xs font-medium uppercase tracking-wide text-muted-foreground', ci === 0 && 'pl-5')}>
                       {head[c]}
                     </TableHead>
                   ))}

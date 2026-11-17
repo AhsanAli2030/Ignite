@@ -573,7 +573,10 @@ function buildSpec(model: AppModel, d: Diagnostics): Json {
     for (const [i, b] of blocks.entries()) {
       if (!b) continue;
       checkBlock(model, b, p, known, d, `${pw}/content/${i}`);
-      out.push({ ...b, roles: roles(model, b.roles, d, `${pw}/content/${i}/roles`) });
+      // a named block's columns, facets, tabs and fields are listed in frontend.blocks.<name>, not in this entry: the kit marks them there
+      const at = (p.content ?? [])[i];
+      const lists = 'block' in at && !('type' in at) ? { lists: `blocks/${at.block}` } : {};
+      out.push({ ...b, ...lists, roles: roles(model, b.roles, d, `${pw}/content/${i}/roles`) });
     }
     if (p.aside && p.layout !== 'auth') d.error(`${pw}/aside`, 'an aside is only shown by layout "auth"');
     for (const [i, a] of (p.header?.actions ?? []).entries()) checkPageLink(a, known, d, `${pw}/header/actions/${i}`);

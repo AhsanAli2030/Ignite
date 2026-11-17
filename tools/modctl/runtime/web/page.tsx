@@ -190,12 +190,13 @@ function PageBody({ page, params }: { page: PageSpec; params: Record<string, str
     if (title) document.title = t('page.documentTitle', { title });
   }, [title]);
   const layout = page.layout ?? 'default';
-  // A block's mark is its place in the manifest's `content`, so it is taken before the role filter.
+  // A block's mark is its place in the manifest's `content`, so it is taken before the role filter. The marks of its
+  // columns, facets, tabs and fields start where those lists are written: the entry itself, or the named block it refers to.
   const shown = page.blocks.flatMap((b, at) => (hasAny(roles, b.roles) ? [{ b, mark: `pages/${page.id}/content/${at}` }] : []));
   const blocks = shown.map((s) => s.b);
   const render = (b: (typeof blocks)[number], i: number) => {
     const C = BLOCKS[b.type];
-    return C ? <C key={i} block={b} ctx={{ ...ctx, mark: shown[i].mark }} /> : null;
+    return C ? <C key={i} block={b} ctx={{ ...ctx, lists: b.lists ?? shown[i].mark }} /> : null;
   };
   if (layout === 'auth') {
     // `contents`: the wrapper has no box, so the layout stays as it was
@@ -245,7 +246,7 @@ function PageBody({ page, params }: { page: PageSpec; params: Record<string, str
           if (!C) return null;
           return (
             <div key={i} data-studio={shown[i].mark} className={cn('col-span-12 min-w-0', SPAN[b.span ?? 12])}>
-              <C block={b} ctx={{ ...ctx, mark: shown[i].mark }} />
+              <C block={b} ctx={{ ...ctx, lists: b.lists ?? shown[i].mark }} />
             </div>
           );
         })}

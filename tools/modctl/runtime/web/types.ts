@@ -130,6 +130,8 @@ export interface BlockSpec {
   description?: string;
   span?: number;
   roles?: string[];
+  /** Where the block's `columns`, `facets`, `tabs` and `fields` lists live in the manifest, when not in the page's own entry (`blocks/<name>`, a named block). */
+  lists?: string;
   [k: string]: any;
 }
 
@@ -341,6 +343,6 @@ export interface PageCtx {
   records: Record<string, any>;
   roles: string[];
   audience: 'staff' | 'customer';
-  /** A page block's address in the manifest (`pages/<id>/content/<i>`); the marks of its columns and fields extend it. Not set on a view page. */
-  mark?: string;
+  /** Where this page block's `columns`, `facets`, `tabs` and `fields` lists live in the manifest (`pages/<id>/content/<i>`, or `blocks/<name>` for a named block): their marks extend it. Not set on a view page. */
+  lists?: string;
 }
