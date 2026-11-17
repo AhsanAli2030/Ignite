@@ -314,7 +314,7 @@ test.describe('the creature takes over', () => {
 });
 
 test.describe('a perch in a scroller', () => {
-  test('scrolled away: out at the bottom, then out at the top, it is not drawn and catches no click; scrolled back, it is drawn on the perch', async ({ page, request }) => {
+  test('scrolled away by the person: the view stops following, a line says where the piece is and the character stands on it; scrolled back, it is on the piece again', async ({ page, request }) => {
     await page.setViewportSize({ width: 1440, height: 500 });   // the map scrolls (at 900 it does not)
     expect((await request.post(`${MOCK}/_scenario`, { data: { slug: 'harbour', status: 'BUILDING', finished: true, onePlan: true, at: 45 } })).ok()).toBe(true);
     await page.goto('/p/harbour?view=build');
@@ -323,30 +323,51 @@ test.describe('a perch in a scroller', () => {
     await page.mouse.move(2, 2);
     await standsOn(page, making(page));
     const map = page.locator('.s-fm');   // the scroller the pieces are in
+    const line = page.locator('.s-line[data-on]');
     const scrollTo = (top: number) => map.evaluate((el, t) => { el.scrollTop = t; }, top);
-    const drawn = () => page.evaluate(() => window.__drawn(document.querySelector('.k-creature')));
     /** Its hit box takes the click at its middle: a body that is not drawn must not sit over the top bar and eat clicks. */
     const catches = () => page.evaluate(() => {
       const r = document.querySelector('.k-creature__hit')!.getBoundingClientRect();
       return !!document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)?.closest('.k-creature__hit');
     });
-    const goneFrom = async (side: 'bottom' | 'top') => {
-      await expect.poll(drawn, { message: `not drawn with its perch out at the ${side}`, timeout: 5000 }).toBeLessThan(0.1);
-      const [at, box] = [await making(page).boundingBox(), await map.boundingBox()];
-      expect(side === 'bottom' ? at!.y >= box!.y + box!.height : at!.y < box!.y, `the perch is out of the map at the ${side}`).toBe(true);
-      expect(await catches(), 'its hit box catches no click').toBe(false);
-    };
     expect(await catches(), 'its hit box catches the click while it stands there').toBe(true);
-    await page.setViewportSize({ width: 1440, height: 300 });   // a shorter window: the perch is below the fold
-    await goneFrom('bottom');
-    await scrollTo(200);   // into the map from below
+    // the person's hand on the map (a wheel) stops following: the window gets shorter and the piece is below the fold, and the map stays where it was
+    await map.hover();
+    await page.mouse.wheel(0, 1);
+    const held = await map.evaluate((el) => el.scrollTop);
+    await page.setViewportSize({ width: 1440, height: 300 });
+    await expect(line, 'the line says what is made and where').toContainText('Building Patients');
+    await expect(line).toHaveAttribute('data-edge', 'below');
+    expect(await map.evaluate((el) => el.scrollTop), 'the map did not move').toBe(held);
+    await standsOn(page, line);   // the character is on the line, at the edge, and not over text or a control
+    expect(await catches(), 'its hit box catches the click while it stands there').toBe(true);
+    await scrollTo(300);   // the person scrolls the work back into view
+    await expect(line).toHaveCount(0);
+    await standsOn(page, making(page));
+    await scrollTo(1e5);   // and out at the top: the line is at the top edge
+    await expect(line).toHaveAttribute('data-edge', 'above');
+    await standsOn(page, line);
+    await scrollTo(300);
+    await expect(line).toHaveCount(0);
     await isShown(page, CREATURE, 5000);
     await standsOn(page, making(page));
-    await scrollTo(1e5);   // and out at the top
-    await goneFrom('top');
-    await scrollTo(200);
-    await isShown(page, CREATURE, 5000);
+  });
+
+  test('following: the map glides to the piece that is out of view, so the character lands on it, and a hand on the map stops it', async ({ page, request }) => {
+    await page.setViewportSize({ width: 1440, height: 400 });
+    expect((await request.post(`${MOCK}/_scenario`, { data: { slug: 'harbour', status: 'BUILDING', finished: true, onePlan: true, at: 45 } })).ok()).toBe(true);
+    await page.goto('/p/harbour?view=build');
+    await expect(making(page)).toHaveCount(1);
+    await isShown(page, CREATURE, 30_000);
+    await page.mouse.move(2, 2);
+    const map = page.locator('.s-fm');
     await standsOn(page, making(page));
+    const inView = () => page.evaluate(() => {
+      const m = document.querySelector('.s-fm')!.getBoundingClientRect(), p = document.querySelector('.s-fm-node[data-state="firing"]')!.getBoundingClientRect();
+      return p.top >= m.top + 36 && p.bottom <= m.bottom;
+    });
+    expect(await inView(), 'the piece being made is in view, with room above it, with nothing done by anyone').toBe(true);
+    expect(await map.evaluate((el) => el.scrollTop), 'the map moved to it').toBeGreaterThan(0);
   });
 });
 
