@@ -14,7 +14,8 @@ declare const Bun: { Transpiler: new (o: { loader: 'ts' | 'tsx' }) => { transfor
 
 /** A rule of this site's design family: code it may not contain, or (`must`) has to contain. */
 export type DesignRule = { re: RegExp; why: string; files?: RegExp; must?: boolean };
-export type CheckCtx = { kitNames: Set<string>; lucideNames: Set<string>; assetKeys: Set<string>; design?: DesignRule[] };
+/** `sectionIds`: the ids the plan gives the page a route file is, in order, asked each time (a change adds pages); undefined for a file that is no plan page's route. */
+export type CheckCtx = { kitNames: Set<string>; lucideNames: Set<string>; assetKeys: Set<string>; design?: DesignRule[]; sectionIds?: (rel: string) => string[] | undefined };
 export type CheckResult = { ok: boolean; reasons: string[]; fixed: string[]; code: string };
 
 const MAX_BYTES = 80_000;
@@ -68,6 +69,9 @@ const BANS: [RegExp, string][] = [
 ];
 const PALETTE = /\b(?:bg|text|border|from|to|via|ring|fill|stroke|divide|outline|decoration|accent|caret|shadow)-(?:slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)-\d{2,3}\b/;
 const RAW_COLOUR_CLASS = /\b(?:bg|text|border|from|to|via|ring|fill|stroke)-\[#[0-9a-fA-F]{3,8}\]/;
+
+/** A section's wrapper in a route: data-section="id", in any of the ways JSX writes a string. */
+const wrapsSection = (code: string, id: string) => new RegExp(`data-section\\s*=\\s*\\{?\\s*["'\`]${id}["'\`]`).test(code);
 
 function needsClient(code: string, imports: string[]) {
   return CLIENT_HOOK.test(code) || HANDLER.test(code) || imports.includes('motion/react');
@@ -147,6 +151,8 @@ export function checkFile(rel: string, source: string, ctx: CheckCtx): CheckResu
     else if (needsClient(code, imports)) reasons.push("This page uses hooks, handlers or motion directly. Move that into a section with 'use client'; a page only composes sections.");
     if (!/export\s+const\s+metadata\b|export\s+(?:async\s+)?function\s+generateMetadata\b/.test(code)) reasons.push('A page exports its metadata: export const metadata = { title, description } from the plan\'s seo.');
     if (!/export\s+default\b/.test(code)) reasons.push('A page needs a default export.');
+    const lost = (ctx.sectionIds?.(rel) ?? []).filter((id) => !wrapsSection(live, id));
+    if (lost.length) reasons.push(`This page no longer renders the plan's section${lost.length > 1 ? 's' : ''} ${lost.map((id) => `"${id}"`).join(', ')}. Every section of the plan stays in its page's route, wrapped as <div data-section="${lost[0]}" className="contents"><Component /></div>, so a note on the site can find it. Put ${lost.length > 1 ? 'them' : 'it'} back; to hide a section, keep its wrapper and make the section render nothing.`);
   } else if (client && /export\s+const\s+metadata\b/.test(code)) {
     reasons.push("A client component can't export metadata.");
   }

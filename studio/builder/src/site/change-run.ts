@@ -26,7 +26,8 @@ import { earlierLabel, readTargetFile, targetBlock } from '../target-block.ts';
 import { KIT_DIR, ROOT, arg, need, pageFile, prompt, readAssets, readLook, readPlan, siteDir, specDir, writeAtomic } from './common.ts';
 import { loadCheckContext } from './checker.ts';
 import { SiteFiles, Snapshot } from './files.ts';
-import { syncAssets, writeGenerated } from './scaffold.ts';
+import { PAGES_LAYOUT, pagesLayoutSource } from './generate.ts';
+import { revisionOf, syncAssets, writeGenerated } from './scaffold.ts';
 import { tsc } from './typecheck.ts';
 
 const MAX_SHOTS = 4;
@@ -133,6 +134,7 @@ function saveShell() {
   writeAtomic(path.join(specDir(slug), 'brief.json'), JSON.stringify(brief, null, 2));
   const assets = readAssets(slug);
   for (const rel of ['tokens.css', 'fonts.ts', 'config.ts', 'forms.ts', 'form-routes.ts', 'assets.ts']) snapshot.save(path.join(siteDir(slug), 'src', 'site', rel));
+  snapshot.save(path.join(siteDir(slug), PAGES_LAYOUT)); // the plan's new revision, undone with the plan
   writeGenerated(slug, plan, look, brief, assets);
 }
 
@@ -161,12 +163,21 @@ async function main() {
   syncAssets(slug, assets);
   writeAtomic(path.join(siteDir(slug), 'src', 'site', 'assets.ts'), siteAssetsSource(assets));
 
-  const check = await loadCheckContext(assets.map((a) => a.key));
+  // the revision the site shows is the plan file's as it is now (the plan can change outside a run, and a site built before the revision existed has none)
+  const layout = path.join(siteDir(slug), PAGES_LAYOUT);
+  const layoutNow = pagesLayoutSource(revisionOf(slug));
+  if (!existsSync(layout) || readFileSync(layout, 'utf8') !== layoutNow) { snapshot.save(layout); writeAtomic(layout, layoutNow); }
+  const quiet = snapshot.touched.length; // what the run itself wrote before the agent started: more than this means the agent changed something
+
+  // each page's route has to keep the wrapper of every section the plan gives it, so a change cannot lose a section's mark
+  const check = { ...(await loadCheckContext(assets.map((a) => a.key))), sectionIds: (rel: string) => plan.pages.find((x) => pageFile(x.path) === rel)?.sections.map((s) => s.id) };
   const files = new SiteFiles(slug, check, snapshot);
 
   const request = readFileSync(need('feedback'), 'utf8').trim();
   const pagePath = arg('page');
-  const page = pagePath ? plan.pages.find((x) => x.path === pagePath) : undefined;
+  // the page the person is on, from the preview's address: without its query, hash and trailing slashes ("/menu/?x=1#top" is "/menu")
+  const pathOnly = (p: string) => p.replace(/[?#].*$/, '').replace(/\/+$/, '') || '/';
+  const page = pagePath ? plan.pages.find((x) => x.path === pathOnly(pagePath)) : undefined;
   herePage = page ? { id: page.key, title: page.title, path: page.path } : null;
   const historyFile = arg('history');
   const history = historyFile && existsSync(historyFile) ? (JSON.parse(readFileSync(historyFile, 'utf8')) as { ask: string; target?: unknown; reply: string }[]) : [];
@@ -268,7 +279,7 @@ async function main() {
       return reply({ ok: true });
     })),
     def(tool('done', 'Finish: what you tell the person, and a 3–6 word name for the change. Refused while the site has type errors.', { summary: z.string(), title: z.string() }, async (a) => {
-      if (snapshot.touched.length > 1) {
+      if (snapshot.touched.length > quiet) {
         const id = step('check', 'Checking the code', null, 'run');
         const t = await tsc(files.dir);
         if (!t.ok && refusals < 3) {
@@ -327,8 +338,8 @@ async function main() {
   if (!finished) throw new Error('The change wasn’t finished');
 
   if (liveTimer) { clearTimeout(liveTimer); liveTimer = null; emit({ type: 'live', pages: dirty.has('*') ? ['*'] : [...dirty] }); }
-  // the assets.ts saved at the start is always there: more than that means something changed
-  const changed = snapshot.touched.length > 1;
+  // the files saved at the start (assets.ts, and the layout when its revision was behind) are always there: more than that means something changed
+  const changed = snapshot.touched.length > quiet;
   if (changed) await new Promise((r) => setTimeout(r, 1500)); // hot reload catches up before the picture
   await shots.after();
   emit({ type: 'reply', text: summary, title, ...(changed ? {} : { unchanged: true }) });

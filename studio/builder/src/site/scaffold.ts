@@ -6,7 +6,7 @@ import { copyFileSync, cpSync, existsSync, lstatSync, mkdirSync, readFileSync, r
 import path from 'node:path';
 import type { SiteAsset, SiteBrief, SiteLook, SitePlan } from 'studio-shared';
 import { KIT_DIR, ROOT, pageFile, siteDir, specDir, writeAtomic } from './common.ts';
-import { footerStubSource, generated, headerStubSource, pageRouteSource, sectionFile, sectionStubSource } from './generate.ts';
+import { footerStubSource, generated, headerStubSource, pageRouteSource, planRevision, sectionFile, sectionStubSource } from './generate.ts';
 
 /** Copied from the kit every time: agents can't edit these, so a fix to the kit reaches the site. */
 const KIT_ROOT = ['next.config.ts', 'tsconfig.json', 'postcss.config.mjs', 'next-env.d.ts', '.env.example', 'src/components/studio-bridge.tsx', 'src/kit'];
@@ -78,9 +78,12 @@ export function writeRoutes(slug: string, plan: SitePlan) {
   }
 }
 
+/** The revision of the plan file on disk now: write plan.json first, then call this. */
+export const revisionOf = (slug: string) => planRevision(readFileSync(path.join(specDir(slug), 'plan.json'), 'utf8'));
+
 export function writeGenerated(slug: string, plan: SitePlan, look: SiteLook, brief: SiteBrief, assets: SiteAsset[]) {
   const dir = siteDir(slug);
-  for (const [rel, text] of Object.entries(generated(plan, look, brief, assets))) writeAtomic(path.join(dir, rel), text);
+  for (const [rel, text] of Object.entries(generated(plan, look, brief, assets, revisionOf(slug)))) writeAtomic(path.join(dir, rel), text);
 }
 
 export function scaffold(slug: string, webPort: number, parts: { plan: SitePlan; look: SiteLook; brief: SiteBrief; assets: SiteAsset[] }) {

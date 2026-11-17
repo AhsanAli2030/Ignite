@@ -1,8 +1,9 @@
 /**
  * The files Studio writes into a site from its plan and look (agents never touch them): colours and type as CSS
- * variables, the fonts, the site's config, its forms. Changing the look or the navigation means generating these
- * again, which is how a change to them reaches every page at once.
+ * variables, the fonts, the site's config, its forms, and the layout that carries the plan's revision. Changing the
+ * look or the navigation means generating these again, which is how a change to them reaches every page at once.
  */
+import { createHash } from 'node:crypto';
 import type { PlanPage, PlanSection, SiteAsset, SiteBrief, SiteLook, SitePalette, SitePlan } from 'studio-shared';
 import { siteAssetsSource } from 'studio-shared';
 import { FONTS, type FontDef } from '../../../../tools/modctl/src/app/fonts.ts';
@@ -75,6 +76,22 @@ export const STUB_MARK = '@studio-stub';
 export const componentName = (id: string) => id.split('-').map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join('') || 'Section';
 export const sectionFile = (pageKey: string, id: string) => `src/sections/${pageKey}/${id}.tsx`;
 
+/**
+ * The plan's revision: the plan file as parsed from disk and written again as JSON (not its bytes, not a schema-parsed
+ * copy), hashed. The API computes the same from the same file (readSitePlan, studio/api/src/studio/site/site-disk.ts).
+ */
+export const planRevision = (planFileText: string) => createHash('sha1').update(JSON.stringify(JSON.parse(planFileText))).digest('hex').slice(0, 12);
+
+/**
+ * Where the site shows its revision (`data-studio-rev`): one inert wrapper over every page, written from the plan file
+ * by every build and change run. Not on each route's wrappers: an agent rewrites routes and writes new ones, and a
+ * change to the plan (a page, the menu) leaves every other route behind with a value that is no longer true.
+ */
+export const PAGES_LAYOUT = 'src/app/(pages)/layout.tsx';
+export function pagesLayoutSource(rev: string): string {
+  return `// Written by Studio from the plan: its revision, so a mark in this site is only read against the plan it came from.\nimport type { ReactNode } from 'react';\n\nexport default function PagesLayout({ children }: { children: ReactNode }) {\n  return (\n    <div data-studio-rev=${JSON.stringify(rev)} className="contents">\n      {children}\n    </div>\n  );\n}\n`;
+}
+
 /** A page's route: its metadata from the plan, its sections in order, each marked so a check can find it. */
 export function pageRouteSource(page: PlanPage): string {
   const imports = page.sections.map((s) => `import { ${componentName(s.id)} } from '@/sections/${page.key}/${s.id}';`).join('\n');
@@ -98,8 +115,9 @@ export function footerStubSource(): string {
 }
 
 /** Every generated file, by its path in the site. */
-export function generated(plan: SitePlan, look: SiteLook, brief: SiteBrief, assets: SiteAsset[]): Record<string, string> {
+export function generated(plan: SitePlan, look: SiteLook, brief: SiteBrief, assets: SiteAsset[], rev: string): Record<string, string> {
   return {
+    [PAGES_LAYOUT]: pagesLayoutSource(rev),
     'src/site/tokens.css': tokensCss(look),
     'src/site/fonts.ts': fontsSource(look),
     'src/site/config.ts': configSource(plan, look, brief),
