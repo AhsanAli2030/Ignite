@@ -48,13 +48,13 @@ export function ElTable({
   }
   if (list.error) {
     return (
-      <p role="alert" className="text-sm text-danger">
+      <p role="alert" data-studio={mark} className="text-sm text-danger">
         {errorMessage(list.error)}
       </p>
     );
   }
   if (!list.rows.length) {
-    return <p {...part('dataTable', 'empty', parts, 'rounded-xl border border-dashed border-border px-6 py-10 text-center text-sm text-muted-foreground')}>{empty ?? t('el.table.empty')}</p>;
+    return <p {...part('dataTable', 'empty', parts, 'rounded-xl border border-dashed border-border px-6 py-10 text-center text-sm text-muted-foreground')} data-studio={mark}>{empty ?? t('el.table.empty')}</p>;
   }
   const striped = variant === 'striped';
   const cards = variant === 'cards';

@@ -123,6 +123,7 @@ export function ElCounter({ form, rows, max: maxRaw, summary, variant = 'rows', 
             parts,
             cn('flex w-full items-center justify-between gap-3 rounded-xl border border-border bg-card px-4 py-3 text-start outline-none transition-colors hover:border-border-strong focus-visible:ring-2 focus-visible:ring-ring', className),
           )}
+          data-studio={mark}
         >
           <span {...part('counter', 'summary', parts, 'truncate text-sm text-foreground')}>{partySummary(rows, store, summary)}</span>
           <ChevronDownIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />

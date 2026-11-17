@@ -271,6 +271,8 @@ export function ElCalendar({
     bookingPage?: string;
   }) {
   const host = mode === 'host';
+  // a popover (or, on a phone, a sheet) draws the months outside the page, so its trigger is the calendar's own element
+  const popover = variant === 'popover' && !host;
   const router = useRouter();
   const mobile = useIsMobile();
   const listingId = listing && typeof listing === 'object' ? String((listing as ViewRow).id ?? '') : listing ? String(listing) : undefined;
@@ -483,7 +485,7 @@ export function ElCalendar({
     ) : null;
 
   const grid = (
-    <div {...part('calendar', 'root', parts, cn('grid gap-5', host && 'gap-8'), days.loading ? 'loading' : undefined)} data-studio={mark}>
+    <div {...part('calendar', 'root', parts, cn('grid gap-5', host && 'gap-8'), days.loading ? 'loading' : undefined)} data-studio={popover ? undefined : mark}>
       {summary}
       {presets && mode === 'range' ? (
         <div {...part('calendar', 'presets', parts, 'flex flex-wrap gap-2')}>
@@ -609,7 +611,7 @@ export function ElCalendar({
     </div>
   );
 
-  if (variant === 'popover' && !host) {
+  if (popover) {
     const label =
       mode === 'range'
         ? a && b
@@ -626,7 +628,7 @@ export function ElCalendar({
         <span className={cn('truncate text-sm', a ? 'text-foreground' : 'text-muted-foreground')}>{label}</span>
       </span>
     );
-    const triggerClass = part('calendar', 'trigger', parts, 'flex w-full items-center rounded-xl border border-border bg-card px-4 py-3 outline-none transition-colors hover:border-border-strong focus-visible:ring-2 focus-visible:ring-ring');
+    const triggerClass = { ...part('calendar', 'trigger', parts, 'flex w-full items-center rounded-xl border border-border bg-card px-4 py-3 outline-none transition-colors hover:border-border-strong focus-visible:ring-2 focus-visible:ring-ring'), 'data-studio': mark };
     // opening puts focus on the selected day, or today (the WAI-ARIA date picker)
     const onDay = (e: Event) => {
       e.preventDefault();

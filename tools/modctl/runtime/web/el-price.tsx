@@ -98,7 +98,7 @@ export function ElPriceSummary({
   const data = (record ?? q.data) as (Partial<StayQuote> & Record<string, unknown>) | undefined;
   if (live && (!a || !b)) {
     return (
-      <p {...part('price', 'note', parts, cn('text-sm text-muted-foreground', className), 'empty')}>
+      <p {...part('price', 'note', parts, cn('text-sm text-muted-foreground', className), 'empty')} data-studio={mark}>
         {t('el.price.addDates')}
       </p>
     );
@@ -117,7 +117,7 @@ export function ElPriceSummary({
   }
   if (live && q.data && !q.data.ok) {
     return (
-      <p role="status" {...part('price', 'problem', parts, cn('rounded-xl bg-warning-soft px-4 py-3 text-sm text-warning', className), 'problem')}>
+      <p role="status" {...part('price', 'problem', parts, cn('rounded-xl bg-warning-soft px-4 py-3 text-sm text-warning', className), 'problem')} data-studio={mark}>
         {q.data.problem}
       </p>
     );
