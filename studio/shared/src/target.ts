@@ -22,7 +22,9 @@ export type Target = {
 };
 
 const text = z.string().max(TARGET_TEXT_CAP);
-const rect = z.tuple([z.number(), z.number(), z.number(), z.number()]);
+/* (said what they are: where null checks are off, as in the API's build, zod reads a tuple's places as optional, and the schema below would not be a Target's) */
+const rect = z.tuple([z.number(), z.number(), z.number(), z.number()]) as unknown as z.ZodType<[number, number, number, number]>;
+const pair = z.tuple([z.number(), z.number()]) as unknown as z.ZodType<[number, number]>;
 
 export const targetSchema: z.ZodType<Target> = z.object({
   surface: z.enum(['studio', 'app']),
@@ -33,7 +35,7 @@ export const targetSchema: z.ZodType<Target> = z.object({
   element: z.object({ tag: text, role: text.optional(), name: text.optional(), text: text.optional(), rect }).optional(),
   area: rect.optional(),
   inside: z.array(text).max(48).optional(),
-  view: z.object({ w: z.number(), h: z.number(), scroll: z.tuple([z.number(), z.number()]), theme: z.enum(['light', 'dark']) }).optional(),
+  view: z.object({ w: z.number(), h: z.number(), scroll: pair, theme: z.enum(['light', 'dark']) }).optional(),
   label: z.string().min(1).max(TARGET_LABEL_CAP),
   shot: text.optional(),
 });
