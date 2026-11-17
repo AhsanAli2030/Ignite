@@ -1,5 +1,5 @@
 import { BRIEF_UNSAVED, coverage, siteCoverage, type InterviewEvent } from 'studio-shared';
-import { NOT_A_TARGET, bad, conflict, mockRoute, notFound, sleep, sse, targetOf } from '../../../../_lib';
+import { bad, conflict, mockRoute, notFound, sleep, sse } from '../../../../_lib';
 import { editPatches } from '@/lib/mock/studio/interviewer';
 import { latestBrief, patchBrief } from '@/lib/mock/studio/store';
 import { siteEditPatches } from '@/lib/mock/studio/site/interviewer';
@@ -19,10 +19,9 @@ export const POST = mockRoute(async (req: Request, { params }: Ctx) => {
   const { slug } = await params;
   const site = isSite(slug);
   if (!site && !latestBrief(slug)) return notFound('No such project');
-  const { text, target } = (await req.json().catch(() => ({}))) as { text?: unknown; target?: unknown };
+  const { text } = (await req.json().catch(() => ({}))) as { text?: unknown };   // a `target` the request may carry is never a reason to refuse it (the scripted interviewer has no use for one)
   const said = typeof text === 'string' ? text.trim().slice(0, 8000) : '';
   if (!said) return bad('Write the change first');
-  if (targetOf(target) === null) return bad(NOT_A_TARGET);   // an edit makes no job or message to keep it on: it is only checked
   const patches = site ? siteEditPatches(latestSite(slug)!.data, said) : editPatches(latestBrief(slug)!.data, said);
 
   if (live(slug)) return conflict(STUDIO_BUSY);

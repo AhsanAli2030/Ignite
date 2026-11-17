@@ -405,8 +405,8 @@ export function useApproveBrief(slug: string) {
 export function useEditSpec(slug: string) {
   const qc = useQueryClient();
   return useMutation({
-    // `page`: the page of the plan the words are about (the one zoomed into), `section`: the part or step of it that was pressed. `target`: what they pointed at. The API reads `prompt` and no more today
-    mutationFn: (x: string | { prompt: string; page?: string; section?: string; target?: Target }) => call<Job>(`/projects/${slug}/spec/edit`, { method: 'POST', body: JSON.stringify(typeof x === 'string' ? { prompt: x } : x) }),
+    // `target`: what the words are about (what they pointed at, else the page or part of the plan that is zoomed into)
+    mutationFn: (x: string | { prompt: string; target?: Target }) => call<Job>(`/projects/${slug}/spec/edit`, { method: 'POST', body: JSON.stringify(typeof x === 'string' ? { prompt: x } : x) }),
     onSuccess: () => { qc.invalidateQueries({ queryKey: keys.jobs(slug) }); qc.invalidateQueries({ queryKey: keys.project(slug) }); },
   });
 }

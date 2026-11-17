@@ -5,7 +5,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import dynamic from 'next/dynamic';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentType } from 'react';
-import type { Note, Target } from 'studio-shared';
+import { TARGET_LABEL_CAP, TARGET_TEXT_CAP, type Note, type Target } from 'studio-shared';
 import { Composer } from '@/components/kiln/composer';
 import { YouMsg } from '@/components/kiln/msg';
 import { Notice, NoticeSlot } from '@/components/kiln/notice';
@@ -38,8 +38,15 @@ import { UsageSheet } from './usage-sheet';
 import { RestoreDialog } from './versions';
 import './frame.css';
 
-/** The page of the plan that is zoomed into (views/plan-page-zoom.tsx), and the part or step of it that was pressed. */
-type About = { title: string; path: string; sec?: string; part?: string };
+/** The page of the plan that is zoomed into (views/plan-page-zoom.tsx; `id`: its node), and the part or step of it that was pressed. */
+type About = { id: string; title: string; sec?: string; part?: string };
+/** The page or part the words are about, as the piece it is on the map: what is sent when nothing else was pointed at. */
+const aboutTarget = (a: About): Target => ({
+  surface: 'studio',
+  piece: a.sec ? `sec:${a.id}/${a.sec}` : `node:${a.id}`,
+  label: (a.sec && a.part ? `${a.title} › ${a.part}` : a.title).slice(0, TARGET_LABEL_CAP),
+  text: (a.sec && a.part ? a.part : a.title).slice(0, TARGET_TEXT_CAP),
+});
 type Workspace = {
   slug: string;
   project: Project | undefined;
@@ -259,7 +266,7 @@ export function WorkspaceFrame({ slug }: { slug: string }) {
       if (target) { ran = interview.edit(text, target); void ran.then((out) => { if (out === 'unsent') giveBack(text, target); else words.finish(text); }); }   // `failed` and `unsaved` give them back inside the edit   // a change to the piece, never the answer to the question
       else void interview.ask(text).then(back);
     }
-    else if (mode === 'edit-plan' || (mode === 'fix' && p?.status === 'SPEC_FAILED')) { words.begin(text); void plan.edit(text, view === 'plan' && about ? { page: about.path, ...(about.sec ? { section: about.sec } : {}) } : undefined, target).then(back); }
+    else if (mode === 'edit-plan' || (mode === 'fix' && p?.status === 'SPEC_FAILED')) { words.begin(text); void plan.edit(text, target ?? (view === 'plan' && about ? aboutTarget(about) : undefined)).then(back); }
     else if (mode === 'fix' && p?.status === 'FAILED') { words.begin(text); build.queue(text, target); words.finish(text); build.fix(); }   // the change waits for the app (kept as queued words); the fix goes now
     else if (mode === 'stop' && planning) { words.begin(text); plan.queue(text, target); words.finish(text); }
     else if (mode === 'stop' && building) { words.begin(text); build.queue(text, target); words.finish(text); }

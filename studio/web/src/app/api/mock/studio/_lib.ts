@@ -1,6 +1,6 @@
 /** Helpers shared by the STUDIO mock routes. */
 import { NextResponse } from 'next/server';
-import { notesSchema, targetSchema, type Note, type Target } from 'studio-shared';
+import { NOTES_MAX, noteSchema, targetSchema, type Note, type Target } from 'studio-shared';
 
 /**
  * Every handler under /api/mock is wrapped in this, and it is the gate: a route is a test double (fixtures, a read of specs/tidemark
@@ -18,18 +18,21 @@ export const bad = (message: string) => NextResponse.json({ message }, { status:
 export const conflict = (message: string) => NextResponse.json({ message }, { status: 409 });
 /** An answer by a refusal's own status and sentence (lib/mock/studio/assets.ts). */
 export const refused = (r: { status: number; message: string }) => NextResponse.json({ message: r.message }, { status: r.status });
-/** A request's `target` (what the person pointed at), checked as the API checks it: undefined when none was sent, null when it is not a target. */
-export const targetOf = (raw: unknown): Target | null | undefined => {
+/** A request's `target` (what the person pointed at), checked as the API checks it: undefined when none was sent or it is not a target (dropped with a warning, and the request goes on: pointing never fails a request). */
+export const targetOf = (raw: unknown): Target | undefined => {
   if (raw === undefined || raw === null) return undefined;
   const t = targetSchema.safeParse(raw);
-  return t.success ? t.data : null;
+  if (!t.success) console.warn('Mock: dropped a target that is not one:', t.error.issues[0]?.message);
+  return t.success ? t.data : undefined;
 };
-export const NOT_A_TARGET = 'That isn’t something Studio can be pointed at';
-/** A request's `notes` (what the person wrote at parts of the app), checked as the API checks them: none when none were sent, null when they are not notes. */
-export const notesOf = (raw: unknown): Note[] | null => {
-  if (raw === undefined || raw === null) return [];
-  const n = notesSchema.safeParse(raw);
-  return n.success ? n.data : null;
+/** A request's `notes` (what the person wrote at parts of the app), checked as the API checks them: each one that is not a note is dropped with a warning, the rest go on. */
+export const notesOf = (raw: unknown): Note[] => {
+  if (!Array.isArray(raw)) return [];
+  return raw.flatMap((x) => {
+    const n = noteSchema.safeParse(x);
+    if (!n.success) console.warn('Mock: dropped a note that is not one:', n.error.issues[0]?.message);
+    return n.success ? [n.data] : [];
+  }).slice(0, NOTES_MAX);
 };
 export const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 

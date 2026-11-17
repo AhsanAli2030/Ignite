@@ -103,8 +103,8 @@ export default function PlanView({ slug }: { slug: string; view: View }) {
   const [drill, setDrill] = useState<{ id: string; key: boolean; pick?: Picked | null } | null>(null);
   if (drill && detail !== 'simple') setDrill(null);
   const opened = drill ? data?.nodes.find((n) => n.id === drill.id) : undefined;
-  const openedId = opened?.id, openedName = opened?.name, openedRoute = opened?.route, sec = (opened && drill?.pick?.id) || null, part = (opened && drill?.pick?.label) || '';
-  useEffect(() => { setAbout(openedId && openedName ? { title: openedName, path: openedRoute ?? '', ...(sec ? { sec, part } : {}) } : null); }, [setAbout, openedId, openedName, openedRoute, sec, part]);
+  const openedId = opened?.id, openedName = opened?.name, sec = (opened && drill?.pick?.id) || null, part = (opened && drill?.pick?.label) || '';
+  useEffect(() => { setAbout(openedId && openedName ? { id: openedId, title: openedName, ...(sec ? { sec, part } : {}) } : null); }, [setAbout, openedId, openedName, sec, part]);
   const { data: model } = useSpecModel(slug, !!drill && !site);   // the plan's workflows, roles and choices, for the page that is open
   useEffect(() => () => setAbout(null), [setAbout]);
   useSpecDoc(slug, !!p && !site && asked === 'technical');   // the spec panel's own reads, begun at the press of Technical (not before: a plan that never shows the spec never asks for it): it arrives with its document, not filling in a beat later at full opacity

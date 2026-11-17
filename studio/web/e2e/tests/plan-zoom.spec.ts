@@ -189,7 +189,7 @@ test.describe('a page of the plan, zoomed into', () => {
     await marks(page).first().click();
     const sent = page.waitForRequest((r) => r.method() === 'POST' && r.url().endsWith('/spec/edit'));
     await notes.getByRole('button', { name: 'Add “Book again”' }).click();
-    expect((await sent).postDataJSON()).toEqual({ prompt: 'On Today, add a “Book again” button on a missed appointment that books the patient a new time.', page: '/today' });
+    expect((await sent).postDataJSON()).toEqual({ prompt: 'On Today, add a “Book again” button on a missed appointment that books the patient a new time.', target: { surface: 'studio', piece: 'node:today', label: 'Today', text: 'Today' } });
     await expect(notes.locator('.s-pg__ask[data-asked]')).toContainText('Asked for: Add “Book again”');
     await expect(marks(page).first()).toHaveAccessibleName('1 to decide here');
     await expect(page.locator('.s-thread')).toContainText('add a “Book again” button');
@@ -208,7 +208,7 @@ test.describe('a page of the plan, zoomed into', () => {
     const sent = page.waitForRequest((r) => r.method() === 'POST' && r.url().endsWith('/spec/edit'));
     await page.keyboard.type('Let staff cancel at any time');
     await page.keyboard.press('Enter');
-    expect((await sent).postDataJSON()).toEqual({ prompt: 'Let staff cancel at any time', page: '/today', section: 'step:cancel' });
+    expect((await sent).postDataJSON()).toEqual({ prompt: 'Let staff cancel at any time', target: { surface: 'studio', piece: 'sec:today/step:cancel', label: 'Today › Cancel', text: 'Cancel' } });
 
     await blocks(page).first().click();
     await expect(chip(page)).toHaveText('About Today › the counts');

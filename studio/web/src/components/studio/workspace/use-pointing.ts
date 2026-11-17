@@ -22,7 +22,7 @@
  * Over a phone's finger the app does not take the touch while aiming: a tap picks, a drag is passed to the app as a scroll (and, let go moving, a fling), and a long press then drag draws a box.
  */
 import { useEffect, useLayoutEffect, useMemo, useState } from 'react';
-import { NOTES_MAX, NOTE_TEXT_CAP, type Note as RequestNote, type Target } from 'studio-shared';
+import { NOTES_MAX, NOTE_TEXT_CAP, TARGET_TEXT_CAP, type Note as RequestNote, type Target } from 'studio-shared';
 import { LIVE_HIT, type CinderApi } from '@/hooks/use-cinder';
 import type { Tab } from '../frame/phone-tabs';
 import { ANSWER_MS, type FromAppMsg, type Hit, type Rect } from './bridge';
@@ -46,7 +46,9 @@ const DRAG_PX = 4, HOLD_MS = 350, HOLD_PX = 10;
 const NOD_AFTER = 1100, NOD_CHARS = 10;
 
 const narrow = () => matchMedia('(max-width: 760px)').matches;   // frame.css: the conversation and the panel are tabs
-const labelOf = (el: HTMLElement) => clip(el.dataset.label ?? (el.matches('.k-briefpiece') ? el.querySelector('.k-briefpiece__text') : el)?.textContent ?? '');
+/** The words a piece shows (a brief sentence: its sentence, not the field's name beside it). */
+const shown = (el: HTMLElement) => (el.matches('.k-briefpiece') ? el.querySelector('.k-briefpiece__text') : el)?.textContent ?? '';
+const labelOf = (el: HTMLElement) => clip(el.dataset.label ?? shown(el));
 const identity = (el: Element): { piece: string; bind?: string } =>
   el.matches('.k-mention') ? { piece: `ref:${el.getAttribute('data-ref')}` }
   : el.matches('.k-briefpiece') ? { piece: `line:${el.getAttribute('data-line')}`, bind: el.getAttribute('data-bind') ?? undefined }
@@ -614,7 +616,8 @@ function makePointer(ui: Ui) {
   /** A pick of Studio's own piece: the target is the piece, the character goes to it and points, the composer takes the cursor. */
   const pick = (el: HTMLElement) => {
     const p = P.current;
-    s.target = { surface: 'studio', ...identity(el), label: labelOf(el) };
+    const words = shown(el).replace(/\s+/g, ' ').trim().slice(0, TARGET_TEXT_CAP);   // what it said when it was picked: the server believes a position only while the words there are these
+    s.target = { surface: 'studio', ...identity(el), label: labelOf(el), ...(words ? { text: words } : {}) };
     s.held = el; s.gone = false;
     ui.target(s.target); ui.gone(false);
     end(false);
