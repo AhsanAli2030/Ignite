@@ -43,7 +43,7 @@ export function NotePopover({ pointing }: { pointing: Pointing }) {
                     {i > 0 && <span className="s-point-note__sep" aria-hidden="true">›</span>}
                     {c.fold ? (
                       <Menu label="More of the way down" className="s-point-note__fold" trigger={(t) => <button type="button" className="s-point-note__crumb" {...t} aria-label="More of the way down" {...tip(c.tip)}>…</button>}>
-                        {c.fold.map((h) => <MenuItem key={h.level} label={h.text} onSelect={() => go(h.level)} />)}
+                        {c.fold.map((h) => <MenuItem key={h.level} label={h.tip ?? h.text} radio checked={h.level === v.current} onSelect={() => go(h.level)} />)}
                       </Menu>
                     ) : (
                       <button type="button" className="s-point-note__crumb" aria-current={c.level === v.current ? 'true' : undefined} aria-disabled={!v.deep || c.level === v.current ? true : undefined} {...tip(c.tip)} onClick={() => go(c.level)}>{c.text}</button>

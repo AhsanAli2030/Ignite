@@ -39,7 +39,7 @@ export const cut = (s: string, max = 32) => {
   return `${(w.length > 8 ? w : t.slice(0, max)).trimEnd()}…`;
 };
 /** What a thing is and holds: "Cell · 07700 900142", "Group · Booked 14", "Section · Next up"; `full`: its whole name, not cut. */
-export const nameFor = (p: { tag: string; role?: string; name?: string }, full = false) => (p.name ? `${kindOf(p)} · ${full ? p.name : cut(p.name)}` : kindOf(p));
+export const nameFor = (p: { tag: string; role?: string; name?: string }, full = false, max = 32) => (p.name ? `${kindOf(p)} · ${full ? p.name : cut(p.name, max)}` : kindOf(p));
 
 /**
  * The words for what is lit or picked, on a page called `title`: one name, used by the name tag, the note's chip, the thread and the screen reader.
@@ -69,7 +69,7 @@ export function crumbsOf(hit: Hit, title: string): { crumbs: Crumb[]; current: n
   const worth = chain.flatMap((p, i) => {
     const as = i > 0 ? chain[i - 1].name : undefined, up = chain[i + 1]?.name;
     const skip = i !== 0 && i !== cur && (p.role === 'main' || (p.top && !p.role) || (!p.role && (!p.name || p.name === as || p.name === up)) || (!!p.name && p.name === as));
-    return skip ? [] : [{ text: nameFor(p), tip: nameFor(p, true), level: i }];
+    return skip ? [] : [{ text: nameFor(p, false, i === cur ? 18 : 12), tip: nameFor(p, true), level: i }];   // a crumb is shorter than the name: four of them share one line (the tip has the whole name)
   }).reverse();
   const items = [page, ...worth], at = Math.max(0, items.findIndex((c) => c.level === cur));
   if (items.length <= FOLD) return { crumbs: items, current: cur };
