@@ -205,20 +205,47 @@ function bridgeMain(base: string) {
     }
     return o;
   };
+  /**
+   * Where a pin's number goes: on a corner of its ring where it covers no text and no control (top left first, then the other corners, then outside the ring's left edge), looked at
+   * (as the room over a part is) when the pin appears and again once it has stood still for a moment, so a pin that moves with a scroll keeps its corner until it stops.
+   */
+  const nums = new Map<string, { geo: string; at: number; done: string; k: number }>();
+  let tick = 0;
+  const cornerAt = (k: number, l: number, tp: number, rt: number, bt: number, W: number, H: number) => {
+    const [x, y] = [[l, tp], [rt, tp], [l, bt], [rt, bt], [l - 14, tp + 12]][k];
+    return [Math.min(Math.max(x, 12), W - 12), Math.min(Math.max(y, 12), H - 12)];   // and where its ring can be seen
+  };
+  const numberAt = (key: string, l: number, tp: number, rt: number, bt: number, W: number, H: number) => {
+    let st = nums.get(key);
+    if (!st) nums.set(key, st = { geo: '', at: 0, done: '', k: 0 });
+    const geo = [l, tp, rt, bt].map(Math.round).join();
+    if (geo !== st.geo) { st.geo = geo; st.at = tick; }
+    if (st.done !== geo && (!st.done || tick - st.at > 150)) {
+      st.done = geo;
+      let most = 99;
+      for (let k = 0; k < 5 && most; k++) {
+        const [cx, cy] = cornerAt(k, l, tp, rt, bt, W, H);
+        let hid = 0;
+        for (const a of [-9, 0, 9]) for (const b of [-9, 0, 9]) if (covered(cx + a, cy + b)) hid++;
+        if (hid < most) { most = hid; st.k = k; }
+      }
+    }
+    return cornerAt(st.k, l, tp, rt, bt, W, H);
+  };
   /** A ring round `r` (x, y, w, h), 4px off it; where it is flush with the page's edge the ring stays inside, so it still shows. */
   const put = (key: string, t: string, r: Box, radius = 0, n?: number) => {
     const o = ring(key, t), W = document.documentElement.clientWidth, H = document.documentElement.clientHeight, s = t === 'sel' ? k : 1;
     const inset = t === 'caught' || t === 'area' ? 0 : 4;   // a drawn box is where it was drawn
     const l = r[0] >= 0 ? Math.max(r[0] - inset, 0) : r[0] - inset, tp = r[1] >= 0 ? Math.max(r[1] - inset, 0) : r[1] - inset;
     const rt = r[0] + r[2] <= W ? Math.min(r[0] + r[2] + inset, W) : r[0] + r[2] + inset, bt = r[1] + r[3] <= H ? Math.min(r[1] + r[3] + inset, H) : r[1] + r[3] + inset;
-    const dx = Math.min(Math.max(0, 12 - l), rt - l), dy = Math.min(Math.max(0, 12 - tp), bt - tp), sig = [l, tp, rt, bt, s, n, radius].join();   // a number stays where its ring can be seen
+    const [cx, cy] = n === undefined ? [l, tp] : numberAt(key, l, tp, rt, bt, W, H), dx = cx - l, dy = cy - tp, sig = [l, tp, rt, bt, s, n, radius, dx, dy].join();
     if (shown.get(key) !== sig) {
       shown.set(key, sig);
       o.style.borderRadius = `${radius + inset}px`;
       o.style.width = `${rt - l}px`; o.style.height = `${bt - tp}px`;
       o.style.transform = `translate3d(${l}px,${tp}px,0) scale(${s})`;
       const i = o.firstElementChild as HTMLElement | null;
-      if (i) { i.textContent = String(n); i.style.transform = `translate(${dx}px,${dy}px)`; o.setAttribute('aria-label', `Note ${n}`); }
+      if (i) { i.textContent = String(n); i.style.transform = `translate(${dx}px,${dy}px)`; o.setAttribute('aria-label', `Note ${n}`); }   // the number's centre is on the ring's corner the margin puts it at
     }
     if (!o.hasAttribute('data-on')) o.setAttribute('data-on', '');
     used.add(key);
@@ -232,7 +259,7 @@ function bridgeMain(base: string) {
   const radius = (el: Element) => parseFloat(getComputedStyle(el).borderTopLeftRadius) || 0;
   let sentAim = '', sentSel = '', sentNotes = '', clearV: [number, number][] | undefined, clearFor = '', clearAt = 0, workV: [number, number][] | undefined, workFor = '', workAt = 0;
   const frame = (now: number) => {
-    raf = 0;
+    raf = 0; tick = now;
     if (springing) last = settle(now, last || now - 16);
     if (scrolled && cur && !cur.page && pt) {   // what is under a pointer that has not moved changes as the page scrolls
       const u = unitAt(pt.x, pt.y);
@@ -263,7 +290,7 @@ function bridgeMain(base: string) {
     }
     for (const [key, o] of rings) {
       if (used.has(key)) continue;
-      if (key === 'aim' || key === 'sel' || key === 'area') o.removeAttribute('data-on'); else { o.remove(); rings.delete(key); shown.delete(key); }
+      if (key === 'aim' || key === 'sel' || key === 'area') o.removeAttribute('data-on'); else { o.remove(); rings.delete(key); shown.delete(key); nums.delete(key); }
     }
     if (dock && now - themeAt > 300) { const [c, t] = light() ? RING.light : RING.dark; themeAt = now; dock.style.setProperty('--sp', c); dock.style.setProperty('--spt', t); }
     // what Studio is told: the aimed outline's box as the page moves; the pick's (and the room over it); which notes are not there, and the box of the one being worked on
