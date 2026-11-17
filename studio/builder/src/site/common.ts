@@ -75,3 +75,6 @@ export function briefText(b: SiteBrief): string {
 
 /** The route file of a plan page: "/" is the home page, "/our-work" a folder of its own. */
 export const pageFile = (p: string) => (p === '/' ? 'src/app/(pages)/page.tsx' : `src/app/(pages)${p}/page.tsx`);
+
+/** For checkFile: the section ids the plan gives the page whose route file is `rel`, read from the plan as it is when asked (a change adds pages). */
+export const sectionIdsOf = (plan: () => SitePlan) => (rel: string) => plan().pages.find((p) => pageFile(p.path) === rel)?.sections.map((s) => s.id);

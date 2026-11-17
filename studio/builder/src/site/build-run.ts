@@ -22,7 +22,7 @@ import { authProblem } from '../auth.ts';
 import { emit, log } from '../events.ts';
 import { effort, model, modelProblem } from '../models.ts';
 import { stopIn, writeStop } from '../stop.ts';
-import { KIT_DIR, arg, need, pageFile, prompt, readAssets, readDirection, readLook, readPlan, siteDir, specDir, writeAtomic } from './common.ts';
+import { KIT_DIR, arg, need, pageFile, prompt, readAssets, readDirection, readLook, readPlan, sectionIdsOf, siteDir, specDir, writeAtomic } from './common.ts';
 import { loadCheckContext } from './checker.ts';
 import { designRules, familyOf, readFullDirection } from './seed.ts';
 import { SiteFiles } from './files.ts';
@@ -392,7 +392,8 @@ async function main() {
   writeAtomic(path.join(specDir(slug), 'brief.json'), JSON.stringify(brief, null, 2));
 
   // what the site's design family refuses is refused here too: writers and fixers alike are told what to do instead
-  const check = { ...(await loadCheckContext(assets.map((a) => a.key))), design: designRules(familyOf(readFullDirection(slug))) };
+  // a fixer that rewrites a route has to keep every section's wrapper too
+  const check = { ...(await loadCheckContext(assets.map((a) => a.key))), design: designRules(familyOf(readFullDirection(slug))), sectionIds: sectionIdsOf(() => plan) };
   const siteRoot = siteDir(slug);
   const types = new LiveTypes(siteRoot);
   const inspector = new Inspector(`http://localhost:${webPort}`);

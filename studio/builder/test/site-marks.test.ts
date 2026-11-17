@@ -1,8 +1,8 @@
 import { describe, expect, test } from 'bun:test';
 import { createHash } from 'node:crypto';
-import { planPageSchema } from 'studio-shared';
+import { planPageSchema, sitePlanSchema } from 'studio-shared';
 import { checkFile, type CheckCtx } from '../src/site/checker';
-import { pageFile } from '../src/site/common';
+import { pageFile, sectionIdsOf } from '../src/site/common';
 import { pageRouteSource, pagesLayoutSource, planRevision } from '../src/site/generate';
 
 /** A page of the plan with three sections; its route as Studio writes it, and the check a change agent's file goes through. */
@@ -11,8 +11,8 @@ const page = planPageSchema.parse({
   sections: ['hero', 'at-a-glance', 'contact'].map((id) => ({ id, kind: 'custom' })),
 });
 const route = pageFile(page.path);
-const ids = page.sections.map((s) => s.id);
-const ctx: CheckCtx = { kitNames: new Set(), lucideNames: new Set(), assetKeys: new Set(), sectionIds: (rel) => (rel === route ? ids : undefined) };
+const plan = sitePlanSchema.parse({ pages: [page] });
+const ctx: CheckCtx = { kitNames: new Set(), lucideNames: new Set(), assetKeys: new Set(), sectionIds: sectionIdsOf(() => plan) };
 const written = pageRouteSource(page);
 
 describe('a route keeps its sections’ marks', () => {

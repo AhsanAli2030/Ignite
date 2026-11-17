@@ -23,7 +23,7 @@ import { effort, model, modelProblem } from '../models.ts';
 import { partialJson } from '../partial-json.ts';
 import { launch, newContext, shoot } from '../shoot.ts';
 import { earlierLabel, readTargetFile, targetBlock } from '../target-block.ts';
-import { KIT_DIR, ROOT, arg, need, pageFile, prompt, readAssets, readLook, readPlan, siteDir, specDir, writeAtomic } from './common.ts';
+import { KIT_DIR, ROOT, arg, need, pageFile, prompt, readAssets, readLook, readPlan, sectionIdsOf, siteDir, specDir, writeAtomic } from './common.ts';
 import { loadCheckContext } from './checker.ts';
 import { SiteFiles, Snapshot } from './files.ts';
 import { PAGES_LAYOUT, pagesLayoutSource } from './generate.ts';
@@ -170,7 +170,7 @@ async function main() {
   const quiet = snapshot.touched.length; // what the run itself wrote before the agent started: more than this means the agent changed something
 
   // each page's route has to keep the wrapper of every section the plan gives it, so a change cannot lose a section's mark
-  const check = { ...(await loadCheckContext(assets.map((a) => a.key))), sectionIds: (rel: string) => plan.pages.find((x) => pageFile(x.path) === rel)?.sections.map((s) => s.id) };
+  const check = { ...(await loadCheckContext(assets.map((a) => a.key))), sectionIds: sectionIdsOf(() => plan) };
   const files = new SiteFiles(slug, check, snapshot);
 
   const request = readFileSync(need('feedback'), 'utf8').trim();
