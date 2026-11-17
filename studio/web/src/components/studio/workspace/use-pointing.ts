@@ -102,7 +102,7 @@ type Input = {
 /** A note that was added: its words and where, and the page it was made on. `sent`: it went with a request that is still being made (its pin stays until the change ends). */
 type Note = { id: number; text: string; target: Target; page: ShownPage | null; sent: boolean };
 /** The note being written (its popover is open): a pick not added yet, or an added note being edited. */
-type Draft = { key: number; id?: number; hit: Hit; target: Target; label: string; page: ShownPage | null; text: string; dropped: boolean };
+type Draft = { key: number; id?: number; hit: Hit; target: Target; label: string; page: ShownPage | null; text: string; dropped: boolean; geo: boolean };
 /** What a note's chip in the composer says. `page`: the page it is on, when that is not the one on screen. */
 export type NoteChip = { id: number; n: number; label: string; text: string; page?: string; gone: boolean };
 /** What the popover shows. */
@@ -355,7 +355,7 @@ function makePointer(ui: Ui) {
     const was = s.held, el = mine();
     if (was && el && el !== was && keeps(el, was)) go(el);   // the piece was drawn again (a map lit by the pointer): the character points at the new one, not home
     if (s.target && !el !== s.gone) { s.gone = !el; ui.gone(s.gone); }   // none: its piece is not in the document, and the target is gone
-    if (s.app) { appTick(); placeGhost(); placeTag(); placePill(); placeNote(); }
+    if (s.app) { appTick(); placeGhost(); placeTag(); placePill(); placeNote(); placeBand(); }
     draw(s.lit ?? pageEl() ?? el, dt, now);
     if (!s.raf && (s.lit || s.target || s.hit || s.drop || s.draft || s.notes.length || s.pill?.hasAttribute('data-on') || (s.pop && !s.pop.settled()))) s.raf = requestAnimationFrame(frame);   // one loop: a `wake` from inside it has already asked for the next frame
   }
@@ -394,7 +394,7 @@ function makePointer(ui: Ui) {
     if (!s.aiming) start();   // a note is written with aiming on, whatever opened it (the hand, a chip): the next one is a click away
     if (s.hit) lit(null);   // what the pointer had lit is not what was picked (a key picked it): its name tag would sit over the note
     const label = wordsFor(h, page?.title ?? 'This page').tag;
-    s.draft = { key: had?.key ?? ++s.dkey, id: o.edit?.id ?? had?.id, hit: h, target: o.edit?.target ?? targetOf(h, page, label), label: o.edit?.target.label ?? label, page, text: o.edit?.text ?? had?.text ?? '', dropped };
+    s.draft = { key: had?.key ?? ++s.dkey, id: o.edit?.id ?? had?.id, hit: h, target: o.edit?.target ?? targetOf(h, page, label), label: o.edit?.target.label ?? label, page, text: o.edit?.text ?? had?.text ?? '', dropped, geo: !o.edit && !!h.area && h.count === undefined };
     s.part = h.area ?? h.element?.rect ?? null; s.clear = h.clear ?? null;
     if (!dropped && s.drop) { s.drop = null; void p.cinder?.home(); }   // a click or a crumb, not the hand: the character looks from where it is
     if (!dropped && s.ghost) p.cinder?.attend?.(s.ghost, 600_000);
@@ -412,6 +412,7 @@ function makePointer(ui: Ui) {
     if (s.ghost) c?.attend?.(s.ghost, 0);
     if (s.drop) { s.drop = null; void c?.home(); }
     say(''); wake();
+    if (s.aiming && s.px >= 0) requestAnimationFrame(() => { if (s.aiming && !s.draft) aimAt(s.px, s.py); });   // what the pointer is over lights again at once: the next note is a click away
   };
   /** The note is added (its words and where), the popover goes, a pin stays and aiming goes on. `go`: and the request is made now, with the composer's own words. */
   const addNote = (go = false) => {
@@ -468,14 +469,24 @@ function makePointer(ui: Ui) {
   };
   // ---- a box dragged over the app
   const bandOff = () => s.band?.removeAttribute('data-on');
-  /** The rubber band, in Studio's pixels (the pointer is Studio's while aiming, so it follows it with no wait for the app), kept inside what can be seen of the frame. */
-  const band = (x0: number, y0: number, x1: number, y1: number) => {
-    const b = frameBox(), o = s.band;
-    if (!b || !o) return;
-    const v = visible(b.f), l = between(Math.min(x0, x1), v.l, v.r), t = between(Math.min(y0, y1), v.t, v.b), r = between(Math.max(x0, x1), v.l, v.r), bt = between(Math.max(y0, y1), v.t, v.b);
-    o.style.width = `${r - l}px`; o.style.height = `${bt - t}px`; o.style.transform = `translate3d(${l}px,${t}px,0)`;
+  const bandAt = (l: number, t: number, w: number, h: number) => {
+    const o = s.band!;
+    o.style.width = `${w}px`; o.style.height = `${h}px`; o.style.transform = `translate3d(${l}px,${t}px,0)`;
     o.setAttribute('data-on', '');
   };
+  /** The rubber band, in Studio's pixels (the pointer is Studio's while aiming, so it follows it with no wait for the app), kept inside what can be seen of the frame. */
+  const band = (x0: number, y0: number, x1: number, y1: number) => {
+    const b = frameBox();
+    if (!b || !s.band) return;
+    const v = visible(b.f), l = between(Math.min(x0, x1), v.l, v.r), t = between(Math.min(y0, y1), v.t, v.b), r = between(Math.max(x0, x1), v.l, v.r), bt = between(Math.max(y0, y1), v.t, v.b);
+    bandAt(l, t, r - l, bt - t);
+  };
+  /** An area of an app that cannot say what it holds has no outline of the app's own: the box stays drawn, over the frame's pixels where it was drawn, while its note is written. */
+  function placeBand() {
+    if (!s.band || s.press?.box || s.touch?.box) return;
+    const a = s.draft?.geo ? s.draft.hit.area : null, b = frameBox();
+    if (a && b) { const [x, y, w, h] = toStudio(b.r, b.k, a); bandAt(x, y, w, h); } else if (!s.band.dataset.wait) s.band.removeAttribute('data-on');
+  }
   /** The box is let go: the app says which elements it holds (and draws them); an app that does not answer gives the area by its box alone. The band stays until the app has drawn its own. */
   const finishBox = async (x0: number, y0: number, x1: number, y1: number) => {
     const b = frameBox();
@@ -483,15 +494,18 @@ function makePointer(ui: Ui) {
     const v = visible(b.f), l = between(Math.min(x0, x1), v.l, v.r), t = between(Math.min(y0, y1), v.t, v.b), r = between(Math.max(x0, x1), v.l, v.r), bt = between(Math.max(y0, y1), v.t, v.b);
     if (r - l < 6 && bt - t < 6) { bandOff(); void pickApp([x1, y1]); return; }   // hardly moved: a click
     const [fx, fy] = toFrame(b.r, b.k, l, t), area: Rect = [Math.round(fx), Math.round(fy), Math.round((r - l) / b.k), Math.round((bt - t) / b.k)];
+    const bd = s.band!;
+    bd.dataset.wait = '';   // the box stays drawn until the app has drawn its own, or the note holds it
     const hit = speaks() ? await s.app!.bridge().ask({ type: 'box', x: area[0], y: area[1], w: area[2], h: area[3] }, 'picked') : null;
-    bandOff();
     openDraft(hit?.area ? hit : { marks: [], element: null, area, inside: [] });
+    delete bd.dataset.wait; placeBand();
   };
 
   /** Aiming ends: the character is back in the project's mood. A note being written is added if it has words, else it goes. `restore`: nothing was picked of Studio's own (Esc, Cancel), so the tab is as it was and it points at the old target again. */
   function end(restore: boolean) {
     if (!s.aiming) return;
-    if (s.draft?.text.trim()) addNote(); else closeDraft();
+    if (s.draft?.text.trim()) addNote();
+    closeDraft();   // (one that could not be added, the request being full, goes)
     s.aiming = false; ui.aiming(false);
     document.documentElement.removeAttribute('data-aiming');
     setLit(null); say('');
@@ -697,9 +711,9 @@ function makePointer(ui: Ui) {
       if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); if (s.draft) closeDraft(); else end(true); }   // the first Esc closes the note, the next leaves
       else if (e.key === 'Enter') {
         e.preventDefault(); e.stopPropagation();
-        if (s.draft) s.note?.querySelector('textarea')?.focus();
-        else if (s.lit) pick(s.lit);
-        else if (s.hit) void pickApp();
+        if (s.lit) pick(s.lit);
+        else if (s.hit) void pickApp();   // another element lit while a note is open: the note moves to it, with its words
+        else if (s.draft) s.note?.querySelector('textarea')?.focus();
       }
       else if (e.key === 'Tab') { e.preventDefault(); e.stopPropagation(); step(e.shiftKey ? -1 : 1); }
       else if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && s.hit && s.app) { e.preventDefault(); e.stopPropagation(); widen(e.key === 'ArrowUp' ? 1 : -1); }

@@ -304,7 +304,7 @@ function bridgeMain(base: string) {
   const addrIn = (x: Record<string, unknown>): Addr | null => (Array.isArray(x?.marks) && Array.isArray(x.path)
     ? { marks: x.marks.filter((m): m is string => typeof m === 'string'), path: x.path.filter(finite), tag: str(x.tag, 24), text: str(x.text, 60) } : null);
   const offIn = (v: unknown) => (Array.isArray(v) && v.length === 4 && v.every(finite) ? v as Box : undefined);
-  const entries = (v: unknown): Entry[] => (Array.isArray(v) ? v.slice(0, 12).flatMap((x: Record<string, unknown>) => { const a = addrIn(x); return a && finite(x.id) && finite(x.n) ? [{ ...a, id: x.id, n: x.n, off: offIn(x.off), el: null }] : []; }) : []);
+  const entries = (v: unknown): Entry[] => (Array.isArray(v) ? v.slice(0, 24).flatMap((x: Record<string, unknown>) => { const a = addrIn(x); return a && finite(x.id) && finite(x.n) ? [{ ...a, id: x.id, n: x.n, off: offIn(x.off), el: null }] : []; }) : []);
   addEventListener('message', (e) => {
     const m = e.data;
     if (e.source !== parent || !TRUST.test(e.origin) || !m || m.source !== 'studio') return;

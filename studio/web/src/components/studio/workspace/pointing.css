@@ -15,6 +15,8 @@ html[data-aiming], html[data-aiming] :not(.k-creature__hit, .k-cinder-live__hit,
 @media (prefers-reduced-motion: reduce) { .s-point, .s-point[data-on], .s-point::before { transition: none; } }
 
 /* its words are a sentence's or a card's: the chip takes what the row has */
+/* a request with many notes: the chips scroll, the composer does not grow with them */
+.k-composer__chips { max-height: 112px; overflow-y: auto; scrollbar-width: thin; }
 .k-composer__chips > .k-chip[data-wide] { max-width: 100%; }
 /* A target whose piece is no longer there: it stays in the composer, quiet, and the request goes without it */
 .k-chip[data-state="gone"] { color: var(--text-muted); }
