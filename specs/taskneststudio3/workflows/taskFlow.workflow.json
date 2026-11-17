@@ -1,0 +1,54 @@
+{
+  "kind": "stateMachine",
+  "name": "taskFlow",
+  "label": "Task",
+  "subject": "Task",
+  "initial": "TODO",
+  "states": [
+    "TODO",
+    "IN_PROGRESS",
+    "DONE"
+  ],
+  "final": [
+    "DONE"
+  ],
+  "transitions": [
+    {
+      "action": "start",
+      "label": "Start",
+      "from": [
+        "TODO"
+      ],
+      "to": "IN_PROGRESS",
+      "roles": "OWNER",
+      "ui": {
+        "successToast": "Task started."
+      }
+    },
+    {
+      "action": "complete",
+      "label": "Mark done",
+      "from": [
+        "TODO",
+        "IN_PROGRESS"
+      ],
+      "to": "DONE",
+      "roles": "OWNER",
+      "ui": {
+        "successToast": "Task done."
+      }
+    },
+    {
+      "action": "reopen",
+      "label": "Reopen",
+      "from": [
+        "DONE"
+      ],
+      "to": "TODO",
+      "roles": "OWNER",
+      "ui": {
+        "successToast": "Task reopened."
+      }
+    }
+  ]
+}

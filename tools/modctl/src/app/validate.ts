@@ -25,7 +25,9 @@ function checkFields(model: AppModel, d: Diagnostics): void {
     }
     if (e.ui.dateField) {
       const f = e.field.get(e.ui.dateField);
-      if (!f || (f.type !== 'date' && f.type !== 'datetime')) d.error(`${e.where}/ui/dateField`, `"${e.ui.dateField}" must be a date/datetime field`);
+      // every row's own timestamps place it on a day too (when it was made or last changed)
+      const builtIn = e.ui.dateField === 'createdAt' || e.ui.dateField === 'updatedAt';
+      if (!builtIn && (!f || (f.type !== 'date' && f.type !== 'datetime'))) d.error(`${e.where}/ui/dateField`, `"${e.ui.dateField}" must be a date/datetime field (or createdAt/updatedAt)`);
     }
     if (e.ui.publicKey) {
       const f = e.field.get(e.ui.publicKey);

@@ -1,0 +1,1071 @@
+{
+  "pages": [
+    {
+      "id": "walker-finder",
+      "surface": "entry",
+      "path": "/",
+      "title": "Find a walker",
+      "kind": "list",
+      "entity": "WalkerProfile",
+      "about": "Public list of approved walkers with photo, neighbourhood, hourly rate and rating; search by neighbourhood or name, filter by dog size accepted, open a walker's profile.",
+      "lead": "Vetted local dog walkers, ready to book",
+      "empty": "No walkers match yet. Try a different neighbourhood."
+    },
+    {
+      "id": "walker-public",
+      "surface": "entry",
+      "path": "/walkers/[slug]",
+      "title": "Walker",
+      "kind": "record",
+      "entity": "WalkerProfile",
+      "about": "One approved walker's public profile: photo, about me, neighbourhood, rate, years of experience, sizes accepted, weekly availability and reviews, with a Book a walk button that sends owners to sign in or to the booking form.",
+      "lead": "Who they are, when they are free and what owners say"
+    },
+    {
+      "id": "sign-in",
+      "surface": "entry",
+      "path": "/sign-in",
+      "title": "Sign in",
+      "kind": "auth",
+      "about": "Sign in for dog owners, walkers and admins, with a link to create an account."
+    },
+    {
+      "id": "sign-up",
+      "surface": "entry",
+      "path": "/sign-up",
+      "title": "Create your account",
+      "kind": "auth",
+      "about": "Sign-up for dog owners and dog walkers: choose which you are, then enter your details; walkers go on to wait for approval."
+    },
+    {
+      "id": "owner-bookings",
+      "surface": "owner",
+      "path": "/owner",
+      "title": "My bookings",
+      "roles": "OWNER",
+      "kind": "list",
+      "entity": "Booking",
+      "about": "The owner's walks, upcoming first then past, with walker, dog, start time, price and status; filter by status, open one, find a walker to book.",
+      "lead": "Every walk you have booked, upcoming and past",
+      "empty": "No walks booked yet. Find a walker to book your first walk."
+    },
+    {
+      "id": "owner-booking",
+      "surface": "owner",
+      "path": "/owner/bookings/[id]",
+      "title": "Booking",
+      "roles": "OWNER",
+      "kind": "record",
+      "entity": "Booking",
+      "about": "One walk: dog, walker, time, price, payment status and the cancel move; once the walk is under way shows the walker's photo updates and the GPS route drawn on a map; leave a review after completion.",
+      "lead": "Your walk, its updates and its route",
+      "custom": true,
+      "components": [
+        "mapRoute",
+        "mapPins"
+      ]
+    },
+    {
+      "id": "book-walk",
+      "surface": "owner",
+      "path": "/owner/book/[slug]",
+      "title": "Book a walk",
+      "roles": "OWNER",
+      "kind": "form",
+      "entity": "Booking",
+      "about": "Step-by-step booking with the chosen walker: pick the dog, start time, length, pick-up address and instructions, optional weekly repeat; shows the price from the walker's rate and sends the request.",
+      "lead": "Pick a time and tell the walker about the pick-up",
+      "custom": true
+    },
+    {
+      "id": "owner-dogs",
+      "surface": "owner",
+      "path": "/owner/dogs",
+      "title": "My dogs",
+      "roles": "OWNER",
+      "kind": "list",
+      "entity": "Dog",
+      "about": "The owner's dogs with photo, breed, size and care notes; add or open one.",
+      "lead": "The dogs you get walked",
+      "empty": "No dogs yet. Add your first dog so you can book a walk."
+    },
+    {
+      "id": "owner-dog",
+      "surface": "owner",
+      "path": "/owner/dogs/[id]",
+      "title": "Dog",
+      "roles": "OWNER",
+      "kind": "record",
+      "entity": "Dog",
+      "about": "One dog's details, temperament and care notes, with edit and delete, and the walks booked for them.",
+      "lead": "Everything walkers should know about this dog"
+    },
+    {
+      "id": "owner-dog-new",
+      "surface": "owner",
+      "path": "/owner/dogs/new",
+      "title": "Add a dog",
+      "roles": "OWNER",
+      "kind": "form",
+      "entity": "Dog",
+      "about": "Form to add or edit a dog: name, breed, size, age, photo, temperament and care notes.",
+      "lead": "Tell walkers about your dog"
+    },
+    {
+      "id": "owner-reviews",
+      "surface": "owner",
+      "path": "/owner/reviews",
+      "title": "My reviews",
+      "roles": "OWNER",
+      "kind": "list",
+      "entity": "Review",
+      "about": "Reviews the owner has left for completed walks, with stars and comment.",
+      "lead": "What you said about your walks",
+      "empty": "No reviews yet. After a walk is done you can rate it from the booking."
+    },
+    {
+      "id": "owner-review-new",
+      "surface": "owner",
+      "path": "/owner/bookings/[id]/review",
+      "title": "Leave a review",
+      "roles": "OWNER",
+      "kind": "form",
+      "entity": "Review",
+      "about": "Rate a completed walk from 1 to 5 stars with an optional comment; once per booking.",
+      "lead": "How did the walk go?"
+    },
+    {
+      "id": "owner-updates",
+      "surface": "owner",
+      "path": "/owner/updates",
+      "title": "Walk updates",
+      "roles": "OWNER",
+      "kind": "list",
+      "entity": "WalkUpdate",
+      "about": "Photo updates walkers sent during the owner's walks as a gallery that opens each photo large in a lightbox, with note, time and link to the walk.",
+      "lead": "Photos from your dog's walks",
+      "empty": "No updates yet. Photos appear here while a walk is under way.",
+      "custom": true,
+      "components": [
+        "lightbox"
+      ]
+    },
+    {
+      "id": "owner-profile",
+      "surface": "owner",
+      "path": "/owner/profile",
+      "title": "Your details",
+      "roles": "OWNER",
+      "kind": "settings",
+      "entity": "Owner",
+      "about": "The owner's name, phone and address, plus accountSettings (password, email, two-step sign-in, closing the account) and sessions.",
+      "lead": "Your contact details and account"
+    },
+    {
+      "id": "owner-inbox",
+      "surface": "owner",
+      "path": "/owner/notifications",
+      "title": "Notifications",
+      "roles": "OWNER",
+      "kind": "inbox",
+      "about": "Alerts for the owner: walk accepted or declined, cancelled, photo updates posted."
+    },
+    {
+      "id": "walker-requests",
+      "surface": "walker",
+      "path": "/walker",
+      "title": "Walk requests",
+      "roles": "WALKER",
+      "kind": "dashboard",
+      "entity": "Booking",
+      "about": "Board of the walker's bookings in columns Requested, Confirmed and Completed: accept or decline new requests (decline asks for a note), mark confirmed walks done, jump to sending a photo update.",
+      "lead": "New requests to answer and walks coming up",
+      "custom": true
+    },
+    {
+      "id": "walker-bookings",
+      "surface": "walker",
+      "path": "/walker/bookings",
+      "title": "All walks",
+      "roles": "WALKER",
+      "kind": "list",
+      "entity": "Booking",
+      "about": "Every booking made with this walker as a list; filter by status and date, search by reference, open one.",
+      "lead": "Every walk made with you",
+      "empty": "No bookings yet. Complete your profile and availability to get requests."
+    },
+    {
+      "id": "walker-booking",
+      "surface": "walker",
+      "path": "/walker/bookings/[id]",
+      "title": "Booking",
+      "roles": "WALKER",
+      "kind": "record",
+      "entity": "Booking",
+      "about": "One booking: dog and care notes, pick-up address, instructions, time, price, fee and earnings, with accept, decline, mark done and cancel; shows the recorded GPS route on a map and the photo updates sent.",
+      "lead": "The walk, the dog and your earnings",
+      "custom": true,
+      "components": [
+        "mapRoute",
+        "mapPins"
+      ]
+    },
+    {
+      "id": "walker-update-new",
+      "surface": "walker",
+      "path": "/walker/bookings/[id]/update",
+      "title": "Send an update",
+      "roles": "WALKER",
+      "kind": "form",
+      "entity": "WalkUpdate",
+      "about": "Send a photo and short note to the owner during a confirmed walk.",
+      "lead": "Show the owner how the walk is going"
+    },
+    {
+      "id": "walker-updates",
+      "surface": "walker",
+      "path": "/walker/updates",
+      "title": "Updates sent",
+      "roles": "WALKER",
+      "kind": "list",
+      "entity": "WalkUpdate",
+      "about": "Photo updates the walker has sent as a gallery with lightbox, note, time and walk.",
+      "lead": "Photos you have sent from walks",
+      "empty": "No updates sent yet. Send one from a confirmed walk.",
+      "custom": true,
+      "components": [
+        "lightbox"
+      ]
+    },
+    {
+      "id": "walker-availability",
+      "surface": "walker",
+      "path": "/walker/availability",
+      "title": "My availability",
+      "roles": "WALKER",
+      "kind": "list",
+      "entity": "AvailabilitySlot",
+      "about": "The weekly windows the walker is free, by day with from and until times; add, edit or remove.",
+      "lead": "The weekly windows owners can book you",
+      "empty": "No windows yet. Add the days and times you can walk."
+    },
+    {
+      "id": "walker-availability-new",
+      "surface": "walker",
+      "path": "/walker/availability/new",
+      "title": "Add a window",
+      "roles": "WALKER",
+      "kind": "form",
+      "entity": "AvailabilitySlot",
+      "about": "Form to add or change a weekly window: day, from and until.",
+      "lead": "When are you free each week?"
+    },
+    {
+      "id": "walker-availability-edit",
+      "surface": "walker",
+      "path": "/walker/availability/[id]",
+      "title": "Window",
+      "roles": "WALKER",
+      "kind": "record",
+      "entity": "AvailabilitySlot",
+      "about": "One weekly window with edit and delete.",
+      "lead": "A weekly window you are free"
+    },
+    {
+      "id": "walker-profile",
+      "surface": "walker",
+      "path": "/walker/profile",
+      "title": "My listing",
+      "roles": "WALKER",
+      "kind": "form",
+      "entity": "WalkerProfile",
+      "about": "The walker edits their public listing: display name, photo, about me, neighbourhood, hourly rate, experience, sizes accepted, and draws the service area on a map; shows approval status.",
+      "lead": "What owners see when they browse walkers",
+      "custom": true,
+      "components": [
+        "mapDrawArea"
+      ]
+    },
+    {
+      "id": "walker-reviews",
+      "surface": "walker",
+      "path": "/walker/reviews",
+      "title": "My reviews",
+      "roles": "WALKER",
+      "kind": "list",
+      "entity": "Review",
+      "about": "Reviews owners left for this walker's walks, with stars and comment.",
+      "lead": "What owners say about your walks",
+      "empty": "No reviews yet. They arrive after completed walks."
+    },
+    {
+      "id": "walker-settings",
+      "surface": "walker",
+      "path": "/walker/settings",
+      "title": "Account settings",
+      "roles": "WALKER",
+      "kind": "settings",
+      "about": "Password, email, two-step sign-in, active sessions and closing the account.",
+      "lead": "Sign-in and account safety"
+    },
+    {
+      "id": "walker-inbox",
+      "surface": "walker",
+      "path": "/walker/notifications",
+      "title": "Notifications",
+      "roles": "WALKER",
+      "kind": "inbox",
+      "about": "Alerts for the walker: new requests, cancellations, approval, payouts."
+    },
+    {
+      "id": "admin-applications",
+      "surface": "admin",
+      "path": "/admin",
+      "title": "Walker applications",
+      "roles": "ADMIN",
+      "kind": "dashboard",
+      "entity": "WalkerProfile",
+      "about": "Queue of walkers waiting for approval with approve and suspend (note required) moves, beside recent bookings for oversight, including cancelled ones.",
+      "lead": "Walkers waiting to be vetted and walks to keep an eye on",
+      "custom": true
+    },
+    {
+      "id": "admin-walkers",
+      "surface": "admin",
+      "path": "/admin/walkers",
+      "title": "Walkers",
+      "roles": "ADMIN",
+      "kind": "list",
+      "entity": "WalkerProfile",
+      "about": "All walker listings with status, neighbourhood and rate; filter by status, search by name.",
+      "lead": "Every walker on the marketplace",
+      "empty": "No walkers have applied yet."
+    },
+    {
+      "id": "admin-walker",
+      "surface": "admin",
+      "path": "/admin/walkers/[id]",
+      "title": "Walker",
+      "roles": "ADMIN",
+      "kind": "record",
+      "entity": "WalkerProfile",
+      "about": "One walker's listing, availability and reviews with approve and suspend moves.",
+      "lead": "Review a walker and decide"
+    },
+    {
+      "id": "admin-bookings",
+      "surface": "admin",
+      "path": "/admin/bookings",
+      "title": "Bookings",
+      "roles": "ADMIN",
+      "kind": "list",
+      "entity": "Booking",
+      "about": "All bookings across the marketplace; filter by status and payment, search by reference.",
+      "lead": "Every walk on the marketplace",
+      "empty": "No bookings yet."
+    },
+    {
+      "id": "admin-booking",
+      "surface": "admin",
+      "path": "/admin/bookings/[id]",
+      "title": "Booking",
+      "roles": "ADMIN",
+      "kind": "record",
+      "entity": "Booking",
+      "about": "One booking with owner, walker, dog, price, fee, payment status, updates and the cancel move for problem bookings.",
+      "lead": "Look into a walk and step in if needed"
+    },
+    {
+      "id": "admin-reviews",
+      "surface": "admin",
+      "path": "/admin/reviews",
+      "title": "Reviews",
+      "roles": "ADMIN",
+      "kind": "list",
+      "entity": "Review",
+      "about": "All reviews of completed walks with stars and comment.",
+      "lead": "What owners say about walkers",
+      "empty": "No reviews yet."
+    },
+    {
+      "id": "admin-owners",
+      "surface": "admin",
+      "path": "/admin/owners",
+      "title": "Dog owners",
+      "roles": "ADMIN",
+      "kind": "list",
+      "entity": "Owner",
+      "about": "All dog owners with contact details and their dogs.",
+      "lead": "Everyone who books walks",
+      "empty": "No owners have signed up yet."
+    },
+    {
+      "id": "admin-dogs",
+      "surface": "admin",
+      "path": "/admin/dogs",
+      "title": "Dogs",
+      "roles": "ADMIN",
+      "kind": "list",
+      "entity": "Dog",
+      "about": "All dogs on the marketplace with owner, size and care notes, read only.",
+      "lead": "Every dog registered",
+      "empty": "No dogs yet."
+    },
+    {
+      "id": "admin-people",
+      "surface": "admin",
+      "path": "/admin/people",
+      "title": "People",
+      "roles": "ADMIN",
+      "kind": "settings",
+      "about": "Accounts and invitations: invite admins, see and manage accounts.",
+      "lead": "Who can sign in"
+    },
+    {
+      "id": "admin-settings",
+      "surface": "admin",
+      "path": "/admin/settings",
+      "title": "Account settings",
+      "roles": "ADMIN",
+      "kind": "settings",
+      "about": "Password, email, two-step sign-in, active sessions and closing the account.",
+      "lead": "Your sign-in and account safety"
+    },
+    {
+      "id": "admin-inbox",
+      "surface": "admin",
+      "path": "/admin/notifications",
+      "title": "Notifications",
+      "roles": "ADMIN",
+      "kind": "inbox",
+      "about": "Alerts for admins: new walker applications."
+    }
+  ],
+  "surfaces": {
+    "entry": {
+      "layout": "storefront",
+      "access": "public",
+      "basePath": "/",
+      "home": "walker-finder"
+    },
+    "owner": {
+      "layout": "account",
+      "access": "OWNER",
+      "basePath": "/owner",
+      "home": "owner-bookings",
+      "menu": "owner"
+    },
+    "walker": {
+      "layout": "console",
+      "access": "WALKER",
+      "basePath": "/walker",
+      "home": "walker-requests",
+      "menu": "walker"
+    },
+    "admin": {
+      "layout": "console",
+      "access": "ADMIN",
+      "basePath": "/admin",
+      "home": "admin-applications",
+      "menu": "admin"
+    }
+  },
+  "navbar": {
+    "links": [
+      {
+        "label": "Find a walker",
+        "page": "walker-finder"
+      }
+    ],
+    "account": {
+      "signedOut": [
+        {
+          "label": "Sign in",
+          "page": "sign-in",
+          "icon": "PawPrint"
+        },
+        {
+          "label": "Join WagWalkers",
+          "page": "sign-up",
+          "icon": "Bone"
+        }
+      ],
+      "byRole": {
+        "OWNER": [
+          {
+            "label": "Your details",
+            "page": "owner-profile",
+            "icon": "IdCard"
+          }
+        ],
+        "WALKER": [
+          {
+            "label": "Account settings",
+            "page": "walker-settings",
+            "icon": "KeyRound"
+          }
+        ],
+        "ADMIN": [
+          {
+            "label": "Account settings",
+            "page": "admin-settings",
+            "icon": "ShieldCheck"
+          }
+        ]
+      }
+    }
+  },
+  "footer": {
+    "note": "© WagWalkers",
+    "about": "Vetted local dog walkers, booked and paid in one place.",
+    "columns": [
+      {
+        "title": "WagWalkers",
+        "links": [
+          {
+            "label": "Find a walker",
+            "page": "walker-finder"
+          },
+          {
+            "label": "Sign in",
+            "page": "sign-in"
+          },
+          {
+            "label": "Join",
+            "page": "sign-up"
+          }
+        ]
+      }
+    ]
+  },
+  "menus": {
+    "owner": [
+      {
+        "label": "Walks",
+        "items": [
+          {
+            "label": "My bookings",
+            "page": "owner-bookings",
+            "icon": "CalendarCheck"
+          },
+          {
+            "label": "Find a walker",
+            "page": "walker-finder",
+            "icon": "Search"
+          },
+          {
+            "label": "Walk updates",
+            "page": "owner-updates",
+            "icon": "Camera"
+          },
+          {
+            "label": "My reviews",
+            "page": "owner-reviews",
+            "icon": "Star"
+          }
+        ]
+      },
+      {
+        "label": "My pack",
+        "items": [
+          {
+            "label": "My dogs",
+            "page": "owner-dogs",
+            "icon": "Dog"
+          },
+          {
+            "label": "Notifications",
+            "page": "owner-inbox",
+            "icon": "Bell",
+            "badge": "unread"
+          }
+        ]
+      }
+    ],
+    "walker": [
+      {
+        "label": "Work",
+        "items": [
+          {
+            "label": "Walk requests",
+            "page": "walker-requests",
+            "icon": "ClipboardList",
+            "badge": {
+              "entity": "Booking",
+              "states": [
+                "REQUESTED"
+              ]
+            }
+          },
+          {
+            "label": "All walks",
+            "page": "walker-bookings",
+            "icon": "Route"
+          },
+          {
+            "label": "Updates sent",
+            "page": "walker-updates",
+            "icon": "Camera"
+          },
+          {
+            "label": "My reviews",
+            "page": "walker-reviews",
+            "icon": "Star"
+          }
+        ]
+      },
+      {
+        "label": "My listing",
+        "items": [
+          {
+            "label": "My listing",
+            "page": "walker-profile",
+            "icon": "Footprints"
+          },
+          {
+            "label": "My availability",
+            "page": "walker-availability",
+            "icon": "CalendarClock"
+          },
+          {
+            "label": "Notifications",
+            "page": "walker-inbox",
+            "icon": "Bell",
+            "badge": "unread"
+          }
+        ]
+      }
+    ],
+    "admin": [
+      {
+        "label": "Oversight",
+        "items": [
+          {
+            "label": "Walker applications",
+            "page": "admin-applications",
+            "icon": "UserCheck",
+            "badge": {
+              "entity": "WalkerProfile",
+              "states": [
+                "PENDING"
+              ]
+            }
+          },
+          {
+            "label": "Bookings",
+            "page": "admin-bookings",
+            "icon": "CalendarCheck"
+          },
+          {
+            "label": "Reviews",
+            "page": "admin-reviews",
+            "icon": "Star"
+          },
+          {
+            "label": "Notifications",
+            "page": "admin-inbox",
+            "icon": "Bell",
+            "badge": "unread"
+          }
+        ]
+      },
+      {
+        "label": "Marketplace",
+        "items": [
+          {
+            "label": "Walkers",
+            "page": "admin-walkers",
+            "icon": "Footprints"
+          },
+          {
+            "label": "Dog owners",
+            "page": "admin-owners",
+            "icon": "Users"
+          },
+          {
+            "label": "Dogs",
+            "page": "admin-dogs",
+            "icon": "Dog"
+          },
+          {
+            "label": "People",
+            "page": "admin-people",
+            "icon": "UserCog"
+          }
+        ]
+      }
+    ]
+  },
+  "labels": {
+    "entities": {
+      "Dog": {
+        "name": "Dog",
+        "plural": "Dogs",
+        "icon": "Dog"
+      },
+      "WalkerProfile": {
+        "name": "Walker",
+        "plural": "Walkers",
+        "icon": "Footprints"
+      },
+      "AvailabilitySlot": {
+        "name": "Availability window",
+        "plural": "Availability",
+        "icon": "CalendarClock"
+      },
+      "Booking": {
+        "name": "Booking",
+        "plural": "Bookings",
+        "icon": "CalendarCheck"
+      },
+      "Review": {
+        "name": "Review",
+        "plural": "Reviews",
+        "icon": "Star"
+      },
+      "WalkUpdate": {
+        "name": "Walk update",
+        "plural": "Walk updates",
+        "icon": "Camera"
+      },
+      "Owner": {
+        "name": "Dog owner",
+        "plural": "Dog owners",
+        "icon": "Users"
+      }
+    },
+    "states": {
+      "walkerProfileFlow": {
+        "PENDING": {
+          "text": "Pending approval",
+          "tone": "warning",
+          "icon": "Hourglass"
+        },
+        "APPROVED": {
+          "text": "Approved",
+          "tone": "success",
+          "icon": "BadgeCheck"
+        },
+        "SUSPENDED": {
+          "text": "Suspended",
+          "tone": "danger",
+          "icon": "Ban"
+        }
+      },
+      "bookingFlow": {
+        "REQUESTED": {
+          "text": "Requested",
+          "tone": "info",
+          "customerText": "Waiting for the walker",
+          "icon": "Send"
+        },
+        "CONFIRMED": {
+          "text": "Confirmed",
+          "tone": "primary",
+          "customerText": "Walk confirmed",
+          "icon": "CalendarCheck"
+        },
+        "COMPLETED": {
+          "text": "Completed",
+          "tone": "success",
+          "icon": "CheckCheck"
+        },
+        "DECLINED": {
+          "text": "Declined",
+          "tone": "danger",
+          "icon": "X"
+        },
+        "CANCELLED": {
+          "text": "Cancelled",
+          "tone": "muted",
+          "icon": "CircleOff"
+        }
+      }
+    },
+    "enums": {
+      "Booking.paymentStatus": {
+        "UNPAID": {
+          "text": "Unpaid",
+          "icon": "Circle"
+        },
+        "HELD": {
+          "text": "Held until walk done",
+          "icon": "Lock"
+        },
+        "PAID_OUT": {
+          "text": "Paid out",
+          "icon": "Banknote"
+        },
+        "REFUNDED": {
+          "text": "Refunded",
+          "icon": "Undo2"
+        }
+      },
+      "Dog.size": {
+        "SMALL": {
+          "text": "Small"
+        },
+        "MEDIUM": {
+          "text": "Medium"
+        },
+        "LARGE": {
+          "text": "Large"
+        }
+      }
+    },
+    "fields": {
+      "Booking.durationMinutes": "Length (minutes)",
+      "Booking.platformFee": "Marketplace fee",
+      "Booking.walkerEarnings": "Walker earns",
+      "WalkerProfile.hourlyRate": "Rate per hour"
+    },
+    "formats": {
+      "WalkerProfile.photo": {
+        "image": {
+          "size": "sm",
+          "shape": "circle"
+        }
+      },
+      "Dog.photo": {
+        "image": {
+          "size": "sm",
+          "shape": "circle"
+        }
+      },
+      "WalkUpdate.photo": {
+        "image": {
+          "size": "md",
+          "shape": "square"
+        }
+      }
+    }
+  },
+  "auth": {
+    "signInPage": "sign-in",
+    "landing": {
+      "OWNER": "owner-bookings",
+      "WALKER": "walker-requests",
+      "ADMIN": "admin-applications"
+    },
+    "registerPage": "sign-up"
+  },
+  "entities": {
+    "Owner": {
+      "api": {
+        "list": "ADMIN",
+        "detail": "ADMIN|OWNER",
+        "update": "ADMIN|OWNER"
+      },
+      "ui": {
+        "list": [
+          "fullName",
+          "email",
+          "phone"
+        ],
+        "form": [
+          "fullName",
+          "phone",
+          "address"
+        ],
+        "search": [
+          "fullName",
+          "email"
+        ]
+      }
+    },
+    "WalkerProfile": {
+      "api": {
+        "list": "WALKER|ADMIN",
+        "detail": "WALKER|ADMIN|OWNER",
+        "create": "WALKER|ADMIN",
+        "update": "WALKER|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "photo",
+          "displayName",
+          "neighbourhood",
+          "hourlyRate",
+          "yearsExperience",
+          "state"
+        ],
+        "form": [
+          "user",
+          "email",
+          "displayName",
+          "photo",
+          "bio",
+          "neighbourhood",
+          "serviceArea",
+          "hourlyRate",
+          "yearsExperience",
+          "acceptedSizes"
+        ],
+        "search": [
+          "displayName",
+          "neighbourhood"
+        ],
+        "public": [
+          "displayName",
+          "slug",
+          "photo",
+          "bio",
+          "neighbourhood",
+          "serviceArea",
+          "hourlyRate",
+          "yearsExperience",
+          "acceptedSizes",
+          "ratingAvg",
+          "reviewCount"
+        ],
+        "publicKey": "slug",
+        "filters": {
+          "maxRate": {
+            "field": "hourlyRate",
+            "op": "lte"
+          }
+        }
+      },
+      "publicWhere": {
+        "state": [
+          "APPROVED"
+        ]
+      }
+    },
+    "Dog": {
+      "api": {
+        "list": "OWNER|ADMIN",
+        "detail": "OWNER|ADMIN",
+        "create": "OWNER",
+        "update": "OWNER",
+        "delete": "OWNER"
+      },
+      "ui": {
+        "list": [
+          "photo",
+          "name",
+          "breed",
+          "size",
+          "age"
+        ],
+        "form": [
+          "name",
+          "breed",
+          "size",
+          "age",
+          "photo",
+          "careNotes"
+        ],
+        "search": [
+          "name",
+          "breed"
+        ],
+        "filters": {
+          "dogSize": {
+            "field": "size",
+            "op": "in"
+          }
+        }
+      }
+    },
+    "AvailabilitySlot": {
+      "api": {
+        "list": "WALKER|ADMIN|OWNER",
+        "detail": "WALKER|ADMIN|OWNER",
+        "create": "WALKER",
+        "update": "WALKER",
+        "delete": "WALKER"
+      },
+      "ui": {
+        "list": [
+          "weekday",
+          "startTime",
+          "endTime"
+        ],
+        "form": [
+          "weekday",
+          "startTime",
+          "endTime"
+        ]
+      }
+    },
+    "Booking": {
+      "api": {
+        "list": "OWNER|WALKER|ADMIN",
+        "detail": "OWNER|WALKER|ADMIN",
+        "create": "ADMIN",
+        "update": "WALKER"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "walkerProfile",
+          "dog",
+          "startsAt",
+          "durationMinutes",
+          "price",
+          "paymentStatus",
+          "state"
+        ],
+        "form": [
+          "walkerProfile",
+          "dog",
+          "startsAt",
+          "durationMinutes",
+          "pickupAddress",
+          "instructions",
+          "repeat"
+        ],
+        "search": [
+          "reference",
+          "pickupAddress"
+        ],
+        "dateField": "startsAt"
+      }
+    },
+    "Review": {
+      "api": {
+        "list": "OWNER|WALKER|ADMIN",
+        "detail": "OWNER|WALKER|ADMIN",
+        "create": "OWNER"
+      },
+      "ui": {
+        "list": [
+          "booking",
+          "rating",
+          "comment",
+          "createdAt"
+        ],
+        "form": [
+          "booking",
+          "rating",
+          "comment"
+        ],
+        "search": [
+          "comment"
+        ]
+      }
+    },
+    "WalkUpdate": {
+      "api": {
+        "list": "OWNER|WALKER|ADMIN",
+        "detail": "OWNER|WALKER|ADMIN",
+        "create": "WALKER"
+      },
+      "ui": {
+        "list": [
+          "photo",
+          "booking",
+          "note",
+          "sentAt"
+        ],
+        "form": [
+          "booking",
+          "photo",
+          "note"
+        ],
+        "dateField": "sentAt"
+      }
+    }
+  }
+}

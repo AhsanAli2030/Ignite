@@ -1,0 +1,300 @@
+{
+  "gaps": [
+    {
+      "need": "Guests place orders and track them without an account; guests get emails on accept, ready, out for delivery and cancel; kitchen is notified when an order is placed; card payment marks the order Paid.",
+      "why": "Procedures and registrations need a signed-in role, and there is no public write besides sign-up, so a guest cannot create an order or look one up by number and phone. Guest emails need a declared email template, and no card provider is connected yet (per the brief's open question).",
+      "closest": "The order lifecycle is built with its role and fulfilment guards, a required note on cancel, and a driver notification when a delivery order is ready. Pay-on-pickup orders are marked Paid when completed. Staff can create and look up orders through the normal records."
+    },
+    {
+      "need": "Test C1: Guest places a delivery order that pays the delivery fee",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C2: Delivery order above the free-delivery amount pays no fee",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C3: Subtotal exactly at the free-delivery amount still pays the fee",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C4: Pickup order needs no address and pays no delivery fee",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C5: Delivery order without an address is refused",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C6: Unavailable item cannot be added",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C7: Requested time in the past is refused; empty means ASAP",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C8: Quantity below 1 is refused",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C9: Empty order is refused",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C10: Wrong or doubled options are refused",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C11: Orders refused while the shop is paused",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C12: Order numbers are unique",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C13: Card-online order is recorded Unpaid",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C14: Guest tracks an order with number and phone",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C15: Wrong phone shows nothing",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C20: Cancel needs a reason and an early state",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C21: Final orders cannot move",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C22: Driver sees only ready and out-for-delivery delivery orders",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C23: Driver delivers an order",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C25: Only the owner changes the menu",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C26: Only the owner changes shop settings",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C27: Prices are fixed at the time of ordering",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C28: Kitchen notified of new orders",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C29: Drivers notified when a delivery order is ready",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C30: Negative prices are refused",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C31: Staff mark a card order Paid",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C32: Owner invites staff; others cannot",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C33: Card payments are not taken automatically",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    }
+  ],
+  "api": {
+    "passed": 8,
+    "failed": 7,
+    "results": [
+      {
+        "id": "G1",
+        "name": "anonymous reads expose only ui.public fields",
+        "ok": true,
+        "ms": 0
+      },
+      {
+        "id": "G2",
+        "name": "rows outside publicWhere are invisible anonymously",
+        "ok": true,
+        "ms": 0
+      },
+      {
+        "id": "G3",
+        "name": "list access follows api.list for every role",
+        "ok": true,
+        "ms": 433
+      },
+      {
+        "id": "G4",
+        "name": "system-only actions have no HTTP route",
+        "ok": false,
+        "ms": 2,
+        "error": "list Order: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "G5",
+        "name": "each workflow subject's state equals its last history entry",
+        "ok": false,
+        "ms": 1,
+        "error": "list Order: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "G6",
+        "name": "a list matches a unique field exactly (what a page loading a record by it relies on)",
+        "ok": true,
+        "ms": 0
+      },
+      {
+        "id": "G7",
+        "name": "two new customers can't see each other's rows or anyone else's",
+        "ok": true,
+        "ms": 0
+      },
+      {
+        "id": "G8",
+        "name": "a new customer can't open or act on somebody else's record",
+        "ok": true,
+        "ms": 0
+      },
+      {
+        "id": "G9",
+        "name": "server-owned fields refuse writes from the API",
+        "ok": true,
+        "ms": 0
+      },
+      {
+        "id": "G10",
+        "name": "pressing the same action twice at once has at most one winner",
+        "ok": true,
+        "ms": 0
+      },
+      {
+        "id": "C17",
+        "name": "Moves can't skip steps",
+        "ok": false,
+        "ms": 6,
+        "error": "bad target \"seed-order-1\" (expected $alias or Entity:field=value)"
+      },
+      {
+        "id": "C24",
+        "name": "Driver cannot do kitchen moves",
+        "ok": false,
+        "ms": 7,
+        "error": "bad target \"seed-order-4\" (expected $alias or Entity:field=value)"
+      },
+      {
+        "id": "C16",
+        "name": "Kitchen works a pickup order to hand-over",
+        "ok": false,
+        "ms": 4,
+        "error": "find Order:customer=Priya Shah: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C18",
+        "name": "Delivery order cannot be handed over at the counter",
+        "ok": false,
+        "ms": 4,
+        "error": "bad target \"seed-order-2\" (expected $alias or Entity:field=value)"
+      },
+      {
+        "id": "C19",
+        "name": "Pickup order cannot be taken out for delivery",
+        "ok": false,
+        "ms": 4,
+        "error": "bad target \"seed-order-1\" (expected $alias or Entity:field=value)"
+      }
+    ]
+  },
+  "at": "2026-11-17T17:31:51.918Z",
+  "unproven": [
+    {
+      "where": "workflows/G4",
+      "message": "The test \"system-only actions have no HTTP route\" failed: list Order: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/G5",
+      "message": "The test \"each workflow subject's state equals its last history entry\" failed: list Order: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C17",
+      "message": "The test \"Moves can't skip steps\" failed: bad target \"seed-order-1\" (expected $alias or Entity:field=value)"
+    },
+    {
+      "where": "workflows/C24",
+      "message": "The test \"Driver cannot do kitchen moves\" failed: bad target \"seed-order-4\" (expected $alias or Entity:field=value)"
+    },
+    {
+      "where": "workflows/C16",
+      "message": "The test \"Kitchen works a pickup order to hand-over\" failed: find Order:customer=Priya Shah: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C18",
+      "message": "The test \"Delivery order cannot be handed over at the counter\" failed: bad target \"seed-order-2\" (expected $alias or Entity:field=value)"
+    },
+    {
+      "where": "workflows/C19",
+      "message": "The test \"Pickup order cannot be taken out for delivery\" failed: bad target \"seed-order-1\" (expected $alias or Entity:field=value)"
+    }
+  ],
+  "tier": "complex",
+  "domain": null,
+  "browser": {
+    "app": "slicedashstudio2",
+    "database": "slicedashstudio2_proof_mwkz31quk",
+    "passed": 0,
+    "failed": 1,
+    "results": [
+      {
+        "id": "C16",
+        "name": "Kitchen works a pickup order to hand-over",
+        "ok": false,
+        "ms": 340,
+        "error": "find Order:customer=Priya Shah: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      }
+    ]
+  }
+}

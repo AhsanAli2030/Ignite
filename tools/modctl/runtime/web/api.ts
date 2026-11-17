@@ -133,6 +133,8 @@ export const api = {
   /** The owner's calendar: like availability, with what holds each night. */
   stayCalendar: (params: { listing: string; from?: string; to?: string }) => apiClient.get<StayDays>(`${apiPrefix}/stay/calendar`, { params: qs(params) }),
   /** The default sign-up, or one of several by its route segment. */
+  /** No sign-in: a session for the app's one person, without a password. */
+  autoSignIn: () => apiClient.post<any>(`${apiPrefix}/auto-sign-in`, {}, { skipAuth: true, noRedirect: true }),
   register: (body: unknown, route?: string) =>
     apiClient.post<any>(`${apiPrefix}/account/register${route ? `/${route}` : ''}`, body, { skipAuth: true, noRedirect: true }),
   notifications: (params: Record<string, unknown> = {}) => apiClient.get<Page>('/notifications', { params: qs(params), noRedirect: true }),

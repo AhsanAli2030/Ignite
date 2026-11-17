@@ -1,39 +1,35 @@
 import { BadRequestException, Controller, Delete, Get, HttpCode, Injectable, NotFoundException, Param, Post, Query } from '@nestjs/common';
-import { AuthUser, CurrentUser } from '../common/decorators/current-user.decorator';
-import { PrismaService } from '../prisma/prisma.service';
-import { Clock } from './clock';
-import { LiveBus } from './live';
-import { AppRegistry } from './registry';
-import { ScopeService } from './scope';
-import { afterCommit } from './tx';
-import type { Tx } from './types';
+import { AuthUser, CurrentUser } from '../../../common/decorators/current-user.decorator';
+import { PrismaService } from '../../../prisma/prisma.service';
+import { ChatService } from '../../chat';
+import { Clock } from '../../clock';
+import { LiveBus } from '../../live';
+import { AppRegistry } from '../../registry';
+import { Runtime } from '../../runtime';
+import { ScopeService } from '../../scope';
+import { afterCommit } from '../../tx';
+import type { NotificationInput, Notifier, Tx } from '../../types';
 
-export interface NotificationInput {
-  title: string;
-  body?: string | null;
-  link?: string | null;
-  entity?: string | null;
-  recordId?: string | null;
-  /** A category the person can filter by (`notify.kind`): "approvals", "messages"… */
-  kind?: string | null;
-  /** Who caused it, shown as an avatar in a feed. */
-  actorId?: string | null;
-  /** P1: where it goes — in the app (the default) and/or by email through the Outbox */
-  channels?: readonly ('app' | 'email')[];
-}
+export type { NotificationInput } from '../../types';
 
 /**
- * In-app notifications. Written INSIDE the caller's transaction, so a
- * rolled-back transition leaves no stray notifications behind.
+ * In-app notifications (the notifications feature: an app gets it only when it sends any — a notify step, chat,
+ * comments, sharing or a bell on a page). Written INSIDE the caller's transaction, so a rolled-back transition leaves
+ * no stray notifications behind. It registers itself with the runtime and with chat, which reach it through them.
  */
 @Injectable()
-export class NotificationService {
+export class NotificationService implements Notifier {
   constructor(
     private clock: Clock,
     private live: LiveBus,
     private scope: ScopeService,
     private registry: AppRegistry,
-  ) {}
+    rt: Runtime,
+    chat: ChatService,
+  ) {
+    rt.notifications = this;
+    chat.notifications = this;
+  }
 
   /** A1: the members holding a workspace role in the record's workspace, when that role may read the record. */
   private async workspaceAudience(tx: Tx, role: string, n: NotificationInput): Promise<string[]> {

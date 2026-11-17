@@ -1,0 +1,40 @@
+{
+  "kind": "registration",
+  "name": "walkerSignup",
+  "role": "WALKER",
+  "principal": "WalkerProfile",
+  "userField": "user",
+  "email": "email",
+  "password": {
+    "minLength": 8
+  },
+  "fields": {
+    "displayName": {
+      "required": true,
+      "max": 80,
+      "user": "firstName"
+    },
+    "bio": {
+      "required": true
+    },
+    "neighbourhood": {
+      "required": true
+    },
+    "hourlyRate": {
+      "required": true
+    }
+  },
+  "after": [
+    {
+      "notify": {
+        "to": {
+          "roles": [
+            "ADMIN"
+          ]
+        },
+        "title": "New walker application: {$principal.displayName}",
+        "kind": "approvals"
+      }
+    }
+  ]
+}

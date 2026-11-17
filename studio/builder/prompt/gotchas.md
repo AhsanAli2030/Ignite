@@ -19,9 +19,9 @@ list disagree, the compiler source (`tools/modctl/src/**`) is the truth — read
 7. `$actor.<principal>.<field>` paths work in steps (e.g. `$actor.employee.id`).
 8. **Page `roles` are only enforced on public surfaces (D21).** On the signed-in console a page with `roles` is
    hidden from the menu, but still renders for any signed-in role. Put `"roles"` on **every block / view node** of
-   an admin page as well (the API still refuses the data, but the page must not show admin UI).
+   a page meant for some roles only (the API still refuses the data, but the page must not show controls those roles can't use).
 9. Field-level read permissions don't exist (D19): anything an entity's `list` exposes is readable by every role
-   allowed to list it. Keep sensitive figures on admin-only entities.
+   allowed to list it. Keep sensitive figures on entities that only the roles allowed to see them may list.
 10. `navbar.account.byRole`: list each role explicitly; don't rely on a `"*"` entry.
 
 ## Seed and scenarios

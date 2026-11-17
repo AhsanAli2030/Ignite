@@ -1575,6 +1575,11 @@ export const FrontendSchema = z.strictObject({
     signInPage: z.string(),
     registerPage: z.string().optional(),
     landing: z.record(z.string(), z.string()),
+    /**
+     * No sign-in: the app opens already signed in as the seeded person of this role — a private one-person tool on a
+     * trusted device. The sign-in page only forwards; there is no sign-up, no invitation and no sign-out.
+     */
+    auto: z.string().regex(/^[A-Z][A-Z0-9_]*$/).optional(),
     demoAccounts: z
       .array(z.strictObject({ label: z.string(), email: z.string(), password: z.string(), icon: IconName.optional(), description: z.string().optional() }))
       .optional(),

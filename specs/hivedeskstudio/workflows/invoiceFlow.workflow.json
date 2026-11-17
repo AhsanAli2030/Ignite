@@ -1,0 +1,116 @@
+{
+  "kind": "stateMachine",
+  "name": "invoiceFlow",
+  "label": "Invoice",
+  "subject": "Invoice",
+  "initial": "DRAFT",
+  "states": [
+    "DRAFT",
+    "ISSUED",
+    "PAID",
+    "OVERDUE",
+    "VOID"
+  ],
+  "final": [
+    "PAID",
+    "VOID"
+  ],
+  "transitions": [
+    {
+      "action": "issue",
+      "label": "Issue",
+      "from": "DRAFT",
+      "to": "ISSUED",
+      "roles": "MANAGER",
+      "effects": [
+        {
+          "set": {
+            "issuedAt": "$now"
+          }
+        },
+        {
+          "notify": {
+            "to": "$row.member.user",
+            "title": "Invoice {number} is ready, due {date:dueDate}",
+            "kind": "invoices"
+          }
+        }
+      ],
+      "implements": [
+        "R24",
+        "R34"
+      ]
+    },
+    {
+      "action": "markPaid",
+      "label": "Mark paid",
+      "from": [
+        "ISSUED",
+        "OVERDUE"
+      ],
+      "to": "PAID",
+      "roles": "FRONT_DESK|MANAGER",
+      "effects": [
+        {
+          "set": {
+            "paidOn": "$now"
+          }
+        }
+      ],
+      "implements": [
+        "R26"
+      ]
+    },
+    {
+      "action": "markOverdue",
+      "label": "Mark overdue",
+      "from": "ISSUED",
+      "to": "OVERDUE",
+      "roles": "MANAGER",
+      "pre": {
+        "where": [
+          {
+            "test": {
+              "$row.dueDate": {
+                "lt": "$now"
+              }
+            },
+            "message": "The invoice is not yet past its due date"
+          }
+        ]
+      },
+      "implements": [
+        "R27"
+      ]
+    },
+    {
+      "action": "void",
+      "label": "Void",
+      "from": [
+        "DRAFT",
+        "ISSUED",
+        "OVERDUE"
+      ],
+      "to": "VOID",
+      "roles": "MANAGER",
+      "pre": {
+        "requireNote": "Why is this invoice void?"
+      },
+      "effects": [
+        {
+          "set": {
+            "voidReason": "$note",
+            "voidedAt": "$now"
+          }
+        }
+      ],
+      "ui": {
+        "danger": true
+      },
+      "implements": [
+        "R24",
+        "R25"
+      ]
+    }
+  ]
+}

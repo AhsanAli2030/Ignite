@@ -1,0 +1,277 @@
+{"actors": {}, "cases": [
+  {
+    "id": "C27",
+    "title": "Approval history is complete",
+    "rules": ["R22"],
+    "actors": {"e": {"role": "EMPLOYEE"}, "m": {"role": "MANAGER"}},
+    "steps": [
+      {"as": "e", "do": "createRequest", "with": {"title": "History {uid}", "justification": "Needed", "supplier": "Acme"}, "save": "req"},
+      {"as": "e", "do": "addItem", "on": "$req", "with": {"description": "Chair", "quantity": 1, "unitPrice": 100000}},
+      {"as": "e", "do": "purchaseRequestFlow.submit", "on": "$req"},
+      {"as": "m", "do": "purchaseRequestFlow.managerSendBack", "on": "$req", "with": {"note": "Please add detail"}},
+      {"as": "e", "do": "purchaseRequestFlow.submit", "on": "$req"},
+      {"as": "m", "do": "purchaseRequestFlow.managerApproveSmall", "on": "$req"},
+      {"list": "ApprovalEvent", "query": {"request": "$req.id"}, "as": "m", "save": "ev", "check": [{"path": "$ev.total", "equals": 4}]}
+    ],
+    "browser": true
+  },
+  {"id": "C28", "title": "Withdrawal is not possible once a PO is raised", "rules": ["R18", "R17"], "actors": {"e": {"role": "EMPLOYEE"}, "m": {"role": "MANAGER"}, "f": {"role": "FINANCE"}}, "steps": [
+    {"as": "e", "do": "createRequest", "with": {"title": "PO {uid}", "justification": "Needed", "supplier": "Acme"}, "save": "req"},
+    {"as": "e", "do": "addItem", "on": "$req", "with": {"description": "Chair", "quantity": 1, "unitPrice": 100000}},
+    {"as": "e", "do": "purchaseRequestFlow.submit", "on": "$req"},
+    {"as": "m", "do": "purchaseRequestFlow.managerApproveSmall", "on": "$req"},
+    {"as": "f", "do": "purchaseRequestFlow.raisePO", "on": "$req"},
+    {"as": "e", "do": "purchaseRequestFlow.withdraw", "on": "$req", "expect": "refused"},
+    {"as": "e", "do": "addItem", "on": "$req", "with": {"description": "Desk", "quantity": 1, "unitPrice": 5000}, "expect": "refused"},
+    {"read": "PurchaseRequest", "on": "$req", "as": "f", "save": "row", "check": [{"path": "$row.state", "equals": "PO_RAISED"}]}
+  ]},
+  {"id": "C13", "title": "Items are locked after submit", "rules": ["R12"], "actors": {"e": {"role": "EMPLOYEE"}}, "steps": [
+    {"as": "e", "do": "createRequest", "with": {"title": "Monitors {uid}", "supplier": "Dell", "justification": "Team needs"}, "save": "req"},
+    {"as": "e", "do": "addItem", "on": "$req", "with": {"description": "Monitor", "quantity": 3, "unitPrice": 25000}, "save": "i1"},
+    {"as": "e", "do": "addItem", "on": "$req", "with": {"description": "Laptop", "quantity": 1, "unitPrice": 129999}, "save": "i2"},
+    {"as": "e", "do": "purchaseRequestFlow.submit", "on": "$req"},
+    {"as": "e", "do": "addItem", "on": "$req", "with": {"description": "Cable", "quantity": 1, "unitPrice": 1000}, "expect": "refused"},
+    {"as": "e", "do": "removeItem", "on": "$req", "with": {"item": "$i1.id"}, "expect": "refused"},
+    {"read": "PurchaseRequest", "on": "$req", "as": "e", "save": "row", "check": [
+      {"path": "$row.totalAmount", "equals": 204999},
+      {"path": "$row.state", "equals": "PENDING_MANAGER"}
+    ]}
+  ]},
+  {"id": "C3", "title": "Submitting with no items is refused", "rules": ["R4"], "actors": {"e": {"role": "EMPLOYEE"}}, "steps": [
+    {"as": "e", "do": "createRequest", "with": {"title": "Empty {uid}", "supplier": "Acme", "justification": "Nothing yet"}, "save": "req"},
+    {"as": "e", "do": "purchaseRequestFlow.submit", "on": "$req", "expect": 409},
+    {"read": "PurchaseRequest", "on": "$req", "as": "e", "save": "row", "check": [{"path": "$row.state", "equals": "DRAFT"}]}
+  ]},
+  {"id": "C4", "title": "Submitting without a named manager is refused", "rules": ["R14"], "actors": {"f": {"role": "FINANCE"}}, "steps": [
+    {"as": "f", "do": "createRequest", "with": {"title": "No manager {uid}", "supplier": "Acme", "justification": "Need it"}, "save": "req"},
+    {"as": "f", "do": "addItem", "on": "$req", "with": {"description": "Item", "quantity": 1, "unitPrice": 1000}},
+    {"as": "f", "do": "purchaseRequestFlow.submit", "on": "$req", "expect": 409},
+    {"read": "PurchaseRequest", "on": "$req", "as": "f", "save": "row", "check": [{"path": "$row.state", "equals": "DRAFT"}]}
+  ]},
+  {
+    "id": "C14",
+    "title": "Sent-back request is fixed and resubmitted",
+    "rules": ["R6", "R1", "R12"],
+    "actors": {"e": {"role": "EMPLOYEE"}, "m": {"role": "MANAGER"}},
+    "steps": [
+      {"as": "e", "do": "createRequest", "with": {"title": "Monitors {uid}", "supplier": "Dell", "justification": "Team needs"}, "save": "req"},
+      {"as": "e", "do": "addItem", "on": "$req", "with": {"description": "Monitor", "quantity": 3, "unitPrice": 25000}, "save": "i1"},
+      {"as": "e", "do": "addItem", "on": "$req", "with": {"description": "Laptop", "quantity": 1, "unitPrice": 129999}, "save": "i2"},
+      {"as": "e", "do": "purchaseRequestFlow.submit", "on": "$req"},
+      {"read": "PurchaseRequest", "on": "$req", "as": "e", "save": "before"},
+      {"as": "m", "do": "purchaseRequestFlow.managerSendBack", "on": "$req", "with": {"note": "Too many monitors"}},
+      {"as": "e", "do": "removeItem", "on": "$req", "with": {"item": "$i1.id"}},
+      {"as": "e", "do": "addItem", "on": "$req", "with": {"description": "Monitor", "quantity": 2, "unitPrice": 25000}},
+      {"read": "PurchaseRequest", "on": "$req", "as": "e", "save": "mid", "check": [
+        {"path": "$mid.totalAmount", "equals": 179999},
+        {"path": "$mid.state", "equals": "SENT_BACK"}
+      ]},
+      {"as": "e", "do": "purchaseRequestFlow.submit", "on": "$req"},
+      {"read": "PurchaseRequest", "on": "$req", "as": "e", "save": "after", "check": [
+        {"path": "$after.state", "equals": "PENDING_MANAGER"},
+        {"path": "$after.totalAmount", "equals": 179999},
+        {"path": "$after.approverId", "equals": "$before.approverId"}
+      ]}
+    ],
+    "browser": true
+  },
+  {"id": "C5", "title": "Bad item values are refused", "rules": ["R16"], "actors": {"e": {"role": "EMPLOYEE"}}, "steps": [
+    {"as": "e", "do": "createRequest", "with": {"title": "Bad items {uid}", "supplier": "Acme", "justification": "Testing"}, "save": "req"},
+    {"as": "e", "do": "addItem", "on": "$req", "with": {"description": "Zero qty", "quantity": 0, "unitPrice": 1000}, "expect": "refused"},
+    {"as": "e", "do": "addItem", "on": "$req", "with": {"description": "Fraction qty", "quantity": 1.5, "unitPrice": 1000}, "expect": "refused"},
+    {"as": "e", "do": "addItem", "on": "$req", "with": {"description": "Negative price", "quantity": 1, "unitPrice": -1000}, "expect": "refused"},
+    {"as": "e", "do": "addItem", "on": "$req", "with": {"description": "Free", "quantity": 1, "unitPrice": 0}, "save": "it"},
+    {"read": "RequestItem", "on": "$it", "as": "e", "save": "r", "check": [{"path": "$r.lineTotal", "equals": 0}]},
+    {"read": "PurchaseRequest", "on": "$req", "as": "e", "save": "row", "check": [{"path": "$row.totalAmount", "equals": 0}]}
+  ]},
+  {
+    "id": "C15",
+    "title": "Finance approves large spend",
+    "rules": ["R2", "R3", "R23"],
+    "actors": {"e": {"role": "EMPLOYEE"}, "m": {"role": "MANAGER"}, "f": {"role": "FINANCE"}},
+    "steps": [
+      {"as": "e", "do": "createRequest", "with": {"title": "Servers {uid}", "supplier": "Dell", "justification": "Capacity"}, "save": "req"},
+      {"as": "e", "do": "addItem", "on": "$req", "with": {"description": "Server", "quantity": 1, "unitPrice": 600000}},
+      {"as": "e", "do": "purchaseRequestFlow.submit", "on": "$req"},
+      {"as": "m", "do": "purchaseRequestFlow.managerApproveLarge", "on": "$req"},
+      {"read": "PurchaseRequest", "on": "$req", "as": "e", "save": "mid", "check": [
+        {"path": "$mid.state", "equals": "PENDING_FINANCE"},
+        {"path": "$mid.totalAmount", "equals": 600000}
+      ]},
+      {"as": "f", "do": "purchaseRequestFlow.financeApprove", "on": "$req"},
+      {"read": "PurchaseRequest", "on": "$req", "as": "e", "save": "after", "check": [{"path": "$after.state", "equals": "APPROVED"}]}
+    ],
+    "browser": true
+  },
+  {
+    "id": "C6",
+    "title": "Manager approves a small request straight to Approved",
+    "rules": ["R2", "R23"],
+    "actors": {"e": {"role": "EMPLOYEE"}, "m": {"role": "MANAGER"}},
+    "steps": [
+      {"as": "e", "do": "createRequest", "with": {"title": "Small {uid}", "supplier": "Acme", "justification": "Need it"}, "save": "req"},
+      {"as": "e", "do": "addItem", "on": "$req", "with": {"description": "Monitor", "quantity": 3, "unitPrice": 25000}},
+      {"as": "e", "do": "addItem", "on": "$req", "with": {"description": "Laptop", "quantity": 1, "unitPrice": 129999}},
+      {"as": "e", "do": "purchaseRequestFlow.submit", "on": "$req"},
+      {"as": "m", "do": "purchaseRequestFlow.managerApproveSmall", "on": "$req"},
+      {"read": "PurchaseRequest", "on": "$req", "as": "e", "save": "row", "check": [
+        {"path": "$row.state", "equals": "APPROVED"},
+        {"path": "$row.totalAmount", "equals": 204999}
+      ]}
+    ],
+    "browser": true
+  },
+  {"id": "C7", "title": "Exactly £5,000 does not need finance", "rules": ["R2"], "actors": {"e": {"role": "EMPLOYEE"}, "m": {"role": "MANAGER"}}, "steps": [
+    {"as": "e", "do": "createRequest", "with": {"title": "Exact {uid}", "supplier": "Acme", "justification": "Need it"}, "save": "req"},
+    {"as": "e", "do": "addItem", "on": "$req", "with": {"description": "Big item", "quantity": 1, "unitPrice": 500000}},
+    {"as": "e", "do": "purchaseRequestFlow.submit", "on": "$req"},
+    {"as": "m", "do": "purchaseRequestFlow.managerApproveLarge", "on": "$req", "expect": "refused"},
+    {"as": "m", "do": "purchaseRequestFlow.managerApproveSmall", "on": "$req"},
+    {"read": "PurchaseRequest", "on": "$req", "as": "e", "save": "row", "check": [
+      {"path": "$row.state", "equals": "APPROVED"},
+      {"path": "$row.totalAmount", "equals": 500000}
+    ]}
+  ]},
+  {"id": "C16", "title": "Finance sends back a large request, which restarts at the manager", "rules": ["R5", "R6", "R3"], "actors": {"e": {"role": "EMPLOYEE"}, "m": {"role": "MANAGER"}, "f": {"role": "FINANCE"}}, "steps": [
+    {"as": "e", "do": "createRequest", "with": {"title": "Servers {uid}", "supplier": "Dell", "justification": "Capacity"}, "save": "req"},
+    {"as": "e", "do": "addItem", "on": "$req", "with": {"description": "Server", "quantity": 1, "unitPrice": 600000}},
+    {"as": "e", "do": "purchaseRequestFlow.submit", "on": "$req"},
+    {"as": "m", "do": "purchaseRequestFlow.managerApproveLarge", "on": "$req"},
+    {"as": "f", "do": "purchaseRequestFlow.financeSendBack", "on": "$req", "with": {}, "expect": 400},
+    {"as": "f", "do": "purchaseRequestFlow.financeSendBack", "on": "$req", "with": {"note": "Get a second quote"}},
+    {"read": "PurchaseRequest", "on": "$req", "as": "e", "save": "sb", "check": [{"path": "$sb.state", "equals": "SENT_BACK"}]},
+    {"as": "e", "do": "purchaseRequestFlow.submit", "on": "$req"},
+    {"read": "PurchaseRequest", "on": "$req", "as": "e", "save": "after", "check": [{"path": "$after.state", "equals": "PENDING_MANAGER"}]},
+    {"as": "f", "do": "createRequest", "with": {"title": "Finance own {uid}", "supplier": "Dell", "justification": "Own"}, "save": "own"},
+    {"as": "f", "do": "addItem", "on": "$own", "with": {"description": "Server", "quantity": 1, "unitPrice": 600000}},
+    {"as": "f", "do": "purchaseRequestFlow.submit", "on": "$own"},
+    {"as": "m", "do": "purchaseRequestFlow.managerApproveLarge", "on": "$own"},
+    {"as": "f", "do": "purchaseRequestFlow.financeApprove", "on": "$own", "expect": "refused"},
+    {"as": "f", "do": "purchaseRequestFlow.financeSendBack", "on": "$own", "with": {"note": "no"}, "expect": "refused"},
+    {"as": "f", "do": "purchaseRequestFlow.financeReject", "on": "$own", "with": {"note": "no"}, "expect": "refused"},
+    {"read": "PurchaseRequest", "on": "$own", "as": "f", "save": "ownRow", "check": [{"path": "$ownRow.state", "equals": "PENDING_FINANCE"}]}
+  ]},
+  {"id": "C8", "title": "Over £5,000 goes to finance", "rules": ["R2", "R23"], "actors": {"e": {"role": "EMPLOYEE"}, "m": {"role": "MANAGER"}}, "steps": [
+    {"as": "e", "do": "createRequest", "with": {"title": "Over {uid}", "supplier": "Acme", "justification": "Need it"}, "save": "req"},
+    {"as": "e", "do": "addItem", "on": "$req", "with": {"description": "Part one", "quantity": 1, "unitPrice": 300000}},
+    {"as": "e", "do": "addItem", "on": "$req", "with": {"description": "Part two", "quantity": 1, "unitPrice": 200001}},
+    {"as": "e", "do": "purchaseRequestFlow.submit", "on": "$req"},
+    {"as": "m", "do": "purchaseRequestFlow.managerApproveSmall", "on": "$req", "expect": "refused"},
+    {"as": "m", "do": "purchaseRequestFlow.managerApproveLarge", "on": "$req"},
+    {"read": "PurchaseRequest", "on": "$req", "as": "e", "save": "row", "check": [
+      {"path": "$row.state", "equals": "PENDING_FINANCE"},
+      {"path": "$row.totalAmount", "equals": 500001}
+    ]}
+  ]},
+  {
+    "id": "C17",
+    "title": "Finance raises a PO with the next number",
+    "rules": ["R7", "R9", "R15", "R23"],
+    "actors": {"e": {"role": "EMPLOYEE"}, "m": {"role": "MANAGER"}, "f": {"role": "FINANCE"}},
+    "steps": [
+      {"as": "e", "do": "createRequest", "with": {"title": "Monitors {uid}", "supplier": "Dell", "justification": "Team needs"}, "save": "req"},
+      {"as": "e", "do": "addItem", "on": "$req", "with": {"description": "Monitor", "quantity": 3, "unitPrice": 25000}},
+      {"as": "e", "do": "addItem", "on": "$req", "with": {"description": "Laptop", "quantity": 1, "unitPrice": 129999}},
+      {"as": "e", "do": "purchaseRequestFlow.submit", "on": "$req"},
+      {"as": "m", "do": "purchaseRequestFlow.managerApproveSmall", "on": "$req"},
+      {"as": "f", "do": "purchaseRequestFlow.raisePO", "on": "$req"},
+      {"read": "PurchaseRequest", "on": "$req", "as": "e", "save": "after", "check": [{"path": "$after.state", "equals": "PO_RAISED"}]},
+      {"list": "PurchaseOrder", "query": {"request": "$req.id"}, "as": "f", "save": "pos", "check": [
+        {"path": "$pos.total", "equals": 1},
+        {"path": "$pos.data.0.amount", "equals": 204999},
+        {"path": "$pos.data.0.poNumber", "gt": 0},
+        {"path": "$pos.data.0.issuedOn", "isNull": false}
+      ]}
+    ],
+    "browser": true
+  },
+  {"id": "C19", "title": "No second PO for a request", "rules": ["R10"], "actors": {"e": {"role": "EMPLOYEE"}, "m": {"role": "MANAGER"}, "f": {"role": "FINANCE"}}, "steps": [
+    {"as": "e", "do": "createRequest", "with": {"title": "Chairs {uid}", "supplier": "Slate", "justification": "Need"}, "save": "req"},
+    {"as": "e", "do": "addItem", "on": "$req", "with": {"description": "Chair", "quantity": 1, "unitPrice": 10000}},
+    {"as": "e", "do": "purchaseRequestFlow.submit", "on": "$req"},
+    {"as": "m", "do": "purchaseRequestFlow.managerApproveSmall", "on": "$req"},
+    {"as": "f", "do": "purchaseRequestFlow.raisePO", "on": "$req"},
+    {"as": "f", "do": "purchaseRequestFlow.raisePO", "on": "$req", "expect": "refused"},
+    {"list": "PurchaseOrder", "query": {"request": "$req.id"}, "as": "f", "save": "pos", "check": [{"path": "$pos.total", "equals": 1}]}
+  ]},
+  {"id": "C11", "title": "Send back needs a note", "rules": ["R5", "R22", "R23"], "actors": {"e": {"role": "EMPLOYEE"}, "m": {"role": "MANAGER"}}, "steps": [
+    {"as": "e", "do": "createRequest", "with": {"title": "Sendback {uid}", "supplier": "Acme", "justification": "Need it"}, "save": "req"},
+    {"as": "e", "do": "addItem", "on": "$req", "with": {"description": "Item", "quantity": 1, "unitPrice": 10000}},
+    {"as": "e", "do": "purchaseRequestFlow.submit", "on": "$req"},
+    {"as": "m", "do": "purchaseRequestFlow.managerSendBack", "on": "$req", "with": {"note": ""}, "expect": "refused"},
+    {"as": "m", "do": "purchaseRequestFlow.managerSendBack", "on": "$req", "with": {"note": "Please attach a supplier quote"}},
+    {"read": "PurchaseRequest", "on": "$req", "as": "e", "save": "row", "check": [
+      {"path": "$row.state", "equals": "SENT_BACK"},
+      {"path": "$row.decisionNote", "equals": "Please attach a supplier quote"}
+    ]},
+    {"list": "ApprovalEvent", "query": {"request": "$req.id"}, "as": "e", "save": "ev", "check": [{"path": "$ev.total", "gte": 2}]}
+  ]},
+  {"id": "C20", "title": "PO cannot be raised before approval or by non-finance", "rules": ["R9"], "actors": {"e": {"role": "EMPLOYEE"}, "m": {"role": "MANAGER"}, "f": {"role": "FINANCE"}}, "steps": [
+    {"as": "e", "do": "createRequest", "with": {"title": "Big {uid}", "supplier": "Dell", "justification": "Need"}, "save": "big"},
+    {"as": "e", "do": "addItem", "on": "$big", "with": {"description": "Server", "quantity": 1, "unitPrice": 600000}},
+    {"as": "e", "do": "purchaseRequestFlow.submit", "on": "$big"},
+    {"as": "f", "do": "purchaseRequestFlow.raisePO", "on": "$big", "expect": "refused"},
+    {"as": "m", "do": "purchaseRequestFlow.managerApproveLarge", "on": "$big"},
+    {"as": "f", "do": "purchaseRequestFlow.raisePO", "on": "$big", "expect": "refused"},
+    {"as": "e", "do": "createRequest", "with": {"title": "Small {uid}", "supplier": "Dell", "justification": "Need"}, "save": "small"},
+    {"as": "e", "do": "addItem", "on": "$small", "with": {"description": "Chair", "quantity": 1, "unitPrice": 10000}},
+    {"as": "e", "do": "purchaseRequestFlow.submit", "on": "$small"},
+    {"as": "m", "do": "purchaseRequestFlow.managerApproveSmall", "on": "$small"},
+    {"as": "e", "do": "purchaseRequestFlow.raisePO", "on": "$small", "expect": "refused"},
+    {"as": "m", "do": "purchaseRequestFlow.raisePO", "on": "$small", "expect": "refused"},
+    {"list": "PurchaseOrder", "query": {"request": "$small.id"}, "as": "f", "save": "pos", "check": [{"path": "$pos.total", "equals": 0}]},
+    {"read": "PurchaseRequest", "on": "$small", "as": "e", "save": "row", "check": [{"path": "$row.state", "equals": "APPROVED"}]}
+  ]},
+  {"id": "C12", "title": "Reject needs a note and is final", "rules": ["R5", "R18", "R23"], "actors": {"e": {"role": "EMPLOYEE"}, "m": {"role": "MANAGER"}, "f": {"role": "FINANCE"}}, "steps": [
+    {"as": "e", "do": "createRequest", "with": {"title": "Reject {uid}", "supplier": "Acme", "justification": "Need it"}, "save": "req"},
+    {"as": "e", "do": "addItem", "on": "$req", "with": {"description": "Item", "quantity": 1, "unitPrice": 10000}},
+    {"as": "e", "do": "purchaseRequestFlow.submit", "on": "$req"},
+    {"as": "m", "do": "purchaseRequestFlow.managerReject", "on": "$req", "with": {"note": ""}, "expect": "refused"},
+    {"as": "m", "do": "purchaseRequestFlow.managerReject", "on": "$req", "with": {"note": "Not within budget"}},
+    {"read": "PurchaseRequest", "on": "$req", "as": "e", "save": "row", "check": [{"path": "$row.state", "equals": "REJECTED"}]},
+    {"as": "e", "do": "addItem", "on": "$req", "with": {"description": "More", "quantity": 1, "unitPrice": 100}, "expect": "refused"},
+    {"as": "e", "do": "purchaseRequestFlow.submit", "on": "$req", "expect": "refused"},
+    {"as": "e", "do": "purchaseRequestFlow.withdraw", "on": "$req", "expect": "refused"},
+    {"as": "m", "do": "purchaseRequestFlow.managerApproveSmall", "on": "$req", "expect": "refused"},
+    {"as": "f", "do": "purchaseRequestFlow.raisePO", "on": "$req", "expect": "refused"},
+    {"read": "PurchaseRequest", "on": "$req", "as": "e", "save": "after", "check": [{"path": "$after.state", "equals": "REJECTED"}]}
+  ]},
+  {
+    "id": "C22",
+    "title": "Requester withdraws a request",
+    "rules": ["R17", "R18"],
+    "actors": {"e": {"role": "EMPLOYEE"}},
+    "steps": [
+      {"as": "e", "do": "createRequest", "with": {"title": "Withdraw {uid}", "supplier": "Dell", "justification": "Need"}, "save": "req"},
+      {"as": "e", "do": "addItem", "on": "$req", "with": {"description": "Chair", "quantity": 1, "unitPrice": 10000}},
+      {"as": "e", "do": "purchaseRequestFlow.submit", "on": "$req"},
+      {"as": "e", "do": "purchaseRequestFlow.withdraw", "on": "$req"},
+      {"read": "PurchaseRequest", "on": "$req", "as": "e", "save": "row", "check": [{"path": "$row.state", "equals": "CANCELLED"}]},
+      {"as": "e", "do": "purchaseRequestFlow.submit", "on": "$req", "expect": "refused"},
+      {"as": "e", "do": "addItem", "on": "$req", "with": {"description": "Desk", "quantity": 1, "unitPrice": 5000}, "expect": "refused"}
+    ],
+    "browser": true
+  },
+  {"id": "C23", "title": "Withdrawal refused after the manager stage or by someone else", "rules": ["R17"], "actors": {"e": {"role": "EMPLOYEE"}, "m": {"role": "MANAGER"}}, "steps": [
+    {"as": "e", "do": "createRequest", "with": {"title": "Big {uid}", "supplier": "Dell", "justification": "Need"}, "save": "big"},
+    {"as": "e", "do": "addItem", "on": "$big", "with": {"description": "Server", "quantity": 1, "unitPrice": 600000}},
+    {"as": "e", "do": "purchaseRequestFlow.submit", "on": "$big"},
+    {"as": "m", "do": "purchaseRequestFlow.withdraw", "on": "$big", "expect": "refused"},
+    {"as": "m", "do": "purchaseRequestFlow.managerApproveLarge", "on": "$big"},
+    {"as": "e", "do": "purchaseRequestFlow.withdraw", "on": "$big", "expect": "refused"},
+    {"read": "PurchaseRequest", "on": "$big", "as": "e", "save": "r1", "check": [{"path": "$r1.state", "equals": "PENDING_FINANCE"}]},
+    {"as": "e", "do": "createRequest", "with": {"title": "Small {uid}", "supplier": "Dell", "justification": "Need"}, "save": "small"},
+    {"as": "e", "do": "addItem", "on": "$small", "with": {"description": "Chair", "quantity": 1, "unitPrice": 10000}},
+    {"as": "e", "do": "purchaseRequestFlow.submit", "on": "$small"},
+    {"as": "m", "do": "purchaseRequestFlow.managerApproveSmall", "on": "$small"},
+    {"as": "e", "do": "purchaseRequestFlow.withdraw", "on": "$small", "expect": "refused"},
+    {"read": "PurchaseRequest", "on": "$small", "as": "e", "save": "r2", "check": [{"path": "$r2.state", "equals": "APPROVED"}]}
+  ]},
+  {"id": "C9", "title": "A manager who is not the named approver cannot decide", "rules": ["R3"], "actors": {"m": {"role": "MANAGER"}}, "steps": [
+    {"as": "m", "do": "purchaseRequestFlow.managerApproveSmall", "on": "ref:PurchaseRequest:title=Replacement design laptop", "expect": "refused"},
+    {"as": "m", "do": "purchaseRequestFlow.managerApproveLarge", "on": "ref:PurchaseRequest:title=Replacement design laptop", "expect": "refused"},
+    {"as": "m", "do": "purchaseRequestFlow.managerSendBack", "on": "ref:PurchaseRequest:title=Replacement design laptop", "with": {"note": "Not mine to decide"}, "expect": "refused"},
+    {"as": "m", "do": "purchaseRequestFlow.managerReject", "on": "ref:PurchaseRequest:title=Replacement design laptop", "with": {"note": "Not mine to decide"}, "expect": "refused"},
+    {"read": "PurchaseRequest", "on": "ref:PurchaseRequest:title=Replacement design laptop", "as": "m", "save": "row", "check": [{"path": "$row.state", "equals": "PENDING_MANAGER"}]}
+  ]}
+]}

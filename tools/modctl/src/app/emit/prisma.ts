@@ -13,6 +13,7 @@
  */
 import type { AppModel, EntityModel, FieldModel } from '../model';
 import { upperFirst } from '../model';
+import { featuresOf } from './platform';
 
 export const relationName = (source: string, field: string) => `${source}_${field}`;
 
@@ -175,7 +176,8 @@ export function userInversePins(model: AppModel): { field: string; type: string 
       field: inv.name,
       type: `${inv.source}${inv.unique ? '?' : '[]'} @relation("${relationName(inv.source, inv.field)}")`,
     })),
-    { field: 'notifications', type: 'Notification[]' },
+    // with the notifications feature only (an app that sends none has no Notification table)
+    ...(featuresOf(model).includes('notifications') ? [{ field: 'notifications', type: 'Notification[]' }] : []),
   ];
 }
 

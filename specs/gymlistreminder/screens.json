@@ -1,0 +1,303 @@
+{
+  "pages": [
+    {
+      "id": "sign-in",
+      "surface": "entry",
+      "path": "/",
+      "title": "Sign in",
+      "kind": "auth",
+      "about": "Opens the app straight away as its one person and forwards to Upcoming purchases."
+    },
+    {
+      "id": "upcoming-purchases",
+      "surface": "desk",
+      "path": "/app",
+      "title": "Upcoming purchases",
+      "roles": "OWNER",
+      "kind": "dashboard",
+      "entity": "GymItem",
+      "about": "What to buy next, soonest first, overdue items on top, each with buy date, estimated price and quick Mark bought / Skip. Holds the notificationCenter showing which items have reached their reminder date and need buying.",
+      "lead": "What to buy next, soonest first",
+      "custom": true,
+      "components": [
+        "notificationCenter"
+      ]
+    },
+    {
+      "id": "gym-items",
+      "surface": "desk",
+      "path": "/app/items",
+      "title": "All gym items",
+      "kind": "list",
+      "entity": "GymItem",
+      "about": "Every gym item with buy date, status, category and price; filter by state and category, search by name or store, open one, add a new one.",
+      "lead": "Every item on your gym shopping list",
+      "empty": "Nothing on your list yet. Add the first gym item you want to buy."
+    },
+    {
+      "id": "gym-item",
+      "surface": "desk",
+      "path": "/app/items/[id]",
+      "title": "Gym item",
+      "kind": "record",
+      "entity": "GymItem",
+      "about": "One item with its buy date, reminder lead time, repeat, prices, store and notes; mark it bought (entering the actual price), skip it, or put it back to to-buy; edit or delete.",
+      "lead": "Details, reminder and status of this item"
+    },
+    {
+      "id": "gym-item-new",
+      "surface": "desk",
+      "path": "/app/items/new",
+      "title": "Add a gym item",
+      "kind": "form",
+      "entity": "GymItem",
+      "about": "Add an item to buy: name, category, buy date, when to be reminded, repeat, estimated price, store and notes.",
+      "lead": "Tell the app what to buy, when, and when to nudge you"
+    },
+    {
+      "id": "gym-item-edit",
+      "surface": "desk",
+      "path": "/app/items/[id]/edit",
+      "title": "Edit gym item",
+      "kind": "form",
+      "entity": "GymItem",
+      "about": "Change an item's name, buy date, reminder, repeat, prices, store or notes.",
+      "lead": "Update the details of this item"
+    },
+    {
+      "id": "purchase-history",
+      "surface": "desk",
+      "path": "/app/history",
+      "title": "Bought and skipped",
+      "kind": "list",
+      "entity": "GymItem",
+      "about": "Items already bought or skipped, with date bought, estimated against actual price paid; reopen one to put it back to to-buy.",
+      "lead": "Everything you've bought or decided to skip",
+      "empty": "Nothing bought or skipped yet. Items land here once you mark them."
+    },
+    {
+      "id": "reminders",
+      "surface": "desk",
+      "path": "/app/reminders",
+      "title": "Reminders",
+      "kind": "inbox",
+      "about": "Every reminder the app has sent about items reaching their reminder date, newest first, with a link to the item.",
+      "lead": "Reminders for items that are due to buy",
+      "empty": "No reminders yet. They appear when an item reaches its reminder date."
+    }
+  ],
+  "surfaces": {
+    "entry": {
+      "layout": "storefront",
+      "access": "public",
+      "basePath": "/",
+      "home": "sign-in"
+    },
+    "desk": {
+      "layout": "console",
+      "access": "OWNER",
+      "basePath": "/app",
+      "home": "upcoming-purchases",
+      "menu": "desk"
+    }
+  },
+  "navbar": {
+    "notifications": {
+      "roles": "OWNER",
+      "page": "reminders"
+    },
+    "account": {
+      "signedOut": [
+        {
+          "label": "Open my list",
+          "page": "sign-in",
+          "icon": "Dumbbell"
+        }
+      ],
+      "byRole": {
+        "OWNER": []
+      }
+    }
+  },
+  "footer": {
+    "note": "GymList Reminder"
+  },
+  "menus": {
+    "desk": [
+      {
+        "label": "Shopping list",
+        "items": [
+          {
+            "label": "Upcoming",
+            "page": "upcoming-purchases",
+            "icon": "CalendarClock",
+            "badge": {
+              "entity": "GymItem",
+              "states": [
+                "TO_BUY"
+              ]
+            }
+          },
+          {
+            "label": "All items",
+            "page": "gym-items",
+            "icon": "ListChecks"
+          },
+          {
+            "label": "Add item",
+            "page": "gym-item-new",
+            "icon": "PlusCircle"
+          },
+          {
+            "label": "Bought & skipped",
+            "page": "purchase-history",
+            "icon": "PackageCheck"
+          },
+          {
+            "label": "Reminders",
+            "page": "reminders",
+            "icon": "BellRing",
+            "badge": "unread"
+          }
+        ]
+      }
+    ]
+  },
+  "labels": {
+    "entities": {
+      "GymItem": {
+        "name": "Gym item",
+        "plural": "Gym items",
+        "icon": "Dumbbell"
+      }
+    },
+    "states": {
+      "gymItemFlow": {
+        "TO_BUY": {
+          "text": "To buy",
+          "tone": "info",
+          "icon": "ShoppingCart"
+        },
+        "BOUGHT": {
+          "text": "Bought",
+          "tone": "success",
+          "icon": "PackageCheck"
+        },
+        "SKIPPED": {
+          "text": "Skipped",
+          "tone": "muted",
+          "icon": "SkipForward"
+        }
+      }
+    },
+    "enums": {
+      "GymItem.category": {
+        "SUPPLEMENTS": {
+          "text": "Supplements"
+        },
+        "CLOTHING": {
+          "text": "Clothing"
+        },
+        "FOOTWEAR": {
+          "text": "Footwear"
+        },
+        "EQUIPMENT": {
+          "text": "Equipment"
+        },
+        "ACCESSORIES": {
+          "text": "Accessories"
+        },
+        "MEMBERSHIP": {
+          "text": "Membership"
+        },
+        "OTHER": {
+          "text": "Other"
+        }
+      },
+      "GymItem.remindBefore": {
+        "ON_THE_DAY": {
+          "text": "On the day"
+        },
+        "ONE_DAY_BEFORE": {
+          "text": "1 day before"
+        },
+        "THREE_DAYS_BEFORE": {
+          "text": "3 days before"
+        },
+        "ONE_WEEK_BEFORE": {
+          "text": "1 week before"
+        }
+      },
+      "GymItem.repeatEvery": {
+        "DOES_NOT_REPEAT": {
+          "text": "Does not repeat"
+        },
+        "WEEKLY": {
+          "text": "Weekly"
+        },
+        "MONTHLY": {
+          "text": "Monthly"
+        },
+        "EVERY_3_MONTHS": {
+          "text": "Every 3 months"
+        },
+        "YEARLY": {
+          "text": "Yearly"
+        }
+      }
+    },
+    "fields": {
+      "GymItem.name": "Item",
+      "GymItem.buyOn": "Buy on",
+      "GymItem.remindBefore": "Remind me",
+      "GymItem.repeatEvery": "Repeats",
+      "GymItem.estimatedPrice": "Estimated price",
+      "GymItem.actualPrice": "Actual price paid",
+      "GymItem.boughtOn": "Bought on",
+      "GymItem.store": "Where to buy"
+    }
+  },
+  "auth": {
+    "signInPage": "sign-in",
+    "landing": {
+      "OWNER": "upcoming-purchases"
+    },
+    "auto": "OWNER"
+  },
+  "entities": {
+    "GymItem": {
+      "api": {
+        "list": "OWNER",
+        "detail": "OWNER",
+        "create": "OWNER",
+        "update": "OWNER",
+        "delete": "OWNER"
+      },
+      "ui": {
+        "list": [
+          "name",
+          "category",
+          "buyOn",
+          "state",
+          "estimatedPrice",
+          "actualPrice"
+        ],
+        "form": [
+          "name",
+          "category",
+          "buyOn",
+          "remindBefore",
+          "repeatEvery",
+          "estimatedPrice",
+          "store",
+          "notes"
+        ],
+        "search": [
+          "name",
+          "store"
+        ],
+        "dateField": "buyOn"
+      }
+    }
+  }
+}

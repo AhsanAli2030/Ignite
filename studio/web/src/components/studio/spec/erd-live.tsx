@@ -16,7 +16,7 @@ import {
 import ELK from 'elkjs/lib/elk.bundled.js';
 import { AlertTriangle, Crosshair, KeyRound, Link2, Lock, X } from 'lucide-react';
 import { useTheme } from 'next-themes';
-import { entityTable, fieldInfo, type ErdRelation, type ErdTable, type RawEntity } from 'studio-shared';
+import { entityTable, fieldInfo, needsNotifications, type ErdRelation, type ErdTable, type RawEntity } from 'studio-shared';
 import { cn } from '@/lib/utils';
 import { issueModel, type SpecState } from '@/lib/studio/spec-state';
 
@@ -151,8 +151,11 @@ function Canvas({ state, height, admin }: { state: SpecState; height: number; ad
     const tables: { table: ErdTable; entity?: RawEntity; ghost: boolean }[] = [];
     const relations: ErdRelation[] = [];
     if (showBase) {
-      for (const t of state.base.tables) tables.push({ table: t, ghost: false });
-      relations.push(...state.base.relations);
+      // the built-in tables this app really gets: Notification only when it sends or shows notifications, decided
+      // from the spec as it is now (a notify step arrives after the first tables)
+      const notifies = needsNotifications({ entities: Object.values(state.entities), workflows: Object.values(state.workflows), ui: [state.screens, state.ui], chat: state.chat });
+      for (const t of state.base.tables) if (notifies || t.id !== 'Notification') tables.push({ table: t, ghost: false });
+      relations.push(...state.base.relations.filter((r) => notifies || r.from !== 'Notification'));
     }
     for (const m of state.order) {
       const e = state.entities[m];
@@ -305,7 +308,7 @@ function Canvas({ state, height, admin }: { state: SpecState; height: number; ad
           ))}
         </div>
         <button type="button" aria-pressed={showBase} onClick={() => setShowBase((v) => !v)} className="pointer-events-auto inline-flex h-8 items-center gap-1.5 rounded-md border border-border-strong bg-card px-2.5 text-sm text-muted-foreground hover:text-foreground">
-          <Lock className="size-3.5" /> {showBase ? 'Hide' : 'Show'} sign-in tables
+          <Lock className="size-3.5" /> {showBase ? 'Hide' : 'Show'} built-in tables
         </button>
         {state.live && (
           <button type="button" aria-pressed={follow} onClick={() => setFollow((v) => !v)} className={cn('pointer-events-auto inline-flex h-8 items-center gap-1.5 rounded-md border px-2.5 text-sm', follow ? 'border-primary/50 bg-primary/10 text-foreground' : 'border-border-strong bg-card text-muted-foreground hover:text-foreground')}>
@@ -323,6 +326,14 @@ function Canvas({ state, height, admin }: { state: SpecState; height: number; ad
   );
 }
 
+/** Why each built-in table is in this app. */
+const BUILT_IN: Record<string, string> = {
+  User: 'Everyone who uses the app: their name, email and role. Every app has it, also one without sign-in (it opens as its one person).',
+  RefreshToken: 'Keeps people signed in between visits and lets them sign out. Every app with a session has it.',
+  Notification: 'The alerts this app sends (a step that tells someone, chat, comments or a bell on a page). Only apps that send them have it.',
+  Role: 'The people this app has, from the brief. The platform also keeps a built-in maintenance account that no one in this app uses.',
+};
+
 function Inspector({ t, entity, ghost, issues, onClose, admin, live }: { t: ErdTable; entity?: RawEntity; ghost: boolean; issues: SpecState['issues']; onClose: () => void; admin: boolean; live: boolean }) {
   const fields = entity ? Object.entries(entity.fields).map(([k, f]) => fieldInfo(k, f)) : null;
   return (
@@ -335,6 +346,7 @@ function Inspector({ t, entity, ghost, issues, onClose, admin, live }: { t: ErdT
         <button type="button" onClick={onClose} aria-label="Close" className="rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground"><X className="size-4" /></button>
       </div>
       <div className="flex-1 overflow-y-auto px-4 py-3">
+        {t.layer === 'base' && BUILT_IN[t.id] && <p className="mb-3 text-meta leading-snug text-muted-foreground">{BUILT_IN[t.id]}</p>}
         {issues.length > 0 && (
           // people see what is happening; the checker's own words are for admins
           admin ? (

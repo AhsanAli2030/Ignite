@@ -9,11 +9,12 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { tool } from '@anthropic-ai/claude-agent-sdk';
 import { z } from 'zod';
-import { COMPONENTS, publicSiteOf, type Brief, type ComponentSpec, type PublicSite, type RawEntity, type RawRole, type RawWorkflow, type ScreensPlan } from 'studio-shared';
+import { COMPONENTS, autoRoleOf, mentionsAdmin, publicSiteOf, type Brief, type ComponentSpec, type PublicSite, type RawEntity, type RawRole, type RawWorkflow, type ScreensPlan } from 'studio-shared';
 import { componentsForScreens, plannedComponents } from './components-plan.ts';
 import { def, doneTool, reply, zodWhy, type Agent } from './agent.ts';
 import { log } from './events.ts';
 import { Checker, pointer, stubPage, type Manifest, type Problem } from './checker.ts';
+import { pageTarget } from './quality.ts';
 import { compactEntities, compactWorkflows, roleWords, type SeedUser } from './context.ts';
 import { screensPack } from './pack.ts';
 import { partialJson } from './partial-json.ts';
@@ -67,7 +68,20 @@ export type ScreensCtx = {
   /** The workflow files by name, when they live in memory (else the checker's copy stands). */
   workflowFiles?: () => Record<string, unknown>;
   users: () => SeedUser[];
+  /** The brief's administrator (the built-in ADMIN), or undefined: then ADMIN gets no page, menu, landing or access. */
+  admin?: RawRole;
 };
+
+/**
+ * The brief's sign-in decision on the plan: an app without sign-in opens as its one person (`auth.auto`) and has no
+ * sign-up page; one with sign-in has no `auto`.
+ */
+export function withSignIn<P extends ScreensPlan>(plan: P, brief: Brief): P {
+  const auto = autoRoleOf(brief);
+  const { auto: _was, registerPage, ...rest } = plan.auth as P['auth'] & { auto?: string };
+  void _was;
+  return { ...plan, auth: auto ? { ...rest, auto } : { ...rest, ...(registerPage ? { registerPage } : {}) } } as P;
+}
 
 /** The quality bar `quality.ts` holds a build to, on the plan: enough pages, the right kinds, for every role. */
 /**
@@ -130,7 +144,8 @@ export function entryProblems(plan: ScreensPlan, brief: Brief, roles: RawRole[])
     const p = pageOf(id);
     if (p && (open.has(p.surface) || p.kind === 'auth')) out.push(`auth.landing "${who}" sends people to "${id}", a public page: everyone signed in lands in an area they work in (their own home there)`);
   }
-  const roleNames = new Set(roleWords(roles).map((r) => r.name));
+  // a brief role keyed "admin" is the built-in ADMIN
+  const roleNames = new Set(['ADMIN', ...roles.map((r) => r.name)]);
   for (const r of brief.roles) {
     if (!r.landsOn) continue;
     const name = [...roleNames].find((n) => norm(n) === norm(r.key) || norm(n) === norm(r.label));
@@ -161,7 +176,14 @@ function qualityProblems(plan: ScreensPlan, ctx: ScreensCtx, entities: RawEntity
     for (const p of at) if (s && s.via === 'element' && !p.custom) out.push(`page "${p.id}" holds ${c.id}, which needs its element placed: set "custom": true on it`);
   }
   for (const p of plan.pages) for (const id of p.components ?? []) if (!(id in COMPONENTS) && !ctx.brief.components.some((c) => c.id === id)) out.push(`page "${p.id}": "${id}" is not one of the brief's components`);
-  const want = Math.max(24, Math.ceil(3 * ctx.brief.roles.length + 1.5 * entities.length));
+  // sign-in as the interview decided it: a sign-up page only for people who sign up themselves; the account pages are the app's own
+  const signUp = ctx.brief.access?.signUp ?? [];
+  if (signUp.length && !signUp.some((s) => s.how === 'self') && plan.auth.registerPage) out.push(`nobody signs up themselves in this app (the brief's sign-in): remove auth.registerPage and the "${plan.auth.registerPage}" page`);
+  for (const p of plan.pages.filter((x) => x.kind === 'auth' && x.id !== plan.auth.signInPage && x.id !== plan.auth.registerPage)) {
+    if (/forgot|reset|password|verify|invite|two-?factor|magic/i.test(`${p.id} ${p.path}`)) out.push(`page "${p.id}": the app already has its ${p.path} page (forgot and reset password, invitations, two-step sign-in come built in) — remove it`);
+  }
+  if (!ctx.admin && mentionsAdmin(plan)) out.push(`ADMIN is not one of this app's roles (the brief has no administrator): pages, areas, menus, landings and access use the brief's roles (${roles.map((r) => r.name).join(', ')})`);
+  const want = pageTarget(ctx.brief.roles.length, entities.length);
   if (plan.pages.length < want) out.push(`pages: ${plan.pages.length} of at least ${want} — every record needs a list and a record page, every role a home of its own, plus inbox, profile and settings`);
   for (const r of ctx.brief.records) {
     const e = entities.find((x) => norm(x.model) === norm(r.key) || norm(x.model) === norm(r.label));
@@ -257,10 +279,12 @@ function normalizeRoles(v: unknown, key = '', parent = ''): unknown {
 }
 
 /**
- * ADMIN, who opens every staff page, may do with a record whatever a staff role may (the generator refuses a page
- * that shows ADMIN rows ADMIN may not list): added to each `api` operation that names a staff role and not ADMIN.
+ * When the brief has an administrator, ADMIN opens every staff page, so it may do with a record whatever a staff role
+ * may (the generator refuses a page that shows ADMIN rows ADMIN may not list): added to each `api` operation that names
+ * a staff role and not ADMIN. An app without an administrator is left as planned.
  */
-export function adminAccess<P extends ScreensPlan>(plan: P, roles: RawRole[]): P {
+export function adminAccess<P extends ScreensPlan>(plan: P, roles: RawRole[], admin?: RawRole): P {
+  if (!admin) return plan;
   const staff = new Set(roles.filter((r) => r.staff).map((r) => r.name));
   if (!staff.size || !plan.entities) return plan;
   const entities = Object.fromEntries(Object.entries(plan.entities).map(([model, keys]) => {
@@ -342,7 +366,7 @@ export function screensAgent(root: string, ctx: ScreensCtx, on: { onPlan: (plan:
       log(`screens: rejected — ${zodWhy(r.error)}`);
       return reply(`Rejected: ${zodWhy(r.error)}. Fix exactly that with patch_screens (only what changes).`, true);
     }
-    const plan = adminAccess(r.data as unknown as ScreensPlan, (ctx.base()?.backend?.roles ?? []) as RawRole[]);
+    const plan = withSignIn(adminAccess(r.data as unknown as ScreensPlan, (ctx.base()?.backend?.roles ?? []) as RawRole[], ctx.admin), ctx.brief);
     const { problems, elsewhere } = checkScreens(plan, ctx);
     if (problems.length) {
       log(`screens: ${problems.length} problem(s) — ${problems.slice(0, 4).join(' · ')}`);
@@ -407,6 +431,30 @@ export function publicLine(brief: Brief): string {
   return 'Public pages: a website. The person asked for one: a public area at "/" with a home page (kind "home") and the pages a visitor needs, then sign-in.';
 }
 
+/**
+ * Who signs in and how, from the brief's sign-in decisions: a sign-up page only for the roles that sign up themselves;
+ * the account pages (forgot and reset password, invitations, two-step sign-in, links by email) come with the app.
+ */
+function accessLines(brief: Brief): string {
+  if (autoRoleOf(brief)) {
+    return [
+      'Sign-in (decided in the interview): **none** — the app opens straight away as its one person (auth.auto is set for you).',
+      '- Keep the sign-in page (it only forwards, the app opens on the landing page) — no sign-up page, no "create an account" link, no profile, password or account-settings pages, nothing about signing out.',
+    ].join('\n');
+  }
+  const signUp = brief.access?.signUp ?? [];
+  if (!signUp.length) return '';
+  const label = (k: string) => brief.roles.find((r) => r.key === k)?.label ?? k;
+  const self = signUp.filter((s) => s.how === 'self').map((s) => label(s.role));
+  const others = signUp.filter((s) => s.how !== 'self').map((s) => `${label(s.role)} (${s.how === 'invite' ? 'invited' : 'account from the start'})`);
+  return [
+    'Sign-in (decided in the interview):',
+    self.length ? `- ${self.join(', ')} sign up themselves: a sign-up page for them (frontend.auth.registerPage, from their registration).` : '- Nobody signs up: **no sign-up page** and no "create an account" link anywhere.',
+    others.length ? `- ${others.join(', ')}: no sign-up page for them.` : '',
+    '- Never plan forgot-password, reset-password, verify-email, invitation or two-step pages: the app has them already (at /forgot, /reset/…, /verify/…, /invite/…, /two-factor/setup), in the sign-in page\'s look. The public area holds the sign-in page and only what the brief makes public.',
+  ].filter(Boolean).join('\n');
+}
+
 /** Where each role starts, from the brief's `landsOn`. */
 function landingLines(brief: Brief): string {
   const lines = brief.roles.filter((r) => r.landsOn).map((r) => {
@@ -416,21 +464,22 @@ function landingLines(brief: Brief): string {
   return lines.length ? `Where each person starts once signed in (their auth.landing page):\n${lines.join('\n')}` : '';
 }
 
-export function screensTask(brief: Brief, roles: RawRole[], entities: RawEntity[], workflows: RawWorkflow[], navigation: string, groups?: Record<string, string>, account?: string): string {
-  const want = Math.max(24, Math.ceil(3 * brief.roles.length + 1.5 * entities.length));
-  const names = roleWords(roles).map((r) => r.name);
+export function screensTask(brief: Brief, roles: RawRole[], entities: RawEntity[], workflows: RawWorkflow[], navigation: string, groups?: Record<string, string>, account?: string, admin?: RawRole): string {
+  const want = pageTarget(brief.roles.length, entities.length);
+  const names = roleWords(roles, admin).map((r) => r.name);
   const records = brief.records
     .map((r) => entities.find((e) => norm(e.model) === norm(r.key) || norm(e.model) === norm(r.label))?.model)
     .filter((m): m is string => !!m);
   const groupNames = Object.keys(groups ?? {});
   return [
     `<brief>\n${JSON.stringify(brief)}\n</brief>`,
-    `<roles>\n${JSON.stringify(roleWords(roles))}\n</roles>`,
+    `<roles>\n${JSON.stringify(roleWords(roles, admin))}\n</roles>`,
     `<data_model>\n${JSON.stringify(compactEntities(entities))}\n</data_model>`,
     `<workflows>\n${JSON.stringify(compactWorkflows(workflows))}\n</workflows>`,
     `Navigation direction for this app (the frame its signed-in areas are drawn in): ${navigation}`,
     publicLine(brief),
     landingLines(brief),
+    accessLines(brief),
     account ? `Account control direction for this app: ${account} — navbar.account.signedOut takes the form it gives, and its words and icons are this business's own.` : '',
     [
       '## The bar your plan is checked against',

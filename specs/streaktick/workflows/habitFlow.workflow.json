@@ -1,0 +1,28 @@
+{
+  "kind": "stateMachine",
+  "name": "habitFlow",
+  "label": "Habit",
+  "subject": "Habit",
+  "initial": "ACTIVE",
+  "states": ["ACTIVE", "PAUSED", "ARCHIVED"],
+  "final": ["ARCHIVED"],
+  "transitions": [
+    {"action": "pause", "label": "Pause", "from": ["ACTIVE"], "to": "PAUSED", "roles": "OWNER"},
+    {"action": "resume", "label": "Resume", "from": ["PAUSED"], "to": "ACTIVE", "roles": "OWNER"},
+    {"action": "archive", "label": "Archive", "from": ["ACTIVE", "PAUSED"], "to": "ARCHIVED", "roles": "OWNER", "ui": {"confirm": "Archive this habit? It can't be undone.", "danger": true}}
+  ],
+  "procedures": [
+    {
+      "name": "tick",
+      "label": "Tick a habit",
+      "roles": "OWNER",
+      "input": {"habit": {"type": "ref", "entity": "Habit", "required": true, "label": "Habit"}, "date": {"type": "date", "required": true, "label": "Day"}, "done": {"type": "boolean", "label": "Done", "default": true}, "note": {"type": "text", "label": "Note"}},
+      "code": "tick"
+    },
+    {"name": "resetStreaks", "label": "Reset streaks", "subject": "Habit", "roles": "OWNER", "when": ["ACTIVE", "PAUSED"], "steps": [{"set": {"currentStreak": 0, "longestStreak": 0}}], "ui": {
+      "confirm": "Reset the current and longest streak to zero? Ticking a day afterwards recounts them.",
+      "successToast": "Streaks reset.",
+      "danger": true
+    }}
+  ]
+}

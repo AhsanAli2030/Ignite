@@ -1,0 +1,18 @@
+{"kind": "schedule", "name": "appointmentReminders", "every": "hour", "steps": [
+  {
+    "forEach": {"entity": "Appointment", "where": {
+      "state": ["BOOKED", "CONFIRMED"],
+      "reminderSentAt": {"isNull": true},
+      "startsAt": {"gt": "$now", "lte": {"shift": ["$now", "PT24H"]}}
+    }},
+    "as": "ap",
+    "do": [
+      {"notify": {
+        "to": "$ap.patient.user",
+        "title": "Reminder: your visit is on {datetime:$ap.startsAt}",
+        "kind": "appointments"
+      }},
+      {"set": {"reminderSentAt": "$now"}, "on": "$ap"}
+    ]
+  }
+]}

@@ -1,0 +1,840 @@
+{
+  "version": 2,
+  "app": {"name": "pinnote", "title": "NoteNest", "description": "A personal notes app for writing notes and organising them with folders, tags and pinning.", "currency": "USD", "locale": "en-GB", "timezone": "UTC", "dev": {"webPort": 5616, "apiPort": 5617}},
+  "backend": {
+    "roles": [
+      {"name": "OWNER", "label": "Owner", "staff": true, "description": "Writes, organises and searches their own notes."}
+    ],
+    "entities": [
+      {
+        "model": "Folder",
+        "label": ["name"],
+        "fields": {"name": "string!unique", "color": "color?", "description": "text?", "sortOrder": "int?"},
+        "api": {"list": "OWNER", "detail": "OWNER", "create": "OWNER", "update": "OWNER", "delete": "OWNER"},
+        "ui": {"list": ["name", "color", "description", "sortOrder"], "form": ["name", "color", "description", "sortOrder"], "search": ["name", "description"]},
+        "detail": {"include": {"notes": ["title", "tags", "pinned", "updatedOn"]}}
+      },
+      {
+        "model": "Note",
+        "label": ["title"],
+        "fields": {
+          "title": "string",
+          "body": "richtext?",
+          "folder": {"relation": "Folder", "onDelete": "SetNull", "optional": true, "inverse": "notes"},
+          "tags": "string[]",
+          "pinned": "boolean=false",
+          "updatedOn": "datetime?"
+        },
+        "system": ["updatedOn"],
+        "search": {"fulltext": ["title", "body"]},
+        "api": {"list": "OWNER", "detail": "OWNER", "create": "OWNER", "update": "OWNER", "delete": "OWNER"},
+        "attachments": true,
+        "hooks": {"afterWrite": [{"set": {"updatedOn": "$now"}}]},
+        "ui": {"list": ["title", "folder", "tags", "pinned", "updatedOn"], "form": ["title", "body", "folder", "tags", "pinned"], "search": ["title"], "dateField": "updatedOn", "filters": {"isPinned": {"field": "pinned", "op": "eq"}}}
+      }
+    ]
+  },
+  "frontend": {
+    "theme": {"preset": "modern-minimal", "font": "public-sans", "mode": "light", "radius": "lg"},
+    "brand": {"name": "NoteNest", "tagline": "Every note in its place, the important ones pinned", "logoIcon": "Pin"},
+    "design": {
+      "colors": {"background": "#EEF3F0", "foreground": "#2A1B33", "primary": "#6F5200", "primaryForeground": "#FFFFFF", "card": "#FBFDFC", "muted": "#E0E9E4", "mutedForeground": "#554E5E", "accent": "#A87B00", "border": "#C9D6CF", "dark": {
+        "background": "#16111C",
+        "foreground": "#F1ECF6",
+        "primary": "#F2B92E",
+        "primaryForeground": "#1B1000",
+        "card": "#201929",
+        "muted": "#2A2234",
+        "mutedForeground": "#B9AFC6",
+        "accent": "#EDB020",
+        "border": "#3A3047"
+      }},
+      "typography": {"heading": "instrument-sans", "body": "public-sans", "headingWeight": 500, "headingCase": "normal", "headingTracking": "tight", "labels": "normal"},
+      "shape": {"corners": "rounded", "buttons": "rounded", "shadows": "none", "radius": "md"},
+      "spacing": "comfortable",
+      "header": {"layout": "classic", "logo": "wordmark"},
+      "footer": {"tone": "dark"},
+      "sections": {"align": "left"},
+      "console": {"nav": "sidebar", "sidebar": "light"},
+      "account": {"nav": "tabs"},
+      "styles": {"compressedHeadline": "text-display leading-[0.96] tracking-tight font-semibold", "inkButton": "bg-foreground text-background rounded-lg px-5 py-2.5 hover:opacity-90", "quietLink": "underline underline-offset-4 text-foreground hover:opacity-70", "hairlineCard": "bg-card border border-border rounded-2xl p-6", "ruledRow": "border-b border-border py-4 flex items-center justify-between gap-4", "bodyCopy": "leading-relaxed text-foreground", "figureLine": "flex flex-wrap gap-x-10 gap-y-3 text-muted-foreground border-t border-border pt-4", "screenFrame": "border border-border rounded-2xl overflow-hidden bg-card", "labelPlate": "text-xs uppercase tracking-wide text-muted-foreground", "pinnedSlip": "bg-card border border-border rounded-2xl p-5 border-t-2 border-t-accent", "folderTab": "inline-flex items-center gap-2 border border-border border-b-0 rounded-t-xl bg-muted px-4 py-1.5 text-sm text-foreground", "tagChip": "inline-flex items-center rounded-full border border-border px-3 py-0.5 text-xs text-muted-foreground", "pinMark": "text-accent", "marginRule": "border-l-2 border-accent/60 pl-4 text-muted-foreground leading-relaxed", "saffronButton": "bg-primary text-primary-foreground rounded-lg px-5 py-2.5 hover:opacity-90", "noteSheet": "bg-card border border-border rounded-2xl px-6 py-8 md:px-12 md:py-12 leading-relaxed"},
+      "elements": {
+        "pageHeader": {"parts": {
+          "title": "text-foreground tracking-tight leading-[0.96]",
+          "lead": "text-muted-foreground leading-relaxed"
+        }},
+        "card": {"variant": "horizontal", "parts": {
+          "root": "bg-card border border-border rounded-2xl shadow-none",
+          "title": "text-foreground",
+          "meta": "text-muted-foreground"
+        }},
+        "status": {"variant": "text"},
+        "dataTable": {"variant": "rows", "parts": {
+          "head": "text-muted-foreground text-sm",
+          "row": "border-b border-border leading-loose"
+        }},
+        "tabs": {"variant": "pills"},
+        "calendar": {"variant": "agenda", "parts": {"day": "border-b border-border", "header": "text-foreground tracking-tight"}},
+        "schedule": {"variant": "agenda", "parts": {
+          "day": "border-b border-border",
+          "event": "bg-card border border-border rounded-xl"
+        }},
+        "thread": {"variant": "lines", "parts": {"root": "leading-relaxed", "time": "text-muted-foreground"}},
+        "chart": {"variant": "card", "parts": {"root": "bg-card border border-border rounded-2xl"}},
+        "figures": {"variant": "ruled"},
+        "brand": {"parts": {"wordmark": "text-foreground tracking-tight"}},
+        "navLinks": {"variant": "plain", "parts": {"link": "text-foreground/80 hover:text-foreground"}},
+        "accountMenu": {"variant": "face", "face": "rounded", "panel": "sheet", "signedOut": "links"},
+        "board": {"variant": "lanes", "parts": {
+          "column": "bg-muted/50 border border-border rounded-2xl",
+          "card": "bg-card border border-border rounded-xl"
+        }},
+        "attachments": {"variant": "list", "parts": {"file": "border-b border-border", "name": "text-foreground"}},
+        "notificationCenter": {"variant": "list", "parts": {
+          "item": "border-b border-border",
+          "groupLabel": "text-muted-foreground text-sm"
+        }},
+        "headerBar": {"variant": "sticky"}
+      },
+      "page": {"wide": "max-w-[1200px] mx-auto px-5 md:px-8 py-12 md:py-20", "narrow": "max-w-2xl mx-auto px-5 md:px-8 py-12 md:py-16"},
+      "density": "comfortable",
+      "emphasis": "ink"
+    },
+    "auth": {"signInPage": "sign-in", "landing": {"OWNER": "notes-list"}, "auto": "OWNER"},
+    "surfaces": {
+      "entry": {"layout": "storefront", "access": "public", "basePath": "/", "home": "sign-in", "chrome": {
+        "class": "min-h-screen bg-background text-foreground flex flex-col",
+        "main": "flex-1",
+        "header": [
+          {"el": "headerBar", "variant": "autoHide", "children": [
+            {"el": "div", "class": "max-w-2xl mx-auto px-5 md:px-8 pt-10 pb-6 flex flex-col items-center gap-4 text-center", "children": [
+              {"el": "brand", "variant": "stacked", "tagline": true},
+              {"el": "div", "class": "@folderTab", "children": [
+                {"el": "accountMenu", "variant": "face", "face": "rounded", "panel": "sheet", "signedOut": "links"}
+              ]}
+            ]},
+            {"el": "hr", "class": "border-border"}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "max-w-2xl mx-auto w-full px-5 md:px-8 py-10 flex flex-col items-center gap-3 text-center text-sm text-muted-foreground", "children": [
+            {"el": "footerLinks", "variant": "inline", "columns": [
+              {"title": "NoteNest", "lines": [
+                {"label": "Open my notes", "to": "sign-in"},
+                {"label": "A notebook for one person, kept on this app's own server"}
+              ]}
+            ]},
+            {"el": "themeToggle", "variant": "segmented"}
+          ]}
+        ]
+      }},
+      "notes": {"layout": "console", "access": "OWNER", "basePath": "/notes", "home": "notes-list", "menu": "notes", "chrome": {
+        "frame": "dual",
+        "header": [
+          {"el": "dualSide", "menu": "notes", "label": "NoteNest", "children": [
+            {"el": "accountMenu", "variant": "face", "face": "rounded", "panel": "sheet", "signedOut": "links"}
+          ]},
+          {"el": "headerBar", "variant": "sticky", "class": "md:hidden border-b border-border bg-background", "children": [
+            {"el": "div", "class": "flex items-center justify-between gap-3 px-4 py-3", "children": [
+              {"el": "mobileNav", "menu": "notes", "label": "Notes"},
+              {"el": "brand", "variant": "name"},
+              {"el": "accountMenu", "variant": "face", "face": "rounded", "panel": "sheet", "signedOut": "links"}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "border-t border-border px-5 md:px-8 py-3 flex items-center justify-between gap-4 text-xs text-muted-foreground", "children": [
+            {"el": "span", "text": "Every note in its place, the important ones pinned."},
+            {"el": "themeToggle", "variant": "text"}
+          ]}
+        ]
+      }}
+    },
+    "navbar": {"account": {
+      "signedOut": [{"label": "Open NoteNest", "page": "sign-in", "icon": "NotebookPen"}],
+      "byRole": {"OWNER": [{"label": "Write a note", "page": "note-new", "icon": "PenLine"}]}
+    }},
+    "footer": {"note": "NoteNest — your notes, in one nest"},
+    "menus": {"notes": [
+      {"label": "Notes", "items": [
+        {"label": "My notes", "page": "notes-list", "icon": "NotebookText"},
+        {"label": "Pinned", "page": "notes-pinned", "icon": "Pin"},
+        {"label": "Recently edited", "page": "notes-recent", "icon": "Clock"},
+        {"label": "Archive", "page": "notes-archive", "icon": "Archive", "badge": {"entity": "Note", "states": ["ARCHIVED"]}}
+      ]},
+      {"label": "Folders", "items": [
+        {"label": "Folder board", "page": "folders-overview", "icon": "LayoutGrid"},
+        {"label": "All folders", "page": "folders-list", "icon": "Folders"},
+        {"label": "New folder", "page": "folder-new", "icon": "FolderPlus"}
+      ]},
+      {"label": "Find", "items": [
+        {"label": "Search", "page": "notes-search", "icon": "Search"},
+        {"label": "By tag", "page": "notes-by-tag", "icon": "Tags"},
+        {"label": "Unfiled", "page": "notes-unfiled", "icon": "Inbox"}
+      ]}
+    ]},
+    "labels": {
+      "entities": {"Folder": {"name": "Folder", "plural": "Folders", "icon": "Folder"}, "Note": {"name": "Note", "plural": "Notes", "icon": "StickyNote"}},
+      "states": {"noteFlow": {
+        "ACTIVE": {"text": "Active", "tone": "success", "icon": "CircleCheck"},
+        "ARCHIVED": {"text": "Archived", "tone": "muted", "icon": "Archive"}
+      }},
+      "fields": {"Note.updatedOn": "Last edited", "Note.body": "Note", "Folder.sortOrder": "Order"}
+    },
+    "pages": [
+      {"id": "sign-in", "surface": "entry", "path": "/", "title": "NoteNest", "layout": "auth", "view": [
+        {"el": "main", "class": "min-h-screen flex items-center justify-center px-5 py-16 bg-background", "children": [
+          {"el": "div", "class": "w-full max-w-sm", "children": [
+            {"el": "div", "class": "flex items-center gap-3", "children": [{"el": "brand", "variant": "inline"}]},
+            {"el": "p", "class": "@marginRule mt-6", "text": "Your notes, filed in folders, found by tag, the important ones pinned at the top."},
+            {"el": "div", "class": "@pinnedSlip mt-10", "children": [
+              {"el": "form", "action": {"auth": "signIn"}, "children": [
+                {"el": "field", "name": "email", "label": "Email"},
+                {"el": "field", "name": "password", "label": "Password"},
+                {"el": "error"},
+                {"el": "button", "action": "submit", "class": "@saffronButton w-full mt-2", "text": "Open my notes", "pendingText": "Opening…"}
+              ]}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "notes-list", "surface": "notes", "path": "/notes", "title": "My notes", "roles": "OWNER", "layout": "wide", "query": {"q": "string", "folder": "string", "tag": "string"}, "view": [
+        {"el": "pageHeader", "title": "My notes", "actions": [{"label": "New note", "to": "note-new", "icon": "PenLine"}]},
+        {"el": "figures", "variant": "ruled", "items": [
+          {"label": "Notes kept", "entity": "Note", "state": ["ACTIVE"]},
+          {"label": "Pinned", "entity": "Note", "state": ["ACTIVE"], "metric": "by.pinned.true", "to": "notes-pinned"},
+          {"label": "Folders", "entity": "Folder", "to": "folders-list"},
+          {"label": "Edited this week", "entity": "Note", "period": "7d", "compare": true, "to": "notes-recent"}
+        ]},
+        {"el": "div", "class": "grid gap-10 md:grid-cols-[2fr_1fr] mt-10", "children": [
+          {"el": "chart", "source": {"entity": "Note", "limit": 100}, "field": "count", "date": "updatedOn", "by": "week", "periods": 12, "mark": "column", "title": "Notes edited per week"},
+          {"el": "div", "children": [
+            {"el": "h2", "class": "text-title mb-4", "text": "Pinned"},
+            {
+              "el": "each",
+              "source": {"entity": "Note", "filter": {"state": ["ACTIVE"], "where": {"pinned": true}}, "sort": "updatedOn:desc", "limit": 4},
+              "as": "n",
+              "tag": "div",
+              "class": "space-y-3",
+              "children": [
+                {"el": "a", "to": {"page": "note-detail", "params": {"id": "$n.id"}}, "class": "@pinnedSlip block", "children": [
+                  {"el": "strong", "text": "{$n.title}"},
+                  {"el": "br"},
+                  {"el": "small", "class": "text-muted-foreground", "text": "{$n.folder} · {relative:$n.updatedOn}"}
+                ]}
+              ],
+              "empty": [
+                {"el": "p", "class": "text-muted-foreground", "text": "Nothing pinned yet. Open a note and pin it to keep it here."}
+              ]
+            }
+          ]}
+        ]},
+        {"el": "h2", "class": "text-title mt-14 mb-4", "text": "All notes"},
+        {
+          "el": "dataTable",
+          "source": {"entity": "Note", "filter": {"state": ["ACTIVE"]}, "sort": "pinned:desc"},
+          "as": "n",
+          "search": true,
+          "filters": ["pinned"],
+          "pageSize": 25,
+          "columns": [
+            {"label": "Title", "value": "{$n.title}"},
+            {"label": "Folder", "value": "{$n.folder}", "hide": "sm"},
+            {"label": "Tags", "value": "{$n.tags}", "hide": "md"},
+            {"label": "Last edited", "value": "{relative:$n.updatedOn}", "sort": "updatedOn"},
+            {"label": "State", "status": "$n.state"}
+          ],
+          "to": {"page": "note-detail", "params": {"id": "$n.id"}},
+          "rowActions": ["moves", "edit"],
+          "empty": "No notes yet. Write your first with New note."
+        }
+      ]},
+      {"id": "note-new", "surface": "notes", "path": "/notes/new", "title": "New note", "roles": "OWNER", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "notes-list", "label": "My notes"}, "lead": "Write it down before it slips away"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Write it down before it slips away"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Note",
+              "mode": "create",
+              "fields": ["title", "body", "folder", "tags", "pinned"],
+              "onSuccess": {"page": "notes-list"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "note-detail", "surface": "notes", "path": "/notes/[id]", "title": "{$page.note.title}", "roles": "OWNER", "layout": "narrow", "load": {"note": {"entity": "Note", "by": {"id": "$params.id"}}}, "view": [
+        {"el": "a", "to": "notes-list", "class": "@quietLink text-sm", "text": "Back to my notes"},
+        {"el": "article", "class": "@noteSheet border-t-2 border-t-accent mt-6", "children": [
+          {"el": "use", "view": "pinnedSlip"},
+          {"el": "h1", "class": "@compressedHeadline mt-4", "text": "{$page.note.title}"},
+          {"el": "div", "class": "flex flex-wrap items-center gap-x-4 gap-y-2 mt-4 text-sm text-muted-foreground", "children": [
+            {"el": "a", "when": {"$page.note.folder": {"isNull": false}}, "to": {"page": "folder-detail", "params": {"id": "$page.note.folder.id"}}, "class": "@folderTab", "children": [{"el": "icon", "icon": "Folder"}, "{$page.note.folder}"]},
+            {"el": "span", "when": {"$page.note.folder": {"isNull": true}}, "text": "Not in a folder"},
+            {"el": "span", "class": "@tagChip", "text": "{$page.note.tags}"},
+            {"el": "span", "when": {"$page.note.updatedOn": {"isNull": false}}, "text": "Last edited {relative:$page.note.updatedOn}"}
+          ]},
+          {"el": "hr", "class": "my-8 border-border"},
+          {"el": "prose", "record": "$page.note", "field": "body", "variant": "article"},
+          {"el": "p", "when": {"$page.note.body": {"isNull": true}}, "class": "text-muted-foreground", "text": "Nothing written here yet. Open the editor to add the body of this note."}
+        ]},
+        {"el": "div", "class": "mt-6 flex flex-wrap items-center gap-3", "children": [
+          {"el": "a", "to": {"page": "note-edit", "params": {"id": "$page.note.id"}}, "class": "@saffronButton", "text": "Edit note"},
+          {"el": "a", "to": {"page": "note-organise", "params": {"id": "$page.note.id"}}, "class": "@quietLink text-sm", "text": "Folder and tags"},
+          {"el": "button", "action": {"transition": "noteFlow.archive", "record": "$page.note"}, "class": "@quietLink text-sm", "text": "Archive", "pendingText": "Archiving…"},
+          {"el": "button", "action": {"transition": "noteFlow.restore", "record": "$page.note"}, "class": "@inkButton", "text": "Restore to my notes", "pendingText": "Restoring…"}
+        ]},
+        {"el": "div", "class": "@figureLine mt-8 items-center", "children": [
+          {"el": "facts", "record": "$page.note", "fields": ["pinned"], "edit": true, "variant": "inline"},
+          {"el": "status", "value": "$page.note.state"}
+        ]},
+        {"el": "section", "class": "mt-12", "children": [
+          {"el": "h2", "class": "@labelPlate mb-4", "text": "History"},
+          {"el": "block", "block": {"type": "timeline", "record": "note", "workflow": "noteFlow"}}
+        ]}
+      ]},
+      {"id": "note-edit", "surface": "notes", "path": "/notes/[id]/edit", "title": "Edit note", "roles": "OWNER", "layout": "wide", "load": {"r": {"entity": "Note", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "notes-list", "label": "My notes"}, "lead": "Change what the note says"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Change what the note says"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Note",
+              "mode": "edit",
+              "record": "r",
+              "fields": ["title", "body", "folder", "tags", "pinned"],
+              "onSuccess": {"page": "notes-list"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "note-organise", "surface": "notes", "path": "/notes/[id]/organise", "title": "Organise {$page.note.title}", "roles": "OWNER", "layout": "wide", "load": {"note": {"entity": "Note", "by": {"id": "$param.id"}}}, "view": [
+        {
+          "el": "pageHeader",
+          "back": {"to": {"page": "note-detail", "params": {"id": "$page.note.id"}}, "label": "Back to the note"},
+          "title": "Organise {$page.note.title}",
+          "lead": "Folder, tags and pin only. The text stays as it is."
+        },
+        {"el": "div", "class": "grid gap-10 md:grid-cols-[2fr_1fr]", "children": [
+          {"el": "form", "edit": "$page.note", "fields": ["folder", "tags", "pinned"], "submit": "Save", "onDone": {
+            "to": {"page": "note-detail", "params": {"id": "$page.note.id"}},
+            "toast": "Organised"
+          }},
+          {"el": "aside", "class": "@marginRule", "children": [
+            {"el": "p", "text": "A pinned note sits at the top of every list. Tags let you gather notes across folders; leave the folder empty and the note shows under Unfiled."}
+          ]}
+        ]}
+      ]},
+      {"id": "notes-pinned", "surface": "notes", "path": "/notes/pinned", "title": "Pinned", "roles": "OWNER", "layout": "wide", "query": {"q": "string"}, "view": [
+        {"el": "pageHeader", "lead": "Notes you keep within reach", "actions": [{"label": "New note", "to": "note-new", "icon": "Plus"}]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "form", "action": {"query": "notes-pinned"}, "initial": {"q": "$query.q"}, "class": "flex max-w-md gap-2", "children": [
+            {"el": "input", "name": "q", "type": "text", "label": "Search notes", "placeholder": "Search notes"},
+            {"el": "button", "action": "submit", "class": "inline-flex shrink-0 items-center rounded-md border border-border px-4 text-sm font-medium text-foreground transition-colors hover:bg-muted", "text": "Search"}
+          ]},
+          {
+            "el": "dataTable",
+            "variant": "rows",
+            "source": {"entity": "Note", "sort": "updatedOn:desc", "limit": 50, "query": {"q": "$query.q"}},
+            "as": "r",
+            "columns": [
+              {"label": "Title", "value": "{$r.title}"},
+              {"label": "Folder", "value": "{$r.folder}"},
+              {"label": "Tags", "value": "{$r.tags}", "hide": "sm"},
+              {"label": "Pinned", "value": "{$r.pinned}", "hide": "sm"},
+              {"label": "Status", "status": "$r.state", "align": "end"}
+            ],
+            "to": {"page": "note-detail", "params": {"id": "$r.id"}},
+            "caption": "Pinned",
+            "empty": "Nothing pinned. Pin a note from its page to keep it here."
+          }
+        ]}
+      ]},
+      {"id": "notes-recent", "surface": "notes", "path": "/notes/recent", "title": "Recently edited", "roles": "OWNER", "layout": "wide", "query": {"q": "string"}, "view": [
+        {"el": "pageHeader", "lead": "What you touched last", "actions": [{"label": "New note", "to": "note-new", "icon": "Plus"}]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "form", "action": {"query": "notes-recent"}, "initial": {"q": "$query.q"}, "class": "flex max-w-md gap-2", "children": [
+            {"el": "input", "name": "q", "type": "text", "label": "Search notes", "placeholder": "Search notes"},
+            {"el": "button", "action": "submit", "class": "inline-flex shrink-0 items-center rounded-md border border-border px-4 text-sm font-medium text-foreground transition-colors hover:bg-muted", "text": "Search"}
+          ]},
+          {
+            "el": "dataTable",
+            "variant": "rows",
+            "source": {"entity": "Note", "sort": "updatedOn:desc", "limit": 50, "query": {"q": "$query.q"}},
+            "as": "r",
+            "columns": [
+              {"label": "Title", "value": "{$r.title}"},
+              {"label": "Folder", "value": "{$r.folder}"},
+              {"label": "Tags", "value": "{$r.tags}", "hide": "sm"},
+              {"label": "Pinned", "value": "{$r.pinned}", "hide": "sm"},
+              {"label": "Status", "status": "$r.state", "align": "end"}
+            ],
+            "to": {"page": "note-detail", "params": {"id": "$r.id"}},
+            "caption": "Recently edited",
+            "empty": "No notes have been edited yet."
+          }
+        ]}
+      ]},
+      {"id": "notes-today", "surface": "notes", "path": "/notes/today", "title": "Edited today", "roles": "OWNER", "layout": "wide", "query": {"q": "string"}, "view": [
+        {"el": "pageHeader", "lead": "Today's writing", "actions": [{"label": "New note", "to": "note-new", "icon": "Plus"}]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "form", "action": {"query": "notes-today"}, "initial": {"q": "$query.q"}, "class": "flex max-w-md gap-2", "children": [
+            {"el": "input", "name": "q", "type": "text", "label": "Search notes", "placeholder": "Search notes"},
+            {"el": "button", "action": "submit", "class": "inline-flex shrink-0 items-center rounded-md border border-border px-4 text-sm font-medium text-foreground transition-colors hover:bg-muted", "text": "Search"}
+          ]},
+          {
+            "el": "dataTable",
+            "variant": "rows",
+            "source": {"entity": "Note", "sort": "updatedOn:desc", "limit": 50, "query": {"q": "$query.q"}},
+            "as": "r",
+            "columns": [
+              {"label": "Title", "value": "{$r.title}"},
+              {"label": "Folder", "value": "{$r.folder}"},
+              {"label": "Tags", "value": "{$r.tags}", "hide": "sm"},
+              {"label": "Pinned", "value": "{$r.pinned}", "hide": "sm"},
+              {"label": "Status", "status": "$r.state", "align": "end"}
+            ],
+            "to": {"page": "note-detail", "params": {"id": "$r.id"}},
+            "caption": "Edited today",
+            "empty": "Nothing edited today yet."
+          }
+        ]}
+      ]},
+      {"id": "notes-week", "surface": "notes", "path": "/notes/week", "title": "This week", "roles": "OWNER", "layout": "wide", "query": {"q": "string"}, "view": [
+        {"el": "pageHeader", "lead": "The last seven days of notes", "actions": [{"label": "New note", "to": "note-new", "icon": "Plus"}]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "form", "action": {"query": "notes-week"}, "initial": {"q": "$query.q"}, "class": "flex max-w-md gap-2", "children": [
+            {"el": "input", "name": "q", "type": "text", "label": "Search notes", "placeholder": "Search notes"},
+            {"el": "button", "action": "submit", "class": "inline-flex shrink-0 items-center rounded-md border border-border px-4 text-sm font-medium text-foreground transition-colors hover:bg-muted", "text": "Search"}
+          ]},
+          {
+            "el": "dataTable",
+            "variant": "rows",
+            "source": {"entity": "Note", "sort": "updatedOn:desc", "limit": 50, "query": {"q": "$query.q"}},
+            "as": "r",
+            "columns": [
+              {"label": "Title", "value": "{$r.title}"},
+              {"label": "Folder", "value": "{$r.folder}"},
+              {"label": "Tags", "value": "{$r.tags}", "hide": "sm"},
+              {"label": "Pinned", "value": "{$r.pinned}", "hide": "sm"},
+              {"label": "Status", "status": "$r.state", "align": "end"}
+            ],
+            "to": {"page": "note-detail", "params": {"id": "$r.id"}},
+            "caption": "This week",
+            "empty": "No notes edited this week."
+          }
+        ]}
+      ]},
+      {"id": "notes-unfiled", "surface": "notes", "path": "/notes/unfiled", "title": "Unfiled", "roles": "OWNER", "layout": "wide", "query": {"q": "string"}, "view": [
+        {"el": "pageHeader", "lead": "Notes waiting for a folder", "actions": [{"label": "New note", "to": "note-new", "icon": "Plus"}]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "form", "action": {"query": "notes-unfiled"}, "initial": {"q": "$query.q"}, "class": "flex max-w-md gap-2", "children": [
+            {"el": "input", "name": "q", "type": "text", "label": "Search notes", "placeholder": "Search notes"},
+            {"el": "button", "action": "submit", "class": "inline-flex shrink-0 items-center rounded-md border border-border px-4 text-sm font-medium text-foreground transition-colors hover:bg-muted", "text": "Search"}
+          ]},
+          {
+            "el": "dataTable",
+            "variant": "rows",
+            "source": {"entity": "Note", "sort": "updatedOn:desc", "limit": 50, "query": {"q": "$query.q"}},
+            "as": "r",
+            "columns": [
+              {"label": "Title", "value": "{$r.title}"},
+              {"label": "Folder", "value": "{$r.folder}"},
+              {"label": "Tags", "value": "{$r.tags}", "hide": "sm"},
+              {"label": "Pinned", "value": "{$r.pinned}", "hide": "sm"},
+              {"label": "Status", "status": "$r.state", "align": "end"}
+            ],
+            "to": {"page": "note-detail", "params": {"id": "$r.id"}},
+            "caption": "Unfiled",
+            "empty": "Every note has a folder. Nicely tidy."
+          }
+        ]}
+      ]},
+      {"id": "notes-untagged", "surface": "notes", "path": "/notes/untagged", "title": "Untagged", "roles": "OWNER", "layout": "wide", "query": {"q": "string"}, "view": [
+        {"el": "pageHeader", "lead": "Notes with no tags", "actions": [{"label": "New note", "to": "note-new", "icon": "Plus"}]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "form", "action": {"query": "notes-untagged"}, "initial": {"q": "$query.q"}, "class": "flex max-w-md gap-2", "children": [
+            {"el": "input", "name": "q", "type": "text", "label": "Search notes", "placeholder": "Search notes"},
+            {"el": "button", "action": "submit", "class": "inline-flex shrink-0 items-center rounded-md border border-border px-4 text-sm font-medium text-foreground transition-colors hover:bg-muted", "text": "Search"}
+          ]},
+          {
+            "el": "dataTable",
+            "variant": "rows",
+            "source": {"entity": "Note", "sort": "updatedOn:desc", "limit": 50, "query": {"q": "$query.q"}},
+            "as": "r",
+            "columns": [
+              {"label": "Title", "value": "{$r.title}"},
+              {"label": "Folder", "value": "{$r.folder}"},
+              {"label": "Tags", "value": "{$r.tags}", "hide": "sm"},
+              {"label": "Pinned", "value": "{$r.pinned}", "hide": "sm"},
+              {"label": "Status", "status": "$r.state", "align": "end"}
+            ],
+            "to": {"page": "note-detail", "params": {"id": "$r.id"}},
+            "caption": "Untagged",
+            "empty": "Every note has a tag."
+          }
+        ]}
+      ]},
+      {"id": "notes-by-tag", "surface": "notes", "path": "/notes/tags", "title": "By tag", "roles": "OWNER", "layout": "wide", "query": {"q": "string"}, "view": [
+        {"el": "pageHeader", "lead": "Find notes by tag", "actions": [{"label": "New note", "to": "note-new", "icon": "Plus"}]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "form", "action": {"query": "notes-by-tag"}, "initial": {"q": "$query.q"}, "class": "flex max-w-md gap-2", "children": [
+            {"el": "input", "name": "q", "type": "text", "label": "Search notes", "placeholder": "Search notes"},
+            {"el": "button", "action": "submit", "class": "inline-flex shrink-0 items-center rounded-md border border-border px-4 text-sm font-medium text-foreground transition-colors hover:bg-muted", "text": "Search"}
+          ]},
+          {
+            "el": "dataTable",
+            "variant": "rows",
+            "source": {"entity": "Note", "sort": "updatedOn:desc", "limit": 50, "query": {"q": "$query.q"}},
+            "as": "r",
+            "columns": [
+              {"label": "Title", "value": "{$r.title}"},
+              {"label": "Folder", "value": "{$r.folder}"},
+              {"label": "Tags", "value": "{$r.tags}", "hide": "sm"},
+              {"label": "Pinned", "value": "{$r.pinned}", "hide": "sm"},
+              {"label": "Status", "status": "$r.state", "align": "end"}
+            ],
+            "to": {"page": "note-detail", "params": {"id": "$r.id"}},
+            "caption": "By tag",
+            "empty": "No notes carry that tag."
+          }
+        ]}
+      ]},
+      {"id": "notes-search", "surface": "notes", "path": "/notes/search", "title": "Search", "roles": "OWNER", "layout": "wide", "query": {"q": "string"}, "view": [
+        {"el": "pageHeader", "lead": "Find a note fast", "actions": [{"label": "New note", "to": "note-new", "icon": "Plus"}]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "form", "action": {"query": "notes-search"}, "initial": {"q": "$query.q"}, "class": "flex max-w-md gap-2", "children": [
+            {"el": "input", "name": "q", "type": "text", "label": "Search notes", "placeholder": "Search notes"},
+            {"el": "button", "action": "submit", "class": "inline-flex shrink-0 items-center rounded-md border border-border px-4 text-sm font-medium text-foreground transition-colors hover:bg-muted", "text": "Search"}
+          ]},
+          {
+            "el": "dataTable",
+            "variant": "rows",
+            "source": {"entity": "Note", "sort": "updatedOn:desc", "limit": 50, "query": {"q": "$query.q"}},
+            "as": "r",
+            "columns": [
+              {"label": "Title", "value": "{$r.title}"},
+              {"label": "Folder", "value": "{$r.folder}"},
+              {"label": "Tags", "value": "{$r.tags}", "hide": "sm"},
+              {"label": "Pinned", "value": "{$r.pinned}", "hide": "sm"},
+              {"label": "Status", "status": "$r.state", "align": "end"}
+            ],
+            "to": {"page": "note-detail", "params": {"id": "$r.id"}},
+            "caption": "Search",
+            "empty": "No notes match your search."
+          }
+        ]}
+      ]},
+      {"id": "notes-archive", "surface": "notes", "path": "/notes/archive", "title": "Archive", "roles": "OWNER", "layout": "wide", "query": {"q": "string"}, "view": [
+        {"el": "pageHeader", "lead": "Notes put away, ready to restore", "actions": [{"label": "New note", "to": "note-new", "icon": "Plus"}]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "form", "action": {"query": "notes-archive"}, "initial": {"q": "$query.q"}, "class": "flex max-w-md gap-2", "children": [
+            {"el": "input", "name": "q", "type": "text", "label": "Search notes", "placeholder": "Search notes"},
+            {"el": "button", "action": "submit", "class": "inline-flex shrink-0 items-center rounded-md border border-border px-4 text-sm font-medium text-foreground transition-colors hover:bg-muted", "text": "Search"}
+          ]},
+          {
+            "el": "dataTable",
+            "variant": "rows",
+            "source": {"entity": "Note", "sort": "updatedOn:desc", "limit": 50, "query": {"q": "$query.q"}},
+            "as": "r",
+            "columns": [
+              {"label": "Title", "value": "{$r.title}"},
+              {"label": "Folder", "value": "{$r.folder}"},
+              {"label": "Tags", "value": "{$r.tags}", "hide": "sm"},
+              {"label": "Pinned", "value": "{$r.pinned}", "hide": "sm"},
+              {"label": "Status", "status": "$r.state", "align": "end"}
+            ],
+            "to": {"page": "note-detail", "params": {"id": "$r.id"}},
+            "caption": "Archive",
+            "empty": "Nothing archived. Archived notes wait here."
+          }
+        ]}
+      ]},
+      {"id": "folders-list", "surface": "notes", "path": "/notes/folders", "title": "Folders", "roles": "OWNER", "layout": "wide", "query": {"q": "string"}, "view": [
+        {"el": "pageHeader", "lead": "The folders that group your notes", "actions": [{"label": "New folder", "to": "folder-new", "icon": "Plus"}]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "form", "action": {"query": "folders-list"}, "initial": {"q": "$query.q"}, "class": "flex max-w-md gap-2", "children": [
+            {"el": "input", "name": "q", "type": "text", "label": "Search folders", "placeholder": "Search folders"},
+            {"el": "button", "action": "submit", "class": "inline-flex shrink-0 items-center rounded-md border border-border px-4 text-sm font-medium text-foreground transition-colors hover:bg-muted", "text": "Search"}
+          ]},
+          {
+            "el": "dataTable",
+            "variant": "rows",
+            "source": {"entity": "Folder", "limit": 50, "query": {"q": "$query.q"}},
+            "as": "r",
+            "columns": [
+              {"label": "Name", "value": "{$r.name}"},
+              {"label": "Color", "value": "{$r.color}"},
+              {"label": "Description", "value": "{$r.description}", "hide": "sm"},
+              {"label": "Order", "value": "{$r.sortOrder}", "hide": "sm"}
+            ],
+            "to": {"page": "folder-detail", "params": {"id": "$r.id"}},
+            "caption": "Folders",
+            "empty": "No folders yet. Create one to group related notes."
+          }
+        ]}
+      ]},
+      {"id": "folders-overview", "surface": "notes", "path": "/notes/folders/overview", "title": "Folder board", "roles": "OWNER", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Folder board", "lead": "Each folder with the notes you touched last.", "actions": [{"label": "New folder", "to": "folder-new", "icon": "FolderPlus"}]},
+        {"el": "figures", "variant": "ruled", "class": "mt-2", "items": [
+          {"label": "Notes kept", "entity": "Note", "state": ["ACTIVE"], "to": "notes-list"},
+          {"label": "Folders", "entity": "Folder", "to": "folders-list"},
+          {"label": "Edited this week", "entity": "Note", "state": ["ACTIVE"], "period": "7d", "to": "notes-week"},
+          {"label": "In the archive", "entity": "Note", "state": ["ARCHIVED"], "to": "notes-archive"}
+        ]},
+        {"el": "section", "class": "mt-14", "children": [
+          {"el": "use", "view": "folderEdge"},
+          {
+            "el": "each",
+            "source": {"entity": "Folder", "sort": "sortOrder:asc", "limit": 60},
+            "as": "f",
+            "tag": "div",
+            "class": "mt-6 grid gap-x-6 gap-y-10 sm:grid-cols-2 lg:grid-cols-3",
+            "empty": [
+              {"el": "emptyState", "icon": "FolderPlus", "title": "No folders yet", "text": "Make a first folder, then file notes into it from any note.", "action": {"label": "New folder", "to": "folder-new"}, "variant": "dashed"}
+            ],
+            "children": [
+              {"el": "div", "children": [
+                {"el": "a", "to": {"page": "folder-detail", "params": {"id": "$f.id"}}, "class": "@folderTab", "children": [{"el": "icon", "icon": "Folder"}, "{$f.name}"]},
+                {"el": "div", "class": "@hairlineCard rounded-tl-none", "children": [
+                  {"el": "p", "when": {"$f.description": {"isNull": false}}, "class": "text-sm text-muted-foreground mb-3", "text": "{$f.description}"},
+                  {
+                    "el": "each",
+                    "source": {"entity": "Note", "filter": {"state": ["ACTIVE"], "where": {"folder": "$f.id"}}, "sort": "updatedOn:desc", "limit": 4},
+                    "as": "n",
+                    "tag": "ul",
+                    "empty": [{"el": "p", "class": "text-sm text-muted-foreground", "text": "Empty for now."}],
+                    "children": [
+                      {"el": "li", "class": "border-b border-border last:border-b-0 py-2.5 flex items-baseline justify-between gap-3", "children": [
+                        {"el": "a", "to": {"page": "note-detail", "params": {"id": "$n.id"}}, "class": "text-foreground hover:opacity-70 truncate", "text": "{$n.title}"},
+                        {"el": "time", "class": "text-xs text-muted-foreground shrink-0", "text": "{date:$n.updatedOn}"}
+                      ]}
+                    ]
+                  },
+                  {"el": "a", "to": {"page": "folder-notes", "params": {"id": "$f.id"}}, "class": "@quietLink text-sm mt-4 inline-block", "text": "All notes in {$f.name}"}
+                ]}
+              ]}
+            ]
+          },
+          {"el": "div", "class": "mt-10 max-w-md", "children": [
+            {"el": "span", "class": "@folderTab", "children": [{"el": "icon", "icon": "Inbox"}, "Unfiled"]},
+            {"el": "div", "class": "@hairlineCard rounded-tl-none", "children": [
+              {"el": "p", "class": "@bodyCopy", "text": "Notes that sit in no folder yet wait here to be tidied."},
+              {"el": "a", "to": "notes-unfiled", "class": "@quietLink text-sm mt-3 inline-block", "text": "Open unfiled notes"}
+            ]}
+          ]}
+        ]},
+        {"el": "section", "class": "mt-16", "children": [
+          {"el": "chart", "source": {"entity": "Note", "limit": 100}, "field": "count", "date": "updatedOn", "by": "week", "periods": 8, "mark": "column", "title": "Notes edited each week"}
+        ]}
+      ]},
+      {"id": "folders-order", "surface": "notes", "path": "/notes/folders/order", "title": "Folder order", "roles": "OWNER", "layout": "wide", "query": {"q": "string"}, "view": [
+        {"el": "pageHeader", "lead": "Set the order folders appear in", "actions": [{"label": "New folder", "to": "folder-new", "icon": "Plus"}]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "form", "action": {"query": "folders-order"}, "initial": {"q": "$query.q"}, "class": "flex max-w-md gap-2", "children": [
+            {"el": "input", "name": "q", "type": "text", "label": "Search folders", "placeholder": "Search folders"},
+            {"el": "button", "action": "submit", "class": "inline-flex shrink-0 items-center rounded-md border border-border px-4 text-sm font-medium text-foreground transition-colors hover:bg-muted", "text": "Search"}
+          ]},
+          {
+            "el": "dataTable",
+            "variant": "rows",
+            "source": {"entity": "Folder", "limit": 50, "query": {"q": "$query.q"}},
+            "as": "r",
+            "columns": [
+              {"label": "Name", "value": "{$r.name}"},
+              {"label": "Color", "value": "{$r.color}"},
+              {"label": "Description", "value": "{$r.description}", "hide": "sm"},
+              {"label": "Order", "value": "{$r.sortOrder}", "hide": "sm"}
+            ],
+            "to": {"page": "folder-detail", "params": {"id": "$r.id"}},
+            "caption": "Folder order",
+            "empty": "No folders to order yet."
+          }
+        ]}
+      ]},
+      {"id": "folders-empty", "surface": "notes", "path": "/notes/folders/empty", "title": "Empty folders", "roles": "OWNER", "layout": "wide", "query": {"q": "string"}, "view": [
+        {"el": "pageHeader", "lead": "Folders waiting for notes", "actions": [{"label": "New folder", "to": "folder-new", "icon": "Plus"}]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "form", "action": {"query": "folders-empty"}, "initial": {"q": "$query.q"}, "class": "flex max-w-md gap-2", "children": [
+            {"el": "input", "name": "q", "type": "text", "label": "Search folders", "placeholder": "Search folders"},
+            {"el": "button", "action": "submit", "class": "inline-flex shrink-0 items-center rounded-md border border-border px-4 text-sm font-medium text-foreground transition-colors hover:bg-muted", "text": "Search"}
+          ]},
+          {
+            "el": "dataTable",
+            "variant": "rows",
+            "source": {"entity": "Folder", "limit": 50, "query": {"q": "$query.q"}},
+            "as": "r",
+            "columns": [
+              {"label": "Name", "value": "{$r.name}"},
+              {"label": "Color", "value": "{$r.color}"},
+              {"label": "Description", "value": "{$r.description}", "hide": "sm"},
+              {"label": "Order", "value": "{$r.sortOrder}", "hide": "sm"}
+            ],
+            "to": {"page": "folder-detail", "params": {"id": "$r.id"}},
+            "caption": "Empty folders",
+            "empty": "Every folder has notes."
+          }
+        ]}
+      ]},
+      {"id": "folder-new", "surface": "notes", "path": "/notes/folders/new", "title": "New folder", "roles": "OWNER", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "folders-list", "label": "Folders"}, "lead": "Make a home for related notes"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Make a home for related notes"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Folder",
+              "mode": "create",
+              "fields": ["name", "color", "description", "sortOrder"],
+              "onSuccess": {"page": "folders-list"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "folder-detail", "surface": "notes", "path": "/notes/folders/[id]", "title": "{$page.folder.name}", "roles": "OWNER", "layout": "wide", "load": {"folder": {"entity": "Folder", "by": {"id": "$params.id"}}}, "view": [
+        {"el": "a", "to": "folders-list", "class": "@quietLink text-sm", "text": "All folders"},
+        {"el": "div", "class": "mt-8 grid gap-10 lg:grid-cols-[1fr_280px]", "children": [
+          {"el": "div", "children": [
+            {"el": "use", "view": "folderEdge"},
+            {"el": "span", "class": "@folderTab mt-4", "children": [{"el": "icon", "icon": "Folder"}, "Folder"]},
+            {"el": "h1", "class": "@compressedHeadline mt-3", "text": "{$page.folder.name}"},
+            {"el": "p", "when": {"$page.folder.description": {"isNull": false}}, "class": "@marginRule mt-5 max-w-xl", "text": "{$page.folder.description}"},
+            {"el": "div", "class": "mt-8 flex flex-wrap items-center gap-3", "children": [
+              {"el": "a", "to": {"page": "folder-note-new", "params": {"id": "$page.folder.id"}}, "class": "@saffronButton", "text": "Write a note here"},
+              {"el": "a", "to": {"page": "folder-edit", "params": {"id": "$page.folder.id"}}, "class": "@quietLink text-sm", "text": "Edit folder"},
+              {"el": "a", "to": {"page": "folder-archive", "params": {"id": "$page.folder.id"}}, "class": "@quietLink text-sm", "text": "Archived from here"},
+              {"el": "rowActions", "record": "$page.folder", "delete": true, "variant": "menu"}
+            ]}
+          ]},
+          {"el": "aside", "class": "border-l border-border pl-6 space-y-6", "children": [
+            {"el": "colorPicker", "record": "$page.folder", "field": "color", "readOnly": true, "label": "Colour", "variant": "swatches"},
+            {"el": "facts", "record": "$page.folder", "fields": ["sortOrder"], "variant": "list"}
+          ]}
+        ]},
+        {"el": "section", "class": "mt-14", "children": [
+          {"el": "div", "class": "flex items-baseline justify-between gap-4 mb-2", "children": [
+            {"el": "h2", "class": "text-title", "text": "Notes inside"},
+            {"el": "a", "to": {"page": "folder-notes", "params": {"id": "$page.folder.id"}}, "class": "@quietLink text-sm", "text": "Search this folder"}
+          ]},
+          {
+            "el": "dataTable",
+            "source": {"entity": "Note", "filter": {"state": ["ACTIVE"], "where": {"folder": "$page.folder.id"}}, "sort": "updatedOn:desc", "limit": 50},
+            "as": "n",
+            "columns": [
+              {"label": "Title", "value": "{$n.title}"},
+              {"label": "Tags", "value": "{$n.tags}", "hide": "sm"},
+              {"label": "Last edited", "value": "{date:$n.updatedOn}", "hide": "sm"},
+              {"label": "State", "status": "$n.state"}
+            ],
+            "to": {"page": "note-detail", "params": {"id": "$n.id"}},
+            "empty": "No notes in this folder yet. Write one here, or move a note in from its Folder and tags page.",
+            "caption": "Notes in {$page.folder.name}"
+          }
+        ]}
+      ]},
+      {"id": "folder-edit", "surface": "notes", "path": "/notes/folders/[id]/edit", "title": "Edit folder", "roles": "OWNER", "layout": "wide", "load": {"r": {"entity": "Folder", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "folders-list", "label": "Folders"}, "lead": "Rename or recolour this folder"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Rename or recolour this folder"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Folder",
+              "mode": "edit",
+              "record": "r",
+              "fields": ["name", "color", "description", "sortOrder"],
+              "onSuccess": {"page": "folders-list"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "folder-notes", "surface": "notes", "path": "/notes/folders/[id]/notes", "title": "{$page.folder.name}", "roles": "OWNER", "layout": "wide", "load": {"folder": {"entity": "Folder", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": {"page": "folder-detail", "params": {"id": "$page.folder.id"}}, "label": "Folder details"}, "title": "{$page.folder.name}", "lead": "Active notes in this folder, pinned ones first.", "actions": [
+          {"label": "New note here", "to": {"page": "folder-note-new", "params": {"id": "$page.folder.id"}}, "icon": "PenLine"}
+        ]},
+        {
+          "el": "dataTable",
+          "source": {"entity": "Note", "filter": {"state": ["ACTIVE"], "where": {"folder": "$page.folder.id"}}, "sort": "pinned:desc"},
+          "as": "n",
+          "search": true,
+          "columns": [
+            {"label": "Title", "value": "{$n.title}"},
+            {"label": "Tags", "value": "{$n.tags}", "hide": "sm"},
+            {"label": "Last edited", "value": "{relative:$n.updatedOn}", "sort": "updatedOn"},
+            {"label": "State", "status": "$n.state"}
+          ],
+          "to": {"page": "note-detail", "params": {"id": "$n.id"}},
+          "empty": "Nothing in this folder yet. Write a note here with New note here."
+        }
+      ]},
+      {"id": "folder-archive", "surface": "notes", "path": "/notes/folders/[id]/archive", "title": "Folder archive", "roles": "OWNER", "layout": "wide", "load": {"f": {"entity": "Folder", "by": {"id": "$param.id"}}}, "view": [
+        {
+          "el": "pageHeader",
+          "back": {"to": {"page": "folder-detail", "params": {"id": "$page.f.id"}}, "label": "{$page.f.name}"},
+          "title": "Archived in {$page.f.name}",
+          "lead": "Notes put away from this folder. Restore one to bring it back to your list."
+        },
+        {
+          "el": "dataTable",
+          "source": {"entity": "Note", "filter": {"state": ["ARCHIVED"], "where": {"folder": "$page.f.id"}}, "sort": "updatedOn:desc"},
+          "as": "n",
+          "columns": [
+            {"label": "Title", "value": "{$n.title}"},
+            {"label": "Tags", "value": "{$n.tags}", "hide": "sm"},
+            {"label": "Archived", "value": "{date:$n.updatedOn}"},
+            {"label": "State", "status": "$n.state"}
+          ],
+          "to": {"page": "note-detail", "params": {"id": "$n.id"}},
+          "rowActions": ["moves"],
+          "empty": "Nothing archived from this folder. Archived notes will wait here until you restore them."
+        }
+      ]},
+      {"id": "folder-note-new", "surface": "notes", "path": "/notes/folders/[id]/new", "title": "New note in {$page.folder.name}", "roles": "OWNER", "layout": "wide", "load": {"folder": {"entity": "Folder", "by": {"id": "$param.id"}}}, "view": [
+        {
+          "el": "pageHeader",
+          "back": {"to": {"page": "folder-notes", "params": {"id": "$page.folder.id"}}, "label": "{$page.folder.name}"},
+          "title": "New note in {$page.folder.name}"
+        },
+        {"el": "div", "class": "grid gap-10 md:grid-cols-[2fr_1fr]", "children": [
+          {"el": "form", "create": "Note", "initial": {"folder": "$page.folder.id"}, "fields": ["title", "body", "folder", "tags", "pinned"], "submit": "Save note", "onDone": {
+            "to": {"page": "note-detail", "params": {"id": "$result.id"}},
+            "toast": "Saved in {$page.folder.name}"
+          }},
+          {"el": "aside", "class": "@marginRule", "children": [
+            {"el": "p", "text": "This note is filed in {$page.folder.name}; change the folder if it belongs elsewhere. Pin it to keep it at the top of your lists, and add tags to find it across folders."}
+          ]}
+        ]}
+      ]}
+    ],
+    "views": {
+      "pinnedSlip": [
+        {"el": "drawing", "viewBox": "0 0 96 96", "shapes": [
+          {"kind": "rect", "x": 18, "y": 20, "width": 60, "height": 60, "rx": 6, "fill": "card", "stroke": "border", "strokeWidth": 2},
+          {"kind": "line", "x1": 30, "y1": 44, "x2": 66, "y2": 44, "stroke": "muted", "strokeWidth": 3, "round": true},
+          {"kind": "line", "x1": 30, "y1": 56, "x2": 56, "y2": 56, "stroke": "muted", "strokeWidth": 3, "round": true},
+          {"kind": "circle", "cx": 48, "cy": 24, "r": 7, "fill": "mark"}
+        ]}
+      ],
+      "folderEdge": [
+        {"el": "drawing", "viewBox": "0 0 96 96", "shapes": [
+          {"kind": "path", "d": "M14 78 V30 H38 L46 40 H82 V78 Z", "fill": "none", "stroke": "foreground", "strokeWidth": 2, "round": true},
+          {"kind": "line", "x1": 14, "y1": 52, "x2": 82, "y2": 52, "stroke": "mark", "strokeWidth": 2, "round": true}
+        ]}
+      ]
+    },
+    "notFound": [
+      {"el": "section", "class": "max-w-2xl mx-auto px-5 md:px-8 py-20", "children": [
+        {"el": "div", "class": "@pinnedSlip", "children": [
+          {"el": "p", "class": "@labelPlate", "text": "Page not found"},
+          {"el": "h1", "class": "@compressedHeadline mt-3", "text": "This slip has come off the board."},
+          {"el": "p", "class": "@bodyCopy mt-4 text-muted-foreground", "text": "The page you were looking for isn't here. Your notes are where you left them."},
+          {"el": "div", "class": "mt-8", "children": [
+            {"el": "a", "to": "sign-in", "class": "@saffronButton inline-flex", "text": "Back to my notes"}
+          ]}
+        ]}
+      ]}
+    ]
+  }
+}

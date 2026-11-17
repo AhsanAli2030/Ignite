@@ -1,0 +1,512 @@
+{"actors": {}, "cases": [
+  {"id": "C2", "title": "Tenant can't report for someone else's flat", "rules": ["R7"], "actors": {"t": {"role": "TENANT"}}, "steps": [
+    {
+      "as": "t",
+      "do": "reportRepair",
+      "with": {"tenancy": "ref:Tenancy:tenantName=Priya Nair", "title": "Not my flat", "description": "Trying another flat", "category": "PLUMBING", "priority": "NORMAL"},
+      "expect": 403
+    }
+  ]},
+  {"id": "C5", "title": "Contractor sees only their own jobs", "rules": ["R2"], "actors": {"m": {"role": "MANAGER"}, "c": {"role": "CONTRACTOR"}}, "steps": [
+    {"get": "me/contractor", "as": "c", "save": "cr"},
+    {
+      "as": "m",
+      "do": "reportRepair",
+      "with": {"tenancy": "ref:Tenancy:tenantName=Daniel Reyes", "title": "Other contractor job {uid}", "description": "Not Mike's", "category": "ELECTRICAL", "priority": "NORMAL"},
+      "save": "req"
+    },
+    {"as": "m", "do": "repairRequestFlow.assign", "on": "$req", "with": {"fields": {"contractor": "ref:Contractor:companyName=Spark Right Electrical"}}},
+    {"read": "RepairRequest", "on": "$req", "as": "c", "expect": 403}
+  ]},
+  {
+    "id": "C13",
+    "title": "Contractor starts a small job",
+    "rules": ["R5", "R13", "R26"],
+    "actors": {"m": {"role": "MANAGER"}, "c": {"role": "CONTRACTOR"}},
+    "steps": [
+      {
+        "as": "m",
+        "do": "reportRepair",
+        "with": {"tenancy": "ref:Tenancy:tenantName=Daniel Reyes", "title": "Leaking tap {uid}", "description": "Tap drips", "category": "PLUMBING", "priority": "LOW"},
+        "save": "req"
+      },
+      {"as": "m", "do": "repairRequestFlow.assign", "on": "$req", "with": {
+        "fields": {"contractor": "ref:Contractor:companyName=Brennan Plumbing and Heating", "contractorUser": "ref:User:email=mikebrennan@fixtrackflats.dev"}
+      }},
+      {"as": "c", "do": "repairRequestFlow.start", "on": "$req"},
+      {"read": "RepairRequest", "on": "$req", "as": "m", "save": "row", "check": [{"path": "$row.state", "equals": "IN_PROGRESS"}]}
+    ],
+    "browser": true
+  },
+  {
+    "id": "C6",
+    "title": "Office sees everything",
+    "rules": ["R3"],
+    "actors": {"m": {"role": "MANAGER"}},
+    "steps": [
+      {
+        "as": "m",
+        "do": "reportRepair",
+        "with": {"tenancy": "ref:Tenancy:tenantName=Daniel Reyes", "title": "Office visible {uid}", "description": "Visible", "category": "PLUMBING", "priority": "NORMAL"},
+        "save": "req"
+      },
+      {"list": "RepairRequest", "query": {}, "as": "m", "save": "rows", "check": [{"path": "$rows.total", "gte": 5}]},
+      {"list": "JobUpdate", "query": {}, "as": "m", "save": "ups", "check": [{"path": "$ups.total", "gte": 1}]}
+    ],
+    "browser": true
+  },
+  {
+    "id": "C15",
+    "title": "Contractor submits a quote",
+    "rules": ["R14", "R24"],
+    "actors": {"m": {"role": "MANAGER"}, "c": {"role": "CONTRACTOR"}},
+    "steps": [
+      {
+        "as": "m",
+        "do": "reportRepair",
+        "with": {"tenancy": "ref:Tenancy:tenantName=Daniel Reyes", "title": "Boiler pump {uid}", "description": "Pump failing", "category": "PLUMBING", "priority": "NORMAL"},
+        "save": "req"
+      },
+      {"as": "m", "do": "repairRequestFlow.assign", "on": "$req", "with": {
+        "fields": {"contractor": "ref:Contractor:companyName=Brennan Plumbing and Heating", "contractorUser": "ref:User:email=mikebrennan@fixtrackflats.dev"}
+      }},
+      {"as": "c", "do": "repairRequestFlow.submitQuote", "on": "$req", "with": {"note": "Replace boiler pump", "fields": {"quoteAmount": 48000}}},
+      {"read": "RepairRequest", "on": "$req", "as": "m", "save": "row", "check": [
+        {"path": "$row.state", "equals": "QUOTE_PENDING"},
+        {"path": "$row.quoteAmount", "equals": 48000}
+      ]}
+    ],
+    "browser": true
+  },
+  {
+    "id": "C7",
+    "title": "Office assigns a contractor",
+    "rules": ["R4", "R25"],
+    "actors": {"m": {"role": "MANAGER"}, "c": {"role": "CONTRACTOR"}},
+    "steps": [
+      {"get": "me/contractor", "as": "c", "save": "cr"},
+      {
+        "as": "m",
+        "do": "reportRepair",
+        "with": {"tenancy": "ref:Tenancy:tenantName=Daniel Reyes", "title": "Leaking bathroom tap", "description": "Leak", "category": "PLUMBING", "priority": "NORMAL"},
+        "save": "req"
+      },
+      {"as": "m", "do": "repairRequestFlow.assign", "on": "$req", "with": {"fields": {"contractor": "$cr.id"}}},
+      {"read": "RepairRequest", "on": "$req", "as": "m", "save": "row", "check": [
+        {"path": "$row.state", "equals": "ASSIGNED"},
+        {"path": "$row.contractorId", "equals": "$cr.id"}
+      ]}
+    ],
+    "browser": true
+  },
+  {"id": "C8", "title": "Can't assign without a contractor", "rules": ["R4"], "actors": {"m": {"role": "MANAGER"}}, "steps": [
+    {
+      "as": "m",
+      "do": "reportRepair",
+      "with": {"tenancy": "ref:Tenancy:tenantName=Daniel Reyes", "title": "No contractor {uid}", "description": "Leak", "category": "PLUMBING", "priority": "NORMAL"},
+      "save": "req"
+    },
+    {"as": "m", "do": "repairRequestFlow.assign", "on": "$req", "with": {}, "expect": 409},
+    {"read": "RepairRequest", "on": "$req", "as": "m", "save": "row", "check": [{"path": "$row.state", "equals": "NEW"}]}
+  ]},
+  {"id": "C16", "title": "Quote needs an amount", "rules": ["R14", "R31"], "actors": {"m": {"role": "MANAGER"}, "c": {"role": "CONTRACTOR"}}, "steps": [
+    {
+      "as": "m",
+      "do": "reportRepair",
+      "with": {"tenancy": "ref:Tenancy:tenantName=Daniel Reyes", "title": "Quote no amount {uid}", "description": "Pump failing", "category": "PLUMBING", "priority": "NORMAL"},
+      "save": "req"
+    },
+    {"as": "m", "do": "repairRequestFlow.assign", "on": "$req", "with": {
+      "fields": {"contractor": "ref:Contractor:companyName=Brennan Plumbing and Heating", "contractorUser": "ref:User:email=mikebrennan@fixtrackflats.dev"}
+    }},
+    {"as": "c", "do": "repairRequestFlow.submitQuote", "on": "$req", "with": {"note": "Replace boiler pump"}, "expect": "refused"},
+    {"as": "c", "do": "repairRequestFlow.submitQuote", "on": "$req", "with": {"note": "Replace boiler pump", "fields": {"quoteAmount": 0}}, "expect": "refused"},
+    {"read": "RepairRequest", "on": "$req", "as": "m", "save": "row", "check": [{"path": "$row.state", "equals": "ASSIGNED"}]}
+  ]},
+  {
+    "id": "C26",
+    "title": "Updates visible to tenant unless hidden",
+    "rules": ["R9", "R10", "R23", "R26"],
+    "actors": {"t": {"role": "TENANT"}, "m": {"role": "MANAGER"}, "c": {"role": "CONTRACTOR"}},
+    "steps": [
+      {
+        "as": "t",
+        "do": "reportRepair",
+        "with": {"tenancy": "ref:Tenancy:tenantName=Daniel Reyes", "title": "Leaking tap {uid}", "description": "Tap drips", "category": "PLUMBING", "priority": "NORMAL"},
+        "save": "req"
+      },
+      {"as": "m", "do": "repairRequestFlow.assign", "on": "$req", "with": {
+        "fields": {"contractor": "ref:Contractor:companyName=Brennan Plumbing and Heating"}
+      }},
+      {"as": "c", "do": "postUpdate", "on": "$req", "with": {"note": "Ordered a new tap cartridge", "visibleToTenant": true}, "save": "u1", "check": [{"path": "$u1.postedAt", "isNull": false}]},
+      {"as": "m", "do": "postUpdate", "on": "$req", "with": {"note": "Tenant was rude on the phone", "visibleToTenant": false}, "save": "u2"},
+      {"list": "JobUpdate", "query": {"repairRequest": "$req.id"}, "as": "t", "save": "rows", "check": [
+        {"path": "$rows.total", "equals": 1},
+        {"path": "$rows.data.0.note", "equals": "Ordered a new tap cartridge"}
+      ]}
+    ],
+    "browser": true
+  },
+  {"id": "C9", "title": "Contractor can't assign or reassign", "rules": ["R4"], "actors": {"m": {"role": "MANAGER"}, "c": {"role": "CONTRACTOR"}}, "steps": [
+    {"get": "me/contractor", "as": "c", "save": "cr"},
+    {
+      "as": "m",
+      "do": "reportRepair",
+      "with": {"tenancy": "ref:Tenancy:tenantName=Daniel Reyes", "title": "Reassign attempt {uid}", "description": "Leak", "category": "PLUMBING", "priority": "NORMAL"},
+      "save": "req"
+    },
+    {"as": "m", "do": "repairRequestFlow.assign", "on": "$req", "with": {"fields": {"contractor": "$cr.id"}}},
+    {"as": "c", "do": "repairRequestFlow.assign", "on": "$req", "with": {"fields": {"contractor": "ref:Contractor:companyName=Spark Right Electrical"}}, "expect": 403},
+    {"read": "RepairRequest", "on": "$req", "as": "m", "save": "row", "check": [{"path": "$row.contractorId", "equals": "$cr.id"}]}
+  ]},
+  {"id": "C17", "title": "Can't start an unapproved quote above £250", "rules": ["R13"], "actors": {"m": {"role": "MANAGER"}, "c": {"role": "CONTRACTOR"}}, "steps": [
+    {
+      "as": "m",
+      "do": "reportRepair",
+      "with": {"tenancy": "ref:Tenancy:tenantName=Daniel Reyes", "title": "Unapproved quote {uid}", "description": "Pump failing", "category": "PLUMBING", "priority": "NORMAL"},
+      "save": "req"
+    },
+    {"as": "m", "do": "repairRequestFlow.assign", "on": "$req", "with": {
+      "fields": {"contractor": "ref:Contractor:companyName=Brennan Plumbing and Heating", "contractorUser": "ref:User:email=mikebrennan@fixtrackflats.dev"}
+    }},
+    {"as": "c", "do": "repairRequestFlow.submitQuote", "on": "$req", "with": {"note": "Replace boiler pump", "fields": {"quoteAmount": 48000}}},
+    {"as": "m", "do": "repairRequestFlow.rejectQuote", "on": "$req", "with": {"note": "Get a second price"}},
+    {"as": "c", "do": "repairRequestFlow.start", "on": "$req", "expect": "refused"},
+    {"read": "RepairRequest", "on": "$req", "as": "m", "save": "row", "check": [{"path": "$row.state", "equals": "ASSIGNED"}]}
+  ]},
+  {"id": "C27", "title": "Contractor can't hide an update", "rules": ["R9"], "actors": {"t": {"role": "TENANT"}, "m": {"role": "MANAGER"}, "c": {"role": "CONTRACTOR"}}, "steps": [
+    {
+      "as": "t",
+      "do": "reportRepair",
+      "with": {"tenancy": "ref:Tenancy:tenantName=Daniel Reyes", "title": "Leaking tap {uid}", "description": "Tap drips", "category": "PLUMBING", "priority": "NORMAL"},
+      "save": "req"
+    },
+    {"as": "m", "do": "repairRequestFlow.assign", "on": "$req", "with": {
+      "fields": {"contractor": "ref:Contractor:companyName=Brennan Plumbing and Heating"}
+    }},
+    {"as": "c", "do": "postUpdate", "on": "$req", "with": {"note": "Hidden note", "visibleToTenant": false}, "expect": "refused"},
+    {"list": "JobUpdate", "query": {"repairRequest": "$req.id"}, "as": "t", "save": "rows", "check": [{"path": "$rows.total", "equals": 0}]}
+  ]},
+  {
+    "id": "C11",
+    "title": "Contractor declines a job",
+    "rules": ["R18", "R24"],
+    "actors": {"m": {"role": "MANAGER"}, "c": {"role": "CONTRACTOR"}},
+    "steps": [
+      {"get": "me/contractor", "as": "c", "save": "cr"},
+      {
+        "as": "m",
+        "do": "reportRepair",
+        "with": {"tenancy": "ref:Tenancy:tenantName=Daniel Reyes", "title": "Decline me {uid}", "description": "Leak", "category": "PLUMBING", "priority": "NORMAL"},
+        "save": "req"
+      },
+      {"as": "m", "do": "repairRequestFlow.assign", "on": "$req", "with": {"fields": {"contractor": "$cr.id"}}},
+      {"as": "c", "do": "repairRequestFlow.decline", "on": "$req", "with": {"note": "Booked up this week"}},
+      {"read": "RepairRequest", "on": "$req", "as": "m", "save": "row", "check": [
+        {"path": "$row.state", "equals": "NEW"},
+        {"path": "$row.contractorId", "isNull": true}
+      ]},
+      {"read": "RepairRequest", "on": "$req", "as": "c", "expect": 403}
+    ],
+    "browser": true
+  },
+  {
+    "id": "C18",
+    "title": "Office approves a quote",
+    "rules": ["R15", "R25"],
+    "actors": {"m": {"role": "MANAGER"}, "c": {"role": "CONTRACTOR"}},
+    "steps": [
+      {
+        "as": "m",
+        "do": "reportRepair",
+        "with": {"tenancy": "ref:Tenancy:tenantName=Daniel Reyes", "title": "Approve quote {uid}", "description": "Pump failing", "category": "PLUMBING", "priority": "NORMAL"},
+        "save": "req"
+      },
+      {"as": "m", "do": "repairRequestFlow.assign", "on": "$req", "with": {
+        "fields": {"contractor": "ref:Contractor:companyName=Brennan Plumbing and Heating", "contractorUser": "ref:User:email=mikebrennan@fixtrackflats.dev"}
+      }},
+      {"as": "c", "do": "repairRequestFlow.submitQuote", "on": "$req", "with": {"note": "Replace boiler pump", "fields": {"quoteAmount": 48000}}},
+      {"as": "m", "do": "repairRequestFlow.approveQuote", "on": "$req"},
+      {"read": "RepairRequest", "on": "$req", "as": "m", "save": "row", "check": [
+        {"path": "$row.state", "equals": "IN_PROGRESS"},
+        {"path": "$row.quoteApprovedAt", "isNull": false}
+      ]}
+    ],
+    "browser": true
+  },
+  {
+    "id": "C28",
+    "title": "Emergency goes to the top and alerts the office",
+    "rules": ["R8", "R24"],
+    "actors": {"t": {"role": "TENANT"}, "m": {"role": "MANAGER"}},
+    "steps": [
+      {
+        "as": "t",
+        "do": "reportRepair",
+        "with": {"tenancy": "ref:Tenancy:tenantName=Daniel Reyes", "title": "Older urgent {uid}", "description": "Urgent issue", "category": "PLUMBING", "priority": "URGENT"},
+        "save": "old"
+      },
+      {
+        "as": "t",
+        "do": "reportRepair",
+        "with": {"tenancy": "ref:Tenancy:tenantName=Daniel Reyes", "title": "Water pouring through ceiling", "description": "Water pouring through ceiling", "category": "PLUMBING", "priority": "EMERGENCY"},
+        "save": "em"
+      },
+      {"list": "RepairRequest", "query": {}, "as": "m", "save": "rows", "check": [{"path": "$rows.data.0.priority", "equals": "EMERGENCY"}]}
+    ],
+    "browser": true
+  },
+  {"id": "C12", "title": "Declining needs a note", "rules": ["R18"], "actors": {"m": {"role": "MANAGER"}, "c": {"role": "CONTRACTOR"}}, "steps": [
+    {"get": "me/contractor", "as": "c", "save": "cr"},
+    {
+      "as": "m",
+      "do": "reportRepair",
+      "with": {"tenancy": "ref:Tenancy:tenantName=Daniel Reyes", "title": "Decline no note {uid}", "description": "Leak", "category": "PLUMBING", "priority": "NORMAL"},
+      "save": "req"
+    },
+    {"as": "m", "do": "repairRequestFlow.assign", "on": "$req", "with": {"fields": {"contractor": "$cr.id"}}},
+    {"as": "c", "do": "repairRequestFlow.decline", "on": "$req", "with": {"note": ""}, "expect": "refused"},
+    {"read": "RepairRequest", "on": "$req", "as": "m", "save": "row", "check": [
+      {"path": "$row.state", "equals": "ASSIGNED"},
+      {"path": "$row.contractorId", "equals": "$cr.id"}
+    ]}
+  ]},
+  {
+    "id": "C19",
+    "title": "Office sends a quote back",
+    "rules": ["R34", "R25"],
+    "actors": {"m": {"role": "MANAGER"}, "c": {"role": "CONTRACTOR"}},
+    "steps": [
+      {
+        "as": "m",
+        "do": "reportRepair",
+        "with": {"tenancy": "ref:Tenancy:tenantName=Daniel Reyes", "title": "Reject quote {uid}", "description": "Pump failing", "category": "PLUMBING", "priority": "NORMAL"},
+        "save": "req"
+      },
+      {"as": "m", "do": "repairRequestFlow.assign", "on": "$req", "with": {
+        "fields": {"contractor": "ref:Contractor:companyName=Brennan Plumbing and Heating", "contractorUser": "ref:User:email=mikebrennan@fixtrackflats.dev"}
+      }},
+      {"as": "c", "do": "repairRequestFlow.submitQuote", "on": "$req", "with": {"note": "Replace boiler pump", "fields": {"quoteAmount": 48000}}},
+      {"as": "c", "do": "repairRequestFlow.rejectQuote", "on": "$req", "with": {"note": "Nope"}, "expect": 403},
+      {"as": "m", "do": "repairRequestFlow.rejectQuote", "on": "$req", "with": {"note": "Get a second price for the part"}},
+      {"read": "RepairRequest", "on": "$req", "as": "m", "save": "row", "check": [{"path": "$row.state", "equals": "ASSIGNED"}]}
+    ],
+    "browser": true
+  },
+  {"id": "C20", "title": "Exactly £250 needs no approval", "rules": ["R13"], "actors": {"m": {"role": "MANAGER"}, "c": {"role": "CONTRACTOR"}}, "steps": [
+    {
+      "as": "m",
+      "do": "reportRepair",
+      "with": {"tenancy": "ref:Tenancy:tenantName=Daniel Reyes", "title": "Exact 250 {uid}", "description": "Small job", "category": "PLUMBING", "priority": "NORMAL"},
+      "save": "req"
+    },
+    {"as": "m", "do": "repairRequestFlow.assign", "on": "$req", "with": {
+      "fields": {"contractor": "ref:Contractor:companyName=Brennan Plumbing and Heating", "contractorUser": "ref:User:email=mikebrennan@fixtrackflats.dev", "quoteAmount": 25000}
+    }},
+    {"as": "c", "do": "repairRequestFlow.start", "on": "$req"},
+    {"read": "RepairRequest", "on": "$req", "as": "m", "save": "row", "check": [{"path": "$row.state", "equals": "IN_PROGRESS"}]}
+  ]},
+  {"id": "C30", "title": "Office closes an unconfirmed job", "rules": ["R17"], "actors": {"t": {"role": "TENANT"}, "m": {"role": "MANAGER"}, "c": {"role": "CONTRACTOR"}}, "steps": [
+    {
+      "as": "t",
+      "do": "reportRepair",
+      "with": {"tenancy": "ref:Tenancy:tenantName=Daniel Reyes", "title": "Old job {uid}", "description": "Tap drips", "category": "PLUMBING", "priority": "NORMAL"},
+      "save": "a"
+    },
+    {"as": "m", "do": "repairRequestFlow.assign", "on": "$a", "with": {
+      "fields": {"contractor": "ref:Contractor:companyName=Brennan Plumbing and Heating"}
+    }},
+    {"as": "c", "do": "repairRequestFlow.start", "on": "$a"},
+    {"as": "c", "do": "repairRequestFlow.complete", "on": "$a", "with": {"finalCost": 10000, "note": "Done"}},
+    {"clock": "+5d"},
+    {
+      "as": "t",
+      "do": "reportRepair",
+      "with": {"tenancy": "ref:Tenancy:tenantName=Daniel Reyes", "title": "Newer job {uid}", "description": "Tap drips", "category": "PLUMBING", "priority": "NORMAL"},
+      "save": "b"
+    },
+    {"as": "m", "do": "repairRequestFlow.assign", "on": "$b", "with": {
+      "fields": {"contractor": "ref:Contractor:companyName=Brennan Plumbing and Heating"}
+    }},
+    {"as": "c", "do": "repairRequestFlow.start", "on": "$b"},
+    {"as": "c", "do": "repairRequestFlow.complete", "on": "$b", "with": {"finalCost": 10000, "note": "Done"}},
+    {"clock": "+3d"},
+    {"as": "m", "do": "repairRequestFlow.closeNoResponse", "on": "$b", "with": {"note": "Tenant not responding"}, "expect": "refused"},
+    {"as": "m", "do": "repairRequestFlow.closeNoResponse", "on": "$a", "with": {}, "expect": "refused"},
+    {"as": "c", "do": "repairRequestFlow.closeNoResponse", "on": "$a", "with": {"note": "Tenant not responding"}, "expect": 403},
+    {"as": "m", "do": "repairRequestFlow.closeNoResponse", "on": "$a", "with": {"note": "Tenant not responding"}},
+    {"read": "RepairRequest", "on": "$a", "as": "m", "save": "ra", "check": [{"path": "$ra.state", "equals": "CLOSED"}]},
+    {"read": "RepairRequest", "on": "$b", "as": "m", "save": "rb", "check": [{"path": "$rb.state", "equals": "COMPLETED"}]}
+  ]},
+  {
+    "id": "C21",
+    "title": "Put on hold and resume",
+    "rules": ["R33", "R24"],
+    "actors": {"m": {"role": "MANAGER"}, "c": {"role": "CONTRACTOR"}, "t": {"role": "TENANT"}},
+    "steps": [
+      {
+        "as": "m",
+        "do": "reportRepair",
+        "with": {"tenancy": "ref:Tenancy:tenantName=Daniel Reyes", "title": "Hold job {uid}", "description": "Small job", "category": "PLUMBING", "priority": "NORMAL"},
+        "save": "req"
+      },
+      {"as": "m", "do": "repairRequestFlow.assign", "on": "$req", "with": {
+        "fields": {"contractor": "ref:Contractor:companyName=Brennan Plumbing and Heating", "contractorUser": "ref:User:email=mikebrennan@fixtrackflats.dev"}
+      }},
+      {"as": "c", "do": "repairRequestFlow.start", "on": "$req"},
+      {"as": "c", "do": "repairRequestFlow.hold", "on": "$req", "with": {}, "expect": "refused"},
+      {"as": "t", "do": "repairRequestFlow.hold", "on": "$req", "with": {"note": "Waiting for part"}, "expect": 403},
+      {"as": "c", "do": "repairRequestFlow.hold", "on": "$req", "with": {"note": "Waiting for part"}},
+      {"read": "RepairRequest", "on": "$req", "as": "m", "save": "held", "check": [{"path": "$held.state", "equals": "ON_HOLD"}]},
+      {"as": "t", "do": "repairRequestFlow.resume", "on": "$req", "expect": 403},
+      {"as": "c", "do": "repairRequestFlow.resume", "on": "$req"},
+      {"read": "RepairRequest", "on": "$req", "as": "m", "save": "row", "check": [{"path": "$row.state", "equals": "IN_PROGRESS"}]}
+    ],
+    "browser": true
+  },
+  {
+    "id": "C32",
+    "title": "Tenant reopens a repair",
+    "rules": ["R19", "R24", "R25"],
+    "actors": {"t": {"role": "TENANT"}, "m": {"role": "MANAGER"}, "c": {"role": "CONTRACTOR"}},
+    "steps": [
+      {
+        "as": "t",
+        "do": "reportRepair",
+        "with": {"tenancy": "ref:Tenancy:tenantName=Daniel Reyes", "title": "Leaking tap {uid}", "description": "Tap drips", "category": "PLUMBING", "priority": "NORMAL"},
+        "save": "r"
+      },
+      {"as": "m", "do": "repairRequestFlow.assign", "on": "$r", "with": {
+        "fields": {"contractor": "ref:Contractor:companyName=Brennan Plumbing and Heating"}
+      }},
+      {"as": "c", "do": "repairRequestFlow.start", "on": "$r"},
+      {"as": "c", "do": "repairRequestFlow.complete", "on": "$r", "with": {"finalCost": 10000, "note": "Done"}},
+      {"as": "t", "do": "repairRequestFlow.reopen", "on": "$r", "with": {}, "expect": "refused"},
+      {"as": "t", "do": "repairRequestFlow.reopen", "on": "$r", "with": {"note": "Still dripping"}},
+      {"read": "RepairRequest", "on": "$r", "as": "t", "save": "row", "check": [
+        {"path": "$row.state", "equals": "ASSIGNED"},
+        {"path": "$row.completedAt", "isNull": true},
+        {"path": "$row.contractorId", "equals": "ref:Contractor:companyName=Brennan Plumbing and Heating"}
+      ]}
+    ],
+    "browser": true
+  },
+  {
+    "id": "C22",
+    "title": "Contractor completes a job",
+    "rules": ["R6", "R11", "R26"],
+    "actors": {"m": {"role": "MANAGER"}, "c": {"role": "CONTRACTOR"}},
+    "steps": [
+      {
+        "as": "m",
+        "do": "reportRepair",
+        "with": {"tenancy": "ref:Tenancy:tenantName=Daniel Reyes", "title": "Complete job {uid}", "description": "Tap washer", "category": "PLUMBING", "priority": "LOW"},
+        "save": "req"
+      },
+      {"as": "m", "do": "repairRequestFlow.assign", "on": "$req", "with": {
+        "fields": {"contractor": "ref:Contractor:companyName=Brennan Plumbing and Heating", "contractorUser": "ref:User:email=mikebrennan@fixtrackflats.dev"}
+      }},
+      {"as": "c", "do": "repairRequestFlow.start", "on": "$req"},
+      {"as": "c", "do": "repairRequestFlow.complete", "on": "$req", "with": {"note": "Replaced tap washer", "finalCost": 8500}},
+      {"read": "RepairRequest", "on": "$req", "as": "m", "save": "row", "check": [
+        {"path": "$row.state", "equals": "COMPLETED"},
+        {"path": "$row.finalCost", "equals": 8500},
+        {"path": "$row.completedAt", "isNull": false}
+      ]}
+    ],
+    "browser": true
+  },
+  {"id": "C23", "title": "Completing needs a note", "rules": ["R6"], "actors": {"m": {"role": "MANAGER"}, "c": {"role": "CONTRACTOR"}}, "steps": [
+    {
+      "as": "m",
+      "do": "reportRepair",
+      "with": {"tenancy": "ref:Tenancy:tenantName=Daniel Reyes", "title": "Complete no note {uid}", "description": "Tap washer", "category": "PLUMBING", "priority": "LOW"},
+      "save": "req"
+    },
+    {"as": "m", "do": "repairRequestFlow.assign", "on": "$req", "with": {
+      "fields": {"contractor": "ref:Contractor:companyName=Brennan Plumbing and Heating", "contractorUser": "ref:User:email=mikebrennan@fixtrackflats.dev"}
+    }},
+    {"as": "c", "do": "repairRequestFlow.start", "on": "$req"},
+    {"as": "c", "do": "repairRequestFlow.complete", "on": "$req", "with": {"note": "", "finalCost": 8500}, "expect": "refused"},
+    {"read": "RepairRequest", "on": "$req", "as": "m", "save": "row", "check": [
+      {"path": "$row.state", "equals": "IN_PROGRESS"},
+      {"path": "$row.completedAt", "isNull": true}
+    ]}
+  ]},
+  {"id": "C33", "title": "Tenant cancels before work starts", "rules": ["R20"], "actors": {"t": {"role": "TENANT"}, "m": {"role": "MANAGER"}, "c": {"role": "CONTRACTOR"}}, "steps": [
+    {
+      "as": "t",
+      "do": "reportRepair",
+      "with": {"tenancy": "ref:Tenancy:tenantName=Daniel Reyes", "title": "Fixable {uid}", "description": "Tap drips", "category": "PLUMBING", "priority": "NORMAL"},
+      "save": "a"
+    },
+    {"as": "t", "do": "repairRequestFlow.cancel", "on": "$a", "with": {"note": "Fixed it myself"}},
+    {"read": "RepairRequest", "on": "$a", "as": "t", "save": "ra", "check": [{"path": "$ra.state", "equals": "CANCELLED"}]},
+    {
+      "as": "t",
+      "do": "reportRepair",
+      "with": {"tenancy": "ref:Tenancy:tenantName=Daniel Reyes", "title": "Started {uid}", "description": "Tap drips", "category": "PLUMBING", "priority": "NORMAL"},
+      "save": "b"
+    },
+    {"as": "m", "do": "repairRequestFlow.assign", "on": "$b", "with": {
+      "fields": {"contractor": "ref:Contractor:companyName=Brennan Plumbing and Heating"}
+    }},
+    {"as": "c", "do": "repairRequestFlow.start", "on": "$b"},
+    {"as": "t", "do": "repairRequestFlow.cancel", "on": "$b", "with": {"note": "Changed my mind"}, "expect": "refused"},
+    {"read": "RepairRequest", "on": "$b", "as": "t", "save": "rb", "check": [{"path": "$rb.state", "equals": "IN_PROGRESS"}]}
+  ]},
+  {"id": "C34", "title": "Cancelled is final", "rules": ["R21"], "actors": {"t": {"role": "TENANT"}, "m": {"role": "MANAGER"}}, "steps": [
+    {
+      "as": "t",
+      "do": "reportRepair",
+      "with": {"tenancy": "ref:Tenancy:tenantName=Daniel Reyes", "title": "Cancelled {uid}", "description": "Tap drips", "category": "PLUMBING", "priority": "NORMAL"},
+      "save": "r"
+    },
+    {"as": "t", "do": "repairRequestFlow.cancel", "on": "$r", "with": {"note": "Fixed it myself"}},
+    {
+      "as": "m",
+      "do": "repairRequestFlow.assign",
+      "on": "$r",
+      "with": {"fields": {"contractor": "ref:Contractor:companyName=Brennan Plumbing and Heating"}},
+      "expect": "refused"
+    },
+    {"read": "RepairRequest", "on": "$r", "as": "m", "save": "row", "check": [{"path": "$row.state", "equals": "CANCELLED"}]}
+  ]},
+  {"id": "C35", "title": "Contractor can't post on someone else's job", "rules": ["R23"], "actors": {"t": {"role": "TENANT"}, "m": {"role": "MANAGER"}, "c": {"role": "CONTRACTOR"}}, "steps": [
+    {
+      "as": "t",
+      "do": "reportRepair",
+      "with": {"tenancy": "ref:Tenancy:tenantName=Daniel Reyes", "title": "Electrical {uid}", "description": "Socket sparks", "category": "ELECTRICAL", "priority": "NORMAL"},
+      "save": "r"
+    },
+    {"as": "m", "do": "repairRequestFlow.assign", "on": "$r", "with": {"fields": {"contractor": "ref:Contractor:companyName=Spark Right Electrical"}}},
+    {"as": "c", "do": "postUpdate", "on": "$r", "with": {"note": "Not my job", "visibleToTenant": true}, "expect": "refused"},
+    {"list": "JobUpdate", "query": {"repairRequest": "$r.id"}, "as": "m", "save": "rows", "check": [{"path": "$rows.total", "equals": 0}]}
+  ]},
+  {"id": "C38", "title": "Negative final cost refused", "rules": ["R31"], "actors": {"m": {"role": "MANAGER"}, "c": {"role": "CONTRACTOR"}}, "steps": [
+    {"as": "m", "do": "repairRequestFlow.assign", "on": "ref:RepairRequest:title=Leaking bathroom tap", "with": {}},
+    {"as": "c", "do": "repairRequestFlow.start", "on": "ref:RepairRequest:title=Leaking bathroom tap", "with": {}},
+    {"as": "c", "do": "repairRequestFlow.complete", "on": "ref:RepairRequest:title=Leaking bathroom tap", "with": {"finalCost": -1000, "note": "Fixed"}, "expect": "refused"},
+    {"as": "c", "do": "repairRequestFlow.complete", "on": "ref:RepairRequest:title=Leaking bathroom tap", "with": {"finalCost": 0, "note": "Fixed at no charge"}},
+    {"read": "RepairRequest", "on": "ref:RepairRequest:title=Leaking bathroom tap", "as": "c", "save": "row", "check": [
+      {"path": "$row.finalCost", "equals": 0},
+      {"path": "$row.state", "equals": "COMPLETED"}
+    ]}
+  ]},
+  {
+    "id": "C40",
+    "title": "Visit scheduled",
+    "rules": ["R35", "R26"],
+    "actors": {"c": {"role": "CONTRACTOR"}, "t": {"role": "TENANT"}},
+    "steps": [
+      {"as": "c", "do": "postUpdate", "on": "ref:RepairRequest:title=Leaking bathroom tap", "with": {
+        "note": "Visit booked",
+        "visibleToTenant": true,
+        "scheduledVisit": "now+3d@10:00"
+      }},
+      {"read": "RepairRequest", "on": "ref:RepairRequest:title=Leaking bathroom tap", "as": "c", "save": "row", "check": [{"path": "$row.scheduledVisit", "isNull": false}]},
+      {"as": "t", "do": "postUpdate", "on": "ref:RepairRequest:title=Leaking bathroom tap", "with": {"note": "Change visit", "scheduledVisit": "now+4d@10:00"}, "expect": 403}
+    ],
+    "browser": true
+  }
+]}

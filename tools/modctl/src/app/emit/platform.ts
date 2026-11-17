@@ -64,12 +64,30 @@ export const FEATURES: Record<string, { needs: (m: AppModel) => boolean; provide
   views: { needs: (m) => !!m.auth || /"views":\s*true/.test(JSON.stringify(m.frontend?.pages ?? null)), providers: ['ViewsService'], controllers: ['ViewsController'] },
   tenancy: { needs: (m) => !!m.tenancy, providers: ['TenancyService', 'BillingService'], controllers: ['WorkspacesController', 'BillingController'], interceptors: ['TenancyInterceptor'] },
   jobs: { needs: (m) => m.jobs.size > 0, providers: ['JobsService'], controllers: ['JobsController'] },
+  // in-app notifications: only an app that sends any (or shows a bell, a notification centre or its count) has the table
+  notifications: { needs: (m) => usesNotifications(m), providers: ['NotificationService'], controllers: ['NotificationsController'] },
 };
+
+/** The steps of every workflow, procedure, hook, schedule, job and sign-up, as one string to look through. */
+const allSteps = (m: AppModel) => JSON.stringify([m.workflows.map((w) => w.transitions), m.procedures.map((p) => p.steps), m.entities.map((e) => e.hooks), m.schedules.map((s) => s.steps), [...m.jobs.values()].map((j) => j.do), m.registrations.map((r) => r.after)]);
+
+/**
+ * Does the app send notifications, or show them? A notify step (in the app or by email: the people are found through
+ * the notifications service), chat (a message to someone away), comments (mentions, replies), sharing, or a bell, a
+ * notification centre, a notifications block or a count of them on a page.
+ */
+export function usesNotifications(m: AppModel): boolean {
+  if (m.chat || m.entities.some((e) => !!e.comments || !!e.share)) return true;
+  if (/"notify":\{/.test(allSteps(m))) return true;
+  const fe = m.frontend as unknown as { navbar?: { notifications?: unknown } } | undefined;
+  if (fe?.navbar?.notifications) return true;
+  return /"(el|type)"\s*:\s*"(bell|notificationCenter|notifications)"|"source"\s*:\s*"notifications"/.test(JSON.stringify(m.frontend ?? null));
+}
 
 /** Does the app send email (P1): templates, an email step, or a notification by email? */
 export function usesEmail(m: AppModel): boolean {
   if (m.emails.size || m.auth) return true;
-  const all = JSON.stringify([m.workflows.map((w) => w.transitions), m.procedures.map((p) => p.steps), m.entities.map((e) => e.hooks), m.schedules.map((s) => s.steps), [...m.jobs.values()].map((j) => j.do), m.registrations.map((r) => r.after)]);
+  const all = allSteps(m);
   return /"email":\{/.test(all) || /"channels":\[[^\]]*"email"/.test(all);
 }
 
@@ -79,8 +97,18 @@ export function featuresOf(model?: AppModel): string[] {
   const root = join(REPO, 'gen-projects', model.name);
   return Object.entries(FEATURES)
     // once an app has a feature's tables, dropping the files would make `db push` refuse (data loss), so it stays
-    .filter(([name, f]) => f.needs(model) || existsSync(join(root, 'api', 'prisma', 'schema', `${name}.prisma`)))
+    .filter(([name, f]) => f.needs(model) || existsSync(join(root, 'api', 'prisma', 'schema', `${name}.prisma`)) || legacyFeature(root, name))
     .map(([name]) => name);
+}
+
+/**
+ * An app generated before a feature was split out of the core kit keeps it: notifications used to live in
+ * platform.prisma, and dropping that table would make `db push` refuse (data loss).
+ */
+function legacyFeature(root: string, name: string): boolean {
+  if (name !== 'notifications') return false;
+  const core = join(root, 'api', 'prisma', 'schema', 'platform.prisma');
+  return existsSync(core) && /\bmodel Notification \{/.test(readFileSync(core, 'utf8'));
 }
 
 /** The prefix of an app's session cookies: its name, letters and digits only. */

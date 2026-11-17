@@ -308,6 +308,8 @@ export interface AppSpec {
     registerPage?: string;
     landing: { roles: string[]; page: string }[];
     demoAccounts: { label: string; email: string; password: string; icon?: string; description?: string }[];
+    /** No sign-in: the app opens signed in as the one person of this role (frontend.auth.auto). */
+    auto?: string;
   };
   roles: { name: string; label: string; staff: boolean; workspace?: boolean }[];
   /** a record's own page by entity (its path, with `[id]`): where search results and record links go */

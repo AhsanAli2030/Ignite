@@ -1,0 +1,184 @@
+{
+  "kind": "stateMachine",
+  "name": "bookingFlow",
+  "label": "Booking",
+  "subject": "Booking",
+  "initial": "BOOKED",
+  "states": [
+    "BOOKED",
+    "ATTENDED",
+    "NO_SHOW",
+    "CANCELLED"
+  ],
+  "final": [
+    "ATTENDED",
+    "NO_SHOW",
+    "CANCELLED"
+  ],
+  "transitions": [
+    {
+      "action": "markAttended",
+      "label": "Mark attended",
+      "from": [
+        "BOOKED"
+      ],
+      "to": "ATTENDED",
+      "roles": "TRAINER|OWNER"
+    },
+    {
+      "action": "markNoShow",
+      "label": "Mark no-show",
+      "from": [
+        "BOOKED"
+      ],
+      "to": "NO_SHOW",
+      "roles": "TRAINER|OWNER"
+    },
+    {
+      "action": "cancelBooking",
+      "label": "Cancel booking",
+      "from": [
+        "BOOKED"
+      ],
+      "to": "CANCELLED",
+      "roles": "MEMBER|OWNER|system",
+      "effects": [
+        {
+          "adjust": "GymClass",
+          "id": "$row.gymClass",
+          "field": "bookedCount",
+          "by": -1,
+          "min": 0,
+          "message": "Count error"
+        }
+      ],
+      "ui": {
+        "confirm": "Cancel this booking?",
+        "danger": true
+      }
+    }
+  ],
+  "procedures": [
+    {
+      "name": "bookClass",
+      "label": "Book a class",
+      "roles": "MEMBER",
+      "input": {
+        "gymClass": {
+          "type": "ref",
+          "entity": "GymClass",
+          "required": true,
+          "label": "Class"
+        },
+        "note": {
+          "type": "string",
+          "max": 200,
+          "label": "Note"
+        }
+      },
+      "steps": [
+        {
+          "find": "GymClass",
+          "id": "$input.gymClass",
+          "as": "c"
+        },
+        {
+          "assert": {
+            "$c.state": "SCHEDULED"
+          },
+          "message": "This class is not open for booking."
+        },
+        {
+          "assert": {
+            "$c.startsAt": {
+              "gt": "$now"
+            }
+          },
+          "message": "This class has already started."
+        },
+        {
+          "find": "Booking",
+          "where": {
+            "gymClass": "$c.id",
+            "member": "$actor.member.id",
+            "state": [
+              "BOOKED",
+              "ATTENDED",
+              "NO_SHOW"
+            ]
+          },
+          "as": "dup",
+          "require": false
+        },
+        {
+          "assert": {
+            "$dup": {
+              "isNull": true
+            }
+          },
+          "message": "You have already booked this class."
+        },
+        {
+          "find": "Booking",
+          "where": {
+            "member": "$actor.member.id",
+            "state": [
+              "BOOKED"
+            ],
+            "gymClass.startsAt": {
+              "lt": "$c.endsAt"
+            },
+            "gymClass.endsAt": {
+              "gt": "$c.startsAt"
+            }
+          },
+          "as": "clash",
+          "require": false
+        },
+        {
+          "assert": {
+            "$clash": {
+              "isNull": true
+            }
+          },
+          "message": "You already have a class at that time."
+        },
+        {
+          "adjust": "GymClass",
+          "id": "$c.id",
+          "field": "bookedCount",
+          "by": 1,
+          "min": 0,
+          "max": "$c.capacity",
+          "message": "This class is full."
+        },
+        {
+          "create": "Booking",
+          "data": {
+            "gymClass": "$c.id",
+            "member": "$actor.member.id",
+            "bookedAt": "$now",
+            "note": "$input.note"
+          },
+          "as": "bk"
+        },
+        {
+          "notify": {
+            "to": "$actor.id",
+            "title": "Booked: {$c.title} on {datetime:$c.startsAt}",
+            "kind": "bookings"
+          }
+        }
+      ],
+      "returns": {
+        "id": "$bk.id",
+        "message": "You're booked."
+      },
+      "implements": [
+        "R1",
+        "R2",
+        "R4"
+      ]
+    }
+  ]
+}

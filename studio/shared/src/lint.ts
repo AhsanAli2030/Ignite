@@ -68,6 +68,29 @@ export function lint(b: Brief): LintItem[] {
     if (fld && want && fld.type !== want) advise('Components', `${rec!.label} → ${fld.label} is ${fld.type}; "${c.ask}" needs it to be ${want}`);
   }
 
+  // sign-in and accounts: once decided for anyone, decided for everyone, with known roles
+  const access = b.access;
+  if (access?.signIn === 'none') {
+    if (b.roles.length !== 1) block('Sign-in', 'Without sign-in only one person can use the app: give it one role, or let people sign in');
+    if (access.signUp.some((s) => s.how !== 'created')) block('Sign-in', 'Without sign-in nobody signs up or is invited: the one person has their account from the start');
+  }
+  if (access?.signUp?.length) {
+    const label = (k: string) => b.roles.find((r) => r.key === k)?.label ?? k;
+    for (const s of access.signUp) if (!roles.has(s.role)) block('Sign-in', `"${s.role}" gets in, but isn't one of the roles`);
+    for (const r of b.roles) if (!access.signUp.some((s) => s.role === r.key)) block('Sign-in', `Say how ${r.label} gets an account`);
+    for (const k of [...access.inviteBy, ...access.manageAccountsBy, ...access.requireFor]) if (!roles.has(k)) block('Sign-in', `"${k}" isn't one of the roles`);
+    if (b.roles.length && !access.signUp.some((s) => s.how !== 'invite')) block('Sign-in', 'Everyone is invited, so nobody is there at the start to invite them: make the person who invites the others have an account from the start');
+    const invited = access.signUp.filter((s) => s.how === 'invite');
+    if (invited.length && !access.inviteBy.length) block('Sign-in', `${invited.map((s) => label(s.role)).join(', ')} ${invited.length === 1 ? 'is' : 'are'} invited, but nobody may invite`);
+    for (const s of invited) {
+      if (!b.roles.find((r) => r.key === s.role)?.staff) advise('Sign-in', `${label(s.role)} doesn't work there but is invited: people outside the team usually sign up themselves (with an approval step when the business wants a say)`);
+    }
+    for (const s of access.signUp.filter((x) => x.how === 'self')) {
+      if (b.roles.find((r) => r.key === s.role)?.staff) advise('Sign-in', `${label(s.role)} works there but signs up themselves: staff are usually invited`);
+    }
+    if (access.twoFactor === 'required' && !access.requireFor.length) advise('Sign-in', 'Two-step sign-in is required, but for nobody: name the roles');
+  }
+
   return out;
 }
 

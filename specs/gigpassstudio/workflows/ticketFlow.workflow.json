@@ -1,0 +1,22 @@
+{"kind": "stateMachine", "name": "ticketFlow", "label": "Ticket", "subject": "Ticket", "initial": "VALID", "states": ["VALID", "SCANNED", "VOID"], "final": ["SCANNED", "VOID"], "transitions": [
+  {"action": "scanIn", "label": "Scan in", "from": ["VALID"], "to": "SCANNED", "roles": "DOOR_STAFF|OWNER", "input": {"gig": {"type": "ref", "entity": "Gig", "required": true, "label": "Tonight's gig"}}, "pre": {"where": [{"test": {"$row.ticketType.gig": "$input.gig"}, "message": "This ticket is for a different gig."}]}, "effects": [
+    {"find": "Gig", "id": "$input.gig", "as": "g"},
+    {"assert": {"$g.state": {"ne": "CANCELLED"}}, "message": "That gig is cancelled."},
+    {"set": {"scannedAt": "$now"}},
+    {"adjust": "Gig", "id": "$g.id", "field": "scannedCount", "by": 1, "min": 0, "message": "Scan count error."}
+  ]},
+  {
+    "action": "voidTicket",
+    "label": "Void ticket",
+    "from": ["VALID"],
+    "to": "VOID",
+    "roles": "OWNER|system",
+    "pre": {"requireNote": "Why void this ticket?"},
+    "effects": [
+      {"set": {"voidedAt": "$now", "voidReason": "$note"}},
+      {"adjust": "TicketType", "id": "$row.ticketType", "field": "sold", "by": -1, "min": 0, "message": "Count error."},
+      {"adjust": "Gig", "id": "$row.ticketType.gig", "field": "sold", "by": -1, "min": 0, "message": "Count error."}
+    ],
+    "ui": {"danger": true}
+  }
+]}

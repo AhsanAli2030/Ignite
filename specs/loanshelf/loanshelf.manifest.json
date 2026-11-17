@@ -1,0 +1,952 @@
+{
+  "version": 2,
+  "app": {"name": "loanshelf", "title": "LoanShelf", "description": "A small library system where members borrow books and librarians track loans, due dates and late returns.", "currency": "USD", "locale": "en-GB", "timezone": "UTC", "dev": {"webPort": 5648, "apiPort": 5649}},
+  "backend": {
+    "roles": [
+      {"name": "LIBRARIAN", "label": "Librarian", "staff": true, "description": "Looks after the catalogue and members, lends and receives books, and chases late returns."},
+      {"name": "MEMBER", "label": "Member", "staff": false, "description": "Borrows books and sees their own loans and due dates."}
+    ],
+    "scopes": [{"role": "MEMBER", "principal": "User", "entities": [{"entity": "Loan", "via": "member"}]}],
+    "entities": [
+      {
+        "model": "Book",
+        "label": ["title"],
+        "fields": {
+          "title": "string",
+          "author": "string",
+          "isbn": "string?",
+          "category": {"values": ["FICTION", "NON_FICTION", "CHILDREN", "REFERENCE", "OTHER"], "optional": true},
+          "cover": "image?",
+          "copiesTotal": "int=1",
+          "copiesAvailable": "int=1"
+        },
+        "invariants": [
+          {"test": {"$row.copiesAvailable": {"gte": 0}}, "message": "No copies left to lend"},
+          {"test": {"$row.copiesAvailable": {"lte": "$row.copiesTotal"}}, "message": "Available copies can't exceed copies owned"}
+        ],
+        "api": {"list": "LIBRARIAN|MEMBER", "detail": "LIBRARIAN|MEMBER", "create": "LIBRARIAN", "update": "LIBRARIAN", "delete": "LIBRARIAN"},
+        "ui": {
+          "list": ["cover", "title", "author", "category", "copiesAvailable", "copiesTotal"],
+          "form": ["title", "author", "isbn", "category", "cover", "copiesTotal", "copiesAvailable"],
+          "search": ["title", "author", "isbn"],
+          "public": ["title", "author", "isbn", "category", "cover", "copiesAvailable", "copiesTotal"],
+          "filters": {}
+        },
+        "detail": {"include": {"loans": ["member", "borrowedOn", "dueOn", "state"]}}
+      },
+      {
+        "model": "Loan",
+        "label": ["reference"],
+        "fields": {"reference": "string!unique?", "book": {"relation": "Book", "onDelete": "Restrict", "inverse": "loans"}, "member": {"relation": "User", "onDelete": "Restrict", "inverse": "loans"}, "borrowedOn": "date=today", "dueOn": "date=today+P14D", "returnedOn": "date?", "renewals": "int=0", "overdueAt": "datetime?", "lostAt": "datetime?", "lostNote": "text?", "reminderSentAt": "datetime?"},
+        "system": ["reference", "returnedOn", "renewals", "overdueAt", "lostAt", "lostNote", "reminderSentAt"],
+        "numbering": {"field": "reference", "prefix": "LN-", "pad": 5, "start": 1},
+        "invariants": [{"test": {"$row.renewals": {"lte": 2}}, "message": "A loan can be renewed at most twice"}],
+        "api": {"list": "LIBRARIAN|MEMBER", "detail": "LIBRARIAN|MEMBER", "create": "LIBRARIAN", "update": "LIBRARIAN", "delete": "LIBRARIAN"},
+        "ui": {"list": ["book", "member", "borrowedOn", "dueOn", "state"], "form": ["book", "member", "borrowedOn", "dueOn"], "search": ["reference"], "dateField": "dueOn"}
+      }
+    ],
+    "auth": {"reset": true, "invite": {"by": "LIBRARIAN", "roles": "MEMBER|LIBRARIAN"}, "twoFactor": true, "magicLink": false, "deleteAccount": true, "admin": "LIBRARIAN"}
+  },
+  "frontend": {
+    "theme": {"preset": "nature", "font": "onest", "mode": "light", "radius": "lg"},
+    "brand": {"name": "LoanShelf", "tagline": "Every book out, every date stamped", "logoIcon": "Library"},
+    "design": {
+      "colors": {"background": "#F2F0F5", "foreground": "#1E1726", "primary": "#46225E", "primaryForeground": "#FFFFFF", "card": "#FFFFFF", "muted": "#E6E2EC", "mutedForeground": "#5B5366", "accent": "#A65B00", "border": "#D6D0DF", "dark": {
+        "background": "#16111C",
+        "foreground": "#F0EBE3",
+        "primary": "#F0B24A",
+        "primaryForeground": "#10151D",
+        "card": "#1F1827",
+        "muted": "#292032",
+        "mutedForeground": "#B8AFC4",
+        "accent": "#F0B24A",
+        "border": "#3A2F47"
+      }},
+      "typography": {"heading": "literata", "body": "onest", "headingWeight": 600, "headingCase": "normal", "headingTracking": "tight", "labels": "normal", "scale": "large"},
+      "shape": {"corners": "rounded", "buttons": "rounded", "shadows": "soft", "radius": "md"},
+      "spacing": "comfortable",
+      "header": {"layout": "classic", "logo": "wordmark"},
+      "footer": {"tone": "light"},
+      "sections": {"align": "left"},
+      "console": {"nav": "sidebar", "sidebar": "light"},
+      "account": {"nav": "tabs"},
+      "styles": {"dueSlip": "bg-card border border-dashed border-border rounded-xl shadow-sm", "cardPocket": "bg-muted text-foreground rounded-xl border border-border", "stampDate": "font-heading font-semibold tracking-tight text-accent", "shelfRule": "border-b border-border", "lateTag": "inline-flex items-center rounded-full bg-accent text-background text-xs font-semibold px-2", "catalogueRow": "flex items-center justify-between gap-4 border-b border-border py-3", "deskSheet": "bg-card border border-border rounded-xl", "spineLabel": "text-xs text-muted-foreground tracking-wide", "ledgerFigure": "text-title font-heading font-semibold tracking-tight text-foreground", "borrowerLine": "text-muted-foreground", "searchDesk": "bg-card border border-border rounded-2xl shadow-sm px-4 py-3 text-lede", "stampLink": "text-primary font-medium underline decoration-accent underline-offset-4"},
+      "elements": {
+        "pageHeader": {"variant": "standard", "parts": {
+          "title": "font-heading font-semibold tracking-tight text-foreground",
+          "lead": "text-muted-foreground"
+        }},
+        "field": {"variant": "stacked", "parts": {
+          "label": "font-medium text-foreground",
+          "control": "border border-border bg-background rounded-md",
+          "hint": "text-muted-foreground"
+        }},
+        "card": {"variant": "horizontal", "parts": {
+          "root": "bg-card border border-border rounded-xl shadow-sm",
+          "title": "font-heading font-semibold text-foreground",
+          "meta": "text-muted-foreground"
+        }},
+        "status": {"variant": "pill", "parts": {"root": "bg-muted text-foreground font-semibold text-xs"}},
+        "dataTable": {"variant": "grid", "parts": {
+          "root": "border border-border rounded-xl bg-card",
+          "row": "border-b border-border",
+          "cell": "border-r border-border"
+        }},
+        "tabs": {"variant": "pills"},
+        "calendar": {"variant": "strip", "parts": {
+          "day": "border border-border rounded-xl",
+          "header": "font-heading font-semibold text-foreground"
+        }},
+        "gallery": {"variant": "grid", "parts": {"tile": "rounded-xl border border-border", "image": "rounded-xl"}},
+        "schedule": {"variant": "agenda", "parts": {
+          "day": "font-heading font-semibold text-foreground",
+          "event": "border-b border-border"
+        }},
+        "chart": {"variant": "card", "parts": {
+          "root": "bg-card border border-border rounded-xl",
+          "title": "font-heading font-semibold text-foreground"
+        }},
+        "figures": {"variant": "inline", "parts": {
+          "value": "font-heading font-semibold text-foreground",
+          "label": "text-muted-foreground"
+        }},
+        "brand": {"variant": "inline", "parts": {"wordmark": "font-heading font-semibold tracking-tight text-foreground"}},
+        "navLinks": {"variant": "plain", "parts": {"link": "font-medium text-foreground hover:text-primary"}},
+        "accountMenu": {"variant": "icon", "face": "circle", "panel": "dropdown", "signedOut": "menu"},
+        "mobileNav": {"variant": "full"},
+        "board": {"variant": "list", "parts": {
+          "column": "border border-border rounded-xl bg-card",
+          "card": "border-b border-border text-foreground"
+        }},
+        "gantt": {"variant": "lanes", "parts": {
+          "bar": "bg-primary text-primary-foreground rounded-md",
+          "row": "border-b border-border"
+        }},
+        "notificationCenter": {"variant": "list", "parts": {"item": "border-b border-border", "groupLabel": "text-muted-foreground"}},
+        "footerLinks": {"variant": "columns", "parts": {
+          "title": "font-semibold text-foreground",
+          "line": "text-muted-foreground hover:text-foreground"
+        }},
+        "tabBar": {"variant": "floating"}
+      },
+      "page": {"wide": "max-w-7xl mx-auto px-6 py-12", "narrow": "max-w-xl mx-auto px-6 py-10"},
+      "density": "comfortable",
+      "emphasis": "ink"
+    },
+    "auth": {"signInPage": "sign-in", "landing": {"LIBRARIAN": "loans-desk", "MEMBER": "my-loans"}},
+    "surfaces": {
+      "entry": {"layout": "storefront", "access": "public", "basePath": "/", "home": "catalogue", "chrome": {
+        "class": "bg-background text-foreground",
+        "main": "min-h-[70vh]",
+        "header": [
+          {"el": "headerBar", "variant": "static", "children": [
+            {"el": "div", "class": "max-w-7xl mx-auto px-6 py-5 flex items-center justify-between gap-6 @shelfRule", "children": [
+              {"el": "brand", "variant": "inline"},
+              {"el": "div", "class": "flex items-center gap-2", "children": [
+                {"el": "accountMenu", "variant": "icon", "icon": "Ticket", "panel": "dropdown", "signedOut": "menu", "label": "Your library card"},
+                {
+                  "el": "mobileNav",
+                  "variant": "full",
+                  "show": "always",
+                  "side": "top",
+                  "label": "Menu",
+                  "account": false,
+                  "theme": true,
+                  "parts": {"link": "font-heading text-display tracking-tight leading-none py-2"},
+                  "links": [
+                    {"label": "The catalogue", "to": "catalogue", "icon": "BookOpen", "exact": true},
+                    {"label": "My loans", "to": "my-loans", "icon": "BookCopy", "roles": "MEMBER"},
+                    {"label": "Loans desk", "to": "loans-desk", "icon": "ClipboardList", "roles": "LIBRARIAN"},
+                    {"label": "Library sign-in", "to": "sign-in", "icon": "LibraryBig", "when": "signedOut"}
+                  ],
+                  "notes": [{"label": "Borrowing happens at the desk — bring your library card."}]
+                }
+              ]}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "bg-primary text-primary-foreground mt-24", "children": [
+            {"el": "div", "class": "max-w-7xl mx-auto px-6 py-20 grid gap-12 md:grid-cols-2", "children": [
+              {"el": "div", "class": "space-y-5 max-w-md", "children": [
+                {"el": "brand", "variant": "name"},
+                {"el": "p", "class": "text-lede opacity-90", "text": "A small community lending library. Every book on these pages sits on our shelves; borrow one at the desk with your library card."},
+                {"el": "smallPrint", "variant": "stacked", "class": "opacity-80"}
+              ]},
+              {"el": "div", "class": "md:justify-self-end", "children": [
+                {"el": "footerLinks", "variant": "list", "columns": [
+                  {"title": "Around the library", "lines": [
+                    {"label": "Browse the catalogue", "to": "catalogue"},
+                    {"label": "Library sign-in", "to": "sign-in", "when": "signedOut"},
+                    {"label": "My loans", "to": "my-loans", "roles": "MEMBER"},
+                    {"label": "Loans desk", "to": "loans-desk", "roles": "LIBRARIAN"}
+                  ]}
+                ]}
+              ]}
+            ]}
+          ]}
+        ]
+      }},
+      "desk": {"layout": "console", "access": "LIBRARIAN", "basePath": "/desk", "home": "loans-desk", "menu": "desk", "chrome": {
+        "frame": "dual",
+        "header": [
+          {"el": "dualSide", "menu": "desk", "label": "Library desk", "children": [{"el": "accountMenu", "variant": "icon", "icon": "Stamp", "panel": "dropdown"}]},
+          {"el": "div", "class": "md:hidden flex items-center justify-between gap-3 px-4 py-3 @shelfRule bg-background", "children": [
+            {"el": "mobileNav", "menu": "desk", "variant": "full"},
+            {"el": "brand", "variant": "inline"},
+            {"el": "div", "class": "flex items-center gap-2", "children": [{"el": "accountMenu", "variant": "icon", "icon": "Stamp", "panel": "dropdown"}]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "border-t border-dashed border-border px-6 py-3 flex items-center justify-between gap-4", "children": [
+            {"el": "p", "class": "@spineLabel", "text": "LoanShelf desk · no fines, only reminders"},
+            {"el": "themeToggle", "variant": "text"}
+          ]}
+        ]
+      }},
+      "account": {"layout": "account", "access": "MEMBER", "basePath": "/my", "home": "my-loans", "menu": "my", "chrome": {
+        "frame": "dock",
+        "class": "bg-background text-foreground",
+        "main": "pb-32",
+        "header": [
+          {"el": "headerBar", "variant": "static", "children": [
+            {"el": "div", "class": "max-w-5xl mx-auto px-6 pt-6 flex items-start justify-between gap-6", "children": [
+              {"el": "div", "class": "@cardPocket border-dashed px-4 py-2 flex items-center gap-3", "children": [
+                {"el": "brand", "variant": "mark"},
+                {"el": "div", "class": "flex flex-col leading-tight", "children": [
+                  {"el": "span", "class": "font-heading font-semibold tracking-tight", "text": "LoanShelf"},
+                  {"el": "span", "class": "@spineLabel", "text": "Member's pocket"}
+                ]}
+              ]},
+              {"el": "accountMenu", "variant": "icon", "icon": "Bookmark", "panel": "dropdown", "signedOut": "menu", "theme": true}
+            ]}
+          ]},
+          {"el": "tabBar", "variant": "floating", "menu": "my"}
+        ],
+        "footer": []
+      }}
+    },
+    "navbar": {"account": {
+      "signedOut": [{"label": "Library sign-in", "page": "sign-in", "icon": "LibraryBig"}],
+      "byRole": {
+        "LIBRARIAN": [
+          {"label": "Your settings", "page": "desk-settings", "icon": "KeyRound"},
+          {"label": "Public catalogue", "page": "catalogue", "icon": "BookOpen"}
+        ],
+        "MEMBER": [
+          {"label": "Your settings", "page": "my-settings", "icon": "KeyRound"},
+          {"label": "Public catalogue", "page": "catalogue", "icon": "BookOpen"}
+        ]
+      }
+    }},
+    "footer": {"note": "© LoanShelf community library"},
+    "menus": {
+      "desk": [
+        {"label": "Lending", "items": [
+          {"label": "Loans desk", "page": "loans-desk", "icon": "ClipboardList", "badge": {"entity": "Loan", "states": ["OVERDUE"]}},
+          {"label": "All loans", "page": "loans", "icon": "BookCopy"},
+          {"label": "Lend a book", "page": "lend", "icon": "HandHelping"}
+        ]},
+        {"label": "Shelves", "items": [
+          {"label": "Catalogue", "page": "books", "icon": "BookOpen"},
+          {"label": "Add a book", "page": "book-new", "icon": "BookPlus"}
+        ]},
+        {"label": "Members", "items": [
+          {"label": "Members", "page": "members", "icon": "IdCard"},
+          {"label": "Add a member", "page": "member-new", "icon": "UserPlus"},
+          {"label": "People & invites", "page": "people", "icon": "Mail"}
+        ]},
+        {"label": "Notices", "items": [
+          {"label": "Notifications", "page": "desk-notifications", "icon": "BellRing", "badge": "unread"}
+        ]}
+      ],
+      "my": [
+        {"label": "Borrowing", "items": [
+          {"label": "My loans", "page": "my-loans", "icon": "BookCopy", "badge": {"entity": "Loan", "states": ["OVERDUE"]}},
+          {"label": "Catalogue", "page": "my-books", "icon": "BookOpen"}
+        ]},
+        {"label": "Notices", "items": [
+          {"label": "Reminders", "page": "my-notifications", "icon": "BellRing", "badge": "unread"}
+        ]}
+      ]
+    },
+    "labels": {
+      "entities": {"Book": {"name": "Book", "plural": "Books", "icon": "BookOpen"}, "Loan": {"name": "Loan", "plural": "Loans", "icon": "BookCopy"}},
+      "states": {"loanFlow": {
+        "ON_LOAN": {"text": "On loan", "tone": "info", "icon": "BookMarked"},
+        "OVERDUE": {"text": "Overdue", "tone": "warning", "icon": "AlarmClock"},
+        "RETURNED": {"text": "Returned", "tone": "success", "icon": "CircleCheck"},
+        "LOST": {"text": "Lost", "tone": "danger", "icon": "CircleX"}
+      }},
+      "enums": {"Book.category": {
+        "FICTION": {"text": "Fiction"},
+        "NON_FICTION": {"text": "Non-fiction"},
+        "CHILDREN": {"text": "Children"},
+        "REFERENCE": {"text": "Reference"},
+        "OTHER": {"text": "Other"}
+      }},
+      "fields": {"Book.copiesTotal": "Copies owned", "Book.copiesAvailable": "Copies available"},
+      "formats": {"Book.cover": {"image": {"size": "sm", "shape": "square"}}}
+    },
+    "pages": [
+      {"id": "catalogue", "surface": "entry", "path": "/", "title": "Browse the catalogue", "layout": "wide", "query": {"q": "string", "category": {"of": "Book.category"}}, "view": [
+        {"el": "section", "class": "grid gap-10 md:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] items-end pb-12 @shelfRule", "children": [
+          {"el": "h1", "class": "text-display font-heading tracking-tight leading-[0.95]", "text": "What's on our shelves, and what's out on loan."},
+          {"el": "p", "class": "text-lede text-muted-foreground max-w-md", "text": "Look up any book the library owns and see whether a copy is in. Borrow it at the desk with your library card."}
+        ]},
+        {"el": "section", "class": "pt-10 space-y-5", "children": [
+          {"el": "form", "action": {"query": "catalogue"}, "initial": {"q": "$query.q"}, "class": "@searchDesk flex items-center gap-3", "children": [
+            {"el": "icon", "icon": "Search", "class": "size-6 text-muted-foreground shrink-0"},
+            {"el": "input", "name": "q", "type": "text", "label": "Search by title, author or ISBN", "placeholder": "A title, an author, an ISBN…", "class": "flex-1 bg-transparent text-lede outline-none"},
+            {"el": "button", "action": "submit", "text": "Search", "pendingText": "Looking…"}
+          ]},
+          {"el": "filters", "variant": "bar", "page": "catalogue", "count": {"entity": "Book", "public": true}, "sections": [{"kind": "choice", "title": "Shelf", "param": "category"}]}
+        ]},
+        {"el": "section", "class": "pt-8", "children": [
+          {
+            "el": "dataTable",
+            "variant": "grid",
+            "caption": "Books in the catalogue",
+            "as": "b",
+            "source": {"entity": "Book", "public": true, "query": {"q": "$query.q", "category": "$query.category"}, "sort": "title:asc", "limit": 100},
+            "columns": [
+              {"label": "Title", "value": "{$b.title}"},
+              {"label": "Author", "value": "{$b.author}"},
+              {"label": "Shelf", "value": "{$b.category}", "hide": "sm"},
+              {"label": "On the shelf", "value": "{$b.copiesAvailable} of {$b.copiesTotal}", "align": "end"}
+            ],
+            "to": {"page": "catalogue-book", "params": {"id": "$b.id"}},
+            "empty": "No book matches that search. Try an author's surname, or clear the shelf filter."
+          }
+        ]},
+        {"el": "band", "tone": "surface", "pad": "lg", "width": "narrow", "class": "mt-20", "children": [
+          {"el": "p", "class": "font-heading text-title tracking-tight", "text": "No fines here. A late book is simply marked overdue, and we send a gentle reminder."},
+          {"el": "a", "when": "signedOut", "to": "sign-in", "class": "@stampLink inline-block mt-4", "text": "Members and librarians sign in here"}
+        ]}
+      ]},
+      {"id": "catalogue-book", "surface": "entry", "path": "/books/[id]", "title": "{$page.book.title}", "layout": "wide", "load": {"book": {"entity": "Book", "by": {"id": "$param.id"}, "source": "public"}}, "view": [
+        {"el": "a", "to": "catalogue", "class": "@stampLink text-sm", "text": "Back to the catalogue"},
+        {"el": "article", "class": "mt-8 grid gap-10 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] items-start", "children": [
+          {"el": "figure", "class": "@cardPocket p-6 flex justify-center", "children": [
+            {"el": "img", "src": "{$page.book.cover.url}", "alt": "Cover of {$page.book.title}", "width": 420, "class": "w-full max-w-xs rounded-md shadow-sm", "when": {"$page.book.cover": {"isNull": false}}},
+            {"el": "div", "class": "py-16 text-center space-y-2", "when": {"$page.book.cover": {"isNull": true}}, "children": [
+              {"el": "icon", "icon": "BookOpen", "class": "mx-auto size-10 text-muted-foreground"},
+              {"el": "p", "class": "@spineLabel", "text": "No cover on file"}
+            ]}
+          ]},
+          {"el": "div", "class": "@dueSlip p-8 space-y-6", "children": [
+            {"el": "use", "view": "dateSlip"},
+            {"el": "div", "class": "space-y-2", "children": [
+              {"el": "p", "class": "@spineLabel", "text": "{$page.book.author}"},
+              {"el": "h1", "class": "text-display font-heading tracking-tight leading-tight", "text": "{$page.book.title}"}
+            ]},
+            {"el": "facts", "variant": "list", "record": "$page.book", "fields": ["author", "isbn", "category"], "items": [
+              {"label": "On the shelf", "value": "{$page.book.copiesAvailable} of {plural:$page.book.copiesTotal|# copy|# copies}", "icon": "Library"}
+            ]},
+            {"el": "div", "class": "pt-4 border-t border-dashed border-border space-y-2", "children": [
+              {"el": "p", "class": "@stampDate text-title", "when": {"$page.book.copiesAvailable": {"gt": 0}}, "text": "A copy is waiting on the shelf."},
+              {"el": "p", "class": "font-heading font-semibold text-title text-muted-foreground", "when": {"$page.book.copiesAvailable": {"lte": 0}}, "text": "Every copy is out on loan just now."},
+              {"el": "p", "class": "@borrowerLine", "text": "Borrowing happens at the library desk: bring your card and the librarian will stamp your due date, fourteen days out."},
+              {"el": "a", "when": "signedOut", "to": {"page": "sign-in", "next": true}, "class": "@stampLink inline-block pt-2", "text": "Members: sign in to see your loans"}
+            ]}
+          ]}
+        ]},
+        {"el": "section", "class": "mt-20 space-y-6", "when": {"$page.book.category": {"isNull": false}}, "children": [
+          {"el": "h2", "class": "text-title font-heading tracking-tight @shelfRule pb-3", "text": "More from the {$page.book.category} shelves"},
+          {
+            "el": "each",
+            "tag": "div",
+            "class": "grid gap-6 sm:grid-cols-2",
+            "as": "b",
+            "source": {"entity": "Book", "public": true, "filter": {"where": {"category": "$page.book.category"}}, "sort": "title:asc", "limit": 5},
+            "empty": [
+              {"el": "p", "class": "@borrowerLine", "text": "Nothing else on this shelf yet — browse the whole catalogue instead."}
+            ],
+            "children": [
+              {"el": "card", "variant": "horizontal", "image": "$b.cover.url", "title": "{$b.title}", "subtitle": "{$b.author}", "meta": "{$b.copiesAvailable} of {$b.copiesTotal} on the shelf", "to": {"page": "catalogue-book", "params": {"id": "$b.id"}}}
+            ]
+          }
+        ]}
+      ]},
+      {"id": "sign-in", "surface": "entry", "path": "/sign-in", "title": "Sign in", "layout": "auth", "view": [
+        {"el": "main", "class": "min-h-screen flex items-center px-6 py-16", "children": [
+          {"el": "div", "class": "w-full max-w-2xl mx-auto space-y-12", "children": [
+            {"el": "a", "to": "catalogue", "class": "@stampLink text-sm", "text": "Back to the catalogue"},
+            {"el": "div", "class": "space-y-4", "children": [
+              {"el": "p", "class": "@spineLabel", "text": "LoanShelf"},
+              {"el": "h1", "class": "text-display font-heading tracking-tight leading-[0.95]", "text": "Your card, your loans, your due dates."},
+              {"el": "p", "class": "text-lede text-muted-foreground max-w-lg", "text": "Librarians and invited members sign in here. New member? Ask at the desk and we'll send you an invitation."}
+            ]},
+            {"el": "div", "class": "@dueSlip p-8 max-w-md", "children": [
+              {"el": "form", "action": {"auth": "signIn"}, "children": [
+                {"el": "field", "name": "email", "label": "Email", "autoComplete": "email"},
+                {"el": "field", "name": "password", "label": "Password", "autoComplete": "current-password"},
+                {"el": "error"},
+                {"el": "button", "action": "submit", "text": "Sign in", "pendingText": "Checking your card…", "class": "w-full mt-2"}
+              ]}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "loans-desk", "surface": "desk", "path": "/desk", "title": "Loans desk", "roles": "LIBRARIAN", "layout": "wide", "view": [
+        {"el": "section", "class": "grid gap-6 pb-10 @shelfRule", "children": [
+          {"el": "div", "class": "flex items-end justify-between gap-6", "children": [
+            {"el": "div", "class": "grid gap-2", "children": [
+              {"el": "p", "class": "@spineLabel", "text": "Loans desk · {date:$now}"},
+              {"el": "h1", "class": "text-display font-heading font-semibold tracking-tight text-foreground", "text": "Find a book, a borrower or a loan"}
+            ]},
+            {"el": "div", "class": "hidden sm:block", "children": [{"el": "use", "view": "dateSlip"}]}
+          ]},
+          {"el": "commandPalette", "variant": "spotlight", "placeholder": "Type a title, an author, a member's name or a loan reference…", "class": "w-full"},
+          {"el": "div", "class": "flex flex-wrap gap-x-6 gap-y-2", "children": [
+            {"el": "a", "to": "lend", "class": "@stampLink", "text": "Lend a book"},
+            {"el": "a", "to": "loans", "class": "@stampLink", "text": "All loans"},
+            {"el": "a", "to": "members", "class": "@stampLink", "text": "Members"},
+            {"el": "a", "to": "books", "class": "@stampLink", "text": "Catalogue"}
+          ]}
+        ]},
+        {"el": "section", "class": "grid gap-3 py-8 @shelfRule", "children": [
+          {"el": "h2", "class": "@spineLabel", "text": "Lent most recently"},
+          {
+            "el": "each",
+            "tag": "ul",
+            "source": {"entity": "Loan", "filter": {"state": ["ON_LOAN", "OVERDUE"]}, "sort": "borrowedOn:desc", "limit": 5},
+            "as": "r",
+            "live": 30,
+            "children": [
+              {"el": "li", "class": "@catalogueRow py-2", "children": [
+                {"el": "a", "to": {"page": "loan", "params": {"id": "$r.id"}}, "class": "min-w-0 truncate font-medium text-foreground hover:underline", "text": "{$r.book}"},
+                {"el": "span", "class": "@borrowerLine text-sm truncate", "text": "{$r.member.firstName} {$r.member.lastName} · lent {date:$r.borrowedOn}"}
+              ]}
+            ],
+            "empty": [
+              {"el": "p", "class": "@borrowerLine", "text": "No books are out right now. Lend one and it will show here."}
+            ]
+          }
+        ]},
+        {"el": "section", "class": "grid gap-4 py-10", "children": [
+          {"el": "div", "class": "grid gap-1", "children": [
+            {"el": "h2", "class": "text-title font-heading font-semibold tracking-tight", "text": "Chase first: overdue"},
+            {"el": "p", "class": "@borrowerLine", "text": "Books past their due date. Receive them as they come back, or mark one lost with a note."}
+          ]},
+          {
+            "el": "each",
+            "tag": "ol",
+            "source": {"entity": "Loan", "filter": {"state": ["OVERDUE"]}, "sort": "dueOn:asc", "limit": 50},
+            "as": "o",
+            "live": 30,
+            "children": [
+              {"el": "li", "class": "@catalogueRow flex-wrap", "children": [
+                {"el": "div", "class": "grid min-w-0 gap-0.5", "children": [
+                  {"el": "a", "to": {"page": "loan", "params": {"id": "$o.id"}}, "class": "font-medium text-lede text-foreground hover:underline", "text": "{$o.book}"},
+                  {"el": "span", "class": "@borrowerLine text-sm", "text": "with {$o.member.firstName} {$o.member.lastName}"}
+                ]},
+                {"el": "div", "class": "flex items-center gap-4", "children": [
+                  {"el": "span", "class": "@lateTag", "text": "Late"},
+                  {"el": "time", "class": "@stampDate", "text": "Due {date:$o.dueOn}"},
+                  {"el": "button", "action": {"transition": "loanFlow.returnBook", "record": "$o"}, "text": "Receive", "pendingText": "Receiving…"},
+                  {"el": "button", "action": {"transition": "loanFlow.markLost", "record": "$o"}, "class": "text-muted-foreground", "text": "Mark lost"}
+                ]}
+              ]}
+            ],
+            "empty": [
+              {"el": "emptyState", "variant": "dashed", "icon": "CircleCheck", "title": "Nothing is overdue", "text": "Every book out is still within its date. Check the ones due soon below."}
+            ]
+          }
+        ]},
+        {"el": "section", "class": "grid gap-4 py-10 border-t border-border", "children": [
+          {"el": "div", "class": "grid gap-1", "children": [
+            {"el": "h2", "class": "text-title font-heading font-semibold tracking-tight", "text": "Due back in the next three days"},
+            {"el": "p", "class": "@borrowerLine", "text": "Members get a gentle reminder two days before. Receive a return here, or mark a loan overdue by hand."}
+          ]},
+          {
+            "el": "each",
+            "tag": "ol",
+            "source": {"entity": "Loan", "filter": {"state": ["ON_LOAN"]}, "range": {"days": 3}, "sort": "dueOn:asc", "limit": 50},
+            "as": "d",
+            "live": 30,
+            "children": [
+              {"el": "li", "class": "@catalogueRow flex-wrap", "children": [
+                {"el": "div", "class": "grid min-w-0 gap-0.5", "children": [
+                  {"el": "a", "to": {"page": "loan", "params": {"id": "$d.id"}}, "class": "font-medium text-foreground hover:underline", "text": "{$d.book}"},
+                  {"el": "span", "class": "@borrowerLine text-sm", "text": "with {$d.member.firstName} {$d.member.lastName}"}
+                ]},
+                {"el": "div", "class": "flex items-center gap-4", "children": [
+                  {"el": "time", "class": "font-heading font-semibold tracking-tight text-foreground", "text": "Due {date:$d.dueOn}"},
+                  {"el": "button", "action": {"transition": "loanFlow.returnBook", "record": "$d"}, "text": "Receive", "pendingText": "Receiving…"},
+                  {"el": "button", "action": {"transition": "loanFlow.markOverdue", "record": "$d"}, "class": "text-muted-foreground", "text": "Mark overdue"}
+                ]}
+              ]}
+            ],
+            "empty": [{"el": "p", "class": "@borrowerLine", "text": "Nothing falls due in the next three days."}]
+          }
+        ]},
+        {"el": "section", "class": "grid gap-3 py-8 border-t border-dashed border-border", "children": [
+          {"el": "h2", "class": "@spineLabel", "text": "On the books today"},
+          {"el": "figures", "variant": "inline", "items": [
+            {"label": "out on loan", "entity": "Loan", "state": ["ON_LOAN"], "to": "loans"},
+            {"label": "overdue", "entity": "Loan", "state": ["OVERDUE"], "to": "loans"},
+            {"label": "returned this week", "entity": "Loan", "state": ["RETURNED"], "period": "7d"}
+          ]}
+        ]}
+      ]},
+      {"id": "loans", "surface": "desk", "path": "/desk/loans", "title": "All loans", "roles": "LIBRARIAN", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Every loan, with who has the book and when it is due", "actions": [{"label": "New loan", "to": "lend", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Loan",
+          "search": true,
+          "sort": "dueOn:desc",
+          "rowLink": {"page": "loan"},
+          "empty": "Nothing has been lent yet. Lend a book to start the record.",
+          "tabs": [
+            {"label": "All"},
+            {"label": "On loan", "state": ["ON_LOAN"]},
+            {"label": "Overdue", "state": ["OVERDUE"]},
+            {"label": "Returned", "state": ["RETURNED"]},
+            {"label": "Lost", "state": ["LOST"]}
+          ]
+        }}
+      ]},
+      {"id": "loan", "surface": "desk", "path": "/desk/loans/[id]", "title": "Loan", "roles": "LIBRARIAN", "layout": "wide", "load": {"r": {"entity": "Loan", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "loans", "label": "All loans"}, "title": "{$page.r.reference}", "lead": "One loan, its dates and what can happen next", "children": [{"el": "status", "value": "$page.r.state", "size": "md"}]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "block", "block": {"type": "workflowActions", "record": "r", "workflow": "loanFlow"}},
+          {"el": "block", "block": {"type": "record", "record": "r"}},
+          {"el": "block", "block": {"type": "timeline", "record": "r", "workflow": "loanFlow", "title": "History"}}
+        ]}
+      ]},
+      {"id": "lend", "surface": "desk", "path": "/desk/loans/new", "title": "Lend a book", "roles": "LIBRARIAN", "layout": "wide", "query": {"member": "string"}, "view": [
+        {"el": "div", "class": "grid gap-3 pb-8 @shelfRule", "children": [
+          {"el": "use", "view": "dateSlip"},
+          {"el": "pageHeader", "eyebrow": "Lending", "title": "Lend a book", "lead": "Pick the borrower, then a book with a copy on the shelf. The loan is due back 14 days after it is lent."}
+        ]},
+        {"el": "wizard", "initial": {"member": "$query.member"}, "header": [{"el": "steps", "variant": "numbered"}], "onDone": {"to": "loans-desk"}, "steps": [
+          {"id": "borrower", "title": "Borrower", "children": [
+            {"el": "div", "class": "grid gap-6 py-8 md:grid-cols-3", "children": [
+              {"el": "div", "class": "grid content-start gap-1", "children": [
+                {"el": "h2", "class": "font-heading text-lede font-semibold", "text": "Who is borrowing"},
+                {"el": "p", "class": "@borrowerLine text-sm", "text": "Search by the member's name or email."}
+              ]},
+              {"el": "div", "class": "grid gap-4 md:col-span-2", "children": [
+                {"el": "field", "name": "member", "label": "Member"},
+                {"el": "div", "class": "flex justify-end", "children": [{"el": "button", "action": "submit", "text": "Choose a book"}]}
+              ]}
+            ]}
+          ]},
+          {"id": "book", "title": "Book", "children": [
+            {"el": "div", "class": "grid gap-6 py-8 md:grid-cols-3", "children": [
+              {"el": "div", "class": "grid content-start gap-1", "children": [
+                {"el": "h2", "class": "font-heading text-lede font-semibold", "text": "Which book"},
+                {"el": "p", "class": "@borrowerLine text-sm", "text": "Each title shows how many copies are on the shelf. One with none left can't be lent."}
+              ]},
+              {"el": "div", "class": "grid gap-4 md:col-span-2", "children": [
+                {"el": "choice", "name": "book", "as": "b", "source": {"entity": "Book", "sort": "title:asc", "limit": 100}, "class": "grid gap-0 max-h-[28rem] overflow-y-auto", "option": {
+                  "class": "@catalogueRow px-3 cursor-pointer aria-checked:bg-muted",
+                  "children": [
+                    {"el": "span", "class": "grid min-w-0", "children": [
+                      {"el": "strong", "class": "truncate", "text": "{$b.title}"},
+                      {"el": "span", "class": "@borrowerLine text-sm truncate", "text": "{$b.author}"}
+                    ]},
+                    {"el": "span", "class": "@stampDate text-sm whitespace-nowrap", "text": "{$b.copiesAvailable} of {$b.copiesTotal} on the shelf"}
+                  ]
+                }},
+                {"el": "div", "class": "flex justify-between", "children": [
+                  {"el": "button", "action": "back", "text": "Back"},
+                  {"el": "button", "action": "submit", "text": "Set the dates"}
+                ]}
+              ]}
+            ]}
+          ]},
+          {"id": "dates", "title": "Dates", "run": {"procedure": "lend"}, "children": [
+            {"el": "div", "class": "grid gap-6 py-8 md:grid-cols-3", "children": [
+              {"el": "div", "class": "grid content-start gap-1", "children": [
+                {"el": "h2", "class": "font-heading text-lede font-semibold", "text": "When"},
+                {"el": "p", "class": "@borrowerLine text-sm", "text": "Leave the date empty to lend it today."}
+              ]},
+              {"el": "div", "class": "grid gap-4 md:col-span-2", "let": {"due": {"shift": [{"coalesce": ["$form.borrowedOn", "$now"]}, "P14D"]}}, "children": [
+                {"el": "field", "name": "borrowedOn", "label": "Borrowed on"},
+                {"el": "div", "class": "@dueSlip p-4 grid gap-1", "children": [
+                  {"el": "p", "class": "@spineLabel", "text": "Due back"},
+                  {"el": "p", "class": "@ledgerFigure", "text": "{date:$due}"},
+                  {"el": "p", "class": "@borrowerLine text-sm", "text": "It can be renewed up to twice, as long as it isn't overdue."}
+                ]},
+                {"el": "error"},
+                {"el": "div", "class": "flex justify-between", "children": [
+                  {"el": "button", "action": "back", "text": "Back"},
+                  {"el": "button", "action": "submit", "text": "Lend the book", "pendingText": "Lending…"}
+                ]}
+              ]}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "books", "surface": "desk", "path": "/desk/books", "title": "Catalogue", "roles": "LIBRARIAN", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "All the library's titles and how many copies are in", "actions": [{"label": "New book", "to": "book-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Book",
+          "search": true,
+          "rowLink": {"page": "book"},
+          "empty": "The catalogue is empty. Add the first book.",
+          "facets": ["category"]
+        }}
+      ]},
+      {"id": "book", "surface": "desk", "path": "/desk/books/[id]", "title": "Book", "roles": "LIBRARIAN", "layout": "wide", "load": {"r": {"entity": "Book", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "books", "label": "Catalogue"}, "title": "{$page.r.title}", "lead": "A title, its copies and who has borrowed it", "actions": [
+          {"label": "Edit", "to": {"page": "book-edit", "params": {"id": "$page.r.id"}}, "icon": "Pencil", "variant": "outline"}
+        ]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "block", "block": {"type": "record", "record": "r"}},
+          {"el": "block", "block": {
+            "type": "related",
+            "record": "r",
+            "include": "loans",
+            "columns": ["member", "borrowedOn", "dueOn", "state"],
+            "title": "Loans"
+          }}
+        ]}
+      ]},
+      {"id": "book-new", "surface": "desk", "path": "/desk/books/new", "title": "Add a book", "roles": "LIBRARIAN", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "books", "label": "Catalogue"}, "lead": "Add a new title to the catalogue"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Add a new title to the catalogue"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Book",
+              "mode": "create",
+              "fields": ["title", "author", "isbn", "category", "cover", "copiesTotal", "copiesAvailable"],
+              "onSuccess": {"page": "books"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "book-edit", "surface": "desk", "path": "/desk/books/[id]/edit", "title": "Edit book", "roles": "LIBRARIAN", "layout": "wide", "load": {"r": {"entity": "Book", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "books", "label": "Catalogue"}, "lead": "Correct a title's details or copy counts"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Correct a title's details or copy counts"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Book",
+              "mode": "edit",
+              "record": "r",
+              "fields": ["title", "author", "isbn", "category", "cover", "copiesTotal", "copiesAvailable"],
+              "onSuccess": {"page": "books"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "members", "surface": "desk", "path": "/desk/members", "title": "Members", "roles": "LIBRARIAN", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "Members", "title": "Everyone who borrows", "lead": "Search by name or email, then open a member to see what they have out.", "actions": [
+          {"label": "Add a member", "to": "member-new", "icon": "UserPlus"},
+          {"label": "Invite to sign in", "to": "people", "icon": "Mail", "variant": "outline"}
+        ]},
+        {
+          "el": "dataTable",
+          "variant": "grid",
+          "source": {"entity": "Loan", "sort": "dueOn:desc"},
+          "as": "l",
+          "columns": [
+            {"label": "Member", "value": "{$l.member.firstName} {$l.member.lastName}"},
+            {"label": "Book", "value": "{$l.book.title}", "hide": "sm"},
+            {"label": "Due", "value": "{date:$l.dueOn}", "hide": "sm", "sort": "dueOn"}
+          ],
+          "to": {"page": "loan", "params": {"id": "$l.id"}},
+          "search": true,
+          "pageSize": 25,
+          "caption": "Members",
+          "empty": "No members yet. Add one, then invite them to sign in."
+        }
+      ]},
+      {"id": "member", "surface": "desk", "path": "/desk/members/[id]", "title": "Member", "roles": "LIBRARIAN", "layout": "wide", "view": [
+        {"el": "article", "class": "@deskSheet grid gap-0 overflow-hidden", "children": [
+          {"el": "div", "class": "grid gap-2 p-6 @shelfRule", "children": [
+            {"el": "a", "to": "members", "class": "@spineLabel hover:underline", "text": "← All members"},
+            {
+              "el": "each",
+              "source": {"entity": "Loan", "filter": {"where": {"member": "$params.id"}}, "limit": 1},
+              "as": "h",
+              "children": [
+                {"el": "h1", "class": "text-display font-heading font-semibold tracking-tight", "text": "{$h.member.firstName} {$h.member.lastName}"}
+              ],
+              "empty": [
+                {"el": "h1", "class": "text-display font-heading font-semibold tracking-tight", "text": "Member"}
+              ]
+            }
+          ]},
+          {"el": "dl", "class": "grid", "children": [
+            {"el": "div", "class": "grid grid-cols-3 gap-4 px-6 py-3 @shelfRule", "children": [
+              {"el": "dt", "class": "@spineLabel", "text": "Out now"},
+              {"el": "dd", "class": "col-span-2 @ledgerFigure", "children": [
+                {"el": "stat", "source": {
+                  "entity": "Loan",
+                  "filter": {"state": ["ON_LOAN", "OVERDUE"], "where": {"member": "$params.id"}}
+                }}
+              ]}
+            ]},
+            {"el": "div", "class": "grid grid-cols-3 gap-4 px-6 py-3 @shelfRule", "children": [
+              {"el": "dt", "class": "@spineLabel", "text": "Overdue"},
+              {"el": "dd", "class": "col-span-2 @stampDate text-lede", "children": [
+                {"el": "stat", "source": {
+                  "entity": "Loan",
+                  "filter": {"state": ["OVERDUE"], "where": {"member": "$params.id"}}
+                }}
+              ]}
+            ]},
+            {"el": "div", "class": "grid grid-cols-3 gap-4 px-6 py-3", "children": [
+              {"el": "dt", "class": "@spineLabel", "text": "Borrowed in all"},
+              {"el": "dd", "class": "col-span-2 font-heading font-semibold", "children": [
+                {"el": "stat", "source": {"entity": "Loan", "filter": {"where": {"member": "$params.id"}}}}
+              ]}
+            ]}
+          ]},
+          {"el": "div", "class": "flex flex-wrap items-center gap-4 border-t border-dashed border-border bg-muted px-6 py-4", "children": [
+            {"el": "a", "to": {"page": "lend", "query": {"member": "$params.id"}}, "class": "@stampLink", "text": "Lend this member a book"},
+            {"el": "a", "to": "people", "class": "@stampLink", "text": "Account and sign-in"}
+          ]}
+        ]},
+        {"el": "section", "class": "grid gap-3 pt-10", "children": [
+          {"el": "h2", "class": "text-title font-heading font-semibold tracking-tight", "text": "Has out now"},
+          {
+            "el": "each",
+            "tag": "ol",
+            "source": {"entity": "Loan", "filter": {"state": ["ON_LOAN", "OVERDUE"], "where": {"member": "$params.id"}}, "sort": "dueOn:asc", "limit": 50},
+            "as": "l",
+            "children": [
+              {"el": "li", "class": "@catalogueRow flex-wrap", "children": [
+                {"el": "a", "to": {"page": "loan", "params": {"id": "$l.id"}}, "class": "font-medium hover:underline", "text": "{$l.book}"},
+                {"el": "div", "class": "flex items-center gap-4", "children": [
+                  {"el": "span", "class": "@lateTag", "when": {"$l.state": "OVERDUE"}, "text": "Late"},
+                  {"el": "time", "class": "@stampDate", "text": "Due {date:$l.dueOn}"},
+                  {"el": "button", "action": {"transition": "loanFlow.returnBook", "record": "$l"}, "text": "Receive", "pendingText": "Receiving…"}
+                ]}
+              ]}
+            ],
+            "empty": [
+              {"el": "emptyState", "variant": "dashed", "icon": "BookOpen", "title": "Nothing out right now", "text": "Lend this member a book from the link above.", "action": {"label": "Lend a book", "to": "lend"}}
+            ]
+          }
+        ]},
+        {"el": "section", "class": "grid gap-3 pt-10", "children": [
+          {"el": "h2", "class": "@spineLabel", "text": "Past loans"},
+          {
+            "el": "dataTable",
+            "variant": "grid",
+            "source": {"entity": "Loan", "filter": {"state": ["RETURNED", "LOST"], "where": {"member": "$params.id"}}, "sort": "borrowedOn:desc"},
+            "as": "p",
+            "columns": [
+              {"label": "Book", "value": "{$p.book}"},
+              {"label": "Borrowed", "value": "{date:$p.borrowedOn}"},
+              {"label": "Returned", "value": "{date:$p.returnedOn}", "hide": "sm"},
+              {"label": "State", "status": "$p.state"}
+            ],
+            "to": {"page": "loan", "params": {"id": "$p.id"}},
+            "empty": "No returned loans yet."
+          }
+        ]}
+      ]},
+      {"id": "member-new", "surface": "desk", "path": "/desk/members/new", "title": "Add a member", "roles": "LIBRARIAN", "layout": "wide", "view": [
+        {"el": "use", "view": "dateSlip"},
+        {"el": "pageHeader", "title": "Add a member", "lead": "A member is an account: invite them by email and they choose their own password."},
+        {"el": "div", "class": "grid gap-8 md:grid-cols-[16rem_1fr]", "children": [
+          {"el": "div", "class": "space-y-2", "children": [
+            {"el": "h2", "class": "font-heading text-xl font-semibold", "text": "Invite by email"},
+            {"el": "p", "class": "@spineLabel", "text": "Use Invite, enter their email and pick the Member role. Once they accept, you can lend them books from the Loans desk."}
+          ]},
+          {"el": "div", "class": "@deskSheet p-4", "children": [{"el": "userAdmin", "variant": "table"}]}
+        ]}
+      ]},
+      {"id": "people", "surface": "desk", "path": "/desk/people", "title": "People", "roles": "LIBRARIAN", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "People & invites", "lead": "Every account that can sign in: librarians and members, and the invitations still waiting."},
+        {"el": "userAdmin", "variant": "table"}
+      ]},
+      {"id": "desk-notifications", "surface": "desk", "path": "/desk/notifications", "title": "Notifications", "roles": "LIBRARIAN", "layout": "wide", "view": [{"el": "pageHeader"}, {"el": "notificationCenter", "limit": 30}]},
+      {"id": "desk-settings", "surface": "desk", "path": "/desk/settings", "title": "Your settings", "roles": "LIBRARIAN", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Your settings", "lead": "Your name, password, two-step sign-in and the devices you're signed in on."},
+        {"el": "accountSettings", "variant": "tabs"}
+      ]},
+      {"id": "my-loans", "surface": "account", "path": "/my", "title": "My loans", "roles": "MEMBER", "layout": "wide", "view": [
+        {"el": "section", "class": "max-w-3xl flex flex-col gap-4", "children": [
+          {"el": "h1", "class": "text-display font-heading font-semibold tracking-tight leading-tight", "text": "What have you got out, {$user.firstName}?"},
+          {"el": "commandPalette", "variant": "spotlight", "placeholder": "Find a loan or a book by title, author or ISBN", "class": "@searchDesk w-full"},
+          {"el": "p", "class": "@spineLabel", "text": "Press ⌘K anywhere to search your loans and the library's books."}
+        ]},
+        {"el": "section", "class": "mt-12 max-w-3xl flex flex-col", "children": [
+          {"el": "div", "class": "flex items-baseline justify-between gap-4 pb-2 border-b-2 border-border", "children": [
+            {"el": "h2", "class": "font-heading text-xl font-semibold tracking-tight", "text": "Out with you now"},
+            {"el": "span", "class": "@spineLabel", "text": "Soonest due first"}
+          ]},
+          {
+            "el": "each",
+            "tag": "ul",
+            "as": "l",
+            "live": 60,
+            "source": {"entity": "Loan", "filter": {"state": ["OVERDUE", "ON_LOAN"]}, "sort": "dueOn:asc", "limit": 20},
+            "empty": [
+              {"el": "emptyState", "variant": "dashed", "icon": "BookOpen", "title": "Nothing out right now", "text": "Browse the shelves for your next read, then borrow it at the desk.", "action": {"label": "Browse the catalogue", "to": "my-books"}}
+            ],
+            "children": [
+              {"el": "li", "class": "@catalogueRow", "children": [
+                {"el": "a", "to": {"page": "my-loan", "params": {"id": "$l.id"}}, "class": "flex-1 min-w-0 flex flex-col", "children": [
+                  {"el": "strong", "class": "font-heading text-lg font-semibold truncate", "text": "{$l.book}"},
+                  {"el": "span", "class": "@spineLabel", "text": "Borrowed {date:$l.borrowedOn} · {plural:$l.renewals|# renewal|# renewals} used"}
+                ]},
+                {"el": "div", "class": "flex items-center gap-3 shrink-0", "children": [
+                  {"el": "span", "class": "@lateTag", "text": "Late", "when": {"$l.state": "OVERDUE"}},
+                  {"el": "div", "class": "flex flex-col items-end", "children": [
+                    {"el": "span", "class": "@spineLabel", "text": "Due"},
+                    {"el": "time", "class": "@stampDate", "text": "{date:$l.dueOn}"}
+                  ]}
+                ]}
+              ]}
+            ]
+          }
+        ]},
+        {"el": "section", "class": "mt-14 flex flex-col gap-3", "children": [
+          {"el": "h2", "class": "font-heading text-lg font-semibold tracking-tight text-muted-foreground", "text": "Read and returned"},
+          {
+            "el": "dataTable",
+            "variant": "grid",
+            "caption": "Your past loans",
+            "source": {"entity": "Loan", "filter": {"state": ["RETURNED", "LOST"]}, "sort": "borrowedOn:desc"},
+            "as": "h",
+            "pageSize": 25,
+            "columns": [
+              {"label": "Book", "value": "{$h.book}"},
+              {"label": "Borrowed", "value": "{date:$h.borrowedOn}", "hide": "sm", "sort": "borrowedOn"},
+              {"label": "Returned", "value": "{date:$h.returnedOn}"},
+              {"label": "", "status": "$h.state"}
+            ],
+            "to": {"page": "my-loan", "params": {"id": "$h.id"}},
+            "empty": "Books you bring back will be listed here, newest first."
+          }
+        ]}
+      ]},
+      {"id": "my-loan", "surface": "account", "path": "/my/loans/[id]", "title": "{$page.loan.book}", "roles": "MEMBER", "layout": "narrow", "load": {"loan": {"entity": "Loan", "by": {"id": "$param.id"}, "live": 30}}, "view": [
+        {"el": "a", "to": "my-loans", "class": "@stampLink text-sm inline-flex items-center gap-1", "children": [{"el": "icon", "icon": "ArrowLeft", "class": "size-4"}, "All my loans"]},
+        {"el": "article", "class": "@dueSlip mt-6 p-6 sm:p-8 flex flex-col gap-6", "children": [
+          {"el": "use", "view": "dateSlip"},
+          {"el": "header", "class": "flex flex-col gap-3", "children": [
+            {"el": "span", "class": "@spineLabel uppercase", "text": "Loan {$page.loan.reference}"},
+            {"el": "h1", "class": "text-display font-heading font-semibold tracking-tight leading-tight", "text": "{$page.loan.book}"},
+            {"el": "div", "children": [{"el": "status", "value": "$page.loan.state", "audience": "customer"}]}
+          ]},
+          {"el": "div", "class": "flex flex-col gap-1", "children": [
+            {"el": "span", "class": "@spineLabel", "text": "Due back"},
+            {"el": "p", "class": "text-title @stampDate", "text": "{date:$page.loan.dueOn}", "when": {"$page.loan.state": ["ON_LOAN", "OVERDUE"]}},
+            {"el": "p", "class": "text-title font-heading font-semibold tracking-tight text-muted-foreground", "text": "Returned {date:$page.loan.returnedOn}", "when": {"$page.loan.state": "RETURNED"}},
+            {"el": "p", "class": "text-title font-heading font-semibold tracking-tight text-muted-foreground", "text": "Recorded as lost", "when": {"$page.loan.state": "LOST"}},
+            {"el": "countdown", "to": "$page.loan.dueOn", "prefix": "Due in", "variant": "text", "warnBelow": 2880, "when": {"$page.loan.state": "ON_LOAN"}},
+            {"el": "p", "class": "@borrowerLine text-sm", "text": "This book is past its date. There's no fine — please bring it back when you can.", "when": {"$page.loan.state": "OVERDUE"}}
+          ]},
+          {
+            "el": "facts",
+            "variant": "list",
+            "record": "$page.loan",
+            "fields": ["borrowedOn", "dueOn", "returnedOn", "renewals"],
+            "items": [
+              {"label": "Renewals left", "value": "{plural:$left|# renewal|# renewals} left of 2", "icon": "RefreshCw"}
+            ],
+            "let": {"left": {"max": [{"sub": [2, "$page.loan.renewals"]}, 0]}},
+            "class": "border-t border-border"
+          },
+          {"el": "footer", "class": "flex flex-col gap-3 border-t border-dashed border-border pt-5", "when": {"$page.loan.state": "ON_LOAN"}, "children": [
+            {"el": "div", "class": "flex flex-wrap items-center gap-4", "children": [
+              {"el": "button", "class": "inline-flex items-center gap-2 rounded-md bg-primary text-primary-foreground px-5 py-2.5 font-medium", "action": {"procedure": "renew", "record": "$page.loan"}, "unavailable": "disable", "text": "Renew for another two weeks", "pendingText": "Renewing…"},
+              {"el": "a", "to": {"page": "my-book", "params": {"id": "$page.loan.book.id"}}, "class": "@stampLink text-sm", "text": "About this book"}
+            ]},
+            {"el": "p", "class": "@spineLabel", "text": "A loan can be renewed twice, and not once it is overdue."}
+          ]},
+          {"el": "footer", "class": "flex flex-col gap-2 border-t border-dashed border-border pt-5", "when": {"$page.loan.state": "OVERDUE"}, "children": [
+            {"el": "p", "class": "@borrowerLine text-sm", "text": "Overdue loans can't be renewed online. Bring the book to the desk and a librarian will check it in."}
+          ]}
+        ]},
+        {"el": "section", "class": "mt-10 flex flex-col gap-3", "children": [
+          {"el": "h2", "class": "font-heading text-lg font-semibold tracking-tight", "text": "What happened to this loan"},
+          {"el": "block", "block": {
+            "type": "timeline",
+            "record": "loan",
+            "workflow": "loanFlow",
+            "audience": "customer"
+          }}
+        ]}
+      ]},
+      {"id": "my-books", "surface": "account", "path": "/my/books", "title": "Catalogue", "roles": "MEMBER", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "The shelves", "lead": "Every book the library owns, and how many copies are on the shelf right now. Ask at the desk to borrow one."},
+        {
+          "el": "dataTable",
+          "variant": "grid",
+          "caption": "Books in the library",
+          "source": {"entity": "Book", "sort": "title:asc"},
+          "as": "b",
+          "search": true,
+          "filters": ["category"],
+          "pageSize": 25,
+          "columns": [
+            {"label": "Title", "value": "{$b.title}", "sort": "title"},
+            {"label": "Author", "value": "{$b.author}", "sort": "author"},
+            {"label": "Category", "value": "{$b.category}", "hide": "sm"},
+            {"label": "On the shelf", "value": "{$b.copiesAvailable} of {$b.copiesTotal}", "align": "end", "sort": "copiesAvailable"}
+          ],
+          "to": {"page": "my-book", "params": {"id": "$b.id"}},
+          "empty": "No books match that search. Try an author's surname or clear the category."
+        }
+      ]},
+      {"id": "my-book", "surface": "account", "path": "/my/books/[id]", "title": "{$page.book.title}", "roles": "MEMBER", "layout": "narrow", "load": {"book": {"entity": "Book", "by": {"id": "$param.id"}, "live": 60}}, "view": [
+        {"el": "a", "to": "my-books", "class": "@stampLink text-sm inline-flex items-center gap-1", "children": [{"el": "icon", "icon": "ArrowLeft", "class": "size-4"}, "Back to the shelves"]},
+        {"el": "article", "class": "@dueSlip mt-6 p-6 sm:p-8 flex flex-col gap-6", "children": [
+          {"el": "div", "class": "grid grid-cols-[auto_1fr] gap-6 items-start", "children": [
+            {"el": "img", "src": "{$page.book.cover.url}", "alt": "Cover of {$page.book.title}", "width": 160, "class": "w-24 sm:w-32 aspect-[2/3] object-cover rounded-md border border-border bg-muted", "when": {"$page.book.cover": {"isNull": false}}},
+            {"el": "div", "class": "w-24 sm:w-32 aspect-[2/3] rounded-md @cardPocket flex items-center justify-center", "when": {"$page.book.cover": {"isNull": true}}, "children": [{"el": "icon", "icon": "BookOpen", "class": "size-8 text-muted-foreground"}]},
+            {"el": "header", "class": "flex flex-col gap-2", "children": [
+              {"el": "span", "class": "@spineLabel uppercase", "text": "{$page.book.category}"},
+              {"el": "h1", "class": "text-display font-heading font-semibold tracking-tight leading-tight", "text": "{$page.book.title}"},
+              {"el": "p", "class": "text-lede @borrowerLine", "text": "by {$page.book.author}"}
+            ]}
+          ]},
+          {"el": "div", "class": "flex flex-col gap-2 border-t border-border pt-5", "children": [
+            {"el": "span", "class": "@spineLabel", "text": "On the shelf now"},
+            {"el": "p", "class": "@ledgerFigure", "text": "{$page.book.copiesAvailable} of {$page.book.copiesTotal}"},
+            {"el": "meter", "value": "$page.book.copiesAvailable", "max": "$page.book.copiesTotal", "format": "hidden", "variant": "segmented", "segments": 5, "tone": "primary", "label": "Copies on the shelf"},
+            {"el": "p", "class": "@borrowerLine text-sm", "text": "A copy is waiting. Ask at the desk and a librarian will lend it to you for two weeks.", "when": {"$page.book.copiesAvailable": {"gt": 0}}},
+            {"el": "p", "class": "@borrowerLine text-sm", "text": "Every copy is out at the moment. Check back here, or ask at the desk when one is due.", "when": {"$page.book.copiesAvailable": {"lte": 0}}}
+          ]},
+          {"el": "facts", "variant": "list", "record": "$page.book", "fields": ["author", "isbn", "category", "copiesTotal"], "class": "border-t border-border"}
+        ]}
+      ]},
+      {"id": "my-notifications", "surface": "account", "path": "/my/notifications", "title": "Reminders", "roles": "MEMBER", "layout": "wide", "view": [{"el": "pageHeader"}, {"el": "notificationCenter", "limit": 30}]},
+      {"id": "my-settings", "surface": "account", "path": "/my/settings", "title": "Your settings", "roles": "MEMBER", "layout": "narrow", "view": [
+        {"el": "pageHeader", "title": "Your settings", "lead": "Your name, email, password and the devices you're signed in on."},
+        {"el": "accountSettings", "variant": "stacked", "sections": ["profile", "security", "devices", "data"]}
+      ]}
+    ],
+    "views": {
+      "dateSlip": [
+        {"el": "drawing", "viewBox": "0 0 96 96", "shapes": [
+          {"kind": "rect", "x": 18, "y": 14, "width": 60, "height": 68, "rx": 6, "fill": "surface", "stroke": "border", "strokeWidth": 3},
+          {"kind": "line", "x1": 28, "y1": 34, "x2": 68, "y2": 34, "stroke": "border", "strokeWidth": 2, "round": true},
+          {"kind": "line", "x1": 28, "y1": 48, "x2": 68, "y2": 48, "stroke": "border", "strokeWidth": 2, "round": true},
+          {"kind": "rect", "x": 30, "y": 58, "width": 30, "height": 14, "rx": 3, "fill": "none", "stroke": "mark", "strokeWidth": 3, "strokeDasharray": "4 3"}
+        ]}
+      ],
+      "stampRing": [
+        {"el": "drawing", "viewBox": "0 0 96 96", "shapes": [
+          {"kind": "circle", "cx": 48, "cy": 48, "r": 34, "fill": "none", "stroke": "mark", "strokeWidth": 3, "strokeDasharray": "3 4"},
+          {"kind": "circle", "cx": 48, "cy": 48, "r": 22, "fill": "none", "stroke": "mark", "strokeWidth": 2},
+          {"kind": "line", "x1": 36, "y1": 48, "x2": 60, "y2": 48, "stroke": "mark", "strokeWidth": 3, "round": true}
+        ]}
+      ]
+    },
+    "notFound": [
+      {"el": "section", "class": "max-w-xl mx-auto px-6 py-24 space-y-6", "children": [
+        {"el": "use", "view": "dateSlip"},
+        {"el": "p", "class": "@spineLabel", "text": "Not on the shelf"},
+        {"el": "h1", "class": "text-display font-heading tracking-tight", "text": "This page has been borrowed and never came back."},
+        {"el": "p", "class": "text-lede text-muted-foreground", "text": "The address may be old, or the book may have left the catalogue."},
+        {"el": "a", "to": "catalogue", "class": "@stampLink", "text": "Back to the catalogue"}
+      ]}
+    ]
+  }
+}

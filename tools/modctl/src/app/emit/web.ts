@@ -490,6 +490,17 @@ function buildSpec(model: AppModel, d: Diagnostics): Json {
   }
   checkPageLink(fe.auth.signInPage, known, d, `${W}#/frontend/auth/signInPage`);
   checkPageLink(fe.auth.registerPage, known, d, `${W}#/frontend/auth/registerPage`);
+  // no sign-in: one person, who has their account from the start, opens the app already signed in
+  if (fe.auth.auto) {
+    const at = `${W}#/frontend/auth/auto`;
+    const own = model.roles.filter((r) => !r.chassis);
+    if (!model.role.has(fe.auth.auto)) d.error(at, `unknown role "${fe.auth.auto}"`);
+    else if (own.length !== 1 || own[0].name !== fe.auth.auto) d.error(at, `an app without sign-in has exactly one role of its own (${fe.auth.auto}); it has ${own.map((r) => r.name).join(', ') || 'none'}`);
+    if (fe.auth.registerPage) d.error(at, 'an app without sign-in has no sign-up page: remove auth.registerPage');
+    if (model.registrations.length) d.error(at, 'an app without sign-in has no registration');
+    if (model.auth?.invite.by.length) d.error(at, 'an app without sign-in invites nobody: set backend.auth.invite to false');
+    if (model.tenancy) d.error(at, 'a workspace app needs sign-in');
+  }
   const landing = Object.entries(fe.auth.landing).map(([expr, page]) => {
     checkPageLink(page, known, d, `${W}#/frontend/auth/landing/${expr}`);
     return { roles: expr === '*' ? [] : (roles(model, expr, d, `${W}#/frontend/auth/landing`) ?? []), page };
@@ -824,7 +835,7 @@ function buildSpec(model: AppModel, d: Diagnostics): Json {
     brand: fe.brand,
     theme: fe.theme,
     design: designChoices(model),
-    auth: { signInPage: fe.auth.signInPage, registerPage: fe.auth.registerPage, landing, demoAccounts: fe.auth.demoAccounts ?? [] },
+    auth: { signInPage: fe.auth.signInPage, registerPage: fe.auth.registerPage, landing, demoAccounts: fe.auth.demoAccounts ?? [], ...(fe.auth.auto ? { auto: fe.auth.auto } : {}) },
     roles: [...model.roles.map((r) => ({ name: r.name, label: r.label, staff: r.staff })), ...(model.tenancy?.roles.map((r) => ({ name: r.name, label: r.label, staff: false, workspace: true })) ?? [])],
     ...(model.auth
       ? {

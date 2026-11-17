@@ -1,0 +1,610 @@
+{
+  "kind": "stateMachine",
+  "name": "repairRequestFlow",
+  "label": "Repair request",
+  "subject": "RepairRequest",
+  "initial": "REPORTED",
+  "states": [
+    "REPORTED",
+    "ASSIGNED",
+    "ACCEPTED",
+    "QUOTED",
+    "QUOTE_APPROVED",
+    "IN_PROGRESS",
+    "ON_HOLD",
+    "COMPLETED",
+    "CLOSED",
+    "CANCELLED"
+  ],
+  "final": [
+    "CLOSED",
+    "CANCELLED"
+  ],
+  "transitions": [
+    {
+      "action": "assign",
+      "label": "Assign contractor",
+      "from": [
+        "REPORTED"
+      ],
+      "to": "ASSIGNED",
+      "roles": "MANAGER",
+      "input": {
+        "contractor": {
+          "type": "ref",
+          "entity": "Contractor",
+          "required": true,
+          "label": "Contractor"
+        }
+      },
+      "effects": [
+        {
+          "set": {
+            "contractor": "$input.contractor"
+          }
+        },
+        {
+          "find": "Contractor",
+          "id": "$input.contractor",
+          "as": "c"
+        },
+        {
+          "notify": {
+            "to": "$c.user",
+            "title": "New job assigned: {title}",
+            "link": "contractorJobList",
+            "kind": "jobs"
+          }
+        },
+        {
+          "notify": {
+            "to": "$row.reportedBy.user",
+            "title": "A contractor has been assigned to {title}",
+            "kind": "progress"
+          }
+        }
+      ]
+    },
+    {
+      "action": "accept",
+      "label": "Accept job",
+      "from": [
+        "ASSIGNED"
+      ],
+      "to": "ACCEPTED",
+      "roles": "CONTRACTOR",
+      "effects": [
+        {
+          "notify": {
+            "to": {
+              "roles": [
+                "MANAGER"
+              ]
+            },
+            "title": "Job accepted: {title}",
+            "kind": "jobs"
+          }
+        },
+        {
+          "notify": {
+            "to": "$row.reportedBy.user",
+            "title": "Your repair \"{title}\" was accepted by a contractor",
+            "kind": "progress"
+          }
+        }
+      ]
+    },
+    {
+      "action": "decline",
+      "label": "Decline job",
+      "from": [
+        "ASSIGNED"
+      ],
+      "to": "REPORTED",
+      "roles": "CONTRACTOR",
+      "pre": {
+        "requireNote": "Why are you declining?"
+      },
+      "effects": [
+        {
+          "set": {
+            "contractor": null
+          }
+        },
+        {
+          "notify": {
+            "to": {
+              "roles": [
+                "MANAGER"
+              ]
+            },
+            "title": "Job declined: {title}",
+            "body": "{$note}",
+            "kind": "jobs"
+          }
+        }
+      ]
+    },
+    {
+      "action": "submitQuote",
+      "label": "Send quote",
+      "from": [
+        "ACCEPTED"
+      ],
+      "to": "QUOTED",
+      "roles": "CONTRACTOR",
+      "input": {
+        "quoteAmount": {
+          "type": "money",
+          "required": true,
+          "min": 1,
+          "label": "Quote"
+        },
+        "quoteNote": {
+          "type": "text",
+          "label": "Quote details"
+        }
+      },
+      "pre": {
+        "where": [
+          {
+            "test": {
+              "$row.priority": {
+                "ne": "EMERGENCY"
+              }
+            },
+            "message": "Emergency requests skip quotes"
+          }
+        ]
+      },
+      "effects": [
+        {
+          "set": {
+            "quoteAmount": "$input.quoteAmount",
+            "quoteNote": "$input.quoteNote"
+          }
+        },
+        {
+          "if": {
+            "$input.quoteAmount": {
+              "gt": 25000
+            }
+          },
+          "then": [
+            {
+              "notify": {
+                "to": {
+                  "roles": [
+                    "MANAGER"
+                  ]
+                },
+                "title": "Quote needs approval: {title}",
+                "kind": "approvals"
+              }
+            }
+          ]
+        },
+        {
+          "notify": {
+            "to": "$row.reportedBy.user",
+            "title": "Your repair \"{title}\" is being quoted",
+            "kind": "progress"
+          }
+        }
+      ]
+    },
+    {
+      "action": "approveQuote",
+      "label": "Approve quote",
+      "from": [
+        "QUOTED"
+      ],
+      "to": "QUOTE_APPROVED",
+      "roles": "MANAGER",
+      "effects": [
+        {
+          "set": {
+            "quoteApprovedAt": "$now"
+          }
+        },
+        {
+          "notify": {
+            "to": "$row.contractor.user",
+            "title": "Quote approved: {title}",
+            "kind": "approvals"
+          }
+        },
+        {
+          "notify": {
+            "to": "$row.reportedBy.user",
+            "title": "Repair \"{title}\" is approved to proceed",
+            "kind": "progress"
+          }
+        }
+      ]
+    },
+    {
+      "action": "rejectQuote",
+      "label": "Reject quote",
+      "from": [
+        "QUOTED"
+      ],
+      "to": "ACCEPTED",
+      "roles": "MANAGER",
+      "pre": {
+        "requireNote": "Why is the quote rejected?"
+      },
+      "effects": [
+        {
+          "set": {
+            "quoteRejectReason": "$note"
+          }
+        },
+        {
+          "notify": {
+            "to": "$row.contractor.user",
+            "title": "Quote rejected: {title}",
+            "body": "{$note}",
+            "kind": "approvals"
+          }
+        }
+      ]
+    },
+    {
+      "action": "start",
+      "label": "Start work",
+      "from": [
+        "ACCEPTED",
+        "QUOTED",
+        "QUOTE_APPROVED"
+      ],
+      "to": "IN_PROGRESS",
+      "roles": "CONTRACTOR",
+      "pre": {
+        "where": [
+          {
+            "test": {
+              "any": [
+                {
+                  "$row.state": "QUOTE_APPROVED"
+                },
+                {
+                  "$row.state": "ACCEPTED",
+                  "$row.priority": "EMERGENCY"
+                },
+                {
+                  "$row.state": "QUOTED",
+                  "$row.quoteAmount": {
+                    "lte": 25000
+                  }
+                }
+              ]
+            },
+            "message": "Work can start only after approval, for a quote of £250 or less, or for an emergency"
+          }
+        ]
+      },
+      "effects": [
+        {
+          "notify": {
+            "to": "$row.reportedBy.user",
+            "title": "Work has started on \"{title}\"",
+            "kind": "progress"
+          }
+        }
+      ]
+    },
+    {
+      "action": "hold",
+      "label": "Put on hold",
+      "from": [
+        "IN_PROGRESS"
+      ],
+      "to": "ON_HOLD",
+      "roles": "CONTRACTOR|MANAGER",
+      "pre": {
+        "requireNote": "Why is it on hold?"
+      },
+      "effects": [
+        {
+          "set": {
+            "holdReason": "$note"
+          }
+        },
+        {
+          "notify": {
+            "to": "$row.reportedBy.user",
+            "title": "Repair \"{title}\" is on hold",
+            "kind": "progress"
+          }
+        }
+      ]
+    },
+    {
+      "action": "resume",
+      "label": "Resume work",
+      "from": [
+        "ON_HOLD"
+      ],
+      "to": "IN_PROGRESS",
+      "roles": "CONTRACTOR|MANAGER",
+      "effects": [
+        {
+          "notify": {
+            "to": "$row.reportedBy.user",
+            "title": "Work resumed on \"{title}\"",
+            "kind": "progress"
+          }
+        }
+      ]
+    },
+    {
+      "action": "complete",
+      "label": "Mark work done",
+      "from": [
+        "IN_PROGRESS"
+      ],
+      "to": "COMPLETED",
+      "roles": "CONTRACTOR",
+      "input": {
+        "finalCost": {
+          "type": "money",
+          "min": 0,
+          "label": "Final cost"
+        }
+      },
+      "pre": {
+        "requireNote": "Describe the work completed"
+      },
+      "effects": [
+        {
+          "set": {
+            "completedAt": "$now",
+            "completionNote": "$note",
+            "finalCost": "$input.finalCost"
+          }
+        },
+        {
+          "create": "JobUpdate",
+          "data": {
+            "repairRequest": "$row.id",
+            "author": "$actor.id",
+            "message": "$note",
+            "visibleToTenant": true,
+            "postedAt": "$now"
+          }
+        },
+        {
+          "notify": {
+            "to": {
+              "roles": [
+                "MANAGER"
+              ]
+            },
+            "title": "Work done: {title}",
+            "kind": "jobs"
+          }
+        },
+        {
+          "notify": {
+            "to": "$row.reportedBy.user",
+            "title": "Work is done on \"{title}\". Please confirm it is fixed.",
+            "kind": "progress"
+          }
+        }
+      ]
+    },
+    {
+      "action": "confirm",
+      "label": "Confirm fixed",
+      "from": [
+        "COMPLETED"
+      ],
+      "to": "CLOSED",
+      "roles": "TENANT|MANAGER",
+      "effects": [
+        {
+          "notify": {
+            "to": "$row.reportedBy.user",
+            "title": "Repair \"{title}\" is closed",
+            "kind": "progress"
+          }
+        }
+      ]
+    },
+    {
+      "action": "reopen",
+      "label": "Not fixed, reopen",
+      "from": [
+        "COMPLETED"
+      ],
+      "to": "IN_PROGRESS",
+      "roles": "TENANT|MANAGER",
+      "pre": {
+        "requireNote": "What is still wrong?"
+      },
+      "effects": [
+        {
+          "set": {
+            "completedAt": null,
+            "reopenReason": "$note"
+          }
+        },
+        {
+          "notify": {
+            "to": "$row.contractor.user",
+            "title": "Repair reopened: {title}",
+            "body": "{$note}",
+            "kind": "jobs"
+          }
+        }
+      ]
+    },
+    {
+      "action": "cancel",
+      "label": "Cancel request",
+      "from": [
+        "REPORTED",
+        "ASSIGNED"
+      ],
+      "to": "CANCELLED",
+      "roles": "TENANT|MANAGER",
+      "pre": {
+        "requireNote": "Why cancel?"
+      },
+      "effects": [
+        {
+          "set": {
+            "cancelReason": "$note"
+          }
+        },
+        {
+          "notify": {
+            "to": "$row.reportedBy.user",
+            "title": "Repair \"{title}\" was cancelled",
+            "kind": "progress"
+          }
+        }
+      ],
+      "ui": {
+        "confirm": "Cancel this request?",
+        "danger": true
+      }
+    }
+  ],
+  "procedures": [
+    {
+      "name": "reportRepair",
+      "label": "Report a repair",
+      "roles": "TENANT",
+      "input": {
+        "title": {
+          "type": "string",
+          "required": true,
+          "max": 200,
+          "label": "What is wrong"
+        },
+        "description": {
+          "type": "text",
+          "required": true,
+          "label": "Details"
+        },
+        "category": {
+          "type": "enumOf",
+          "of": "RepairRequest.category",
+          "required": true
+        },
+        "priority": {
+          "type": "enumOf",
+          "of": "RepairRequest.priority",
+          "required": true,
+          "label": "Urgency"
+        },
+        "preferredAccess": {
+          "type": "string",
+          "label": "When can the contractor come in"
+        }
+      },
+      "steps": [
+        {
+          "create": "RepairRequest",
+          "data": {
+            "title": "$input.title",
+            "description": "$input.description",
+            "category": "$input.category",
+            "priority": "$input.priority",
+            "preferredAccess": "$input.preferredAccess",
+            "flat": "$actor.tenant.flat",
+            "reportedBy": "$actor.tenant.id"
+          },
+          "as": "r"
+        },
+        {
+          "if": {
+            "$input.priority": "EMERGENCY"
+          },
+          "then": [
+            {
+              "notify": {
+                "to": {
+                  "roles": [
+                    "MANAGER"
+                  ]
+                },
+                "title": "EMERGENCY repair reported: {$input.title}",
+                "kind": "requests"
+              }
+            }
+          ],
+          "else": [
+            {
+              "notify": {
+                "to": {
+                  "roles": [
+                    "MANAGER"
+                  ]
+                },
+                "title": "New repair reported: {$input.title}",
+                "kind": "requests"
+              }
+            }
+          ]
+        }
+      ],
+      "returns": {
+        "id": "$r.id",
+        "message": "Repair reported."
+      }
+    },
+    {
+      "name": "postUpdate",
+      "label": "Post update",
+      "subject": "RepairRequest",
+      "roles": "CONTRACTOR|MANAGER",
+      "input": {
+        "message": {
+          "type": "text",
+          "required": true,
+          "label": "Update"
+        },
+        "visibleToTenant": {
+          "type": "boolean",
+          "label": "Visible to tenant",
+          "default": true
+        }
+      },
+      "steps": [
+        {
+          "create": "JobUpdate",
+          "data": {
+            "repairRequest": "$row.id",
+            "author": "$actor.id",
+            "message": "$input.message",
+            "visibleToTenant": "$input.visibleToTenant",
+            "postedAt": "$now"
+          },
+          "as": "u"
+        },
+        {
+          "if": {
+            "$input.visibleToTenant": true
+          },
+          "then": [
+            {
+              "notify": {
+                "to": "$row.reportedBy.user",
+                "title": "New update on \"{title}\"",
+                "body": "{$input.message}",
+                "kind": "progress"
+              }
+            }
+          ]
+        }
+      ],
+      "returns": {
+        "id": "$u.id",
+        "message": "Update posted."
+      }
+    }
+  ]
+}

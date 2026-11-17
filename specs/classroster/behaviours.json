@@ -1,0 +1,926 @@
+{
+  "rules": [
+    {
+      "id": "R1",
+      "text": "A member can hold only one active booking (booked or on the waitlist) per session.",
+      "kind": "validation",
+      "mechanism": "workflow",
+      "why": "Stops one member taking several places in the same class."
+    },
+    {
+      "id": "R2",
+      "text": "A session's confirmed bookings can never go over its capacity; once it is full, new bookings go on the waitlist, and nobody is moved off the waitlist unless a place is free.",
+      "kind": "validation",
+      "mechanism": "workflow",
+      "why": "The room only fits so many people."
+    },
+    {
+      "id": "R3",
+      "text": "Members can only see and cancel their own bookings.",
+      "kind": "permission",
+      "mechanism": "capability",
+      "why": "Members' bookings are private."
+    },
+    {
+      "id": "R4",
+      "text": "Trainers see attendee lists only for the sessions they lead.",
+      "kind": "permission",
+      "mechanism": "capability",
+      "why": "Trainers need their own class lists, not everyone's."
+    },
+    {
+      "id": "R5",
+      "text": "Members cannot book a session that has already started, been completed or been cancelled.",
+      "kind": "validation",
+      "mechanism": "workflow",
+      "why": "You can't join a class that is over or not running."
+    },
+    {
+      "id": "R6",
+      "text": "A member can cancel their own booking up to 2 hours before the session starts (exactly 2 hours before is still allowed); after that only the manager can cancel it.",
+      "kind": "validation",
+      "mechanism": "workflow",
+      "why": "Late cancellations leave places the gym can't fill."
+    },
+    {
+      "id": "R7",
+      "text": "When a confirmed booking is cancelled and a place frees up, the person who joined the waitlist first is moved to booked automatically.",
+      "kind": "automation",
+      "mechanism": "workflow",
+      "why": "Freed places get filled without the manager doing anything."
+    },
+    {
+      "id": "R8",
+      "text": "Every class costs exactly one credit, taken when the member books; a member with no usable credit cannot book or join a waitlist.",
+      "kind": "computation",
+      "mechanism": "workflow",
+      "why": "Classes are paid for with credits."
+    },
+    {
+      "id": "R9",
+      "text": "When a member cancels in time (2 hours or more before the start), the credit is returned automatically and the booking is marked credit returned.",
+      "kind": "computation",
+      "mechanism": "workflow",
+      "why": "Members who give notice keep their credit."
+    },
+    {
+      "id": "R10",
+      "text": "A booking marked attended or no-show keeps its credit used.",
+      "kind": "computation",
+      "mechanism": "workflow",
+      "why": "A held place that wasn't used is still paid for."
+    },
+    {
+      "id": "R11",
+      "text": "A credit pack purchase starts as awaiting payment and its credits can only be used once the payment is confirmed; on confirmation the purchase gets the pack's full number of credits.",
+      "kind": "automation",
+      "mechanism": "workflow",
+      "why": "Credits are only given for packs that are paid."
+    },
+    {
+      "id": "R12",
+      "text": "The credit for a booking comes from the member's oldest (earliest purchased) paid, unexpired pack that still has credits left.",
+      "kind": "computation",
+      "mechanism": "workflow",
+      "why": "Uses up credits that will expire soonest first."
+    },
+    {
+      "id": "R13",
+      "text": "Credits in a pack that is past its expiry date or marked expired cannot be used.",
+      "kind": "validation",
+      "mechanism": "workflow",
+      "why": "Packs are only valid for a set time."
+    },
+    {
+      "id": "R14",
+      "text": "A pack's expiry date is the purchase date plus the pack's validity in days; packs with no validity never expire.",
+      "kind": "computation",
+      "mechanism": "workflow",
+      "why": "Sets when a member's credits run out."
+    },
+    {
+      "id": "R15",
+      "text": "For cancellations inside the 2-hour window, or made by the manager, only the manager decides whether the credit is returned.",
+      "kind": "permission",
+      "mechanism": "workflow",
+      "why": "Late-cancel credit refunds are the gym's call."
+    },
+    {
+      "id": "R16",
+      "text": "Only the manager can move someone off the waitlist by hand, cancel a session or refund or expire a pack; only trainers and the manager can mark attendance or complete a session.",
+      "kind": "permission",
+      "mechanism": "capability",
+      "why": "Each step belongs to the person responsible for it."
+    },
+    {
+      "id": "R17",
+      "text": "The manager must give a reason to cancel a session; cancelling it cancels all its booked and waitlisted bookings and returns every one of their credits.",
+      "kind": "automation",
+      "mechanism": "workflow",
+      "why": "Members shouldn't pay for a class the gym called off."
+    },
+    {
+      "id": "R18",
+      "text": "A trainer can mark attendance and complete only the sessions they lead.",
+      "kind": "permission",
+      "mechanism": "workflow",
+      "why": "Only the trainer in the room knows who came."
+    },
+    {
+      "id": "R19",
+      "text": "A session must end after it starts; when created, its end defaults to the start plus the class's duration.",
+      "kind": "validation",
+      "mechanism": "workflow",
+      "why": "A session needs a real time slot."
+    },
+    {
+      "id": "R20",
+      "text": "A session's capacity defaults to its class's default capacity and must be at least 1.",
+      "kind": "validation",
+      "mechanism": "workflow",
+      "why": "Every session needs places to book."
+    },
+    {
+      "id": "R21",
+      "text": "A session's capacity cannot be lowered below the number of confirmed bookings it already has.",
+      "kind": "validation",
+      "mechanism": "workflow",
+      "why": "Members already booked keep their place."
+    },
+    {
+      "id": "R22",
+      "text": "The manager must give a reason to refund a pack; once refunded, its remaining credits can no longer be used.",
+      "kind": "validation",
+      "mechanism": "workflow",
+      "why": "A refunded pack has been given back."
+    },
+    {
+      "id": "R23",
+      "text": "Members can only buy packs that are on sale.",
+      "kind": "validation",
+      "mechanism": "workflow",
+      "why": "Withdrawn packs can't be sold."
+    },
+    {
+      "id": "R24",
+      "text": "The amount paid for a purchase is the pack's price at the time it is bought.",
+      "kind": "computation",
+      "mechanism": "workflow",
+      "why": "Later price changes don't change past purchases."
+    },
+    {
+      "id": "R25",
+      "text": "Members sign themselves up; trainers join only by the manager's invite; only the manager manages accounts.",
+      "kind": "permission",
+      "mechanism": "capability",
+      "why": "Staff accounts are controlled by the gym."
+    },
+    {
+      "id": "R26",
+      "text": "Members can only see their own profile, credits and purchases.",
+      "kind": "permission",
+      "mechanism": "capability",
+      "why": "Member details and payments are private."
+    },
+    {
+      "id": "R27",
+      "text": "A member gets an in-app notice when their booking is confirmed, when they are moved off the waitlist, when a session they booked is cancelled by the gym and when their pack payment is confirmed.",
+      "kind": "automation",
+      "mechanism": "workflow",
+      "why": "Members need to know what happened to their place and credits."
+    },
+    {
+      "id": "R28",
+      "text": "A waitlisted booking holds a credit; cancelling a waitlisted booking, at any time and by anyone, always returns the credit.",
+      "kind": "computation",
+      "mechanism": "workflow",
+      "why": "A waitlist place that never became a class place costs nothing."
+    },
+    {
+      "id": "R29",
+      "text": "The public timetable shows upcoming scheduled sessions and places left but never who is booked; booking needs a member sign-in.",
+      "kind": "permission",
+      "mechanism": "capability",
+      "why": "Visitors can browse but members' names stay private."
+    },
+    {
+      "id": "R30",
+      "text": "Attendance and no-shows can only be marked once the session has started.",
+      "kind": "validation",
+      "mechanism": "workflow",
+      "why": "You can't know who came before the class begins."
+    },
+    {
+      "id": "R31",
+      "text": "A returned credit goes back to the pack it was taken from.",
+      "kind": "computation",
+      "mechanism": "workflow",
+      "why": "Keeps each pack's credits left and expiry correct."
+    }
+  ],
+  "calculations": [
+    {
+      "id": "K1",
+      "name": "Pack expiry day",
+      "formula": "purchasedDay + validDays",
+      "examples": [
+        {
+          "given": {
+            "purchasedDay": 100,
+            "validDays": 60
+          },
+          "expect": 160
+        },
+        {
+          "given": {
+            "purchasedDay": 100,
+            "validDays": 1
+          },
+          "expect": 101
+        }
+      ]
+    },
+    {
+      "id": "K2",
+      "name": "Credits left after a booking",
+      "formula": "creditsRemaining - 1",
+      "examples": [
+        {
+          "given": {
+            "creditsRemaining": 10
+          },
+          "expect": 9
+        },
+        {
+          "given": {
+            "creditsRemaining": 1
+          },
+          "expect": 0
+        }
+      ]
+    },
+    {
+      "id": "K3",
+      "name": "Credits left after a credit is returned",
+      "formula": "creditsRemaining + 1",
+      "examples": [
+        {
+          "given": {
+            "creditsRemaining": 9
+          },
+          "expect": 10
+        },
+        {
+          "given": {
+            "creditsRemaining": 0
+          },
+          "expect": 1
+        }
+      ]
+    },
+    {
+      "id": "K4",
+      "name": "Credits given when payment is confirmed",
+      "formula": "packCredits",
+      "examples": [
+        {
+          "given": {
+            "packCredits": 10
+          },
+          "expect": 10
+        },
+        {
+          "given": {
+            "packCredits": 1
+          },
+          "expect": 1
+        }
+      ]
+    },
+    {
+      "id": "K5",
+      "name": "Latest member cancellation time (minutes)",
+      "formula": "startsAtMinutes - 120",
+      "examples": [
+        {
+          "given": {
+            "startsAtMinutes": 600
+          },
+          "expect": 480
+        },
+        {
+          "given": {
+            "startsAtMinutes": 120
+          },
+          "expect": 0
+        }
+      ]
+    },
+    {
+      "id": "K6",
+      "name": "Places left",
+      "formula": "max(0, capacity - confirmedBookings)",
+      "examples": [
+        {
+          "given": {
+            "capacity": 12,
+            "confirmedBookings": 5
+          },
+          "expect": 7
+        },
+        {
+          "given": {
+            "capacity": 12,
+            "confirmedBookings": 12
+          },
+          "expect": 0
+        }
+      ]
+    },
+    {
+      "id": "K7",
+      "name": "Fill level (percent)",
+      "formula": "round(confirmedBookings * 100 / capacity)",
+      "examples": [
+        {
+          "given": {
+            "confirmedBookings": 6,
+            "capacity": 12
+          },
+          "expect": 50
+        },
+        {
+          "given": {
+            "confirmedBookings": 3,
+            "capacity": 7
+          },
+          "expect": 43
+        },
+        {
+          "given": {
+            "confirmedBookings": 0,
+            "capacity": 12
+          },
+          "expect": 0
+        },
+        {
+          "given": {
+            "confirmedBookings": 12,
+            "capacity": 12
+          },
+          "expect": 100
+        }
+      ]
+    },
+    {
+      "id": "K8",
+      "name": "Default session end (minutes)",
+      "formula": "startsAtMinutes + durationMinutes",
+      "examples": [
+        {
+          "given": {
+            "startsAtMinutes": 540,
+            "durationMinutes": 45
+          },
+          "expect": 585
+        },
+        {
+          "given": {
+            "startsAtMinutes": 1395,
+            "durationMinutes": 45
+          },
+          "expect": 1440
+        }
+      ]
+    },
+    {
+      "id": "K9",
+      "name": "Amount paid for a pack (cents)",
+      "formula": "packPrice",
+      "examples": [
+        {
+          "given": {
+            "packPrice": 4500
+          },
+          "expect": 4500
+        },
+        {
+          "given": {
+            "packPrice": 0
+          },
+          "expect": 0
+        }
+      ]
+    }
+  ],
+  "journeys": [
+    {
+      "id": "J1",
+      "role": "member",
+      "title": "Book a class",
+      "steps": [
+        "Browse the timetable by day",
+        "Pick a session",
+        "Book it, or join the waitlist if it is full",
+        "See it under My bookings"
+      ],
+      "cases": [
+        "C1",
+        "C2",
+        "C3",
+        "C4",
+        "C5",
+        "C6",
+        "C23",
+        "C24",
+        "C25",
+        "C35"
+      ]
+    },
+    {
+      "id": "J2",
+      "role": "member",
+      "title": "Cancel a booking",
+      "steps": [
+        "Open My bookings",
+        "Pick an upcoming booking",
+        "Cancel it",
+        "See the credit back under My credits"
+      ],
+      "cases": [
+        "C7",
+        "C8",
+        "C9",
+        "C12",
+        "C13",
+        "C14",
+        "C15",
+        "C34",
+        "C37"
+      ]
+    },
+    {
+      "id": "J3",
+      "role": "member",
+      "title": "Buy a credit pack",
+      "steps": [
+        "Open My credits",
+        "Choose a pack on sale",
+        "Confirm the payment",
+        "See the credits and expiry date"
+      ],
+      "cases": [
+        "C20",
+        "C21",
+        "C22",
+        "C30",
+        "C31",
+        "C33"
+      ]
+    },
+    {
+      "id": "J4",
+      "role": "trainer",
+      "title": "Check who is coming and mark attendance",
+      "steps": [
+        "Open My sessions",
+        "Open today's session",
+        "See the attendee list",
+        "Mark each person attended or no-show",
+        "Mark the session completed"
+      ],
+      "cases": [
+        "C16",
+        "C17",
+        "C18",
+        "C19",
+        "C36",
+        "C39"
+      ]
+    },
+    {
+      "id": "J5",
+      "role": "manager",
+      "title": "Run the timetable",
+      "steps": [
+        "Create classes",
+        "Schedule sessions with a trainer, time and capacity",
+        "Watch fill levels on the schedule",
+        "Cancel a session if needed",
+        "Invite trainers"
+      ],
+      "cases": [
+        "C26",
+        "C27",
+        "C28",
+        "C32",
+        "C38",
+        "C40",
+        "C41"
+      ]
+    },
+    {
+      "id": "J6",
+      "role": "manager",
+      "title": "Handle late cancellations and refunds",
+      "steps": [
+        "Open the booking",
+        "Cancel it and decide whether the credit comes back",
+        "Refund a pack with a reason"
+      ],
+      "cases": [
+        "C10",
+        "C11",
+        "C29"
+      ]
+    }
+  ],
+  "cases": [
+    {
+      "id": "C1",
+      "title": "Priya books a spin session with free places",
+      "rules": [
+        "R8",
+        "R12",
+        "R2",
+        "R27"
+      ],
+      "kind": "happy",
+      "expect": "Spin has capacity 12 and 5 booked. Priya's booking is Booked, the session has 6 confirmed and 6 places left, her pack goes from 10 to 9 credits left, and she gets a booking-confirmed notice."
+    },
+    {
+      "id": "C2",
+      "title": "Priya tries to book the same session twice",
+      "rules": [
+        "R1"
+      ],
+      "kind": "refusal",
+      "expect": "The second booking is refused; she still has one booking for the session and 9 credits left."
+    },
+    {
+      "id": "C3",
+      "title": "Priya books a full Saturday class",
+      "rules": [
+        "R2",
+        "R28"
+      ],
+      "kind": "happy",
+      "expect": "Saturday has capacity 12 and 12 booked. Priya's booking is On waitlist, the session still has 12 confirmed, and her pack goes from 10 to 9 credits left."
+    },
+    {
+      "id": "C4",
+      "title": "Booking a session that started 10 minutes ago",
+      "rules": [
+        "R5"
+      ],
+      "kind": "refusal",
+      "expect": "The booking is refused and Priya's credits stay at 10."
+    },
+    {
+      "id": "C5",
+      "title": "Booking a cancelled session",
+      "rules": [
+        "R5"
+      ],
+      "kind": "refusal",
+      "expect": "The booking is refused and no booking is created."
+    },
+    {
+      "id": "C6",
+      "title": "Booking with no credits",
+      "rules": [
+        "R8"
+      ],
+      "kind": "refusal",
+      "expect": "A member whose only pack has 0 credits left cannot book or join the waitlist; no booking is created."
+    },
+    {
+      "id": "C7",
+      "title": "Priya cancels 3 hours before the class",
+      "rules": [
+        "R6",
+        "R9"
+      ],
+      "kind": "happy",
+      "expect": "The booking is Cancelled, marked credit returned, and her pack goes from 9 back to 10 credits left."
+    },
+    {
+      "id": "C8",
+      "title": "Priya cancels exactly 2 hours before",
+      "rules": [
+        "R6",
+        "R9"
+      ],
+      "kind": "edge",
+      "expect": "For a 10:00 class, cancelling at 08:00 is allowed; the booking is Cancelled and her credits go from 9 to 10."
+    },
+    {
+      "id": "C9",
+      "title": "Priya tries to cancel 1 hour 59 minutes before",
+      "rules": [
+        "R6"
+      ],
+      "kind": "refusal",
+      "expect": "For a 10:00 class, cancelling at 08:01 is refused; the booking stays Booked and her credits stay at 9."
+    },
+    {
+      "id": "C10",
+      "title": "Manager cancels a late booking without returning the credit",
+      "rules": [
+        "R15"
+      ],
+      "kind": "happy",
+      "expect": "Elena cancels Priya's booking 30 minutes before start and chooses no refund; the booking is Cancelled, not marked credit returned, and Priya stays at 9 credits."
+    },
+    {
+      "id": "C11",
+      "title": "Manager cancels a late booking and returns the credit",
+      "rules": [
+        "R15",
+        "R31"
+      ],
+      "kind": "happy",
+      "expect": "Elena chooses to return the credit; the booking is Cancelled, marked credit returned, and Priya's pack goes from 9 to 10."
+    },
+    {
+      "id": "C12",
+      "title": "Member tries to see another member's bookings",
+      "rules": [
+        "R3"
+      ],
+      "kind": "refusal",
+      "expect": "Priya cannot see or open another member's bookings; My bookings shows only her own."
+    },
+    {
+      "id": "C13",
+      "title": "Member tries to cancel another member's booking",
+      "rules": [
+        "R3"
+      ],
+      "kind": "refusal",
+      "expect": "The cancel is refused and the other booking stays Booked."
+    },
+    {
+      "id": "C14",
+      "title": "A place frees up and the first waitlisted person moves in",
+      "rules": [
+        "R7"
+      ],
+      "kind": "happy",
+      "expect": "Capacity 12, 12 booked, waitlist A (joined 09:00) then B (joined 09:05). One booked member cancels: A becomes Booked, B stays On waitlist, and the session has 12 confirmed."
+    },
+    {
+      "id": "C15",
+      "title": "Cancelling a waitlisted booking late",
+      "rules": [
+        "R28"
+      ],
+      "kind": "edge",
+      "expect": "Priya cancels her waitlisted booking 30 minutes before start; it is Cancelled, marked credit returned, her credits go from 9 to 10, and nobody is promoted."
+    },
+    {
+      "id": "C16",
+      "title": "Trainer sees only his own sessions",
+      "rules": [
+        "R4"
+      ],
+      "kind": "refusal",
+      "expect": "Marcus sees attendee lists for his HIIT and strength sessions; opening another trainer's yoga session attendee list is refused."
+    },
+    {
+      "id": "C17",
+      "title": "Trainer marks a member attended",
+      "rules": [
+        "R10",
+        "R18"
+      ],
+      "kind": "happy",
+      "expect": "Marcus marks Priya Attended in his started session; her credits stay at 9."
+    },
+    {
+      "id": "C18",
+      "title": "Trainer marks a no-show",
+      "rules": [
+        "R10"
+      ],
+      "kind": "happy",
+      "expect": "The booking becomes No-show, is not marked credit returned, and the member's credits stay at 9."
+    },
+    {
+      "id": "C19",
+      "title": "Trainer tries to mark attendance in another trainer's session",
+      "rules": [
+        "R18"
+      ],
+      "kind": "refusal",
+      "expect": "Refused; the booking stays Booked."
+    },
+    {
+      "id": "C20",
+      "title": "Pack awaiting payment can't be used",
+      "rules": [
+        "R11"
+      ],
+      "kind": "refusal",
+      "expect": "A member whose only pack is Awaiting payment cannot book; no booking is created."
+    },
+    {
+      "id": "C21",
+      "title": "Payment confirmed for a 10-credit pack valid 60 days",
+      "rules": [
+        "R11",
+        "R14",
+        "R27"
+      ],
+      "kind": "happy",
+      "expect": "Bought on 2026-03-01: the purchase becomes Paid with 10 credits left and expires on 2026-04-30, and the member gets a payment-confirmed notice."
+    },
+    {
+      "id": "C22",
+      "title": "Pack with no validity",
+      "rules": [
+        "R14"
+      ],
+      "kind": "edge",
+      "expect": "A confirmed pack with no validity days has no expiry date and its credits stay usable."
+    },
+    {
+      "id": "C23",
+      "title": "Credits come from the oldest pack first",
+      "rules": [
+        "R12"
+      ],
+      "kind": "happy",
+      "expect": "Pack A bought 5 Jan has 2 left, pack B bought 1 Feb has 10 left; a booking leaves A with 1 and B with 10."
+    },
+    {
+      "id": "C24",
+      "title": "Expired pack is skipped",
+      "rules": [
+        "R13",
+        "R12"
+      ],
+      "kind": "edge",
+      "expect": "Pack A expired 1 Mar with 3 left, pack B has 5 left; booking on 2 Mar leaves A at 3 and B at 4."
+    },
+    {
+      "id": "C25",
+      "title": "Only expired credits left",
+      "rules": [
+        "R13"
+      ],
+      "kind": "refusal",
+      "expect": "A member whose only credits are in a pack past its expiry date cannot book; no booking is created."
+    },
+    {
+      "id": "C26",
+      "title": "Manager cancels a session",
+      "rules": [
+        "R17",
+        "R16",
+        "R27"
+      ],
+      "kind": "happy",
+      "expect": "With reason 'Trainer ill', a session with 8 booked and 2 waitlisted becomes Cancelled; all 10 bookings are Cancelled, marked credit returned, each member gets 1 credit back and a session-cancelled notice. Without a reason the cancel is refused, and a trainer trying to cancel it is refused."
+    },
+    {
+      "id": "C27",
+      "title": "Session ending before it starts",
+      "rules": [
+        "R19"
+      ],
+      "kind": "refusal",
+      "expect": "A session starting 10:00 and ending 09:30 is not saved. A new 45-minute class session starting 09:00 defaults to ending 09:45."
+    },
+    {
+      "id": "C28",
+      "title": "Lowering capacity below bookings",
+      "rules": [
+        "R21"
+      ],
+      "kind": "refusal",
+      "expect": "A session with 10 confirmed cannot be set to capacity 8; it stays at 12. Setting it to 10 is allowed."
+    },
+    {
+      "id": "C29",
+      "title": "Manager refunds a pack",
+      "rules": [
+        "R22",
+        "R16"
+      ],
+      "kind": "happy",
+      "expect": "With a reason, the pack with 4 credits left becomes Refunded; those 4 credits can no longer be used and a booking with no other pack is refused. Without a reason the refund is refused."
+    },
+    {
+      "id": "C30",
+      "title": "Buying a pack that is not on sale",
+      "rules": [
+        "R23"
+      ],
+      "kind": "refusal",
+      "expect": "No purchase is created for a pack whose On sale is off."
+    },
+    {
+      "id": "C31",
+      "title": "Amount paid matches the pack price",
+      "rules": [
+        "R24"
+      ],
+      "kind": "happy",
+      "expect": "Buying a 45.00 pack records 45.00 paid; later changing the pack price to 50.00 leaves the purchase at 45.00."
+    },
+    {
+      "id": "C32",
+      "title": "Manager invites a trainer",
+      "rules": [
+        "R25"
+      ],
+      "kind": "happy",
+      "expect": "Elena invites a new trainer who can then sign in as a trainer; a member trying to invite someone is refused."
+    },
+    {
+      "id": "C33",
+      "title": "Member tries to see another member's credits",
+      "rules": [
+        "R26"
+      ],
+      "kind": "refusal",
+      "expect": "Priya sees only her own credits, purchases and profile; another member's are refused."
+    },
+    {
+      "id": "C34",
+      "title": "Moved off the waitlist notice",
+      "rules": [
+        "R27",
+        "R7"
+      ],
+      "kind": "happy",
+      "expect": "When Priya is moved from the waitlist to Booked, she gets an in-app notice saying so."
+    },
+    {
+      "id": "C35",
+      "title": "Visitor views the public timetable",
+      "rules": [
+        "R29"
+      ],
+      "kind": "happy",
+      "expect": "A visitor sees upcoming scheduled sessions and places left, sees no member names, and is asked to sign up to book."
+    },
+    {
+      "id": "C36",
+      "title": "Marking attendance before the session starts",
+      "rules": [
+        "R30"
+      ],
+      "kind": "refusal",
+      "expect": "Marking attended at 08:50 for a 09:00 session is refused; the booking stays Booked."
+    },
+    {
+      "id": "C37",
+      "title": "Returned credit goes back to its own pack",
+      "rules": [
+        "R31",
+        "R9"
+      ],
+      "kind": "edge",
+      "expect": "A credit taken from pack A (A at 1, B at 10) and returned on a timely cancel leaves A at 2 and B at 10."
+    },
+    {
+      "id": "C38",
+      "title": "Manager tries to promote from a full session",
+      "rules": [
+        "R2",
+        "R16"
+      ],
+      "kind": "refusal",
+      "expect": "With 12 of 12 booked, moving a waitlisted member to Booked is refused; it stays On waitlist and confirmed stays 12."
+    },
+    {
+      "id": "C39",
+      "title": "Member tries to mark attendance",
+      "rules": [
+        "R16"
+      ],
+      "kind": "refusal",
+      "expect": "A member cannot mark any booking attended or no-show, or complete a session."
+    },
+    {
+      "id": "C40",
+      "title": "Session capacity defaults from the class",
+      "rules": [
+        "R20"
+      ],
+      "kind": "happy",
+      "expect": "A new spin session for a class with default capacity 20 starts with capacity 20; capacity 0 is not saved."
+    },
+    {
+      "id": "C41",
+      "title": "Fill level on the schedule",
+      "rules": [
+        "R2"
+      ],
+      "kind": "happy",
+      "expect": "A session with capacity 12 and 6 confirmed shows 50% full and 6 places left; waitlisted bookings are not counted."
+    }
+  ]
+}

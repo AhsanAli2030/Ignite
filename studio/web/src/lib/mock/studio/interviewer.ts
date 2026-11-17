@@ -1,9 +1,10 @@
 /**
- * A scripted stand-in for the Interviewer (the real one is the Claude Messages API with the
- * update_brief and ask tools). It turns an answer into Brief patches for the dimension that was
- * asked, then asks about the new weakest dimension, so the prototype behaves like the real loop.
+ * A scripted stand-in for the Interviewer (the real one reads the description with Claude and writes the whole
+ * brief, then shows one form or finishes). openingTurn fills the brief from the description with defaults and, for a
+ * short one, asks a small form; answersTurn records the answers and finishes. The old one-at-a-time interviewTurn
+ * stays for older mock transcripts.
  */
-import { coverage, type Brief, type BriefPatch, type DimensionKey } from 'studio-shared';
+import { coverage, type AnswersBody, type Brief, type BriefPatch, type DimensionKey, type InterviewQuestion } from 'studio-shared';
 
 const camel = (s: string) =>
   s.trim().toLowerCase().replace(/[^a-z0-9]+(.)/g, (_, c: string) => c.toUpperCase()).replace(/[^a-zA-Z0-9]/g, '').replace(/^[^a-z]+/, '') || 'item';
@@ -30,7 +31,8 @@ function patchesFor(b: Brief, dim: DimensionKey, answer: string): BriefPatch[] {
     case 'purpose':
       return b.app.audience ? [{ path: 'app.oneLiner', value: answer }] : [{ path: 'app.audience', value: auto ? 'The team that runs the work day to day' : answer }];
     case 'roles': {
-      const names = auto ? ['Admin', 'Member'] : list(answer);
+      // roles come from the person's words; deciding for them gives the one team that does the work, never an admin
+      const names = auto ? ['Team'] : list(answer);
       return names.filter((n) => !b.roles.some((r) => r.key === camel(n))).map((n, i) => ({
         path: 'roles.-', value: { key: camel(n.replace(/s$/, '')), label: title(n.replace(/s$/, '')), description: `${title(n)} — from the interview`, staff: i === 0 || !/client|customer|patient|tenant|family/i.test(n) },
       }));
@@ -80,7 +82,7 @@ function patchesFor(b: Brief, dim: DimensionKey, answer: string): BriefPatch[] {
 
 const QUESTIONS: Record<DimensionKey, (b: Brief) => { q: string; s: string[] }> = {
   purpose: (b) => ({ q: `In one sentence, who is ${b.app.name || 'this'} for and what does it save them?`, s: [] }),
-  roles: () => ({ q: 'Who will use it? Name each kind of person — staff and anyone outside the team.', s: ['Admins and members', 'Staff and customers', 'Decide for me'] }),
+  roles: () => ({ q: 'Who will use it? Name each kind of person — staff and anyone outside the team.', s: ['Staff and customers', 'Just my team', 'Decide for me'] }),
   records: () => ({ q: 'What are the main things it keeps track of? Name three or four.', s: ['Requests, tasks and comments', 'Customers, orders and invoices', 'Decide for me'] }),
   lifecycles: (b) => {
     const r = b.records.find((x) => !b.lifecycles.some((l) => l.record === x.key));
@@ -107,4 +109,50 @@ export function interviewTurn(brief: Brief, askedAbout: DimensionKey | null, ans
   }
   const { q, s } = QUESTIONS[cov.weakest](next);
   return { brief: next, patches, dimension: cov.weakest, suggestions: s, question: q };
+}
+
+/** The people a description names, or the one team that does the work. */
+function rolesIn(line: string): string[] {
+  const found = ['Staff', 'Customer', 'Client', 'Patient', 'Member', 'Manager', 'Driver', 'Teacher', 'Student', 'Tenant']
+    .filter((r) => new RegExp(`\\b${r}s?\\b`, 'i').test(line));
+  return found.length ? found : ['Team'];
+}
+
+const apply = (b: Brief, patches: BriefPatch[], fn: (b: Brief, p: BriefPatch) => Brief) => patches.reduce(fn, b);
+
+/**
+ * Reads a description: the brief filled with defaults (roles only from its words), and a short form when the
+ * description is short. A long one goes straight to a finished brief.
+ */
+export function openingTurn(brief: Brief, line: string, fn: (b: Brief, p: BriefPatch) => Brief) {
+  let b = brief;
+  const patches: BriefPatch[] = [];
+  const add = (ps: BriefPatch[]) => { patches.push(...ps); b = apply(b, ps, fn); };
+  add([{ path: 'app.audience', value: 'The people who run the work day to day' }, { path: 'app.publicSite', value: 'none' }]);
+  add(patchesFor(b, 'roles', rolesIn(line).join(', ')));
+  add(patchesFor(b, 'records', 'Decide for me'));
+  add(patchesFor(b, 'lifecycles', 'Decide for me'));
+  add(patchesFor(b, 'rules', 'Decide for me'));
+  add(patchesFor(b, 'screens', ''));
+  add([{ path: 'design.direction', value: 'Studio designs an original look' }, { path: 'notNeeded', value: ['notifications', 'reports'] }]);
+  add(patchesFor(b, 'demo', ''));
+  const questions: InterviewQuestion[] = line.trim().length > 200 ? [] : [
+    { id: 'signOff', header: 'Sign-off', question: 'Does someone have to approve work before it counts as done?', dimension: 'lifecycles', multiSelect: false, recommended: 'No sign-off',
+      options: [{ label: 'No sign-off', description: 'Whoever does the work marks it done.' }, { label: 'A lead approves', description: 'A lead reviews and approves before it is done.' }] },
+    { id: 'outsiders', header: 'Outsiders', question: 'Should anyone outside the team see anything before signing in?', dimension: 'purpose', multiSelect: false, recommended: 'Nobody',
+      options: [{ label: 'Nobody', description: 'The app opens on its sign-in page.' }, { label: 'A public page', description: 'A page people can use without an account, such as a request form.' }] },
+  ];
+  return { brief: b, patches, questions };
+}
+
+/** Records the answers to a form, then the interview is done. */
+export function answersTurn(brief: Brief, questions: InterviewQuestion[], body: AnswersBody, fn: (b: Brief, p: BriefPatch) => Brief) {
+  const patches: BriefPatch[] = [];
+  for (const q of questions) {
+    const a = body.answers.find((x) => x.id === q.id);
+    const said = [...(a?.selected ?? []), ...(a?.other ? [a.other] : [])].join('; ');
+    if (said) patches.push({ path: 'rules.-', value: { text: `${q.header}: ${said}`, kind: 'validation' } });
+  }
+  if (body.note.trim()) patches.push({ path: 'openQuestions.-', value: body.note.trim() });
+  return { brief: apply(brief, patches, fn), patches };
 }

@@ -1,0 +1,496 @@
+{
+  "pages": [
+    {
+      "id": "sign-in",
+      "surface": "entry",
+      "path": "/",
+      "title": "Sign in",
+      "kind": "auth",
+      "about": "Sign-in to the owner's private notes; nothing else is public"
+    },
+    {
+      "id": "note-list",
+      "surface": "notes",
+      "path": "/notes",
+      "title": "My notes",
+      "kind": "list",
+      "entity": "Note",
+      "about": "All notes with pinned ones first; search by title or body, filter by notebook, tag, colour label and archived, start a new note",
+      "lead": "Everything you have written, pinned notes first",
+      "empty": "No notes yet. Write your first one.",
+      "custom": true
+    },
+    {
+      "id": "note-new",
+      "surface": "notes",
+      "path": "/notes/new",
+      "title": "New note",
+      "kind": "form",
+      "entity": "Note",
+      "about": "Create a note: title, notebook, body, tags, colour label, reminder, pin",
+      "lead": "Jot something down"
+    },
+    {
+      "id": "note",
+      "surface": "notes",
+      "path": "/notes/[id]",
+      "title": "Note",
+      "roles": "OWNER",
+      "kind": "record",
+      "entity": "Note",
+      "about": "One note written in rich text with its checklist (add, tick off, reorder lines), file attachments drop zone, colour label picker, reminder, pin, and archive or restore",
+      "lead": "Write, tick off and file this note",
+      "custom": true,
+      "components": [
+        "checklist",
+        "fileDrop",
+        "colorPicker"
+      ]
+    },
+    {
+      "id": "note-edit",
+      "surface": "notes",
+      "path": "/notes/[id]/edit",
+      "title": "Edit",
+      "kind": "form",
+      "entity": "Note",
+      "about": "Edit a note's title, notebook, tags, reminder and pin",
+      "lead": "Change the details of this note"
+    },
+    {
+      "id": "pinned",
+      "surface": "notes",
+      "path": "/notes/pinned",
+      "title": "Pinned",
+      "kind": "list",
+      "entity": "Note",
+      "about": "Only pinned notes, with search and notebook filter",
+      "lead": "The notes you keep close",
+      "empty": "Nothing pinned. Pin a note to keep it here."
+    },
+    {
+      "id": "reminders",
+      "surface": "notes",
+      "path": "/notes/reminders",
+      "title": "Reminders",
+      "kind": "list",
+      "entity": "Note",
+      "about": "Notes with a reminder, soonest first, with the date and time each will alert",
+      "lead": "Notes that will nudge you",
+      "empty": "No reminders set. Add a reminder date to a note."
+    },
+    {
+      "id": "archive",
+      "surface": "notes",
+      "path": "/notes/archive",
+      "title": "Archive",
+      "kind": "list",
+      "entity": "Note",
+      "about": "Archived notes; search and open one to restore it",
+      "lead": "Notes put away but not lost",
+      "empty": "The archive is empty."
+    },
+    {
+      "id": "unfiled",
+      "surface": "notes",
+      "path": "/notes/unfiled",
+      "title": "Unfiled notes",
+      "kind": "list",
+      "entity": "Note",
+      "about": "Notes with no notebook, to open and file",
+      "lead": "Notes not in any notebook yet",
+      "empty": "Every note has a notebook."
+    },
+    {
+      "id": "note-files",
+      "surface": "notes",
+      "path": "/notes/files",
+      "title": "Notes with files",
+      "kind": "list",
+      "entity": "Note",
+      "about": "Notes that have attached files, to find a file again",
+      "lead": "Notes that carry attachments",
+      "empty": "No note has an attachment yet."
+    },
+    {
+      "id": "note-colours",
+      "surface": "notes",
+      "path": "/notes/colours",
+      "title": "By colour",
+      "kind": "list",
+      "entity": "Note",
+      "about": "Notes shown with their colour label, filter by one colour",
+      "lead": "Notes grouped by their colour label",
+      "empty": "No note has a colour label yet."
+    },
+    {
+      "id": "notebooks",
+      "surface": "notes",
+      "path": "/notes/notebooks",
+      "title": "Notebooks",
+      "kind": "list",
+      "entity": "Notebook",
+      "about": "Every notebook with its colour; search and open one",
+      "lead": "The folders your notes live in",
+      "empty": "No notebooks yet. Create one to group notes."
+    },
+    {
+      "id": "notebook-new",
+      "surface": "notes",
+      "path": "/notes/notebooks/new",
+      "title": "New notebook",
+      "kind": "form",
+      "entity": "Notebook",
+      "about": "Create a notebook with name, description and colour",
+      "lead": "Start a new folder"
+    },
+    {
+      "id": "notebook",
+      "surface": "notes",
+      "path": "/notes/notebooks/[id]",
+      "title": "Notebook",
+      "roles": "OWNER",
+      "kind": "record",
+      "entity": "Notebook",
+      "about": "One notebook with its description and the notes it holds",
+      "lead": "A notebook and the notes inside it"
+    },
+    {
+      "id": "notebook-edit",
+      "surface": "notes",
+      "path": "/notes/notebooks/[id]/edit",
+      "title": "Edit",
+      "kind": "form",
+      "entity": "Notebook",
+      "about": "Edit a notebook's name, description and colour",
+      "lead": "Rename or recolour this notebook"
+    },
+    {
+      "id": "checklist-items",
+      "surface": "notes",
+      "path": "/notes/checklists",
+      "title": "Checklist items",
+      "kind": "list",
+      "entity": "ChecklistItem",
+      "about": "All checklist lines with their note and done state; filter to what is still open",
+      "lead": "Every checklist line across your notes",
+      "empty": "No checklist lines yet. Add them inside a note."
+    },
+    {
+      "id": "checklist-open",
+      "surface": "notes",
+      "path": "/notes/checklists/open",
+      "title": "Still to do",
+      "kind": "list",
+      "entity": "ChecklistItem",
+      "about": "Only unticked checklist lines with the note each belongs to",
+      "lead": "Checklist lines not yet ticked off",
+      "empty": "Everything is ticked off."
+    },
+    {
+      "id": "checklist-done",
+      "surface": "notes",
+      "path": "/notes/checklists/done",
+      "title": "Ticked off",
+      "kind": "list",
+      "entity": "ChecklistItem",
+      "about": "Only completed checklist lines with the note each belongs to",
+      "lead": "Checklist lines you have finished",
+      "empty": "Nothing ticked off yet."
+    },
+    {
+      "id": "checklist-item-new",
+      "surface": "notes",
+      "path": "/notes/checklists/new",
+      "title": "New checklist item",
+      "kind": "form",
+      "entity": "ChecklistItem",
+      "about": "Create a checklist line for a chosen note",
+      "lead": "Add a line to a note's checklist"
+    },
+    {
+      "id": "checklist-item",
+      "surface": "notes",
+      "path": "/notes/checklists/[id]",
+      "title": "Checklist item",
+      "roles": "OWNER",
+      "kind": "record",
+      "entity": "ChecklistItem",
+      "about": "One checklist line with its done state and the note it belongs to",
+      "lead": "One checklist line and its note"
+    },
+    {
+      "id": "checklist-item-edit",
+      "surface": "notes",
+      "path": "/notes/checklists/[id]/edit",
+      "title": "Edit checklist item",
+      "kind": "form",
+      "entity": "ChecklistItem",
+      "about": "Edit a checklist line's text, note, done state and order",
+      "lead": "Reword or move this line"
+    },
+    {
+      "id": "inbox",
+      "surface": "notes",
+      "path": "/notes/inbox",
+      "title": "Reminders inbox",
+      "kind": "inbox",
+      "about": "Alerts raised when a note's reminder arrives, read and open the note"
+    },
+    {
+      "id": "profile",
+      "surface": "notes",
+      "path": "/notes/profile",
+      "title": "Your details",
+      "kind": "settings",
+      "about": "Owner's name and display preferences",
+      "lead": "Your name and how the app looks"
+    },
+    {
+      "id": "settings",
+      "surface": "notes",
+      "path": "/notes/settings",
+      "title": "Account settings",
+      "kind": "settings",
+      "about": "Account settings: password, email, two-step sign-in, closing the account, and signed-in sessions (accountSettings and sessions)",
+      "lead": "Password, sign-in and your account"
+    }
+  ],
+  "surfaces": {
+    "entry": {
+      "layout": "storefront",
+      "access": "public",
+      "basePath": "/",
+      "home": "sign-in"
+    },
+    "notes": {
+      "layout": "account",
+      "access": "OWNER",
+      "basePath": "/notes",
+      "home": "note-list",
+      "menu": "notes"
+    }
+  },
+  "navbar": {
+    "notifications": {
+      "roles": "OWNER",
+      "page": "inbox"
+    },
+    "account": {
+      "signedOut": [
+        {
+          "label": "Sign in",
+          "page": "sign-in",
+          "icon": "KeyRound"
+        }
+      ],
+      "byRole": {
+        "OWNER": [
+          {
+            "label": "Your details",
+            "page": "profile",
+            "icon": "PenLine"
+          },
+          {
+            "label": "Account settings",
+            "page": "settings",
+            "icon": "ShieldCheck"
+          },
+          {
+            "label": "Reminder alerts",
+            "page": "inbox",
+            "icon": "BellRing"
+          }
+        ]
+      }
+    }
+  },
+  "footer": {
+    "note": "Notely Desk · your private notes"
+  },
+  "menus": {
+    "notes": [
+      {
+        "label": "Notes",
+        "items": [
+          {
+            "label": "Notes",
+            "page": "note-list",
+            "icon": "NotebookText"
+          },
+          {
+            "label": "Notebooks",
+            "page": "notebooks",
+            "icon": "BookMarked"
+          },
+          {
+            "label": "Pinned",
+            "page": "pinned",
+            "icon": "Pin"
+          },
+          {
+            "label": "Reminders",
+            "page": "reminders",
+            "icon": "AlarmClock"
+          },
+          {
+            "label": "Checklists",
+            "page": "checklist-items",
+            "icon": "ListChecks"
+          },
+          {
+            "label": "Archive",
+            "page": "archive",
+            "icon": "Archive"
+          }
+        ]
+      }
+    ]
+  },
+  "labels": {
+    "entities": {
+      "Notebook": {
+        "name": "Notebook",
+        "plural": "Notebooks",
+        "icon": "BookMarked"
+      },
+      "Note": {
+        "name": "Note",
+        "plural": "Notes",
+        "icon": "StickyNote"
+      },
+      "ChecklistItem": {
+        "name": "Checklist item",
+        "plural": "Checklist items",
+        "icon": "ListChecks"
+      }
+    },
+    "states": {
+      "noteFlow": {
+        "ACTIVE": {
+          "text": "Active",
+          "tone": "success",
+          "icon": "PenLine"
+        },
+        "ARCHIVED": {
+          "text": "Archived",
+          "tone": "muted",
+          "icon": "Archive"
+        }
+      }
+    },
+    "fields": {
+      "Note.reminderAt": "Reminder",
+      "Note.colorLabel": "Colour label"
+    }
+  },
+  "auth": {
+    "signInPage": "sign-in",
+    "landing": {
+      "OWNER": "note-list"
+    }
+  },
+  "entities": {
+    "Notebook": {
+      "api": {
+        "list": "OWNER",
+        "detail": "OWNER",
+        "create": "OWNER",
+        "update": "OWNER",
+        "delete": "OWNER"
+      },
+      "ui": {
+        "list": [
+          "name",
+          "color",
+          "description"
+        ],
+        "form": [
+          "name",
+          "description",
+          "color"
+        ],
+        "search": [
+          "name",
+          "description"
+        ]
+      },
+      "detail": {
+        "include": {
+          "notes": [
+            "title",
+            "pinned",
+            "reminderAt"
+          ]
+        }
+      }
+    },
+    "Note": {
+      "api": {
+        "list": "OWNER",
+        "detail": "OWNER",
+        "create": "OWNER",
+        "update": "OWNER",
+        "delete": "OWNER"
+      },
+      "ui": {
+        "list": [
+          "title",
+          "notebook",
+          "tags",
+          "colorLabel",
+          "reminderAt",
+          "pinned"
+        ],
+        "form": [
+          "title",
+          "notebook",
+          "body",
+          "attachments",
+          "tags",
+          "colorLabel",
+          "reminderAt",
+          "pinned"
+        ],
+        "search": [
+          "title",
+          "body"
+        ]
+      },
+      "detail": {
+        "include": {
+          "checklist": [
+            "text",
+            "done",
+            "sortOrder"
+          ]
+        }
+      }
+    },
+    "ChecklistItem": {
+      "api": {
+        "list": "OWNER",
+        "detail": "OWNER",
+        "create": "OWNER",
+        "update": "OWNER",
+        "delete": "OWNER"
+      },
+      "ui": {
+        "list": [
+          "text",
+          "note",
+          "done"
+        ],
+        "form": [
+          "text",
+          "note",
+          "done",
+          "sortOrder"
+        ],
+        "search": [
+          "text"
+        ]
+      }
+    }
+  }
+}

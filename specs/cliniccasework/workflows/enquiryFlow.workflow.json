@@ -1,0 +1,61 @@
+{
+  "kind": "stateMachine",
+  "name": "enquiryFlow",
+  "label": "Enquiry",
+  "subject": "Enquiry",
+  "initial": "NEW",
+  "states": ["NEW", "UNDER_REVIEW", "ACCEPTED", "DECLINED", "REFERRED"],
+  "final": ["ACCEPTED", "DECLINED", "REFERRED"],
+  "transitions": [
+    {"action": "sendForReview", "label": "Send for review", "from": ["NEW"], "to": "UNDER_REVIEW", "roles": "VOLUNTEER|SOLICITOR", "effects": [
+      {"notify": {
+        "to": {"roles": ["SOLICITOR"]},
+        "title": "Enquiry from {enquirerName} is ready for review",
+        "kind": "review"
+      }}
+    ]},
+    {
+      "action": "accept",
+      "label": "Accept",
+      "from": ["NEW", "UNDER_REVIEW"],
+      "to": "ACCEPTED",
+      "roles": "SOLICITOR",
+      "pre": {"requireNote": "Why is this enquiry eligible?"},
+      "effects": [
+        {"set": {"reviewNote": "$note", "decidedAt": "$now"}},
+        {"create": "Client", "data": {
+          "fullName": "$row.enquirerName",
+          "email": "$row.email",
+          "phone": "$row.phone",
+          "fromEnquiry": "$row.id"
+        }}
+      ],
+      "implements": ["R1", "R3", "R10"]
+    },
+    {"action": "decline", "label": "Decline", "from": ["NEW", "UNDER_REVIEW"], "to": "DECLINED", "roles": "SOLICITOR", "pre": {"requireNote": "Why is it declined?"}, "effects": [{"set": {"reviewNote": "$note", "decidedAt": "$now"}}], "ui": {"danger": true}},
+    {"action": "refer", "label": "Refer elsewhere", "from": ["NEW", "UNDER_REVIEW"], "to": "REFERRED", "roles": "SOLICITOR", "pre": {"requireNote": "Where is it referred, and why?"}, "effects": [{"set": {"reviewNote": "$note", "decidedAt": "$now"}}]}
+  ],
+  "procedures": [
+    {
+      "name": "openCase",
+      "label": "Open a case",
+      "subject": "Enquiry",
+      "roles": "SOLICITOR",
+      "when": ["ACCEPTED"],
+      "input": {"description": {"type": "text", "required": true, "label": "Matter"}},
+      "pre": {"notExists": [
+        {"entity": "Case", "where": {"enquiry": "$row.id"}, "message": "A case has already been opened from this enquiry."}
+      ]},
+      "steps": [
+        {"find": "Client", "where": {"fromEnquiry": "$row.id"}, "as": "cl", "message": "No client exists for this enquiry."},
+        {
+          "create": "Case",
+          "data": {"client": "$cl.id", "enquiry": "$row.id", "areaOfLaw": "$row.areaOfLaw", "description": "$input.description"},
+          "as": "cs"
+        }
+      ],
+      "returns": {"id": "$cs.id", "message": "Case opened."},
+      "implements": ["R4", "R5", "R6"]
+    }
+  ]
+}

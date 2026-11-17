@@ -1,0 +1,1022 @@
+{
+  "pages": [
+    {
+      "id": "our-cars",
+      "surface": "entry",
+      "path": "/",
+      "title": "Our cars",
+      "kind": "list",
+      "entity": "Vehicle",
+      "about": "Public list of the cars we rent, grouped by class, each with photo, make, model and the class's daily price; a Book this car button leads to sign-in or the booking page",
+      "lead": "Every car on our forecourt, with its price per day",
+      "empty": "No cars are listed right now. Please check back soon."
+    },
+    {
+      "id": "our-car",
+      "surface": "entry",
+      "path": "/cars/[id]",
+      "title": "Car",
+      "kind": "record",
+      "entity": "Vehicle",
+      "about": "One car with photo, make, model, year, colour, seats, transmission, daily price and deposit, and a button to start a booking",
+      "lead": "What you would be driving and what it costs per day"
+    },
+    {
+      "id": "sign-in",
+      "surface": "entry",
+      "path": "/sign-in",
+      "title": "Sign in",
+      "kind": "auth",
+      "about": "Sign in with email and password; customers can create an account"
+    },
+    {
+      "id": "join",
+      "surface": "entry",
+      "path": "/join",
+      "title": "Create your account",
+      "kind": "auth",
+      "about": "Customer sign-up with name, email, phone and optional licence number"
+    },
+    {
+      "id": "my-bookings",
+      "surface": "account",
+      "path": "/account",
+      "title": "My bookings",
+      "roles": "CUSTOMER",
+      "kind": "list",
+      "entity": "Booking",
+      "about": "The customer's upcoming and past rentals with car, dates, total and status, newest first; open one or cancel before pick-up",
+      "lead": "Your upcoming and past rentals",
+      "empty": "You have no bookings yet. Book a car to get going."
+    },
+    {
+      "id": "my-booking",
+      "surface": "account",
+      "path": "/account/bookings/[id]",
+      "title": "Booking",
+      "roles": "CUSTOMER",
+      "kind": "record",
+      "entity": "Booking",
+      "about": "One of the customer's bookings: car, dates, days, daily rate, extras, total, status, a cancel button with a note before pick-up, and the pick-up and return checks side by side with their condition photos in a lightbox",
+      "lead": "Everything about this rental",
+      "custom": true,
+      "components": [
+        "lightbox"
+      ]
+    },
+    {
+      "id": "book-car",
+      "surface": "account",
+      "path": "/account/book",
+      "title": "Book a car",
+      "roles": "CUSTOMER",
+      "kind": "form",
+      "entity": "Booking",
+      "about": "Pick the pick-up and return dates on a date range calendar, see cars free for those dates with price per day and total, choose extras and notes, and request the booking",
+      "lead": "Choose your dates, then a car that is free",
+      "custom": true,
+      "components": [
+        "dateRangePicker"
+      ]
+    },
+    {
+      "id": "my-profile",
+      "surface": "account",
+      "path": "/account/profile",
+      "title": "Your details",
+      "roles": "CUSTOMER",
+      "kind": "settings",
+      "entity": "Customer",
+      "about": "Name, phone, driving licence number, expiry and photo, plus password, email, two-step sign-in, sessions and closing the account",
+      "lead": "Your contact and licence details, kept for pick-up"
+    },
+    {
+      "id": "account-inbox",
+      "surface": "account",
+      "path": "/account/notifications",
+      "title": "Notifications",
+      "roles": "CUSTOMER",
+      "kind": "inbox",
+      "about": "Booking confirmations and pick-up reminders sent to the customer"
+    },
+    {
+      "id": "today-desk",
+      "surface": "desk",
+      "path": "/desk",
+      "title": "Today at the desk",
+      "roles": "AGENT|OWNER",
+      "kind": "dashboard",
+      "about": "Day plan for the counter: pick-ups due today, returns due today, late returns, requests waiting to be confirmed and confirmed cars ready to hand over, each opening its booking",
+      "custom": true
+    },
+    {
+      "id": "fleet-schedule",
+      "surface": "desk",
+      "path": "/desk/schedule",
+      "title": "Fleet schedule",
+      "roles": "AGENT|OWNER",
+      "kind": "dashboard",
+      "about": "A row per car across a calendar showing which booking holds it when, free gaps and workshop time; click a booking to open it",
+      "custom": true,
+      "components": [
+        "resourceSchedule",
+        "eventCalendar"
+      ]
+    },
+    {
+      "id": "bookings",
+      "surface": "desk",
+      "path": "/desk/bookings",
+      "title": "Bookings",
+      "roles": "AGENT|OWNER",
+      "kind": "list",
+      "entity": "Booking",
+      "about": "All bookings filtered by status, searched by customer, plate or reference",
+      "lead": "Every booking, by status",
+      "empty": "No bookings yet. Create one for a walk-in customer."
+    },
+    {
+      "id": "booking-new",
+      "surface": "desk",
+      "path": "/desk/bookings/new",
+      "title": "New booking",
+      "roles": "AGENT|OWNER",
+      "kind": "form",
+      "entity": "Booking",
+      "about": "Create a booking at the counter: customer, car, dates, extras and notes",
+      "lead": "Book a car for someone at the counter"
+    },
+    {
+      "id": "booking",
+      "surface": "desk",
+      "path": "/desk/bookings/[id]",
+      "title": "Booking",
+      "roles": "AGENT|OWNER",
+      "kind": "record",
+      "entity": "Booking",
+      "about": "One booking with price, status buttons (confirm, hand over, take back, close, cancel with note) and the pick-up and return checks side by side with photos in a lightbox",
+      "lead": "Price, status and the car's condition at pick-up and return",
+      "custom": true,
+      "components": [
+        "lightbox"
+      ]
+    },
+    {
+      "id": "checks",
+      "surface": "desk",
+      "path": "/desk/checks",
+      "title": "Vehicle checks",
+      "roles": "AGENT|OWNER",
+      "kind": "list",
+      "entity": "Inspection",
+      "about": "All pick-up and return checks with damage found highlighted",
+      "lead": "Every check made at the car",
+      "empty": "No checks recorded yet. Record one when handing a car over."
+    },
+    {
+      "id": "check-new",
+      "surface": "desk",
+      "path": "/desk/bookings/[id]/check",
+      "title": "Record vehicle check",
+      "roles": "AGENT|OWNER",
+      "kind": "form",
+      "entity": "Inspection",
+      "about": "Tablet form at the car: check type, mileage, fuel level, several condition photos, damage notes and the customer's signature on a signature pad",
+      "lead": "Photograph the car and have the customer sign",
+      "custom": true,
+      "components": [
+        "signaturePad"
+      ]
+    },
+    {
+      "id": "check",
+      "surface": "desk",
+      "path": "/desk/checks/[id]",
+      "title": "Vehicle check",
+      "roles": "AGENT|OWNER",
+      "kind": "record",
+      "entity": "Inspection",
+      "about": "One check with mileage, fuel, photos, damage notes and signature",
+      "lead": "What the car looked like at this check"
+    },
+    {
+      "id": "fleet",
+      "surface": "desk",
+      "path": "/desk/fleet",
+      "title": "Fleet",
+      "roles": "AGENT|OWNER",
+      "kind": "list",
+      "entity": "Vehicle",
+      "about": "All cars with class, status and mileage",
+      "lead": "Every car, its class and where it stands",
+      "empty": "No cars yet."
+    },
+    {
+      "id": "vehicle",
+      "surface": "desk",
+      "path": "/desk/fleet/[id]",
+      "title": "Car",
+      "roles": "AGENT|OWNER",
+      "kind": "record",
+      "entity": "Vehicle",
+      "about": "One car with details, status moves (rent out, back in, send to workshop) and maintenance history",
+      "lead": "This car's details and status"
+    },
+    {
+      "id": "customers",
+      "surface": "desk",
+      "path": "/desk/customers",
+      "title": "Customers",
+      "roles": "AGENT|OWNER",
+      "kind": "list",
+      "entity": "Customer",
+      "about": "Customers with phone, licence number and expiry",
+      "lead": "People who rent from us",
+      "empty": "No customers have signed up yet."
+    },
+    {
+      "id": "customer",
+      "surface": "desk",
+      "path": "/desk/customers/[id]",
+      "title": "Customer",
+      "roles": "AGENT|OWNER",
+      "kind": "record",
+      "entity": "Customer",
+      "about": "One customer with licence details and photo and their rental history",
+      "lead": "Licence details and past rentals"
+    },
+    {
+      "id": "desk-inbox",
+      "surface": "desk",
+      "path": "/desk/notifications",
+      "title": "Notifications",
+      "roles": "AGENT|OWNER",
+      "kind": "inbox",
+      "about": "Late returns and damage found on return checks"
+    },
+    {
+      "id": "desk-profile",
+      "surface": "desk",
+      "path": "/desk/profile",
+      "title": "Your profile",
+      "roles": "AGENT|OWNER",
+      "kind": "settings",
+      "about": "Your name and sign-in: password, email, two-step sign-in, sessions and closing the account",
+      "lead": "Your own sign-in and account"
+    },
+    {
+      "id": "owner-dashboard",
+      "surface": "owner",
+      "path": "/owner",
+      "title": "Business overview",
+      "roles": "OWNER",
+      "kind": "dashboard",
+      "about": "Cars out now, late returns, fleet availability by status, this month's revenue and recent damage found",
+      "custom": true
+    },
+    {
+      "id": "classes",
+      "surface": "owner",
+      "path": "/owner/classes",
+      "title": "Car classes and rates",
+      "roles": "OWNER",
+      "kind": "list",
+      "entity": "VehicleClass",
+      "about": "Classes with daily rate, deposit, seats and transmission",
+      "lead": "The daily price of each class",
+      "empty": "No classes yet. Add one to price your cars."
+    },
+    {
+      "id": "class-new",
+      "surface": "owner",
+      "path": "/owner/classes/new",
+      "title": "New car class",
+      "roles": "OWNER",
+      "kind": "form",
+      "entity": "VehicleClass",
+      "about": "Create a class with its daily rate and deposit",
+      "lead": "A class and what it costs per day"
+    },
+    {
+      "id": "class",
+      "surface": "owner",
+      "path": "/owner/classes/[id]",
+      "title": "Car class",
+      "roles": "OWNER",
+      "kind": "record",
+      "entity": "VehicleClass",
+      "about": "One class with rate, deposit and its cars; edit the rate",
+      "lead": "Rate, deposit and the cars in this class"
+    },
+    {
+      "id": "extras",
+      "surface": "owner",
+      "path": "/owner/extras",
+      "title": "Extras",
+      "roles": "OWNER",
+      "kind": "list",
+      "entity": "Extra",
+      "about": "Child seat, GPS, extra driver and other add-ons with prices and whether charged per day or per rental",
+      "lead": "Add-ons customers can rent with a car",
+      "empty": "No extras yet. Add a child seat or GPS."
+    },
+    {
+      "id": "extra-new",
+      "surface": "owner",
+      "path": "/owner/extras/new",
+      "title": "New extra",
+      "roles": "OWNER",
+      "kind": "form",
+      "entity": "Extra",
+      "about": "Create an extra with price, charging basis and offered flag",
+      "lead": "An add-on and how it is charged"
+    },
+    {
+      "id": "extra",
+      "surface": "owner",
+      "path": "/owner/extras/[id]",
+      "title": "Extra",
+      "roles": "OWNER",
+      "kind": "record",
+      "entity": "Extra",
+      "about": "One extra with price and basis; edit or stop offering it",
+      "lead": "Price and whether it is offered"
+    },
+    {
+      "id": "vehicle-new",
+      "surface": "owner",
+      "path": "/owner/fleet/new",
+      "title": "Add a car",
+      "roles": "OWNER",
+      "kind": "form",
+      "entity": "Vehicle",
+      "about": "Add a car to the fleet: plate, make, model, year, colour, class, mileage and photo",
+      "lead": "Put a new car on the fleet"
+    },
+    {
+      "id": "reports",
+      "surface": "owner",
+      "path": "/owner/reports",
+      "title": "Revenue and fleet use",
+      "roles": "OWNER",
+      "kind": "dashboard",
+      "about": "Revenue per month, days rented per car, share of fleet out and damage incidents",
+      "custom": true
+    },
+    {
+      "id": "people",
+      "surface": "owner",
+      "path": "/owner/people",
+      "title": "People",
+      "roles": "OWNER",
+      "kind": "settings",
+      "about": "Accounts and invitations for counter agents and workshop staff",
+      "lead": "Who can sign in and invite staff"
+    },
+    {
+      "id": "workshop",
+      "surface": "workshop",
+      "path": "/workshop",
+      "title": "Workshop",
+      "roles": "FLEET_STAFF|OWNER",
+      "kind": "dashboard",
+      "about": "Board of cars by status with those in the workshop first, and buttons to send a car in or return it to the fleet",
+      "custom": true
+    },
+    {
+      "id": "maintenance",
+      "surface": "workshop",
+      "path": "/workshop/log",
+      "title": "Repair log",
+      "roles": "FLEET_STAFF|OWNER",
+      "kind": "list",
+      "entity": "MaintenanceLog",
+      "about": "Repairs and services by car with start, completion and cost",
+      "lead": "Every job done on the cars",
+      "empty": "No repairs logged yet."
+    },
+    {
+      "id": "maintenance-new",
+      "surface": "workshop",
+      "path": "/workshop/log/new",
+      "title": "Log a repair",
+      "roles": "FLEET_STAFF|OWNER",
+      "kind": "form",
+      "entity": "MaintenanceLog",
+      "about": "Record a repair or service for a car with summary, details and cost",
+      "lead": "What was done to which car"
+    },
+    {
+      "id": "maintenance-entry",
+      "surface": "workshop",
+      "path": "/workshop/log/[id]",
+      "title": "Repair",
+      "roles": "FLEET_STAFF|OWNER",
+      "kind": "record",
+      "entity": "MaintenanceLog",
+      "about": "One repair with details, dates and cost; mark it completed",
+      "lead": "The job and what it cost"
+    },
+    {
+      "id": "workshop-vehicle",
+      "surface": "workshop",
+      "path": "/workshop/cars/[id]",
+      "title": "Car",
+      "roles": "FLEET_STAFF|OWNER",
+      "kind": "record",
+      "entity": "Vehicle",
+      "about": "One car with condition, mileage, status moves and its repair history",
+      "lead": "Condition and repair history"
+    },
+    {
+      "id": "workshop-profile",
+      "surface": "workshop",
+      "path": "/workshop/profile",
+      "title": "Your profile",
+      "roles": "FLEET_STAFF|OWNER",
+      "kind": "settings",
+      "about": "Your sign-in: password, email, two-step sign-in, sessions and closing the account",
+      "lead": "Your own sign-in and account"
+    }
+  ],
+  "surfaces": {
+    "entry": {
+      "layout": "storefront",
+      "access": "public",
+      "basePath": "/",
+      "home": "our-cars"
+    },
+    "account": {
+      "layout": "account",
+      "access": "CUSTOMER",
+      "basePath": "/account",
+      "home": "my-bookings",
+      "menu": "account"
+    },
+    "desk": {
+      "layout": "console",
+      "access": "OWNER|AGENT",
+      "basePath": "/desk",
+      "home": "today-desk",
+      "menu": "desk"
+    },
+    "owner": {
+      "layout": "console",
+      "access": "OWNER",
+      "basePath": "/owner",
+      "home": "owner-dashboard",
+      "menu": "owner"
+    },
+    "workshop": {
+      "layout": "console",
+      "access": "FLEET_STAFF|OWNER",
+      "basePath": "/workshop",
+      "home": "workshop",
+      "menu": "workshop"
+    }
+  },
+  "navbar": {
+    "notifications": {
+      "roles": "OWNER|AGENT",
+      "page": "desk-inbox"
+    },
+    "account": {
+      "signedOut": [
+        {
+          "label": "Sign in",
+          "page": "sign-in",
+          "icon": "KeyRound"
+        },
+        {
+          "label": "Create account",
+          "page": "join",
+          "icon": "CarFront"
+        }
+      ],
+      "byRole": {
+        "OWNER": [
+          {
+            "label": "Your profile",
+            "page": "desk-profile",
+            "icon": "IdCard"
+          }
+        ],
+        "AGENT": [
+          {
+            "label": "Your profile",
+            "page": "desk-profile",
+            "icon": "IdCard"
+          },
+          {
+            "label": "Notifications",
+            "page": "desk-inbox",
+            "icon": "BellRing"
+          }
+        ],
+        "CUSTOMER": [
+          {
+            "label": "Your details",
+            "page": "my-profile",
+            "icon": "FileUser"
+          },
+          {
+            "label": "Our cars",
+            "page": "our-cars",
+            "icon": "CarFront"
+          }
+        ],
+        "FLEET_STAFF": [
+          {
+            "label": "Your profile",
+            "page": "workshop-profile",
+            "icon": "HardHat"
+          }
+        ]
+      }
+    }
+  },
+  "footer": {
+    "note": "© FleetKey Rentals",
+    "about": "Independent car rental, one counter, honest daily prices.",
+    "columns": [
+      {
+        "title": "Rent",
+        "links": [
+          {
+            "label": "Our cars",
+            "page": "our-cars"
+          },
+          {
+            "label": "Sign in",
+            "page": "sign-in"
+          }
+        ]
+      }
+    ]
+  },
+  "menus": {
+    "account": [
+      {
+        "label": "Rentals",
+        "items": [
+          {
+            "label": "My bookings",
+            "page": "my-bookings",
+            "icon": "CalendarCheck"
+          },
+          {
+            "label": "Book a car",
+            "page": "book-car",
+            "icon": "KeySquare"
+          },
+          {
+            "label": "Notifications",
+            "page": "account-inbox",
+            "icon": "Bell",
+            "badge": "unread"
+          }
+        ]
+      }
+    ],
+    "desk": [
+      {
+        "label": "Counter",
+        "items": [
+          {
+            "label": "Today",
+            "page": "today-desk",
+            "icon": "Sunrise"
+          },
+          {
+            "label": "Schedule",
+            "page": "fleet-schedule",
+            "icon": "GanttChart"
+          },
+          {
+            "label": "Bookings",
+            "page": "bookings",
+            "icon": "ClipboardList",
+            "badge": {
+              "entity": "Booking",
+              "states": [
+                "REQUESTED"
+              ]
+            }
+          },
+          {
+            "label": "Checks",
+            "page": "checks",
+            "icon": "ScanSearch"
+          },
+          {
+            "label": "Fleet",
+            "page": "fleet",
+            "icon": "Car"
+          },
+          {
+            "label": "Customers",
+            "page": "customers",
+            "icon": "Users"
+          }
+        ]
+      }
+    ],
+    "owner": [
+      {
+        "label": "Business",
+        "items": [
+          {
+            "label": "Overview",
+            "page": "owner-dashboard",
+            "icon": "Gauge"
+          },
+          {
+            "label": "Counter",
+            "page": "today-desk",
+            "icon": "ConciergeBell"
+          },
+          {
+            "label": "Workshop",
+            "page": "workshop",
+            "icon": "Wrench"
+          },
+          {
+            "label": "Rates",
+            "page": "classes",
+            "icon": "Tags"
+          },
+          {
+            "label": "Extras",
+            "page": "extras",
+            "icon": "Baby"
+          },
+          {
+            "label": "Reports",
+            "page": "reports",
+            "icon": "ChartColumn"
+          },
+          {
+            "label": "People",
+            "page": "people",
+            "icon": "UsersRound"
+          }
+        ]
+      }
+    ],
+    "workshop": [
+      {
+        "label": "Workshop",
+        "items": [
+          {
+            "label": "Workshop",
+            "page": "workshop",
+            "icon": "Wrench",
+            "badge": {
+              "entity": "Vehicle",
+              "states": [
+                "MAINTENANCE"
+              ]
+            }
+          },
+          {
+            "label": "Repair log",
+            "page": "maintenance",
+            "icon": "NotebookPen"
+          }
+        ]
+      }
+    ]
+  },
+  "labels": {
+    "entities": {
+      "VehicleClass": {
+        "name": "Car class",
+        "plural": "Car classes",
+        "icon": "Tags"
+      },
+      "Vehicle": {
+        "name": "Car",
+        "plural": "Cars",
+        "icon": "Car"
+      },
+      "Customer": {
+        "name": "Customer",
+        "plural": "Customers",
+        "icon": "Users"
+      },
+      "Booking": {
+        "name": "Booking",
+        "plural": "Bookings",
+        "icon": "CalendarCheck"
+      },
+      "Inspection": {
+        "name": "Vehicle check",
+        "plural": "Vehicle checks",
+        "icon": "ScanSearch"
+      },
+      "Extra": {
+        "name": "Extra",
+        "plural": "Extras",
+        "icon": "Baby"
+      },
+      "MaintenanceLog": {
+        "name": "Repair",
+        "plural": "Repair log",
+        "icon": "Wrench"
+      }
+    },
+    "states": {
+      "bookingFlow": {
+        "REQUESTED": {
+          "text": "Requested",
+          "tone": "warning",
+          "icon": "Hourglass"
+        },
+        "CONFIRMED": {
+          "text": "Confirmed",
+          "tone": "info",
+          "icon": "BadgeCheck"
+        },
+        "PICKED_UP": {
+          "text": "Out on rental",
+          "tone": "primary",
+          "icon": "Route"
+        },
+        "RETURNED": {
+          "text": "Returned",
+          "tone": "success",
+          "icon": "Undo2"
+        },
+        "CLOSED": {
+          "text": "Closed",
+          "tone": "muted",
+          "icon": "Archive"
+        },
+        "CANCELLED": {
+          "text": "Cancelled",
+          "tone": "danger",
+          "icon": "Ban"
+        }
+      },
+      "vehicleFlow": {
+        "AVAILABLE": {
+          "text": "Available",
+          "tone": "success",
+          "icon": "CircleCheck"
+        },
+        "RENTED": {
+          "text": "Rented out",
+          "tone": "primary",
+          "icon": "Route"
+        },
+        "MAINTENANCE": {
+          "text": "In workshop",
+          "tone": "warning",
+          "icon": "Wrench"
+        },
+        "RETIRED": {
+          "text": "Retired",
+          "tone": "muted",
+          "icon": "Archive"
+        }
+      }
+    }
+  },
+  "auth": {
+    "signInPage": "sign-in",
+    "landing": {
+      "OWNER": "owner-dashboard",
+      "AGENT": "today-desk",
+      "CUSTOMER": "my-bookings",
+      "FLEET_STAFF": "workshop"
+    },
+    "registerPage": "join"
+  },
+  "entities": {
+    "VehicleClass": {
+      "api": {
+        "list": "OWNER|AGENT|FLEET_STAFF|CUSTOMER",
+        "detail": "OWNER|AGENT|FLEET_STAFF|CUSTOMER",
+        "create": "OWNER",
+        "update": "OWNER",
+        "delete": "OWNER"
+      },
+      "ui": {
+        "list": [
+          "name",
+          "dailyRate",
+          "deposit",
+          "seats",
+          "transmission"
+        ],
+        "form": [
+          "name",
+          "dailyRate",
+          "deposit",
+          "seats",
+          "transmission"
+        ],
+        "search": [
+          "name"
+        ],
+        "public": [
+          "name",
+          "dailyRate",
+          "deposit",
+          "seats",
+          "transmission"
+        ]
+      }
+    },
+    "Extra": {
+      "api": {
+        "list": "OWNER|AGENT|CUSTOMER",
+        "detail": "OWNER|AGENT|CUSTOMER",
+        "create": "OWNER",
+        "update": "OWNER",
+        "delete": "OWNER"
+      },
+      "ui": {
+        "list": [
+          "name",
+          "price",
+          "pricing",
+          "active"
+        ],
+        "form": [
+          "name",
+          "price",
+          "pricing",
+          "active"
+        ],
+        "search": [
+          "name"
+        ]
+      }
+    },
+    "Vehicle": {
+      "api": {
+        "list": "OWNER|AGENT|FLEET_STAFF|CUSTOMER",
+        "detail": "OWNER|AGENT|FLEET_STAFF|CUSTOMER",
+        "create": "OWNER",
+        "update": "OWNER|AGENT|FLEET_STAFF",
+        "delete": "OWNER"
+      },
+      "ui": {
+        "list": [
+          "plate",
+          "make",
+          "model",
+          "vehicleClass",
+          "mileage"
+        ],
+        "form": [
+          "plate",
+          "make",
+          "model",
+          "year",
+          "colour",
+          "vehicleClass",
+          "mileage",
+          "photo"
+        ],
+        "search": [
+          "plate",
+          "make",
+          "model"
+        ],
+        "public": [
+          "make",
+          "model",
+          "year",
+          "colour",
+          "vehicleClass",
+          "photo"
+        ]
+      },
+      "publicWhere": {
+        "state": [
+          "AVAILABLE",
+          "RENTED"
+        ]
+      }
+    },
+    "Customer": {
+      "api": {
+        "list": "OWNER|AGENT",
+        "detail": "OWNER|AGENT|CUSTOMER",
+        "update": "OWNER|AGENT|CUSTOMER"
+      },
+      "ui": {
+        "list": [
+          "fullName",
+          "email",
+          "phone",
+          "licenceNumber",
+          "licenceExpiry"
+        ],
+        "form": [
+          "fullName",
+          "phone",
+          "licenceNumber",
+          "licenceExpiry",
+          "licenceImage"
+        ],
+        "search": [
+          "fullName",
+          "email",
+          "licenceNumber"
+        ]
+      }
+    },
+    "Booking": {
+      "api": {
+        "list": "CUSTOMER|OWNER|AGENT",
+        "detail": "CUSTOMER|OWNER|AGENT",
+        "create": "OWNER|AGENT",
+        "update": "CUSTOMER|OWNER|AGENT"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "customer",
+          "vehicle",
+          "pickupDate",
+          "returnDate",
+          "total"
+        ],
+        "form": [
+          "customer",
+          "vehicle",
+          "pickupDate",
+          "returnDate",
+          "extras",
+          "notes"
+        ],
+        "search": [
+          "reference"
+        ],
+        "dateField": "pickupDate"
+      }
+    },
+    "MaintenanceLog": {
+      "api": {
+        "list": "OWNER|AGENT|FLEET_STAFF",
+        "detail": "OWNER|AGENT|FLEET_STAFF",
+        "create": "OWNER|FLEET_STAFF",
+        "update": "OWNER|FLEET_STAFF",
+        "delete": "OWNER"
+      },
+      "ui": {
+        "list": [
+          "vehicle",
+          "summary",
+          "startedAt",
+          "completedAt",
+          "cost"
+        ],
+        "form": [
+          "vehicle",
+          "summary",
+          "details",
+          "startedAt",
+          "completedAt",
+          "cost"
+        ],
+        "search": [
+          "summary"
+        ]
+      }
+    },
+    "Inspection": {
+      "api": {
+        "list": "OWNER|AGENT|CUSTOMER",
+        "detail": "OWNER|AGENT|CUSTOMER",
+        "create": "OWNER|AGENT",
+        "update": "OWNER|AGENT"
+      },
+      "ui": {
+        "list": [
+          "booking",
+          "checkType",
+          "checkedAt",
+          "mileage",
+          "fuelLevel",
+          "damageFound"
+        ],
+        "form": [
+          "booking",
+          "checkType",
+          "checkedAt",
+          "mileage",
+          "fuelLevel",
+          "photos",
+          "damageFound",
+          "damageNotes",
+          "customerSignature"
+        ],
+        "dateField": "checkedAt"
+      }
+    }
+  }
+}

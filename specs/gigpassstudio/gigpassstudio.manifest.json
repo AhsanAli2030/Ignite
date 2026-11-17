@@ -1,0 +1,1229 @@
+{
+  "version": 2,
+  "app": {"name": "gigpassstudio", "title": "GigPass", "description": "Ticketing site where fans buy general-admission tickets for your gigs by card, and your door team scans them at entry.", "currency": "GBP", "locale": "en-GB", "timezone": "Europe/London", "dev": {"webPort": 5676, "apiPort": 5677}},
+  "backend": {
+    "roles": [
+      {"name": "OWNER", "label": "Promoter", "staff": true, "description": "Runs the gigs: sets up gigs and ticket types, watches sales, refunds orders, invites the door team."},
+      {"name": "DOOR_STAFF", "label": "Door staff", "staff": true, "description": "Scans fans' tickets at the door and sees who has already come in."},
+      {"name": "FAN", "label": "Fan", "staff": false, "description": "Buys tickets and finds them again in their account."}
+    ],
+    "scopes": [
+      {"role": "FAN", "principal": "Fan", "userField": "user", "entities": [{"entity": "Order", "via": "fan"}, {"entity": "Ticket", "via": "fan"}]}
+    ],
+    "entities": [
+      {
+        "model": "Fan",
+        "label": ["fullName"],
+        "fields": {"user": {"relation": "User", "onDelete": "Cascade", "unique": true}, "fullName": "string", "email": "email!unique", "phone": "phone?"},
+        "api": {"list": "OWNER", "detail": "OWNER"},
+        "ui": {"list": ["fullName", "email", "phone"], "form": ["fullName", "phone"], "search": ["fullName", "email"]}
+      },
+      {
+        "model": "Gig",
+        "label": ["title"],
+        "fields": {"title": "string", "slug": "slug<-title", "startsAt": "datetime", "venue": "string", "description": "richtext?", "poster": "image?", "capacity": "int", "cancelledAt": "datetime?", "cancelReason": "text?", "sold": "int=0", "revenue": "money=0", "scannedCount": "int=0"},
+        "system": ["cancelledAt", "cancelReason"],
+        "api": {"list": "OWNER|DOOR_STAFF|FAN", "detail": "OWNER|DOOR_STAFF|FAN", "create": "OWNER", "update": "OWNER", "delete": "OWNER"},
+        "invariants": [{"test": {"$row.capacity": {"gt": 0}}, "message": "Capacity must be above zero"}],
+        "ui": {"list": ["title", "startsAt", "venue", "capacity", "state"], "form": ["title", "startsAt", "venue", "description", "poster", "capacity"], "search": ["title", "venue"], "dateField": "startsAt", "public": ["title", "slug", "startsAt", "venue", "description", "poster", "capacity"], "publicKey": "slug"},
+        "publicWhere": {"state": ["ON_SALE"]},
+        "detail": {"include": {"ticketTypes": ["name", "price", "quantity"]}}
+      },
+      {
+        "model": "TicketType",
+        "label": ["name"],
+        "fields": {"gig": {"relation": "Gig", "onDelete": "Restrict", "inverse": "ticketTypes"}, "name": "string", "price": "money", "quantity": "int", "description": "text?", "sold": "int=0"},
+        "unique": [["gig", "name"]],
+        "api": {"list": "OWNER|DOOR_STAFF|FAN", "detail": "OWNER|DOOR_STAFF|FAN", "create": "OWNER", "update": "OWNER", "delete": "OWNER"},
+        "invariants": [{"test": {"$row.quantity": {"gte": 0}}, "message": "Quantity can't be negative"}],
+        "ui": {"list": ["gig", "name", "price", "quantity"], "form": ["gig", "name", "price", "quantity", "description"], "search": ["name"], "public": ["gig", "name", "price", "quantity", "description"]}
+      },
+      {
+        "model": "Order",
+        "label": ["reference"],
+        "fields": {
+          "reference": "string!unique?",
+          "gig": {"relation": "Gig", "onDelete": "Restrict", "inverse": "orders"},
+          "fan": {"relation": "Fan", "onDelete": "SetNull", "optional": true, "inverse": "orders"},
+          "buyerName": "string",
+          "buyerEmail": "email",
+          "total": "money=0",
+          "paidAt": "datetime=now",
+          "refundedAt": "datetime?",
+          "refundReason": "text?"
+        },
+        "system": ["reference", "total", "paidAt", "refundedAt", "refundReason"],
+        "numbering": {"field": "reference", "prefix": "GP-", "pad": 5, "start": 1},
+        "api": {"list": "OWNER|FAN", "detail": "OWNER|FAN", "create": "OWNER"},
+        "ui": {"list": ["reference", "gig", "buyerName", "buyerEmail", "total", "paidAt", "state"], "form": ["gig", "buyerName", "buyerEmail"], "search": ["reference", "buyerName", "buyerEmail"], "dateField": "paidAt"},
+        "detail": {"include": {"tickets": ["code", "ticketType", "scannedAt", "state"]}}
+      },
+      {
+        "model": "Ticket",
+        "label": ["code"],
+        "fields": {
+          "order": {"relation": "Order", "onDelete": "Restrict", "inverse": "tickets"},
+          "ticketType": {"relation": "TicketType", "onDelete": "Restrict", "inverse": "tickets"},
+          "fan": {"relation": "Fan", "onDelete": "SetNull", "optional": true, "inverse": "tickets"},
+          "code": "code(12)",
+          "scannedAt": "datetime?",
+          "voidedAt": "datetime?",
+          "voidReason": "text?"
+        },
+        "system": ["scannedAt", "voidedAt", "voidReason"],
+        "api": {"list": "OWNER|DOOR_STAFF|FAN", "detail": "OWNER|DOOR_STAFF|FAN", "create": "OWNER"},
+        "ui": {"list": ["code", "ticketType", "order", "scannedAt", "state"], "form": ["order", "ticketType"], "search": ["code"], "dateField": "scannedAt"}
+      }
+    ],
+    "auth": {"reset": true, "verify": "FAN", "invite": {"by": "OWNER", "roles": "DOOR_STAFF|OWNER"}, "twoFactor": true, "magicLink": true, "deleteAccount": true, "admin": "OWNER"}
+  },
+  "frontend": {
+    "theme": {"preset": "modern-minimal", "font": "jost", "mode": "light", "radius": "lg"},
+    "brand": {"name": "GigPass", "tagline": "Your name's on the door. Tear, scan, in.", "logoIcon": "Ticket"},
+    "design": {
+      "colors": {"background": "#EFDCC4", "foreground": "#241712", "primary": "#B8330B", "primaryForeground": "#FFFFFF", "card": "#FBF1E2", "muted": "#E3CDB1", "mutedForeground": "#6A5547", "accent": "#C9400F", "border": "#CDB394", "dark": {
+        "background": "#1B1311",
+        "foreground": "#F6EBDD",
+        "primary": "#FF7048",
+        "primaryForeground": "#1B1311",
+        "card": "#261A17",
+        "muted": "#33241F",
+        "mutedForeground": "#CDB9A8",
+        "accent": "#FF8458",
+        "border": "#4A362F"
+      }},
+      "typography": {"heading": "league-spartan", "body": "jost", "headingWeight": 700, "headingCase": "normal", "headingTracking": "tight", "labels": "upper", "scale": "large"},
+      "shape": {"corners": "rounded", "buttons": "rounded", "shadows": "deep", "radius": "md"},
+      "spacing": "comfortable",
+      "header": {"layout": "classic", "logo": "wordmark"},
+      "footer": {"tone": "dark"},
+      "sections": {"align": "left"},
+      "console": {"nav": "sidebar", "sidebar": "light"},
+      "account": {"nav": "tabs"},
+      "styles": {"ticketStub": "rounded-2xl bg-card border border-border shadow-2xl p-6 relative overflow-hidden", "stubEdge": "border-t-2 border-dashed border-border pt-4 mt-4", "admitLabel": "text-xs font-semibold uppercase tracking-widest text-primary", "doorTime": "text-3xl font-bold tracking-tight text-foreground tabular-nums", "gigPoster": "rounded-3xl overflow-hidden bg-muted aspect-[3/4] shadow-2xl", "buyButton": "rounded-full bg-primary text-primary-foreground font-semibold uppercase tracking-wider px-8 py-4 shadow-xl active:scale-95", "searchSlab": "rounded-full border border-border bg-card shadow-xl px-6 py-4 text-lg", "passTile": "rounded-3xl bg-card border border-border p-6 shadow-xl hover:-translate-y-1 transition", "scanVerdict": "rounded-3xl p-8 text-center text-2xl font-bold bg-primary text-primary-foreground shadow-2xl", "stateHeading": "flex items-baseline justify-between border-b-2 border-foreground pb-2 mb-3 text-sm font-semibold uppercase tracking-widest", "runRow": "flex items-center gap-4 rounded-2xl bg-card px-4 py-3 shadow-md", "smallCaps": "text-xs uppercase tracking-wider text-muted-foreground", "formBand": "rounded-3xl bg-card p-8 shadow-2xl border border-border"},
+      "elements": {
+        "pageHeader": {"variant": "standard", "parts": {
+          "title": "font-bold tracking-tight text-foreground",
+          "lead": "text-muted-foreground"
+        }},
+        "field": {"variant": "stacked", "parts": {
+          "label": "text-sm font-medium text-foreground",
+          "control": "rounded-lg border border-border bg-background"
+        }},
+        "card": {"variant": "overlay", "parts": {
+          "root": "rounded-3xl shadow-2xl overflow-hidden",
+          "media": "rounded-2xl overflow-hidden",
+          "title": "font-bold text-primary-foreground",
+          "meta": "text-sm",
+          "price": "font-semibold text-foreground"
+        }},
+        "status": {"variant": "text"},
+        "dataTable": {"variant": "rows", "parts": {
+          "row": "border-b border-border",
+          "head": "text-muted-foreground text-xs uppercase tracking-wider font-semibold"
+        }},
+        "tabs": {"variant": "segmented", "parts": {"tab": "font-semibold uppercase tracking-wider text-xs"}},
+        "calendar": {"variant": "agenda", "parts": {
+          "day": "rounded-2xl bg-card",
+          "header": "font-bold uppercase tracking-wider text-xs text-muted-foreground",
+          "row": "border-b border-border"
+        }},
+        "gallery": {"variant": "mosaic", "parts": {"tile": "rounded-3xl overflow-hidden shadow-xl", "image": "object-cover"}},
+        "schedule": {"variant": "timeline", "parts": {
+          "event": "rounded-2xl bg-primary text-primary-foreground shadow-lg",
+          "laneHead": "font-bold"
+        }},
+        "chart": {"variant": "split", "parts": {
+          "root": "rounded-3xl bg-card shadow-xl",
+          "title": "font-bold",
+          "bar": "fill-primary"
+        }},
+        "figures": {"variant": "inline"},
+        "brand": {"variant": "inline", "parts": {"wordmark": "text-primary font-bold tracking-tight"}},
+        "navLinks": {"variant": "pill", "parts": {"link": "text-foreground font-semibold"}},
+        "accountMenu": {"variant": "icon", "face": "circle", "panel": "dropdown", "signedOut": "menu"},
+        "mobileNav": {"variant": "full", "parts": {"link": "font-bold text-foreground", "brand": "text-primary font-bold"}},
+        "board": {"variant": "lanes", "parts": {
+          "column": "rounded-3xl bg-muted",
+          "card": "rounded-2xl bg-card shadow-lg",
+          "columnTitle": "font-bold uppercase tracking-wider text-xs"
+        }},
+        "gantt": {"variant": "table", "parts": {"bar": "rounded-full bg-primary", "row": "border-b border-border"}},
+        "notificationCenter": {"variant": "cards", "parts": {
+          "item": "rounded-3xl bg-card shadow-lg",
+          "groupLabel": "uppercase tracking-widest text-xs text-muted-foreground"
+        }},
+        "headerBar": {"variant": "static"},
+        "footerLinks": {"variant": "columns", "parts": {
+          "title": "font-semibold text-foreground",
+          "line": "text-sm text-muted-foreground"
+        }},
+        "scanner": {"variant": "viewfinder", "parts": {
+          "frame": "rounded-3xl border-4 border-primary",
+          "line": "bg-primary",
+          "message": "font-bold text-lg"
+        }},
+        "qrCode": {"variant": "ticket", "parts": {
+          "root": "rounded-3xl bg-card shadow-2xl border border-border",
+          "title": "font-bold",
+          "caption": "text-xs uppercase tracking-widest text-muted-foreground"
+        }},
+        "tabBar": {"variant": "floating", "parts": {"tab": "font-semibold", "label": "text-xs uppercase tracking-wider"}},
+        "breadcrumbs": {"variant": "chevron", "parts": {
+          "link": "text-muted-foreground font-medium",
+          "current": "text-foreground font-semibold"
+        }},
+        "launcher": {"variant": "tiles", "parts": {
+          "tile": "rounded-3xl bg-card shadow-xl border border-border",
+          "label": "font-bold text-foreground"
+        }}
+      },
+      "page": {"wide": "max-w-7xl mx-auto px-6 md:px-10 py-10", "narrow": "max-w-2xl mx-auto px-6 py-10"},
+      "density": "comfortable",
+      "emphasis": "primary"
+    },
+    "auth": {"signInPage": "sign-in", "landing": {"OWNER": "sales-overview", "DOOR_STAFF": "door-scan", "FAN": "my-tickets"}, "registerPage": "sign-up"},
+    "surfaces": {
+      "entry": {"layout": "storefront", "access": "public", "basePath": "/", "home": "gigs", "chrome": {
+        "header": [
+          {"el": "headerBar", "variant": "autoHide", "children": [
+            {"el": "div", "class": "max-w-7xl mx-auto px-6 md:px-10 py-4 grid grid-cols-3 items-center", "children": [
+              {"el": "div", "class": "justify-self-start", "children": [
+                {
+                  "el": "mobileNav",
+                  "variant": "full",
+                  "show": "always",
+                  "side": "left",
+                  "label": "Gigs",
+                  "icon": "Ticket",
+                  "account": false,
+                  "links": [
+                    {"label": "Upcoming gigs", "to": "gigs", "exact": true},
+                    {"label": "My tickets", "to": "my-tickets", "roles": "FAN"},
+                    {"label": "My orders", "to": "my-orders", "roles": "FAN"},
+                    {"label": "Sign in", "to": "sign-in", "when": "signedOut"},
+                    {"label": "Create a fan account", "to": "sign-up", "when": "signedOut"}
+                  ],
+                  "notes": [{"label": "Tickets are emailed with a QR code once paid."}],
+                  "parts": {"link": "text-title font-bold tracking-tight"}
+                }
+              ]},
+              {"el": "div", "class": "justify-self-center", "children": [{"el": "brand", "variant": "name"}]},
+              {"el": "div", "class": "justify-self-end", "children": [
+                {"el": "accountMenu", "variant": "icon", "icon": "KeyRound", "face": "none", "panel": "dropdown", "signedOut": "menu"}
+              ]}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "mt-20", "children": [
+            {"el": "band", "tone": "ink", "pad": "lg", "width": "wide", "children": [
+              {"el": "div", "class": "grid gap-12 md:grid-cols-2 py-10", "children": [
+                {"el": "div", "class": "space-y-4", "children": [
+                  {"el": "brand", "variant": "name"},
+                  {"el": "p", "class": "text-lede max-w-md", "text": "Tickets for our own gigs, sold straight from the promoter. Pay by card, get your QR code by email, and show it at the door."}
+                ]},
+                {"el": "div", "class": "space-y-8", "children": [
+                  {"el": "footerLinks", "variant": "columns", "columns": [
+                    {"title": "Gigs", "lines": [{"label": "Upcoming gigs", "to": "gigs"}]},
+                    {"title": "Your tickets", "lines": [
+                      {"label": "Sign in", "to": "sign-in", "when": "signedOut"},
+                      {"label": "Create a fan account", "to": "sign-up", "when": "signedOut"},
+                      {"label": "My tickets", "to": "my-tickets", "when": "signedIn"},
+                      {"label": "My orders", "to": "my-orders", "when": "signedIn"}
+                    ]}
+                  ]},
+                  {"el": "smallPrint", "variant": "stacked"}
+                ]}
+              ]}
+            ]}
+          ]}
+        ]
+      }},
+      "fan": {"layout": "account", "access": "FAN", "basePath": "/account", "home": "my-tickets", "menu": "fan", "chrome": {
+        "frame": "dock",
+        "header": [
+          {"el": "tabBar", "variant": "floating", "menu": "fan"},
+          {"el": "headerBar", "variant": "static", "children": [
+            {"el": "div", "class": "max-w-3xl mx-auto px-6 py-4 grid grid-cols-3 items-center", "children": [
+              {"el": "accountMenu", "variant": "icon", "icon": "KeyRound", "panel": "dropdown", "align": "start", "theme": true},
+              {"el": "div", "class": "flex justify-center", "children": [{"el": "brand", "variant": "stacked", "tagline": true}]},
+              {"el": "span", "class": "@admitLabel text-right", "text": "Admit one"}
+            ]},
+            {"el": "div", "class": "max-w-3xl mx-auto px-6", "children": [{"el": "div", "class": "border-t-2 border-dashed border-border"}]}
+          ]}
+        ],
+        "footer": []
+      }},
+      "desk": {"layout": "console", "access": "OWNER", "basePath": "/desk", "home": "sales-overview", "menu": "desk", "chrome": {
+        "class": "bg-background",
+        "main": "min-h-screen",
+        "header": [
+          {"el": "headerBar", "variant": "static", "class": "border-b-2 border-dashed border-border bg-background", "children": [
+            {"el": "div", "class": "max-w-7xl mx-auto px-6 md:px-10 h-14 flex items-center gap-4", "children": [
+              {"el": "brand", "variant": "inline", "label": "Desk", "home": "sales-overview"},
+              {"el": "span", "class": "hidden sm:block h-5 border-l-2 border-dashed border-border"},
+              {"el": "breadcrumbs", "variant": "chevron", "class": "min-w-0 flex-1"},
+              {"el": "accountMenu", "variant": "icon", "icon": "Megaphone", "panel": "dropdown", "theme": true}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "border-t-2 border-dashed border-border", "children": [
+            {"el": "div", "class": "max-w-7xl mx-auto px-6 md:px-10 py-3 flex items-center justify-between gap-4", "children": [
+              {"el": "p", "class": "@smallCaps", "text": "GigPass desk · promoter only"},
+              {"el": "themeToggle", "variant": "text"}
+            ]}
+          ]}
+        ]
+      }},
+      "door": {"layout": "console", "access": "DOOR_STAFF|OWNER", "basePath": "/door", "home": "door-scan", "menu": "door", "chrome": {
+        "class": "bg-muted",
+        "main": "min-h-[70vh]",
+        "header": [
+          {"el": "headerBar", "variant": "static", "class": "bg-background border-b-2 border-dashed border-border", "children": [
+            {"el": "div", "class": "max-w-5xl mx-auto px-4 md:px-8 h-14 flex items-center gap-4", "children": [
+              {"el": "brand", "variant": "inline", "label": "Door"},
+              {"el": "span", "class": "h-6 border-l border-dashed border-border", "children": []},
+              {"el": "breadcrumbs", "variant": "chevron", "class": "flex-1 min-w-0 truncate"},
+              {"el": "accountMenu", "variant": "icon", "icon": "KeyRound", "panel": "dropdown", "signedOut": "menu", "theme": true}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "border-t-2 border-dashed border-border bg-background", "children": [
+            {"el": "div", "class": "max-w-5xl mx-auto px-4 md:px-8 py-3 flex items-center justify-between gap-4", "children": [
+              {"el": "p", "class": "@smallCaps", "text": "Door team · keep the line moving, one tear at a time"},
+              {"el": "smallPrint", "variant": "inline", "class": "@smallCaps"}
+            ]}
+          ]}
+        ]
+      }}
+    },
+    "navbar": {"account": {
+      "signedOut": [
+        {"label": "Sign in", "page": "sign-in", "icon": "Ticket"},
+        {"label": "Create fan account", "page": "sign-up", "icon": "TicketPlus"}
+      ],
+      "byRole": {"OWNER": [{"label": "Your profile", "page": "owner-profile", "icon": "Megaphone"}], "DOOR_STAFF": [{"label": "Your profile", "page": "door-profile", "icon": "BadgeCheck"}], "FAN": [{"label": "Your details", "page": "fan-profile", "icon": "Ticket"}]}
+    }},
+    "footer": {"note": "© GigPass", "about": "Tickets for independent live gigs."},
+    "menus": {
+      "fan": [
+        {"label": "Your gigs", "items": [
+          {"label": "My tickets", "page": "my-tickets", "icon": "Ticket"},
+          {"label": "My orders", "page": "my-orders", "icon": "Receipt"},
+          {"label": "Notifications", "page": "fan-inbox", "icon": "Bell", "badge": "unread"},
+          {"label": "Upcoming gigs", "page": "gigs", "icon": "Music"}
+        ]}
+      ],
+      "desk": [
+        {"label": "Gigs", "items": [
+          {"label": "Sales overview", "page": "sales-overview", "icon": "ChartColumn"},
+          {"label": "Gigs", "page": "gigs-admin", "icon": "Music"},
+          {"label": "Ticket types", "page": "ticket-types", "icon": "Tags"}
+        ]},
+        {"label": "Sales and entry", "items": [
+          {"label": "Orders", "page": "orders", "icon": "Receipt"},
+          {"label": "Tickets", "page": "tickets", "icon": "Ticket"},
+          {"label": "Door scanner", "page": "door-scan", "icon": "ScanLine"}
+        ]},
+        {"label": "Team", "items": [
+          {"label": "People", "page": "people", "icon": "Users"},
+          {"label": "Notifications", "page": "owner-inbox", "icon": "Bell", "badge": "unread"}
+        ]}
+      ],
+      "door": [
+        {"label": "At the door", "items": [
+          {"label": "Door scanner", "page": "door-scan", "icon": "ScanLine"},
+          {"label": "Tickets", "page": "door-tickets", "icon": "Ticket"}
+        ]}
+      ]
+    },
+    "labels": {
+      "entities": {"Gig": {"name": "Gig", "plural": "Gigs", "icon": "Music"}, "TicketType": {"name": "Ticket type", "plural": "Ticket types", "icon": "Tags"}, "Order": {"name": "Order", "plural": "Orders", "icon": "Receipt"}, "Ticket": {"name": "Ticket", "plural": "Tickets", "icon": "Ticket"}, "Fan": {"name": "Fan", "plural": "Fans", "icon": "Users"}},
+      "states": {
+        "gigFlow": {"DRAFT": {"text": "Draft", "tone": "muted", "icon": "PencilLine"}, "ON_SALE": {"text": "On sale", "tone": "success", "icon": "Ticket"}, "CLOSED": {"text": "Sales closed", "tone": "warning", "icon": "Lock"}, "CANCELLED": {"text": "Cancelled", "tone": "danger", "icon": "Ban"}},
+        "orderFlow": {"PAID": {"text": "Paid", "tone": "success", "icon": "BadgeCheck"}, "REFUNDED": {"text": "Refunded", "tone": "neutral", "icon": "Undo2"}},
+        "ticketFlow": {"VALID": {"text": "Valid", "tone": "success", "icon": "Ticket"}, "SCANNED": {"text": "Scanned in", "tone": "info", "icon": "ScanLine"}, "VOID": {"text": "Void", "tone": "danger", "icon": "Ban"}}
+      },
+      "fields": {"Gig.startsAt": "Doors open", "TicketType.quantity": "Number available"}
+    },
+    "pages": [
+      {"id": "gigs", "surface": "entry", "path": "/", "title": "Upcoming gigs", "layout": "wide", "view": [
+        {"el": "section", "class": "grid gap-8 md:grid-cols-[1fr_auto] items-end pb-10", "children": [
+          {"el": "div", "children": [
+            {"el": "p", "class": "@admitLabel", "text": "On sale now"},
+            {"el": "h1", "class": "text-display font-bold tracking-tight mt-2 max-w-3xl", "text": "Gigs we're putting on, and the tickets to get you through the door"}
+          ]},
+          {"el": "div", "class": "hidden md:block w-40", "children": [{"el": "use", "view": "ticketStub"}]}
+        ]},
+        {
+          "el": "each",
+          "tag": "div",
+          "class": "space-y-12",
+          "source": {"entity": "Gig", "public": true, "sort": "startsAt:asc", "limit": 60},
+          "as": "d",
+          "groupBy": {"day": "startsAt"},
+          "empty": [
+            {"el": "emptyState", "icon": "Music", "title": "Nothing on sale right now", "text": "New gigs go on sale here first. Create a fan account and you'll be ready to buy the moment they do.", "action": {"label": "Create a fan account", "to": "sign-up"}, "variant": "card"}
+          ],
+          "children": [
+            {"el": "section", "let": {"n": {"count": "$d.items"}}, "children": [
+              {"el": "h2", "class": "@stateHeading", "children": [
+                {"el": "span", "text": "{weekday:$d.date} {date:$d.date}"},
+                {"el": "span", "class": "text-muted-foreground", "text": "{plural:$n|# gig|# gigs}"}
+              ]},
+              {"el": "each", "tag": "div", "class": "grid gap-6 sm:grid-cols-2 lg:grid-cols-3", "source": "$d.items", "as": "g", "children": [
+                {"el": "card", "image": "$g.poster.url", "alt": "Poster for {$g.title}", "title": "{$g.title}", "subtitle": "{$g.venue}", "meta": "Doors {time:$g.startsAt}", "ratio": "portrait", "to": {"page": "gig-public", "params": {"slug": "$g.slug"}}, "children": [
+                  {
+                    "el": "each",
+                    "source": {"entity": "TicketType", "public": true, "filter": {"where": {"gig": "$g.id"}}, "sort": "price:asc", "limit": 1},
+                    "as": "t",
+                    "children": [{"el": "span", "class": "@admitLabel", "text": "From {money:$t.price}"}]
+                  }
+                ]}
+              ]}
+            ]}
+          ]
+        },
+        {"el": "band", "tone": "surface", "pad": "lg", "width": "narrow", "class": "mt-20 rounded-3xl", "children": [
+          {"el": "p", "class": "text-lede text-center", "text": "Pay by card, and your ticket arrives by email with its own QR code. Bring it on your phone; the door team scans it and you're in."},
+          {"el": "div", "class": "mt-6 flex justify-center", "children": [
+            {"el": "a", "to": "sign-up", "when": "signedOut", "class": "underline underline-offset-4 font-semibold", "text": "Keep all your tickets in one fan account"},
+            {"el": "a", "to": "my-tickets", "roles": "FAN", "class": "underline underline-offset-4 font-semibold", "text": "Open my tickets"}
+          ]}
+        ]}
+      ]},
+      {"id": "gig-public", "surface": "entry", "path": "/gigs/[slug]", "title": "{$page.gig.title}", "layout": "wide", "load": {"gig": {"entity": "Gig", "by": {"slug": "$params.slug"}, "source": "public"}}, "view": [
+        {"el": "a", "to": "gigs", "class": "@smallCaps inline-flex items-center gap-2 mb-8 hover:text-foreground", "children": [{"el": "icon", "icon": "ArrowLeft"}, "All upcoming gigs"]},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[5fr_7fr] items-start", "children": [
+          {"el": "div", "class": "@gigPoster", "children": [
+            {"el": "img", "when": {"$page.gig.poster": {"isNull": false}}, "src": "{$page.gig.poster.url}", "alt": "Poster for {$page.gig.title}", "width": 600, "eager": true, "class": "h-full w-full object-cover"},
+            {"el": "div", "when": {"$page.gig.poster": {"isNull": true}}, "class": "h-full w-full flex items-center justify-center p-10", "children": [{"el": "use", "view": "ticketStub"}]}
+          ]},
+          {"el": "article", "class": "@ticketStub p-8 md:p-10", "children": [
+            {"el": "p", "class": "@admitLabel", "text": "Admit one"},
+            {"el": "h1", "class": "text-display font-bold tracking-tight mt-2", "text": "{$page.gig.title}"},
+            {"el": "div", "class": "mt-6 grid gap-6 sm:grid-cols-2", "children": [
+              {"el": "div", "children": [
+                {"el": "p", "class": "@smallCaps", "text": "Doors open"},
+                {"el": "p", "class": "@doorTime", "text": "{time:$page.gig.startsAt}"},
+                {"el": "p", "class": "text-muted-foreground", "text": "{weekday:$page.gig.startsAt} {date:$page.gig.startsAt}"}
+              ]},
+              {"el": "div", "children": [
+                {"el": "p", "class": "@smallCaps", "text": "Venue"},
+                {"el": "p", "class": "text-title font-semibold", "text": "{$page.gig.venue}"},
+                {"el": "p", "class": "text-muted-foreground", "text": "{plural:$page.gig.capacity|# capacity|# capacity}, standing"}
+              ]}
+            ]},
+            {"el": "div", "class": "mt-8", "when": {"$page.gig.description": {"isNull": false}}, "children": [
+              {"el": "prose", "record": "$page.gig", "field": "description", "variant": "compact", "clamp": 8}
+            ]},
+            {"el": "use", "view": "tearLine"},
+            {"el": "h2", "class": "text-title font-bold tracking-tight", "text": "Choose your ticket"},
+            {"el": "div", "when": "signedOut", "class": "mt-4 space-y-4", "children": [
+              {
+                "el": "each",
+                "tag": "div",
+                "class": "space-y-3",
+                "source": {"entity": "TicketType", "public": true, "filter": {"where": {"gig": "$page.gig.id"}}, "sort": "price:asc", "limit": 20},
+                "as": "t",
+                "empty": [
+                  {"el": "emptyState", "icon": "Ticket", "title": "No tickets released yet", "text": "Ticket types for this gig haven't been added. Check back soon.", "variant": "dashed"}
+                ],
+                "children": [
+                  {"el": "div", "class": "@runRow justify-between", "children": [
+                    {"el": "div", "children": [
+                      {"el": "p", "class": "font-semibold", "text": "{$t.name}"},
+                      {"el": "p", "class": "@smallCaps", "text": "{$t.quantity} available"}
+                    ]},
+                    {"el": "p", "class": "text-2xl font-bold tabular-nums", "text": "{money:$t.price}"}
+                  ]}
+                ]
+              },
+              {"el": "p", "class": "text-muted-foreground", "text": "Buying is done from a fan account, so your tickets stay together and are emailed to you once paid."},
+              {"el": "div", "class": "flex flex-wrap items-center gap-4", "children": [
+                {"el": "a", "to": {"page": "sign-in", "next": true}, "class": "@buyButton inline-flex", "text": "Sign in to buy"},
+                {"el": "a", "to": "sign-up", "class": "underline underline-offset-4 font-semibold", "text": "Create a fan account"}
+              ]}
+            ]},
+            {"el": "form", "roles": "FAN", "class": "mt-4 space-y-5", "action": {"procedure": "buyTickets"}, "initial": {"quantity": 1}, "onDone": {"to": "my-tickets"}, "children": [
+              {"el": "choice", "name": "ticketType", "as": "t", "class": "space-y-3", "source": {"entity": "TicketType", "filter": {"where": {"gig": "$page.gig.id"}}, "sort": "price:asc", "limit": 20}, "option": {
+                "class": "@runRow justify-between cursor-pointer ring-primary aria-checked:ring-2",
+                "children": [
+                  {"el": "div", "children": [
+                    {"el": "p", "class": "font-semibold", "text": "{$t.name}"},
+                    {"el": "p", "class": "@smallCaps", "text": "{$t.quantity} available"}
+                  ]},
+                  {"el": "p", "class": "text-2xl font-bold tabular-nums", "text": "{money:$t.price}"}
+                ]
+              }},
+              {"el": "div", "class": "grid gap-4 sm:grid-cols-[8rem_1fr]", "children": [
+                {"el": "field", "name": "quantity", "label": "How many"},
+                {"el": "field", "name": "buyerName", "label": "Name on the tickets", "autoComplete": "name"}
+              ]},
+              {"el": "field", "name": "buyerEmail", "label": "Email for your tickets", "hint": "Your tickets and QR codes are emailed here once paid.", "autoComplete": "email"},
+              {"el": "div", "class": "@stubEdge space-y-4", "children": [
+                {"el": "p", "class": "@smallCaps", "text": "Pay by card"},
+                {"el": "field", "name": "card", "label": "Card"},
+                {"el": "error"},
+                {"el": "button", "action": "submit", "class": "@buyButton w-full", "text": "Pay and get tickets", "pendingText": "Taking payment…"}
+              ]}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "sign-in", "surface": "entry", "path": "/sign-in", "title": "Sign in", "layout": "auth", "view": [
+        {"el": "div", "class": "relative min-h-screen flex items-center justify-center px-4 py-16", "children": [
+          {"el": "img", "src": "unsplash:1501386761578-eac5c94b800a", "alt": "A crowd with hands up in front of a lit stage", "eager": true, "width": 1920, "class": "absolute inset-0 h-full w-full object-cover"},
+          {"el": "div", "class": "@ticketStub relative w-full max-w-md p-8", "children": [
+            {"el": "brand", "variant": "inline"},
+            {"el": "p", "class": "@admitLabel mt-8", "text": "Your tickets"},
+            {"el": "h1", "class": "text-title font-bold tracking-tight mt-1", "text": "Show us your name at the door"},
+            {"el": "p", "class": "text-muted-foreground mt-2", "text": "Sign in to buy tickets and find the ones you already have."},
+            {"el": "div", "class": "mt-6", "children": [
+              {"el": "form", "action": {"auth": "signIn"}, "children": [
+                {"el": "field", "name": "email", "label": "Email", "autoComplete": "email"},
+                {"el": "field", "name": "password", "label": "Password", "autoComplete": "current-password"},
+                {"el": "error"},
+                {"el": "button", "action": "submit", "class": "@buyButton w-full mt-2", "text": "Sign in", "pendingText": "Checking the list…"}
+              ]}
+            ]},
+            {"el": "div", "class": "@stubEdge flex items-center justify-between gap-4", "children": [
+              {"el": "span", "class": "@smallCaps", "text": "First gig with us?"},
+              {"el": "a", "to": "sign-up", "class": "font-semibold underline underline-offset-4", "text": "Create a fan account"}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "sign-up", "surface": "entry", "path": "/sign-up", "title": "Create your account", "layout": "auth", "view": [
+        {"el": "div", "class": "relative min-h-screen flex items-center justify-center px-4 py-16", "children": [
+          {"el": "img", "src": "unsplash:1470229722913-7c0e2dbbafd3", "alt": "Stage lights over a packed gig", "eager": true, "width": 1920, "class": "absolute inset-0 h-full w-full object-cover"},
+          {"el": "div", "class": "@ticketStub relative w-full max-w-md p-8", "children": [
+            {"el": "brand", "variant": "inline"},
+            {"el": "p", "class": "@admitLabel mt-8", "text": "Fan account"},
+            {"el": "h1", "class": "text-title font-bold tracking-tight mt-1", "text": "Keep every ticket in one place you can open at the door"},
+            {"el": "p", "class": "text-muted-foreground mt-2", "text": "Your tickets and orders show up in your account, and each ticket is still emailed to you with its QR code."},
+            {"el": "div", "class": "mt-6", "children": [
+              {"el": "form", "action": {"auth": "register"}, "submit": "Create my account", "onDone": {"to": "my-tickets"}}
+            ]},
+            {"el": "div", "class": "@stubEdge flex items-center justify-between gap-4", "children": [
+              {"el": "span", "class": "@smallCaps", "text": "Already a fan here?"},
+              {"el": "a", "to": "sign-in", "class": "font-semibold underline underline-offset-4", "text": "Sign in"}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "my-tickets", "surface": "fan", "path": "/account", "title": "My tickets", "roles": "FAN", "layout": "narrow", "query": {"q": "string"}, "view": [
+        {"el": "p", "class": "@admitLabel", "text": "Hi {$user.firstName}"},
+        {"el": "h1", "class": "text-display font-bold tracking-tight", "text": "Your tickets"},
+        {"el": "form", "class": "mt-6", "action": {"query": "my-tickets"}, "initial": {"q": "$query.q"}, "children": [
+          {"el": "div", "class": "@searchSlab flex items-center gap-3", "children": [
+            {"el": "icon", "icon": "Search"},
+            {"el": "input", "name": "q", "type": "text", "placeholder": "Find a ticket by its code", "class": "flex-1 bg-transparent outline-none"},
+            {"el": "button", "action": "submit", "class": "@smallCaps", "text": "Find"}
+          ]}
+        ]},
+        {"el": "section", "class": "mt-10", "children": [
+          {"el": "h2", "class": "@stateHeading", "children": [
+            {"el": "span", "text": "Ready for the door"},
+            {"el": "stat", "source": {"entity": "Ticket", "filter": {"state": ["VALID"]}}}
+          ]},
+          {
+            "el": "each",
+            "source": {"entity": "Ticket", "filter": {"state": ["VALID"]}, "query": {"q": "$query.q"}, "sort": "createdAt:desc", "limit": 50},
+            "as": "tk",
+            "live": 20,
+            "tag": "div",
+            "class": "flex flex-col gap-6",
+            "empty": [
+              {"el": "emptyState", "icon": "Ticket", "title": "No tickets waiting for a door", "text": "Tickets you buy land here with their code, ready to scan.", "action": {"label": "See upcoming gigs", "to": "gigs"}, "variant": "dashed"}
+            ],
+            "children": [
+              {"el": "div", "class": "@ticketStub", "children": [
+                {"el": "div", "class": "flex items-start justify-between gap-4", "children": [
+                  {"el": "div", "children": [
+                    {"el": "p", "class": "@admitLabel", "text": "Admit one"},
+                    {"el": "p", "class": "text-lede font-bold", "text": "{$tk.ticketType}"},
+                    {"el": "p", "class": "@smallCaps", "text": "Order {$tk.order}"}
+                  ]},
+                  {"el": "a", "class": "@smallCaps underline underline-offset-4", "to": {"page": "my-ticket", "params": {"id": "$tk.id"}}, "text": "Open"}
+                ]},
+                {"el": "div", "class": "@stubEdge flex justify-center", "children": [
+                  {"el": "qrCode", "variant": "badge", "value": "{$tk.code}", "label": "{$tk.ticketType}", "caption": "{$tk.code}", "size": "md", "copy": false}
+                ]}
+              ]}
+            ]
+          }
+        ]},
+        {"el": "section", "class": "mt-12", "children": [
+          {"el": "h2", "class": "@stateHeading", "children": [{"el": "span", "text": "Already used or void"}]},
+          {
+            "el": "each",
+            "source": {"entity": "Ticket", "filter": {"state": ["SCANNED", "VOID"]}, "query": {"q": "$query.q"}, "sort": "createdAt:desc", "limit": 30},
+            "as": "tk",
+            "tag": "div",
+            "class": "flex flex-col gap-2",
+            "empty": [
+              {"el": "p", "class": "text-sm text-muted-foreground", "text": "Once a ticket is scanned at the door it moves down here."}
+            ],
+            "children": [
+              {"el": "a", "class": "@runRow", "to": {"page": "my-ticket", "params": {"id": "$tk.id"}}, "children": [
+                {"el": "icon", "icon": "Ticket"},
+                {"el": "span", "class": "flex-1 flex flex-col", "children": [
+                  {"el": "strong", "text": "{$tk.ticketType}"},
+                  {"el": "small", "class": "@smallCaps", "text": "{$tk.code}"}
+                ]},
+                {"el": "span", "class": "text-sm text-muted-foreground", "text": "{$tk.state}"}
+              ]}
+            ]
+          }
+        ]}
+      ]},
+      {"id": "my-ticket", "surface": "fan", "path": "/account/tickets/[id]", "title": "Ticket {$page.t.code}", "roles": "FAN", "layout": "narrow", "load": {"t": {"entity": "Ticket", "by": {"id": "$param.id"}, "live": 10}}, "view": [
+        {"el": "breadcrumbs", "variant": "back"},
+        {"el": "div", "class": "@ticketStub mt-4", "children": [
+          {"el": "div", "class": "flex items-start justify-between gap-4", "children": [
+            {"el": "div", "children": [
+              {"el": "p", "class": "@admitLabel", "text": "Admit one"},
+              {"el": "h1", "class": "text-title font-bold tracking-tight", "text": "{$page.t.ticketType}"},
+              {"el": "p", "class": "@smallCaps mt-1", "text": "Order {$page.t.order}"}
+            ]},
+            {"el": "div", "children": [
+              {"el": "status", "value": "$page.t.state", "audience": "customer", "size": "lg"}
+            ]}
+          ]},
+          {"el": "div", "class": "@stubEdge flex flex-col items-center gap-3", "children": [
+            {"el": "qrCode", "variant": "card", "value": "{$page.t.code}", "label": "Show this at the door", "caption": "Code {$page.t.code}", "size": "lg", "copy": false}
+          ]}
+        ]},
+        {"el": "div", "class": "mt-6 rounded-2xl bg-muted p-5", "when": {"$page.t.state": "SCANNED"}, "children": [
+          {"el": "p", "class": "text-lede font-semibold", "text": "You're in. Scanned at the door {datetime:$page.t.scannedAt}."}
+        ]},
+        {"el": "div", "class": "mt-6 rounded-2xl bg-muted p-5", "when": {"$page.t.state": "VOID"}, "children": [
+          {"el": "p", "class": "text-lede font-semibold", "text": "This ticket no longer gets you in."},
+          {"el": "p", "class": "text-sm text-muted-foreground mt-1", "text": "It was voided, usually because its order was refunded. Your notifications say why."}
+        ]},
+        {"el": "section", "class": "mt-10", "children": [
+          {"el": "h2", "class": "@stateHeading", "text": "What has happened to this ticket"},
+          {"el": "block", "block": {
+            "type": "timeline",
+            "record": "t",
+            "workflow": "ticketFlow",
+            "audience": "customer"
+          }}
+        ]},
+        {"el": "section", "class": "mt-10", "children": [
+          {"el": "facts", "variant": "inline", "record": "$page.t", "fields": ["code", "ticketType", "order", "scannedAt"]},
+          {"el": "div", "class": "mt-6 flex flex-wrap gap-3", "children": [
+            {"el": "a", "class": "@smallCaps underline underline-offset-4", "to": {"page": "my-order", "params": {"id": "$page.t.order"}}, "text": "Open the order this came in"},
+            {"el": "a", "class": "@smallCaps underline underline-offset-4", "to": "my-tickets", "text": "All my tickets"}
+          ]}
+        ]}
+      ]},
+      {"id": "my-orders", "surface": "fan", "path": "/account/orders", "title": "My orders", "roles": "FAN", "layout": "narrow", "view": [
+        {"el": "pageHeader", "eyebrow": "Your purchases", "title": "My orders", "lead": "Every order you've paid for, and any that were refunded."},
+        {"el": "section", "class": "mt-8", "children": [
+          {"el": "h2", "class": "@stateHeading", "children": [
+            {"el": "span", "text": "Paid"},
+            {"el": "stat", "source": {"entity": "Order", "filter": {"state": ["PAID"]}}}
+          ]},
+          {
+            "el": "each",
+            "source": {"entity": "Order", "filter": {"state": ["PAID"]}, "sort": "paidAt:desc", "limit": 50},
+            "as": "o",
+            "tag": "div",
+            "class": "flex flex-col gap-3",
+            "empty": [
+              {"el": "emptyState", "icon": "Receipt", "title": "No orders yet", "text": "Pick a gig and buy a ticket; the order shows up here once it's paid.", "action": {"label": "See upcoming gigs", "to": "gigs"}, "variant": "dashed"}
+            ],
+            "children": [
+              {"el": "a", "class": "@runRow", "to": {"page": "my-order", "params": {"id": "$o.id"}}, "children": [
+                {"el": "span", "class": "flex-1 flex flex-col", "children": [
+                  {"el": "strong", "text": "{$o.gig}"},
+                  {"el": "small", "class": "@smallCaps", "text": "{$o.reference} · {date:$o.paidAt}"}
+                ]},
+                {"el": "span", "class": "text-xl font-bold tabular-nums", "text": "{money:$o.total}"}
+              ]}
+            ]
+          }
+        ]},
+        {"el": "section", "class": "mt-12", "children": [
+          {"el": "h2", "class": "@stateHeading", "children": [
+            {"el": "span", "text": "Refunded"},
+            {"el": "stat", "source": {"entity": "Order", "filter": {"state": ["REFUNDED"]}}}
+          ]},
+          {
+            "el": "each",
+            "source": {"entity": "Order", "filter": {"state": ["REFUNDED"]}, "sort": "paidAt:desc", "limit": 30},
+            "as": "o",
+            "tag": "div",
+            "class": "flex flex-col gap-2",
+            "empty": [
+              {"el": "p", "class": "text-sm text-muted-foreground", "text": "Nothing refunded. If a gig is cancelled, its refund will be listed here."}
+            ],
+            "children": [
+              {"el": "a", "class": "flex items-center gap-4 px-4 py-2 border-b border-dashed border-border", "to": {"page": "my-order", "params": {"id": "$o.id"}}, "children": [
+                {"el": "span", "class": "flex-1 text-sm", "text": "{$o.gig}"},
+                {"el": "small", "class": "@smallCaps", "text": "{$o.reference}"},
+                {"el": "s", "class": "text-sm text-muted-foreground tabular-nums", "text": "{money:$o.total}"}
+              ]}
+            ]
+          }
+        ]}
+      ]},
+      {"id": "my-order", "surface": "fan", "path": "/account/orders/[id]", "title": "Order {$page.o.reference}", "roles": "FAN", "layout": "narrow", "load": {"o": {"entity": "Order", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "breadcrumbs", "variant": "back"},
+        {"el": "div", "class": "@ticketStub mt-4", "children": [
+          {"el": "p", "class": "@admitLabel", "text": "Order {$page.o.reference}"},
+          {"el": "h1", "class": "text-title font-bold tracking-tight", "text": "{$page.o.gig}"},
+          {"el": "div", "class": "mt-3", "children": [{"el": "status", "value": "$page.o.state", "audience": "customer"}]},
+          {"el": "div", "class": "@stubEdge flex items-end justify-between gap-4", "children": [
+            {"el": "div", "children": [
+              {"el": "p", "class": "@smallCaps", "text": "Paid"},
+              {"el": "p", "class": "text-sm", "text": "{datetime:$page.o.paidAt}"}
+            ]},
+            {"el": "p", "class": "@doorTime", "text": "{money:$page.o.total}"}
+          ]}
+        ]},
+        {"el": "div", "class": "mt-6 rounded-2xl bg-muted p-5", "when": {"$page.o.state": "REFUNDED"}, "children": [
+          {"el": "p", "class": "font-semibold", "text": "Refunded {date:$page.o.refundedAt}. The tickets on this order are void."},
+          {"el": "p", "class": "text-sm text-muted-foreground mt-1", "when": {"$page.o.refundReason": {"isNull": false}}, "text": "{$page.o.refundReason}"}
+        ]},
+        {"el": "section", "class": "mt-10", "children": [
+          {"el": "h2", "class": "@stateHeading", "text": "Tickets on this order"},
+          {
+            "el": "each",
+            "source": "$page.o.tickets",
+            "as": "tk",
+            "tag": "div",
+            "class": "flex flex-col gap-3",
+            "empty": [
+              {"el": "emptyState", "icon": "Ticket", "title": "No tickets on this order", "text": "If you expected some, check your notifications.", "action": {"label": "My tickets", "to": "my-tickets"}, "variant": "dashed"}
+            ],
+            "children": [
+              {"el": "a", "class": "@runRow", "to": {"page": "my-ticket", "params": {"id": "$tk.id"}}, "children": [
+                {"el": "icon", "icon": "Ticket"},
+                {"el": "span", "class": "flex-1 flex flex-col", "children": [
+                  {"el": "strong", "text": "{$tk.ticketType}"},
+                  {"el": "small", "class": "@smallCaps", "text": "{$tk.code}"}
+                ]},
+                {"el": "span", "class": "text-sm font-semibold", "text": "{$tk.state}"}
+              ]}
+            ]
+          }
+        ]},
+        {"el": "section", "class": "mt-10", "children": [
+          {"el": "h2", "class": "@stateHeading", "text": "History"},
+          {"el": "block", "block": {"type": "timeline", "record": "o", "workflow": "orderFlow", "audience": "customer"}}
+        ]},
+        {"el": "section", "class": "mt-10", "children": [
+          {"el": "h2", "class": "@stateHeading", "text": "Bought by"},
+          {"el": "facts", "variant": "list", "record": "$page.o", "fields": ["buyerName", "buyerEmail"]}
+        ]}
+      ]},
+      {"id": "fan-inbox", "surface": "fan", "path": "/account/notifications", "title": "Notifications", "layout": "wide", "view": [{"el": "pageHeader"}, {"el": "notificationCenter", "limit": 30}]},
+      {"id": "fan-profile", "surface": "fan", "path": "/account/profile", "title": "Your details", "layout": "narrow", "load": {"me": {"principal": "Fan"}}, "view": [
+        {"el": "pageHeader", "lead": "Your details and sign-in settings"},
+        {"el": "block", "block": {
+          "type": "form",
+          "entity": "Fan",
+          "mode": "edit",
+          "record": "me",
+          "fields": ["fullName", "phone"]
+        }}
+      ]},
+      {"id": "sales-overview", "surface": "desk", "path": "/desk", "title": "Sales overview", "layout": "wide", "view": [
+        {"el": "div", "class": "flex flex-col gap-3 mb-8", "children": [
+          {"el": "p", "class": "@admitLabel", "text": "Admit one promoter"},
+          {"el": "h1", "class": "text-display font-bold tracking-tight", "text": "What's selling, who's in"},
+          {"el": "commandPalette", "variant": "spotlight", "placeholder": "Find a gig, an order reference, a buyer or a ticket code", "class": "@searchSlab w-full"}
+        ]},
+        {
+          "el": "each",
+          "source": {"entity": "Gig", "filter": {"state": ["ON_SALE", "CLOSED"]}, "range": {"days": 60}, "sort": "startsAt:asc", "limit": 1},
+          "as": "g",
+          "live": 30,
+          "empty": [
+            {"el": "emptyState", "variant": "dashed", "icon": "Music", "title": "No gig on sale in the next two months", "text": "Put a gig on sale and it shows here with its door time and who's come in.", "action": {"label": "Open gigs", "to": "gigs-admin"}}
+          ],
+          "children": [
+            {"el": "div", "class": "@ticketStub block mb-10", "children": [
+              {"el": "div", "class": "grid gap-6 md:grid-cols-[1fr_auto] items-end", "children": [
+                {"el": "div", "class": "flex flex-col gap-1", "children": [
+                  {"el": "span", "class": "@admitLabel", "text": "Next doors"},
+                  {"el": "a", "to": {"page": "gig-record", "params": {"id": "$g.id"}}, "class": "text-title font-bold", "text": "{$g.title}"},
+                  {"el": "span", "class": "@smallCaps", "text": "{$g.venue} · {weekday:$g.startsAt} {date:$g.startsAt}"},
+                  {"el": "span", "class": "text-display font-bold tabular-nums tracking-tight", "text": "{time:$g.startsAt}"}
+                ]},
+                {"el": "div", "class": "flex gap-8", "children": [
+                  {"el": "span", "class": "flex flex-col", "children": [
+                    {"el": "span", "class": "@smallCaps", "text": "Sold"},
+                    {"el": "span", "class": "@doorTime", "text": "{number:$g.sold} / {number:$g.capacity}"}
+                  ]},
+                  {"el": "span", "class": "flex flex-col", "children": [
+                    {"el": "span", "class": "@smallCaps", "text": "Scanned in"},
+                    {"el": "span", "class": "@doorTime", "text": "{number:$g.scannedCount}"}
+                  ]},
+                  {"el": "span", "class": "flex flex-col", "children": [
+                    {"el": "span", "class": "@smallCaps", "text": "Takings"},
+                    {"el": "span", "class": "@doorTime", "text": "{money:$g.revenue}"}
+                  ]}
+                ]}
+              ]},
+              {"el": "div", "class": "@stubEdge", "children": [
+                {"el": "meter", "value": "$g.scannedCount", "max": "$g.sold", "label": "Through the door so far", "format": "number", "tone": "primary"}
+              ]}
+            ]}
+          ]
+        },
+        {"el": "section", "class": "mb-10", "children": [
+          {"el": "h2", "class": "@stateHeading", "text": "Where to next"},
+          {"el": "launcher", "variant": "tiles", "menu": "desk"}
+        ]},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[3fr_2fr]", "children": [
+          {"el": "section", "children": [
+            {"el": "h2", "class": "@stateHeading", "children": [
+              "Coming up",
+              {"el": "stat", "source": {
+                "entity": "Gig",
+                "filter": {"state": ["ON_SALE", "CLOSED", "DRAFT"]},
+                "range": {"days": 120}
+              }}
+            ]},
+            {
+              "el": "each",
+              "tag": "div",
+              "class": "flex flex-col gap-3",
+              "source": {"entity": "Gig", "filter": {"state": ["ON_SALE", "CLOSED", "DRAFT"]}, "range": {"days": 120}, "sort": "startsAt:asc", "limit": 8},
+              "as": "u",
+              "live": 60,
+              "empty": [
+                {"el": "p", "class": "text-muted-foreground", "text": "Nothing booked in the next four months. Add a gig to start selling."}
+              ],
+              "children": [
+                {"el": "a", "to": {"page": "gig-record", "params": {"id": "$u.id"}}, "class": "@runRow", "children": [
+                  {"el": "span", "class": "flex flex-col w-20 shrink-0", "children": [
+                    {"el": "span", "class": "@smallCaps", "text": "{weekday:$u.startsAt}"},
+                    {"el": "strong", "class": "tabular-nums", "text": "{date:$u.startsAt}"}
+                  ]},
+                  {"el": "span", "class": "flex-1 min-w-0 flex flex-col", "children": [
+                    {"el": "strong", "class": "truncate", "text": "{$u.title}"},
+                    {"el": "span", "class": "@smallCaps", "text": "{$u.venue}"}
+                  ]},
+                  {"el": "span", "class": "text-right tabular-nums flex flex-col", "children": [
+                    {"el": "strong", "text": "{number:$u.scannedCount} in / {number:$u.sold} sold"},
+                    {"el": "span", "class": "@smallCaps", "text": "{money:$u.revenue}"}
+                  ]}
+                ]}
+              ]
+            }
+          ]},
+          {"el": "section", "children": [
+            {"el": "h2", "class": "@stateHeading", "text": "Takings by gig"},
+            {"el": "chart", "type": "bars", "source": {"entity": "Order", "filter": {"state": ["PAID"]}, "limit": 100}, "field": "total", "group": "gig", "format": "money", "title": "Paid orders by gig"}
+          ]}
+        ]}
+      ]},
+      {"id": "gigs-admin", "surface": "desk", "path": "/desk/gigs", "title": "Gigs", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "All your gigs, draft to cancelled", "actions": [{"label": "New gig", "to": "gig-new", "icon": "Plus"}]},
+        {"el": "div", "class": "grid gap-10", "children": [
+          {"el": "section", "class": "grid gap-3", "children": [
+            {"el": "h2", "class": "text-lede font-medium text-foreground", "text": "Draft"},
+            {
+              "el": "dataTable",
+              "variant": "rows",
+              "source": {"entity": "Gig", "sort": "startsAt:desc", "limit": 20, "filter": {"state": ["DRAFT"]}},
+              "as": "r",
+              "columns": [
+                {"label": "Title", "value": "{$r.title}"},
+                {"label": "Doors open", "value": "{date:$r.startsAt}"},
+                {"label": "Venue", "value": "{$r.venue}", "hide": "sm"},
+                {"label": "Capacity", "value": "{$r.capacity}", "hide": "sm"},
+                {"label": "Status", "status": "$r.state", "align": "end"}
+              ],
+              "to": {"page": "gig-record", "params": {"id": "$r.id"}},
+              "caption": "Draft",
+              "empty": "No gigs yet. Create your first gig to start selling."
+            }
+          ]},
+          {"el": "section", "class": "grid gap-3", "children": [
+            {"el": "h2", "class": "text-lede font-medium text-foreground", "text": "On sale"},
+            {
+              "el": "dataTable",
+              "variant": "rows",
+              "source": {"entity": "Gig", "sort": "startsAt:desc", "limit": 20, "filter": {"state": ["ON_SALE"]}},
+              "as": "r",
+              "columns": [
+                {"label": "Title", "value": "{$r.title}"},
+                {"label": "Doors open", "value": "{date:$r.startsAt}"},
+                {"label": "Venue", "value": "{$r.venue}", "hide": "sm"},
+                {"label": "Capacity", "value": "{$r.capacity}", "hide": "sm"},
+                {"label": "Status", "status": "$r.state", "align": "end"}
+              ],
+              "to": {"page": "gig-record", "params": {"id": "$r.id"}},
+              "caption": "On sale",
+              "empty": "No gigs yet. Create your first gig to start selling."
+            }
+          ]},
+          {"el": "section", "class": "grid gap-3", "children": [
+            {"el": "h2", "class": "text-lede font-medium text-foreground", "text": "Sales closed"},
+            {
+              "el": "dataTable",
+              "variant": "rows",
+              "source": {"entity": "Gig", "sort": "startsAt:desc", "limit": 20, "filter": {"state": ["CLOSED"]}},
+              "as": "r",
+              "columns": [
+                {"label": "Title", "value": "{$r.title}"},
+                {"label": "Doors open", "value": "{date:$r.startsAt}"},
+                {"label": "Venue", "value": "{$r.venue}", "hide": "sm"},
+                {"label": "Capacity", "value": "{$r.capacity}", "hide": "sm"},
+                {"label": "Status", "status": "$r.state", "align": "end"}
+              ],
+              "to": {"page": "gig-record", "params": {"id": "$r.id"}},
+              "caption": "Sales closed",
+              "empty": "No gigs yet. Create your first gig to start selling."
+            }
+          ]}
+        ]}
+      ]},
+      {"id": "gig-new", "surface": "desk", "path": "/desk/gigs/new", "title": "New gig", "layout": "narrow", "view": [
+        {"el": "band", "tone": "surface", "pad": "sm", "width": "narrow", "class": "rounded-xl", "children": [
+          {"el": "pageHeader", "back": {"to": "gigs-admin", "label": "Gigs"}, "lead": "Set up a show; add ticket types next"},
+          {"el": "block", "block": {
+            "type": "form",
+            "entity": "Gig",
+            "mode": "create",
+            "fields": ["title", "startsAt", "venue", "description", "poster", "capacity"],
+            "onSuccess": {"page": "gigs-admin"}
+          }}
+        ]}
+      ]},
+      {"id": "gig-record", "surface": "desk", "path": "/desk/gigs/[id]", "title": "Gig", "layout": "wide", "load": {"r": {"entity": "Gig", "by": {"id": "$param.id"}}}, "view": [
+        {
+          "el": "pageHeader",
+          "back": {"to": "gigs-admin", "label": "Gigs"},
+          "title": "{$page.r.title}",
+          "lead": "Run this gig and its ticket types",
+          "actions": [
+            {"label": "Edit", "to": {"page": "gig-edit", "params": {"id": "$page.r.id"}}, "icon": "Pencil", "variant": "outline"}
+          ],
+          "children": [{"el": "status", "value": "$page.r.state", "size": "md"}]
+        },
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "block", "block": {"type": "workflowActions", "record": "r", "workflow": "gigFlow"}},
+          {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]", "children": [
+            {"el": "div", "class": "grid min-w-0 content-start gap-10", "children": [
+              {"el": "block", "block": {"type": "timeline", "record": "r", "workflow": "gigFlow", "title": "History"}},
+              {"el": "block", "block": {
+                "type": "related",
+                "record": "r",
+                "include": "ticketTypes",
+                "columns": ["name", "price", "quantity"],
+                "title": "Ticket types"
+              }}
+            ]},
+            {"el": "div", "class": "grid min-w-0 content-start gap-8", "children": [{"el": "block", "block": {"type": "record", "record": "r"}}]}
+          ]}
+        ]}
+      ]},
+      {"id": "gig-edit", "surface": "desk", "path": "/desk/gigs/[id]/edit", "title": "Edit gig", "layout": "narrow", "load": {"r": {"entity": "Gig", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "band", "tone": "surface", "pad": "sm", "width": "narrow", "class": "rounded-xl", "children": [
+          {"el": "pageHeader", "back": {"to": "gigs-admin", "label": "Gigs"}, "lead": "Update the show details"},
+          {"el": "block", "block": {
+            "type": "form",
+            "entity": "Gig",
+            "mode": "edit",
+            "record": "r",
+            "fields": ["title", "startsAt", "venue", "description", "poster", "capacity"],
+            "onSuccess": {"page": "gigs-admin"}
+          }}
+        ]}
+      ]},
+      {"id": "ticket-types", "surface": "desk", "path": "/desk/ticket-types", "title": "Ticket types", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Prices and numbers for each kind of ticket", "actions": [{"label": "New ticket type", "to": "ticket-type-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "TicketType",
+          "search": true,
+          "empty": "No ticket types yet. Add one to a gig so fans can buy."
+        }}
+      ]},
+      {"id": "ticket-type-new", "surface": "desk", "path": "/desk/ticket-types/new", "title": "New ticket type", "layout": "narrow", "view": [
+        {"el": "band", "tone": "surface", "pad": "sm", "width": "narrow", "class": "rounded-xl", "children": [
+          {"el": "pageHeader", "back": {"to": "ticket-types", "label": "Ticket types"}, "lead": "Add a kind of ticket to a gig"},
+          {"el": "block", "block": {
+            "type": "form",
+            "entity": "TicketType",
+            "mode": "create",
+            "fields": ["gig", "name", "price", "quantity", "description"],
+            "onSuccess": {"page": "ticket-types"}
+          }}
+        ]}
+      ]},
+      {"id": "ticket-type-edit", "surface": "desk", "path": "/desk/ticket-types/[id]", "title": "Edit {$page.tt.name}", "load": {"tt": {"entity": "TicketType", "by": {"id": "$params.id"}}}, "layout": "narrow", "view": [
+        {"el": "band", "tone": "surface", "pad": "lg", "width": "narrow", "children": [
+          {"el": "div", "class": "@formBand", "children": [
+            {"el": "p", "class": "@admitLabel", "text": "Ticket type · {$page.tt.gig}"},
+            {"el": "h1", "class": "text-title font-bold tracking-tight mb-6", "text": "{$page.tt.name}"},
+            {
+              "el": "form",
+              "edit": "$page.tt",
+              "fields": [
+                "name",
+                {"name": "price", "hint": "In pounds, what a fan pays per ticket."},
+                {"name": "quantity", "hint": "How many of this kind are for sale in all."},
+                {"name": "description", "rows": 3, "hint": "Shown on the gig page under the price, e.g. 'Standing, first 100 through the door'."}
+              ],
+              "submit": "Save ticket type",
+              "onDone": {"to": "ticket-types", "toast": "Saved {$result.name}"}
+            },
+            {"el": "div", "class": "@stubEdge", "children": [
+              {"el": "p", "class": "@smallCaps", "text": "Changes show on the gig page straight away. Tickets already sold keep the price they were bought at."}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "orders", "surface": "desk", "path": "/desk/orders", "title": "Orders", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Every purchase, with refunds"},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Order",
+          "search": true,
+          "sort": "paidAt:desc",
+          "rowLink": {"page": "order-record"},
+          "empty": "No orders yet. They appear as fans buy tickets.",
+          "tabs": [{"label": "All"}, {"label": "Paid", "state": ["PAID"]}, {"label": "Refunded", "state": ["REFUNDED"]}]
+        }}
+      ]},
+      {"id": "order-record", "surface": "desk", "path": "/desk/orders/[id]", "title": "Order", "layout": "wide", "load": {"r": {"entity": "Order", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "orders", "label": "Orders"}, "title": "{$page.r.reference}", "lead": "Buyer, tickets and refund", "children": [{"el": "status", "value": "$page.r.state", "size": "md"}]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "block", "block": {"type": "workflowActions", "record": "r", "workflow": "orderFlow"}},
+          {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]", "children": [
+            {"el": "div", "class": "grid min-w-0 content-start gap-10", "children": [
+              {"el": "block", "block": {"type": "timeline", "record": "r", "workflow": "orderFlow", "title": "History"}},
+              {"el": "block", "block": {
+                "type": "related",
+                "record": "r",
+                "include": "tickets",
+                "columns": ["code", "ticketType", "scannedAt", "state"],
+                "title": "Tickets"
+              }}
+            ]},
+            {"el": "div", "class": "grid min-w-0 content-start gap-8", "children": [{"el": "block", "block": {"type": "record", "record": "r"}}]}
+          ]}
+        ]}
+      ]},
+      {"id": "tickets", "surface": "desk", "path": "/desk/tickets", "title": "Tickets", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Who holds a ticket and who has come in"},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Ticket",
+          "search": true,
+          "sort": "scannedAt:desc",
+          "rowLink": {"page": "ticket-record"},
+          "empty": "No tickets issued yet.",
+          "tabs": [
+            {"label": "All"},
+            {"label": "Valid", "state": ["VALID"]},
+            {"label": "Scanned in", "state": ["SCANNED"]},
+            {"label": "Void", "state": ["VOID"]}
+          ]
+        }}
+      ]},
+      {"id": "ticket-record", "surface": "desk", "path": "/desk/tickets/[id]", "title": "Ticket", "layout": "wide", "load": {"r": {"entity": "Ticket", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "tickets", "label": "Tickets"}, "title": "{$page.r.code}", "lead": "Scan status and voiding", "children": [{"el": "status", "value": "$page.r.state", "size": "md"}]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "block", "block": {"type": "workflowActions", "record": "r", "workflow": "ticketFlow"}},
+          {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]", "children": [
+            {"el": "div", "class": "grid min-w-0 content-start gap-10", "children": [
+              {"el": "block", "block": {
+                "type": "timeline",
+                "record": "r",
+                "workflow": "ticketFlow",
+                "title": "History"
+              }}
+            ]},
+            {"el": "div", "class": "grid min-w-0 content-start gap-8", "children": [{"el": "block", "block": {"type": "record", "record": "r"}}]}
+          ]}
+        ]}
+      ]},
+      {"id": "people", "surface": "desk", "path": "/desk/people", "title": "People", "layout": "wide", "view": [
+        {"el": "div", "class": "flex flex-col gap-2 mb-8", "children": [
+          {"el": "p", "class": "@admitLabel", "text": "Who gets in the back"},
+          {"el": "h1", "class": "text-display font-bold tracking-tight", "text": "People"},
+          {"el": "p", "class": "text-lede text-muted-foreground max-w-2xl", "text": "Invite your door team by email. They choose a password from the link and can only scan tickets and see the ticket list."}
+        ]},
+        {"el": "userAdmin", "variant": "cards"}
+      ]},
+      {"id": "owner-inbox", "surface": "desk", "path": "/desk/notifications", "title": "Notifications", "layout": "wide", "view": [{"el": "pageHeader"}, {"el": "notificationCenter", "limit": 30}]},
+      {"id": "owner-profile", "surface": "desk", "path": "/desk/profile", "title": "Your profile", "layout": "wide", "view": [
+        {"el": "div", "class": "flex flex-col gap-2 mb-8", "children": [
+          {"el": "p", "class": "@admitLabel", "text": "Promoter"},
+          {"el": "h1", "class": "text-display font-bold tracking-tight", "text": "{$user.fullName}"},
+          {"el": "p", "class": "@smallCaps", "text": "{$user.email}"}
+        ]},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[2fr_1fr]", "children": [
+          {"el": "section", "children": [
+            {"el": "h2", "class": "@stateHeading", "text": "Your account"},
+            {"el": "accountSettings", "variant": "tabs", "sections": ["profile", "security", "preferences", "activity", "data"]}
+          ]},
+          {"el": "aside", "children": [
+            {"el": "h2", "class": "@stateHeading", "text": "Signed in on"},
+            {"el": "sessions", "variant": "list"},
+            {"el": "p", "class": "@smallCaps mt-4", "text": "Sign out a phone you've lent to the door team once the night is over."}
+          ]}
+        ]}
+      ]},
+      {"id": "door-scan", "surface": "door", "path": "/door", "title": "Door scanner", "roles": "DOOR_STAFF|OWNER", "layout": "narrow", "query": {"code": "string"}, "view": [
+        {"el": "div", "class": "flex flex-col gap-1 mb-6", "children": [
+          {"el": "p", "class": "@admitLabel", "text": "Admit one"},
+          {"el": "h1", "class": "text-display font-bold tracking-tight", "text": "Door scanner"}
+        ]},
+        {"el": "form", "action": {"query": "door-scan"}, "class": "@searchSlab flex items-center gap-3 mb-6", "children": [
+          {"el": "icon", "icon": "Search", "class": "text-muted-foreground"},
+          {"el": "input", "name": "code", "placeholder": "Type a ticket code", "class": "flex-1 bg-transparent outline-none"},
+          {"el": "button", "action": "submit", "text": "Check", "class": "@buyButton px-5 py-2"}
+        ]},
+        {"el": "scanner", "variant": "viewfinder", "to": {"page": "door-scan"}, "param": "code", "formats": ["qr", "code128"], "label": "Scan a ticket", "hint": "Hold the QR code on the fan's phone or printout inside the frame."},
+        {"el": "div", "when": {"$query.code": {"isNull": false}}, "class": "mt-6", "children": [
+          {
+            "el": "each",
+            "source": {"entity": "Ticket", "query": {"q": "$query.code"}, "limit": 1},
+            "as": "t",
+            "live": 5,
+            "empty": [
+              {"el": "div", "class": "rounded-3xl bg-card border-2 border-dashed border-border p-8 text-center", "children": [
+                {"el": "p", "class": "text-2xl font-bold", "text": "No ticket with code {$query.code}"},
+                {"el": "p", "class": "text-muted-foreground mt-2", "text": "Check the code with the fan, or ask them to open the email their tickets came in."}
+              ]}
+            ],
+            "children": [
+              {"el": "div", "class": "@ticketStub", "children": [
+                {"el": "div", "when": {"$t.state": "VALID"}, "class": "@scanVerdict", "text": "Valid — let them in"},
+                {"el": "div", "when": {"$t.state": "SCANNED"}, "class": "rounded-3xl p-8 text-center text-2xl font-bold bg-muted text-foreground", "text": "Already used · scanned {time:$t.scannedAt}"},
+                {"el": "div", "when": {"$t.state": "VOID"}, "class": "rounded-3xl p-8 text-center text-2xl font-bold bg-muted text-foreground", "text": "Void — do not admit"},
+                {"el": "div", "class": "flex items-baseline justify-between mt-6", "children": [
+                  {"el": "span", "class": "@smallCaps tracking-widest", "text": "{$t.code}"},
+                  {"el": "div", "children": [{"el": "status", "value": "$t.state"}]}
+                ]},
+                {"el": "p", "class": "text-xl font-semibold mt-1", "text": "{$t.ticketType}"},
+                {"el": "div", "class": "@stubEdge", "when": {"$t.state": "VALID"}, "children": [
+                  {"el": "form", "action": {"transition": "ticketFlow.scanIn", "record": "$t"}, "children": [
+                    {"el": "p", "class": "@smallCaps mb-2", "text": "Tonight's gig"},
+                    {
+                      "el": "choice",
+                      "name": "gig",
+                      "as": "g",
+                      "source": {"entity": "Gig", "filter": {"state": ["ON_SALE", "CLOSED"]}, "range": {"days": 2}, "sort": "startsAt:asc", "limit": 10},
+                      "option": {"class": "@runRow cursor-pointer aria-checked:ring-2 aria-checked:ring-primary", "children": [
+                        {"el": "span", "class": "font-bold flex-1", "text": "{$g.title}"},
+                        {"el": "span", "class": "@smallCaps", "text": "{$g.venue}"},
+                        {"el": "span", "class": "font-bold tabular-nums", "text": "{time:$g.startsAt}"}
+                      ]}
+                    },
+                    {"el": "error"},
+                    {"el": "button", "action": "submit", "text": "Tear and admit", "pendingText": "Admitting…", "class": "@buyButton w-full mt-4"}
+                  ]}
+                ]}
+              ]}
+            ]
+          }
+        ]},
+        {"el": "div", "class": "mt-10", "children": [
+          {"el": "figures", "variant": "inline", "items": [
+            {"label": "Scanned in today", "entity": "Ticket", "state": ["SCANNED"], "period": "today"},
+            {"label": "Still to come in", "entity": "Ticket", "state": ["VALID"]}
+          ]}
+        ]},
+        {"el": "use", "view": "tearLine"},
+        {"el": "section", "class": "mt-6", "children": [
+          {"el": "div", "class": "@stateHeading", "children": [
+            {"el": "span", "text": "Just came in"},
+            {"el": "a", "to": "door-tickets", "class": "@smallCaps", "text": "All tickets"}
+          ]},
+          {
+            "el": "each",
+            "tag": "div",
+            "class": "flex flex-col gap-2",
+            "source": {"entity": "Ticket", "filter": {"state": ["SCANNED"]}, "sort": "scannedAt:desc", "limit": 8},
+            "as": "r",
+            "live": 10,
+            "empty": [
+              {"el": "emptyState", "icon": "ScanLine", "title": "Nobody in yet", "text": "Scan the first ticket above and it will show here.", "variant": "dashed"}
+            ],
+            "children": [
+              {"el": "div", "class": "@runRow", "children": [
+                {"el": "span", "class": "@smallCaps tracking-widest flex-1", "text": "{$r.code}"},
+                {"el": "span", "class": "text-sm", "text": "{$r.ticketType}"},
+                {"el": "span", "class": "font-bold tabular-nums", "text": "{time:$r.scannedAt}"}
+              ]}
+            ]
+          }
+        ]},
+        {"el": "section", "class": "mt-10", "children": [
+          {"el": "p", "class": "@stateHeading", "text": "At the door"},
+          {"el": "launcher"}
+        ]}
+      ]},
+      {"id": "door-tickets", "surface": "door", "path": "/door/tickets", "title": "Tickets", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Who has come in and who has not"},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Ticket",
+          "search": true,
+          "sort": "scannedAt:desc",
+          "empty": "No tickets for this gig yet.",
+          "tabs": [
+            {"label": "All"},
+            {"label": "Valid", "state": ["VALID"]},
+            {"label": "Scanned in", "state": ["SCANNED"]},
+            {"label": "Void", "state": ["VOID"]}
+          ]
+        }}
+      ]},
+      {"id": "door-profile", "surface": "door", "path": "/door/profile", "title": "Your profile", "layout": "narrow", "view": [
+        {"el": "pageHeader", "eyebrow": "Door team", "title": "Your profile", "lead": "Your name, password and the phones you're signed in on."},
+        {"el": "band", "tone": "surface", "pad": "md", "children": [
+          {"el": "div", "class": "@formBand", "children": [
+            {"el": "accountSettings", "variant": "stacked", "sections": ["profile", "security", "preferences"]}
+          ]}
+        ]},
+        {"el": "use", "view": "tearLine"},
+        {"el": "section", "class": "mt-6", "children": [
+          {"el": "h2", "class": "@stateHeading", "text": "Signed-in devices"},
+          {"el": "p", "class": "text-muted-foreground mb-4", "text": "Lent your phone to someone for the shift? Sign it out here."},
+          {"el": "sessions", "variant": "list"}
+        ]}
+      ]}
+    ],
+    "views": {
+      "ticketStub": [
+        {"el": "drawing", "viewBox": "0 0 96 96", "shapes": [
+          {"kind": "rect", "x": 8, "y": 24, "width": 80, "height": 48, "rx": 10, "fill": "card", "stroke": "foreground", "strokeWidth": 3},
+          {"kind": "circle", "cx": 62, "cy": 24, "r": 6, "fill": "background", "stroke": "foreground", "strokeWidth": 3},
+          {"kind": "circle", "cx": 62, "cy": 72, "r": 6, "fill": "background", "stroke": "foreground", "strokeWidth": 3},
+          {"kind": "line", "x1": 62, "y1": 32, "x2": 62, "y2": 64, "stroke": "primary", "strokeWidth": 3, "strokeDasharray": "4 4"},
+          {"kind": "polygon", "points": "30,38 34,48 44,48 36,54 39,64 30,58 21,64 24,54 16,48 26,48", "fill": "primary", "stroke": "none"}
+        ]}
+      ],
+      "tearLine": [
+        {"el": "drawing", "viewBox": "0 0 96 96", "shapes": [
+          {"kind": "circle", "cx": 6, "cy": 48, "r": 8, "fill": "background", "stroke": "border", "strokeWidth": 3},
+          {"kind": "circle", "cx": 90, "cy": 48, "r": 8, "fill": "background", "stroke": "border", "strokeWidth": 3},
+          {"kind": "line", "x1": 18, "y1": 48, "x2": 78, "y2": 48, "stroke": "primary", "strokeWidth": 3, "strokeDasharray": "6 6", "round": true}
+        ]}
+      ]
+    },
+    "notFound": [
+      {"el": "section", "class": "max-w-2xl mx-auto px-6 py-24 text-center space-y-6", "children": [
+        {"el": "p", "class": "@admitLabel", "text": "No entry"},
+        {"el": "h1", "class": "text-display font-bold tracking-tight", "text": "This page isn't on the list"},
+        {"el": "p", "class": "text-lede text-muted-foreground", "text": "The gig may have sold out, moved, or the link was mistyped. Everything on sale now is on the gigs page."},
+        {"el": "a", "to": "gigs", "class": "@buyButton inline-flex", "text": "See upcoming gigs"}
+      ]}
+    ]
+  }
+}

@@ -1,0 +1,467 @@
+{
+  "gaps": [
+    {
+      "need": "Volunteers see only the cases (and deadlines) assigned to them, without documents.",
+      "why": "Row access is by ownership of a row through a relation to the person. A case is reached from a volunteer through a list of assignments, which the scopes can't follow. So I can't filter Case and Deadline per volunteer.",
+      "closest": "Case, Deadline and Document are open to solicitors only. CaseAssignment links a case to a volunteer's User account, with the pair unique. A volunteer's own assignments are not yet filtered to them, because I set no scope."
+    },
+    {
+      "need": "Test C1: Volunteer logs an enquiry",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C2: Enquiry without a summary is refused",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C3: Negative household income is refused",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C16: Case without a client is refused, and reference cannot be edited",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C17: Deadline due in seven days is due soon",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C18: Deadline due in eight days is not flagged",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C19: Deadline due today is due soon, not overdue",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C20: Deadline past its date is overdue",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C21: Done deadlines are never flagged",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C22: Deadline without a due date is refused",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C23: Deadline reminders seven days and one day before",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C27: Solicitor uploads a document; a document needs a file",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C28: Solicitor assigns a volunteer",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C29: Assignment to an unknown or non-volunteer email is refused",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C30: Duplicate assignment is refused",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C31: Withdrawing an assignment removes access; volunteers cannot assign",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C36: Coordinator invites a volunteer",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C37: No public sign-up; only the coordinator invites",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C38: Switched-off account cannot sign in",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C40: Two-factor is required",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C41: Password reset and closing own account",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    }
+  ],
+  "api": {
+    "passed": 9,
+    "failed": 21,
+    "results": [
+      {
+        "id": "G1",
+        "name": "anonymous reads expose only ui.public fields",
+        "ok": true,
+        "ms": 1
+      },
+      {
+        "id": "G2",
+        "name": "rows outside publicWhere are invisible anonymously",
+        "ok": true,
+        "ms": 0
+      },
+      {
+        "id": "G3",
+        "name": "list access follows api.list for every role",
+        "ok": true,
+        "ms": 0
+      },
+      {
+        "id": "G4",
+        "name": "system-only actions have no HTTP route",
+        "ok": false,
+        "ms": 2,
+        "error": "list Case: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "G5",
+        "name": "each workflow subject's state equals its last history entry",
+        "ok": false,
+        "ms": 2,
+        "error": "list Case: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "G6",
+        "name": "a list matches a unique field exactly (what a page loading a record by it relies on)",
+        "ok": true,
+        "ms": 0
+      },
+      {
+        "id": "G7",
+        "name": "two new customers can't see each other's rows or anyone else's",
+        "ok": true,
+        "ms": 0
+      },
+      {
+        "id": "G8",
+        "name": "a new customer can't open or act on somebody else's record",
+        "ok": true,
+        "ms": 1
+      },
+      {
+        "id": "G9",
+        "name": "server-owned fields refuse writes from the API",
+        "ok": true,
+        "ms": 0
+      },
+      {
+        "id": "G10",
+        "name": "pressing the same action twice at once has at most one winner",
+        "ok": true,
+        "ms": 0
+      },
+      {
+        "id": "C25",
+        "name": "Closing or holding without a reason is refused",
+        "ok": false,
+        "ms": 127,
+        "error": "find Enquiry:enquirerName=Amara Okafor: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C26",
+        "name": "A closed case cannot be reopened",
+        "ok": false,
+        "ms": 4,
+        "error": "find Enquiry:enquirerName=David Pritchard: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C4",
+        "name": "Volunteer sends enquiry for review",
+        "ok": false,
+        "ms": 109,
+        "error": "bad target \"seed-enquiry-1\" (expected $alias or Entity:field=value)"
+      },
+      {
+        "id": "C5",
+        "name": "Volunteer cannot decide an enquiry",
+        "ok": false,
+        "ms": 2,
+        "error": "bad target \"seed-enquiry-2\" (expected $alias or Entity:field=value)"
+      },
+      {
+        "id": "C6",
+        "name": "Solicitor accepts an enquiry and a client is created",
+        "ok": false,
+        "ms": 3,
+        "error": "bad target \"seed-enquiry-3\" (expected $alias or Entity:field=value)"
+      },
+      {
+        "id": "C7",
+        "name": "Accept without an eligibility note is refused",
+        "ok": false,
+        "ms": 2,
+        "error": "bad target \"seed-enquiry-4\" (expected $alias or Entity:field=value)"
+      },
+      {
+        "id": "C13",
+        "name": "Case reference counts on within the year",
+        "ok": false,
+        "ms": 3,
+        "error": "bad target \"seed-enquiry-1\" (expected $alias or Entity:field=value)"
+      },
+      {
+        "id": "C8",
+        "name": "Decline without a reason is refused",
+        "ok": false,
+        "ms": 3,
+        "error": "bad target \"seed-enquiry-2\" (expected $alias or Entity:field=value)"
+      },
+      {
+        "id": "C14",
+        "name": "Case reference restarts in a new year",
+        "ok": false,
+        "ms": 3,
+        "error": "bad target \"seed-enquiry-3\" (expected $alias or Entity:field=value)"
+      },
+      {
+        "id": "C15",
+        "name": "Case cannot be opened from an enquiry that is not accepted",
+        "ok": false,
+        "ms": 3,
+        "error": "bad target \"seed-enquiry-2\" (expected $alias or Entity:field=value)"
+      },
+      {
+        "id": "C24",
+        "name": "Put on hold, resume and close a case",
+        "ok": false,
+        "ms": 2,
+        "error": "bad target \"seed-case-1\" (expected $alias or Entity:field=value)"
+      },
+      {
+        "id": "C39",
+        "name": "Coordinator cannot see client work",
+        "ok": true,
+        "ms": 118
+      },
+      {
+        "id": "C9",
+        "name": "Solicitor refers an enquiry with a reason",
+        "ok": false,
+        "ms": 3,
+        "error": "find Enquiry:enquirerName=Amara Okafor: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C12",
+        "name": "Solicitor opens the first case of the year",
+        "ok": false,
+        "ms": 4,
+        "error": "find Enquiry:enquirerName=Amara Okafor: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C10",
+        "name": "Solicitor decides straight from New",
+        "ok": false,
+        "ms": 4,
+        "error": "find Enquiry:enquirerName=Fatima Begum: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C11",
+        "name": "A decided enquiry cannot be changed",
+        "ok": false,
+        "ms": 5,
+        "error": "find Enquiry:enquirerName=David Pritchard: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C33",
+        "name": "Volunteer cannot see documents",
+        "ok": false,
+        "ms": 4,
+        "error": "find Document:title=Photos of bathroom mould: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C34",
+        "name": "Volunteer cannot change an assigned case",
+        "ok": false,
+        "ms": 3,
+        "error": "find Case:id=seed-case-1: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C35",
+        "name": "Volunteer cannot see clients outside assigned cases",
+        "ok": false,
+        "ms": 2,
+        "error": "find Client:fullName=Zane Baker: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C32",
+        "name": "Volunteer sees only assigned cases",
+        "ok": false,
+        "ms": 3,
+        "error": "step 1 (GET /cliniccasework/cases?): expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      }
+    ]
+  },
+  "at": "2026-11-17T16:49:00.351Z",
+  "unproven": [
+    {
+      "where": "workflows/G4",
+      "message": "The test \"system-only actions have no HTTP route\" failed: list Case: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/G5",
+      "message": "The test \"each workflow subject's state equals its last history entry\" failed: list Case: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C25",
+      "message": "The test \"Closing or holding without a reason is refused\" failed: find Enquiry:enquirerName=Amara Okafor: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C26",
+      "message": "The test \"A closed case cannot be reopened\" failed: find Enquiry:enquirerName=David Pritchard: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C4",
+      "message": "The test \"Volunteer sends enquiry for review\" failed: bad target \"seed-enquiry-1\" (expected $alias or Entity:field=value)"
+    },
+    {
+      "where": "workflows/C5",
+      "message": "The test \"Volunteer cannot decide an enquiry\" failed: bad target \"seed-enquiry-2\" (expected $alias or Entity:field=value)"
+    },
+    {
+      "where": "workflows/C6",
+      "message": "The test \"Solicitor accepts an enquiry and a client is created\" failed: bad target \"seed-enquiry-3\" (expected $alias or Entity:field=value)"
+    },
+    {
+      "where": "workflows/C7",
+      "message": "The test \"Accept without an eligibility note is refused\" failed: bad target \"seed-enquiry-4\" (expected $alias or Entity:field=value)"
+    },
+    {
+      "where": "workflows/C13",
+      "message": "The test \"Case reference counts on within the year\" failed: bad target \"seed-enquiry-1\" (expected $alias or Entity:field=value)"
+    },
+    {
+      "where": "workflows/C8",
+      "message": "The test \"Decline without a reason is refused\" failed: bad target \"seed-enquiry-2\" (expected $alias or Entity:field=value)"
+    },
+    {
+      "where": "workflows/C14",
+      "message": "The test \"Case reference restarts in a new year\" failed: bad target \"seed-enquiry-3\" (expected $alias or Entity:field=value)"
+    },
+    {
+      "where": "workflows/C15",
+      "message": "The test \"Case cannot be opened from an enquiry that is not accepted\" failed: bad target \"seed-enquiry-2\" (expected $alias or Entity:field=value)"
+    },
+    {
+      "where": "workflows/C24",
+      "message": "The test \"Put on hold, resume and close a case\" failed: bad target \"seed-case-1\" (expected $alias or Entity:field=value)"
+    },
+    {
+      "where": "workflows/C9",
+      "message": "The test \"Solicitor refers an enquiry with a reason\" failed: find Enquiry:enquirerName=Amara Okafor: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C12",
+      "message": "The test \"Solicitor opens the first case of the year\" failed: find Enquiry:enquirerName=Amara Okafor: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C10",
+      "message": "The test \"Solicitor decides straight from New\" failed: find Enquiry:enquirerName=Fatima Begum: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C11",
+      "message": "The test \"A decided enquiry cannot be changed\" failed: find Enquiry:enquirerName=David Pritchard: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C33",
+      "message": "The test \"Volunteer cannot see documents\" failed: find Document:title=Photos of bathroom mould: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C34",
+      "message": "The test \"Volunteer cannot change an assigned case\" failed: find Case:id=seed-case-1: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C35",
+      "message": "The test \"Volunteer cannot see clients outside assigned cases\" failed: find Client:fullName=Zane Baker: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C32",
+      "message": "The test \"Volunteer sees only assigned cases\" failed: step 1 (GET /cliniccasework/cases?): expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    }
+  ],
+  "tier": "complex",
+  "domain": null,
+  "browser": {
+    "app": "cliniccasework",
+    "database": "cliniccasework_proof_mwkxjje59y",
+    "passed": 0,
+    "failed": 7,
+    "results": [
+      {
+        "id": "C4",
+        "name": "Volunteer sends enquiry for review",
+        "ok": false,
+        "ms": 120,
+        "error": "bad target \"seed-enquiry-1\" (expected $alias or Entity:field=value)"
+      },
+      {
+        "id": "C6",
+        "name": "Solicitor accepts an enquiry and a client is created",
+        "ok": false,
+        "ms": 102,
+        "error": "bad target \"seed-enquiry-3\" (expected $alias or Entity:field=value)"
+      },
+      {
+        "id": "C13",
+        "name": "Case reference counts on within the year",
+        "ok": false,
+        "ms": 2,
+        "error": "bad target \"seed-enquiry-1\" (expected $alias or Entity:field=value)"
+      },
+      {
+        "id": "C24",
+        "name": "Put on hold, resume and close a case",
+        "ok": false,
+        "ms": 2,
+        "error": "bad target \"seed-case-1\" (expected $alias or Entity:field=value)"
+      },
+      {
+        "id": "C9",
+        "name": "Solicitor refers an enquiry with a reason",
+        "ok": false,
+        "ms": 4,
+        "error": "find Enquiry:enquirerName=Amara Okafor: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C12",
+        "name": "Solicitor opens the first case of the year",
+        "ok": false,
+        "ms": 5,
+        "error": "find Enquiry:enquirerName=Amara Okafor: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C32",
+        "name": "Volunteer sees only assigned cases",
+        "ok": false,
+        "ms": 4,
+        "error": "step 1 (GET /cliniccasework/cases?): expected 2xx, got 403 {\"message\":\"Turn on two-factor sign-in to continue\",\"statusCode\":403,\"code\":\"TWO_FACTOR_SETUP\"}"
+      }
+    ]
+  }
+}

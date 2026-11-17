@@ -1,0 +1,60 @@
+{
+  "kind": "stateMachine",
+  "name": "sessionFlow",
+  "subject": "Session",
+  "initial": "SCHEDULED",
+  "states": ["SCHEDULED", "COMPLETED", "CANCELLED"],
+  "final": ["COMPLETED", "CANCELLED"],
+  "transitions": [
+    {"action": "completeSession", "label": "Mark completed", "from": ["SCHEDULED"], "to": "COMPLETED", "roles": "TRAINER|OWNER"},
+    {
+      "action": "cancelSession",
+      "label": "Cancel class",
+      "from": ["SCHEDULED"],
+      "to": "CANCELLED",
+      "roles": "OWNER",
+      "pre": {"requireNote": "Why is the class cancelled? Members will see this"},
+      "effects": [
+        {"forEach": {"entity": "Booking", "where": {"session": "$row.id", "state": ["BOOKED"]}}, "as": "b", "do": [
+          {"transition": {"workflow": "bookingFlow", "action": "cancelBooking", "target": "$b.id"}},
+          {"notify": {
+            "to": "$b.member.user",
+            "title": "Your class on {datetime:$row.startsAt} was cancelled",
+            "body": "{$note}",
+            "kind": "bookings"
+          }}
+        ]}
+      ],
+      "ui": {"confirm": "Cancel this class and all its bookings?", "danger": true},
+      "implements": ["R5"]
+    }
+  ],
+  "procedures": [
+    {
+      "name": "book",
+      "label": "Book",
+      "subject": "Session",
+      "roles": "MEMBER",
+      "when": ["SCHEDULED"],
+      "input": {"note": {"type": "string", "max": 300, "label": "Note"}},
+      "pre": {"where": [{"test": {"$row.startsAt": {"gt": "$now"}}, "message": "This class has already started."}], "notExists": [
+        {
+          "entity": "Booking",
+          "where": {"session": "$row.id", "member": "$actor.memberProfile.id", "state": ["BOOKED", "ATTENDED", "NO_SHOW"]},
+          "message": "You have already booked this session."
+        }
+      ]},
+      "steps": [
+        {"adjust": "Session", "id": "$row.id", "field": "seatsTaken", "by": 1, "min": 0, "max": "$row.capacity", "message": "This class is full."},
+        {
+          "create": "Booking",
+          "data": {"session": "$row.id", "member": "$actor.memberProfile.id", "bookedAt": "$now", "note": "$input.note"},
+          "as": "bk"
+        },
+        {"notify": {"to": "$actor.id", "title": "Booked: class on {datetime:$row.startsAt}", "kind": "bookings"}}
+      ],
+      "returns": {"id": "$bk.id", "message": "You're booked."},
+      "implements": ["R1", "R2"]
+    }
+  ]
+}

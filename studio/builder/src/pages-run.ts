@@ -56,8 +56,8 @@ import { partialJson } from './partial-json.ts';
 import { measureApp, qualityOn, type AppFinding } from './app-quality.ts';
 import { quality } from './quality.ts';
 import { componentCoverage, componentsForPage, gapText, plannedComponents, type PlannedComponent } from './components-plan.ts';
-import { componentEls, publicSiteOf } from 'studio-shared';
-import { adminAccess, menuLoad, planManifest, readScreens, screensAgent, screensFromManifest, screensTask, writeScreens } from './screens.ts';
+import { adminOf, componentEls, publicSiteOf } from 'studio-shared';
+import { adminAccess, menuLoad, withSignIn, planManifest, readScreens, screensAgent, screensFromManifest, screensTask, writeScreens } from './screens.ts';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = process.cwd();
@@ -135,6 +135,8 @@ type Piece = {
 let plan: ScreensPlan;
 let manifest: Manifest;
 let brief: Brief;
+/** The brief's administrator (the built-in ADMIN), or an older app's that its spec already uses; undefined: none. */
+let admin: RawRole | undefined;
 let checker: Checker;
 const pieces = new Map<string, Piece>();
 const styles = new Map<string, string>(); // named styles a writer added
@@ -1612,7 +1614,7 @@ function appContext(spec: ReturnType<typeof specOnDisk>, look: (LookFile & { see
   return [
     '# This app',
     `## The brief\n${JSON.stringify(brief)}`,
-    `## Roles\n${JSON.stringify(roleWords(roles))}`,
+    `## Roles\n${JSON.stringify(roleWords(roles, admin))}`,
     `## The plan: every page (id · area · path · title · roles · kind — what it is for)\n${plan.pages.map((p) => `- ${p.id} · ${p.surface} · ${p.path} · ${p.title}${p.roles ? ` · ${p.roles}` : ''} · ${p.kind}${p.entity ? ` of ${p.entity}` : ''} — ${p.about}`).join('\n')}`,
     `## Areas, navigation, menus, sign-in and labels (fixed by the plan)\n${JSON.stringify({ surfaces: plan.surfaces, navbar: plan.navbar, menus: plan.menus, auth: plan.auth, labels: plan.labels })}`,
     `## Records: fields, access and list/form keys\n${JSON.stringify(compactEntities(entities))}`,
@@ -2405,12 +2407,13 @@ async function main() {
 
   // the plan approved with the spec; a spec from before the screens agent gets one now
   const found = readScreens(ROOT, a.slug);
-  if (found) plan = adminAccess(found, manifest.backend.roles ?? []);
+  admin = adminOf(brief, manifest.backend, manifest.frontend, found, ...Object.values(spec.files));
+  if (found) plan = withSignIn(adminAccess(found, manifest.backend.roles ?? [], admin), brief);
   else {
     lane('screens', { label: 'Screens agent', model: 'Sonnet 5.5', state: 'working', text: 'Planning every page and menu' });
     const got: { plan?: ScreensPlan } = {};
-    const agent = screensAgent(ROOT, { brief, checker, base: () => manifest, users }, { onPlan: (p) => { got.plan = p; } });
-    await run(agent, screensTask(brief, manifest.backend.roles ?? [], manifest.backend.entities, Object.values(spec.files), look?.seed?.navigation ?? 'a console with a grouped side menu for staff, and a top header for everyone else', manifest.backend.groups, look?.seed?.account), 'screens');
+    const agent = screensAgent(ROOT, { brief, checker, base: () => manifest, users, admin }, { onPlan: (p) => { got.plan = p; } });
+    await run(agent, screensTask(brief, manifest.backend.roles ?? [], manifest.backend.entities, Object.values(spec.files), look?.seed?.navigation ?? 'a console with a grouped side menu for staff, and a top header for everyone else', manifest.backend.groups, look?.seed?.account, admin), 'screens');
     if (!got.plan) fail('The screens agent stopped before planning the pages', 2);
     plan = got.plan;
     writeScreens(ROOT, a.slug, plan);

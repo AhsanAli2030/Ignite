@@ -1,0 +1,370 @@
+{
+  "version": 2,
+  "app": {
+    "name": "taskneststudio3",
+    "title": "TaskNest",
+    "description": "A private place to keep your tasks and notes, with due dates, priorities and tags.",
+    "currency": "USD",
+    "locale": "en-GB",
+    "timezone": "UTC",
+    "dev": {
+      "webPort": 5608,
+      "apiPort": 5609
+    }
+  },
+  "backend": {
+    "roles": [
+      {
+        "name": "OWNER",
+        "label": "Owner",
+        "staff": true,
+        "description": "The person who keeps and manages their own tasks and notes."
+      }
+    ],
+    "entities": [
+      {
+        "model": "Task",
+        "label": [
+          "title"
+        ],
+        "fields": {
+          "owner": {
+            "relation": "User",
+            "onDelete": "Cascade",
+            "inverse": "tasks",
+            "default": "$actor"
+          },
+          "title": "string",
+          "details": "text?",
+          "dueDate": "date?",
+          "priority": {
+            "values": [
+              "LOW",
+              "MEDIUM",
+              "HIGH"
+            ],
+            "optional": true
+          },
+          "tags": "string[]",
+          "completedAt": "datetime?"
+        },
+        "system": [
+          "completedAt"
+        ],
+        "search": {
+          "fulltext": [
+            "title",
+            "details"
+          ]
+        },
+        "api": {
+          "list": "OWNER",
+          "detail": "OWNER",
+          "create": "OWNER",
+          "update": "OWNER",
+          "delete": "OWNER"
+        },
+        "ui": {
+          "rank": true
+        }
+      },
+      {
+        "model": "Note",
+        "label": [
+          "title"
+        ],
+        "fields": {
+          "owner": {
+            "relation": "User",
+            "onDelete": "Cascade",
+            "inverse": "notes",
+            "default": "$actor"
+          },
+          "title": "string",
+          "body": "richtext?",
+          "tags": "string[]",
+          "pinned": "boolean=false",
+          "task": {
+            "relation": "Task",
+            "onDelete": "SetNull",
+            "optional": true,
+            "inverse": "notes"
+          }
+        },
+        "search": {
+          "fulltext": [
+            "title",
+            "body"
+          ]
+        },
+        "api": {
+          "list": "OWNER",
+          "detail": "OWNER",
+          "create": "OWNER",
+          "update": "OWNER",
+          "delete": "OWNER"
+        }
+      }
+    ],
+    "auth": {
+      "reset": true,
+      "invite": false,
+      "twoFactor": true,
+      "magicLink": false,
+      "deleteAccount": true
+    }
+  },
+  "frontend": {
+    "theme": {
+      "preset": "violet-bloom",
+      "font": "hanken-grotesk",
+      "mode": "light",
+      "radius": "lg"
+    },
+    "brand": {
+      "name": "TaskNest",
+      "tagline": "Every task and note, kept warm in one nest.",
+      "logoIcon": "Egg"
+    },
+    "design": {
+      "colors": {
+        "background": "#F4EDFA",
+        "foreground": "#271A30",
+        "primary": "#A8317F",
+        "primaryForeground": "#FFFFFF",
+        "card": "#FFFFFF",
+        "muted": "#EBDFF2",
+        "mutedForeground": "#625070",
+        "accent": "#BE3F93",
+        "border": "#D9C8E4",
+        "dark": {
+          "background": "#1A1220",
+          "foreground": "#F6E9F1",
+          "primary": "#F2A6D6",
+          "primaryForeground": "#2A1626",
+          "card": "#261B2E",
+          "muted": "#32243C",
+          "mutedForeground": "#C9B0C0",
+          "accent": "#EE8FCB",
+          "border": "#463558"
+        }
+      },
+      "typography": {
+        "heading": "instrument-serif",
+        "body": "hanken-grotesk",
+        "headingWeight": 400,
+        "headingTracking": "tight",
+        "scale": "large"
+      },
+      "shape": {
+        "corners": "rounded",
+        "buttons": "rounded",
+        "shadows": "crisp",
+        "radius": "md"
+      },
+      "spacing": "comfortable",
+      "header": {
+        "layout": "classic",
+        "logo": "wordmark"
+      },
+      "footer": {
+        "tone": "light"
+      },
+      "sections": {
+        "align": "left"
+      },
+      "console": {
+        "nav": "sidebar",
+        "sidebar": "light"
+      },
+      "account": {
+        "nav": "tabs"
+      },
+      "styles": {
+        "ruledRow": "border-b border-border py-4",
+        "figureLine": "text-5xl tracking-tight text-foreground",
+        "floatingPanel": "bg-card border border-border rounded-lg shadow-xl",
+        "tightHeading": "tracking-tight text-foreground",
+        "softNote": "text-muted-foreground text-sm",
+        "pillAction": "rounded-full bg-muted text-foreground px-4 py-2 hover:text-primary",
+        "tintBand": "bg-muted border-y border-border",
+        "quietLink": "text-foreground underline underline-offset-4 hover:text-primary",
+        "eggTag": "inline-block rounded-full bg-muted text-muted-foreground px-2 py-0.5 text-xs",
+        "twigCard": "bg-card border border-border rounded-lg p-6",
+        "clutchCount": "font-mono text-xs text-muted-foreground"
+      },
+      "elements": {
+        "pageHeader": {
+          "parts": {
+            "title": "tracking-tight text-foreground",
+            "lead": "text-muted-foreground",
+            "eyebrow": "text-muted-foreground"
+          }
+        },
+        "card": {
+          "parts": {
+            "root": "bg-card border border-border rounded-lg",
+            "title": "text-foreground tracking-tight",
+            "meta": "text-muted-foreground"
+          },
+          "variant": "horizontal"
+        },
+        "facts": {
+          "variant": "list",
+          "parts": {
+            "label": "text-muted-foreground",
+            "value": "text-foreground"
+          }
+        },
+        "status": {
+          "variant": "pill",
+          "parts": {
+            "root": "bg-muted text-muted-foreground"
+          }
+        },
+        "dataTable": {
+          "variant": "rows",
+          "parts": {
+            "row": "border-b border-border",
+            "head": "text-muted-foreground"
+          }
+        },
+        "calendar": {
+          "variant": "strip",
+          "parts": {
+            "day": "bg-card border border-border text-foreground",
+            "header": "font-serif text-foreground",
+            "today": "bg-foreground text-background"
+          }
+        },
+        "filters": {
+          "variant": "rail"
+        },
+        "chart": {
+          "variant": "card",
+          "parts": {
+            "root": "bg-card border border-border rounded-lg",
+            "title": "font-serif text-foreground",
+            "bar": "fill-primary"
+          }
+        },
+        "brand": {
+          "parts": {
+            "wordmark": "text-foreground tracking-tight"
+          }
+        },
+        "navLinks": {
+          "variant": "plain",
+          "parts": {
+            "link": "text-muted-foreground hover:text-foreground"
+          }
+        },
+        "accountMenu": {
+          "variant": "text",
+          "face": "circle",
+          "panel": "dropdown",
+          "signedOut": "links"
+        },
+        "board": {
+          "variant": "columns",
+          "parts": {
+            "column": "bg-muted rounded-lg",
+            "card": "bg-card border border-border rounded-lg",
+            "columnTitle": "font-serif text-foreground"
+          }
+        },
+        "gantt": {
+          "variant": "roadmap"
+        },
+        "notificationCenter": {
+          "variant": "list"
+        },
+        "schedule": {
+          "variant": "agenda"
+        },
+        "thread": {
+          "variant": "cards"
+        },
+        "tabs": {
+          "variant": "pills"
+        }
+      },
+      "page": {
+        "wide": "max-w-6xl mx-auto px-6 md:px-8",
+        "narrow": "max-w-2xl mx-auto px-6"
+      },
+      "density": "comfortable",
+      "emphasis": "ink"
+    },
+    "views": {
+      "nestClutch": [
+        {
+          "el": "drawing",
+          "viewBox": "0 0 96 96",
+          "shapes": [
+            {
+              "kind": "ellipse",
+              "cx": 36,
+              "cy": 50,
+              "rx": 9,
+              "ry": 12,
+              "fill": "muted",
+              "stroke": "foreground",
+              "strokeWidth": 2
+            },
+            {
+              "kind": "ellipse",
+              "cx": 58,
+              "cy": 48,
+              "rx": 10,
+              "ry": 13,
+              "fill": "primary",
+              "stroke": "none"
+            },
+            {
+              "kind": "path",
+              "d": "M12 56 Q48 90 84 56",
+              "fill": "none",
+              "stroke": "foreground",
+              "strokeWidth": 2,
+              "round": true
+            },
+            {
+              "kind": "path",
+              "d": "M18 64 Q48 84 78 64",
+              "fill": "none",
+              "stroke": "primary",
+              "strokeWidth": 2,
+              "round": true
+            }
+          ]
+        }
+      ],
+      "twigRule": [
+        {
+          "el": "drawing",
+          "viewBox": "0 0 96 96",
+          "shapes": [
+            {
+              "kind": "path",
+              "d": "M8 52 Q30 36 48 52 T88 48",
+              "fill": "none",
+              "stroke": "border",
+              "strokeWidth": 3,
+              "round": true
+            },
+            {
+              "kind": "circle",
+              "cx": 48,
+              "cy": 52,
+              "r": 5,
+              "fill": "primary",
+              "stroke": "none"
+            }
+          ]
+        }
+      ]
+    },
+    "console": false
+  }
+}

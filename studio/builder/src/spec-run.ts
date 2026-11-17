@@ -27,8 +27,8 @@ import { fileURLToPath } from 'node:url';
 import { tool } from '@anthropic-ai/claude-agent-sdk';
 import { z } from 'zod';
 import {
-  baseTables, briefSchema, deriveContract, roleName, workflowKey,
-  type Brief, type Contract, type DesignSource, type DesignTokens, type LaneKey, type LaneState, type RawEntity, type RawField, type RawRole, type RawWorkflow, type ScreensPlan,
+  adminOf, adminRole, authOf, baseTables, briefSchema, deriveContract, manifestRole, mentionsAdmin, workflowKey,
+  type AppAuth, type Brief, type Contract, type DesignSource, type DesignTokens, type LaneKey, type LaneState, type RawEntity, type RawField, type RawRole, type RawWorkflow, type ScreensPlan,
 } from 'studio-shared';
 import { BackendSchema, DesignSchema, EntitySchema, FrontendSchema, ViewNodeSchema, WorkflowFileSchema } from '../../../tools/modctl/src/app/schema.ts';
 import { codeProblems } from '../../../tools/modctl/src/app/code-modules.ts';
@@ -104,6 +104,14 @@ function parseArgs(argv: string[]): Args {
 type Need = { model: string; field: string; def: RawField; why: string };
 const spec = {
   roles: [] as RawRole[],
+  /**
+   * The brief's administrator, as the generator's built-in ADMIN; undefined when the brief has none. Then ADMIN is no
+   * role of this app: no access, chat, page, test actor or demo account is made for it (an older app whose spec already
+   * gives ADMIN something keeps it).
+   */
+  admin: undefined as RawRole | undefined,
+  /** The account features the brief's sign-in decisions ask for (`backend.auth`); undefined: plain sign-in, as before. */
+  auth: undefined as AppAuth | undefined,
   entities: new Map<string, RawEntity>(),
   workflows: new Map<string, RawWorkflow>(),
   /** workflow key → its file name, for files that existed before (edit mode keeps their names) */
@@ -132,7 +140,15 @@ const spec = {
 type Look = { theme: unknown; brand: unknown; design: Record<string, unknown> };
 
 const lane = (l: LaneKey, state: LaneState, text?: string) => emit({ type: 'lane', lane: l, state, ...(text ? { text } : {}) });
-const knownRoles = () => new Set(['ADMIN', 'USER', ...spec.roles.map((r) => r.name)]);
+/** The role names a spec may use: the brief's (ADMIN only when it is the brief's administrator), and USER. */
+const knownRoles = () => new Set([...(spec.admin ? ['ADMIN'] : []), 'USER', ...spec.roles.map((r) => r.name)]);
+/** The app's roles, as the agents are shown them. */
+const appRoles = () => [...(spec.admin ? ['ADMIN'] : []), ...spec.roles.map((r) => r.name)];
+/** Why a spec part that gives ADMIN something is refused, when the brief has no administrator; null when it's fine. */
+const noAdmin = (...parts: unknown[]) =>
+  !spec.admin && mentionsAdmin(...parts)
+    ? `ADMIN isn't one of this app's roles (the brief has no administrator): give it to the brief's roles that do this work (${spec.roles.map((r) => r.name).join(', ') || 'none yet'})`
+    : null;
 const plannedModels = () => new Set([...spec.entities.keys(), ...(spec.contract?.entities ?? []).map((e) => e.model)]);
 const openNeeds = () => spec.needs.filter((n) => !spec.entities.get(n.model)?.fields?.[n.field]);
 /** need_field requests that were told about a link the entity already has: asked again, they are meant. */
@@ -168,6 +184,8 @@ function checkEntity(raw: unknown): { ok: true; entity: RawEntity; warnings: str
   }
   const bad = Object.entries(e.fields).filter(([, f]) => typeof f === 'string' && !SHORTHAND_RE.test(f)).map(([name, f]) => `${name}: ${f}`);
   if (bad.length) return { ok: false, why: `not a field type: ${bad.join(', ')} (use ${SHORTHAND_HELP})` };
+  const admin = noAdmin((e as { api?: unknown }).api);
+  if (admin) return { ok: false, why: admin };
   const warnings: string[] = [];
   for (const [name, f] of Object.entries(e.fields)) {
     if (typeof f === 'object' && 'relation' in f && f.relation !== 'User' && !plannedModels().has(f.relation) && f.relation !== e.model) {
@@ -246,6 +264,23 @@ const gapTool = () =>
  * Real code, for the part the language can't express and nothing else. It has to answer to a reported gap, it goes through
  * the same import rules the compiler holds it to, and the project's own compiler and the logic gate check it after.
  */
+/**
+ * A record's link is stored in its foreign key: in a query or a write, `habit: id` (the relation's name with a plain
+ * id) doesn't compile — it is `habitId: id`, or `habit: { connect: { id } }` in a write. Caught when the module is put,
+ * not when the Build compiles the app (seen in a habit tracker's tick).
+ */
+function relationIdProblems(source: string): string[] {
+  const out = new Set<string>();
+  const relations = new Set([...spec.entities.values()].flatMap((e) => Object.entries(e.fields).filter(([, f]) => typeof f === 'object' && f !== null && 'relation' in f).map(([name]) => name)));
+  for (const line of source.split('\n').filter((l) => /\b(where|data)\s*:/.test(l))) {
+    for (const name of relations) {
+      const m = new RegExp(`[{,]\\s*${name}\\s*:\\s*(?!\\{|z\\.)([A-Za-z_$][\\w$.]*|['"\`])`).exec(line);
+      if (m) out.add(`"${name}: ${m[1]}…" in a where/data: a link is its foreign key — write ${name}Id: <id> (or ${name}: { connect: { id } } in a write)`);
+    }
+  }
+  return [...out];
+}
+
 const codeTool = () =>
   def(tool(
     'put_code',
@@ -253,7 +288,7 @@ const codeTool = () =>
     { file: z.string().regex(/^[a-z][a-zA-Z0-9]*$/), source: z.string().min(1), gap: z.number().int().min(0) },
     async ({ file, source, gap }) => {
       if (!spec.gaps[gap]) return reply(`There is no gap ${gap}. Call report_gap first: a module has to answer to something the language can't do.`, true);
-      const problems = codeProblems(source);
+      const problems = [...codeProblems(source), ...relationIdProblems(source)];
       if (problems.length) return reply(`Rejected:\n${problems.map((x) => `- ${x}`).join('\n')}`, true);
       try {
         new (globalThis as unknown as { Bun: { Transpiler: new (o: { loader: string }) => { scan(code: string): unknown } } }).Bun.Transpiler({ loader: 'ts' }).scan(source);
@@ -310,6 +345,8 @@ function schemaTools(by: 'schema' | 'editor'): AnyTool[] {
         }
         const r = BackendSchema.shape.chat.safeParse(chat);
         if (!r.success) return reply(`Rejected: ${zodWhy(r.error)}`, true);
+        const admin = noAdmin(r.data);
+        if (admin) return reply(`Rejected: ${admin}.`, true);
         const missing = (r.data?.records ?? []).filter((x) => !plannedModels().has(x.entity)).map((x) => x.entity);
         if (missing.length) return reply(`Rejected: no entity ${missing.join(', ')}. Put the entity first.`, true);
         spec.chat = r.data as Record<string, unknown>;
@@ -319,13 +356,13 @@ function schemaTools(by: 'schema' | 'editor'): AnyTool[] {
     )),
     def(tool(
       'set_roles',
-      'Replace the app roles (besides ADMIN, which always exists): a list of { name (SCREAMING_SNAKE), label, staff, description? }.',
+      `Replace the app roles — the brief's, nothing more: a list of { name (SCREAMING_SNAKE), label, staff, description? }. ${spec.admin ? 'ADMIN is the brief\'s administrator and already exists' : 'This app has no administrator: never add one'}; USER and SYSTEM are reserved.`,
       { roles: z.array(OBJECT) },
       async ({ roles }) => {
         const r = z.array(z.object({ name: z.string().regex(/^[A-Z][A-Z0-9_]*$/), label: z.string().min(1), staff: z.boolean(), description: z.string().optional() })).safeParse(roles);
         if (!r.success) return reply(`Rejected: ${zodWhy(r.error)}`, true);
         const bad = r.data.filter((x) => x.name === 'ADMIN' || x.name === 'USER' || x.name === 'SYSTEM');
-        if (bad.length) return reply(`Rejected: ${bad.map((x) => x.name).join(', ')} already exist(s) or are reserved; leave them out.`, true);
+        if (bad.length) return reply(`Rejected: ${bad.map((x) => x.name).join(', ')} ${spec.admin ? 'already exist(s) or are reserved' : 'are reserved (this app has no administrator)'}; leave them out.`, true);
         spec.roles = r.data;
         emit({ type: 'spec.roles', roles: spec.roles });
         return reply({ ok: true, roles: spec.roles.map((x) => x.name) });
@@ -369,7 +406,7 @@ function workflowTools(by: 'workflows' | 'editor'): AnyTool[] {
       return reply({ ok: true });
     })),
     def(tool('current_entities', 'The entities designed so far (fields and their types), and the field requests still open.', {}, async () =>
-      reply({ entities: compactEntities(), openFieldRequests: openNeeds(), roles: [...knownRoles()] }),
+      reply({ entities: compactEntities(), openFieldRequests: openNeeds(), roles: appRoles() }),
     )),
     def(tool(
       'need_field',
@@ -625,6 +662,7 @@ function screensCtx(a: Args, brief: Brief): ScreensCtx {
     base: () => lookOnly(a, brief),
     workflowFiles,
     users: () => (readJson(path.join(specDir(a), 'seed', 'users.json'))?.users ?? []),
+    admin: spec.admin,
   };
 }
 
@@ -667,17 +705,37 @@ function readSpec(a: Args) {
 }
 
 /**
- * A Studio app's ADMIN is staff on every staff page, so it is staff in the app's conversations too: a writer left it
- * out of a record's chat, and the admin met "you're not in this conversation" on that record's own page. Only plain
- * role lists ("LEAD|PLANNER") are added to.
+ * When the brief has an administrator, ADMIN is staff on every staff page, so it is staff in the app's conversations
+ * too: a writer left it out of a record's chat, and the admin met "you're not in this conversation" on that record's
+ * own page. Only plain role lists ("LEAD|PLANNER") are added to. An app without an administrator is left as written.
  */
 function adminInChat(chat: Record<string, unknown>): Record<string, unknown> {
+  if (!spec.admin) return chat;
   const add = (expr: unknown) => (typeof expr === 'string' && /^[A-Z][A-Z0-9_]*(\|[A-Z][A-Z0-9_]*)*$/.test(expr) && !expr.split('|').includes('ADMIN') ? `${expr}|ADMIN` : expr);
   const c = structuredClone(chat) as { records?: { staff?: unknown }[]; groups?: unknown; direct?: unknown[] };
   if (Array.isArray(c.records)) c.records = c.records.map((r) => ({ ...r, staff: r.staff === undefined ? 'ADMIN' : add(r.staff) }));
   if (c.groups !== undefined) c.groups = add(c.groups);
   if (Array.isArray(c.direct) && typeof c.direct[0] === 'string') c.direct = [add(c.direct[0]), ...c.direct.slice(1)];
   return c;
+}
+
+/**
+ * The account features as the generator can build them: a role with a record of its own (a Tenant, a Contractor) joins
+ * through a sign-up, not an invitation, so it leaves the invitation list — once, as a gap the person is told about.
+ */
+const invitedOut = new Set<string>();
+function authFor(scopes: RoleScope[]): AppAuth | undefined {
+  const a = spec.auth;
+  if (!a || !a.invite) return a;
+  const profiled = new Set(scopes.filter((x) => x.principal && x.principal !== 'User').map((x) => x.role));
+  const roles = a.invite.roles.split('|').filter((r) => !profiled.has(r));
+  for (const r of a.invite.roles.split('|').filter((x) => profiled.has(x) && !invitedOut.has(x))) {
+    invitedOut.add(r);
+    const label = spec.roles.find((x) => x.name === r)?.label ?? r;
+    spec.gaps.push({ need: `${label} are invited by email`, why: `each ${label.toLowerCase()} has a record of their own, and the app can't invite people into a role that has one yet`, closest: `${label} accounts are set up by the people who run the app` });
+    log(`invite: ${r} has a profile record — left out of the invitations (a gap)`);
+  }
+  return { ...a, invite: roles.length ? { by: a.invite.by, roles: roles.join('|') } : false };
 }
 
 /** The manifest as it would be written now: app + backend from memory, the look, every other key a build added. */
@@ -692,6 +750,7 @@ function manifestOf(a: Args, brief: Brief) {
   const scopes = a.mode === 'build'
     ? ownershipScopes(owners)
     : mergeScopes(ownershipScopes(owners), prev?.backend?.scopes as RoleScope[] | undefined, ownershipScopes({ ...owners, entities: (prev?.backend?.entities ?? []) as RawEntity[] }), entities, spec.shared);
+  const auth = authFor(scopes);
   const m = {
     ...(prev ?? {}),
     version: 2,
@@ -705,10 +764,12 @@ function manifestOf(a: Args, brief: Brief) {
       timezone: brief.app.timezone || 'UTC',
       dev: { webPort: a.webPort, apiPort: a.apiPort },
     },
-    backend: { ...(prev?.backend ?? {}), roles: spec.roles, ...(scopes.length ? { scopes } : {}), entities, ...(spec.chat ? { chat: adminInChat(spec.chat) } : {}) },
+    backend: { ...(prev?.backend ?? {}), roles: spec.roles, ...(scopes.length ? { scopes } : {}), entities, ...(spec.chat ? { chat: adminInChat(spec.chat) } : {}), ...(auth ? { auth } : {}) },
     // the look, chosen here so the build only writes pages (a frontend a build already wrote keeps its pages)
     ...(spec.look ? { frontend: { ...(prev?.frontend ?? {}), ...spec.look, ...signatureViews(prev?.frontend?.views) } } : {}),
   };
+  // the account features come with the generator's automatic back office: a Studio app has its own pages for its people
+  if (spec.auth && m.frontend && (m.frontend as Record<string, unknown>).console === undefined) m.frontend = { ...m.frontend, console: false };
   // the layouts of the complex elements the app can use are the draw's, set here: the look is written before the
   // backend says which of them the app has, so the look writer can't be held to them
   if (m.frontend?.design && Object.keys(lookIds).length) {
@@ -748,7 +809,8 @@ function writeSpec(a: Args, brief: Brief, withWorkflows: boolean) {
  * A procedure that creates a record ("book", "submitRequest") is where its rules live: free slots, balances, ages, opening
  * hours. If the same roles may also POST the record straight to its collection, that plain create skips every one of
  * them (seen in a car rental, a leave tracker, a coworking space). So a role that has a guarded procedure making an
- * entity loses that entity's plain create; ADMIN keeps it, and the pages offer the procedure's form instead.
+ * entity loses that entity's plain create; the administrator keeps it when the brief has one (otherwise nobody creates it
+ * plainly), and the pages offer the procedure's form instead.
  */
 function closeCreateBypasses() {
   const makers = new Map<string, Set<string>>();
@@ -775,12 +837,16 @@ function closeCreateBypasses() {
     if (!e || typeof create !== 'string') continue;
     const kept = create.split('|').map((r) => r.trim()).filter((r) => r && !roles.has(r));
     if (kept.length === create.split('|').length) continue;
-    const next = { ...e, api: { ...e.api, create: kept.length ? kept.join('|') : 'ADMIN' } } as RawEntity;
+    const api = { ...e.api } as Record<string, string | undefined>;
+    if (kept.length) api.create = kept.join('|');
+    else if (spec.admin) api.create = 'ADMIN';
+    else delete api.create;
+    const next = { ...e, api } as RawEntity;
     const c = checkEntity(next);
     if (!c.ok) continue;
     spec.entities.set(model, c.entity);
     emit({ type: 'spec.entity', op: 'put', model, entity: c.entity, by: 'merge' });
-    log(`create bypass closed: ${model} plain create ${create} -> ${kept.join('|') || 'ADMIN'} (made by a procedure for ${[...roles].join('|')})`);
+    log(`create bypass closed: ${model} plain create ${create} -> ${api.create ?? 'nobody'} (made by a procedure for ${[...roles].join('|')})`);
   }
 }
 
@@ -802,11 +868,12 @@ function mergeNeeds() {
 
 async function seed(a: Args, brief: Brief, final: boolean) {
   lane('seed', 'working', final ? 'Seeding the final model' : 'Seeding a first draft');
-  const people = brief.demo.personas.map((p) => ({ role: /^admin(istrator)?s?$/i.test(p.role) ? 'ADMIN' : roleName(p.role), name: p.name }));
+  const people = brief.demo.personas.map((p) => ({ role: manifestRole(p.role), name: p.name }));
   const peopleFile = path.join(a.dir, 'people.json');
   writeFileSync(peopleFile, JSON.stringify(people));
   // the names and titles come from seed/names.json, which the namer fills for whatever is new
-  const autoseed = () => cli(['app:autoseed', a.slug, '--json', `--volume=${brief.demo.volume}`, `--people=${peopleFile}`]);
+  // a demo administrator only when the brief has one
+  const autoseed = () => cli(['app:autoseed', a.slug, '--json', `--volume=${brief.demo.volume}`, `--people=${peopleFile}`, `--admin=${spec.admin ? 'yes' : 'no'}`]);
   let r = await autoseed();
   let j = lastJson(r.out);
   if (r.code === 0 && j?.nameable && (await nameDemo(a, brief, people, j.nameable))) {
@@ -983,8 +1050,9 @@ function writeAcceptance(a: Args) {
   const main = new Set((spec.behaviours?.journeys ?? []).flatMap((j) => j.cases));
   const happy = new Set((spec.behaviours?.cases ?? []).filter((c) => c.kind === 'happy').map((c) => c.id));
   const cases = [...spec.cases.values()].map((c) => (main.has(c.id) && happy.has(c.id) ? { ...c, browser: true } : c));
-  // the office is in every app, so a case can name it without declaring it
-  writeFileSync(path.join(specDir(a), 'acceptance.json'), `${JSON.stringify({ actors: { admin: { role: 'ADMIN' } }, cases }, null, 2)}\n`);
+  // the administrator, when the brief has one, can be named by any case without declaring it; otherwise each case
+  // declares its own actors from the brief's roles
+  writeFileSync(path.join(specDir(a), 'acceptance.json'), `${JSON.stringify({ actors: spec.admin ? { admin: { role: 'ADMIN' } } : {}, cases }, null, 2)}\n`);
 }
 
 /**
@@ -1029,10 +1097,10 @@ function binderBrief(a: Args, only?: string[]): string {
   const plan = spec.behaviours!;
   return binderTask(only ? { ...plan, cases: plan.cases.filter((c) => only.includes(c.id)) } : plan, {
     actions: JSON.stringify(compactWorkflows([...spec.workflows.values()])),
-    roles: [...knownRoles()],
+    roles: appRoles(),
     fields: JSON.stringify(Object.fromEntries([...spec.entities.values()].map((e) => [e.model, Object.keys(e.fields)]))),
     dispatch: dispatch?.match,
-    example: binderExample(ROOT),
+    example: binderExample(ROOT, !!spec.admin),
     demo: demoDataSummary((readJson(path.join(specDir(a), 'seed', 'catalog.json')) ?? {}) as Record<string, unknown>),
   });
 }
@@ -1116,6 +1184,18 @@ async function main() {
   }
   mkdirSync(a.dir, { recursive: true });
   emit({ type: 'phase', phase: 'plan', label: 'Reading the brief' });
+  // who ADMIN is: the brief's administrator; an older app whose spec already gives ADMIN something keeps it
+  if (a.mode === 'build') spec.admin = adminRole(brief);
+  else {
+    const wfDir = path.join(specDir(a), 'workflows');
+    const workflows = existsSync(wfDir) ? readdirSync(wfDir).filter((f) => f.endsWith('.json')).map((f) => readJson(path.join(wfDir, f))) : [];
+    const was = readJson(path.join(specDir(a), `${a.slug}.manifest.json`)) as { backend?: unknown; frontend?: unknown } | null;
+    spec.admin = adminOf(brief, was?.backend, was?.frontend, readJson(path.join(specDir(a), 'screens.json')), ...workflows);
+  }
+  log(`administrator: ${spec.admin ? spec.admin.label : 'none (roles from the brief only)'}`);
+  // sign-in and accounts, as the interview decided them (an edit keeps what the spec already has)
+  spec.auth = a.mode === 'build' ? authOf(brief) : undefined;
+  if (spec.auth) log(`accounts: ${JSON.stringify(spec.auth)}`);
 
   const domain = domainOf(brief);
   const tier: Tier = tierOf(brief);
@@ -1212,7 +1292,7 @@ async function main() {
     // "Try another look": the data model, workflows, screens and demo data stay as they are — and the Spec page,
     // which shows this run, shows them as they are
     readSpec(a);
-    emit({ type: 'spec.base', erd: baseTables(spec.roles.map((r) => r.name)) });
+    emit({ type: 'spec.base', erd: baseTables(spec.roles.map((r) => r.name), !!spec.admin) });
     snapshot();
     const users = (JSON.parse(readFileSync(path.join(specDir(a), 'seed', 'users.json'), 'utf8')).users ?? []) as { email: string; password: string; role: string; firstName: string; lastName: string }[];
     const catalog = JSON.parse(readFileSync(path.join(specDir(a), 'seed', 'catalog.json'), 'utf8')) as Record<string, unknown>;
@@ -1261,7 +1341,7 @@ async function main() {
     const contract = deriveContract(brief);
     spec.contract = contract;
     spec.roles = contract.roles;
-    emit({ type: 'spec.base', erd: baseTables(contract.roles.map((r) => r.name)) });
+    emit({ type: 'spec.base', erd: baseTables(contract.roles.map((r) => r.name), !!contract.admin) });
     emit({ type: 'spec.plan', roles: contract.roles, entities: contract.entities, machines: contract.machines });
     const contractText = `<contract>\n${JSON.stringify(contract)}\n</contract>`;
     planned = plannedComponents(brief);
@@ -1322,13 +1402,13 @@ async function main() {
     });
     screens = agent;
     lane('screens', 'working', 'Planning every page and the way around them');
-    screensRun = run(agent, screensTask(brief, spec.roles, [...spec.entities.values()], [...spec.workflows.values()], designSeed.navigation, lookOnly(a, brief).backend?.groups, designSeed.account), 'screens')
+    screensRun = run(agent, screensTask(brief, spec.roles, [...spec.entities.values()], [...spec.workflows.values()], designSeed.navigation, lookOnly(a, brief).backend?.groups, designSeed.account, spec.admin), 'screens')
       .then(() => { if (!spec.screens) lane('screens', 'failed', `No plan yet${screensDone ? '' : ' (stopped early)'}`); })
       .catch((e) => { log(`screens agent: ${(e as Error).message}`); });
     await preview;
   } else {
     readSpec(a);
-    emit({ type: 'spec.base', erd: baseTables(spec.roles.map((r) => r.name)) });
+    emit({ type: 'spec.base', erd: baseTables(spec.roles.map((r) => r.name), !!spec.admin) });
     snapshot();
     editor.tools = [...schemaTools('editor'), ...workflowTools('editor'), ...lookTools(a.slug, 'as approved'), ...screensTools(a, brief), doneTool(() => {})];
     emit({ type: 'phase', phase: 'design', label: 'Making the change' });

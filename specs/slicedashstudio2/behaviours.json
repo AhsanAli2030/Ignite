@@ -1,0 +1,117 @@
+{
+  "rules": [
+    {"id": "R1", "text": "A delivery order needs a delivery address; a pickup order does not.", "kind": "validation", "mechanism": "workflow", "why": "Drivers can't deliver without an address; pickup guests shouldn't have to give one."},
+    {"id": "R2", "text": "Each order line's total is the item's base price plus the price changes of the chosen size and extras, times the quantity.", "kind": "computation", "mechanism": "workflow", "why": "Guests pay for the size and toppings they pick."},
+    {"id": "R3", "text": "An order's subtotal is the sum of its line totals.", "kind": "computation", "mechanism": "workflow", "why": "The subtotal decides the delivery fee and the total."},
+    {"id": "R4", "text": "The delivery fee is the flat fee from shop settings. It is zero when the order is pickup, or when the subtotal is above the free-delivery amount. A subtotal exactly equal to that amount still pays the fee.", "kind": "computation", "mechanism": "workflow", "why": "The owner sets one fee and one free-delivery amount."},
+    {"id": "R5", "text": "An order's total is its subtotal plus its delivery fee.", "kind": "computation", "mechanism": "workflow", "why": "This is what the guest owes."},
+    {"id": "R6", "text": "Items marked unavailable cannot be added to an order.", "kind": "validation", "mechanism": "workflow", "why": "The kitchen can't make what it has run out of."},
+    {"id": "R7", "text": "A requested time must be in the future. Leaving it empty means as soon as possible.", "kind": "validation", "mechanism": "workflow", "why": "The kitchen can't cook for a time that has already passed."},
+    {"id": "R8", "text": "Each order line has a quantity of at least 1.", "kind": "validation", "mechanism": "workflow", "why": "An empty or negative line makes no sense."},
+    {"id": "R9", "text": "An order needs at least one line.", "kind": "validation", "mechanism": "workflow", "why": "An empty order has nothing to cook."},
+    {"id": "R10", "text": "Size and extra choices on a line must belong to that line's menu item, and a line can have at most one size.", "kind": "validation", "mechanism": "workflow", "why": "Stops impossible combinations and double-charged sizes."},
+    {"id": "R11", "text": "When the shop is not accepting online orders, guests cannot place an order.", "kind": "validation", "mechanism": "workflow", "why": "Lets the owner pause orders when the kitchen is swamped or closed."},
+    {"id": "R12", "text": "Base prices, delivery fee and free-delivery amount cannot be negative. A size or extra's price change may be negative (for example, a smaller size).", "kind": "validation", "mechanism": "capability", "why": "Stops negative charges by mistake."},
+    {"id": "R13", "text": "Each order gets its own unique order number and a placed-at time automatically, and starts as Placed.", "kind": "automation", "mechanism": "workflow", "why": "Guests and staff refer to orders by number."},
+    {"id": "R14", "text": "An order keeps the prices it was placed at, even if the menu prices change later.", "kind": "computation", "mechanism": "workflow", "why": "A guest's bill must not change after ordering."},
+    {"id": "R15", "text": "Orders paid by card online are marked Paid automatically when the card payment succeeds.", "kind": "automation", "mechanism": "unsupported", "why": "No card payment provider is connected (open question before launch). Card-online orders are recorded as Unpaid and staff mark them Paid by hand (R16)."},
+    {"id": "R16", "text": "The owner or kitchen can mark an order's payment status as Paid by hand.", "kind": "permission", "mechanism": "workflow", "why": "Records payments taken outside the app."},
+    {"id": "R17", "text": "A pay-on-pickup-or-delivery order stays Unpaid until it is completed, and is marked Paid when it is completed.", "kind": "automation", "mechanism": "workflow", "why": "The money is collected at hand-over."},
+    {"id": "R18", "text": "Order moves follow the lifecycle: Placed → Accepted → Preparing → Ready, then Handed over (to Completed) or Taken out for delivery → Delivered (to Completed). Completed and Cancelled are final.", "kind": "validation", "mechanism": "workflow", "why": "Every order goes through the kitchen in the same order."},
+    {"id": "R19", "text": "Only delivery orders can be taken out for delivery, and only pickup orders can be handed over at the counter.", "kind": "validation", "mechanism": "workflow", "why": "A pickup order never goes in a driver's bag, and a delivery order isn't collected."},
+    {"id": "R20", "text": "Only the kitchen or owner can accept, start preparing, mark ready and hand over. Driver, owner or kitchen can take out for delivery. Only the driver or owner can mark delivered.", "kind": "permission", "mechanism": "workflow", "why": "Each person does their part."},
+    {"id": "R21", "text": "An order can be cancelled only while Placed, Accepted or Preparing, only by the owner or kitchen, and only with a reason.", "kind": "validation", "mechanism": "workflow", "why": "Food that is ready or on the road is not cancelled, and the reason is kept."},
+    {"id": "R22", "text": "Drivers see only delivery orders that are Ready or Out for delivery. Kitchen and owner see all orders.", "kind": "permission", "mechanism": "capability", "why": "Drivers get a short list of what they need to take out."},
+    {"id": "R23", "text": "Guests find their order with the order number and the phone number they gave. If either doesn't match, nothing is shown.", "kind": "permission", "mechanism": "workflow", "why": "Guests have no accounts, so this keeps orders private."},
+    {"id": "R24", "text": "Only the owner changes the menu (items, sizes and extras) and the shop settings.", "kind": "permission", "mechanism": "capability", "why": "Prices and fees are the owner's decision."},
+    {"id": "R25", "text": "Only the owner invites kitchen and driver staff and manages team accounts.", "kind": "permission", "mechanism": "capability", "why": "The owner controls who works in the app."},
+    {"id": "R26", "text": "The kitchen is notified in the app when a new order is placed, and drivers when a delivery order becomes Ready.", "kind": "automation", "mechanism": "capability", "why": "Orders are picked up quickly without anyone watching the screen."}
+  ],
+  "calculations": [
+    {"id": "K1", "name": "Order line total", "formula": "(basePrice + optionChanges) * quantity", "examples": [
+      {"given": {"basePrice": 1200, "optionChanges": 450, "quantity": 2}, "expect": 3300},
+      {"given": {"basePrice": 1200, "optionChanges": 0, "quantity": 1}, "expect": 1200},
+      {"given": {"basePrice": 1200, "optionChanges": 300, "quantity": 2}, "expect": 3000}
+    ]},
+    {"id": "K2", "name": "Delivery fee", "formula": "isDelivery * flatFee * min(1, max(0, freeDeliveryAbove - subtotal + 1))", "examples": [
+      {"given": {"isDelivery": 1, "flatFee": 299, "freeDeliveryAbove": 3000, "subtotal": 2400}, "expect": 299},
+      {"given": {"isDelivery": 1, "flatFee": 299, "freeDeliveryAbove": 3000, "subtotal": 3000}, "expect": 299},
+      {"given": {"isDelivery": 1, "flatFee": 299, "freeDeliveryAbove": 3000, "subtotal": 3001}, "expect": 0},
+      {"given": {"isDelivery": 0, "flatFee": 299, "freeDeliveryAbove": 3000, "subtotal": 2400}, "expect": 0}
+    ]},
+    {"id": "K3", "name": "Order total", "formula": "subtotal + deliveryFee", "examples": [
+      {"given": {"subtotal": 2400, "deliveryFee": 299}, "expect": 2699},
+      {"given": {"subtotal": 3300, "deliveryFee": 0}, "expect": 3300},
+      {"given": {"subtotal": 3000, "deliveryFee": 299}, "expect": 3299}
+    ]}
+  ],
+  "journeys": [
+    {
+      "id": "J1",
+      "role": "GUEST",
+      "title": "Order pizza for pickup or delivery",
+      "steps": ["Browse the menu", "Pick a pizza, its size and extras, and a quantity", "Add sides or drinks", "Go to checkout", "Choose pickup or delivery and enter an address if delivering", "Leave the time empty for as soon as possible, or pick a later time", "Enter name, phone and optional email", "Choose card online or pay on pickup or delivery", "Place the order and note the order number"],
+      "cases": ["C1", "C2", "C3", "C4", "C5", "C6", "C7", "C8", "C9", "C10", "C11", "C12", "C13", "C27"]
+    },
+    {"id": "J2", "role": "GUEST", "title": "Track my order", "steps": ["Open Track my order", "Enter the order number and phone", "See the order's status"], "cases": [
+      "C14",
+      "C15"
+    ]},
+    {
+      "id": "J3",
+      "role": "KITCHEN",
+      "title": "Work an order through the kitchen",
+      "steps": ["See a new order on the Orders board", "Accept it", "Start preparing", "Mark it ready", "Hand a pickup order over to the guest, or leave a delivery order for a driver"],
+      "cases": ["C16", "C17", "C18", "C19", "C20", "C21", "C28"]
+    },
+    {
+      "id": "J4",
+      "role": "DRIVER",
+      "title": "Deliver ready orders",
+      "steps": ["Open Deliveries", "See ready delivery orders with address, phone and time", "Take an order out for delivery", "Mark it delivered at the door"],
+      "cases": ["C22", "C23", "C24", "C29"]
+    },
+    {
+      "id": "J5",
+      "role": "OWNER",
+      "title": "Run the menu and shop settings",
+      "steps": ["Add or edit menu items, prices and availability", "Add sizes and extras with price changes", "Set the delivery fee and free-delivery amount", "Pause or resume online orders", "Mark card orders Paid", "Invite kitchen and driver staff"],
+      "cases": ["C25", "C26", "C30", "C31", "C32", "C33"]
+    }
+  ],
+  "cases": [
+    {"id": "C1", "title": "Guest places a delivery order that pays the delivery fee", "rules": ["R1", "R2", "R3", "R4", "R5", "R13", "R17"], "kind": "happy", "expect": "Settings: delivery fee 2.99, free delivery above 30.00. The order has 1 Margherita (base 12.00) with Large (+3.00), quantity 1, so the line total is 15.00. It also has Garlic bread (4.50) × 2, line total 9.00. Subtotal 24.00, delivery fee 2.99, total 26.99. The order has a new unique number and a placed-at time. Status is Placed and payment is Unpaid (pay on delivery)."},
+    {"id": "C2", "title": "Delivery order above the free-delivery amount pays no fee", "rules": ["R2", "R4", "R5"], "kind": "happy", "expect": "The order has 2 Margheritas (12.00) with Large (+3.00) and Extra pepperoni (+1.50), so the line total is 33.00. Subtotal 33.00 is above 30.00, so the delivery fee is 0.00 and the total is 33.00."},
+    {"id": "C3", "title": "Subtotal exactly at the free-delivery amount still pays the fee", "rules": ["R4", "R5"], "kind": "edge", "expect": "2 Margheritas with Large give a line total of 30.00 and a subtotal of 30.00, which equals the free-delivery amount and is not above it. The delivery fee is 2.99 and the total is 32.99."},
+    {"id": "C4", "title": "Pickup order needs no address and pays no delivery fee", "rules": ["R1", "R4", "R5"], "kind": "happy", "expect": "A pickup order with the same lines as C1 is placed with no address. Subtotal 24.00, delivery fee 0.00, total 24.00."},
+    {"id": "C5", "title": "Delivery order without an address is refused", "rules": ["R1"], "kind": "refusal", "expect": "Placing a delivery order with an empty address is refused with a message asking for the address. No order is created."},
+    {"id": "C6", "title": "Unavailable item cannot be added", "rules": ["R6"], "kind": "refusal", "expect": "Garlic bread is marked not available today. Adding it to an order is refused, and an order containing it cannot be placed."},
+    {"id": "C7", "title": "Requested time in the past is refused; empty means ASAP", "rules": ["R7"], "kind": "refusal", "expect": "An order with a requested time one hour before now is refused. The same order with no requested time is placed, and its requested time stays empty (as soon as possible). An order requested for two hours from now is placed with that time."},
+    {"id": "C8", "title": "Quantity below 1 is refused", "rules": ["R8"], "kind": "refusal", "expect": "A line with quantity 0 is refused. No order is created."},
+    {"id": "C9", "title": "Empty order is refused", "rules": ["R9"], "kind": "refusal", "expect": "Placing an order with no lines is refused."},
+    {"id": "C10", "title": "Wrong or doubled options are refused", "rules": ["R10"], "kind": "refusal", "expect": "A Margherita line with a size that belongs to Garlic bread is refused. A Margherita line with both Medium and Large sizes is refused."},
+    {"id": "C11", "title": "Orders refused while the shop is paused", "rules": ["R11"], "kind": "refusal", "expect": "The owner turns off 'Accepting online orders'. A guest trying to place an order is refused with a message that the shop isn't taking online orders. After it is turned back on, the same order is placed."},
+    {"id": "C12", "title": "Order numbers are unique", "rules": ["R13"], "kind": "happy", "expect": "Two orders placed one after the other get different order numbers. Both start as Placed."},
+    {"id": "C13", "title": "Card-online order is recorded Unpaid", "rules": ["R15", "R16"], "kind": "edge", "expect": "A guest chooses Card online. The order is placed with payment method Card online and payment status Unpaid. No card is charged in the app. It becomes Paid only when staff mark it Paid."},
+    {"id": "C14", "title": "Guest tracks an order with number and phone", "rules": ["R23"], "kind": "happy", "expect": "Entering the order number and the phone given on the order shows that order's status (for example Preparing), its lines and its total of 26.99."},
+    {"id": "C15", "title": "Wrong phone shows nothing", "rules": ["R23"], "kind": "refusal", "expect": "Entering a real order number with a different phone shows no order details, only a 'not found' message."},
+    {"id": "C16", "title": "Kitchen works a pickup order to hand-over", "rules": ["R17", "R18", "R20"], "kind": "happy", "expect": "Kitchen accepts (Accepted), starts preparing (Preparing), marks it ready (Ready) and hands it over (Completed). The pay-on-pickup order's payment status changes from Unpaid to Paid on completion."},
+    {"id": "C17", "title": "Moves can't skip steps", "rules": ["R18"], "kind": "refusal", "expect": "Marking a Placed order ready is refused. It stays Placed."},
+    {"id": "C18", "title": "Delivery order cannot be handed over at the counter", "rules": ["R19"], "kind": "refusal", "expect": "Hand over on a Ready delivery order is refused. It stays Ready."},
+    {"id": "C19", "title": "Pickup order cannot be taken out for delivery", "rules": ["R19"], "kind": "refusal", "expect": "Take out for delivery on a Ready pickup order is refused. It stays Ready."},
+    {"id": "C20", "title": "Cancel needs a reason and an early state", "rules": ["R21"], "kind": "refusal", "expect": "Cancelling a Preparing order without a reason is refused. With the reason 'Out of dough' it becomes Cancelled and the reason is kept. Cancelling a Ready order is refused and it stays Ready. A driver trying to cancel a Placed order is refused."},
+    {"id": "C21", "title": "Final orders cannot move", "rules": ["R18"], "kind": "refusal", "expect": "Any move on a Completed or Cancelled order is refused, and the status is unchanged."},
+    {"id": "C22", "title": "Driver sees only ready and out-for-delivery delivery orders", "rules": ["R22"], "kind": "happy", "expect": "There are a Ready delivery order, an Out for delivery order, a Placed delivery order and a Ready pickup order. The driver's list and order access show only the first two. Kitchen and owner see all four."},
+    {"id": "C23", "title": "Driver delivers an order", "rules": ["R17", "R20"], "kind": "happy", "expect": "Driver takes a Ready delivery order out (Out for delivery), then marks it delivered (Completed). The pay-on-delivery order's payment status changes from Unpaid to Paid."},
+    {"id": "C24", "title": "Driver cannot do kitchen moves", "rules": ["R20"], "kind": "refusal", "expect": "A driver trying to accept a Placed order, or mark a Preparing order ready, is refused. The status is unchanged."},
+    {"id": "C25", "title": "Only the owner changes the menu", "rules": ["R24", "R14"], "kind": "refusal", "expect": "Kitchen changing the Margherita price is refused. The owner changes it from 12.00 to 13.00 and it saves. The earlier order from C1 still shows line total 15.00, subtotal 24.00 and total 26.99."},
+    {"id": "C26", "title": "Only the owner changes shop settings", "rules": ["R24", "R4"], "kind": "refusal", "expect": "A driver or kitchen user changing the delivery fee is refused. The owner sets the delivery fee to 3.49. A new delivery order with subtotal 24.00 then totals 27.49."},
+    {"id": "C27", "title": "Prices are fixed at the time of ordering", "rules": ["R14"], "kind": "edge", "expect": "After the owner raises Garlic bread from 4.50 to 5.00, an existing order's Garlic bread line stays at 9.00 for 2. A new order's line is 10.00 for 2."},
+    {"id": "C28", "title": "Kitchen notified of new orders", "rules": ["R26"], "kind": "happy", "expect": "When a guest places an order, kitchen users get an in-app notification with its order number."},
+    {"id": "C29", "title": "Drivers notified when a delivery order is ready", "rules": ["R26"], "kind": "happy", "expect": "When a delivery order is marked Ready, drivers get an in-app notification. When a pickup order is marked Ready, they get none."},
+    {"id": "C30", "title": "Negative prices are refused", "rules": ["R12"], "kind": "refusal", "expect": "Saving a menu item with base price -1.00 is refused, and so is a delivery fee of -0.50. A Small size with price change -2.00 saves."},
+    {"id": "C31", "title": "Staff mark a card order Paid", "rules": ["R16"], "kind": "happy", "expect": "The owner marks the Card online order from C13 as Paid and its payment status shows Paid. A driver trying to change payment status is refused."},
+    {"id": "C32", "title": "Owner invites staff; others cannot", "rules": ["R25"], "kind": "refusal", "expect": "The owner invites a new driver, who can sign in and lands on Deliveries. A kitchen user trying to invite someone is refused."},
+    {"id": "C33", "title": "Card payments are not taken automatically", "rules": ["R15"], "kind": "edge", "expect": "There is no step in the app that charges a card. A Card online order stays Unpaid through Completed unless staff mark it Paid."}
+  ]
+}

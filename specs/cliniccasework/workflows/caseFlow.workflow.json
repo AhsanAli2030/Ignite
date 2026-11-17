@@ -1,0 +1,5 @@
+{"kind": "stateMachine", "name": "caseFlow", "label": "Case", "subject": "Case", "initial": "OPEN", "states": ["OPEN", "ON_HOLD", "CLOSED"], "final": ["CLOSED"], "transitions": [
+  {"action": "putOnHold", "label": "Put on hold", "from": ["OPEN"], "to": "ON_HOLD", "roles": "SOLICITOR", "pre": {"requireNote": "Why is the case on hold?"}, "effects": [{"set": {"holdReason": "$note"}}]},
+  {"action": "resume", "label": "Resume", "from": ["ON_HOLD"], "to": "OPEN", "roles": "SOLICITOR", "effects": [{"set": {"holdReason": null}}]},
+  {"action": "closeCase", "label": "Close case", "from": ["OPEN", "ON_HOLD"], "to": "CLOSED", "roles": "SOLICITOR", "pre": {"requireNote": "Why is the case closed?"}, "effects": [{"set": {"closeReason": "$note", "closedAt": "$now"}}]}
+]}

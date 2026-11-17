@@ -1,0 +1,614 @@
+{
+  "pages": [
+    {
+      "id": "sign-in",
+      "surface": "entry",
+      "path": "/",
+      "title": "Welcome to the Recipe Box",
+      "kind": "auth",
+      "about": "The only public page: family members sign in with their email and password to open the recipe book. No sign-up."
+    },
+    {
+      "id": "recipes",
+      "surface": "book",
+      "path": "/book",
+      "title": "All recipes",
+      "kind": "list",
+      "entity": "Recipe",
+      "about": "The family's whole collection with a large search box that suggests recipes as you type (searchAutocomplete), course pills and tag filters, a 'who it came from' filter, and a big Add a recipe button.",
+      "lead": "Every dish the family cooks, in one place",
+      "empty": "No recipes yet. Add the first one with the big button above.",
+      "custom": true,
+      "components": [
+        "searchAutocomplete"
+      ]
+    },
+    {
+      "id": "recipe",
+      "surface": "book",
+      "path": "/book/recipes/[id]",
+      "title": "Recipe",
+      "kind": "record",
+      "entity": "Recipe",
+      "about": "Read one recipe: photo, ingredients, method, times, who it came from and the family story. Save as favourite, add the ingredients to my shopping list (one item per line), edit or delete if it is mine (or I am the organiser), and read and write comments underneath.",
+      "lead": "Read it, cook it, and leave a note for the family",
+      "custom": true
+    },
+    {
+      "id": "recipe-new",
+      "surface": "book",
+      "path": "/book/recipes/new",
+      "title": "Add a recipe",
+      "kind": "form",
+      "entity": "Recipe",
+      "about": "A simple form to add a recipe: title, course, ingredients one per line, method, optional photo, times, servings, who it came from, story and tags.",
+      "lead": "Write it down once so it is never lost"
+    },
+    {
+      "id": "recipe-edit",
+      "surface": "book",
+      "path": "/book/recipes/[id]/edit",
+      "title": "Edit",
+      "kind": "form",
+      "entity": "Recipe",
+      "about": "Change a recipe's details, photo, ingredients or method. Only its author or the organiser can save.",
+      "lead": "Fix a detail or add a missing step"
+    },
+    {
+      "id": "my-recipes",
+      "surface": "book",
+      "path": "/book/mine",
+      "title": "My recipes",
+      "kind": "list",
+      "entity": "Recipe",
+      "about": "The recipes I added myself, with quick edit and open actions.",
+      "lead": "The dishes you have added to the book",
+      "empty": "You haven't added any recipes yet. Add your first one."
+    },
+    {
+      "id": "recipes-by-course",
+      "surface": "book",
+      "path": "/book/courses",
+      "title": "Browse by course",
+      "kind": "list",
+      "entity": "Recipe",
+      "about": "Recipes grouped by course: breakfast, starter, main, side, dessert, baking, snack and drink, each opening a recipe.",
+      "lead": "Pick a course and see what the family makes",
+      "empty": "No recipes in this course yet."
+    },
+    {
+      "id": "recipes-by-person",
+      "surface": "book",
+      "path": "/book/people-recipes",
+      "title": "Who it came from",
+      "kind": "list",
+      "entity": "Recipe",
+      "about": "Recipes grouped by who they came from (Grandma Rose and so on), so you can find a person's dishes.",
+      "lead": "Recipes by the cooks who made them famous",
+      "empty": "No recipes have a 'came from' name yet."
+    },
+    {
+      "id": "recipes-by-tag",
+      "surface": "book",
+      "path": "/book/tags",
+      "title": "Browse by tag",
+      "kind": "list",
+      "entity": "Recipe",
+      "about": "Recipes filtered by tag, such as Christmas or quick, with the tag shown on each.",
+      "lead": "Find dishes by the tags the family uses",
+      "empty": "No tags have been added yet."
+    },
+    {
+      "id": "favourites",
+      "surface": "book",
+      "path": "/book/favourites",
+      "title": "My favourites",
+      "kind": "list",
+      "entity": "Favourite",
+      "about": "The recipes I have saved, with my note to self, opening the recipe or removing the favourite. Private to me.",
+      "lead": "Your saved recipes, only you can see these",
+      "empty": "Nothing saved yet. Open a recipe and choose Save as favourite."
+    },
+    {
+      "id": "favourite",
+      "surface": "book",
+      "path": "/book/favourites/[id]",
+      "title": "Favourite",
+      "kind": "record",
+      "entity": "Favourite",
+      "about": "One saved recipe: when I saved it, my note to self, and a link to the recipe.",
+      "lead": "Why you saved this one"
+    },
+    {
+      "id": "favourite-new",
+      "surface": "book",
+      "path": "/book/favourites/new",
+      "title": "Save a favourite",
+      "kind": "form",
+      "entity": "Favourite",
+      "about": "Choose a recipe and add an optional note to self to save it to my favourites.",
+      "lead": "Keep a recipe close to hand"
+    },
+    {
+      "id": "favourite-edit",
+      "surface": "book",
+      "path": "/book/favourites/[id]/edit",
+      "title": "Edit note",
+      "kind": "form",
+      "entity": "Favourite",
+      "about": "Change the note to self on a saved favourite.",
+      "lead": "Update your note"
+    },
+    {
+      "id": "shopping",
+      "surface": "book",
+      "path": "/book/shopping",
+      "title": "Shopping list",
+      "kind": "list",
+      "entity": "ShoppingItem",
+      "about": "My shopping list as a big tick-off checklist (checklist) of items not yet bought, each with quantity and the recipe it is for; ticking marks it bought; add an item or clear what is done. Private to me.",
+      "lead": "What you still need to buy",
+      "empty": "Your list is empty. Add ingredients from a recipe, or add an item yourself.",
+      "custom": true,
+      "components": [
+        "checklist"
+      ]
+    },
+    {
+      "id": "shopping-bought",
+      "surface": "book",
+      "path": "/book/shopping/bought",
+      "title": "Already bought",
+      "kind": "list",
+      "entity": "ShoppingItem",
+      "about": "Items I have ticked off as bought, with the option to put one back on the list or delete it.",
+      "lead": "Everything you have ticked off",
+      "empty": "Nothing has been ticked off yet."
+    },
+    {
+      "id": "shopping-new",
+      "surface": "book",
+      "path": "/book/shopping/new",
+      "title": "Add an item",
+      "kind": "form",
+      "entity": "ShoppingItem",
+      "about": "Add one item to my shopping list with an optional quantity and recipe.",
+      "lead": "Put something on your list"
+    },
+    {
+      "id": "shopping-edit",
+      "surface": "book",
+      "path": "/book/shopping/[id]/edit",
+      "title": "Edit item",
+      "kind": "form",
+      "entity": "ShoppingItem",
+      "about": "Change an item's name, quantity or recipe on my list.",
+      "lead": "Correct the item"
+    },
+    {
+      "id": "comments",
+      "surface": "book",
+      "path": "/book/comments",
+      "title": "Recent comments",
+      "kind": "list",
+      "entity": "Comment",
+      "about": "What the family has said on recipes lately, newest first, each opening its recipe.",
+      "lead": "The latest chat around the table",
+      "empty": "No comments yet. Open a recipe and say something."
+    },
+    {
+      "id": "comment",
+      "surface": "book",
+      "path": "/book/comments/[id]",
+      "title": "A note on",
+      "kind": "record",
+      "entity": "Comment",
+      "about": "One comment in full with its author, date and the recipe it is on; the author or organiser can edit or remove it.",
+      "lead": "A note on a recipe"
+    },
+    {
+      "id": "comment-new",
+      "surface": "book",
+      "path": "/book/comments/new",
+      "title": "Write a comment",
+      "kind": "form",
+      "entity": "Comment",
+      "about": "Choose a recipe and write a comment, such as a tweak or a memory.",
+      "lead": "Share a tweak or a memory"
+    },
+    {
+      "id": "comment-edit",
+      "surface": "book",
+      "path": "/book/comments/[id]/edit",
+      "title": "Edit comment",
+      "kind": "form",
+      "entity": "Comment",
+      "about": "Change the words of my comment.",
+      "lead": "Reword your note"
+    },
+    {
+      "id": "profile",
+      "surface": "book",
+      "path": "/book/profile",
+      "title": "Your details",
+      "kind": "settings",
+      "about": "My name and face, and account settings: password, email, two-step sign-in, closing my account, and where I am signed in.",
+      "lead": "Your account and how you sign in"
+    },
+    {
+      "id": "people",
+      "surface": "organiser",
+      "path": "/organiser",
+      "title": "Family",
+      "roles": "OWNER",
+      "kind": "settings",
+      "about": "The organiser invites family members, sees accounts and removes people (userAdmin).",
+      "lead": "Invite relatives and look after accounts"
+    },
+    {
+      "id": "organiser-recipes",
+      "surface": "organiser",
+      "path": "/organiser/recipes",
+      "title": "Tidy recipes",
+      "roles": "OWNER",
+      "kind": "list",
+      "entity": "Recipe",
+      "about": "Every recipe with who added it, so the organiser can open, edit or delete any of them.",
+      "lead": "Look after the whole collection",
+      "empty": "No recipes in the book yet."
+    },
+    {
+      "id": "organiser-comments",
+      "surface": "organiser",
+      "path": "/organiser/comments",
+      "title": "Comments to look after",
+      "roles": "OWNER",
+      "kind": "list",
+      "entity": "Comment",
+      "about": "Every comment with author and recipe, so the organiser can remove any that should go.",
+      "lead": "Keep the conversation friendly",
+      "empty": "No comments to look after."
+    }
+  ],
+  "surfaces": {
+    "entry": {
+      "layout": "storefront",
+      "access": "public",
+      "basePath": "/",
+      "home": "sign-in"
+    },
+    "book": {
+      "layout": "account",
+      "access": "OWNER|MEMBER",
+      "basePath": "/book",
+      "home": "recipes",
+      "menu": "book"
+    },
+    "organiser": {
+      "layout": "console",
+      "access": "OWNER",
+      "basePath": "/organiser",
+      "home": "people",
+      "menu": "organiser"
+    }
+  },
+  "navbar": {
+    "account": {
+      "signedOut": [
+        {
+          "label": "Sign in",
+          "page": "sign-in",
+          "icon": "KeyRound"
+        }
+      ],
+      "byRole": {
+        "OWNER": [
+          {
+            "label": "Your details",
+            "page": "profile",
+            "icon": "UserCog"
+          }
+        ],
+        "MEMBER": [
+          {
+            "label": "Your details",
+            "page": "profile",
+            "icon": "Smile"
+          }
+        ]
+      }
+    }
+  },
+  "footer": {
+    "note": "Family Recipe Box, made with love"
+  },
+  "menus": {
+    "book": [
+      {
+        "label": "The book",
+        "items": [
+          {
+            "label": "All recipes",
+            "page": "recipes",
+            "icon": "BookOpen"
+          },
+          {
+            "label": "Add a recipe",
+            "page": "recipe-new",
+            "icon": "ChefHat"
+          },
+          {
+            "label": "My recipes",
+            "page": "my-recipes",
+            "icon": "CookingPot"
+          },
+          {
+            "label": "Courses",
+            "page": "recipes-by-course",
+            "icon": "Utensils"
+          },
+          {
+            "label": "Who from",
+            "page": "recipes-by-person",
+            "icon": "HeartHandshake"
+          },
+          {
+            "label": "Tags",
+            "page": "recipes-by-tag",
+            "icon": "Tags"
+          },
+          {
+            "label": "Favourites",
+            "page": "favourites",
+            "icon": "Heart"
+          },
+          {
+            "label": "Shopping",
+            "page": "shopping",
+            "icon": "ShoppingBasket"
+          },
+          {
+            "label": "Comments",
+            "page": "comments",
+            "icon": "MessageCircleHeart"
+          }
+        ]
+      }
+    ],
+    "organiser": [
+      {
+        "label": "Organiser",
+        "items": [
+          {
+            "label": "Family",
+            "page": "people",
+            "icon": "UsersRound"
+          },
+          {
+            "label": "Recipes",
+            "page": "organiser-recipes",
+            "icon": "BookOpenCheck"
+          },
+          {
+            "label": "Comments",
+            "page": "organiser-comments",
+            "icon": "MessagesSquare"
+          },
+          {
+            "label": "Back to the book",
+            "page": "recipes",
+            "icon": "BookOpen"
+          }
+        ]
+      }
+    ]
+  },
+  "labels": {
+    "entities": {
+      "Recipe": {
+        "name": "Recipe",
+        "plural": "Recipes",
+        "icon": "ChefHat"
+      },
+      "Comment": {
+        "name": "Comment",
+        "plural": "Comments",
+        "icon": "MessageCircleHeart"
+      },
+      "Favourite": {
+        "name": "Favourite",
+        "plural": "Favourites",
+        "icon": "Heart"
+      },
+      "ShoppingItem": {
+        "name": "Shopping item",
+        "plural": "Shopping list",
+        "icon": "ShoppingBasket"
+      }
+    },
+    "enums": {
+      "Recipe.course": {
+        "BREAKFAST": {
+          "text": "Breakfast"
+        },
+        "STARTER": {
+          "text": "Starter"
+        },
+        "MAIN": {
+          "text": "Main"
+        },
+        "SIDE": {
+          "text": "Side"
+        },
+        "DESSERT": {
+          "text": "Dessert"
+        },
+        "BAKING": {
+          "text": "Baking"
+        },
+        "SNACK": {
+          "text": "Snack"
+        },
+        "DRINK": {
+          "text": "Drink"
+        }
+      }
+    },
+    "fields": {
+      "Recipe.cameFrom": "Who it came from",
+      "Recipe.prepMinutes": "Prep time (minutes)",
+      "Recipe.cookMinutes": "Cook time (minutes)",
+      "Favourite.note": "Note to self"
+    },
+    "formats": {
+      "Recipe.photo": {
+        "image": {
+          "size": "md",
+          "shape": "square"
+        }
+      }
+    }
+  },
+  "auth": {
+    "signInPage": "sign-in",
+    "landing": {
+      "OWNER": "recipes",
+      "MEMBER": "recipes"
+    }
+  },
+  "entities": {
+    "Recipe": {
+      "api": {
+        "list": "OWNER|MEMBER",
+        "detail": "OWNER|MEMBER",
+        "create": "OWNER|MEMBER",
+        "update": "OWNER|MEMBER",
+        "delete": "OWNER|MEMBER"
+      },
+      "ui": {
+        "list": [
+          "photo",
+          "title",
+          "course",
+          "cameFrom",
+          "tags"
+        ],
+        "form": [
+          "title",
+          "course",
+          "photo",
+          "ingredients",
+          "method",
+          "servings",
+          "prepMinutes",
+          "cookMinutes",
+          "cameFrom",
+          "story",
+          "tags"
+        ],
+        "search": [
+          "title",
+          "cameFrom",
+          "ingredients"
+        ],
+        "filters": {
+          "courses": {
+            "field": "course",
+            "op": "in"
+          },
+          "cook": {
+            "field": "cameFrom",
+            "op": "eq"
+          }
+        }
+      },
+      "detail": {
+        "include": {
+          "comments": [
+            "body",
+            "author",
+            "postedOn"
+          ]
+        }
+      }
+    },
+    "Comment": {
+      "api": {
+        "list": "OWNER|MEMBER",
+        "detail": "OWNER|MEMBER",
+        "create": "OWNER|MEMBER",
+        "update": "OWNER|MEMBER",
+        "delete": "OWNER|MEMBER"
+      },
+      "ui": {
+        "list": [
+          "recipe",
+          "body",
+          "author",
+          "postedOn"
+        ],
+        "form": [
+          "recipe",
+          "body"
+        ],
+        "search": [
+          "body"
+        ]
+      }
+    },
+    "Favourite": {
+      "api": {
+        "list": "OWNER|MEMBER",
+        "detail": "OWNER|MEMBER",
+        "create": "OWNER|MEMBER",
+        "update": "OWNER|MEMBER",
+        "delete": "OWNER|MEMBER"
+      },
+      "ui": {
+        "list": [
+          "recipe",
+          "savedOn",
+          "note"
+        ],
+        "form": [
+          "recipe",
+          "note"
+        ],
+        "search": [
+          "note"
+        ]
+      }
+    },
+    "ShoppingItem": {
+      "api": {
+        "list": "OWNER|MEMBER",
+        "detail": "OWNER|MEMBER",
+        "create": "OWNER|MEMBER",
+        "update": "OWNER|MEMBER",
+        "delete": "OWNER|MEMBER"
+      },
+      "ui": {
+        "list": [
+          "bought",
+          "item",
+          "quantity",
+          "recipe"
+        ],
+        "form": [
+          "item",
+          "quantity",
+          "recipe"
+        ],
+        "search": [
+          "item"
+        ],
+        "filters": {
+          "isBought": {
+            "field": "bought",
+            "op": "eq"
+          }
+        }
+      }
+    }
+  }
+}

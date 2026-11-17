@@ -148,7 +148,7 @@ async function main(): Promise<number> {
       return app.runAppTest(args.name, opts);
     }
     case 'app:autoseed': {
-      if (!args.name) throw new Error('usage: modctl app:autoseed <app> [--volume=small|medium|large] [--people=<file.json>] [--names=<file.json>] [--spec=<dir>] [--json]');
+      if (!args.name) throw new Error('usage: modctl app:autoseed <app> [--volume=small|medium|large] [--people=<file.json>] [--names=<file.json>] [--admin=yes|no] [--spec=<dir>] [--json]');
       const app = await import('./commands/app');
       const volume = args.kv.get('volume');
       return app.runAppAutoseed(args.name, {
@@ -157,6 +157,8 @@ async function main(): Promise<number> {
         volume: volume === 'small' || volume === 'large' ? volume : 'medium',
         people: args.kv.get('people'),
         names: args.kv.get('names'),
+        // --admin=no: no demo administrator (the app's roles come from a brief without one)
+        admin: args.kv.get('admin') !== 'no',
       });
     }
     case 'app:kit-sync': {

@@ -1,0 +1,866 @@
+{
+  "pages": [
+    {
+      "id": "sign-in",
+      "surface": "entry",
+      "path": "/",
+      "title": "Sign in",
+      "kind": "auth",
+      "about": "Sign-in form for TimeOffDesk accounts with email and password; no sign-up and no public content."
+    },
+    {
+      "id": "home-employee",
+      "surface": "me",
+      "path": "/me",
+      "title": "My time off and expenses",
+      "kind": "dashboard",
+      "about": "Employee home: a progress ring of remaining annual leave allowance up front, upcoming approved leave, my pending requests and the status of my expense claims, with buttons to request leave or claim an expense.",
+      "custom": true,
+      "components": [
+        "progressRing"
+      ]
+    },
+    {
+      "id": "my-leave",
+      "surface": "me",
+      "path": "/me/leave",
+      "title": "My leave",
+      "kind": "list",
+      "entity": "LeaveRequest",
+      "about": "My leave requests, newest first, filter by status and type, open one or request new leave.",
+      "lead": "Every leave request you have made and where it stands",
+      "empty": "You have not asked for any time off yet. Request leave to see it here."
+    },
+    {
+      "id": "leave-request-new",
+      "surface": "me",
+      "path": "/me/leave/new",
+      "title": "Request leave",
+      "kind": "form",
+      "entity": "LeaveRequest",
+      "about": "Step-by-step leave request: choose type and first and last day, see working days counted (weekends skipped) and the allowance left, add a reason, submit to the line manager.",
+      "lead": "Pick your dates and see the working days counted",
+      "custom": true
+    },
+    {
+      "id": "my-leave-detail",
+      "surface": "me",
+      "path": "/me/leave/[id]",
+      "title": "Leave request",
+      "kind": "record",
+      "entity": "LeaveRequest",
+      "about": "One leave request with dates, working days, reason, decision note and buttons to cancel while pending or approved.",
+      "lead": "Dates, days counted and the manager's decision"
+    },
+    {
+      "id": "my-expenses",
+      "surface": "me",
+      "path": "/me/expenses",
+      "title": "My expenses",
+      "kind": "list",
+      "entity": "ExpenseClaim",
+      "about": "My expense claims, filter by status and category, open one or start a new claim.",
+      "lead": "Everything you have claimed and whether it has been paid",
+      "empty": "No expense claims yet. Add one when you spend money for work."
+    },
+    {
+      "id": "expense-new",
+      "surface": "me",
+      "path": "/me/expenses/new",
+      "title": "New expense claim",
+      "kind": "form",
+      "entity": "ExpenseClaim",
+      "about": "Form for what the money was for, category, amount, date spent, receipt (needed over £25) and notes.",
+      "lead": "Say what you spent and attach the receipt"
+    },
+    {
+      "id": "my-expense-detail",
+      "surface": "me",
+      "path": "/me/expenses/[id]",
+      "title": "Expense claim",
+      "kind": "record",
+      "entity": "ExpenseClaim",
+      "about": "One expense claim with receipt, decision note, paid date and a withdraw button while submitted.",
+      "lead": "Amount, receipt and decision"
+    },
+    {
+      "id": "my-calendar",
+      "surface": "me",
+      "path": "/me/calendar",
+      "title": "Who is away",
+      "kind": "content",
+      "about": "Calendar of approved leave across the team showing who is away on which days.",
+      "custom": true,
+      "components": [
+        "eventCalendar"
+      ]
+    },
+    {
+      "id": "my-balance",
+      "surface": "me",
+      "path": "/me/balance",
+      "title": "My allowance",
+      "kind": "list",
+      "entity": "LeaveBalance",
+      "about": "My leave balance for each year.",
+      "lead": "Allowance, carried over, used and remaining days by year",
+      "empty": "No allowance has been set for you yet. HR will add it."
+    },
+    {
+      "id": "my-balance-detail",
+      "surface": "me",
+      "path": "/me/balance/[id]",
+      "title": "Allowance for the year",
+      "kind": "record",
+      "entity": "LeaveBalance",
+      "about": "One year's allowance, carried-over days, used and remaining days.",
+      "lead": "How this year's allowance adds up"
+    },
+    {
+      "id": "my-settings",
+      "surface": "me",
+      "path": "/me/settings",
+      "title": "Your settings",
+      "kind": "settings",
+      "about": "Account settings: password, email, two-step sign-in, closing the account, and signed-in sessions.",
+      "lead": "Your sign-in, password and sessions"
+    },
+    {
+      "id": "approvals-queue",
+      "surface": "team",
+      "path": "/team",
+      "title": "Waiting for my approval",
+      "roles": "MANAGER",
+      "kind": "dashboard",
+      "about": "Queue of leave requests and expense claims from my team waiting for a decision, each with approve and reject buttons (reject asks for a note), plus who in my team is away this week.",
+      "custom": true
+    },
+    {
+      "id": "team-leave",
+      "surface": "team",
+      "path": "/team/leave",
+      "title": "Team leave",
+      "kind": "list",
+      "entity": "LeaveRequest",
+      "about": "Team leave requests, filter by status, person and type, open one to decide.",
+      "lead": "Leave requests from the people who report to you",
+      "empty": "Nobody in your team has asked for leave yet."
+    },
+    {
+      "id": "team-leave-detail",
+      "surface": "team",
+      "path": "/team/leave/[id]",
+      "title": "Leave request ·",
+      "roles": "MANAGER",
+      "kind": "record",
+      "entity": "LeaveRequest",
+      "about": "One leave request with dates, days and reason, and approve or reject (with note) buttons.",
+      "lead": "Decide on this request"
+    },
+    {
+      "id": "team-expenses",
+      "surface": "team",
+      "path": "/team/expenses",
+      "title": "Team expenses",
+      "kind": "list",
+      "entity": "ExpenseClaim",
+      "about": "Team expense claims, filter by status, person and category.",
+      "lead": "Expense claims from your team",
+      "empty": "No expense claims from your team yet."
+    },
+    {
+      "id": "team-expense-detail",
+      "surface": "team",
+      "path": "/team/expenses/[id]",
+      "title": "Expense claim",
+      "kind": "record",
+      "entity": "ExpenseClaim",
+      "about": "One expense claim with receipt and approve or reject (with note) buttons.",
+      "lead": "Review the claim and its receipt"
+    },
+    {
+      "id": "team-calendar",
+      "surface": "team",
+      "path": "/team/calendar",
+      "title": "Who is away",
+      "kind": "content",
+      "about": "Calendar of approved leave for my team showing who is away on which days.",
+      "custom": true,
+      "components": [
+        "eventCalendar"
+      ]
+    },
+    {
+      "id": "team-balances",
+      "surface": "team",
+      "path": "/team/balances",
+      "title": "Team allowances",
+      "kind": "list",
+      "entity": "LeaveBalance",
+      "about": "Leave balances per person for the year.",
+      "lead": "Allowance, used and remaining days for your team",
+      "empty": "No allowances to show yet."
+    },
+    {
+      "id": "team-balance-detail",
+      "surface": "team",
+      "path": "/team/balances/[id]",
+      "title": "Allowance ·",
+      "roles": "MANAGER",
+      "kind": "record",
+      "entity": "LeaveBalance",
+      "about": "One person's allowance, carried-over, used and remaining days.",
+      "lead": "One person's year"
+    },
+    {
+      "id": "team-reports",
+      "surface": "team",
+      "path": "/team/reports",
+      "title": "Reports",
+      "kind": "dashboard",
+      "about": "Leave taken: days by person and leave type over the year; expense totals claimed by month and category for my team."
+    },
+    {
+      "id": "team-settings",
+      "surface": "team",
+      "path": "/team/settings",
+      "title": "Your settings",
+      "kind": "settings",
+      "about": "Account settings: password, email, two-step sign-in, closing the account, and sessions.",
+      "lead": "Your sign-in, password and sessions"
+    },
+    {
+      "id": "home-hr",
+      "surface": "hr",
+      "path": "/hr",
+      "title": "HR overview",
+      "kind": "dashboard",
+      "about": "HR home: who is away today, approved expense claims waiting to be paid, and people running low on remaining allowance.",
+      "custom": true
+    },
+    {
+      "id": "people",
+      "surface": "hr",
+      "path": "/hr/people",
+      "title": "People",
+      "kind": "list",
+      "entity": "Employee",
+      "about": "All employees with department, manager and annual allowance; search and open one or add a person.",
+      "lead": "Everyone in the company with their manager and allowance",
+      "empty": "No people yet. Add the first employee."
+    },
+    {
+      "id": "person-new",
+      "surface": "hr",
+      "path": "/hr/people/new",
+      "title": "Add a person",
+      "kind": "form",
+      "entity": "Employee",
+      "about": "Create an employee profile: name, email, department, job title, start date, line manager and yearly allowance.",
+      "lead": "Add someone with their manager and allowance"
+    },
+    {
+      "id": "person",
+      "surface": "hr",
+      "path": "/hr/people/[id]",
+      "title": "Person",
+      "kind": "record",
+      "entity": "Employee",
+      "about": "One employee's profile with line manager and allowance, plus their balances and leave history.",
+      "lead": "Profile, manager and allowance"
+    },
+    {
+      "id": "person-edit",
+      "surface": "hr",
+      "path": "/hr/people/[id]/edit",
+      "title": "Edit person",
+      "kind": "form",
+      "entity": "Employee",
+      "about": "Edit an employee profile, including individual yearly allowance.",
+      "lead": "Change details, manager or allowance"
+    },
+    {
+      "id": "hr-leave",
+      "surface": "hr",
+      "path": "/hr/leave",
+      "title": "Leave requests",
+      "kind": "list",
+      "entity": "LeaveRequest",
+      "about": "All leave requests, filter by status, person and type.",
+      "lead": "Every leave request in the company",
+      "empty": "No leave requests yet."
+    },
+    {
+      "id": "hr-leave-detail",
+      "surface": "hr",
+      "path": "/hr/leave/[id]",
+      "title": "Leave request ·",
+      "kind": "record",
+      "entity": "LeaveRequest",
+      "about": "One leave request with dates, days, reason and decision note.",
+      "lead": "The full record of this request"
+    },
+    {
+      "id": "hr-expenses",
+      "surface": "hr",
+      "path": "/hr/expenses",
+      "title": "Expense claims",
+      "kind": "list",
+      "entity": "ExpenseClaim",
+      "about": "All expense claims, filter by status, person and category.",
+      "lead": "Every expense claim in the company",
+      "empty": "No expense claims yet."
+    },
+    {
+      "id": "pay-queue",
+      "surface": "hr",
+      "path": "/hr/expenses/to-pay",
+      "title": "To pay",
+      "kind": "list",
+      "entity": "ExpenseClaim",
+      "about": "Approved expense claims waiting for payment, with receipt and amount, and a Mark as paid button on each.",
+      "lead": "Approved claims waiting for payment",
+      "empty": "Nothing is waiting to be paid.",
+      "custom": true
+    },
+    {
+      "id": "hr-expense-detail",
+      "surface": "hr",
+      "path": "/hr/expenses/[id]",
+      "title": "Expense claim",
+      "kind": "record",
+      "entity": "ExpenseClaim",
+      "about": "One expense claim with receipt and decision note, and Mark as paid once approved.",
+      "lead": "Claim, receipt and payment"
+    },
+    {
+      "id": "hr-calendar",
+      "surface": "hr",
+      "path": "/hr/calendar",
+      "title": "Who is away",
+      "kind": "content",
+      "about": "Calendar of approved leave across the whole company.",
+      "custom": true,
+      "components": [
+        "eventCalendar"
+      ]
+    },
+    {
+      "id": "hr-balances",
+      "surface": "hr",
+      "path": "/hr/balances",
+      "title": "Leave balances",
+      "kind": "list",
+      "entity": "LeaveBalance",
+      "about": "Leave balances for everyone by year; add or open one.",
+      "lead": "Allowance, used and remaining days per person",
+      "empty": "No balances yet. Add one for each person and year."
+    },
+    {
+      "id": "hr-balance-new",
+      "surface": "hr",
+      "path": "/hr/balances/new",
+      "title": "New balance",
+      "kind": "form",
+      "entity": "LeaveBalance",
+      "about": "Create a person's allowance for a year with carried-over days.",
+      "lead": "Set someone's allowance for a year"
+    },
+    {
+      "id": "hr-balance-detail",
+      "surface": "hr",
+      "path": "/hr/balances/[id]",
+      "title": "Balance ·",
+      "kind": "record",
+      "entity": "LeaveBalance",
+      "about": "One balance with allowance, carried over, used and remaining days.",
+      "lead": "One person's year"
+    },
+    {
+      "id": "hr-balance-edit",
+      "surface": "hr",
+      "path": "/hr/balances/[id]/edit",
+      "title": "Edit balance",
+      "kind": "form",
+      "entity": "LeaveBalance",
+      "about": "Edit a person's allowance and carried-over days.",
+      "lead": "Adjust allowance or carried-over days"
+    },
+    {
+      "id": "hr-reports",
+      "surface": "hr",
+      "path": "/hr/reports",
+      "title": "Reports",
+      "kind": "dashboard",
+      "about": "Leave taken by person, team and type over the year; expense amounts claimed and paid by month, category and person."
+    },
+    {
+      "id": "hr-accounts",
+      "surface": "hr",
+      "path": "/hr/accounts",
+      "title": "Accounts",
+      "kind": "content",
+      "about": "Accounts and invitations: invite employees and managers, manage who can sign in."
+    },
+    {
+      "id": "hr-settings",
+      "surface": "hr",
+      "path": "/hr/settings",
+      "title": "Your settings",
+      "kind": "settings",
+      "about": "Account settings: password, email, two-step sign-in, closing the account, and sessions.",
+      "lead": "Your sign-in, password and sessions"
+    }
+  ],
+  "surfaces": {
+    "entry": {
+      "layout": "storefront",
+      "access": "public",
+      "basePath": "/",
+      "home": "sign-in"
+    },
+    "me": {
+      "layout": "account",
+      "access": "EMPLOYEE",
+      "basePath": "/me",
+      "home": "home-employee",
+      "menu": "me"
+    },
+    "team": {
+      "layout": "console",
+      "access": "MANAGER",
+      "basePath": "/team",
+      "home": "approvals-queue",
+      "menu": "team"
+    },
+    "hr": {
+      "layout": "console",
+      "access": "HR",
+      "basePath": "/hr",
+      "home": "home-hr",
+      "menu": "hr"
+    }
+  },
+  "navbar": {
+    "account": {
+      "signedOut": [
+        {
+          "label": "Sign in to your desk",
+          "page": "sign-in",
+          "icon": "KeyRound"
+        }
+      ],
+      "byRole": {
+        "EMPLOYEE": [
+          {
+            "label": "Your settings",
+            "page": "my-settings",
+            "icon": "SlidersHorizontal"
+          }
+        ],
+        "MANAGER": [
+          {
+            "label": "Your settings",
+            "page": "team-settings",
+            "icon": "SlidersHorizontal"
+          }
+        ],
+        "HR": [
+          {
+            "label": "Your settings",
+            "page": "hr-settings",
+            "icon": "SlidersHorizontal"
+          }
+        ]
+      }
+    }
+  },
+  "footer": {
+    "note": "© TimeOffDesk"
+  },
+  "menus": {
+    "me": [
+      {
+        "label": "My desk",
+        "items": [
+          {
+            "label": "Home",
+            "page": "home-employee",
+            "icon": "House"
+          },
+          {
+            "label": "Leave",
+            "page": "my-leave",
+            "icon": "Palmtree"
+          },
+          {
+            "label": "Expenses",
+            "page": "my-expenses",
+            "icon": "Receipt"
+          },
+          {
+            "label": "Allowance",
+            "page": "my-balance",
+            "icon": "Gauge"
+          },
+          {
+            "label": "Who is away",
+            "page": "my-calendar",
+            "icon": "CalendarDays"
+          }
+        ]
+      }
+    ],
+    "team": [
+      {
+        "label": "My team",
+        "items": [
+          {
+            "label": "Approvals",
+            "page": "approvals-queue",
+            "icon": "ClipboardCheck"
+          },
+          {
+            "label": "Leave",
+            "page": "team-leave",
+            "icon": "Palmtree",
+            "badge": {
+              "entity": "LeaveRequest",
+              "states": [
+                "PENDING"
+              ]
+            }
+          },
+          {
+            "label": "Expenses",
+            "page": "team-expenses",
+            "icon": "Receipt",
+            "badge": {
+              "entity": "ExpenseClaim",
+              "states": [
+                "SUBMITTED"
+              ]
+            }
+          },
+          {
+            "label": "Who is away",
+            "page": "team-calendar",
+            "icon": "CalendarDays"
+          },
+          {
+            "label": "Allowances",
+            "page": "team-balances",
+            "icon": "Gauge"
+          },
+          {
+            "label": "Reports",
+            "page": "team-reports",
+            "icon": "ChartColumn"
+          }
+        ]
+      }
+    ],
+    "hr": [
+      {
+        "label": "HR",
+        "items": [
+          {
+            "label": "Overview",
+            "page": "home-hr",
+            "icon": "House"
+          },
+          {
+            "label": "People",
+            "page": "people",
+            "icon": "Users"
+          },
+          {
+            "label": "Leave",
+            "page": "hr-leave",
+            "icon": "Palmtree"
+          },
+          {
+            "label": "Expenses",
+            "page": "hr-expenses",
+            "icon": "Receipt"
+          },
+          {
+            "label": "To pay",
+            "page": "pay-queue",
+            "icon": "Banknote",
+            "badge": {
+              "entity": "ExpenseClaim",
+              "states": [
+                "APPROVED"
+              ]
+            }
+          },
+          {
+            "label": "Balances",
+            "page": "hr-balances",
+            "icon": "Gauge"
+          },
+          {
+            "label": "Who is away",
+            "page": "hr-calendar",
+            "icon": "CalendarDays"
+          },
+          {
+            "label": "Reports",
+            "page": "hr-reports",
+            "icon": "ChartColumn"
+          },
+          {
+            "label": "Accounts",
+            "page": "hr-accounts",
+            "icon": "UserCog"
+          }
+        ]
+      }
+    ]
+  },
+  "labels": {
+    "entities": {
+      "Employee": {
+        "name": "Person",
+        "plural": "People",
+        "icon": "User"
+      },
+      "LeaveRequest": {
+        "name": "Leave request",
+        "plural": "Leave requests",
+        "icon": "Palmtree"
+      },
+      "LeaveBalance": {
+        "name": "Leave balance",
+        "plural": "Leave balances",
+        "icon": "Gauge"
+      },
+      "ExpenseClaim": {
+        "name": "Expense claim",
+        "plural": "Expense claims",
+        "icon": "Receipt"
+      }
+    },
+    "states": {
+      "leaveRequestFlow": {
+        "PENDING": {
+          "text": "Pending",
+          "tone": "warning",
+          "icon": "Hourglass"
+        },
+        "APPROVED": {
+          "text": "Approved",
+          "tone": "success",
+          "icon": "CircleCheck"
+        },
+        "REJECTED": {
+          "text": "Rejected",
+          "tone": "danger",
+          "icon": "CircleX"
+        },
+        "CANCELLED": {
+          "text": "Cancelled",
+          "tone": "muted",
+          "icon": "Ban"
+        }
+      },
+      "expenseClaimFlow": {
+        "SUBMITTED": {
+          "text": "Submitted",
+          "tone": "warning",
+          "icon": "Send"
+        },
+        "APPROVED": {
+          "text": "Approved",
+          "tone": "info",
+          "icon": "CircleCheck"
+        },
+        "REJECTED": {
+          "text": "Rejected",
+          "tone": "danger",
+          "icon": "CircleX"
+        },
+        "PAID": {
+          "text": "Paid",
+          "tone": "success",
+          "icon": "BadgePoundSterling"
+        },
+        "WITHDRAWN": {
+          "text": "Withdrawn",
+          "tone": "muted",
+          "icon": "Undo2"
+        }
+      }
+    },
+    "enums": {
+      "LeaveRequest.leaveType": {
+        "ANNUAL": {
+          "text": "Annual leave",
+          "icon": "Sun"
+        },
+        "SICK": {
+          "text": "Sick leave",
+          "icon": "Thermometer"
+        },
+        "UNPAID": {
+          "text": "Unpaid leave",
+          "icon": "Wallet"
+        },
+        "OTHER": {
+          "text": "Other",
+          "icon": "Ellipsis"
+        }
+      },
+      "ExpenseClaim.category": {
+        "TRAVEL": {
+          "text": "Travel",
+          "icon": "Train"
+        },
+        "MEALS": {
+          "text": "Meals",
+          "icon": "Utensils"
+        },
+        "ACCOMMODATION": {
+          "text": "Accommodation",
+          "icon": "Bed"
+        },
+        "EQUIPMENT": {
+          "text": "Equipment",
+          "icon": "Laptop"
+        },
+        "OTHER": {
+          "text": "Other",
+          "icon": "Ellipsis"
+        }
+      }
+    }
+  },
+  "auth": {
+    "signInPage": "sign-in",
+    "landing": {
+      "EMPLOYEE": "home-employee",
+      "MANAGER": "approvals-queue",
+      "HR": "home-hr"
+    }
+  },
+  "entities": {
+    "Employee": {
+      "api": {
+        "list": "EMPLOYEE|MANAGER|HR",
+        "detail": "EMPLOYEE|MANAGER|HR",
+        "create": "HR",
+        "update": "HR",
+        "delete": "HR"
+      },
+      "ui": {
+        "list": [
+          "fullName",
+          "department",
+          "jobTitle",
+          "manager",
+          "annualAllowanceDays",
+          "startDate"
+        ],
+        "form": [
+          "fullName",
+          "email",
+          "department",
+          "jobTitle",
+          "startDate",
+          "manager",
+          "annualAllowanceDays"
+        ],
+        "search": [
+          "fullName",
+          "email",
+          "department"
+        ]
+      }
+    },
+    "LeaveRequest": {
+      "api": {
+        "list": "EMPLOYEE|MANAGER|HR",
+        "detail": "EMPLOYEE|MANAGER|HR",
+        "update": "EMPLOYEE"
+      },
+      "ui": {
+        "list": [
+          "employee",
+          "leaveType",
+          "startDate",
+          "endDate",
+          "days",
+          "state"
+        ],
+        "form": [
+          "reason"
+        ],
+        "search": [
+          "reason"
+        ],
+        "dateField": "startDate"
+      }
+    },
+    "LeaveBalance": {
+      "api": {
+        "list": "EMPLOYEE|MANAGER|HR",
+        "detail": "EMPLOYEE|MANAGER|HR",
+        "create": "HR",
+        "update": "HR"
+      },
+      "ui": {
+        "list": [
+          "employee",
+          "year",
+          "allowanceDays",
+          "carriedOverDays",
+          "usedDays",
+          "remainingDays"
+        ],
+        "form": [
+          "employee",
+          "year",
+          "allowanceDays",
+          "carriedOverDays"
+        ],
+        "filters": {
+          "year": {
+            "field": "year",
+            "op": "eq"
+          }
+        }
+      }
+    },
+    "ExpenseClaim": {
+      "api": {
+        "list": "EMPLOYEE|MANAGER|HR",
+        "detail": "EMPLOYEE|MANAGER|HR",
+        "create": "EMPLOYEE",
+        "update": "EMPLOYEE"
+      },
+      "ui": {
+        "list": [
+          "employee",
+          "title",
+          "category",
+          "amount",
+          "expenseDate",
+          "state"
+        ],
+        "form": [
+          "title",
+          "category",
+          "amount",
+          "expenseDate",
+          "receipt",
+          "description"
+        ],
+        "search": [
+          "title"
+        ],
+        "dateField": "expenseDate"
+      }
+    }
+  }
+}

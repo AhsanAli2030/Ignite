@@ -1,0 +1,518 @@
+{
+  "version": 2,
+  "app": {"name": "streaktickstudio", "title": "StreakTick", "description": "A personal habit tracker: tick off today's habits and watch your streaks grow.", "currency": "USD", "locale": "en-GB", "timezone": "UTC", "dev": {"webPort": 5634, "apiPort": 5635}},
+  "backend": {
+    "roles": [
+      {"name": "OWNER", "label": "Owner", "staff": true, "description": "The person tracking their own habits: creates habits, ticks them off each day and reviews streaks."}
+    ],
+    "scopes": [
+      {"role": "OWNER", "principal": "User", "entities": [{"entity": "Habit", "via": "owner"}, {"entity": "CheckIn", "through": "habit"}]}
+    ],
+    "entities": [
+      {
+        "model": "Habit",
+        "label": ["name"],
+        "fields": {"owner": {"relation": "User", "onDelete": "Cascade", "default": "$actor"}, "name": "string", "notes": "text?", "weekdays": "string[]", "startDate": "date=today", "color": "color?", "tickCount": {"count": "checkIns"}, "lastTickedOn": {"max": "checkIns.day"}},
+        "unique": [["owner", "name"]],
+        "api": {"list": "OWNER", "detail": "OWNER", "create": "OWNER", "update": "OWNER"},
+        "detail": {"include": {"checkIns": ["day", "note", "tickedAt"]}},
+        "ui": {"list": ["name", "weekdays", "startDate", "color"], "form": ["name", "notes", "weekdays", "startDate", "color"], "search": ["name"]}
+      },
+      {
+        "model": "CheckIn",
+        "label": ["habit", "day"],
+        "fields": {"habit": {"relation": "Habit", "onDelete": "Restrict", "inverse": "checkIns"}, "day": "date=today", "note": "string?", "tickedAt": "datetime=now"},
+        "system": ["tickedAt"],
+        "unique": [["habit", "day"]],
+        "api": {"list": "OWNER", "detail": "OWNER", "update": "OWNER", "delete": "OWNER"},
+        "invariants": [{"test": {"$row.day": {"lte": "$now"}}, "message": "A day cannot be ticked in the future."}],
+        "ui": {"list": ["habit", "day", "note", "tickedAt"], "form": ["day", "note"], "search": ["note"], "dateField": "day"}
+      }
+    ],
+    "auth": {"reset": true, "invite": false, "twoFactor": true, "magicLink": false, "deleteAccount": true}
+  },
+  "frontend": {
+    "theme": {"preset": "graphite", "font": "work-sans", "mode": "dark", "radius": "lg"},
+    "brand": {"name": "StreakTick", "tagline": "Tick today. Keep the chain.", "logoIcon": "CalendarCheck"},
+    "design": {
+      "colors": {"background": "#E6E2F3", "foreground": "#1B1722", "primary": "#2F5A00", "primaryForeground": "#FFFFFF", "card": "#F4F2FB", "muted": "#D9D3EC", "mutedForeground": "#5B5466", "accent": "#3F7A00", "border": "#C4BCDD", "dark": {
+        "background": "#17111F",
+        "foreground": "#F3EFF8",
+        "primary": "#A8D82A",
+        "primaryForeground": "#14101A",
+        "card": "#211A2C",
+        "muted": "#2B2338",
+        "mutedForeground": "#BDB3CC",
+        "accent": "#C2E95A",
+        "border": "#3E3350"
+      }},
+      "typography": {"heading": "work-sans", "body": "work-sans", "headingWeight": 700, "headingCase": "normal", "headingTracking": "tight", "labels": "normal", "scale": "large"},
+      "shape": {"corners": "rounded", "buttons": "rounded", "shadows": "none", "radius": "md"},
+      "spacing": "comfortable",
+      "header": {"layout": "classic", "logo": "mark"},
+      "footer": {"tone": "light"},
+      "sections": {"align": "left"},
+      "console": {"nav": "sidebar", "sidebar": "light"},
+      "account": {"nav": "tabs"},
+      "styles": {"whisperBox": "bg-card border border-border rounded-xl shadow-sm", "whisperRule": "border-b border-border", "tightHeadline": "font-bold tracking-tight text-foreground", "warmBand": "bg-muted text-foreground", "quietText": "text-muted-foreground", "ruledRow": "flex items-center justify-between gap-4 border-b border-border", "statusPill": "inline-flex items-center rounded-full bg-primary-soft text-primary text-xs font-semibold", "figureLine": "text-title font-bold tracking-tight text-foreground", "pageSheet": "bg-card border border-border rounded-xl", "actionLink": "text-primary font-medium hover:underline", "softButton": "bg-muted text-foreground rounded-md font-medium", "metricCard": "bg-card border border-border rounded-xl shadow-sm"},
+      "elements": {
+        "pageHeader": {"variant": "standard", "parts": {
+          "title": "font-bold tracking-tight text-foreground",
+          "lead": "text-muted-foreground"
+        }},
+        "field": {"variant": "stacked", "parts": {
+          "label": "font-medium text-foreground",
+          "control": "border border-border bg-background rounded-md",
+          "hint": "text-muted-foreground"
+        }},
+        "card": {"variant": "poster", "parts": {
+          "root": "bg-card border border-border rounded-xl",
+          "title": "font-bold text-foreground",
+          "meta": "text-muted-foreground"
+        }},
+        "status": {"variant": "pill", "parts": {"root": "bg-primary-soft text-primary font-semibold text-xs"}},
+        "dataTable": {"variant": "lined", "parts": {
+          "root": "border border-border rounded-xl bg-card",
+          "row": "border-b border-border"
+        }},
+        "tabs": {"variant": "underline", "parts": {"tab": "font-semibold", "list": "border-b border-border"}},
+        "calendar": {"variant": "split", "parts": {
+          "day": "rounded-lg border border-border",
+          "header": "font-bold tracking-tight text-foreground",
+          "legend": "text-muted-foreground"
+        }},
+        "schedule": {"variant": "grid", "parts": {
+          "event": "bg-primary text-primary-foreground rounded-md",
+          "cell": "border border-border"
+        }},
+        "filters": {"variant": "bar"},
+        "chart": {"variant": "kpi", "parts": {
+          "root": "bg-card border border-border rounded-xl",
+          "total": "font-bold tracking-tight text-foreground",
+          "bar": "fill-primary"
+        }},
+        "figures": {"variant": "inline", "parts": {
+          "value": "font-bold tracking-tight text-foreground",
+          "label": "text-muted-foreground"
+        }},
+        "brand": {"variant": "inline", "parts": {"wordmark": "font-bold tracking-tight text-foreground"}},
+        "navLinks": {"variant": "plain", "parts": {"link": "font-medium text-foreground hover:text-primary"}},
+        "accountMenu": {"variant": "icon", "face": "circle", "panel": "dropdown", "signedOut": "menu"},
+        "board": {"variant": "lanes", "parts": {
+          "lane": "bg-muted rounded-xl border border-border",
+          "card": "bg-card border border-border rounded-lg",
+          "columnTitle": "font-bold text-foreground"
+        }},
+        "gantt": {"variant": "table", "parts": {
+          "bar": "bg-primary rounded-md",
+          "row": "border-b border-border",
+          "today": "bg-accent"
+        }},
+        "notificationCenter": {"variant": "split", "parts": {
+          "item": "border-b border-border",
+          "unreadDot": "bg-primary",
+          "itemTitle": "font-semibold text-foreground"
+        }},
+        "footerLinks": {"variant": "columns", "parts": {
+          "title": "font-semibold text-foreground",
+          "line": "text-muted-foreground hover:text-foreground"
+        }},
+        "leaderboard": {"variant": "table", "parts": {
+          "row": "border-b border-border",
+          "rank": "font-bold text-primary",
+          "bar": "bg-primary rounded-full",
+          "score": "font-bold text-foreground"
+        }}
+      },
+      "page": {"wide": "max-w-7xl mx-auto px-6 py-12", "narrow": "max-w-xl mx-auto px-6 py-10"},
+      "density": "comfortable",
+      "emphasis": "primary"
+    },
+    "auth": {"signInPage": "sign-in", "landing": {"OWNER": "today"}},
+    "surfaces": {
+      "entry": {"layout": "storefront", "access": "public", "basePath": "/", "home": "sign-in", "chrome": {
+        "class": "bg-background text-foreground min-h-screen flex flex-col",
+        "main": "flex-1",
+        "header": [
+          {"el": "headerBar", "variant": "static", "children": [
+            {"el": "div", "class": "max-w-5xl mx-auto px-6 py-5 flex items-center justify-between @whisperRule", "children": [
+              {"el": "brand", "variant": "inline"},
+              {"el": "accountMenu", "variant": "icon", "icon": "KeyRound", "panel": "dropdown", "signedOut": "menu", "label": "Your streaks"}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "max-w-5xl mx-auto w-full px-6 py-10 grid gap-6 md:grid-cols-[auto_1fr] md:items-end", "children": [
+            {"el": "use", "view": "dayTickSquare"},
+            {"el": "div", "children": [
+              {"el": "p", "class": "@tightHeadline text-lg", "text": "Tick today. Keep the chain."},
+              {"el": "p", "class": "@quietText text-sm mt-1", "text": "A private habit calendar, kept one square a day."}
+            ]}
+          ]}
+        ]
+      }},
+      "app": {"layout": "console", "access": "OWNER", "basePath": "/app", "home": "today", "menu": "main", "chrome": {
+        "frame": "dual",
+        "main": "min-h-screen",
+        "header": [
+          {"el": "dualSide", "menu": "main", "children": [
+            {"el": "bell"},
+            {"el": "accountMenu", "variant": "icon", "icon": "CalendarCheck", "panel": "dropdown", "signedOut": "menu"}
+          ]},
+          {"el": "div", "class": "md:hidden flex items-center justify-between gap-3 px-4 py-3 @whisperRule bg-background", "children": [
+            {"el": "mobileNav", "menu": "main"},
+            {"el": "brand"},
+            {"el": "div", "class": "flex items-center gap-2", "children": [
+              {"el": "bell"},
+              {"el": "accountMenu", "variant": "icon", "icon": "CalendarCheck", "panel": "dropdown"}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "px-6 py-3 border-t border-border flex items-center justify-between gap-4 text-xs @quietText", "children": [
+            {"el": "span", "text": "Tick today. Keep the chain."},
+            {"el": "themeToggle", "variant": "text"}
+          ]}
+        ]
+      }}
+    },
+    "navbar": {"notifications": {"roles": "OWNER", "page": "inbox"}, "account": {
+      "signedOut": [{"label": "Sign in to your streaks", "page": "sign-in", "icon": "Flame"}],
+      "byRole": {"OWNER": [
+        {"label": "Your settings", "page": "profile", "icon": "SlidersHorizontal"},
+        {"label": "Notices", "page": "inbox", "icon": "BellRing"}
+      ]}
+    }},
+    "footer": {"note": "© StreakTick"},
+    "menus": {"main": [
+      {"label": "Daily", "items": [
+        {"label": "Today", "page": "today", "icon": "CircleCheckBig"},
+        {"label": "History", "page": "history", "icon": "CalendarCheck"}
+      ]},
+      {"label": "Habits", "items": [
+        {"label": "All habits", "page": "habits", "icon": "ListChecks", "badge": {"entity": "Habit", "states": ["PAUSED"]}},
+        {"label": "New habit", "page": "habit-new", "icon": "Plus"},
+        {"label": "Streaks", "page": "streaks", "icon": "Flame"}
+      ]}
+    ]},
+    "labels": {
+      "entities": {"Habit": {"name": "Habit", "plural": "Habits", "icon": "Repeat"}, "CheckIn": {"name": "Tick", "plural": "Ticks", "icon": "Check"}},
+      "states": {"habitFlow": {
+        "ACTIVE": {"text": "Active", "tone": "success", "icon": "Play"},
+        "PAUSED": {"text": "Paused", "tone": "warning", "icon": "Pause"},
+        "ARCHIVED": {"text": "Archived", "tone": "muted", "icon": "Archive"}
+      }}
+    },
+    "pages": [
+      {"id": "sign-in", "surface": "entry", "path": "/", "title": "Sign in", "layout": "auth", "view": [
+        {"el": "div", "class": "relative min-h-screen w-full overflow-hidden bg-muted", "children": [
+          {"el": "img", "src": "unsplash:1506784983877-45594efa4cbe", "alt": "A paper wall calendar with days crossed off by hand", "eager": true, "width": 1920, "class": "absolute inset-0 h-full w-full object-cover"},
+          {"el": "div", "class": "relative min-h-screen flex items-end md:items-center justify-center md:justify-end px-4 py-10 md:px-16", "children": [
+            {"el": "div", "class": "@pageSheet w-full max-w-md p-8 md:p-10", "children": [
+              {"el": "use", "view": "inkedChain"},
+              {"el": "h1", "class": "@tightHeadline text-title mt-6", "text": "Pick up the chain where you left it."},
+              {"el": "p", "class": "@quietText mt-3", "text": "Sign in to see today's habits, tick what's done, and check how many days in a row you've kept."},
+              {"el": "form", "action": {"auth": "signIn"}, "class": "mt-8 space-y-4", "children": [
+                {"el": "field", "name": "email", "label": "Email", "autoComplete": "email"},
+                {"el": "field", "name": "password", "label": "Password", "autoComplete": "current-password"},
+                {"el": "error"},
+                {"el": "button", "action": "submit", "class": "w-full bg-primary text-primary-foreground rounded-md font-semibold py-3", "text": "Open today", "pendingText": "Opening today…"}
+              ]},
+              {"el": "p", "class": "@quietText text-sm mt-6", "text": "StreakTick is a private tracker for one person. Accounts are set up for you, so there is no sign-up here."}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "today", "surface": "app", "path": "/app", "title": "Today", "roles": "OWNER", "layout": "wide", "view": [
+        {"el": "div", "class": "flex items-end justify-between gap-6 @whisperRule pb-6", "children": [
+          {"el": "div", "children": [
+            {"el": "h1", "class": "text-display @tightHeadline", "text": "Today"},
+            {"el": "p", "class": "text-lede @quietText", "text": "Tick what you did. The chain does the rest."}
+          ]},
+          {"el": "use", "view": "inkedChain"}
+        ]},
+        {"el": "figures", "variant": "inline", "class": "mt-6", "items": [
+          {"label": "Active habits", "entity": "Habit", "state": ["ACTIVE"], "to": "habits"},
+          {"label": "Ticks today", "entity": "CheckIn", "period": "today"},
+          {"label": "Ticks this week", "entity": "CheckIn", "period": "7d", "compare": true},
+          {"label": "Paused", "entity": "Habit", "state": ["PAUSED"], "to": "habits"}
+        ]},
+        {"el": "section", "class": "mt-10 grid gap-8 md:grid-cols-12 items-center", "children": [
+          {"el": "div", "class": "md:col-span-4 flex items-center gap-6", "children": [
+            {"el": "each", "source": {"entity": "Habit", "filter": {"state": ["ACTIVE"]}, "limit": 100}, "as": "all", "groupBy": {"day": "startDate"}, "tag": "div", "class": "hidden", "children": []},
+            {
+              "el": "each",
+              "source": {"entity": "CheckIn", "range": {"days": 1}, "limit": 100},
+              "as": "d",
+              "groupBy": {"day": "day"},
+              "empty": [
+                {"el": "meter", "value": 0, "max": 1, "variant": "ring", "size": "lg", "label": "Nothing ticked yet today", "format": "hidden", "tone": "primary"}
+              ],
+              "children": [
+                {"el": "div", "let": {"done": {"count": "$d.items"}}, "children": [
+                  {"el": "meter", "value": "$done", "max": "$done", "variant": "ring", "size": "lg", "label": "Ticked today", "format": "number", "tone": "primary"}
+                ]}
+              ]
+            },
+            {"el": "div", "children": [
+              {"el": "stat", "class": "@figureLine text-display", "source": {"entity": "CheckIn", "period": "today"}},
+              {"el": "p", "class": "@quietText", "text": "ticked today"}
+            ]}
+          ]},
+          {"el": "div", "class": "md:col-span-8", "children": [
+            {"el": "chart", "variant": "bare", "source": {"entity": "CheckIn", "limit": 100}, "field": "count", "date": "day", "by": "day", "periods": 14, "mark": "column", "title": "Ticks, last 14 days"}
+          ]}
+        ]},
+        {"el": "section", "class": "mt-12", "children": [
+          {"el": "h2", "class": "text-title @tightHeadline @whisperRule pb-3", "text": "Due today"},
+          {
+            "el": "each",
+            "tag": "ul",
+            "source": {"entity": "Habit", "filter": {"state": ["ACTIVE"]}, "sort": "name:asc", "limit": 100},
+            "as": "h",
+            "empty": [
+              {"el": "emptyState", "variant": "dashed", "icon": "CalendarCheck", "title": "No active habits yet", "text": "Add your first habit and it will appear here each day it is due.", "action": {"label": "Add a habit", "to": "habit-new"}}
+            ],
+            "children": [
+              {"el": "li", "class": "@ruledRow py-4", "children": [
+                {"el": "form", "action": {"procedure": "tick"}, "initial": {"habit": "$h", "day": "$now"}, "class": "shrink-0", "children": [
+                  {"el": "error"},
+                  {"el": "button", "action": "submit", "label": "Tick {$h.name} for today", "class": "size-10 rounded-lg border-2 border-border hover:border-primary hover:bg-primary hover:text-primary-foreground inline-flex items-center justify-center", "pendingText": "…", "children": [{"el": "icon", "icon": "Check"}]}
+                ]},
+                {"el": "a", "to": {"page": "habit", "params": {"id": "$h.id"}}, "class": "flex-1 min-w-0", "children": [
+                  {"el": "strong", "class": "block text-lg @tightHeadline", "text": "{$h.name}"},
+                  {"el": "small", "class": "@quietText", "text": "Last ticked {date:$h.lastTickedOn}"}
+                ]},
+                {"el": "span", "class": "text-right", "children": [
+                  {"el": "strong", "class": "text-2xl font-bold tabular-nums", "text": "{$h.tickCount}"},
+                  {"el": "small", "class": "ml-1 @quietText", "text": "ticks"}
+                ]}
+              ]}
+            ]
+          }
+        ]}
+      ]},
+      {"id": "habits", "surface": "app", "path": "/app/habits", "title": "Habits", "roles": "OWNER", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Everything you are trying to do regularly, and when it is due.", "actions": [{"label": "New habit", "to": "habit-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Habit",
+          "search": true,
+          "rowLink": {"page": "habit"},
+          "empty": "No habits yet. Add your first one and start a streak.",
+          "tabs": [
+            {"label": "All"},
+            {"label": "Active", "state": ["ACTIVE"]},
+            {"label": "Paused", "state": ["PAUSED"]},
+            {"label": "Archived", "state": ["ARCHIVED"]}
+          ]
+        }}
+      ]},
+      {"id": "habit-new", "surface": "app", "path": "/app/habits/new", "title": "New habit", "roles": "OWNER", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "habits", "label": "Habits"}, "lead": "Name it, pick the days it is due and when you start."},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Name it, pick the days it is due and when you start."},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Habit",
+              "mode": "create",
+              "fields": ["name", "notes", "weekdays", "startDate", "color"],
+              "onSuccess": {"page": "habits"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "habit", "surface": "app", "path": "/app/habits/[id]", "title": "{$page.h.name}", "roles": "OWNER", "layout": "wide", "load": {"h": {"entity": "Habit", "by": {"id": "$param.id"}, "live": 10}}, "view": [
+        {"el": "breadcrumbs", "variant": "back"},
+        {"el": "band", "tone": "accent", "pad": "lg", "children": [
+          {"el": "div", "class": "flex flex-col gap-6 md:flex-row md:items-end md:justify-between", "children": [
+            {"el": "div", "class": "flex flex-col gap-3", "children": [
+              {"el": "div", "class": "flex items-center gap-3", "children": [
+                {"el": "use", "view": "inkedChain"},
+                {"el": "div", "children": [{"el": "status", "value": "$page.h.state"}]}
+              ]},
+              {"el": "h1", "class": "text-display @tightHeadline", "text": "{$page.h.name}"},
+              {"el": "p", "class": "text-lede opacity-80", "text": "Kept since {date:$page.h.startDate}"}
+            ]},
+            {"el": "facts", "variant": "inline", "items": [
+              {"label": "Ticks kept", "value": "{plural:$page.h.tickCount|# day|# days}", "icon": "Check"},
+              {"label": "Last ticked", "value": "{date:$page.h.lastTickedOn}", "icon": "CalendarCheck"}
+            ]}
+          ]}
+        ]},
+        {"el": "div", "class": "mt-8 flex flex-wrap items-center gap-3", "children": [
+          {"el": "button", "action": {"transition": "habitFlow.pause", "record": "$page.h"}, "text": "Pause", "pendingText": "Pausing…", "class": "@softButton px-4 py-2"},
+          {"el": "button", "action": {"transition": "habitFlow.resume", "record": "$page.h"}, "text": "Resume", "pendingText": "Resuming…", "class": "@softButton px-4 py-2"},
+          {"el": "button", "action": {"transition": "habitFlow.archive", "record": "$page.h"}, "text": "Archive", "pendingText": "Archiving…", "class": "@softButton px-4 py-2"},
+          {"el": "a", "to": {"page": "habit-edit", "params": {"id": "$page.h.id"}}, "class": "@actionLink px-2", "children": [{"el": "icon", "icon": "PenLine"}, " Edit habit"]}
+        ]},
+        {"el": "div", "class": "mt-12 grid gap-10 lg:grid-cols-3", "children": [
+          {"el": "section", "class": "lg:col-span-2 flex flex-col gap-4", "children": [
+            {"el": "h2", "class": "text-title @tightHeadline", "text": "Every inked day"},
+            {"el": "p", "class": "@quietText", "text": "Each filled square is a day you ticked this habit."},
+            {
+              "el": "chart",
+              "type": "calendarHeatmap",
+              "source": {"entity": "CheckIn", "filter": {"where": {"habit": "$page.h.id"}}, "limit": 100},
+              "date": "day",
+              "field": "count",
+              "title": "Ticks by day",
+              "variant": "bare"
+            }
+          ]},
+          {"el": "aside", "class": "@whisperBox p-6 flex flex-col gap-4", "when": {"$page.h.state": "ACTIVE"}, "children": [
+            {"el": "h2", "class": "text-xl @tightHeadline", "text": "Tick a day"},
+            {"el": "p", "class": "@quietText text-sm", "text": "One tick per day. Past days can be filled in; future days can't."},
+            {"el": "form", "action": {"procedure": "tick"}, "initial": {"habit": "$page.h", "day": "$now"}, "fields": ["day", "note"], "submit": "Tick it off"}
+          ]},
+          {"el": "aside", "class": "@warmBand rounded-xl p-6", "when": {"not": {"$page.h.state": "ACTIVE"}}, "children": [
+            {"el": "p", "class": "@quietText", "text": "This habit is not active, so it stays off Today and can't be ticked. Resume it to pick the chain back up."}
+          ]}
+        ]},
+        {"el": "section", "class": "mt-14 flex flex-col gap-4", "children": [
+          {"el": "h2", "class": "text-title @tightHeadline", "text": "The month at a glance"},
+          {"el": "schedule", "view": "month", "source": {"entity": "CheckIn", "filter": {"where": {"habit": "$page.h.id"}}}, "start": "tickedAt", "minutes": 30, "as": "t", "title": "{$t.habit}", "subtitle": "{$t.note}", "to": {"page": "check-in", "params": {"id": "$t.id"}}, "live": 30}
+        ]},
+        {"el": "section", "class": "mt-14 grid gap-10 lg:grid-cols-3", "children": [
+          {"el": "div", "class": "flex flex-col gap-3", "children": [
+            {"el": "h2", "class": "text-title @tightHeadline", "text": "Why"},
+            {"el": "prose", "record": "$page.h", "field": "notes", "variant": "compact", "when": {"$page.h.notes": {"isNull": false}}},
+            {"el": "p", "class": "@quietText", "when": {"$page.h.notes": {"isNull": true}}, "text": "No reason written yet. Edit the habit to note why it matters."}
+          ]},
+          {"el": "div", "class": "lg:col-span-2 flex flex-col gap-3", "children": [
+            {"el": "h2", "class": "text-title @tightHeadline", "text": "Recent ticks"},
+            {
+              "el": "dataTable",
+              "source": {"entity": "CheckIn", "filter": {"where": {"habit": "$page.h.id"}}, "sort": "day:desc"},
+              "as": "c",
+              "columns": [
+                {"label": "Day", "value": "{date:$c.day}", "sort": "day"},
+                {"label": "Note", "value": "{$c.note}"},
+                {"label": "Ticked at", "value": "{datetime:$c.tickedAt}", "hide": "sm"}
+              ],
+              "to": {"page": "check-in", "params": {"id": "$c.id"}},
+              "pageSize": 10,
+              "empty": "No ticks yet. Tick today above to ink the first square."
+            }
+          ]}
+        ]}
+      ]},
+      {"id": "habit-edit", "surface": "app", "path": "/app/habits/[id]/edit", "title": "Edit habit", "roles": "OWNER", "layout": "wide", "load": {"r": {"entity": "Habit", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "habits", "label": "Habits"}, "lead": "Change the name, notes, schedule or colour."},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Change the name, notes, schedule or colour."},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Habit",
+              "mode": "edit",
+              "record": "r",
+              "fields": ["name", "notes", "weekdays", "startDate", "color"],
+              "onSuccess": {"page": "habits"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "history", "surface": "app", "path": "/app/history", "title": "History", "roles": "OWNER", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Every tick you have made, newest day first."},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "CheckIn",
+          "search": true,
+          "sort": "day:desc",
+          "rowLink": {"page": "check-in"},
+          "empty": "No ticks yet. Tick a habit on Today and it shows up here."
+        }}
+      ]},
+      {"id": "check-in", "surface": "app", "path": "/app/history/[id]", "title": "Tick", "roles": "OWNER", "layout": "wide", "load": {"r": {"entity": "CheckIn", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "band", "tone": "surface", "pad": "sm", "class": "mb-8 rounded-xl", "children": [
+          {"el": "pageHeader", "back": {"to": "history", "label": "History"}, "title": "{$page.r.habit}", "lead": "One habit done on one day.", "actions": [
+            {"label": "Edit", "to": {"page": "check-in-edit", "params": {"id": "$page.r.id"}}, "icon": "Pencil", "variant": "outline"}
+          ]}
+        ]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [{"el": "block", "block": {"type": "record", "record": "r"}}]}
+      ]},
+      {"id": "check-in-edit", "surface": "app", "path": "/app/history/[id]/edit", "title": "Correct a tick", "roles": "OWNER", "layout": "wide", "load": {"r": {"entity": "CheckIn", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "history", "label": "History"}, "lead": "Fix the day or note of a past tick."},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Fix the day or note of a past tick."},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "CheckIn",
+              "mode": "edit",
+              "record": "r",
+              "fields": ["day", "note"],
+              "onSuccess": {"page": "history"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "streaks", "surface": "app", "path": "/app/streaks", "title": "Streaks", "roles": "OWNER", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Streaks", "lead": "Your habits ranked by days kept, and how the weeks are going."},
+        {"el": "figures", "variant": "inline", "items": [
+          {"label": "active habits", "entity": "Habit", "state": ["ACTIVE"], "to": {"page": "habits"}},
+          {"label": "ticks this week", "entity": "CheckIn", "period": "7d", "compare": true},
+          {"label": "paused", "entity": "Habit", "state": ["PAUSED"], "to": {"page": "habits"}}
+        ]},
+        {"el": "section", "class": "mt-10 flex flex-col gap-4", "children": [
+          {"el": "div", "class": "flex items-center gap-3", "children": [
+            {"el": "use", "view": "inkedChain"},
+            {"el": "h2", "class": "text-title @tightHeadline", "text": "The board"}
+          ]},
+          {"el": "leaderboard", "label": "Habits by days kept", "source": {"entity": "Habit", "filter": {"state": ["ACTIVE", "PAUSED"]}, "sort": "tickCount:desc", "limit": 50}, "as": "p", "score": "$p.tickCount", "name": "{$p.name}", "subtitle": "Last ticked {date:$p.lastTickedOn}", "format": "number", "limit": 20, "to": {
+            "page": "habit",
+            "params": {"id": "$p.id"}
+          }}
+        ]},
+        {"el": "section", "class": "mt-14 @warmBand rounded-xl p-8 grid gap-8 lg:grid-cols-3", "children": [
+          {"el": "div", "class": "flex flex-col gap-2", "children": [
+            {"el": "h2", "class": "text-title @tightHeadline", "text": "Week by week"},
+            {"el": "p", "class": "@quietText", "text": "Ticks across every habit, counted per week for the last twelve weeks."}
+          ]},
+          {"el": "div", "class": "lg:col-span-2", "children": [
+            {"el": "chart", "source": {"entity": "CheckIn", "limit": 100}, "field": "count", "date": "day", "by": "week", "periods": 12, "mark": "area", "title": "Ticks per week", "compare": true}
+          ]}
+        ]}
+      ]},
+      {"id": "inbox", "surface": "app", "path": "/app/notifications", "title": "Notifications", "roles": "OWNER", "layout": "wide", "view": [{"el": "pageHeader"}, {"el": "notificationCenter", "limit": 30}]},
+      {"id": "profile", "surface": "app", "path": "/app/settings", "title": "Your settings", "roles": "OWNER", "layout": "wide", "view": [
+        {"el": "div", "class": "@whisperRule pb-6 mb-8", "children": [
+          {"el": "h1", "class": "text-display @tightHeadline", "text": "Your settings"},
+          {"el": "p", "class": "text-lede @quietText", "text": "Your password, email, two-step sign-in and the devices signed in to your streaks."}
+        ]},
+        {"el": "accountSettings", "variant": "tabs", "sections": ["profile", "security", "preferences", "activity", "data"]},
+        {"el": "section", "class": "mt-12", "children": [
+          {"el": "h2", "class": "text-title @tightHeadline mb-4", "text": "Signed-in devices"},
+          {"el": "sessions", "variant": "list"}
+        ]}
+      ]}
+    ],
+    "views": {
+      "inkedChain": [
+        {"el": "drawing", "viewBox": "0 0 96 96", "shapes": [
+          {"kind": "rect", "x": 8, "y": 34, "width": 24, "height": 24, "rx": 6, "fill": "primary", "stroke": "primary", "strokeWidth": 2},
+          {"kind": "polyline", "points": "14,46 19,51 27,40", "fill": "none", "stroke": "primary-foreground", "strokeWidth": 3, "round": true},
+          {"kind": "rect", "x": 36, "y": 34, "width": 24, "height": 24, "rx": 6, "fill": "primary", "stroke": "primary", "strokeWidth": 2},
+          {"kind": "polyline", "points": "42,46 47,51 55,40", "fill": "none", "stroke": "primary-foreground", "strokeWidth": 3, "round": true},
+          {"kind": "rect", "x": 64, "y": 34, "width": 24, "height": 24, "rx": 6, "fill": "none", "stroke": "border", "strokeWidth": 3, "strokeDasharray": "4 4"}
+        ]}
+      ],
+      "dayTickSquare": [
+        {"el": "drawing", "viewBox": "0 0 96 96", "shapes": [
+          {"kind": "rect", "x": 16, "y": 16, "width": 64, "height": 64, "rx": 16, "fill": "surface", "stroke": "border", "strokeWidth": 3},
+          {"kind": "polyline", "points": "34,50 44,60 64,36", "fill": "none", "stroke": "primary", "strokeWidth": 6, "round": true}
+        ]}
+      ]
+    },
+    "notFound": [
+      {"el": "section", "class": "max-w-xl mx-auto px-6 py-24", "children": [
+        {"el": "use", "view": "inkedChain"},
+        {"el": "h1", "class": "@tightHeadline text-display mt-8", "text": "This day isn't on the calendar."},
+        {"el": "p", "class": "@quietText text-lede mt-4", "text": "The page you followed doesn't exist. Your habits and ticks are where you left them."},
+        {"el": "a", "to": "sign-in", "class": "@actionLink inline-block mt-8", "text": "Back to sign in"}
+      ]}
+    ]
+  }
+}

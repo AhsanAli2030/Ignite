@@ -101,7 +101,7 @@ export class SharingService {
     const s = await this.prisma.appShare.create({ data: { entity: meta.name, recordId, workspaceId: ws, userId, access, createdById: actor.id } });
     this.rt.touched(meta.name);
     const label = meta.label.map((k) => row[k]).filter((x) => x !== null && x !== undefined && x !== '').join(' · ') || meta.name;
-    await this.rt.notifications.send(this.prisma as never, { users: [userId] }, { title: `${label} was shared with you`, entity: meta.name, recordId, kind: 'shares', actorId: actor.id });
+    await this.rt.notifications?.send(this.prisma as never, { users: [userId] }, { title: `${label} was shared with you`, entity: meta.name, recordId, kind: 'shares', actorId: actor.id });
     return { id: s.id, access };
   }
 

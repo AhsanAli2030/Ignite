@@ -1,0 +1,23 @@
+// In-app notifications: only in an app that sends any (a notify step, chat, comments, sharing or a bell).
+// The User back-reference is added to auth.prisma with the feature.
+
+model Notification {
+  id        String    @id @default(cuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title     String
+  body      String?   @db.Text
+  link      String?
+  entity    String?
+  recordId  String?
+  /// a category the person can filter by (notify.kind)
+  kind      String?   @db.VarChar(40)
+  /// who caused it (a User id; no relation, so removing that person keeps the history)
+  actorId   String?
+  readAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId, readAt])
+  @@index([userId, createdAt])
+  @@index([userId, kind])
+}

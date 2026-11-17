@@ -87,6 +87,9 @@ export class SpecService {
       entities: m?.backend?.entities ?? [],
       workflows,
       hasFrontend: !!m?.frontend,
+      // what decides the built-in tables beyond entities and workflows: chat, and notifications shown on a page
+      chat: !!m?.backend?.chat,
+      ui: m?.frontend ? { navbar: m.frontend.navbar ?? null, pages: m.frontend.pages ?? null, views: m.frontend.views ?? null } : null,
       // the app's look (chosen in the Spec stage, or by an older build) and the direction it was drawn from
       look: m?.frontend?.design ? designTokens(m.frontend.design, m.frontend.theme, familiesOf()) : null,
       lookDirection: look?.summary ?? null,

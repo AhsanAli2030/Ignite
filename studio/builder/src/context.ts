@@ -96,8 +96,8 @@ export function compactWorkflows(workflows: RawWorkflow[], opts: { effects?: boo
   }));
 }
 
-/** The roles with their words: ADMIN always exists. */
-export const roleWords = (roles: RawRole[]) => [{ name: 'ADMIN', label: 'Admin', staff: true }, ...roles.filter((r) => r.name !== 'ADMIN')];
+/** The app's roles with their words: the brief's, ADMIN among them only when the brief has an administrator. */
+export const roleWords = (roles: RawRole[], admin?: RawRole) => [...(admin ? [admin] : []), ...roles.filter((r) => r.name !== 'ADMIN')];
 
 /** The demo data in a line per record ("Book 14 · Order 22"), for prompts. */
 export const catalogCounts = (catalog: Record<string, unknown>) =>

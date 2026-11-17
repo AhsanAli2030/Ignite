@@ -89,7 +89,7 @@ function AppBrief({ slug }: { slug: string }) {
         </div>
 
         <Section n={n('overview')} id="overview" title="Overview" {...common} view={<V.OverviewView b={b} />} edit={(d, set) => <E.OverviewEdit d={d} set={set} />} />
-        <Section n={n('roles')} id="roles" title="Roles" {...common} empty={!b.roles.length} aside={<span className="studio-num">{b.roles.length}</span>} view={<V.RolesView b={b} />} edit={(d, set) => <E.RolesEdit d={d} set={set} />} />
+        <Section n={n('roles')} id="roles" title="Roles and sign-in" {...common} empty={!b.roles.length} aside={<span className="studio-num">{b.roles.length}</span>} view={<><V.RolesView b={b} /><V.AccessView b={b} /></>} edit={(d, set) => <><E.RolesEdit d={d} set={set} /><E.AccessEdit d={d} set={set} /></>} />
         <Section n={n('records')} id="records" title="Records" {...common} empty={!b.records.length} aside={<span className="studio-num">{b.records.length}</span>} view={<V.RecordsView b={b} />} edit={(d, set) => <E.RecordsEdit d={d} set={set} />} />
         <Section n={n('lifecycles')} id="lifecycles" title="Lifecycles" {...common} empty={!b.lifecycles.length} view={<V.LifecyclesView b={b} />} edit={(d, set) => <E.LifecyclesEdit d={d} set={set} />} />
         <Section n={n('rules')} id="rules" title="Rules" {...common} empty={!b.rules.length} aside={<span className="studio-num">{b.rules.length}</span>} view={<V.RulesView b={b} />} edit={(d, set) => <E.RulesEdit d={d} set={set} />} />

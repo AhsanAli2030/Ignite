@@ -1,0 +1,14 @@
+{"kind": "schedule", "name": "noteReminders", "every": "5 minutes", "steps": [
+  {
+    "forEach": {"entity": "Note", "where": {
+      "state": ["ACTIVE"],
+      "reminderAt": {"lte": "$now"},
+      "reminderNotifiedAt": {"isNull": true}
+    }},
+    "as": "n",
+    "do": [
+      {"update": "Note", "where": {"id": "$n.id"}, "set": {"reminderNotifiedAt": "$now"}},
+      {"notify": {"to": {"roles": ["OWNER"]}, "title": "Reminder: {$n.title}", "kind": "reminders"}}
+    ]
+  }
+]}

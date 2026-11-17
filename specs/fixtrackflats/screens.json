@@ -1,0 +1,855 @@
+{
+  "pages": [
+    {
+      "id": "sign-in",
+      "surface": "entry",
+      "path": "/",
+      "title": "Sign in",
+      "kind": "auth",
+      "about": "Sign-in for the office, contractors and tenants; accounts are created or invited by the office, so there is no sign-up."
+    },
+    {
+      "id": "repair-board",
+      "surface": "office",
+      "path": "/office",
+      "title": "Repairs board",
+      "roles": "MANAGER",
+      "kind": "dashboard",
+      "about": "Kanban board of every repair request by status (Reported, Assigned, Awaiting approval, In progress, On hold, Completed), emergencies pinned first, completed jobs waiting on the tenant over 7 days highlighted, with a count of open work per property; drag or use buttons to assign a contractor.",
+      "custom": true,
+      "components": [
+        "kanban"
+      ]
+    },
+    {
+      "id": "repairs",
+      "surface": "office",
+      "path": "/office/repairs",
+      "title": "All repairs",
+      "roles": "MANAGER",
+      "kind": "list",
+      "entity": "RepairRequest",
+      "about": "Searchable list of all repair requests, filtered by flat, contractor, urgency, category and status.",
+      "lead": "Every repair request across all buildings",
+      "empty": "No repairs reported yet. Tenants' reports will appear here."
+    },
+    {
+      "id": "repair-detail",
+      "surface": "office",
+      "path": "/office/repairs/[id]",
+      "title": "Repair",
+      "roles": "MANAGER",
+      "kind": "record",
+      "entity": "RepairRequest",
+      "about": "One repair: photo gallery with lightbox, details, flat and tenant, assigned contractor, visit time, progress timeline of job updates (with option to hide internal notes), and buttons for each next step: assign, approve or send back quote, hold, resume, close, reopen, cancel; post an update.",
+      "lead": "Details, photos, progress and next steps for this repair",
+      "custom": true,
+      "components": [
+        "timeline",
+        "lightbox"
+      ]
+    },
+    {
+      "id": "repair-new-office",
+      "surface": "office",
+      "path": "/office/repairs/new",
+      "title": "Log a repair",
+      "roles": "MANAGER",
+      "kind": "form",
+      "entity": "RepairRequest",
+      "about": "Report a repair for a tenancy: describe the problem, category, urgency and access times.",
+      "lead": "Record a repair on a tenant's behalf"
+    },
+    {
+      "id": "job-updates",
+      "surface": "office",
+      "path": "/office/updates",
+      "title": "Job updates",
+      "roles": "MANAGER",
+      "kind": "list",
+      "entity": "JobUpdate",
+      "about": "All progress notes across jobs, newest first, showing which are visible to tenants.",
+      "lead": "Progress notes across all jobs, newest first",
+      "empty": "No updates posted yet. Notes appear as contractors work."
+    },
+    {
+      "id": "job-update-detail",
+      "surface": "office",
+      "path": "/office/updates/[id]",
+      "title": "Job update",
+      "roles": "MANAGER",
+      "kind": "record",
+      "entity": "JobUpdate",
+      "about": "A single note with photo, time and tenant visibility, linked to its repair.",
+      "lead": "One progress note and its photo"
+    },
+    {
+      "id": "properties",
+      "surface": "office",
+      "path": "/office/properties",
+      "title": "Properties",
+      "roles": "MANAGER",
+      "kind": "list",
+      "entity": "Property",
+      "about": "Buildings with address and postcode; open one to see notes.",
+      "lead": "The buildings in the portfolio",
+      "empty": "No buildings yet. Add your first property."
+    },
+    {
+      "id": "property-detail",
+      "surface": "office",
+      "path": "/office/properties/[id]",
+      "title": "Property",
+      "roles": "MANAGER",
+      "kind": "record",
+      "entity": "Property",
+      "about": "One building: address, postcode and notes such as stopcock location and entry codes; edit it.",
+      "lead": "Address and building notes"
+    },
+    {
+      "id": "property-new",
+      "surface": "office",
+      "path": "/office/properties/new",
+      "title": "Add a property",
+      "roles": "MANAGER",
+      "kind": "form",
+      "entity": "Property",
+      "about": "Create a building with address, postcode and notes.",
+      "lead": "Add a building"
+    },
+    {
+      "id": "units",
+      "surface": "office",
+      "path": "/office/flats",
+      "title": "Flats",
+      "roles": "MANAGER",
+      "kind": "list",
+      "entity": "Unit",
+      "about": "All flats by property and floor, filterable by property.",
+      "lead": "Every flat and where it is",
+      "empty": "No flats yet. Add flats to a property."
+    },
+    {
+      "id": "unit-detail",
+      "surface": "office",
+      "path": "/office/flats/[id]",
+      "title": "Flat",
+      "roles": "MANAGER",
+      "kind": "record",
+      "entity": "Unit",
+      "about": "One flat: property, floor and access notes such as key safe and pets.",
+      "lead": "Flat details and access notes"
+    },
+    {
+      "id": "unit-new",
+      "surface": "office",
+      "path": "/office/flats/new",
+      "title": "Add a flat",
+      "roles": "MANAGER",
+      "kind": "form",
+      "entity": "Unit",
+      "about": "Create a flat in a property with floor and access notes.",
+      "lead": "Add a flat to a building"
+    },
+    {
+      "id": "tenancies",
+      "surface": "office",
+      "path": "/office/tenants",
+      "title": "Tenants",
+      "roles": "MANAGER",
+      "kind": "list",
+      "entity": "Tenancy",
+      "about": "Tenancies per flat with start and end dates; invite tenants from here.",
+      "lead": "Who lives where, and for how long",
+      "empty": "No tenancies yet. Add a tenancy, then invite the tenant."
+    },
+    {
+      "id": "tenancy-detail",
+      "surface": "office",
+      "path": "/office/tenants/[id]",
+      "title": "Tenancy",
+      "roles": "MANAGER",
+      "kind": "record",
+      "entity": "Tenancy",
+      "about": "One tenancy: tenant, contact details, flat and dates; edit it.",
+      "lead": "Tenant contact details and tenancy dates"
+    },
+    {
+      "id": "tenancy-new",
+      "surface": "office",
+      "path": "/office/tenants/new",
+      "title": "Add a tenancy",
+      "roles": "MANAGER",
+      "kind": "form",
+      "entity": "Tenancy",
+      "about": "Create a tenancy linking a tenant's email to a flat, so they can be invited.",
+      "lead": "Tie a tenant to their flat"
+    },
+    {
+      "id": "contractors",
+      "surface": "office",
+      "path": "/office/contractors",
+      "title": "Contractors",
+      "roles": "MANAGER",
+      "kind": "list",
+      "entity": "Contractor",
+      "about": "Contractors by trade with phone and active flag; invite contractors from here.",
+      "lead": "The tradespeople you send repairs to",
+      "empty": "No contractors yet. Add one, then invite them."
+    },
+    {
+      "id": "contractor-detail",
+      "surface": "office",
+      "path": "/office/contractors/[id]",
+      "title": "Contractor",
+      "roles": "MANAGER",
+      "kind": "record",
+      "entity": "Contractor",
+      "about": "One contractor: trades, phone, email and whether they are active.",
+      "lead": "Trades and contact details"
+    },
+    {
+      "id": "contractor-new",
+      "surface": "office",
+      "path": "/office/contractors/new",
+      "title": "Add a contractor",
+      "roles": "MANAGER",
+      "kind": "form",
+      "entity": "Contractor",
+      "about": "Create a contractor with trades and contact details.",
+      "lead": "Add a tradesperson or firm"
+    },
+    {
+      "id": "reports",
+      "surface": "office",
+      "path": "/office/reports",
+      "title": "Repairs by property",
+      "roles": "MANAGER",
+      "kind": "dashboard",
+      "about": "Open requests per property, repairs by category, average days from reported to closed and total final cost per property."
+    },
+    {
+      "id": "people",
+      "surface": "office",
+      "path": "/office/people",
+      "title": "People",
+      "roles": "MANAGER",
+      "kind": "settings",
+      "about": "Accounts and invitations for the office, contractors and tenants (userAdmin).",
+      "lead": "Accounts and invitations"
+    },
+    {
+      "id": "office-inbox",
+      "surface": "office",
+      "path": "/office/notifications",
+      "title": "Notifications",
+      "roles": "MANAGER",
+      "kind": "inbox",
+      "about": "New reports, urgent requests, declined or held jobs, quotes to approve and reopened repairs."
+    },
+    {
+      "id": "office-settings",
+      "surface": "office",
+      "path": "/office/settings",
+      "title": "Your settings",
+      "roles": "MANAGER",
+      "kind": "settings",
+      "about": "Account settings (accountSettings) and active sessions (sessions).",
+      "lead": "Your password, sign-in and sessions"
+    },
+    {
+      "id": "contractor-jobs",
+      "surface": "jobs",
+      "path": "/jobs",
+      "title": "My jobs",
+      "roles": "CONTRACTOR",
+      "kind": "list",
+      "entity": "RepairRequest",
+      "about": "Queue of the contractor's jobs: new offers to accept or decline, scheduled visits, work in progress and on hold.",
+      "lead": "Jobs sent to you",
+      "empty": "No jobs assigned to you right now.",
+      "custom": true
+    },
+    {
+      "id": "job-detail",
+      "surface": "jobs",
+      "path": "/jobs/[id]",
+      "title": "Job",
+      "roles": "CONTRACTOR",
+      "kind": "record",
+      "entity": "RepairRequest",
+      "about": "One job: photo gallery with lightbox, problem, flat access notes, visit time, progress timeline, and actions: decline, start, submit quote, hold, resume, complete with note and final cost; post an update with photo.",
+      "lead": "What needs doing, where and when",
+      "custom": true,
+      "components": [
+        "timeline",
+        "lightbox"
+      ]
+    },
+    {
+      "id": "contractor-inbox",
+      "surface": "jobs",
+      "path": "/jobs/notifications",
+      "title": "Notifications",
+      "roles": "CONTRACTOR",
+      "kind": "inbox",
+      "about": "Jobs assigned to you, quotes approved or sent back, and reopened jobs."
+    },
+    {
+      "id": "contractor-settings",
+      "surface": "jobs",
+      "path": "/jobs/settings",
+      "title": "Your settings",
+      "roles": "CONTRACTOR",
+      "kind": "settings",
+      "about": "Account settings (accountSettings) and active sessions (sessions).",
+      "lead": "Your password, sign-in and sessions"
+    },
+    {
+      "id": "my-repairs",
+      "surface": "home",
+      "path": "/home",
+      "title": "My repairs",
+      "roles": "TENANT",
+      "kind": "list",
+      "entity": "RepairRequest",
+      "about": "The tenant's own requests as cards with current status and latest update; completed ones ask to confirm fixed.",
+      "lead": "Your repairs and how they are going",
+      "empty": "You haven't reported anything. Report a repair when something breaks.",
+      "custom": true
+    },
+    {
+      "id": "my-repair",
+      "surface": "home",
+      "path": "/home/repairs/[id]",
+      "title": "Repair",
+      "roles": "TENANT",
+      "kind": "record",
+      "entity": "RepairRequest",
+      "about": "One of your repairs: photo gallery with lightbox, status, contractor visit time, progress timeline of visible updates, and buttons to cancel, confirm fixed or reopen as not fixed.",
+      "lead": "Follow this repair to completion",
+      "custom": true,
+      "components": [
+        "timeline",
+        "lightbox"
+      ]
+    },
+    {
+      "id": "report-repair",
+      "surface": "home",
+      "path": "/home/report",
+      "title": "Report a repair",
+      "roles": "TENANT",
+      "kind": "form",
+      "entity": "RepairRequest",
+      "about": "Describe the problem, pick category and urgency, attach photos and say when access suits; for your own flat only.",
+      "lead": "Tell us what's wrong",
+      "custom": true
+    },
+    {
+      "id": "tenant-inbox",
+      "surface": "home",
+      "path": "/home/notifications",
+      "title": "Notifications",
+      "roles": "TENANT",
+      "kind": "inbox",
+      "about": "Updates from contractors, visits scheduled and jobs awaiting your confirmation."
+    },
+    {
+      "id": "tenant-settings",
+      "surface": "home",
+      "path": "/home/settings",
+      "title": "Your settings",
+      "roles": "TENANT",
+      "kind": "settings",
+      "about": "Account settings (accountSettings) and active sessions (sessions).",
+      "lead": "Your password, sign-in and sessions"
+    }
+  ],
+  "surfaces": {
+    "entry": {
+      "layout": "storefront",
+      "access": "public",
+      "basePath": "/",
+      "home": "sign-in"
+    },
+    "office": {
+      "layout": "console",
+      "access": "MANAGER",
+      "basePath": "/office",
+      "home": "repair-board",
+      "menu": "office"
+    },
+    "jobs": {
+      "layout": "console",
+      "access": "CONTRACTOR",
+      "basePath": "/jobs",
+      "home": "contractor-jobs",
+      "menu": "jobs"
+    },
+    "home": {
+      "layout": "account",
+      "access": "TENANT",
+      "basePath": "/home",
+      "home": "my-repairs",
+      "menu": "home"
+    }
+  },
+  "navbar": {
+    "account": {
+      "signedOut": [
+        {
+          "label": "Sign in",
+          "page": "sign-in",
+          "icon": "KeyRound"
+        }
+      ],
+      "byRole": {
+        "MANAGER": [
+          {
+            "label": "Your settings",
+            "page": "office-settings",
+            "icon": "SlidersHorizontal"
+          }
+        ],
+        "CONTRACTOR": [
+          {
+            "label": "Your settings",
+            "page": "contractor-settings",
+            "icon": "Settings2"
+          }
+        ],
+        "TENANT": [
+          {
+            "label": "Your settings",
+            "page": "tenant-settings",
+            "icon": "Cog"
+          }
+        ]
+      }
+    }
+  },
+  "footer": {
+    "note": "© FixTrack Flats"
+  },
+  "menus": {
+    "office": [
+      {
+        "label": "Repairs",
+        "items": [
+          {
+            "label": "Board",
+            "page": "repair-board",
+            "icon": "KanbanSquare",
+            "badge": {
+              "entity": "RepairRequest",
+              "states": [
+                "NEW"
+              ]
+            }
+          },
+          {
+            "label": "All repairs",
+            "page": "repairs",
+            "icon": "Wrench"
+          },
+          {
+            "label": "Log a repair",
+            "page": "repair-new-office",
+            "icon": "PlusCircle"
+          },
+          {
+            "label": "Job updates",
+            "page": "job-updates",
+            "icon": "MessageSquareText"
+          },
+          {
+            "label": "Notifications",
+            "page": "office-inbox",
+            "icon": "Bell",
+            "badge": "unread"
+          }
+        ]
+      },
+      {
+        "label": "Portfolio",
+        "items": [
+          {
+            "label": "Properties",
+            "page": "properties",
+            "icon": "Building2"
+          },
+          {
+            "label": "Flats",
+            "page": "units",
+            "icon": "DoorClosed"
+          },
+          {
+            "label": "Tenants",
+            "page": "tenancies",
+            "icon": "Users"
+          },
+          {
+            "label": "Contractors",
+            "page": "contractors",
+            "icon": "HardHat"
+          }
+        ]
+      },
+      {
+        "label": "Office",
+        "items": [
+          {
+            "label": "Reports",
+            "page": "reports",
+            "icon": "ChartColumn"
+          },
+          {
+            "label": "People",
+            "page": "people",
+            "icon": "UserCog"
+          }
+        ]
+      }
+    ],
+    "jobs": [
+      {
+        "label": "Work",
+        "items": [
+          {
+            "label": "My jobs",
+            "page": "contractor-jobs",
+            "icon": "ClipboardList",
+            "badge": {
+              "entity": "RepairRequest",
+              "states": [
+                "ASSIGNED"
+              ]
+            }
+          },
+          {
+            "label": "Notifications",
+            "page": "contractor-inbox",
+            "icon": "Bell",
+            "badge": "unread"
+          }
+        ]
+      }
+    ],
+    "home": [
+      {
+        "label": "Repairs",
+        "items": [
+          {
+            "label": "My repairs",
+            "page": "my-repairs",
+            "icon": "Hammer"
+          },
+          {
+            "label": "Report a repair",
+            "page": "report-repair",
+            "icon": "CirclePlus"
+          },
+          {
+            "label": "Notifications",
+            "page": "tenant-inbox",
+            "icon": "Bell",
+            "badge": "unread"
+          }
+        ]
+      }
+    ]
+  },
+  "labels": {
+    "entities": {
+      "Property": {
+        "name": "Property",
+        "plural": "Properties",
+        "icon": "Building2"
+      },
+      "Unit": {
+        "name": "Flat",
+        "plural": "Flats",
+        "icon": "DoorClosed"
+      },
+      "Tenancy": {
+        "name": "Tenancy",
+        "plural": "Tenants",
+        "icon": "Users"
+      },
+      "Contractor": {
+        "name": "Contractor",
+        "plural": "Contractors",
+        "icon": "HardHat"
+      },
+      "RepairRequest": {
+        "name": "Repair",
+        "plural": "Repairs",
+        "icon": "Wrench"
+      },
+      "JobUpdate": {
+        "name": "Job update",
+        "plural": "Job updates",
+        "icon": "MessageSquareText"
+      }
+    },
+    "states": {
+      "repairRequestFlow": {
+        "NEW": {
+          "text": "Reported",
+          "tone": "info",
+          "icon": "Megaphone"
+        },
+        "ASSIGNED": {
+          "text": "Assigned",
+          "tone": "primary",
+          "icon": "UserCheck"
+        },
+        "QUOTE_PENDING": {
+          "text": "Awaiting approval",
+          "tone": "warning",
+          "icon": "PoundSterling"
+        },
+        "IN_PROGRESS": {
+          "text": "In progress",
+          "tone": "primary",
+          "icon": "Hammer"
+        },
+        "ON_HOLD": {
+          "text": "On hold",
+          "tone": "warning",
+          "icon": "PauseCircle"
+        },
+        "COMPLETED": {
+          "text": "Completed",
+          "tone": "success",
+          "customerText": "Fixed? Please confirm",
+          "icon": "CheckCircle2"
+        },
+        "CLOSED": {
+          "text": "Closed",
+          "tone": "muted",
+          "icon": "CircleCheckBig"
+        },
+        "CANCELLED": {
+          "text": "Cancelled",
+          "tone": "neutral",
+          "icon": "Ban"
+        }
+      }
+    },
+    "enums": {
+      "RepairRequest.priority": {
+        "LOW": {
+          "text": "Low",
+          "icon": "ArrowDown"
+        },
+        "NORMAL": {
+          "text": "Normal",
+          "icon": "Minus"
+        },
+        "URGENT": {
+          "text": "Urgent",
+          "icon": "AlertTriangle"
+        },
+        "EMERGENCY": {
+          "text": "Emergency",
+          "icon": "Siren"
+        }
+      }
+    }
+  },
+  "auth": {
+    "signInPage": "sign-in",
+    "landing": {
+      "MANAGER": "repair-board",
+      "CONTRACTOR": "contractor-jobs",
+      "TENANT": "my-repairs"
+    }
+  },
+  "entities": {
+    "Property": {
+      "api": {
+        "list": "MANAGER",
+        "detail": "MANAGER",
+        "create": "MANAGER",
+        "update": "MANAGER",
+        "delete": "MANAGER"
+      },
+      "ui": {
+        "list": [
+          "name",
+          "address",
+          "postcode"
+        ],
+        "form": [
+          "name",
+          "address",
+          "postcode",
+          "notes"
+        ],
+        "search": [
+          "name",
+          "address",
+          "postcode"
+        ]
+      }
+    },
+    "Unit": {
+      "api": {
+        "list": "MANAGER|CONTRACTOR|TENANT",
+        "detail": "MANAGER|CONTRACTOR|TENANT",
+        "create": "MANAGER",
+        "update": "MANAGER",
+        "delete": "MANAGER"
+      },
+      "ui": {
+        "list": [
+          "property",
+          "flatNumber",
+          "floor"
+        ],
+        "form": [
+          "property",
+          "flatNumber",
+          "floor",
+          "accessNotes"
+        ],
+        "search": [
+          "flatNumber"
+        ]
+      }
+    },
+    "Tenancy": {
+      "api": {
+        "list": "MANAGER|TENANT",
+        "detail": "MANAGER|TENANT",
+        "create": "MANAGER",
+        "update": "MANAGER",
+        "delete": "MANAGER"
+      },
+      "ui": {
+        "list": [
+          "tenantName",
+          "unit",
+          "email",
+          "startDate",
+          "endDate"
+        ],
+        "form": [
+          "tenantName",
+          "email",
+          "phone",
+          "unit",
+          "startDate",
+          "endDate"
+        ],
+        "search": [
+          "tenantName",
+          "email"
+        ]
+      }
+    },
+    "Contractor": {
+      "api": {
+        "list": "MANAGER|CONTRACTOR",
+        "detail": "MANAGER|CONTRACTOR",
+        "create": "MANAGER",
+        "update": "MANAGER",
+        "delete": "MANAGER"
+      },
+      "ui": {
+        "list": [
+          "companyName",
+          "trades",
+          "phone",
+          "active"
+        ],
+        "form": [
+          "companyName",
+          "trades",
+          "phone",
+          "email",
+          "active"
+        ],
+        "search": [
+          "companyName",
+          "email"
+        ]
+      }
+    },
+    "RepairRequest": {
+      "api": {
+        "list": "MANAGER|CONTRACTOR|TENANT",
+        "detail": "MANAGER|CONTRACTOR|TENANT",
+        "create": "MANAGER|TENANT",
+        "update": "MANAGER",
+        "delete": "MANAGER"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "title",
+          "unit",
+          "category",
+          "priority",
+          "contractor",
+          "reportedAt"
+        ],
+        "form": [
+          "title",
+          "description",
+          "category",
+          "priority",
+          "unit",
+          "reportedBy",
+          "contractor",
+          "accessNotes",
+          "scheduledVisit"
+        ],
+        "search": [
+          "reference",
+          "title"
+        ],
+        "dateField": "reportedAt"
+      },
+      "detail": {
+        "include": {
+          "updates": [
+            "note",
+            "photo",
+            "postedAt",
+            "visibleToTenant"
+          ]
+        }
+      }
+    },
+    "JobUpdate": {
+      "api": {
+        "list": "MANAGER|CONTRACTOR|TENANT",
+        "detail": "MANAGER|CONTRACTOR|TENANT",
+        "create": "MANAGER|CONTRACTOR",
+        "update": "MANAGER",
+        "delete": "MANAGER"
+      },
+      "ui": {
+        "list": [
+          "repairRequest",
+          "note",
+          "postedAt",
+          "visibleToTenant"
+        ],
+        "form": [
+          "repairRequest",
+          "note",
+          "photo",
+          "visibleToTenant"
+        ],
+        "search": [
+          "note"
+        ],
+        "dateField": "postedAt"
+      }
+    }
+  }
+}

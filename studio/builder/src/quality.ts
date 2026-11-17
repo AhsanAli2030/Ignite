@@ -30,7 +30,6 @@ export function quality(root: string, slug: string, brief?: Brief | null, opts: 
 
   const entities: { model: string }[] = m.backend?.entities ?? [];
   const pages: { id?: string; roles?: string }[] = m.frontend?.pages ?? [];
-  const roles = ['ADMIN', ...((m.backend?.roles ?? []) as { name: string }[]).map((r) => r.name)];
   const design = m.frontend?.design ?? {};
   const wfDir = path.join(dir, 'workflows');
   const workflows = existsSync(wfDir) ? readdirSync(wfDir).filter((f) => f.endsWith('.workflow.json')).length : 0;
@@ -41,8 +40,9 @@ export function quality(root: string, slug: string, brief?: Brief | null, opts: 
   const briefRoles = brief?.roles.length ?? 2;
   const lifecycles = brief?.lifecycles.length ?? 0;
   const want = {
-    entities: Math.max(8, records + 4),
-    pages: Math.max(24, Math.ceil(3 * briefRoles + 1.5 * entities.length)),
+    // what the brief asks for, no more: a simple app isn't padded with records or pages nobody asked for
+    entities: Math.max(1, records),
+    pages: pageTarget(briefRoles, entities.length),
     elements: 5,
     styles: 10,
     seedKb: 20,
@@ -57,7 +57,7 @@ export function quality(root: string, slug: string, brief?: Brief | null, opts: 
   // after an approved spec, the data model, workflows and seed are fixed: only the app itself is judged here
   const frozen = !!opts.frozen;
   if (!frozen && entities.length < want.entities) missing.push(`entities: ${entities.length} of ${want.entities} — add the supporting records a real team needs (people, settings, history, reference data)`);
-  if (pages.length < want.pages) missing.push(`pages: ${pages.length} of ${want.pages} — every record needs a list page and a record page; every role a home of its own; plus inbox, settings/profile, admin`);
+  if (pages.length < want.pages) missing.push(`pages: ${pages.length} of ${want.pages} — every record needs a list page and a record page; every role a home of its own; plus inbox, settings and profile`);
   const thin = entities.filter((e) => pagesFor(e.model) < 1).map((e) => e.model);
   if (thin.length > Math.floor(entities.length * 0.3)) missing.push(`records with no page: ${thin.slice(0, 8).join(', ')} — give each a list page and a record page`);
   if (brief) {
@@ -104,4 +104,13 @@ if (import.meta.main) {
   console.log(`${q.ok ? '✓' : '✗'} quality ${slug}: ${q.summary}`);
   for (const x of q.missing) console.log(`  - ${x}`);
   process.exit(q.ok ? 0 : 1);
+}
+
+/**
+ * How many pages an app needs, from its people and its records: a list, a record page and a form for each record,
+ * a home for each role, and sign-in, profile and settings. A to-do app gets about ten, a business system thirty or
+ * more — never a fixed floor that pads a simple app.
+ */
+export function pageTarget(roles: number, entities: number): number {
+  return Math.max(6, Math.ceil(2.5 * entities + roles + 3));
 }

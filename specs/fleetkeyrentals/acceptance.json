@@ -1,0 +1,445 @@
+{"actors": {}, "cases": [
+  {"id": "C28", "title": "Customer cannot confirm their own booking", "rules": ["R20"], "actors": {"c": {"register": true}, "a": {"role": "AGENT"}}, "steps": [
+    {
+      "as": "c",
+      "do": "requestBooking",
+      "with": {"vehicle": "ref:Vehicle:plate=YH70 CWA", "pickupDate": "now+{n}d@09:00", "returnDate": "now+{n}d@18:00"},
+      "save": "b"
+    },
+    {"as": "c", "do": "bookingFlow.confirm", "on": "$b", "expect": 403},
+    {"as": "c", "do": "bookingFlow.handOver", "on": "$b", "expect": 403},
+    {"as": "c", "do": "bookingFlow.takeBack", "on": "$b", "expect": 403},
+    {"as": "c", "do": "bookingFlow.close", "on": "$b", "expect": 403},
+    {"read": "Booking", "on": "$b", "as": "a", "save": "row", "check": [{"path": "$row.state", "equals": "REQUESTED"}]}
+  ]},
+  {"id": "C2", "title": "One extra hour counts as a further day", "rules": ["R4", "R7"], "actors": {"c": {"register": true}}, "steps": [
+    {
+      "as": "c",
+      "do": "requestBooking",
+      "with": {"vehicle": "ref:Vehicle:plate=BD22 KXP", "pickupDate": "now+{n}0d@10:00", "returnDate": "now+{n}4d@11:00"},
+      "save": "b"
+    },
+    {"read": "Booking", "on": "$b", "as": "c", "save": "row", "check": [
+      {"path": "$row.days", "equals": 5},
+      {"path": "$row.dailyRate", "equals": 9050},
+      {"path": "$row.total", "equals": 45250},
+      {"path": "$row.state", "equals": "REQUESTED"}
+    ]}
+  ]},
+  {"id": "C30", "title": "Hand-over refused while the car is in the workshop", "rules": ["R24"], "actors": {"c": {"register": true}, "a": {"role": "AGENT"}, "s": {"role": "FLEET_STAFF"}}, "steps": [
+    {
+      "as": "c",
+      "do": "requestBooking",
+      "with": {"vehicle": "ref:Vehicle:plate=BD22 KXP", "pickupDate": "now+{n}d@09:00", "returnDate": "now+{n}d@18:00"},
+      "save": "b"
+    },
+    {"as": "a", "do": "bookingFlow.confirm", "on": "$b"},
+    {"as": "s", "do": "vehicleFlow.toWorkshop", "on": "ref:Vehicle:plate=BD22 KXP", "with": {"note": "Brake service"}},
+    {"as": "a", "do": "bookingFlow.handOver", "on": "$b", "expect": "refused"},
+    {"read": "Booking", "on": "$b", "as": "a", "save": "row", "check": [{"path": "$row.state", "equals": "CONFIRMED"}]}
+  ]},
+  {"id": "C3", "title": "A three-hour rental is charged one day", "rules": ["R4"], "actors": {"c": {"register": true}}, "steps": [
+    {
+      "as": "c",
+      "do": "requestBooking",
+      "with": {"vehicle": "ref:Vehicle:plate=BD22 KXP", "pickupDate": "now+{n}0d@10:00", "returnDate": "now+{n}0d@13:00"},
+      "save": "b"
+    },
+    {"read": "Booking", "on": "$b", "as": "c", "save": "row", "check": [{"path": "$row.days", "equals": 1}, {"path": "$row.total", "equals": 9050}]}
+  ]},
+  {"id": "C31", "title": "A booked car cannot be retired", "rules": ["R25"], "actors": {"c": {"register": true}, "a": {"role": "AGENT"}, "o": {"role": "OWNER"}}, "steps": [
+    {
+      "as": "c",
+      "do": "requestBooking",
+      "with": {"vehicle": "ref:Vehicle:plate=LK21 FRD", "pickupDate": "now+{n}d@09:00", "returnDate": "now+{n}d@18:00"},
+      "save": "b"
+    },
+    {"as": "a", "do": "bookingFlow.confirm", "on": "$b"},
+    {"as": "o", "do": "vehicleFlow.retire", "on": "ref:Vehicle:plate=LK21 FRD", "expect": "refused"},
+    {"read": "Vehicle", "on": "ref:Vehicle:plate=LK21 FRD", "as": "o", "save": "v", "check": [{"path": "$v.state", "equals": "AVAILABLE"}]}
+  ]},
+  {"id": "C4", "title": "Overlapping booking of the same car is refused", "rules": ["R1"], "actors": {"c": {"register": true}, "a": {"role": "AGENT"}}, "steps": [
+    {
+      "as": "c",
+      "do": "requestBooking",
+      "with": {"vehicle": "ref:Vehicle:plate=BD22 KXP", "pickupDate": "now+{n}0d@10:00", "returnDate": "now+{n}4d@10:00"},
+      "save": "b"
+    },
+    {"as": "a", "do": "bookingFlow.confirm", "on": "$b", "save": "bc"},
+    {
+      "as": "c",
+      "do": "requestBooking",
+      "with": {"vehicle": "ref:Vehicle:plate=BD22 KXP", "pickupDate": "now+{n}3d@10:00", "returnDate": "now+{n}6d@10:00"},
+      "expect": 409
+    }
+  ]},
+  {"id": "C5", "title": "Back-to-back booking is allowed", "rules": ["R1"], "actors": {"c": {"register": true}, "a": {"role": "AGENT"}}, "steps": [
+    {
+      "as": "c",
+      "do": "requestBooking",
+      "with": {"vehicle": "ref:Vehicle:plate=BD22 KXP", "pickupDate": "now+{n}0d@10:00", "returnDate": "now+{n}4d@10:00"},
+      "save": "b"
+    },
+    {"as": "a", "do": "bookingFlow.confirm", "on": "$b", "save": "bc"},
+    {
+      "as": "c",
+      "do": "requestBooking",
+      "with": {"vehicle": "ref:Vehicle:plate=BD22 KXP", "pickupDate": "now+{n}4d@10:00", "returnDate": "now+{n}6d@10:00"},
+      "save": "b2"
+    },
+    {"read": "Booking", "on": "$b2", "as": "c", "save": "row", "check": [
+      {"path": "$row.state", "equals": "REQUESTED"},
+      {"path": "$row.days", "equals": 2}
+    ]}
+  ]},
+  {
+    "id": "C32",
+    "title": "Every booking gets a unique reference",
+    "rules": ["R32"],
+    "actors": {"c": {"register": true}, "a": {"role": "AGENT"}},
+    "steps": [
+      {
+        "as": "c",
+        "do": "requestBooking",
+        "with": {"vehicle": "ref:Vehicle:plate=YH70 CWA", "pickupDate": "now+{n}d@09:00", "returnDate": "now+{n}d@12:00"},
+        "save": "b1"
+      },
+      {
+        "as": "c",
+        "do": "requestBooking",
+        "with": {"vehicle": "ref:Vehicle:plate=YH70 CWA", "pickupDate": "now+{n}d@14:00", "returnDate": "now+{n}d@17:00"},
+        "save": "b2"
+      },
+      {"read": "Booking", "on": "$b1", "as": "a", "save": "r1"},
+      {"read": "Booking", "on": "$b2", "as": "a", "save": "r2"},
+      {"list": "Booking", "query": {"reference": "$r1.reference"}, "as": "a", "save": "l1", "check": [{"path": "$l1.total", "equals": 1}]},
+      {"list": "Booking", "query": {"reference": "$r2.reference"}, "as": "a", "save": "l2", "check": [{"path": "$l2.total", "equals": 1}]}
+    ],
+    "browser": true
+  },
+  {"id": "C6", "title": "A cancelled booking does not block the car", "rules": ["R1"], "actors": {"c": {"register": true}, "a": {"role": "AGENT"}}, "steps": [
+    {
+      "as": "c",
+      "do": "requestBooking",
+      "with": {"vehicle": "ref:Vehicle:plate=BD22 KXP", "pickupDate": "now+{n}0d@10:00", "returnDate": "now+{n}4d@10:00"},
+      "save": "b"
+    },
+    {"as": "a", "do": "bookingFlow.confirm", "on": "$b", "save": "bc"},
+    {"as": "a", "do": "bookingFlow.cancel", "on": "$b", "with": {"note": "Customer changed plans"}, "save": "bx"},
+    {
+      "as": "c",
+      "do": "requestBooking",
+      "with": {"vehicle": "ref:Vehicle:plate=BD22 KXP", "pickupDate": "now+{n}1d@10:00", "returnDate": "now+{n}2d@10:00"},
+      "save": "b2"
+    },
+    {"read": "Booking", "on": "$b2", "as": "c", "save": "row", "check": [{"path": "$row.state", "equals": "REQUESTED"}]}
+  ]},
+  {"id": "C33", "title": "Return mileage below pick-up mileage is refused", "rules": ["R26"], "actors": {"c": {"register": true}, "a": {"role": "AGENT"}}, "steps": [
+    {
+      "as": "c",
+      "do": "requestBooking",
+      "with": {"vehicle": "ref:Vehicle:plate=YH70 CWA", "pickupDate": "now+{n}d@09:00", "returnDate": "now+{n}d@18:00"},
+      "save": "b"
+    },
+    {"as": "a", "do": "bookingFlow.confirm", "on": "$b"},
+    {"as": "a", "do": "bookingFlow.handOver", "on": "$b"},
+    {"as": "a", "do": "recordInspection", "on": "$b", "with": {"checkType": "PICK_UP", "mileage": 42310, "fuelLevel": "QUARTER"}},
+    {"as": "a", "do": "recordInspection", "on": "$b", "with": {"checkType": "RETURN", "mileage": 42100, "fuelLevel": "QUARTER"}, "expect": "refused"},
+    {"as": "a", "do": "recordInspection", "on": "$b", "with": {"checkType": "RETURN", "mileage": 42310, "fuelLevel": "QUARTER"}, "save": "ok"}
+  ]},
+  {"id": "C7", "title": "A car in the workshop cannot be booked", "rules": ["R2"], "actors": {"c": {"register": true}, "a": {"role": "AGENT"}}, "steps": [
+    {"as": "a", "do": "vehicleFlow.toWorkshop", "on": "ref:Vehicle:plate=LK21 FRD", "with": {"note": "Brake check"}, "save": "v"},
+    {
+      "as": "c",
+      "do": "requestBooking",
+      "with": {"vehicle": "ref:Vehicle:plate=LK21 FRD", "pickupDate": "now+{n}0d@10:00", "returnDate": "now+{n}2d@10:00"},
+      "expect": 409
+    },
+    {"as": "a", "do": "vehicleFlow.backIn", "on": "ref:Vehicle:plate=LK21 FRD"}
+  ]},
+  {"id": "C34", "title": "Workshop staff cannot change bookings", "rules": ["R22"], "actors": {"c": {"register": true}, "s": {"role": "FLEET_STAFF"}, "a": {"role": "AGENT"}}, "steps": [
+    {
+      "as": "c",
+      "do": "requestBooking",
+      "with": {"vehicle": "ref:Vehicle:plate=YH70 CWA", "pickupDate": "now+{n}d@09:00", "returnDate": "now+{n}d@18:00"},
+      "save": "b"
+    },
+    {"as": "s", "do": "bookingFlow.confirm", "on": "$b", "expect": 403},
+    {"as": "s", "do": "bookingFlow.cancel", "on": "$b", "with": {"note": "Not needed"}, "expect": 403},
+    {"read": "Booking", "on": "$b", "as": "a", "save": "row", "check": [{"path": "$row.state", "equals": "REQUESTED"}]}
+  ]},
+  {"id": "C8", "title": "Return before or equal to pick-up is refused", "rules": ["R3"], "actors": {"c": {"register": true}}, "steps": [
+    {
+      "as": "c",
+      "do": "requestBooking",
+      "with": {"vehicle": "ref:Vehicle:plate=BD22 KXP", "pickupDate": "now+{n}4d@10:00", "returnDate": "now+{n}0d@10:00"},
+      "expect": "refused"
+    },
+    {
+      "as": "c",
+      "do": "requestBooking",
+      "with": {"vehicle": "ref:Vehicle:plate=BD22 KXP", "pickupDate": "now+{n}0d@10:00", "returnDate": "now+{n}0d@10:00"},
+      "expect": "refused"
+    }
+  ]},
+  {"id": "C13", "title": "Take-back without a return check is refused", "rules": ["R10"], "actors": {"c": {"role": "CUSTOMER"}, "a": {"role": "AGENT"}}, "steps": [
+    {
+      "as": "c",
+      "do": "requestBooking",
+      "with": {"vehicle": "ref:Vehicle:plate=LK21 FRD", "pickupDate": "now+{n}d@09:00", "returnDate": "now+{n}d@17:00"},
+      "save": "b"
+    },
+    {"as": "a", "do": "bookingFlow.confirm", "on": "$b"},
+    {"as": "a", "do": "recordInspection", "on": "$b", "with": {"checkType": "PICK_UP", "mileage": 1000, "fuelLevel": "THREE_QUARTERS"}},
+    {"as": "a", "do": "bookingFlow.handOver", "on": "$b"},
+    {"as": "a", "do": "bookingFlow.takeBack", "on": "$b", "expect": "refused"},
+    {"read": "Booking", "on": "$b", "as": "a", "save": "row", "check": [{"path": "$row.state", "equals": "PICKED_UP"}]},
+    {"read": "Vehicle", "on": "$row.vehicleId", "as": "a", "save": "v", "check": [{"path": "$v.state", "equals": "RENTED"}]}
+  ]},
+  {"id": "C35", "title": "Sending a car to the workshop needs a note", "rules": ["R18", "R22"], "actors": {"s": {"role": "FLEET_STAFF"}}, "steps": [
+    {"as": "s", "do": "vehicleFlow.toWorkshop", "on": "ref:Vehicle:plate=TD22 MOA", "expect": "refused"},
+    {"as": "s", "do": "vehicleFlow.toWorkshop", "on": "ref:Vehicle:plate=TD22 MOA", "with": {"note": "Brake service"}},
+    {"read": "Vehicle", "on": "ref:Vehicle:plate=TD22 MOA", "as": "s", "save": "v", "check": [{"path": "$v.state", "equals": "MAINTENANCE"}]},
+    {"as": "s", "do": "vehicleFlow.backIn", "on": "ref:Vehicle:plate=TD22 MOA"}
+  ]},
+  {"id": "C36", "title": "Pick-up in the past is refused", "rules": ["R34"], "actors": {"c": {"register": true}}, "steps": [
+    {
+      "as": "c",
+      "do": "requestBooking",
+      "with": {"vehicle": "ref:Vehicle:plate=YH70 CWA", "pickupDate": "now-1d", "returnDate": "now+1d"},
+      "expect": "refused"
+    }
+  ]},
+  {"id": "C10", "title": "Hand-over without a pick-up check is refused", "rules": ["R9"], "actors": {"c": {"register": true}, "a": {"role": "AGENT"}}, "steps": [
+    {
+      "as": "c",
+      "do": "requestBooking",
+      "with": {"vehicle": "ref:Vehicle:plate=BD22 KXP", "pickupDate": "now+{n}0d@10:00", "returnDate": "now+{n}2d@10:00"},
+      "save": "b"
+    },
+    {"as": "a", "do": "bookingFlow.confirm", "on": "$b", "save": "bc"},
+    {"as": "a", "do": "bookingFlow.handOver", "on": "$b", "expect": "refused"},
+    {"read": "Booking", "on": "$b", "as": "a", "save": "row", "check": [{"path": "$row.state", "equals": "CONFIRMED"}]},
+    {"read": "Vehicle", "on": "ref:Vehicle:plate=BD22 KXP", "as": "a", "save": "v", "check": [{"path": "$v.state", "equals": "AVAILABLE"}]}
+  ]},
+  {
+    "id": "C14",
+    "title": "Take-back updates the car",
+    "rules": ["R10", "R23", "R27"],
+    "actors": {"c": {"role": "CUSTOMER"}, "a": {"role": "AGENT"}},
+    "steps": [
+      {
+        "as": "c",
+        "do": "requestBooking",
+        "with": {"vehicle": "ref:Vehicle:plate=BD22 KXP", "pickupDate": "now+{n}d@09:00", "returnDate": "now+{n}d@17:00"},
+        "save": "b"
+      },
+      {"as": "a", "do": "bookingFlow.confirm", "on": "$b"},
+      {"as": "a", "do": "recordInspection", "on": "$b", "with": {"checkType": "PICK_UP", "mileage": 42000, "fuelLevel": "THREE_QUARTERS"}},
+      {"as": "a", "do": "bookingFlow.handOver", "on": "$b"},
+      {"as": "a", "do": "recordInspection", "on": "$b", "with": {"checkType": "RETURN", "mileage": 42950, "fuelLevel": "QUARTER"}},
+      {"as": "a", "do": "bookingFlow.takeBack", "on": "$b"},
+      {"read": "Booking", "on": "$b", "as": "a", "save": "row", "check": [{"path": "$row.state", "equals": "RETURNED"}]},
+      {"read": "Vehicle", "on": "$row.vehicleId", "as": "a", "save": "v", "check": [
+        {"path": "$v.state", "equals": "AVAILABLE"},
+        {"path": "$v.mileage", "equals": 42950}
+      ]},
+      {"as": "a", "do": "bookingFlow.close", "on": "$b"},
+      {"read": "Booking", "on": "$b", "as": "a", "save": "row2", "check": [{"path": "$row2.state", "equals": "CLOSED"}]}
+    ],
+    "browser": true
+  },
+  {
+    "id": "C26",
+    "title": "Damage at return is flagged to the owner",
+    "rules": ["R28"],
+    "actors": {"c": {"register": true}, "a": {"role": "AGENT"}},
+    "steps": [
+      {
+        "as": "c",
+        "do": "requestBooking",
+        "with": {"vehicle": "ref:Vehicle:plate=CX23 RNB", "pickupDate": "now+{n}d@09:00", "returnDate": "now+{n}d@18:00"},
+        "save": "b"
+      },
+      {"as": "a", "do": "bookingFlow.confirm", "on": "$b"},
+      {"as": "a", "do": "bookingFlow.handOver", "on": "$b"},
+      {
+        "as": "a",
+        "do": "recordInspection",
+        "on": "$b",
+        "with": {"checkType": "RETURN", "mileage": 100, "fuelLevel": "QUARTER", "damageFound": true, "damageNotes": "Scratch rear bumper"},
+        "save": "i"
+      },
+      {"read": "Inspection", "on": "$i", "as": "a", "save": "row", "check": [
+        {"path": "$row.damageFound", "equals": true},
+        {"path": "$row.damageNotes", "equals": "Scratch rear bumper"}
+      ]}
+    ],
+    "browser": true
+  },
+  {"id": "C15", "title": "Hand-over refused without a licence number", "rules": ["R11"], "actors": {"r": {"register": true}, "a": {"role": "AGENT"}}, "steps": [
+    {
+      "as": "r",
+      "do": "requestBooking",
+      "with": {"vehicle": "ref:Vehicle:plate=BD22 KXP", "pickupDate": "now+{n}d@09:00", "returnDate": "now+{n}d@17:00"},
+      "save": "b"
+    },
+    {"as": "a", "do": "bookingFlow.confirm", "on": "$b"},
+    {"as": "a", "do": "recordInspection", "on": "$b", "with": {"checkType": "PICK_UP", "mileage": 1000, "fuelLevel": "THREE_QUARTERS"}},
+    {"as": "a", "do": "bookingFlow.handOver", "on": "$b", "expect": "refused"},
+    {"read": "Booking", "on": "$b", "as": "a", "save": "row", "check": [{"path": "$row.state", "equals": "CONFIRMED"}]}
+  ]},
+  {"id": "C18", "title": "Only the owner retires a car", "rules": ["R13"], "actors": {"p": {"role": "AGENT"}, "l": {"role": "FLEET_STAFF"}, "m": {"role": "OWNER"}}, "steps": [
+    {"as": "p", "do": "vehicleFlow.retire", "on": "ref:Vehicle:plate=YH70 CWA", "expect": 403},
+    {"as": "l", "do": "vehicleFlow.retire", "on": "ref:Vehicle:plate=YH70 CWA", "expect": 403},
+    {"as": "m", "do": "vehicleFlow.retire", "on": "ref:Vehicle:plate=YH70 CWA"},
+    {"read": "Vehicle", "on": "ref:Vehicle:plate=YH70 CWA", "as": "m", "save": "v", "check": [{"path": "$v.state", "equals": "RETIRED"}]}
+  ]},
+  {"id": "C21", "title": "Customer sees only their own bookings", "rules": ["R16"], "actors": {"r": {"register": true}, "c": {"role": "CUSTOMER"}}, "steps": [
+    {
+      "as": "r",
+      "do": "requestBooking",
+      "with": {"vehicle": "ref:Vehicle:plate=LK21 FRD", "pickupDate": "now+{n}d@09:00", "returnDate": "now+{n}d@17:00"},
+      "save": "b"
+    },
+    {"read": "Booking", "on": "$b", "as": "c", "expect": 403}
+  ]},
+  {
+    "id": "C22",
+    "title": "Customer cancels a confirmed booking with a reason",
+    "rules": ["R17", "R18"],
+    "actors": {"c": {"role": "CUSTOMER"}, "a": {"role": "AGENT"}},
+    "steps": [
+      {
+        "as": "c",
+        "do": "requestBooking",
+        "with": {"vehicle": "ref:Vehicle:plate=BD22 KXP", "pickupDate": "now+{n}d@09:00", "returnDate": "now+{n}d@17:00"},
+        "save": "b"
+      },
+      {"as": "a", "do": "bookingFlow.confirm", "on": "$b"},
+      {"as": "c", "do": "bookingFlow.cancel", "on": "$b", "with": {"note": "Trip postponed"}},
+      {"read": "Booking", "on": "$b", "as": "c", "save": "row", "check": [{"path": "$row.state", "equals": "CANCELLED"}]},
+      {
+        "as": "c",
+        "do": "requestBooking",
+        "with": {"vehicle": "ref:Vehicle:plate=BD22 KXP", "pickupDate": "now+{n}d@09:00", "returnDate": "now+{n}d@17:00"},
+        "save": "b2"
+      }
+    ],
+    "browser": true
+  },
+  {"id": "C23", "title": "Customer cannot cancel once the car is out", "rules": ["R17"], "actors": {"c": {"role": "CUSTOMER"}, "a": {"role": "AGENT"}}, "steps": [
+    {
+      "as": "c",
+      "do": "requestBooking",
+      "with": {"vehicle": "ref:Vehicle:plate=BD22 KXP", "pickupDate": "now+{n}d@09:00", "returnDate": "now+{n}d@17:00"},
+      "save": "b"
+    },
+    {"as": "a", "do": "bookingFlow.confirm", "on": "$b"},
+    {"as": "a", "do": "recordInspection", "on": "$b", "with": {"checkType": "PICK_UP", "mileage": 1000, "fuelLevel": "THREE_QUARTERS"}},
+    {"as": "a", "do": "bookingFlow.handOver", "on": "$b"},
+    {"as": "c", "do": "bookingFlow.cancel", "on": "$b", "with": {"note": "Changed my mind"}, "expect": "refused"},
+    {"read": "Booking", "on": "$b", "as": "a", "save": "row", "check": [{"path": "$row.state", "equals": "PICKED_UP"}]}
+  ]},
+  {"id": "C24", "title": "Cancelling without a reason is refused", "rules": ["R18"], "actors": {"c": {"role": "CUSTOMER"}}, "steps": [
+    {
+      "as": "c",
+      "do": "requestBooking",
+      "with": {"vehicle": "ref:Vehicle:plate=LK21 FRD", "pickupDate": "now+{n}d@09:00", "returnDate": "now+{n}d@17:00"},
+      "save": "b"
+    },
+    {"as": "c", "do": "bookingFlow.cancel", "on": "$b", "with": {"note": ""}, "expect": "refused"},
+    {"read": "Booking", "on": "$b", "as": "c", "save": "row", "check": [{"path": "$row.state", "equals": "REQUESTED"}]}
+  ]},
+  {"id": "C37", "title": "Deposit is not part of the total", "rules": ["R35"], "actors": {"c": {"register": true}}, "steps": [
+    {
+      "as": "c",
+      "do": "requestBooking",
+      "with": {"vehicle": "ref:Vehicle:plate=BD22 KXP", "pickupDate": "now+{n}d@09:00", "returnDate": "now+{n}d@17:00"},
+      "save": "b"
+    },
+    {"read": "Booking", "on": "$b", "as": "c", "save": "row", "check": [
+      {"path": "$row.days", "equals": 1},
+      {"path": "$row.dailyRate", "equals": 9050},
+      {"path": "$row.total", "equals": 9050}
+    ]}
+  ]},
+  {"id": "C40", "title": "Customer cannot record a vehicle check", "rules": ["R21"], "actors": {"c": {"register": true}}, "steps": [
+    {
+      "as": "c",
+      "do": "requestBooking",
+      "with": {"vehicle": "ref:Vehicle:plate=BD22 KXP", "pickupDate": "now+{n}d@09:00", "returnDate": "now+{n}d@17:00"},
+      "save": "b"
+    },
+    {"as": "c", "do": "recordInspection", "on": "$b", "with": {"checkType": "PICK_UP", "mileage": 100, "fuelLevel": "QUARTER"}, "expect": 403}
+  ]},
+  {"id": "C41", "title": "Customer's own records only", "rules": ["R16"], "actors": {"c": {"register": true}}, "steps": [
+    {"get": "me/customer", "as": "c", "save": "mine"},
+    {"read": "Customer", "on": "$mine", "as": "c", "save": "row"},
+    {"read": "Customer", "on": "ref:Customer:fullName=Zara Quinn", "as": "c", "expect": 403}
+  ]},
+  {"id": "C42", "title": "Car goes to the workshop after a damaged return", "rules": ["R22", "R23"], "actors": {"c": {"register": true}, "a": {"role": "AGENT"}, "s": {"role": "FLEET_STAFF"}}, "steps": [
+    {
+      "as": "c",
+      "do": "requestBooking",
+      "with": {"vehicle": "ref:Vehicle:plate=YH70 CWA", "pickupDate": "now+{n}d@09:00", "returnDate": "now+{n}d@17:00"},
+      "save": "b"
+    },
+    {"as": "a", "do": "bookingFlow.confirm", "on": "$b"},
+    {"as": "a", "do": "recordInspection", "on": "$b", "with": {"checkType": "PICK_UP", "mileage": 100, "fuelLevel": "THREE_QUARTERS"}},
+    {"as": "a", "do": "bookingFlow.handOver", "on": "$b"},
+    {"as": "a", "do": "recordInspection", "on": "$b", "with": {
+      "checkType": "RETURN",
+      "mileage": 150,
+      "fuelLevel": "QUARTER",
+      "damageFound": true,
+      "damageNotes": "Scratch on rear bumper"
+    }},
+    {"as": "a", "do": "bookingFlow.takeBack", "on": "$b"},
+    {"read": "Vehicle", "on": "ref:Vehicle:plate=YH70 CWA", "as": "s", "save": "v", "check": [{"path": "$v.state", "equals": "AVAILABLE"}]},
+    {"as": "s", "do": "vehicleFlow.toWorkshop", "on": "$v", "with": {"note": "Damage repair after return"}},
+    {"read": "Vehicle", "on": "$v", "as": "s", "save": "v2", "check": [{"path": "$v2.state", "equals": "MAINTENANCE"}]}
+  ]},
+  {
+    "id": "C44",
+    "title": "Workshop staff return a serviced car",
+    "rules": ["R22"],
+    "actors": {"c": {"register": true}, "s": {"role": "FLEET_STAFF"}},
+    "steps": [
+      {"read": "Vehicle", "on": "ref:Vehicle:plate=LK21 FRD", "as": "s", "save": "v"},
+      {"as": "s", "do": "vehicleFlow.toWorkshop", "on": "$v", "with": {"note": "Scheduled service"}},
+      {"read": "Vehicle", "on": "$v", "as": "s", "save": "v1", "check": [{"path": "$v1.state", "equals": "MAINTENANCE"}]},
+      {"as": "s", "do": "vehicleFlow.backIn", "on": "$v"},
+      {"read": "Vehicle", "on": "$v", "as": "s", "save": "v2", "check": [{"path": "$v2.state", "equals": "AVAILABLE"}]},
+      {
+        "as": "c",
+        "do": "requestBooking",
+        "with": {"vehicle": "$v.id", "pickupDate": "now+{n}d@09:00", "returnDate": "now+{n}d@17:00"},
+        "save": "b"
+      }
+    ],
+    "browser": true
+  },
+  {
+    "id": "C1",
+    "title": "Customer books a car for four days",
+    "rules": ["R4", "R6", "R7", "R33", "R35"],
+    "actors": {"c": {"register": true}},
+    "steps": [
+      {
+        "as": "c",
+        "do": "requestBooking",
+        "with": {"vehicle": "ref:Vehicle:plate=BD22 KXP", "pickupDate": "now+30d@10:00", "returnDate": "now+34d@10:00"},
+        "save": "b"
+      },
+      {"read": "Booking", "on": "$b", "as": "c", "save": "row", "check": [
+        {"path": "$row.days", "equals": 4},
+        {"path": "$row.extrasTotal", "equals": 0},
+        {"path": "$row.dailyRate", "equals": 9050},
+        {"path": "$row.total", "equals": 36200},
+        {"path": "$row.state", "equals": "REQUESTED"}
+      ]}
+    ],
+    "browser": true
+  }
+]}

@@ -6,12 +6,11 @@ import { httpError } from './errors';
 import { AttachmentService } from './attachments';
 import { ChatService } from './chat';
 import { LiveBus } from './live';
-import { NotificationService, type NotificationInput } from './notifications';
 import { InvalidCardError, PaymentGateway, type CardInput, type ChargeResult } from './payments';
 import { AppRegistry } from './registry';
 import { ScopeService } from './scope';
 import { SequenceService } from './sequence';
-import type { Actor, StepCtx, Tx } from './types';
+import type { Actor, StepCtx, Tx, NotificationInput, Notifier } from './types';
 
 /** What `rt.fire` needs from the workflow engine (attached at boot — no DI cycle). */
 export interface Firer {
@@ -49,6 +48,8 @@ export class Runtime {
   values!: import('./values').Values;
   /** The functions compiled expressions call: text, numbers, dates in the app's time zone, formats, moment tokens. */
   readonly fx: Fx;
+  /** In-app notifications (set by the notifications feature; absent in an app that sends none). */
+  notifications?: Notifier;
   /** P1: email through the Outbox (set by the outbox feature; absent in apps that send none). */
   outbox?: {
     send(tx: Tx, m: { to: unknown; subject: string; text: string; template?: string; cta?: { label: string; url: string } | null }): Promise<number>;
@@ -74,7 +75,6 @@ export class Runtime {
   constructor(
     readonly clock: Clock,
     readonly registry: AppRegistry,
-    readonly notifications: NotificationService,
     readonly sequences: SequenceService,
     readonly payments: PaymentGateway,
     readonly live: LiveBus,
@@ -238,6 +238,7 @@ export class Runtime {
   // ── side effects ────────────────────────────────────────────────────────────
   /** In the app and/or by email (P1: `channels`), to those of the people named who may read the record. */
   async notify(tx: Tx, to: { users?: (string | null | undefined)[]; roles?: string[] }, n: NotificationInput): Promise<void> {
+    if (!this.notifications) throw new Error('this app sends no notifications: its spec has no notify step (run app:gen)');
     const told = await this.notifications.send(tx, to, n);
     if (n.channels?.includes('email') && told.length) {
       if (!this.outbox) throw new Error('this app sends no email: its spec has no email channel (run app:gen)');

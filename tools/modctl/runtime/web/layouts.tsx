@@ -14,6 +14,7 @@ import { Input } from '@/components/ui/input';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { authService } from '@/lib/services/auth.service';
+import { transformUser } from '@/lib/services/auth.types';
 import { useAuthStore } from '@/lib/stores';
 import { cn } from '@/lib/utils';
 import { ICONS } from '@/app-gen/icons';
@@ -32,6 +33,25 @@ import { t, tn } from './text';
 const navHref = (l: NavLink) => pathFor(l.page, {}, l.query);
 /** The tinted app canvas (account, console): white cards read clearly on it. */
 const CANVAS = 'bg-[color-mix(in_oklab,var(--muted)_55%,var(--background))]';
+
+/** An app without sign-in (frontend.auth.auto) has nobody to sign out: it opens signed in as its one person. */
+export const CAN_SIGN_OUT = !SPEC.auth.auto;
+
+/**
+ * No sign-in: signs the app's one person in without a password (one call at a time, shared by every caller on the
+ * page). Resolves false when it couldn't — the app then shows its sign-in page.
+ */
+let autoInFlight: Promise<boolean> | null = null;
+export function useAutoSignIn() {
+  const login = useAuthStore((s) => s.login);
+  return React.useCallback(() => {
+    autoInFlight ??= api.autoSignIn()
+      .then((res) => { login(transformUser(res.user)); return true; })
+      .catch(() => false)
+      .finally(() => { setTimeout(() => { autoInFlight = null; }, 0); });
+    return autoInFlight;
+  }, [login]);
+}
 
 export function useSignOut() {
   const router = useRouter();
@@ -209,9 +229,11 @@ function AccountMenu() {
           </DropdownMenuItem>
         ))}
         {links.length > 0 && <DropdownMenuSeparator />}
-        <DropdownMenuItem onSelect={signOut} className="text-danger">
-          <LogOut className="mr-2 h-4 w-4" /> {t('shell.signOut')}
-        </DropdownMenuItem>
+        {CAN_SIGN_OUT && (
+          <DropdownMenuItem onSelect={signOut} className="text-danger">
+            <LogOut className="mr-2 h-4 w-4" /> {t('shell.signOut')}
+          </DropdownMenuItem>
+        )}
       </DropdownMenuContent>
     </DropdownMenu>
   );
@@ -572,12 +594,26 @@ export function SignedInAway() {
   const { isAuthenticated, isLoading, hasHydrated, user } = useAuthStore();
   const { page } = pageForPath(pathname);
   const away = !!page && (page.id === SPEC.auth.signInPage || (page.layout === 'auth' && SPEC.surfaces[page.surface]?.home === page.id)) && page.id !== SPEC.auth.registerPage;
+  // an app without sign-in: the sign-in page signs its one person in, and the effect below then forwards them
+  const autoSignIn = useAutoSignIn();
+  const [autoFailed, setAutoFailed] = React.useState(false);
+  React.useEffect(() => {
+    if (SPEC.auth.auto && away && hasHydrated && !isLoading && !isAuthenticated && !autoFailed) void autoSignIn().then((ok) => { if (!ok) setAutoFailed(true); });
+  }, [away, hasHydrated, isLoading, isAuthenticated, autoSignIn, autoFailed]);
   React.useEffect(() => {
     if (!away || !hasHydrated || isLoading || !isAuthenticated) return;
     const next = typeof window === 'undefined' ? undefined : new URLSearchParams(window.location.search).get('next') ?? undefined;
     const to = afterSignIn(next, user?.roles ?? []);
     if (to.split('?')[0] !== pathname) router.replace(to);
   }, [away, hasHydrated, isLoading, isAuthenticated, user, pathname, router]);
+  // the sign-in form stays hidden while the app opens as its one person (it shows only if that fails)
+  if (SPEC.auth.auto && away && !autoFailed) {
+    return (
+      <div className="fixed inset-0 z-50 grid place-items-center bg-background" role="status">
+        <p className="text-sm text-muted-foreground">{t('auth.auto.opening')}</p>
+      </div>
+    );
+  }
   return null;
 }
 
@@ -593,11 +629,19 @@ export function Gate({ roles, children }: { roles: string[]; children: React.Rea
   // someone whose own landing page is this one would be sent back here forever: they are told instead
   const home = isAuthenticated ? landingFor(user?.roles ?? []) : '';
   const stuck = ready && isAuthenticated && !ok && home.split('?')[0] === pathname;
+  // an app without sign-in opens signed in as its one person: sign them in here instead of sending them away
+  const autoSignIn = useAutoSignIn();
+  const autoFailed = React.useRef(false);
   React.useEffect(() => {
     if (!ready) return;
-    if (!isAuthenticated) router.replace(`${pathFor(SPEC.auth.signInPage)}?next=${encodeURIComponent(pathname)}`);
+    const toSignIn = () => router.replace(`${pathFor(SPEC.auth.signInPage)}?next=${encodeURIComponent(pathname)}`);
+    if (!isAuthenticated && SPEC.auth.auto && !autoFailed.current) {
+      void autoSignIn().then((signedIn) => { if (!signedIn) { autoFailed.current = true; toSignIn(); } });
+      return;
+    }
+    if (!isAuthenticated) toSignIn();
     else if (!ok && !stuck) router.replace(home);
-  }, [ready, isAuthenticated, ok, stuck, home, router, pathname]);
+  }, [ready, isAuthenticated, ok, stuck, home, router, pathname, autoSignIn]);
   if (stuck) {
     return (
       <div className="mx-auto grid max-w-md place-items-center gap-2 px-4 py-24 text-center">
@@ -760,9 +804,11 @@ function UserCard({ compact }: { compact?: boolean }) {
         <span className="block truncate text-sm font-semibold">{user.fullName}</span>
         <span className="block truncate text-xs text-muted-foreground">{compact ? user.email : (SPEC.tenancy && SPEC.roles.some((r) => r.workspace && r.name === roles[0]) ? [roles[0]] : roles).map(roleLabel).join(', ')}</span>
       </span>
-      <Button variant="ghost" size="icon" className="h-8 w-8 shrink-0 rounded-lg text-muted-foreground" onClick={signOut} aria-label={t('shell.signOut')}>
-        <LogOut className="h-4 w-4" />
-      </Button>
+      {CAN_SIGN_OUT && (
+        <Button variant="ghost" size="icon" className="h-8 w-8 shrink-0 rounded-lg text-muted-foreground" onClick={signOut} aria-label={t('shell.signOut')}>
+          <LogOut className="h-4 w-4" />
+        </Button>
+      )}
     </div>
   );
 }
@@ -834,10 +880,12 @@ function UserMenu() {
           <span className="block truncate text-xs text-muted-foreground">{user.email}</span>
           <span className="mt-1 block truncate text-xs text-muted-foreground">{roles.map(roleLabel).join(', ')}</span>
         </DropdownMenuLabel>
-        <DropdownMenuSeparator />
-        <DropdownMenuItem onSelect={signOut}>
-          <LogOut className="mr-2 h-4 w-4" /> {t('shell.signOut')}
-        </DropdownMenuItem>
+        {CAN_SIGN_OUT && <DropdownMenuSeparator />}
+        {CAN_SIGN_OUT && (
+          <DropdownMenuItem onSelect={signOut}>
+            <LogOut className="mr-2 h-4 w-4" /> {t('shell.signOut')}
+          </DropdownMenuItem>
+        )}
       </DropdownMenuContent>
     </DropdownMenu>
   );

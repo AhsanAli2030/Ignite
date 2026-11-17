@@ -1,0 +1,51 @@
+{
+  "kind": "stateMachine",
+  "name": "submissionFlow",
+  "subject": "Submission",
+  "initial": "SUBMITTED",
+  "states": ["SUBMITTED", "MARKED"],
+  "final": ["MARKED"],
+  "transitions": [
+    {
+      "action": "markWork",
+      "label": "Mark",
+      "from": ["SUBMITTED"],
+      "to": "MARKED",
+      "roles": "TEACHER",
+      "input": {"mark": {"type": "int", "required": true, "min": 0, "label": "Mark"}, "feedback": {"type": "text", "label": "Feedback"}},
+      "pre": {"where": [
+        {"test": {"$input.mark": {"lte": "$row.assignment.totalMarks"}}, "message": "The mark can't be more than the homework's total marks."}
+      ]},
+      "effects": [
+        {"set": {"mark": "$input.mark", "feedback": "$input.feedback", "markedAt": "$now"}},
+        {"notify": {
+          "to": "$row.student",
+          "title": "Your work on {$row.assignment.title} was marked",
+          "body": "{$input.mark}/{$row.assignment.totalMarks}",
+          "kind": "marks"
+        }}
+      ]
+    }
+  ],
+  "procedures": [
+    {
+      "name": "handIn",
+      "label": "Hand in",
+      "roles": "STUDENT",
+      "input": {"assignment": {"type": "ref", "entity": "Assignment", "required": true, "label": "Homework"}, "answerText": {"type": "text", "required": true, "label": "Your answer"}},
+      "steps": [
+        {"find": "Assignment", "id": "$input.assignment", "as": "a"},
+        {"assert": {"$a.state": "SET"}, "message": "This homework isn't accepting hand-ins."},
+        {"find": "Submission", "where": {"assignment": "$input.assignment", "student": "$actor.id"}, "as": "prev", "require": false},
+        {"assert": {"$prev": {"isNull": true}}, "message": "You have already handed this in."},
+        {
+          "create": "Submission",
+          "data": {"assignment": "$input.assignment", "student": "$actor.id", "answerText": "$input.answerText", "submittedAt": "$now", "isLate": {"if": {"$now": {"gt": "$a.dueAt"}}, "then": true, "else": false}},
+          "as": "sub"
+        },
+        {"notify": {"to": {"roles": ["TEACHER"]}, "title": "New hand-in for {$a.title}", "kind": "handins"}}
+      ],
+      "returns": {"id": "$sub.id", "message": "Handed in."}
+    }
+  ]
+}

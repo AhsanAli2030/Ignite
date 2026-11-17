@@ -18,7 +18,7 @@
  *                                           (a built app keeps its pages) and never resets the DB. The Spec stage
  *                                           runs it, so demo data is proven in the database before any build.
  *   modctl app:test   <app> [--only=T07]    API scenario suite against an isolated test DB
- *   modctl app:autoseed <app> [--volume=small|medium|large] [--people=<file>] [--names=<file>]
+ *   modctl app:autoseed <app> [--volume=small|medium|large] [--people=<file>] [--names=<file>] [--admin=no]
  *                                           demo data from the data model (no AI, deterministic);
  *                                           names and titles from seed/names.json when there is one
  *   modctl app:schemas                      (re)write the JSON Schemas for editors
@@ -106,7 +106,7 @@ export async function runAppCheck(app: string, opts: AppOpts = {}): Promise<numb
  * made stale. `--people` is a JSON file of { role, name } for the demo users' names. The words people read (names,
  * titles) come from seed/names.json when the spec has one (entity → field → values; `--names` reads another file).
  */
-export async function runAppAutoseed(app: string, opts: AppOpts & { volume?: Volume; people?: string; names?: string } = {}): Promise<number> {
+export async function runAppAutoseed(app: string, opts: AppOpts & { volume?: Volume; people?: string; names?: string; admin?: boolean } = {}): Promise<number> {
   const { model, diagnostics } = loadApp(app, { specDir: opts.spec, scope: 'data', seed: false });
   if (!model) {
     report({ diagnostics }, opts.json);
@@ -116,7 +116,7 @@ export async function runAppAutoseed(app: string, opts: AppOpts & { volume?: Vol
   const dir = join(model.specDir, 'seed');
   const namesFile = opts.names ?? join(dir, 'names.json');
   const names = existsSync(namesFile) ? (JSON.parse(readFileSync(namesFile, 'utf8')) as SeedNames) : undefined;
-  const out = autoseed(model, { volume: opts.volume, people, names });
+  const out = autoseed(model, { volume: opts.volume, people, names, ...(opts.admin === false ? { admin: false } : {}) });
   mkdirSync(dir, { recursive: true });
   writeFileSync(join(dir, 'users.json'), `${JSON.stringify({ users: out.users }, null, 2)}\n`);
   writeFileSync(join(dir, 'catalog.json'), `${JSON.stringify(out.catalog, null, 2)}\n`);

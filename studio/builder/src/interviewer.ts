@@ -1,84 +1,129 @@
 /**
- * The STUDIO Interviewer as an Agent SDK run: one turn per answer, spawned by the API.
+ * The STUDIO App Interviewer: one run of a senior consultant, spawned by the API.
  *
  *   bun studio/builder/src/interviewer.ts --input <file.json>
  *
- * The input file is { brief, version, transcript: [{role, text, dimension?}], answer }. The model gets two tools,
- * update_brief and ask; this script applies patches to its own copy of the Brief (studio-shared) so
- * the tool result can report coverage and lint, and prints NDJSON on stdout for the API to persist
- * and relay:
- *   {type:'brief.patch', path, value} · {type:'coverage', ...} · {type:'ask', question, dimension, suggestions}
- *   {type:'usage', turns, costUsd, spend} · {type:'error', message}
- * Exit 0 when ask was called, 2 when the turn ended without a question, 1 on a crash or bad input.
- * Auth follows STUDIO_CLAUDE_AUTH (src/auth.ts): by default the Claude subscription logged in here.
+ * Not a chat, and not a fixed questionnaire. Each run reads everything so far — the person's description, any older
+ * one-at-a-time transcript, every round of questions with its answers — writes the Brief (with professional defaults
+ * for what nobody needs to decide), and then judges, itself, whether anything important is still open: if so it asks
+ * ONE form with every question of this round (ask_batch), otherwise it finishes. How many rounds an interview takes is
+ * the interviewer's call (a detailed description may need none, a one-line idea two or three); MAX_ROUNDS is only a
+ * safety net.
+ *
+ * It streams as it works, so the page shows a consultant thinking aloud: the read-back as it is written (`say`), a line
+ * for each thing it notes (`noted`), each question as soon as it is whole (`question`), then the form (`questions`) or
+ * the end (`finish`).
+ *
+ * Input file: { mode: 'open'|'answers', brief, version, opening, legacy?, batches: [{batch, questions, answers, note}] }.
+ * stdout (NDJSON): brief.patch · coverage · say · noted · question · retract · questions · finish · usage · error.
+ * Exit 0 when it finished, 3 when it asked, 2 when it ended with neither, 1 on a crash or bad input.
  */
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { createSdkMcpServer, query, tool, type Options } from '@anthropic-ai/claude-agent-sdk';
+import { tool } from '@anthropic-ai/claude-agent-sdk';
 import { z } from 'zod';
-import { DIMENSIONS, applyPatch, briefSchema, componentLines, coverage, lint, spendOf, stageOf, unrecordedComponents, type Brief, type DimensionKey } from 'studio-shared';
-import { authProblem, claudeEnv } from './auth.ts';
+import {
+  APPROVE_AT, DIMENSIONS, MAX_QUESTIONS, MAX_ROUNDS, applyPatch, briefSchema, componentLines, coverage, describePatch, interviewAnswerSchema,
+  interviewQuestionSchema, isBlocked, lint, unrecordedComponents, type Brief, type InterviewQuestion,
+} from 'studio-shared';
+import { def, reply, run, type Agent } from './agent.ts';
+import { authProblem } from './auth.ts';
 import { supportedFonts } from './fonts.ts';
+import { partialJson } from './partial-json.ts';
 import { appIndustryNotes } from './site/industry.ts';
 
-const MODEL = 'claude-sonnet-5-5'; // fast chat turns: the user chose Sonnet 5.5 for speed
+const MODEL = 'claude-sonnet-5-5'; // fast runs: the user chose Sonnet 5.5 for speed
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const SYSTEM = readFileSync(path.join(HERE, '..', 'prompt', 'interviewer.md'), 'utf8').replace(/^<!--.*?-->\n/, '') +
   `\n\n## The component catalogue (ids for components[].id)\n${componentLines().map((l) => `- ${l}`).join('\n')}\n- other — anything else: say it plainly in ask` +
   `\n\n## Fonts\nThe generator supports only these typefaces; propose design.typeface.heading/body only from this list (use the key as written): ${supportedFonts(process.cwd()).join(', ')}.`;
-const DIMENSION_KEYS = DIMENSIONS.map((d) => d.key) as [DimensionKey, ...DimensionKey[]];
 
 const out = (e: Record<string, unknown>) => process.stdout.write(`${JSON.stringify(e)}\n`);
 const log = (m: string) => process.stderr.write(`[interviewer] ${m}\n`);
 
+const batchSchema = z.object({
+  batch: z.number(),
+  questions: z.array(interviewQuestionSchema),
+  answers: z.array(interviewAnswerSchema).default([]),
+  note: z.string().default(''),
+});
 const inputSchema = z.object({
+  mode: z.enum(['open', 'answers']),
   brief: z.unknown(),
   version: z.number(),
-  transcript: z.array(z.object({ role: z.string(), text: z.string(), dimension: z.string().nullable().optional() })),
-  answer: z.string(),
+  /** The person's description, in full. */
+  opening: z.string(),
+  /** An older one-question-at-a-time interview being wrapped up. */
+  legacy: z.array(z.object({ role: z.string(), text: z.string(), dimension: z.string().nullable().optional() })).default([]),
+  batches: z.array(batchSchema).default([]),
 });
-type Line = z.infer<typeof inputSchema>['transcript'][number];
+type Input = z.infer<typeof inputSchema>;
+type Batch = z.infer<typeof batchSchema>;
 
-/** Questions per interview depth: a target for the model, not a quota. */
-const DEPTH_TARGET = { quick: '4–6', standard: '8–12', thorough: '15–20' } as const;
-
-const STOP = new Set('a an the and or but of to in on for with at by from is are be it this that you your do does should would can will what who how when which there their they them we our i me my any as if so not no yes'.split(' '));
-const words = (t: string) => new Set(t.toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, ' ').split(/\s+/).filter((w) => w.length > 2 && !STOP.has(w)));
+const STOP = new Set('a an the and or but of to in on for with at by from is are be it this that you your do does should would can will what who how when which there their they them we our i me my any as if so not no yes pick all apply choose several one more each'.split(' '));
+// "(pick all that apply)" and the like say how to answer, not what is asked: left out of the comparison
+const words = (t: string) => new Set(t.replace(/\([^)]*\)/g, ' ').toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, ' ').split(/\s+/).filter((w) => w.length > 2 && !STOP.has(w)));
 
 /** Share of the smaller question's words that the other one also has (0–1). */
 function overlap(a: string, b: string) {
   const x = words(a);
   const y = words(b);
-  if (!x.size || !y.size) return 0;
+  // two or three shared nouns ("students", "homework") make two short questions look alike without being the same
+  if (Math.min(x.size, y.size) < 4) return 0;
   let both = 0;
   for (const w of x) if (y.has(w)) both++;
   return both / Math.min(x.size, y.size);
 }
 
-const REPEAT_AT = 0.6;
-/** Questions are shown large on the page: past this they read as a wall of text. */
-const MAX_WORDS = 60;
+const REPEAT_AT = 0.7;
+const MAX_WORDS = 45;
+/** Options the form adds itself ("Other"), or that only mean "Studio decides" (a blank answer already does). */
+const FILLER = /^(other|something else|decide for me|you decide|not sure|unsure|i don'?t know|skip|none of (the|these))\b/i;
+/** Sign-in Studio can't build: the generator signs people in with an email and a password (and a link by email). */
+const SOCIAL = /\b(google|apple|facebook|microsoft|github|linkedin|social|oauth|sso|saml)\b/i;
+/** Options that promise anonymous writes, which the apps can't do (a visitor only browses and signs up). */
+const GUEST = /\b(as (a )?guests?|guest (checkout|order|ordering|booking|access)|without (an |any )?account|no account needed|order without signing|book without signing)\b/i;
+/** A description this short leaves real decisions open: finishing without a question is checked once. */
+const SHORT = 400;
+/** Words that show the description already says how people get in. */
+const SAYS_SIGN_IN = /\b(sign[- ]?(in|up|on)|log[- ]?in|login|logs? in|account|password|invite[sd]?|register|no (login|sign[- ]?in)|without (a )?(login|sign[- ]?in))\b/i;
+/** A question about how people get in. */
+const ASKS_SIGN_IN = /\b(sign[- ]?(in|up)|log[- ]?in|login|account|password|access|invite|get in|join)\b/i;
 
-function context(brief: Brief, version: number, transcript: Line[], answer: string) {
+function batchText(b: Batch) {
+  const lines = b.questions.map((q) => {
+    const a = b.answers.find((x) => x.id === q.id);
+    const picked = a?.selected.length ? a.selected.join('; ') : '';
+    const other = a?.other.trim() ?? '';
+    const answer = [picked && `picked: ${picked}`, other && `wrote: "${other}"`].filter(Boolean).join(' · ') || 'left blank — Studio decides (keep your default)';
+    return `- [${q.id} · ${q.dimension}] ${q.question}\n  options: ${q.options.map((o) => o.label).join(' | ')}${q.recommended ? ` (recommended: ${q.recommended})` : ''}\n  answer: ${answer}`;
+  });
+  return `<round number="${b.batch}">\n${lines.join('\n')}${b.note.trim() ? `\nAnything else they added: "${b.note.trim()}"` : ''}\n</round>`;
+}
+
+function context(brief: Brief, version: number, input: Input, canAsk: boolean) {
   const cov = coverage(brief);
   const items = lint(brief);
-  const stage = stageOf(brief, cov);
   const dims = DIMENSIONS.map((d) => `${d.label} ${cov.byDimension[d.key]}%`).join(' · ');
-  const asked = transcript.filter((m) => m.role === 'STUDIO');
-  const recent = asked.slice(-3).map((m) => m.dimension ?? '?').join(', ') || 'none yet';
   const c = brief.context;
+  const rounds = input.batches.length;
+  const task = input.legacy.length && input.mode === 'open'
+    ? 'This is an older interview that asked one question at a time and never finished. Read the description and the whole transcript, write the read-back, record everything in the Brief, fill professional defaults, then judge: ask one round of what is still truly open, or finish.'
+    : input.mode === 'open'
+      ? `Read the whole description and judge what it settles, what it implies and what it leaves open. Write your read-back, record everything in the Brief with professional defaults, then ${canAsk ? 'ask one round (ask_batch) with every essential question still open — or finish if the description truly settles everything that matters' : 'finish'}.`
+      : `The person answered round ${rounds}. Write a short read-back of what their answers settle, record them in the Brief (interpret typed answers professionally; a blank answer keeps your default), then judge: ${canAsk ? 'did the answers open new decisions, or leave something that changes the build vague? If so, ask one more round (ask_batch, with a reason). Otherwise finish.' : 'no more rounds can be asked; finish.'}`;
   return [
     `<brief version="${version}">\n${JSON.stringify(brief)}\n</brief>`,
-    `<profile persona="${c.persona}" depth="${c.depth}" depthChosenByPerson="${c.depthLocked}">industry: ${c.industry || '?'} · scale: ${c.scale || '?'} · today: ${c.today || '?'} · goals: ${c.goals || '?'}</profile>`,
-    appIndustryNotes(c.industry, brief.app.oneLiner),
-    `<stage number="${stage.number}" of="${stage.of}">${stage.label}${stage.focus ? ` — focus: ${stage.focus}` : ''}</stage>`,
-    `<progress>${asked.length} question${asked.length === 1 ? '' : 's'} asked so far; target for ${c.depth} depth${c.depthLocked ? ' (chosen by the person — keep it)' : ''} is ${DEPTH_TARGET[c.depth]}. Last asked about: ${recent}.</progress>`,
+    `<profile persona="${c.persona}">industry: ${c.industry || '?'} · scale: ${c.scale || '?'} · today: ${c.today || '?'} · goals: ${c.goals || '?'}</profile>`,
+    appIndustryNotes(c.industry, brief.app.oneLiner || input.opening.slice(0, 400)),
     `<coverage total="${cov.total}%">${dims}.</coverage>`,
     `<lint>${items.length ? items.map((i) => `${i.level}: ${i.section} — ${i.message}`).join('\n') : 'none'}</lint>`,
-    `<transcript>\n${transcript.map((m) => (m.role === 'STUDIO' ? `Studio [${m.dimension ?? '?'}]: ${m.text}` : `Person: ${m.text}`)).join('\n')}\n</transcript>`,
-    `<latest_answer>\n${answer}\n</latest_answer>`,
-    'Record what the latest answer tells you with update_brief, then call ask with the next question.',
+    `<description chars="${input.opening.length}">\n${input.opening}\n</description>`,
+    input.legacy.length ? `<earlier_interview>\n${input.legacy.map((m) => (m.role === 'STUDIO' ? `Studio: ${m.text}` : `Person: ${m.text}`)).join('\n')}\n</earlier_interview>` : '',
+    ...input.batches.map(batchText),
+    `<rounds asked="${rounds}" />`,
+    `<task>${task}</task>`,
   ].filter(Boolean).join('\n\n');
 }
 
@@ -90,13 +135,57 @@ async function main() {
 
   const input = inputSchema.parse(JSON.parse(readFileSync(process.argv[i + 1], 'utf8')));
   let brief = briefSchema.parse(input.brief);
-  // A depth the person picked is theirs: patches may not change it.
-  const lockedDepth = brief.context.depthLocked ? brief.context.depth : null;
-  let asked = false;
+  const asked = input.batches.length;
+  const round = asked + 1;
+  const canAsk = asked < MAX_ROUNDS;
+  let ended: 'asked' | 'finished' | null = null;
+
+  /* ---------- live: the read-back as it is written, what is noted, each question as it is written ---------- */
+
+  let said = '';
+  const sayBlocks = new Map<string, number>();
+  const onSayDelta = (text: string, block: string) => {
+    if (ended) return;
+    const seen = sayBlocks.get(block);
+    if (seen === undefined && said) { said += '\n\n'; out({ type: 'say', text: '\n\n' }); }
+    const from = seen ?? 0;
+    const add = text.slice(from);
+    if (!add) return;
+    sayBlocks.set(block, text.length);
+    said += add;
+    out({ type: 'say', text: add });
+  };
+  const notedIn = new Map<string, number>();
+  const askedIn = new Map<string, number>();
+  const onDraft = (name: string, inputText: string, block: string) => {
+    if (ended) return;
+    const v = partialJson(inputText) as { patches?: { path?: string; value_json?: string }[]; questions?: unknown[] } | undefined;
+    if (name === 'update_brief' && Array.isArray(v?.patches)) {
+      for (let n = notedIn.get(block) ?? 0; n < v.patches.length; n++) {
+        const p = v.patches[n];
+        notedIn.set(block, n + 1);
+        if (!p?.path || typeof p.value_json !== 'string') continue;
+        let value: unknown;
+        try { value = JSON.parse(p.value_json); } catch { continue; }
+        const text = describePatch(p.path, value);
+        if (text) out({ type: 'noted', text });
+      }
+    }
+    if (name === 'ask_batch' && Array.isArray(v?.questions)) {
+      for (let n = askedIn.get(block) ?? 0; n < v.questions.length; n++) {
+        const q = interviewQuestionSchema.safeParse(v.questions[n]);
+        if (!q.success) break; // not whole yet: shown on a later draft
+        askedIn.set(block, n + 1);
+        out({ type: 'question', round, index: n, question: q.data });
+      }
+    }
+  };
+
+  /* ---------- tools ---------- */
 
   const updateBrief = tool(
     'update_brief',
-    'Apply changes to the Brief. Each patch sets the value at a dot path ("-" appends to an array); value_json is the new value as JSON text. Returns the new coverage, the current interview stage and its focus, and any lint problems.',
+    'Apply changes to the Brief. Each patch sets the value at a dot path ("-" appends to an array); value_json is the new value as JSON text. Returns the new coverage and any lint problems.',
     { patches: z.array(z.object({ path: z.string().min(1), value_json: z.string() })) },
     async ({ patches }) => {
       const rejected: { path: string; reason: string }[] = [];
@@ -104,8 +193,6 @@ async function main() {
       for (const p of patches) {
         let value: unknown;
         try { value = JSON.parse(p.value_json); } catch { rejected.push({ path: p.path, reason: 'value_json is not valid JSON' }); continue; }
-        if (lockedDepth && /^context\.(depth|depthLocked)$/.test(p.path)) { rejected.push({ path: p.path, reason: 'the person chose this depth; keep it' }); continue; }
-        if (lockedDepth && p.path === 'context' && value && typeof value === 'object') value = { ...value, depth: lockedDepth, depthLocked: true };
         try {
           brief = applyPatch(brief, { path: p.path, value });
           applied++;
@@ -118,88 +205,149 @@ async function main() {
       const cov = coverage(brief);
       out({ type: 'coverage', ...cov });
       const items = lint(brief);
-      const stage = stageOf(brief, cov);
       const report = {
         applied, rejected, coverage: cov.total, byDimension: cov.byDimension,
-        stage: `${stage.number} of ${stage.of}: ${stage.label}`, focus: stage.focus,
         blocking: items.filter((x) => x.level === 'blocking').map((x) => `${x.section}: ${x.message}`),
         advisory: items.filter((x) => x.level === 'advisory').map((x) => `${x.section}: ${x.message}`).slice(0, 8),
-        // asks the Brief's own words hold that `components` doesn't yet: record each
         ...(unrecordedComponents(brief).length ? { unrecordedComponents: unrecordedComponents(brief) } : {}),
       };
-      return { content: [{ type: 'text', text: JSON.stringify(report) }], isError: applied === 0 && rejected.length > 0 };
+      return { content: [{ type: 'text' as const, text: JSON.stringify(report) }], isError: applied === 0 && rejected.length > 0 };
     },
   );
 
-  const earlier = input.transcript.filter((m) => m.role === 'STUDIO');
-  let repeatsRejected = 0;
-  let tooLongRejected = false;
+  const earlier = input.batches.flatMap((b) => b.questions);
+  let askRejected = 0;
 
-  const ask = tool(
-    'ask',
-    'Finish the turn: the one next question (≤ 2 sentences, plus an optional one-sentence recap when the stage changes; plain words, no preamble), the dimension it is about, and 2–4 short ready-to-send answers.',
-    { question: z.string(), dimension: z.enum(DIMENSION_KEYS), suggestions: z.array(z.string()) },
-    async ({ question, dimension, suggestions }) => {
-      // A question that mostly repeats an earlier one is sent back (twice at most, so a turn always ends).
-      const twin = earlier.find((m) => overlap(question, m.text) >= REPEAT_AT);
-      if (!asked && twin && repeatsRejected < 2) {
-        repeatsRejected++;
-        return { content: [{ type: 'text', text: `That repeats an earlier question ("${twin.text.slice(0, 160)}"), which is already answered. Ask about something else, then call ask again.` }], isError: true };
+  /** Why a form can't be shown as it is, or null. */
+  function formProblem(questions: InterviewQuestion[], reason: string | undefined): string | null {
+    if (!questions.length) return 'A round needs at least one question; with nothing to ask, call finish instead.';
+    if (questions.length > MAX_QUESTIONS) return `At most ${MAX_QUESTIONS} questions in one round; keep the ones that change the build most, and decide or defer the rest.`;
+    if (asked > 0 && !reason?.trim()) return 'A further round needs a reason: what the answers opened, or what is still vague and changes the build. If nothing is, call finish.';
+    const ids = new Set<string>();
+    for (const q of questions) {
+      if (ids.has(q.id)) return `Two questions share the id "${q.id}".`;
+      ids.add(q.id);
+      if (q.header.length > 16) return `The header "${q.header}" is ${q.header.length} characters; keep it to 16 or fewer (a noun: "Payments", "Sign-in").`;
+      if (q.dimension === 'demo') return 'Never ask about demo data: invent believable people and activity yourself.';
+      const filler = q.options.find((o) => FILLER.test(o.label.trim()));
+      if (filler) return `Drop the option "${filler.label}": the form adds "Other" itself, and leaving a question blank already means Studio decides.`;
+      const guest = q.options.find((o) => GUEST.test(`${o.label} ${o.description}`));
+      if (guest) return `"${guest.label}": visitors who aren't signed in can only browse and sign up — anything they place, book or send needs an account. Offer a quick sign-up instead, and keep the question about what can be built.`;
+      const social = q.options.find((o) => SOCIAL.test(`${o.label} ${o.description}`));
+      if (social) return `"${social.label}": Studio's apps sign people in with an email and a password (and, if wanted, a link by email) — Google, Apple and other social sign-in can't be built. Offer only what can.`;
+      const n = q.question.trim().split(/\s+/).length;
+      if (n > MAX_WORDS) return `"${q.question.slice(0, 80)}…" is ${n} words; keep each question under ${MAX_WORDS} (one sentence).`;
+      const twin = [...earlier, ...questions.filter((x) => x !== q)].find((x) => overlap(q.question, x.question) >= REPEAT_AT);
+      if (twin) return `"${q.question.slice(0, 80)}" repeats "${twin.question.slice(0, 80)}". Ask each thing once.`;
+    }
+    return null;
+  }
+
+  const askBatch = tool(
+    'ask_batch',
+    `End this run by showing the person ONE round: every question still truly open at this point (1–${MAX_QUESTIONS}), all at once. Each: a camelCase id, a header (≤ 16 characters), one specific sentence, the brief dimension it settles, 2–4 options (label ≤ 5 words; description = what Studio builds if chosen; your default first and named in recommended), multiSelect when several can apply. The form adds "Other" itself. Record your defaults in the Brief BEFORE asking, so a blank answer keeps them. recap: your read-back (what you understood / what the last answers settled), 2–3 plain sentences — the words you wrote before your tool calls are used when you leave it out.`,
+    {
+      recap: z.string().optional(),
+      questions: z.array(interviewQuestionSchema),
+      reason: z.string().optional().describe('For a round after the first: what the answers opened, or what is still vague and changes the build.'),
+    },
+    async ({ recap, questions, reason }) => {
+      if (ended) return reply('The run is over; stop here.');
+      if (!canAsk) return reply('No more rounds can be asked: decide the rest yourself, then call finish.', true);
+      // the description doesn't say how anyone gets in: that is asked first, never assumed
+      const signInOpen = input.mode === 'open' && !input.legacy.length && asked === 0 && !SAYS_SIGN_IN.test(input.opening);
+      const asksSignIn = questions.some((q) => ASKS_SIGN_IN.test(`${q.header} ${q.question}`));
+      const why = signInOpen && !asksSignIn
+        ? 'The description never says how anyone gets in, so sign-in is not settled: add a "Sign-in" question first (for a one-person tool: No sign-in / Just me, with a password / Me, plus people I invite; for a team: how each kind of person gets an account). Never assume it.'
+        : formProblem(questions, reason);
+      if (why && askRejected < 2) {
+        askRejected++;
+        out({ type: 'retract' }); // the questions shown while it was written are taken back
+        askedIn.clear();
+        return reply(`${why} Fix it and call ask_batch again.`, true);
       }
-      const length = question.trim().split(/\s+/).length;
-      if (!asked && length > MAX_WORDS && !tooLongRejected) {
-        tooLongRejected = true;
-        return { content: [{ type: 'text', text: `That question is ${length} words; keep it under ${MAX_WORDS} (at most three sentences). Drop the details the person doesn't need to decide — the brief already records them — and call ask again.` }], isError: true };
-      }
-      if (!asked && question.trim()) {
-        asked = true;
-        out({ type: 'ask', question: question.trim(), dimension, suggestions: suggestions.map((s) => s.trim()).filter(Boolean).slice(0, 4) });
-      }
-      const lastTwo = earlier.slice(-2).map((m) => m.dimension);
-      const note = lastTwo.length === 2 && lastTwo.every((d) => d === dimension) ? ' (Note: that is the third question in a row on this topic; move on next time.)' : '';
-      return { content: [{ type: 'text', text: `ok — the turn is over; stop here.${note}` }] };
+      const keep = questions.slice(0, MAX_QUESTIONS)
+        .map((q) => {
+          const options = q.options.filter((o) => !FILLER.test(o.label.trim()));
+          // a recommendation that names no option (a reworded label) is the first option, which is where it belongs
+          const recommended = q.recommended && options.some((o) => o.label === q.recommended) ? q.recommended : options[0]?.label;
+          return { ...q, options, recommended };
+        })
+        .filter((q) => q.options.length >= 2);
+      if (!keep.length) return reply('Nothing left to ask: call finish.', true);
+      ended = 'asked';
+      out({ type: 'questions', recap: (recap?.trim() || said.trim()).slice(0, 1200), questions: keep });
+      return reply('ok — the round is shown; the run is over. Stop here.');
     },
   );
 
-  const abort = new AbortController();
-  for (const sig of ['SIGTERM', 'SIGINT'] as const) process.on(sig, () => abort.abort());
+  let finishRejected = 0;
+  let shortChecked = false;
+  const finish = tool(
+    'finish',
+    'End the interview: the Brief is complete and buildable, and nothing that changes the build is a guess. summary: two plain sentences on what the app will do. decided: up to 6 short lines naming the notable decisions you made that the person may want to check ("Customers book without an account").',
+    { summary: z.string(), decided: z.array(z.string()).default([]) },
+    async ({ summary, decided }) => {
+      if (ended) return reply('The run is over; stop here.');
+      // nobody said how people get in, and nothing was asked: sign-in is a question, never an assumption
+      if (input.mode === 'open' && !input.legacy.length && asked === 0 && canAsk && !SAYS_SIGN_IN.test(input.opening) && !shortChecked) {
+        shortChecked = true;
+        return reply('The description never says how anyone gets in, so sign-in is not settled. Call ask_batch with a "Sign-in" question first (for a one-person tool: No sign-in / Just me, with a password / Me, plus people I invite), plus anything else still open.', true);
+      }
+      // a short description finished without a single question: once, make sure it truly settles what matters
+      if (input.mode === 'open' && !input.legacy.length && asked === 0 && canAsk && input.opening.trim().length < SHORT && !shortChecked) {
+        shortChecked = true;
+        return reply(`The description is ${input.opening.trim().length} characters. A real consultant would not build from it without asking: who uses it and how they get in, what it keeps and how the work moves are usually open in a description this short. Unless the description truly settles each of them, call ask_batch with the essential questions now (your defaults are already in the Brief). Finish only if it really settles them.`, true);
+      }
+      // the one-liner is Studio's own sentence, never the person's raw request (typos, "I wanted…") left in place
+      const one = brief.app.oneLiner.trim();
+      const raw = input.opening.trim();
+      if ((!one || raw.startsWith(one.replace(/…$/, '')) || one.split(/\s+/).length > 30 || /^(i|we)\b/i.test(one)) && finishRejected < 2) {
+        finishRejected++;
+        return reply('app.oneLiner is still the person\'s request (or too long). Rewrite it with update_brief as one plain sentence of at most 25 words saying what the app does, in your words ("A private place to keep your tasks and notes, with due dates and priorities"), then call finish again.', true);
+      }
+      const cov = coverage(brief);
+      const items = lint(brief);
+      const noSignIn = brief.roles.filter((r) => !brief.access.signUp.some((s) => s.role === r.key)).map((r) => r.label);
+      if ((cov.total < APPROVE_AT || isBlocked(items) || noSignIn.length) && finishRejected < 2) {
+        finishRejected++;
+        const gaps = [
+          ...(noSignIn.length ? [`sign-in: say how ${noSignIn.join(', ')} get${noSignIn.length === 1 ? 's' : ''} an account (access.signUp)`] : []),
+          ...items.filter((x) => x.level === 'blocking').map((x) => `blocking — ${x.section}: ${x.message}`),
+          ...DIMENSIONS.filter((d) => cov.byDimension[d.key] < 100).map((d) => `${d.label} ${cov.byDimension[d.key]}%`),
+        ];
+        return reply(`The Brief isn't buildable yet (coverage ${cov.total}%, needs ${APPROVE_AT}%): ${gaps.join('; ')}. Fill these with professional defaults via update_brief (an optional part the app doesn't need goes in notNeeded), then call finish again.`, true);
+      }
+      ended = 'finished';
+      out({ type: 'finish', summary: summary.trim(), decided: decided.map((d) => d.trim()).filter(Boolean).slice(0, 6), coverage: cov.total });
+      return reply('ok — the interview is done. Stop here.');
+    },
+  );
 
-  const options: Options = {
+  const tools = canAsk ? [updateBrief, askBatch, finish] : [updateBrief, finish];
+  const agent: Agent = {
+    name: 'interviewer',
     model: MODEL,
-    cwd: process.cwd(),
-    settingSources: [], // no CLAUDE.md, no project settings: the interviewer's rules are its own
-    systemPrompt: SYSTEM,
-    tools: [], // no built-in tools at all — only the two below
-    mcpServers: { studio: createSdkMcpServer({ name: 'studio', version: '1.0.0', tools: [updateBrief, ask] }) },
-    allowedTools: ['mcp__studio__update_brief', 'mcp__studio__ask'],
-    strictMcpConfig: true,
-    permissionMode: 'default',
-    thinking: { type: 'adaptive' },
-    effort: 'medium', // sharper, industry-aware questions; a few seconds slower per turn
-    maxTurns: 8,
-    abortController: abort,
-    // the prompt and the conversation are cached for 5 minutes (a write costs 1.25× input, an hour's 2×): the next
-    // answer comes within minutes and each read keeps the cache alive (the default on a Claude plan is an hour)
-    env: { ...claudeEnv(), CLAUDE_CODE_PROMPT_CACHE_TTL: '5m', CLAUDE_CODE_MESSAGES_PROMPT_CACHE_TTL: '5m' },
+    system: SYSTEM,
+    tools: tools.map(def),
+    maxTurns: 20,
+    // reading a whole description and judging what is open deserves more thought than recording answers
+    effort: input.mode === 'open' ? 'high' : 'medium',
+    endAfter: (name) => name === 'ask_batch' || name === 'finish',
+    onSayDelta,
+    onDraft,
+    stream: true,
   };
 
   try {
-    for await (const m of query({ prompt: context(brief, input.version, input.transcript, input.answer), options })) {
-      if (m.type === 'result') {
-        out({ type: 'usage', turns: m.num_turns, costUsd: m.total_cost_usd, spend: spendOf(m.modelUsage) });
-        if (m.subtype !== 'success' && !asked) out({ type: 'error', message: 'The interviewer stopped before asking the next question. Send your answer again.' });
-      }
-    }
+    await run(agent, context(brief, input.version, input, canAsk), `interview-${round}`);
   } catch (e) {
-    if (abort.signal.aborted) process.exit(2);
     const msg = (e as Error).message ?? String(e);
     log(msg);
-    out({ type: 'error', message: /login|auth|credential|401|403/i.test(msg)
-      ? 'Claude Code isn’t signed in on this machine. Run `claude` in a terminal and /login with your Claude account, then try again.'
-      : 'The interview stopped unexpectedly. Send your answer again.' });
-    process.exit(1);
+    if (!ended) out({ type: 'error', message: /signed in|login/i.test(msg) ? msg : 'Studio stopped unexpectedly while writing the brief. Try again.' });
+    process.exit(ended ? (ended === 'finished' ? 0 : 3) : 1);
   }
-  process.exit(asked ? 0 : 2);
+  process.exit(ended === 'finished' ? 0 : ended === 'asked' ? 3 : 2);
 }
 
-main().catch((e) => { log((e as Error).stack ?? String(e)); out({ type: 'error', message: 'The interview stopped unexpectedly. Send your answer again.' }); process.exit(1); });
+main().catch((e) => { log((e as Error).stack ?? String(e)); out({ type: 'error', message: 'Studio stopped unexpectedly while writing the brief. Try again.' }); process.exit(1); });

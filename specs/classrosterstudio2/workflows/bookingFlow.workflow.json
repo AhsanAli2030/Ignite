@@ -1,0 +1,26 @@
+{"kind": "stateMachine", "name": "bookingFlow", "subject": "Booking", "initial": "BOOKED", "states": ["BOOKED", "ATTENDED", "NO_SHOW", "CANCELLED"], "final": ["ATTENDED", "NO_SHOW", "CANCELLED"], "transitions": [
+  {"action": "markAttended", "label": "Mark attended", "from": ["BOOKED"], "to": "ATTENDED", "roles": "TRAINER|OWNER"},
+  {"action": "markNoShow", "label": "Mark no-show", "from": ["BOOKED"], "to": "NO_SHOW", "roles": "TRAINER|OWNER"},
+  {
+    "action": "cancelBooking",
+    "label": "Cancel booking",
+    "from": ["BOOKED"],
+    "to": "CANCELLED",
+    "roles": "MEMBER|OWNER|system",
+    "pre": {"where": [
+      {
+        "test": {"any": [
+          {"$actor.role": ["OWNER", "system"]},
+          {"$row.session.startsAt": {"gt": {"shift": ["$now", "PT2H"]}}}
+        ]},
+        "message": "Bookings can only be cancelled up to 2 hours before the class starts."
+      }
+    ]},
+    "effects": [
+      {"set": {"cancelledAt": "$now"}},
+      {"adjust": "Session", "id": "$row.session", "field": "seatsTaken", "by": -1, "min": 0, "message": "Count error"}
+    ],
+    "ui": {"confirm": "Cancel this booking?", "danger": true},
+    "implements": ["R4"]
+  }
+]}

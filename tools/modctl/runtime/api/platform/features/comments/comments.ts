@@ -142,10 +142,10 @@ export class CommentsService {
         data: { entity: meta.name, recordId, workspaceId: (row.workspaceId as string | undefined) ?? null, authorId: actor.id, parentId: parent?.id ?? null, body, mentions: readers },
       });
       if (readers.length) {
-        await this.rt.notifications.send(tx as never, { users: readers }, { title: `${me.get(actor.id)} mentioned you on ${label}`, body: plain.slice(0, 200), entity: meta.name, recordId, kind: 'mentions', actorId: actor.id });
+        await this.rt.notifications?.send(tx as never, { users: readers }, { title: `${me.get(actor.id)} mentioned you on ${label}`, body: plain.slice(0, 200), entity: meta.name, recordId, kind: 'mentions', actorId: actor.id });
       }
       if (parent && parent.authorId !== actor.id && !readers.includes(parent.authorId) && (await this.mayRead(parent.authorId, meta, row))) {
-        await this.rt.notifications.send(tx as never, { users: [parent.authorId] }, { title: `${me.get(actor.id)} replied on ${label}`, body: plain.slice(0, 200), entity: meta.name, recordId, kind: 'comments', actorId: actor.id });
+        await this.rt.notifications?.send(tx as never, { users: [parent.authorId] }, { title: `${me.get(actor.id)} replied on ${label}`, body: plain.slice(0, 200), entity: meta.name, recordId, kind: 'comments', actorId: actor.id });
       }
       return c;
     }, TX_OPTS);

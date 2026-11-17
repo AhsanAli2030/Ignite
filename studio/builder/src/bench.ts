@@ -200,11 +200,12 @@ async function main() {
   const changes = flag('changes') ? readFileSync(flag('changes')!, 'utf8').split('\n').map((l) => l.trim()).filter((l) => l && !l.startsWith('#')) : [];
   const t0 = Date.now();
 
-  const project = await api<{ slug: string; name: string }>('/studio/projects', { method: 'POST', body: { line: `${brief.app?.oneLiner ?? brief.app?.name} (Studio benchmark)`, depth: brief.context?.depth } });
+  // the brief is supplied whole: no interview is run (an app's interview would read the description and write its own)
+  const project = await api<{ slug: string; name: string }>('/studio/projects', { method: 'POST', body: { line: `${brief.app?.oneLiner ?? brief.app?.name} (Studio benchmark)`, interview: false } });
   const slug = project.slug;
   progress(`project ${slug}`);
   await api(`/studio/projects/${slug}`, { method: 'PATCH', body: { name: `${brief.app?.name ?? slug} · bench` } });
-  // the opening question is written as the project is made: the brief is put in place after it
+  // an older API still opens an interview as the project is made: the brief is put in place after it
   for (let i = 0; i < 60; i++) {
     const p = await api<{ thinking?: boolean }>(`/studio/projects/${slug}`);
     if (!p.thinking) break;

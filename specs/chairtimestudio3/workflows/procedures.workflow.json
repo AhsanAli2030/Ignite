@@ -1,0 +1,33 @@
+{"kind": "procedures", "procedures": [
+  {
+    "name": "createTreatment",
+    "label": "Add treatment",
+    "roles": "RECEPTION",
+    "input": {"name": {"type": "string", "required": true, "label": "Name"}, "description": {"type": "text", "label": "Description"}, "durationMinutes": {"type": "int", "required": true, "min": 5, "max": 480, "label": "Duration (minutes)"}, "price": {"type": "money", "min": 0, "label": "Price"}, "bookableOnline": {
+      "type": "boolean",
+      "label": "Bookable online",
+      "default": true
+    }},
+    "steps": [
+      {
+        "create": "Treatment",
+        "data": {"name": "$input.name", "description": "$input.description", "durationMinutes": "$input.durationMinutes", "price": "$input.price", "bookableOnline": "$input.bookableOnline"},
+        "as": "t"
+      }
+    ],
+    "returns": {"id": "$t.id", "message": "Treatment added."}
+  },
+  {
+    "name": "updateTreatment",
+    "label": "Change duration and price",
+    "subject": "Treatment",
+    "roles": "RECEPTION",
+    "input": {"durationMinutes": {"type": "int", "required": true, "min": 5, "max": 480, "label": "Duration (minutes)"}, "price": {
+      "type": "money",
+      "min": 0,
+      "label": "Price"
+    }},
+    "steps": [{"set": {"durationMinutes": "$input.durationMinutes", "price": "$input.price"}}],
+    "ui": {"successToast": "Treatment updated."}
+  }
+]}

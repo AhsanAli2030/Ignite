@@ -34,6 +34,11 @@ export interface AutoseedOpts {
   password?: string;
   /** Values for the fields people read, by entity and field (seed/names.json), used in order instead of the word lists. */
   names?: SeedNames;
+  /**
+   * false: no demo user for the built-in ADMIN (an app whose roles come from a brief with no administrator; the base
+   * seed's platform account still exists). Default: one, as for every other role.
+   */
+  admin?: boolean;
 }
 
 export type SeedNames = Record<string, Record<string, string[]>>;
@@ -403,10 +408,11 @@ export function autoseed(model: AppModel, opts: AutoseedOpts = {}): AutoseedResu
     return u;
   };
 
-  // One demo user per role (the base USER role only if the app uses it).
+  // One demo user per role (the base USER role only if the app uses it; ADMIN unless the app has no administrator).
   const demo = new Map<string, SeedUser>();
   for (const role of model.roles) {
     if (role.chassis && role.name === 'USER') continue;
+    if (role.chassis && role.name === 'ADMIN' && opts.admin === false) continue;
     const given = opts.people?.find((p) => p.role.toUpperCase() === role.name)?.name.trim().split(/\s+/);
     const person = given?.length ? { first: given[0], last: given.slice(1).join(' ') || ur.pick(L.LAST_NAMES) } : undefined;
     demo.set(role.name, newUser(role.name, person));

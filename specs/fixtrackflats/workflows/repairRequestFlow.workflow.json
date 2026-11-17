@@ -1,0 +1,295 @@
+{
+  "kind": "stateMachine",
+  "name": "repairRequestFlow",
+  "label": "Repair request",
+  "subject": "RepairRequest",
+  "initial": "NEW",
+  "states": ["NEW", "ASSIGNED", "QUOTE_PENDING", "IN_PROGRESS", "ON_HOLD", "COMPLETED", "CLOSED", "CANCELLED"],
+  "final": ["CLOSED", "CANCELLED"],
+  "transitions": [
+    {
+      "action": "assign",
+      "label": "Assign contractor",
+      "from": ["NEW", "ON_HOLD"],
+      "to": "ASSIGNED",
+      "roles": "MANAGER",
+      "pre": {"requireFields": ["contractor"], "where": [
+        {"test": {"$row.contractor.active": true}, "message": "Only active contractors can be assigned"}
+      ]},
+      "effects": [
+        {"set": {"contractorUser": "$row.contractor.user"}},
+        {"notify": {"to": "$row.contractor.user", "title": "New job assigned: {title}", "kind": "jobs"}},
+        {"notify": {"to": "$row.tenantUser", "title": "A contractor has been assigned to {title}", "kind": "progress"}}
+      ],
+      "implements": ["R4", "R28", "R25"]
+    },
+    {
+      "action": "decline",
+      "label": "Decline job",
+      "from": ["ASSIGNED"],
+      "to": "NEW",
+      "roles": "CONTRACTOR",
+      "pre": {"requireNote": "Why are you declining this job?"},
+      "effects": [
+        {"set": {"contractor": null, "contractorUser": null, "declineReason": "$note"}},
+        {"notify": {"to": {"roles": ["MANAGER"]}, "title": "Job declined: {title}", "body": "{$note}", "kind": "jobs"}}
+      ],
+      "implements": ["R18", "R24"]
+    },
+    {
+      "action": "start",
+      "label": "Start work",
+      "from": ["ASSIGNED"],
+      "to": "IN_PROGRESS",
+      "roles": "CONTRACTOR",
+      "pre": {"where": [
+        {
+          "test": {"any": [
+            {"$row.quoteApprovedAt": {"isNull": false}},
+            {"$row.quoteAmount": {"isNull": true}},
+            {"$row.quoteAmount": {"lte": 25000}}
+          ]},
+          "message": "Jobs over the £250 approval limit need an approved quote before work starts"
+        }
+      ]},
+      "effects": [{"notify": {"to": "$row.tenantUser", "title": "Work has started on {title}", "kind": "progress"}}],
+      "implements": ["R5", "R13", "R26"]
+    },
+    {
+      "action": "submitQuote",
+      "label": "Submit quote",
+      "from": ["ASSIGNED"],
+      "to": "QUOTE_PENDING",
+      "roles": "CONTRACTOR",
+      "pre": {"requireNote": "Describe the work being quoted", "requireFields": ["quoteAmount"], "where": [
+        {"test": {"$row.quoteAmount": {"gt": 0}}, "message": "A quote must be more than £0.00"}
+      ]},
+      "effects": [
+        {"set": {"quoteApprovedAt": null, "quoteNote": "$note"}},
+        {"notify": {
+          "to": {"roles": ["MANAGER"]},
+          "title": "Quote submitted for {title}",
+          "body": "{$note}",
+          "kind": "approvals"
+        }}
+      ],
+      "implements": ["R14", "R31", "R24"]
+    },
+    {
+      "action": "approveQuote",
+      "label": "Approve quote",
+      "from": ["QUOTE_PENDING"],
+      "to": "IN_PROGRESS",
+      "roles": "MANAGER",
+      "effects": [
+        {"set": {"quoteApprovedAt": "$now"}},
+        {"notify": {"to": "$row.contractor.user", "title": "Quote approved for {title}", "kind": "approvals"}}
+      ],
+      "implements": ["R15", "R25"]
+    },
+    {
+      "action": "rejectQuote",
+      "label": "Send quote back",
+      "from": ["QUOTE_PENDING"],
+      "to": "ASSIGNED",
+      "roles": "MANAGER",
+      "pre": {"requireNote": "What needs to change?"},
+      "effects": [
+        {"notify": {
+          "to": "$row.contractor.user",
+          "title": "Quote sent back for {title}",
+          "body": "{$note}",
+          "kind": "approvals"
+        }}
+      ],
+      "implements": ["R34", "R25"]
+    },
+    {
+      "action": "hold",
+      "label": "Put on hold",
+      "from": ["IN_PROGRESS"],
+      "to": "ON_HOLD",
+      "roles": "CONTRACTOR|MANAGER",
+      "pre": {"requireNote": "Why is the job on hold?"},
+      "effects": [
+        {"set": {"holdReason": "$note"}},
+        {"notify": {"to": {"roles": ["MANAGER"]}, "title": "Job on hold: {title}", "body": "{$note}", "kind": "jobs"}}
+      ],
+      "implements": ["R33", "R24"]
+    },
+    {
+      "action": "resume",
+      "label": "Resume work",
+      "from": ["ON_HOLD"],
+      "to": "IN_PROGRESS",
+      "roles": "CONTRACTOR|MANAGER",
+      "effects": [
+        {"set": {"holdReason": null}},
+        {"notify": {"to": "$row.tenantUser", "title": "Work has resumed on {title}", "kind": "progress"}}
+      ],
+      "implements": ["R33"]
+    },
+    {
+      "action": "complete",
+      "label": "Mark complete",
+      "from": ["IN_PROGRESS"],
+      "to": "COMPLETED",
+      "roles": "CONTRACTOR",
+      "input": {"finalCost": {"type": "money", "min": 0, "label": "Final cost"}},
+      "pre": {"requireNote": "Describe the work done"},
+      "effects": [
+        {"set": {
+          "completedAt": "$now",
+          "completionNote": "$note",
+          "finalCost": {"coalesce": ["$input.finalCost", "$row.finalCost"]}
+        }},
+        {"notify": {
+          "to": "$row.tenantUser",
+          "title": "{title} is marked complete: please confirm it is fixed",
+          "kind": "progress"
+        }}
+      ],
+      "implements": ["R5", "R6", "R11", "R26", "R31"]
+    },
+    {"action": "confirmFixed", "label": "Confirm fixed", "from": ["COMPLETED"], "to": "CLOSED", "roles": "TENANT|MANAGER", "effects": [{"set": {"closedAt": "$now"}}], "implements": ["R22"]},
+    {
+      "action": "closeNoResponse",
+      "label": "Close - tenant not responding",
+      "from": ["COMPLETED"],
+      "to": "CLOSED",
+      "roles": "MANAGER",
+      "pre": {"requireNote": "Note why this is closed without tenant confirmation", "where": [
+        {"test": {"$row.completedAt": {"lt": {"shift": ["$now", {"days": -7}]}}}, "message": "A completed job can only be closed without the tenant after 7 days"}
+      ]},
+      "effects": [{"set": {"closedAt": "$now", "closeNote": "$note"}}],
+      "implements": ["R17"]
+    },
+    {
+      "action": "reopen",
+      "label": "Not fixed - reopen",
+      "from": ["COMPLETED", "CLOSED"],
+      "to": "ASSIGNED",
+      "roles": "TENANT|MANAGER",
+      "pre": {"requireNote": "What is still wrong?"},
+      "effects": [
+        {"set": {"completedAt": null, "closedAt": null, "reopenReason": "$note"}},
+        {"notify": {
+          "to": {"roles": ["MANAGER"]},
+          "title": "Reopened as not fixed: {title}",
+          "body": "{$note}",
+          "kind": "jobs"
+        }},
+        {"if": {"$row.contractor": {"isNull": false}}, "then": [
+          {"notify": {
+            "to": "$row.contractor.user",
+            "title": "Reopened as not fixed: {title}",
+            "body": "{$note}",
+            "kind": "jobs"
+          }}
+        ]}
+      ],
+      "implements": ["R19", "R24", "R25"]
+    },
+    {"action": "cancel", "label": "Cancel request", "from": ["NEW", "ASSIGNED", "QUOTE_PENDING"], "to": "CANCELLED", "roles": "TENANT|MANAGER", "pre": {"requireNote": "Why is it being cancelled?"}, "effects": [{"set": {"cancelledAt": "$now", "cancelReason": "$note"}}], "ui": {"confirm": "Cancel this repair request?", "danger": true}, "implements": ["R20", "R21"]}
+  ],
+  "procedures": [
+    {
+      "name": "reportRepair",
+      "label": "Report a repair",
+      "roles": "TENANT|MANAGER",
+      "input": {"tenancy": {"type": "ref", "entity": "Tenancy", "label": "Tenancy (office only)"}, "title": {"type": "string", "required": true, "max": 200, "label": "What is wrong"}, "description": {"type": "text", "required": true, "label": "Details"}, "category": {"type": "enumOf", "of": "RepairRequest.category", "required": true, "label": "Category"}, "priority": {"type": "enumOf", "of": "RepairRequest.priority", "required": true, "label": "Urgency"}, "accessNotes": {
+        "type": "string",
+        "max": 300,
+        "label": "Access / best times"
+      }},
+      "pre": {"where": [
+        {"test": {"any": [{"$input.tenancy": {"isNull": true}}, {"$actor.role": "MANAGER"}]}, "message": "Tenants can only report for their own flat", "status": 403}
+      ]},
+      "steps": [
+        {
+          "if": {"$input.tenancy": {"isNull": false}},
+          "then": [
+            {"find": "Tenancy", "id": "$input.tenancy", "as": "ten", "message": "Tenancy not found"},
+            {"assert": {"any": [{"$ten.endDate": {"isNull": true}}, {"$ten.endDate": {"gte": "$now"}}]}, "message": "This tenancy has ended, so new repairs can't be reported"},
+            {
+              "create": "RepairRequest",
+              "data": {"title": "$input.title", "description": "$input.description", "category": "$input.category", "priority": "$input.priority", "accessNotes": "$input.accessNotes", "unit": "$ten.unit", "reportedBy": "$ten.id", "tenantUser": "$ten.user"},
+              "as": "rr"
+            },
+            {"use": "alertOffice"}
+          ],
+          "else": [
+            {"find": "Tenancy", "where": {"user": "$actor.id"}, "orderBy": "startDate:desc", "as": "ten", "message": "No tenancy is linked to your account"},
+            {"assert": {"any": [{"$ten.endDate": {"isNull": true}}, {"$ten.endDate": {"gte": "$now"}}]}, "message": "Your tenancy has ended, so new repairs can't be reported"},
+            {
+              "create": "RepairRequest",
+              "data": {"title": "$input.title", "description": "$input.description", "category": "$input.category", "priority": "$input.priority", "accessNotes": "$input.accessNotes", "unit": "$ten.unit", "reportedBy": "$ten.id", "tenantUser": "$ten.user"},
+              "as": "rr"
+            },
+            {"use": "alertOffice"}
+          ]
+        }
+      ],
+      "ui": {"successToast": "Repair reported."},
+      "implements": ["R7", "R8", "R24", "R27"]
+    },
+    {
+      "name": "postUpdate",
+      "label": "Post an update",
+      "subject": "RepairRequest",
+      "roles": "CONTRACTOR|MANAGER",
+      "when": ["ASSIGNED", "QUOTE_PENDING", "IN_PROGRESS", "ON_HOLD", "COMPLETED"],
+      "input": {"note": {"type": "text", "required": true, "label": "Update"}, "visibleToTenant": {"type": "boolean", "label": "Visible to tenant", "default": true}, "scheduledVisit": {"type": "datetime", "label": "Scheduled visit"}},
+      "pre": {"where": [
+        {"test": {"any": [{"$actor.role": "MANAGER"}, {"$row.contractorUser": "$actor.id"}]}, "message": "Only the office or the assigned contractor can post updates", "status": 403},
+        {"test": {"any": [{"$actor.role": "MANAGER"}, {"$input.visibleToTenant": {"ne": false}}]}, "message": "Only the office can hide an update from the tenant", "status": 403}
+      ]},
+      "steps": [
+        {
+          "create": "JobUpdate",
+          "data": {"repairRequest": "$row.id", "author": "$actor.id", "note": "$input.note", "postedAt": "$now", "visibleToTenant": {"coalesce": ["$input.visibleToTenant", true]}},
+          "as": "ju"
+        },
+        {"if": {"$input.scheduledVisit": {"isNull": false}}, "then": [
+          {"set": {"scheduledVisit": "$input.scheduledVisit"}},
+          {"notify": {"to": "$row.tenantUser", "title": "A visit is scheduled for {title}", "kind": "progress"}}
+        ]},
+        {"if": {"$ju.visibleToTenant": true}, "then": [
+          {"notify": {
+            "to": "$row.tenantUser",
+            "title": "Update on {title}",
+            "body": "{$input.note}",
+            "kind": "progress"
+          }}
+        ]}
+      ],
+      "returns": {"id": "$ju.id", "message": "Update posted."},
+      "implements": ["R9", "R23", "R26", "R35"]
+    },
+    {
+      "name": "addFlat",
+      "label": "Add a flat",
+      "roles": "MANAGER",
+      "input": {"property": {"type": "ref", "entity": "Property", "required": true, "label": "Property"}, "flatNumber": {"type": "string", "required": true, "max": 40, "label": "Flat number"}, "floor": {"type": "int", "min": -2, "max": 100, "label": "Floor"}, "accessNotes": {"type": "text", "label": "Access notes"}},
+      "steps": [
+        {
+          "create": "Unit",
+          "data": {"property": "$input.property", "flatNumber": "$input.flatNumber", "floor": "$input.floor", "accessNotes": "$input.accessNotes"},
+          "as": "u"
+        }
+      ],
+      "returns": {"id": "$u.id", "message": "Flat added."}
+    }
+  ],
+  "fragments": {"alertOffice": [
+    {"notify": {"to": {"roles": ["MANAGER"]}, "title": "New repair reported: {$input.title}", "kind": "approvals"}},
+    {"if": {"$input.priority": ["URGENT", "EMERGENCY"]}, "then": [
+      {"notify": {
+        "to": {"roles": ["MANAGER"]},
+        "title": "{$input.priority} repair: {$input.title}",
+        "kind": "urgent",
+        "channels": ["app", "email"]
+      }}
+    ]}
+  ]}
+}

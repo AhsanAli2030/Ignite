@@ -1,0 +1,653 @@
+{
+  "version": 2,
+  "app": {
+    "name": "classrosterstudio",
+    "title": "ClassRoster",
+    "description": "Gym members book classes from a timetable, and trainers see exactly who is coming to each session.",
+    "currency": "USD",
+    "locale": "en-GB",
+    "timezone": "UTC",
+    "dev": {
+      "webPort": 5636,
+      "apiPort": 5637
+    }
+  },
+  "backend": {
+    "roles": [
+      {
+        "name": "OWNER",
+        "label": "Owner",
+        "staff": true,
+        "description": "Runs the gym: sets up the class timetable, manages trainers and members, sees attendance."
+      },
+      {
+        "name": "TRAINER",
+        "label": "Trainer",
+        "staff": true,
+        "description": "Teaches classes, sees who is booked into each of their sessions and marks attendance."
+      },
+      {
+        "name": "MEMBER",
+        "label": "Member",
+        "staff": false,
+        "description": "Browses the timetable, books and cancels class places, sees their own bookings."
+      }
+    ],
+    "scopes": [
+      {
+        "role": "MEMBER",
+        "principal": "Member",
+        "userField": "user",
+        "entities": [
+          {
+            "entity": "Booking",
+            "via": "member"
+          }
+        ]
+      }
+    ],
+    "entities": [
+      {
+        "model": "Trainer",
+        "label": [
+          "name"
+        ],
+        "fields": {
+          "user": {
+            "relation": "User",
+            "onDelete": "SetNull",
+            "optional": true,
+            "unique": true
+          },
+          "name": "string",
+          "bio": "text?",
+          "photo": "image?",
+          "phone": "phone?"
+        },
+        "api": {
+          "list": "OWNER|TRAINER|MEMBER",
+          "detail": "OWNER|TRAINER|MEMBER",
+          "create": "OWNER",
+          "update": "OWNER",
+          "delete": "OWNER"
+        }
+      },
+      {
+        "model": "Member",
+        "label": [
+          "name"
+        ],
+        "fields": {
+          "user": {
+            "relation": "User",
+            "onDelete": "Cascade",
+            "unique": true
+          },
+          "name": "string",
+          "email": "email!unique",
+          "phone": "phone?",
+          "joinedOn": "date=today",
+          "notes": "text?"
+        },
+        "api": {
+          "list": "OWNER",
+          "detail": "OWNER|MEMBER",
+          "update": "OWNER|MEMBER",
+          "delete": "OWNER"
+        }
+      },
+      {
+        "model": "GymClass",
+        "label": [
+          "title",
+          "startsAt"
+        ],
+        "fields": {
+          "title": "string",
+          "description": "text?",
+          "trainer": {
+            "relation": "Trainer",
+            "onDelete": "Restrict",
+            "inverse": "classes"
+          },
+          "startsAt": "datetime",
+          "endsAt": "datetime",
+          "room": "string?",
+          "capacity": "int",
+          "level": {
+            "values": [
+              "ALL_LEVELS",
+              "BEGINNER",
+              "INTERMEDIATE",
+              "ADVANCED"
+            ],
+            "optional": true
+          },
+          "repeat": "recurrence?",
+          "activeBookings": {
+            "count": "bookings",
+            "where": {
+              "state": [
+                "BOOKED"
+              ]
+            }
+          },
+          "placesLeft": {
+            "computed": "$row.capacity - $row.activeBookings",
+            "type": "int"
+          },
+          "cancelReason": "text?",
+          "cancelledAt": "datetime?",
+          "completedAt": "datetime?",
+          "bookedCount": "int"
+        },
+        "system": [
+          "cancelReason",
+          "cancelledAt",
+          "completedAt"
+        ],
+        "api": {
+          "list": "OWNER|TRAINER|MEMBER",
+          "detail": "OWNER|TRAINER|MEMBER",
+          "create": "OWNER",
+          "update": "OWNER",
+          "delete": "OWNER"
+        },
+        "invariants": [
+          {
+            "test": {
+              "$row.endsAt": {
+                "gt": "$row.startsAt"
+              }
+            },
+            "message": "The class must end after it starts"
+          },
+          {
+            "test": {
+              "$row.capacity": {
+                "gte": 1
+              }
+            },
+            "message": "A class needs at least one place"
+          }
+        ]
+      },
+      {
+        "model": "Booking",
+        "label": [
+          "gymClass",
+          "member"
+        ],
+        "fields": {
+          "gymClass": {
+            "relation": "GymClass",
+            "onDelete": "Restrict",
+            "inverse": "bookings"
+          },
+          "member": {
+            "relation": "Member",
+            "onDelete": "Restrict",
+            "inverse": "bookings"
+          },
+          "bookedAt": "datetime=now",
+          "note": "string?",
+          "classStartsAt": "datetime?",
+          "classEndsAt": "datetime?",
+          "cancelledAt": "datetime?",
+          "attendedAt": "datetime?"
+        },
+        "system": [
+          "bookedAt",
+          "classStartsAt",
+          "classEndsAt",
+          "cancelledAt",
+          "attendedAt"
+        ],
+        "unique": [
+          [
+            "gymClass",
+            "member"
+          ],
+          [
+            "member",
+            "classStartsAt"
+          ]
+        ],
+        "api": {
+          "list": "MEMBER|OWNER|TRAINER",
+          "detail": "MEMBER|OWNER|TRAINER",
+          "create": "OWNER",
+          "update": "OWNER"
+        },
+        "hooks": {
+          "afterWrite": [
+            {
+              "set": {
+                "classStartsAt": "$row.gymClass.startsAt",
+                "classEndsAt": "$row.gymClass.endsAt"
+              }
+            },
+            {
+              "assert": {
+                "$row.gymClass.placesLeft": {
+                  "gte": 0
+                }
+              },
+              "message": "This class is full.",
+              "status": 409
+            }
+          ]
+        }
+      }
+    ],
+    "auth": {
+      "reset": true,
+      "verify": "MEMBER",
+      "invite": {
+        "by": "OWNER",
+        "roles": "TRAINER|OWNER"
+      },
+      "twoFactor": true,
+      "magicLink": false,
+      "deleteAccount": true,
+      "admin": "OWNER"
+    }
+  },
+  "frontend": {
+    "theme": {
+      "preset": "default",
+      "font": "hanken-grotesk",
+      "mode": "light",
+      "radius": "xl"
+    },
+    "brand": {
+      "name": "ClassRoster",
+      "tagline": "Book your place. Know who's coming.",
+      "logoIcon": "Dumbbell"
+    },
+    "design": {
+      "colors": {
+        "background": "#E8EBF1",
+        "foreground": "#161B22",
+        "primary": "#0B739C",
+        "primaryForeground": "#FFFFFF",
+        "card": "#F6F7F9",
+        "muted": "#D5DAE0",
+        "mutedForeground": "#464E5A",
+        "accent": "#0A78A3",
+        "border": "#B8BFC8",
+        "dark": {
+          "background": "#12151A",
+          "foreground": "#E9ECF0",
+          "primary": "#38C6EE",
+          "primaryForeground": "#03212C",
+          "card": "#1A1E25",
+          "muted": "#242932",
+          "mutedForeground": "#A2AAB6",
+          "accent": "#4BCFF2",
+          "border": "#333A45"
+        }
+      },
+      "typography": {
+        "heading": "ibm-plex-serif",
+        "body": "hanken-grotesk",
+        "headingWeight": 600,
+        "headingCase": "normal",
+        "headingTracking": "normal",
+        "labels": "normal",
+        "scale": "standard"
+      },
+      "shape": {
+        "corners": "rounded",
+        "buttons": "pill",
+        "shadows": "soft",
+        "radius": "xl"
+      },
+      "spacing": "compact",
+      "header": {
+        "layout": "classic",
+        "logo": "wordmark"
+      },
+      "footer": {
+        "tone": "light"
+      },
+      "sections": {
+        "align": "left"
+      },
+      "console": {
+        "nav": "topbar",
+        "sidebar": "light"
+      },
+      "styles": {
+        "hairlineBar": "border-b border-border text-foreground",
+        "staffBar": "border-b border-border text-foreground",
+        "deskStrip": "border-t border-border px-4 py-1.5 text-xs text-muted-foreground tabular-nums sm:px-6",
+        "sectionRule": "border-t border-border py-8",
+        "openingSplit": "grid items-end gap-6 lg:grid-cols-12",
+        "openingWords": "lg:col-span-5",
+        "openingRecord": "lg:col-span-7",
+        "openingLine": "text-4xl font-bold leading-[1.02] tracking-tight text-foreground md:text-6xl",
+        "nextRecordCard": "rounded-t-[3rem] rounded-b-xl border border-border bg-card p-6",
+        "smallLabel": "text-xs font-medium text-muted-foreground",
+        "timeFigure": "text-2xl font-bold leading-none tabular-nums tracking-tight text-foreground",
+        "priceFigure": "font-bold tabular-nums text-foreground",
+        "columnBoard": "grid gap-4 md:grid-cols-2 xl:grid-cols-4",
+        "boardColumn": "flex min-w-0 flex-col gap-2 border-t-2 border-primary pt-2",
+        "columnHeading": "flex items-baseline justify-between text-base font-bold tracking-tight text-foreground",
+        "columnCount": "text-2xl font-bold leading-none tabular-nums text-primary",
+        "markCard": "rounded-t-[1.75rem] rounded-b-lg border border-border bg-card px-4 pb-3 pt-4",
+        "markCardAlert": "@markCard border-accent",
+        "alertFlag": "inline-flex items-center gap-1 rounded-full bg-accent px-2.5 py-0.5 text-xs font-semibold text-background",
+        "pillRack": "flex flex-wrap gap-2",
+        "openPill": "inline-flex items-center rounded-full border border-border px-4 py-1.5 text-sm font-semibold tabular-nums text-foreground hover:border-primary hover:text-primary",
+        "pickedPill": "inline-flex items-center rounded-full bg-primary px-4 py-1.5 text-sm font-bold tabular-nums text-primary-foreground",
+        "titledShelf": "grid gap-4 border-t border-border py-6 md:grid-cols-[15rem_1fr] md:gap-8",
+        "shelfTitle": "text-lg font-bold tracking-tight text-foreground",
+        "shelfHelp": "mt-1 text-sm text-muted-foreground",
+        "historySpine": "mx-auto flex max-w-2xl flex-col border-l-2 border-primary pl-6",
+        "historyStep": "relative border-b border-border py-4",
+        "historyStepActions": "mt-3 flex flex-wrap gap-2",
+        "alertNote": "border-l-2 border-accent pl-3 text-sm text-foreground",
+        "signInPanel": "flex min-h-[40vh] flex-col justify-end bg-muted p-8 text-foreground lg:min-h-screen lg:p-12",
+        "signInLine": "text-5xl font-bold leading-[0.98] tracking-tight md:text-7xl",
+        "signInForm": "flex items-center justify-center bg-background p-8",
+        "nameplate": "block whitespace-nowrap text-[13.5vw] font-bold leading-[0.85] tracking-tighter text-foreground",
+        "placesRow": "flex items-center gap-1.5 text-primary"
+      },
+      "elements": {
+        "pageHeader": {
+          "variant": "standard",
+          "parts": {
+            "title": "text-3xl font-bold tracking-tight text-foreground",
+            "eyebrow": "text-sm font-medium normal-case tracking-normal text-muted-foreground",
+            "lead": "text-base text-muted-foreground",
+            "root": "border-b border-border pb-4"
+          }
+        },
+        "field": {
+          "variant": "stacked",
+          "parts": {
+            "label": "text-sm font-semibold text-foreground",
+            "control": "rounded-2xl border-border bg-card text-foreground",
+            "hint": "text-xs text-muted-foreground",
+            "error": "text-xs font-semibold text-accent"
+          }
+        },
+        "card": {
+          "variant": "overlay",
+          "parts": {
+            "root": "rounded-t-[1.75rem] rounded-b-lg border border-border bg-card text-card-foreground",
+            "title": "text-base font-bold tracking-tight text-foreground",
+            "meta": "text-xs text-muted-foreground",
+            "price": "font-bold tabular-nums text-foreground"
+          }
+        },
+        "status": {
+          "variant": "pill",
+          "parts": {
+            "text": "text-xs font-semibold"
+          }
+        },
+        "emptyState": {
+          "variant": "plain",
+          "parts": {
+            "icon": "text-primary",
+            "title": "text-lg font-bold tracking-tight text-foreground",
+            "text": "text-sm text-muted-foreground"
+          }
+        },
+        "dataTable": {
+          "variant": "grid",
+          "parts": {
+            "head": "text-xs font-semibold normal-case tracking-normal text-muted-foreground",
+            "row": "border-b border-border hover:bg-muted",
+            "cell": "text-sm tabular-nums text-foreground",
+            "empty": "text-sm text-muted-foreground"
+          }
+        },
+        "siteFooter": {
+          "variant": "bigBrand",
+          "parts": {
+            "wordmark": "font-bold tracking-tighter text-foreground",
+            "note": "text-xs text-muted-foreground"
+          }
+        },
+        "tabs": {
+          "variant": "segmented",
+          "parts": {
+            "tab": "rounded-full text-sm font-semibold data-[state=active]:bg-foreground data-[state=active]:text-background",
+            "count": "font-bold tabular-nums"
+          }
+        },
+        "calendar": {
+          "variant": "agenda",
+          "parts": {
+            "day": "rounded-full font-medium tabular-nums data-[state=selected]:bg-foreground data-[state=selected]:text-background",
+            "month": "font-bold tracking-tight",
+            "header": "font-semibold text-foreground"
+          }
+        },
+        "gallery": {
+          "variant": "mosaic",
+          "parts": {
+            "tile": "rounded-2xl border border-border",
+            "caption": "text-xs text-muted-foreground"
+          }
+        },
+        "schedule": {
+          "variant": "timeline",
+          "parts": {
+            "laneHead": "text-sm font-semibold text-foreground",
+            "event": "rounded-full bg-foreground text-background text-xs font-semibold",
+            "now": "bg-primary",
+            "weekday": "text-xs font-medium text-muted-foreground"
+          }
+        },
+        "chart": {
+          "variant": "split",
+          "parts": {
+            "title": "font-semibold text-foreground",
+            "bar": "fill-primary",
+            "axis": "text-xs text-muted-foreground"
+          }
+        },
+        "figures": {
+          "variant": "ruled",
+          "parts": {
+            "label": "text-xs font-medium text-muted-foreground",
+            "value": "font-bold tabular-nums tracking-tight text-foreground"
+          }
+        },
+        "timeline": {
+          "variant": "line",
+          "parts": {
+            "title": "font-bold tracking-tight text-foreground",
+            "text": "text-sm text-muted-foreground"
+          }
+        },
+        "brand": {
+          "variant": "inline",
+          "parts": {
+            "mark": "text-primary",
+            "wordmark": "font-bold tracking-tight text-foreground"
+          }
+        },
+        "navLinks": {
+          "variant": "underline",
+          "parts": {
+            "link": "text-sm font-medium text-muted-foreground hover:text-foreground",
+            "badge": "font-bold tabular-nums"
+          }
+        },
+        "accountMenu": {
+          "variant": "text",
+          "parts": {
+            "link": "text-sm font-semibold text-foreground hover:text-primary",
+            "who": "text-sm font-semibold",
+            "item": "text-sm",
+            "trigger": "text-sm font-semibold text-foreground hover:underline"
+          },
+          "panel": "dropdown",
+          "signedOut": "links"
+        },
+        "themeToggle": {
+          "variant": "icon",
+          "parts": {
+            "icon": "text-muted-foreground"
+          }
+        },
+        "mobileNav": {
+          "variant": "sheet",
+          "parts": {
+            "panel": "bg-background text-foreground",
+            "link": "text-base font-semibold text-foreground",
+            "note": "text-xs text-muted-foreground"
+          }
+        },
+        "board": {
+          "variant": "list",
+          "parts": {
+            "column": "rounded-2xl border border-border bg-card",
+            "columnTitle": "font-semibold text-foreground",
+            "card": "rounded-xl border border-border bg-background text-sm",
+            "count": "font-bold tabular-nums text-primary"
+          }
+        },
+        "gantt": {
+          "variant": "lanes",
+          "parts": {
+            "bar": "rounded-full bg-primary text-primary-foreground",
+            "barName": "text-xs font-semibold",
+            "today": "bg-primary"
+          }
+        },
+        "notificationCenter": {
+          "variant": "cards",
+          "parts": {
+            "item": "rounded-2xl border border-border bg-card",
+            "itemTitle": "font-semibold text-foreground",
+            "unreadDot": "bg-primary",
+            "groupLabel": "text-sm font-semibold text-muted-foreground"
+          }
+        },
+        "headerBar": {
+          "variant": "static",
+          "parts": {
+            "root": "text-foreground"
+          }
+        },
+        "sideBar": {
+          "variant": "open",
+          "parts": {
+            "panel": "bg-background text-foreground"
+          }
+        },
+        "footerLinks": {
+          "variant": "inline",
+          "parts": {
+            "line": "text-sm text-muted-foreground hover:text-foreground"
+          }
+        }
+      },
+      "page": {
+        "wide": "mx-auto w-full max-w-7xl px-4 py-6 sm:px-6",
+        "narrow": "mx-auto w-full max-w-4xl px-4 py-6 sm:px-6"
+      },
+      "density": "compact",
+      "emphasis": "ink"
+    },
+    "views": {
+      "placesRow": [
+        {
+          "el": "drawing",
+          "viewBox": "0 0 96 96",
+          "shapes": [
+            {
+              "kind": "circle",
+              "cx": 14,
+              "cy": 38,
+              "r": 9,
+              "fill": "current"
+            },
+            {
+              "kind": "circle",
+              "cx": 48,
+              "cy": 38,
+              "r": 9,
+              "fill": "current"
+            },
+            {
+              "kind": "circle",
+              "cx": 82,
+              "cy": 38,
+              "r": 9,
+              "fill": "current"
+            },
+            {
+              "kind": "circle",
+              "cx": 14,
+              "cy": 68,
+              "r": 9,
+              "fill": "current"
+            },
+            {
+              "kind": "circle",
+              "cx": 48,
+              "cy": 68,
+              "r": 9,
+              "fill": "none",
+              "stroke": "mark",
+              "strokeWidth": 3
+            },
+            {
+              "kind": "circle",
+              "cx": 82,
+              "cy": 68,
+              "r": 9,
+              "fill": "none",
+              "stroke": "mark",
+              "strokeWidth": 3
+            }
+          ]
+        }
+      ],
+      "classTicket": [
+        {
+          "el": "drawing",
+          "viewBox": "0 0 96 96",
+          "shapes": [
+            {
+              "kind": "rect",
+              "x": 8,
+              "y": 22,
+              "width": 80,
+              "height": 52,
+              "rx": 12,
+              "fill": "none",
+              "stroke": "current",
+              "strokeWidth": 3
+            },
+            {
+              "kind": "line",
+              "x1": 62,
+              "y1": 22,
+              "x2": 62,
+              "y2": 74,
+              "stroke": "mark",
+              "strokeWidth": 3,
+              "strokeDasharray": "4 5"
+            },
+            {
+              "kind": "circle",
+              "cx": 34,
+              "cy": 48,
+              "r": 8,
+              "fill": "mark"
+            }
+          ]
+        }
+      ]
+    },
+    "console": false
+  }
+}

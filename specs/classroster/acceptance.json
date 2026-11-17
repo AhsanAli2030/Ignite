@@ -1,0 +1,3252 @@
+{
+  "actors": {},
+  "cases": [
+    {
+      "id": "C30",
+      "title": "Buying a pack that is not on sale",
+      "rules": [
+        "R23"
+      ],
+      "actors": {
+        "m": {
+          "register": true
+        },
+        "mgr": {
+          "role": "MANAGER"
+        }
+      },
+      "steps": [
+        {
+          "as": "mgr",
+          "do": "createPack",
+          "with": {
+            "name": "Off sale {uid}",
+            "credits": 5,
+            "price": 1000,
+            "validDays": 30,
+            "active": false
+          },
+          "save": "pack"
+        },
+        {
+          "as": "m",
+          "do": "buyPack",
+          "with": {
+            "pack": "$pack.id",
+            "card": "4242424242424242"
+          },
+          "expect": "refused"
+        }
+      ]
+    },
+    {
+      "id": "C31",
+      "title": "Amount paid matches the pack price",
+      "rules": [
+        "R24"
+      ],
+      "actors": {
+        "m": {
+          "register": true
+        },
+        "mgr": {
+          "role": "MANAGER"
+        }
+      },
+      "steps": [
+        {
+          "as": "mgr",
+          "do": "createPack",
+          "with": {
+            "name": "Priced {uid}",
+            "credits": 5,
+            "price": 4500,
+            "validDays": 30,
+            "active": true
+          },
+          "save": "pack"
+        },
+        {
+          "as": "m",
+          "do": "buyPack",
+          "with": {
+            "pack": "$pack.id",
+            "card": "4242424242424242"
+          },
+          "save": "p"
+        },
+        {
+          "read": "CreditPurchase",
+          "on": "$p",
+          "as": "m",
+          "save": "row",
+          "check": [
+            {
+              "path": "$row.amountPaid",
+              "equals": 4500
+            }
+          ]
+        }
+      ],
+      "browser": true
+    },
+    {
+      "id": "C33",
+      "title": "Member tries to see another member's credits",
+      "rules": [
+        "R26"
+      ],
+      "actors": {
+        "a": {
+          "register": true
+        },
+        "b": {
+          "register": true
+        },
+        "mgr": {
+          "role": "MANAGER"
+        }
+      },
+      "steps": [
+        {
+          "as": "mgr",
+          "do": "createPack",
+          "with": {
+            "name": "Private {uid}",
+            "credits": 5,
+            "price": 1000,
+            "validDays": 30,
+            "active": true
+          },
+          "save": "pack"
+        },
+        {
+          "as": "a",
+          "do": "buyPack",
+          "with": {
+            "pack": "$pack.id",
+            "card": "4242424242424242"
+          },
+          "save": "p"
+        },
+        {
+          "get": "me/member-profile",
+          "as": "a",
+          "save": "pa"
+        },
+        {
+          "read": "CreditPurchase",
+          "on": "$p",
+          "as": "a",
+          "save": "own"
+        },
+        {
+          "read": "CreditPurchase",
+          "on": "$p",
+          "as": "b",
+          "expect": 403
+        },
+        {
+          "read": "MemberProfile",
+          "on": "$pa",
+          "as": "b",
+          "expect": 403
+        }
+      ]
+    },
+    {
+      "id": "C1",
+      "title": "Priya books a spin session with free places",
+      "rules": [
+        "R8",
+        "R12",
+        "R2",
+        "R27"
+      ],
+      "actors": {
+        "m": {
+          "role": "MANAGER"
+        },
+        "p": {
+          "register": true
+        }
+      },
+      "steps": [
+        {
+          "as": "m",
+          "do": "createPack",
+          "with": {
+            "name": "Pack {uid}",
+            "credits": 10,
+            "price": 1000,
+            "validDays": 30
+          },
+          "save": "pack"
+        },
+        {
+          "as": "p",
+          "do": "buyPack",
+          "with": {
+            "pack": "$pack.id",
+            "card": "4242424242424242"
+          },
+          "save": "pur"
+        },
+        {
+          "as": "p",
+          "do": "creditPurchaseFlow.confirmPayment",
+          "on": "$pur"
+        },
+        {
+          "as": "m",
+          "do": "createSession",
+          "with": {
+            "gymClass": "ref:GymClass:name=Spin Express",
+            "trainer": "ref:TrainerProfile:fullName=Ines Bennett",
+            "startsAt": "now+{n}d@10:00",
+            "room": "R{uid}",
+            "capacity": 12
+          },
+          "save": "s"
+        },
+        {
+          "as": "p",
+          "do": "book",
+          "on": "$s",
+          "save": "b"
+        },
+        {
+          "read": "Booking",
+          "on": "$b",
+          "as": "p",
+          "save": "brow",
+          "check": [
+            {
+              "path": "$brow.state",
+              "equals": "BOOKED"
+            }
+          ]
+        },
+        {
+          "read": "ClassSession",
+          "on": "$s",
+          "as": "m",
+          "save": "srow",
+          "check": [
+            {
+              "path": "$srow.bookedCount",
+              "equals": 1
+            }
+          ]
+        },
+        {
+          "read": "CreditPurchase",
+          "on": "$pur",
+          "as": "p",
+          "save": "prow",
+          "check": [
+            {
+              "path": "$prow.creditsRemaining",
+              "equals": 9
+            }
+          ]
+        }
+      ],
+      "browser": true
+    },
+    {
+      "id": "C21",
+      "title": "Payment confirmed for a 10-credit pack valid 60 days",
+      "rules": [
+        "R11",
+        "R14",
+        "R27"
+      ],
+      "actors": {
+        "a": {
+          "register": true
+        },
+        "m": {
+          "role": "MANAGER"
+        }
+      },
+      "steps": [
+        {
+          "as": "m",
+          "do": "createPack",
+          "with": {
+            "name": "Pack {uid}",
+            "credits": 10,
+            "price": 4500,
+            "validDays": 60,
+            "active": true
+          },
+          "save": "pk"
+        },
+        {
+          "as": "a",
+          "do": "buyPack",
+          "with": {
+            "pack": "$pk.id",
+            "card": "4242424242424242"
+          },
+          "save": "pur"
+        },
+        {
+          "as": "m",
+          "do": "creditPurchaseFlow.confirmPayment",
+          "on": "$pur"
+        },
+        {
+          "read": "CreditPurchase",
+          "on": "$pur",
+          "as": "a",
+          "save": "p",
+          "check": [
+            {
+              "path": "$p.state",
+              "equals": "PAID"
+            },
+            {
+              "path": "$p.creditsRemaining",
+              "equals": 10
+            },
+            {
+              "path": "$p.amountPaid",
+              "equals": 4500
+            },
+            {
+              "path": "$p.expiresOn",
+              "isNull": false
+            }
+          ]
+        }
+      ],
+      "browser": true
+    },
+    {
+      "id": "C2",
+      "title": "Priya tries to book the same session twice",
+      "rules": [
+        "R1"
+      ],
+      "actors": {
+        "m": {
+          "role": "MANAGER"
+        },
+        "p": {
+          "register": true
+        }
+      },
+      "steps": [
+        {
+          "as": "m",
+          "do": "createPack",
+          "with": {
+            "name": "Pack {uid}",
+            "credits": 10,
+            "price": 1000,
+            "validDays": 30
+          },
+          "save": "pack"
+        },
+        {
+          "as": "p",
+          "do": "buyPack",
+          "with": {
+            "pack": "$pack.id",
+            "card": "4242424242424242"
+          },
+          "save": "pur"
+        },
+        {
+          "as": "p",
+          "do": "creditPurchaseFlow.confirmPayment",
+          "on": "$pur"
+        },
+        {
+          "as": "m",
+          "do": "createSession",
+          "with": {
+            "gymClass": "ref:GymClass:name=Spin Express",
+            "trainer": "ref:TrainerProfile:fullName=Ines Bennett",
+            "startsAt": "now+{n}d@10:00",
+            "room": "R{uid}",
+            "capacity": 12
+          },
+          "save": "s"
+        },
+        {
+          "as": "p",
+          "do": "book",
+          "on": "$s",
+          "save": "b"
+        },
+        {
+          "as": "p",
+          "do": "book",
+          "on": "$s",
+          "expect": "refused"
+        },
+        {
+          "list": "Booking",
+          "query": {
+            "session": "$s.id"
+          },
+          "as": "p",
+          "save": "rows",
+          "check": [
+            {
+              "path": "$rows.total",
+              "equals": 1
+            }
+          ]
+        },
+        {
+          "read": "CreditPurchase",
+          "on": "$pur",
+          "as": "p",
+          "save": "prow",
+          "check": [
+            {
+              "path": "$prow.creditsRemaining",
+              "equals": 9
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "C22",
+      "title": "Pack with no validity",
+      "rules": [
+        "R14"
+      ],
+      "actors": {
+        "a": {
+          "register": true
+        },
+        "m": {
+          "role": "MANAGER"
+        }
+      },
+      "steps": [
+        {
+          "as": "m",
+          "do": "createPack",
+          "with": {
+            "name": "Pack {uid}",
+            "credits": 10,
+            "price": 4500,
+            "active": true
+          },
+          "save": "pk"
+        },
+        {
+          "as": "a",
+          "do": "buyPack",
+          "with": {
+            "pack": "$pk.id",
+            "card": "4242424242424242"
+          },
+          "save": "pur"
+        },
+        {
+          "as": "m",
+          "do": "creditPurchaseFlow.confirmPayment",
+          "on": "$pur"
+        },
+        {
+          "read": "CreditPurchase",
+          "on": "$pur",
+          "as": "a",
+          "save": "p",
+          "check": [
+            {
+              "path": "$p.state",
+              "equals": "PAID"
+            },
+            {
+              "path": "$p.expiresOn",
+              "isNull": true
+            },
+            {
+              "path": "$p.creditsRemaining",
+              "equals": 10
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "C3",
+      "title": "Priya books a full Saturday class",
+      "rules": [
+        "R2",
+        "R28"
+      ],
+      "actors": {
+        "m": {
+          "role": "MANAGER"
+        },
+        "p": {
+          "register": true
+        },
+        "q": {
+          "register": true
+        }
+      },
+      "steps": [
+        {
+          "as": "m",
+          "do": "createPack",
+          "with": {
+            "name": "Pack {uid}",
+            "credits": 10,
+            "price": 1000,
+            "validDays": 30
+          },
+          "save": "pack"
+        },
+        {
+          "as": "p",
+          "do": "buyPack",
+          "with": {
+            "pack": "$pack.id",
+            "card": "4242424242424242"
+          },
+          "save": "pur"
+        },
+        {
+          "as": "p",
+          "do": "creditPurchaseFlow.confirmPayment",
+          "on": "$pur"
+        },
+        {
+          "as": "q",
+          "do": "buyPack",
+          "with": {
+            "pack": "$pack.id",
+            "card": "4242424242424242"
+          },
+          "save": "qpur"
+        },
+        {
+          "as": "q",
+          "do": "creditPurchaseFlow.confirmPayment",
+          "on": "$qpur"
+        },
+        {
+          "as": "m",
+          "do": "createSession",
+          "with": {
+            "gymClass": "ref:GymClass:name=Spin Express",
+            "trainer": "ref:TrainerProfile:fullName=Ines Bennett",
+            "startsAt": "now+{n}d@10:00",
+            "room": "R{uid}",
+            "capacity": 1
+          },
+          "save": "s"
+        },
+        {
+          "as": "q",
+          "do": "book",
+          "on": "$s",
+          "save": "qb"
+        },
+        {
+          "as": "p",
+          "do": "book",
+          "on": "$s",
+          "save": "b"
+        },
+        {
+          "read": "Booking",
+          "on": "$b",
+          "as": "p",
+          "save": "brow",
+          "check": [
+            {
+              "path": "$brow.state",
+              "equals": "WAITLISTED"
+            }
+          ]
+        },
+        {
+          "read": "ClassSession",
+          "on": "$s",
+          "as": "m",
+          "save": "srow",
+          "check": [
+            {
+              "path": "$srow.bookedCount",
+              "equals": 1
+            }
+          ]
+        },
+        {
+          "read": "CreditPurchase",
+          "on": "$pur",
+          "as": "p",
+          "save": "prow",
+          "check": [
+            {
+              "path": "$prow.creditsRemaining",
+              "equals": 9
+            }
+          ]
+        }
+      ],
+      "browser": true
+    },
+    {
+      "id": "C5",
+      "title": "Booking a cancelled session",
+      "rules": [
+        "R5"
+      ],
+      "actors": {
+        "m": {
+          "role": "MANAGER"
+        },
+        "p": {
+          "register": true
+        }
+      },
+      "steps": [
+        {
+          "as": "m",
+          "do": "createPack",
+          "with": {
+            "name": "Pack {uid}",
+            "credits": 10,
+            "price": 1000,
+            "validDays": 30
+          },
+          "save": "pack"
+        },
+        {
+          "as": "p",
+          "do": "buyPack",
+          "with": {
+            "pack": "$pack.id",
+            "card": "4242424242424242"
+          },
+          "save": "pur"
+        },
+        {
+          "as": "p",
+          "do": "creditPurchaseFlow.confirmPayment",
+          "on": "$pur"
+        },
+        {
+          "as": "m",
+          "do": "createSession",
+          "with": {
+            "gymClass": "ref:GymClass:name=Spin Express",
+            "trainer": "ref:TrainerProfile:fullName=Ines Bennett",
+            "startsAt": "now+{n}d@10:00",
+            "room": "R{uid}",
+            "capacity": 12
+          },
+          "save": "s"
+        },
+        {
+          "as": "m",
+          "do": "classSessionFlow.cancelSession",
+          "on": "$s",
+          "with": {
+            "note": "Instructor unavailable"
+          }
+        },
+        {
+          "as": "p",
+          "do": "book",
+          "on": "$s",
+          "expect": "refused"
+        },
+        {
+          "list": "Booking",
+          "query": {
+            "session": "$s.id"
+          },
+          "as": "p",
+          "save": "rows",
+          "check": [
+            {
+              "path": "$rows.total",
+              "equals": 0
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "C6",
+      "title": "Booking with no credits",
+      "rules": [
+        "R8"
+      ],
+      "actors": {
+        "m": {
+          "role": "MANAGER"
+        },
+        "p": {
+          "register": true
+        }
+      },
+      "steps": [
+        {
+          "as": "m",
+          "do": "createPack",
+          "with": {
+            "name": "Pack {uid}",
+            "credits": 1,
+            "price": 1000,
+            "validDays": 30
+          },
+          "save": "pack"
+        },
+        {
+          "as": "p",
+          "do": "buyPack",
+          "with": {
+            "pack": "$pack.id",
+            "card": "4242424242424242"
+          },
+          "save": "pur"
+        },
+        {
+          "as": "p",
+          "do": "creditPurchaseFlow.confirmPayment",
+          "on": "$pur"
+        },
+        {
+          "as": "m",
+          "do": "createSession",
+          "with": {
+            "gymClass": "ref:GymClass:name=Spin Express",
+            "trainer": "ref:TrainerProfile:fullName=Ines Bennett",
+            "startsAt": "now+{n}d@10:00",
+            "room": "R{uid}",
+            "capacity": 12
+          },
+          "save": "s1"
+        },
+        {
+          "as": "m",
+          "do": "createSession",
+          "with": {
+            "gymClass": "ref:GymClass:name=Spin Express",
+            "trainer": "ref:TrainerProfile:fullName=Ines Bennett",
+            "startsAt": "now+{n}d@14:00",
+            "room": "R{uid}",
+            "capacity": 12
+          },
+          "save": "s2"
+        },
+        {
+          "as": "p",
+          "do": "book",
+          "on": "$s1",
+          "save": "b1"
+        },
+        {
+          "read": "CreditPurchase",
+          "on": "$pur",
+          "as": "p",
+          "save": "prow",
+          "check": [
+            {
+              "path": "$prow.creditsRemaining",
+              "equals": 0
+            }
+          ]
+        },
+        {
+          "as": "p",
+          "do": "book",
+          "on": "$s2",
+          "expect": "refused"
+        },
+        {
+          "list": "Booking",
+          "query": {
+            "session": "$s2.id"
+          },
+          "as": "p",
+          "save": "rows",
+          "check": [
+            {
+              "path": "$rows.total",
+              "equals": 0
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "C7",
+      "title": "Priya cancels 3 hours before the class",
+      "rules": [
+        "R6",
+        "R9"
+      ],
+      "actors": {
+        "m": {
+          "role": "MANAGER"
+        },
+        "p": {
+          "register": true
+        }
+      },
+      "steps": [
+        {
+          "as": "m",
+          "do": "createPack",
+          "with": {
+            "name": "Pack {uid}",
+            "credits": 10,
+            "price": 1000,
+            "validDays": 30
+          },
+          "save": "pack"
+        },
+        {
+          "as": "p",
+          "do": "buyPack",
+          "with": {
+            "pack": "$pack.id",
+            "card": "4242424242424242"
+          },
+          "save": "pur"
+        },
+        {
+          "as": "p",
+          "do": "creditPurchaseFlow.confirmPayment",
+          "on": "$pur"
+        },
+        {
+          "as": "m",
+          "do": "createSession",
+          "with": {
+            "gymClass": "ref:GymClass:name=Spin Express",
+            "trainer": "ref:TrainerProfile:fullName=Daniel Owens",
+            "startsAt": "now+7h",
+            "room": "R{uid}",
+            "capacity": 12
+          },
+          "save": "s"
+        },
+        {
+          "as": "p",
+          "do": "book",
+          "on": "$s",
+          "save": "b"
+        },
+        {
+          "as": "p",
+          "do": "bookingFlow.cancel",
+          "on": "$b",
+          "with": {
+            "returnCredit": true
+          }
+        },
+        {
+          "read": "Booking",
+          "on": "$b",
+          "as": "p",
+          "save": "brow",
+          "check": [
+            {
+              "path": "$brow.state",
+              "equals": "CANCELLED"
+            },
+            {
+              "path": "$brow.creditReturned",
+              "equals": true
+            }
+          ]
+        },
+        {
+          "read": "CreditPurchase",
+          "on": "$pur",
+          "as": "p",
+          "save": "prow",
+          "check": [
+            {
+              "path": "$prow.creditsRemaining",
+              "equals": 10
+            }
+          ]
+        }
+      ],
+      "browser": true
+    },
+    {
+      "id": "C12",
+      "title": "Member tries to see another member's bookings",
+      "rules": [
+        "R3"
+      ],
+      "actors": {
+        "m": {
+          "role": "MANAGER"
+        },
+        "p": {
+          "register": true
+        },
+        "q": {
+          "register": true
+        }
+      },
+      "steps": [
+        {
+          "as": "m",
+          "do": "createPack",
+          "with": {
+            "name": "Pack {uid}",
+            "credits": 10,
+            "price": 1000,
+            "validDays": 30
+          },
+          "save": "pack"
+        },
+        {
+          "as": "p",
+          "do": "buyPack",
+          "with": {
+            "pack": "$pack.id",
+            "card": "4242424242424242"
+          },
+          "save": "pur"
+        },
+        {
+          "as": "p",
+          "do": "creditPurchaseFlow.confirmPayment",
+          "on": "$pur"
+        },
+        {
+          "as": "q",
+          "do": "buyPack",
+          "with": {
+            "pack": "$pack.id",
+            "card": "4242424242424242"
+          },
+          "save": "qpur"
+        },
+        {
+          "as": "q",
+          "do": "creditPurchaseFlow.confirmPayment",
+          "on": "$qpur"
+        },
+        {
+          "as": "m",
+          "do": "createSession",
+          "with": {
+            "gymClass": "ref:GymClass:name=Spin Express",
+            "trainer": "ref:TrainerProfile:fullName=Ines Bennett",
+            "startsAt": "now+{n}d@10:00",
+            "room": "R{uid}",
+            "capacity": 12
+          },
+          "save": "s"
+        },
+        {
+          "as": "p",
+          "do": "book",
+          "on": "$s",
+          "save": "b"
+        },
+        {
+          "as": "q",
+          "do": "book",
+          "on": "$s",
+          "save": "qb"
+        },
+        {
+          "read": "Booking",
+          "on": "$qb",
+          "as": "p",
+          "expect": 403
+        },
+        {
+          "list": "Booking",
+          "query": {
+            "session": "$s.id"
+          },
+          "as": "p",
+          "save": "rows",
+          "check": [
+            {
+              "path": "$rows.total",
+              "equals": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "C4",
+      "title": "Booking a session that started 10 minutes ago",
+      "rules": [
+        "R5"
+      ],
+      "actors": {
+        "m": {
+          "role": "MANAGER"
+        },
+        "p": {
+          "register": true
+        }
+      },
+      "steps": [
+        {
+          "as": "m",
+          "do": "createPack",
+          "with": {
+            "name": "Pack {uid}",
+            "credits": 10,
+            "price": 1000,
+            "validDays": 30
+          },
+          "save": "pack"
+        },
+        {
+          "as": "p",
+          "do": "buyPack",
+          "with": {
+            "pack": "$pack.id",
+            "card": "4242424242424242"
+          },
+          "save": "pur"
+        },
+        {
+          "as": "p",
+          "do": "creditPurchaseFlow.confirmPayment",
+          "on": "$pur"
+        },
+        {
+          "as": "m",
+          "do": "createSession",
+          "with": {
+            "gymClass": "ref:GymClass:name=Spin Express",
+            "trainer": "ref:TrainerProfile:fullName=Marcus Webb",
+            "startsAt": "now+3h",
+            "room": "R{uid}",
+            "capacity": 12
+          },
+          "save": "s"
+        },
+        {
+          "clock": "+190m"
+        },
+        {
+          "as": "p",
+          "do": "book",
+          "on": "$s",
+          "expect": "refused"
+        },
+        {
+          "read": "CreditPurchase",
+          "on": "$pur",
+          "as": "p",
+          "save": "prow",
+          "check": [
+            {
+              "path": "$prow.creditsRemaining",
+              "equals": 10
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "C8",
+      "title": "Priya cancels at the 2 hour limit",
+      "rules": [
+        "R6",
+        "R9"
+      ],
+      "actors": {
+        "m": {
+          "role": "MANAGER"
+        },
+        "p": {
+          "register": true
+        }
+      },
+      "steps": [
+        {
+          "as": "m",
+          "do": "createPack",
+          "with": {
+            "name": "Pack {uid}",
+            "credits": 10,
+            "price": 1000,
+            "validDays": 30
+          },
+          "save": "pack"
+        },
+        {
+          "as": "p",
+          "do": "buyPack",
+          "with": {
+            "pack": "$pack.id",
+            "card": "4242424242424242"
+          },
+          "save": "pur"
+        },
+        {
+          "as": "p",
+          "do": "creditPurchaseFlow.confirmPayment",
+          "on": "$pur"
+        },
+        {
+          "as": "m",
+          "do": "createSession",
+          "with": {
+            "gymClass": "ref:GymClass:name=Spin Express",
+            "trainer": "ref:TrainerProfile:fullName=Oliver García",
+            "startsAt": "now+8h",
+            "room": "R{uid}",
+            "capacity": 12
+          },
+          "save": "s"
+        },
+        {
+          "as": "p",
+          "do": "book",
+          "on": "$s",
+          "save": "b"
+        },
+        {
+          "clock": "+359m"
+        },
+        {
+          "as": "p",
+          "do": "bookingFlow.cancel",
+          "on": "$b",
+          "with": {
+            "returnCredit": true
+          }
+        },
+        {
+          "read": "Booking",
+          "on": "$b",
+          "as": "p",
+          "save": "brow",
+          "check": [
+            {
+              "path": "$brow.state",
+              "equals": "CANCELLED"
+            }
+          ]
+        },
+        {
+          "read": "CreditPurchase",
+          "on": "$pur",
+          "as": "p",
+          "save": "prow",
+          "check": [
+            {
+              "path": "$prow.creditsRemaining",
+              "equals": 10
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "C9",
+      "title": "Priya tries to cancel 1 hour 59 minutes before",
+      "rules": [
+        "R6"
+      ],
+      "actors": {
+        "m": {
+          "role": "MANAGER"
+        },
+        "p": {
+          "register": true
+        }
+      },
+      "steps": [
+        {
+          "as": "m",
+          "do": "createPack",
+          "with": {
+            "name": "Pack {uid}",
+            "credits": 10,
+            "price": 1000,
+            "validDays": 30
+          },
+          "save": "pack"
+        },
+        {
+          "as": "p",
+          "do": "buyPack",
+          "with": {
+            "pack": "$pack.id",
+            "card": "4242424242424242"
+          },
+          "save": "pur"
+        },
+        {
+          "as": "p",
+          "do": "creditPurchaseFlow.confirmPayment",
+          "on": "$pur"
+        },
+        {
+          "as": "m",
+          "do": "createSession",
+          "with": {
+            "gymClass": "ref:GymClass:name=Spin Express",
+            "trainer": "ref:TrainerProfile:fullName=Ines Bennett",
+            "startsAt": "now+9h",
+            "room": "R{uid}",
+            "capacity": 12
+          },
+          "save": "s"
+        },
+        {
+          "as": "p",
+          "do": "book",
+          "on": "$s",
+          "save": "b"
+        },
+        {
+          "clock": "+421m"
+        },
+        {
+          "as": "p",
+          "do": "bookingFlow.cancel",
+          "on": "$b",
+          "with": {
+            "returnCredit": true
+          },
+          "expect": "refused"
+        },
+        {
+          "read": "Booking",
+          "on": "$b",
+          "as": "p",
+          "save": "brow",
+          "check": [
+            {
+              "path": "$brow.state",
+              "equals": "BOOKED"
+            }
+          ]
+        },
+        {
+          "read": "CreditPurchase",
+          "on": "$pur",
+          "as": "p",
+          "save": "prow",
+          "check": [
+            {
+              "path": "$prow.creditsRemaining",
+              "equals": 9
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "C10",
+      "title": "Manager cancels a late booking without returning the credit",
+      "rules": [
+        "R15"
+      ],
+      "actors": {
+        "m": {
+          "role": "MANAGER"
+        },
+        "p": {
+          "register": true
+        }
+      },
+      "steps": [
+        {
+          "as": "m",
+          "do": "createPack",
+          "with": {
+            "name": "Pack {uid}",
+            "credits": 10,
+            "price": 1000,
+            "validDays": 30
+          },
+          "save": "pack"
+        },
+        {
+          "as": "p",
+          "do": "buyPack",
+          "with": {
+            "pack": "$pack.id",
+            "card": "4242424242424242"
+          },
+          "save": "pur"
+        },
+        {
+          "as": "p",
+          "do": "creditPurchaseFlow.confirmPayment",
+          "on": "$pur"
+        },
+        {
+          "as": "m",
+          "do": "createSession",
+          "with": {
+            "gymClass": "ref:GymClass:name=Spin Express",
+            "trainer": "ref:TrainerProfile:fullName=Marcus Webb",
+            "startsAt": "now+10h",
+            "room": "R{uid}",
+            "capacity": 12
+          },
+          "save": "s"
+        },
+        {
+          "as": "p",
+          "do": "book",
+          "on": "$s",
+          "save": "b"
+        },
+        {
+          "clock": "+570m"
+        },
+        {
+          "as": "m",
+          "do": "bookingFlow.cancel",
+          "on": "$b",
+          "with": {
+            "returnCredit": false
+          }
+        },
+        {
+          "read": "Booking",
+          "on": "$b",
+          "as": "m",
+          "save": "brow",
+          "check": [
+            {
+              "path": "$brow.state",
+              "equals": "CANCELLED"
+            },
+            {
+              "path": "$brow.creditReturned",
+              "equals": false
+            }
+          ]
+        },
+        {
+          "read": "CreditPurchase",
+          "on": "$pur",
+          "as": "p",
+          "save": "prow",
+          "check": [
+            {
+              "path": "$prow.creditsRemaining",
+              "equals": 9
+            }
+          ]
+        }
+      ],
+      "browser": true
+    },
+    {
+      "id": "C37",
+      "title": "Returned credit goes back to its own pack",
+      "rules": [
+        "R31",
+        "R9"
+      ],
+      "actors": {
+        "mgr": {
+          "role": "MANAGER"
+        },
+        "m": {
+          "register": true
+        }
+      },
+      "steps": [
+        {
+          "as": "mgr",
+          "do": "createClass",
+          "with": {
+            "name": "Cls {uid}",
+            "level": "ALL_LEVELS",
+            "durationMinutes": 45,
+            "defaultCapacity": 20
+          },
+          "save": "cls"
+        },
+        {
+          "as": "mgr",
+          "do": "createPack",
+          "with": {
+            "name": "PackA {uid}",
+            "credits": 2,
+            "price": 1000,
+            "validDays": 5,
+            "active": true
+          },
+          "save": "pkA"
+        },
+        {
+          "as": "mgr",
+          "do": "createPack",
+          "with": {
+            "name": "PackB {uid}",
+            "credits": 10,
+            "price": 1000,
+            "validDays": 60,
+            "active": true
+          },
+          "save": "pkB"
+        },
+        {
+          "as": "mgr",
+          "do": "createSession",
+          "with": {
+            "gymClass": "$cls.id",
+            "trainer": "ref:TrainerProfile:fullName=Marcus Webb",
+            "startsAt": "now+{n}d@09:00",
+            "capacity": 10
+          },
+          "save": "s"
+        },
+        {
+          "as": "m",
+          "do": "buyPack",
+          "with": {
+            "pack": "$pkA.id",
+            "card": "4242424242424242"
+          },
+          "save": "pa"
+        },
+        {
+          "as": "m",
+          "do": "creditPurchaseFlow.confirmPayment",
+          "on": "$pa"
+        },
+        {
+          "as": "m",
+          "do": "buyPack",
+          "with": {
+            "pack": "$pkB.id",
+            "card": "4242424242424242"
+          },
+          "save": "pb"
+        },
+        {
+          "as": "m",
+          "do": "creditPurchaseFlow.confirmPayment",
+          "on": "$pb"
+        },
+        {
+          "as": "m",
+          "do": "book",
+          "on": "$s",
+          "save": "bk"
+        },
+        {
+          "read": "CreditPurchase",
+          "on": "$pa",
+          "as": "m",
+          "save": "a1",
+          "check": [
+            {
+              "path": "$a1.creditsRemaining",
+              "equals": 1
+            }
+          ]
+        },
+        {
+          "read": "CreditPurchase",
+          "on": "$pb",
+          "as": "m",
+          "save": "b1",
+          "check": [
+            {
+              "path": "$b1.creditsRemaining",
+              "equals": 10
+            }
+          ]
+        },
+        {
+          "as": "m",
+          "do": "bookingFlow.cancel",
+          "on": "$bk",
+          "with": {
+            "returnCredit": true
+          }
+        },
+        {
+          "read": "CreditPurchase",
+          "on": "$pa",
+          "as": "m",
+          "save": "a2",
+          "check": [
+            {
+              "path": "$a2.creditsRemaining",
+              "equals": 2
+            }
+          ]
+        },
+        {
+          "read": "CreditPurchase",
+          "on": "$pb",
+          "as": "m",
+          "save": "b2",
+          "check": [
+            {
+              "path": "$b2.creditsRemaining",
+              "equals": 10
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "C11",
+      "title": "Manager cancels a late booking and returns the credit",
+      "rules": [
+        "R15",
+        "R31"
+      ],
+      "actors": {
+        "m": {
+          "role": "MANAGER"
+        },
+        "p": {
+          "register": true
+        }
+      },
+      "steps": [
+        {
+          "as": "m",
+          "do": "createPack",
+          "with": {
+            "name": "Pack {uid}",
+            "credits": 10,
+            "price": 1000,
+            "validDays": 30
+          },
+          "save": "pack"
+        },
+        {
+          "as": "p",
+          "do": "buyPack",
+          "with": {
+            "pack": "$pack.id",
+            "card": "4242424242424242"
+          },
+          "save": "pur"
+        },
+        {
+          "as": "p",
+          "do": "creditPurchaseFlow.confirmPayment",
+          "on": "$pur"
+        },
+        {
+          "as": "m",
+          "do": "createSession",
+          "with": {
+            "gymClass": "ref:GymClass:name=Spin Express",
+            "trainer": "ref:TrainerProfile:fullName=Daniel Owens",
+            "startsAt": "now+11h",
+            "room": "R{uid}",
+            "capacity": 12
+          },
+          "save": "s"
+        },
+        {
+          "as": "p",
+          "do": "book",
+          "on": "$s",
+          "save": "b"
+        },
+        {
+          "clock": "+630m"
+        },
+        {
+          "as": "m",
+          "do": "bookingFlow.cancel",
+          "on": "$b",
+          "with": {
+            "returnCredit": true
+          }
+        },
+        {
+          "read": "Booking",
+          "on": "$b",
+          "as": "m",
+          "save": "brow",
+          "check": [
+            {
+              "path": "$brow.state",
+              "equals": "CANCELLED"
+            },
+            {
+              "path": "$brow.creditReturned",
+              "equals": true
+            }
+          ]
+        },
+        {
+          "read": "CreditPurchase",
+          "on": "$pur",
+          "as": "p",
+          "save": "prow",
+          "check": [
+            {
+              "path": "$prow.creditsRemaining",
+              "equals": 10
+            }
+          ]
+        }
+      ],
+      "browser": true
+    },
+    {
+      "id": "C38",
+      "title": "Manager tries to promote from a full session",
+      "rules": [
+        "R2",
+        "R16"
+      ],
+      "actors": {
+        "mgr": {
+          "role": "MANAGER"
+        },
+        "m1": {
+          "register": true
+        },
+        "m2": {
+          "register": true
+        },
+        "m3": {
+          "register": true
+        },
+        "m4": {
+          "register": true
+        },
+        "m5": {
+          "register": true
+        },
+        "m6": {
+          "register": true
+        },
+        "m7": {
+          "register": true
+        },
+        "m8": {
+          "register": true
+        },
+        "m9": {
+          "register": true
+        },
+        "m10": {
+          "register": true
+        },
+        "m11": {
+          "register": true
+        },
+        "m12": {
+          "register": true
+        },
+        "m13": {
+          "register": true
+        }
+      },
+      "steps": [
+        {
+          "as": "mgr",
+          "do": "createClass",
+          "with": {
+            "name": "Cls {uid}",
+            "level": "ALL_LEVELS",
+            "durationMinutes": 45,
+            "defaultCapacity": 12
+          },
+          "save": "cls"
+        },
+        {
+          "as": "mgr",
+          "do": "createPack",
+          "with": {
+            "name": "Pack {uid}",
+            "credits": 5,
+            "price": 1000,
+            "validDays": 30,
+            "active": true
+          },
+          "save": "pk"
+        },
+        {
+          "as": "mgr",
+          "do": "createSession",
+          "with": {
+            "gymClass": "$cls.id",
+            "trainer": "ref:TrainerProfile:fullName=Marcus Webb",
+            "startsAt": "now+{n}d@09:00",
+            "capacity": 12
+          },
+          "save": "s"
+        },
+        {
+          "as": "m1",
+          "do": "buyPack",
+          "with": {
+            "pack": "$pk.id",
+            "card": "4242424242424242"
+          },
+          "save": "p1"
+        },
+        {
+          "as": "m1",
+          "do": "creditPurchaseFlow.confirmPayment",
+          "on": "$p1"
+        },
+        {
+          "as": "m1",
+          "do": "book",
+          "on": "$s"
+        },
+        {
+          "as": "m2",
+          "do": "buyPack",
+          "with": {
+            "pack": "$pk.id",
+            "card": "4242424242424242"
+          },
+          "save": "p2"
+        },
+        {
+          "as": "m2",
+          "do": "creditPurchaseFlow.confirmPayment",
+          "on": "$p2"
+        },
+        {
+          "as": "m2",
+          "do": "book",
+          "on": "$s"
+        },
+        {
+          "as": "m3",
+          "do": "buyPack",
+          "with": {
+            "pack": "$pk.id",
+            "card": "4242424242424242"
+          },
+          "save": "p3"
+        },
+        {
+          "as": "m3",
+          "do": "creditPurchaseFlow.confirmPayment",
+          "on": "$p3"
+        },
+        {
+          "as": "m3",
+          "do": "book",
+          "on": "$s"
+        },
+        {
+          "as": "m4",
+          "do": "buyPack",
+          "with": {
+            "pack": "$pk.id",
+            "card": "4242424242424242"
+          },
+          "save": "p4"
+        },
+        {
+          "as": "m4",
+          "do": "creditPurchaseFlow.confirmPayment",
+          "on": "$p4"
+        },
+        {
+          "as": "m4",
+          "do": "book",
+          "on": "$s"
+        },
+        {
+          "as": "m5",
+          "do": "buyPack",
+          "with": {
+            "pack": "$pk.id",
+            "card": "4242424242424242"
+          },
+          "save": "p5"
+        },
+        {
+          "as": "m5",
+          "do": "creditPurchaseFlow.confirmPayment",
+          "on": "$p5"
+        },
+        {
+          "as": "m5",
+          "do": "book",
+          "on": "$s"
+        },
+        {
+          "as": "m6",
+          "do": "buyPack",
+          "with": {
+            "pack": "$pk.id",
+            "card": "4242424242424242"
+          },
+          "save": "p6"
+        },
+        {
+          "as": "m6",
+          "do": "creditPurchaseFlow.confirmPayment",
+          "on": "$p6"
+        },
+        {
+          "as": "m6",
+          "do": "book",
+          "on": "$s"
+        },
+        {
+          "as": "m7",
+          "do": "buyPack",
+          "with": {
+            "pack": "$pk.id",
+            "card": "4242424242424242"
+          },
+          "save": "p7"
+        },
+        {
+          "as": "m7",
+          "do": "creditPurchaseFlow.confirmPayment",
+          "on": "$p7"
+        },
+        {
+          "as": "m7",
+          "do": "book",
+          "on": "$s"
+        },
+        {
+          "as": "m8",
+          "do": "buyPack",
+          "with": {
+            "pack": "$pk.id",
+            "card": "4242424242424242"
+          },
+          "save": "p8"
+        },
+        {
+          "as": "m8",
+          "do": "creditPurchaseFlow.confirmPayment",
+          "on": "$p8"
+        },
+        {
+          "as": "m8",
+          "do": "book",
+          "on": "$s"
+        },
+        {
+          "as": "m9",
+          "do": "buyPack",
+          "with": {
+            "pack": "$pk.id",
+            "card": "4242424242424242"
+          },
+          "save": "p9"
+        },
+        {
+          "as": "m9",
+          "do": "creditPurchaseFlow.confirmPayment",
+          "on": "$p9"
+        },
+        {
+          "as": "m9",
+          "do": "book",
+          "on": "$s"
+        },
+        {
+          "as": "m10",
+          "do": "buyPack",
+          "with": {
+            "pack": "$pk.id",
+            "card": "4242424242424242"
+          },
+          "save": "p10"
+        },
+        {
+          "as": "m10",
+          "do": "creditPurchaseFlow.confirmPayment",
+          "on": "$p10"
+        },
+        {
+          "as": "m10",
+          "do": "book",
+          "on": "$s"
+        },
+        {
+          "as": "m11",
+          "do": "buyPack",
+          "with": {
+            "pack": "$pk.id",
+            "card": "4242424242424242"
+          },
+          "save": "p11"
+        },
+        {
+          "as": "m11",
+          "do": "creditPurchaseFlow.confirmPayment",
+          "on": "$p11"
+        },
+        {
+          "as": "m11",
+          "do": "book",
+          "on": "$s"
+        },
+        {
+          "as": "m12",
+          "do": "buyPack",
+          "with": {
+            "pack": "$pk.id",
+            "card": "4242424242424242"
+          },
+          "save": "p12"
+        },
+        {
+          "as": "m12",
+          "do": "creditPurchaseFlow.confirmPayment",
+          "on": "$p12"
+        },
+        {
+          "as": "m12",
+          "do": "book",
+          "on": "$s"
+        },
+        {
+          "as": "m13",
+          "do": "buyPack",
+          "with": {
+            "pack": "$pk.id",
+            "card": "4242424242424242"
+          },
+          "save": "p13"
+        },
+        {
+          "as": "m13",
+          "do": "creditPurchaseFlow.confirmPayment",
+          "on": "$p13"
+        },
+        {
+          "as": "m13",
+          "do": "book",
+          "on": "$s",
+          "save": "wl",
+          "check": [
+            {
+              "path": "$wl.state",
+              "equals": "WAITLISTED"
+            }
+          ]
+        },
+        {
+          "as": "mgr",
+          "do": "bookingFlow.promote",
+          "on": "$wl",
+          "expect": "refused"
+        },
+        {
+          "read": "Booking",
+          "on": "$wl",
+          "as": "mgr",
+          "save": "wl2",
+          "check": [
+            {
+              "path": "$wl2.state",
+              "equals": "WAITLISTED"
+            }
+          ]
+        },
+        {
+          "read": "ClassSession",
+          "on": "$s",
+          "as": "mgr",
+          "save": "s2",
+          "check": [
+            {
+              "path": "$s2.bookedCount",
+              "equals": 12
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "C39",
+      "title": "Member tries to mark attendance",
+      "rules": [
+        "R16"
+      ],
+      "actors": {
+        "mgr": {
+          "role": "MANAGER"
+        },
+        "m": {
+          "register": true
+        }
+      },
+      "steps": [
+        {
+          "as": "mgr",
+          "do": "createClass",
+          "with": {
+            "name": "Cls {uid}",
+            "level": "ALL_LEVELS",
+            "durationMinutes": 45,
+            "defaultCapacity": 10
+          },
+          "save": "cls"
+        },
+        {
+          "as": "mgr",
+          "do": "createPack",
+          "with": {
+            "name": "Pack {uid}",
+            "credits": 5,
+            "price": 1000,
+            "validDays": 30,
+            "active": true
+          },
+          "save": "pk"
+        },
+        {
+          "as": "mgr",
+          "do": "createSession",
+          "with": {
+            "gymClass": "$cls.id",
+            "trainer": "ref:TrainerProfile:fullName=Marcus Webb",
+            "startsAt": "now+{n}d@09:00",
+            "capacity": 10
+          },
+          "save": "s"
+        },
+        {
+          "as": "m",
+          "do": "buyPack",
+          "with": {
+            "pack": "$pk.id",
+            "card": "4242424242424242"
+          },
+          "save": "p"
+        },
+        {
+          "as": "m",
+          "do": "creditPurchaseFlow.confirmPayment",
+          "on": "$p"
+        },
+        {
+          "as": "m",
+          "do": "book",
+          "on": "$s",
+          "save": "bk"
+        },
+        {
+          "as": "m",
+          "do": "bookingFlow.markAttended",
+          "on": "$bk",
+          "expect": 403
+        },
+        {
+          "as": "m",
+          "do": "bookingFlow.markNoShow",
+          "on": "$bk",
+          "expect": 403
+        },
+        {
+          "as": "m",
+          "do": "classSessionFlow.complete",
+          "on": "$s",
+          "expect": 403
+        },
+        {
+          "read": "Booking",
+          "on": "$bk",
+          "as": "m",
+          "save": "bk2",
+          "check": [
+            {
+              "path": "$bk2.state",
+              "equals": "BOOKED"
+            }
+          ]
+        },
+        {
+          "read": "ClassSession",
+          "on": "$s",
+          "as": "mgr",
+          "save": "s2",
+          "check": [
+            {
+              "path": "$s2.state",
+              "equals": "SCHEDULED"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "C40",
+      "title": "Session capacity defaults from the class",
+      "rules": [
+        "R20"
+      ],
+      "actors": {
+        "mgr": {
+          "role": "MANAGER"
+        }
+      },
+      "steps": [
+        {
+          "as": "mgr",
+          "do": "createClass",
+          "with": {
+            "name": "Spin {uid}",
+            "level": "ALL_LEVELS",
+            "durationMinutes": 45,
+            "defaultCapacity": 20
+          },
+          "save": "cls"
+        },
+        {
+          "as": "mgr",
+          "do": "createSession",
+          "with": {
+            "gymClass": "$cls.id",
+            "trainer": "ref:TrainerProfile:fullName=Marcus Webb",
+            "startsAt": "now+{n}d@09:00"
+          },
+          "save": "s"
+        },
+        {
+          "read": "ClassSession",
+          "on": "$s",
+          "as": "mgr",
+          "save": "row",
+          "check": [
+            {
+              "path": "$row.capacity",
+              "equals": 20
+            }
+          ]
+        },
+        {
+          "as": "mgr",
+          "do": "createSession",
+          "with": {
+            "gymClass": "$cls.id",
+            "trainer": "ref:TrainerProfile:fullName=Daniel Owens",
+            "startsAt": "now+{n}d@11:00",
+            "capacity": 0
+          },
+          "expect": "refused"
+        }
+      ],
+      "browser": true
+    },
+    {
+      "id": "C41",
+      "title": "Fill level on the schedule",
+      "rules": [
+        "R2"
+      ],
+      "actors": {
+        "mgr": {
+          "role": "MANAGER"
+        },
+        "m1": {
+          "register": true
+        },
+        "m2": {
+          "register": true
+        },
+        "m3": {
+          "register": true
+        },
+        "m4": {
+          "register": true
+        },
+        "m5": {
+          "register": true
+        },
+        "m6": {
+          "register": true
+        }
+      },
+      "steps": [
+        {
+          "as": "mgr",
+          "do": "createClass",
+          "with": {
+            "name": "Cls {uid}",
+            "level": "ALL_LEVELS",
+            "durationMinutes": 45,
+            "defaultCapacity": 12
+          },
+          "save": "cls"
+        },
+        {
+          "as": "mgr",
+          "do": "createPack",
+          "with": {
+            "name": "Pack {uid}",
+            "credits": 5,
+            "price": 1000,
+            "validDays": 30,
+            "active": true
+          },
+          "save": "pk"
+        },
+        {
+          "as": "mgr",
+          "do": "createSession",
+          "with": {
+            "gymClass": "$cls.id",
+            "trainer": "ref:TrainerProfile:fullName=Marcus Webb",
+            "startsAt": "now+{n}d@09:00",
+            "capacity": 12
+          },
+          "save": "s"
+        },
+        {
+          "as": "m1",
+          "do": "buyPack",
+          "with": {
+            "pack": "$pk.id",
+            "card": "4242424242424242"
+          },
+          "save": "p1"
+        },
+        {
+          "as": "m1",
+          "do": "creditPurchaseFlow.confirmPayment",
+          "on": "$p1"
+        },
+        {
+          "as": "m1",
+          "do": "book",
+          "on": "$s"
+        },
+        {
+          "as": "m2",
+          "do": "buyPack",
+          "with": {
+            "pack": "$pk.id",
+            "card": "4242424242424242"
+          },
+          "save": "p2"
+        },
+        {
+          "as": "m2",
+          "do": "creditPurchaseFlow.confirmPayment",
+          "on": "$p2"
+        },
+        {
+          "as": "m2",
+          "do": "book",
+          "on": "$s"
+        },
+        {
+          "as": "m3",
+          "do": "buyPack",
+          "with": {
+            "pack": "$pk.id",
+            "card": "4242424242424242"
+          },
+          "save": "p3"
+        },
+        {
+          "as": "m3",
+          "do": "creditPurchaseFlow.confirmPayment",
+          "on": "$p3"
+        },
+        {
+          "as": "m3",
+          "do": "book",
+          "on": "$s"
+        },
+        {
+          "as": "m4",
+          "do": "buyPack",
+          "with": {
+            "pack": "$pk.id",
+            "card": "4242424242424242"
+          },
+          "save": "p4"
+        },
+        {
+          "as": "m4",
+          "do": "creditPurchaseFlow.confirmPayment",
+          "on": "$p4"
+        },
+        {
+          "as": "m4",
+          "do": "book",
+          "on": "$s"
+        },
+        {
+          "as": "m5",
+          "do": "buyPack",
+          "with": {
+            "pack": "$pk.id",
+            "card": "4242424242424242"
+          },
+          "save": "p5"
+        },
+        {
+          "as": "m5",
+          "do": "creditPurchaseFlow.confirmPayment",
+          "on": "$p5"
+        },
+        {
+          "as": "m5",
+          "do": "book",
+          "on": "$s"
+        },
+        {
+          "as": "m6",
+          "do": "buyPack",
+          "with": {
+            "pack": "$pk.id",
+            "card": "4242424242424242"
+          },
+          "save": "p6"
+        },
+        {
+          "as": "m6",
+          "do": "creditPurchaseFlow.confirmPayment",
+          "on": "$p6"
+        },
+        {
+          "as": "m6",
+          "do": "book",
+          "on": "$s"
+        },
+        {
+          "read": "ClassSession",
+          "on": "$s",
+          "as": "mgr",
+          "save": "row",
+          "check": [
+            {
+              "path": "$row.bookedCount",
+              "equals": 6
+            },
+            {
+              "path": "$row.capacity",
+              "equals": 12
+            }
+          ]
+        }
+      ],
+      "browser": true
+    },
+    {
+      "id": "C14",
+      "title": "A place frees up and the first waitlisted person moves in",
+      "rules": [
+        "R7"
+      ],
+      "actors": {
+        "mgr": {
+          "role": "MANAGER"
+        },
+        "m1": {
+          "register": true
+        },
+        "m2": {
+          "register": true
+        },
+        "m3": {
+          "register": true
+        },
+        "m4": {
+          "register": true
+        },
+        "m5": {
+          "register": true
+        },
+        "m6": {
+          "register": true
+        },
+        "m7": {
+          "register": true
+        },
+        "m8": {
+          "register": true
+        },
+        "m9": {
+          "register": true
+        },
+        "m10": {
+          "register": true
+        },
+        "m11": {
+          "register": true
+        },
+        "m12": {
+          "register": true
+        },
+        "wa": {
+          "register": true
+        },
+        "wb": {
+          "register": true
+        }
+      },
+      "steps": [
+        {
+          "as": "mgr",
+          "do": "createClass",
+          "with": {
+            "name": "Waitlist class {uid}",
+            "level": "ALL_LEVELS",
+            "durationMinutes": 45,
+            "defaultCapacity": 12
+          },
+          "save": "cls"
+        },
+        {
+          "as": "mgr",
+          "do": "createPack",
+          "with": {
+            "name": "Pack {uid}",
+            "credits": 5,
+            "price": 1000,
+            "validDays": 30,
+            "active": true
+          },
+          "save": "pk"
+        },
+        {
+          "as": "mgr",
+          "do": "createSession",
+          "with": {
+            "gymClass": "$cls.id",
+            "trainer": "ref:TrainerProfile:fullName=Marcus Webb",
+            "startsAt": "now+{n}d@09:00",
+            "room": "Room {uid}",
+            "capacity": 12
+          },
+          "save": "s"
+        },
+        {
+          "as": "m1",
+          "do": "buyPack",
+          "with": {
+            "pack": "$pk.id",
+            "card": "4242424242424242"
+          },
+          "save": "p1"
+        },
+        {
+          "as": "m1",
+          "do": "creditPurchaseFlow.confirmPayment",
+          "on": "$p1"
+        },
+        {
+          "as": "m1",
+          "do": "book",
+          "on": "$s",
+          "save": "b1"
+        },
+        {
+          "as": "m2",
+          "do": "buyPack",
+          "with": {
+            "pack": "$pk.id",
+            "card": "4242424242424242"
+          },
+          "save": "p2"
+        },
+        {
+          "as": "m2",
+          "do": "creditPurchaseFlow.confirmPayment",
+          "on": "$p2"
+        },
+        {
+          "as": "m2",
+          "do": "book",
+          "on": "$s",
+          "save": "b2"
+        },
+        {
+          "as": "m3",
+          "do": "buyPack",
+          "with": {
+            "pack": "$pk.id",
+            "card": "4242424242424242"
+          },
+          "save": "p3"
+        },
+        {
+          "as": "m3",
+          "do": "creditPurchaseFlow.confirmPayment",
+          "on": "$p3"
+        },
+        {
+          "as": "m3",
+          "do": "book",
+          "on": "$s",
+          "save": "b3"
+        },
+        {
+          "as": "m4",
+          "do": "buyPack",
+          "with": {
+            "pack": "$pk.id",
+            "card": "4242424242424242"
+          },
+          "save": "p4"
+        },
+        {
+          "as": "m4",
+          "do": "creditPurchaseFlow.confirmPayment",
+          "on": "$p4"
+        },
+        {
+          "as": "m4",
+          "do": "book",
+          "on": "$s",
+          "save": "b4"
+        },
+        {
+          "as": "m5",
+          "do": "buyPack",
+          "with": {
+            "pack": "$pk.id",
+            "card": "4242424242424242"
+          },
+          "save": "p5"
+        },
+        {
+          "as": "m5",
+          "do": "creditPurchaseFlow.confirmPayment",
+          "on": "$p5"
+        },
+        {
+          "as": "m5",
+          "do": "book",
+          "on": "$s",
+          "save": "b5"
+        },
+        {
+          "as": "m6",
+          "do": "buyPack",
+          "with": {
+            "pack": "$pk.id",
+            "card": "4242424242424242"
+          },
+          "save": "p6"
+        },
+        {
+          "as": "m6",
+          "do": "creditPurchaseFlow.confirmPayment",
+          "on": "$p6"
+        },
+        {
+          "as": "m6",
+          "do": "book",
+          "on": "$s",
+          "save": "b6"
+        },
+        {
+          "as": "m7",
+          "do": "buyPack",
+          "with": {
+            "pack": "$pk.id",
+            "card": "4242424242424242"
+          },
+          "save": "p7"
+        },
+        {
+          "as": "m7",
+          "do": "creditPurchaseFlow.confirmPayment",
+          "on": "$p7"
+        },
+        {
+          "as": "m7",
+          "do": "book",
+          "on": "$s",
+          "save": "b7"
+        },
+        {
+          "as": "m8",
+          "do": "buyPack",
+          "with": {
+            "pack": "$pk.id",
+            "card": "4242424242424242"
+          },
+          "save": "p8"
+        },
+        {
+          "as": "m8",
+          "do": "creditPurchaseFlow.confirmPayment",
+          "on": "$p8"
+        },
+        {
+          "as": "m8",
+          "do": "book",
+          "on": "$s",
+          "save": "b8"
+        },
+        {
+          "as": "m9",
+          "do": "buyPack",
+          "with": {
+            "pack": "$pk.id",
+            "card": "4242424242424242"
+          },
+          "save": "p9"
+        },
+        {
+          "as": "m9",
+          "do": "creditPurchaseFlow.confirmPayment",
+          "on": "$p9"
+        },
+        {
+          "as": "m9",
+          "do": "book",
+          "on": "$s",
+          "save": "b9"
+        },
+        {
+          "as": "m10",
+          "do": "buyPack",
+          "with": {
+            "pack": "$pk.id",
+            "card": "4242424242424242"
+          },
+          "save": "p10"
+        },
+        {
+          "as": "m10",
+          "do": "creditPurchaseFlow.confirmPayment",
+          "on": "$p10"
+        },
+        {
+          "as": "m10",
+          "do": "book",
+          "on": "$s",
+          "save": "b10"
+        },
+        {
+          "as": "m11",
+          "do": "buyPack",
+          "with": {
+            "pack": "$pk.id",
+            "card": "4242424242424242"
+          },
+          "save": "p11"
+        },
+        {
+          "as": "m11",
+          "do": "creditPurchaseFlow.confirmPayment",
+          "on": "$p11"
+        },
+        {
+          "as": "m11",
+          "do": "book",
+          "on": "$s",
+          "save": "b11"
+        },
+        {
+          "as": "m12",
+          "do": "buyPack",
+          "with": {
+            "pack": "$pk.id",
+            "card": "4242424242424242"
+          },
+          "save": "p12"
+        },
+        {
+          "as": "m12",
+          "do": "creditPurchaseFlow.confirmPayment",
+          "on": "$p12"
+        },
+        {
+          "as": "m12",
+          "do": "book",
+          "on": "$s",
+          "save": "b12"
+        },
+        {
+          "as": "wa",
+          "do": "buyPack",
+          "with": {
+            "pack": "$pk.id",
+            "card": "4242424242424242"
+          },
+          "save": "pa"
+        },
+        {
+          "as": "wa",
+          "do": "creditPurchaseFlow.confirmPayment",
+          "on": "$pa"
+        },
+        {
+          "as": "wa",
+          "do": "book",
+          "on": "$s",
+          "save": "ba"
+        },
+        {
+          "as": "wb",
+          "do": "buyPack",
+          "with": {
+            "pack": "$pk.id",
+            "card": "4242424242424242"
+          },
+          "save": "pb"
+        },
+        {
+          "as": "wb",
+          "do": "creditPurchaseFlow.confirmPayment",
+          "on": "$pb"
+        },
+        {
+          "as": "wb",
+          "do": "book",
+          "on": "$s",
+          "save": "bb"
+        },
+        {
+          "read": "Booking",
+          "on": "$ba",
+          "as": "wa",
+          "save": "raBefore",
+          "check": [
+            {
+              "path": "$raBefore.state",
+              "equals": "WAITLISTED"
+            }
+          ]
+        },
+        {
+          "as": "m1",
+          "do": "bookingFlow.cancel",
+          "on": "$b1",
+          "with": {
+            "returnCredit": true
+          }
+        },
+        {
+          "read": "Booking",
+          "on": "$ba",
+          "as": "wa",
+          "save": "ra",
+          "check": [
+            {
+              "path": "$ra.state",
+              "equals": "BOOKED"
+            }
+          ]
+        },
+        {
+          "read": "Booking",
+          "on": "$bb",
+          "as": "wb",
+          "save": "rb",
+          "check": [
+            {
+              "path": "$rb.state",
+              "equals": "WAITLISTED"
+            }
+          ]
+        },
+        {
+          "read": "ClassSession",
+          "on": "$s",
+          "as": "mgr",
+          "save": "rs",
+          "check": [
+            {
+              "path": "$rs.bookedCount",
+              "equals": 12
+            }
+          ]
+        }
+      ],
+      "browser": true
+    },
+    {
+      "id": "C23",
+      "title": "Credits come from the oldest pack first",
+      "rules": [
+        "R12"
+      ],
+      "actors": {
+        "mgr": {
+          "role": "MANAGER"
+        },
+        "m": {
+          "register": true
+        }
+      },
+      "steps": [
+        {
+          "as": "mgr",
+          "do": "createClass",
+          "with": {
+            "name": "Oldest class {uid}",
+            "level": "ALL_LEVELS",
+            "durationMinutes": 45,
+            "defaultCapacity": 10
+          },
+          "save": "cls"
+        },
+        {
+          "as": "mgr",
+          "do": "createPack",
+          "with": {
+            "name": "Pack A {uid}",
+            "credits": 2,
+            "price": 1000,
+            "validDays": 60,
+            "active": true
+          },
+          "save": "pkA"
+        },
+        {
+          "as": "mgr",
+          "do": "createPack",
+          "with": {
+            "name": "Pack B {uid}",
+            "credits": 10,
+            "price": 1000,
+            "validDays": 60,
+            "active": true
+          },
+          "save": "pkB"
+        },
+        {
+          "as": "mgr",
+          "do": "createSession",
+          "with": {
+            "gymClass": "$cls.id",
+            "trainer": "ref:TrainerProfile:fullName=Oliver García",
+            "startsAt": "now+{n}d@09:00",
+            "room": "Room {uid}",
+            "capacity": 10
+          },
+          "save": "s"
+        },
+        {
+          "as": "m",
+          "do": "buyPack",
+          "with": {
+            "pack": "$pkA.id",
+            "card": "4242424242424242"
+          },
+          "save": "pa"
+        },
+        {
+          "as": "m",
+          "do": "creditPurchaseFlow.confirmPayment",
+          "on": "$pa"
+        },
+        {
+          "as": "m",
+          "do": "buyPack",
+          "with": {
+            "pack": "$pkB.id",
+            "card": "4242424242424242"
+          },
+          "save": "pb"
+        },
+        {
+          "as": "m",
+          "do": "creditPurchaseFlow.confirmPayment",
+          "on": "$pb"
+        },
+        {
+          "as": "m",
+          "do": "book",
+          "on": "$s",
+          "save": "b"
+        },
+        {
+          "read": "CreditPurchase",
+          "on": "$pa",
+          "as": "m",
+          "save": "ra",
+          "check": [
+            {
+              "path": "$ra.creditsRemaining",
+              "equals": 1
+            }
+          ]
+        },
+        {
+          "read": "CreditPurchase",
+          "on": "$pb",
+          "as": "m",
+          "save": "rb",
+          "check": [
+            {
+              "path": "$rb.creditsRemaining",
+              "equals": 10
+            }
+          ]
+        }
+      ],
+      "browser": true
+    },
+    {
+      "id": "C24",
+      "title": "Expired pack is skipped",
+      "rules": [
+        "R13",
+        "R12"
+      ],
+      "actors": {
+        "mgr": {
+          "role": "MANAGER"
+        },
+        "m": {
+          "register": true
+        }
+      },
+      "steps": [
+        {
+          "as": "mgr",
+          "do": "createClass",
+          "with": {
+            "name": "Expiry class {uid}",
+            "level": "ALL_LEVELS",
+            "durationMinutes": 45,
+            "defaultCapacity": 10
+          },
+          "save": "cls"
+        },
+        {
+          "as": "mgr",
+          "do": "createPack",
+          "with": {
+            "name": "Pack A {uid}",
+            "credits": 3,
+            "price": 1000,
+            "validDays": 1,
+            "active": true
+          },
+          "save": "pkA"
+        },
+        {
+          "as": "mgr",
+          "do": "createPack",
+          "with": {
+            "name": "Pack B {uid}",
+            "credits": 5,
+            "price": 1000,
+            "validDays": 30,
+            "active": true
+          },
+          "save": "pkB"
+        },
+        {
+          "as": "mgr",
+          "do": "createSession",
+          "with": {
+            "gymClass": "$cls.id",
+            "trainer": "ref:TrainerProfile:fullName=Ines Bennett",
+            "startsAt": "now+{n}d@09:00",
+            "room": "Room {uid}",
+            "capacity": 10
+          },
+          "save": "s"
+        },
+        {
+          "as": "m",
+          "do": "buyPack",
+          "with": {
+            "pack": "$pkA.id",
+            "card": "4242424242424242"
+          },
+          "save": "pa"
+        },
+        {
+          "as": "m",
+          "do": "creditPurchaseFlow.confirmPayment",
+          "on": "$pa"
+        },
+        {
+          "as": "m",
+          "do": "buyPack",
+          "with": {
+            "pack": "$pkB.id",
+            "card": "4242424242424242"
+          },
+          "save": "pb"
+        },
+        {
+          "as": "m",
+          "do": "creditPurchaseFlow.confirmPayment",
+          "on": "$pb"
+        },
+        {
+          "clock": "+2d"
+        },
+        {
+          "do": "timers"
+        },
+        {
+          "as": "m",
+          "do": "book",
+          "on": "$s",
+          "save": "b"
+        },
+        {
+          "read": "CreditPurchase",
+          "on": "$pa",
+          "as": "m",
+          "save": "ra",
+          "check": [
+            {
+              "path": "$ra.creditsRemaining",
+              "equals": 3
+            }
+          ]
+        },
+        {
+          "read": "CreditPurchase",
+          "on": "$pb",
+          "as": "m",
+          "save": "rb",
+          "check": [
+            {
+              "path": "$rb.creditsRemaining",
+              "equals": 4
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "C15",
+      "title": "Cancelling a waitlisted booking late",
+      "rules": [
+        "R28"
+      ],
+      "actors": {
+        "mgr": {
+          "role": "MANAGER"
+        },
+        "m1": {
+          "register": true
+        },
+        "p": {
+          "register": true
+        }
+      },
+      "steps": [
+        {
+          "as": "mgr",
+          "do": "createClass",
+          "with": {
+            "name": "Late class {uid}",
+            "level": "ALL_LEVELS",
+            "durationMinutes": 45,
+            "defaultCapacity": 1
+          },
+          "save": "cls"
+        },
+        {
+          "as": "mgr",
+          "do": "createPack",
+          "with": {
+            "name": "Pack {uid}",
+            "credits": 10,
+            "price": 1000,
+            "validDays": 30,
+            "active": true
+          },
+          "save": "pk"
+        },
+        {
+          "as": "mgr",
+          "do": "createSession",
+          "with": {
+            "gymClass": "$cls.id",
+            "trainer": "ref:TrainerProfile:fullName=Daniel Owens",
+            "startsAt": "now+5h",
+            "room": "Room {uid}",
+            "capacity": 1
+          },
+          "save": "s"
+        },
+        {
+          "as": "m1",
+          "do": "buyPack",
+          "with": {
+            "pack": "$pk.id",
+            "card": "4242424242424242"
+          },
+          "save": "p1"
+        },
+        {
+          "as": "m1",
+          "do": "creditPurchaseFlow.confirmPayment",
+          "on": "$p1"
+        },
+        {
+          "as": "m1",
+          "do": "book",
+          "on": "$s",
+          "save": "b1"
+        },
+        {
+          "as": "p",
+          "do": "buyPack",
+          "with": {
+            "pack": "$pk.id",
+            "card": "4242424242424242"
+          },
+          "save": "pp"
+        },
+        {
+          "as": "p",
+          "do": "creditPurchaseFlow.confirmPayment",
+          "on": "$pp"
+        },
+        {
+          "as": "p",
+          "do": "book",
+          "on": "$s",
+          "save": "bp"
+        },
+        {
+          "read": "Booking",
+          "on": "$bp",
+          "as": "p",
+          "save": "w",
+          "check": [
+            {
+              "path": "$w.state",
+              "equals": "WAITLISTED"
+            }
+          ]
+        },
+        {
+          "read": "CreditPurchase",
+          "on": "$pp",
+          "as": "p",
+          "save": "before",
+          "check": [
+            {
+              "path": "$before.creditsRemaining",
+              "equals": 9
+            }
+          ]
+        },
+        {
+          "clock": "+270m"
+        },
+        {
+          "as": "p",
+          "do": "bookingFlow.cancel",
+          "on": "$bp",
+          "with": {
+            "returnCredit": true
+          }
+        },
+        {
+          "read": "Booking",
+          "on": "$bp",
+          "as": "p",
+          "save": "after",
+          "check": [
+            {
+              "path": "$after.state",
+              "equals": "CANCELLED"
+            },
+            {
+              "path": "$after.creditReturned",
+              "equals": true
+            }
+          ]
+        },
+        {
+          "read": "CreditPurchase",
+          "on": "$pp",
+          "as": "p",
+          "save": "pAfter",
+          "check": [
+            {
+              "path": "$pAfter.creditsRemaining",
+              "equals": 10
+            }
+          ]
+        },
+        {
+          "read": "Booking",
+          "on": "$b1",
+          "as": "m1",
+          "save": "first",
+          "check": [
+            {
+              "path": "$first.state",
+              "equals": "BOOKED"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "C27",
+      "title": "New session defaults to ending after its class duration (end-before-start part not bindable)",
+      "rules": [
+        "R19"
+      ],
+      "actors": {
+        "mgr": {
+          "role": "MANAGER"
+        }
+      },
+      "steps": [
+        {
+          "as": "mgr",
+          "do": "createClass",
+          "with": {
+            "name": "Default end class {uid}",
+            "level": "ALL_LEVELS",
+            "durationMinutes": 45,
+            "defaultCapacity": 10
+          },
+          "save": "cls"
+        },
+        {
+          "as": "mgr",
+          "do": "createSession",
+          "with": {
+            "gymClass": "$cls.id",
+            "trainer": "ref:TrainerProfile:fullName=Marcus Webb",
+            "startsAt": "now+{n}d@09:00",
+            "room": "Room {uid}",
+            "capacity": 10
+          },
+          "save": "s"
+        },
+        {
+          "read": "ClassSession",
+          "on": "$s",
+          "as": "mgr",
+          "save": "row",
+          "check": [
+            {
+              "path": "$row.endsAt",
+              "isNull": false
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

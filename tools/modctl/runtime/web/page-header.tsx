@@ -10,6 +10,9 @@ import type { ActionLink, PageHeaderSpec, PageSpec } from './types';
 import { Icon } from './ui';
 import { t } from './text';
 
+/** A page id as words: "job-detail" → "Job detail". */
+const plainName = (id: string) => id.replace(/[-_]+/g, ' ').replace(/([a-z])([A-Z])/g, '$1 $2').replace(/^./, (c) => c.toUpperCase());
+
 /** Home → parent list page → this page, derived from the surface's page paths (no manifest wiring). */
 export function crumbsFor(page: PageSpec, title: string): { label: string; href?: string }[] {
   const surface = SPEC.surfaces[page.surface];
@@ -19,7 +22,8 @@ export function crumbsFor(page: PageSpec, title: string): { label: string; href?
   const parent = Object.values(SPEC.pages)
     .filter((p) => p.surface === page.surface && p.id !== page.id && p.id !== home?.id && !p.path.includes('[') && page.path.startsWith(`${p.path}/`))
     .sort((a, b) => b.path.length - a.path.length)[0];
-  if (parent) out.push({ label: parent.title, href: pathFor(parent.id) });
+  // a parent whose title is filled from its record ("{$page.job.reference}") has no record here: its plain name instead
+  if (parent) out.push({ label: parent.title.includes('{') ? plainName(parent.id) : parent.title, href: pathFor(parent.id) });
   out.push({ label: title });
   return out;
 }

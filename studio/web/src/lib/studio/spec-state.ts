@@ -3,7 +3,7 @@
  * ghosts, every entity and workflow the agents committed, the four lanes, the demo data, the checker),
  * or the same picture read from the spec on disk when no run is streaming.
  */
-import { baseTables, workflowKey, type DesignTokens, type ErdDoc, type LaneKey, type LaneState, type RawEntity, type RawRole, type RawWorkflow, type ScreensPlan, type StoredJobEvent } from 'studio-shared';
+import { baseTables, mentionsAdmin, workflowKey, type DesignTokens, type ErdDoc, type LaneKey, type LaneState, type RawEntity, type RawRole, type RawWorkflow, type ScreensPlan, type StoredJobEvent } from 'studio-shared';
 import type { SpecModelView } from './api';
 
 export type Lane = { state: LaneState; text?: string };
@@ -29,6 +29,9 @@ export type SpecState = {
   direction: { summary: string; fromPerson: boolean; facets: { key: string; text: string }[]; source?: { kind: 'reused' | 'new'; text: string } } | null;
   /** Every page and the way around them, as the screens agent planned them. */
   screens: ScreensPlan | null;
+  /** Chat and the written pages (a spec on disk): with entities and workflows they decide which built-in tables show. */
+  chat?: boolean;
+  ui?: unknown;
   seed: { counts: Record<string, number>; rows: number; users: number; demo: DemoUser[]; skipped: Record<string, string>; final: boolean } | null;
   issues: SpecIssue[];
   check: { ok: boolean; errors: number; warnings: number; round: number } | null;
@@ -71,7 +74,9 @@ export function emptySpec(): SpecState {
 /** The spec on disk, as a finished picture. */
 export function fromModel(m: NonNullable<SpecModelView>): SpecState {
   const s = emptySpec();
-  s.base = baseTables(m.roles.map((r) => r.name));
+  s.base = baseTables(m.roles.map((r) => r.name), mentionsAdmin(m.entities, m.workflows));
+  s.chat = m.chat;
+  s.ui = m.ui;
   s.roles = m.roles;
   for (const e of m.entities) { s.entities[e.model] = e; s.order.push(e.model); }
   for (const w of m.workflows) { const k = workflowKey(w); s.workflows[k] = w; s.wfOrder.push(k); }

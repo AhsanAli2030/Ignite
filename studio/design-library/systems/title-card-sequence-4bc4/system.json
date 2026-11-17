@@ -1,0 +1,139 @@
+{
+  "v": 1,
+  "id": "title-card-sequence-4bc4",
+  "status": "proven",
+  "origin": "d78e34812a79",
+  "createdAt": "2026-11-17",
+  "card": {
+    "summary": "A centred, single-column site where sparse title cards alternate with full-bleed scenes, repeated things read as end-credit rows, and every page ends on a sign-off card.",
+    "suits": "Independent professionals, studios, consultancies and small practices whose work can be shown as a short list of credits and a few striking scenes.",
+    "avoid": "Busy catalogues, shops with many products, dense data or dashboard-style sites, and anything needing cards, grids or multi-column comparison.",
+    "mood": "Cinematic, quiet, centred and unhurried",
+    "surface": "dark",
+    "density": "sparse",
+    "aliases": [
+      "portfolio",
+      "freelancer",
+      "studio",
+      "consultancy",
+      "personal site",
+      "creative practice",
+      "agency",
+      "maker"
+    ],
+    "experience": [
+      "cinematic",
+      "depth",
+      "webgl"
+    ]
+  },
+  "fingerprint": {
+    "align": "centred",
+    "build": "continuous",
+    "lists": "spaced-rows",
+    "pictures": "full-bleed",
+    "opening": "picture-over",
+    "ending": "signature-line",
+    "header": "floating-pill",
+    "footer": "colophon",
+    "labels": "uppercase-tracked"
+  },
+  "family": {
+    "name": "Title Card Sequence",
+    "idea": "The site plays like the opening and closing credits of a film: centred title cards, roles set over names, scenes in between, and a sign-off at the end of every page.",
+    "photos": "lead",
+    "paper": false,
+    "structure": [
+      "Everything sits on one centre line: `text-center mx-auto`, headings `max-w-[18ch]`, body `max-w-xl`; nothing flush-left, no two-column layouts in calm sections.",
+      "One continuous projection: calm sections share `canvas` with no bands or panels; space alone (`pad=\"lg\"`) separates scenes, like black between shots.",
+      "Each calm section is a title card: a tracked role label, one big heading, one or two lines; at most one list beneath it.",
+      "Heavy pieces (film, depth, live 3D) are the full-bleed scenes; every one is followed by a calm title card, never two scenes in a row.",
+      "No cards, no shadows, no grid of boxes; repeated things are centred credit rows."
+    ],
+    "headings": "Label above each heading: `text-xs uppercase tracking-[0.3em] text-muted`, like a credit role. h1 `text-display font-heading tracking-tight`, h2 `text-title font-heading`, both centred, max three lines. Body `text-lede text-muted`.",
+    "lists": "Credit rows: `ul divide-y divide-rule max-w-2xl mx-auto`, each `py-6 text-center`: a tracked uppercase role over the title in `text-title font-heading`, one muted line under it. Work, skills and history all read as credits. FAQ uses the kit Accordion in `max-w-2xl mx-auto`.",
+    "pictures": "Pictures are the plan's abstract film clips, depth worlds and live 3D scenes, always full-bleed with words centred over them; no stock photographs of people or offices.",
+    "tones": [
+      "canvas",
+      "ink",
+      "surface"
+    ],
+    "toneRule": "Canvas throughout as the dark screen; heavy pieces use their cinema tone; `surface` only for an inline figure. No accent section: accent is the projector light on links and the one button.",
+    "scales": [
+      "display"
+    ],
+    "radius": [
+      0,
+      4
+    ],
+    "buttons": [
+      "square"
+    ],
+    "buttonRule": "One square solid `LinkButton` for \"Email me\" per page, centred under its card; other links are text with `underline decoration-accent underline-offset-8 hover:text-mark-text`. No arrows.",
+    "moves": [
+      "split-text",
+      "reveal",
+      "stagger",
+      "scroll-progress",
+      "magnetic"
+    ],
+    "fonts": [
+      [
+        "syne",
+        "hanken-grotesk"
+      ],
+      [
+        "instrument-serif",
+        "geist"
+      ]
+    ],
+    "colours": [
+      "The canvas is the dark quiet screen throughout, the cinema tone sits only on heavy full-bleed scenes, surface appears only behind an inline figure, ink carries the words, and the accent is the single light on links and the one button."
+    ],
+    "heroes": [
+      "The plan's opening film or depth world fills the screen with a centred title card over it: tracked label, `SplitText as=\"h1\" by=\"line\"` at `text-display`, one `text-lede` sentence and the centred Email me button, all in the first screen at 390 px."
+    ],
+    "innerOpenings": [
+      "A plain centred title card: `pt-32 pb-20 text-center`, tracked label with the page name, h1 at `text-title md:text-display`, one muted line."
+    ],
+    "closings": [
+      "The signature: centred tracked label \"Fin\", then one `text-lede` sentence with the email as an underlined link, and the name in `font-heading text-title`."
+    ],
+    "headers": [
+      "`ScrollHeader` fixed, a centred floating pill `mx-auto mt-4 w-fit rounded-button border border-rule bg-canvas/70 backdrop-blur-md px-5 py-2 flex gap-6`: wordmark and links; `MobileMenu` on phones."
+    ],
+    "footers": [
+      "End-credits colophon: centred small block `py-20 text-center text-sm text-muted space-y-2`: name, role, email, socials, note, and model credit lines."
+    ],
+    "rhythms": [
+      "Scene, title card, scene, title card: heavy full-bleed pieces alternate with tall, sparse centred cards at `pad=\"lg\"`, slow and even."
+    ],
+    "pageShape": "Home: opening film or depth world with name and one line; a title card on what is offered; a scene (depth or live 3D) of the work; selected work as credit rows; about as credits; a closing film moment; the signature with the email. Every section gets a short `eyebrow` as its credit role.",
+    "example": "`Section pad=\"lg\"`, `Container width=\"narrow\" className=\"text-center\"`: tracked label \"Selected work\", h2 `text-title` revealed. Below, a `Stagger as=\"ul\"` of credit rows `divide-y divide-rule`, each `py-6` with role label, project title in `font-heading text-title`, one muted line."
+  },
+  "look": {
+    "language": "The site has one recurring drawn mark, `IdeaMark`, set at the head of every page and repeated wherever a section wants a device with no words. Every calm section is a centred title card on `canvas`, `pad=\"lg\"`, `Container width=\"narrow\" className=\"text-center\"`: a `CreditRole` label (`text-xs uppercase tracking-[0.3em] text-muted`), then the heading in `font-heading font-normal tracking-tight` (h1 `text-display`, h2 `text-title`, `max-w-[18ch] mx-auto`, three lines at most) revealed with `SplitText by=\"line\"`, then one `text-lede text-muted max-w-xl mx-auto`. Repeated things are end credits: `Stagger as=\"ul\" className=\"mx-auto max-w-2xl divide-y divide-rule\"` of `CreditRow` (role over title over one muted line), never cards, shadows or grids of boxes; numerals are set in the heading face, `font-normal tabular-nums`, `text-mark` only when a figure is the card's subject. Links are text with `underline decoration-accent underline-offset-8 hover:text-mark-text`; the one square solid `LinkButton` \"Email me\" per page is wrapped in `Magnetic` and centred under its card; no arrows. The page moves scene, black, card, black, scene: a heavy full-bleed moment (film, depth world, live 3D on the cinema tone with words centred over it, `textAt=\"center\"`, products lit `rig=\"cool\"` on a `mirror` floor) always lands into a sparse title card, and space alone (`pad=\"lg\"`, no bands) is the black between shots; tones are canvas throughout, cinema on the heavy pieces, `surface` only for an inline figure. Quietly, the site speaks in a single tracked role label and a muted line; at its strongest, a heading at `text-display` alone on the screen with the caret blinking after it. Every page ends on `FinCard`, the film's sign-off; and for a page's one memorable moment a composer may break a rule: let a heading run full width, or let the caret grow to fill a scene."
+  },
+  "chrome": {
+    "header": "A fixed ScrollHeader holding one centred floating pill (`mx-auto mt-4 w-fit rounded-button border border-rule bg-canvas/70 backdrop-blur-md px-5 py-2 flex items-center gap-6`): the wordmark in the heading face with a small IdeaMark after it, then the nav links as quiet `text-sm text-muted hover:text-ink` ActiveLinks, the open page in ink with an accent underline. It stays light and quiet over the film, hides on scrolling down and returns on scrolling up; on phones the pill holds only the wordmark and the MobileMenu button.",
+    "footer": "An end-credits colophon on canvas, centred in one narrow column `py-20 text-center text-sm text-muted space-y-2`: the name in `font-heading text-title text-ink`, the role as a tracked uppercase label, the email as an accent-underlined link, phone and socials when the settings hold them, then the footer columns' links as a single centred row of quiet text links. Last, the footer note and every model credit line from `@/site/credits` in `text-xs`, like the small print at the very end of a film; the same stack on phones."
+  },
+  "pieces": [
+    {
+      "file": "credit-row.tsx",
+      "role": "device"
+    },
+    {
+      "file": "idea-mark.tsx",
+      "role": "idea"
+    },
+    {
+      "file": "fin-card.tsx",
+      "role": "device"
+    },
+    {
+      "file": "credit-role.tsx",
+      "role": "device"
+    }
+  ]
+}

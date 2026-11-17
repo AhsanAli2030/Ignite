@@ -1,0 +1,938 @@
+{
+  "version": 2,
+  "app": {"name": "slicedashstudio2", "title": "Slice Dash", "description": "Customers order pizza online for pickup or delivery, and the kitchen and drivers work each order through to hand-over.", "currency": "USD", "locale": "en-GB", "timezone": "UTC", "dev": {"webPort": 5670, "apiPort": 5671}},
+  "backend": {
+    "roles": [
+      {"name": "OWNER", "label": "Owner", "staff": true, "description": "Runs the pizza place: manages the menu, delivery fee settings, all orders and the team's accounts."},
+      {"name": "KITCHEN", "label": "Kitchen", "staff": true, "description": "Accepts incoming orders, prepares them and marks them ready for pickup or delivery."},
+      {"name": "DRIVER", "label": "Driver", "staff": true, "description": "Takes ready delivery orders out, and marks them delivered. Uses a simple phone-friendly list."}
+    ],
+    "entities": [
+      {"model": "ShopSettings", "label": ["deliveryFee"], "fields": {"deliveryFee": "money", "freeDeliveryAbove": "money", "acceptingOrders": "boolean=true"}, "api": {"list": "OWNER|KITCHEN|DRIVER", "detail": "OWNER|KITCHEN|DRIVER", "create": "OWNER", "update": "OWNER"}, "ui": {
+        "list": ["deliveryFee", "freeDeliveryAbove", "acceptingOrders"],
+        "form": ["deliveryFee", "freeDeliveryAbove", "acceptingOrders"],
+        "public": ["deliveryFee", "freeDeliveryAbove", "acceptingOrders"]
+      }},
+      {
+        "model": "MenuItem",
+        "label": ["name"],
+        "fields": {"name": "string!unique", "category": {"values": ["PIZZA", "SIDES", "DESSERTS", "DRINKS"], "default": "PIZZA"}, "description": "text?", "photo": "image?", "basePrice": "money", "available": "boolean=false"},
+        "api": {"list": "OWNER|KITCHEN|DRIVER", "detail": "OWNER|KITCHEN|DRIVER", "create": "OWNER", "update": "OWNER", "delete": "OWNER"},
+        "ui": {"list": ["name", "category", "basePrice", "available"], "form": ["name", "category", "description", "photo", "basePrice", "available"], "search": ["name", "description"], "public": ["name", "category", "description", "photo", "basePrice", "available"], "publicKey": "name"},
+        "detail": {"include": {"options": ["kind", "label", "priceChange"]}}
+      },
+      {
+        "model": "MenuOption",
+        "label": ["label"],
+        "fields": {"menuItem": {"relation": "MenuItem", "onDelete": "Cascade", "inverse": "options"}, "kind": {"values": ["SIZE", "EXTRA_TOPPING"], "default": "SIZE"}, "label": "string", "priceChange": "money=0"},
+        "api": {"list": "OWNER|KITCHEN|DRIVER", "detail": "OWNER|KITCHEN|DRIVER", "create": "OWNER", "update": "OWNER", "delete": "OWNER"},
+        "ui": {"list": ["menuItem", "kind", "label", "priceChange"], "form": ["menuItem", "kind", "label", "priceChange"], "search": ["label"], "public": ["menuItem", "kind", "label", "priceChange"]}
+      },
+      {
+        "model": "Order",
+        "label": ["number"],
+        "fields": {
+          "number": "string!unique",
+          "customer": "string",
+          "phone": "phone",
+          "email": "email?",
+          "fulfilment": {"values": ["PICKUP", "DELIVERY"], "default": "PICKUP"},
+          "deliveryAddress": "text?",
+          "requestedFor": "datetime?",
+          "notes": "text?",
+          "paymentMethod": {"values": ["CARD_ONLINE", "PAY_ON_PICKUP_OR_DELIVERY"], "default": "CARD_ONLINE"},
+          "paymentStatus": {"values": ["UNPAID", "PAID"], "default": "UNPAID"},
+          "subtotal": {"sum": "lines.lineTotal"},
+          "deliveryFee": "money?",
+          "total": {"computed": "$row.subtotal + $row.deliveryFee"},
+          "placedAt": "datetime=now",
+          "acceptedAt": "datetime?",
+          "readyAt": "datetime?",
+          "outForDeliveryAt": "datetime?",
+          "completedAt": "datetime?",
+          "cancelledAt": "datetime?",
+          "cancelReason": "text?"
+        },
+        "system": ["number", "paymentStatus", "deliveryFee", "placedAt", "acceptedAt", "readyAt", "outForDeliveryAt", "completedAt", "cancelledAt"],
+        "numbering": {"field": "number", "prefix": "SD-", "pad": 4, "start": 1},
+        "api": {"list": "OWNER|KITCHEN|DRIVER", "detail": "OWNER|KITCHEN|DRIVER", "create": "OWNER|KITCHEN", "update": "OWNER|KITCHEN"},
+        "rows": {"DRIVER": {"fulfilment": "DELIVERY"}},
+        "detail": {"include": {"lines": ["menuItem", "quantity", "choices", "lineTotal"]}},
+        "invariants": [
+          {
+            "on": ["create", "update"],
+            "test": {"any": [{"$row.fulfilment": "PICKUP"}, {"$row.deliveryAddress": {"isNull": false}}]},
+            "message": "A delivery order needs a delivery address"
+          }
+        ],
+        "ui": {
+          "list": ["number", "customer", "fulfilment", "requestedFor", "total", "paymentStatus"],
+          "form": ["customer", "phone", "email", "fulfilment", "deliveryAddress", "requestedFor", "notes", "paymentMethod"],
+          "search": ["number", "customer", "phone"],
+          "dateField": "placedAt"
+        }
+      },
+      {
+        "model": "OrderLine",
+        "label": ["menuItem", "quantity"],
+        "fields": {"order": {"relation": "Order", "onDelete": "Cascade", "inverse": "lines"}, "menuItem": {"relation": "MenuItem", "onDelete": "Restrict", "inverse": "orderLines"}, "quantity": "int=1", "choices": "string?", "lineTotal": "money"},
+        "api": {"list": "OWNER|KITCHEN|DRIVER", "detail": "OWNER|KITCHEN|DRIVER", "create": "OWNER|KITCHEN", "update": "OWNER|KITCHEN"},
+        "invariants": [{"test": {"$row.quantity": {"gte": 1}}, "message": "Quantity must be at least 1"}],
+        "ui": {"list": ["order", "menuItem", "quantity", "choices", "lineTotal"], "form": ["order", "menuItem", "quantity", "choices", "lineTotal"], "search": ["choices"]}
+      }
+    ],
+    "auth": {"reset": true, "invite": {"by": "OWNER", "roles": "KITCHEN|DRIVER|OWNER"}, "twoFactor": true, "magicLink": false, "deleteAccount": true, "admin": "OWNER"}
+  },
+  "frontend": {
+    "theme": {"preset": "nature", "font": "space-grotesk", "mode": "light", "radius": "lg"},
+    "brand": {"name": "Slice Dash", "tagline": "Hot from the oven, out the door", "logoIcon": "Pizza"},
+    "design": {
+      "colors": {"background": "#FBF3E6", "foreground": "#2B1B12", "primary": "#E6AC10", "primaryForeground": "#241A00", "card": "#FFFBF3", "muted": "#F3E4CC", "mutedForeground": "#6B5444", "accent": "#1E5E45", "border": "#E6D3B5", "dark": {
+        "background": "#1A1410",
+        "foreground": "#F6EBDA",
+        "primary": "#F2BB2A",
+        "primaryForeground": "#231A00",
+        "card": "#251D17",
+        "muted": "#31271F",
+        "mutedForeground": "#C9B8A2",
+        "accent": "#5CC49A",
+        "border": "#41342A"
+      }},
+      "typography": {"heading": "space-grotesk", "body": "dm-mono", "headingWeight": 700, "headingCase": "normal", "headingTracking": "tight", "labels": "upper"},
+      "shape": {"corners": "rounded", "buttons": "pill", "shadows": "deep", "radius": "xl"},
+      "spacing": "comfortable",
+      "header": {"layout": "classic", "logo": "mark"},
+      "footer": {"tone": "dark"},
+      "sections": {"align": "left"},
+      "console": {"nav": "sidebar", "sidebar": "dark"},
+      "account": {"nav": "tabs"},
+      "styles": {"pillAction": "rounded-full px-4 py-2 font-semibold transition active:scale-95", "pillSolid": "@pillAction bg-primary text-primary-foreground", "pillOutline": "@pillAction border border-primary text-primary bg-transparent", "pillOnDark": "@pillAction bg-background text-foreground", "floatingOrder": "fixed bottom-5 right-5 h-14 w-14 rounded-full bg-primary text-primary-foreground shadow-lg active:scale-95", "softCard": "bg-card border border-border rounded-xl shadow-sm p-5", "colorBand": "bg-primary text-primary-foreground py-14", "creamBand": "bg-muted text-foreground py-12", "rewardPlate": "bg-primary text-primary-foreground rounded-xl p-6", "labelPlate": "text-xs font-semibold tracking-wide text-muted-foreground", "figureLine": "text-3xl font-semibold tracking-tight text-foreground", "ruledRow": "flex items-center justify-between border-b border-border py-3", "quietNote": "text-sm text-muted-foreground"},
+      "elements": {
+        "pageHeader": {"variant": "standard", "parts": {
+          "title": "font-semibold tracking-tight text-foreground",
+          "lead": "text-muted-foreground"
+        }},
+        "card": {"variant": "stacked", "parts": {
+          "root": "bg-card border border-border rounded-xl shadow-sm",
+          "title": "font-semibold text-foreground",
+          "meta": "text-muted-foreground"
+        }},
+        "status": {"variant": "pill"},
+        "dataTable": {"variant": "rows", "parts": {"row": "border-b border-border", "head": "text-muted-foreground font-semibold"}},
+        "tabs": {"variant": "vertical"},
+        "calendar": {"variant": "year", "parts": {
+          "day": "rounded-full text-foreground",
+          "header": "font-bold text-foreground uppercase tracking-wide"
+        }},
+        "gallery": {"variant": "single", "parts": {
+          "tile": "rounded-3xl shadow-lg",
+          "more": "bg-primary text-primary-foreground rounded-full"
+        }},
+        "schedule": {"variant": "cards"},
+        "map": {"variant": "full", "parts": {
+          "pin": "bg-primary text-primary-foreground shadow-lg",
+          "item": "bg-card rounded-2xl shadow-lg"
+        }},
+        "filters": {"variant": "rail"},
+        "chart": {"variant": "bare"},
+        "band": {"parts": {"inner": "max-w-7xl mx-auto px-5 sm:px-8 py-14"}},
+        "figures": {"variant": "lead", "parts": {"value": "font-semibold text-foreground", "label": "text-muted-foreground"}},
+        "brand": {"variant": "inline", "parts": {"wordmark": "text-foreground font-semibold tracking-tight"}},
+        "navLinks": {"variant": "underline", "parts": {"link": "text-foreground font-semibold tracking-tight hover:text-primary"}},
+        "accountMenu": {"variant": "text", "face": "circle", "panel": "sheet", "signedOut": "links"},
+        "mobileNav": {"variant": "sheet", "parts": {"link": "text-foreground font-semibold"}},
+        "board": {"variant": "lanes", "parts": {
+          "column": "bg-muted rounded-3xl",
+          "card": "bg-card rounded-2xl shadow-lg border border-border"
+        }},
+        "gantt": {"variant": "table", "parts": {"bar": "bg-primary rounded-full", "row": "border-b border-border"}},
+        "notificationCenter": {"variant": "feed", "parts": {"item": "bg-card rounded-2xl shadow-lg", "unreadDot": "bg-primary"}},
+        "headerBar": {"variant": "overlay"},
+        "sideBar": {"variant": "open", "parts": {"root": "bg-card text-foreground border-border"}}
+      },
+      "page": {"wide": "max-w-7xl mx-auto px-5 sm:px-8 py-10", "narrow": "max-w-2xl mx-auto px-5 sm:px-8 py-10"},
+      "density": "comfortable",
+      "emphasis": "tint"
+    },
+    "auth": {"signInPage": "sign-in", "landing": {"OWNER": "orders-board", "KITCHEN": "orders-board", "DRIVER": "delivery-runs"}},
+    "surfaces": {
+      "entry": {"layout": "storefront", "access": "public", "basePath": "/", "home": "menu", "chrome": {
+        "frame": "topbar",
+        "header": [
+          {"el": "headerBar", "variant": "overlay", "class": "data-[state=top]:bg-transparent data-[state=top]:text-primary-foreground data-[state=scrolled]:bg-background data-[state=scrolled]:text-foreground data-[state=scrolled]:shadow-sm transition-colors", "children": [
+            {"el": "div", "class": "max-w-7xl mx-auto px-5 sm:px-8 h-16 flex items-center gap-6", "children": [
+              {"el": "brand", "variant": "inline"},
+              {"el": "navLinks", "variant": "underline", "class": "ml-auto", "links": [
+                {"label": "Menu", "to": "menu", "exact": true},
+                {"label": "Your order", "to": "checkout"},
+                {"label": "Track my order", "to": "track"}
+              ]},
+              {"el": "a", "when": "signedOut", "to": "sign-in", "class": "hidden md:inline text-xs font-semibold uppercase tracking-widest opacity-80 hover:opacity-100", "text": "Team sign in"},
+              {"el": "mobileNav", "show": "phone", "side": "right", "label": "Menu", "notes": [{"label": "Pickup from the counter, or delivered hot by our own drivers."}], "class": "ml-auto md:ml-0"}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "bg-muted text-foreground mt-16", "children": [
+            {"el": "div", "class": "max-w-7xl mx-auto px-5 sm:px-8 py-12 grid gap-10 md:grid-cols-[1.2fr_2fr]", "children": [
+              {"el": "div", "class": "space-y-3", "children": [
+                {"el": "brand", "variant": "inline"},
+                {"el": "p", "class": "@quietNote max-w-xs", "text": "An independent pizza kitchen. Order online, collect at the counter or have it brought round on a scooter."}
+              ]},
+              {"el": "footerLinks", "variant": "columns", "columns": [
+                {"title": "Order", "lines": [
+                  {"label": "The menu", "to": "menu"},
+                  {"label": "Your order", "to": "checkout"},
+                  {"label": "Track my order", "to": "track"}
+                ]},
+                {"title": "How it works", "lines": [
+                  {"label": "Pay by card online"},
+                  {"label": "Or pay when it arrives"},
+                  {"label": "Order by number and phone"}
+                ]},
+                {"title": "The team", "lines": [
+                  {"label": "Team sign in", "to": "sign-in", "when": "signedOut"},
+                  {"label": "Back to the desk", "to": "orders-board", "roles": "OWNER|KITCHEN"},
+                  {"label": "Deliveries", "to": "delivery-runs", "roles": "DRIVER|OWNER"}
+                ]}
+              ]}
+            ]},
+            {"el": "div", "class": "max-w-7xl mx-auto px-5 sm:px-8 py-5 flex flex-wrap items-center justify-between gap-3", "children": [
+              {"el": "smallPrint", "variant": "inline"},
+              {"el": "themeToggle", "variant": "text"}
+            ]}
+          ]}
+        ]
+      }},
+      "desk": {"layout": "console", "access": "OWNER|KITCHEN|DRIVER", "basePath": "/desk", "home": "orders-board", "menu": "desk", "chrome": {
+        "frame": "dock",
+        "class": "bg-muted",
+        "main": "pb-8",
+        "header": [
+          {"el": "headerBar", "variant": "static", "class": "bg-card shadow-sm", "children": [
+            {"el": "div", "class": "max-w-3xl mx-auto px-5 h-14 flex items-center justify-between gap-3", "children": [
+              {"el": "breadcrumbs", "variant": "back"},
+              {"el": "brand", "variant": "name"},
+              {"el": "themeToggle", "variant": "text"}
+            ]}
+          ]},
+          {"el": "tabBar", "variant": "floating", "menu": "desk"}
+        ],
+        "footer": [
+          {"el": "div", "class": "text-center py-3 font-mono text-xs uppercase tracking-widest text-muted-foreground", "children": [{"el": "p", "text": "Oven on · orders flow from the board"}]}
+        ]
+      }}
+    },
+    "navbar": {"account": {
+      "signedOut": [{"label": "Team sign in", "page": "sign-in", "icon": "ChefHat"}],
+      "byRole": {"OWNER": [{"label": "Your account", "page": "account", "icon": "KeyRound"}], "KITCHEN": [{"label": "Your account", "page": "account", "icon": "ShieldCheck"}], "DRIVER": [{"label": "Your account", "page": "account", "icon": "IdCard"}]}
+    }},
+    "footer": {"note": "© Slice Dash", "about": "Fresh pizza for pickup or delivery.", "columns": [
+      {"title": "Order", "links": [{"label": "Menu", "page": "menu"}, {"label": "Track my order", "page": "track"}]}
+    ]},
+    "menus": {"desk": [
+      {"label": "Service", "items": [
+        {"label": "Orders board", "page": "orders-board", "icon": "Pizza", "roles": "OWNER|KITCHEN", "badge": {"entity": "Order", "states": ["PLACED"]}},
+        {"label": "Deliveries", "page": "delivery-runs", "icon": "Bike", "roles": "DRIVER|OWNER", "badge": {"entity": "Order", "states": ["READY"]}},
+        {"label": "All orders", "page": "orders", "icon": "ReceiptText", "roles": "OWNER|KITCHEN"},
+        {"label": "Alerts", "page": "inbox", "icon": "BellRing", "badge": "unread"}
+      ]},
+      {"label": "Shop", "items": [
+        {"label": "Menu", "page": "menu-items", "icon": "UtensilsCrossed", "roles": "OWNER"},
+        {"label": "Sizes and extras", "page": "menu-options", "icon": "Layers", "roles": "OWNER"},
+        {"label": "Items sold", "page": "order-lines", "icon": "ListOrdered", "roles": "OWNER"},
+        {"label": "Shop settings", "page": "shop-settings", "icon": "Store", "roles": "OWNER"},
+        {"label": "Team", "page": "people", "icon": "Users", "roles": "OWNER"}
+      ]}
+    ]},
+    "labels": {
+      "entities": {"MenuItem": {"name": "Menu item", "plural": "Menu items", "icon": "Pizza"}, "MenuOption": {"name": "Size or extra", "plural": "Sizes and extras", "icon": "Layers"}, "Order": {"name": "Order", "plural": "Orders", "icon": "ReceiptText"}, "OrderLine": {"name": "Order line", "plural": "Order lines", "icon": "ListOrdered"}, "ShopSettings": {"name": "Shop settings", "plural": "Shop settings", "icon": "Store"}},
+      "states": {"orderFlow": {
+        "PLACED": {"text": "Placed", "tone": "info", "customerText": "We have your order", "icon": "Inbox"},
+        "ACCEPTED": {"text": "Accepted", "tone": "primary", "customerText": "Accepted by the kitchen", "icon": "BadgeCheck"},
+        "PREPARING": {"text": "Preparing", "tone": "warning", "customerText": "Being made now", "icon": "CookingPot"},
+        "READY": {"text": "Ready", "tone": "success", "customerText": "Ready", "icon": "PackageCheck"},
+        "OUT_FOR_DELIVERY": {"text": "Out for delivery", "tone": "info", "customerText": "On its way", "icon": "Bike"},
+        "COMPLETED": {"text": "Completed", "tone": "success", "customerText": "Enjoy your pizza", "icon": "CircleCheck"},
+        "CANCELLED": {"text": "Cancelled", "tone": "danger", "customerText": "Cancelled", "icon": "Ban"}
+      }},
+      "enums": {
+        "MenuItem.category": {"PIZZA": {"text": "Pizza"}, "SIDES": {"text": "Sides"}, "DESSERTS": {"text": "Desserts"}, "DRINKS": {"text": "Drinks"}},
+        "MenuOption.kind": {"SIZE": {"text": "Size"}, "EXTRA_TOPPING": {"text": "Extra topping"}},
+        "Order.fulfilment": {"PICKUP": {"text": "Pickup", "icon": "ShoppingBag"}, "DELIVERY": {"text": "Delivery", "icon": "Bike"}},
+        "Order.paymentMethod": {"CARD_ONLINE": {"text": "Card online", "icon": "CreditCard"}, "PAY_ON_PICKUP_OR_DELIVERY": {"text": "Pay on pickup or delivery", "icon": "Banknote"}},
+        "Order.paymentStatus": {"UNPAID": {"text": "Unpaid", "tone": "warning"}, "PAID": {"text": "Paid", "tone": "success"}}
+      },
+      "fields": {"Order.requestedFor": "Requested time", "Order.notes": "Notes for the kitchen", "MenuItem.available": "Available today", "ShopSettings.acceptingOrders": "Accepting online orders"},
+      "formats": {"MenuItem.photo": {"image": {"size": "sm", "shape": "square"}}}
+    },
+    "pages": [
+      {"id": "menu", "surface": "entry", "path": "/", "title": "Menu", "layout": "full", "view": [
+        {"el": "section", "class": "@colorBand pt-28 pb-16", "children": [
+          {"el": "div", "class": "max-w-7xl mx-auto px-5 sm:px-8 grid gap-10 md:grid-cols-[1.6fr_1fr] items-end", "children": [
+            {"el": "div", "class": "space-y-5", "children": [
+              {"el": "h1", "class": "text-display font-semibold tracking-tight leading-none", "text": "Eight slices, one box, out of the oven tonight."},
+              {"el": "p", "class": "font-mono text-sm uppercase tracking-widest opacity-80", "text": "Pickup at the counter or delivered by our own drivers"},
+              {"el": "use", "view": "boxLidScore"}
+            ]},
+            {"el": "each", "source": {"entity": "ShopSettings", "public": true, "limit": 1}, "as": "s", "tag": "div", "class": "space-y-3", "children": [
+              {"el": "div", "class": "bg-background text-foreground rounded-xl p-6 shadow-lg space-y-3", "children": [
+                {"el": "p", "class": "@labelPlate uppercase font-mono", "text": "Delivery"},
+                {"el": "p", "class": "@figureLine font-mono", "text": "{money:$s.deliveryFee}"},
+                {"el": "p", "class": "@quietNote", "text": "Free when your food comes to more than {money:$s.freeDeliveryAbove}. Pickup is always free."},
+                {"el": "p", "when": {"$s.acceptingOrders": false}, "class": "text-sm font-semibold text-destructive", "text": "We've paused online orders for now. Give us a little while."}
+              ]}
+            ]}
+          ]}
+        ]},
+        {"el": "nav", "label": "Menu sections", "class": "max-w-7xl mx-auto px-5 sm:px-8 pt-10 flex flex-wrap gap-3", "children": [
+          {"el": "a", "href": "#pizza", "class": "@pillSolid", "text": "Pizza"},
+          {"el": "a", "href": "#sides", "class": "@pillOutline", "text": "Sides"},
+          {"el": "a", "href": "#desserts", "class": "@pillOutline", "text": "Desserts"},
+          {"el": "a", "href": "#drinks", "class": "@pillOutline", "text": "Drinks"}
+        ]},
+        {"el": "section", "id": "pizza", "class": "max-w-7xl mx-auto px-5 sm:px-8 py-14 space-y-8", "children": [
+          {"el": "div", "class": "flex flex-wrap items-end justify-between gap-4", "children": [
+            {"el": "h2", "class": "text-title font-semibold tracking-tight", "text": "Pizza"},
+            {"el": "p", "class": "font-mono text-xs uppercase tracking-widest text-muted-foreground", "text": "Sizes and extra toppings under each pie"}
+          ]},
+          {
+            "el": "each",
+            "source": {"entity": "MenuItem", "public": true, "filter": {"where": {"category": "PIZZA", "available": true}}, "sort": "name:asc", "limit": 50},
+            "as": "p",
+            "tag": "div",
+            "class": "grid gap-8 sm:grid-cols-2 lg:grid-cols-3",
+            "empty": [
+              {"el": "emptyState", "icon": "Pizza", "title": "No pizzas on tonight", "text": "The oven is resting. Sides and drinks below are still going.", "variant": "dashed"}
+            ],
+            "children": [
+              {"el": "card", "image": "{$p.photo.url}", "title": "{$p.name}", "subtitle": "{$p.description}", "price": "$p.basePrice", "priceNote": "from", "ratio": "landscape", "children": [
+                {
+                  "el": "each",
+                  "source": {"entity": "MenuOption", "public": true, "filter": {"where": {"menuItem": "$p.id"}}, "sort": "priceChange:asc", "limit": 20},
+                  "as": "o",
+                  "tag": "ul",
+                  "class": "flex flex-wrap gap-2 pt-2",
+                  "children": [
+                    {"el": "li", "class": "rounded-full bg-muted px-3 py-1 text-xs", "children": [
+                      {"el": "span", "class": "font-mono uppercase tracking-wide text-muted-foreground", "text": "{$o.kind} "},
+                      {"el": "span", "text": "{$o.label} +{money:$o.priceChange}"}
+                    ]}
+                  ]
+                }
+              ]}
+            ]
+          }
+        ]},
+        {"el": "section", "class": "@creamBand", "children": [
+          {"el": "div", "class": "max-w-7xl mx-auto px-5 sm:px-8 grid gap-10 md:grid-cols-3", "children": [
+            {"el": "div", "id": "sides", "class": "space-y-4", "children": [
+              {"el": "h2", "class": "text-2xl font-semibold tracking-tight", "text": "Sides"},
+              {
+                "el": "each",
+                "source": {"entity": "MenuItem", "public": true, "filter": {"where": {"category": "SIDES", "available": true}}, "sort": "name:asc", "limit": 30},
+                "as": "i",
+                "tag": "ul",
+                "class": "space-y-3",
+                "empty": [{"el": "p", "class": "@quietNote", "text": "No sides tonight. A second pizza never hurt."}],
+                "children": [
+                  {"el": "li", "class": "@softCard p-4 flex items-start justify-between gap-4", "children": [
+                    {"el": "div", "children": [
+                      {"el": "p", "class": "font-semibold", "text": "{$i.name}"},
+                      {"el": "p", "class": "@quietNote", "text": "{$i.description}"}
+                    ]},
+                    {"el": "span", "class": "font-mono font-semibold", "text": "{money:$i.basePrice}"}
+                  ]}
+                ]
+              }
+            ]},
+            {"el": "div", "id": "desserts", "class": "space-y-4", "children": [
+              {"el": "h2", "class": "text-2xl font-semibold tracking-tight", "text": "Desserts"},
+              {
+                "el": "each",
+                "source": {"entity": "MenuItem", "public": true, "filter": {"where": {"category": "DESSERTS", "available": true}}, "sort": "name:asc", "limit": 30},
+                "as": "i",
+                "tag": "ul",
+                "class": "space-y-3",
+                "empty": [{"el": "p", "class": "@quietNote", "text": "Nothing sweet tonight. Check back tomorrow."}],
+                "children": [
+                  {"el": "li", "class": "@softCard p-4 flex items-start justify-between gap-4", "children": [
+                    {"el": "div", "children": [
+                      {"el": "p", "class": "font-semibold", "text": "{$i.name}"},
+                      {"el": "p", "class": "@quietNote", "text": "{$i.description}"}
+                    ]},
+                    {"el": "span", "class": "font-mono font-semibold", "text": "{money:$i.basePrice}"}
+                  ]}
+                ]
+              }
+            ]},
+            {"el": "div", "id": "drinks", "class": "space-y-4", "children": [
+              {"el": "h2", "class": "text-2xl font-semibold tracking-tight", "text": "Drinks"},
+              {
+                "el": "each",
+                "source": {"entity": "MenuItem", "public": true, "filter": {"where": {"category": "DRINKS", "available": true}}, "sort": "name:asc", "limit": 30},
+                "as": "i",
+                "tag": "ul",
+                "class": "space-y-3",
+                "empty": [{"el": "p", "class": "@quietNote", "text": "The fridge is empty tonight."}],
+                "children": [
+                  {"el": "li", "class": "@softCard p-4 flex items-start justify-between gap-4", "children": [
+                    {"el": "div", "children": [
+                      {"el": "p", "class": "font-semibold", "text": "{$i.name}"},
+                      {"el": "p", "class": "@quietNote", "text": "{$i.description}"}
+                    ]},
+                    {"el": "span", "class": "font-mono font-semibold", "text": "{money:$i.basePrice}"}
+                  ]}
+                ]
+              }
+            ]}
+          ]}
+        ]},
+        {"el": "section", "class": "max-w-7xl mx-auto px-5 sm:px-8 py-14 grid gap-8 md:grid-cols-[1fr_auto] items-center", "children": [
+          {"el": "div", "class": "space-y-3", "children": [
+            {"el": "p", "class": "text-lede", "text": "Not on tonight:"},
+            {
+              "el": "each",
+              "source": {"entity": "MenuItem", "public": true, "filter": {"where": {"available": false}}, "sort": "name:asc", "limit": 30},
+              "as": "u",
+              "tag": "ul",
+              "class": "flex flex-wrap gap-2",
+              "empty": [{"el": "p", "class": "@quietNote", "text": "Everything is on. Good night to be hungry."}],
+              "children": [
+                {"el": "li", "class": "rounded-full bg-muted px-3 py-1 text-sm text-muted-foreground line-through", "text": "{$u.name}"}
+              ]
+            }
+          ]},
+          {"el": "a", "to": "checkout", "class": "@pillSolid text-lg px-8 py-4", "text": "Start your order"}
+        ]}
+      ]},
+      {"id": "checkout", "surface": "entry", "path": "/checkout", "title": "Checkout", "layout": "full", "view": [
+        {"el": "section", "class": "@colorBand pt-28 pb-12", "children": [
+          {"el": "div", "class": "max-w-4xl mx-auto px-5 sm:px-8 space-y-4", "children": [
+            {"el": "h1", "class": "text-display font-semibold tracking-tight leading-none", "text": "Your order"},
+            {"el": "p", "class": "font-mono text-sm uppercase tracking-widest opacity-80", "text": "No account needed · takes about a minute"},
+            {"el": "use", "view": "boxLidScore"}
+          ]}
+        ]},
+        {"el": "div", "class": "max-w-4xl mx-auto px-5 sm:px-8 py-12", "children": [
+          {"el": "form", "create": "Order", "onDone": {"to": "track", "toast": "Order {$result.number} is in. Keep that number to follow it."}, "class": "space-y-12", "children": [
+            {"el": "section", "class": "grid gap-6 md:grid-cols-[14rem_1fr]", "children": [
+              {"el": "div", "class": "space-y-2", "children": [
+                {"el": "h2", "class": "text-xl font-semibold tracking-tight", "text": "Pickup or delivery"},
+                {"el": "p", "class": "@quietNote", "text": "Collect from the counter, or we bring it to your door on a scooter."}
+              ]},
+              {"el": "div", "class": "@softCard space-y-5", "children": [
+                {"el": "field", "name": "fulfilment", "type": "pills", "label": "How would you like it?"},
+                {"el": "field", "name": "deliveryAddress", "label": "Delivery address", "rows": 3, "hint": "Street, number, flat or buzzer, and anything the driver should know."}
+              ]}
+            ]},
+            {"el": "section", "class": "grid gap-6 md:grid-cols-[14rem_1fr]", "children": [
+              {"el": "div", "class": "space-y-2", "children": [
+                {"el": "h2", "class": "text-xl font-semibold tracking-tight", "text": "When"},
+                {"el": "p", "class": "@quietNote", "text": "Leave it empty and we start as soon as the kitchen accepts."}
+              ]},
+              {"el": "div", "class": "@softCard space-y-5", "children": [
+                {"el": "field", "name": "requestedFor", "label": "Requested time", "hint": "A time later today or another day. Empty means as soon as possible."}
+              ]}
+            ]},
+            {"el": "section", "class": "grid gap-6 md:grid-cols-[14rem_1fr]", "children": [
+              {"el": "div", "class": "space-y-2", "children": [
+                {"el": "h2", "class": "text-xl font-semibold tracking-tight", "text": "You"},
+                {"el": "p", "class": "@quietNote", "text": "Your phone number and order number find your order later. Email gets you updates."}
+              ]},
+              {"el": "div", "class": "@softCard grid gap-5 sm:grid-cols-2", "children": [
+                {"el": "field", "name": "customer", "label": "Your name", "autoComplete": "name"},
+                {"el": "field", "name": "phone", "label": "Phone", "type": "tel", "autoComplete": "tel"},
+                {"el": "field", "name": "email", "label": "Email", "autoComplete": "email", "wide": true},
+                {"el": "field", "name": "notes", "label": "Notes for the kitchen", "rows": 3, "wide": true, "hint": "Allergies, well done, cut in squares…"}
+              ]}
+            ]},
+            {"el": "section", "class": "grid gap-6 md:grid-cols-[14rem_1fr]", "children": [
+              {"el": "div", "class": "space-y-2", "children": [
+                {"el": "h2", "class": "text-xl font-semibold tracking-tight", "text": "Payment"},
+                {"el": "p", "class": "@quietNote", "text": "Card online, or pay the driver or the counter when you get it."}
+              ]},
+              {"el": "div", "class": "@softCard space-y-5", "children": [
+                {"el": "field", "name": "paymentMethod", "type": "pills", "label": "How you'll pay"}
+              ]}
+            ]},
+            {"el": "div", "class": "md:pl-[15.5rem] space-y-4", "children": [
+              {"el": "error"},
+              {"el": "button", "action": "submit", "class": "@pillSolid text-lg px-8 py-4", "text": "Place the order", "pendingText": "Sending to the kitchen…"},
+              {"el": "p", "class": "@quietNote", "text": "The kitchen sees it straight away. You get an order number to track it here, and an email at each step if you gave one."}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "track", "surface": "entry", "path": "/track", "title": "Track my order", "layout": "full", "query": {"number": "string", "phone": "string"}, "view": [
+        {"el": "section", "class": "@colorBand pt-28 pb-12", "children": [
+          {"el": "div", "class": "max-w-3xl mx-auto px-5 sm:px-8 space-y-4", "children": [
+            {"el": "h1", "class": "text-display font-semibold tracking-tight leading-none", "text": "Where's my pizza?"},
+            {"el": "p", "class": "font-mono text-sm uppercase tracking-widest opacity-80", "text": "Order number + the phone you gave"},
+            {"el": "form", "action": {"query": "track"}, "initial": {"number": "$query.number", "phone": "$query.phone"}, "class": "bg-background text-foreground rounded-xl p-5 shadow-lg grid gap-4 sm:grid-cols-[1fr_1fr_auto] items-end", "children": [
+              {"el": "field", "name": "number", "label": "Order number", "placeholder": "SD-1042"},
+              {"el": "field", "name": "phone", "label": "Phone", "type": "tel"},
+              {"el": "button", "action": "submit", "class": "@pillSolid", "text": "Find it"}
+            ]}
+          ]}
+        ]},
+        {"el": "div", "class": "max-w-3xl mx-auto px-5 sm:px-8 py-12", "children": [
+          {
+            "el": "each",
+            "when": {"$query.number": {"isNull": false}},
+            "roles": "OWNER|KITCHEN|DRIVER",
+            "source": {"entity": "Order", "limit": 1},
+            "as": "o",
+            "tag": "div",
+            "empty": [
+              {"el": "emptyState", "icon": "SearchX", "title": "We couldn't match that order", "text": "Check the order number from your confirmation and use the same phone number you ordered with.", "variant": "dashed"}
+            ],
+            "children": [
+              {"el": "article", "class": "@softCard p-8 space-y-8", "children": [
+                {"el": "div", "class": "flex flex-wrap items-center gap-6", "children": [
+                  {"el": "use", "view": "sliceStatusPie"},
+                  {"el": "div", "class": "space-y-2", "children": [
+                    {"el": "p", "class": "@labelPlate uppercase font-mono", "text": "Order"},
+                    {"el": "p", "class": "text-4xl font-mono font-semibold tracking-tight", "text": "{$o.number}"},
+                    {"el": "div", "children": [{"el": "status", "value": "$o.state", "audience": "customer", "size": "lg"}]}
+                  ]}
+                ]},
+                {"el": "facts", "variant": "tiles", "items": [
+                  {"label": "For", "value": "{$o.customer}", "icon": "User"},
+                  {"label": "How", "value": "{$o.fulfilment}", "icon": "Bike"},
+                  {"label": "Placed", "value": "{time:$o.placedAt}", "icon": "Clock"},
+                  {"label": "Total", "value": "{money:$o.total}", "icon": "Receipt"}
+                ]},
+                {"el": "p", "class": "@quietNote", "text": "This page shows the latest step when you load it. Refresh to check again."}
+              ]}
+            ]
+          },
+          {"el": "div", "when": {"$query.number": {"isNull": true}}, "class": "space-y-4 text-center", "children": [
+            {"el": "p", "class": "text-lede", "text": "Your order number came on screen when you placed the order, and by email if you left one."},
+            {"el": "a", "to": "menu", "class": "@pillOutline inline-block", "text": "Haven't ordered yet? See the menu"}
+          ]}
+        ]}
+      ]},
+      {"id": "sign-in", "surface": "entry", "path": "/sign-in", "title": "Sign in", "layout": "auth", "view": [
+        {"el": "div", "class": "min-h-screen flex items-center justify-center px-5 py-16 bg-background", "children": [
+          {"el": "div", "class": "w-full max-w-sm space-y-8", "children": [
+            {"el": "div", "class": "space-y-3", "children": [
+              {"el": "brand", "variant": "inline"},
+              {"el": "p", "class": "font-mono text-xs uppercase tracking-widest text-muted-foreground", "text": "For the kitchen, the drivers and the owner"}
+            ]},
+            {"el": "form", "action": {"auth": "signIn"}, "class": "space-y-5", "children": [
+              {"el": "field", "name": "email", "label": "Work email", "autoComplete": "email"},
+              {"el": "field", "name": "password", "label": "Password", "autoComplete": "current-password"},
+              {"el": "error"},
+              {"el": "button", "action": "submit", "class": "@pillSolid w-full py-3", "text": "Open the desk", "pendingText": "Lighting the oven…"}
+            ]},
+            {"el": "a", "to": "menu", "class": "@quietNote underline", "text": "Here to order? Go to the menu"}
+          ]}
+        ]}
+      ]},
+      {"id": "orders-board", "surface": "desk", "path": "/desk", "title": "Orders", "roles": "OWNER|KITCHEN", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Tonight's orders", "lead": "Oldest requested time first. Drag a card to the next stage, or open its menu to cancel with a note.", "actions": [
+          {"label": "Phone order", "to": "order-new", "icon": "Phone"},
+          {"label": "All orders", "to": "orders", "icon": "ReceiptText", "variant": "outline"}
+        ]},
+        {"el": "use", "view": "boxLidScore"},
+        {"el": "div", "class": "grid gap-6 lg:grid-cols-5 mt-6", "children": [
+          {"el": "div", "class": "lg:col-span-3", "children": [
+            {"el": "figures", "variant": "lead", "items": [
+              {"label": "Open now", "entity": "Order", "state": ["PLACED", "ACCEPTED", "PREPARING", "READY", "OUT_FOR_DELIVERY"], "hint": "Placed through out for delivery"},
+              {"label": "Waiting to accept", "entity": "Order", "state": ["PLACED"]},
+              {"label": "In the oven", "entity": "Order", "state": ["PREPARING"]},
+              {"label": "Completed today", "entity": "Order", "state": ["COMPLETED"], "period": "today"}
+            ]}
+          ]},
+          {"el": "div", "class": "lg:col-span-2 @softCard", "children": [
+            {"el": "chart", "source": {"entity": "Order", "limit": 100}, "field": "count", "date": "placedAt", "by": "day", "periods": 14, "mark": "column", "title": "Orders a day, last two weeks", "compare": true}
+          ]}
+        ]},
+        {"el": "section", "class": "mt-10 space-y-4", "children": [
+          {"el": "h2", "class": "text-title font-semibold", "text": "The line"},
+          {
+            "el": "board",
+            "variant": "lanes",
+            "source": {"entity": "Order", "filter": {"state": ["PLACED", "ACCEPTED", "PREPARING", "READY", "OUT_FOR_DELIVERY"]}, "sort": "requestedFor:asc"},
+            "columns": ["PLACED", "ACCEPTED", "PREPARING", "READY", "OUT_FOR_DELIVERY"],
+            "as": "o",
+            "title": "{$o.number} · {$o.customer}",
+            "subtitle": "{$o.fulfilment}",
+            "meta": "Placed {time:$o.placedAt}",
+            "due": "$o.requestedFor",
+            "to": {"page": "order-detail", "params": {"id": "$o.id"}},
+            "add": "order-new",
+            "live": 20
+          }
+        ]}
+      ]},
+      {"id": "delivery-runs", "surface": "desk", "path": "/desk/deliveries", "title": "Deliveries", "roles": "DRIVER|OWNER", "layout": "narrow", "view": [
+        {"el": "pageHeader", "title": "Deliveries", "lead": "Ready bags first, then what is on the road."},
+        {"el": "figures", "variant": "lead", "items": [
+          {"label": "Ready to take out", "entity": "Order", "state": ["READY"], "hint": "Delivery orders waiting at the pass"},
+          {"label": "On the road", "entity": "Order", "state": ["OUT_FOR_DELIVERY"]}
+        ]},
+        {"el": "div", "class": "@softCard mt-6", "children": [
+          {
+            "el": "chart",
+            "source": {"entity": "Order", "filter": {"state": ["COMPLETED"], "where": {"fulfilment": "DELIVERY"}}, "limit": 100},
+            "field": "count",
+            "date": "placedAt",
+            "by": "day",
+            "periods": 7,
+            "mark": "area",
+            "title": "Deliveries done, last 7 days"
+          }
+        ]},
+        {"el": "h2", "class": "text-title font-semibold mt-10 mb-4", "text": "Runs"},
+        {
+          "el": "each",
+          "tag": "div",
+          "class": "space-y-5",
+          "live": 15,
+          "source": {"entity": "Order", "filter": {"state": ["READY", "OUT_FOR_DELIVERY"], "where": {"fulfilment": "DELIVERY"}}, "sort": "requestedFor:asc", "limit": 50},
+          "as": "o",
+          "empty": [
+            {"el": "emptyState", "icon": "Bike", "title": "No runs right now", "text": "When the kitchen marks a delivery ready it shows up here, and you get an alert.", "action": {"label": "Open alerts", "to": "inbox"}, "variant": "dashed"}
+          ],
+          "children": [
+            {"el": "article", "class": "@softCard space-y-4", "children": [
+              {"el": "div", "class": "flex items-start justify-between gap-3", "children": [
+                {"el": "a", "to": {"page": "order-detail", "params": {"id": "$o.id"}}, "class": "font-mono text-2xl font-semibold", "text": "{$o.number}"},
+                {"el": "div", "children": [{"el": "status", "value": "$o.state"}]}
+              ]},
+              {"el": "p", "class": "text-lg font-semibold whitespace-pre-line", "text": "{$o.deliveryAddress}"},
+              {"el": "div", "class": "flex flex-wrap items-center gap-x-5 gap-y-2", "children": [
+                {"el": "a", "href": "tel:{$o.phone}", "class": "inline-flex items-center gap-2 text-lg font-semibold text-primary", "children": [{"el": "icon", "icon": "Phone"}, "{$o.customer} · {$o.phone}"]},
+                {"el": "span", "class": "font-mono text-sm", "when": {"$o.requestedFor": {"isNull": false}}, "text": "For {time:$o.requestedFor}"},
+                {"el": "span", "class": "font-mono text-sm", "when": {"$o.requestedFor": {"isNull": true}}, "text": "As soon as possible"}
+              ]},
+              {"el": "div", "class": "flex items-center justify-between gap-3", "children": [
+                {"el": "span", "class": "font-mono text-sm", "text": "{$o.total} · {$o.paymentStatus}"},
+                {"el": "button", "class": "@pillSolid px-8 py-3 text-base", "action": {"transition": "orderFlow.sendOut", "record": "$o"}, "text": "Take out", "pendingText": "Taking out…"},
+                {"el": "button", "class": "@pillSolid px-8 py-3 text-base", "action": {"transition": "orderFlow.delivered", "record": "$o"}, "text": "Delivered", "pendingText": "Saving…"}
+              ]}
+            ]}
+          ]
+        }
+      ]},
+      {"id": "orders", "surface": "desk", "path": "/desk/orders", "title": "All orders", "roles": "OWNER|KITCHEN", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Every order, newest first.", "actions": [{"label": "New order", "to": "order-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Order",
+          "search": true,
+          "sort": "placedAt:desc",
+          "rowLink": {"page": "order-detail"},
+          "empty": "No orders yet. They appear here as soon as a guest places one.",
+          "facets": ["fulfilment", "paymentMethod"]
+        }}
+      ]},
+      {"id": "order-detail", "surface": "desk", "path": "/desk/orders/[id]", "title": "Order", "layout": "wide", "load": {"r": {"entity": "Order", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "band", "tone": "surface", "pad": "sm", "class": "mb-8 rounded-xl", "children": [
+          {
+            "el": "pageHeader",
+            "back": {"to": "orders-board", "label": "Orders"},
+            "title": "{$page.r.number}",
+            "lead": "One order with its lines, payment and status.",
+            "actions": [
+              {"label": "Edit", "to": {"page": "order-edit", "params": {"id": "$page.r.id"}}, "icon": "Pencil", "variant": "outline"}
+            ],
+            "children": [{"el": "status", "value": "$page.r.state", "size": "md"}]
+          },
+          {"el": "block", "block": {"type": "workflowActions", "record": "r", "workflow": "orderFlow"}}
+        ]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "block", "block": {"type": "record", "record": "r"}},
+          {"el": "block", "block": {
+            "type": "related",
+            "record": "r",
+            "include": "lines",
+            "columns": ["menuItem", "quantity", "choices", "lineTotal"],
+            "title": "Lines"
+          }},
+          {"el": "block", "block": {"type": "timeline", "record": "r", "workflow": "orderFlow", "title": "History"}}
+        ]}
+      ]},
+      {"id": "order-new", "surface": "desk", "path": "/desk/orders/new", "title": "New order", "roles": "OWNER|KITCHEN", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "orders-board", "label": "Orders"}, "lead": "Enter an order taken over the phone or at the counter."},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Enter an order taken over the phone or at the counter."},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Order",
+              "mode": "create",
+              "fields": ["customer", "phone", "email", "fulfilment", "deliveryAddress", "requestedFor", "notes", "paymentMethod"],
+              "onSuccess": {"page": "orders-board"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "order-edit", "surface": "desk", "path": "/desk/orders/[id]/edit", "title": "Edit order", "roles": "OWNER|KITCHEN", "layout": "wide", "load": {"r": {"entity": "Order", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "orders-board", "label": "Orders"}, "lead": "Correct the details of this order."},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Correct the details of this order."},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Order",
+              "mode": "edit",
+              "record": "r",
+              "fields": ["customer", "phone", "email", "fulfilment", "deliveryAddress", "requestedFor", "notes", "paymentMethod"],
+              "onSuccess": {"page": "orders-board"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "order-lines", "surface": "desk", "path": "/desk/order-lines", "title": "Order lines", "roles": "OWNER", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Every item sold across all orders."},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "OrderLine",
+          "search": true,
+          "rowLink": {"page": "order-line-detail"},
+          "empty": "Nothing sold yet. Lines appear once orders come in."
+        }}
+      ]},
+      {"id": "order-line-detail", "surface": "desk", "path": "/desk/order-lines/[id]", "title": "Order line", "roles": "OWNER", "layout": "wide", "load": {"r": {"entity": "OrderLine", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "band", "tone": "surface", "pad": "sm", "class": "mb-8 rounded-xl", "children": [
+          {"el": "pageHeader", "back": {"to": "order-lines", "label": "Order lines"}, "title": "{$page.r.menuItem}", "lead": "One item in an order."}
+        ]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [{"el": "block", "block": {"type": "record", "record": "r"}}]}
+      ]},
+      {"id": "menu-items", "surface": "desk", "path": "/desk/menu", "title": "Menu items", "roles": "OWNER", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Your pizzas, sides, desserts and drinks.", "actions": [{"label": "New menu item", "to": "menu-item-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "MenuItem",
+          "search": true,
+          "rowLink": {"page": "menu-item-detail"},
+          "empty": "The menu is empty. Add your first pizza.",
+          "facets": ["category"]
+        }}
+      ]},
+      {"id": "menu-item-detail", "surface": "desk", "path": "/desk/menu/[id]", "title": "Menu item", "roles": "OWNER", "layout": "wide", "load": {"r": {"entity": "MenuItem", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "band", "tone": "surface", "pad": "sm", "class": "mb-8 rounded-xl", "children": [
+          {"el": "pageHeader", "back": {"to": "menu-items", "label": "Menu items"}, "title": "{$page.r.name}", "lead": "A dish, its price and its size and extra choices.", "actions": [
+            {"label": "Edit", "to": {"page": "menu-item-edit", "params": {"id": "$page.r.id"}}, "icon": "Pencil", "variant": "outline"}
+          ]}
+        ]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "block", "block": {"type": "record", "record": "r"}},
+          {"el": "block", "block": {
+            "type": "related",
+            "record": "r",
+            "include": "options",
+            "columns": ["kind", "label", "priceChange"],
+            "title": "Options"
+          }}
+        ]}
+      ]},
+      {"id": "menu-item-new", "surface": "desk", "path": "/desk/menu/new", "title": "New menu item", "roles": "OWNER", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "menu-items", "label": "Menu items"}, "lead": "Add a dish to the menu."},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Add a dish to the menu."},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "MenuItem",
+              "mode": "create",
+              "fields": ["name", "category", "description", "photo", "basePrice", "available"],
+              "onSuccess": {"page": "menu-items"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "menu-item-edit", "surface": "desk", "path": "/desk/menu/[id]/edit", "title": "Edit menu item", "roles": "OWNER", "layout": "wide", "load": {"r": {"entity": "MenuItem", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "menu-items", "label": "Menu items"}, "lead": "Change the dish, its price or whether it is available today."},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Change the dish, its price or whether it is available today."},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "MenuItem",
+              "mode": "edit",
+              "record": "r",
+              "fields": ["name", "category", "description", "photo", "basePrice", "available"],
+              "onSuccess": {"page": "menu-items"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "menu-options", "surface": "desk", "path": "/desk/options", "title": "Sizes and extras", "roles": "OWNER", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Size and topping choices with their price changes.", "actions": [{"label": "New menu option", "to": "menu-option-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "MenuOption",
+          "search": true,
+          "empty": "No sizes or extras yet. Add a size to a pizza.",
+          "facets": ["kind"]
+        }}
+      ]},
+      {"id": "menu-option-new", "surface": "desk", "path": "/desk/options/new", "title": "New size or extra", "roles": "OWNER", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "menu-options", "label": "Sizes and extras"}, "lead": "Add a size or topping to a dish."},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Add a size or topping to a dish."},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "MenuOption",
+              "mode": "create",
+              "fields": ["menuItem", "kind", "label", "priceChange"],
+              "onSuccess": {"page": "menu-options"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "menu-option-edit", "surface": "desk", "path": "/desk/options/[id]/edit", "title": "Edit size or extra", "roles": "OWNER", "layout": "wide", "load": {"r": {"entity": "MenuOption", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "menu-options", "label": "Sizes and extras"}, "lead": "Change this choice or its price."},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Change this choice or its price."},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "MenuOption",
+              "mode": "edit",
+              "record": "r",
+              "fields": ["menuItem", "kind", "label", "priceChange"],
+              "onSuccess": {"page": "menu-options"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "shop-settings", "surface": "desk", "path": "/desk/shop", "title": "Shop settings", "roles": "OWNER", "layout": "wide", "view": [
+        {
+          "el": "each",
+          "source": {"entity": "ShopSettings", "limit": 1},
+          "as": "s",
+          "empty": [
+            {"el": "emptyState", "icon": "Store", "title": "No shop settings yet", "text": "Set a delivery fee and a free-delivery amount so checkout can price delivery orders.", "action": {"label": "Set them now", "to": "shop-settings-edit"}, "variant": "card"}
+          ],
+          "children": [
+            {"el": "band", "tone": "accent", "pad": "lg", "children": [
+              {"el": "div", "class": "flex flex-wrap items-end justify-between gap-6", "children": [
+                {"el": "div", "class": "space-y-3", "children": [
+                  {"el": "p", "class": "@labelPlate", "text": "How the shop takes orders"},
+                  {"el": "h1", "class": "text-display font-semibold tracking-tight", "text": "Shop settings"},
+                  {
+                    "el": "div",
+                    "class": "flex items-center gap-2",
+                    "children": [
+                      {"el": "icon", "icon": "CircleCheck"},
+                      {"el": "span", "class": "font-mono text-sm uppercase tracking-widest", "text": "Online orders open"}
+                    ],
+                    "when": {"$s.acceptingOrders": true}
+                  },
+                  {
+                    "el": "div",
+                    "class": "flex items-center gap-2",
+                    "children": [
+                      {"el": "icon", "icon": "CirclePause"},
+                      {"el": "span", "class": "font-mono text-sm uppercase tracking-widest", "text": "Online orders paused"}
+                    ],
+                    "when": {"$s.acceptingOrders": false}
+                  }
+                ]},
+                {"el": "a", "to": "shop-settings-edit", "class": "@pillOnDark inline-flex items-center gap-2", "children": [{"el": "icon", "icon": "Pencil"}, "Change settings"]}
+              ]}
+            ]},
+            {"el": "div", "class": "grid gap-8 md:grid-cols-3 mt-10", "children": [
+              {"el": "div", "class": "md:col-span-1 space-y-2", "children": [
+                {"el": "h2", "class": "text-title font-semibold", "text": "Delivery pricing"},
+                {"el": "p", "class": "@quietNote", "text": "Checkout adds the flat fee to delivery orders, and drops it once the subtotal passes the free-delivery amount. Pickup orders never pay it."}
+              ]},
+              {"el": "div", "class": "md:col-span-2 grid gap-5 sm:grid-cols-2", "children": [
+                {"el": "div", "class": "@softCard space-y-2", "children": [
+                  {"el": "p", "class": "@labelPlate", "text": "Delivery fee"},
+                  {"el": "p", "class": "font-mono text-4xl font-semibold", "text": "{money:$s.deliveryFee}"},
+                  {"el": "p", "class": "@quietNote", "text": "Per delivery order"}
+                ]},
+                {"el": "div", "class": "@softCard space-y-2", "children": [
+                  {"el": "p", "class": "@labelPlate", "text": "Free delivery above"},
+                  {"el": "p", "class": "font-mono text-4xl font-semibold", "text": "{money:$s.freeDeliveryAbove}"},
+                  {"el": "p", "class": "@quietNote", "text": "Subtotal before the fee is waived"}
+                ]}
+              ]}
+            ]},
+            {"el": "div", "class": "grid gap-8 md:grid-cols-3 mt-12", "children": [
+              {"el": "div", "class": "md:col-span-1 space-y-2", "children": [
+                {"el": "h2", "class": "text-title font-semibold", "text": "Online ordering"},
+                {"el": "p", "class": "@quietNote", "text": "Pause it on a packed night or when the oven is down; the menu stays up for browsing."}
+              ]},
+              {"el": "div", "class": "md:col-span-2 @softCard", "children": [
+                {"el": "facts", "record": "$s", "fields": ["acceptingOrders"], "variant": "inline"}
+              ]}
+            ]}
+          ]
+        }
+      ]},
+      {"id": "shop-settings-edit", "surface": "desk", "path": "/desk/shop/edit", "title": "Edit shop settings", "roles": "OWNER", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Set the delivery fee and pause online orders when you are swamped."},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Set the delivery fee and pause online orders when you are swamped."},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "ShopSettings",
+              "mode": "create",
+              "fields": ["deliveryFee", "freeDeliveryAbove", "acceptingOrders"]
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "people", "surface": "desk", "path": "/desk/people", "title": "Team", "roles": "OWNER", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Team", "lead": "Invite cooks and drivers, change who does what, and pause an account when someone leaves."},
+        {"el": "use", "view": "boxLidScore"},
+        {"el": "userAdmin", "variant": "table"}
+      ]},
+      {"id": "account", "surface": "desk", "path": "/desk/account", "title": "Your account", "layout": "narrow", "view": [
+        {"el": "pageHeader", "title": "Your account", "lead": "Your name, password and two-step sign-in."},
+        {"el": "accountSettings", "variant": "stacked", "sections": ["profile", "security", "data"]},
+        {"el": "section", "class": "mt-12", "children": [
+          {"el": "h2", "class": "text-title", "text": "Where you're signed in"},
+          {"el": "p", "class": "@quietNote mb-4", "text": "Left a tablet logged in at the pass? Sign it out here."},
+          {"el": "sessions", "variant": "cards"}
+        ]}
+      ]},
+      {"id": "inbox", "surface": "desk", "path": "/desk/inbox", "title": "Alerts", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "New orders, orders ready to go and other things for you."},
+        {"el": "notificationCenter", "limit": 30}
+      ]}
+    ],
+    "views": {
+      "sliceStatusPie": [
+        {"el": "drawing", "viewBox": "0 0 96 96", "shapes": [
+          {"kind": "circle", "cx": 48, "cy": 48, "r": 42, "fill": "muted", "stroke": "primary", "strokeWidth": 4},
+          {"kind": "path", "d": "M48 48 L48 6 A42 42 0 0 1 77.7 18.3 Z", "fill": "primary"},
+          {"kind": "path", "d": "M48 48 L77.7 18.3 A42 42 0 0 1 90 48 Z", "fill": "primary"},
+          {"kind": "line", "x1": 48, "y1": 48, "x2": 48, "y2": 90, "stroke": "border", "strokeWidth": 3, "round": true},
+          {"kind": "line", "x1": 48, "y1": 48, "x2": 6, "y2": 48, "stroke": "border", "strokeWidth": 3, "round": true},
+          {"kind": "circle", "cx": 60, "cy": 66, "r": 5, "fill": "mark"}
+        ]}
+      ],
+      "boxLidScore": [
+        {"el": "drawing", "viewBox": "0 0 96 96", "shapes": [
+          {"kind": "rect", "x": 8, "y": 8, "width": 80, "height": 80, "rx": 12, "fill": "card", "stroke": "primary", "strokeWidth": 4},
+          {"kind": "line", "x1": 8, "y1": 88, "x2": 88, "y2": 8, "stroke": "primary", "strokeWidth": 3, "strokeDasharray": "6 6", "round": true},
+          {"kind": "path", "d": "M30 62 L48 30 L66 62 Z", "fill": "primary"},
+          {"kind": "circle", "cx": 48, "cy": 52, "r": 4, "fill": "mark"}
+        ]}
+      ]
+    },
+    "notFound": [
+      {"el": "div", "class": "@colorBand pt-28", "children": [
+        {"el": "div", "class": "max-w-2xl mx-auto px-5 sm:px-8 space-y-4", "children": [
+          {"el": "p", "class": "font-mono text-xs uppercase tracking-widest opacity-80", "text": "Error 404 · wrong box"},
+          {"el": "h1", "class": "text-display font-semibold tracking-tight", "text": "This slice went missing."},
+          {"el": "p", "class": "text-lede opacity-90", "text": "The page you followed isn't on our counter. The menu is still hot."}
+        ]}
+      ]},
+      {"el": "div", "class": "max-w-2xl mx-auto px-5 sm:px-8 py-10 flex flex-wrap gap-3", "children": [
+        {"el": "a", "to": "menu", "class": "@pillSolid", "text": "Back to the menu"},
+        {"el": "a", "to": "track", "class": "@pillOutline", "text": "Track an order"}
+      ]}
+    ]
+  }
+}

@@ -1,0 +1,371 @@
+{
+  "gaps": [
+    {
+      "need": "Extra toppings on order lines, a cart with any number of lines, and owner-editable delivery fee and minimum",
+      "why": "A procedure input can only pick lines from a child list of an existing row, so a free cart can't be passed in. Settings for the fee and minimum aren't available to me here.",
+      "closest": "placeOrder takes up to three items with optional sizes. Totals are computed on the server using a flat 3.00 fee and a 12.00 minimum, both written into the procedure. Toppings are not priced on lines."
+    },
+    {
+      "need": "Test C6: Unavailable item or topping is refused",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C7: Delivery just under the minimum is refused",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C8: Delivery exactly at the minimum is placed",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C17: Only the owner changes prices; placed orders keep theirs",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C21: Topping on a drink is refused",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C23: Only the owner invites staff",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C25: Daily sales report",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C15: Driver delivers an assigned order",
+      "why": "no route \"me/driver\": a person's own row is \"me/customer\"",
+      "closest": "Left out of the proof"
+    }
+  ],
+  "api": {
+    "passed": 8,
+    "failed": 20,
+    "results": [
+      {
+        "id": "G1",
+        "name": "anonymous reads expose only ui.public fields",
+        "ok": true,
+        "ms": 1
+      },
+      {
+        "id": "G2",
+        "name": "rows outside publicWhere are invisible anonymously",
+        "ok": true,
+        "ms": 1
+      },
+      {
+        "id": "G3",
+        "name": "list access follows api.list for every role",
+        "ok": false,
+        "ms": 1603,
+        "error": "CUSTOMER GET menu-items: expected 200, got 401"
+      },
+      {
+        "id": "G4",
+        "name": "system-only actions have no HTTP route",
+        "ok": false,
+        "ms": 0,
+        "error": "list Order: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "G5",
+        "name": "each workflow subject's state equals its last history entry",
+        "ok": false,
+        "ms": 0,
+        "error": "list Order: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "G6",
+        "name": "a list matches a unique field exactly (what a page loading a record by it relies on)",
+        "ok": true,
+        "ms": 0
+      },
+      {
+        "id": "G7",
+        "name": "two new customers can't see each other's rows or anyone else's",
+        "ok": true,
+        "ms": 184
+      },
+      {
+        "id": "G8",
+        "name": "a new customer can't open or act on somebody else's record",
+        "ok": true,
+        "ms": 93
+      },
+      {
+        "id": "G9",
+        "name": "server-owned fields refuse writes from the API",
+        "ok": true,
+        "ms": 1
+      },
+      {
+        "id": "G10",
+        "name": "pressing the same action twice at once has at most one winner",
+        "ok": true,
+        "ms": 1
+      },
+      {
+        "id": "C26",
+        "name": "Wrong role can't move an order",
+        "ok": false,
+        "ms": 111,
+        "error": "find MenuItem:name=Margherita: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C13",
+        "name": "Handing over a delivery order is refused",
+        "ok": false,
+        "ms": 95,
+        "error": "find MenuItem:name=Margherita: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C1",
+        "name": "Lena places a delivery order",
+        "ok": false,
+        "ms": 93,
+        "error": "find MenuItem:name=Margherita: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C14",
+        "name": "Sending out with no driver is refused",
+        "ok": false,
+        "ms": 108,
+        "error": "find MenuItem:name=Margherita: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C3",
+        "name": "Delivery without an address is refused",
+        "ok": false,
+        "ms": 100,
+        "error": "find MenuItem:name=Margherita: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C4",
+        "name": "Order without a phone is refused",
+        "ok": false,
+        "ms": 95,
+        "error": "find MenuItem:name=Margherita: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C5",
+        "name": "Empty order is refused",
+        "ok": true,
+        "ms": 98
+      },
+      {
+        "id": "C9",
+        "name": "Customer sees only their own orders",
+        "ok": false,
+        "ms": 259,
+        "error": "find MenuItem:name=Margherita: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C10",
+        "name": "Customer cancels a placed order",
+        "ok": false,
+        "ms": 120,
+        "error": "find MenuItem:name=Margherita: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C18",
+        "name": "Shop cancel needs a reason",
+        "ok": false,
+        "ms": 106,
+        "error": "find MenuItem:name=Margherita: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C11",
+        "name": "Customer cannot cancel an accepted order",
+        "ok": false,
+        "ms": 129,
+        "error": "find MenuItem:name=Margherita: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C19",
+        "name": "Zero quantity is refused",
+        "ok": false,
+        "ms": 135,
+        "error": "find MenuItem:name=Margherita: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C20",
+        "name": "Size from another item is refused",
+        "ok": false,
+        "ms": 98,
+        "error": "find MenuItem:name=Pepperoni Feast: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C12",
+        "name": "Kitchen runs a pickup order to completion",
+        "ok": false,
+        "ms": 94,
+        "error": "find MenuItem:name=Margherita: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C22",
+        "name": "Off-shift driver can't be assigned",
+        "ok": false,
+        "ms": 95,
+        "error": "find MenuItem:name=Margherita: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C24",
+        "name": "Payment method is recorded",
+        "ok": false,
+        "ms": 89,
+        "error": "find MenuItem:name=Margherita: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C2",
+        "name": "Pickup order below the delivery minimum",
+        "ok": false,
+        "ms": 92,
+        "error": "find MenuItem:name=Pepperoni Feast: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C16",
+        "name": "Driver sees only his delivery work",
+        "ok": false,
+        "ms": 96,
+        "error": "find MenuItem:name=Margherita: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      }
+    ]
+  },
+  "at": "2026-11-17T18:07:10.447Z",
+  "unproven": [
+    {
+      "where": "workflows/G3",
+      "message": "The test \"list access follows api.list for every role\" failed: CUSTOMER GET menu-items: expected 200, got 401"
+    },
+    {
+      "where": "workflows/G4",
+      "message": "The test \"system-only actions have no HTTP route\" failed: list Order: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/G5",
+      "message": "The test \"each workflow subject's state equals its last history entry\" failed: list Order: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C26",
+      "message": "The test \"Wrong role can't move an order\" failed: find MenuItem:name=Margherita: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C13",
+      "message": "The test \"Handing over a delivery order is refused\" failed: find MenuItem:name=Margherita: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C1",
+      "message": "The test \"Lena places a delivery order\" failed: find MenuItem:name=Margherita: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C14",
+      "message": "The test \"Sending out with no driver is refused\" failed: find MenuItem:name=Margherita: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C3",
+      "message": "The test \"Delivery without an address is refused\" failed: find MenuItem:name=Margherita: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C4",
+      "message": "The test \"Order without a phone is refused\" failed: find MenuItem:name=Margherita: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C9",
+      "message": "The test \"Customer sees only their own orders\" failed: find MenuItem:name=Margherita: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C10",
+      "message": "The test \"Customer cancels a placed order\" failed: find MenuItem:name=Margherita: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C18",
+      "message": "The test \"Shop cancel needs a reason\" failed: find MenuItem:name=Margherita: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C11",
+      "message": "The test \"Customer cannot cancel an accepted order\" failed: find MenuItem:name=Margherita: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C19",
+      "message": "The test \"Zero quantity is refused\" failed: find MenuItem:name=Margherita: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C20",
+      "message": "The test \"Size from another item is refused\" failed: find MenuItem:name=Pepperoni Feast: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C12",
+      "message": "The test \"Kitchen runs a pickup order to completion\" failed: find MenuItem:name=Margherita: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C22",
+      "message": "The test \"Off-shift driver can't be assigned\" failed: find MenuItem:name=Margherita: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C24",
+      "message": "The test \"Payment method is recorded\" failed: find MenuItem:name=Margherita: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C2",
+      "message": "The test \"Pickup order below the delivery minimum\" failed: find MenuItem:name=Pepperoni Feast: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C16",
+      "message": "The test \"Driver sees only his delivery work\" failed: find MenuItem:name=Margherita: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    }
+  ],
+  "tier": "complex",
+  "domain": null,
+  "browser": {
+    "app": "slicedashstudio3",
+    "database": "slicedashstudio3_proof_mwl0ber540",
+    "passed": 0,
+    "failed": 5,
+    "results": [
+      {
+        "id": "C1",
+        "name": "Lena places a delivery order",
+        "ok": false,
+        "ms": 183,
+        "error": "find MenuItem:name=Margherita: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C10",
+        "name": "Customer cancels a placed order",
+        "ok": false,
+        "ms": 140,
+        "error": "find MenuItem:name=Margherita: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C12",
+        "name": "Kitchen runs a pickup order to completion",
+        "ok": false,
+        "ms": 261,
+        "error": "find MenuItem:name=Margherita: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C24",
+        "name": "Payment method is recorded",
+        "ok": false,
+        "ms": 133,
+        "error": "find MenuItem:name=Margherita: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C2",
+        "name": "Pickup order below the delivery minimum",
+        "ok": false,
+        "ms": 117,
+        "error": "find MenuItem:name=Pepperoni Feast: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      }
+    ]
+  }
+}

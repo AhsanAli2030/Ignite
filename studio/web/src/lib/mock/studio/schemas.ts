@@ -4,7 +4,7 @@
  * Nest endpoints must satisfy the same schemas (the UI Contract).
  */
 import { z } from 'zod';
-import { briefSchema } from 'studio-shared';
+import { briefSchema, messageFormSchema } from 'studio-shared';
 
 /** LIVE: the last build passed and the app answers on its port; STOPPED: it passed but isn't running. */
 /** SPECCING: the Spec stage is writing the data model and workflows; SPEC_READY: they passed and await approval. */
@@ -30,8 +30,11 @@ export const projectSchema = z.object({
   }).nullable(),
   /** API path of the app's screenshot, or null before there is one (the list then draws a sketch). */
   thumb: z.string().nullable().optional(),
-  /** True while Studio writes the interview's opening question. */
+  /** True while Studio writes the interview's opening question (an app: reads the description or the answers). */
   thinking: z.boolean().optional(),
+  /** Where an app's interview stands (null for a website), and why it stalled when it did. */
+  interview: z.enum(['reading', 'asking', 'working', 'done', 'stalled', 'legacy']).nullable().optional(),
+  interviewError: z.string().nullable().optional(),
   /** What the AI has spent on the project (API-equivalent USD), from the interview on. */
   costUsd: z.number().optional(),
   /** A change from the Preview is being applied. */
@@ -57,6 +60,8 @@ export const messageSchema = z.object({
   text: z.string(),
   dimension: z.string().nullable(),
   suggestions: z.array(z.string()).default([]),
+  /** An app interview's form: the questions, the person's answers, or the end of the interview. */
+  form: messageFormSchema.nullable().optional(),
   createdAt: z.string(),
 });
 

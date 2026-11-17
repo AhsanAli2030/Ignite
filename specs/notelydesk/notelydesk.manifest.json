@@ -1,0 +1,737 @@
+{
+  "version": 2,
+  "app": {"name": "notelydesk", "title": "Notely Desk", "description": "A private notes app for one person to write, organise, pin and archive their own notes.", "currency": "USD", "locale": "en-GB", "timezone": "UTC", "dev": {"webPort": 5610, "apiPort": 5611}},
+  "backend": {
+    "roles": [
+      {"name": "OWNER", "label": "Owner", "staff": true, "description": "The one person who writes, organises and archives their own notes."}
+    ],
+    "entities": [
+      {
+        "model": "Notebook",
+        "label": ["name"],
+        "fields": {"owner": {"relation": "User", "onDelete": "Cascade", "default": "$actor"}, "name": "string", "description": "text?", "color": "color?"},
+        "api": {"list": "OWNER", "detail": "OWNER", "create": "OWNER", "update": "OWNER", "delete": "OWNER"},
+        "ui": {"list": ["name", "color", "description"], "form": ["name", "description", "color"], "search": ["name", "description"]},
+        "detail": {"include": {"notes": ["title", "pinned", "reminderAt"]}}
+      },
+      {
+        "model": "Note",
+        "label": ["title"],
+        "fields": {
+          "owner": {"relation": "User", "onDelete": "Cascade", "default": "$actor"},
+          "title": "string",
+          "notebook": {"relation": "Notebook", "onDelete": "SetNull", "optional": true, "inverse": "notes"},
+          "body": "richtext?",
+          "attachments": "file?",
+          "tags": "string[]?",
+          "colorLabel": "color?",
+          "reminderAt": "datetime?",
+          "reminderNotifiedAt": "datetime?",
+          "pinned": "boolean=false",
+          "archivedAt": "datetime?"
+        },
+        "system": ["archivedAt", "reminderNotifiedAt"],
+        "search": {"fulltext": ["title", "body"]},
+        "api": {"list": "OWNER", "detail": "OWNER", "create": "OWNER", "update": "OWNER", "delete": "OWNER"},
+        "ui": {"list": ["title", "notebook", "tags", "colorLabel", "reminderAt", "pinned"], "form": ["title", "notebook", "body", "attachments", "tags", "colorLabel", "reminderAt", "pinned"], "search": [
+          "title",
+          "body"
+        ]},
+        "detail": {"include": {"checklist": ["text", "done", "sortOrder"]}}
+      },
+      {
+        "model": "ChecklistItem",
+        "label": ["text"],
+        "fields": {"note": {"relation": "Note", "onDelete": "Cascade", "inverse": "checklist"}, "text": "string", "done": "boolean=false", "sortOrder": "int=0"},
+        "api": {"list": "OWNER", "detail": "OWNER", "create": "OWNER", "update": "OWNER", "delete": "OWNER"},
+        "ui": {"list": ["text", "note", "done"], "form": ["text", "note", "done", "sortOrder"], "search": ["text"]}
+      }
+    ],
+    "auth": {"reset": true, "invite": false, "twoFactor": true, "magicLink": false, "deleteAccount": true}
+  },
+  "frontend": {
+    "theme": {"preset": "modern-minimal", "font": "mulish", "mode": "light", "radius": "lg"},
+    "brand": {"name": "Notely Desk", "tagline": "Your notes, pinned and in order", "logoIcon": "NotebookPen"},
+    "design": {
+      "colors": {"background": "#D8EEE2", "foreground": "#08241F", "primary": "#0A4A36", "primaryForeground": "#FFFFFF", "card": "#EAF7F0", "muted": "#C4E2D3", "mutedForeground": "#3A5C52", "accent": "#0B7A4F", "border": "#A6CDB8", "dark": {
+        "background": "#0A1D18",
+        "foreground": "#E0F1EA",
+        "primary": "#6FD9B4",
+        "primaryForeground": "#05201A",
+        "card": "#112A23",
+        "muted": "#183830",
+        "mutedForeground": "#A3C7BA",
+        "accent": "#52C79F",
+        "border": "#244A3F"
+      }},
+      "typography": {"heading": "nunito", "body": "mulish", "headingWeight": 700, "headingTracking": "tight"},
+      "shape": {"corners": "rounded", "buttons": "rounded", "shadows": "none", "radius": "md"},
+      "spacing": "airy",
+      "header": {"layout": "classic", "logo": "wordmark"},
+      "footer": {"tone": "light"},
+      "sections": {"align": "left"},
+      "console": {"nav": "sidebar", "sidebar": "light"},
+      "account": {"nav": "tabs"},
+      "styles": {"inkButton": "bg-primary text-primary-foreground rounded-md px-4 py-2 text-sm font-medium active:opacity-80 shadow-[inset_0_0.5px_0_rgba(255,255,255,0.2),inset_0_0_0_0.5px_rgba(0,0,0,0.2)]", "outlineButton": "bg-transparent text-foreground border border-foreground/40 rounded-md px-4 py-2 text-sm active:opacity-80", "pillToggle": "rounded-full border border-border bg-card text-foreground/80 px-3 py-1.5 text-sm opacity-90 active:opacity-80", "hairlineCard": "bg-background border border-border rounded-xl p-6", "featuredCard": "bg-background border border-border rounded-2xl p-8", "tightHeadline": "text-display font-semibold tracking-tight text-foreground", "softLede": "text-lede text-foreground/80 max-w-prose", "mutedNote": "text-sm text-foreground/60", "ruledRow": "flex items-center justify-between gap-4 py-4 border-b border-border", "figureLine": "text-5xl font-semibold tracking-tight text-foreground", "underlinedLink": "underline underline-offset-4 decoration-foreground/40 hover:decoration-foreground", "tintWash": "bg-muted/60 rounded-2xl p-8", "labelPlate": "inline-block rounded-full border border-border px-3 py-1 text-xs text-foreground/70"},
+      "elements": {
+        "pageHeader": {"variant": "standard", "parts": {
+          "title": "font-semibold tracking-tight text-title",
+          "lead": "text-muted-foreground"
+        }},
+        "field": {"variant": "stacked", "parts": {
+          "label": "text-sm font-medium text-foreground",
+          "control": "bg-card border border-border rounded-md",
+          "hint": "text-muted-foreground text-xs"
+        }},
+        "card": {"variant": "poster", "parts": {
+          "root": "bg-card border border-border rounded-xl",
+          "title": "font-bold tracking-tight",
+          "meta": "text-muted-foreground"
+        }},
+        "status": {"variant": "text", "parts": {"root": "text-sm text-muted-foreground"}},
+        "dataTable": {"variant": "lined", "parts": {"row": "border-b border-border", "head": "text-muted-foreground text-xs"}},
+        "tabs": {"variant": "underline"},
+        "calendar": {"variant": "grid", "parts": {
+          "day": "rounded-lg border border-border bg-card",
+          "header": "text-foreground font-bold"
+        }},
+        "schedule": {"variant": "grid"},
+        "filters": {"variant": "bar"},
+        "thread": {"variant": "lines"},
+        "chart": {"variant": "kpi"},
+        "figures": {"variant": "inline", "parts": {"value": "font-semibold tracking-tight", "label": "text-muted-foreground"}},
+        "brand": {"variant": "name", "parts": {"wordmark": "font-semibold tracking-tight text-foreground"}},
+        "navLinks": {"variant": "pill", "parts": {"link": "text-sm font-semibold text-foreground/80 hover:text-foreground"}},
+        "accountMenu": {"variant": "face", "face": "square", "panel": "sheet", "signedOut": "button"},
+        "mobileNav": {"variant": "sheet", "parts": {"link": "text-foreground text-lg", "panel": "bg-background text-foreground"}},
+        "board": {"variant": "lanes", "parts": {
+          "column": "bg-muted/60 rounded-xl",
+          "card": "bg-card border border-border rounded-lg",
+          "columnTitle": "font-bold text-foreground"
+        }},
+        "gantt": {"variant": "table"},
+        "attachments": {"variant": "inline", "parts": {
+          "chip": "rounded-full bg-muted text-foreground border border-border",
+          "file": "text-foreground"
+        }},
+        "notificationCenter": {"variant": "split", "parts": {
+          "item": "border-b border-border",
+          "title": "font-bold text-foreground",
+          "unreadDot": "bg-primary"
+        }},
+        "headerBar": {"variant": "sticky", "parts": {"root": "bg-background text-foreground border-b border-border"}},
+        "sideBar": {"variant": "open", "parts": {"root": "bg-background text-foreground border-r border-border"}},
+        "colorPicker": {"variant": "swatches", "parts": {
+          "swatch": "rounded-full border border-border",
+          "label": "text-sm font-medium text-foreground"
+        }}
+      },
+      "page": {"wide": "max-w-6xl mx-auto px-6 md:px-8 py-16 md:py-24", "narrow": "max-w-2xl mx-auto px-6 py-14 md:py-20"},
+      "density": "spacious",
+      "emphasis": "primary"
+    },
+    "auth": {"signInPage": "sign-in", "landing": {"OWNER": "note-list"}},
+    "surfaces": {
+      "entry": {"layout": "storefront", "access": "public", "basePath": "/", "home": "sign-in", "chrome": {
+        "header": [
+          {"el": "headerBar", "variant": "autoHide", "children": [
+            {"el": "div", "class": "max-w-2xl mx-auto px-6 pt-8 pb-4 grid grid-cols-3 items-center", "children": [
+              {"el": "themeToggle", "variant": "icon", "class": "justify-self-start"},
+              {"el": "div", "class": "justify-self-center flex flex-col items-center gap-1", "children": [{"el": "brand", "variant": "stacked", "tagline": true}]},
+              {"el": "div", "class": "justify-self-end", "children": [
+                {"el": "accountMenu", "variant": "face", "face": "square", "panel": "sheet", "signedOut": "button"}
+              ]}
+            ]},
+            {"el": "div", "class": "max-w-2xl mx-auto px-6", "children": [{"el": "use", "view": "tearLine"}]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "max-w-2xl mx-auto px-6 py-12 flex flex-col items-center text-center gap-2", "children": [
+            {"el": "use", "view": "pinnedSlip"},
+            {"el": "p", "class": "text-sm text-foreground/70", "text": "Kept by hand, for one person's notes."},
+            {"el": "p", "class": "@mutedNote", "text": "Notely Desk"}
+          ]}
+        ]
+      }},
+      "notes": {"layout": "account", "access": "OWNER", "basePath": "/notes", "home": "note-list", "menu": "notes", "chrome": {
+        "frame": "dock",
+        "class": "bg-muted/40 text-foreground",
+        "main": "pb-32",
+        "header": [
+          {"el": "headerBar", "variant": "static", "class": "bg-transparent", "children": [
+            {"el": "div", "class": "max-w-2xl mx-auto px-6 pt-6 pb-2 flex items-end justify-between gap-4 border-b border-dashed border-foreground/30", "children": [
+              {"el": "brand", "variant": "stacked", "tagline": true},
+              {"el": "div", "class": "flex items-center gap-2 pb-1", "children": [
+                {"el": "bell"},
+                {"el": "accountMenu", "variant": "face", "face": "square", "panel": "sheet", "side": "right", "signedOut": "button"}
+              ]}
+            ]}
+          ]},
+          {"el": "tabBar", "variant": "floating", "menu": "notes"}
+        ],
+        "footer": [
+          {"el": "div", "class": "max-w-2xl mx-auto px-6 pb-28 pt-6 flex items-center justify-between gap-4", "children": [
+            {"el": "p", "class": "@mutedNote", "text": "Kept for {$user.firstName} alone — nobody else can read these notes."},
+            {"el": "themeToggle", "variant": "text"}
+          ]}
+        ]
+      }}
+    },
+    "navbar": {"notifications": {"roles": "OWNER", "page": "inbox"}, "account": {
+      "signedOut": [{"label": "Sign in", "page": "sign-in", "icon": "KeyRound"}],
+      "byRole": {"OWNER": [
+        {"label": "Your details", "page": "profile", "icon": "PenLine"},
+        {"label": "Account settings", "page": "settings", "icon": "ShieldCheck"},
+        {"label": "Reminder alerts", "page": "inbox", "icon": "BellRing"}
+      ]}
+    }},
+    "footer": {"note": "Notely Desk · your private notes"},
+    "menus": {"notes": [
+      {"label": "Notes", "items": [
+        {"label": "Notes", "page": "note-list", "icon": "NotebookText"},
+        {"label": "Notebooks", "page": "notebooks", "icon": "BookMarked"},
+        {"label": "Pinned", "page": "pinned", "icon": "Pin"},
+        {"label": "Reminders", "page": "reminders", "icon": "AlarmClock"},
+        {"label": "Checklists", "page": "checklist-items", "icon": "ListChecks"},
+        {"label": "Archive", "page": "archive", "icon": "Archive"}
+      ]}
+    ]},
+    "labels": {
+      "entities": {"Notebook": {"name": "Notebook", "plural": "Notebooks", "icon": "BookMarked"}, "Note": {"name": "Note", "plural": "Notes", "icon": "StickyNote"}, "ChecklistItem": {"name": "Checklist item", "plural": "Checklist items", "icon": "ListChecks"}},
+      "states": {"noteFlow": {
+        "ACTIVE": {"text": "Active", "tone": "success", "icon": "PenLine"},
+        "ARCHIVED": {"text": "Archived", "tone": "muted", "icon": "Archive"}
+      }},
+      "fields": {"Note.reminderAt": "Reminder", "Note.colorLabel": "Colour label"}
+    },
+    "pages": [
+      {"id": "sign-in", "surface": "entry", "path": "/", "title": "Sign in", "layout": "auth", "view": [
+        {"el": "main", "class": "min-h-screen bg-background flex flex-col", "children": [
+          {"el": "div", "class": "max-w-2xl w-full mx-auto px-6 pt-10 flex items-center justify-between", "children": [
+            {"el": "brand", "variant": "name"},
+            {"el": "span", "class": "@labelPlate", "text": "Private"}
+          ]},
+          {"el": "section", "class": "max-w-2xl w-full mx-auto px-6 py-16 md:py-24 flex-1 flex flex-col gap-10", "children": [
+            {"el": "div", "class": "flex flex-col gap-5", "children": [
+              {"el": "use", "view": "pinnedSlip"},
+              {"el": "h1", "class": "@tightHeadline max-w-xl", "text": "Everything you meant to remember is still on the desk."},
+              {"el": "p", "class": "@softLede", "text": "Your notebooks, pinned notes, checklists and reminders, kept for you alone."}
+            ]},
+            {"el": "use", "view": "tearLine"},
+            {"el": "div", "class": "max-w-md w-full flex flex-col gap-4", "children": [
+              {"el": "form", "action": {"auth": "signIn"}, "class": "flex flex-col gap-4", "children": [
+                {"el": "field", "name": "email", "label": "Email", "autoComplete": "email"},
+                {"el": "field", "name": "password", "label": "Password", "autoComplete": "current-password"},
+                {"el": "error"},
+                {"el": "button", "action": "submit", "class": "@inkButton w-full", "text": "Open my notes", "pendingText": "Opening…"}
+              ]},
+              {"el": "p", "class": "@mutedNote", "text": "There's no sign-up here: this desk belongs to one person."}
+            ]}
+          ]},
+          {"el": "footer", "class": "max-w-2xl w-full mx-auto px-6 py-8 border-t border-border", "children": [{"el": "smallPrint", "variant": "inline"}]}
+        ]}
+      ]},
+      {"id": "note-list", "surface": "notes", "path": "/notes", "title": "My notes", "layout": "wide", "view": [
+        {"el": "use", "view": "pinnedSlip"},
+        {"el": "pageHeader", "title": "My notes", "lead": "Pinned slips sit at the top of each column. Archive a note to fold it away.", "actions": [{"label": "New note", "to": "note-new", "icon": "Plus"}]},
+        {"el": "board", "source": {"entity": "Note", "sort": "pinned:desc"}, "as": "n", "title": "{$n.title}", "to": {"page": "note", "params": {"id": "$n.id"}}},
+        {"el": "use", "view": "tearLine"},
+        {"el": "h2", "class": "text-title font-semibold tracking-tight mt-10 mb-4", "text": "Every note, to search"},
+        {
+          "el": "dataTable",
+          "source": {"entity": "Note", "sort": "pinned:desc"},
+          "as": "n",
+          "search": true,
+          "filters": ["state", "pinned"],
+          "pageSize": 25,
+          "caption": "All notes",
+          "empty": "No notes yet. Start one with New note above.",
+          "columns": [
+            {"label": "Title", "value": "{$n.title}", "sort": "title"},
+            {"label": "Notebook", "value": "{$n.notebook}", "hide": "sm"},
+            {"label": "Reminder", "value": "{datetime:$n.reminderAt}", "hide": "md", "sort": "reminderAt"},
+            {"label": "Status", "status": "$n.state"}
+          ],
+          "to": {"page": "note", "params": {"id": "$n.id"}}
+        }
+      ]},
+      {"id": "note-new", "surface": "notes", "path": "/notes/new", "title": "New note", "layout": "wide", "view": [
+        {"el": "use", "view": "pinnedSlip"},
+        {"el": "pageHeader", "title": "New note", "back": {"to": "note-list", "label": "My notes"}},
+        {"el": "div", "class": "grid gap-10 md:grid-cols-3", "children": [
+          {"el": "div", "class": "md:col-span-2", "children": [
+            {"el": "form", "create": "Note", "fields": ["title", "notebook", "body", "tags", "colorLabel", "reminderAt", "pinned"], "submit": "Save note", "onDone": {
+              "to": {"page": "note", "params": {"id": "$result.id"}},
+              "toast": "Saved {$result.title}"
+            }}
+          ]},
+          {"el": "aside", "class": "@tintWash space-y-3", "children": [
+            {"el": "h2", "class": "text-lg font-semibold", "text": "Before you save"},
+            {"el": "p", "class": "@mutedNote", "text": "A title is the only thing a note needs. Everything else can wait."},
+            {"el": "p", "class": "@mutedNote", "text": "Set a reminder and you'll get an alert when that time arrives, unless the note is archived by then."},
+            {"el": "p", "class": "@mutedNote", "text": "Checklist lines and files are added on the note itself once it is saved."}
+          ]}
+        ]}
+      ]},
+      {"id": "note", "surface": "notes", "path": "/notes/[id]", "title": "{$page.note.title}", "roles": "OWNER", "layout": "narrow", "load": {"note": {"entity": "Note", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "a", "to": "note-list", "class": "@mutedNote inline-flex items-center gap-1 hover:text-foreground", "children": [{"el": "icon", "icon": "ArrowLeft"}, "All notes"]},
+        {"el": "article", "class": "@featuredCard mt-6", "classIf": [{"when": {"$page.note.state": "ARCHIVED"}, "class": "opacity-70"}], "children": [
+          {"el": "use", "view": "pinnedSlip"},
+          {"el": "div", "class": "flex items-start justify-between gap-4 mt-3", "children": [
+            {"el": "h1", "class": "text-title font-semibold tracking-tight text-foreground", "text": "{$page.note.title}"},
+            {"el": "div", "class": "pt-2 shrink-0", "children": [{"el": "status", "value": "$page.note.state"}]}
+          ]},
+          {"el": "p", "class": "@mutedNote mt-1", "when": {"$page.note.pinned": true}, "children": [{"el": "icon", "icon": "Pin"}, " Pinned to the top of your notes"]},
+          {"el": "div", "class": "mt-6", "children": [
+            {"el": "richText", "record": "$page.note", "field": "body", "variant": "minimal", "placeholder": "Start writing…"}
+          ]},
+          {"el": "section", "class": "mt-10", "children": [
+            {"el": "h2", "class": "text-lg font-semibold text-foreground", "text": "Checklist"},
+            {"el": "div", "let": {"lineCount": {"count": "$page.note.checklist"}}, "class": "mt-3", "children": [
+              {"el": "steps", "variant": "checklist", "id": "note-checklist", "title": "Where this note stands", "items": [
+                {"label": "Give it a title", "done": "$page.note.title"},
+                {"label": "File it in a notebook", "done": "$page.note.notebook", "to": {"page": "note-edit", "params": {"id": "$page.note.id"}}, "hint": "Notes without a notebook sit under Unfiled."},
+                {"label": "Add a checklist line", "done": "$lineCount", "hint": "Type a line below and press Add."}
+              ]},
+              {"el": "p", "class": "@mutedNote mt-3", "text": "{plural:$lineCount|# line|# lines} on this checklist."}
+            ]},
+            {
+              "el": "dataTable",
+              "class": "mt-4",
+              "source": {"entity": "ChecklistItem", "filter": {"where": {"note": "$page.note"}}, "sort": "sortOrder:asc", "limit": 100},
+              "as": "c",
+              "columns": [
+                {"label": "Done", "value": "{$c.done}", "edit": "done"},
+                {"label": "Item", "value": "{$c.text}", "edit": "text"},
+                {"label": "Order", "value": "{$c.sortOrder}", "edit": "sortOrder", "align": "end", "hide": "sm"}
+              ],
+              "to": {"page": "checklist-item", "params": {"id": "$c.id"}},
+              "rowActions": ["delete"],
+              "empty": "No checklist lines yet. Add the first one below.",
+              "caption": "Checklist lines"
+            },
+            {"el": "form", "create": "ChecklistItem", "class": "mt-4", "fields": ["note", {"name": "text", "label": "New line", "placeholder": "e.g. Buy oat milk"}], "initial": {"note": "$page.note.id"}, "submit": "Add line", "onDone": {
+              "toast": "Added to the checklist"
+            }}
+          ]},
+          {"el": "section", "class": "mt-10", "children": [
+            {"el": "h2", "class": "text-lg font-semibold text-foreground", "text": "Details"},
+            {"el": "facts", "class": "mt-3", "record": "$page.note", "fields": ["notebook", "tags", "reminderAt", "pinned"], "edit": true},
+            {"el": "div", "class": "@ruledRow", "children": [
+              {"el": "div", "class": "w-full", "children": [
+                {"el": "colorPicker", "record": "$page.note", "field": "colorLabel", "label": "Colour label"}
+              ]}
+            ]},
+            {"el": "div", "class": "@ruledRow", "children": [
+              {"el": "div", "class": "w-full", "children": [{"el": "fileInput", "record": "$page.note", "field": "attachments"}]}
+            ]}
+          ]},
+          {"el": "div", "class": "mt-10 flex flex-wrap items-center gap-3", "children": [
+            {"el": "a", "class": "@outlineButton", "to": {"page": "note-edit", "params": {"id": "$page.note.id"}}, "text": "Edit details"},
+            {"el": "button", "class": "@inkButton", "action": {"transition": "noteFlow.archive", "record": "$page.note"}, "text": "Archive note", "pendingText": "Archiving…"},
+            {"el": "button", "class": "@inkButton", "action": {"transition": "noteFlow.restore", "record": "$page.note"}, "text": "Restore note", "pendingText": "Restoring…"}
+          ]}
+        ]},
+        {"el": "section", "class": "mt-14", "when": {"$page.note.notebook": {"isNull": false}}, "children": [
+          {"el": "h2", "class": "text-lg font-semibold text-foreground", "text": "More in {$page.note.notebook}"},
+          {
+            "el": "each",
+            "tag": "ul",
+            "class": "mt-2",
+            "source": {"entity": "Note", "filter": {"where": {"notebook": "$page.note.notebook"}}, "sort": "updatedAt:desc", "limit": 8},
+            "as": "n",
+            "empty": [{"el": "p", "class": "@mutedNote", "text": "This is the only note in the notebook so far."}],
+            "children": [
+              {"el": "li", "class": "@ruledRow", "children": [
+                {"el": "a", "class": "font-medium text-foreground hover:underline", "to": {"page": "note", "params": {"id": "$n.id"}}, "text": "{$n.title}"},
+                {"el": "span", "class": "@mutedNote", "text": "{relative:$n.updatedAt}"}
+              ]}
+            ]
+          }
+        ]}
+      ]},
+      {"id": "note-edit", "surface": "notes", "path": "/notes/[id]/edit", "title": "Edit {$page.n.title}", "layout": "wide", "load": {"n": {"entity": "Note", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "use", "view": "pinnedSlip"},
+        {"el": "pageHeader", "title": "Edit {$page.n.title}", "back": {
+          "to": {"page": "note", "params": {"id": "$page.n.id"}},
+          "label": "Back to the note"
+        }},
+        {"el": "div", "class": "grid gap-10 md:grid-cols-3", "children": [
+          {"el": "div", "class": "md:col-span-2", "children": [
+            {"el": "form", "edit": "$page.n", "fields": ["title", "notebook", "tags", "reminderAt", "pinned"], "submit": "Save changes", "onDone": {
+              "to": {"page": "note", "params": {"id": "$page.n.id"}},
+              "toast": "Changes saved"
+            }}
+          ]},
+          {"el": "aside", "class": "@tintWash space-y-3", "children": [
+            {"el": "h2", "class": "text-lg font-semibold", "text": "What changes"},
+            {"el": "p", "class": "@mutedNote", "text": "The title can't be left empty."},
+            {"el": "p", "class": "@mutedNote", "text": "Moving the reminder means the alert comes at the new time instead."},
+            {"el": "p", "class": "@mutedNote", "text": "The body, checklist, files and colour are changed on the note's own page."}
+          ]}
+        ]}
+      ]},
+      {"id": "pinned", "surface": "notes", "path": "/notes/pinned", "title": "Pinned", "layout": "wide", "view": [
+        {"el": "use", "view": "pinnedSlip"},
+        {"el": "pageHeader", "title": "Pinned", "lead": "The notes you keep at the top of the desk.", "actions": [{"label": "New note", "to": "note-new", "icon": "Plus"}]},
+        {
+          "el": "dataTable",
+          "source": {"entity": "Note", "filter": {"where": {"pinned": true}}, "sort": "updatedAt:desc"},
+          "as": "n",
+          "search": true,
+          "filters": ["state"],
+          "columns": [
+            {"label": "Title", "value": "{$n.title}"},
+            {"label": "Notebook", "value": "{$n.notebook}", "hide": "sm"},
+            {"label": "Reminder", "value": "{datetime:$n.reminderAt}", "hide": "md"},
+            {"label": "Status", "status": "$n.state"}
+          ],
+          "to": {"page": "note", "params": {"id": "$n.id"}},
+          "empty": "Nothing is pinned yet. Open a note and pin it to keep it here.",
+          "caption": "Pinned notes"
+        }
+      ]},
+      {"id": "reminders", "surface": "notes", "path": "/notes/reminders", "title": "Reminders", "layout": "wide", "view": [
+        {"el": "use", "view": "pinnedSlip"},
+        {"el": "pageHeader", "title": "Reminders", "lead": "Soonest first. Each note alerts you at its time, unless it is archived."},
+        {
+          "el": "dataTable",
+          "source": {"entity": "Note", "filter": {"state": ["ACTIVE"]}, "sort": "reminderAt:asc", "limit": 100},
+          "as": "n",
+          "columns": [
+            {"label": "Alerts at", "value": "{datetime:$n.reminderAt}", "sort": "reminderAt"},
+            {"label": "Note", "value": "{$n.title}"},
+            {"label": "Notebook", "value": "{$n.notebook}", "hide": "sm"},
+            {"label": "In", "value": "{relative:$n.reminderAt}", "align": "end", "hide": "md"}
+          ],
+          "to": {"page": "note", "params": {"id": "$n.id"}},
+          "search": true,
+          "empty": "No reminders set. Open a note and choose a reminder time to see it here.",
+          "caption": "Notes with reminders"
+        }
+      ]},
+      {"id": "archive", "surface": "notes", "path": "/notes/archive", "title": "Archive", "layout": "wide", "view": [
+        {"el": "use", "view": "pinnedSlip"},
+        {"el": "pageHeader", "title": "Archive", "lead": "Notes you have put away. Open one to restore it to your desk."},
+        {
+          "el": "dataTable",
+          "source": {"entity": "Note", "filter": {"state": ["ARCHIVED"]}, "sort": "archivedAt:desc"},
+          "as": "n",
+          "search": true,
+          "columns": [
+            {"label": "Title", "value": "{$n.title}", "sort": "title"},
+            {"label": "Notebook", "value": "{$n.notebook}", "hide": "sm"},
+            {"label": "Archived", "value": "{date:$n.archivedAt}", "sort": "archivedAt", "align": "end"}
+          ],
+          "to": {"page": "note", "params": {"id": "$n.id"}},
+          "pageSize": 25,
+          "rowActions": ["moves"],
+          "caption": "Archived notes",
+          "empty": "Nothing archived yet. Archive a note from its page when you are done with it."
+        }
+      ]},
+      {"id": "unfiled", "surface": "notes", "path": "/notes/unfiled", "title": "Unfiled notes", "layout": "wide", "view": [
+        {"el": "use", "view": "pinnedSlip"},
+        {"el": "pageHeader", "title": "Unfiled notes", "lead": "Notes that sit in no notebook yet. Open one and choose a notebook in its edit form."},
+        {
+          "el": "dataTable",
+          "source": {"entity": "Note", "filter": {"where": {"notebook": null}}, "sort": "updatedAt:desc"},
+          "as": "n",
+          "search": true,
+          "columns": [
+            {"label": "Title", "value": "{$n.title}"},
+            {"label": "Tags", "value": "{$n.tags}", "hide": "sm"},
+            {"label": "Reminder", "value": "{datetime:$n.reminderAt}", "hide": "md"},
+            {"label": "Status", "status": "$n.state"}
+          ],
+          "to": {"page": "note", "params": {"id": "$n.id"}},
+          "empty": "Every note is filed. New notes without a notebook will wait here.",
+          "caption": "Unfiled notes"
+        }
+      ]},
+      {"id": "note-files", "surface": "notes", "path": "/notes/files", "title": "Notes with files", "layout": "wide", "view": [
+        {"el": "use", "view": "pinnedSlip"},
+        {"el": "pageHeader", "title": "Notes with files", "lead": "Every note with its attachment beside it, so a file you kept is one search away."},
+        {
+          "el": "dataTable",
+          "source": {"entity": "Note", "sort": "updatedAt:desc"},
+          "as": "n",
+          "search": true,
+          "filters": ["pinned"],
+          "columns": [
+            {"label": "Note", "value": "{$n.title}", "sort": "title"},
+            {"label": "File", "value": "{$n.attachments.name}"},
+            {"label": "Notebook", "value": "{$n.notebook}", "hide": "sm"},
+            {"label": "Tags", "value": "{$n.tags}", "hide": "md"}
+          ],
+          "to": {"page": "note", "params": {"id": "$n.id"}},
+          "empty": "No notes yet. Start one and drop a file on it.",
+          "caption": "Notes and their files",
+          "pageSize": 25
+        }
+      ]},
+      {"id": "note-colours", "surface": "notes", "path": "/notes/colours", "title": "By colour", "layout": "wide", "view": [
+        {"el": "use", "view": "pinnedSlip"},
+        {"el": "pageHeader", "title": "By colour", "lead": "Every note with its colour label, so a colour finds its notes.", "actions": [{"label": "New note", "to": "note-new", "icon": "Plus"}]},
+        {
+          "el": "dataTable",
+          "source": {"entity": "Note", "sort": "colorLabel:asc", "limit": 100},
+          "as": "n",
+          "search": true,
+          "pageSize": 25,
+          "caption": "Notes by colour",
+          "columns": [
+            {"label": "Colour", "value": "{$n.colorLabel}", "sort": "colorLabel"},
+            {"label": "Title", "value": "{$n.title}", "sort": "title"},
+            {"label": "Notebook", "value": "{$n.notebook}", "hide": "sm"},
+            {"label": "Status", "status": "$n.state"}
+          ],
+          "to": {"page": "note", "params": {"id": "$n.id"}},
+          "empty": "No notes yet. Start one and give it a colour label to sort it here."
+        }
+      ]},
+      {"id": "notebooks", "surface": "notes", "path": "/notes/notebooks", "title": "Notebooks", "layout": "wide", "view": [
+        {"el": "use", "view": "pinnedSlip"},
+        {"el": "pageHeader", "title": "Notebooks", "lead": "Each notebook gathers the notes you file in it.", "actions": [{"label": "New notebook", "to": "notebook-new", "icon": "Plus"}]},
+        {
+          "el": "dataTable",
+          "source": {"entity": "Notebook", "sort": "name:asc"},
+          "as": "b",
+          "search": true,
+          "pageSize": 25,
+          "caption": "Notebooks",
+          "empty": "No notebooks yet. Make one with New notebook, then file notes in it.",
+          "columns": [
+            {"label": "Name", "value": "{$b.name}", "sort": "name"},
+            {"label": "Colour", "value": "{$b.color}", "hide": "sm"},
+            {"label": "About", "value": "{$b.description}", "hide": "md"}
+          ],
+          "to": {"page": "notebook", "params": {"id": "$b.id"}}
+        }
+      ]},
+      {"id": "notebook-new", "surface": "notes", "path": "/notes/notebooks/new", "title": "New notebook", "layout": "wide", "view": [
+        {"el": "use", "view": "pinnedSlip"},
+        {"el": "pageHeader", "title": "New notebook", "back": {"to": "notebooks", "label": "All notebooks"}},
+        {"el": "div", "class": "grid gap-10 md:grid-cols-3", "children": [
+          {"el": "div", "class": "md:col-span-2", "children": [
+            {"el": "form", "create": "Notebook", "fields": ["name", "description", "color"], "submit": "Create notebook", "onDone": {
+              "to": {"page": "notebook", "params": {"id": "$result.id"}},
+              "toast": "Created {$result.name}"
+            }}
+          ]},
+          {"el": "aside", "class": "@tintWash", "children": [
+            {"el": "p", "class": "font-medium", "text": "What happens next"},
+            {"el": "p", "class": "@mutedNote mt-2", "text": "Only a name is needed. Once created, the notebook opens and you can file notes into it from each note's edit form."}
+          ]}
+        ]}
+      ]},
+      {"id": "notebook", "surface": "notes", "path": "/notes/notebooks/[id]", "title": "{$page.book.name}", "roles": "OWNER", "layout": "narrow", "load": {"book": {"entity": "Notebook", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "a", "to": "notebooks", "class": "@mutedNote inline-flex items-center gap-1 hover:text-foreground", "children": [{"el": "icon", "icon": "ArrowLeft"}, "All notebooks"]},
+        {"el": "article", "class": "@featuredCard mt-6", "children": [
+          {"el": "use", "view": "pinnedSlip"},
+          {"el": "h1", "class": "text-title font-semibold tracking-tight text-foreground mt-3", "text": "{$page.book.name}"},
+          {"el": "p", "class": "@softLede mt-3", "when": {"$page.book.description": {"isNull": false}}, "text": "{$page.book.description}"},
+          {"el": "p", "class": "@mutedNote mt-3", "when": {"$page.book.description": {"isNull": true}}, "text": "No description yet. Add a line saying what goes in here."},
+          {"el": "div", "class": "@ruledRow mt-6 border-t", "children": [
+            {"el": "div", "class": "w-full", "children": [
+              {"el": "colorPicker", "record": "$page.book", "field": "color", "label": "Notebook colour", "readOnly": true}
+            ]}
+          ]},
+          {"el": "div", "class": "mt-8 flex flex-wrap gap-3", "children": [
+            {"el": "a", "class": "@inkButton", "to": "note-new", "text": "Write a new note"},
+            {"el": "a", "class": "@outlineButton", "to": {"page": "notebook-edit", "params": {"id": "$page.book.id"}}, "text": "Edit notebook"}
+          ]}
+        ]},
+        {"el": "section", "class": "mt-14", "children": [
+          {"el": "h2", "class": "text-lg font-semibold text-foreground", "text": "Notes in this notebook"},
+          {"el": "p", "class": "@mutedNote mt-1", "text": "Pinned notes first, then the most recent."},
+          {
+            "el": "dataTable",
+            "class": "mt-4",
+            "source": {"entity": "Note", "filter": {"where": {"notebook": "$page.book"}}, "sort": "pinned:desc", "limit": 100},
+            "as": "n",
+            "columns": [
+              {"label": "Title", "value": "{$n.title}"},
+              {"label": "Reminder", "value": "{datetime:$n.reminderAt}", "hide": "sm"},
+              {"label": "Status", "status": "$n.state"}
+            ],
+            "to": {"page": "note", "params": {"id": "$n.id"}},
+            "empty": "Nothing filed here yet. Write a note and choose this notebook for it.",
+            "caption": "Notes in {$page.book.name}"
+          }
+        ]}
+      ]},
+      {"id": "notebook-edit", "surface": "notes", "path": "/notes/notebooks/[id]/edit", "title": "Edit {$page.nb.name}", "load": {"nb": {"entity": "Notebook", "by": {"id": "$param.id"}}}, "layout": "wide", "view": [
+        {"el": "use", "view": "pinnedSlip"},
+        {
+          "el": "pageHeader",
+          "back": {"to": {"page": "notebook", "params": {"id": "$page.nb.id"}}, "label": "Back to {$page.nb.name}"},
+          "title": "Edit {$page.nb.name}"
+        },
+        {"el": "div", "class": "grid gap-10 md:grid-cols-3", "children": [
+          {"el": "div", "class": "md:col-span-2", "children": [
+            {"el": "form", "edit": "$page.nb", "fields": ["name", "description", "color"], "submit": "Save notebook", "onDone": {
+              "to": {"page": "notebook", "params": {"id": "$result.id"}},
+              "toast": "Saved {$result.name}"
+            }}
+          ]},
+          {"el": "aside", "class": "@tintWash", "children": [
+            {"el": "p", "class": "font-medium", "text": "A name is all it needs."},
+            {"el": "p", "class": "@mutedNote mt-2", "text": "Renaming keeps every note inside. The colour shows beside the notebook in your lists."}
+          ]}
+        ]}
+      ]},
+      {"id": "checklist-items", "surface": "notes", "path": "/notes/checklists", "title": "Checklist items", "layout": "wide", "view": [
+        {"el": "use", "view": "pinnedSlip"},
+        {"el": "pageHeader", "title": "Checklist items", "lead": "Every tick-off line across your notes.", "actions": [
+          {"label": "Still to do", "to": "checklist-open", "variant": "outline"},
+          {"label": "New item", "to": "checklist-item-new", "icon": "Plus"}
+        ]},
+        {
+          "el": "dataTable",
+          "source": {"entity": "ChecklistItem", "sort": "done:asc"},
+          "as": "c",
+          "search": true,
+          "filters": ["done"],
+          "columns": [
+            {"label": "Item", "value": "{$c.text}"},
+            {"label": "Note", "value": "{$c.note}", "hide": "sm"},
+            {"label": "Done", "value": "{$c.done}", "edit": "done", "align": "end"}
+          ],
+          "to": {"page": "checklist-item", "params": {"id": "$c.id"}},
+          "empty": "No checklist lines yet. Add one to a note to start ticking things off.",
+          "caption": "Checklist items"
+        }
+      ]},
+      {"id": "checklist-open", "surface": "notes", "path": "/notes/checklists/open", "title": "Still to do", "layout": "wide", "view": [
+        {"el": "use", "view": "pinnedSlip"},
+        {"el": "pageHeader", "title": "Still to do", "lead": "Every unticked line, with the note it belongs to.", "actions": [{"label": "Ticked off", "to": "checklist-done", "variant": "outline"}]},
+        {
+          "el": "dataTable",
+          "source": {"entity": "ChecklistItem", "filter": {"where": {"done": false}}, "limit": 100},
+          "as": "c",
+          "columns": [
+            {"label": "Item", "value": "{$c.text}"},
+            {"label": "Note", "value": "{$c.note}"},
+            {"label": "Done", "value": "{$c.done}", "edit": "done", "align": "end"}
+          ],
+          "to": {"page": "checklist-item", "params": {"id": "$c.id"}},
+          "search": true,
+          "empty": "Nothing left to tick off. Add a checklist line on any note to plan what's next.",
+          "caption": "Open checklist lines"
+        }
+      ]},
+      {"id": "checklist-done", "surface": "notes", "path": "/notes/checklists/done", "title": "Ticked off", "layout": "wide", "view": [
+        {"el": "use", "view": "pinnedSlip"},
+        {"el": "pageHeader", "title": "Ticked off", "lead": "Every checklist line you have finished, with the note it belongs to.", "actions": [{"label": "Still to do", "to": "checklist-open", "variant": "outline"}]},
+        {
+          "el": "dataTable",
+          "source": {"entity": "ChecklistItem", "filter": {"where": {"done": true}}},
+          "as": "c",
+          "search": true,
+          "columns": [{"label": "Item", "value": "{$c.text}"}, {"label": "Note", "value": "{$c.note}"}],
+          "to": {"page": "checklist-item", "params": {"id": "$c.id"}},
+          "pageSize": 25,
+          "caption": "Completed checklist lines",
+          "empty": "Nothing ticked off yet. Open a note and tick a line on its checklist."
+        }
+      ]},
+      {"id": "checklist-item-new", "surface": "notes", "path": "/notes/checklists/new", "title": "New checklist item", "layout": "wide", "view": [
+        {"el": "use", "view": "pinnedSlip"},
+        {"el": "pageHeader", "title": "New checklist item", "back": {"to": "checklist-items", "label": "All checklist items"}},
+        {"el": "div", "class": "grid gap-10 md:grid-cols-3", "children": [
+          {"el": "div", "class": "md:col-span-2", "children": [
+            {"el": "form", "create": "ChecklistItem", "fields": ["text", "note", "done"], "submit": "Add the line", "onDone": {
+              "to": {"page": "note", "params": {"id": "$result.note"}},
+              "toast": "Added to the note"
+            }}
+          ]},
+          {"el": "aside", "class": "@tintWash", "children": [
+            {"el": "p", "class": "font-semibold mb-2", "text": "What happens next"},
+            {"el": "p", "class": "@mutedNote", "text": "The line is added to the note you choose and you go back to that note. Write the item and pick its note; both are needed."}
+          ]}
+        ]}
+      ]},
+      {"id": "checklist-item", "surface": "notes", "path": "/notes/checklists/[id]", "title": "{$page.item.text}", "roles": "OWNER", "layout": "narrow", "load": {"item": {"entity": "ChecklistItem", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "a", "to": "checklist-items", "class": "@mutedNote inline-flex items-center gap-1 hover:text-foreground", "children": [{"el": "icon", "icon": "ArrowLeft"}, "All checklist lines"]},
+        {"el": "article", "class": "@hairlineCard mt-6", "classIf": [{"when": {"$page.item.done": true}, "class": "opacity-80"}], "children": [
+          {"el": "use", "view": "pinnedSlip"},
+          {
+            "el": "h1",
+            "class": "text-title font-semibold tracking-tight text-foreground mt-3",
+            "classIf": [{"when": {"$page.item.done": true}, "class": "line-through decoration-foreground/40"}],
+            "text": "{$page.item.text}"
+          },
+          {"el": "p", "class": "@mutedNote mt-2", "when": {"$page.item.done": true}, "text": "Ticked off."},
+          {"el": "p", "class": "@mutedNote mt-2", "when": {"$page.item.done": false}, "text": "Still to do."},
+          {"el": "facts", "class": "mt-6", "record": "$page.item", "fields": ["done", "sortOrder"], "edit": true},
+          {"el": "div", "class": "@ruledRow", "children": [
+            {"el": "span", "class": "@mutedNote", "text": "Belongs to"},
+            {"el": "a", "class": "@underlinedLink font-medium", "to": {"page": "note", "params": {"id": "$page.item.note.id"}}, "text": "{$page.item.note}"}
+          ]},
+          {"el": "div", "class": "mt-8 flex flex-wrap gap-3", "children": [
+            {"el": "a", "class": "@inkButton", "to": {"page": "note", "params": {"id": "$page.item.note.id"}}, "text": "Open the note"},
+            {"el": "a", "class": "@outlineButton", "to": {"page": "checklist-item-edit", "params": {"id": "$page.item.id"}}, "text": "Edit line"}
+          ]}
+        ]}
+      ]},
+      {"id": "checklist-item-edit", "surface": "notes", "path": "/notes/checklists/[id]/edit", "title": "Edit checklist item", "layout": "wide", "load": {"item": {"entity": "ChecklistItem", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "use", "view": "pinnedSlip"},
+        {"el": "pageHeader", "title": "Edit checklist item", "back": {
+          "to": {"page": "checklist-item", "params": {"id": "$page.item.id"}},
+          "label": "Back to the item"
+        }},
+        {"el": "div", "class": "grid gap-10 md:grid-cols-3", "children": [
+          {"el": "div", "class": "md:col-span-2", "children": [
+            {"el": "form", "edit": "$page.item", "fields": ["text", "note", "done", "sortOrder"], "submit": "Save item", "onDone": {
+              "to": {"page": "checklist-item", "params": {"id": "$result.id"}},
+              "toast": "Item saved"
+            }}
+          ]},
+          {"el": "aside", "class": "@tintWash", "children": [
+            {"el": "p", "class": "font-medium", "text": "What happens next"},
+            {"el": "p", "class": "@mutedNote mt-2", "text": "The item text is required. Moving it to another note takes it off this note's checklist. A lower order number sits higher in the list."}
+          ]}
+        ]}
+      ]},
+      {"id": "inbox", "surface": "notes", "path": "/notes/inbox", "title": "Reminders inbox", "layout": "wide", "view": [{"el": "pageHeader"}, {"el": "notificationCenter", "limit": 30}]},
+      {"id": "profile", "surface": "notes", "path": "/notes/profile", "title": "Your details", "layout": "narrow", "view": [
+        {"el": "use", "view": "pinnedSlip"},
+        {"el": "pageHeader", "title": "Your details", "lead": "Your name as it appears on your desk, and how the pages look."},
+        {"el": "accountSettings", "variant": "stacked", "sections": ["profile", "preferences"]}
+      ]},
+      {"id": "settings", "surface": "notes", "path": "/notes/settings", "title": "Account settings", "layout": "narrow", "view": [
+        {"el": "use", "view": "pinnedSlip"},
+        {"el": "pageHeader", "title": "Account settings", "lead": "Your password, email and two-step sign-in."},
+        {"el": "accountSettings", "variant": "stacked", "sections": ["security", "data"]},
+        {"el": "use", "view": "tearLine"},
+        {"el": "h2", "class": "text-title font-semibold mt-8 mb-4", "text": "Where you're signed in"},
+        {"el": "sessions", "variant": "list"}
+      ]}
+    ],
+    "views": {
+      "pinnedSlip": [
+        {"el": "drawing", "viewBox": "0 0 96 96", "shapes": [
+          {"kind": "path", "d": "M22 18 H62 L76 32 V78 H22 Z", "fill": "card", "stroke": "foreground", "strokeWidth": 1.5, "opacity": 0.7, "round": true},
+          {"kind": "path", "d": "M62 18 V32 H76", "fill": "none", "stroke": "foreground", "strokeWidth": 1.5, "opacity": 0.5, "round": true},
+          {"kind": "line", "x1": 32, "y1": 48, "x2": 66, "y2": 48, "stroke": "foreground", "strokeWidth": 1.5, "opacity": 0.4, "round": true},
+          {"kind": "line", "x1": 32, "y1": 60, "x2": 56, "y2": 60, "stroke": "foreground", "strokeWidth": 1.5, "opacity": 0.4, "round": true},
+          {"kind": "circle", "cx": 38, "cy": 28, "r": 5, "fill": "primary", "stroke": "none"}
+        ]}
+      ],
+      "tearLine": [
+        {"el": "drawing", "viewBox": "0 0 96 96", "shapes": [
+          {"kind": "line", "x1": 6, "y1": 48, "x2": 90, "y2": 48, "stroke": "border", "strokeWidth": 2, "strokeDasharray": "2 6", "round": true},
+          {"kind": "circle", "cx": 48, "cy": 48, "r": 4, "fill": "primary", "stroke": "none"}
+        ]}
+      ]
+    },
+    "notFound": [
+      {"el": "section", "class": "max-w-2xl mx-auto px-6 py-20 flex flex-col gap-6", "children": [
+        {"el": "h1", "class": "@tightHeadline", "text": "This slip isn't on the desk."},
+        {"el": "p", "class": "@softLede", "text": "The page you followed has been moved or never existed. Your notes are safe behind the sign-in."},
+        {"el": "div", "children": [{"el": "a", "to": "sign-in", "class": "@inkButton", "text": "Go to sign in"}]}
+      ]}
+    ]
+  }
+}

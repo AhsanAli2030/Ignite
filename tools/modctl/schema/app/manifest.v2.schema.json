@@ -9576,6 +9576,10 @@
                 "type": "string"
               }
             },
+            "auto": {
+              "type": "string",
+              "pattern": "^[A-Z][A-Z0-9_]*$"
+            },
             "demoAccounts": {
               "type": "array",
               "items": {
@@ -18432,6 +18436,23 @@
                 }
               ],
               "description": "Default: Invalid email or password"
+            },
+            "auth.auto.opening": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "object",
+                  "propertyNames": {
+                    "type": "string"
+                  },
+                  "additionalProperties": {
+                    "type": "string"
+                  }
+                }
+              ],
+              "description": "Default: Opening…"
             },
             "auth.signIn.noAccount": {
               "anyOf": [

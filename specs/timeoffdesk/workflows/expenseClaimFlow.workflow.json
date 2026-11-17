@@ -1,0 +1,54 @@
+{"kind": "stateMachine", "name": "expenseClaimFlow", "label": "Expense claim", "subject": "ExpenseClaim", "initial": "SUBMITTED", "states": ["SUBMITTED", "APPROVED", "REJECTED", "PAID", "WITHDRAWN"], "final": ["REJECTED", "PAID", "WITHDRAWN"], "transitions": [
+  {
+    "action": "approve",
+    "label": "Approve",
+    "from": ["SUBMITTED"],
+    "to": "APPROVED",
+    "roles": "MANAGER",
+    "pre": {"where": [
+      {"test": {"$row.employee.manager.user": "$actor.id"}, "message": "You can only decide on claims from people who report to you.", "status": 403},
+      {"test": {"$row.employee.user": {"ne": "$actor.id"}}, "message": "You cannot decide on your own claim.", "status": 403},
+      {"test": {"any": [{"$row.amount": {"lte": 2500}}, {"$row.receipt": {"isNull": false}}]}, "message": "A claim over £25 needs a receipt attached."}
+    ]},
+    "effects": [
+      {"notify": {"to": "$row.employee.user", "title": "Your expense claim was approved", "kind": "approvals"}},
+      {"notify": {"to": {"roles": ["HR"]}, "title": "Expense claim approved: {title}", "kind": "payments"}}
+    ],
+    "implements": ["R13", "R14", "R16"]
+  },
+  {
+    "action": "reject",
+    "label": "Reject",
+    "from": ["SUBMITTED"],
+    "to": "REJECTED",
+    "roles": "MANAGER",
+    "pre": {"requireNote": "Tell the employee why", "where": [
+      {"test": {"$row.employee.manager.user": "$actor.id"}, "message": "You can only decide on claims from people who report to you.", "status": 403},
+      {"test": {"$row.employee.user": {"ne": "$actor.id"}}, "message": "You cannot decide on your own claim.", "status": 403}
+    ]},
+    "effects": [
+      {"set": {"decisionNote": "$note"}},
+      {"notify": {
+        "to": "$row.employee.user",
+        "title": "Your expense claim was rejected",
+        "body": "{$note}",
+        "kind": "approvals"
+      }}
+    ],
+    "ui": {"danger": true},
+    "implements": ["R13", "R14", "R15"]
+  },
+  {
+    "action": "markPaid",
+    "label": "Mark as paid",
+    "from": ["APPROVED"],
+    "to": "PAID",
+    "roles": "HR",
+    "effects": [
+      {"set": {"paidOn": "$now"}},
+      {"notify": {"to": "$row.employee.user", "title": "Your expense claim was paid", "kind": "payments"}}
+    ],
+    "implements": ["R28", "R29"]
+  },
+  {"action": "withdraw", "label": "Withdraw", "from": ["SUBMITTED"], "to": "WITHDRAWN", "roles": "EMPLOYEE|MANAGER", "ui": {"danger": true}, "implements": ["R30"]}
+]}

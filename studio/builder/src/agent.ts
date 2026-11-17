@@ -105,6 +105,8 @@ export type Agent = {
   onThinking?: (text: string) => void;
   /** What the agent says between its tool calls: each text block once it is whole (never the deltas). */
   onSay?: (text: string) => void;
+  /** The same words as they are written: the block's text so far, and which block it is (the interview's read-back types live). */
+  onSayDelta?: (text: string, block: string) => void;
   /** The first streamed event: the request was read (its prompt is cached for the next session to reuse). */
   onStart?: () => void;
   /** Pictures sent with the first message (a website's logo and photos), when it should see them. */
@@ -275,7 +277,10 @@ function onStream(a: Agent, s: { kind: string; name: string; input: string; thin
   if (ev?.type === 'content_block_delta') {
     if (ev.delta?.type === 'input_json_delta') s.input += String(ev.delta.partial_json ?? '');
     else if (ev.delta?.type === 'thinking_delta') s.thinking += String(ev.delta.thinking ?? '');
-    else if (ev.delta?.type === 'text_delta') s.text += String(ev.delta.text ?? '');
+    else if (ev.delta?.type === 'text_delta') {
+      s.text += String(ev.delta.text ?? '');
+      a.onSayDelta?.(s.text, s.block);
+    }
   }
   if (s.kind === 'tool_use' && a.onDraft && (now - s.draftAt > 600 || stop)) {
     s.draftAt = now;

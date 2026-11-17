@@ -1,46 +1,73 @@
 import { Injectable, Logger } from '@nestjs/common';
+import { EventEmitter } from 'node:events';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import type { Project as ProjectRow } from '../prisma/client';
+import type { Message as MessageRow, Project as ProjectRow } from '../prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { INTERVIEWER_ENTRY, REPO, claudeChildEnv, claudeProblem } from './paths';
 import { killGroup, spawnGroup } from './proc';
-import { FIRST_QUESTION, ProjectsService } from './projects.service';
-import { DIMENSIONS, coverage, stageOf, type BriefPatch, type DimensionKey, type InterviewEvent, type ModelSpend } from './shared';
+import { ProjectsService } from './projects.service';
+import {
+  APPROVE_AT, MAX_ROUNDS, coverage, formOf, interviewQuestionSchema, isBlocked, lint,
+  type Brief, type BriefPatch, type InterviewEvent, type InterviewQuestion, type ModelSpend,
+} from './shared';
 import { UsageService } from './usage.service';
 
-const TURN_LIMIT_MS = 240_000;
-const DIMENSION_KEYS = new Set<string>(DIMENSIONS.map((d) => d.key));
+/** Reading a long description and writing the whole brief takes longer than recording one answer used to. */
+const RUN_LIMIT_MS = 300_000;
 
 /** A failure the person can act on, phrased for the interview page. */
 export class InterviewError extends Error {}
 
-/** A question for a dimension, when the model wrote none (a safety net: the model normally writes its own). */
-const FALLBACK: Record<DimensionKey, string> = {
-  purpose: FIRST_QUESTION.text,
-  roles: 'Besides you, who else would work in it day to day, and is there anyone outside the team — customers, suppliers, partners — who should sign in too?',
-  records: 'If you kept all of this in a spreadsheet today, what would the tabs be called?',
-  lifecycles: 'Take the most important piece of work from the moment it arrives to the moment it’s finished: what are the steps, and who moves it along?',
-  rules: 'Where does it go wrong today — a double booking, a missed payment, someone seeing what they shouldn’t? I’ll build in a guard for it.',
-  screens: 'When each person opens the app first thing, what do they need to see before anything else?',
-  components: 'Is there anything on screen that has to work a particular way — a calendar you drag bookings on, a signature on a tablet, a map, a player that remembers where you stopped?',
-  notifications: 'Which moments shouldn’t wait for someone to check — and who needs to hear about them?',
-  reports: 'At the end of the month, which two or three numbers tell you it’s going well?',
-  design: 'I’ll propose a look that suits the business — any colours or brands you’d like it to feel close to, or shall I choose?',
-  demo: 'For the demo, I’ll invent a few believable people and a month of activity — any names or situations you’d like to see in it?',
-};
-
-type Asked = { question: string; dimension: DimensionKey; suggestions: string[] };
+type Emit = (e: InterviewEvent) => void;
+type Ended = { kind: 'questions'; recap: string; questions: InterviewQuestion[] } | { kind: 'finish'; summary: string; decided: string[] };
+/** The events that end what a run shows: the round's form, the end of the interview, or a failure. */
+const FINAL = new Set(['questions', 'interview.done', 'error']);
 
 /**
- * The Interviewer: one Agent SDK run per answer (studio/builder/src/interviewer.ts, spec §11). It
- * runs on the Claude subscription logged in on this machine unless STUDIO_CLAUDE_AUTH=api-key. Each
- * turn is fresh — the Brief with its coverage and lint, the transcript and the new answer.
+ * The App Interviewer (studio/builder/src/interviewer.ts): Studio reads the person's description once, writes the
+ * Brief, and either finishes or shows one form of questions; the answers come back as one message and a second run
+ * records them and finishes. Each run is fresh — the Brief, the description, any earlier one-at-a-time transcript and
+ * the forms with their answers. It runs on the Claude subscription logged in on this machine unless
+ * STUDIO_CLAUDE_AUTH=api-key.
  */
 @Injectable()
 export class InterviewService {
   private readonly log = new Logger('Interview');
+  /**
+   * Each project's live interview: what the current run has shown so far (replayed to a page that opens or reloads
+   * mid-run) and its listeners. Cleared when the next run starts.
+   */
+  private readonly channels = new Map<string, { events: InterviewEvent[]; bus: EventEmitter }>();
+
+  private channel(slug: string) {
+    let c = this.channels.get(slug);
+    if (!c) {
+      c = { events: [], bus: new EventEmitter() };
+      c.bus.setMaxListeners(50);
+      this.channels.set(slug, c);
+    }
+    return c;
+  }
+
+  private publish(slug: string, e: InterviewEvent) {
+    const c = this.channel(slug);
+    c.events.push(e);
+    c.bus.emit('event', e);
+  }
+
+  /**
+   * Follows a project's interview: what the current (or last) run has shown, then what comes. `onEvent` is called
+   * for each; the returned function stops listening. `ended` is true when the run's form or end is already in.
+   */
+  follow(slug: string, onEvent: (e: InterviewEvent) => void): { stop: () => void; ended: boolean } {
+    const c = this.channel(slug);
+    const replay = [...c.events];
+    c.bus.on('event', onEvent);
+    for (const e of replay) onEvent(e);
+    return { stop: () => c.bus.off('event', onEvent), ended: replay.some((e) => FINAL.has(e.type)) };
+  }
 
   constructor(private readonly prisma: PrismaService, private readonly projects: ProjectsService, private readonly usage: UsageService) {}
 
@@ -48,31 +75,81 @@ export class InterviewService {
     return claudeProblem() === null;
   }
 
-  /** Runs one turn for the project's latest PERSON message; `emit` receives the stream. */
-  async turn(project: ProjectRow, emit: (e: InterviewEvent) => void, signal?: AbortSignal) {
+  /**
+   * Runs whatever the interview is waiting on: reading the description (or wrapping up an older interview), or
+   * recording the latest answers. Retries once when the run ends without a form or a finish; a brief that is already
+   * buildable then finishes on its own. Throws InterviewError when it can't get anywhere.
+   */
+  async run(project: ProjectRow, listener: Emit = () => undefined, signal?: AbortSignal) {
+    // every run is followed live on its project's channel, whoever started it
+    this.channels.set(project.slug, { events: [], bus: this.channels.get(project.slug)?.bus ?? new EventEmitter() });
+    const emit: Emit = (e) => { this.publish(project.slug, e); listener(e); };
     const problem = claudeProblem();
-    if (problem) throw new InterviewError(problem);
-
-    // the previous turn's question was shown before its last brief updates were saved: wait for them
+    if (problem) {
+      emit({ type: 'error', message: problem });
+      throw new InterviewError(problem);
+    }
+    this.projects.interviewErrors.delete(project.slug);
     await this.projects.briefSettled(project.id);
+    try {
+      for (let attempt = 0; attempt < 2; attempt++) {
+        const ended = await this.once(project, emit, signal, attempt);
+        if (ended) return await this.deliver(project, ended, emit);
+        if (signal?.aborted) throw new InterviewError('Stopped.');
+      }
+      // twice without a form or a finish: a brief that is already buildable is done, anything else is stuck
+      const cur = await this.projects.latestBrief(project.id);
+      const brief = cur ? this.projects.briefData(cur) : null;
+      if (brief && coverage(brief).total >= APPROVE_AT && !isBlocked(lint(brief))) {
+        return await this.deliver(project, { kind: 'finish', summary: brief.app.oneLiner, decided: [] }, emit);
+      }
+      throw new InterviewError('Studio couldn’t finish writing the brief. Try again.');
+    } catch (e) {
+      const message = e instanceof InterviewError ? e.message : 'Studio stopped unexpectedly while writing the brief. Try again.';
+      if (!(e instanceof InterviewError)) this.log.warn(`interview for ${project.slug} failed: ${(e as Error).message}`);
+      this.projects.interviewErrors.set(project.slug, message);
+      emit({ type: 'error', message });
+      throw e instanceof InterviewError ? e : new InterviewError(message);
+    }
+  }
+
+  /** The runner's input: the description, an older transcript when there is one, and every form with its answers. */
+  private inputOf(rows: MessageRow[], project: ProjectRow) {
+    const opening = rows.find((m) => m.role === 'PERSON')?.text ?? project.oneLiner ?? '';
+    const firstPerson = rows.findIndex((m) => m.role === 'PERSON');
+    const legacyRows = rows.filter((m, i) => i !== firstPerson && !m.form && (m.role === 'STUDIO' || m.role === 'PERSON'));
+    const legacy = legacyRows.some((m) => m.role === 'STUDIO') ? legacyRows.map((m) => ({ role: m.role, text: m.text, dimension: m.dimension })) : [];
+    const batches: { batch: number; questions: InterviewQuestion[]; answers: unknown[]; note: string }[] = [];
+    for (const m of rows) {
+      const f = formOf(m);
+      if (f?.kind === 'questions') batches.push({ batch: f.batch, questions: f.questions, answers: [], note: '' });
+      if (f?.kind === 'answers') {
+        const b = batches.find((x) => x.batch === f.batch);
+        if (b) Object.assign(b, { answers: f.answers, note: f.note });
+      }
+    }
+    const lastForm = rows.length ? formOf(rows[rows.length - 1]) : null;
+    return { mode: lastForm?.kind === 'answers' ? ('answers' as const) : ('open' as const), opening, legacy, batches };
+  }
+
+  /** One run of the interviewer; its brief updates are saved before it returns. Null when it ended without a form or a finish. */
+  private async once(project: ProjectRow, emit: Emit, signal: AbortSignal | undefined, attempt: number): Promise<Ended | null> {
     const rows = await this.prisma.message.findMany({ where: { projectId: project.id }, orderBy: { createdAt: 'asc' } });
-    const answer = [...rows].reverse().find((m) => m.role === 'PERSON')?.text ?? project.oneLiner ?? '';
     const cur = await this.projects.latestBrief(project.id);
     if (!cur) throw new InterviewError('This project has no brief');
-    const brief = this.projects.briefData(cur);
+    const brief: Brief = this.projects.briefData(cur);
+    const input = this.inputOf(rows, project);
 
-    const dir = mkdtempSync(path.join(tmpdir(), 'studio-turn-'));
-    const input = path.join(dir, 'input.json');
-    writeFileSync(input, JSON.stringify({ brief, version: cur.version, transcript: rows.slice(0, -1).map((m) => ({ role: m.role, text: m.text, dimension: m.dimension })), answer }));
+    const dir = mkdtempSync(path.join(tmpdir(), 'studio-interview-'));
+    const file = path.join(dir, 'input.json');
+    writeFileSync(file, JSON.stringify({ ...input, brief, version: cur.version }));
 
     const patches: BriefPatch[] = [];
-    let asked: Asked | null = null;
+    let ended: Ended | null = null;
     let failure: string | null = null;
     const stderr: string[] = [];
-    let questionIn: () => void = () => undefined;
-    const questionSeen = new Promise<void>((resolve) => { questionIn = resolve; });
 
-    const run = spawnGroup('bun', [INTERVIEWER_ENTRY, '--input', input], {
+    const run = spawnGroup('bun', [INTERVIEWER_ENTRY, '--input', file], {
       cwd: REPO,
       env: claudeChildEnv(),
       onLine: (line) => {
@@ -83,19 +160,30 @@ export class InterviewService {
           emit({ type: 'brief.patch', path: e.path, value: e.value });
         } else if (e.type === 'coverage') {
           emit(e as InterviewEvent);
-        } else if (e.type === 'ask' && typeof e.question === 'string' && !asked) {
-          const dimension = DIMENSION_KEYS.has(String(e.dimension)) ? (e.dimension as DimensionKey) : 'purpose';
-          asked = { question: e.question, dimension, suggestions: Array.isArray(e.suggestions) ? (e.suggestions as string[]).slice(0, 4) : [] };
-          questionIn();
+        } else if (e.type === 'say' && typeof e.text === 'string') {
+          emit({ type: 'say', text: e.text });
+        } else if (e.type === 'noted' && typeof e.text === 'string') {
+          emit({ type: 'noted', text: e.text });
+        } else if (e.type === 'question' && !ended) {
+          const q = interviewQuestionSchema.safeParse(e.question);
+          if (q.success) emit({ type: 'question', round: Number(e.round) || 1, index: Number(e.index) || 0, question: q.data });
+        } else if (e.type === 'retract') {
+          emit({ type: 'retract' });
+        } else if (e.type === 'questions' && !ended) {
+          const qs = interviewQuestionSchema.array().safeParse(e.questions);
+          if (qs.success && qs.data.length) ended = { kind: 'questions', recap: String(e.recap ?? e.intro ?? ''), questions: qs.data };
+          else this.log.warn(`interviewer for ${project.slug} sent a form that doesn't parse`);
+        } else if (e.type === 'finish' && !ended) {
+          ended = { kind: 'finish', summary: String(e.summary ?? ''), decided: Array.isArray(e.decided) ? (e.decided as unknown[]).map(String).slice(0, 6) : [] };
         } else if (e.type === 'error' && typeof e.message === 'string') {
           failure = e.message;
-        } else if (e.type === 'usage') {
-          this.log.log(`turn for ${project.slug}: ${e.turns} model turns, ≈ $${Number(e.costUsd).toFixed(2)} API-equivalent`);
-          // each turn answers Studio's last question; the first turn asks the opening one
-          const asked = rows.filter((m) => m.role === 'STUDIO').length;
-          if (Array.isArray(e.spend)) {
+        } else if (e.type === 'usage' && Array.isArray(e.spend)) {
+          // the runner reports its spend as it goes; the call's own spend comes once, at its end
+          this.log.log(`interview run for ${project.slug} (${input.mode}): ${e.turns} model turns, ≈ $${Number(e.costUsd).toFixed(2)} API-equivalent`);
+          const label = input.mode === 'answers' ? `Interview · answers (round ${input.batches.length})` : input.legacy.length ? 'Interview · wrapping up' : 'Interview · reading the description';
+          {
             void this.usage
-              .record({ projectId: project.id, stage: 'INTERVIEW', label: asked ? `Interview · answer ${asked}` : 'Interview · opening question', turns: Number(e.turns) || 0 }, e.spend as ModelSpend[])
+              .record({ projectId: project.id, stage: 'INTERVIEW', label: attempt ? `${label} · retry` : label, turns: Number(e.turns) || 0 }, e.spend as ModelSpend[])
               .catch((err) => this.log.warn(`usage not recorded: ${(err as Error).message}`));
           }
         }
@@ -105,80 +193,60 @@ export class InterviewService {
 
     const stop = () => void killGroup(run.child.pid, 1000);
     signal?.addEventListener('abort', stop, { once: true });
-    const timer = setTimeout(() => { failure ??= 'The interviewer took too long. Send your answer again.'; stop(); }, TURN_LIMIT_MS);
-    const cleanup = () => {
+    const timer = setTimeout(() => { failure ??= 'Studio took too long writing the brief. Try again.'; stop(); }, RUN_LIMIT_MS);
+    try {
+      await run.done.catch(() => undefined);
+    } finally {
       clearTimeout(timer);
       signal?.removeEventListener('abort', stop);
       rmSync(dir, { recursive: true, force: true });
-    };
-    // The patches were validated by the interviewer against the same schema; persist what has come, in one go.
-    const persist = async () => {
-      const batch = patches.splice(0);
-      if (!batch.length) return null;
+    }
+
+    // the brief first, so the form (or the end) is never shown ahead of what it was written against
+    if (patches.length) {
       try {
-        return await this.projects.writeBrief(project, { patches: batch }, true);
+        await this.projects.writeBrief(project, { patches }, true);
       } catch (e) {
-        this.log.warn(`could not save the interview's patches for ${project.slug}: ${(e as Error).message}`);
-        return null;
+        this.log.warn(`could not save the interview's brief updates for ${project.slug}: ${(e as Error).message}`);
       }
-    };
-
-    try {
-      await Promise.race([run.done, questionSeen]);
-    } catch (e) {
-      cleanup();
-      throw e;
     }
-
-    const early = asked as Asked | null;
-    if (early && !signal?.aborted) {
-      // The question is in: show it now. The interviewer may still be finishing (a brief update it wrote after its
-      // question, in a few answers in a hundred): that is saved behind the question, and the next answer, edit or
-      // approval waits for it. Closing the answer's stream no longer stops it.
-      signal?.removeEventListener('abort', stop);
-      await persist();
-      const msg = await this.deliver(project, early.question, early.dimension, early.suggestions, emit);
-      this.projects.holdBrief(project.id, (async () => {
-        try {
-          await run.done;
-          await persist();
-        } catch (e) {
-          this.log.warn(`the interview's last updates for ${project.slug} were not saved: ${(e as Error).message}`);
-        } finally {
-          cleanup();
-        }
-      })());
-      return msg;
-    }
-
-    try {
-      await run.done;
-    } finally {
-      cleanup();
-    }
-    if (signal?.aborted) throw new InterviewError('The answer was cancelled.');
-
-    const saved = await persist();
-    const latest = saved ? this.projects.briefData(saved) : brief;
-
-    const got = asked as Asked | null;
+    if (signal?.aborted) throw new InterviewError('Stopped.');
+    const got = ended as Ended | null;
     if (!got) {
-      if (failure) throw new InterviewError(failure);
-      if (stderr.length) this.log.warn(`interviewer for ${project.slug} ended without a question: ${stderr.slice(-3).join(' | ')}`);
+      if (failure && /signed in|login|took too long/i.test(failure)) throw new InterviewError(failure);
+      this.log.warn(`interviewer for ${project.slug} ended without a form or a finish${stderr.length ? `: ${stderr.slice(-3).join(' | ')}` : ''}`);
     }
-    const dimension = got?.dimension ?? stageOf(latest).focus ?? coverage(latest).weakest ?? 'purpose';
-    const text = got?.question ?? FALLBACK[dimension];
-    return this.deliver(project, text, dimension, got?.suggestions ?? [], emit);
+    return got;
   }
 
-  /** The question, word by word, saved as the interviewer's message, and its end. */
-  private async deliver(project: ProjectRow, text: string, dimension: DimensionKey, suggestions: string[], emit: (e: InterviewEvent) => void) {
-    for (const chunk of text.match(/\S+\s*/g) ?? [text]) {
-      emit({ type: 'question.delta', text: chunk });
-      await new Promise((r) => setTimeout(r, 18));
+  /** The form, or the end of the interview, saved as Studio's message and streamed. */
+  private async deliver(project: ProjectRow, ended: Ended, emit: Emit) {
+    if (ended.kind === 'questions') {
+      const asked = await this.prisma.message.findMany({ where: { projectId: project.id, role: 'STUDIO' }, select: { form: true } });
+      const batch = asked.filter((m) => formOf({ role: 'STUDIO', form: m.form })?.kind === 'questions').length + 1;
+      if (batch <= MAX_ROUNDS) {
+        const recap = ended.recap.trim();
+        const intro = ended.questions.length === 1 ? 'One thing only you can decide.' : 'A few things only you can decide.';
+        const msg = await this.projects.addMessage(project.id, {
+          role: 'STUDIO', text: recap || intro, dimension: ended.questions[0].dimension,
+          form: { kind: 'questions', batch, intro, recap, questions: ended.questions },
+        });
+        emit({ type: 'questions', id: msg.id, batch, intro, recap, questions: ended.questions });
+        return msg;
+      }
+      // past the safety net no round is shown: the interview ends on what it has
+      ended = { kind: 'finish', summary: (await this.summaryOf(project)) ?? '', decided: [] };
     }
-    const msg = await this.projects.addMessage(project.id, { role: 'STUDIO', text, dimension, suggestions });
-    emit({ type: 'question.done', id: msg.id, dimension, suggestions });
+    const msg = await this.projects.addMessage(project.id, {
+      role: 'STUDIO', text: ended.summary || 'The brief is written.',
+      form: { kind: 'done', summary: ended.summary, decided: ended.decided },
+    });
+    emit({ type: 'interview.done', id: msg.id, summary: ended.summary, decided: ended.decided });
     return msg;
+  }
+
+  private async summaryOf(project: ProjectRow) {
+    const cur = await this.projects.latestBrief(project.id);
+    return cur ? this.projects.briefData(cur).app.oneLiner : null;
   }
 }

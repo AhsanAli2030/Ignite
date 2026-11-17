@@ -1,0 +1,149 @@
+{
+  "kind": "stateMachine",
+  "name": "bookingFlow",
+  "label": "Booking",
+  "subject": "Booking",
+  "initial": "REQUESTED",
+  "states": ["REQUESTED", "CONFIRMED", "CHECKED_IN", "COMPLETED", "CANCELLED", "NO_SHOW"],
+  "final": ["COMPLETED", "CANCELLED", "NO_SHOW"],
+  "transitions": [
+    {
+      "action": "confirm",
+      "label": "Confirm",
+      "from": ["REQUESTED"],
+      "to": "CONFIRMED",
+      "roles": "FRONT_DESK|MANAGER",
+      "effects": [
+        {"notify": {
+          "to": "$row.member.user",
+          "title": "Your booking on {datetime:startsAt} is confirmed",
+          "kind": "bookings"
+        }}
+      ],
+      "implements": ["R12", "R22"]
+    },
+    {"action": "checkIn", "label": "Check in", "from": ["CONFIRMED"], "to": "CHECKED_IN", "roles": "FRONT_DESK|MANAGER", "effects": [{"set": {"checkedInAt": "$now"}}], "implements": ["R12", "R13"]},
+    {"action": "complete", "label": "Complete", "from": ["CHECKED_IN"], "to": "COMPLETED", "roles": "FRONT_DESK|MANAGER", "implements": ["R12"]},
+    {
+      "action": "cancel",
+      "label": "Cancel",
+      "from": ["REQUESTED", "CONFIRMED"],
+      "to": "CANCELLED",
+      "roles": "MEMBER|FRONT_DESK|MANAGER",
+      "pre": {"where": [
+        {
+          "test": {"any": [
+            {"$actor.role": {"ne": "MEMBER"}},
+            {"$row.startsAt": {"gte": {"shift": ["$now", {"hours": 2}]}}}
+          ]},
+          "message": "Members can cancel only up to 2 hours before the start."
+        }
+      ]},
+      "effects": [{"set": {"cancelledAt": "$now"}}],
+      "ui": {"confirm": "Cancel this booking?", "danger": true},
+      "implements": ["R5"]
+    },
+    {
+      "action": "markNoShow",
+      "label": "Mark no-show",
+      "from": ["CONFIRMED"],
+      "to": "NO_SHOW",
+      "roles": "FRONT_DESK|MANAGER",
+      "pre": {"where": [
+        {"test": {"$row.startsAt": {"lte": {"shift": ["$now", {"minutes": -15}]}}}, "message": "A no-show can be marked only 15 minutes after the start time."}
+      ]},
+      "implements": ["R6", "R12"]
+    }
+  ],
+  "procedures": [
+    {
+      "name": "bookRoom",
+      "label": "Book a room",
+      "roles": "MEMBER",
+      "input": {"room": {"type": "ref", "entity": "Room", "required": true, "label": "Room"}, "startsAt": {"type": "datetime", "required": true, "label": "Starts"}, "endsAt": {"type": "datetime", "required": true, "label": "Ends"}, "note": {"type": "text", "label": "Note"}},
+      "pre": {"where": [
+        {"test": {"$input.startsAt": {"gt": "$now"}}, "message": "Pick a time in the future."},
+        {"test": {"$input.endsAt": {"gte": {"shift": ["$input.startsAt", {"minutes": 30}]}}}, "message": "A booking lasts at least 30 minutes."}
+      ]},
+      "steps": [
+        {"update": "Room", "where": {"id": "$input.room", "active": true}, "set": {"lockedAt": "$now"}, "require": true, "message": "That room is not in service."},
+        {"find": "Room", "id": "$input.room", "as": "r"},
+        {
+          "find": "Booking",
+          "where": {"room": "$input.room", "state": ["REQUESTED", "CONFIRMED", "CHECKED_IN"], "startsAt": {"lt": "$input.endsAt"}, "endsAt": {"gt": "$input.startsAt"}},
+          "as": "clash",
+          "require": false
+        },
+        {"assert": {"$clash": {"isNull": true}}, "message": "That room is already booked for part of this time."},
+        {"find": "MemberProfile", "where": {"user": "$actor.id"}, "as": "me"},
+        {"aggregate": {
+          "entity": "MemberProfile",
+          "id": "$me.id",
+          "set": {"openRoomBookings": {
+            "fn": "count",
+            "of": "Booking",
+            "via": "member",
+            "where": {"kind": "ROOM", "state": ["REQUESTED", "CONFIRMED", "CHECKED_IN"]}
+          }}
+        }},
+        {"find": "MemberProfile", "id": "$me.id", "as": "me2"},
+        {"assert": {"$me2.openRoomBookings": {"lt": 2}}, "message": "You can hold at most 2 future room bookings at a time."},
+        {
+          "create": "Booking",
+          "data": {"member": "$me.id", "kind": "ROOM", "room": "$input.room", "startsAt": "$input.startsAt", "endsAt": "$input.endsAt", "note": "$input.note", "price": {
+            "mulDiv": ["$r.hourlyPrice", {"diff": ["$input.startsAt", "$input.endsAt", "minutes"]}, 60],
+            "round": "halfUp"
+          }},
+          "as": "bk"
+        },
+        {"notify": {
+          "to": {"roles": ["FRONT_DESK"]},
+          "title": "New room booking requested: {$r.name} on {datetime:$input.startsAt}",
+          "kind": "bookings"
+        }}
+      ],
+      "returns": {"id": "$bk.id", "message": "Room requested. Front desk will confirm it."},
+      "implements": ["R1", "R2", "R7", "R9", "R10", "R11"]
+    },
+    {
+      "name": "bookDesk",
+      "label": "Book a desk",
+      "roles": "MEMBER",
+      "input": {"desk": {"type": "ref", "entity": "Desk", "required": true, "label": "Desk"}, "day": {"type": "datetime", "required": true, "label": "Day"}, "note": {"type": "text", "label": "Note"}},
+      "pre": {"where": [
+        {"test": {"$input.day": {"gte": {"startOf": ["$now", "day"]}}}, "message": "Pick today or a later day."}
+      ]},
+      "steps": [
+        {"update": "Desk", "where": {"id": "$input.desk", "active": true}, "set": {"lockedAt": "$now"}, "require": true, "message": "That desk is not in service."},
+        {"find": "Desk", "id": "$input.desk", "as": "d"},
+        {
+          "find": "Booking",
+          "where": {"desk": "$input.desk", "state": ["REQUESTED", "CONFIRMED", "CHECKED_IN"], "startsAt": {"lt": {"endOf": ["$input.day", "day"]}}, "endsAt": {"gt": {"startOf": ["$input.day", "day"]}}},
+          "as": "clash",
+          "require": false
+        },
+        {"assert": {"$clash": {"isNull": true}}, "message": "That desk is already booked that day."},
+        {"find": "MemberProfile", "where": {"user": "$actor.id"}, "as": "me"},
+        {
+          "find": "Booking",
+          "where": {"member": "$me.id", "kind": "DESK", "state": ["REQUESTED", "CONFIRMED", "CHECKED_IN"], "startsAt": {"lt": {"endOf": ["$input.day", "day"]}}, "endsAt": {"gt": {"startOf": ["$input.day", "day"]}}},
+          "as": "mine",
+          "require": false
+        },
+        {"assert": {"$mine": {"isNull": true}}, "message": "You already have a desk booked that day."},
+        {
+          "create": "Booking",
+          "data": {"member": "$me.id", "kind": "DESK", "desk": "$input.desk", "startsAt": {"startOf": ["$input.day", "day"]}, "endsAt": {"endOf": ["$input.day", "day"]}, "note": "$input.note"},
+          "as": "bk"
+        },
+        {"notify": {
+          "to": {"roles": ["FRONT_DESK"]},
+          "title": "New desk booking requested: {$d.code} on {date:$input.day}",
+          "kind": "bookings"
+        }}
+      ],
+      "returns": {"id": "$bk.id", "message": "Desk requested. Front desk will confirm it."},
+      "implements": ["R3", "R4", "R9", "R10", "R11"]
+    }
+  ]
+}

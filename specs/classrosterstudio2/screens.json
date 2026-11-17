@@ -1,0 +1,757 @@
+{
+  "pages": [
+    {
+      "id": "sign-in",
+      "surface": "entry",
+      "path": "/",
+      "title": "Sign in",
+      "kind": "auth",
+      "about": "Sign in to ClassRoster with email and password; members can jump to sign-up."
+    },
+    {
+      "id": "sign-up",
+      "surface": "entry",
+      "path": "/join",
+      "title": "Join the gym",
+      "kind": "auth",
+      "about": "Members create their own account with name and email, then land on the timetable."
+    },
+    {
+      "id": "owner-timetable",
+      "surface": "studio",
+      "path": "/studio",
+      "title": "Timetable",
+      "roles": "OWNER",
+      "kind": "home",
+      "about": "Weekly calendar (eventCalendar) of every session with places taken against capacity; click a slot to add a session, click a session to open or edit it.",
+      "custom": true,
+      "components": [
+        "eventCalendar"
+      ]
+    },
+    {
+      "id": "owner-sessions",
+      "surface": "studio",
+      "path": "/studio/sessions",
+      "title": "Class sessions",
+      "roles": "OWNER",
+      "kind": "list",
+      "entity": "Session",
+      "about": "Every session with class, trainer, time and state; filter by state, trainer or date, search by class, open one.",
+      "lead": "Every class on the timetable, past and to come",
+      "empty": "No sessions yet. Add the first class to build your timetable."
+    },
+    {
+      "id": "owner-session-new",
+      "surface": "studio",
+      "path": "/studio/sessions/new",
+      "title": "Add a session",
+      "roles": "OWNER",
+      "kind": "form",
+      "entity": "Session",
+      "about": "Create a session: class, trainer, start time, room, capacity and optional repeat.",
+      "lead": "Schedule a class, once or repeating"
+    },
+    {
+      "id": "owner-session",
+      "surface": "studio",
+      "path": "/studio/sessions/[id]",
+      "title": "Session",
+      "roles": "OWNER",
+      "kind": "record",
+      "entity": "Session",
+      "about": "One session with class, trainer, time, places left, its booked members, and the moves: mark completed or cancel with a reason (cancels all bookings and tells members).",
+      "lead": "Who is coming and what you can do with this class"
+    },
+    {
+      "id": "owner-session-edit",
+      "surface": "studio",
+      "path": "/studio/sessions/[id]/edit",
+      "title": "Edit session",
+      "roles": "OWNER",
+      "kind": "form",
+      "entity": "Session",
+      "about": "Change the trainer, time, room or capacity of a session.",
+      "lead": "Adjust this class"
+    },
+    {
+      "id": "owner-class-types",
+      "surface": "studio",
+      "path": "/studio/class-types",
+      "title": "Class types",
+      "roles": "OWNER",
+      "kind": "list",
+      "entity": "ClassType",
+      "about": "The kinds of class the gym teaches with level and duration; add, search, open.",
+      "lead": "Spin, Yoga and everything else you teach",
+      "empty": "No class types yet. Add one before scheduling sessions."
+    },
+    {
+      "id": "owner-class-type-new",
+      "surface": "studio",
+      "path": "/studio/class-types/new",
+      "title": "New class type",
+      "roles": "OWNER",
+      "kind": "form",
+      "entity": "ClassType",
+      "about": "Create a class type with name, description, level, duration and photo.",
+      "lead": "Describe a class you teach"
+    },
+    {
+      "id": "owner-class-type",
+      "surface": "studio",
+      "path": "/studio/class-types/[id]",
+      "title": "Class type",
+      "roles": "OWNER",
+      "kind": "record",
+      "entity": "ClassType",
+      "about": "One class type's details, with edit and delete.",
+      "lead": "How this class is described to members"
+    },
+    {
+      "id": "owner-trainers",
+      "surface": "studio",
+      "path": "/studio/trainers",
+      "title": "Trainers",
+      "roles": "OWNER",
+      "kind": "list",
+      "entity": "TrainerProfile",
+      "about": "All trainers with specialities; add a trainer profile, open one.",
+      "lead": "The people who teach your classes",
+      "empty": "No trainers yet. Add a profile, then invite them from People."
+    },
+    {
+      "id": "owner-trainer-new",
+      "surface": "studio",
+      "path": "/studio/trainers/new",
+      "title": "New trainer",
+      "roles": "OWNER",
+      "kind": "form",
+      "entity": "TrainerProfile",
+      "about": "Create a trainer profile: name, bio, photo, specialities.",
+      "lead": "Add a trainer to the team"
+    },
+    {
+      "id": "owner-trainer",
+      "surface": "studio",
+      "path": "/studio/trainers/[id]",
+      "title": "Trainer",
+      "roles": "OWNER",
+      "kind": "record",
+      "entity": "TrainerProfile",
+      "about": "One trainer's profile, with edit and delete.",
+      "lead": "Bio and specialities members see"
+    },
+    {
+      "id": "owner-members",
+      "surface": "studio",
+      "path": "/studio/members",
+      "title": "Members",
+      "roles": "OWNER",
+      "kind": "list",
+      "entity": "MemberProfile",
+      "about": "All members with contact details; search by name or email, open one.",
+      "lead": "Everyone who has joined the gym",
+      "empty": "No members yet. They appear as people sign up."
+    },
+    {
+      "id": "owner-member",
+      "surface": "studio",
+      "path": "/studio/members/[id]",
+      "title": "Member",
+      "roles": "OWNER",
+      "kind": "record",
+      "entity": "MemberProfile",
+      "about": "One member's details, emergency contact and health notes, with edit.",
+      "lead": "Contact and health details for this member"
+    },
+    {
+      "id": "owner-bookings",
+      "surface": "studio",
+      "path": "/studio/bookings",
+      "title": "Bookings",
+      "roles": "OWNER",
+      "kind": "list",
+      "entity": "Booking",
+      "about": "All bookings across sessions; filter by state, search by member, open one.",
+      "lead": "Every place booked on every class",
+      "empty": "No bookings yet. They appear when members book classes."
+    },
+    {
+      "id": "owner-booking",
+      "surface": "studio",
+      "path": "/studio/bookings/[id]",
+      "title": "Booking",
+      "roles": "OWNER",
+      "kind": "record",
+      "entity": "Booking",
+      "about": "One booking with member, session and state; mark attended, no-show or cancel it.",
+      "lead": "This place on this class"
+    },
+    {
+      "id": "owner-people",
+      "surface": "studio",
+      "path": "/studio/people",
+      "title": "People",
+      "roles": "OWNER",
+      "kind": "settings",
+      "about": "Accounts and invitations: invite trainers, see who has an account (userAdmin).",
+      "lead": "Who can sign in, and who you have invited"
+    },
+    {
+      "id": "owner-settings",
+      "surface": "studio",
+      "path": "/studio/settings",
+      "title": "Your settings",
+      "roles": "OWNER",
+      "kind": "settings",
+      "about": "Password, email, two-step sign-in, closing the account (accountSettings) and active sessions.",
+      "lead": "Your account and sign-in"
+    },
+    {
+      "id": "trainer-today",
+      "surface": "coach",
+      "path": "/coach",
+      "title": "My classes",
+      "roles": "TRAINER",
+      "kind": "dashboard",
+      "about": "The trainer's upcoming sessions in order, each with the booked members and Attended / No-show buttons, plus Mark completed.",
+      "lead": "Your next classes and who is coming",
+      "custom": true
+    },
+    {
+      "id": "trainer-sessions",
+      "surface": "coach",
+      "path": "/coach/sessions",
+      "title": "All my sessions",
+      "roles": "TRAINER",
+      "kind": "list",
+      "entity": "Session",
+      "about": "Every session the trainer teaches, past and upcoming, filter by state, open one.",
+      "lead": "Everything on your teaching schedule",
+      "empty": "No sessions assigned to you yet."
+    },
+    {
+      "id": "trainer-session",
+      "surface": "coach",
+      "path": "/coach/sessions/[id]",
+      "title": "Session",
+      "roles": "TRAINER",
+      "kind": "record",
+      "entity": "Session",
+      "about": "One session with time, places left and booked members; mark attendance and complete the session.",
+      "lead": "Take the register for this class"
+    },
+    {
+      "id": "trainer-settings",
+      "surface": "coach",
+      "path": "/coach/settings",
+      "title": "Your settings",
+      "roles": "TRAINER",
+      "kind": "settings",
+      "about": "Password, email, two-step sign-in, closing the account (accountSettings) and active sessions.",
+      "lead": "Your account and sign-in"
+    },
+    {
+      "id": "member-timetable",
+      "surface": "member",
+      "path": "/me",
+      "title": "Timetable",
+      "roles": "MEMBER",
+      "kind": "home",
+      "about": "Upcoming classes grouped by day with trainer, places left and a Book button; full classes show as full, booked ones show Booked.",
+      "lead": "Pick a class and book your place",
+      "custom": true
+    },
+    {
+      "id": "member-session",
+      "surface": "member",
+      "path": "/me/sessions/[id]",
+      "title": "Class",
+      "roles": "MEMBER",
+      "kind": "record",
+      "entity": "Session",
+      "about": "One class: description, trainer, time, places left, and Book with an optional note.",
+      "lead": "Everything about this class"
+    },
+    {
+      "id": "member-bookings",
+      "surface": "member",
+      "path": "/me/bookings",
+      "title": "My bookings",
+      "roles": "MEMBER",
+      "kind": "list",
+      "entity": "Booking",
+      "about": "The member's upcoming and past bookings with state, and Cancel up to 2 hours before start.",
+      "lead": "Your places on classes",
+      "empty": "You have not booked anything yet. Head to the timetable."
+    },
+    {
+      "id": "member-classes",
+      "surface": "member",
+      "path": "/me/classes",
+      "title": "Classes",
+      "roles": "MEMBER",
+      "kind": "list",
+      "entity": "ClassType",
+      "about": "What the gym teaches, with level and duration; browse and search.",
+      "lead": "All the kinds of class we run",
+      "empty": "No classes listed yet."
+    },
+    {
+      "id": "member-trainers",
+      "surface": "member",
+      "path": "/me/trainers",
+      "title": "Trainers",
+      "roles": "MEMBER",
+      "kind": "list",
+      "entity": "TrainerProfile",
+      "about": "The trainers with photos and specialities.",
+      "lead": "Meet the people who teach",
+      "empty": "No trainers listed yet."
+    },
+    {
+      "id": "member-inbox",
+      "surface": "member",
+      "path": "/me/notifications",
+      "title": "Notifications",
+      "roles": "MEMBER",
+      "kind": "inbox",
+      "about": "Booking confirmations and cancelled-class notices.",
+      "lead": "News about your bookings",
+      "empty": "Nothing new. Booking confirmations and class cancellations land here."
+    },
+    {
+      "id": "member-settings",
+      "surface": "member",
+      "path": "/me/settings",
+      "title": "Your settings",
+      "roles": "MEMBER",
+      "kind": "settings",
+      "about": "Password, email, two-step sign-in, closing the account (accountSettings) and active sessions.",
+      "lead": "Your account and sign-in"
+    }
+  ],
+  "surfaces": {
+    "entry": {
+      "layout": "storefront",
+      "access": "public",
+      "basePath": "/",
+      "home": "sign-in"
+    },
+    "studio": {
+      "layout": "console",
+      "access": "OWNER",
+      "basePath": "/studio",
+      "home": "owner-timetable",
+      "menu": "studio"
+    },
+    "coach": {
+      "layout": "console",
+      "access": "TRAINER",
+      "basePath": "/coach",
+      "home": "trainer-today",
+      "menu": "coach"
+    },
+    "member": {
+      "layout": "account",
+      "access": "MEMBER",
+      "basePath": "/me",
+      "home": "member-timetable",
+      "menu": "member"
+    }
+  },
+  "navbar": {
+    "account": {
+      "signedOut": [
+        {
+          "label": "Sign in",
+          "page": "sign-in",
+          "icon": "Dumbbell"
+        }
+      ],
+      "byRole": {
+        "OWNER": [
+          {
+            "label": "Your settings",
+            "page": "owner-settings",
+            "icon": "SlidersHorizontal"
+          }
+        ],
+        "TRAINER": [
+          {
+            "label": "Your settings",
+            "page": "trainer-settings",
+            "icon": "Settings2"
+          }
+        ],
+        "MEMBER": [
+          {
+            "label": "Your settings",
+            "page": "member-settings",
+            "icon": "KeyRound"
+          }
+        ]
+      }
+    }
+  },
+  "footer": {
+    "note": "© ClassRoster"
+  },
+  "menus": {
+    "studio": [
+      {
+        "label": "Timetable",
+        "items": [
+          {
+            "label": "Timetable",
+            "page": "owner-timetable",
+            "icon": "CalendarDays"
+          },
+          {
+            "label": "Sessions",
+            "page": "owner-sessions",
+            "icon": "ListChecks"
+          },
+          {
+            "label": "Class types",
+            "page": "owner-class-types",
+            "icon": "Dumbbell"
+          }
+        ]
+      },
+      {
+        "label": "People",
+        "items": [
+          {
+            "label": "Bookings",
+            "page": "owner-bookings",
+            "icon": "Ticket",
+            "badge": {
+              "entity": "Booking",
+              "states": [
+                "BOOKED"
+              ]
+            }
+          },
+          {
+            "label": "Members",
+            "page": "owner-members",
+            "icon": "Users"
+          },
+          {
+            "label": "Trainers",
+            "page": "owner-trainers",
+            "icon": "Medal"
+          },
+          {
+            "label": "People & invites",
+            "page": "owner-people",
+            "icon": "UserCog"
+          }
+        ]
+      }
+    ],
+    "coach": [
+      {
+        "label": "Teaching",
+        "items": [
+          {
+            "label": "My classes",
+            "page": "trainer-today",
+            "icon": "ClipboardCheck"
+          },
+          {
+            "label": "All my sessions",
+            "page": "trainer-sessions",
+            "icon": "CalendarRange"
+          }
+        ]
+      }
+    ],
+    "member": [
+      {
+        "label": "Book",
+        "items": [
+          {
+            "label": "Timetable",
+            "page": "member-timetable",
+            "icon": "CalendarDays"
+          },
+          {
+            "label": "My bookings",
+            "page": "member-bookings",
+            "icon": "Ticket"
+          }
+        ]
+      },
+      {
+        "label": "Discover",
+        "items": [
+          {
+            "label": "Classes",
+            "page": "member-classes",
+            "icon": "Dumbbell"
+          },
+          {
+            "label": "Trainers",
+            "page": "member-trainers",
+            "icon": "Medal"
+          },
+          {
+            "label": "Notifications",
+            "page": "member-inbox",
+            "icon": "BellRing",
+            "badge": "unread"
+          }
+        ]
+      }
+    ]
+  },
+  "labels": {
+    "entities": {
+      "ClassType": {
+        "name": "Class type",
+        "plural": "Class types",
+        "icon": "Dumbbell"
+      },
+      "Session": {
+        "name": "Session",
+        "plural": "Sessions",
+        "icon": "CalendarClock"
+      },
+      "Booking": {
+        "name": "Booking",
+        "plural": "Bookings",
+        "icon": "Ticket"
+      },
+      "MemberProfile": {
+        "name": "Member",
+        "plural": "Members",
+        "icon": "Users"
+      },
+      "TrainerProfile": {
+        "name": "Trainer",
+        "plural": "Trainers",
+        "icon": "Medal"
+      }
+    },
+    "states": {
+      "sessionFlow": {
+        "SCHEDULED": {
+          "text": "Scheduled",
+          "tone": "info",
+          "icon": "CalendarClock"
+        },
+        "COMPLETED": {
+          "text": "Completed",
+          "tone": "success",
+          "icon": "CheckCheck"
+        },
+        "CANCELLED": {
+          "text": "Cancelled",
+          "tone": "danger",
+          "icon": "CalendarX"
+        }
+      },
+      "bookingFlow": {
+        "BOOKED": {
+          "text": "Booked",
+          "tone": "info",
+          "customerText": "You're in",
+          "icon": "Ticket"
+        },
+        "ATTENDED": {
+          "text": "Attended",
+          "tone": "success",
+          "icon": "BadgeCheck"
+        },
+        "NO_SHOW": {
+          "text": "No-show",
+          "tone": "warning",
+          "icon": "UserX"
+        },
+        "CANCELLED": {
+          "text": "Cancelled",
+          "tone": "muted",
+          "icon": "Ban"
+        }
+      }
+    },
+    "enums": {
+      "ClassType.level": {
+        "ALL_LEVELS": {
+          "text": "All levels"
+        },
+        "BEGINNER": {
+          "text": "Beginner"
+        },
+        "INTERMEDIATE": {
+          "text": "Intermediate"
+        },
+        "ADVANCED": {
+          "text": "Advanced"
+        }
+      }
+    },
+    "fields": {
+      "Session.capacity": "Places",
+      "Session.startsAt": "Starts",
+      "ClassType.durationMinutes": "Duration (minutes)"
+    }
+  },
+  "auth": {
+    "signInPage": "sign-in",
+    "landing": {
+      "OWNER": "owner-timetable",
+      "TRAINER": "trainer-today",
+      "MEMBER": "member-timetable"
+    },
+    "registerPage": "sign-up"
+  },
+  "entities": {
+    "ClassType": {
+      "api": {
+        "list": "OWNER|TRAINER|MEMBER",
+        "detail": "OWNER|TRAINER|MEMBER",
+        "create": "OWNER",
+        "update": "OWNER",
+        "delete": "OWNER"
+      },
+      "ui": {
+        "list": [
+          "photo",
+          "name",
+          "level",
+          "durationMinutes"
+        ],
+        "form": [
+          "name",
+          "description",
+          "level",
+          "durationMinutes",
+          "photo"
+        ],
+        "search": [
+          "name"
+        ]
+      }
+    },
+    "TrainerProfile": {
+      "api": {
+        "list": "OWNER|TRAINER|MEMBER",
+        "detail": "OWNER|TRAINER|MEMBER",
+        "create": "OWNER",
+        "update": "OWNER",
+        "delete": "OWNER"
+      },
+      "ui": {
+        "list": [
+          "photo",
+          "fullName",
+          "specialities"
+        ],
+        "form": [
+          "fullName",
+          "bio",
+          "photo",
+          "specialities"
+        ],
+        "search": [
+          "fullName"
+        ]
+      }
+    },
+    "MemberProfile": {
+      "api": {
+        "list": "OWNER",
+        "detail": "OWNER",
+        "create": "OWNER",
+        "update": "OWNER",
+        "delete": "OWNER"
+      },
+      "ui": {
+        "list": [
+          "fullName",
+          "email",
+          "phone"
+        ],
+        "form": [
+          "user",
+          "fullName",
+          "email",
+          "phone",
+          "emergencyContact",
+          "healthNotes"
+        ],
+        "search": [
+          "fullName",
+          "email"
+        ]
+      }
+    },
+    "Session": {
+      "api": {
+        "list": "OWNER|TRAINER|MEMBER",
+        "detail": "OWNER|TRAINER|MEMBER",
+        "create": "OWNER",
+        "update": "OWNER",
+        "delete": "OWNER"
+      },
+      "ui": {
+        "list": [
+          "classType",
+          "trainer",
+          "startsAt",
+          "room",
+          "capacity"
+        ],
+        "form": [
+          "classType",
+          "trainer",
+          "startsAt",
+          "room",
+          "capacity",
+          "repeat"
+        ],
+        "search": [
+          "room"
+        ],
+        "dateField": "startsAt"
+      },
+      "detail": {
+        "include": {
+          "bookings": [
+            "member",
+            "bookedAt",
+            "note"
+          ]
+        }
+      }
+    },
+    "Booking": {
+      "api": {
+        "list": "OWNER|TRAINER|MEMBER",
+        "detail": "OWNER|TRAINER|MEMBER",
+        "create": "MEMBER|OWNER",
+        "update": "OWNER"
+      },
+      "ui": {
+        "list": [
+          "session",
+          "member",
+          "bookedAt",
+          "cancelledAt"
+        ],
+        "form": [
+          "session",
+          "note"
+        ],
+        "search": [
+          "note"
+        ],
+        "dateField": "bookedAt"
+      }
+    }
+  }
+}

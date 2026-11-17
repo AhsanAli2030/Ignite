@@ -1,0 +1,51 @@
+{
+  "kind": "schedule",
+  "name": "appointmentReminders",
+  "every": "hour",
+  "steps": [
+    {
+      "forEach": {
+        "entity": "Appointment",
+        "where": {
+          "state": [
+            "BOOKED"
+          ],
+          "reminderSentAt": {
+            "isNull": true
+          }
+        }
+      },
+      "as": "a",
+      "do": [
+        {
+          "if": {
+            "$a.startsAt": {
+              "gt": "$now",
+              "lte": {
+                "shift": [
+                  "$now",
+                  "P1D"
+                ]
+              }
+            }
+          },
+          "then": [
+            {
+              "notify": {
+                "to": "$a.patient.user",
+                "title": "Reminder: your appointment is tomorrow at {datetime:$a.startsAt}",
+                "kind": "reminders"
+              }
+            },
+            {
+              "set": {
+                "reminderSentAt": "$now"
+              },
+              "on": "$a"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

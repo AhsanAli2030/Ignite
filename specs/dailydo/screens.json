@@ -1,0 +1,440 @@
+{
+  "pages": [
+    {
+      "id": "sign-in",
+      "surface": "entry",
+      "path": "/",
+      "title": "Sign in",
+      "kind": "auth",
+      "about": "Sign-in form for the owner; opens on Today after signing in. No sign-up."
+    },
+    {
+      "id": "today",
+      "surface": "desk",
+      "path": "/desk",
+      "title": "Today",
+      "roles": "OWNER",
+      "kind": "dashboard",
+      "about": "The day plan: tasks due today and anything overdue, a quick-add box for a title and priority, and a tick box on each task to mark it done (moves it to Done).",
+      "custom": true
+    },
+    {
+      "id": "tomorrow",
+      "surface": "desk",
+      "path": "/desk/tomorrow",
+      "title": "Tomorrow",
+      "kind": "list",
+      "entity": "Task",
+      "about": "Open tasks due tomorrow, tick to complete, open one.",
+      "lead": "What is already lined up for tomorrow.",
+      "empty": "Nothing planned for tomorrow yet. Add a task with tomorrow's date."
+    },
+    {
+      "id": "week",
+      "surface": "desk",
+      "path": "/desk/week",
+      "title": "This week",
+      "kind": "dashboard",
+      "about": "Seven day columns from today, each holding the open tasks due that day, with a tick to complete and a link to open each.",
+      "custom": true
+    },
+    {
+      "id": "month",
+      "surface": "desk",
+      "path": "/desk/month",
+      "title": "Month",
+      "kind": "dashboard",
+      "about": "A month calendar showing how many open tasks fall on each date; pick a day to see its tasks and add one.",
+      "custom": true
+    },
+    {
+      "id": "later",
+      "surface": "desk",
+      "path": "/desk/later",
+      "title": "Later",
+      "kind": "list",
+      "entity": "Task",
+      "about": "Open tasks due more than a week away, sorted by due date.",
+      "lead": "Open tasks due after this week.",
+      "empty": "Nothing is waiting further ahead."
+    },
+    {
+      "id": "overdue",
+      "surface": "desk",
+      "path": "/desk/overdue",
+      "title": "Overdue",
+      "kind": "list",
+      "entity": "Task",
+      "about": "Open tasks with a due date before today, oldest first; tick to complete or open to move the date.",
+      "lead": "Open tasks whose day has passed.",
+      "empty": "Nothing overdue. You are caught up."
+    },
+    {
+      "id": "someday",
+      "surface": "desk",
+      "path": "/desk/someday",
+      "title": "No date",
+      "kind": "list",
+      "entity": "Task",
+      "about": "Open tasks without a due date.",
+      "lead": "Tasks you have not given a day yet.",
+      "empty": "Every open task has a day."
+    },
+    {
+      "id": "tasks",
+      "surface": "desk",
+      "path": "/desk/tasks",
+      "title": "All tasks",
+      "kind": "list",
+      "entity": "Task",
+      "about": "Every task, filterable by status, priority and due date, searchable by title; open one or add a new one.",
+      "lead": "Every task you have written down.",
+      "empty": "No tasks yet. Add your first one."
+    },
+    {
+      "id": "priority-board",
+      "surface": "desk",
+      "path": "/desk/priorities",
+      "title": "By priority",
+      "roles": "OWNER",
+      "kind": "dashboard",
+      "about": "Three columns High, Normal, Low holding open tasks, each with a tick to complete.",
+      "custom": true
+    },
+    {
+      "id": "high-priority",
+      "surface": "desk",
+      "path": "/desk/high",
+      "title": "High priority",
+      "kind": "list",
+      "entity": "Task",
+      "about": "Open tasks marked High, by due date.",
+      "lead": "The open tasks that matter most.",
+      "empty": "No high priority tasks open."
+    },
+    {
+      "id": "low-priority",
+      "surface": "desk",
+      "path": "/desk/low",
+      "title": "Low priority",
+      "kind": "list",
+      "entity": "Task",
+      "about": "Open tasks marked Low, by due date.",
+      "lead": "Open tasks for when there is spare time.",
+      "empty": "No low priority tasks open."
+    },
+    {
+      "id": "repeating",
+      "surface": "desk",
+      "path": "/desk/repeating",
+      "title": "Repeating",
+      "kind": "list",
+      "entity": "Task",
+      "about": "Open tasks that have a repeat rule, showing the rule and next due date.",
+      "lead": "Tasks that come back on a schedule.",
+      "empty": "No repeating tasks. Set a repeat on a task to see it here."
+    },
+    {
+      "id": "task",
+      "surface": "desk",
+      "path": "/desk/tasks/[id]",
+      "title": "Task",
+      "kind": "record",
+      "entity": "Task",
+      "about": "One task: title, notes, due date, priority, state and when it was completed, with Mark done / Reopen, edit and delete. Holds the recurring editor to set or change how the task repeats (every morning, every Monday).",
+      "lead": "Everything about this task.",
+      "custom": true,
+      "components": [
+        "recurringEditor"
+      ]
+    },
+    {
+      "id": "task-new",
+      "surface": "desk",
+      "path": "/desk/tasks/new",
+      "title": "New task",
+      "kind": "form",
+      "entity": "Task",
+      "about": "Create a task: title, notes, due date, priority.",
+      "lead": "Write down something to do."
+    },
+    {
+      "id": "task-edit",
+      "surface": "desk",
+      "path": "/desk/tasks/[id]/edit",
+      "title": "Edit task",
+      "kind": "form",
+      "entity": "Task",
+      "about": "Edit a task's title, notes, due date, priority and repeat rule.",
+      "lead": "Change the details of this task."
+    },
+    {
+      "id": "repeating-new",
+      "surface": "desk",
+      "path": "/desk/repeating/new",
+      "title": "New repeating task",
+      "kind": "form",
+      "entity": "Task",
+      "about": "Create a task with the recurring editor up front: title, first due date, priority and repeat rule.",
+      "lead": "Set up a task that comes back by itself.",
+      "custom": true,
+      "components": [
+        "recurringEditor"
+      ]
+    },
+    {
+      "id": "done",
+      "surface": "desk",
+      "path": "/desk/done",
+      "title": "Done",
+      "kind": "list",
+      "entity": "Task",
+      "about": "Completed tasks, newest first, with a Reopen action on each.",
+      "lead": "Everything you have ticked off, newest first.",
+      "empty": "Nothing done yet. Tick a task on Today."
+    },
+    {
+      "id": "done-today",
+      "surface": "desk",
+      "path": "/desk/done/today",
+      "title": "Done today",
+      "kind": "list",
+      "entity": "Task",
+      "about": "Tasks completed today, newest first, with Reopen.",
+      "lead": "What you have finished today.",
+      "empty": "Nothing finished yet today."
+    },
+    {
+      "id": "done-week",
+      "surface": "desk",
+      "path": "/desk/done/week",
+      "title": "Done this week",
+      "kind": "list",
+      "entity": "Task",
+      "about": "Tasks completed in the last seven days, newest first.",
+      "lead": "A look back over the last seven days.",
+      "empty": "Nothing finished in the last week."
+    },
+    {
+      "id": "done-task",
+      "surface": "desk",
+      "path": "/desk/done/[id]",
+      "title": "Finished task",
+      "roles": "OWNER",
+      "kind": "record",
+      "entity": "Task",
+      "about": "A completed task with its completion time and a Reopen action.",
+      "lead": "A task you completed."
+    },
+    {
+      "id": "help",
+      "surface": "desk",
+      "path": "/desk/help",
+      "title": "How DailyDo works",
+      "kind": "content",
+      "about": "Short guide: tick tasks on Today, how repeating tasks create the next one when done, reopening, priorities."
+    },
+    {
+      "id": "profile",
+      "surface": "desk",
+      "path": "/desk/you",
+      "title": "Your details",
+      "kind": "settings",
+      "about": "Edit the owner's name and basic profile details.",
+      "lead": "Your name and how you appear."
+    },
+    {
+      "id": "settings",
+      "surface": "desk",
+      "path": "/desk/you/account",
+      "title": "Account & security",
+      "kind": "settings",
+      "about": "Holds accountSettings (password, email, two-step sign-in, closing the account) and sessions (where you are signed in).",
+      "lead": "Password, email, two-step sign-in and closing your account."
+    }
+  ],
+  "surfaces": {
+    "entry": {
+      "layout": "storefront",
+      "access": "public",
+      "basePath": "/",
+      "home": "sign-in"
+    },
+    "desk": {
+      "layout": "account",
+      "access": "OWNER",
+      "basePath": "/desk",
+      "home": "today",
+      "menu": "desk"
+    }
+  },
+  "navbar": {
+    "account": {
+      "signedOut": [
+        {
+          "label": "Sign in",
+          "page": "sign-in",
+          "icon": "KeyRound"
+        }
+      ],
+      "byRole": {
+        "OWNER": [
+          {
+            "label": "Account & security",
+            "page": "settings",
+            "icon": "ShieldCheck"
+          },
+          {
+            "label": "How it works",
+            "page": "help",
+            "icon": "CircleHelp"
+          }
+        ]
+      }
+    }
+  },
+  "footer": {
+    "note": "DailyDo"
+  },
+  "menus": {
+    "desk": [
+      {
+        "label": "Plan",
+        "items": [
+          {
+            "label": "Today",
+            "page": "today",
+            "icon": "Sun",
+            "badge": {
+              "entity": "Task",
+              "states": [
+                "TODO"
+              ]
+            }
+          },
+          {
+            "label": "Week",
+            "page": "week",
+            "icon": "CalendarDays"
+          },
+          {
+            "label": "All tasks",
+            "page": "tasks",
+            "icon": "ListTodo"
+          },
+          {
+            "label": "Overdue",
+            "page": "overdue",
+            "icon": "AlarmClock"
+          },
+          {
+            "label": "Done",
+            "page": "done",
+            "icon": "CheckCheck"
+          },
+          {
+            "label": "You",
+            "page": "profile",
+            "icon": "Smile"
+          }
+        ]
+      }
+    ]
+  },
+  "labels": {
+    "entities": {
+      "Task": {
+        "name": "Task",
+        "plural": "Tasks",
+        "icon": "ListTodo"
+      }
+    },
+    "states": {
+      "taskFlow": {
+        "TODO": {
+          "text": "To do",
+          "tone": "info",
+          "icon": "Circle"
+        },
+        "DONE": {
+          "text": "Done",
+          "tone": "success",
+          "icon": "CircleCheck"
+        }
+      }
+    },
+    "enums": {
+      "Task.priority": {
+        "LOW": {
+          "text": "Low",
+          "icon": "ArrowDown"
+        },
+        "NORMAL": {
+          "text": "Normal",
+          "icon": "Minus"
+        },
+        "HIGH": {
+          "text": "High",
+          "icon": "ArrowUp"
+        }
+      }
+    },
+    "fields": {
+      "Task.dueDate": "Due",
+      "Task.repeat": "Repeats",
+      "Task.completedAt": "Completed"
+    }
+  },
+  "auth": {
+    "signInPage": "sign-in",
+    "landing": {
+      "OWNER": "today"
+    }
+  },
+  "entities": {
+    "Task": {
+      "api": {
+        "list": "OWNER",
+        "detail": "OWNER",
+        "create": "OWNER",
+        "update": "OWNER",
+        "delete": "OWNER"
+      },
+      "ui": {
+        "list": [
+          "title",
+          "dueDate",
+          "priority",
+          "state",
+          "repeat"
+        ],
+        "form": [
+          "title",
+          "notes",
+          "dueDate",
+          "priority",
+          "repeat"
+        ],
+        "search": [
+          "title",
+          "notes"
+        ],
+        "dateField": "dueDate",
+        "filters": {
+          "dueFrom": {
+            "field": "dueDate",
+            "op": "gte"
+          },
+          "dueTo": {
+            "field": "dueDate",
+            "op": "lte"
+          },
+          "priorities": {
+            "field": "priority",
+            "op": "in"
+          }
+        }
+      }
+    }
+  }
+}

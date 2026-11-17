@@ -1,0 +1,898 @@
+{
+  "version": 2,
+  "app": {"name": "billablehours", "title": "BillableHours", "description": "A freelancer's workspace to log billable time per client and project, then turn unbilled hours into invoices and track payment.", "currency": "USD", "locale": "en-GB", "timezone": "UTC", "dev": {"webPort": 5646, "apiPort": 5647}},
+  "backend": {
+    "roles": [
+      {"name": "FREELANCER", "label": "Freelancer", "staff": true, "description": "Runs the business: logs time, manages clients and projects, creates and sends invoices, records payments."}
+    ],
+    "entities": [
+      {
+        "model": "Client",
+        "audit": true,
+        "label": ["name"],
+        "fields": {"name": "string!unique", "contactName": "string?", "email": "email", "phone": "phone?", "billingAddress": "text?", "hourlyRate": "money", "paymentTermsDays": "int=14", "notes": "text?"},
+        "api": {"list": "FREELANCER", "detail": "FREELANCER", "create": "FREELANCER", "update": "FREELANCER", "delete": "FREELANCER"},
+        "invariants": [{"test": {"$row.paymentTermsDays": {"gte": 0}}, "message": "Payment terms can't be negative"}],
+        "ui": {"list": ["name", "contactName", "email", "hourlyRate", "paymentTermsDays"], "form": ["name", "contactName", "email", "phone", "billingAddress", "hourlyRate", "paymentTermsDays", "notes"], "search": [
+          "name",
+          "contactName",
+          "email"
+        ]},
+        "detail": {"include": {
+          "projects": ["name", "active", "budgetHours"],
+          "invoices": ["number", "issueDate", "total", "state"]
+        }}
+      },
+      {
+        "model": "Project",
+        "audit": true,
+        "label": ["name"],
+        "fields": {"name": "string", "client": {"relation": "Client", "onDelete": "Restrict", "inverse": "projects"}, "rateOverride": "money?", "budgetHours": "int?", "active": "boolean=true", "description": "text?"},
+        "unique": [["client", "name"]],
+        "api": {"list": "FREELANCER", "detail": "FREELANCER", "create": "FREELANCER", "update": "FREELANCER", "delete": "FREELANCER"},
+        "ui": {"list": ["name", "client", "rateOverride", "budgetHours", "active"], "form": ["name", "client", "rateOverride", "budgetHours", "active", "description"], "search": ["name"]}
+      },
+      {
+        "model": "Invoice",
+        "audit": true,
+        "label": ["number"],
+        "fields": {"number": "string!unique", "client": {"relation": "Client", "onDelete": "Restrict", "inverse": "invoices"}, "issueDate": "date=today", "dueDate": "date?", "subtotal": {"sum": "timeEntries.amount"}, "total": {"computed": "$row.subtotal"}, "notes": "text?", "sentAt": "datetime?", "paidOn": "date?", "paymentMethod": {"values": ["BANK_TRANSFER", "CARD", "CASH", "OTHER"], "optional": true}, "voidedAt": "datetime?", "voidReason": "text?"},
+        "system": ["number", "dueDate", "sentAt", "voidedAt"],
+        "numbering": {"field": "number", "prefix": "INV-", "pad": 4, "start": 1},
+        "api": {"list": "FREELANCER", "detail": "FREELANCER", "create": "FREELANCER", "update": "FREELANCER", "delete": "FREELANCER"},
+        "detail": {"include": {"timeEntries": ["workDate", "project", "description", "hours", "rate", "amount"]}},
+        "hooks": {"onCreate": [
+          {"set": {"dueDate": {"shift": ["$row.issueDate", {"days": "$row.client.paymentTermsDays"}]}}}
+        ]},
+        "ui": {"list": ["number", "client", "issueDate", "dueDate", "total", "state"], "form": ["client", "issueDate", "notes"], "search": ["number"], "dateField": "issueDate"}
+      },
+      {
+        "model": "TimeEntry",
+        "audit": true,
+        "label": ["workDate", "description"],
+        "fields": {"project": {"relation": "Project", "onDelete": "Restrict", "inverse": "timeEntries"}, "workDate": "date=today", "hours": "decimal(4,2)", "description": "string", "billable": "boolean=true", "rate": "money?", "amount": {"computed": "$row.hours * $row.rate", "type": "money"}, "invoice": {
+          "relation": "Invoice",
+          "onDelete": "SetNull",
+          "optional": true,
+          "inverse": "timeEntries"
+        }},
+        "system": ["rate"],
+        "indexes": [["workDate"], ["invoice"]],
+        "api": {"list": "FREELANCER", "detail": "FREELANCER", "create": "FREELANCER", "update": "FREELANCER", "delete": "FREELANCER"},
+        "invariants": [
+          {"test": {"all": [{"$row.hours": {"gt": 0}}, {"$row.hours": {"lte": 24}}]}, "message": "Hours must be more than 0 and at most 24"}
+        ],
+        "hooks": {"onCreate": [
+          {"set": {"rate": {"coalesce": ["$row.project.rateOverride", "$row.project.client.hourlyRate"]}}}
+        ]},
+        "ui": {"list": ["workDate", "project", "description", "hours", "rate", "billable", "invoice"], "form": ["project", "workDate", "hours", "description", "billable"], "search": ["description"], "dateField": "workDate"}
+      }
+    ],
+    "auth": {"reset": true, "invite": false, "twoFactor": true, "magicLink": false, "deleteAccount": true}
+  },
+  "frontend": {
+    "theme": {"preset": "graphite", "font": "instrument-sans", "mode": "light", "radius": "md"},
+    "brand": {"name": "BillableHours", "tagline": "Every hour logged, billed and paid.", "logoIcon": "Timer"},
+    "design": {
+      "colors": {"background": "#EEF2E8", "foreground": "#15181B", "primary": "#98200C", "primaryForeground": "#FFFFFF", "card": "#F9FBF9", "muted": "#DFE5D6", "mutedForeground": "#4F565B", "accent": "#98200C", "border": "#C3CBC3", "dark": {
+        "background": "#14171A",
+        "foreground": "#ECEEEF",
+        "primary": "#F0532F",
+        "primaryForeground": "#14171A",
+        "card": "#1D2125",
+        "muted": "#272C30",
+        "mutedForeground": "#AEB5BA",
+        "accent": "#FF6A47",
+        "border": "#363C41"
+      }},
+      "typography": {"heading": "bitter", "body": "instrument-sans", "headingWeight": 700, "headingCase": "normal", "headingTracking": "normal", "labels": "normal"},
+      "shape": {"corners": "rounded", "buttons": "rounded", "shadows": "none", "radius": "md"},
+      "spacing": "comfortable",
+      "header": {"layout": "centered", "logo": "wordmark"},
+      "footer": {"tone": "light"},
+      "sections": {"align": "left"},
+      "console": {"nav": "sidebar", "sidebar": "light"},
+      "account": {"nav": "tabs"},
+      "styles": {"timesheetRow": "flex items-center justify-between gap-4 py-4 border-b border-border", "hourRule": "border-t-2 border-foreground pt-3", "ledgerFigure": "font-heading text-4xl font-bold text-foreground tabular-nums", "sheetLabel": "text-xs font-semibold uppercase tracking-wider text-muted-foreground", "unbilledTag": "bg-primary text-primary-foreground rounded-md px-2 py-0.5 text-xs font-semibold", "billedTag": "bg-muted text-foreground rounded-md px-2 py-0.5 text-xs font-medium", "stubCard": "bg-card border border-border rounded-xl p-6 border-dashed", "dueStamp": "border-2 border-primary text-primary rounded-md px-3 py-1 text-sm font-bold uppercase tracking-wider", "actionFill": "bg-primary text-primary-foreground rounded-lg px-4 py-3 font-semibold", "actionOutline": "border-2 border-foreground text-foreground rounded-lg px-4 py-3 font-semibold", "ruledNote": "text-sm text-muted-foreground border-l-2 border-primary pl-4", "timeBand": "bg-muted border-y border-border", "formRow": "grid gap-6 py-6 border-b border-border md:grid-cols-[14rem_1fr]"},
+      "elements": {
+        "pageHeader": {"variant": "standard", "parts": {"title": "font-bold text-foreground", "lead": "text-muted-foreground"}},
+        "card": {"variant": "stacked", "parts": {"root": "bg-card border border-border rounded-xl shadow-none"}},
+        "status": {"variant": "pill", "parts": {"root": "rounded-md text-xs font-semibold"}},
+        "dataTable": {"variant": "rows", "parts": {
+          "head": "text-muted-foreground text-xs font-semibold",
+          "row": "border-b border-border"
+        }},
+        "tabs": {"variant": "vertical", "parts": {"tab": "font-medium text-muted-foreground", "panel": "text-foreground"}},
+        "calendar": {"variant": "agenda", "parts": {
+          "header": "font-heading font-bold text-foreground",
+          "day": "border-b border-border",
+          "row": "border-b border-border"
+        }},
+        "schedule": {"variant": "cards", "parts": {"event": "bg-card border border-border rounded-lg", "cell": "border-border"}},
+        "map": {"variant": "split", "parts": {"pin": "bg-primary text-primary-foreground", "item": "border-b border-border"}},
+        "chart": {"variant": "bare", "parts": {"bar": "fill-primary", "axis": "text-muted-foreground text-xs"}},
+        "figures": {"variant": "inline", "parts": {
+          "value": "font-bold text-foreground tabular-nums",
+          "label": "text-muted-foreground text-sm"
+        }},
+        "brand": {"variant": "name", "parts": {"wordmark": "font-bold text-foreground"}},
+        "navLinks": {"variant": "plain", "parts": {"link": "text-sm font-medium text-muted-foreground hover:text-foreground"}},
+        "accountMenu": {"variant": "face", "face": "circle", "panel": "dropdown", "signedOut": "links"},
+        "mobileNav": {"parts": {"link": "text-foreground font-medium"}},
+        "board": {"variant": "lanes", "parts": {
+          "column": "bg-muted/60 border border-border rounded-xl",
+          "card": "bg-card border border-border rounded-lg"
+        }},
+        "gantt": {"variant": "table", "parts": {"bar": "bg-primary", "row": "border-b border-border"}},
+        "notificationCenter": {"variant": "feed", "parts": {"item": "bg-card border border-border rounded-lg", "dot": "bg-primary"}},
+        "headerBar": {"parts": {"root": "border-b border-border bg-background"}},
+        "sideBar": {"parts": {"root": "border-r border-border bg-background"}},
+        "timer": {"variant": "digits", "parts": {
+          "time": "font-heading font-bold tabular-nums text-foreground",
+          "start": "bg-primary text-primary-foreground"
+        }}
+      },
+      "page": {"wide": "max-w-7xl mx-auto px-5 sm:px-8 py-10", "narrow": "max-w-2xl mx-auto px-5 sm:px-8 py-10"},
+      "density": "comfortable",
+      "emphasis": "primary"
+    },
+    "auth": {"signInPage": "sign-in", "landing": {"FREELANCER": "dashboard"}},
+    "surfaces": {
+      "entry": {"layout": "storefront", "access": "public", "basePath": "/", "home": "sign-in", "chrome": {
+        "class": "min-h-screen flex flex-col bg-background text-foreground",
+        "main": "flex-1",
+        "header": [
+          {"el": "headerBar", "variant": "static", "class": "border-b border-border", "children": [
+            {"el": "div", "class": "max-w-5xl mx-auto px-5 sm:px-8 h-14 flex items-center justify-between gap-4", "children": [
+              {"el": "brand", "variant": "name"},
+              {"el": "accountMenu", "variant": "face", "face": "circle", "panel": "dropdown", "signedOut": "links"}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "max-w-5xl w-full mx-auto px-5 sm:px-8 pb-8", "children": [
+            {"el": "div", "class": "@hourRule", "children": [
+              {"el": "p", "class": "text-sm text-muted-foreground", "text": "BillableHours is a private workspace: the time you log and the invoices you send are seen by you alone."}
+            ]}
+          ]}
+        ]
+      }},
+      "desk": {"layout": "console", "access": "FREELANCER", "basePath": "/desk", "home": "dashboard", "menu": "desk", "chrome": {
+        "class": "bg-background",
+        "header": [
+          {"el": "headerBar", "variant": "static", "children": [
+            {"el": "div", "class": "flex h-14 items-center gap-5 border-b border-border px-5 sm:px-8", "children": [
+              {"el": "brand", "variant": "name", "home": "dashboard"},
+              {"el": "span", "class": "hidden h-5 border-l border-border sm:block"},
+              {"el": "breadcrumbs", "variant": "slash", "class": "min-w-0 flex-1"},
+              {"el": "bell"},
+              {"el": "accountMenu", "variant": "face", "face": "circle", "panel": "dropdown", "signedOut": "links"}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "flex items-center justify-between gap-4 border-t border-border px-5 sm:px-8 py-3", "children": [
+            {"el": "p", "class": "@sheetLabel", "text": "Hours are locked once an invoice is sent"},
+            {"el": "themeToggle", "variant": "text"}
+          ]}
+        ]
+      }}
+    },
+    "navbar": {"notifications": {"roles": "FREELANCER", "page": "notifications"}, "account": {
+      "signedOut": [{"label": "Sign in", "page": "sign-in", "icon": "KeyRound"}],
+      "byRole": {"FREELANCER": [
+        {"label": "Your details", "page": "settings", "icon": "IdCard"},
+        {"label": "Alerts", "page": "notifications", "icon": "BellRing"}
+      ]}
+    }},
+    "footer": {"note": "© BillableHours"},
+    "menus": {"desk": [
+      {"label": "Work", "items": [
+        {"label": "Today", "page": "dashboard", "icon": "Sun"},
+        {"label": "Time", "page": "time", "icon": "Timer"},
+        {"label": "Projects", "page": "projects", "icon": "FolderKanban"},
+        {"label": "Clients", "page": "clients", "icon": "Briefcase"}
+      ]},
+      {"label": "Money", "items": [
+        {"label": "Invoices", "page": "invoices", "icon": "ReceiptText", "badge": {"entity": "Invoice", "states": ["OVERDUE"]}},
+        {"label": "Income", "page": "reports-income", "icon": "Wallet"},
+        {"label": "Hours report", "page": "reports-hours", "icon": "ChartColumn"}
+      ]}
+    ]},
+    "labels": {
+      "entities": {"Client": {"name": "Client", "plural": "Clients", "icon": "Briefcase"}, "Project": {"name": "Project", "plural": "Projects", "icon": "FolderKanban"}, "TimeEntry": {"name": "Time entry", "plural": "Time", "icon": "Timer"}, "Invoice": {"name": "Invoice", "plural": "Invoices", "icon": "ReceiptText"}},
+      "states": {"invoiceFlow": {
+        "DRAFT": {"text": "Draft", "tone": "muted", "icon": "FilePen"},
+        "SENT": {"text": "Sent", "tone": "info", "icon": "Send"},
+        "OVERDUE": {"text": "Overdue", "tone": "danger", "icon": "AlarmClock"},
+        "PAID": {"text": "Paid", "tone": "success", "icon": "BadgeCheck"},
+        "VOID": {"text": "Void", "tone": "neutral", "icon": "Ban"}
+      }},
+      "enums": {"Invoice.paymentMethod": {
+        "BANK_TRANSFER": {"text": "Bank transfer", "icon": "Landmark"},
+        "CARD": {"text": "Card", "icon": "CreditCard"},
+        "CASH": {"text": "Cash", "icon": "Banknote"},
+        "OTHER": {"text": "Other", "icon": "Ellipsis"}
+      }},
+      "fields": {"TimeEntry.rate": "Rate applied", "TimeEntry.workDate": "Date", "Client.hourlyRate": "Hourly rate"}
+    },
+    "pages": [
+      {"id": "sign-in", "surface": "entry", "path": "/", "title": "Sign in", "layout": "auth", "view": [
+        {"el": "band", "tone": "canvas", "pad": "lg", "width": "narrow", "class": "min-h-screen flex items-center", "children": [
+          {"el": "pattern"},
+          {"el": "div", "class": "relative w-full max-w-md mx-auto", "children": [
+            {"el": "div", "class": "mb-6", "children": [{"el": "brand", "variant": "name"}]},
+            {"el": "div", "class": "bg-card border border-border rounded-xl p-6 sm:p-8", "children": [
+              {"el": "h1", "class": "font-heading text-title font-bold", "text": "Open your timesheet"},
+              {"el": "p", "class": "mt-2 text-muted-foreground", "text": "Sign in to log hours, bill clients and see who still owes you."},
+              {"el": "div", "class": "mt-6 @hourRule", "children": [
+                {"el": "form", "action": {"auth": "signIn"}, "children": [
+                  {"el": "field", "name": "email", "label": "Email"},
+                  {"el": "field", "name": "password", "label": "Password"},
+                  {"el": "error"},
+                  {"el": "button", "action": "submit", "class": "@actionFill w-full mt-2", "text": "Sign in", "pendingText": "Signing in…"}
+                ]}
+              ]},
+              {"el": "div", "class": "mt-8", "children": [{"el": "use", "view": "invoiceStub"}]}
+            ]},
+            {"el": "p", "class": "mt-6 @ruledNote", "text": "One account, one freelancer. Your unbilled hours wait right where you left them."}
+          ]}
+        ]}
+      ]},
+      {"id": "dashboard", "surface": "desk", "path": "/desk", "title": "Today", "roles": "FREELANCER", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Today", "lead": "The next invoice to settle, and the time still to bill."},
+        {"el": "use", "view": "hourTicks"},
+        {"el": "figures", "variant": "inline", "class": "mt-4", "items": [
+          {"label": "time entries logged this week", "entity": "TimeEntry", "metric": "total", "period": "7d"},
+          {"label": "outstanding", "entity": "Invoice", "metric": "sum.total", "state": ["SENT", "OVERDUE"], "format": "money", "to": "invoices"},
+          {"label": "overdue invoices", "entity": "Invoice", "state": ["OVERDUE"], "to": "invoices"}
+        ]},
+        {"el": "div", "class": "mt-10 grid gap-10 lg:grid-cols-[1fr_20rem]", "children": [
+          {"el": "section", "children": [
+            {"el": "h2", "class": "@sheetLabel", "text": "In focus"},
+            {
+              "el": "each",
+              "source": {"entity": "Invoice", "filter": {"state": ["OVERDUE"]}, "sort": "dueDate:asc", "limit": 1},
+              "as": "f",
+              "live": 30,
+              "empty": [
+                {
+                  "el": "each",
+                  "source": {"entity": "Invoice", "filter": {"state": ["DRAFT"]}, "sort": "issueDate:asc", "limit": 1},
+                  "as": "d",
+                  "empty": [
+                    {"el": "emptyState", "variant": "dashed", "icon": "BadgeCheck", "title": "Nothing to chase or send", "text": "Every invoice is paid or out with its client. Bill the time you have logged when you are ready.", "action": {"label": "Create an invoice", "to": "invoice-new"}}
+                  ],
+                  "children": [
+                    {"el": "div", "class": "@stubCard mt-3", "children": [
+                      {"el": "div", "class": "flex flex-wrap items-start justify-between gap-4", "children": [
+                        {"el": "div", "children": [
+                          {"el": "p", "class": "@sheetLabel", "text": "Draft ready to send"},
+                          {"el": "h3", "class": "text-title font-heading font-bold", "text": "{$d.number} · {$d.client}"},
+                          {"el": "p", "class": "text-muted-foreground", "text": "Issued {date:$d.issueDate}"}
+                        ]},
+                        {"el": "div", "children": [{"el": "status", "value": "$d.state"}]}
+                      ]},
+                      {"el": "p", "class": "@ledgerFigure mt-6", "text": "{money:$d.total}"},
+                      {"el": "div", "class": "mt-6 flex flex-wrap gap-3", "children": [
+                        {"el": "button", "class": "@actionFill", "action": {"transition": "invoiceFlow.send", "record": "$d"}, "text": "Send to client", "pendingText": "Sending…"},
+                        {"el": "a", "class": "@actionOutline", "to": {"page": "invoice", "params": {"id": "$d.id"}}, "text": "Open the invoice"}
+                      ]}
+                    ]}
+                  ]
+                }
+              ],
+              "children": [
+                {"el": "div", "class": "@stubCard mt-3", "children": [
+                  {"el": "div", "class": "flex flex-wrap items-start justify-between gap-4", "children": [
+                    {"el": "div", "children": [
+                      {"el": "p", "class": "@sheetLabel", "text": "Oldest overdue"},
+                      {"el": "h3", "class": "text-title font-heading font-bold", "text": "{$f.number} · {$f.client}"},
+                      {"el": "p", "class": "text-muted-foreground", "text": "Was due {date:$f.dueDate}"}
+                    ]},
+                    {"el": "span", "class": "@dueStamp", "text": "Overdue"}
+                  ]},
+                  {"el": "p", "class": "@ledgerFigure mt-6", "text": "{money:$f.total}"},
+                  {"el": "form", "class": "mt-6 grid gap-4 sm:grid-cols-[1fr_1fr_auto] sm:items-end", "action": {"transition": "invoiceFlow.markPaid", "record": "$f"}, "children": [
+                    {"el": "field", "name": "paidOn", "label": "Paid on"},
+                    {"el": "field", "name": "paymentMethod", "label": "How they paid"},
+                    {"el": "button", "class": "@actionFill", "action": "submit", "text": "Mark paid", "pendingText": "Saving…"},
+                    {"el": "error"}
+                  ]},
+                  {"el": "a", "class": "mt-4 inline-block text-sm underline", "to": {"page": "invoice", "params": {"id": "$f.id"}}, "text": "Open {$f.number}"}
+                ]}
+              ]
+            },
+            {"el": "div", "class": "mt-10 @hourRule", "children": [
+              {"el": "h2", "class": "font-heading text-xl font-bold", "text": "Log time"},
+              {"el": "p", "class": "text-sm text-muted-foreground", "text": "The project's rate is copied onto the entry as you save it."},
+              {"el": "form", "class": "mt-4", "action": {"procedure": "logTime"}, "columns": 2, "fields": ["project", "workDate", "hours", "billable", {"name": "description", "wide": true}], "submit": "Log it", "onDone": {
+                "toast": "Time logged"
+              }}
+            ]}
+          ]},
+          {"el": "aside", "children": [
+            {"el": "h2", "class": "@sheetLabel", "text": "Waiting on clients"},
+            {
+              "el": "each",
+              "tag": "div",
+              "source": {"entity": "Invoice", "filter": {"state": ["OVERDUE", "SENT"]}, "sort": "dueDate:asc", "limit": 8},
+              "as": "q",
+              "live": 30,
+              "empty": [
+                {"el": "p", "class": "py-4 text-sm text-muted-foreground", "text": "No invoices out with clients. Send a draft and it will wait here until paid."}
+              ],
+              "children": [
+                {"el": "a", "class": "@timesheetRow", "to": {"page": "invoice", "params": {"id": "$q.id"}}, "children": [
+                  {"el": "span", "class": "min-w-0", "children": [
+                    {"el": "strong", "class": "block truncate", "text": "{$q.client}"},
+                    {"el": "small", "class": "text-muted-foreground", "text": "{$q.number} · due {date:$q.dueDate}"}
+                  ]},
+                  {"el": "span", "class": "text-right tabular-nums", "children": [
+                    {"el": "span", "class": "block", "text": "{money:$q.total}"},
+                    {"el": "small", "class": "text-muted-foreground", "text": "{$q.state}"}
+                  ]}
+                ]}
+              ]
+            }
+          ]}
+        ]},
+        {"el": "section", "class": "mt-14 @hourRule", "children": [{"el": "h2", "class": "@sheetLabel mb-4", "text": "Go to"}, {"el": "launcher"}]}
+      ]},
+      {"id": "time", "surface": "desk", "path": "/desk/time", "title": "Time", "roles": "FREELANCER", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Time", "lead": "Run the timer while you work, then log the hours against a project.", "actions": [
+          {"label": "Log a past block", "to": "time-new", "icon": "CalendarPlus", "variant": "outline"}
+        ]},
+        {"el": "use", "view": "hourTicks"},
+        {"el": "section", "class": "mt-6 @timeBand rounded-xl p-6", "children": [
+          {"el": "div", "class": "grid gap-8 md:grid-cols-[1fr_1.4fr]", "children": [
+            {"el": "div", "children": [
+              {"el": "p", "class": "@sheetLabel mb-3", "text": "Timer"},
+              {"el": "timer", "mode": "stopwatch", "label": "Time on the current job"},
+              {"el": "p", "class": "@ruledNote mt-4", "text": "The timer only counts. When you stop, round to whole hours and log them in the form."}
+            ]},
+            {"el": "div", "children": [
+              {"el": "p", "class": "@sheetLabel mb-3", "text": "Log time"},
+              {
+                "el": "form",
+                "action": {"procedure": "logTime"},
+                "columns": 2,
+                "fields": [
+                  {"name": "project", "wide": true},
+                  "workDate",
+                  "hours",
+                  {"name": "description", "wide": true, "placeholder": "Homepage wireframes, client call…"},
+                  "billable"
+                ],
+                "submit": "Log hours",
+                "onDone": {"toast": "Hours logged"}
+              }
+            ]}
+          ]}
+        ]},
+        {"el": "section", "class": "mt-10", "children": [
+          {"el": "h2", "class": "text-title font-heading font-bold mb-4", "text": "Logged time"},
+          {
+            "el": "dataTable",
+            "source": {"entity": "TimeEntry", "sort": "workDate:desc"},
+            "as": "t",
+            "columns": [
+              {"label": "Date", "value": "{date:$t.workDate}", "sort": "workDate"},
+              {"label": "Project", "value": "{$t.project}"},
+              {"label": "What you did", "value": "{$t.description}", "hide": "md"},
+              {"label": "Hours", "value": "{decimal:$t.hours}", "align": "end", "total": "sum:hours"},
+              {"label": "Amount", "value": "{money:$t.amount}", "align": "end", "hide": "sm"},
+              {"label": "Billed on", "value": "{$t.invoice}"}
+            ],
+            "to": {"page": "time-entry", "params": {"id": "$t.id"}},
+            "search": true,
+            "filters": ["billable"],
+            "views": true,
+            "pageSize": 25,
+            "caption": "Time entries",
+            "empty": "No time logged yet. Start the timer above, or log a past block of work."
+          }
+        ]}
+      ]},
+      {"id": "time-new", "surface": "desk", "path": "/desk/time/new", "title": "Log time", "roles": "FREELANCER", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "time", "label": "Time"}, "lead": "Add a block of work to a project"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Add a block of work to a project"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "TimeEntry",
+              "mode": "create",
+              "fields": ["project", "workDate", "hours", "description", "billable"],
+              "onSuccess": {"page": "time"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "time-entry", "surface": "desk", "path": "/desk/time/[id]", "title": "Time entry", "roles": "FREELANCER", "layout": "wide", "load": {"r": {"entity": "TimeEntry", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "time", "label": "Time"}, "title": "{$page.r.workDate}", "lead": "One block of work and where it was billed", "actions": [
+          {"label": "Edit", "to": {"page": "time-edit", "params": {"id": "$page.r.id"}}, "icon": "Pencil", "variant": "outline"}
+        ]},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_20rem]", "children": [
+          {"el": "div", "class": "grid min-w-0 content-start gap-10", "children": [{"el": "block", "block": {"type": "record", "record": "r"}}]},
+          {"el": "div", "class": "grid min-w-0 content-start gap-8", "children": []}
+        ]}
+      ]},
+      {"id": "time-edit", "surface": "desk", "path": "/desk/time/[id]/edit", "title": "Edit time entry", "roles": "FREELANCER", "layout": "wide", "load": {"r": {"entity": "TimeEntry", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "time", "label": "Time"}, "lead": "Fix an unbilled entry"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Fix an unbilled entry"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "TimeEntry",
+              "mode": "edit",
+              "record": "r",
+              "fields": ["project", "workDate", "hours", "description", "billable"],
+              "onSuccess": {"page": "time"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "clients", "surface": "desk", "path": "/desk/clients", "title": "Clients", "roles": "FREELANCER", "layout": "wide", "query": {"q": "string"}, "view": [
+        {"el": "pageHeader", "lead": "The people and companies you bill", "actions": [{"label": "New client", "to": "client-new", "icon": "Plus"}]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "form", "action": {"query": "clients"}, "initial": {"q": "$query.q"}, "class": "flex max-w-md gap-2", "children": [
+            {"el": "input", "name": "q", "type": "text", "label": "Search clients", "placeholder": "Search clients"},
+            {"el": "button", "action": "submit", "class": "inline-flex shrink-0 items-center rounded-md border border-border px-4 text-sm font-medium text-foreground transition-colors hover:bg-muted", "text": "Search"}
+          ]},
+          {
+            "el": "dataTable",
+            "variant": "rows",
+            "source": {"entity": "Client", "limit": 50, "query": {"q": "$query.q"}},
+            "as": "r",
+            "columns": [
+              {"label": "Name", "value": "{$r.name}"},
+              {"label": "Contact name", "value": "{$r.contactName}"},
+              {"label": "Email", "value": "{$r.email}", "hide": "sm"},
+              {"label": "Hourly rate", "value": "{money:$r.hourlyRate}", "hide": "sm", "align": "end"},
+              {"label": "Payment terms days", "value": "{$r.paymentTermsDays}", "hide": "sm"}
+            ],
+            "to": {"page": "client", "params": {"id": "$r.id"}},
+            "caption": "Clients",
+            "empty": "No clients yet. Add your first client to start logging time."
+          }
+        ]}
+      ]},
+      {"id": "client-new", "surface": "desk", "path": "/desk/clients/new", "title": "New client", "roles": "FREELANCER", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "clients", "label": "Clients"}, "lead": "Rate and terms are copied onto the work you log"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Rate and terms are copied onto the work you log"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Client",
+              "mode": "create",
+              "fields": ["name", "contactName", "email", "phone", "billingAddress", "hourlyRate", "paymentTermsDays", "notes"],
+              "onSuccess": {"page": "clients"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "client", "surface": "desk", "path": "/desk/clients/[id]", "title": "Client", "roles": "FREELANCER", "layout": "wide", "load": {"r": {"entity": "Client", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "clients", "label": "Clients"}, "title": "{$page.r.name}", "lead": "Projects, invoices and what they owe", "actions": [
+          {"label": "Edit", "to": {"page": "client-edit", "params": {"id": "$page.r.id"}}, "icon": "Pencil", "variant": "outline"}
+        ]},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_20rem]", "children": [
+          {"el": "div", "class": "grid min-w-0 content-start gap-10", "children": [
+            {"el": "block", "block": {"type": "record", "record": "r"}},
+            {"el": "block", "block": {
+              "type": "related",
+              "record": "r",
+              "include": "projects",
+              "columns": ["name", "active", "budgetHours"],
+              "title": "Projects"
+            }},
+            {"el": "block", "block": {
+              "type": "related",
+              "record": "r",
+              "include": "invoices",
+              "columns": ["number", "issueDate", "total", "state"],
+              "title": "Invoices"
+            }}
+          ]},
+          {"el": "div", "class": "grid min-w-0 content-start gap-8", "children": []}
+        ]}
+      ]},
+      {"id": "client-edit", "surface": "desk", "path": "/desk/clients/[id]/edit", "title": "Edit client", "roles": "FREELANCER", "layout": "wide", "load": {"r": {"entity": "Client", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "clients", "label": "Clients"}, "lead": "Rate changes only affect new time"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Rate changes only affect new time"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Client",
+              "mode": "edit",
+              "record": "r",
+              "fields": ["name", "contactName", "email", "phone", "billingAddress", "hourlyRate", "paymentTermsDays", "notes"],
+              "onSuccess": {"page": "clients"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "projects", "surface": "desk", "path": "/desk/projects", "title": "Projects", "roles": "FREELANCER", "layout": "wide", "query": {"q": "string"}, "view": [
+        {"el": "pageHeader", "lead": "Bodies of work you log time against", "actions": [{"label": "New project", "to": "project-new", "icon": "Plus"}]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "form", "action": {"query": "projects"}, "initial": {"q": "$query.q"}, "class": "flex max-w-md gap-2", "children": [
+            {"el": "input", "name": "q", "type": "text", "label": "Search projects", "placeholder": "Search projects"},
+            {"el": "button", "action": "submit", "class": "inline-flex shrink-0 items-center rounded-md border border-border px-4 text-sm font-medium text-foreground transition-colors hover:bg-muted", "text": "Search"}
+          ]},
+          {
+            "el": "dataTable",
+            "variant": "rows",
+            "source": {"entity": "Project", "limit": 50, "query": {"q": "$query.q"}},
+            "as": "r",
+            "columns": [
+              {"label": "Name", "value": "{$r.name}"},
+              {"label": "Client", "value": "{$r.client}"},
+              {"label": "Rate override", "value": "{money:$r.rateOverride}", "hide": "sm", "align": "end"},
+              {"label": "Budget hours", "value": "{$r.budgetHours}", "hide": "sm"},
+              {"label": "Active", "value": "{$r.active}", "hide": "sm"}
+            ],
+            "to": {"page": "project", "params": {"id": "$r.id"}},
+            "caption": "Projects",
+            "empty": "No projects yet. Add one for a client."
+          }
+        ]}
+      ]},
+      {"id": "project-new", "surface": "desk", "path": "/desk/projects/new", "title": "New project", "roles": "FREELANCER", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "projects", "label": "Projects"}, "lead": "Leave rate empty to use the client's rate"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Leave rate empty to use the client's rate"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Project",
+              "mode": "create",
+              "fields": ["name", "client", "rateOverride", "budgetHours", "active", "description"],
+              "onSuccess": {"page": "projects"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "project", "surface": "desk", "path": "/desk/projects/[id]", "title": "Project", "roles": "FREELANCER", "layout": "wide", "load": {"r": {"entity": "Project", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "projects", "label": "Projects"}, "title": "{$page.r.name}", "lead": "Budget and details for one project", "actions": [
+          {"label": "Edit", "to": {"page": "project-edit", "params": {"id": "$page.r.id"}}, "icon": "Pencil", "variant": "outline"}
+        ]},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_20rem]", "children": [
+          {"el": "div", "class": "grid min-w-0 content-start gap-10", "children": [{"el": "block", "block": {"type": "record", "record": "r"}}]},
+          {"el": "div", "class": "grid min-w-0 content-start gap-8", "children": []}
+        ]}
+      ]},
+      {"id": "project-edit", "surface": "desk", "path": "/desk/projects/[id]/edit", "title": "Edit project", "roles": "FREELANCER", "layout": "wide", "load": {"r": {"entity": "Project", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "projects", "label": "Projects"}, "lead": "Update or archive a project"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Update or archive a project"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Project",
+              "mode": "edit",
+              "record": "r",
+              "fields": ["name", "client", "rateOverride", "budgetHours", "active", "description"],
+              "onSuccess": {"page": "projects"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "invoices", "surface": "desk", "path": "/desk/invoices", "title": "Invoices", "roles": "FREELANCER", "layout": "wide", "query": {"q": "string"}, "view": [
+        {"el": "pageHeader", "lead": "What you have billed and what is still owed"},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "form", "action": {"query": "invoices"}, "initial": {"q": "$query.q"}, "class": "flex max-w-md gap-2", "children": [
+            {"el": "input", "name": "q", "type": "text", "label": "Search invoices", "placeholder": "Search invoices"},
+            {"el": "button", "action": "submit", "class": "inline-flex shrink-0 items-center rounded-md border border-border px-4 text-sm font-medium text-foreground transition-colors hover:bg-muted", "text": "Search"}
+          ]},
+          {
+            "el": "dataTable",
+            "variant": "rows",
+            "source": {"entity": "Invoice", "sort": "issueDate:desc", "limit": 50, "query": {"q": "$query.q"}},
+            "as": "r",
+            "columns": [
+              {"label": "Number", "value": "{$r.number}"},
+              {"label": "Client", "value": "{$r.client}"},
+              {"label": "Issue date", "value": "{date:$r.issueDate}", "hide": "sm"},
+              {"label": "Due date", "value": "{date:$r.dueDate}", "hide": "sm"},
+              {"label": "Status", "status": "$r.state", "align": "end"}
+            ],
+            "to": {"page": "invoice", "params": {"id": "$r.id"}},
+            "caption": "Invoices",
+            "empty": "No invoices yet. Create one from unbilled time."
+          }
+        ]}
+      ]},
+      {"id": "invoice-new", "surface": "desk", "path": "/desk/invoices/new", "title": "New invoice", "roles": "FREELANCER", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "invoices", "label": "All invoices"}, "title": "New invoice", "lead": "Bill a client for the time you have logged and not yet invoiced."},
+        {"el": "use", "view": "hourTicks"},
+        {"el": "div", "class": "mt-8 grid gap-10 lg:grid-cols-[1fr_18rem]", "children": [
+          {"el": "form", "action": {"procedure": "createInvoice"}, "onDone": {"to": {"page": "invoice", "params": {"id": "$result.id"}}}, "children": [
+            {"el": "div", "class": "@formRow", "children": [
+              {"el": "p", "class": "@sheetLabel", "text": "Who"},
+              {"el": "field", "name": "client", "label": "Client"}
+            ]},
+            {"el": "div", "class": "@formRow", "children": [
+              {"el": "p", "class": "@sheetLabel", "text": "Unbilled time"},
+              {"el": "div", "children": [
+                {"el": "p", "class": "text-sm text-muted-foreground", "when": {"$form.client": {"isNull": true}}, "text": "Choose a client to see the billable hours waiting to be invoiced."},
+                {
+                  "el": "each",
+                  "tag": "div",
+                  "when": {"$form.client": {"isNull": false}},
+                  "source": {"entity": "Project", "filter": {"where": {"client": "$form.client"}}, "limit": 100},
+                  "as": "p",
+                  "empty": [
+                    {"el": "p", "class": "text-sm text-muted-foreground", "text": "This client has no projects yet. Create one and log time against it first."}
+                  ],
+                  "children": [
+                    {
+                      "el": "each",
+                      "tag": "div",
+                      "source": {"entity": "TimeEntry", "filter": {"where": {"project": "$p.id", "billable": true, "invoice": null}}, "sort": "workDate:asc", "limit": 100},
+                      "as": "u",
+                      "children": [
+                        {"el": "div", "class": "@timesheetRow", "children": [
+                          {"el": "span", "class": "min-w-0", "children": [
+                            {"el": "strong", "class": "block truncate", "text": "{$u.description}"},
+                            {"el": "small", "class": "text-muted-foreground", "text": "{date:$u.workDate} · {$u.project}"}
+                          ]},
+                          {"el": "span", "class": "text-right tabular-nums", "children": [
+                            {"el": "span", "class": "block", "text": "{money:$u.amount}"},
+                            {"el": "small", "class": "text-muted-foreground", "text": "{decimal:$u.hours} h"}
+                          ]}
+                        ]}
+                      ]
+                    }
+                  ]
+                }
+              ]}
+            ]},
+            {"el": "div", "class": "@formRow", "children": [
+              {"el": "p", "class": "@sheetLabel", "text": "When"},
+              {"el": "field", "name": "issueDate", "label": "Issue date", "hint": "The due date follows from the client's payment terms."}
+            ]},
+            {"el": "div", "class": "@formRow", "children": [
+              {"el": "p", "class": "@sheetLabel", "text": "Note"},
+              {"el": "field", "name": "notes", "label": "Notes to client", "rows": 4}
+            ]},
+            {"el": "error"},
+            {"el": "div", "class": "mt-6", "children": [
+              {"el": "button", "class": "@actionFill", "action": "submit", "text": "Create the draft", "pendingText": "Creating…"}
+            ]}
+          ]},
+          {"el": "aside", "class": "@ruledNote h-fit space-y-3", "children": [
+            {"el": "p", "class": "font-semibold text-foreground", "text": "What happens next"},
+            {"el": "p", "text": "Every billable entry for this client that isn't on an invoice yet goes onto a draft with the next invoice number."},
+            {"el": "p", "text": "The total is hours times the rate each entry was logged at. No tax is added."},
+            {"el": "p", "text": "The draft stays editable until you send it; after that its hours are locked."}
+          ]}
+        ]}
+      ]},
+      {"id": "invoice", "surface": "desk", "path": "/desk/invoices/[id]", "title": "Invoice {$page.inv.number}", "roles": "FREELANCER", "layout": "wide", "load": {"inv": {"entity": "Invoice", "by": {"id": "$param.id"}, "live": 15}}, "view": [
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[1fr_19rem]", "children": [
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "pageHeader", "title": "Invoice {$page.inv.number}", "lead": "{$page.inv.client} · issued {date:$page.inv.issueDate}"},
+            {"el": "use", "view": "hourTicks"},
+            {"el": "h2", "class": "@sheetLabel mt-8", "text": "Time billed"},
+            {
+              "el": "dataTable",
+              "source": {"entity": "TimeEntry", "filter": {"where": {"invoice": "$page.inv"}}, "sort": "workDate:asc", "limit": 100},
+              "as": "t",
+              "columns": [
+                {"label": "Date", "value": "{date:$t.workDate}"},
+                {"label": "Project", "value": "{$t.project}", "hide": "sm"},
+                {"label": "What you did", "value": "{$t.description}"},
+                {"label": "Hours", "value": "{decimal:$t.hours}", "align": "end"},
+                {"label": "Rate", "value": "{money:$t.rate}", "align": "end", "hide": "md"},
+                {"label": "Amount", "value": "{money:$t.amount}", "align": "end"}
+              ],
+              "to": {"page": "time-entry", "params": {"id": "$t.id"}},
+              "empty": "No time on this invoice. It was created with nothing unbilled for this client.",
+              "caption": "Time billed on this invoice"
+            },
+            {"el": "dl", "class": "ml-auto mt-4 max-w-xs", "children": [
+              {"el": "div", "class": "flex justify-between py-2 border-b border-border", "children": [
+                {"el": "dt", "class": "text-muted-foreground", "text": "Subtotal"},
+                {"el": "dd", "class": "tabular-nums", "text": "{money:$page.inv.subtotal}"}
+              ]},
+              {"el": "div", "class": "@hourRule flex items-baseline justify-between mt-2", "children": [
+                {"el": "dt", "class": "font-semibold", "text": "Total (no tax)"},
+                {"el": "dd", "class": "@ledgerFigure", "text": "{money:$page.inv.total}"}
+              ]}
+            ]},
+            {"el": "p", "class": "@ruledNote mt-8", "when": {"$page.inv.notes": {"isNull": false}}, "text": "{$page.inv.notes}"},
+            {"el": "div", "class": "mt-8", "children": [
+              {"el": "dialog", "variant": "fullscreen", "title": "Invoice {$page.inv.number}", "description": "Print it or save it as a PDF.", "trigger": [{"el": "icon", "icon": "Printer"}, "Printable view"], "children": [
+                {"el": "document", "variant": "invoice", "title": "Invoice {$page.inv.number}", "children": [
+                  {"el": "p", "text": "Billed to {$page.inv.client}"},
+                  {"el": "p", "text": "Issued {date:$page.inv.issueDate} · due {date:$page.inv.dueDate}"},
+                  {"el": "table", "class": "mt-6 w-full text-sm", "children": [
+                    {"el": "thead", "children": [
+                      {"el": "tr", "children": [
+                        {"el": "th", "class": "text-left", "text": "Date"},
+                        {"el": "th", "class": "text-left", "text": "Work"},
+                        {"el": "th", "class": "text-right", "text": "Hours"},
+                        {"el": "th", "class": "text-right", "text": "Amount"}
+                      ]}
+                    ]},
+                    {
+                      "el": "each",
+                      "tag": "tbody",
+                      "source": {"entity": "TimeEntry", "filter": {"where": {"invoice": "$page.inv"}}, "sort": "workDate:asc", "limit": 100},
+                      "as": "l",
+                      "children": [
+                        {"el": "tr", "class": "border-b border-border", "children": [
+                          {"el": "td", "class": "py-1", "text": "{date:$l.workDate}"},
+                          {"el": "td", "text": "{$l.project} — {$l.description}"},
+                          {"el": "td", "class": "text-right tabular-nums", "text": "{decimal:$l.hours}"},
+                          {"el": "td", "class": "text-right tabular-nums", "text": "{money:$l.amount}"}
+                        ]}
+                      ]
+                    }
+                  ]},
+                  {"el": "p", "class": "mt-6 text-right font-bold", "text": "Total due {money:$page.inv.total}"},
+                  {"el": "p", "class": "mt-4 text-sm", "when": {"$page.inv.notes": {"isNull": false}}, "text": "{$page.inv.notes}"}
+                ]}
+              ]}
+            ]},
+            {"el": "use", "view": "invoiceStub"},
+            {"el": "div", "class": "mt-10", "children": [
+              {"el": "h2", "class": "@sheetLabel mb-3", "text": "History"},
+              {"el": "block", "block": {"type": "timeline", "record": "inv", "workflow": "invoiceFlow"}}
+            ]}
+          ]},
+          {"el": "aside", "class": "flex flex-col gap-8 lg:border-l lg:border-border lg:pl-8", "children": [
+            {"el": "div", "children": [
+              {"el": "p", "class": "@sheetLabel", "text": "Status"},
+              {"el": "div", "class": "mt-2", "children": [{"el": "status", "value": "$page.inv.state", "size": "lg"}]},
+              {"el": "div", "class": "mt-3", "when": {"$page.inv.state": ["SENT"]}, "children": [
+                {"el": "countdown", "to": "$page.inv.dueDate", "prefix": "Due in", "variant": "pill", "warnBelow": 4320, "doneText": "Past its due date"}
+              ]},
+              {"el": "p", "class": "@dueStamp mt-3 inline-block", "when": {"$page.inv.state": ["OVERDUE"]}, "text": "Overdue since {date:$page.inv.dueDate}"}
+            ]},
+            {"el": "div", "when": {"$page.inv.state": ["DRAFT"]}, "class": "@hourRule", "children": [
+              {"el": "p", "class": "text-sm text-muted-foreground", "text": "Sending locks these hours and amounts. To change anything later, void it and issue a new one."},
+              {"el": "button", "class": "@actionFill mt-4 w-full", "action": {"transition": "invoiceFlow.send", "record": "$page.inv"}, "text": "Send to client", "pendingText": "Sending…"}
+            ]},
+            {"el": "div", "when": {"$page.inv.state": ["SENT", "OVERDUE"]}, "class": "@hourRule", "children": [
+              {"el": "h2", "class": "font-heading text-lg font-bold", "text": "Record the payment"},
+              {
+                "el": "form",
+                "class": "mt-3",
+                "action": {"transition": "invoiceFlow.markPaid", "record": "$page.inv"},
+                "fields": [{"name": "paidOn", "label": "Paid on"}, {"name": "paymentMethod", "label": "How they paid"}],
+                "submit": "Mark paid"
+              },
+              {"el": "button", "class": "mt-3 text-sm underline", "when": {"$page.inv.state": ["SENT"]}, "action": {"transition": "invoiceFlow.markOverdue", "record": "$page.inv"}, "text": "Mark overdue now"}
+            ]},
+            {"el": "facts", "record": "$page.inv", "fields": ["client", "issueDate", "dueDate", "paidOn", "paymentMethod"]},
+            {"el": "p", "class": "@ruledNote", "when": {"$page.inv.state": ["VOID"]}, "text": "Voided: {$page.inv.voidReason}. Its time is free to bill again."},
+            {"el": "div", "when": {"$page.inv.state": ["DRAFT", "SENT", "OVERDUE"]}, "class": "border-t border-border pt-4", "children": [
+              {"el": "button", "class": "text-sm font-semibold text-primary", "action": {"transition": "invoiceFlow.void", "record": "$page.inv"}, "text": "Void this invoice", "pendingText": "Voiding…"},
+              {"el": "p", "class": "mt-1 text-xs text-muted-foreground", "text": "You'll be asked why. The number stays used; its time can be billed again."}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "reports-income", "surface": "desk", "path": "/desk/reports/income", "title": "Income", "roles": "FREELANCER", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Income", "lead": "What you have billed, what has come in, and who still owes you.", "actions": [{"label": "New invoice", "to": "invoice-new", "icon": "FilePlus"}]},
+        {"el": "use", "view": "hourTicks"},
+        {"el": "figures", "variant": "inline", "class": "mt-6", "items": [
+          {"label": "invoiced in the last 30 days", "entity": "Invoice", "metric": "sum.total", "period": "30d", "format": "money", "compare": true},
+          {"label": "outstanding", "entity": "Invoice", "metric": "sum.total", "state": ["SENT", "OVERDUE"], "format": "money"},
+          {"label": "overdue", "entity": "Invoice", "metric": "sum.total", "state": ["OVERDUE"], "format": "money", "to": "invoices"},
+          {"label": "paid in the last 30 days", "entity": "Invoice", "metric": "sum.total", "state": ["PAID"], "period": "30d", "format": "money"}
+        ]},
+        {"el": "section", "class": "mt-10 @hourRule", "children": [
+          {"el": "h2", "class": "text-title font-heading font-bold", "text": "Waiting on payment, oldest due first"},
+          {"el": "p", "class": "@ruledNote mt-2 mb-4", "text": "Open an invoice to mark it paid or chase it."},
+          {
+            "el": "dataTable",
+            "source": {"entity": "Invoice", "filter": {"state": ["OVERDUE", "SENT"]}, "sort": "dueDate:asc", "limit": 100},
+            "as": "i",
+            "columns": [
+              {"label": "Invoice", "value": "{$i.number}"},
+              {"label": "Client", "value": "{$i.client}"},
+              {"label": "Due", "value": "{date:$i.dueDate}", "hide": "sm"},
+              {"label": "Amount", "value": "{money:$i.total}", "align": "end"},
+              {"label": "State", "status": "$i.state"}
+            ],
+            "to": {"page": "invoice", "params": {"id": "$i.id"}},
+            "caption": "Unpaid invoices",
+            "empty": "Nobody owes you anything right now. Sent invoices land here until you mark them paid."
+          }
+        ]},
+        {"el": "div", "class": "mt-12 grid gap-10 lg:grid-cols-[1.5fr_1fr]", "children": [
+          {"el": "chart", "source": {"entity": "Invoice", "limit": 100}, "field": "total", "date": "issueDate", "by": "month", "periods": 12, "mark": "area", "format": "money", "title": "Invoiced by month", "compare": true},
+          {"el": "chart", "type": "bars", "source": {"entity": "Invoice", "limit": 100}, "field": "total", "group": "client", "format": "money", "title": "Invoiced by client"}
+        ]},
+        {"el": "div", "class": "mt-10", "children": [
+          {"el": "chart", "type": "donut", "source": {"entity": "Invoice", "limit": 100}, "field": "total", "group": "state", "format": "money", "title": "Where the money stands"}
+        ]}
+      ]},
+      {"id": "reports-hours", "surface": "desk", "path": "/desk/reports/hours", "title": "Hours", "roles": "FREELANCER", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Hours", "lead": "Where your time went, and the billable hours not yet on an invoice.", "actions": [
+          {"label": "Bill unbilled time", "to": "invoice-new", "icon": "FilePlus"},
+          {"label": "Log time", "to": "time", "icon": "Timer", "variant": "outline"}
+        ]},
+        {"el": "use", "view": "hourTicks"},
+        {"el": "figures", "variant": "inline", "class": "mt-6", "items": [
+          {"label": "time entries this week", "entity": "TimeEntry", "metric": "total", "period": "7d", "compare": true},
+          {"label": "time entries in the last 30 days", "entity": "TimeEntry", "metric": "total", "period": "30d"},
+          {"label": "worth of work in the last 30 days", "entity": "TimeEntry", "metric": "sum.amount", "period": "30d", "format": "money"}
+        ]},
+        {"el": "section", "class": "mt-10 @hourRule", "children": [
+          {"el": "h2", "class": "text-title font-heading font-bold", "text": "Billable time not yet invoiced, oldest first"},
+          {"el": "p", "class": "@ruledNote mt-2 mb-4", "text": "These hours are still open. Start an invoice for the client to bill them."},
+          {
+            "el": "dataTable",
+            "source": {"entity": "TimeEntry", "filter": {"where": {"billable": true, "invoice": null}}, "sort": "workDate:asc", "limit": 100},
+            "as": "t",
+            "columns": [
+              {"label": "Date", "value": "{date:$t.workDate}"},
+              {"label": "Project", "value": "{$t.project}"},
+              {"label": "What you did", "value": "{$t.description}", "hide": "md"},
+              {"label": "Hours", "value": "{decimal:$t.hours}", "align": "end", "total": "sum:hours"},
+              {"label": "Value", "value": "{money:$t.amount}", "align": "end"}
+            ],
+            "to": {"page": "time-entry", "params": {"id": "$t.id"}},
+            "caption": "Unbilled time",
+            "empty": "Every billable hour is on an invoice. Log new work on the Time page."
+          }
+        ]},
+        {"el": "div", "class": "mt-12 grid gap-10 lg:grid-cols-[1.5fr_1fr]", "children": [
+          {"el": "chart", "source": {"entity": "TimeEntry", "limit": 100}, "field": "count", "date": "workDate", "by": "week", "periods": 12, "mark": "column", "title": "Time entries by week", "compare": true},
+          {"el": "chart", "type": "bars", "source": {"entity": "TimeEntry", "limit": 100}, "field": "count", "group": "project", "title": "Time entries by project"}
+        ]}
+      ]},
+      {"id": "notifications", "surface": "desk", "path": "/desk/notifications", "title": "Notifications", "roles": "FREELANCER", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Things that need your attention"},
+        {"el": "notificationCenter", "limit": 30}
+      ]},
+      {"id": "settings", "surface": "desk", "path": "/desk/settings", "title": "Settings", "roles": "FREELANCER", "layout": "wide", "view": [
+        {"el": "breadcrumbs"},
+        {"el": "pageHeader", "title": "Your details", "lead": "Your name, sign-in email, password and the devices signed in to this workspace."},
+        {"el": "div", "class": "grid gap-10 md:grid-cols-[1fr_16rem]", "children": [
+          {"el": "accountSettings", "variant": "tabs", "sections": ["profile", "security", "devices", "preferences", "data"]},
+          {"el": "aside", "class": "@ruledNote", "children": [
+            {"el": "p", "text": "Changing your email sends a confirmation to the new address; the old one keeps working until you confirm."},
+            {"el": "p", "class": "mt-3", "text": "Closing the account removes your clients, time and invoices. Download your data first."}
+          ]}
+        ]}
+      ]}
+    ],
+    "views": {
+      "hourTicks": [
+        {"el": "drawing", "viewBox": "0 0 96 96", "shapes": [
+          {"kind": "line", "x1": 8, "y1": 60, "x2": 88, "y2": 60, "stroke": "foreground", "strokeWidth": 2},
+          {"kind": "rect", "x": 10, "y": 30, "width": 8, "height": 30, "fill": "primary"},
+          {"kind": "rect", "x": 26, "y": 30, "width": 8, "height": 30, "fill": "primary"},
+          {"kind": "rect", "x": 42, "y": 30, "width": 8, "height": 30, "fill": "primary"},
+          {"kind": "rect", "x": 58, "y": 30, "width": 8, "height": 30, "fill": "none", "stroke": "foreground", "strokeWidth": 2},
+          {"kind": "rect", "x": 74, "y": 30, "width": 8, "height": 30, "fill": "none", "stroke": "foreground", "strokeWidth": 2}
+        ]}
+      ],
+      "invoiceStub": [
+        {"el": "drawing", "viewBox": "0 0 96 96", "shapes": [
+          {"kind": "rect", "x": 14, "y": 18, "width": 68, "height": 60, "rx": 6, "fill": "card", "stroke": "foreground", "strokeWidth": 2},
+          {"kind": "line", "x1": 24, "y1": 38, "x2": 72, "y2": 38, "stroke": "border", "strokeWidth": 2},
+          {"kind": "line", "x1": 24, "y1": 50, "x2": 56, "y2": 50, "stroke": "border", "strokeWidth": 2},
+          {"kind": "line", "x1": 14, "y1": 64, "x2": 82, "y2": 64, "stroke": "primary", "strokeWidth": 2, "strokeDasharray": "4 4"}
+        ]}
+      ]
+    },
+    "notFound": [
+      {"el": "section", "class": "max-w-2xl mx-auto px-5 sm:px-8 py-20", "children": [
+        {"el": "p", "class": "@sheetLabel", "text": "Not on the timesheet"},
+        {"el": "h1", "class": "font-heading text-title font-bold mt-3", "text": "There is no page at this address."},
+        {"el": "p", "class": "@ruledNote mt-6", "text": "Everything in BillableHours sits behind your sign-in. Sign in and you will land on today's work."},
+        {"el": "div", "class": "mt-8", "children": [
+          {"el": "a", "to": "sign-in", "class": "@actionFill inline-block", "text": "Go to sign in"}
+        ]}
+      ]}
+    ]
+  }
+}

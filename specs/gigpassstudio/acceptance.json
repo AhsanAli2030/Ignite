@@ -1,0 +1,161 @@
+{"actors": {}, "cases": [
+  {"id": "C14", "title": "Refund without a note or twice is refused", "rules": ["R11"], "actors": {"o": {"role": "OWNER"}}, "steps": [
+    {"as": "o", "do": "orderFlow.refund", "on": "seed-order-1", "with": {}, "expect": "refused"},
+    {"read": "Order", "on": "seed-order-1", "as": "o", "save": "row", "check": [{"path": "$row.state", "equals": "PAID"}]},
+    {"as": "o", "do": "orderFlow.refund", "on": "seed-order-3", "with": {"note": "Again"}, "expect": "refused"},
+    {"read": "Order", "on": "seed-order-3", "as": "o", "save": "row2", "check": [{"path": "$row2.state", "equals": "REFUNDED"}]}
+  ]},
+  {"id": "C3", "title": "Buying for a Draft gig is refused", "rules": ["R1"], "actors": {"f": {"register": true}}, "steps": [
+    {
+      "as": "f",
+      "do": "buyTickets",
+      "with": {"ticketType": "ref:TicketType:name=Advance standard", "quantity": 1, "buyerName": "Alex Brown", "buyerEmail": "alex@example.com"},
+      "expect": "refused"
+    }
+  ]},
+  {"id": "C15", "title": "Door staff cannot refund or cancel", "rules": ["R11", "R18"], "actors": {"s": {"role": "DOOR_STAFF"}}, "steps": [
+    {"as": "s", "do": "orderFlow.refund", "on": "seed-order-1", "with": {"note": "Nope"}, "expect": 403},
+    {"read": "Order", "on": "seed-order-1", "as": "s", "save": "row", "expect": 403}
+  ]},
+  {"id": "C7", "title": "Order with no tickets chosen is refused", "rules": ["R4"], "actors": {"f": {"register": true}}, "steps": [
+    {
+      "as": "f",
+      "do": "buyTickets",
+      "with": {"ticketType": "ref:TicketType:name=General admission", "quantity": 0, "buyerName": "Alex Brown", "buyerEmail": "alex@example.com"},
+      "expect": "refused"
+    }
+  ]},
+  {"id": "C8", "title": "Buyer without a valid email or name is refused", "rules": ["R15"], "actors": {"f": {"register": true}}, "steps": [
+    {
+      "as": "f",
+      "do": "buyTickets",
+      "with": {"ticketType": "ref:TicketType:name=General admission", "quantity": 1, "buyerName": "Alex Brown"},
+      "expect": "refused"
+    },
+    {
+      "as": "f",
+      "do": "buyTickets",
+      "with": {"ticketType": "ref:TicketType:name=General admission", "quantity": 1, "buyerName": "Alex Brown", "buyerEmail": "alex@"},
+      "expect": "refused"
+    },
+    {
+      "as": "f",
+      "do": "buyTickets",
+      "with": {"ticketType": "ref:TicketType:name=General admission", "quantity": 1, "buyerEmail": "alex@example.com"},
+      "expect": "refused"
+    }
+  ]},
+  {"id": "C11", "title": "Scanning a void ticket is refused", "rules": ["R8"], "actors": {"s": {"role": "DOOR_STAFF"}}, "steps": [
+    {"list": "Ticket", "query": {"code": "ticket-4"}, "as": "s", "save": "rows"},
+    {"as": "s", "do": "ticketFlow.scanIn", "on": "$rows.data.0", "expect": "refused"},
+    {"list": "Ticket", "query": {"code": "ticket-4"}, "as": "s", "save": "after", "check": [{"path": "$after.data.0.state", "equals": "VOID"}]}
+  ]},
+  {
+    "id": "C20",
+    "title": "Promoter cancels a gig",
+    "rules": ["R20", "R21"],
+    "actors": {"o": {"role": "OWNER"}},
+    "steps": [
+      {"as": "o", "do": "gigFlow.cancelGig", "on": "ref:Gig:slug=neon-harbour-live", "with": {}, "expect": "refused"},
+      {"as": "o", "do": "gigFlow.cancelGig", "on": "ref:Gig:slug=neon-harbour-live", "with": {"note": "Headliner ill"}, "save": "g"},
+      {"read": "Gig", "on": "$g", "as": "o", "save": "row", "check": [
+        {"path": "$row.state", "equals": "CANCELLED"},
+        {"path": "$row.cancelReason", "equals": "Headliner ill"}
+      ]},
+      {"as": "o", "do": "gigFlow.publish", "on": "$g", "with": {}, "expect": "refused"}
+    ],
+    "browser": true
+  },
+  {"id": "C21", "title": "Close sales and reopen", "rules": ["R1", "R19"], "actors": {"o": {"role": "OWNER"}, "f": {"register": true}}, "steps": [
+    {"as": "o", "do": "gigFlow.publish", "on": "ref:Gig:slug=the-velvet-kettles", "with": {}, "save": "g"},
+    {"as": "o", "do": "gigFlow.closeSales", "on": "$g", "with": {}, "save": "g2"},
+    {"read": "Gig", "on": "$g", "as": "o", "save": "row", "check": [{"path": "$row.state", "equals": "CLOSED"}]},
+    {
+      "as": "f",
+      "do": "buyTickets",
+      "with": {"ticketType": "ref:TicketType:id=seed-ticket-type-3", "quantity": 1, "buyerName": "Fan {uid}", "buyerEmail": "fan{uid}@example.com"},
+      "expect": "refused"
+    },
+    {"as": "o", "do": "gigFlow.publish", "on": "$g", "with": {}},
+    {"read": "Gig", "on": "$g", "as": "o", "save": "row2", "check": [{"path": "$row2.state", "equals": "ON_SALE"}]},
+    {
+      "as": "f",
+      "do": "buyTickets",
+      "with": {"ticketType": "ref:TicketType:id=seed-ticket-type-3", "quantity": 1, "buyerName": "Fan {uid}", "buyerEmail": "fan{uid}@example.com"},
+      "save": "order"
+    }
+  ]},
+  {
+    "id": "C1",
+    "title": "Buyer buys two tickets",
+    "rules": ["R1", "R2", "R5", "R6", "R7", "R15", "R16"],
+    "actors": {"f": {"register": true}},
+    "steps": [
+      {
+        "as": "f",
+        "do": "buyTickets",
+        "with": {"ticketType": "ref:TicketType:name=Early bird", "quantity": 2, "buyerName": "Alex Brown", "buyerEmail": "alex@example.com"},
+        "save": "o"
+      },
+      {"read": "Order", "on": "$o", "as": "f", "save": "row", "check": [
+        {"path": "$row.state", "equals": "PAID"},
+        {"path": "$row.total", "equals": 10500},
+        {"path": "$row.buyerName", "equals": "Alex Brown"},
+        {"path": "$row.buyerEmail", "equals": "alex@example.com"},
+        {"path": "$row.paidAt", "isNull": false}
+      ]},
+      {"list": "Ticket", "query": {"order": "$o.id"}, "as": "f", "save": "tix", "check": [
+        {"path": "$tix.total", "equals": 2},
+        {"path": "$tix.data.0.state", "equals": "VALID"},
+        {"path": "$tix.data.1.state", "equals": "VALID"}
+      ]}
+    ],
+    "browser": true
+  },
+  {"id": "C4", "title": "Buying for a Cancelled gig is refused", "rules": ["R1", "R20"], "actors": {"o": {"role": "OWNER"}, "f": {"register": true}}, "steps": [
+    {"as": "o", "do": "gigFlow.cancelGig", "on": "ref:Gig:slug=the-velvet-kettles", "with": {"note": "Cancelled for test"}},
+    {
+      "as": "f",
+      "do": "buyTickets",
+      "with": {"ticketType": "ref:TicketType:name=Advance standard", "quantity": 1, "buyerName": "Alex Brown", "buyerEmail": "alex@example.com"},
+      "expect": "refused"
+    },
+    {"list": "Order", "query": {"gig": "ref:Gig:slug=the-velvet-kettles"}, "as": "f", "save": "rows", "check": [{"path": "$rows.total", "equals": 0}]}
+  ]},
+  {"id": "C17", "title": "Fans see only their own tickets", "rules": ["R17"], "actors": {"p": {"role": "FAN"}}, "steps": [
+    {"list": "Ticket", "query": {}, "as": "p", "save": "mine", "check": [{"path": "$mine.total", "equals": 2}]}
+  ]},
+  {
+    "id": "C18",
+    "title": "Promoter puts a gig on sale",
+    "rules": ["R19", "R21"],
+    "actors": {"f": {"register": true}, "s": {"role": "DOOR_STAFF"}, "o": {"role": "OWNER"}},
+    "steps": [
+      {"as": "f", "do": "gigFlow.publish", "on": "ref:Gig:title=Neon Harbour live", "expect": 403},
+      {"as": "s", "do": "gigFlow.publish", "on": "ref:Gig:title=Neon Harbour live", "expect": 403},
+      {"as": "o", "do": "gigFlow.publish", "on": "ref:Gig:title=Neon Harbour live"},
+      {"read": "Gig", "on": "ref:Gig:title=Neon Harbour live", "as": "o", "save": "g", "check": [{"path": "$g.state", "equals": "ON_SALE"}]}
+    ],
+    "browser": true
+  },
+  {"id": "C5", "title": "Last ticket of a type", "rules": ["R2"], "actors": {"f": {"register": true}}, "steps": [
+    {
+      "as": "f",
+      "do": "buyTickets",
+      "with": {"ticketType": "ref:TicketType:name=General admission", "quantity": 2, "buyerName": "Fan {uid}", "buyerEmail": "fan{uid}@example.com"},
+      "expect": "refused"
+    },
+    {
+      "as": "f",
+      "do": "buyTickets",
+      "with": {"ticketType": "ref:TicketType:name=General admission", "quantity": 1, "buyerName": "Fan {uid}", "buyerEmail": "fan{uid}@example.com"},
+      "save": "o1"
+    },
+    {
+      "as": "f",
+      "do": "buyTickets",
+      "with": {"ticketType": "ref:TicketType:name=General admission", "quantity": 1, "buyerName": "Fan {uid}", "buyerEmail": "fan{uid}@example.com"},
+      "expect": "refused"
+    }
+  ]}
+]}

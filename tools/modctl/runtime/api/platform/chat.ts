@@ -30,11 +30,10 @@ import { AuthUser, CurrentUser } from '../common/decorators/current-user.decorat
 import { PrismaService } from '../prisma/prisma.service';
 import { AttachmentService } from './attachments';
 import { LiveBus } from './live';
-import { NotificationService } from './notifications';
 import { AppRegistry } from './registry';
 import { ScopeService } from './scope';
 import { TX_OPTS, afterCommit, withTxRetry } from './tx';
-import type { Actor, Tx } from './types';
+import type { Actor, Tx, Notifier } from './types';
 
 export interface ChatConfig {
   /** who may start a direct conversation with whom: each rule's `a` roles with its `b` roles, both ways */
@@ -68,9 +67,11 @@ export class ChatService implements OnModuleInit {
     private registry: AppRegistry,
     private scope: ScopeService,
     private live: LiveBus,
-    private notifications: NotificationService,
     private files: AttachmentService,
   ) {}
+
+  /** Tells people who are away about a message (set by the notifications feature, which every chat app has). */
+  notifications?: Notifier;
 
   onModuleInit(): void {
     this.files.messageReader = async (tx, userId, messageId) => {
@@ -413,7 +414,7 @@ export class ChatService implements OnModuleInit {
         if (away.length) {
           const who = (await this.people([actor.id])).get(actor.id)?.name ?? '';
           const page = this.config().page;
-          await this.notifications.send(tx, { users: away }, { title: `${who}: ${(text || '📎').slice(0, 120)}`, kind: 'messages', link: page ? `${page}?c=${id}` : null, actorId: actor.id });
+          await this.notifications?.send(tx, { users: away }, { title: `${who}: ${(text || '📎').slice(0, 120)}`, kind: 'messages', link: page ? `${page}?c=${id}` : null, actorId: actor.id });
         }
         return { id: m.id, createdAt: m.createdAt };
       }, TX_OPTS),

@@ -38,7 +38,11 @@ function lockOf(p: Project, tab: TabKey): string | null {
     if (tab === 'preview' && !p.preview) return 'Nothing is built yet: the preview opens once a build passes.';
     return null;
   }
-  if (tab === 'brief' && !p.briefReady) return `Finish the interview first: the brief is ${p.coverage}% covered, and needs 85% with nothing blocking.`;
+  if (tab === 'brief' && !p.briefReady) {
+    if (p.interview === 'reading' || p.interview === 'working') return 'Studio is still writing the brief: it opens when it’s done.';
+    if (p.interview === 'asking') return 'Answer Studio’s questions first: the brief opens when they’re in.';
+    return `Finish the interview first: the brief is ${p.coverage}% covered, and needs 85% with nothing blocking.`;
+  }
   if (tab === 'spec' && !p.briefApproved) return 'Approve the brief first: the spec is written from it.';
   if (tab === 'build' && !p.specApproved) return p.briefApproved ? 'Approve the spec first: the build starts from it.' : 'Approve the brief, then the spec.';
   if (tab === 'preview' && !p.preview) return 'Nothing is built yet: the preview opens once a build passes.';
@@ -102,7 +106,7 @@ export function ProjectFrame({ slug, children }: { slug: string; children: React
                 <span className="text-meta text-faint">Updated {ago(p.updatedAt)}</span>
               </div>
               <Display size="md">{p.name}</Display>
-              {p.oneLiner && <p className="max-w-2xl text-[1.0625rem] leading-relaxed text-muted-foreground text-pretty">{p.oneLiner}</p>}
+              {p.oneLiner && <p className="line-clamp-3 max-w-2xl text-[1.0625rem] leading-relaxed text-muted-foreground text-pretty">{p.oneLiner}</p>}
             </div>
             <div className="flex shrink-0 items-center gap-5">
               {p.status === 'DRAFTING' && (

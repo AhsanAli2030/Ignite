@@ -1,0 +1,730 @@
+{
+  "version": 2,
+  "app": {
+    "name": "chairtimestudio2",
+    "title": "ChairTime",
+    "description": "Online appointment booking for a dental clinic: patients book, reception runs the diary, and dentists see their day.",
+    "currency": "GBP",
+    "locale": "en-GB",
+    "timezone": "Europe/London",
+    "dev": {
+      "webPort": 5632,
+      "apiPort": 5633
+    }
+  },
+  "backend": {
+    "roles": [
+      {
+        "name": "PATIENT",
+        "label": "Patient",
+        "staff": false,
+        "description": "Books, views and cancels their own appointments online."
+      },
+      {
+        "name": "RECEPTION",
+        "label": "Reception",
+        "staff": true,
+        "description": "Runs the clinic diary: books, moves and cancels appointments, checks patients in, manages patients, treatments and dentist hours."
+      },
+      {
+        "name": "DENTIST",
+        "label": "Dentist",
+        "staff": true,
+        "description": "Sees their own appointments for the day, and records notes and completes visits."
+      },
+      {
+        "name": "PRACTICE_MANAGER",
+        "label": "Practice manager",
+        "staff": true,
+        "description": "Invites and manages staff accounts, and sets up treatments, dentists and their working hours."
+      }
+    ],
+    "scopes": [
+      {
+        "role": "PATIENT",
+        "principal": "Patient",
+        "userField": "user",
+        "entities": [
+          {
+            "entity": "Appointment",
+            "via": "patient"
+          }
+        ]
+      }
+    ],
+    "entities": [
+      {
+        "model": "Patient",
+        "label": [
+          "fullName"
+        ],
+        "fields": {
+          "user": {
+            "relation": "User",
+            "onDelete": "Cascade",
+            "optional": true,
+            "unique": true
+          },
+          "fullName": "string",
+          "email": "email!unique",
+          "phone": "phone",
+          "dateOfBirth": "date?",
+          "insuranceProvider": "string?",
+          "insuranceNumber": "string?",
+          "medicalNotes": "text?"
+        },
+        "api": {
+          "list": "RECEPTION|DENTIST|PRACTICE_MANAGER",
+          "detail": "RECEPTION|DENTIST|PRACTICE_MANAGER",
+          "create": "RECEPTION",
+          "update": "RECEPTION"
+        }
+      },
+      {
+        "model": "Dentist",
+        "label": [
+          "fullName"
+        ],
+        "fields": {
+          "user": {
+            "relation": "User",
+            "onDelete": "Restrict",
+            "optional": true,
+            "unique": true
+          },
+          "fullName": "string",
+          "specialty": "string?",
+          "photo": "image?",
+          "bio": "text?",
+          "active": "boolean=false",
+          "lastBookedAt": "datetime?"
+        },
+        "api": {
+          "list": "PATIENT|RECEPTION|DENTIST|PRACTICE_MANAGER",
+          "detail": "PATIENT|RECEPTION|DENTIST|PRACTICE_MANAGER",
+          "create": "RECEPTION|PRACTICE_MANAGER",
+          "update": "RECEPTION|PRACTICE_MANAGER"
+        }
+      },
+      {
+        "model": "Treatment",
+        "label": [
+          "name"
+        ],
+        "fields": {
+          "name": "string!unique",
+          "description": "text?",
+          "durationMinutes": "int=30",
+          "price": "money?",
+          "active": "boolean=false"
+        },
+        "api": {
+          "list": "PATIENT|RECEPTION|DENTIST|PRACTICE_MANAGER",
+          "detail": "PATIENT|RECEPTION|DENTIST|PRACTICE_MANAGER",
+          "create": "RECEPTION|PRACTICE_MANAGER",
+          "update": "RECEPTION|PRACTICE_MANAGER"
+        },
+        "invariants": [
+          {
+            "test": {
+              "$row.durationMinutes": {
+                "gt": 0
+              }
+            },
+            "message": "Duration must be positive"
+          }
+        ]
+      },
+      {
+        "model": "WorkingHours",
+        "label": [
+          "weekday",
+          "startTime"
+        ],
+        "fields": {
+          "dentist": {
+            "relation": "Dentist",
+            "onDelete": "Restrict",
+            "inverse": "workingHours"
+          },
+          "weekday": {
+            "values": [
+              "MONDAY",
+              "TUESDAY",
+              "WEDNESDAY",
+              "THURSDAY",
+              "FRIDAY",
+              "SATURDAY",
+              "SUNDAY"
+            ]
+          },
+          "startTime": "time",
+          "endTime": "time"
+        },
+        "unique": [
+          [
+            "dentist",
+            "weekday",
+            "startTime"
+          ]
+        ],
+        "api": {
+          "list": "PATIENT|RECEPTION|DENTIST|PRACTICE_MANAGER",
+          "detail": "PATIENT|RECEPTION|DENTIST|PRACTICE_MANAGER",
+          "create": "RECEPTION|PRACTICE_MANAGER",
+          "update": "RECEPTION|PRACTICE_MANAGER",
+          "delete": "RECEPTION|PRACTICE_MANAGER"
+        },
+        "invariants": [
+          {
+            "test": {
+              "$row.endTime": {
+                "gt": "$row.startTime"
+              }
+            },
+            "message": "End time must be after start time"
+          }
+        ]
+      },
+      {
+        "model": "Appointment",
+        "label": [
+          "startsAt"
+        ],
+        "fields": {
+          "patient": {
+            "relation": "Patient",
+            "onDelete": "Restrict",
+            "inverse": "appointments"
+          },
+          "dentist": {
+            "relation": "Dentist",
+            "onDelete": "Restrict",
+            "inverse": "appointments"
+          },
+          "treatment": {
+            "relation": "Treatment",
+            "onDelete": "Restrict",
+            "inverse": "appointments"
+          },
+          "startsAt": "datetime",
+          "endsAt": "datetime?",
+          "reason": "text?",
+          "visitNotes": {
+            "type": "richtext?",
+            "edit": "DENTIST"
+          },
+          "cancelReason": "text?",
+          "confirmedAt": "datetime?",
+          "checkedInAt": "datetime?",
+          "completedAt": "datetime?",
+          "cancelledAt": "datetime?",
+          "reminderSentAt": "datetime?"
+        },
+        "system": [
+          "endsAt",
+          "confirmedAt",
+          "checkedInAt",
+          "completedAt",
+          "cancelledAt"
+        ],
+        "unique": [
+          [
+            "dentist",
+            "startsAt"
+          ]
+        ],
+        "api": {
+          "list": "PATIENT|RECEPTION|DENTIST|PRACTICE_MANAGER",
+          "detail": "PATIENT|RECEPTION|DENTIST|PRACTICE_MANAGER",
+          "update": "RECEPTION|DENTIST"
+        },
+        "attachments": true,
+        "hooks": {
+          "onCreate": [
+            {
+              "set": {
+                "endsAt": {
+                  "shift": [
+                    "$row.startsAt",
+                    {
+                      "minutes": "$row.treatment.durationMinutes"
+                    }
+                  ]
+                }
+              }
+            }
+          ],
+          "onUpdate": [
+            {
+              "set": {
+                "endsAt": {
+                  "shift": [
+                    "$row.startsAt",
+                    {
+                      "minutes": "$row.treatment.durationMinutes"
+                    }
+                  ]
+                }
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "auth": {
+      "reset": true,
+      "verify": "PATIENT",
+      "invite": {
+        "by": "PRACTICE_MANAGER",
+        "roles": "RECEPTION|DENTIST|PRACTICE_MANAGER"
+      },
+      "twoFactor": {
+        "require": "PRACTICE_MANAGER|RECEPTION|DENTIST"
+      },
+      "magicLink": false,
+      "deleteAccount": true,
+      "admin": "PRACTICE_MANAGER"
+    }
+  },
+  "frontend": {
+    "theme": {
+      "preset": "graphite",
+      "font": "instrument-sans",
+      "mode": "light",
+      "radius": "xl"
+    },
+    "brand": {
+      "name": "ChairTime",
+      "tagline": "Book your visit. Keep your day.",
+      "logoIcon": "CalendarClock"
+    },
+    "design": {
+      "colors": {
+        "background": "#F4F5FA",
+        "foreground": "#0A0A0A",
+        "primary": "#D1002F",
+        "primaryForeground": "#FFFFFF",
+        "card": "#FFFFFF",
+        "muted": "#E8EAF2",
+        "mutedForeground": "#55555A",
+        "accent": "#D1002F",
+        "border": "#D5D9E6",
+        "dark": {
+          "background": "#0B0B0C",
+          "foreground": "#F5F5F4",
+          "primary": "#FF5A36",
+          "primaryForeground": "#0B0B0C",
+          "card": "#151516",
+          "muted": "#1F1F21",
+          "mutedForeground": "#A8A8AA",
+          "accent": "#FF6A48",
+          "border": "#2E2E30"
+        }
+      },
+      "typography": {
+        "heading": "figtree",
+        "body": "instrument-sans",
+        "headingWeight": 600,
+        "headingCase": "normal",
+        "headingTracking": "tight",
+        "labels": "normal",
+        "scale": "large"
+      },
+      "shape": {
+        "corners": "rounded",
+        "buttons": "pill",
+        "shadows": "deep",
+        "radius": "xl"
+      },
+      "spacing": "airy",
+      "header": {
+        "layout": "centered",
+        "logo": "wordmark"
+      },
+      "footer": {
+        "tone": "light"
+      },
+      "sections": {
+        "align": "left"
+      },
+      "console": {
+        "nav": "topbar",
+        "sidebar": "light"
+      },
+      "account": {
+        "nav": "tabs"
+      },
+      "styles": {
+        "timeFigure": "font-heading text-4xl leading-none tabular-nums",
+        "columnGrid": "grid grid-cols-1 md:grid-cols-12 gap-4 md:gap-6",
+        "labelledRow": "grid grid-cols-1 md:grid-cols-[9rem_minmax(0,1fr)] gap-4 md:gap-8 py-8 border-t border-border items-start",
+        "rowLabel": "font-heading text-2xl leading-none text-foreground",
+        "mastheadBrandRow": "flex justify-center py-8 md:py-12 font-heading text-6xl md:text-8xl leading-none text-foreground",
+        "mastheadLinkRow": "relative flex items-center justify-center gap-8 min-h-12 px-6 text-sm border-y border-border",
+        "mastheadTuck": "absolute right-6 top-1/2 -translate-y-1/2 flex items-center gap-3",
+        "topBar": "flex items-center justify-between gap-8 min-h-16 px-6 md:px-12 border-b border-border",
+        "twoColumns": "grid gap-12 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] lg:gap-20",
+        "stickyAside": "flex flex-col gap-8 lg:sticky lg:top-24 self-start",
+        "filterColumn": "grid gap-10 lg:grid-cols-[15rem_minmax(0,1fr)] lg:gap-16",
+        "sectionGap": "mt-24 md:mt-44",
+        "tintedBand": "bg-muted rounded-3xl py-12 md:py-24 px-4 md:px-8",
+        "formCard": "bg-card rounded-3xl p-8 md:p-14 max-w-xl mx-auto flex flex-col gap-8",
+        "choicePill": "inline-flex items-center justify-center min-h-11 rounded-full border border-border px-5 text-sm tabular-nums hover:border-foreground",
+        "noteRule": "border-l-2 border-accent pl-4 text-sm text-foreground",
+        "slabFooter": "bg-primary text-primary-foreground px-6 md:px-12 pt-24 pb-16 md:pt-44 md:pb-24",
+        "slabColumns": "grid gap-16 md:grid-cols-[3fr_2fr] max-w-[88rem] mx-auto",
+        "statusStrip": "flex items-center justify-between gap-6 px-6 md:px-12 py-3 border-t border-border text-sm text-muted-foreground tabular-nums",
+        "signInCollage": "hidden lg:grid grid-cols-3 gap-4 content-center bg-primary text-primary-foreground p-14 min-h-screen",
+        "signInFormSide": "flex flex-col justify-center gap-8 px-6 md:px-16 py-16 max-w-lg mx-auto w-full",
+        "slotCard": "bg-card border border-border rounded-3xl px-6 py-6 flex flex-col gap-3 shadow-xl",
+        "heldSlot": "@slotCard bg-primary text-primary-foreground border-primary",
+        "leadSlot": "bg-foreground text-background rounded-3xl px-8 md:px-14 py-10 md:py-14 flex flex-col justify-end gap-6 md:col-span-7 md:row-span-2 shadow-xl",
+        "sideSlot": "@slotCard md:col-span-5",
+        "slotRail": "flex gap-2 overflow-x-auto pb-2",
+        "tickIndex": "font-heading text-sm tabular-nums text-accent",
+        "ledgerCell": "flex items-center px-5 min-h-12 border border-border text-sm",
+        "slotPill": "inline-flex items-center justify-center min-h-11 rounded-full border border-border px-5 text-sm tabular-nums hover:border-foreground data-[state=selected]:bg-foreground data-[state=selected]:text-background"
+      },
+      "elements": {
+        "pageHeader": {
+          "variant": "standard",
+          "parts": {
+            "root": "pb-10 md:pb-16",
+            "title": "text-title leading-none text-foreground",
+            "eyebrow": "text-sm text-accent tabular-nums",
+            "lead": "text-lede text-muted-foreground max-w-prose"
+          }
+        },
+        "field": {
+          "variant": "stacked",
+          "parts": {
+            "label": "text-sm font-medium text-foreground",
+            "hint": "text-sm text-muted-foreground",
+            "control": "bg-background border-border"
+          }
+        },
+        "card": {
+          "variant": "horizontal",
+          "parts": {
+            "root": "bg-card border border-border rounded-3xl shadow-xl",
+            "title": "font-heading text-2xl leading-tight text-foreground",
+            "subtitle": "text-sm text-muted-foreground",
+            "meta": "text-sm tabular-nums text-muted-foreground",
+            "price": "font-heading text-xl tabular-nums text-foreground"
+          }
+        },
+        "status": {
+          "variant": "pill",
+          "parts": {
+            "text": "text-xs font-medium"
+          }
+        },
+        "emptyState": {
+          "variant": "plain",
+          "parts": {
+            "title": "font-heading text-2xl text-foreground",
+            "text": "text-sm text-muted-foreground max-w-sm",
+            "icon": "text-accent"
+          }
+        },
+        "dataTable": {
+          "variant": "rows",
+          "parts": {
+            "head": "text-sm font-normal text-muted-foreground border-b border-foreground",
+            "row": "border-b border-border hover:bg-muted",
+            "cell": "py-5 align-top tabular-nums"
+          }
+        },
+        "tabs": {
+          "variant": "pills",
+          "parts": {
+            "list": "gap-2",
+            "tab": "text-sm px-5",
+            "count": "tabular-nums"
+          }
+        },
+        "steps": {
+          "variant": "numbered",
+          "parts": {
+            "label": "text-sm",
+            "marker": "font-heading tabular-nums"
+          }
+        },
+        "calendar": {
+          "variant": "grid",
+          "parts": {
+            "header": "font-heading text-foreground",
+            "day": "rounded-2xl tabular-nums data-[state=selected]:bg-foreground data-[state=selected]:text-background"
+          }
+        },
+        "gallery": {
+          "variant": "grid",
+          "parts": {
+            "tile": "rounded-3xl overflow-hidden border border-border",
+            "image": "object-cover"
+          }
+        },
+        "schedule": {
+          "variant": "agenda",
+          "parts": {
+            "event": "rounded-2xl bg-card border border-border tabular-nums",
+            "day": "font-heading text-foreground border-b border-border"
+          }
+        },
+        "filters": {
+          "variant": "inline",
+          "parts": {
+            "section": "border-t border-border py-5",
+            "title": "text-sm font-medium text-foreground",
+            "chip": "text-sm"
+          }
+        },
+        "chart": {
+          "variant": "card",
+          "parts": {
+            "root": "bg-card border border-border rounded-3xl shadow-xl",
+            "total": "font-heading text-5xl tabular-nums text-foreground",
+            "delta": "text-sm text-accent tabular-nums"
+          }
+        },
+        "figures": {
+          "variant": "ruled",
+          "parts": {
+            "item": "border-t border-foreground pt-4",
+            "label": "text-sm text-muted-foreground",
+            "value": "font-heading text-5xl md:text-6xl tabular-nums text-foreground",
+            "hint": "text-sm text-muted-foreground"
+          }
+        },
+        "brand": {
+          "variant": "name",
+          "parts": {
+            "wordmark": "font-heading text-foreground",
+            "tagline": "text-sm text-muted-foreground"
+          }
+        },
+        "navLinks": {
+          "variant": "underline",
+          "parts": {
+            "link": "text-sm text-muted-foreground hover:text-foreground",
+            "badge": "tabular-nums"
+          }
+        },
+        "accountMenu": {
+          "variant": "face",
+          "parts": {
+            "face": "font-heading text-sm bg-primary text-primary-foreground",
+            "who": "text-sm text-muted-foreground",
+            "link": "text-sm text-foreground hover:text-accent",
+            "signOut": "text-sm text-muted-foreground"
+          },
+          "face": "circle",
+          "panel": "dropdown",
+          "signedOut": "links"
+        },
+        "themeToggle": {
+          "variant": "icon",
+          "parts": {
+            "icon": "text-muted-foreground"
+          }
+        },
+        "mobileNav": {
+          "variant": "full",
+          "parts": {
+            "panel": "bg-background text-foreground",
+            "link": "font-heading text-3xl text-foreground",
+            "note": "text-sm text-muted-foreground"
+          }
+        },
+        "board": {
+          "variant": "columns",
+          "parts": {
+            "column": "bg-muted rounded-3xl",
+            "card": "bg-card border border-border rounded-2xl shadow-xl",
+            "columnTitle": "font-heading text-foreground"
+          }
+        },
+        "gantt": {
+          "variant": "roadmap",
+          "parts": {
+            "bar": "bg-foreground rounded-full",
+            "row": "border-b border-border"
+          }
+        },
+        "attachments": {
+          "variant": "list",
+          "parts": {
+            "file": "border-b border-border py-3",
+            "meta": "text-sm text-muted-foreground tabular-nums"
+          }
+        },
+        "notificationCenter": {
+          "variant": "list",
+          "parts": {
+            "item": "border-b border-border py-4",
+            "groupLabel": "text-sm text-muted-foreground tabular-nums"
+          }
+        },
+        "headerBar": {
+          "variant": "sticky",
+          "parts": {
+            "root": "bg-background text-foreground border-border"
+          }
+        },
+        "sideBar": {
+          "variant": "rail",
+          "parts": {
+            "panel": "bg-background text-foreground"
+          }
+        },
+        "slotPicker": {
+          "variant": "grid",
+          "parts": {
+            "slot": "rounded-full border border-border tabular-nums data-[state=selected]:bg-foreground data-[state=selected]:text-background",
+            "groupLabel": "text-sm text-muted-foreground"
+          }
+        }
+      },
+      "page": {
+        "wide": "max-w-[88rem] mx-auto px-6 md:px-12 py-14 md:py-24",
+        "narrow": "max-w-2xl mx-auto px-6 py-14 md:py-24"
+      },
+      "density": "spacious",
+      "emphasis": "ink"
+    },
+    "views": {
+      "dayRuler": [
+        {
+          "el": "drawing",
+          "viewBox": "0 0 120 40",
+          "shapes": [
+            {
+              "kind": "line",
+              "x1": 4,
+              "y1": 34,
+              "x2": 116,
+              "y2": 34,
+              "stroke": "current",
+              "strokeWidth": 2
+            },
+            {
+              "kind": "line",
+              "x1": 4,
+              "y1": 26,
+              "x2": 4,
+              "y2": 34,
+              "stroke": "current",
+              "strokeWidth": 2
+            },
+            {
+              "kind": "line",
+              "x1": 20,
+              "y1": 26,
+              "x2": 20,
+              "y2": 34,
+              "stroke": "current",
+              "strokeWidth": 2
+            },
+            {
+              "kind": "line",
+              "x1": 36,
+              "y1": 26,
+              "x2": 36,
+              "y2": 34,
+              "stroke": "current",
+              "strokeWidth": 2
+            },
+            {
+              "kind": "rect",
+              "x": 52,
+              "y": 6,
+              "width": 28,
+              "height": 28,
+              "rx": 6,
+              "fill": "primary",
+              "stroke": "none"
+            },
+            {
+              "kind": "line",
+              "x1": 84,
+              "y1": 26,
+              "x2": 84,
+              "y2": 34,
+              "stroke": "current",
+              "strokeWidth": 2
+            },
+            {
+              "kind": "line",
+              "x1": 100,
+              "y1": 26,
+              "x2": 100,
+              "y2": 34,
+              "stroke": "current",
+              "strokeWidth": 2
+            },
+            {
+              "kind": "line",
+              "x1": 116,
+              "y1": 26,
+              "x2": 116,
+              "y2": 34,
+              "stroke": "current",
+              "strokeWidth": 2
+            }
+          ]
+        }
+      ],
+      "apptStub": [
+        {
+          "el": "drawing",
+          "viewBox": "0 0 96 64",
+          "shapes": [
+            {
+              "kind": "rect",
+              "x": 4,
+              "y": 6,
+              "width": 88,
+              "height": 52,
+              "rx": 10,
+              "fill": "card",
+              "stroke": "foreground",
+              "strokeWidth": 2
+            },
+            {
+              "kind": "line",
+              "x1": 64,
+              "y1": 8,
+              "x2": 64,
+              "y2": 56,
+              "stroke": "border",
+              "strokeWidth": 2,
+              "strokeDasharray": "3 4"
+            },
+            {
+              "kind": "rect",
+              "x": 14,
+              "y": 20,
+              "width": 38,
+              "height": 10,
+              "rx": 5,
+              "fill": "primary",
+              "stroke": "none"
+            },
+            {
+              "kind": "line",
+              "x1": 14,
+              "y1": 42,
+              "x2": 50,
+              "y2": 42,
+              "stroke": "muted",
+              "strokeWidth": 3,
+              "round": true
+            }
+          ]
+        }
+      ]
+    },
+    "console": false
+  }
+}

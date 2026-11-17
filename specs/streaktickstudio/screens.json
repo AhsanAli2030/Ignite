@@ -1,0 +1,333 @@
+{
+  "pages": [
+    {
+      "id": "sign-in",
+      "surface": "entry",
+      "path": "/",
+      "title": "Sign in",
+      "kind": "auth",
+      "about": "Sign in to StreakTick with email and password; nothing else is public."
+    },
+    {
+      "id": "today",
+      "surface": "app",
+      "path": "/app",
+      "title": "Today",
+      "roles": "OWNER",
+      "kind": "dashboard",
+      "about": "Today's day plan: the active habits due today as a checklist with one-tap ticks, each showing its current streak, plus a progress ring of how many of today's habits are ticked. Paused and archived habits never appear.",
+      "custom": true,
+      "components": [
+        "progressRing"
+      ]
+    },
+    {
+      "id": "habits",
+      "surface": "app",
+      "path": "/app/habits",
+      "title": "Habits",
+      "roles": "OWNER",
+      "kind": "list",
+      "entity": "Habit",
+      "about": "All habits with status, due weekdays and colour; filter by status, search by name, add a habit, open one, pause, resume or archive.",
+      "lead": "Everything you are trying to do regularly, and when it is due.",
+      "empty": "No habits yet. Add your first one and start a streak."
+    },
+    {
+      "id": "habit-new",
+      "surface": "app",
+      "path": "/app/habits/new",
+      "title": "New habit",
+      "roles": "OWNER",
+      "kind": "form",
+      "entity": "Habit",
+      "about": "Create a habit: name, why/notes, due weekdays, start date and colour.",
+      "lead": "Name it, pick the days it is due and when you start."
+    },
+    {
+      "id": "habit",
+      "surface": "app",
+      "path": "/app/habits/[id]",
+      "title": "Habit",
+      "roles": "OWNER",
+      "kind": "record",
+      "entity": "Habit",
+      "about": "One habit: current and longest streak, completion rate, a calendar heatmap of ticks (heatmapCalendar) and a month calendar of due and ticked days (eventCalendar), the list of ticks, and pause, resume, archive and edit actions.",
+      "lead": "Streaks, completion rate and every tick of this habit.",
+      "custom": true,
+      "components": [
+        "heatmapCalendar",
+        "eventCalendar"
+      ]
+    },
+    {
+      "id": "habit-edit",
+      "surface": "app",
+      "path": "/app/habits/[id]/edit",
+      "title": "Edit habit",
+      "roles": "OWNER",
+      "kind": "form",
+      "entity": "Habit",
+      "about": "Edit an existing habit's name, notes, due weekdays, start date and colour.",
+      "lead": "Change the name, notes, schedule or colour."
+    },
+    {
+      "id": "history",
+      "surface": "app",
+      "path": "/app/history",
+      "title": "History",
+      "roles": "OWNER",
+      "kind": "list",
+      "entity": "CheckIn",
+      "about": "Every tick by day, filterable by habit and date, newest first; open one to correct a past day or remove it.",
+      "lead": "Every tick you have made, newest day first.",
+      "empty": "No ticks yet. Tick a habit on Today and it shows up here."
+    },
+    {
+      "id": "check-in",
+      "surface": "app",
+      "path": "/app/history/[id]",
+      "title": "Tick",
+      "roles": "OWNER",
+      "kind": "record",
+      "entity": "CheckIn",
+      "about": "A single tick: habit, day, note and when it was ticked, with edit and delete.",
+      "lead": "One habit done on one day."
+    },
+    {
+      "id": "check-in-edit",
+      "surface": "app",
+      "path": "/app/history/[id]/edit",
+      "title": "Correct a tick",
+      "roles": "OWNER",
+      "kind": "form",
+      "entity": "CheckIn",
+      "about": "Change the day or note of an existing tick.",
+      "lead": "Fix the day or note of a past tick."
+    },
+    {
+      "id": "streaks",
+      "surface": "app",
+      "path": "/app/streaks",
+      "title": "Streaks",
+      "roles": "OWNER",
+      "kind": "dashboard",
+      "about": "Leaderboard of habits ranked by current and longest streak, with a weekly completion trend of ticks.",
+      "custom": true,
+      "components": [
+        "leaderboard"
+      ]
+    },
+    {
+      "id": "inbox",
+      "surface": "app",
+      "path": "/app/notifications",
+      "title": "Notifications",
+      "roles": "OWNER",
+      "kind": "inbox",
+      "about": "Your evening summaries and other notices."
+    },
+    {
+      "id": "profile",
+      "surface": "app",
+      "path": "/app/settings",
+      "title": "Your settings",
+      "roles": "OWNER",
+      "kind": "settings",
+      "about": "Account settings: password, email, two-step sign-in, closing the account, and active sessions.",
+      "lead": "Your account, password and sign-in security."
+    }
+  ],
+  "surfaces": {
+    "entry": {
+      "layout": "storefront",
+      "access": "public",
+      "basePath": "/",
+      "home": "sign-in"
+    },
+    "app": {
+      "layout": "console",
+      "access": "OWNER",
+      "basePath": "/app",
+      "home": "today",
+      "menu": "main"
+    }
+  },
+  "navbar": {
+    "notifications": {
+      "roles": "OWNER",
+      "page": "inbox"
+    },
+    "account": {
+      "signedOut": [
+        {
+          "label": "Sign in to your streaks",
+          "page": "sign-in",
+          "icon": "Flame"
+        }
+      ],
+      "byRole": {
+        "OWNER": [
+          {
+            "label": "Your settings",
+            "page": "profile",
+            "icon": "SlidersHorizontal"
+          },
+          {
+            "label": "Notices",
+            "page": "inbox",
+            "icon": "BellRing"
+          }
+        ]
+      }
+    }
+  },
+  "footer": {
+    "note": "© StreakTick"
+  },
+  "menus": {
+    "main": [
+      {
+        "label": "Daily",
+        "items": [
+          {
+            "label": "Today",
+            "page": "today",
+            "icon": "CircleCheckBig"
+          },
+          {
+            "label": "History",
+            "page": "history",
+            "icon": "CalendarCheck"
+          }
+        ]
+      },
+      {
+        "label": "Habits",
+        "items": [
+          {
+            "label": "All habits",
+            "page": "habits",
+            "icon": "ListChecks",
+            "badge": {
+              "entity": "Habit",
+              "states": [
+                "PAUSED"
+              ]
+            }
+          },
+          {
+            "label": "New habit",
+            "page": "habit-new",
+            "icon": "Plus"
+          },
+          {
+            "label": "Streaks",
+            "page": "streaks",
+            "icon": "Flame"
+          }
+        ]
+      }
+    ]
+  },
+  "labels": {
+    "entities": {
+      "Habit": {
+        "name": "Habit",
+        "plural": "Habits",
+        "icon": "Repeat"
+      },
+      "CheckIn": {
+        "name": "Tick",
+        "plural": "Ticks",
+        "icon": "Check"
+      }
+    },
+    "states": {
+      "habitFlow": {
+        "ACTIVE": {
+          "text": "Active",
+          "tone": "success",
+          "icon": "Play"
+        },
+        "PAUSED": {
+          "text": "Paused",
+          "tone": "warning",
+          "icon": "Pause"
+        },
+        "ARCHIVED": {
+          "text": "Archived",
+          "tone": "muted",
+          "icon": "Archive"
+        }
+      }
+    }
+  },
+  "auth": {
+    "signInPage": "sign-in",
+    "landing": {
+      "OWNER": "today"
+    }
+  },
+  "entities": {
+    "Habit": {
+      "api": {
+        "list": "OWNER",
+        "detail": "OWNER",
+        "create": "OWNER",
+        "update": "OWNER"
+      },
+      "ui": {
+        "list": [
+          "name",
+          "weekdays",
+          "startDate",
+          "color"
+        ],
+        "form": [
+          "name",
+          "notes",
+          "weekdays",
+          "startDate",
+          "color"
+        ],
+        "search": [
+          "name"
+        ]
+      },
+      "detail": {
+        "include": {
+          "checkIns": [
+            "day",
+            "note",
+            "tickedAt"
+          ]
+        }
+      }
+    },
+    "CheckIn": {
+      "api": {
+        "list": "OWNER",
+        "detail": "OWNER",
+        "update": "OWNER",
+        "delete": "OWNER"
+      },
+      "ui": {
+        "list": [
+          "habit",
+          "day",
+          "note",
+          "tickedAt"
+        ],
+        "form": [
+          "day",
+          "note"
+        ],
+        "search": [
+          "note"
+        ],
+        "dateField": "day"
+      }
+    }
+  }
+}

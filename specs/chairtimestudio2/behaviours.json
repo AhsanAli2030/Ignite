@@ -1,0 +1,624 @@
+{
+  "rules": [
+    {
+      "id": "R1",
+      "text": "A dentist cannot have two appointments that overlap in time; Requested, Booked and Checked-in appointments hold their slot, Cancelled and No-show ones free it, and back-to-back appointments (one ends exactly when the next starts) are allowed.",
+      "kind": "validation",
+      "mechanism": "workflow",
+      "why": "Brief rule; a double-booked chair is the core failure of a diary."
+    },
+    {
+      "id": "R2",
+      "text": "An appointment can only be booked or moved to a time that starts and ends inside one of the dentist's working-hours periods for that weekday.",
+      "kind": "validation",
+      "mechanism": "workflow",
+      "why": "Brief rule; dentists are only available in their set hours."
+    },
+    {
+      "id": "R3",
+      "text": "An appointment can only be booked or moved to a start time in the future.",
+      "kind": "validation",
+      "mechanism": "workflow",
+      "why": "Brief rule; the past cannot be booked."
+    },
+    {
+      "id": "R4",
+      "text": "An appointment's end time is always its start time plus the treatment's duration, worked out by the app and recalculated whenever the start time or treatment changes.",
+      "kind": "computation",
+      "mechanism": "workflow",
+      "why": "Brief rule; nobody types an end time."
+    },
+    {
+      "id": "R5",
+      "text": "Patients can only ever see their own appointments and their own patient record; no patient can see another patient's appointments or details.",
+      "kind": "permission",
+      "mechanism": "capability",
+      "why": "Brief rule; patient privacy."
+    },
+    {
+      "id": "R6",
+      "text": "A patient can cancel their own Requested or Booked appointment only while it is at least 24 hours before the start; after that they must call reception, who can still cancel it.",
+      "kind": "permission",
+      "mechanism": "workflow",
+      "why": "Brief rule on late cancellation."
+    },
+    {
+      "id": "R7",
+      "text": "Dentists see only their own appointments and the patients who have appointments booked with them.",
+      "kind": "permission",
+      "mechanism": "workflow",
+      "why": "Brief rule; dentists only need their own list."
+    },
+    {
+      "id": "R8",
+      "text": "Only reception can book appointments for other people or move or change an existing appointment's time, dentist or treatment; patients and dentists cannot.",
+      "kind": "permission",
+      "mechanism": "capability",
+      "why": "Brief rule; reception keeps control of the diary."
+    },
+    {
+      "id": "R9",
+      "text": "Only the dentist on an appointment can write its visit notes.",
+      "kind": "permission",
+      "mechanism": "workflow",
+      "why": "Brief rule; clinical notes belong to the treating dentist."
+    },
+    {
+      "id": "R10",
+      "text": "An appointment a patient books online starts as Requested, is booked for that patient's own record, and holds the slot until reception confirms or declines it.",
+      "kind": "automation",
+      "mechanism": "workflow",
+      "why": "Brief rule; online requests need reception's approval."
+    },
+    {
+      "id": "R11",
+      "text": "An appointment reception books directly (for example over the phone) starts as Booked.",
+      "kind": "automation",
+      "mechanism": "workflow",
+      "why": "Reception's own bookings need no confirmation."
+    },
+    {
+      "id": "R12",
+      "text": "Only reception can confirm a Requested appointment (it becomes Booked) or decline it (it becomes Cancelled), and declining needs a note giving the reason.",
+      "kind": "permission",
+      "mechanism": "workflow",
+      "why": "Brief lifecycle: confirm and decline moves."
+    },
+    {
+      "id": "R13",
+      "text": "Cancelling an appointment, by a patient or reception, needs a note giving the reason.",
+      "kind": "validation",
+      "mechanism": "workflow",
+      "why": "Brief lifecycle: cancel needs a note."
+    },
+    {
+      "id": "R14",
+      "text": "Only reception checks a patient in (Booked to Checked in) or marks a no-show (Booked to No-show), and only the dentist on the appointment completes the visit (Checked in to Completed).",
+      "kind": "permission",
+      "mechanism": "workflow",
+      "why": "Brief lifecycle moves and roles."
+    },
+    {
+      "id": "R15",
+      "text": "Completed, Cancelled and No-show appointments are final and cannot be moved to any other status or rescheduled.",
+      "kind": "validation",
+      "mechanism": "workflow",
+      "why": "Brief lifecycle final states."
+    },
+    {
+      "id": "R16",
+      "text": "Treatments, dentists and working hours are created and changed only by the practice manager and reception; patients and dentists can only view them.",
+      "kind": "permission",
+      "mechanism": "capability",
+      "why": "Brief rules on who manages setup."
+    },
+    {
+      "id": "R17",
+      "text": "Only the practice manager invites reception and dentist accounts and manages staff accounts.",
+      "kind": "permission",
+      "mechanism": "capability",
+      "why": "Brief access settings."
+    },
+    {
+      "id": "R18",
+      "text": "Patients can only book treatments that are bookable online with dentists who are taking bookings.",
+      "kind": "validation",
+      "mechanism": "workflow",
+      "why": "The active flags on treatments and dentists exist to stop online bookings."
+    },
+    {
+      "id": "R19",
+      "text": "A working-hours period must have a start and end time written as HH:MM, and its end must be after its start.",
+      "kind": "validation",
+      "mechanism": "workflow",
+      "why": "Hours that end before they start make every booking check meaningless."
+    },
+    {
+      "id": "R20",
+      "text": "A treatment's duration must be a whole number of minutes greater than zero.",
+      "kind": "validation",
+      "mechanism": "capability",
+      "why": "End times are worked out from duration."
+    },
+    {
+      "id": "R21",
+      "text": "Practice manager, reception and dentist accounts must use two-factor sign-in.",
+      "kind": "permission",
+      "mechanism": "capability",
+      "why": "Brief access settings; staff see patient medical data."
+    },
+    {
+      "id": "R22",
+      "text": "Patients register themselves and can edit their own details; staff accounts cannot be self-registered.",
+      "kind": "permission",
+      "mechanism": "capability",
+      "why": "Brief sign-up settings."
+    },
+    {
+      "id": "R23",
+      "text": "A patient can close their own account.",
+      "kind": "permission",
+      "mechanism": "capability",
+      "why": "Brief access setting closeAccount."
+    },
+    {
+      "id": "R24",
+      "text": "The public clinic page shows only treatments that are bookable online and dentists who are taking bookings, and anyone can view it without signing in.",
+      "kind": "permission",
+      "mechanism": "capability",
+      "why": "Brief public home screen."
+    },
+    {
+      "id": "R25",
+      "text": "Booking confirmations, day-before reminders and cancellation notices to patients, dentists and reception are not sent by the app; new requests and changes show up on reception's diary and lists and on the patient's and dentist's screens.",
+      "kind": "automation",
+      "mechanism": "unsupported",
+      "why": "The app has no messaging channel and no scheduled jobs; the brief's notifications cannot be delivered."
+    }
+  ],
+  "calculations": [
+    {
+      "id": "K1",
+      "name": "Appointment end time (minutes from midnight)",
+      "formula": "startsAtMinutes + durationMinutes",
+      "examples": [
+        {
+          "given": {
+            "startsAtMinutes": 600,
+            "durationMinutes": 30
+          },
+          "expect": 630
+        },
+        {
+          "given": {
+            "startsAtMinutes": 975,
+            "durationMinutes": 45
+          },
+          "expect": 1020
+        },
+        {
+          "given": {
+            "startsAtMinutes": 990,
+            "durationMinutes": 30
+          },
+          "expect": 1020
+        }
+      ]
+    },
+    {
+      "id": "K2",
+      "name": "Hours of notice before a patient cancels (allowed when 24 or more)",
+      "formula": "(startsAtMinutes - nowMinutes) / 60",
+      "examples": [
+        {
+          "given": {
+            "startsAtMinutes": 3000,
+            "nowMinutes": 120
+          },
+          "expect": 48
+        },
+        {
+          "given": {
+            "startsAtMinutes": 1440,
+            "nowMinutes": 0
+          },
+          "expect": 24
+        },
+        {
+          "given": {
+            "startsAtMinutes": 1380,
+            "nowMinutes": 0
+          },
+          "expect": 23
+        }
+      ]
+    }
+  ],
+  "journeys": [
+    {
+      "id": "J1",
+      "role": "PATIENT",
+      "title": "Book an appointment online",
+      "steps": [
+        "Open the public clinic page and press Book now",
+        "Sign up or sign in",
+        "Choose a treatment and a dentist",
+        "Pick a free time slot",
+        "Confirm and see the appointment as Requested in My appointments"
+      ],
+      "cases": [
+        "C1",
+        "C2",
+        "C3",
+        "C4",
+        "C5",
+        "C6",
+        "C23",
+        "C27"
+      ]
+    },
+    {
+      "id": "J2",
+      "role": "PATIENT",
+      "title": "Look after my appointments",
+      "steps": [
+        "Open My appointments",
+        "See upcoming and past appointments",
+        "Cancel an upcoming one with a reason",
+        "Update my details or close my account"
+      ],
+      "cases": [
+        "C10",
+        "C11",
+        "C12",
+        "C14",
+        "C28",
+        "C29"
+      ]
+    },
+    {
+      "id": "J3",
+      "role": "RECEPTION",
+      "title": "Run the clinic diary",
+      "steps": [
+        "Open the clinic diary",
+        "Confirm or decline new requests",
+        "Book phone appointments",
+        "Drag appointments to move them",
+        "Check patients in or mark no-shows",
+        "Cancel appointments for patients who call"
+      ],
+      "cases": [
+        "C7",
+        "C8",
+        "C9",
+        "C15",
+        "C17",
+        "C18",
+        "C19",
+        "C20",
+        "C30"
+      ]
+    },
+    {
+      "id": "J4",
+      "role": "DENTIST",
+      "title": "Work through my day",
+      "steps": [
+        "Open My day",
+        "See today's appointments in order with patient details",
+        "Write visit notes",
+        "Complete each visit"
+      ],
+      "cases": [
+        "C13",
+        "C16",
+        "C18"
+      ]
+    },
+    {
+      "id": "J5",
+      "role": "PRACTICE_MANAGER",
+      "title": "Set up the practice",
+      "steps": [
+        "Invite reception and dentist accounts",
+        "Add dentists and mark whether they take bookings",
+        "Add treatments with durations and prices",
+        "Set each dentist's weekly working hours"
+      ],
+      "cases": [
+        "C21",
+        "C22",
+        "C24",
+        "C25",
+        "C26"
+      ]
+    }
+  ],
+  "cases": [
+    {
+      "id": "C1",
+      "title": "Priya requests a check-up online",
+      "rules": [
+        "R4",
+        "R10",
+        "R18"
+      ],
+      "kind": "happy",
+      "expect": "Dr. Okafor works Tuesdays 09:00–17:00. Priya books a 30-minute Check-up with him next Tuesday at 10:00. The appointment is saved for Priya's own patient record with status Requested, starts 10:00 and ends 10:30."
+    },
+    {
+      "id": "C2",
+      "title": "A requested slot is held against an overlapping booking",
+      "rules": [
+        "R1",
+        "R10"
+      ],
+      "kind": "refusal",
+      "expect": "With Priya's Requested 10:00–10:30 check-up in place, another patient tries to book Dr. Okafor next Tuesday at 10:15. The booking is refused because it overlaps, and no appointment is created."
+    },
+    {
+      "id": "C3",
+      "title": "Back-to-back appointments are allowed",
+      "rules": [
+        "R1",
+        "R4"
+      ],
+      "kind": "edge",
+      "expect": "With Priya's 10:00–10:30 appointment in place, another patient books a 30-minute check-up with Dr. Okafor next Tuesday at 10:30. It is accepted and ends at 11:00."
+    },
+    {
+      "id": "C4",
+      "title": "An appointment must finish inside working hours",
+      "rules": [
+        "R2",
+        "R4"
+      ],
+      "kind": "edge",
+      "expect": "A 30-minute check-up with Dr. Okafor next Tuesday at 16:45 (ending 17:15) is refused. The same check-up at 16:30 is accepted and ends at 17:00."
+    },
+    {
+      "id": "C5",
+      "title": "No booking on a day the dentist doesn't work",
+      "rules": [
+        "R2"
+      ],
+      "kind": "refusal",
+      "expect": "Dr. Okafor has no working hours on Wednesday. A booking with him next Wednesday at 10:00 is refused and no appointment is created."
+    },
+    {
+      "id": "C6",
+      "title": "No booking in the past",
+      "rules": [
+        "R3"
+      ],
+      "kind": "refusal",
+      "expect": "A booking with Dr. Okafor for last Tuesday at 10:00, inside his hours and free, is refused because the start time is in the past."
+    },
+    {
+      "id": "C7",
+      "title": "Reception confirms a request",
+      "rules": [
+        "R12"
+      ],
+      "kind": "happy",
+      "expect": "Marta confirms Priya's Requested check-up and its status becomes Booked. Priya cannot confirm it herself; the attempt is refused and the status stays Requested."
+    },
+    {
+      "id": "C8",
+      "title": "Declining a request needs a reason",
+      "rules": [
+        "R12",
+        "R13"
+      ],
+      "kind": "refusal",
+      "expect": "Marta tries to decline a Requested appointment with no note and is refused; the status stays Requested. She declines it again with the note 'Dentist away that day' and the status becomes Cancelled."
+    },
+    {
+      "id": "C9",
+      "title": "A cancelled appointment frees its slot",
+      "rules": [
+        "R1"
+      ],
+      "kind": "edge",
+      "expect": "After Priya's 10:00–10:30 appointment with Dr. Okafor is Cancelled, a new 30-minute booking with him next Tuesday at 10:00 is accepted."
+    },
+    {
+      "id": "C10",
+      "title": "Patient cancels with at least 24 hours' notice",
+      "rules": [
+        "R6",
+        "R13"
+      ],
+      "kind": "happy",
+      "expect": "Priya cancels her Booked filling 48 hours before it starts, giving the reason 'Away for work'. The status becomes Cancelled. Cancelling exactly 24 hours before the start is also allowed."
+    },
+    {
+      "id": "C11",
+      "title": "Patient cannot cancel within 24 hours",
+      "rules": [
+        "R6"
+      ],
+      "kind": "refusal",
+      "expect": "Priya tries to cancel her Booked appointment 23 hours before it starts and is refused; the status stays Booked. Marta then cancels it with a note and the status becomes Cancelled."
+    },
+    {
+      "id": "C12",
+      "title": "Patients see only their own records",
+      "rules": [
+        "R5"
+      ],
+      "kind": "refusal",
+      "expect": "Priya's My appointments list shows only her appointments. Opening another patient's appointment or patient record by link is refused and nothing of theirs is shown."
+    },
+    {
+      "id": "C13",
+      "title": "Dentists see only their own appointments and patients",
+      "rules": [
+        "R7"
+      ],
+      "kind": "refusal",
+      "expect": "Dr. Okafor's My day shows only appointments where he is the dentist, in start-time order. An appointment with another dentist, and a patient who has only ever booked with another dentist, are not shown to him and opening them by link is refused."
+    },
+    {
+      "id": "C14",
+      "title": "Patients and dentists cannot reschedule",
+      "rules": [
+        "R8"
+      ],
+      "kind": "refusal",
+      "expect": "Priya tries to change her Booked appointment's start time, and Dr. Okafor tries to move one of his appointments to another time; both are refused and the appointment's start and end stay the same."
+    },
+    {
+      "id": "C15",
+      "title": "Reception drags an appointment to a new time",
+      "rules": [
+        "R8",
+        "R4",
+        "R1",
+        "R2"
+      ],
+      "kind": "happy",
+      "expect": "Marta drags Priya's 30-minute 10:00 check-up to 14:00 the same day; it now starts 14:00 and ends 14:30. Dragging it onto 11:00, where Dr. Okafor already has an 11:00–11:45 filling, is refused and it stays at 14:00."
+    },
+    {
+      "id": "C16",
+      "title": "Only the treating dentist writes visit notes",
+      "rules": [
+        "R9"
+      ],
+      "kind": "refusal",
+      "expect": "Dr. Okafor writes visit notes on his appointment with Priya and they are saved. Another dentist and Marta both try to write notes on that appointment and are refused; the notes are unchanged."
+    },
+    {
+      "id": "C17",
+      "title": "Reception books a phone appointment",
+      "rules": [
+        "R11",
+        "R8"
+      ],
+      "kind": "happy",
+      "expect": "Marta books a 45-minute filling for Priya with Dr. Okafor next Thursday at 11:00. It is created with status Booked, ending 11:45, with no confirmation step."
+    },
+    {
+      "id": "C18",
+      "title": "A visit from check-in to completion",
+      "rules": [
+        "R14"
+      ],
+      "kind": "happy",
+      "expect": "Dr. Okafor tries to check Priya in and is refused. Marta checks her in and the status becomes Checked in. Marta tries to complete the visit and is refused. Dr. Okafor completes it and the status becomes Completed."
+    },
+    {
+      "id": "C19",
+      "title": "Marking a no-show",
+      "rules": [
+        "R14"
+      ],
+      "kind": "edge",
+      "expect": "Marta marks a Booked appointment as no-show and its status becomes No-show. Marking a Checked-in appointment as no-show is refused and it stays Checked in."
+    },
+    {
+      "id": "C20",
+      "title": "Final appointments cannot change",
+      "rules": [
+        "R15"
+      ],
+      "kind": "refusal",
+      "expect": "Marta tries to cancel a Completed appointment and to move a No-show appointment to another time; both are refused and their status and times are unchanged."
+    },
+    {
+      "id": "C21",
+      "title": "Who manages treatments, dentists and hours",
+      "rules": [
+        "R16"
+      ],
+      "kind": "refusal",
+      "expect": "Helen adds a 60-minute 'Hygienist clean' treatment priced £65.00 and Marta changes Dr. Okafor's Tuesday hours; both are saved. Priya and Dr. Okafor try to create a treatment and change working hours and are refused."
+    },
+    {
+      "id": "C22",
+      "title": "Only the practice manager invites staff",
+      "rules": [
+        "R17",
+        "R22"
+      ],
+      "kind": "refusal",
+      "expect": "Helen invites a new dentist and the invitation is created. Marta tries to invite a receptionist and is refused. Nobody can sign up as reception or dentist without an invitation."
+    },
+    {
+      "id": "C23",
+      "title": "Inactive treatments and dentists can't be booked online",
+      "rules": [
+        "R18"
+      ],
+      "kind": "refusal",
+      "expect": "A treatment marked not bookable online, and a dentist marked not taking bookings, are not offered to Priya, and a booking that names either is refused."
+    },
+    {
+      "id": "C24",
+      "title": "Working hours must make sense",
+      "rules": [
+        "R19"
+      ],
+      "kind": "refusal",
+      "expect": "Helen tries to save Tuesday hours for Dr. Okafor from 17:00 to 09:00, and from '9am' to 17:00; both are refused. 09:00 to 17:00 is saved."
+    },
+    {
+      "id": "C25",
+      "title": "Treatment duration must be positive",
+      "rules": [
+        "R20"
+      ],
+      "kind": "refusal",
+      "expect": "Saving a treatment with a duration of 0 minutes is refused; a duration of 15 minutes is saved."
+    },
+    {
+      "id": "C26",
+      "title": "Staff must use two-factor sign-in",
+      "rules": [
+        "R21"
+      ],
+      "kind": "edge",
+      "expect": "Marta, Dr. Okafor and Helen cannot reach any staff screen until they have set up and passed two-factor sign-in. Priya signs in with just her password."
+    },
+    {
+      "id": "C27",
+      "title": "Public clinic page",
+      "rules": [
+        "R24"
+      ],
+      "kind": "happy",
+      "expect": "A visitor who is not signed in sees the clinic page with only bookable treatments and dentists taking bookings, and a Book now button."
+    },
+    {
+      "id": "C28",
+      "title": "Patient closes their account",
+      "rules": [
+        "R23",
+        "R22"
+      ],
+      "kind": "happy",
+      "expect": "Priya updates her phone number and it is saved. She then closes her account and can no longer sign in."
+    },
+    {
+      "id": "C29",
+      "title": "Patient sees the outcome of a request on screen",
+      "rules": [
+        "R25"
+      ],
+      "kind": "edge",
+      "expect": "After Marta confirms Priya's request, Priya's My appointments shows it as Booked. No message is sent by the app."
+    },
+    {
+      "id": "C30",
+      "title": "Reception sees new requests in the diary",
+      "rules": [
+        "R25",
+        "R10"
+      ],
+      "kind": "edge",
+      "expect": "Priya's new online request appears on Marta's clinic diary and in All appointments with status Requested, ready to confirm or decline."
+    }
+  ]
+}

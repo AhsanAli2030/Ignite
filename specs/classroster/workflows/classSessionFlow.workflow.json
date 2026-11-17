@@ -1,0 +1,478 @@
+{
+  "kind": "stateMachine",
+  "name": "classSessionFlow",
+  "label": "Session",
+  "subject": "ClassSession",
+  "initial": "SCHEDULED",
+  "states": [
+    "SCHEDULED",
+    "COMPLETED",
+    "CANCELLED"
+  ],
+  "final": [
+    "COMPLETED",
+    "CANCELLED"
+  ],
+  "transitions": [
+    {
+      "action": "complete",
+      "label": "Mark completed",
+      "from": "SCHEDULED",
+      "to": "COMPLETED",
+      "roles": "TRAINER|MANAGER",
+      "pre": {
+        "where": [
+          {
+            "test": {
+              "any": [
+                {
+                  "$actor.role": "MANAGER"
+                },
+                {
+                  "$row.trainer.user": "$actor.id"
+                }
+              ]
+            },
+            "message": "Only the trainer leading this session can complete it."
+          }
+        ]
+      },
+      "effects": [
+        {
+          "set": {
+            "completedAt": "$now"
+          }
+        }
+      ],
+      "implements": [
+        "R16",
+        "R18"
+      ]
+    },
+    {
+      "action": "cancelSession",
+      "label": "Cancel session",
+      "from": "SCHEDULED",
+      "to": "CANCELLED",
+      "roles": "MANAGER",
+      "pre": {
+        "requireNote": "Why is the session cancelled?"
+      },
+      "effects": [
+        {
+          "set": {
+            "cancelReason": "$note",
+            "cancelledAt": "$now"
+          }
+        },
+        {
+          "forEach": {
+            "entity": "Booking",
+            "where": {
+              "session": "$row.id",
+              "state": [
+                "BOOKED",
+                "WAITLISTED"
+              ]
+            },
+            "limit": 1000
+          },
+          "as": "b",
+          "do": [
+            {
+              "transition": {
+                "workflow": "bookingFlow",
+                "action": "cancelBySession",
+                "target": "$b.id"
+              }
+            }
+          ]
+        }
+      ],
+      "ui": {
+        "confirm": "Cancel this session and all its bookings?",
+        "danger": true
+      },
+      "implements": [
+        "R16",
+        "R17"
+      ]
+    }
+  ],
+  "procedures": [
+    {
+      "name": "createSession",
+      "label": "Schedule a session",
+      "roles": "MANAGER",
+      "input": {
+        "gymClass": {
+          "type": "ref",
+          "entity": "GymClass",
+          "required": true,
+          "label": "Class"
+        },
+        "trainer": {
+          "type": "ref",
+          "entity": "TrainerProfile",
+          "required": true,
+          "label": "Trainer"
+        },
+        "startsAt": {
+          "type": "datetime",
+          "required": true,
+          "label": "Starts"
+        },
+        "endsAt": {
+          "type": "datetime",
+          "label": "Ends (defaults to start plus the class duration)"
+        },
+        "room": {
+          "type": "string",
+          "label": "Room"
+        },
+        "capacity": {
+          "type": "int",
+          "min": 1,
+          "max": 500,
+          "label": "Capacity (defaults to the class's)"
+        }
+      },
+      "steps": [
+        {
+          "find": "GymClass",
+          "id": "$input.gymClass",
+          "as": "gc"
+        },
+        {
+          "assert": {
+            "any": [
+              {
+                "$input.endsAt": {
+                  "isNull": true
+                }
+              },
+              {
+                "$input.endsAt": {
+                  "gt": "$input.startsAt"
+                }
+              }
+            ]
+          },
+          "message": "A session must end after it starts."
+        },
+        {
+          "create": "ClassSession",
+          "data": {
+            "gymClass": "$gc.id",
+            "trainer": "$input.trainer",
+            "startsAt": "$input.startsAt",
+            "endsAt": {
+              "coalesce": [
+                "$input.endsAt",
+                {
+                  "shift": [
+                    "$input.startsAt",
+                    {
+                      "minutes": "$gc.durationMinutes"
+                    }
+                  ]
+                }
+              ]
+            },
+            "room": "$input.room",
+            "capacity": {
+              "coalesce": [
+                "$input.capacity",
+                "$gc.defaultCapacity"
+              ]
+            }
+          },
+          "as": "ns"
+        }
+      ],
+      "returns": {
+        "id": "$ns.id",
+        "message": "Session scheduled."
+      },
+      "implements": [
+        "R19",
+        "R20"
+      ]
+    },
+    {
+      "name": "updateSession",
+      "label": "Edit session",
+      "subject": "ClassSession",
+      "roles": "MANAGER",
+      "when": [
+        "SCHEDULED"
+      ],
+      "input": {
+        "trainer": {
+          "type": "ref",
+          "entity": "TrainerProfile",
+          "label": "Trainer"
+        },
+        "startsAt": {
+          "type": "datetime",
+          "label": "Starts"
+        },
+        "endsAt": {
+          "type": "datetime",
+          "label": "Ends"
+        },
+        "room": {
+          "type": "string",
+          "label": "Room"
+        },
+        "capacity": {
+          "type": "int",
+          "min": 1,
+          "max": 500,
+          "label": "Capacity"
+        }
+      },
+      "steps": [
+        {
+          "assert": {
+            "any": [
+              {
+                "$input.capacity": {
+                  "isNull": true
+                }
+              },
+              {
+                "$input.capacity": {
+                  "gte": "$row.bookedCount"
+                }
+              }
+            ]
+          },
+          "message": "Capacity can't be lower than the places already booked."
+        },
+        {
+          "assert": {
+            "any": [
+              {
+                "$input.endsAt": {
+                  "isNull": true
+                }
+              },
+              {
+                "$input.endsAt": {
+                  "gt": {
+                    "coalesce": [
+                      "$input.startsAt",
+                      "$row.startsAt"
+                    ]
+                  }
+                }
+              }
+            ]
+          },
+          "message": "A session must end after it starts."
+        },
+        {
+          "set": {
+            "trainer": {
+              "coalesce": [
+                "$input.trainer",
+                "$row.trainer"
+              ]
+            },
+            "startsAt": {
+              "coalesce": [
+                "$input.startsAt",
+                "$row.startsAt"
+              ]
+            },
+            "endsAt": {
+              "coalesce": [
+                "$input.endsAt",
+                "$row.endsAt"
+              ]
+            },
+            "room": {
+              "coalesce": [
+                "$input.room",
+                "$row.room"
+              ]
+            },
+            "capacity": {
+              "coalesce": [
+                "$input.capacity",
+                "$row.capacity"
+              ]
+            }
+          }
+        }
+      ],
+      "ui": {
+        "successToast": "Session updated."
+      },
+      "implements": [
+        "R19",
+        "R20",
+        "R21"
+      ]
+    },
+    {
+      "name": "book",
+      "label": "Book a place",
+      "subject": "ClassSession",
+      "roles": "MEMBER",
+      "when": [
+        "SCHEDULED"
+      ],
+      "pre": {
+        "where": [
+          {
+            "test": {
+              "$row.startsAt": {
+                "gt": "$now"
+              }
+            },
+            "message": "This session has already started."
+          }
+        ],
+        "notExists": [
+          {
+            "entity": "Booking",
+            "where": {
+              "session": "$row.id",
+              "member": "$actor.memberProfile.id",
+              "state": [
+                "BOOKED",
+                "WAITLISTED"
+              ]
+            },
+            "message": "You already have a booking for this session."
+          }
+        ]
+      },
+      "steps": [
+        {
+          "find": "ClassSession",
+          "id": "$row.id",
+          "as": "s"
+        },
+        {
+          "find": "CreditPurchase",
+          "where": {
+            "member": "$actor.memberProfile.id",
+            "state": [
+              "PAID"
+            ],
+            "creditsRemaining": {
+              "gt": 0
+            },
+            "any": [
+              {
+                "expiresOn": {
+                  "isNull": true
+                }
+              },
+              {
+                "expiresOn": {
+                  "gte": "$now"
+                }
+              }
+            ]
+          },
+          "orderBy": "purchasedAt:asc",
+          "as": "pk",
+          "message": "You need a valid credit to book. Buy a credit pack first."
+        },
+        {
+          "adjust": "CreditPurchase",
+          "id": "$pk.id",
+          "field": "creditsRemaining",
+          "by": -1,
+          "min": 0,
+          "message": "You need a valid credit to book."
+        },
+        {
+          "create": "Booking",
+          "data": {
+            "session": "$row.id",
+            "member": "$actor.memberProfile.id",
+            "bookedAt": "$now",
+            "purchase": "$pk.id",
+            "counted": {
+              "if": {
+                "$s.bookedCount": {
+                  "lt": "$s.capacity"
+                }
+              },
+              "then": true,
+              "else": false
+            }
+          },
+          "as": "b"
+        },
+        {
+          "create": "CreditLedger",
+          "data": {
+            "member": "$actor.memberProfile.id",
+            "purchase": "$pk.id",
+            "booking": "$b.id",
+            "delta": -1,
+            "reason": "BOOKING"
+          }
+        },
+        {
+          "if": {
+            "$b.counted": true
+          },
+          "then": [
+            {
+              "adjust": "ClassSession",
+              "id": "$row.id",
+              "field": "bookedCount",
+              "by": 1,
+              "min": 0,
+              "max": "$s.capacity",
+              "message": "The session just filled up. Try again to join the waitlist."
+            },
+            {
+              "notify": {
+                "to": "$actor.id",
+                "title": "Booking confirmed for {date:$s.startsAt}",
+                "link": "memberBookingList",
+                "kind": "bookings"
+              }
+            }
+          ],
+          "else": [
+            {
+              "transition": {
+                "workflow": "bookingFlow",
+                "action": "waitlist",
+                "target": "$b.id"
+              }
+            }
+          ]
+        }
+      ],
+      "returns": {
+        "id": "$b.id",
+        "message": {
+          "if": {
+            "$b.counted": true
+          },
+          "then": "You're booked. See you there.",
+          "else": "The class is full: you're on the waitlist."
+        }
+      },
+      "implements": [
+        "R1",
+        "R2",
+        "R5",
+        "R8",
+        "R12",
+        "R13",
+        "R27"
+      ]
+    }
+  ]
+}

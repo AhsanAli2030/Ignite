@@ -1096,7 +1096,8 @@ function normalize(
       } else {
         // D13: a value the server keeps (never sent by a client)
         if ('computed' in def) {
-          const t = def.type ?? (typeof def.computed === 'string' && !def.computed.startsWith('$') ? 'string' : undefined);
+          // plain arithmetic ("$row.subtotal + $row.deliveryFee") compiles as the operators it means (expr.ts infixExpr)
+          const t = def.type ?? (typeof def.computed === 'string' && !def.computed.startsWith('$') && !def.computed.startsWith('(') ? 'string' : undefined);
           const cf: FieldModel = { name, type: t ?? 'int', optional: true, unique: false, system: true, derived: { kind: 'computed', expr: def.computed } };
           if (t === 'decimal') Object.assign(cf, { precision: 14, scale: 4 });
           fields.push(access(cf, def));

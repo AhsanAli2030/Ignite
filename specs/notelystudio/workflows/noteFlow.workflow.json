@@ -1,0 +1,5 @@
+{"kind": "stateMachine", "name": "noteFlow", "label": "Note", "subject": "Note", "initial": "ACTIVE", "states": ["ACTIVE", "ARCHIVED", "BIN"], "final": [], "transitions": [
+  {"action": "archive", "label": "Archive", "from": ["ACTIVE"], "to": "ARCHIVED", "roles": "OWNER", "ui": {"successToast": "Note archived."}},
+  {"action": "restore", "label": "Restore", "from": ["ARCHIVED", "BIN"], "to": "ACTIVE", "roles": "OWNER", "ui": {"successToast": "Note restored."}},
+  {"action": "moveToBin", "label": "Move to bin", "from": ["ACTIVE", "ARCHIVED"], "to": "BIN", "roles": "OWNER", "ui": {"confirm": "Move this note to the bin?", "successToast": "Moved to the bin."}}
+]}

@@ -1,0 +1,1480 @@
+{
+  "actors": {},
+  "cases": [
+    {
+      "id": "C1",
+      "title": "Fan buys a general admission ticket and pays",
+      "rules": [
+        "R4",
+        "R6",
+        "R11"
+      ],
+      "actors": {
+        "f": {
+          "register": true
+        }
+      },
+      "steps": [
+        {
+          "as": "f",
+          "do": "placeOrder",
+          "with": {
+            "ticketType": "ref:TicketType:id=seed-ticket-type-1",
+            "quantity": 1,
+            "buyerName": "Priya Test",
+            "buyerEmail": "p{uid}@example.com"
+          },
+          "save": "order",
+          "check": [
+            {
+              "path": "$order.total",
+              "equals": 15900
+            }
+          ]
+        },
+        {
+          "as": "f",
+          "do": "orderFlow.pay",
+          "on": "$order"
+        },
+        {
+          "read": "Order",
+          "on": "$order",
+          "as": "f",
+          "save": "paid",
+          "check": [
+            {
+              "path": "$paid.state",
+              "equals": "PAID"
+            },
+            {
+              "path": "$paid.total",
+              "equals": 15900
+            },
+            {
+              "path": "$paid.paidAt",
+              "isNull": false
+            }
+          ]
+        },
+        {
+          "list": "Ticket",
+          "query": {
+            "order": "$order.id"
+          },
+          "as": "f",
+          "save": "tix",
+          "check": [
+            {
+              "path": "$tix.total",
+              "equals": 1
+            }
+          ]
+        }
+      ],
+      "browser": true
+    },
+    {
+      "id": "C6",
+      "title": "Over the max per order",
+      "rules": [
+        "R8"
+      ],
+      "actors": {
+        "f": {
+          "register": true
+        }
+      },
+      "steps": [
+        {
+          "as": "f",
+          "do": "placeOrder",
+          "with": {
+            "ticketType": "ref:TicketType:id=seed-ticket-type-1",
+            "quantity": 2,
+            "buyerName": "Priya Test",
+            "buyerEmail": "p{uid}@example.com"
+          },
+          "expect": "refused"
+        },
+        {
+          "as": "f",
+          "do": "placeOrder",
+          "with": {
+            "ticketType": "ref:TicketType:id=seed-ticket-type-1",
+            "quantity": 1,
+            "buyerName": "Priya Test",
+            "buyerEmail": "p{uid}@example.com"
+          },
+          "save": "order",
+          "check": [
+            {
+              "path": "$order.total",
+              "equals": 15900
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "C10",
+      "title": "Order with no tickets",
+      "rules": [
+        "R8"
+      ],
+      "actors": {
+        "f": {
+          "register": true
+        }
+      },
+      "steps": [
+        {
+          "as": "f",
+          "do": "placeOrder",
+          "with": {
+            "ticketType": "ref:TicketType:id=seed-ticket-type-1",
+            "quantity": 0,
+            "buyerName": "Priya Test",
+            "buyerEmail": "p{uid}@example.com"
+          },
+          "expect": "refused"
+        }
+      ]
+    },
+    {
+      "id": "C12",
+      "title": "Valid ticket is scanned in",
+      "rules": [
+        "R1",
+        "R28"
+      ],
+      "actors": {
+        "f": {
+          "register": true
+        },
+        "d": {
+          "role": "DOOR_STAFF"
+        }
+      },
+      "steps": [
+        {
+          "as": "f",
+          "do": "placeOrder",
+          "with": {
+            "ticketType": "ref:TicketType:id=seed-ticket-type-1",
+            "quantity": 1,
+            "buyerName": "Priya Test",
+            "buyerEmail": "p{uid}@example.com"
+          },
+          "save": "order"
+        },
+        {
+          "as": "f",
+          "do": "orderFlow.pay",
+          "on": "$order"
+        },
+        {
+          "list": "Ticket",
+          "query": {
+            "order": "$order.id"
+          },
+          "as": "f",
+          "save": "tix",
+          "check": [
+            {
+              "path": "$tix.total",
+              "equals": 1
+            },
+            {
+              "path": "$tix.data.0.state",
+              "equals": "VALID"
+            }
+          ]
+        },
+        {
+          "as": "d",
+          "do": "ticketFlow.scanIn",
+          "on": "$tix.data.0"
+        },
+        {
+          "read": "Ticket",
+          "on": "$tix.data.0",
+          "as": "d",
+          "save": "t",
+          "check": [
+            {
+              "path": "$t.state",
+              "equals": "SCANNED"
+            },
+            {
+              "path": "$t.scannedAt",
+              "isNull": false
+            }
+          ]
+        }
+      ],
+      "browser": true
+    },
+    {
+      "id": "C26",
+      "title": "Abandoned order is expired",
+      "rules": [
+        "R23"
+      ],
+      "actors": {
+        "f": {
+          "register": true
+        },
+        "m": {
+          "role": "ORGANISER"
+        }
+      },
+      "steps": [
+        {
+          "as": "f",
+          "do": "placeOrder",
+          "with": {
+            "ticketType": "seed-ticket-type-1",
+            "quantity": 1,
+            "buyerName": "Test Buyer",
+            "buyerEmail": "buyer{uid}@example.com"
+          },
+          "save": "o"
+        },
+        {
+          "as": "m",
+          "do": "orderFlow.expire",
+          "on": "$o",
+          "save": "e",
+          "check": [
+            {
+              "path": "$e.state",
+              "equals": "EXPIRED"
+            }
+          ]
+        },
+        {
+          "list": "Ticket",
+          "query": {
+            "order": "$o.id"
+          },
+          "as": "m",
+          "save": "t",
+          "check": [
+            {
+              "path": "$t.total",
+              "equals": 0
+            }
+          ]
+        },
+        {
+          "as": "m",
+          "do": "orderFlow.pay",
+          "on": "$o",
+          "expect": "refused"
+        },
+        {
+          "as": "f",
+          "do": "placeOrder",
+          "with": {
+            "ticketType": "seed-ticket-type-1",
+            "quantity": 1,
+            "buyerName": "Test Buyer",
+            "buyerEmail": "buyer{uid}b@example.com"
+          },
+          "save": "o2"
+        },
+        {
+          "as": "m",
+          "do": "orderFlow.pay",
+          "on": "$o2",
+          "save": "p",
+          "check": [
+            {
+              "path": "$p.state",
+              "equals": "PAID"
+            }
+          ]
+        },
+        {
+          "as": "m",
+          "do": "orderFlow.expire",
+          "on": "$o2",
+          "expect": "refused"
+        }
+      ]
+    },
+    {
+      "id": "C33",
+      "title": "Sold out gig cannot be bought",
+      "rules": [
+        "R7",
+        "R20"
+      ],
+      "actors": {
+        "f": {
+          "register": true
+        }
+      },
+      "steps": [
+        {
+          "read": "Event",
+          "on": "ref:Event:slug=velvet-static-live",
+          "as": "f",
+          "save": "ev",
+          "check": [
+            {
+              "path": "$ev.state",
+              "equals": "SOLD_OUT"
+            }
+          ]
+        },
+        {
+          "as": "f",
+          "do": "placeOrder",
+          "with": {
+            "ticketType": "seed-ticket-type-2",
+            "quantity": 1,
+            "buyerName": "Test Buyer",
+            "buyerEmail": "buyer{uid}@example.com"
+          },
+          "expect": "refused"
+        }
+      ]
+    },
+    {
+      "id": "C32",
+      "title": "Cancel without a note",
+      "rules": [
+        "R19"
+      ],
+      "actors": {
+        "m": {
+          "role": "ORGANISER"
+        }
+      },
+      "steps": [
+        {
+          "as": "m",
+          "do": "eventFlow.cancel",
+          "on": "ref:Event:slug=the-lantern-club-folk-night",
+          "with": {},
+          "expect": "refused"
+        },
+        {
+          "read": "Event",
+          "on": "ref:Event:slug=the-lantern-club-folk-night",
+          "as": "m",
+          "save": "ev",
+          "check": [
+            {
+              "path": "$ev.state",
+              "equals": "DRAFT"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "C30",
+      "title": "Only the organiser manages gigs",
+      "rules": [
+        "R16"
+      ],
+      "actors": {
+        "f": {
+          "register": true
+        },
+        "d": {
+          "role": "DOOR_STAFF"
+        }
+      },
+      "steps": [
+        {
+          "as": "f",
+          "do": "eventFlow.publish",
+          "on": "ref:Event:slug=hollow-pines-album-launch",
+          "expect": 403
+        },
+        {
+          "as": "d",
+          "do": "eventFlow.publish",
+          "on": "ref:Event:slug=hollow-pines-album-launch",
+          "expect": 403
+        },
+        {
+          "as": "f",
+          "do": "eventFlow.cancel",
+          "on": "ref:Event:slug=hollow-pines-album-launch",
+          "with": {
+            "note": "Nope"
+          },
+          "expect": 403
+        },
+        {
+          "as": "d",
+          "do": "eventFlow.cancel",
+          "on": "ref:Event:slug=hollow-pines-album-launch",
+          "with": {
+            "note": "Nope"
+          },
+          "expect": 403
+        },
+        {
+          "read": "Event",
+          "on": "ref:Event:slug=hollow-pines-album-launch",
+          "as": "d",
+          "save": "ev",
+          "check": [
+            {
+              "path": "$ev.state",
+              "equals": "DRAFT"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "C13",
+      "title": "Ticket scanned a second time",
+      "rules": [
+        "R1"
+      ],
+      "actors": {
+        "f": {
+          "register": true
+        },
+        "d": {
+          "role": "DOOR_STAFF"
+        }
+      },
+      "steps": [
+        {
+          "as": "f",
+          "do": "placeOrder",
+          "with": {
+            "ticketType": "ref:TicketType:name=Student concession",
+            "quantity": 1,
+            "buyerName": "Fan {uid}",
+            "buyerEmail": "c13{uid}@example.com"
+          },
+          "save": "o"
+        },
+        {
+          "as": "f",
+          "do": "orderFlow.pay",
+          "on": "$o"
+        },
+        {
+          "list": "Ticket",
+          "query": {
+            "order": "$o.id"
+          },
+          "as": "d",
+          "save": "t"
+        },
+        {
+          "as": "d",
+          "do": "ticketFlow.scanIn",
+          "on": "$t.data.0"
+        },
+        {
+          "read": "Ticket",
+          "on": "$t.data.0",
+          "as": "d",
+          "save": "s1",
+          "check": [
+            {
+              "path": "$s1.state",
+              "equals": "SCANNED"
+            },
+            {
+              "path": "$s1.scannedAt",
+              "isNull": false
+            }
+          ]
+        },
+        {
+          "read": "Event",
+          "on": "$s1.eventId",
+          "as": "d",
+          "save": "e1"
+        },
+        {
+          "as": "d",
+          "do": "ticketFlow.scanIn",
+          "on": "$t.data.0",
+          "expect": "refused"
+        },
+        {
+          "read": "Ticket",
+          "on": "$t.data.0",
+          "as": "d",
+          "save": "s2",
+          "check": [
+            {
+              "path": "$s2.state",
+              "equals": "SCANNED"
+            },
+            {
+              "path": "$s2.scannedAt",
+              "equals": "$s1.scannedAt"
+            }
+          ]
+        },
+        {
+          "read": "Event",
+          "on": "$s1.eventId",
+          "as": "d",
+          "save": "e2",
+          "check": [
+            {
+              "path": "$e2.checkedIn",
+              "equals": "$e1.checkedIn"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "C14",
+      "title": "Void ticket at the door",
+      "rules": [
+        "R21",
+        "R18"
+      ],
+      "actors": {
+        "f": {
+          "register": true
+        },
+        "o": {
+          "role": "ORGANISER"
+        },
+        "d": {
+          "role": "DOOR_STAFF"
+        }
+      },
+      "steps": [
+        {
+          "as": "f",
+          "do": "placeOrder",
+          "with": {
+            "ticketType": "ref:TicketType:name=Student concession",
+            "quantity": 1,
+            "buyerName": "Fan {uid}",
+            "buyerEmail": "c14{uid}@example.com"
+          },
+          "save": "ord"
+        },
+        {
+          "as": "f",
+          "do": "orderFlow.pay",
+          "on": "$ord"
+        },
+        {
+          "as": "o",
+          "do": "orderFlow.refund",
+          "on": "$ord",
+          "with": {
+            "note": "Refunded manually"
+          }
+        },
+        {
+          "list": "Ticket",
+          "query": {
+            "order": "$ord.id"
+          },
+          "as": "d",
+          "save": "t"
+        },
+        {
+          "read": "Ticket",
+          "on": "$t.data.0",
+          "as": "d",
+          "save": "s0",
+          "check": [
+            {
+              "path": "$s0.state",
+              "equals": "VOID"
+            }
+          ]
+        },
+        {
+          "read": "Event",
+          "on": "$s0.eventId",
+          "as": "d",
+          "save": "e1"
+        },
+        {
+          "as": "d",
+          "do": "ticketFlow.scanIn",
+          "on": "$t.data.0",
+          "expect": "refused"
+        },
+        {
+          "read": "Ticket",
+          "on": "$t.data.0",
+          "as": "d",
+          "save": "s1",
+          "check": [
+            {
+              "path": "$s1.state",
+              "equals": "VOID"
+            }
+          ]
+        },
+        {
+          "read": "Event",
+          "on": "$s0.eventId",
+          "as": "d",
+          "save": "e2",
+          "check": [
+            {
+              "path": "$e2.checkedIn",
+              "equals": "$e1.checkedIn"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "C18",
+      "title": "Refund refused after a scan",
+      "rules": [
+        "R17"
+      ],
+      "actors": {
+        "f": {
+          "register": true
+        },
+        "o": {
+          "role": "ORGANISER"
+        }
+      },
+      "steps": [
+        {
+          "as": "f",
+          "do": "placeOrder",
+          "with": {
+            "ticketType": "ref:TicketType:name=Student concession",
+            "quantity": 2,
+            "buyerName": "Fan {uid}",
+            "buyerEmail": "c18{uid}@example.com"
+          },
+          "save": "ord"
+        },
+        {
+          "as": "f",
+          "do": "orderFlow.pay",
+          "on": "$ord"
+        },
+        {
+          "list": "Ticket",
+          "query": {
+            "order": "$ord.id"
+          },
+          "as": "o",
+          "save": "t"
+        },
+        {
+          "as": "o",
+          "do": "ticketFlow.scanIn",
+          "on": "$t.data.0"
+        },
+        {
+          "as": "o",
+          "do": "orderFlow.refund",
+          "on": "$ord",
+          "with": {
+            "note": "Changed mind"
+          },
+          "expect": "refused"
+        },
+        {
+          "read": "Order",
+          "on": "$ord",
+          "as": "o",
+          "save": "after",
+          "check": [
+            {
+              "path": "$after.state",
+              "equals": "PAID"
+            }
+          ]
+        },
+        {
+          "read": "Ticket",
+          "on": "$t.data.0",
+          "as": "o",
+          "save": "a",
+          "check": [
+            {
+              "path": "$a.state",
+              "equals": "SCANNED"
+            }
+          ]
+        },
+        {
+          "read": "Ticket",
+          "on": "$t.data.1",
+          "as": "o",
+          "save": "b",
+          "check": [
+            {
+              "path": "$b.state",
+              "equals": "VALID"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "C19",
+      "title": "Refund refused for an unpaid order or without a note",
+      "rules": [
+        "R17",
+        "R23"
+      ],
+      "actors": {
+        "f": {
+          "register": true
+        },
+        "o": {
+          "role": "ORGANISER"
+        }
+      },
+      "steps": [
+        {
+          "as": "f",
+          "do": "placeOrder",
+          "with": {
+            "ticketType": "ref:TicketType:name=Student concession",
+            "quantity": 1,
+            "buyerName": "Fan {uid}",
+            "buyerEmail": "c19a{uid}@example.com"
+          },
+          "save": "pending"
+        },
+        {
+          "as": "o",
+          "do": "orderFlow.refund",
+          "on": "$pending",
+          "with": {
+            "note": "Refund please"
+          },
+          "expect": "refused"
+        },
+        {
+          "as": "o",
+          "do": "orderFlow.expire",
+          "on": "$pending"
+        },
+        {
+          "as": "o",
+          "do": "orderFlow.refund",
+          "on": "$pending",
+          "with": {
+            "note": "Refund please"
+          },
+          "expect": "refused"
+        },
+        {
+          "read": "Order",
+          "on": "$pending",
+          "as": "o",
+          "save": "p",
+          "check": [
+            {
+              "path": "$p.state",
+              "equals": "EXPIRED"
+            }
+          ]
+        },
+        {
+          "as": "f",
+          "do": "placeOrder",
+          "with": {
+            "ticketType": "ref:TicketType:name=Student concession",
+            "quantity": 1,
+            "buyerName": "Fan {uid}",
+            "buyerEmail": "c19b{uid}@example.com"
+          },
+          "save": "paid"
+        },
+        {
+          "as": "f",
+          "do": "orderFlow.pay",
+          "on": "$paid"
+        },
+        {
+          "as": "o",
+          "do": "orderFlow.refund",
+          "on": "$paid",
+          "with": {},
+          "expect": "refused"
+        },
+        {
+          "read": "Order",
+          "on": "$paid",
+          "as": "o",
+          "save": "q",
+          "check": [
+            {
+              "path": "$q.state",
+              "equals": "PAID"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "C20",
+      "title": "Only the organiser can refund",
+      "rules": [
+        "R17",
+        "R15",
+        "R14"
+      ],
+      "actors": {
+        "f": {
+          "register": true
+        },
+        "d": {
+          "role": "DOOR_STAFF"
+        },
+        "o": {
+          "role": "ORGANISER"
+        }
+      },
+      "steps": [
+        {
+          "as": "f",
+          "do": "placeOrder",
+          "with": {
+            "ticketType": "ref:TicketType:name=Student concession",
+            "quantity": 1,
+            "buyerName": "Fan {uid}",
+            "buyerEmail": "c20{uid}@example.com"
+          },
+          "save": "ord"
+        },
+        {
+          "as": "f",
+          "do": "orderFlow.pay",
+          "on": "$ord"
+        },
+        {
+          "as": "f",
+          "do": "orderFlow.refund",
+          "on": "$ord",
+          "with": {
+            "note": "I want my money back"
+          },
+          "expect": 403
+        },
+        {
+          "as": "d",
+          "do": "orderFlow.refund",
+          "on": "$ord",
+          "with": {
+            "note": "Door refund"
+          },
+          "expect": 403
+        },
+        {
+          "read": "Order",
+          "on": "$ord",
+          "as": "o",
+          "save": "after",
+          "check": [
+            {
+              "path": "$after.state",
+              "equals": "PAID"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "C21",
+      "title": "Door staff cannot see sales",
+      "rules": [
+        "R15"
+      ],
+      "actors": {
+        "d": {
+          "role": "DOOR_STAFF"
+        }
+      },
+      "steps": [
+        {
+          "list": "Order",
+          "query": {},
+          "as": "d",
+          "expect": 403
+        },
+        {
+          "list": "TicketType",
+          "query": {},
+          "as": "d",
+          "expect": 403
+        },
+        {
+          "list": "OrderLine",
+          "query": {},
+          "as": "d",
+          "expect": 403
+        }
+      ]
+    },
+    {
+      "id": "C24",
+      "title": "Fan cannot see other fans' tickets",
+      "rules": [
+        "R14"
+      ],
+      "actors": {
+        "a": {
+          "register": true
+        },
+        "b": {
+          "register": true
+        }
+      },
+      "steps": [
+        {
+          "as": "a",
+          "do": "placeOrder",
+          "with": {
+            "ticketType": "ref:TicketType:name=Student concession",
+            "quantity": 1,
+            "buyerName": "Fan {uid}",
+            "buyerEmail": "c24{uid}@example.com"
+          },
+          "save": "ord"
+        },
+        {
+          "as": "a",
+          "do": "orderFlow.pay",
+          "on": "$ord"
+        },
+        {
+          "list": "Ticket",
+          "query": {
+            "order": "$ord.id"
+          },
+          "as": "a",
+          "save": "t"
+        },
+        {
+          "read": "Order",
+          "on": "$ord",
+          "as": "b",
+          "expect": 403
+        },
+        {
+          "read": "Ticket",
+          "on": "$t.data.0",
+          "as": "b",
+          "expect": 403
+        },
+        {
+          "list": "Order",
+          "query": {},
+          "as": "b",
+          "save": "mine",
+          "check": [
+            {
+              "path": "$mine.total",
+              "equals": 0
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "C36",
+      "title": "Organiser voids a lost ticket",
+      "rules": [
+        "R22",
+        "R2"
+      ],
+      "actors": {
+        "f": {
+          "register": true
+        },
+        "m": {
+          "role": "ORGANISER"
+        },
+        "d": {
+          "role": "DOOR_STAFF"
+        }
+      },
+      "steps": [
+        {
+          "as": "f",
+          "do": "placeOrder",
+          "with": {
+            "ticketType": "seed-ticket-type-1",
+            "quantity": 1,
+            "buyerName": "Test Buyer",
+            "buyerEmail": "buyer{uid}@example.com"
+          },
+          "save": "o"
+        },
+        {
+          "as": "m",
+          "do": "orderFlow.pay",
+          "on": "$o"
+        },
+        {
+          "list": "Ticket",
+          "query": {
+            "order": "$o.id"
+          },
+          "as": "m",
+          "save": "ts",
+          "check": [
+            {
+              "path": "$ts.total",
+              "equals": 1
+            }
+          ]
+        },
+        {
+          "as": "m",
+          "do": "ticketFlow.voidTicket",
+          "on": "$ts.data.0",
+          "with": {},
+          "expect": "refused"
+        },
+        {
+          "as": "d",
+          "do": "ticketFlow.voidTicket",
+          "on": "$ts.data.0",
+          "with": {
+            "note": "Reported lost"
+          },
+          "expect": 403
+        },
+        {
+          "as": "m",
+          "do": "ticketFlow.voidTicket",
+          "on": "$ts.data.0",
+          "with": {
+            "note": "Reported lost"
+          },
+          "save": "v",
+          "check": [
+            {
+              "path": "$v.state",
+              "equals": "VOID"
+            }
+          ]
+        },
+        {
+          "as": "f",
+          "do": "placeOrder",
+          "with": {
+            "ticketType": "seed-ticket-type-1",
+            "quantity": 1,
+            "buyerName": "Test Buyer",
+            "buyerEmail": "buyer{uid}b@example.com"
+          },
+          "save": "o2"
+        },
+        {
+          "as": "m",
+          "do": "orderFlow.pay",
+          "on": "$o2"
+        },
+        {
+          "list": "Ticket",
+          "query": {
+            "order": "$o2.id"
+          },
+          "as": "m",
+          "save": "ts2"
+        },
+        {
+          "as": "d",
+          "do": "ticketFlow.scanIn",
+          "on": "$ts2.data.0"
+        },
+        {
+          "as": "m",
+          "do": "ticketFlow.voidTicket",
+          "on": "$ts2.data.0",
+          "with": {
+            "note": "Reported lost"
+          },
+          "expect": "refused"
+        }
+      ]
+    },
+    {
+      "id": "C17",
+      "title": "Organiser refunds an unscanned order",
+      "rules": [
+        "R17",
+        "R18",
+        "R2"
+      ],
+      "actors": {
+        "f": {
+          "register": true
+        },
+        "o": {
+          "role": "ORGANISER"
+        }
+      },
+      "steps": [
+        {
+          "as": "f",
+          "do": "placeOrder",
+          "with": {
+            "ticketType": "ref:TicketType:name=Student concession",
+            "quantity": 2,
+            "buyerName": "Fan {uid}",
+            "buyerEmail": "c17{uid}@example.com"
+          },
+          "save": "ord"
+        },
+        {
+          "as": "f",
+          "do": "orderFlow.pay",
+          "on": "$ord"
+        },
+        {
+          "read": "Order",
+          "on": "$ord",
+          "as": "o",
+          "save": "paid",
+          "check": [
+            {
+              "path": "$paid.state",
+              "equals": "PAID"
+            },
+            {
+              "path": "$paid.total",
+              "equals": 4800
+            }
+          ]
+        },
+        {
+          "as": "o",
+          "do": "orderFlow.refund",
+          "on": "$ord",
+          "with": {
+            "note": "Can't make it"
+          }
+        },
+        {
+          "read": "Order",
+          "on": "$ord",
+          "as": "o",
+          "save": "after",
+          "check": [
+            {
+              "path": "$after.state",
+              "equals": "REFUNDED"
+            },
+            {
+              "path": "$after.refundedAt",
+              "isNull": false
+            }
+          ]
+        },
+        {
+          "list": "Ticket",
+          "query": {
+            "order": "$ord.id"
+          },
+          "as": "o",
+          "save": "t",
+          "check": [
+            {
+              "path": "$t.total",
+              "equals": 2
+            },
+            {
+              "path": "$t.data.0.state",
+              "equals": "VOID"
+            },
+            {
+              "path": "$t.data.1.state",
+              "equals": "VOID"
+            }
+          ]
+        }
+      ],
+      "browser": true
+    },
+    {
+      "id": "C9",
+      "title": "Cancelled gig cannot be bought",
+      "rules": [
+        "R7",
+        "R27"
+      ],
+      "actors": {
+        "org": {
+          "role": "ORGANISER"
+        },
+        "f": {
+          "register": true
+        }
+      },
+      "steps": [
+        {
+          "as": "org",
+          "do": "eventFlow.cancel",
+          "on": "ref:Event:slug=velvet-static-live",
+          "with": {
+            "note": "Headliner unwell"
+          }
+        },
+        {
+          "as": "f",
+          "do": "placeOrder",
+          "with": {
+            "ticketType": "ref:TicketType:id=seed-ticket-type-2",
+            "quantity": 1,
+            "buyerName": "Test Buyer",
+            "buyerEmail": "buyer{uid}@example.com"
+          },
+          "expect": "refused"
+        }
+      ]
+    },
+    {
+      "id": "C25",
+      "title": "Ticket codes are unique and not guessable",
+      "rules": [
+        "R6"
+      ],
+      "actors": {
+        "f": {
+          "register": true
+        }
+      },
+      "steps": [
+        {
+          "as": "f",
+          "do": "placeOrder",
+          "with": {
+            "ticketType": "ref:TicketType:name=Student concession",
+            "quantity": 4,
+            "buyerName": "Test Buyer",
+            "buyerEmail": "buyer{uid}@example.com",
+            "card": "4242424242424242"
+          },
+          "save": "paid"
+        },
+        {
+          "list": "Ticket",
+          "query": {
+            "order": "$paid.id"
+          },
+          "as": "f",
+          "save": "tix",
+          "check": [
+            {
+              "path": "$tix.total",
+              "equals": 4
+            }
+          ]
+        },
+        {
+          "as": "f",
+          "do": "placeOrder",
+          "with": {
+            "ticketType": "ref:TicketType:name=Student concession",
+            "quantity": 1,
+            "buyerName": "Test Buyer",
+            "buyerEmail": "buyer{uid}@example.com"
+          },
+          "save": "pending"
+        },
+        {
+          "list": "Ticket",
+          "query": {
+            "order": "$pending.id"
+          },
+          "as": "f",
+          "save": "none",
+          "check": [
+            {
+              "path": "$none.total",
+              "equals": 0
+            }
+          ]
+        }
+      ],
+      "browser": true
+    },
+    {
+      "id": "C31",
+      "title": "Organiser cancels a gig",
+      "rules": [
+        "R19"
+      ],
+      "actors": {
+        "f": {
+          "register": true
+        },
+        "m": {
+          "role": "ORGANISER"
+        }
+      },
+      "steps": [
+        {
+          "as": "f",
+          "do": "placeOrder",
+          "with": {
+            "ticketType": "ref:TicketType:name=Student concession",
+            "quantity": 2,
+            "buyerName": "Fan One",
+            "buyerEmail": "one{uid}@example.com"
+          },
+          "save": "o1"
+        },
+        {
+          "as": "f",
+          "do": "placeOrder",
+          "with": {
+            "ticketType": "ref:TicketType:name=Student concession",
+            "quantity": 2,
+            "buyerName": "Fan Two",
+            "buyerEmail": "two{uid}@example.com"
+          },
+          "save": "o2"
+        },
+        {
+          "as": "f",
+          "do": "placeOrder",
+          "with": {
+            "ticketType": "ref:TicketType:name=Student concession",
+            "quantity": 1,
+            "buyerName": "Fan Three",
+            "buyerEmail": "three{uid}@example.com"
+          },
+          "save": "o3"
+        },
+        {
+          "as": "f",
+          "do": "orderFlow.pay",
+          "on": "$o1"
+        },
+        {
+          "as": "f",
+          "do": "orderFlow.pay",
+          "on": "$o2"
+        },
+        {
+          "as": "f",
+          "do": "orderFlow.pay",
+          "on": "$o3"
+        },
+        {
+          "as": "m",
+          "do": "eventFlow.cancel",
+          "on": "ref:Event:slug=rivers-rust-acoustic-evening",
+          "with": {
+            "note": "Venue flooded"
+          },
+          "save": "ev",
+          "check": [
+            {
+              "path": "$ev.state",
+              "equals": "CANCELLED"
+            }
+          ]
+        },
+        {
+          "list": "Ticket",
+          "query": {
+            "order": "$o1.id"
+          },
+          "as": "m",
+          "save": "t1",
+          "check": [
+            {
+              "path": "$t1.total",
+              "equals": 2
+            }
+          ]
+        },
+        {
+          "read": "Order",
+          "on": "$o1",
+          "as": "m",
+          "save": "r1",
+          "check": [
+            {
+              "path": "$r1.refundDue",
+              "equals": true
+            }
+          ]
+        },
+        {
+          "read": "Order",
+          "on": "$o2",
+          "as": "m",
+          "save": "r2",
+          "check": [
+            {
+              "path": "$r2.refundDue",
+              "equals": true
+            }
+          ]
+        },
+        {
+          "read": "Order",
+          "on": "$o3",
+          "as": "m",
+          "save": "r3",
+          "check": [
+            {
+              "path": "$r3.refundDue",
+              "equals": true
+            }
+          ]
+        },
+        {
+          "as": "m",
+          "do": "orderFlow.refund",
+          "on": "$o1",
+          "with": {
+            "note": "Refunded manually"
+          }
+        },
+        {
+          "read": "Order",
+          "on": "$o1",
+          "as": "m",
+          "save": "a1",
+          "check": [
+            {
+              "path": "$a1.refundDue",
+              "equals": false
+            }
+          ]
+        },
+        {
+          "read": "Order",
+          "on": "$o2",
+          "as": "m",
+          "save": "a2",
+          "check": [
+            {
+              "path": "$a2.refundDue",
+              "equals": true
+            }
+          ]
+        }
+      ],
+      "browser": true
+    }
+  ]
+}

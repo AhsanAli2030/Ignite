@@ -6,7 +6,7 @@
 'use client';
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { Brief, BriefPatch, Coverage, DesignTokens, InterviewEvent, LintItem, LiveEvent, RawEntity, RawRole, RawWorkflow, ScreensPlan, SiteBrief, SiteCoverage, StoredJobEvent } from 'studio-shared';
+import type { AnswersBody, Brief, BriefPatch, Coverage, DesignTokens, InterviewEvent, LintItem, LiveEvent, RawEntity, RawRole, RawWorkflow, ScreensPlan, SiteBrief, SiteCoverage, StoredJobEvent } from 'studio-shared';
 import type { BriefVersion, Container, Job, Message, Project, Settings, SpecNode } from '@/lib/mock/studio/schemas';
 import type { OutboxMessage, SiteAssetView, SiteBriefVersion, SiteView } from '@/lib/mock/studio/site/schemas';
 import { renewSession } from '@/lib/services/session';
@@ -95,7 +95,8 @@ export const useProject = (slug: string) =>
     queryFn: () => call<Project>(`/projects/${slug}`),
     refetchInterval: (q) => (q.state.data?.thinking ? 1500 : isWorking(q.state.data) ? 2000 : 4000),
   });
-export const useMessages = (slug: string) => useQuery({ queryKey: keys.messages(slug), queryFn: () => call<Message[]>(`/projects/${slug}/messages`) });
+export const useMessages = (slug: string, live = false) =>
+  useQuery({ queryKey: keys.messages(slug), queryFn: () => call<Message[]>(`/projects/${slug}/messages`), refetchInterval: live ? 2000 : false });
 export const useBrief = (slug: string, version?: number) =>
   useQuery({ queryKey: keys.brief(slug, version), queryFn: () => call<BriefView>(`/projects/${slug}/brief${version ? `?version=${version}` : ''}`) });
 export const useJobs = (slug: string) => useQuery({ queryKey: keys.jobs(slug), queryFn: () => call<Job[]>(`/projects/${slug}/jobs`), refetchInterval: 3000 });
@@ -109,6 +110,9 @@ export type SpecModelView = {
   entities: RawEntity[];
   workflows: RawWorkflow[];
   hasFrontend: boolean;
+  /** Chat between people, and the app's pages and header: with entities and workflows they decide the built-in tables. */
+  chat?: boolean;
+  ui?: unknown;
   /** The app's look (from its manifest): chosen in the Spec stage, or by an older build. */
   look?: DesignTokens | null;
   /** The direction the look was drawn from (specs/<slug>/look.json), when the Spec stage chose it. */
@@ -161,7 +165,8 @@ export const useContainers = () => useQuery({ queryKey: keys.containers, queryFn
 export function useCreateProject() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ line, depth, kind = 'APP', source }: { line: string; depth: 'quick' | 'standard' | 'thorough'; kind?: 'APP' | 'SITE'; source?: { url: string; request: string; permission: boolean } }) => call<Project>('/projects', { method: 'POST', body: JSON.stringify({ line, depth, kind, ...(source ? { source } : {}) }) }),
+    // an app's interview reads the whole description, so only a website sends a depth
+    mutationFn: ({ line, depth, kind = 'APP', source }: { line: string; depth?: 'quick' | 'standard' | 'thorough'; kind?: 'APP' | 'SITE'; source?: { url: string; request: string; permission: boolean } }) => call<Project>('/projects', { method: 'POST', body: JSON.stringify({ line, kind, ...(kind === 'SITE' && depth ? { depth } : {}), ...(source ? { source } : {}) }) }),
     onSuccess: () => qc.invalidateQueries({ queryKey: keys.projects }),
   });
 }
@@ -394,6 +399,15 @@ export function useExploreAgain(slug: string) {
 }
 
 /** Drops the URL and opens the interview instead. */
+/** Runs an app interview's pending step again (a failed run), or wraps up an older one-question-at-a-time interview. */
+export function useRetryInterview(slug: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => call<Project>(`/projects/${slug}/interview/retry`, { method: 'POST' }),
+    onSuccess: (p) => { qc.setQueryData(keys.project(slug), p); qc.invalidateQueries({ queryKey: keys.messages(slug) }); },
+  });
+}
+
 export function useSwitchToInterview(slug: string) {
   const qc = useQueryClient();
   return useMutation({
@@ -430,6 +444,22 @@ export async function* sendAnswer(slug: string, text: string, signal?: AbortSign
     const body = await res.json().catch(() => ({}));
     throw new Error((body as { message?: string }).message ?? 'The interview could not continue');
   }
+  for await (const f of frames(res)) yield f as InterviewEvent;
+}
+
+/** Sends the answers to an app interview's round; Studio records them in the background (follow it with followInterview). */
+export async function sendAnswers(slug: string, body: AnswersBody): Promise<Project> {
+  return call<Project>(`/projects/${slug}/answers`, { method: 'POST', body: JSON.stringify(body) });
+}
+
+/**
+ * Follows an app interview live: what the current run has shown so far, then each event as it comes, until the
+ * round's form, the end of the interview or a failure (at once when nothing is running). No reconnecting: the page
+ * follows again when it sees Studio working.
+ */
+export async function* followInterview(slug: string, signal?: AbortSignal): AsyncGenerator<InterviewEvent> {
+  const res = await authed(`${BASE}/projects/${slug}/interview/events`, { signal });
+  if (!res.ok) return;
   for await (const f of frames(res)) yield f as InterviewEvent;
 }
 

@@ -30,7 +30,7 @@ A brief is short; a product is not. **Expand it** the way a senior product desig
 - **A first screen per role** — built for its main job (a queue, the day, a board, a map …) with direct actions; KPIs and charts only for people who watch numbers.
 - **Every main record**: a list page (search, facets, sort, empty state), a record page (header with status,
   `facts`, related tables, the workflow's action buttons, history/timeline) and create/edit forms.
-- **The rest of a product**: inbox/notifications, settings and profile, admin pages for reference data, public
+- **The rest of a product**: inbox/notifications, settings and profile, pages for reference data in the area of the role that manages it, public
   pages only as `app.publicSite` says (none: the app opens on its sign-in page at "/"; pages: only the ones named; site: a website).
 - **Targets** (the Stop check holds you to them): entities ≥ max(8, brief records + 4); pages ≥ max(24, 3 × roles
   + 1.5 × entities); a workflow per status-bearing record; `design` with light **and** dark colours, typography,
@@ -52,7 +52,7 @@ Fast, without cutting quality:
 | Brief | Becomes |
 |---|---|
 | `app` | `app`: `name` = the slug (one lowercase word), `title`, `description` (= oneLiner), `currency`, `locale`, `timezone`, `dev: { webPort, apiPort }` (the ports in the task). `frontend.brand.name` = the app name. |
-| `roles` | `backend.roles` (staff roles `staff: true`; `ADMIN` is built in — map the admin/manager role to it when there is one), `groups` for common unions, menus per role, `navbar.account.byRole`. A role whose records are personal gets a **scope** (principal entity + owned entities). |
+| `roles` | `backend.roles` (staff roles `staff: true`; `ADMIN` is built in: it is one of the app's roles only when the brief has an administrator (role key `admin`), and otherwise gets no page, menu, landing, access, chat or demo account. Never map a manager or owner to it), `groups` for common unions, menus per role, `navbar.account.byRole`. A role whose records are personal gets a **scope** (principal entity + owned entities). |
 | `records` | `backend.entities`: model name in PascalCase; field types exactly as FORMAT.md §3 — text→`string`, longText→`text`, number→`int`, money→`money` (minor units), date→`date`, datetime→`datetime`, boolean→`boolean`, enum→an enum object with a label for every value, email/phone/url/image→`string`, relation→a relation object (FORMAT.md §3). `?` = optional, `!unique` = unique, `=…` = default. Then `api` access per role and action, and `ui` (list columns, form fields, search, facets). |
 | `lifecycles` | One workflow per record lifecycle: `states` (UPPER_SNAKE), `initial`, transitions (`action` camelCase, `from`, `to`, `roles`, `input: { note: "text!" }` when `needsNote`, `pre` guards for `guard`), `notify` effects, timers where time drives a move. The record's status field is the workflow state. |
 | `rules` | validation → entity `invariants` or transition/procedure `pre`; permission → `api` roles, scopes, block `roles`; computation → hooks / aggregates (see gotchas for the exact shapes); automation → timers / notify effects. A rule the compiler can't express: implement the closest honest fallback. |
@@ -60,7 +60,7 @@ Fast, without cutting quality:
 | `notifications` | `notify` effects on the transitions/procedures that cause them, addressed to the right person. |
 | `reports` | Dashboard pages (or sections) with `chart` / KPI / grouped `dataTable` views for the named measures, gated to the roles. |
 | `design` | `frontend.design`: colours (light **and** dark), typography (Google fonts named in the Brief), shape, spacing, `design.elements` presets and named `design.styles` used as `@name`. Follow the design rubric below. |
-| `demo` | `seed/users.json` (the admin and at least one person per role, with passwords; never `frontend.auth.demoAccounts`, the sign-in page lists no one), `seed/catalog.json` (reference rows), `seed/scenarios.json` (`register` scenarios for people, then scenarios that move rows through the real workflows, dates relative to now, volume per `demo.volume`). Believable invented names — never "Test", "Item 1", lorem ipsum. |
+| `demo` | `seed/users.json` (at least one person per brief role, with passwords — an ADMIN account only when the brief has an administrator; never `frontend.auth.demoAccounts`, the sign-in page lists no one), `seed/catalog.json` (reference rows), `seed/scenarios.json` (`register` scenarios for people, then scenarios that move rows through the real workflows, dates relative to now, volume per `demo.volume`). Believable invented names — never "Test", "Item 1", lorem ipsum. |
 
 ## Commands (Bash — only these are allowed)
 
@@ -102,7 +102,7 @@ and stop again.
   string pasted on page after page. Icons are lucide names; photos are `unsplash:<id>`.
 - **Every screen earns its place**: a clear purpose, the primary action obvious, an empty state that tells the
   person what to do next, sensible defaults for sort and filters.
-- **Access is real**: scopes for anything personal, roles on every admin block (console page `roles` alone don't
+- **Access is real**: scopes for anything personal, roles on every block only some roles may see (console page `roles` alone don't
   gate), API access per entity and action.
 - **Words**: plain, short, specific. Labels for every enum value.
 - **Compact, not thin**: run `app:fmt`; don't restate defaults; use fragments with params for repeated workflow

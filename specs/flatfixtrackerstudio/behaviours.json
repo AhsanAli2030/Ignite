@@ -1,0 +1,742 @@
+{
+  "rules": [
+    {
+      "id": "R1",
+      "text": "A tenant sees only the repair requests for the flat on their own tenant profile.",
+      "kind": "permission",
+      "mechanism": "capability",
+      "why": "From the brief: tenants must not see other flats' repairs."
+    },
+    {
+      "id": "R2",
+      "text": "A tenant sees only the job updates marked visible to tenant, and only on their own flat's requests.",
+      "kind": "permission",
+      "mechanism": "capability",
+      "why": "From the brief: some updates are internal."
+    },
+    {
+      "id": "R3",
+      "text": "A contractor sees only the repair requests currently assigned to them, with the flat's address and access notes, and the updates on those requests.",
+      "kind": "permission",
+      "mechanism": "capability",
+      "why": "From the brief: contractors work only their own jobs."
+    },
+    {
+      "id": "R4",
+      "text": "Internal notes on a repair request are visible to and editable by the property team only.",
+      "kind": "permission",
+      "mechanism": "capability",
+      "why": "From the brief: internal notes are hidden from tenants and contractors."
+    },
+    {
+      "id": "R5",
+      "text": "Quote amount, quote details, quote approved time and final cost are visible to the property team and the assigned contractor only, never to tenants.",
+      "kind": "permission",
+      "mechanism": "capability",
+      "why": "From the brief: costs are not shown to tenants."
+    },
+    {
+      "id": "R6",
+      "text": "Only the property team assigns or reassigns the contractor on a repair request.",
+      "kind": "permission",
+      "mechanism": "workflow",
+      "why": "From the brief: the property team owns assignment."
+    },
+    {
+      "id": "R7",
+      "text": "A request cannot be assigned without a contractor chosen.",
+      "kind": "validation",
+      "mechanism": "workflow",
+      "why": "From the brief: every assigned job needs an owner."
+    },
+    {
+      "id": "R8",
+      "text": "Only the assigned contractor can accept or decline a job; declining needs a reason, sends the request back to Reported and clears the assigned contractor.",
+      "kind": "permission",
+      "mechanism": "workflow",
+      "why": "A declined job must go back to the property team to be reassigned."
+    },
+    {
+      "id": "R9",
+      "text": "A contractor can send a quote only with a quote amount greater than £0.00.",
+      "kind": "validation",
+      "mechanism": "workflow",
+      "why": "From the brief: quote amount is required."
+    },
+    {
+      "id": "R10",
+      "text": "Emergency requests cannot be quoted; they skip the quote and approval.",
+      "kind": "validation",
+      "mechanism": "workflow",
+      "why": "From the brief: emergencies skip quotes."
+    },
+    {
+      "id": "R11",
+      "text": "A Low, Normal or Urgent job cannot start work until a quote has been sent.",
+      "kind": "validation",
+      "mechanism": "workflow",
+      "why": "From the brief: normal jobs need a quote before work starts."
+    },
+    {
+      "id": "R12",
+      "text": "A quote of £250.00 or less needs no approval: the contractor may start work straight from Quote awaiting approval.",
+      "kind": "validation",
+      "mechanism": "workflow",
+      "why": "From the brief: small quotes go ahead without approval."
+    },
+    {
+      "id": "R13",
+      "text": "A quote over £250.00 must be approved by the property team before work can start.",
+      "kind": "validation",
+      "mechanism": "workflow",
+      "why": "From the brief: larger spend needs sign-off."
+    },
+    {
+      "id": "R14",
+      "text": "An Emergency request can start work as soon as the contractor accepts it.",
+      "kind": "validation",
+      "mechanism": "workflow",
+      "why": "From the brief: emergencies are not held up by quotes."
+    },
+    {
+      "id": "R15",
+      "text": "Quote approved time is stamped automatically when the property team approves a quote.",
+      "kind": "automation",
+      "mechanism": "workflow",
+      "why": "From the brief."
+    },
+    {
+      "id": "R16",
+      "text": "Rejecting a quote needs a reason and sends the request back to Accepted, so the contractor can send a new quote.",
+      "kind": "validation",
+      "mechanism": "workflow",
+      "why": "A rejected quote must be redone before work starts."
+    },
+    {
+      "id": "R17",
+      "text": "Marking work done requires a completion note; the completed time is stamped automatically.",
+      "kind": "automation",
+      "mechanism": "workflow",
+      "why": "From the brief."
+    },
+    {
+      "id": "R18",
+      "text": "Emergency requests are flagged and shown at the top of the property team's repairs board, above all other urgencies, whatever their age.",
+      "kind": "automation",
+      "mechanism": "capability",
+      "why": "From the brief."
+    },
+    {
+      "id": "R19",
+      "text": "When a tenant reports a repair, the request is tied to the flat on their tenant profile and to them as the reporter, whatever the form says.",
+      "kind": "computation",
+      "mechanism": "workflow",
+      "why": "From the brief: a tenant can only report for their own flat."
+    },
+    {
+      "id": "R20",
+      "text": "A new repair request starts as Reported with no contractor assigned.",
+      "kind": "automation",
+      "mechanism": "workflow",
+      "why": "Every request enters triage first."
+    },
+    {
+      "id": "R21",
+      "text": "Putting work on hold needs a reason; the contractor or the property team can put it on hold and resume it.",
+      "kind": "validation",
+      "mechanism": "workflow",
+      "why": "From the brief: hold needs a note so the tenant knows why."
+    },
+    {
+      "id": "R22",
+      "text": "A request can be cancelled, with a reason, only while Reported or Assigned, by the property team or by the tenant of that flat.",
+      "kind": "validation",
+      "mechanism": "workflow",
+      "why": "From the brief: once a contractor has accepted, the job cannot simply be cancelled."
+    },
+    {
+      "id": "R23",
+      "text": "Once work is done, the tenant of that flat or the property team either confirms it fixed (Closed) or reopens it with a reason (back to In progress); contractors cannot do either.",
+      "kind": "permission",
+      "mechanism": "workflow",
+      "why": "From the brief: the tenant decides whether the fault is fixed."
+    },
+    {
+      "id": "R24",
+      "text": "Closed and Cancelled requests are final: no further status changes and no new job updates.",
+      "kind": "validation",
+      "mechanism": "workflow",
+      "why": "From the brief: these are final states."
+    },
+    {
+      "id": "R25",
+      "text": "Job updates can be posted only by the property team or the contractor assigned to that request; the posted time is stamped automatically.",
+      "kind": "automation",
+      "mechanism": "workflow",
+      "why": "Contractors update their own jobs; tenants follow, they don't post."
+    },
+    {
+      "id": "R26",
+      "text": "Tenants and contractors join only by invitation from the property team; property team accounts are created by the property team; nobody signs up on their own.",
+      "kind": "permission",
+      "mechanism": "capability",
+      "why": "From the brief's access settings."
+    },
+    {
+      "id": "R27",
+      "text": "Only the property team manages accounts and edits flats, tenant profiles and contractor profiles other than their own.",
+      "kind": "permission",
+      "mechanism": "capability",
+      "why": "From the brief: the property team looks after accounts."
+    },
+    {
+      "id": "R28",
+      "text": "Each open request on the board shows how many whole days it has waited since it was reported.",
+      "kind": "computation",
+      "mechanism": "capability",
+      "why": "From the brief: the board shows how long each has waited."
+    },
+    {
+      "id": "R29",
+      "text": "The contractor turnaround report shows, per contractor, the jobs done, the reopened jobs and the average days from assignment to work done, to one decimal place.",
+      "kind": "computation",
+      "mechanism": "capability",
+      "why": "From the brief's reports."
+    },
+    {
+      "id": "R30",
+      "text": "Final cost cannot be negative.",
+      "kind": "validation",
+      "mechanism": "capability",
+      "why": "A cost is a positive amount of money."
+    },
+    {
+      "id": "R31",
+      "text": "People get an in-app notice: the property team when a repair is reported (marked urgent for emergencies), when a contractor accepts or declines, when work is marked done and when a quote over £250.00 needs approval; the contractor when assigned and when their quote is approved or rejected; the tenant when their repair changes status or gets a visible update.",
+      "kind": "automation",
+      "mechanism": "workflow",
+      "why": "From the brief's notifications, in the app only."
+    }
+  ],
+  "calculations": [
+    {
+      "id": "K1",
+      "name": "Quote needs approval (1 = yes, 0 = no)",
+      "formula": "min(1, max(0, quoteAmount - 25000))",
+      "examples": [
+        {
+          "given": {
+            "quoteAmount": 18000
+          },
+          "expect": 0
+        },
+        {
+          "given": {
+            "quoteAmount": 25000
+          },
+          "expect": 0
+        },
+        {
+          "given": {
+            "quoteAmount": 25001
+          },
+          "expect": 1
+        },
+        {
+          "given": {
+            "quoteAmount": 40000
+          },
+          "expect": 1
+        }
+      ]
+    },
+    {
+      "id": "K2",
+      "name": "Days waiting since reported",
+      "formula": "floor(hoursSinceReported / 24)",
+      "examples": [
+        {
+          "given": {
+            "hoursSinceReported": 50
+          },
+          "expect": 2
+        },
+        {
+          "given": {
+            "hoursSinceReported": 23
+          },
+          "expect": 0
+        },
+        {
+          "given": {
+            "hoursSinceReported": 24
+          },
+          "expect": 1
+        }
+      ]
+    },
+    {
+      "id": "K3",
+      "name": "Job turnaround in days",
+      "formula": "round(hoursAssignedToDone * 10 / 24) / 10",
+      "examples": [
+        {
+          "given": {
+            "hoursAssignedToDone": 36
+          },
+          "expect": 1.5
+        },
+        {
+          "given": {
+            "hoursAssignedToDone": 108
+          },
+          "expect": 4.5
+        },
+        {
+          "given": {
+            "hoursAssignedToDone": 0
+          },
+          "expect": 0
+        }
+      ]
+    },
+    {
+      "id": "K4",
+      "name": "Average contractor turnaround in days",
+      "formula": "round(totalTurnaroundDays * 10 / completedJobs) / 10",
+      "examples": [
+        {
+          "given": {
+            "totalTurnaroundDays": 6,
+            "completedJobs": 2
+          },
+          "expect": 3
+        },
+        {
+          "given": {
+            "totalTurnaroundDays": 10,
+            "completedJobs": 3
+          },
+          "expect": 3.3
+        },
+        {
+          "given": {
+            "totalTurnaroundDays": 4.5,
+            "completedJobs": 1
+          },
+          "expect": 4.5
+        }
+      ]
+    }
+  ],
+  "journeys": [
+    {
+      "id": "J1",
+      "role": "tenant",
+      "title": "Report a repair and follow it to fixed",
+      "steps": [
+        "Open Report a repair",
+        "Describe the fault, choose category and urgency, attach photos, say when the contractor can come in",
+        "Submit",
+        "See it in My repairs as Reported",
+        "Follow the status and visible updates on the repair",
+        "Confirm fixed, or reopen it with a reason"
+      ],
+      "cases": [
+        "C1",
+        "C2",
+        "C19",
+        "C20",
+        "C21",
+        "C22",
+        "C23",
+        "C24"
+      ]
+    },
+    {
+      "id": "J2",
+      "role": "manager",
+      "title": "Triage repairs and see them through",
+      "steps": [
+        "Open the repairs board, emergencies first",
+        "Open a Reported request",
+        "Choose a contractor and assign",
+        "Approve or reject quotes over £250",
+        "Follow updates, add internal notes",
+        "Close confirmed jobs"
+      ],
+      "cases": [
+        "C3",
+        "C4",
+        "C5",
+        "C6",
+        "C12",
+        "C13",
+        "C27",
+        "C30"
+      ]
+    },
+    {
+      "id": "J3",
+      "role": "contractor",
+      "title": "Take a job from offer to done",
+      "steps": [
+        "Open My jobs, new offers first",
+        "Accept or decline the job",
+        "Send a quote, unless it is an emergency",
+        "Start work when allowed",
+        "Post updates with photos, put on hold if needed",
+        "Mark work done with a completion note"
+      ],
+      "cases": [
+        "C7",
+        "C8",
+        "C9",
+        "C10",
+        "C11",
+        "C14",
+        "C15",
+        "C16",
+        "C17",
+        "C18",
+        "C25",
+        "C26"
+      ]
+    },
+    {
+      "id": "J4",
+      "role": "manager",
+      "title": "Look after people and accounts",
+      "steps": [
+        "Add a flat",
+        "Invite a tenant to that flat",
+        "Invite a contractor with their trade",
+        "Manage or close accounts"
+      ],
+      "cases": [
+        "C29",
+        "C31"
+      ]
+    },
+    {
+      "id": "J5",
+      "role": "manager",
+      "title": "Review repair reports",
+      "steps": [
+        "Open Open repairs by flat and age",
+        "Open Contractor turnaround"
+      ],
+      "cases": [
+        "C27",
+        "C28"
+      ]
+    }
+  ],
+  "cases": [
+    {
+      "id": "C1",
+      "title": "Tenant reports a leaking tap",
+      "rules": [
+        "R19",
+        "R20",
+        "R31"
+      ],
+      "kind": "happy",
+      "expect": "Priya Nair reports 'Leaking bathroom tap', Plumbing, Normal, with 2 photos. The request is Reported, flat is 4B, reported by Priya, no contractor; it appears in her My repairs and on the repairs board, and the property team gets an in-app notice."
+    },
+    {
+      "id": "C2",
+      "title": "Tenant cannot report for another flat",
+      "rules": [
+        "R19"
+      ],
+      "kind": "refusal",
+      "expect": "Priya submits a request with flat set to 7A; the saved request is for flat 4B (her profile's flat) and reported by Priya; nothing is created for 7A."
+    },
+    {
+      "id": "C3",
+      "title": "Emergencies sit at the top of the board",
+      "rules": [
+        "R18",
+        "R31"
+      ],
+      "kind": "happy",
+      "expect": "A Normal request reported 3 days ago and an Emergency 'No heating' reported 1 hour ago are both Reported; the Emergency is flagged and listed first. The property team's notice for the emergency is marked urgent."
+    },
+    {
+      "id": "C4",
+      "title": "Property team assigns a contractor",
+      "rules": [
+        "R6",
+        "R3",
+        "R31"
+      ],
+      "kind": "happy",
+      "expect": "Helen assigns Dan Whitaker to Priya's request: status Assigned, contractor Dan; it shows in Dan's My jobs with flat 4B's address and access notes, and Dan gets an in-app notice."
+    },
+    {
+      "id": "C5",
+      "title": "Assign without a contractor is refused",
+      "rules": [
+        "R7"
+      ],
+      "kind": "refusal",
+      "expect": "Helen tries Assign contractor with no contractor chosen; it is refused and the request stays Reported with no contractor."
+    },
+    {
+      "id": "C6",
+      "title": "Only the property team assigns",
+      "rules": [
+        "R6"
+      ],
+      "kind": "refusal",
+      "expect": "Priya (tenant) and Dan (contractor) cannot assign or change the contractor on a request; the attempt is refused and the contractor is unchanged."
+    },
+    {
+      "id": "C7",
+      "title": "Contractor accepts a job",
+      "rules": [
+        "R8",
+        "R31"
+      ],
+      "kind": "happy",
+      "expect": "Dan accepts his assigned job; status Accepted; the property team gets an in-app notice."
+    },
+    {
+      "id": "C8",
+      "title": "Contractor declines a job",
+      "rules": [
+        "R8",
+        "R31"
+      ],
+      "kind": "edge",
+      "expect": "Declining with no reason is refused and the job stays Assigned. Dan declines with 'Fully booked this week': status Reported, no contractor assigned, it leaves Dan's My jobs, and the property team gets an in-app notice."
+    },
+    {
+      "id": "C9",
+      "title": "Other contractors cannot see or act on the job",
+      "rules": [
+        "R3",
+        "R8"
+      ],
+      "kind": "refusal",
+      "expect": "A second contractor, not assigned, does not see Dan's job in their list or by opening it, and cannot accept, decline or update it."
+    },
+    {
+      "id": "C10",
+      "title": "Small quote, work starts straight away",
+      "rules": [
+        "R9",
+        "R12",
+        "R31"
+      ],
+      "kind": "happy",
+      "expect": "On a Normal accepted job Dan sends a quote of £180.00 (18000): status Quote awaiting approval, no approval notice to the property team. Dan starts work: status In progress, quote approved time stays empty."
+    },
+    {
+      "id": "C11",
+      "title": "Quote of exactly £250.00 needs no approval",
+      "rules": [
+        "R12"
+      ],
+      "kind": "edge",
+      "expect": "Dan sends a quote of £250.00 (25000) and can start work straight from Quote awaiting approval; status In progress."
+    },
+    {
+      "id": "C12",
+      "title": "Quote over £250 needs approval",
+      "rules": [
+        "R13",
+        "R15",
+        "R31"
+      ],
+      "kind": "refusal",
+      "expect": "Dan sends a quote of £250.01 (25001); the property team gets an approval notice. Dan's Start work is refused and the status stays Quote awaiting approval. Helen approves: status Quote approved, quote approved time stamped with now, Dan notified. Dan starts work: status In progress."
+    },
+    {
+      "id": "C13",
+      "title": "Property team rejects a quote",
+      "rules": [
+        "R16",
+        "R31"
+      ],
+      "kind": "edge",
+      "expect": "Rejecting Dan's £400.00 quote with no reason is refused. Helen rejects it with 'Too high, get a second price': status Accepted, Dan notified, and Dan can send a new quote of £300.00 which goes to Quote awaiting approval."
+    },
+    {
+      "id": "C14",
+      "title": "Quote without an amount is refused",
+      "rules": [
+        "R9"
+      ],
+      "kind": "refusal",
+      "expect": "Dan sends a quote with no amount, and again with £0.00; both are refused and the job stays Accepted."
+    },
+    {
+      "id": "C15",
+      "title": "Normal job cannot start without a quote",
+      "rules": [
+        "R11"
+      ],
+      "kind": "refusal",
+      "expect": "On an Accepted Normal job Dan tries Start work; it is refused and the job stays Accepted."
+    },
+    {
+      "id": "C16",
+      "title": "Emergency skips the quote",
+      "rules": [
+        "R10",
+        "R14"
+      ],
+      "kind": "edge",
+      "expect": "On an Accepted Emergency job, Send quote is refused. Start work succeeds straight from Accepted: status In progress, no quote amount and no quote approved time."
+    },
+    {
+      "id": "C17",
+      "title": "Marking work done",
+      "rules": [
+        "R17",
+        "R31"
+      ],
+      "kind": "edge",
+      "expect": "Mark work done with no note is refused and the job stays In progress. With 'Replaced tap washer' the status is Work done, completed time is stamped with now, and the property team is notified."
+    },
+    {
+      "id": "C18",
+      "title": "Putting work on hold",
+      "rules": [
+        "R21"
+      ],
+      "kind": "edge",
+      "expect": "Put on hold with no reason is refused. With 'Waiting for part' the status is On hold; Dan or Helen resumes it and it is In progress again."
+    },
+    {
+      "id": "C19",
+      "title": "Tenant confirms the fix; closed is final",
+      "rules": [
+        "R23",
+        "R24"
+      ],
+      "kind": "happy",
+      "expect": "Priya confirms fixed: status Closed. Afterwards no status move is offered or accepted and posting a job update on it is refused."
+    },
+    {
+      "id": "C20",
+      "title": "Tenant reopens a job that is not fixed",
+      "rules": [
+        "R23",
+        "R31"
+      ],
+      "kind": "edge",
+      "expect": "Reopen with no reason is refused. Priya reopens with 'Still dripping': status In progress. Dan cannot confirm or reopen a Work done job; his attempt is refused."
+    },
+    {
+      "id": "C21",
+      "title": "Cancelling a request",
+      "rules": [
+        "R22",
+        "R24"
+      ],
+      "kind": "refusal",
+      "expect": "Priya cancels her Reported request with 'Fixed it myself': status Cancelled, and nothing further can change. Cancelling a request that is In progress is refused, and a contractor cannot cancel at all."
+    },
+    {
+      "id": "C22",
+      "title": "Tenant sees only their own flat's repairs",
+      "rules": [
+        "R1",
+        "R23"
+      ],
+      "kind": "refusal",
+      "expect": "Flat 4B has 2 requests and flat 7A has 3; Priya's My repairs shows exactly the 2 for 4B. Opening a 7A request is refused, and she cannot confirm, reopen or cancel it."
+    },
+    {
+      "id": "C23",
+      "title": "Tenant sees only visible updates",
+      "rules": [
+        "R2"
+      ],
+      "kind": "happy",
+      "expect": "Priya's request has 3 job updates, 1 of them not visible to tenant; her timeline shows exactly the 2 visible ones."
+    },
+    {
+      "id": "C24",
+      "title": "Tenant never sees internal notes or costs",
+      "rules": [
+        "R4",
+        "R5"
+      ],
+      "kind": "refusal",
+      "expect": "A request with internal notes, a quote of £180.00 and a final cost of £175.00: Priya's view shows none of internal notes, quote amount, quote details, quote approved time or final cost."
+    },
+    {
+      "id": "C25",
+      "title": "Contractor sees costs but not internal notes",
+      "rules": [
+        "R4",
+        "R5"
+      ],
+      "kind": "happy",
+      "expect": "Dan sees the quote of £180.00 and final cost on his own job, but not the internal notes; Helen sees all of them."
+    },
+    {
+      "id": "C26",
+      "title": "Posting job updates",
+      "rules": [
+        "R25",
+        "R31"
+      ],
+      "kind": "edge",
+      "expect": "Dan posts 'Part ordered' with a photo, visible to tenant: posted time is stamped with now and Priya is notified. A tenant posting an update is refused, and so is a contractor not assigned to the job."
+    },
+    {
+      "id": "C27",
+      "title": "Days waiting on the board",
+      "rules": [
+        "R28"
+      ],
+      "kind": "happy",
+      "expect": "A request reported 50 hours ago shows 2 days waiting; one reported 23 hours ago shows 0 days."
+    },
+    {
+      "id": "C28",
+      "title": "Contractor turnaround report",
+      "rules": [
+        "R29"
+      ],
+      "kind": "happy",
+      "expect": "Dan completed 2 jobs, 36 hours and 108 hours from assignment to work done (1.5 and 4.5 days), one of them reopened once: the report shows 2 jobs, 1 reopened, average 3.0 days. Tenants and contractors cannot open the report."
+    },
+    {
+      "id": "C29",
+      "title": "Joining by invitation only",
+      "rules": [
+        "R26",
+        "R27"
+      ],
+      "kind": "refusal",
+      "expect": "Helen invites a tenant for flat 4B and a contractor; each can set a password and sign in. There is no open sign-up, and a tenant or contractor trying to invite someone or manage accounts is refused."
+    },
+    {
+      "id": "C30",
+      "title": "Property team sees everything",
+      "rules": [
+        "R4",
+        "R5",
+        "R18"
+      ],
+      "kind": "happy",
+      "expect": "Helen sees every request across all flats on the board and list, including internal notes, quotes and final costs."
+    },
+    {
+      "id": "C31",
+      "title": "Negative final cost is refused",
+      "rules": [
+        "R30",
+        "R27"
+      ],
+      "kind": "refusal",
+      "expect": "Recording a final cost of -£10.00 is refused; £175.00 (17500) is saved. A tenant editing another tenant's profile or any flat is refused."
+    }
+  ]
+}

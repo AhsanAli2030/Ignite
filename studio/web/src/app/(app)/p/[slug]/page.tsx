@@ -1,19 +1,20 @@
 'use client';
 
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { use, useEffect, useMemo, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { ArrowRight, ArrowUp, PanelRightOpen } from 'lucide-react';
+import { ArrowRight, Check, Loader2, PanelRightOpen, RotateCcw } from 'lucide-react';
 import { toast } from 'sonner';
-import { DIMENSIONS, STAGES, applyPatch, coverage, isBlocked, lint, stageOf, type Brief, type DimensionKey } from 'studio-shared';
+import { DIMENSIONS, STAGES, applyPatch, coverage, type AnswersBody, type Brief, type DimensionKey, type MessageForm } from 'studio-shared';
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
 import { BriefOutline, dimensionOfPath } from '@/components/studio/interview/brief-outline';
 import { SiteExplore } from '@/components/studio/site/explore';
 import { SiteInterview } from '@/components/studio/site/interview';
-import { Dots, EmptyNote, Ghost, Kbd } from '@/components/studio/primitives';
-import { useDictation } from '@/components/studio/voice/use-dictation';
-import { Listening, VoiceButton, withSpoken } from '@/components/studio/voice/voice';
-import { keys, sendAnswer, useBrief, useMessages, useProject } from '@/lib/studio/api';
+import { ArrivingQuestions, QuestionForm, clearAnswersDraft } from '@/components/studio/interview/question-form';
+import { useInterviewStream, type LiveInterview } from '@/components/studio/interview/use-interview-stream';
+import { Dots, Ghost } from '@/components/studio/primitives';
+import { keys, sendAnswers, useBrief, useMessages, useProject, useRetryInterview } from '@/lib/studio/api';
 import type { Message } from '@/lib/mock/studio/schemas';
 import { cn } from '@/lib/utils';
 
@@ -42,8 +43,6 @@ function Exchange({ m, latest }: { m: Message; latest: boolean }) {
   );
 }
 
-type Pending = { answer: string; patched: DimensionKey[]; question: string; done: boolean };
-
 /** A website's interview is its own (site Brief, uploads); an app's is below. */
 export default function InterviewPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = use(params);
@@ -53,104 +52,195 @@ export default function InterviewPage({ params }: { params: Promise<{ slug: stri
   return project.source ? <SiteExplore slug={slug} /> : <SiteInterview slug={slug} />;
 }
 
+
+/** The person's description: long ones fold after a few lines. */
+function Description({ text }: { text: string }) {
+  const [all, setAll] = useState(false);
+  const long = text.length > 600 || text.split('\n').length > 8;
+  return (
+    <div className="grid grid-cols-[4.25rem_1fr] gap-x-4 sm:grid-cols-[5.5rem_1fr]">
+      <div className="studio-eyebrow pt-1">You</div>
+      <div className="min-w-0">
+        <p className={cn('max-w-[68ch] text-[1rem] leading-relaxed whitespace-pre-line text-foreground', long && !all && 'line-clamp-[8]')}>{text}</p>
+        {long && <button type="button" onClick={() => setAll((v) => !v)} className="mt-1.5 text-meta text-muted-foreground underline underline-offset-4 hover:text-foreground">{all ? 'Show less' : 'Show all'}</button>}
+      </div>
+    </div>
+  );
+}
+
+/** Studio's side of the interview: the eyebrow column and its content. */
+function StudioSays({ children }: { children: React.ReactNode }) {
+  return (
+    <div className="grid grid-cols-[4.25rem_1fr] gap-x-4 sm:grid-cols-[5.5rem_1fr]">
+      <div className="studio-eyebrow pt-1.5 text-primary">Studio</div>
+      <div className="min-w-0">{children}</div>
+    </div>
+  );
+}
+
+/** A form that was answered: each question with what the person picked or wrote. */
+function AnsweredForm({ form, answers }: { form: Extract<MessageForm, { kind: 'questions' }>; answers?: Extract<MessageForm, { kind: 'answers' }> }) {
+  return (
+    <StudioSays>
+      <p className="studio-display mb-4 text-[1.1875rem] leading-[1.45] text-foreground/80 text-pretty">{form.recap || form.intro}</p>
+      {form.batch > 1 && <div className="studio-eyebrow mb-2">Round {form.batch}</div>}
+      <dl className="divide-y divide-border rounded-lg border border-border">
+        {form.questions.map((q) => {
+          const a = answers?.answers.find((x) => x.id === q.id);
+          const picked = [...(a?.selected ?? []), ...(a?.other ? [a.other] : [])];
+          return (
+            <div key={q.id} className="grid gap-1 px-4 py-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] sm:gap-4">
+              <dt className="text-meta leading-snug text-muted-foreground"><span className="studio-eyebrow mr-2 text-primary">{q.header}</span>{q.question}</dt>
+              <dd className={cn('text-[0.9375rem] leading-snug', picked.length ? 'text-foreground' : 'text-faint')}>{answers ? (picked.length ? picked.join(' · ') : 'Studio decides') : '—'}</dd>
+            </div>
+          );
+        })}
+      </dl>
+      {answers?.note && <p className="mt-3 text-meta text-muted-foreground"><span className="text-foreground">Also:</span> {answers.note}</p>}
+    </StudioSays>
+  );
+}
+
+/**
+ * Studio at work, live: its read-back typing in, a quiet feed of what it is noting, and each question as it is
+ * written — the way a consultant thinks aloud before handing over their questions.
+ */
+function LiveRun({ live, title }: { live: LiveInterview; title: string }) {
+  const typing = !live.ended && !live.questions.length;
+  return (
+    <StudioSays>
+      <div className="space-y-5" aria-live="polite">
+        {live.say ? (
+          <p className="studio-display text-[1.375rem] leading-[1.4] text-pretty whitespace-pre-line sm:text-[1.5rem]">
+            {live.say}
+            {typing && <span className="ml-0.5 inline-block h-[1.05em] w-px translate-y-[0.15em] bg-foreground motion-safe:animate-pulse" aria-hidden />}
+          </p>
+        ) : (
+          <p className="flex items-center gap-2.5 text-meta text-muted-foreground" role="status"><Dots className="text-primary" /> {title}</p>
+        )}
+        {live.noted.length > 0 && (
+          <div>
+            <div className="studio-eyebrow mb-2 flex items-center gap-2">
+              {live.questions.length ? 'Noted' : <><Dots className="text-primary" /> Writing the brief</>}
+            </div>
+            <ul className="space-y-1.5">
+              {live.noted.map((n, i) => (
+                <li key={`${i}-${n}`} className="studio-rise flex gap-2 text-[0.875rem] leading-snug text-muted-foreground">
+                  <Check className="mt-0.5 size-3.5 shrink-0 text-primary/70" aria-hidden /><span className="min-w-0">{n}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+        {live.questions.length > 0 && (
+          <div>
+            <div className="studio-eyebrow mb-2 flex items-center gap-2 text-primary"><Dots className="text-primary" /> Preparing your questions</div>
+            <ArrivingQuestions questions={live.questions} />
+          </div>
+        )}
+        {!live.say && !live.noted.length && <div className="space-y-2.5" aria-hidden><Ghost className="h-6 w-full max-w-lg" /><Ghost className="h-6 w-2/3 max-w-sm" /></div>}
+      </div>
+    </StudioSays>
+  );
+}
+
+/**
+ * An app's interview: Studio reads the description, says what it understood and writes the brief, then — as many
+ * rounds as it judges the app needs — shows one form of the questions only the person can answer, records the
+ * answers, and opens the brief when nothing important is left to guess. All of it streams live. Older projects that
+ * were interviewed one question at a time show that transcript and can be wrapped up into a finished brief.
+ */
 function AppInterview({ slug }: { slug: string }) {
   const qc = useQueryClient();
-  const { data: messages, isLoading } = useMessages(slug);
-  const { data: briefView } = useBrief(slug);
+  const router = useRouter();
   const { data: project } = useProject(slug);
-  const [draft, setDraft] = useState('');
-  const [pending, setPending] = useState<Pending | null>(null);
-  const [liveBrief, setLiveBrief] = useState<Brief | null>(null);
+  const state = project?.interview ?? null;
+  // from the click on Send until the project says Studio is working, the page already follows the run
+  const [sent, setSent] = useState(false);
+  const working = state === 'reading' || state === 'working' || sent;
+  const { data: messages, isLoading } = useMessages(slug, working);
+  const { data: briefView } = useBrief(slug);
+  const retry = useRetryInterview(slug);
   const [flashing, setFlashing] = useState<Set<DimensionKey>>(new Set());
-  const inputRef = useRef<HTMLTextAreaElement>(null);
   const endRef = useRef<HTMLDivElement>(null);
-  const abortRef = useRef<AbortController | null>(null);
-  // answering out loud: the words join what was typed before the microphone opened
-  const typed = useRef('');
-  const voice = useDictation((spoken) => setDraft(withSpoken(typed.current, spoken)), () => setDraft(typed.current));
-  const dictate = { ...voice, start: () => { typed.current = draft; voice.start(); } };
-  useEffect(() => {
-    if (voice.error) toast.error(voice.error);
-  }, [voice.error]);
+  // the brief opens by itself only when this visit saw Studio finish it (never on coming back to a finished interview)
+  const sawWork = useRef(false);
 
-  const brief = liveBrief ?? briefView?.data ?? null;
+  const refresh = () => Promise.all([
+    qc.invalidateQueries({ queryKey: keys.messages(slug) }),
+    qc.invalidateQueries({ queryKey: keys.brief(slug) }),
+    qc.invalidateQueries({ queryKey: keys.project(slug) }),
+  ]);
+  const live = useInterviewStream(slug, working, () => { void refresh().then(() => setSent(false)); });
+
+  // the brief as the run is writing it: the saved one with the run's changes on top
+  const brief = useMemo(() => {
+    const base = briefView?.data ?? null;
+    if (!base || !live.patches.length) return base;
+    let b = base;
+    for (const p of live.patches) { try { b = applyPatch(b, p); } catch { /* a change the saved brief already has */ } }
+    return b;
+  }, [briefView?.data, live.patches]);
   const cov = useMemo(() => (brief ? coverage(brief) : null), [brief]);
-  const stage = useMemo(() => (brief && cov ? stageOf(brief, cov) : null), [brief, cov]);
-  const blocked = useMemo(() => (brief ? isBlocked(lint(brief)) : true), [brief]);
-  const open = [...(messages ?? [])].reverse().find((m) => m.role === 'STUDIO');
   const readonly = project && !['DRAFTING', 'READY'].includes(project.status) && project.status !== 'FAILED';
-  const approved = !!briefView?.approvedAt;
-  // Studio is still writing the opening question (POST /projects returns before it does).
-  const thinking = !!project?.thinking && !pending;
-  const busy = !!pending || thinking;
 
-  // When the opening question lands, fetch it and the brief it may have filled in.
+  useEffect(() => { if (working) sawWork.current = true; }, [working]);
+
+  // the outline lights up each part as the run writes it
+  const flashed = useRef(0);
+  useEffect(() => {
+    const fresh = live.patches.slice(flashed.current);
+    flashed.current = live.patches.length;
+    for (const d of new Set(fresh.map((p) => dimensionOfPath(p.path)))) {
+      setFlashing((s) => new Set(s).add(d));
+      setTimeout(() => setFlashing((s) => { const n = new Set(s); n.delete(d); return n; }), 1300);
+    }
+  }, [live.patches]);
+  useEffect(() => { if (!working) flashed.current = 0; }, [working]);
+
+  // when a background run ends, fetch what it wrote
   const wasThinking = useRef(false);
   useEffect(() => {
-    if (wasThinking.current && !project?.thinking) {
-      void qc.invalidateQueries({ queryKey: keys.messages(slug) });
-      void qc.invalidateQueries({ queryKey: keys.brief(slug) });
-      requestAnimationFrame(() => inputRef.current?.focus());
-    }
+    if (wasThinking.current && !project?.thinking) void refresh().then(() => setSent(false));
     wasThinking.current = !!project?.thinking;
-  }, [project?.thinking, qc, slug]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- refresh is stable enough: it only names this slug
+  }, [project?.thinking]);
 
-  useEffect(() => { endRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' }); }, [messages?.length, pending?.question, pending?.answer, thinking]);
-  useEffect(() => () => abortRef.current?.abort(), []);
+  useEffect(() => {
+    if (state === 'done' && sawWork.current && !readonly) {
+      sawWork.current = false;
+      toast.success('The brief is ready');
+      router.replace(`/p/${slug}/brief`);
+    }
+  }, [state, readonly, router, slug]);
 
-  const flash = (d: DimensionKey) => {
-    setFlashing((s) => new Set(s).add(d));
-    setTimeout(() => setFlashing((s) => { const n = new Set(s); n.delete(d); return n; }), 1300);
-  };
+  useEffect(() => { endRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' }); }, [messages?.length, state, live.questions.length]);
 
-  const send = async (text: string) => {
-    const answer = text.trim();
-    if (!answer || busy || !brief) return;
-    if (voice.listening) voice.stop();
-    setDraft('');
-    if (inputRef.current) inputRef.current.style.height = 'auto';
-    setPending({ answer, patched: [], question: '', done: false });
-    abortRef.current = new AbortController();
-    let working = brief;
+  const submit = async (body: AnswersBody) => {
+    if (sent) return;
+    sawWork.current = true;
+    setSent(true);
     try {
-      for await (const e of sendAnswer(slug, answer, abortRef.current.signal)) {
-        if (e.type === 'brief.patch') {
-          working = applyPatch(working, { path: e.path, value: e.value });
-          setLiveBrief(working);
-          const d = dimensionOfPath(e.path);
-          flash(d);
-          setPending((p) => p && { ...p, patched: p.patched.includes(d) ? p.patched : [...p.patched, d] });
-        } else if (e.type === 'question.delta') {
-          setPending((p) => p && { ...p, question: p.question + e.text });
-        } else if (e.type === 'question.done') {
-          setPending((p) => p && { ...p, done: true });
-        } else if (e.type === 'error') {
-          throw new Error(e.message);
-        }
-      }
-      await Promise.all([
-        qc.invalidateQueries({ queryKey: keys.messages(slug) }),
-        qc.invalidateQueries({ queryKey: keys.brief(slug) }),
-        qc.invalidateQueries({ queryKey: keys.project(slug) }),
-      ]);
+      const p = await sendAnswers(slug, body);
+      clearAnswersDraft(body.questionsId);
+      qc.setQueryData(keys.project(slug), p);
+      void qc.invalidateQueries({ queryKey: keys.messages(slug) });
     } catch (err) {
-      if ((err as Error).name !== 'AbortError') toast.error((err as Error).message || 'The interview stopped. Try again.');
-      setDraft(answer);
-    } finally {
-      setPending(null);
-      setLiveBrief(null);
-      requestAnimationFrame(() => inputRef.current?.focus());
+      setSent(false);
+      toast.error((err as Error).message || 'Studio couldn’t take those answers. Try again.');
     }
   };
 
-  const shown = messages ?? [];
-
-  if (isLoading || !brief || !cov) {
+  if (isLoading || !brief || !cov || !project) {
     return <div className="grid gap-12 lg:grid-cols-[minmax(0,1fr)_20rem]"><div className="space-y-8">{[0, 1, 2].map((i) => <div key={i} className="space-y-2"><Ghost className="h-3 w-16" /><Ghost className="h-7 w-full max-w-xl" /></div>)}</div><Ghost className="hidden h-96 lg:block" /></div>;
   }
 
-  const lastIdx = shown.length - 1;
-  const outline = <BriefOutline slug={slug} brief={brief} cov={cov} flashing={flashing} />;
+  const shown = messages ?? [];
+  const firstPerson = shown.findIndex((m) => m.role === 'PERSON');
+  const opening = firstPerson >= 0 ? shown[firstPerson].text : project.oneLiner ?? '';
+  const answersFor = (id: string) => shown.map((m) => m.form).find((f): f is Extract<MessageForm, { kind: 'answers' }> => f?.kind === 'answers' && f.questionsId === id);
+  const outline = <BriefOutline slug={slug} brief={brief} cov={cov} flashing={flashing} legacy={state === 'legacy'} />;
+  const latest = shown[shown.length - 1];
 
   return (
     <div className="grid gap-12 lg:grid-cols-[minmax(0,1fr)_20rem] lg:gap-16">
@@ -165,112 +255,86 @@ function AppInterview({ slug }: { slug: string }) {
           </Sheet>
         </div>
 
-        {shown.length === 0 ? (
-          <EmptyNote title="The interview hasn’t started.">Describe what you want to build, in a sentence or two.</EmptyNote>
-        ) : (
-          <ol className="space-y-9">
-            {shown.map((m, i) => (
-              <li key={m.id} className={cn(i > 0 && m.role === 'STUDIO' && 'border-t border-border pt-9')}>
-                <Exchange m={m} latest={!pending && i === lastIdx && m.role === 'STUDIO'} />
-              </li>
-            ))}
-            {thinking && (
-              <li className="studio-rise border-t border-border pt-9" aria-live="polite">
-                <div className="grid grid-cols-[4.25rem_1fr] gap-x-4 sm:grid-cols-[5.5rem_1fr]">
-                  <div className="studio-eyebrow pt-1.5 text-primary">Studio</div>
-                  <div className="space-y-4">
-                    <p className="flex items-center gap-2.5 text-meta text-muted-foreground" role="status">
-                      <Dots className="text-primary" /> Reading your idea and preparing the first question…
-                    </p>
-                    <div className="space-y-2.5" aria-hidden>
-                      <Ghost className="h-6 w-full max-w-lg" />
-                      <Ghost className="h-6 w-2/3 max-w-sm" />
+        <ol className="space-y-9">
+          {opening && <li><Description text={opening} /></li>}
+          {shown.map((m, i) => {
+            if (i === firstPerson) return null;
+            const f = m.form;
+            if (!f) return <li key={m.id} className={cn(m.role === 'STUDIO' && 'border-t border-border pt-9')}><Exchange m={m} latest={false} /></li>;
+            if (f.kind === 'answers') return null; // shown with its questions
+            if (f.kind === 'questions') {
+              const answered = answersFor(m.id);
+              const open = !answered && m.id === latest?.id && state === 'asking' && !readonly && !sent;
+              return (
+                <li key={m.id} className="border-t border-border pt-9">
+                  {open
+                    ? <StudioSays><QuestionForm id={m.id} intro={f.intro} recap={f.recap} round={f.batch} questions={f.questions} busy={sent} onSubmit={submit} /></StudioSays>
+                    : <AnsweredForm form={f} answers={answered} />}
+                </li>
+              );
+            }
+            return (
+              <li key={m.id} className="border-t border-border pt-9">
+                <StudioSays>
+                  <div className="studio-eyebrow mb-1.5">The brief is written</div>
+                  {f.summary && <p className="studio-display text-[1.375rem] leading-[1.35] text-pretty">{f.summary}</p>}
+                  {f.decided.length > 0 && (
+                    <div className="mt-4">
+                      <div className="studio-eyebrow mb-2">Decided for you</div>
+                      <ul className="space-y-1.5 text-[0.9375rem] leading-snug text-muted-foreground">
+                        {f.decided.map((d) => <li key={d} className="flex gap-2"><Check className="mt-0.5 size-3.5 shrink-0 text-primary" aria-hidden />{d}</li>)}
+                      </ul>
                     </div>
+                  )}
+                  <Link href={`/p/${slug}/brief`} className="mt-5 inline-flex items-center gap-1.5 text-sm text-foreground underline underline-offset-4">{briefView?.approvedAt ? 'See the brief' : 'Review and approve the brief'} <ArrowRight className="size-3.5" /></Link>
+                </StudioSays>
+              </li>
+            );
+          })}
+          {working && (
+            <li className="studio-rise border-t border-border pt-9">
+              <LiveRun
+                live={live}
+                title={state === 'working' || sent ? 'Reading your answers…' : shown.some((m) => m.role === 'STUDIO') ? 'Reading the interview so far…' : 'Reading your description…'}
+              />
+            </li>
+          )}
+          {!working && state === 'stalled' && !readonly && (
+            <li className="border-t border-border pt-9">
+              <StudioSays>
+                <div className="rounded-lg border border-danger/30 bg-danger/5 px-4 py-3.5">
+                  <p className="text-[0.9375rem] text-foreground">Studio couldn’t finish writing the brief.</p>
+                  {project.interviewError && <p className="mt-1 text-meta text-muted-foreground">{project.interviewError}</p>}
+                  <button type="button" disabled={retry.isPending} onClick={() => { sawWork.current = true; retry.mutate(undefined, { onError: (e) => toast.error(e.message) }); }} className="mt-3 inline-flex h-8 items-center gap-1.5 rounded-md bg-primary px-3 text-sm text-primary-foreground hover:bg-primary-bright disabled:opacity-50">
+                    {retry.isPending ? <Loader2 className="size-3.5 motion-safe:animate-spin" /> : <RotateCcw className="size-3.5" />} Try again
+                  </button>
+                </div>
+              </StudioSays>
+            </li>
+          )}
+          {!working && state === 'legacy' && !readonly && (
+            <li className="border-t border-border pt-9">
+              <StudioSays>
+                <div className="rounded-lg border border-border bg-card px-4 py-3.5">
+                  <p className="text-[0.9375rem] text-foreground">This interview used the older one-question-at-a-time format.</p>
+                  <p className="mt-1 text-meta text-muted-foreground">Studio can read everything so far, fill in the rest with sensible defaults and finish the brief — asking at most one short form if something only you can decide is still open.</p>
+                  <div className="mt-3 flex flex-wrap items-center gap-4">
+                    <button type="button" disabled={retry.isPending} onClick={() => { sawWork.current = true; retry.mutate(undefined, { onError: (e) => toast.error(e.message) }); }} className="inline-flex h-8 items-center gap-1.5 rounded-md bg-primary px-3 text-sm text-primary-foreground hover:bg-primary-bright disabled:opacity-50">
+                      {retry.isPending && <Loader2 className="size-3.5 motion-safe:animate-spin" />} Wrap up the brief
+                    </button>
+                    {project.briefReady && <Link href={`/p/${slug}/brief`} className="text-sm text-muted-foreground underline underline-offset-4 hover:text-foreground">Or review it as it is</Link>}
                   </div>
                 </div>
-              </li>
-            )}
-            {pending && (
-              <>
-                <li><Exchange m={{ id: 'p', role: 'PERSON', text: pending.answer, dimension: null, suggestions: [], createdAt: '' }} latest={false} /></li>
-                <li className="border-t border-border pt-9" aria-live="polite">
-                  <div className="grid grid-cols-[4.25rem_1fr] gap-x-4 sm:grid-cols-[5.5rem_1fr]">
-                    <div className="studio-eyebrow pt-1.5 text-primary">Studio</div>
-                    <div className="space-y-3">
-                      <p className="studio-num text-meta text-muted-foreground">
-                        {pending.patched.length ? <>Brief updated: <span className="text-foreground">{pending.patched.map(dimLabel).join(', ')}</span></> : <span className="motion-safe:animate-pulse">Reading your answer…</span>}
-                      </p>
-                      {pending.question && <p className="studio-display text-[1.5rem] leading-[1.3] text-pretty sm:text-[1.75rem]">{pending.question}{!pending.done && <span className="ml-0.5 inline-block h-[1.1em] w-px translate-y-[0.15em] bg-foreground motion-safe:animate-pulse" />}</p>}
-                    </div>
-                  </div>
-                </li>
-              </>
-            )}
-          </ol>
-        )}
+              </StudioSays>
+            </li>
+          )}
+        </ol>
 
-        {readonly ? (
+        {readonly && (
           <div className="mt-12 border-t border-border pt-6 text-[0.9375rem] text-muted-foreground">
-            {project && ['SPECCING', 'SPEC_READY', 'SPEC_FAILED'].includes(project.status)
+            {['SPECCING', 'SPEC_READY', 'SPEC_FAILED'].includes(project.status)
               ? <>The brief is approved and its spec is being reviewed. To change the data or the workflows, ask on the <Link href={`/p/${slug}/spec`} className="text-foreground underline underline-offset-4">Spec</Link> page; to change the brief itself, edit it on the <Link href={`/p/${slug}/brief`} className="text-foreground underline underline-offset-4">Brief</Link> page.</>
               : <>The brief behind this build is frozen. To change the app, use <Link href={`/p/${slug}/preview`} className="text-foreground underline underline-offset-4">Preview → Ask for a change</Link>, which starts a new brief version.</>}
-          </div>
-        ) : (
-          <div className="mt-10 pb-5 lg:sticky lg:bottom-0 lg:bg-gradient-to-t lg:from-background lg:from-80% lg:to-transparent lg:pt-6">
-            {cov.total >= 85 && !blocked && !busy && (
-              <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-success/30 bg-success-soft px-4 py-3">
-                <p className="text-sm"><span className="text-foreground">The brief is ready to review.</span> <span className="text-muted-foreground">Keep answering to sharpen it, or approve it now.</span></p>
-                <Link href={`/p/${slug}/brief`} className="inline-flex items-center gap-1.5 text-sm text-foreground underline underline-offset-4">{approved ? 'See the brief' : 'Review and approve'} <ArrowRight className="size-3.5" /></Link>
-              </div>
-            )}
-            {!busy && open?.suggestions?.length ? (
-              <div className="mb-3 flex flex-wrap gap-2" aria-label="Suggested answers">
-                {open.suggestions.map((s) => (
-                  <button key={s} type="button" onClick={() => (s === 'Review the brief' ? (window.location.href = `/p/${slug}/brief`) : send(s))} className="rounded-md border border-border-strong bg-card px-3 py-1.5 text-left text-sm leading-snug text-foreground transition-colors hover:border-foreground/50 hover:bg-card-raised focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-                    {s}
-                  </button>
-                ))}
-              </div>
-            ) : null}
-            {stage && (
-              <div className="mb-3 flex items-center gap-3 text-meta text-muted-foreground" aria-label="Interview progress">
-                {brief?.context.depthLocked && <span className="studio-eyebrow rounded border border-border px-1.5 py-0.5">{brief.context.depth}</span>}
-                <span className="studio-num text-faint">Stage {stage.number} of {stage.of}</span>
-                <span className="text-foreground">{stage.label}</span>
-                <span className="hidden h-px flex-1 bg-border sm:block" aria-hidden />
-                <span className="hidden gap-1 sm:flex" aria-hidden>
-                  {STAGES.map((s, i) => <span key={s.key} className={cn('h-[3px] w-4 rounded-full', i + 1 < stage.number ? 'bg-foreground/60' : i + 1 === stage.number ? 'bg-primary' : 'bg-border')} />)}
-                </span>
-              </div>
-            )}
-            <form onSubmit={(e) => { e.preventDefault(); send(draft); }} className={cn('overflow-hidden rounded-lg border bg-card shadow-[var(--shadow-sm)] transition-colors focus-within:border-foreground/50', voice.listening ? 'border-danger/40' : 'border-border-strong')}>
-              {voice.listening && <Listening d={dictate} />}
-              <label htmlFor="answer" className="sr-only">Your answer</label>
-              <textarea
-                id="answer"
-                ref={inputRef}
-                rows={2}
-                value={draft}
-                disabled={busy}
-                onChange={(e) => { setDraft(e.target.value); e.target.style.height = 'auto'; e.target.style.height = `${Math.min(e.target.scrollHeight, 220)}px`; }}
-                onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(draft); } }}
-                placeholder={busy ? 'Studio is thinking…' : voice.listening ? 'Speak — your words appear here' : 'Answer in your own words…'}
-                data-gramm="false"
-                data-gramm_editor="false"
-                data-enable-grammarly="false"
-                className="block w-full resize-none bg-transparent px-4 pt-3.5 pb-1 text-[1rem] leading-relaxed placeholder:text-faint focus:outline-none disabled:opacity-60"
-              />
-              <div className="flex items-center justify-between gap-3 px-3 pt-1 pb-2.5">
-                <div className="flex items-center gap-3 text-meta text-muted-foreground">
-                  <VoiceButton d={dictate} disabled={busy} className="-ml-1" />
-                  <button type="button" disabled={busy} onClick={() => send('Decide for me')} className="rounded px-1 py-0.5 hover:text-foreground disabled:opacity-40">Decide for me</button>
-                  <span className="hidden items-center gap-1 sm:inline-flex"><Kbd>Shift</Kbd><Kbd>Enter</Kbd> new line</span>
-                </div>
-                <button type="submit" disabled={!draft.trim() || busy} aria-label="Send answer" className="grid size-8 place-items-center rounded-md bg-primary text-primary-foreground transition-[opacity,background-color] hover:bg-primary-bright disabled:opacity-25">
-                  <ArrowUp className="size-4" />
-                </button>
-              </div>
-            </form>
           </div>
         )}
         <div ref={endRef} />

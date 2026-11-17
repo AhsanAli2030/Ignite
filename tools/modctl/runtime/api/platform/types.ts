@@ -378,3 +378,23 @@ export interface TenancyHooks {
   /** the workspace roles an account holds anywhere */
   rolesOf(userId: string): Promise<string[]>;
 }
+
+/** A notification to send (in the app and/or by email): the notifications feature delivers it. */
+export interface NotificationInput {
+  title: string;
+  body?: string | null;
+  link?: string | null;
+  entity?: string | null;
+  recordId?: string | null;
+  /** A category the person can filter by (`notify.kind`): "approvals", "messages"… */
+  kind?: string | null;
+  /** Who caused it, shown as an avatar in a feed. */
+  actorId?: string | null;
+  /** P1: where it goes — in the app (the default) and/or by email through the Outbox */
+  channels?: readonly ('app' | 'email')[];
+}
+
+/** What sends notifications (set by the notifications feature; absent in an app that sends none). */
+export interface Notifier {
+  send(tx: Tx, to: { users?: (string | null | undefined)[]; roles?: string[] }, n: NotificationInput): Promise<string[]>;
+}

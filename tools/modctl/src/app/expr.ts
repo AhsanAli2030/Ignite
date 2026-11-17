@@ -338,6 +338,9 @@ export function compileExpr(e: Expr, scope: Scope, where = scope.where): Binding
     return { ty: SCALAR(Number.isInteger(e) ? 'int' : 'decimal'), js: e < 0 ? `(${e})` : String(e), nn: true };
   }
   if (typeof e === 'string') {
+    // plain arithmetic ("$row.hourlyRate * $row.hours") reads as the operators it means
+    const infix = e.startsWith('$') || e.startsWith('(') ? infixExpr(e) : null;
+    if (infix) return compileExpr(infix, scope, where);
     if (e.startsWith('$')) return resolvePath(e, scope, where);
     return { ty: { k: 'scalar', t: 'string', values: [e] }, js: JSON.stringify(e), nn: true };
   }
@@ -877,7 +880,9 @@ export function compileWhere(p: Predicate, entity: EntityModel, scope: Scope, wh
         if (!isLiteral(raw)) dynamic = true;
         continue;
       }
-      const v = compileExpr(raw as Expr, scope, where).js;
+      const compiled = compileExpr(raw as Expr, scope, where).js;
+      // an enum value written as text ("ROOM") would be read as any string, which Prisma's enum filter refuses
+      const v = ty.k === 'scalar' && ty.t === 'enum' && isLiteral(raw) && typeof raw === 'string' ? `${compiled} as never` : compiled;
       if (!isLiteral(raw)) dynamic = true;
       if (op === 'eq') equality = v;
       else filters.push(`${{ ne: 'not', gt: 'gt', gte: 'gte', lt: 'lt', lte: 'lte' }[op]}: ${v}`);
@@ -955,4 +960,50 @@ export function staticWhere(p: Predicate, entity: EntityModel, model: AppModel, 
     if (Object.keys(obj).length) out[column] = obj;
   }
   return out;
+}
+
+/**
+ * Plain arithmetic in an expression — `"$row.capacity - $row.activeBookings"`, `"($row.hours * 65) / 100"` — as the
+ * expression operators it means (§7.2: add, sub, mul, div, neg). Only `$` references, numbers, + - * / and brackets;
+ * anything else (a template, a single reference, a word) is left as written (null).
+ */
+export function infixExpr(src: string): Expr | null {
+  const text = src.trim();
+  if (!/^[\s\d.$()+\-*/\w]+$/.test(text) || !/[+\-*/]/.test(text.replace(/^-/, '')) || /\{|\}/.test(text)) return null;
+  const found = text.match(/\$[A-Za-z_][\w]*(?:\.[A-Za-z_][\w]*)*|\d+(?:\.\d+)?|[+\-*/()]/g);
+  if (!found || found.join('') !== text.replace(/\s+/g, '')) return null;
+  const tokens: string[] = found;
+  let i = 0;
+  const peek = () => tokens[i];
+  const primary = (): Expr | null => {
+    const t = tokens[i++];
+    if (t === undefined) return null;
+    if (t === '(') { const e = sum(); if (tokens[i++] !== ')') return null; return e; }
+    if (t === '-') { const e = primary(); return e === null ? null : ({ neg: e } as Expr); }
+    if (t.startsWith('$')) return t as Expr;
+    if (/^\d/.test(t)) return Number(t) as unknown as Expr;
+    return null;
+  };
+  const product = (): Expr | null => {
+    let left = primary();
+    while (left !== null && (peek() === '*' || peek() === '/')) {
+      const op = tokens[i++];
+      const right = primary();
+      if (right === null) return null;
+      left = (op === '*' ? { mul: [left, right] } : { div: [left, right] }) as Expr;
+    }
+    return left;
+  };
+  function sum(): Expr | null {
+    let left = product();
+    while (left !== null && (peek() === '+' || peek() === '-')) {
+      const op = tokens[i++];
+      const right = product();
+      if (right === null) return null;
+      left = (op === '+' ? { add: [left, right] } : { sub: [left, right] }) as Expr;
+    }
+    return left;
+  }
+  const e = sum();
+  return e !== null && i === tokens.length && typeof e === 'object' ? e : null;
 }

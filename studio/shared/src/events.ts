@@ -3,6 +3,7 @@
  * The interview stream carries InterviewEvents.
  */
 import type { DimensionKey } from './coverage';
+import type { InterviewQuestion } from './interview';
 import type { Sketch } from './page-sketch';
 import type { PageState, ScreensPlan } from './screens';
 import type { ErdDoc, RawEntity, RawRole, RawWorkflow } from './spec-graph';
@@ -263,4 +264,13 @@ export type InterviewEvent =
   | { type: 'question.done'; id: string; dimension: DimensionKey; suggestions: string[] }
   | { type: 'brief.patch'; path: string; value: unknown }
   | { type: 'coverage'; total: number; byDimension: Record<DimensionKey, number>; weakest: DimensionKey | null }
+  // the App interview, live: Studio's read-back as it is written, a line for each thing it notes, each question as it is
+  // written; then the saved form (`questions`) and, at the end, `interview.done`
+  | { type: 'say'; text: string }
+  | { type: 'noted'; text: string }
+  | { type: 'question'; round: number; index: number; question: InterviewQuestion }
+  /** The questions shown while a round was written were refused: they are taken back, a corrected round follows. */
+  | { type: 'retract' }
+  | { type: 'questions'; id: string; batch: number; intro: string; recap: string; questions: InterviewQuestion[] }
+  | { type: 'interview.done'; id: string; summary: string; decided: string[] }
   | { type: 'error'; message: string };

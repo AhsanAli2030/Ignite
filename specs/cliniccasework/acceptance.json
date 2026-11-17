@@ -1,0 +1,180 @@
+{"actors": {}, "cases": [
+  {"id": "C25", "title": "Closing or holding without a reason is refused", "rules": ["R9"], "actors": {"s": {"role": "SOLICITOR"}}, "steps": [
+    {"as": "s", "do": "enquiryFlow.accept", "on": "ref:Enquiry:enquirerName=Amara Okafor", "with": {"note": "Eligible"}},
+    {"as": "s", "do": "openCase", "on": "ref:Enquiry:enquirerName=Amara Okafor", "with": {"description": "Housing matter {uid}"}, "save": "c"},
+    {"as": "s", "do": "caseFlow.putOnHold", "on": "$c", "with": {"note": ""}, "expect": "refused"},
+    {"as": "s", "do": "caseFlow.closeCase", "on": "$c", "with": {"note": ""}, "expect": "refused"},
+    {"read": "Case", "on": "$c", "as": "s", "save": "row", "check": [{"path": "$row.state", "equals": "OPEN"}]}
+  ]},
+  {"id": "C26", "title": "A closed case cannot be reopened", "rules": ["R8"], "actors": {"s": {"role": "SOLICITOR"}}, "steps": [
+    {"as": "s", "do": "enquiryFlow.accept", "on": "ref:Enquiry:enquirerName=David Pritchard", "with": {"note": "Eligible"}},
+    {"as": "s", "do": "openCase", "on": "ref:Enquiry:enquirerName=David Pritchard", "with": {"description": "Housing matter {uid}"}, "save": "c"},
+    {"as": "s", "do": "caseFlow.closeCase", "on": "$c", "with": {"note": "Resolved"}},
+    {"as": "s", "do": "caseFlow.resume", "on": "$c", "expect": "refused"},
+    {"as": "s", "do": "caseFlow.putOnHold", "on": "$c", "with": {"note": "Try hold"}, "expect": "refused"},
+    {"read": "Case", "on": "$c", "as": "s", "save": "row", "check": [{"path": "$row.state", "equals": "CLOSED"}]}
+  ]},
+  {
+    "id": "C4",
+    "title": "Volunteer sends enquiry for review",
+    "rules": ["R2", "R27"],
+    "actors": {"v": {"role": "VOLUNTEER"}},
+    "steps": [
+      {"as": "v", "do": "enquiryFlow.sendForReview", "on": "seed-enquiry-1", "save": "e"},
+      {"read": "Enquiry", "on": "seed-enquiry-1", "as": "v", "save": "row", "check": [{"path": "$row.state", "equals": "UNDER_REVIEW"}]}
+    ],
+    "browser": true
+  },
+  {"id": "C5", "title": "Volunteer cannot decide an enquiry", "rules": ["R1"], "actors": {"v": {"role": "VOLUNTEER"}}, "steps": [
+    {"as": "v", "do": "enquiryFlow.accept", "on": "seed-enquiry-2", "with": {"note": "Eligible"}, "expect": 403},
+    {"as": "v", "do": "enquiryFlow.decline", "on": "seed-enquiry-2", "with": {"note": "No"}, "expect": 403},
+    {"as": "v", "do": "enquiryFlow.refer", "on": "seed-enquiry-2", "with": {"note": "Elsewhere"}, "expect": 403},
+    {"read": "Enquiry", "on": "seed-enquiry-2", "as": "v", "save": "row", "check": [{"path": "$row.state", "equals": "UNDER_REVIEW"}]}
+  ]},
+  {
+    "id": "C6",
+    "title": "Solicitor accepts an enquiry and a client is created",
+    "rules": ["R1", "R3", "R10"],
+    "actors": {"s": {"role": "SOLICITOR"}},
+    "steps": [
+      {"as": "s", "do": "enquiryFlow.accept", "on": "seed-enquiry-3", "with": {"note": "Eligible: income below threshold"}, "save": "e"},
+      {"read": "Enquiry", "on": "seed-enquiry-3", "as": "s", "save": "row", "check": [
+        {"path": "$row.state", "equals": "ACCEPTED"},
+        {"path": "$row.reviewNote", "equals": "Eligible: income below threshold"}
+      ]},
+      {"list": "Client", "query": {"fromEnquiry": "seed-enquiry-3"}, "as": "s", "save": "rows", "check": [{"path": "$rows.total", "equals": 1}]}
+    ],
+    "browser": true
+  },
+  {"id": "C7", "title": "Accept without an eligibility note is refused", "rules": ["R10"], "actors": {"s": {"role": "SOLICITOR"}}, "steps": [
+    {"as": "s", "do": "enquiryFlow.accept", "on": "seed-enquiry-4", "with": {"note": ""}, "expect": "refused"},
+    {"read": "Enquiry", "on": "seed-enquiry-4", "as": "s", "save": "row", "check": [{"path": "$row.state", "equals": "UNDER_REVIEW"}]},
+    {"list": "Client", "query": {"fromEnquiry": "seed-enquiry-4"}, "as": "s", "save": "rows", "check": [{"path": "$rows.total", "equals": 0}]}
+  ]},
+  {
+    "id": "C13",
+    "title": "Case reference counts on within the year",
+    "rules": ["R6", "R7"],
+    "actors": {"s": {"role": "SOLICITOR"}},
+    "steps": [
+      {"as": "s", "do": "enquiryFlow.accept", "on": "seed-enquiry-1", "with": {"note": "Accepted {uid}"}},
+      {"as": "s", "do": "openCase", "on": "seed-enquiry-1", "with": {"description": "First case"}, "save": "c1"},
+      {"as": "s", "do": "enquiryFlow.accept", "on": "seed-enquiry-4", "with": {"note": "Accepted {uid}"}},
+      {"as": "s", "do": "openCase", "on": "seed-enquiry-4", "with": {"description": "Second case"}, "save": "c2"},
+      {"read": "Case", "on": "$c1", "as": "s", "save": "r1", "check": [{"path": "$r1.reference", "isNull": false}]},
+      {"read": "Case", "on": "$c2", "as": "s", "save": "r2", "check": [{"path": "$r2.reference", "isNull": false}]}
+    ],
+    "browser": true
+  },
+  {"id": "C8", "title": "Decline without a reason is refused", "rules": ["R9"], "actors": {"s": {"role": "SOLICITOR"}}, "steps": [
+    {"as": "s", "do": "enquiryFlow.decline", "on": "seed-enquiry-2", "with": {"note": ""}, "expect": "refused"},
+    {"read": "Enquiry", "on": "seed-enquiry-2", "as": "s", "save": "row", "check": [{"path": "$row.state", "equals": "UNDER_REVIEW"}]}
+  ]},
+  {"id": "C14", "title": "Case reference restarts in a new year", "rules": ["R6"], "actors": {"s": {"role": "SOLICITOR"}}, "steps": [
+    {"as": "s", "do": "enquiryFlow.accept", "on": "seed-enquiry-3", "with": {"note": "Accepted {uid}"}},
+    {"clock": "+45d"},
+    {"as": "s", "do": "openCase", "on": "seed-enquiry-3", "with": {"description": "New year case"}, "save": "c"},
+    {"read": "Case", "on": "$c", "as": "s", "save": "r", "check": [{"path": "$r.reference", "equals": "2027-1"}]}
+  ]},
+  {"id": "C15", "title": "Case cannot be opened from an enquiry that is not accepted", "rules": ["R4"], "actors": {"s": {"role": "SOLICITOR"}}, "steps": [
+    {"as": "s", "do": "openCase", "on": "seed-enquiry-2", "with": {"description": "Should be refused"}, "expect": "refused"}
+  ]},
+  {
+    "id": "C24",
+    "title": "Put on hold, resume and close a case",
+    "rules": ["R8", "R9"],
+    "actors": {"s": {"role": "SOLICITOR"}},
+    "steps": [
+      {"as": "s", "do": "caseFlow.putOnHold", "on": "seed-case-1", "with": {"note": "Awaiting client documents"}},
+      {"read": "Case", "on": "seed-case-1", "as": "s", "save": "h", "check": [
+        {"path": "$h.state", "equals": "ON_HOLD"},
+        {"path": "$h.holdReason", "equals": "Awaiting client documents"}
+      ]},
+      {"as": "s", "do": "caseFlow.resume", "on": "seed-case-1"},
+      {"read": "Case", "on": "seed-case-1", "as": "s", "save": "o", "check": [{"path": "$o.state", "equals": "OPEN"}]},
+      {"as": "s", "do": "caseFlow.closeCase", "on": "seed-case-1", "with": {"note": "Settled: tenancy kept"}},
+      {"read": "Case", "on": "seed-case-1", "as": "s", "save": "c", "check": [
+        {"path": "$c.state", "equals": "CLOSED"},
+        {"path": "$c.closeReason", "equals": "Settled: tenancy kept"},
+        {"path": "$c.holdReason", "equals": "Awaiting client documents"}
+      ]}
+    ],
+    "browser": true
+  },
+  {"id": "C39", "title": "Coordinator cannot see client work", "rules": ["R16"], "actors": {"m": {"role": "COORDINATOR"}}, "steps": [
+    {"list": "Enquiry", "query": {}, "as": "m", "expect": 403},
+    {"list": "Client", "query": {}, "as": "m", "expect": 403},
+    {"list": "Case", "query": {}, "as": "m", "expect": 403},
+    {"list": "Deadline", "query": {}, "as": "m", "expect": 403},
+    {"list": "Document", "query": {}, "as": "m", "expect": 403},
+    {"list": "CaseAssignment", "query": {}, "as": "m", "expect": 403}
+  ]},
+  {
+    "id": "C9",
+    "title": "Solicitor refers an enquiry with a reason",
+    "rules": ["R1", "R9"],
+    "actors": {"p": {"role": "SOLICITOR"}},
+    "steps": [
+      {"as": "p", "do": "enquiryFlow.refer", "on": "ref:Enquiry:enquirerName=Amara Okafor", "with": {"note": "Referred to specialist immigration charity"}, "save": "e"},
+      {"read": "Enquiry", "on": "$e", "as": "p", "save": "row", "check": [
+        {"path": "$row.state", "equals": "REFERRED"},
+        {"path": "$row.reviewNote", "equals": "Referred to specialist immigration charity"}
+      ]}
+    ],
+    "browser": true
+  },
+  {
+    "id": "C12",
+    "title": "Solicitor opens the first case of the year",
+    "rules": ["R4", "R5", "R6"],
+    "actors": {"s": {"role": "SOLICITOR"}},
+    "steps": [
+      {"as": "s", "do": "enquiryFlow.accept", "on": "ref:Enquiry:enquirerName=Amara Okafor", "with": {"note": "Within scope and means."}},
+      {"as": "s", "do": "openCase", "on": "ref:Enquiry:enquirerName=Amara Okafor", "with": {"description": "Housing matter for the accepted enquirer."}, "save": "c"},
+      {"read": "Case", "on": "$c", "as": "s", "save": "row", "check": [
+        {"path": "$row.state", "equals": "OPEN"},
+        {"path": "$row.clientId", "isNull": false},
+        {"path": "$row.reference", "equals": "2026-1"}
+      ]}
+    ],
+    "browser": true
+  },
+  {"id": "C10", "title": "Solicitor decides straight from New", "rules": ["R2"], "actors": {"p": {"role": "SOLICITOR"}}, "steps": [
+    {"as": "p", "do": "enquiryFlow.decline", "on": "ref:Enquiry:enquirerName=Fatima Begum", "with": {"note": "Outside our area"}, "save": "e"},
+    {"read": "Enquiry", "on": "$e", "as": "p", "save": "row", "check": [{"path": "$row.state", "equals": "DECLINED"}]}
+  ]},
+  {"id": "C11", "title": "A decided enquiry cannot be changed", "rules": ["R2"], "actors": {"p": {"role": "SOLICITOR"}}, "steps": [
+    {"as": "p", "do": "enquiryFlow.decline", "on": "ref:Enquiry:enquirerName=David Pritchard", "with": {"note": "Outside our area"}, "save": "e"},
+    {"as": "p", "do": "enquiryFlow.accept", "on": "$e", "with": {"note": "Changed mind"}, "expect": "refused"},
+    {"as": "p", "do": "enquiryFlow.sendForReview", "on": "$e", "expect": "refused"},
+    {"as": "p", "do": "enquiryFlow.refer", "on": "$e", "with": {"note": "Try elsewhere"}, "expect": "refused"},
+    {"read": "Enquiry", "on": "$e", "as": "p", "save": "row", "check": [{"path": "$row.state", "equals": "DECLINED"}]}
+  ]},
+  {"id": "C33", "title": "Volunteer cannot see documents", "rules": ["R13"], "actors": {"v": {"role": "VOLUNTEER"}}, "steps": [
+    {"list": "Document", "query": {}, "as": "v", "expect": 403},
+    {"read": "Document", "on": "ref:Document:title=Photos of bathroom mould", "as": "v", "expect": 403}
+  ]},
+  {"id": "C34", "title": "Volunteer cannot change an assigned case", "rules": ["R12"], "actors": {"v": {"role": "VOLUNTEER"}}, "steps": [
+    {"as": "v", "do": "caseFlow.closeCase", "on": "ref:Case:id=seed-case-1", "with": {"note": "Trying to close"}, "expect": 403},
+    {"read": "Case", "on": "ref:Case:id=seed-case-1", "as": "v", "expect": 403}
+  ]},
+  {"id": "C35", "title": "Volunteer cannot see clients outside assigned cases", "rules": ["R11"], "actors": {"v": {"role": "VOLUNTEER"}}, "steps": [
+    {"read": "Client", "on": "ref:Client:fullName=Zane Baker", "as": "v", "expect": 403},
+    {"read": "Deadline", "on": "ref:Deadline:title=Submit ET1 to employment tribunal", "as": "v", "expect": 403}
+  ]},
+  {
+    "id": "C32",
+    "title": "Volunteer sees only assigned cases",
+    "rules": ["R11"],
+    "actors": {"t": {"role": "VOLUNTEER"}},
+    "steps": [
+      {"list": "Case", "query": {}, "as": "t", "save": "mine", "check": [
+        {"path": "$mine.total", "equals": 1},
+        {"path": "$mine.data.0.id", "equals": "seed-case-12"}
+      ]},
+      {"read": "Case", "on": "seed-case-1", "as": "t", "expect": 403},
+      {"list": "Client", "query": {}, "as": "t", "expect": 403}
+    ],
+    "browser": true
+  }
+]}

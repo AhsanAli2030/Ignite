@@ -2,7 +2,8 @@
  * In-memory state behind the mock routes (one copy per dev server, kept on globalThis so hot reload
  * doesn't reset it). Job progress is derived from the wall clock against a recorded script.
  */
-import { applyPatch, briefSchema, coverage, emptyBrief, type Brief, type BriefPatch, type JobEvent, type StoredJobEvent } from 'studio-shared';
+import { applyPatch, briefSchema, coverage, emptyBrief, interviewStateOf, type Brief, type BriefPatch, type JobEvent, type StoredJobEvent } from 'studio-shared';
+import { openingTurn } from './interviewer';
 import { ACCENTS, BRIEFS, TRANSCRIPTS } from './fixtures';
 import { DOCS, failingRun, passingRun, scriptLength, type Scripted } from './job-scripts';
 import type { BriefVersion, Container, Job, Message, Project, ProjectStatus, Settings } from './schemas';
@@ -164,6 +165,8 @@ export function projectView(p: ProjectRow): Project {
       ] : [],
     } : null,
     accent: ACCENTS[p.slug] ?? '#7A2E2E', createdAt: p.createdAt, updatedAt: p.updatedAt,
+    interview: interviewStateOf(db().messages[p.slug] ?? [], false),
+    interviewError: null,
     // the prototype has no Spec stage: a built project counts as having an approved spec
     briefReady: true, briefApproved: !!brief?.approvedAt, specApproved: !!last,
   };
@@ -180,12 +183,16 @@ export function createProject(line: string): Project {
   while (s.projects.some((p) => p.slug === slug)) slug += '-2';
   const now = Date.now();
   const brief = emptyBrief();
-  brief.app.name = name; brief.app.slug = slug; brief.app.oneLiner = line.trim();
-  s.projects.push({ id: `prj_${slug}`, slug, name, oneLiner: line.trim(), archived: false, createdAt: iso(now), updatedAt: iso(now), previewAwake: false });
-  s.briefs[slug] = [{ version: 1, data: brief, coverage: coverage(brief).total, approvedAt: null, createdAt: iso(now) }];
+  brief.app.name = name; brief.app.slug = slug; brief.app.oneLiner = line.trim().slice(0, 300);
+  s.projects.push({ id: `prj_${slug}`, slug, name, oneLiner: line.trim().slice(0, 300), archived: false, createdAt: iso(now), updatedAt: iso(now), previewAwake: false });
+  // the description is read once: the brief filled with defaults, then one form (or none)
+  const opened = openingTurn(brief, line, applyPatch);
+  s.briefs[slug] = [{ version: 1, data: opened.brief, coverage: coverage(opened.brief).total, approvedAt: null, createdAt: iso(now) }];
   s.messages[slug] = [
     { id: `msg_${slug}_0`, role: 'PERSON', text: line.trim(), dimension: null, suggestions: [], createdAt: iso(now) },
-    { id: `msg_${slug}_1`, role: 'STUDIO', text: 'Who will use it? Name each kind of person — staff and anyone outside the team.', dimension: 'roles', suggestions: ['Admins and members', 'Staff and customers', 'Decide for me'], createdAt: iso(now + 800) },
+    opened.questions.length
+      ? { id: `msg_${slug}_1`, role: 'STUDIO', text: 'Two things only you can decide.', dimension: opened.questions[0].dimension, suggestions: [], createdAt: iso(now + 800), form: { kind: 'questions', batch: 1, intro: 'Two things only you can decide.', recap: 'A team tool from a short description: before I write the brief, two things only you can decide.', questions: opened.questions } }
+      : { id: `msg_${slug}_1`, role: 'STUDIO', text: 'The brief is written.', dimension: null, suggestions: [], createdAt: iso(now + 800), form: { kind: 'done', summary: opened.brief.app.oneLiner, decided: ['No alerts or reports: nothing in the description needs them'] } },
   ];
   return projectView(s.projects[s.projects.length - 1]);
 }

@@ -20,7 +20,7 @@ This app matches a request to a nearby provider in real time. The `dispatch` cap
 - A provider who can't make it sends the request back to searching and resets the search's start time.
 - Cancelling is free until the provider has arrived and a grace period has passed; then a fee is recorded.
 - When a trip completes: commission, the provider's earnings (`adjust` the totals), and the counts. Ratings are once each, with `update` + `require`.
-- New providers wait for an admin's approval, which also assigns their tier, and upload a licence (a `string` input and the `upload` element) before they can go online.
+- New providers wait for approval by the staff role that runs the service, which also assigns their tier, and upload a licence (a `string` input and the `upload` element) before they can go online.
 - A fare is worked out and recorded. Nothing is charged: no payment step, no card input.
 
 ## The demo

@@ -13,7 +13,6 @@ import { AttachmentService, AttachmentsController } from './attachments';
 import { CallService, CallsController } from './calls';
 import { ChatController, ChatService } from './chat';
 import { LiveBus, LiveController } from './live';
-import { NotificationService, NotificationsController } from './notifications';
 import { PaymentGateway, SimulatedPaymentGateway } from './payments';
 import { ProcedureEngine } from './procedures';
 import { ReadsService } from './reads';
@@ -39,7 +38,7 @@ import { WriteGateway } from './write';
 @Global()
 @Module({
   imports: [AuthModule],
-  controllers: [NotificationsController, LiveController, AttachmentsController, ChatController, CallsController, TestHooksController, TrashController, RecordsController, ...FEATURE_CONTROLLERS],
+  controllers: [LiveController, AttachmentsController, ChatController, CallsController, TestHooksController, TrashController, RecordsController, ...FEATURE_CONTROLLERS],
   providers: [
     Clock,
     AppRegistry,
@@ -47,7 +46,6 @@ import { WriteGateway } from './write';
     AttachmentService,
     ChatService,
     CallService,
-    NotificationService,
     SequenceService,
     { provide: PaymentGateway, useClass: SimulatedPaymentGateway },
     Runtime,
@@ -80,7 +78,6 @@ import { WriteGateway } from './write';
     LiveBus,
     AttachmentService,
     ChatService,
-    NotificationService,
     SequenceService,
     PaymentGateway,
     Runtime,

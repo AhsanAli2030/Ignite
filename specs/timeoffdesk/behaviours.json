@@ -1,0 +1,176 @@
+{
+  "rules": [
+    {"id": "R1", "text": "The last day of a leave request cannot be before the first day.", "kind": "validation", "mechanism": "workflow", "why": "From the brief; a hook checks the dates on create and edit."},
+    {"id": "R2", "text": "Working days of a leave request are counted from the first day to the last day inclusive, skipping Saturdays and Sundays; bank holidays count as working days because the app keeps no holiday calendar.", "kind": "computation", "mechanism": "workflow", "why": "From the brief; a hook works out the days so the employee never types them."},
+    {"id": "R3", "text": "A leave request must cover at least one working day, so a request for only a Saturday and Sunday is refused.", "kind": "validation", "mechanism": "workflow", "why": "A zero-day request means nothing and would clutter the approval queue."},
+    {"id": "R4", "text": "A leave request must start and end in the same calendar year; leave over New Year is requested as two requests.", "kind": "validation", "mechanism": "workflow", "why": "Each request has to come off exactly one year's balance."},
+    {"id": "R5", "text": "Annual leave cannot be requested for more working days than the employee has remaining in that year's balance.", "kind": "validation", "mechanism": "workflow", "why": "From the brief; checked against the balance for the year of the first day."},
+    {"id": "R6", "text": "When a manager approves annual leave the remaining days are checked again, and approval is refused if the request no longer fits.", "kind": "validation", "mechanism": "workflow", "why": "Two pending requests can each fit on their own but not together; the balance must never go below zero."},
+    {"id": "R7", "text": "An employee cannot have two active (Pending or Approved) leave requests whose dates overlap; Rejected and Cancelled requests do not count.", "kind": "validation", "mechanism": "workflow", "why": "From the brief; a person cannot be off twice on the same day."},
+    {"id": "R8", "text": "When annual leave is approved its working days are added to the employee's used days for that year.", "kind": "computation", "mechanism": "workflow", "why": "From the brief; a hook on the approve move updates the balance."},
+    {"id": "R9", "text": "Remaining days = allowance + carried over - used.", "kind": "computation", "mechanism": "workflow", "why": "From the brief; recalculated whenever allowance, carried over or used days change."},
+    {"id": "R10", "text": "Cancelling approved annual leave gives its working days back to the balance; cancelling a pending request changes nothing on the balance.", "kind": "computation", "mechanism": "workflow", "why": "From the brief; pending leave was never counted as used."},
+    {"id": "R11", "text": "Sick, unpaid and other leave never use the annual allowance and are not limited by the remaining days.", "kind": "computation", "mechanism": "workflow", "why": "Only annual leave comes off the allowance."},
+    {"id": "R12", "text": "Only managers approve or reject leave requests and expense claims; employees and HR cannot.", "kind": "permission", "mechanism": "capability", "why": "From the lifecycle moves in the brief."},
+    {"id": "R13", "text": "A manager decides only on leave requests and expense claims from people whose line manager they are.", "kind": "permission", "mechanism": "workflow", "why": "From the brief; a guard compares the requester's line manager with the person deciding."},
+    {"id": "R14", "text": "A manager never decides on their own leave request or expense claim; those go to the manager's own line manager.", "kind": "permission", "mechanism": "workflow", "why": "From the brief; nobody approves themselves."},
+    {"id": "R15", "text": "Rejecting a leave request or expense claim requires a note explaining why.", "kind": "validation", "mechanism": "capability", "why": "From the brief; the reject moves need a note."},
+    {"id": "R16", "text": "An expense claim over £25.00 needs a receipt attached; a claim of exactly £25.00 or less does not.", "kind": "validation", "mechanism": "workflow", "why": "From the brief; 'over 25' means more than 2500 pence."},
+    {"id": "R17", "text": "An expense claim amount must be more than £0.00.", "kind": "validation", "mechanism": "workflow", "why": "A claim for nothing cannot be paid."},
+    {"id": "R18", "text": "The date an expense was spent cannot be in the future.", "kind": "validation", "mechanism": "workflow", "why": "You can only claim back money already spent."},
+    {"id": "R19", "text": "Employees see only their own leave requests, expense claims and leave balance.", "kind": "permission", "mechanism": "capability", "why": "From the brief; requests and claims are owned by the employee."},
+    {"id": "R20", "text": "Managers see their own records plus the leave requests, expense claims and balances of the people who report to them, and no one else's.", "kind": "permission", "mechanism": "workflow", "why": "From the brief; scoped through each employee's line manager."},
+    {"id": "R21", "text": "HR sees everyone's leave requests, expense claims, balances and profiles.", "kind": "permission", "mechanism": "capability", "why": "From the brief."},
+    {"id": "R22", "text": "At year end HR closes the year: each person's unused annual leave carries over into next year's balance up to the carry-over limit, anything above is lost, and next year's balance is created from the profile allowance if it does not exist yet.", "kind": "computation", "mechanism": "workflow", "why": "From the brief; a procedure HR runs once per year."},
+    {"id": "R23", "text": "The carry-over limit is 5 days unless HR changes it; only HR can change it.", "kind": "permission", "mechanism": "workflow", "why": "From the brief and its open question; a single company setting."},
+    {"id": "R24", "text": "HR sets each person's yearly allowance individually on their profile and on their balance; employees and managers cannot change allowances.", "kind": "permission", "mechanism": "capability", "why": "From the brief; for part-timers and others."},
+    {"id": "R25", "text": "Allowance and carried-over days cannot be negative.", "kind": "validation", "mechanism": "capability", "why": "A negative allowance makes no sense."},
+    {"id": "R26", "text": "A person has at most one leave balance per year.", "kind": "validation", "mechanism": "capability", "why": "Two balances for the same year would make remaining days ambiguous."},
+    {"id": "R27", "text": "When HR adds a person, a leave balance for the current year is created with the allowance from their profile, 0 carried over and 0 used.", "kind": "automation", "mechanism": "workflow", "why": "Every person needs a balance before they can request annual leave."},
+    {"id": "R28", "text": "Only HR can mark an expense claim as paid, and only once it is Approved.", "kind": "permission", "mechanism": "capability", "why": "From the brief and the expense lifecycle."},
+    {"id": "R29", "text": "When a claim is marked as paid, its paid-on date is set to that day.", "kind": "automation", "mechanism": "workflow", "why": "HR needs a clear record of when money went out."},
+    {"id": "R30", "text": "Only the employee who made a leave request can cancel it (while Pending or Approved), and only the employee who made a claim can withdraw it (while Submitted).", "kind": "permission", "mechanism": "workflow", "why": "From the lifecycle moves; a guard checks the owner."},
+    {"id": "R31", "text": "Rejected, Cancelled, Paid and Withdrawn are final: nothing moves out of them.", "kind": "validation", "mechanism": "capability", "why": "From the lifecycles in the brief."},
+    {"id": "R32", "text": "A new leave request starts as Pending and a new expense claim as Submitted, both tied to the employee who created them.", "kind": "automation", "mechanism": "capability", "why": "From the lifecycles; employees cannot raise requests for someone else."},
+    {"id": "R33", "text": "In-app notices go to the line manager when a request or claim is submitted, to the employee when it is approved or rejected, to HR when a claim is approved, and to the employee when a claim is paid.", "kind": "automation", "mechanism": "workflow", "why": "From the brief's notifications; shown inside the app only."},
+    {"id": "R34", "text": "The HR overview lists people running low on allowance: fewer than 5 remaining days this year.", "kind": "computation", "mechanism": "workflow", "why": "The brief asks for people running low; the threshold makes it checkable."},
+    {"id": "R35", "text": "The Who is away calendar shows only Approved leave; Pending, Rejected and Cancelled leave is not shown.", "kind": "computation", "mechanism": "capability", "why": "Only approved leave means someone is actually away."},
+    {"id": "R36", "text": "Only HR invites managers and employees, manages accounts and closes accounts.", "kind": "permission", "mechanism": "capability", "why": "From the brief's access settings."}
+  ],
+  "calculations": [
+    {"id": "K1", "name": "Working days of a leave request", "formula": "calendarDays - weekendDays", "examples": [
+      {"given": {"calendarDays": 5, "weekendDays": 0}, "expect": 5},
+      {"given": {"calendarDays": 4, "weekendDays": 2}, "expect": 2},
+      {"given": {"calendarDays": 1, "weekendDays": 0}, "expect": 1},
+      {"given": {"calendarDays": 2, "weekendDays": 2}, "expect": 0}
+    ]},
+    {"id": "K2", "name": "Remaining days", "formula": "allowanceDays + carriedOverDays - usedDays", "examples": [
+      {"given": {"allowanceDays": 25, "carriedOverDays": 0, "usedDays": 13}, "expect": 12},
+      {"given": {"allowanceDays": 25, "carriedOverDays": 5, "usedDays": 30}, "expect": 0},
+      {"given": {"allowanceDays": 15, "carriedOverDays": 0, "usedDays": 0}, "expect": 15}
+    ]},
+    {"id": "K3", "name": "Used days after approving annual leave", "formula": "usedDays + requestDays", "examples": [
+      {"given": {"usedDays": 13, "requestDays": 5}, "expect": 18},
+      {"given": {"usedDays": 0, "requestDays": 1}, "expect": 1}
+    ]},
+    {"id": "K4", "name": "Used days after cancelling approved annual leave", "formula": "usedDays - requestDays", "examples": [
+      {"given": {"usedDays": 18, "requestDays": 5}, "expect": 13},
+      {"given": {"usedDays": 5, "requestDays": 5}, "expect": 0}
+    ]},
+    {"id": "K5", "name": "Balance left after this request (shown on the form)", "formula": "remainingDays - requestDays", "examples": [
+      {"given": {"remainingDays": 12, "requestDays": 5}, "expect": 7},
+      {"given": {"remainingDays": 12, "requestDays": 12}, "expect": 0},
+      {"given": {"remainingDays": 12, "requestDays": 13}, "expect": -1}
+    ]},
+    {"id": "K6", "name": "Days carried over at year end", "formula": "min(max(remainingDays, 0), carryOverLimit)", "examples": [
+      {"given": {"remainingDays": 8, "carryOverLimit": 5}, "expect": 5},
+      {"given": {"remainingDays": 3, "carryOverLimit": 5}, "expect": 3},
+      {"given": {"remainingDays": 5, "carryOverLimit": 5}, "expect": 5},
+      {"given": {"remainingDays": 0, "carryOverLimit": 5}, "expect": 0},
+      {"given": {"remainingDays": 8, "carryOverLimit": 8}, "expect": 8}
+    ]},
+    {"id": "K7", "name": "Days lost at year end", "formula": "max(remainingDays, 0) - min(max(remainingDays, 0), carryOverLimit)", "examples": [
+      {"given": {"remainingDays": 8, "carryOverLimit": 5}, "expect": 3},
+      {"given": {"remainingDays": 5, "carryOverLimit": 5}, "expect": 0},
+      {"given": {"remainingDays": 3, "carryOverLimit": 5}, "expect": 0}
+    ]},
+    {"id": "K8", "name": "Next year's opening remaining days", "formula": "nextAllowanceDays + carriedOverDays", "examples": [
+      {"given": {"nextAllowanceDays": 25, "carriedOverDays": 5}, "expect": 30},
+      {"given": {"nextAllowanceDays": 25, "carriedOverDays": 0}, "expect": 25}
+    ]}
+  ],
+  "journeys": [
+    {
+      "id": "J1",
+      "role": "employee",
+      "title": "Request annual leave",
+      "steps": ["Open Request leave", "Pick Annual, first day and last day", "See the working days counted and the balance left", "Submit", "See the request as Pending on My time off and expenses"],
+      "cases": ["C1", "C2", "C3", "C4", "C5", "C6", "C7", "C8", "C43"]
+    },
+    {
+      "id": "J2",
+      "role": "employee",
+      "title": "Claim an expense",
+      "steps": ["Open New expense claim", "Enter what for, category, amount and date spent", "Attach the receipt", "Submit", "See the claim as Submitted"],
+      "cases": ["C18", "C19", "C20", "C21", "C44"]
+    },
+    {"id": "J3", "role": "employee", "title": "Cancel leave or withdraw a claim", "steps": ["Open my leave request or claim", "Cancel the leave or withdraw the claim", "See the balance updated"], "cases": [
+      "C9",
+      "C11",
+      "C12",
+      "C35",
+      "C36"
+    ]},
+    {"id": "J4", "role": "manager", "title": "Decide on my team's requests", "steps": ["Open Waiting for my approval", "Open a leave request or claim from my team", "Approve, or reject with a note"], "cases": [
+      "C10",
+      "C13",
+      "C14",
+      "C15",
+      "C16",
+      "C17",
+      "C42",
+      "C44",
+      "C38"
+    ]},
+    {"id": "J5", "role": "hr", "title": "Pay approved expense claims", "steps": ["Open HR overview", "See approved claims waiting to be paid", "Mark each one as paid"], "cases": [
+      "C33",
+      "C34",
+      "C37"
+    ]},
+    {
+      "id": "J6",
+      "role": "hr",
+      "title": "Set up people and allowances",
+      "steps": ["Invite a person and set their line manager", "Set their annual allowance", "Check their leave balance for the year"],
+      "cases": ["C28", "C29", "C30", "C31", "C32", "C41"]
+    },
+    {"id": "J7", "role": "hr", "title": "Close the leave year", "steps": ["Check the carry-over limit", "Close the year", "Check next year's balances"], "cases": ["C25", "C26", "C27"]},
+    {"id": "J8", "role": "employee", "title": "See who is away and what I can see", "steps": ["Open Who is away", "Open Leave requests and Expense claims"], "cases": ["C22", "C23", "C24", "C39", "C40"]}
+  ],
+  "cases": [
+    {"id": "C1", "title": "Amira requests a week of annual leave", "rules": ["R2", "R5", "R32"], "kind": "happy", "expect": "Amira's 2026 balance is allowance 25, carried over 0, used 13, remaining 12. She requests Annual leave Mon 9 Mar 2026 to Fri 13 Mar 2026: the request shows 5 working days and 7 days left, is saved as Pending for Amira, and her balance still shows used 13, remaining 12."},
+    {"id": "C2", "title": "Leave over a weekend skips Saturday and Sunday", "rules": ["R2"], "kind": "happy", "expect": "A request from Fri 6 Mar 2026 to Mon 9 Mar 2026 is counted as 2 working days."},
+    {"id": "C3", "title": "Last day before first day is refused", "rules": ["R1"], "kind": "refusal", "expect": "A request with first day 10 Mar 2026 and last day 9 Mar 2026 is refused and nothing is saved."},
+    {"id": "C4", "title": "Weekend-only request is refused", "rules": ["R3"], "kind": "refusal", "expect": "A request for Sat 7 Mar 2026 to Sun 8 Mar 2026 counts 0 working days and is refused; nothing is saved."},
+    {"id": "C5", "title": "Annual leave using exactly the remaining days is accepted", "rules": ["R5"], "kind": "edge", "expect": "With 12 days remaining, Annual leave Mon 2 Mar 2026 to Tue 17 Mar 2026 (12 working days) is accepted as Pending and the form shows 0 days left."},
+    {"id": "C6", "title": "Annual leave over the remaining days is refused", "rules": ["R5"], "kind": "refusal", "expect": "With 12 days remaining, Annual leave Mon 2 Mar 2026 to Wed 18 Mar 2026 (13 working days) is refused and nothing is saved."},
+    {"id": "C7", "title": "Sick leave does not use the allowance", "rules": ["R11"], "kind": "happy", "expect": "With 0 days remaining, a 3-working-day Sick request is accepted; after Daniel approves it the balance still shows used and remaining unchanged (remaining 0)."},
+    {"id": "C8", "title": "Overlapping leave is refused", "rules": ["R7"], "kind": "refusal", "expect": "Amira has Pending leave 9 to 13 Mar 2026; a new request for 12 to 16 Mar 2026 is refused and nothing is saved."},
+    {"id": "C9", "title": "Cancelled leave does not block new dates", "rules": ["R7", "R30"], "kind": "happy", "expect": "Amira cancels her Pending 9 to 13 Mar 2026 request; it becomes Cancelled and a new request for 12 to 16 Mar 2026 (3 working days) is then accepted as Pending."},
+    {"id": "C10", "title": "Daniel approves Amira's annual leave", "rules": ["R8", "R9", "R12", "R13", "R33"], "kind": "happy", "expect": "Daniel, Amira's line manager, approves her 5-day Annual request: it becomes Approved, her 2026 balance goes from used 13, remaining 12 to used 18, remaining 7, and Amira gets an in-app notice that it was approved."},
+    {"id": "C11", "title": "Cancelling approved annual leave gives the days back", "rules": ["R10", "R30"], "kind": "happy", "expect": "Amira cancels her Approved 5-day Annual request: it becomes Cancelled and her balance goes from used 18, remaining 7 back to used 13, remaining 12."},
+    {"id": "C12", "title": "Cancelling pending leave leaves the balance alone", "rules": ["R10"], "kind": "edge", "expect": "Amira cancels a Pending 5-day Annual request: it becomes Cancelled and her balance stays used 13, remaining 12."},
+    {"id": "C13", "title": "A manager who is not the line manager cannot decide", "rules": ["R13"], "kind": "refusal", "expect": "A manager who is not Amira's line manager tries to approve her Pending request; it is refused and the request stays Pending with her balance unchanged."},
+    {"id": "C14", "title": "A manager cannot approve their own request", "rules": ["R14"], "kind": "refusal", "expect": "Daniel tries to approve his own Pending leave request; it is refused and stays Pending. Daniel's own line manager can approve it."},
+    {"id": "C15", "title": "Employees and HR cannot approve", "rules": ["R12"], "kind": "refusal", "expect": "Amira trying to approve a colleague's Pending request and Priya (HR) trying to approve Amira's Pending request are both refused; the request stays Pending."},
+    {"id": "C16", "title": "Rejecting without a note is refused", "rules": ["R15"], "kind": "refusal", "expect": "Daniel rejects Amira's Pending leave request with an empty note; it is refused and the request stays Pending."},
+    {"id": "C17", "title": "Rejecting with a note", "rules": ["R15", "R33"], "kind": "happy", "expect": "Daniel rejects Amira's Pending 5-day Annual request with the note 'Team is short that week': it becomes Rejected, the note is saved, her balance stays used 13, remaining 12, and Amira gets an in-app notice."},
+    {"id": "C18", "title": "A £25.00 claim needs no receipt", "rules": ["R16"], "kind": "edge", "expect": "Amira submits a Meals claim of £25.00 (2500 pence) with no receipt; it is accepted as Submitted."},
+    {"id": "C19", "title": "A £25.01 claim without a receipt is refused", "rules": ["R16"], "kind": "refusal", "expect": "A Travel claim of £25.01 (2501 pence) with no receipt is refused and nothing is saved; the same claim with a receipt attached is accepted as Submitted."},
+    {"id": "C20", "title": "A zero claim is refused", "rules": ["R17"], "kind": "refusal", "expect": "A claim of £0.00 is refused and nothing is saved."},
+    {"id": "C21", "title": "A claim dated in the future is refused", "rules": ["R18"], "kind": "refusal", "expect": "A claim with date spent tomorrow is refused; a claim dated today is accepted."},
+    {"id": "C22", "title": "Employees see only their own records", "rules": ["R19"], "kind": "refusal", "expect": "Amira's Leave requests and Expense claims lists show only her own; opening a colleague's claim is refused."},
+    {"id": "C23", "title": "Managers see their team", "rules": ["R20"], "kind": "happy", "expect": "Daniel sees his own records and those of his five reports, and none from people in another manager's team; opening another team's claim is refused."},
+    {"id": "C24", "title": "HR sees everyone", "rules": ["R21"], "kind": "happy", "expect": "Priya's Leave requests, Expense claims and Leave balances lists include every person in the company."},
+    {"id": "C25", "title": "Year end carries over up to 5 days", "rules": ["R22"], "kind": "happy", "expect": "Amira's 2026 balance is allowance 25, carried over 0, used 17, remaining 8. HR closes 2026 with limit 5: her 2027 balance has allowance 25, carried over 5, used 0, remaining 30; 3 days are lost."},
+    {"id": "C26", "title": "Year end below the limit carries everything", "rules": ["R22"], "kind": "edge", "expect": "A person with 3 remaining days in 2026 gets carried over 3 in 2027; a person with 0 remaining gets carried over 0."},
+    {"id": "C27", "title": "Only HR changes the carry-over limit", "rules": ["R23"], "kind": "refusal", "expect": "Priya changes the limit from 5 to 8; closing the year then carries 8 for someone with 8 remaining. Daniel or Amira trying to change the limit is refused and it stays as it was."},
+    {"id": "C28", "title": "HR sets a part-timer's allowance", "rules": ["R24", "R9"], "kind": "happy", "expect": "Priya sets a part-timer's allowance to 15 days on the profile and the 2026 balance; with 0 carried over and 0 used the balance shows remaining 15."},
+    {"id": "C29", "title": "Managers cannot change allowances", "rules": ["R24"], "kind": "refusal", "expect": "Daniel tries to change Amira's allowance from 25 to 30; it is refused and stays 25."},
+    {"id": "C30", "title": "Negative allowance is refused", "rules": ["R25"], "kind": "refusal", "expect": "Priya enters an allowance of -1 days; it is refused and the old value is kept."},
+    {"id": "C31", "title": "A second balance for the same year is refused", "rules": ["R26"], "kind": "refusal", "expect": "Amira already has a 2026 balance; creating another 2026 balance for her is refused."},
+    {"id": "C32", "title": "A new person gets this year's balance", "rules": ["R27", "R36"], "kind": "happy", "expect": "Priya invites a new employee in 2026 with an allowance of 25 days and Daniel as line manager; a 2026 balance exists for them with allowance 25, carried over 0, used 0, remaining 25."},
+    {"id": "C33", "title": "HR pays an approved claim", "rules": ["R28", "R29", "R33"], "kind": "happy", "expect": "Daniel approves Amira's £42.50 Travel claim; HR gets an in-app notice and it shows in approved claims waiting to be paid. Priya marks it as paid: it becomes Paid, paid on is today, and Amira gets an in-app notice."},
+    {"id": "C34", "title": "Marking paid is refused for managers and unapproved claims", "rules": ["R28"], "kind": "refusal", "expect": "Daniel trying to mark an Approved claim as paid is refused; Priya trying to mark a Submitted claim as paid is refused. Both claims keep their status and have no paid-on date."},
+    {"id": "C35", "title": "Amira withdraws a submitted claim", "rules": ["R30"], "kind": "happy", "expect": "Amira withdraws her Submitted claim; it becomes Withdrawn."},
+    {"id": "C36", "title": "Withdrawing is refused when approved or not your own", "rules": ["R30", "R31"], "kind": "refusal", "expect": "Amira trying to withdraw her Approved claim is refused and it stays Approved; a colleague trying to withdraw Amira's Submitted claim is refused and it stays Submitted."},
+    {"id": "C37", "title": "Final states stay final", "rules": ["R31"], "kind": "refusal", "expect": "Approving a Rejected leave request is refused and it stays Rejected; withdrawing a Paid claim is refused and it stays Paid."},
+    {"id": "C38", "title": "The line manager is told about new requests", "rules": ["R33"], "kind": "happy", "expect": "When Amira submits a leave request or an expense claim, Daniel gets an in-app notice and it appears in his Waiting for my approval queue."},
+    {"id": "C39", "title": "HR sees who is running low", "rules": ["R34"], "kind": "edge", "expect": "A person with 4 remaining days appears in running low on the HR overview; a person with 5 remaining days does not."},
+    {"id": "C40", "title": "Only approved leave is on the calendar", "rules": ["R35"], "kind": "happy", "expect": "Amira's Approved leave 9 to 13 Mar 2026 shows on Who is away; a colleague's Pending and Cancelled leave does not."},
+    {"id": "C41", "title": "Only HR manages accounts", "rules": ["R36"], "kind": "refusal", "expect": "Daniel or Amira trying to invite someone or close an account is refused; Priya can invite and close accounts."},
+    {"id": "C42", "title": "Approval re-checks the balance", "rules": ["R6"], "kind": "refusal", "expect": "Amira has 12 remaining and two Pending Annual requests of 5 and 9 working days on different dates. Daniel approves the 5-day one (remaining 7); approving the 9-day one is refused and it stays Pending with remaining still 7."},
+    {"id": "C43", "title": "Leave across New Year is refused", "rules": ["R4"], "kind": "refusal", "expect": "A request from 29 Dec 2026 to 4 Jan 2027 is refused and nothing is saved."},
+    {"id": "C44", "title": "Daniel approves Amira's expense claim", "rules": ["R12", "R13", "R32"], "kind": "happy", "expect": "Amira's £42.50 Travel claim with receipt starts as Submitted for Amira; Daniel approves it and it becomes Approved."}
+  ]
+}

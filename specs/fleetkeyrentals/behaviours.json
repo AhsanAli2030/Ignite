@@ -1,0 +1,155 @@
+{
+  "rules": [
+    {"id": "R1", "text": "A car cannot be booked for dates that overlap another active booking (Requested, Confirmed or Out on rental) of the same car; back-to-back bookings, where one return time equals the next pick-up time, are allowed, and cancelled or closed bookings never block.", "kind": "validation", "mechanism": "workflow", "why": "Never double-book a car."},
+    {"id": "R2", "text": "A car that is in the workshop or retired cannot be booked.", "kind": "validation", "mechanism": "workflow", "why": "Cars off the road must not be promised to customers."},
+    {"id": "R3", "text": "The return date and time must be after the pick-up date and time.", "kind": "validation", "mechanism": "workflow", "why": "A rental needs a positive length."},
+    {"id": "R4", "text": "Days = whole 24-hour periods between pick-up and return, rounded up, with a minimum of one day.", "kind": "computation", "mechanism": "capability", "why": "Price rentals per day consistently."},
+    {"id": "R5", "text": "While a booking is Requested its daily rate and prices follow the class's current rate; when it is confirmed the daily rate applied, days, extras total and total price are frozen on the booking and later rate or extra price changes do not alter it.", "kind": "computation", "mechanism": "workflow", "why": "The price agreed at confirmation is the price charged."},
+    {"id": "R6", "text": "Extras total = each per-day extra's price × days plus each per-rental extra's price once.", "kind": "computation", "mechanism": "capability", "why": "Add-ons are charged the way the owner set them."},
+    {"id": "R7", "text": "Total price = days × the daily rate of the car's class + extras total.", "kind": "computation", "mechanism": "capability", "why": "One consistent rental price."},
+    {"id": "R8", "text": "Only extras marked Offered can be added to a new or changed booking.", "kind": "validation", "mechanism": "workflow", "why": "Withdrawn add-ons cannot be sold."},
+    {"id": "R9", "text": "A booking can only be handed over once a pick-up check for it is recorded with at least one condition photo and the customer's signature.", "kind": "validation", "mechanism": "workflow", "why": "Dated photos settle damage disputes."},
+    {"id": "R10", "text": "A booking can only be taken back once a return check for it is recorded.", "kind": "validation", "mechanism": "workflow", "why": "Every return is inspected."},
+    {"id": "R11", "text": "A booking cannot be handed over unless the customer has a licence number and a licence expiry date that is not before the booking's return date.", "kind": "validation", "mechanism": "workflow", "why": "Only licensed drivers take cars."},
+    {"id": "R12", "text": "Only the owner can create or change car classes and their daily rates and deposits.", "kind": "permission", "mechanism": "capability", "why": "Pricing belongs to the owner."},
+    {"id": "R13", "text": "Only the owner can retire a car.", "kind": "permission", "mechanism": "capability", "why": "Retiring removes a car from the business."},
+    {"id": "R14", "text": "Only the owner can invite staff and manage accounts.", "kind": "permission", "mechanism": "capability", "why": "Owner controls who works in the system."},
+    {"id": "R15", "text": "Only the owner can create or change extras and their prices.", "kind": "permission", "mechanism": "capability", "why": "Pricing belongs to the owner."},
+    {"id": "R16", "text": "Customers see only their own customer record, bookings and those bookings' checks.", "kind": "permission", "mechanism": "capability", "why": "Customer privacy."},
+    {"id": "R17", "text": "A booking can be cancelled only while Requested or Confirmed; once the car is handed over it cannot be cancelled.", "kind": "validation", "mechanism": "workflow", "why": "Customers can cancel only before pick-up."},
+    {"id": "R18", "text": "Cancelling a booking requires a reason note, and sending a car to the workshop requires a note.", "kind": "validation", "mechanism": "workflow", "why": "Keep a record of why plans changed."},
+    {"id": "R19", "text": "Customers can change the dates, car or extras of their own booking only while it is Requested; changed dates are re-checked for overlaps and the price is recalculated.", "kind": "permission", "mechanism": "workflow", "why": "Confirmed prices are frozen; later changes go through the counter."},
+    {"id": "R20", "text": "Only counter agents and the owner can confirm, hand over, take back and close bookings.", "kind": "permission", "mechanism": "workflow", "why": "Staff control the rental steps."},
+    {"id": "R21", "text": "Only counter agents and the owner can record vehicle checks.", "kind": "permission", "mechanism": "capability", "why": "Checks are done by staff at the car."},
+    {"id": "R22", "text": "Workshop staff can send cars to the workshop and return them to the fleet, but cannot change bookings, customers, prices or extras.", "kind": "permission", "mechanism": "capability", "why": "Workshop staff look after condition only."},
+    {"id": "R23", "text": "Handing over a booking marks its car Rented out; taking it back marks the car Available.", "kind": "automation", "mechanism": "workflow", "why": "Know which cars are out or free."},
+    {"id": "R24", "text": "A booking cannot be handed over while its car is in the workshop or retired.", "kind": "validation", "mechanism": "workflow", "why": "Unfit cars do not leave the lot."},
+    {"id": "R25", "text": "A car with a Requested, Confirmed or Out on rental booking cannot be retired.", "kind": "validation", "mechanism": "workflow", "why": "Booked customers must not lose their car."},
+    {"id": "R26", "text": "A return check's mileage cannot be lower than the same booking's pick-up check mileage.", "kind": "validation", "mechanism": "workflow", "why": "Odometers only go up."},
+    {"id": "R27", "text": "Taking a car back updates the car's mileage to the return check's mileage.", "kind": "automation", "mechanism": "workflow", "why": "Keep fleet mileage current."},
+    {"id": "R28", "text": "A return check that records damage notifies the owner in the app, is highlighted in the checks list, and is shown on the booking beside the pick-up check photos.", "kind": "automation", "mechanism": "workflow", "why": "Settle damage disputes with dated photos."},
+    {"id": "R29", "text": "When a booking is confirmed the customer gets an in-app notification.", "kind": "automation", "mechanism": "workflow", "why": "Customers know their car is secured."},
+    {"id": "R30", "text": "The day before a confirmed booking's pick-up the customer gets an in-app reminder.", "kind": "automation", "mechanism": "workflow", "why": "Fewer no-shows."},
+    {"id": "R31", "text": "When a booking is still Out on rental after its return date and time it is shown as late and counter agents get an in-app notification once.", "kind": "automation", "mechanism": "workflow", "why": "Chase late returns."},
+    {"id": "R32", "text": "Every booking gets a unique reference automatically when it is created.", "kind": "automation", "mechanism": "workflow", "why": "Bookings can be found by reference."},
+    {"id": "R33", "text": "A new booking starts as Requested, whether made by the customer or by staff for a customer.", "kind": "automation", "mechanism": "workflow", "why": "Staff confirm every booking."},
+    {"id": "R34", "text": "A booking's pick-up date and time cannot be in the past when it is created.", "kind": "validation", "mechanism": "workflow", "why": "Bookings are for future rentals."},
+    {"id": "R35", "text": "The security deposit is shown with the class but is not added to the total price; payment is taken at the counter and the app records the price only.", "kind": "computation", "mechanism": "capability", "why": "No online payment; deposit is held separately."},
+    {"id": "R36", "text": "Monthly revenue is the sum of total prices of bookings that are Returned or Closed, counted in the month of their return date; days rented per car sums those bookings' days; damage incidents count return checks with damage found; share of fleet out counts rented cars against non-retired cars.", "kind": "computation", "mechanism": "capability", "why": "Owner reviews revenue and fleet use."}
+  ],
+  "calculations": [
+    {"id": "K1", "name": "Rental days", "formula": "max(1, ceil(hours / 24))", "examples": [
+      {"given": {"hours": 96}, "expect": 4},
+      {"given": {"hours": 97}, "expect": 5},
+      {"given": {"hours": 24}, "expect": 1},
+      {"given": {"hours": 3}, "expect": 1}
+    ]},
+    {"id": "K2", "name": "Car charge", "formula": "days * dailyRate", "examples": [
+      {"given": {"days": 4, "dailyRate": 4500}, "expect": 18000},
+      {"given": {"days": 1, "dailyRate": 4500}, "expect": 4500}
+    ]},
+    {"id": "K3", "name": "Extras total", "formula": "perDayExtras * days + perRentalExtras", "examples": [
+      {"given": {"perDayExtras": 700, "days": 4, "perRentalExtras": 1500}, "expect": 4300},
+      {"given": {"perDayExtras": 0, "days": 4, "perRentalExtras": 0}, "expect": 0},
+      {"given": {"perDayExtras": 700, "days": 1, "perRentalExtras": 0}, "expect": 700}
+    ]},
+    {"id": "K4", "name": "Booking total", "formula": "days * dailyRate + extrasTotal", "examples": [
+      {"given": {"days": 4, "dailyRate": 4500, "extrasTotal": 4300}, "expect": 22300},
+      {"given": {"days": 1, "dailyRate": 4500, "extrasTotal": 0}, "expect": 4500},
+      {"given": {"days": 5, "dailyRate": 4500, "extrasTotal": 0}, "expect": 22500}
+    ]},
+    {"id": "K5", "name": "Share of fleet out (percent)", "formula": "round(carsOut * 100 / max(fleetCars, 1))", "examples": [
+      {"given": {"carsOut": 3, "fleetCars": 12}, "expect": 25},
+      {"given": {"carsOut": 0, "fleetCars": 12}, "expect": 0},
+      {"given": {"carsOut": 1, "fleetCars": 3}, "expect": 33}
+    ]}
+  ],
+  "journeys": [
+    {
+      "id": "J1",
+      "role": "CUSTOMER",
+      "title": "Book a car",
+      "steps": ["Browse the cars by class with daily prices", "Choose pick-up and return dates and times", "See free cars with price per day and total", "Add offered extras", "Book; the booking is Requested with a reference"],
+      "cases": ["C1", "C2", "C3", "C4", "C5", "C6", "C7", "C8", "C32", "C33", "C36", "C37", "C38"]
+    },
+    {
+      "id": "J2",
+      "role": "CUSTOMER",
+      "title": "Follow and change my bookings",
+      "steps": ["Open My bookings", "Open a booking to see price, status and checks", "Change a Requested booking or cancel with a reason before pick-up"],
+      "cases": ["C21", "C22", "C23", "C24", "C25", "C40", "C41", "C27", "C28"]
+    },
+    {
+      "id": "J3",
+      "role": "AGENT",
+      "title": "Confirm and hand over a car",
+      "steps": ["Open Today at the desk", "Confirm the booking", "Record the pick-up check with photos, mileage, fuel and signature", "Hand over the car"],
+      "cases": ["C9", "C10", "C11", "C12", "C15", "C16", "C30"]
+    },
+    {
+      "id": "J4",
+      "role": "AGENT",
+      "title": "Take a car back and close the booking",
+      "steps": ["See returns due and late returns", "Record the return check with mileage, fuel, photos and any damage", "Take the car back", "Close the booking"],
+      "cases": ["C13", "C14", "C26", "C29", "C34", "C42"]
+    },
+    {
+      "id": "J5",
+      "role": "OWNER",
+      "title": "Set prices and review the business",
+      "steps": ["Set class daily rates and deposits", "Set extras and prices", "Invite staff", "Review revenue, fleet use and damage"],
+      "cases": ["C17", "C18", "C19", "C20", "C39", "C43"]
+    },
+    {"id": "J6", "role": "FLEETSTAFF", "title": "Send cars to the workshop and back", "steps": ["Open the Workshop board", "Send a car to the workshop with a note", "Return a serviced car to the fleet"], "cases": [
+      "C31",
+      "C35",
+      "C44"
+    ]}
+  ],
+  "cases": [
+    {"id": "C1", "title": "Customer books a compact for four days with extras", "rules": ["R4", "R6", "R7", "R33", "R35"], "kind": "happy", "expect": "Tom books a Compact (daily rate 45.00, deposit 300.00) from 2026-12-04 10:00 to 2026-12-08 10:00 with a child seat (7.00 per day) and an extra driver (15.00 per rental): days 4, extras total 43.00, total price 223.00 (22300 cents), deposit not added, status Requested."},
+    {"id": "C2", "title": "One extra hour counts as a further day", "rules": ["R4", "R7"], "kind": "edge", "expect": "Pick-up 2026-12-04 10:00, return 2026-12-08 11:00, Compact at 45.00, no extras: days 5, total 225.00."},
+    {"id": "C3", "title": "A three-hour rental is charged one day", "rules": ["R4"], "kind": "edge", "expect": "Pick-up 2026-12-04 10:00, return 2026-12-04 13:00, Compact at 45.00: days 1, total 45.00."},
+    {"id": "C4", "title": "Overlapping booking of the same car is refused", "rules": ["R1"], "kind": "refusal", "expect": "With car AB12 CDE confirmed 2026-12-04 10:00 to 2026-12-08 10:00, a booking of AB12 CDE for 2026-12-07 10:00 to 2026-12-10 10:00 is refused saying the car is already booked; no booking is saved."},
+    {"id": "C5", "title": "Back-to-back booking is allowed", "rules": ["R1"], "kind": "edge", "expect": "A booking of AB12 CDE from 2026-12-08 10:00 to 2026-12-10 10:00 is accepted as Requested, days 2."},
+    {"id": "C6", "title": "A cancelled booking does not block the car", "rules": ["R1"], "kind": "edge", "expect": "After the 2026-12-04 to 2026-12-08 booking is cancelled, a new booking of the same car for 2026-12-05 10:00 to 2026-12-06 10:00 is accepted."},
+    {"id": "C7", "title": "A car in the workshop cannot be booked", "rules": ["R2"], "kind": "refusal", "expect": "Booking a car whose status is In workshop is refused; the car does not appear among free cars on Book a car."},
+    {"id": "C8", "title": "Return before or equal to pick-up is refused", "rules": ["R3"], "kind": "refusal", "expect": "Pick-up 2026-12-08 10:00 with return 2026-12-04 10:00 is refused, and return equal to pick-up is refused; no booking is saved."},
+    {"id": "C9", "title": "Confirmed price is frozen when rates change", "rules": ["R5", "R29"], "kind": "happy", "expect": "Priya confirms the 4-day booking at 45.00 per day (total 223.00); the customer is notified in the app. The owner then raises the Compact rate to 50.00: the confirmed booking keeps daily rate 45.00 and total 223.00, while a still-Requested 2-day Compact booking with no extras now shows 100.00 and is frozen at 100.00 when confirmed."},
+    {"id": "C10", "title": "Hand-over without a pick-up check is refused", "rules": ["R9"], "kind": "refusal", "expect": "Hand over car on a Confirmed booking with no pick-up check is refused; the booking stays Confirmed and the car stays Available."},
+    {"id": "C11", "title": "Hand-over with an incomplete pick-up check is refused", "rules": ["R9"], "kind": "refusal", "expect": "A pick-up check with photos but no customer signature, or with a signature but no photos, does not allow hand-over; the booking stays Confirmed."},
+    {"id": "C12", "title": "Hand-over with a complete pick-up check", "rules": ["R9", "R23", "R20"], "kind": "happy", "expect": "With a pick-up check (mileage 42,310, fuel Full, 4 photos, signature) and a valid licence, Priya hands over: booking is Out on rental and the car is Rented out."},
+    {"id": "C13", "title": "Take-back without a return check is refused", "rules": ["R10"], "kind": "refusal", "expect": "Take car back on an Out on rental booking with no return check is refused; the booking stays Out on rental and the car stays Rented out."},
+    {"id": "C14", "title": "Take-back updates the car", "rules": ["R10", "R23", "R27"], "kind": "happy", "expect": "After a return check with mileage 42,950, Priya takes the car back: booking is Returned, car is Available with mileage 42,950; closing it makes it Closed."},
+    {"id": "C15", "title": "Hand-over refused without a licence number", "rules": ["R11"], "kind": "refusal", "expect": "A customer with no licence number cannot be handed a car even with a complete pick-up check; the booking stays Confirmed with a message naming the missing licence."},
+    {"id": "C16", "title": "Hand-over refused when the licence expires before return", "rules": ["R11"], "kind": "refusal", "expect": "Licence expiry 2026-12-06 with return 2026-12-08 10:00 refuses hand-over; with expiry 2026-12-08 or later it is allowed."},
+    {"id": "C17", "title": "Agent cannot change daily rates", "rules": ["R12"], "kind": "refusal", "expect": "Priya trying to change the Compact daily rate is refused and the rate stays 45.00; Marcus can change it."},
+    {"id": "C18", "title": "Only the owner retires a car", "rules": ["R13"], "kind": "refusal", "expect": "Priya and Luis cannot retire an Available car; Marcus retires it and its status is Retired."},
+    {"id": "C19", "title": "Only the owner invites staff", "rules": ["R14"], "kind": "refusal", "expect": "Priya cannot invite a new agent or change accounts; Marcus can invite one."},
+    {"id": "C20", "title": "Only the owner changes extras", "rules": ["R15"], "kind": "refusal", "expect": "Priya trying to change the child seat price from 7.00 is refused; Marcus changes it to 8.00."},
+    {"id": "C21", "title": "Customer sees only their own bookings", "rules": ["R16"], "kind": "refusal", "expect": "Tom's My bookings lists only his bookings; opening another customer's booking is refused."},
+    {"id": "C22", "title": "Customer cancels a confirmed booking with a reason", "rules": ["R17", "R18"], "kind": "happy", "expect": "Tom cancels his Confirmed booking with the note 'Trip postponed'; it becomes Cancelled and its dates are free for that car."},
+    {"id": "C23", "title": "Customer cannot cancel once the car is out", "rules": ["R17"], "kind": "refusal", "expect": "Cancelling a booking that is Out on rental is refused; it stays Out on rental."},
+    {"id": "C24", "title": "Cancelling without a reason is refused", "rules": ["R18"], "kind": "refusal", "expect": "Cancel with an empty note is refused; the booking keeps its status."},
+    {"id": "C25", "title": "Customer changes only a requested booking", "rules": ["R19", "R1"], "kind": "edge", "expect": "Tom moves his Requested 4-day Compact booking (no extras) to 3 days and the total becomes 135.00; trying to change a Confirmed booking is refused."},
+    {"id": "C26", "title": "Damage at return is flagged to the owner", "rules": ["R28"], "kind": "happy", "expect": "A return check with Damage found and note 'Scratch rear bumper' notifies Marcus in the app, is highlighted in Vehicle checks, and the booking shows the return photos beside the pick-up photos."},
+    {"id": "C27", "title": "Day-before pick-up reminder", "rules": ["R30"], "kind": "happy", "expect": "On 2026-12-03 Tom gets an in-app reminder for his Confirmed booking picking up 2026-12-04 10:00; a Cancelled booking gets none."},
+    {"id": "C28", "title": "Customer cannot confirm their own booking", "rules": ["R20"], "kind": "refusal", "expect": "Tom has no way to confirm, hand over, take back or close his booking; an attempt is refused and it stays Requested."},
+    {"id": "C29", "title": "Late return alerts the desk", "rules": ["R31"], "kind": "happy", "expect": "A booking Out on rental with return 2026-12-08 10:00 still not taken back after that time shows as late on Today at the desk and agents get one in-app notification."},
+    {"id": "C30", "title": "Hand-over refused while the car is in the workshop", "rules": ["R24"], "kind": "refusal", "expect": "If a booked car was sent to the workshop, hand-over is refused and the booking stays Confirmed."},
+    {"id": "C31", "title": "A booked car cannot be retired", "rules": ["R25"], "kind": "refusal", "expect": "Marcus trying to retire a car with a Confirmed booking is refused; the car keeps its status."},
+    {"id": "C32", "title": "Every booking gets a unique reference", "rules": ["R32"], "kind": "happy", "expect": "Two bookings created one after the other get different references and can each be found by reference in Bookings."},
+    {"id": "C33", "title": "Return mileage below pick-up mileage is refused", "rules": ["R26"], "kind": "refusal", "expect": "With pick-up mileage 42,310, a return check with mileage 42,100 is refused; 42,310 or more is accepted."},
+    {"id": "C34", "title": "Workshop staff cannot change bookings", "rules": ["R22"], "kind": "refusal", "expect": "Luis cannot confirm, edit or cancel a booking or change a price; attempts are refused."},
+    {"id": "C35", "title": "Sending a car to the workshop needs a note", "rules": ["R18", "R22"], "kind": "edge", "expect": "Luis sending an Available car to the workshop with no note is refused; with note 'Brake service' the car becomes In workshop."},
+    {"id": "C36", "title": "Pick-up in the past is refused", "rules": ["R34"], "kind": "refusal", "expect": "A new booking with pick-up yesterday is refused; no booking is saved."},
+    {"id": "C37", "title": "Deposit is not part of the total", "rules": ["R35"], "kind": "edge", "expect": "A 1-day Compact booking with no extras shows total 45.00 and deposit 300.00 separately; no payment is taken online."},
+    {"id": "C38", "title": "Withdrawn extras cannot be added", "rules": ["R8"], "kind": "refusal", "expect": "With GPS not Offered, it is not listed on Book a car and adding it to a booking is refused."},
+    {"id": "C39", "title": "Monthly revenue and fleet use", "rules": ["R36"], "kind": "happy", "expect": "In December, two Closed bookings of 223.00 and 90.00 plus a Cancelled 135.00 booking give revenue 313.00; with 3 of 12 non-retired cars Rented out, share of fleet out is 25%; one return check with damage gives 1 damage incident."},
+    {"id": "C40", "title": "Customer cannot record a vehicle check", "rules": ["R21"], "kind": "refusal", "expect": "Tom can view his booking's checks and photos but recording or editing a check is refused."},
+    {"id": "C41", "title": "Customer's own records only", "rules": ["R16"], "kind": "edge", "expect": "Tom can view and edit his own customer details and licence but cannot see any other customer."},
+    {"id": "C42", "title": "Car goes to the workshop after a damaged return", "rules": ["R22", "R23"], "kind": "edge", "expect": "After take-back the car is Available; sending it to the workshop with a note makes it In workshop and it no longer appears as free."},
+    {"id": "C43", "title": "Customer confirmation notice", "rules": ["R29"], "kind": "happy", "expect": "When Priya confirms Tom's booking, Tom has an in-app notification that it is confirmed with total 223.00."},
+    {"id": "C44", "title": "Workshop staff return a serviced car", "rules": ["R22"], "kind": "happy", "expect": "Luis marks an In workshop car back in; it becomes Available and can be booked again."}
+  ]
+}

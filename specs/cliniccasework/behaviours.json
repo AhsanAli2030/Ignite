@@ -1,0 +1,140 @@
+{
+  "rules": [
+    {"id": "R1", "text": "Only a solicitor can accept, decline or refer an enquiry; volunteers can only record enquiries and send them for review.", "kind": "permission", "mechanism": "workflow", "why": "Eligibility decisions are legal judgements and belong to a solicitor."},
+    {"id": "R2", "text": "An enquiry moves New → Under review → Accepted, Declined or Referred elsewhere; a solicitor may also decide straight from New; Accepted, Declined and Referred are final and cannot be changed.", "kind": "validation", "mechanism": "workflow", "why": "Every enquiry is handled the same way and a decision stays on record."},
+    {"id": "R3", "text": "Accepting an enquiry creates a client from the enquiry's name, email and phone, linked back to that enquiry.", "kind": "automation", "mechanism": "workflow", "why": "The brief says a client is created when an enquiry is accepted; nobody should retype details."},
+    {"id": "R4", "text": "A case can only be opened from an accepted enquiry, for the client created from it; enquiries that are New, Under review, Declined or Referred cannot have a case.", "kind": "validation", "mechanism": "workflow", "why": "The clinic only acts once eligibility is decided."},
+    {"id": "R5", "text": "Every case is linked to exactly one client.", "kind": "validation", "mechanism": "capability", "why": "A case is the clinic's work for one client on one matter."},
+    {"id": "R6", "text": "Case references are generated automatically as YEAR-number, the number counting up from 1 in each calendar year (e.g. 2026-1, 2026-2), and are never typed in or changed by hand.", "kind": "automation", "mechanism": "workflow", "why": "Consistent references the whole clinic can quote."},
+    {"id": "R7", "text": "No two cases have the same reference.", "kind": "validation", "mechanism": "capability", "why": "A reference must identify exactly one case."},
+    {"id": "R8", "text": "A case moves Open → On hold → Open, and Open or On hold → Closed; only a solicitor can make these moves, and a closed case cannot be reopened.", "kind": "validation", "mechanism": "workflow", "why": "The brief's case lifecycle; Closed is final."},
+    {"id": "R9", "text": "Declining or referring an enquiry, and putting a case on hold or closing it, needs a written reason; the move is refused without one.", "kind": "validation", "mechanism": "workflow", "why": "The clinic must be able to show why a person was turned away or a case stopped."},
+    {"id": "R10", "text": "Accepting an enquiry needs a written eligibility note.", "kind": "validation", "mechanism": "workflow", "why": "The brief's lifecycle requires a note on accept so eligibility is recorded."},
+    {"id": "R11", "text": "Volunteers see only the cases a solicitor has assigned to them, with those cases' notes and deadlines; never other cases, other clients, or any client data outside their assigned cases.", "kind": "permission", "mechanism": "workflow", "why": "Client confidentiality: access only where needed."},
+    {"id": "R12", "text": "Volunteers can read their assigned cases and deadlines but cannot change them or move a case's status.", "kind": "permission", "mechanism": "workflow", "why": "Running a case is a solicitor's job."},
+    {"id": "R13", "text": "Only solicitors can see, upload or remove case documents; volunteers never see documents, even on their assigned cases.", "kind": "permission", "mechanism": "capability", "why": "Documents hold the most sensitive client material."},
+    {"id": "R14", "text": "Only solicitors can assign a volunteer to a case or withdraw the assignment; withdrawing it removes the volunteer's access to that case at once.", "kind": "permission", "mechanism": "workflow", "why": "Solicitors control who sees their cases."},
+    {"id": "R15", "text": "A case assignment must name the sign-in email of an active volunteer account, and the same volunteer cannot be assigned to the same case twice.", "kind": "validation", "mechanism": "workflow", "why": "An assignment that matches no volunteer gives nobody access and hides mistakes."},
+    {"id": "R16", "text": "The coordinator manages accounts only and cannot see enquiries, clients, cases, deadlines, documents or case assignments.", "kind": "permission", "mechanism": "capability", "why": "Account administration does not need client information."},
+    {"id": "R17", "text": "Accounts are created only by invitation from the coordinator; there is no public sign-up.", "kind": "permission", "mechanism": "capability", "why": "The brief keeps access tight."},
+    {"id": "R18", "text": "Only the coordinator can switch accounts off or change a staff member's role; a switched-off account cannot sign in.", "kind": "permission", "mechanism": "capability", "why": "Leavers must lose access immediately."},
+    {"id": "R19", "text": "Every staff member must use two-factor sign-in.", "kind": "permission", "mechanism": "capability", "why": "The brief requires two-factor for all roles."},
+    {"id": "R20", "text": "An enquiry needs a name, an area of law, what they need help with, and when it was received; email, phone and household income are optional.", "kind": "validation", "mechanism": "capability", "why": "The minimum to review an enquiry."},
+    {"id": "R21", "text": "Annual household income, when given, cannot be negative.", "kind": "validation", "mechanism": "capability", "why": "A negative income is a typing mistake."},
+    {"id": "R22", "text": "A deadline needs its case, what is due, a due date and a type; it starts not done.", "kind": "validation", "mechanism": "capability", "why": "A deadline without a date or case cannot be tracked."},
+    {"id": "R23", "text": "A deadline that is not done and is due today or within the next seven days is flagged as due soon.", "kind": "computation", "mechanism": "capability", "why": "The clinic must never miss a deadline."},
+    {"id": "R24", "text": "A deadline that is not done and whose due date has passed is flagged overdue.", "kind": "computation", "mechanism": "capability", "why": "Missed deadlines must stand out."},
+    {"id": "R25", "text": "A deadline marked done is never flagged due soon or overdue.", "kind": "computation", "mechanism": "capability", "why": "Finished work should not crowd the desk."},
+    {"id": "R26", "text": "Days to a deadline are counted in whole calendar days in London time.", "kind": "computation", "mechanism": "capability", "why": "The clinic works in Europe/London."},
+    {"id": "R27", "text": "When an enquiry is sent for review, every active solicitor gets an in-app notification.", "kind": "automation", "mechanism": "workflow", "why": "Enquiries should not sit unreviewed."},
+    {"id": "R28", "text": "Solicitors get an in-app reminder when a not-done case deadline is seven days away, and again the day before.", "kind": "automation", "mechanism": "workflow", "why": "Two warnings so no deadline is missed."},
+    {"id": "R29", "text": "A document needs its case, a title, a kind and a file.", "kind": "validation", "mechanism": "capability", "why": "A document entry with no file is useless."},
+    {"id": "R30", "text": "Staff can reset a forgotten password and can close their own account.", "kind": "permission", "mechanism": "capability", "why": "Brief allows reset and account closing."}
+  ],
+  "calculations": [
+    {"id": "K1", "name": "Days until a deadline", "formula": "dueDay - todayDay", "examples": [
+      {"given": {"dueDay": 20777, "todayDay": 20774}, "expect": 3},
+      {"given": {"dueDay": 20774, "todayDay": 20774}, "expect": 0},
+      {"given": {"dueDay": 20772, "todayDay": 20774}, "expect": -2}
+    ]},
+    {"id": "K2", "name": "Due soon flag (1 = due soon)", "formula": "min(1, max(0, 8 - daysUntilDue)) * min(1, max(0, daysUntilDue + 1)) * (1 - completed)", "examples": [
+      {"given": {"daysUntilDue": 7, "completed": 0}, "expect": 1},
+      {"given": {"daysUntilDue": 8, "completed": 0}, "expect": 0},
+      {"given": {"daysUntilDue": 0, "completed": 0}, "expect": 1},
+      {"given": {"daysUntilDue": -1, "completed": 0}, "expect": 0},
+      {"given": {"daysUntilDue": 3, "completed": 1}, "expect": 0}
+    ]},
+    {"id": "K3", "name": "Overdue flag (1 = overdue)", "formula": "min(1, max(0, 0 - daysUntilDue)) * (1 - completed)", "examples": [
+      {"given": {"daysUntilDue": -1, "completed": 0}, "expect": 1},
+      {"given": {"daysUntilDue": 0, "completed": 0}, "expect": 0},
+      {"given": {"daysUntilDue": -10, "completed": 1}, "expect": 0},
+      {"given": {"daysUntilDue": 5, "completed": 0}, "expect": 0}
+    ]},
+    {"id": "K4", "name": "Next case number in the year", "formula": "lastNumberThisYear + 1", "examples": [
+      {"given": {"lastNumberThisYear": 0}, "expect": 1},
+      {"given": {"lastNumberThisYear": 41}, "expect": 42}
+    ]}
+  ],
+  "journeys": [
+    {
+      "id": "J1",
+      "role": "VOLUNTEER",
+      "title": "Log an enquiry and send it for review",
+      "steps": ["Open Log an enquiry", "Enter name, area of law, what they need help with and when it was received", "Save the enquiry (status New)", "Send it for review"],
+      "cases": ["C1", "C2", "C3", "C4", "C5"]
+    },
+    {
+      "id": "J2",
+      "role": "SOLICITOR",
+      "title": "Review an enquiry and open a case",
+      "steps": ["Open My desk and pick an enquiry under review", "Read the enquiry", "Accept it with an eligibility note, or decline or refer it with a reason", "For an accepted enquiry, open a case for the new client"],
+      "cases": ["C6", "C7", "C8", "C9", "C10", "C11", "C12", "C13", "C14", "C15", "C16"]
+    },
+    {
+      "id": "J3",
+      "role": "SOLICITOR",
+      "title": "Run a case and its deadlines",
+      "steps": ["Open the case", "Add deadlines and documents", "Watch due-soon and overdue deadlines on My desk and the calendar", "Mark deadlines done", "Put on hold, resume or close the case with a reason"],
+      "cases": ["C17", "C18", "C19", "C20", "C21", "C22", "C23", "C24", "C25", "C26", "C27"]
+    },
+    {
+      "id": "J4",
+      "role": "SOLICITOR",
+      "title": "Assign a volunteer to a case",
+      "steps": ["Open Case assignments", "Choose the case and enter the volunteer's sign-in email", "Save; withdraw later when no longer needed"],
+      "cases": ["C28", "C29", "C30", "C31"]
+    },
+    {"id": "J5", "role": "VOLUNTEER", "title": "Work on assigned cases", "steps": ["Open My assigned cases", "Read the case notes and deadlines"], "cases": ["C32", "C33", "C34", "C35"]},
+    {"id": "J6", "role": "COORDINATOR", "title": "Manage staff accounts", "steps": ["Open Staff accounts", "Invite a solicitor or volunteer", "Change a role or switch an account off"], "cases": [
+      "C36",
+      "C37",
+      "C38",
+      "C39",
+      "C40",
+      "C41"
+    ]}
+  ],
+  "cases": [
+    {"id": "C1", "title": "Volunteer logs an enquiry", "rules": ["R20"], "kind": "happy", "expect": "Tom Hughes logs an enquiry for 'Jane Doe', Housing, 'Facing eviction', received 17/11/2026 10:00, with no email, phone or income. It is saved with status New."},
+    {"id": "C2", "title": "Enquiry without a summary is refused", "rules": ["R20"], "kind": "refusal", "expect": "Saving an enquiry with name and area of law but an empty 'What they need help with' is refused and nothing is saved."},
+    {"id": "C3", "title": "Negative household income is refused", "rules": ["R21"], "kind": "refusal", "expect": "An enquiry with annual household income of -100.00 is refused; 0.00 and 18,500.00 are accepted."},
+    {"id": "C4", "title": "Volunteer sends enquiry for review and solicitors are notified", "rules": ["R2", "R27"], "kind": "happy", "expect": "Tom sends Jane Doe's enquiry for review. Its status becomes Under review and every active solicitor, including Priya Nair, has one new in-app notification about it. A switched-off solicitor gets none."},
+    {"id": "C5", "title": "Volunteer cannot decide an enquiry", "rules": ["R1"], "kind": "refusal", "expect": "Tom tries to accept, decline or refer an Under review enquiry; each is refused and the enquiry stays Under review."},
+    {"id": "C6", "title": "Solicitor accepts an enquiry and a client is created", "rules": ["R1", "R3", "R10"], "kind": "happy", "expect": "Priya accepts Jane Doe's enquiry with the note 'Eligible: income below threshold'. The enquiry is Accepted, the note is saved, and one new client 'Jane Doe' exists with the enquiry's email and phone, linked to that enquiry."},
+    {"id": "C7", "title": "Accept without an eligibility note is refused", "rules": ["R10"], "kind": "refusal", "expect": "Accepting with an empty note is refused; the enquiry stays Under review and no client is created."},
+    {"id": "C8", "title": "Decline without a reason is refused", "rules": ["R9"], "kind": "refusal", "expect": "Declining an Under review enquiry with an empty reason is refused and the status stays Under review."},
+    {"id": "C9", "title": "Solicitor refers an enquiry with a reason", "rules": ["R1", "R9"], "kind": "happy", "expect": "Priya refers an Immigration enquiry with reason 'Referred to specialist immigration charity'. Status becomes Referred elsewhere and the reason is kept. No client is created."},
+    {"id": "C10", "title": "Solicitor decides straight from New", "rules": ["R2"], "kind": "edge", "expect": "Priya declines a New enquiry with reason 'Outside our area'. Status becomes Declined without passing Under review."},
+    {"id": "C11", "title": "A decided enquiry cannot be changed", "rules": ["R2"], "kind": "refusal", "expect": "Trying to accept, send for review, or refer a Declined enquiry is refused; it stays Declined."},
+    {"id": "C12", "title": "Solicitor opens the first case of the year", "rules": ["R4", "R5", "R6"], "kind": "happy", "expect": "With no cases yet in 2026, Priya opens a Housing case for client Jane Doe from her accepted enquiry. The case is Open, linked to Jane Doe, with reference 2026-1."},
+    {"id": "C13", "title": "Case reference counts on within the year", "rules": ["R6", "R7"], "kind": "happy", "expect": "When the last 2026 case is 2026-41, the next case opened gets 2026-42. No two cases share a reference."},
+    {"id": "C14", "title": "Case reference restarts in a new year", "rules": ["R6"], "kind": "edge", "expect": "The first case opened on 01/01/2027, after 2026-42, gets reference 2027-1."},
+    {"id": "C15", "title": "Case cannot be opened from an enquiry that is not accepted", "rules": ["R4"], "kind": "refusal", "expect": "Trying to open a case from an Under review, Declined or Referred enquiry is refused and no case is created."},
+    {"id": "C16", "title": "Case without a client is refused, and reference cannot be edited", "rules": ["R5", "R6"], "kind": "refusal", "expect": "Saving a case with no client is refused. Changing a case's reference by hand from 2026-1 to 2026-99 is refused; it stays 2026-1."},
+    {"id": "C17", "title": "Deadline due in seven days is due soon", "rules": ["R22", "R23", "R26"], "kind": "happy", "expect": "Today is 17/11/2026 (London). A not-done Court filing due 24/11/2026 (7 days away) is flagged due soon and not overdue, and appears on My desk."},
+    {"id": "C18", "title": "Deadline due in eight days is not flagged", "rules": ["R23"], "kind": "edge", "expect": "Today 17/11/2026: a not-done deadline due 25/11/2026 (8 days) is neither due soon nor overdue."},
+    {"id": "C19", "title": "Deadline due today is due soon, not overdue", "rules": ["R23", "R24"], "kind": "edge", "expect": "Today 17/11/2026: a not-done Hearing due 17/11/2026 is flagged due soon and not overdue."},
+    {"id": "C20", "title": "Deadline past its date is overdue", "rules": ["R24"], "kind": "happy", "expect": "Today 17/11/2026: a not-done deadline due 16/11/2026 is flagged overdue (not due soon) and highlighted on the Deadlines calendar."},
+    {"id": "C21", "title": "Done deadlines are never flagged", "rules": ["R25"], "kind": "edge", "expect": "Today 17/11/2026: deadlines due 10/11/2026 and 20/11/2026 that are marked done are neither overdue nor due soon."},
+    {"id": "C22", "title": "Deadline without a due date is refused", "rules": ["R22"], "kind": "refusal", "expect": "Saving a deadline with no due date is refused. A new deadline saved with all fields starts not done."},
+    {"id": "C23", "title": "Deadline reminders seven days and one day before", "rules": ["R28"], "kind": "happy", "expect": "For a not-done deadline due 24/11/2026, solicitors get an in-app reminder on 17/11/2026 and again on 23/11/2026, and no others. If it is marked done on 20/11/2026, no reminder is sent on 23/11/2026."},
+    {"id": "C24", "title": "Put on hold, resume and close a case", "rules": ["R8", "R9"], "kind": "happy", "expect": "Priya puts case 2026-1 on hold with reason 'Awaiting client documents' (status On hold), resumes it (status Open), then closes it with reason 'Settled: tenancy kept' (status Closed). Each reason is kept."},
+    {"id": "C25", "title": "Closing or holding without a reason is refused", "rules": ["R9"], "kind": "refusal", "expect": "Putting an Open case on hold, or closing it, with an empty reason is refused; it stays Open."},
+    {"id": "C26", "title": "A closed case cannot be reopened", "rules": ["R8"], "kind": "refusal", "expect": "Trying to resume or put on hold a Closed case is refused; it stays Closed."},
+    {"id": "C27", "title": "Solicitor uploads a document; a document needs a file", "rules": ["R13", "R29"], "kind": "happy", "expect": "Priya uploads 'Tenancy agreement', kind Evidence, with a PDF to case 2026-1; it shows on the case and in Documents. Saving a document with no file is refused."},
+    {"id": "C28", "title": "Solicitor assigns a volunteer", "rules": ["R14", "R15"], "kind": "happy", "expect": "Priya assigns Tom Hughes (his sign-in email) to case 2026-1 on 17/11/2026. Case 2026-1 now appears in Tom's My assigned cases."},
+    {"id": "C29", "title": "Assignment to an unknown or non-volunteer email is refused", "rules": ["R15"], "kind": "refusal", "expect": "Assigning 'nobody@example.org' (no account), Priya's own solicitor email, or a switched-off volunteer is refused; no assignment is saved."},
+    {"id": "C30", "title": "Duplicate assignment is refused", "rules": ["R15"], "kind": "refusal", "expect": "Assigning Tom to case 2026-1 a second time is refused; there is still one assignment."},
+    {"id": "C31", "title": "Withdrawing an assignment removes access; volunteers cannot assign", "rules": ["R14"], "kind": "refusal", "expect": "Tom cannot create or withdraw an assignment. After Priya withdraws Tom from case 2026-1, the case, its client and deadlines are no longer visible to Tom."},
+    {"id": "C32", "title": "Volunteer sees only assigned cases", "rules": ["R11"], "kind": "happy", "expect": "With Tom assigned to 2026-1 only, his My assigned cases lists just 2026-1 with its notes and deadlines. Opening case 2026-2 directly is refused, and he cannot see the client list."},
+    {"id": "C33", "title": "Volunteer cannot see documents", "rules": ["R13"], "kind": "refusal", "expect": "On assigned case 2026-1, Tom sees no documents, and opening the Documents list or a document file directly is refused."},
+    {"id": "C34", "title": "Volunteer cannot change an assigned case", "rules": ["R12"], "kind": "refusal", "expect": "Tom tries to edit working notes, mark a deadline done, or close case 2026-1; each is refused and nothing changes."},
+    {"id": "C35", "title": "Volunteer cannot see clients outside assigned cases", "rules": ["R11"], "kind": "refusal", "expect": "Tom cannot open any client record or deadline belonging to a case he is not assigned to."},
+    {"id": "C36", "title": "Coordinator invites a volunteer", "rules": ["R17"], "kind": "happy", "expect": "Marcus Bell invites a new volunteer by email; the account is created with role Volunteer and can sign in after accepting and setting up two-factor."},
+    {"id": "C37", "title": "No public sign-up; only the coordinator invites", "rules": ["R17"], "kind": "refusal", "expect": "There is no sign-up page; a signed-out visitor cannot create an account, and Priya and Tom cannot invite anyone."},
+    {"id": "C38", "title": "Switched-off account cannot sign in", "rules": ["R18"], "kind": "refusal", "expect": "Marcus switches Tom's account off; Tom's next sign-in is refused. Priya cannot switch accounts off or change roles."},
+    {"id": "C39", "title": "Coordinator cannot see client work", "rules": ["R16"], "kind": "refusal", "expect": "Marcus opening enquiries, clients, cases, deadlines, documents or case assignments is refused; he sees only Staff accounts."},
+    {"id": "C40", "title": "Two-factor is required", "rules": ["R19"], "kind": "refusal", "expect": "A solicitor, volunteer or coordinator who enters the right password but no valid two-factor code is not signed in."},
+    {"id": "C41", "title": "Password reset and closing own account", "rules": ["R30"], "kind": "happy", "expect": "Tom resets a forgotten password and signs in with the new one. A staff member who closes their own account can no longer sign in."}
+  ]
+}

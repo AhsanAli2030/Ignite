@@ -1,0 +1,13 @@
+{"kind": "schedule", "name": "eveningSummary", "every": "day at 20:00", "steps": [
+  {"forEach": {"entity": "Habit", "where": {"state": ["ACTIVE"]}}, "as": "h", "do": [
+    {"find": "CheckIn", "where": {"habit": "$h.id", "day": {"gte": {"startOf": ["$now", "day"]}}}, "as": "t", "require": false},
+    {"if": {"$t": {"isNull": true}}, "then": [
+      {"notify": {
+        "to": {"roles": ["OWNER"]},
+        "title": "Still to tick today: {$h.name}",
+        "kind": "summary",
+        "channels": ["app", "email"]
+      }}
+    ]}
+  ]}
+]}

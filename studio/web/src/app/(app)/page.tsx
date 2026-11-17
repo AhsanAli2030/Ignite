@@ -45,7 +45,7 @@ const PLACEHOLDER: Record<Kind, string> = {
   SITE: 'A site for a boutique architecture studio in Lisbon…',
 };
 
-/** How deep the interview goes; the person picks one, and the Interviewer keeps to it. */
+/** How deep a website's interview goes; the person picks one, and the Interviewer keeps to it. (An app's interview reads the whole description instead.) */
 const DEPTHS = [
   { key: 'quick', label: 'Quick', count: '~5 questions', blurb: 'The essentials. Studio decides the rest; you refine the brief after.', site: { count: '~4 questions', blurb: 'What it is and who it’s for. Studio plans the pages and writes the words.' } },
   { key: 'standard', label: 'Standard', count: '~10 questions', blurb: 'The main workflows, rules and alerts. Right for most tools.', site: { count: '~8 questions', blurb: 'The pages, what they say, the forms and the feel. Right for most sites.' } },
@@ -55,7 +55,7 @@ type Depth = (typeof DEPTHS)[number]['key'];
 
 const STEPS: Record<Kind, [string, string][]> = {
   APP: [
-    ['Interview', 'One question at a time. Answer in your own words, or pick a suggestion.'],
+    ['Describe', 'As much detail as you like. Studio writes the brief from it and asks only what it can’t decide — all at once, on one form.'],
     ['Brief', 'A document you can read, edit and approve.'],
     ['Build', 'Studio writes the spec and the app, then checks it on desktop, phone and dark.'],
     ['Preview', 'A running app with demo data. Ask for changes; each build is a version.'],
@@ -152,8 +152,10 @@ const FILTERS = [
   { key: 'archived', label: 'Archived', test: (p: Project) => p.status === 'ARCHIVED' },
 ] as const;
 
-/** The textarea grows with its text up to this height, then scrolls (never before: its scrollbar would sit under Begin). */
-const COMPOSER_MAX = 192;
+/** The textarea grows with its text up to this height, then scrolls (never before: its scrollbar would sit under Begin). An app's description can be long. */
+const COMPOSER_MAX: Record<Kind, number> = { APP: 360, SITE: 192 };
+/** Past this many characters a description reads better in the body size than in the display serif. */
+const LONG_LINE = 160;
 
 function Composer({ kind, setKind, start: how, setStart }: { kind: Kind; setKind: (k: Kind) => void; start: Start; setStart: (s: Start) => void }) {
   const params = useSearchParams();
@@ -169,15 +171,16 @@ function Composer({ kind, setKind, start: how, setStart }: { kind: Kind; setKind
 
   const fit = (el: HTMLTextAreaElement) => {
     el.style.height = 'auto';
-    el.style.height = `${Math.min(el.scrollHeight, COMPOSER_MAX)}px`;
-    el.style.overflowY = el.scrollHeight > COMPOSER_MAX ? 'auto' : 'hidden';
+    const max = COMPOSER_MAX[kind];
+    el.style.height = `${Math.min(el.scrollHeight, max)}px`;
+    el.style.overflowY = el.scrollHeight > max ? 'auto' : 'hidden';
   };
 
   const start = async (text = line) => {
     if (text.trim().length < 8 || starting) return;
     setStarting(true);
     try {
-      const p = await create.mutateAsync({ line: text.trim(), depth, kind });
+      const p = await create.mutateAsync({ line: text.trim(), kind, ...(kind === 'SITE' ? { depth } : {}) });
       router.push(`/p/${p.slug}`);
     } catch (e) {
       setStarting(false);
@@ -201,7 +204,11 @@ function Composer({ kind, setKind, start: how, setStart }: { kind: Kind; setKind
           onChange={(e) => { setLine(e.target.value); fit(e.target); }}
           onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); start(); } }}
           placeholder={PLACEHOLDER[kind]}
-          className={cn('studio-display block w-full resize-none overflow-y-hidden bg-transparent pr-32 text-[1.5rem] leading-snug transition-opacity placeholder:text-faint/80 focus:outline-none sm:text-[1.75rem]', starting && 'opacity-60')}
+          className={cn(
+            'block w-full resize-none overflow-y-hidden bg-transparent pr-32 transition-[opacity,font-size] placeholder:text-faint/80 focus:outline-none',
+            kind === 'APP' && line.length > LONG_LINE ? 'text-[1.0625rem] leading-relaxed' : 'studio-display text-[1.5rem] leading-snug sm:text-[1.75rem]',
+            starting && 'opacity-60',
+          )}
         />
         <button
           type="button"
@@ -216,7 +223,7 @@ function Composer({ kind, setKind, start: how, setStart }: { kind: Kind; setKind
         </button>
         {starting && <div className="studio-sweep absolute inset-x-0 -bottom-px h-px" aria-hidden />}
       </div>
-      <div role="radiogroup" aria-label="Interview depth" className="mt-5 grid gap-2.5 sm:grid-cols-3">
+      {kind === 'SITE' && <div role="radiogroup" aria-label="Interview depth" className="mt-5 grid gap-2.5 sm:grid-cols-3">
         {DEPTHS.map((d) => {
           const on = depth === d.key;
           return (
@@ -246,14 +253,14 @@ function Composer({ kind, setKind, start: how, setStart }: { kind: Kind; setKind
             </button>
           );
         })}
-      </div>
+      </div>}
       {starting ? (
         <p className="studio-rise mt-4 flex items-center gap-2.5 text-meta text-muted-foreground" role="status">
-          <Dots className="text-primary" /> Setting up the project and opening the interview…
+          <Dots className="text-primary" /> {kind === 'APP' ? 'Setting up the project…' : 'Setting up the project and opening the interview…'}
         </p>
       ) : (
         <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-2 text-meta text-muted-foreground">
-          <span className="inline-flex items-center gap-1.5"><Kbd>Enter</Kbd> to begin the interview</span>
+          <span className="inline-flex items-center gap-1.5"><Kbd>Enter</Kbd> to begin{kind === 'APP' && <> · <Kbd>Shift</Kbd><Kbd>Enter</Kbd> new line</>}</span>
           <span className="hidden text-border-strong sm:inline">·</span>
           <span>Or start from</span>
           {STARTERS[kind].map((s) => (
@@ -347,7 +354,7 @@ function ProjectIndex() {
         <EmptyNote title="Projects couldn’t be loaded.">Check that the Studio API is running, then reload the page.</EmptyNote>
       ) : shown.length === 0 ? (
         <EmptyNote title={filter === 'archived' ? 'Nothing archived.' : filter === 'live' ? 'Nothing is running right now.' : filter === 'stopped' ? 'Nothing is stopped.' : 'No projects yet.'}>
-          {filter === 'all' ? 'Describe what you want to build above. Studio will interview you, write the brief and build the app.' : 'Projects appear here as they reach this stage.'}
+          {filter === 'all' ? 'Describe what you want to build above. Studio writes the brief, asks only what it can’t decide, and builds the app.' : 'Projects appear here as they reach this stage.'}
         </EmptyNote>
       ) : (
         <ul className="border-b border-border">{shown.map((p, i) => <ProjectRow key={p.id} p={p} i={i} />)}</ul>
@@ -380,7 +387,7 @@ export default function ProjectsPage() {
               </li>
             ))}
           </ol>
-          <p className="mt-6 flex items-center gap-1.5 text-meta text-faint"><CornerDownLeft className="size-3" /> {fromUrl ? 'A few minutes to explore, then about 10 minutes to plan and build.' : kind === 'SITE' ? 'About 4, 8 or 15 questions depending on the depth you pick, then about 10 minutes to plan and build.' : 'About 5, 10 or 20 questions depending on the depth you pick, then about 5 to 10 minutes to build.'}</p>
+          <p className="mt-6 flex items-center gap-1.5 text-meta text-faint"><CornerDownLeft className="size-3" /> {fromUrl ? 'A few minutes to explore, then about 10 minutes to plan and build.' : kind === 'SITE' ? 'About 4, 8 or 15 questions depending on the depth you pick, then about 10 minutes to plan and build.' : 'Often no questions at all, at most one short form, then about 5 to 10 minutes to build.'}</p>
         </aside>
       </div>
       <ProjectIndex />

@@ -1,0 +1,555 @@
+{
+  "gaps": [
+    {
+      "need": "Test C9: Confirmed price is frozen when rates change",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C11: Hand-over with an incomplete pick-up check is refused",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C12: Hand-over with a complete pick-up check",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C16: Hand-over refused when the licence expires before return",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C17: Agent cannot change daily rates",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C19: Only the owner invites staff",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C20: Only the owner changes extras",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C25: Customer changes only a requested booking",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C27: Day-before pick-up reminder",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C29: Late return alerts the desk",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C38: Withdrawn extras cannot be added",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C39: Monthly revenue and fleet use",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C43: Customer confirmation notice",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Customers choosing several extras while booking (only offered extras, R8), with the booking form enforcing it",
+      "why": "A procedure input cannot take a list of picked rows except from a child list, and a step cannot filter a many-to-many relation as it is written. So extras are chosen by editing the booking's extras field, and the offered-only rule isn't enforced.",
+      "closest": "Prices are recalculated from whatever extras are on the booking each time it is confirmed or changed. Only offered extras can be enforced once the form is limited to them."
+    },
+    {
+      "need": "“Booking: A customer's rental of one car for a date range.”: the pick a start and end date isn't on any screen yet",
+      "why": "build: no page holds it"
+    }
+  ],
+  "api": {
+    "passed": 7,
+    "failed": 34,
+    "results": [
+      {
+        "id": "G1",
+        "name": "anonymous reads expose only ui.public fields",
+        "ok": true,
+        "ms": 0
+      },
+      {
+        "id": "G2",
+        "name": "rows outside publicWhere are invisible anonymously",
+        "ok": true,
+        "ms": 0
+      },
+      {
+        "id": "G3",
+        "name": "list access follows api.list for every role",
+        "ok": false,
+        "ms": 2217,
+        "error": "CUSTOMER GET vehicle-classes: expected 200, got 401"
+      },
+      {
+        "id": "G4",
+        "name": "system-only actions have no HTTP route",
+        "ok": false,
+        "ms": 2,
+        "error": "list Booking: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "G5",
+        "name": "each workflow subject's state equals its last history entry",
+        "ok": false,
+        "ms": 0,
+        "error": "list Booking: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "G6",
+        "name": "a list matches a unique field exactly (what a page loading a record by it relies on)",
+        "ok": true,
+        "ms": 0
+      },
+      {
+        "id": "G7",
+        "name": "two new customers can't see each other's rows or anyone else's",
+        "ok": true,
+        "ms": 375
+      },
+      {
+        "id": "G8",
+        "name": "a new customer can't open or act on somebody else's record",
+        "ok": true,
+        "ms": 263
+      },
+      {
+        "id": "G9",
+        "name": "server-owned fields refuse writes from the API",
+        "ok": true,
+        "ms": 1
+      },
+      {
+        "id": "G10",
+        "name": "pressing the same action twice at once has at most one winner",
+        "ok": true,
+        "ms": 1
+      },
+      {
+        "id": "C28",
+        "name": "Customer cannot confirm their own booking",
+        "ok": false,
+        "ms": 163,
+        "error": "find Vehicle:plate=YH70 CWA: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C2",
+        "name": "One extra hour counts as a further day",
+        "ok": false,
+        "ms": 128,
+        "error": "find Vehicle:plate=BD22 KXP: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C30",
+        "name": "Hand-over refused while the car is in the workshop",
+        "ok": false,
+        "ms": 254,
+        "error": "find Vehicle:plate=BD22 KXP: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C3",
+        "name": "A three-hour rental is charged one day",
+        "ok": false,
+        "ms": 167,
+        "error": "find Vehicle:plate=BD22 KXP: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C31",
+        "name": "A booked car cannot be retired",
+        "ok": false,
+        "ms": 142,
+        "error": "find Vehicle:plate=LK21 FRD: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C4",
+        "name": "Overlapping booking of the same car is refused",
+        "ok": false,
+        "ms": 131,
+        "error": "find Vehicle:plate=BD22 KXP: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C5",
+        "name": "Back-to-back booking is allowed",
+        "ok": false,
+        "ms": 122,
+        "error": "find Vehicle:plate=BD22 KXP: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C32",
+        "name": "Every booking gets a unique reference",
+        "ok": false,
+        "ms": 234,
+        "error": "find Vehicle:plate=YH70 CWA: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C6",
+        "name": "A cancelled booking does not block the car",
+        "ok": false,
+        "ms": 156,
+        "error": "find Vehicle:plate=BD22 KXP: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C33",
+        "name": "Return mileage below pick-up mileage is refused",
+        "ok": false,
+        "ms": 132,
+        "error": "find Vehicle:plate=YH70 CWA: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C7",
+        "name": "A car in the workshop cannot be booked",
+        "ok": false,
+        "ms": 240,
+        "error": "find Vehicle:plate=LK21 FRD: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C34",
+        "name": "Workshop staff cannot change bookings",
+        "ok": false,
+        "ms": 159,
+        "error": "find Vehicle:plate=YH70 CWA: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C8",
+        "name": "Return before or equal to pick-up is refused",
+        "ok": false,
+        "ms": 131,
+        "error": "find Vehicle:plate=BD22 KXP: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C13",
+        "name": "Take-back without a return check is refused",
+        "ok": false,
+        "ms": 6,
+        "error": "find Vehicle:plate=LK21 FRD: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C35",
+        "name": "Sending a car to the workshop needs a note",
+        "ok": false,
+        "ms": 3,
+        "error": "find Vehicle:plate=TD22 MOA: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C36",
+        "name": "Pick-up in the past is refused",
+        "ok": false,
+        "ms": 123,
+        "error": "find Vehicle:plate=YH70 CWA: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C10",
+        "name": "Hand-over without a pick-up check is refused",
+        "ok": false,
+        "ms": 117,
+        "error": "find Vehicle:plate=BD22 KXP: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C14",
+        "name": "Take-back updates the car",
+        "ok": false,
+        "ms": 4,
+        "error": "find Vehicle:plate=BD22 KXP: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C26",
+        "name": "Damage at return is flagged to the owner",
+        "ok": false,
+        "ms": 208,
+        "error": "find Vehicle:plate=CX23 RNB: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C15",
+        "name": "Hand-over refused without a licence number",
+        "ok": false,
+        "ms": 145,
+        "error": "find Vehicle:plate=BD22 KXP: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C18",
+        "name": "Only the owner retires a car",
+        "ok": false,
+        "ms": 11,
+        "error": "find Vehicle:plate=YH70 CWA: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C21",
+        "name": "Customer sees only their own bookings",
+        "ok": false,
+        "ms": 129,
+        "error": "find Vehicle:plate=LK21 FRD: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C22",
+        "name": "Customer cancels a confirmed booking with a reason",
+        "ok": false,
+        "ms": 6,
+        "error": "find Vehicle:plate=BD22 KXP: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C23",
+        "name": "Customer cannot cancel once the car is out",
+        "ok": false,
+        "ms": 6,
+        "error": "find Vehicle:plate=BD22 KXP: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C24",
+        "name": "Cancelling without a reason is refused",
+        "ok": false,
+        "ms": 3,
+        "error": "find Vehicle:plate=LK21 FRD: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C37",
+        "name": "Deposit is not part of the total",
+        "ok": false,
+        "ms": 203,
+        "error": "find Vehicle:plate=BD22 KXP: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C40",
+        "name": "Customer cannot record a vehicle check",
+        "ok": false,
+        "ms": 163,
+        "error": "find Vehicle:plate=BD22 KXP: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C41",
+        "name": "Customer's own records only",
+        "ok": false,
+        "ms": 134,
+        "error": "step 1 (GET me/customer): expected 2xx, got 401 {\"message\":\"Unauthorized\",\"statusCode\":401}"
+      },
+      {
+        "id": "C42",
+        "name": "Car goes to the workshop after a damaged return",
+        "ok": false,
+        "ms": 215,
+        "error": "find Vehicle:plate=YH70 CWA: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C44",
+        "name": "Workshop staff return a serviced car",
+        "ok": false,
+        "ms": 164,
+        "error": "find Vehicle:plate=LK21 FRD: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C1",
+        "name": "Customer books a car for four days",
+        "ok": false,
+        "ms": 167,
+        "error": "find Vehicle:plate=BD22 KXP: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      }
+    ]
+  },
+  "at": "2026-11-17T17:08:29.374Z",
+  "unproven": [
+    {
+      "where": "workflows/G3",
+      "message": "The test \"list access follows api.list for every role\" failed: CUSTOMER GET vehicle-classes: expected 200, got 401"
+    },
+    {
+      "where": "workflows/G4",
+      "message": "The test \"system-only actions have no HTTP route\" failed: list Booking: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/G5",
+      "message": "The test \"each workflow subject's state equals its last history entry\" failed: list Booking: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C28",
+      "message": "The test \"Customer cannot confirm their own booking\" failed: find Vehicle:plate=YH70 CWA: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C2",
+      "message": "The test \"One extra hour counts as a further day\" failed: find Vehicle:plate=BD22 KXP: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C30",
+      "message": "The test \"Hand-over refused while the car is in the workshop\" failed: find Vehicle:plate=BD22 KXP: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C3",
+      "message": "The test \"A three-hour rental is charged one day\" failed: find Vehicle:plate=BD22 KXP: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C31",
+      "message": "The test \"A booked car cannot be retired\" failed: find Vehicle:plate=LK21 FRD: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C4",
+      "message": "The test \"Overlapping booking of the same car is refused\" failed: find Vehicle:plate=BD22 KXP: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C5",
+      "message": "The test \"Back-to-back booking is allowed\" failed: find Vehicle:plate=BD22 KXP: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C32",
+      "message": "The test \"Every booking gets a unique reference\" failed: find Vehicle:plate=YH70 CWA: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C6",
+      "message": "The test \"A cancelled booking does not block the car\" failed: find Vehicle:plate=BD22 KXP: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C33",
+      "message": "The test \"Return mileage below pick-up mileage is refused\" failed: find Vehicle:plate=YH70 CWA: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C7",
+      "message": "The test \"A car in the workshop cannot be booked\" failed: find Vehicle:plate=LK21 FRD: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C34",
+      "message": "The test \"Workshop staff cannot change bookings\" failed: find Vehicle:plate=YH70 CWA: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C8",
+      "message": "The test \"Return before or equal to pick-up is refused\" failed: find Vehicle:plate=BD22 KXP: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C13",
+      "message": "The test \"Take-back without a return check is refused\" failed: find Vehicle:plate=LK21 FRD: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C35",
+      "message": "The test \"Sending a car to the workshop needs a note\" failed: find Vehicle:plate=TD22 MOA: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C36",
+      "message": "The test \"Pick-up in the past is refused\" failed: find Vehicle:plate=YH70 CWA: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C10",
+      "message": "The test \"Hand-over without a pick-up check is refused\" failed: find Vehicle:plate=BD22 KXP: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C14",
+      "message": "The test \"Take-back updates the car\" failed: find Vehicle:plate=BD22 KXP: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C26",
+      "message": "The test \"Damage at return is flagged to the owner\" failed: find Vehicle:plate=CX23 RNB: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C15",
+      "message": "The test \"Hand-over refused without a licence number\" failed: find Vehicle:plate=BD22 KXP: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C18",
+      "message": "The test \"Only the owner retires a car\" failed: find Vehicle:plate=YH70 CWA: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C21",
+      "message": "The test \"Customer sees only their own bookings\" failed: find Vehicle:plate=LK21 FRD: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C22",
+      "message": "The test \"Customer cancels a confirmed booking with a reason\" failed: find Vehicle:plate=BD22 KXP: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C23",
+      "message": "The test \"Customer cannot cancel once the car is out\" failed: find Vehicle:plate=BD22 KXP: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C24",
+      "message": "The test \"Cancelling without a reason is refused\" failed: find Vehicle:plate=LK21 FRD: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C37",
+      "message": "The test \"Deposit is not part of the total\" failed: find Vehicle:plate=BD22 KXP: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C40",
+      "message": "The test \"Customer cannot record a vehicle check\" failed: find Vehicle:plate=BD22 KXP: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C41",
+      "message": "The test \"Customer's own records only\" failed: step 1 (GET me/customer): expected 2xx, got 401 {\"message\":\"Unauthorized\",\"statusCode\":401}"
+    },
+    {
+      "where": "workflows/C42",
+      "message": "The test \"Car goes to the workshop after a damaged return\" failed: find Vehicle:plate=YH70 CWA: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C44",
+      "message": "The test \"Workshop staff return a serviced car\" failed: find Vehicle:plate=LK21 FRD: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C1",
+      "message": "The test \"Customer books a car for four days\" failed: find Vehicle:plate=BD22 KXP: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    }
+  ],
+  "tier": "complex",
+  "domain": null,
+  "browser": {
+    "app": "fleetkeyrentals",
+    "database": "fleetkeyrentals_proof_mwky9lunay",
+    "passed": 0,
+    "failed": 6,
+    "results": [
+      {
+        "id": "C32",
+        "name": "Every booking gets a unique reference",
+        "ok": false,
+        "ms": 294,
+        "error": "find Vehicle:plate=YH70 CWA: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C14",
+        "name": "Take-back updates the car",
+        "ok": false,
+        "ms": 117,
+        "error": "find Vehicle:plate=BD22 KXP: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C26",
+        "name": "Damage at return is flagged to the owner",
+        "ok": false,
+        "ms": 112,
+        "error": "find Vehicle:plate=CX23 RNB: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C22",
+        "name": "Customer cancels a confirmed booking with a reason",
+        "ok": false,
+        "ms": 4,
+        "error": "find Vehicle:plate=BD22 KXP: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C44",
+        "name": "Workshop staff return a serviced car",
+        "ok": false,
+        "ms": 200,
+        "error": "find Vehicle:plate=LK21 FRD: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C1",
+        "name": "Customer books a car for four days",
+        "ok": false,
+        "ms": 103,
+        "error": "find Vehicle:plate=BD22 KXP: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      }
+    ]
+  }
+}

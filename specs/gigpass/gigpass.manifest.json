@@ -1,0 +1,675 @@
+{
+  "version": 2,
+  "app": {
+    "name": "gigpass",
+    "title": "Gigpass",
+    "description": "Fans buy tickets online for your gigs, and your door team scans each ticket's QR code to let them in.",
+    "currency": "GBP",
+    "locale": "en-GB",
+    "timezone": "Europe/London",
+    "dev": {
+      "webPort": 5656,
+      "apiPort": 5657
+    }
+  },
+  "backend": {
+    "roles": [
+      {
+        "name": "ORGANISER",
+        "label": "Organiser",
+        "staff": true,
+        "description": "Runs the gigs: creates events and ticket types, watches sales, handles refunds and invites door staff."
+      },
+      {
+        "name": "DOOR_STAFF",
+        "label": "Door staff",
+        "staff": true,
+        "description": "Scans tickets at the door on a phone and lets fans in."
+      },
+      {
+        "name": "FAN",
+        "label": "Fan",
+        "staff": false,
+        "description": "Buys tickets for gigs and keeps them to show at the door."
+      }
+    ],
+    "scopes": [
+      {
+        "role": "FAN",
+        "principal": "Fan",
+        "userField": "user",
+        "entities": [
+          {
+            "entity": "Order",
+            "via": "fan"
+          },
+          {
+            "entity": "OrderLine",
+            "through": "order"
+          },
+          {
+            "entity": "Ticket",
+            "through": "order"
+          }
+        ]
+      }
+    ],
+    "entities": [
+      {
+        "model": "Fan",
+        "label": [
+          "fullName"
+        ],
+        "fields": {
+          "user": {
+            "relation": "User",
+            "onDelete": "Cascade",
+            "unique": true
+          },
+          "fullName": "string",
+          "email": "email!unique",
+          "phone": "phone?"
+        },
+        "api": {
+          "list": "ORGANISER",
+          "detail": "ORGANISER"
+        }
+      },
+      {
+        "model": "Event",
+        "label": [
+          "title"
+        ],
+        "fields": {
+          "slug": "slug<-title",
+          "title": "string",
+          "startsAt": "datetime",
+          "doorsOpen": "datetime?",
+          "venueName": "string",
+          "venueAddress": "string?",
+          "description": "richtext?",
+          "poster": "image?",
+          "capacity": "int",
+          "cancelledAt": "datetime?",
+          "cancelReason": "text?",
+          "ticketsSold": {
+            "count": "tickets",
+            "where": {
+              "state": [
+                "VALID",
+                "SCANNED"
+              ]
+            }
+          },
+          "checkedIn": {
+            "count": "tickets",
+            "where": {
+              "state": [
+                "SCANNED"
+              ]
+            }
+          }
+        },
+        "system": [
+          "cancelledAt"
+        ],
+        "api": {
+          "list": "ORGANISER|DOOR_STAFF|FAN",
+          "detail": "ORGANISER|DOOR_STAFF|FAN",
+          "create": "ORGANISER",
+          "update": "ORGANISER",
+          "delete": "ORGANISER"
+        },
+        "invariants": [
+          {
+            "test": {
+              "$row.capacity": {
+                "gte": 1
+              }
+            },
+            "message": "Capacity must be at least 1"
+          }
+        ]
+      },
+      {
+        "model": "TicketType",
+        "label": [
+          "name"
+        ],
+        "fields": {
+          "event": {
+            "relation": "Event",
+            "onDelete": "Restrict",
+            "inverse": "ticketTypes"
+          },
+          "name": "string",
+          "price": "money",
+          "quantity": "int",
+          "maxPerOrder": "int?",
+          "salesEnd": "datetime?",
+          "sold": {
+            "count": "tickets",
+            "where": {
+              "state": [
+                "VALID",
+                "SCANNED"
+              ]
+            }
+          }
+        },
+        "unique": [
+          [
+            "event",
+            "name"
+          ]
+        ],
+        "api": {
+          "list": "ORGANISER|DOOR_STAFF|FAN",
+          "detail": "ORGANISER|DOOR_STAFF|FAN",
+          "create": "ORGANISER",
+          "update": "ORGANISER",
+          "delete": "ORGANISER"
+        },
+        "invariants": [
+          {
+            "test": {
+              "$row.quantity": {
+                "gte": 0
+              }
+            },
+            "message": "Quantity can't be negative"
+          }
+        ]
+      },
+      {
+        "model": "Order",
+        "label": [
+          "reference"
+        ],
+        "fields": {
+          "reference": "string!unique",
+          "event": {
+            "relation": "Event",
+            "onDelete": "Restrict",
+            "inverse": "orders"
+          },
+          "fan": {
+            "relation": "Fan",
+            "onDelete": "SetNull",
+            "optional": true,
+            "inverse": "orders"
+          },
+          "buyerName": "string",
+          "buyerEmail": "email",
+          "total": {
+            "sum": "lines.lineTotal"
+          },
+          "paidAt": "datetime?",
+          "accessToken": "string?",
+          "paymentReference": "string?",
+          "refundedAt": "datetime?",
+          "refundNote": "text?",
+          "refundDue": "boolean=false"
+        },
+        "system": [
+          "reference",
+          "paidAt",
+          "accessToken",
+          "paymentReference",
+          "refundedAt",
+          "refundDue"
+        ],
+        "numbering": {
+          "field": "reference",
+          "prefix": "GP-",
+          "pad": 5,
+          "start": 1
+        },
+        "api": {
+          "list": "ORGANISER|FAN",
+          "detail": "ORGANISER|FAN",
+          "update": "ORGANISER"
+        }
+      },
+      {
+        "model": "OrderLine",
+        "fields": {
+          "order": {
+            "relation": "Order",
+            "onDelete": "Cascade",
+            "inverse": "lines"
+          },
+          "ticketType": {
+            "relation": "TicketType",
+            "onDelete": "Restrict",
+            "inverse": "orderLines"
+          },
+          "quantity": "int",
+          "unitPrice": "money",
+          "lineTotal": {
+            "computed": "$row.unitPrice * $row.quantity"
+          }
+        },
+        "unique": [
+          [
+            "order",
+            "ticketType"
+          ]
+        ],
+        "api": {
+          "list": "ORGANISER|FAN",
+          "detail": "ORGANISER|FAN"
+        },
+        "invariants": [
+          {
+            "test": {
+              "$row.quantity": {
+                "gte": 1
+              }
+            },
+            "message": "Quantity must be at least 1"
+          }
+        ]
+      },
+      {
+        "model": "Ticket",
+        "label": [
+          "code"
+        ],
+        "fields": {
+          "order": {
+            "relation": "Order",
+            "onDelete": "Restrict",
+            "inverse": "tickets"
+          },
+          "event": {
+            "relation": "Event",
+            "onDelete": "Restrict",
+            "inverse": "tickets"
+          },
+          "ticketType": {
+            "relation": "TicketType",
+            "onDelete": "Restrict",
+            "inverse": "tickets"
+          },
+          "code": "string!unique",
+          "holderName": "string?",
+          "scannedAt": "datetime?",
+          "scannedBy": {
+            "relation": "User",
+            "onDelete": "SetNull",
+            "optional": true
+          },
+          "voidReason": "text?"
+        },
+        "system": [
+          "scannedAt",
+          "scannedBy"
+        ],
+        "api": {
+          "list": "ORGANISER|DOOR_STAFF|FAN",
+          "detail": "ORGANISER|DOOR_STAFF|FAN",
+          "update": "ORGANISER"
+        }
+      }
+    ],
+    "auth": {
+      "reset": true,
+      "verify": "FAN",
+      "invite": {
+        "by": "ORGANISER",
+        "roles": "DOOR_STAFF|ORGANISER"
+      },
+      "twoFactor": true,
+      "magicLink": true,
+      "deleteAccount": true,
+      "admin": "ORGANISER"
+    }
+  },
+  "frontend": {
+    "theme": {
+      "preset": "default",
+      "font": "karla",
+      "mode": "light",
+      "radius": "xl"
+    },
+    "brand": {
+      "name": "Gigpass",
+      "tagline": "Tickets in, stamp on the hand, you're through.",
+      "logoIcon": "Ticket"
+    },
+    "design": {
+      "colors": {
+        "background": "#FCE3D2",
+        "foreground": "#1F1A17",
+        "primary": "#17B39A",
+        "primaryForeground": "#0D201C",
+        "card": "#FFF6EF",
+        "muted": "#F6D8C4",
+        "mutedForeground": "#5E4A3E",
+        "accent": "#0E6B57",
+        "border": "#EBC6AD",
+        "dark": {
+          "background": "#1A1714",
+          "foreground": "#F3ECE2",
+          "primary": "#2FD0B4",
+          "primaryForeground": "#0D201C",
+          "card": "#25201C",
+          "muted": "#2F2A25",
+          "mutedForeground": "#B8AC9C",
+          "accent": "#5FE0C6",
+          "border": "#3B342D"
+        }
+      },
+      "typography": {
+        "heading": "rubik",
+        "body": "karla",
+        "headingWeight": 700,
+        "headingCase": "normal",
+        "headingTracking": "tight",
+        "labels": "upper",
+        "scale": "large"
+      },
+      "shape": {
+        "corners": "rounded",
+        "buttons": "pill",
+        "shadows": "soft",
+        "radius": "xl"
+      },
+      "spacing": "airy",
+      "header": {
+        "layout": "classic",
+        "logo": "wordmark"
+      },
+      "footer": {
+        "tone": "light"
+      },
+      "console": {
+        "nav": "topbar",
+        "sidebar": "light"
+      },
+      "styles": {
+        "stubEdge": "border-l-2 border-dashed border-border pl-5",
+        "handStampRing": "inline-flex items-center justify-center rounded-full border-2 border-dashed border-accent text-accent font-bold uppercase tracking-widest",
+        "doorCount": "font-heading text-display font-bold tabular-nums text-accent leading-none",
+        "gigDate": "font-heading font-bold uppercase tracking-wide text-accent text-sm",
+        "setTime": "font-mono tabular-nums text-sm text-muted-foreground",
+        "nextUpLarge": "rounded-3xl bg-card shadow-lg shadow-foreground/5 p-6 sm:p-8 flex flex-col gap-3",
+        "tomorrowQuiet": "text-sm text-muted-foreground border-t border-border pt-4 mt-6",
+        "lineupRow": "flex items-baseline justify-between gap-4 py-4 border-b border-border last:border-b-0",
+        "statusWord": "text-xs font-bold uppercase tracking-widest text-foreground",
+        "soldMeter": "h-2 rounded-full bg-muted overflow-hidden",
+        "boxOfficeNote": "rounded-2xl bg-muted p-5 text-sm text-muted-foreground flex flex-col gap-2",
+        "railLink": "rounded-full px-4 py-2 font-medium text-foreground hover:bg-muted",
+        "posterFrame": "rounded-2xl overflow-hidden bg-muted aspect-[3/4]",
+        "wristband": "rounded-full bg-primary text-primary-foreground px-4 py-1 text-xs font-bold uppercase tracking-widest",
+        "stubAmount": "font-heading font-bold tabular-nums text-foreground",
+        "venueLine": "text-sm text-muted-foreground flex items-center gap-1.5",
+        "signInBackdrop": "min-h-screen bg-background [background-image:radial-gradient(circle_at_20%_20%,var(--ds-accent)_0,transparent_35%),radial-gradient(circle_at_80%_90%,var(--ds-accent)_0,transparent_30%)] [background-size:100%_100%] flex items-center justify-center p-6",
+        "statusStrip": "text-xs text-muted-foreground border-t border-border py-3 px-5 flex gap-4"
+      },
+      "elements": {
+        "pageHeader": {
+          "variant": "standard",
+          "parts": {
+            "eyebrow": "@gigDate",
+            "title": "font-heading font-bold tracking-tight text-foreground",
+            "lead": "text-muted-foreground"
+          }
+        },
+        "field": {
+          "variant": "stacked",
+          "parts": {
+            "label": "text-xs font-bold uppercase tracking-widest text-foreground",
+            "control": "rounded-full bg-card border-border",
+            "hint": "text-sm text-muted-foreground"
+          }
+        },
+        "card": {
+          "variant": "horizontal",
+          "parts": {
+            "root": "rounded-2xl bg-card shadow-lg shadow-foreground/5",
+            "media": "rounded-xl overflow-hidden",
+            "title": "font-heading font-bold text-foreground",
+            "meta": "text-sm text-muted-foreground"
+          }
+        },
+        "status": {
+          "variant": "text",
+          "parts": {
+            "text": "text-xs font-bold uppercase tracking-widest"
+          }
+        },
+        "emptyState": {
+          "variant": "dashed",
+          "parts": {
+            "root": "rounded-3xl border-2 border-dashed border-border bg-card",
+            "icon": "text-accent",
+            "title": "font-heading font-bold text-foreground"
+          }
+        },
+        "dataTable": {
+          "variant": "rows",
+          "parts": {
+            "row": "border-b border-dashed border-border py-4 leading-relaxed",
+            "head": "text-xs uppercase tracking-widest text-muted-foreground",
+            "number": "tabular-nums font-semibold text-foreground"
+          }
+        },
+        "tabs": {
+          "variant": "pills",
+          "parts": {
+            "list": "bg-muted rounded-full p-1",
+            "tab": "rounded-full font-semibold data-[state=active]:bg-foreground data-[state=active]:text-background"
+          }
+        },
+        "calendar": {
+          "variant": "agenda",
+          "parts": {
+            "header": "font-heading font-bold text-foreground",
+            "row": "border-b border-dashed border-border",
+            "day": "rounded-full data-[state=selected]:bg-foreground data-[state=selected]:text-background",
+            "today": "text-accent font-bold"
+          }
+        },
+        "gallery": {
+          "variant": "grid",
+          "parts": {
+            "tile": "rounded-2xl overflow-hidden shadow-lg shadow-foreground/5",
+            "caption": "text-sm text-muted-foreground"
+          }
+        },
+        "schedule": {
+          "variant": "agenda",
+          "parts": {
+            "day": "font-heading font-bold text-foreground",
+            "event": "rounded-2xl bg-card shadow-lg shadow-foreground/5 data-[state=selected]:bg-foreground data-[state=selected]:text-background"
+          }
+        },
+        "map": {
+          "variant": "split",
+          "parts": {
+            "pin": "text-primary",
+            "item": "rounded-2xl hover:bg-muted data-[state=selected]:bg-foreground data-[state=selected]:text-background",
+            "list": "bg-card"
+          }
+        },
+        "chart": {
+          "variant": "card",
+          "parts": {
+            "root": "rounded-3xl bg-card shadow-lg shadow-foreground/5",
+            "total": "font-heading font-bold tabular-nums text-foreground",
+            "delta": "text-accent font-semibold"
+          }
+        },
+        "brand": {
+          "variant": "inline",
+          "parts": {
+            "mark": "text-accent",
+            "wordmark": "font-heading font-bold text-foreground"
+          }
+        },
+        "navLinks": {
+          "variant": "tabs",
+          "parts": {
+            "link": "font-semibold text-muted-foreground hover:text-foreground data-[state=active]:text-foreground",
+            "list": "text-sm"
+          }
+        },
+        "accountMenu": {
+          "variant": "text",
+          "parts": {
+            "trigger": "font-semibold text-foreground",
+            "panel": "bg-card text-foreground",
+            "who": "text-sm text-muted-foreground"
+          },
+          "panel": "sheet",
+          "signedOut": "links"
+        },
+        "mobileNav": {
+          "variant": "sheet",
+          "parts": {
+            "panel": "bg-card text-foreground",
+            "link": "font-semibold text-foreground",
+            "account": "text-foreground",
+            "note": "text-muted-foreground"
+          }
+        },
+        "board": {
+          "variant": "columns",
+          "parts": {
+            "column": "rounded-3xl bg-muted p-3",
+            "columnTitle": "font-heading font-bold text-foreground",
+            "count": "rounded-full bg-foreground text-background text-xs px-2",
+            "card": "rounded-2xl bg-card shadow-lg shadow-foreground/5"
+          }
+        },
+        "gantt": {
+          "variant": "roadmap",
+          "parts": {
+            "bar": "rounded-full bg-primary",
+            "milestone": "text-foreground",
+            "today": "border-primary",
+            "group": "font-heading font-bold text-foreground"
+          }
+        },
+        "notificationCenter": {
+          "variant": "list",
+          "parts": {
+            "groupLabel": "text-xs font-bold uppercase tracking-widest text-muted-foreground",
+            "item": "border-b border-dashed border-border",
+            "unreadDot": "bg-primary"
+          }
+        },
+        "headerBar": {
+          "variant": "sticky",
+          "parts": {
+            "root": "bg-background text-foreground border-border"
+          }
+        },
+        "sideBar": {
+          "variant": "open",
+          "parts": {
+            "panel": "bg-card text-foreground border-border"
+          }
+        },
+        "scanner": {
+          "variant": "viewfinder",
+          "parts": {
+            "frame": "rounded-3xl border-4 border-primary",
+            "line": "bg-primary",
+            "message": "font-heading font-bold text-foreground",
+            "hit": "bg-foreground text-background rounded-2xl"
+          }
+        },
+        "qrCode": {
+          "variant": "ticket",
+          "parts": {
+            "root": "rounded-3xl bg-card shadow-lg shadow-foreground/5",
+            "stub": "bg-muted",
+            "divider": "border-dashed border-border",
+            "title": "font-heading font-bold text-foreground"
+          }
+        }
+      },
+      "page": {
+        "wide": "max-w-6xl mx-auto px-5 sm:px-8 py-10",
+        "narrow": "max-w-2xl mx-auto px-5 sm:px-8 py-10"
+      },
+      "customCss": [
+        "[data-el=\"qrCode\"] [data-part=\"divider\"]{border-style:dashed;}",
+        "@layer components { .gp-tear{background-image:radial-gradient(circle,var(--background) 5px,transparent 6px);background-size:16px 16px;background-repeat:repeat-y;} }"
+      ],
+      "density": "spacious",
+      "emphasis": "ink"
+    },
+    "views": {
+      "handStamp": [
+        {
+          "el": "drawing",
+          "viewBox": "0 0 96 96",
+          "shapes": [
+            {
+              "kind": "circle",
+              "cx": 48,
+              "cy": 48,
+              "r": 40,
+              "fill": "none",
+              "stroke": "primary",
+              "strokeWidth": 4,
+              "strokeDasharray": "6 5"
+            },
+            {
+              "kind": "circle",
+              "cx": 48,
+              "cy": 48,
+              "r": 30,
+              "fill": "none",
+              "stroke": "primary",
+              "strokeWidth": 2,
+              "opacity": 0.6
+            },
+            {
+              "kind": "polygon",
+              "points": "48,28 53,42 68,42 56,51 60,66 48,57 36,66 40,51 28,42 43,42",
+              "fill": "primary"
+            }
+          ]
+        }
+      ],
+      "ticketTear": [
+        {
+          "el": "drawing",
+          "viewBox": "0 0 96 24",
+          "shapes": [
+            {
+              "kind": "line",
+              "x1": 4,
+              "y1": 12,
+              "x2": 92,
+              "y2": 12,
+              "stroke": "border",
+              "strokeWidth": 2,
+              "strokeDasharray": "4 4"
+            },
+            {
+              "kind": "circle",
+              "cx": 0,
+              "cy": 12,
+              "r": 8,
+              "fill": "background"
+            },
+            {
+              "kind": "circle",
+              "cx": 96,
+              "cy": 12,
+              "r": 8,
+              "fill": "background"
+            }
+          ]
+        }
+      ]
+    },
+    "console": false
+  }
+}

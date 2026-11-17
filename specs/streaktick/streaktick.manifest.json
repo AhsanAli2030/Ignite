@@ -1,0 +1,783 @@
+{
+  "version": 2,
+  "app": {"name": "streaktick", "title": "StreakTick", "description": "A personal habit tracker: tick off today's habits and watch your current and longest streaks grow.", "currency": "USD", "locale": "en-GB", "timezone": "UTC", "dev": {"webPort": 5626, "apiPort": 5627}},
+  "backend": {
+    "roles": [
+      {"name": "OWNER", "label": "Owner", "staff": true, "description": "The one person who tracks their habits: ticks them off each day and reviews streaks."}
+    ],
+    "scopes": [
+      {"role": "OWNER", "principal": "User", "entities": [{"entity": "Habit", "via": "owner"}, {"entity": "CheckIn", "through": "habit"}]}
+    ],
+    "entities": [
+      {
+        "model": "CheckIn",
+        "label": ["date"],
+        "fields": {"habit": {"relation": "Habit", "onDelete": "Restrict", "inverse": "checkIns"}, "date": "date=today", "done": "boolean=false", "note": "text?"},
+        "unique": [["habit", "date"]],
+        "api": {"list": "OWNER", "detail": "OWNER", "create": "OWNER", "update": "OWNER", "delete": "OWNER"},
+        "invariants": [{"test": {"$row.date": {"lte": "$now"}}, "message": "A check-in can't be dated in the future."}],
+        "ui": {"list": ["date", "habit", "done", "note"], "form": ["habit", "date", "done", "note"], "search": ["note"], "dateField": "date"}
+      },
+      {
+        "model": "Habit",
+        "audit": true,
+        "label": ["name"],
+        "fields": {
+          "owner": {"relation": "User", "onDelete": "Cascade", "inverse": "habits", "default": "$actor"},
+          "name": "string",
+          "slug": "slug<-name",
+          "description": "text?",
+          "frequency": {"values": ["EVERY_DAY", "CHOSEN_WEEKDAYS"], "default": "EVERY_DAY"},
+          "weekdays": "string[]",
+          "color": "color?",
+          "startDate": "date=today",
+          "currentStreak": "int=0",
+          "longestStreak": "int=0",
+          "pausedAt": "datetime?",
+          "archivedAt": "datetime?"
+        },
+        "system": ["currentStreak", "longestStreak", "pausedAt", "archivedAt"],
+        "api": {"list": "OWNER", "detail": "OWNER", "create": "OWNER", "update": "OWNER", "delete": "OWNER"},
+        "ui": {"list": ["name", "frequency", "currentStreak", "longestStreak", "state"], "form": ["name", "description", "frequency", "weekdays", "color", "startDate"], "search": ["name"]},
+        "detail": {"include": {"checkIns": ["date", "done", "note"]}}
+      }
+    ],
+    "auth": {"reset": true, "invite": false, "twoFactor": true, "magicLink": false, "deleteAccount": true}
+  },
+  "frontend": {
+    "theme": {"preset": "violet-bloom", "font": "geist", "mode": "light", "radius": "lg"},
+    "brand": {"name": "StreakTick", "tagline": "Tick today. Keep the chain.", "logoIcon": "CheckCheck"},
+    "design": {
+      "colors": {"background": "#FFF3EC", "foreground": "#1B1B3A", "primary": "#0A46B0", "primaryForeground": "#FFFFFF", "card": "#FFFFFF", "muted": "#FBE3D6", "mutedForeground": "#5A4A58", "accent": "#1A54BC", "border": "#EFCDBC", "dark": {
+        "background": "#14122B",
+        "foreground": "#F3EEFF",
+        "primary": "#7FA6FF",
+        "primaryForeground": "#0C1038",
+        "card": "#1E1B3C",
+        "muted": "#2A2650",
+        "mutedForeground": "#BDB8DE",
+        "accent": "#7FA6FF",
+        "border": "#3B3669"
+      }},
+      "typography": {"heading": "familjen-grotesk", "body": "geist", "headingWeight": 600, "headingCase": "normal", "headingTracking": "tight", "labels": "upper"},
+      "shape": {"corners": "rounded", "buttons": "pill", "shadows": "deep", "radius": "xl"},
+      "spacing": "airy",
+      "header": {"layout": "classic", "logo": "wordmark"},
+      "footer": {"tone": "dark"},
+      "sections": {"align": "left"},
+      "console": {"nav": "sidebar", "sidebar": "dark"},
+      "account": {"nav": "tabs"},
+      "styles": {"ghostBorder": "border border-border/40", "labelPlate": "uppercase tracking-[0.18em] text-xs text-muted-foreground", "ruledRow": "flex items-baseline justify-between gap-6 py-5 border-b border-border/30", "quietPill": "inline-flex items-center rounded-full bg-card text-muted-foreground px-5 py-2.5 hover:text-foreground", "frameCard": "rounded-xl border border-border/40 bg-card/60 p-6 md:p-8", "pullLine": "text-display font-normal tracking-tight text-foreground", "figureLine": "text-title font-normal tracking-tight text-foreground", "softVeil": "bg-foreground/5", "photoFrame": "rounded-xl overflow-hidden border border-border/40", "pageTurn": "py-20 md:py-32 border-t border-border/30", "mutedNote": "text-sm text-muted-foreground leading-relaxed", "tagChip": "inline-flex rounded-md bg-foreground/15 px-1.5 py-0.5 text-xs text-foreground"},
+      "elements": {
+        "pageHeader": {"variant": "standard", "parts": {
+          "title": "text-foreground font-normal tracking-tight",
+          "eyebrow": "uppercase tracking-[0.18em] text-xs text-muted-foreground"
+        }},
+        "card": {"variant": "poster", "parts": {
+          "root": "bg-card border border-border/40 rounded-xl",
+          "title": "text-foreground font-normal tracking-tight"
+        }},
+        "status": {"variant": "text"},
+        "dataTable": {"variant": "grid", "parts": {
+          "row": "border-b border-border/30",
+          "head": "text-muted-foreground uppercase tracking-widest text-xs",
+          "number": "font-mono"
+        }},
+        "calendar": {"variant": "agenda", "parts": {
+          "day": "rounded-2xl bg-card font-mono",
+          "header": "uppercase tracking-widest text-xs text-muted-foreground",
+          "dot": "bg-primary"
+        }},
+        "schedule": {"variant": "grid", "parts": {
+          "cell": "rounded-xl",
+          "weekday": "uppercase tracking-widest text-xs text-muted-foreground",
+          "event": "bg-primary text-primary-foreground rounded-full"
+        }},
+        "chart": {"variant": "kpi", "parts": {
+          "root": "rounded-3xl bg-card",
+          "total": "font-mono text-primary",
+          "delta": "font-mono text-muted-foreground"
+        }},
+        "figures": {"variant": "inline"},
+        "brand": {"variant": "inline", "parts": {"wordmark": "text-foreground tracking-tight"}},
+        "navLinks": {"variant": "plain", "parts": {"link": "text-muted-foreground hover:text-foreground"}},
+        "accountMenu": {"variant": "name", "face": "none", "panel": "dropdown", "signedOut": "button"},
+        "mobileNav": {"variant": "sheet", "parts": {"link": "text-foreground"}},
+        "board": {"variant": "columns", "parts": {
+          "column": "rounded-3xl bg-muted/60",
+          "card": "rounded-2xl bg-card shadow-lg",
+          "columnTitle": "uppercase tracking-widest text-xs text-muted-foreground"
+        }},
+        "gantt": {"variant": "roadmap", "parts": {
+          "bar": "bg-primary rounded-full",
+          "group": "uppercase tracking-widest text-xs text-muted-foreground",
+          "today": "bg-accent"
+        }},
+        "notificationCenter": {"variant": "split", "parts": {
+          "item": "rounded-2xl",
+          "unreadDot": "bg-primary",
+          "time": "font-mono text-muted-foreground"
+        }},
+        "headerBar": {"variant": "sticky"},
+        "tabs": {"variant": "underline"}
+      },
+      "page": {"wide": "max-w-[1400px] mx-auto px-6 md:px-10 py-16 md:py-24", "narrow": "max-w-2xl mx-auto px-6 py-14 md:py-20"},
+      "density": "spacious",
+      "emphasis": "primary"
+    },
+    "auth": {"signInPage": "sign-in", "landing": {"OWNER": "today"}},
+    "surfaces": {
+      "entry": {"layout": "storefront", "access": "public", "basePath": "/", "home": "sign-in", "chrome": {
+        "class": "min-h-screen flex flex-col bg-background",
+        "main": "flex-1",
+        "header": [
+          {"el": "headerBar", "variant": "static", "children": [
+            {"el": "div", "class": "max-w-5xl mx-auto w-full px-6 py-5 flex items-center justify-between", "children": [
+              {"el": "brand", "variant": "inline"},
+              {"el": "accountMenu", "variant": "name", "face": "none", "panel": "dropdown", "signedOut": "button"}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "max-w-5xl mx-auto w-full px-6 py-8 flex flex-col md:flex-row md:items-center md:justify-between gap-3", "children": [
+            {"el": "p", "class": "@labelPlate", "text": "Tick today. Keep the chain."},
+            {"el": "smallPrint", "variant": "inline"}
+          ]}
+        ]
+      }},
+      "app": {"layout": "console", "access": "OWNER", "basePath": "/app", "home": "today", "menu": "app", "chrome": {
+        "frame": "sidebar",
+        "header": [
+          {"el": "sideBar", "variant": "toggle", "label": "StreakTick", "children": [
+            {"el": "div", "class": "px-4 pt-6 pb-8", "children": [{"el": "brand", "variant": "inline", "tagline": true}]},
+            {"el": "navLinks", "variant": "list", "menu": "app", "label": "Your habits", "class": "px-2"},
+            {"el": "div", "class": "mt-auto px-4 py-5 flex items-center justify-between gap-3", "children": [
+              {"el": "accountMenu", "variant": "name", "face": "none", "panel": "dropdown", "signedOut": "button"},
+              {"el": "themeToggle", "variant": "icon"}
+            ]}
+          ]},
+          {"el": "headerBar", "variant": "sticky", "class": "md:hidden bg-background/90", "children": [
+            {"el": "div", "class": "flex items-center justify-between px-4 h-14", "children": [
+              {"el": "mobileNav", "menu": "app", "label": "Menu"},
+              {"el": "brand", "variant": "name"},
+              {"el": "accountMenu", "variant": "name", "face": "none", "panel": "dropdown", "signedOut": "button"}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "div", "class": "px-6 md:px-10 py-4 flex items-center justify-between gap-4", "children": [
+            {"el": "p", "class": "@labelPlate", "text": "Tick today. Keep the chain."},
+            {"el": "a", "to": "how-streaks-work", "class": "@mutedNote hover:text-foreground", "text": "How streaks work"}
+          ]}
+        ]
+      }}
+    },
+    "navbar": {"account": {
+      "signedOut": [{"label": "Sign in", "page": "sign-in", "icon": "KeyRound"}],
+      "byRole": {"OWNER": [
+        {"label": "Your profile", "page": "profile", "icon": "Smile"},
+        {"label": "Account settings", "page": "settings", "icon": "ShieldCheck"}
+      ]}
+    }},
+    "footer": {"note": "© StreakTick"},
+    "menus": {"app": [
+      {"label": "Daily", "items": [
+        {"label": "Today", "page": "today", "icon": "CheckCheck"},
+        {"label": "This week", "page": "week", "icon": "CalendarDays"},
+        {"label": "Streaks", "page": "streaks", "icon": "Flame"}
+      ]},
+      {"label": "Habits", "items": [
+        {"label": "All habits", "page": "habits", "icon": "ListChecks"},
+        {"label": "Paused", "page": "habits-paused", "icon": "PauseCircle"},
+        {"label": "Archived", "page": "habits-archived", "icon": "Archive"}
+      ]},
+      {"label": "History", "items": [
+        {"label": "History", "page": "checkins", "icon": "History"},
+        {"label": "Journal", "page": "checkin-notes", "icon": "NotebookPen"}
+      ]},
+      {"label": "Help", "items": [{"label": "How streaks work", "page": "how-streaks-work", "icon": "BookOpen"}]}
+    ]},
+    "labels": {
+      "entities": {"Habit": {"name": "Habit", "plural": "Habits", "icon": "Repeat"}, "CheckIn": {"name": "Check-in", "plural": "Check-ins", "icon": "CircleCheck"}},
+      "states": {"habitFlow": {
+        "ACTIVE": {"text": "Active", "tone": "success", "icon": "Flame"},
+        "PAUSED": {"text": "Paused", "tone": "warning", "icon": "PauseCircle"},
+        "ARCHIVED": {"text": "Archived", "tone": "muted", "icon": "Archive"}
+      }},
+      "enums": {"Habit.frequency": {
+        "EVERY_DAY": {"text": "Every day"},
+        "CHOSEN_WEEKDAYS": {"text": "Chosen weekdays"}
+      }},
+      "fields": {"Habit.currentStreak": "Current streak", "Habit.longestStreak": "Longest streak", "Habit.description": "Why / details", "CheckIn.date": "Day"}
+    },
+    "pages": [
+      {"id": "sign-in", "surface": "entry", "path": "/", "title": "Sign in", "layout": "auth", "view": [
+        {"el": "band", "tone": "surface", "pad": "lg", "width": "full", "class": "relative min-h-screen flex items-center", "children": [
+          {"el": "pattern"},
+          {"el": "div", "class": "relative w-full max-w-md mx-auto px-6", "children": [
+            {"el": "div", "class": "rounded-2xl bg-card p-8 md:p-10 shadow-[0_30px_60px_-20px_rgba(0,0,0,0.18)]", "children": [
+              {"el": "div", "class": "mb-8", "children": [{"el": "use", "view": "tickChain"}]},
+              {"el": "brand", "variant": "name", "class": "mb-3"},
+              {"el": "h1", "class": "text-title font-semibold tracking-tight mb-3", "text": "Close today's link."},
+              {"el": "p", "class": "@mutedNote mb-8", "text": "Sign in to tick off today's habits and see how long each chain has run."},
+              {"el": "form", "action": {"auth": "signIn"}, "children": [
+                {"el": "field", "name": "email", "label": "Email"},
+                {"el": "field", "name": "password", "label": "Password"},
+                {"el": "error"},
+                {"el": "button", "action": "submit", "class": "w-full mt-2 rounded-full bg-primary text-primary-foreground px-6 py-3", "text": "Open Today", "pendingText": "Opening…"}
+              ]}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "today", "surface": "app", "path": "/app", "title": "Today", "layout": "wide", "view": [
+        {"el": "commandPalette", "variant": "spotlight", "placeholder": "Find a habit, a day or a note…", "class": "w-full"},
+        {"el": "div", "class": "mt-16 grid gap-16 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]", "children": [
+          {"el": "section", "label": "Today's checklist", "children": [
+            {"el": "div", "class": "mb-10 flex flex-wrap items-end justify-between gap-6", "children": [
+              {"el": "div", "children": [
+                {"el": "use", "view": "tickChain"},
+                {"el": "h1", "class": "mt-5 text-display font-semibold tracking-tight text-foreground", "text": "Today"}
+              ]},
+              {"el": "figures", "variant": "inline", "class": "font-mono", "items": [
+                {"label": "ticked today", "entity": "CheckIn", "metric": "by.done.true", "period": "today"},
+                {"label": "habits in play", "entity": "Habit", "state": ["ACTIVE"], "to": "habits"}
+              ]}
+            ]},
+            {
+              "el": "each",
+              "tag": "div",
+              "class": "flex flex-col gap-3",
+              "as": "h",
+              "live": 20,
+              "source": {"entity": "Habit", "filter": {"state": ["ACTIVE"]}, "sort": "currentStreak:desc", "limit": 30},
+              "empty": [
+                {"el": "emptyState", "icon": "Repeat", "title": "Nothing to tick yet", "text": "Add your first habit and it will wait here for you each day it is due.", "action": {"label": "Add a habit", "to": "habit-new"}, "variant": "dashed"}
+              ],
+              "children": [
+                {
+                  "el": "each",
+                  "as": "c",
+                  "source": {"entity": "CheckIn", "filter": {"where": {"habit": "$h", "done": true}}, "range": {"days": 1}, "limit": 1},
+                  "children": [
+                    {"el": "div", "class": "flex items-center gap-4 rounded-full bg-primary/10 px-5 py-3", "children": [
+                      {"el": "steps", "variant": "checklist", "class": "flex-1", "title": "Closed", "items": [
+                        {"label": "{$h.name}", "done": "$c.done", "to": {"page": "habit-detail", "params": {"id": "$h.id"}}}
+                      ]},
+                      {"el": "use", "view": "tickSeal"},
+                      {"el": "span", "class": "font-mono text-lg text-foreground", "text": "{plural:$h.currentStreak|# day|# days}"}
+                    ]}
+                  ],
+                  "empty": [
+                    {"el": "div", "class": "flex items-center gap-4 rounded-full bg-card px-5 py-3 shadow-sm", "children": [
+                      {"el": "form", "action": {"procedure": "tick"}, "initial": {"habit": "$h", "date": "$now", "done": true}, "children": [
+                        {"el": "button", "action": "submit", "label": "Tick {$h.name} for today", "class": "inline-flex h-10 w-10 items-center justify-center rounded-full border-2 border-primary text-primary hover:bg-primary hover:text-primary-foreground", "pendingText": "…", "children": [{"el": "icon", "icon": "Check"}]}
+                      ]},
+                      {"el": "steps", "variant": "checklist", "class": "flex-1", "title": "Open", "items": [
+                        {"label": "{$h.name}", "done": false, "to": {"page": "habit-detail", "params": {"id": "$h.id"}}, "hint": "{$h.frequency}"}
+                      ]},
+                      {"el": "colorPicker", "record": "$h", "field": "color", "readOnly": true, "variant": "swatches", "label": " "},
+                      {"el": "span", "class": "font-mono text-lg text-muted-foreground", "text": "{plural:$h.currentStreak|# day|# days}"}
+                    ]}
+                  ]
+                }
+              ]
+            }
+          ]},
+          {"el": "aside", "class": "lg:pt-24", "children": [
+            {"el": "h2", "class": "@labelPlate mb-2", "text": "Recently logged"},
+            {"el": "each", "tag": "ul", "as": "r", "source": {"entity": "CheckIn", "sort": "date:desc", "limit": 8}, "empty": [{"el": "li", "class": "@mutedNote", "text": "No days logged yet. Your first tick starts the history."}], "children": [
+              {"el": "li", "class": "@ruledRow py-3", "children": [
+                {"el": "a", "to": {"page": "checkin-detail", "params": {"id": "$r.id"}}, "class": "text-foreground hover:text-primary", "text": "{$r.habit}"},
+                {"el": "span", "class": "font-mono text-sm text-muted-foreground", "text": "{date:$r.date}"}
+              ]}
+            ]},
+            {"el": "a", "to": "checkins", "class": "@quietPill mt-6", "text": "All history"}
+          ]}
+        ]}
+      ]},
+      {"id": "week", "surface": "app", "path": "/app/week", "title": "This week", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "Monday to Sunday", "title": "This week", "lead": "Each habit gets a row; every tick sits on the day it was logged.", "actions": [{"label": "Log a day", "to": "checkin-new", "icon": "CalendarPlus"}]},
+        {"el": "calendar", "variant": "agenda", "source": {"entity": "CheckIn", "sort": "date:asc", "limit": 100}, "date": "date", "weeks": true},
+        {"el": "section", "class": "mt-16 grid gap-10 md:grid-cols-3", "children": [
+          {"el": "div", "children": [
+            {"el": "p", "class": "@labelPlate", "text": "A done day"},
+            {"el": "p", "class": "@mutedNote mt-3", "text": "A check-in marked done fills that day's link in the chain."}
+          ]},
+          {"el": "div", "children": [
+            {"el": "p", "class": "@labelPlate", "text": "One forgiven miss"},
+            {"el": "p", "class": "@mutedNote mt-3", "text": "The first scheduled day you miss in a Monday to Sunday week is forgiven and the streak carries on. A second miss that week sets it back to zero."}
+          ]},
+          {"el": "div", "children": [
+            {"el": "p", "class": "@labelPlate", "text": "Days that don't count"},
+            {"el": "p", "class": "@mutedNote mt-3", "text": "Weekday habits only count on their chosen days, and paused habits are left off until you resume them."}
+          ]}
+        ]},
+        {"el": "p", "class": "mt-10", "children": [
+          {"el": "a", "class": "@quietPill", "to": "how-streaks-work", "text": "Read how streaks work"}
+        ]}
+      ]},
+      {"id": "streaks", "surface": "app", "path": "/app/streaks", "title": "Streaks", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Streaks", "lead": "Every active habit, strongest chain first, with its best run beside it."},
+        {"el": "figures", "variant": "lead", "items": [
+          {"label": "Days held across all active chains", "entity": "Habit", "state": ["ACTIVE"], "metric": "sum.currentStreak"},
+          {"label": "Average current streak", "entity": "Habit", "state": ["ACTIVE"], "metric": "avg.currentStreak"},
+          {"label": "Average longest streak", "entity": "Habit", "state": ["ACTIVE"], "metric": "avg.longestStreak"}
+        ]},
+        {
+          "el": "each",
+          "tag": "ol",
+          "class": "mt-12 grid gap-4",
+          "source": {"entity": "Habit", "filter": {"state": ["ACTIVE"]}, "sort": "currentStreak:desc", "limit": 50},
+          "as": "h",
+          "live": 30,
+          "empty": [
+            {"el": "emptyState", "icon": "Repeat", "title": "No active habits yet", "text": "Add a habit and tick it today to start its first chain.", "action": {"label": "Add a habit", "to": "habit-new"}, "variant": "dashed"}
+          ],
+          "children": [
+            {"el": "li", "class": "@frameCard grid gap-4 md:grid-cols-[1fr_auto_auto] md:items-center", "children": [
+              {"el": "div", "children": [
+                {"el": "a", "to": {"page": "habit-detail", "params": {"id": "$h.id"}}, "class": "text-title font-semibold tracking-tight hover:underline", "text": "{$h.name}"},
+                {"el": "div", "class": "mt-3", "children": [
+                  {"el": "meter", "value": "$h.currentStreak", "max": "$h.longestStreak", "label": "Current against best", "format": "hidden", "tone": "primary", "size": "sm"}
+                ]},
+                {"el": "p", "class": "@mutedNote mt-2", "when": {"$h.currentStreak": 0}, "text": "This chain has just broken. One tick today starts it again."}
+              ]},
+              {"el": "div", "class": "text-right", "children": [
+                {"el": "p", "class": "@labelPlate", "text": "Current"},
+                {"el": "p", "class": "font-mono text-display", "text": "{$h.currentStreak}"}
+              ]},
+              {"el": "div", "class": "text-right", "children": [
+                {"el": "p", "class": "@labelPlate", "text": "Longest"},
+                {"el": "p", "class": "font-mono text-title text-muted-foreground", "text": "{$h.longestStreak}"}
+              ]}
+            ]}
+          ]
+        }
+      ]},
+      {"id": "habits", "surface": "app", "path": "/app/habits", "title": "Habits", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Everything you're building, with its streaks.", "actions": [{"label": "New habit", "to": "habit-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Habit",
+          "search": true,
+          "rowLink": {"page": "habit-detail"},
+          "empty": "No habits yet. Add your first one to start a streak.",
+          "tabs": [
+            {"label": "All"},
+            {"label": "Active", "state": ["ACTIVE"]},
+            {"label": "Paused", "state": ["PAUSED"]},
+            {"label": "Archived", "state": ["ARCHIVED"]}
+          ],
+          "facets": ["frequency"]
+        }}
+      ]},
+      {"id": "habits-daily", "surface": "app", "path": "/app/habits/daily", "title": "Every-day habits", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Habits you do daily.", "actions": [{"label": "New habit", "to": "habit-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Habit",
+          "search": true,
+          "rowLink": {"page": "habit-detail"},
+          "empty": "No daily habits. Add one that repeats every day.",
+          "tabs": [
+            {"label": "All"},
+            {"label": "Active", "state": ["ACTIVE"]},
+            {"label": "Paused", "state": ["PAUSED"]},
+            {"label": "Archived", "state": ["ARCHIVED"]}
+          ],
+          "facets": ["frequency"]
+        }}
+      ]},
+      {"id": "habits-weekdays", "surface": "app", "path": "/app/habits/weekdays", "title": "Chosen-weekday habits", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Habits tied to certain days of the week.", "actions": [{"label": "New habit", "to": "habit-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Habit",
+          "search": true,
+          "rowLink": {"page": "habit-detail"},
+          "empty": "No weekday habits yet.",
+          "tabs": [
+            {"label": "All"},
+            {"label": "Active", "state": ["ACTIVE"]},
+            {"label": "Paused", "state": ["PAUSED"]},
+            {"label": "Archived", "state": ["ARCHIVED"]}
+          ],
+          "facets": ["frequency"]
+        }}
+      ]},
+      {"id": "habits-paused", "surface": "app", "path": "/app/habits/paused", "title": "Paused habits", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "On hold, with streaks safe.", "actions": [{"label": "New habit", "to": "habit-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Habit",
+          "search": true,
+          "rowLink": {"page": "habit-detail"},
+          "empty": "Nothing is paused.",
+          "tabs": [
+            {"label": "All"},
+            {"label": "Active", "state": ["ACTIVE"]},
+            {"label": "Paused", "state": ["PAUSED"]},
+            {"label": "Archived", "state": ["ARCHIVED"]}
+          ],
+          "facets": ["frequency"]
+        }}
+      ]},
+      {"id": "habits-archived", "surface": "app", "path": "/app/habits/archived", "title": "Archived habits", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Habits you've finished with.", "actions": [{"label": "New habit", "to": "habit-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Habit",
+          "search": true,
+          "rowLink": {"page": "habit-detail"},
+          "empty": "No archived habits.",
+          "tabs": [
+            {"label": "All"},
+            {"label": "Active", "state": ["ACTIVE"]},
+            {"label": "Paused", "state": ["PAUSED"]},
+            {"label": "Archived", "state": ["ARCHIVED"]}
+          ],
+          "facets": ["frequency"]
+        }}
+      ]},
+      {"id": "habit-new", "surface": "app", "path": "/app/habits/new", "title": "New habit", "layout": "narrow", "view": [
+        {"el": "band", "tone": "surface", "pad": "sm", "width": "narrow", "class": "rounded-xl", "children": [
+          {"el": "pageHeader", "back": {"to": "habits", "label": "Habits"}, "lead": "Set up something new to do regularly."},
+          {"el": "block", "block": {
+            "type": "form",
+            "entity": "Habit",
+            "mode": "create",
+            "fields": ["name", "description", "frequency", "weekdays", "color", "startDate"],
+            "onSuccess": {"page": "habits"}
+          }}
+        ]}
+      ]},
+      {"id": "habit-detail", "surface": "app", "path": "/app/habits/[id]", "title": "{$page.h.name}", "layout": "wide", "load": {"h": {"entity": "Habit", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "breadcrumbs", "variant": "back"},
+        {"el": "article", "class": "@frameCard mt-6 shadow-lg", "children": [
+          {"el": "div", "class": "flex flex-col gap-10 lg:flex-row lg:items-end lg:justify-between", "children": [
+            {"el": "div", "children": [
+              {"el": "use", "view": "tickChain"},
+              {"el": "h1", "class": "mt-6 text-display font-semibold tracking-tight text-foreground", "text": "{$page.h.name}"},
+              {"el": "div", "class": "mt-3 flex items-center gap-3", "children": [
+                {"el": "status", "value": "$page.h.state"},
+                {"el": "span", "class": "@labelPlate", "text": "{$page.h.frequency}"}
+              ]}
+            ]},
+            {"el": "figures", "variant": "lead", "class": "font-mono", "items": [
+              {"label": "Current streak", "value": "$page.h.currentStreak", "hint": "days in the chain"},
+              {"label": "Longest streak", "value": "$page.h.longestStreak", "hint": "best run so far"}
+            ]}
+          ]},
+          {"el": "div", "class": "mt-12", "children": [
+            {
+              "el": "chart",
+              "type": "calendarHeatmap",
+              "variant": "bare",
+              "title": "Every ticked day",
+              "source": {"entity": "CheckIn", "filter": {"where": {"habit": "$page.h", "done": true}}, "limit": 100},
+              "date": "date",
+              "field": "count"
+            }
+          ]},
+          {"el": "facts", "variant": "inline", "class": "mt-10", "record": "$page.h", "fields": ["startDate", "weekdays", "color"]},
+          {"el": "prose", "class": "mt-6", "record": "$page.h", "field": "description", "variant": "compact", "when": {"$page.h.description": {"isNull": false}}}
+        ]},
+        {"el": "div", "class": "mt-8 flex flex-wrap gap-3", "children": [
+          {"el": "button", "class": "@quietPill", "action": {"transition": "habitFlow.pause", "record": "$page.h"}, "text": "Pause", "pendingText": "Pausing…"},
+          {"el": "button", "class": "@quietPill", "action": {"transition": "habitFlow.resume", "record": "$page.h"}, "text": "Resume", "pendingText": "Resuming…"},
+          {"el": "button", "class": "@quietPill", "action": {"transition": "habitFlow.archive", "record": "$page.h"}, "text": "Archive", "pendingText": "Archiving…"},
+          {"el": "a", "class": "@quietPill", "to": {"page": "habit-edit", "params": {"id": "$page.h.id"}}, "text": "Edit"}
+        ]},
+        {"el": "nav", "class": "mt-20 grid gap-0 md:grid-cols-3", "label": "More on this habit", "children": [
+          {"el": "a", "class": "@ruledRow hover:text-primary", "to": {"page": "habit-streak", "params": {"id": "$page.h.id"}}, "children": [
+            {"el": "span", "class": "text-title", "text": "The streak, explained"},
+            {"el": "icon", "icon": "ArrowRight"}
+          ]},
+          {"el": "a", "class": "@ruledRow hover:text-primary md:px-6", "to": {"page": "habit-history", "params": {"id": "$page.h.id"}}, "children": [
+            {"el": "span", "class": "text-title", "text": "Every check-in"},
+            {"el": "icon", "icon": "ArrowRight"}
+          ]},
+          {"el": "a", "class": "@ruledRow hover:text-primary", "to": {"page": "habit-notes", "params": {"id": "$page.h.id"}}, "children": [
+            {"el": "span", "class": "text-title", "text": "Notes"},
+            {"el": "icon", "icon": "ArrowRight"}
+          ]}
+        ]}
+      ]},
+      {"id": "habit-edit", "surface": "app", "path": "/app/habits/[id]/edit", "title": "Edit habit", "layout": "narrow", "load": {"r": {"entity": "Habit", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "band", "tone": "surface", "pad": "sm", "width": "narrow", "class": "rounded-xl", "children": [
+          {"el": "pageHeader", "back": {"to": "habits", "label": "Habits"}, "lead": "Adjust how this habit works."},
+          {"el": "block", "block": {
+            "type": "form",
+            "entity": "Habit",
+            "mode": "edit",
+            "record": "r",
+            "fields": ["name", "description", "frequency", "weekdays", "color", "startDate"],
+            "onSuccess": {"page": "habits"}
+          }}
+        ]}
+      ]},
+      {"id": "habit-history", "surface": "app", "path": "/app/habits/[id]/history", "title": "{$page.h.name} · check-ins", "layout": "wide", "load": {"h": {"entity": "Habit", "by": {"id": "$params.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": {"page": "habit-detail", "params": {"id": "$page.h.id"}}, "label": "Back to {$page.h.name}"}, "title": "Every tick of {$page.h.name}", "lead": "Newest first. Open a day to correct it.", "actions": [
+          {"label": "Log a day", "to": "checkin-new", "icon": "Plus"}
+        ]},
+        {
+          "el": "dataTable",
+          "source": {"entity": "CheckIn", "filter": {"where": {"habit": "$params.id"}}, "sort": "date:desc"},
+          "as": "c",
+          "columns": [
+            {"label": "Day", "value": "{date:$c.date}", "sort": "date"},
+            {"label": "Done", "value": "{$c.done}"},
+            {"label": "Note", "value": "{$c.note}", "hide": "sm"}
+          ],
+          "to": {"page": "checkin-detail", "params": {"id": "$c.id"}},
+          "pageSize": 25,
+          "caption": "Check-ins",
+          "empty": "No check-ins yet. Tick this habit on Today, or log a past day."
+        }
+      ]},
+      {"id": "habit-notes", "surface": "app", "path": "/app/habits/[id]/notes", "title": "{$page.h.name} · notes", "layout": "narrow", "load": {"h": {"entity": "Habit", "by": {"id": "$params.id"}}}, "view": [
+        {
+          "el": "pageHeader",
+          "back": {"to": {"page": "habit-detail", "params": {"id": "$page.h.id"}}, "label": "Back to {$page.h.name}"},
+          "title": "Notes on {$page.h.name}",
+          "lead": "What you wrote down on the days you checked in."
+        },
+        {
+          "el": "each",
+          "tag": "div",
+          "class": "flex flex-col",
+          "source": {"entity": "CheckIn", "filter": {"where": {"habit": "$params.id"}}, "sort": "date:desc", "limit": 100},
+          "as": "c",
+          "empty": [
+            {"el": "emptyState", "icon": "NotebookPen", "title": "No notes yet", "text": "Add a note when you log a day and it will show here.", "action": {"label": "Log a day", "to": "checkin-new"}}
+          ],
+          "children": [
+            {"el": "a", "when": {"$c.note": {"isNull": false}}, "to": {"page": "checkin-detail", "params": {"id": "$c.id"}}, "class": "@ruledRow", "children": [
+              {"el": "span", "class": "@mutedNote", "text": "{$c.note}"},
+              {"el": "time", "class": "@labelPlate font-mono", "text": "{date:$c.date}"}
+            ]}
+          ]
+        }
+      ]},
+      {"id": "checkins", "surface": "app", "path": "/app/history", "title": "History", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Every day you've logged.", "actions": [{"label": "New check in", "to": "checkin-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "CheckIn",
+          "search": true,
+          "sort": "date:desc",
+          "rowLink": {"page": "checkin-detail"},
+          "empty": "No check-ins yet. Tick a habit on Today."
+        }}
+      ]},
+      {"id": "checkins-missed", "surface": "app", "path": "/app/history/missed", "title": "Missed days", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Days marked as not done.", "actions": [{"label": "New check in", "to": "checkin-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "CheckIn",
+          "search": true,
+          "sort": "date:desc",
+          "rowLink": {"page": "checkin-detail"},
+          "empty": "No missed days logged."
+        }}
+      ]},
+      {"id": "checkin-notes", "surface": "app", "path": "/app/history/notes", "title": "Journal", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Your notes from each day.", "actions": [{"label": "New check in", "to": "checkin-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "CheckIn",
+          "search": true,
+          "sort": "date:desc",
+          "rowLink": {"page": "checkin-detail"},
+          "empty": "No notes yet. Add one when you tick a habit."
+        }}
+      ]},
+      {"id": "checkin-new", "surface": "app", "path": "/app/history/new", "title": "Log a day", "layout": "narrow", "view": [
+        {"el": "band", "tone": "surface", "pad": "sm", "width": "narrow", "class": "rounded-xl", "children": [
+          {"el": "pageHeader", "back": {"to": "checkins", "label": "History"}, "lead": "Fill in a day you forgot."},
+          {"el": "block", "block": {
+            "type": "form",
+            "entity": "CheckIn",
+            "mode": "create",
+            "fields": ["habit", "date", "done", "note"],
+            "onSuccess": {"page": "checkins"}
+          }}
+        ]}
+      ]},
+      {"id": "checkin-detail", "surface": "app", "path": "/app/history/[id]", "title": "Check-in", "layout": "narrow", "load": {"ci": {"entity": "CheckIn", "by": {"id": "$params.id"}}}, "view": [
+        {"el": "breadcrumbs", "variant": "back"},
+        {"el": "article", "class": "@frameCard mt-6 shadow-xl", "children": [
+          {"el": "div", "class": "flex items-start justify-between gap-6", "children": [
+            {"el": "div", "children": [
+              {"el": "p", "class": "@labelPlate", "text": "Check-in"},
+              {"el": "h1", "class": "text-title font-semibold tracking-tight mt-2", "text": "{$page.ci.habit}"},
+              {"el": "p", "class": "font-mono mt-2 text-muted-foreground", "text": "{weekday:$page.ci.date} {date:$page.ci.date}"}
+            ]},
+            {"el": "div", "when": {"$page.ci.done": true}, "children": [{"el": "use", "view": "tickSeal"}]}
+          ]},
+          {"el": "div", "class": "mt-6", "children": [
+            {"el": "p", "when": {"$page.ci.done": true}, "class": "inline-flex rounded-full bg-primary text-primary-foreground px-4 py-1.5 text-sm", "text": "Done — a link in the chain"},
+            {"el": "p", "when": {"$page.ci.done": false}, "class": "@quietPill", "text": "Not done — a gap that day"}
+          ]},
+          {"el": "div", "class": "mt-8", "children": [{"el": "facts", "record": "$page.ci", "fields": ["habit", "date", "done"]}]},
+          {"el": "div", "class": "mt-8", "when": {"$page.ci.note": {"isNull": false}}, "children": [
+            {"el": "p", "class": "@labelPlate", "text": "Note"},
+            {"el": "p", "class": "mt-3 text-lede leading-relaxed", "text": "{$page.ci.note}"}
+          ]}
+        ]},
+        {"el": "div", "class": "mt-8 flex flex-wrap items-center gap-3", "children": [
+          {"el": "a", "to": {"page": "checkin-edit", "params": {"id": "$page.ci.id"}}, "class": "inline-flex items-center gap-2 rounded-full bg-primary text-primary-foreground px-5 py-2.5", "children": [{"el": "icon", "icon": "Pencil"}, "Correct this day"]},
+          {"el": "a", "to": {"page": "habit-detail", "params": {"id": "$page.ci.habit.id"}}, "class": "@quietPill", "text": "Open the habit"},
+          {"el": "rowActions", "record": "$page.ci", "delete": true}
+        ]}
+      ]},
+      {"id": "checkin-edit", "surface": "app", "path": "/app/history/[id]/edit", "title": "Edit check-in", "layout": "narrow", "load": {"r": {"entity": "CheckIn", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "band", "tone": "surface", "pad": "sm", "width": "narrow", "class": "rounded-xl", "children": [
+          {"el": "pageHeader", "back": {"to": "checkins", "label": "History"}, "lead": "Fix a recent day."},
+          {"el": "block", "block": {
+            "type": "form",
+            "entity": "CheckIn",
+            "mode": "edit",
+            "record": "r",
+            "fields": ["habit", "date", "done", "note"],
+            "onSuccess": {"page": "checkins"}
+          }}
+        ]}
+      ]},
+      {"id": "how-streaks-work", "surface": "app", "path": "/app/how-streaks-work", "title": "How streaks work", "layout": "narrow", "view": [
+        {"el": "use", "view": "tickChain"},
+        {"el": "pageHeader", "title": "How streaks work", "lead": "A streak is a chain of ticked days. Here is exactly how StreakTick counts it."},
+        {"el": "section", "class": "@pageTurn", "children": [
+          {"el": "p", "class": "@labelPlate", "text": "The chain"},
+          {"el": "p", "class": "@figureLine mt-4", "text": "Your current streak counts the scheduled days in a row you ticked done, ending today or yesterday."},
+          {"el": "p", "class": "@mutedNote mt-4", "text": "So an unticked today never breaks your chain while the day is still open. Tick it before midnight and the link closes."}
+        ]},
+        {"el": "section", "class": "@pageTurn", "children": [
+          {"el": "p", "class": "@labelPlate", "text": "One forgiven miss a week"},
+          {"el": "p", "class": "@pullLine mt-4", "text": "Miss one scheduled day, Monday to Sunday, and the chain holds."},
+          {"el": "p", "class": "@mutedNote mt-4", "text": "The first miss in a calendar week is forgiven automatically and shows as a dashed link. A second miss in the same week resets the streak to zero. Each Monday the allowance starts fresh."}
+        ]},
+        {"el": "section", "class": "@pageTurn", "children": [
+          {"el": "div", "class": "grid gap-10 md:grid-cols-2", "children": [
+            {"el": "div", "children": [
+              {"el": "p", "class": "@labelPlate", "text": "Chosen weekdays"},
+              {"el": "p", "class": "@mutedNote mt-3", "text": "A habit set to chosen weekdays only counts on those days. Other days are neither done nor missed, and they never appear on Today."}
+            ]},
+            {"el": "div", "children": [
+              {"el": "p", "class": "@labelPlate", "text": "Paused and archived"},
+              {"el": "p", "class": "@mutedNote mt-3", "text": "Paused and archived habits leave Today and cannot break a streak. Resume a paused habit and its chain carries on."}
+            ]}
+          ]}
+        ]},
+        {"el": "section", "class": "@pageTurn", "children": [
+          {"el": "p", "class": "@labelPlate", "text": "Longest streak"},
+          {"el": "p", "class": "@mutedNote mt-3", "text": "Your longest streak is the best run a habit has ever had, counted with the same one-miss-a-week allowance."},
+          {"el": "a", "to": "streaks", "class": "@quietPill mt-6", "text": "See your streaks"}
+        ]}
+      ]},
+      {"id": "profile", "surface": "app", "path": "/app/profile", "title": "Your profile", "layout": "narrow", "view": [
+        {"el": "pageHeader", "title": "Your profile", "lead": "The name StreakTick greets you by."},
+        {"el": "accountSettings", "variant": "stacked", "sections": ["profile", "preferences"]}
+      ]},
+      {"id": "settings", "surface": "app", "path": "/app/settings", "title": "Account settings", "layout": "narrow", "view": [
+        {"el": "pageHeader", "title": "Account settings", "lead": "Your password, email, two-step sign-in and the devices signed in as you."},
+        {"el": "accountSettings", "variant": "stacked", "sections": ["profile", "security", "preferences", "data"]},
+        {"el": "section", "class": "@pageTurn", "children": [
+          {"el": "h2", "class": "@figureLine mb-6", "text": "Signed-in devices"},
+          {"el": "sessions", "variant": "list"}
+        ]}
+      ]},
+      {"id": "habit-streak", "surface": "app", "path": "/app/habits/[id]/streak", "title": "{$page.h.name} streak", "layout": "narrow", "load": {"h": {"entity": "Habit", "by": {"id": "$param.id"}}}, "view": [
+        {
+          "el": "pageHeader",
+          "back": {"to": {"page": "habit-detail", "params": {"id": "$page.h.id"}}, "label": "{$page.h.name}"},
+          "title": "How the chain stands"
+        },
+        {"el": "div", "class": "mt-10 flex items-end gap-6", "children": [
+          {"el": "p", "class": "font-mono text-[7rem] leading-none text-foreground", "text": "{$page.h.currentStreak}"},
+          {"el": "div", "class": "pb-3", "children": [
+            {"el": "p", "class": "@labelPlate", "text": "Current streak"},
+            {"el": "p", "class": "@mutedNote", "text": "{plural:$page.h.currentStreak|# scheduled day|# scheduled days} in a row"}
+          ]}
+        ]},
+        {"el": "meter", "class": "mt-10", "value": "$page.h.currentStreak", "max": "$page.h.longestStreak", "label": "Against your best run of {plural:$page.h.longestStreak|# day|# days}", "format": "number", "tone": "primary", "variant": "segmented", "segments": 10},
+        {"el": "band", "tone": "surface", "pad": "md", "class": "mt-16 rounded-xl", "children": [
+          {"el": "h2", "class": "text-title font-semibold tracking-tight", "text": "One skip a week is forgiven"},
+          {"el": "p", "class": "mt-4 text-lede text-foreground", "text": "Each Monday to Sunday week, the first scheduled day you miss is let go and the chain holds. A second miss in the same week resets it to zero."},
+          {"el": "ul", "class": "mt-8 flex flex-col", "children": [
+            {"el": "li", "class": "@ruledRow", "children": [
+              {"el": "span", "text": "Counts from"},
+              {"el": "span", "class": "font-mono", "text": "today or yesterday"}
+            ]},
+            {"el": "li", "class": "@ruledRow", "children": [
+              {"el": "span", "text": "Scheduled"},
+              {"el": "span", "class": "font-mono", "text": "{$page.h.frequency}"}
+            ]},
+            {"el": "li", "class": "@ruledRow", "children": [
+              {"el": "span", "text": "Started"},
+              {"el": "span", "class": "font-mono", "text": "{date:$page.h.startDate}"}
+            ]},
+            {"el": "li", "class": "@ruledRow", "children": [
+              {"el": "span", "text": "While paused"},
+              {"el": "span", "class": "font-mono", "text": "the chain waits"}
+            ]}
+          ]}
+        ]},
+        {"el": "section", "class": "mt-16", "children": [
+          {"el": "h2", "class": "@labelPlate mb-4", "text": "The last fortnight"},
+          {
+            "el": "each",
+            "tag": "ol",
+            "class": "flex flex-wrap gap-2",
+            "as": "c",
+            "source": {"entity": "CheckIn", "filter": {"where": {"habit": "$page.h"}}, "range": {"days": 14, "from": "$now"}, "sort": "date:asc", "limit": 14},
+            "empty": [
+              {"el": "li", "class": "@mutedNote", "text": "No days logged in the last two weeks. Tick it on Today to start a new chain."}
+            ],
+            "children": [
+              {
+                "el": "li",
+                "class": "flex h-12 w-12 items-center justify-center rounded-full border-2 border-dashed border-border font-mono text-xs text-muted-foreground",
+                "classIf": [
+                  {"when": {"$c.done": true}, "class": "border-solid border-primary bg-primary text-primary-foreground"}
+                ],
+                "text": "{day:$c.date}"
+              }
+            ]
+          },
+          {"el": "p", "class": "@mutedNote mt-4", "text": "Filled links are ticked days; dashed ones were logged as not done."}
+        ]},
+        {"el": "a", "class": "@quietPill mt-12", "to": "how-streaks-work", "text": "Read all the streak rules"}
+      ]}
+    ],
+    "views": {
+      "tickChain": [
+        {"el": "drawing", "viewBox": "0 0 96 96", "shapes": [
+          {"kind": "line", "x1": 10, "y1": 48, "x2": 86, "y2": 48, "stroke": "border", "strokeWidth": 2, "round": true},
+          {"kind": "circle", "cx": 14, "cy": 48, "r": 9, "fill": "primary", "stroke": "none"},
+          {"kind": "circle", "cx": 38, "cy": 48, "r": 9, "fill": "background", "stroke": "muted", "strokeWidth": 2, "strokeDasharray": "3 3"},
+          {"kind": "circle", "cx": 62, "cy": 48, "r": 9, "fill": "primary", "stroke": "none"},
+          {"kind": "circle", "cx": 86, "cy": 48, "r": 9, "fill": "background", "stroke": "primary", "strokeWidth": 2.5},
+          {"kind": "polyline", "points": "10,48 13,51 19,44", "fill": "none", "stroke": "primary-foreground", "strokeWidth": 2, "round": true},
+          {"kind": "polyline", "points": "58,48 61,51 67,44", "fill": "none", "stroke": "primary-foreground", "strokeWidth": 2, "round": true}
+        ]}
+      ],
+      "tickSeal": [
+        {"el": "drawing", "viewBox": "0 0 96 96", "shapes": [
+          {"kind": "circle", "cx": 48, "cy": 48, "r": 34, "fill": "primary", "stroke": "none"},
+          {"kind": "circle", "cx": 48, "cy": 48, "r": 42, "fill": "none", "stroke": "primary", "strokeWidth": 1.5, "strokeDasharray": "2 5", "round": true},
+          {"kind": "polyline", "points": "32,49 44,61 65,36", "fill": "none", "stroke": "primary-foreground", "strokeWidth": 6, "round": true}
+        ]}
+      ]
+    },
+    "notFound": [
+      {"el": "section", "class": "max-w-xl mx-auto px-6 py-24 md:py-32", "children": [
+        {"el": "p", "class": "@labelPlate mb-6", "text": "A gap in the chain"},
+        {"el": "h1", "class": "text-display font-semibold tracking-tight mb-6", "text": "There is no page here."},
+        {"el": "p", "class": "@mutedNote mb-10", "text": "The address may be mistyped, or the page has moved. Your habits are where you left them."},
+        {"el": "a", "to": "sign-in", "class": "inline-flex items-center gap-2 rounded-full bg-primary text-primary-foreground px-6 py-3", "children": [{"el": "icon", "icon": "ArrowLeft"}, "Back to sign in"]}
+      ]}
+    ]
+  }
+}

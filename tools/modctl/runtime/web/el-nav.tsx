@@ -17,7 +17,7 @@ import { cn } from '@/lib/utils';
 import { ICONS } from '@/app-gen/icons';
 import { initials, part, tintOf, type ElBase, type IconComp } from './el-kit';
 import { imageUrl } from './image';
-import { NotificationBell, useMenu, useMenuBadge, useSignOut } from './layouts';
+import { NotificationBell, useMenu, useMenuBadge, useSignOut, CAN_SIGN_OUT } from './layouts';
 import { hasAny, pathFor, roleLabel, SPEC } from './spec';
 import type { MenuItem, NavLink } from './types';
 import { t } from './text';
@@ -195,7 +195,7 @@ function Account({ parts, look, theme }: { parts: Parts; look: string; theme?: b
             </DropdownMenuItem>
           </>
         ) : null}
-        {user ? (
+        {user && CAN_SIGN_OUT ? (
           <>
             <DropdownMenuSeparator />
             <DropdownMenuItem onSelect={() => void signOut()} className="gap-2.5">
@@ -349,7 +349,7 @@ function Drawer({
             </p>
           ))}
           {theme ? <ThemeSwitch el="siteHeader" parts={parts} words /> : null}
-          {account && user ? (
+          {account && user && CAN_SIGN_OUT ? (
             <button type="button" onClick={() => void signOut()} className={cn('inline-flex w-fit items-center gap-2 rounded-full px-3 py-1.5 text-sm text-muted-foreground transition hover:bg-muted hover:text-foreground', RING)}>
               <LogOutIcon aria-hidden className="size-4" />
               {t('shell.signOut')}

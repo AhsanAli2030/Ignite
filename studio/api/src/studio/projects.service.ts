@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable, Logger, NotFoundException, type OnModuleInit } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, Logger, NotFoundException, type OnModuleInit } from '@nestjs/common';
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { z } from 'zod';
@@ -9,7 +9,10 @@ import { GEN, GEN_SITES, NAMER_ENTRY, REPO, SITE_SPECS, SPECS, claudeChildEnv, c
 import { seededLogins, type Login } from './logins';
 import { PreviewService } from './preview.service';
 import { killGroup, spawnGroup } from './proc';
-import { APPROVE_AT, DEPTHS, SITE_REVIEW_AT, applyPatch, briefSchema, coverage, emptyBrief, emptySiteBrief, isBlocked, lint, siteBriefSchema, siteCoverage, type Brief, type BriefPatch, type ModelSpend } from './shared';
+import {
+  APPROVE_AT, DEPTHS, SITE_REVIEW_AT, answersText, applyPatch, briefSchema, coverage, emptyBrief, emptySiteBrief, formOf, interviewStateOf, isBlocked, lint,
+  siteBriefSchema, siteCoverage, type AnswersBody, type Brief, type BriefPatch, type InterviewState, type MessageForm, type ModelSpend,
+} from './shared';
 import { UsageService } from './usage.service';
 
 /** Deep, quiet tones for a project's mark; picked from the slug so a project keeps its colour. */
@@ -60,8 +63,11 @@ export type ProjectView = {
   preview: { webUrl: string; awake: boolean; logins: { label: string; email: string; password: string }[] } | null;
   /** API path of the app's screenshot (cache-busted by its version), or null when there is none yet. */
   thumb: string | null;
-  /** True while Studio is writing the interview's opening question. */
+  /** True while Studio is writing the interview's opening question (an app: reading the description or the answers). */
   thinking: boolean;
+  /** Where an app's interview stands (null for a website), and the last run's failure while it is stalled. */
+  interview: InterviewState | null;
+  interviewError: string | null;
   /** A website started from a URL, and its latest Explore job. Null on one started with the interview. */
   source: { url: string } | null;
   explore: { jobId: string; status: string } | null;
@@ -70,7 +76,10 @@ export type ProjectView = {
   accent: string; createdAt: string; updatedAt: string;
 };
 
-/** The opening question when Claude can't write one: about the business, not the software. */
+/** An app's description is read in full; past this it is cut (the form and the brief carry the rest). */
+export const MAX_DESCRIPTION = 12_000;
+
+/** The opening question when Claude can't write one: about the business, not the software (older interviews). */
 export const FIRST_QUESTION = {
   text: 'Tell me a little about the business behind this: who runs it, roughly how big is it, and how is this handled today?',
   dimension: 'purpose',
@@ -82,6 +91,8 @@ export class ProjectsService implements OnModuleInit {
   private readonly log = new Logger('Projects');
   /** Slugs whose opening question is being written (POST /projects returns before it is). */
   readonly thinking = new Set<string>();
+  /** An app interview run that failed, by slug: shown while the interview is stalled, cleared by the next run. */
+  readonly interviewErrors = new Map<string, string>();
 
   constructor(private readonly prisma: PrismaService, private readonly preview: PreviewService, private readonly usage: UsageService) {}
 
@@ -167,7 +178,11 @@ export class ProjectsService implements OnModuleInit {
     const sourceUrl = p.kind === 'SITE' ? (brief?.data as { source?: { url?: string } } | undefined)?.source?.url ?? null : null;
     // a site that has been explored opens its Brief even with gaps: that page is where they get filled in
     const explored = !!sourceUrl && explores.some((j) => j.status === 'PASSED') && !explores.some(active);
-    const briefReady = briefApproved || (sourceUrl ? explored : !!brief && (p.kind === 'SITE' ? this.siteBriefReady(brief) : this.appBriefReady(brief)));
+    const interview = p.kind === 'SITE' ? null : await this.interviewState(p);
+    // an app's brief opens when its interview is done (questions still waiting are part of it); an older interview, or
+    // one that stalled, opens once its brief is buildable; a website by its own score
+    const appReady = interview === 'done' || ((interview === 'legacy' || interview === 'stalled') && !!brief && this.appBriefReady(brief));
+    const briefReady = briefApproved || (sourceUrl ? explored : p.kind === 'SITE' ? !!brief && this.siteBriefReady(brief) : appReady);
     // the newest job says where the project is: a spec run (and its review) or a build (and its preview)
     const status = p.archived ? 'ARCHIVED'
       : explores.some(active) ? 'EXPLORING'
@@ -192,6 +207,8 @@ export class ProjectsService implements OnModuleInit {
       preview: passed ? { webUrl: `http://localhost:${passed.webPort}`, awake, logins: p.kind === 'SITE' ? [] : this.logins(p.slug) } : null,
       thumb: thumb ? `/studio/projects/${p.slug}/thumb?v=${thumb.version}` : null,
       thinking: this.thinking.has(p.slug),
+      interview,
+      interviewError: interview === 'stalled' ? this.interviewErrors.get(p.slug) ?? null : null,
       source: sourceUrl ? { url: sourceUrl } : null,
       explore: sourceUrl && explores[0] ? { jobId: explores[0].id, status: explores[0].status } : null,
       costUsd: cache?.costUsd ?? (await this.usage.totals([p.id])).get(p.id) ?? 0,
@@ -204,12 +221,21 @@ export class ProjectsService implements OnModuleInit {
     return coverage(data).total >= APPROVE_AT && !isBlocked(lint(data));
   }
 
-  /** A website's score always comes from its brief as it is now, so it can't go stale when the scoring changes. */
+  /** The score always comes from the brief as it is now, so it can't go stale when the scoring changes. */
   private coverageOf(kind: string, brief: { coverage: number; data: unknown } | null) {
     if (!brief) return 0;
-    if (kind !== 'SITE') return brief.coverage;
+    if (kind !== 'SITE') {
+      const parsed = briefSchema.safeParse(brief.data);
+      return parsed.success ? coverage(parsed.data).total : brief.coverage;
+    }
     const parsed = siteBriefSchema.safeParse(brief.data);
     return parsed.success ? siteCoverage(parsed.data).total : brief.coverage;
+  }
+
+  /** Where an app's interview stands, from its messages' forms. */
+  async interviewState(p: ProjectRow): Promise<InterviewState> {
+    const rows = await this.prisma.message.findMany({ where: { projectId: p.id }, orderBy: { createdAt: 'asc' }, select: { role: true, form: true } });
+    return interviewStateOf(rows, this.thinking.has(p.slug));
   }
 
   private siteBriefReady(row: BriefRow) {
@@ -279,7 +305,7 @@ export class ProjectsService implements OnModuleInit {
   }
 
   async create(user: AuthUser, line: string, depth?: unknown, kind: 'APP' | 'SITE' = 'APP'): Promise<ProjectRow> {
-    const text = line.trim();
+    const text = line.trim().slice(0, MAX_DESCRIPTION);
     if (text.length < 8) throw new BadRequestException('Say a little more about what you want to build');
     // a real name, not the first words of the request ("I wanted …" is not "Wanted")
     const named = await this.suggestName(text, kind);
@@ -289,15 +315,12 @@ export class ProjectsService implements OnModuleInit {
     const brief = emptyBrief();
     brief.app.name = name;
     brief.app.slug = slug;
-    brief.app.oneLiner = text;
-    // A depth picked on the home page is the person's call; without one the Interviewer infers it.
-    if (DEPTHS.includes(depth as (typeof DEPTHS)[number])) {
-      brief.context.depth = depth as (typeof DEPTHS)[number];
-      brief.context.depthLocked = true;
-    }
+    // the whole description is the interview's first message; the one-liner is its start until the interview rewrites it
+    const short = text.length > 300 ? `${text.slice(0, 297).trimEnd()}…` : text;
+    brief.app.oneLiner = short;
     const project = await this.prisma.project.create({
       data: {
-        slug, name, oneLiner: text, ownerId: user.id,
+        slug, name, oneLiner: short, ownerId: user.id,
         briefs: { create: { version: 1, data: brief as unknown as Prisma.InputJsonValue, coverage: coverage(brief).total } },
         messages: { create: { role: 'PERSON', text } },
       },
@@ -374,6 +397,7 @@ export class ProjectsService implements OnModuleInit {
     return {
       id: m.id, role: m.role, text: m.text, dimension: m.dimension ?? null,
       suggestions: Array.isArray(m.suggestions) ? (m.suggestions as string[]) : [],
+      form: formOf(m),
       createdAt: m.createdAt.toISOString(),
     };
   }
@@ -400,12 +424,39 @@ export class ProjectsService implements OnModuleInit {
     return this.addMessage(projectId, { role: 'PERSON', text });
   }
 
-  async addMessage(projectId: string, m: { role: 'STUDIO' | 'PERSON' | 'SYSTEM'; text: string; dimension?: string | null; suggestions?: string[] }) {
+  async addMessage(projectId: string, m: { role: 'STUDIO' | 'PERSON' | 'SYSTEM'; text: string; dimension?: string | null; suggestions?: string[]; form?: MessageForm }) {
     const row = await this.prisma.message.create({
-      data: { projectId, role: m.role, text: m.text, dimension: m.dimension ?? null, suggestions: (m.suggestions ?? []) as Prisma.InputJsonValue },
+      data: {
+        projectId, role: m.role, text: m.text, dimension: m.dimension ?? null, suggestions: (m.suggestions ?? []) as Prisma.InputJsonValue,
+        ...(m.form ? { form: m.form as unknown as Prisma.InputJsonValue } : {}),
+      },
     });
     await this.touch(projectId);
     return row;
+  }
+
+  /**
+   * The person's answers to the App interview's latest form. Only the newest form, and only once (409 otherwise);
+   * an option label that isn't on the question is dropped (a stale draft), and so is an answer to no question.
+   */
+  async addAnswers(projectId: string, body: AnswersBody) {
+    const last = await this.prisma.message.findFirst({ where: { projectId }, orderBy: { createdAt: 'desc' } });
+    const form = last ? formOf(last) : null;
+    if (!last || last.id !== body.questionsId || form?.kind !== 'questions') {
+      throw new ConflictException('These questions were already answered, or newer ones are waiting. Reload the page.');
+    }
+    const answers = form.questions.map((q) => {
+      const a = body.answers.find((x) => x.id === q.id);
+      const labels = new Set(q.options.map((o) => o.label));
+      const selected = (a?.selected ?? []).filter((l) => labels.has(l));
+      return { id: q.id, selected: q.multiSelect ? [...new Set(selected)] : selected.slice(0, 1), other: (a?.other ?? '').trim() };
+    });
+    const note = body.note.trim();
+    return this.addMessage(projectId, {
+      role: 'PERSON',
+      text: answersText(form.questions, answers, note),
+      form: { kind: 'answers', batch: form.batch, questionsId: last.id, answers, note },
+    });
   }
 
   /* ---------- briefs ---------- */

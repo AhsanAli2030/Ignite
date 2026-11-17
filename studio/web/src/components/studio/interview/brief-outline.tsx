@@ -14,14 +14,21 @@ export function summarise(b: Brief, d: DimensionKey): string {
   };
   switch (d) {
     case 'purpose': return b.app.audience || b.app.oneLiner;
-    case 'roles': return names(b.roles);
+    case 'roles': {
+      // who, and how each gets in once that is decided
+      const how = { self: 'signs up', invite: 'invited', created: 'own account' } as Record<string, string>;
+      const signUp = b.access?.signUp ?? [];
+      if (b.access?.signIn === 'none') return `${names(b.roles)} (no sign-in)`;
+      if (!signUp.length) return names(b.roles);
+      return b.roles.slice(0, 4).map((r) => { const s = signUp.find((x) => x.role === r.key); return s ? `${r.label} (${how[s.how]})` : r.label; }).join(' · ') + (b.roles.length > 4 ? ` +${b.roles.length - 4}` : '');
+    }
     case 'records': return names(b.records);
     case 'lifecycles': return b.lifecycles.map((l) => `${b.records.find((r) => r.key === l.record)?.label ?? l.record} (${l.states.length})`).join(' · ');
     case 'rules': return b.rules.length ? `${b.rules.length} rule${b.rules.length === 1 ? '' : 's'} — “${b.rules[0].text}”` : '';
     case 'screens': return names(b.screens, 3);
     case 'components': return b.components.map((c) => c.ask).slice(0, 2).join(' · ');
-    case 'notifications': return b.notifications.map((n) => n.when).slice(0, 2).join(' · ');
-    case 'reports': return names(b.reports, 3);
+    case 'notifications': return b.notifications.length ? b.notifications.map((n) => n.when).slice(0, 2).join(' · ') : (b.notNeeded ?? []).includes('notifications') ? 'Not needed' : '';
+    case 'reports': return b.reports.length ? names(b.reports, 3) : (b.notNeeded ?? []).includes('reports') ? 'Not needed' : '';
     case 'design': return b.design.direction;
     case 'demo': return names(b.demo.personas, 3);
   }
@@ -32,7 +39,8 @@ export const dimensionOfPath = (path: string): DimensionKey => {
   return head === 'app' ? 'purpose' : (head as DimensionKey);
 };
 
-export function BriefOutline({ slug, brief, cov, flashing, compact = false }: { slug: string; brief: Brief; cov: Coverage; flashing: Set<DimensionKey>; compact?: boolean }) {
+/** `legacy`: an older one-question-at-a-time interview, which still steers by its next most useful topic. */
+export function BriefOutline({ slug, brief, cov, flashing, compact = false, legacy = false }: { slug: string; brief: Brief; cov: Coverage; flashing: Set<DimensionKey>; compact?: boolean; legacy?: boolean }) {
   return (
     <div className={cn('flex flex-col', compact ? 'gap-5' : 'gap-6')}>
       <div className="space-y-3">
@@ -41,7 +49,7 @@ export function BriefOutline({ slug, brief, cov, flashing, compact = false }: { 
           <span className="studio-num text-sm">{cov.total}<span className="text-faint">%</span></span>
         </div>
         <Meter value={cov.total} tone={cov.total >= 85 ? 'ok' : 'ink'} label="Brief coverage" />
-        {stageOf(brief, cov).focus && cov.total < 96 && (
+        {legacy && stageOf(brief, cov).focus && cov.total < 96 && (
           <p className="text-meta text-muted-foreground">Next most useful: <span className="text-foreground">{DIMENSIONS.find((d) => d.key === stageOf(brief, cov).focus)?.label}</span></p>
         )}
       </div>

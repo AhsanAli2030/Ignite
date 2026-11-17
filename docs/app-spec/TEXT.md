@@ -11,7 +11,7 @@ still wins over both. Rules:
 - A count-dependent text (marked *plural*) can be a string or plural forms: CLDR categories (`zero`, `one`,
   `two`, `few`, `many`, `other` — `other` required) and exact counts (`"0": "No items"`).
 
-2100 keys in 44 areas. The area is the block or part of the UI that shows the text.
+2101 keys in 44 areas. The area is the block or part of the UI that shows the text.
 
 ## common
 
@@ -83,6 +83,7 @@ still wins over both. Rules:
 | `auth.signIn.passwordPlaceholder` | `Your password` |  |
 | `auth.signIn.submit` | `Sign in` |  |
 | `auth.signIn.failed` | `Invalid email or password` |  |
+| `auth.auto.opening` | `Opening…` |  |
 | `auth.signIn.noAccount` | `New to {brand}?` | `{brand}` |
 | `auth.signIn.registerLink` | `Create an account` |  |
 | `auth.register.title` | `Create your account` |  |

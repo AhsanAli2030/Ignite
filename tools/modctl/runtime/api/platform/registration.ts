@@ -37,6 +37,19 @@ export class RegistrationService {
   ) {}
 
   /** `name` picks one of several sign-ups (its kebab name); without it, the default one. */
+  /**
+   * No sign-in (`frontend.auth.auto`): the app's one person — its first active account of `role`, seeded with the
+   * app — is signed in without a password, the way a link by email signs someone in. Only an app whose manifest has
+   * no sign-in emits the route that calls this.
+   */
+  async autoSignIn(role: string, res: Response, secure: boolean) {
+    const user = await this.prisma.user.findFirst({ where: { role: role as never, isActive: true }, orderBy: { createdAt: 'asc' } });
+    if (!user) throw new NotFoundException({ message: 'There is nobody to open the app as yet: seed the app first', statusCode: 404 });
+    const session = await (this.auth as unknown as { issueSession(u: unknown): Promise<{ user: unknown; accessExpiresAt: unknown } & Parameters<typeof setAuthCookies>[1]> }).issueSession(user);
+    setAuthCookies(res, { ...session, secure });
+    return { user: session.user, expiresAt: session.accessExpiresAt };
+  }
+
   async register(body: unknown, res: Response, secure: boolean, name?: string) {
     const cfg = name === undefined ? this.registry.registration : this.registry.registrations.get(name);
     if (!cfg) throw new NotFoundException({ message: name === undefined ? 'Sign-up is not available' : `No sign-up called "${name}"`, statusCode: 404 });

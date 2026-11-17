@@ -1,0 +1,32 @@
+{"kind": "stateMachine", "name": "walkerProfileFlow", "label": "Walker profile", "subject": "WalkerProfile", "initial": "PENDING", "states": ["PENDING", "APPROVED", "SUSPENDED"], "final": [], "transitions": [
+  {
+    "action": "approve",
+    "label": "Approve",
+    "from": ["PENDING", "SUSPENDED"],
+    "to": "APPROVED",
+    "roles": "ADMIN",
+    "effects": [
+      {"set": {"approvedAt": "$now", "suspendedAt": null, "suspendReason": null}},
+      {"notify": {"to": "$row.user", "title": "Your walker profile is approved", "kind": "approvals"}}
+    ],
+    "implements": ["R32"]
+  },
+  {
+    "action": "suspend",
+    "label": "Suspend",
+    "from": ["APPROVED", "PENDING"],
+    "to": "SUSPENDED",
+    "roles": "ADMIN",
+    "pre": {"requireNote": "Why is this walker suspended?"},
+    "effects": [
+      {"set": {"suspendedAt": "$now", "suspendReason": "$note"}},
+      {"notify": {
+        "to": "$row.user",
+        "title": "Your walker profile was suspended",
+        "body": "{$note}",
+        "kind": "approvals"
+      }}
+    ],
+    "implements": ["R32"]
+  }
+]}

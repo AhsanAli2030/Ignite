@@ -70,7 +70,11 @@ export const componentSchema = z.object({
 });
 
 export const PERSONAS = ['owner', 'manager', 'technical', 'agency', 'unknown'] as const;
+/** Interview depth: the Website interview's choice. App interviews ignore it (they read the description once). */
 export const DEPTHS = ['quick', 'standard', 'thorough'] as const;
+/** The optional parts of an app the interview may decide it doesn't need (so they don't count as missing). */
+export const OPTIONAL_PARTS = ['notifications', 'reports'] as const;
+export type OptionalPart = (typeof OPTIONAL_PARTS)[number];
 
 /**
  * Who is behind the app and how deep the interview should go. The Interviewer fills it on its first
@@ -90,6 +94,41 @@ export const contextSchema = z.object({
   /** True when the person picked the depth on the home page: the Interviewer keeps it. */
   depthLocked: z.boolean().default(false),
 });
+
+/**
+ * How each kind of person gets an account. self: they sign up themselves (customers, members, patients); invite:
+ * someone already in the app invites them (staff, a team); created: their account exists from the start (the one
+ * person a personal tool is for, or accounts someone sets up for them).
+ */
+export const SIGN_UP = ['self', 'invite', 'created'] as const;
+export type SignUpHow = (typeof SIGN_UP)[number];
+
+/** Sign-in and accounts: who gets in and how, decided in the interview and built as the app's account features. */
+export const accessSchema = z.object({
+  /**
+   * accounts: people sign in. none: no sign-in at all — the app opens straight away as its one person (a private tool
+   * on a trusted device); only for an app with one role, whose account exists from the start.
+   */
+  signIn: z.enum(['accounts', 'none']).default('accounts'),
+  signUp: z.array(z.object({ role: key, how: z.enum(SIGN_UP) })).default([]),
+  /** who may invite people (the roles), empty: nobody */
+  inviteBy: z.array(key).default([]),
+  /** who sees everyone's accounts and can switch them off or change their role */
+  manageAccountsBy: z.array(key).default([]),
+  /** a reset link by email when someone forgets their password */
+  reset: z.boolean().default(true),
+  /** people who sign up themselves confirm their email address first */
+  verifyEmail: z.boolean().default(false),
+  /** a code from an authenticator app at sign-in: off, offered to whoever wants it, or required for some roles */
+  twoFactor: z.enum(['off', 'offered', 'required']).default('offered'),
+  requireFor: z.array(key).default([]),
+  /** sign in from a link sent by email, besides the password */
+  magicLink: z.boolean().default(false),
+  /** people may close their own account */
+  closeAccount: z.boolean().default(true),
+});
+export type BriefAccess = z.infer<typeof accessSchema>;
+const ACCESS_DEFAULT: BriefAccess = { signIn: 'accounts', signUp: [], inviteBy: [], manageAccountsBy: [], reset: true, verifyEmail: false, twoFactor: 'offered', requireFor: [], magicLink: false, closeAccount: true };
 
 export const SCREEN_KINDS = ['dashboard', 'list', 'record', 'board', 'calendar', 'form', 'public'] as const;
 export const PUBLIC_SITE = ['none', 'pages', 'site'] as const;
@@ -114,6 +153,8 @@ export const briefSchema = z.object({
   }),
   context: contextSchema.default({ persona: 'unknown', industry: '', scale: '', today: '', goals: '', depth: 'standard', depthLocked: false }),
   roles: z.array(roleSchema).default([]),
+  /** Sign-in and accounts. An older brief has none (no sign-up entries): its app keeps plain sign-in. */
+  access: accessSchema.default(ACCESS_DEFAULT),
   records: z.array(recordSchema).default([]),
   lifecycles: z.array(lifecycleSchema).default([]),
   rules: z.array(z.object({ text: z.string().min(1), kind: z.enum(RULE_KINDS) })).default([]),
@@ -144,6 +185,8 @@ export const briefSchema = z.object({
     volume: z.enum(['small', 'medium', 'large']).default('medium'),
   }),
   openQuestions: z.array(z.string()).default([]),
+  /** Parts the interview decided this app doesn't need (no alerts, no reports): complete, not missing. */
+  notNeeded: z.array(z.enum(OPTIONAL_PARTS)).default([]),
 });
 
 export type Brief = z.infer<typeof briefSchema>;

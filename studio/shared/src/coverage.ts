@@ -102,11 +102,13 @@ export function coverage(b: Brief): Coverage {
     lifecycles: statusRecords.length === 0
       ? part(b.lifecycles.length, 1)
       : part(b.lifecycles.filter((l) => l.states.length >= 2 && l.moves.length >= 1).length, statusRecords.length),
-    rules: part(b.rules.length, 3),
+    // one real rule is enough: more come from the person, never padded to a count
+    rules: part(b.rules.length, 1),
     screens: b.roles.length === 0 ? 0 : (part(roleLanding, b.roles.length) + part(recordScreens, Math.max(1, b.records.length))) / 2,
     components: componentScore(b),
-    notifications: part(b.notifications.length, 1),
-    reports: part(b.reports.length, 1),
+    // optional parts: full when there is one, or when the interview decided the app doesn't need any
+    notifications: b.notifications.length || (b.notNeeded ?? []).includes('notifications') ? 1 : 0,
+    reports: b.reports.length || (b.notNeeded ?? []).includes('reports') ? 1 : 0,
     // the look is designed at build time; the brief only needs to know whether the person has one in mind
     design: part(filled(b.design.direction), 1),
     demo: part(b.demo.personas.length, Math.max(1, Math.min(2, b.roles.length))),

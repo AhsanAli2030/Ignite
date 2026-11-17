@@ -1,0 +1,32 @@
+{
+  "gaps": [
+    {"need": "Test C9: Price is kept when the room price changes", "why": "No test could be written for it", "closest": "Not proven"},
+    {"need": "Test C11: Out-of-service room cannot be booked", "why": "No test could be written for it", "closest": "Not proven"},
+    {"need": "Test C25: November invoice drafted for Priya", "why": "No test could be written for it", "closest": "Not proven"},
+    {"need": "Test C30: Issued invoice is locked", "why": "No test could be written for it", "closest": "Not proven"},
+    {"need": "Test C32: Re-bill after a void", "why": "No test could be written for it", "closest": "Not proven"},
+    {"need": "Test C33: Manager manages the space and invites staff", "why": "No test could be written for it", "closest": "Not proven"},
+    {"need": "Test C34: Front desk and members cannot manage the space", "why": "No test could be written for it", "closest": "Not proven"},
+    {"need": "Test C35: Occupancy for the month", "why": "No test could be written for it", "closest": "Not proven"},
+    {"need": "Test C36: Revenue for the month", "why": "No test could be written for it", "closest": "Not proven"},
+    {"need": "Test C8: Room booking limit frees up after a cancel", "why": "bookDesk needs \"day\"", "closest": "Left out of the proof"},
+    {"need": "Test C13: Priya books a desk for a day", "why": "bookDesk needs \"day\"", "closest": "Left out of the proof"},
+    {"need": "Test C14: Double-booked desk and second desk on one day are refused", "why": "bookDesk needs \"day\"", "closest": "Left out of the proof"},
+    {"need": "Test C15: Member cancels 3 hours before", "why": "bookDesk needs \"day\"", "closest": "Left out of the proof"},
+    {"need": "Test C16: Member cancels exactly 2 hours before", "why": "bookDesk needs \"day\"", "closest": "Left out of the proof"},
+    {"need": "Test C18: Members see only their own bookings and invoices", "why": "bookDesk needs \"day\"", "closest": "Left out of the proof"},
+    {"need": "Test C19: Front desk confirms a request", "why": "bookDesk needs \"day\"", "closest": "Left out of the proof"},
+    {"need": "Test C20: Member cannot confirm or check in", "why": "bookDesk needs \"day\"", "closest": "Left out of the proof"},
+    {"need": "Test C17: Late member cancel is refused but staff can still cancel", "why": "bookDesk needs \"day\"", "closest": "Left out of the proof"},
+    {"need": "Test C21: Check in and complete", "why": "bookDesk needs \"day\"", "closest": "Left out of the proof"},
+    {"need": "Test C22: No-show at 15 minutes is allowed", "why": "bookDesk needs \"day\"", "closest": "Left out of the proof"},
+    {"need": "Test C23: No-show too early is refused", "why": "bookDesk needs \"day\"", "closest": "Left out of the proof"},
+    {"need": "R8: room bookings must start and end on the hour or half hour", "why": "Predicates can only test a plain value against an expression, and there is no step to compute a minute-of-hour remainder and test it; a rounding-equality check I tried risked breaking the build.", "closest": "bookRoom enforces end after start, at least 30 minutes, and a future start; the time slot picker offers only half-hour slots."}
+  ],
+  "unproven": [
+    {"where": "workflows/app", "message": "The API could not be run for testing: error: script \"build\" exited with code 1 ✗ Command failed with exit code 1: bun run build Loaded Prisma config from prisma.config.ts."}
+  ],
+  "at": "2026-11-17T16:57:00.621Z",
+  "tier": "complex",
+  "domain": null
+}

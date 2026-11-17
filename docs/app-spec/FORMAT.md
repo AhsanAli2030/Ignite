@@ -384,7 +384,8 @@ anyone:
 ```
 
 - `computed` is a template (§7.4) or an expression (§7.2) over the row's own fields, worked out on every write; its
-  type is inferred (give `"type"` when it can't be, such as a decimal).
+  type is inferred (give `"type"` when it can't be, such as a decimal). Plain arithmetic over `$row` fields and numbers
+  (`"$row.subtotal + $row.deliveryFee"`, `"($row.hours * 65) / 100"`) is read as the operators it means.
 - `count`, `sum`, `avg`, `min` and `max` total a child list (an inverse relation), optionally only the rows matching
   `where`. They stay right whoever writes the children (a person, a workflow, a job), even when two people write at
   once: the parent row is locked and recounted in the same transaction. Rows written before the field existed are
@@ -559,6 +560,9 @@ without either the brand's initial is.
 
 **Auth.**
 - `landing` maps each role to the page it opens after sign-in. `"*"` is the fallback.
+- `auto: "<ROLE>"` — **no sign-in**: the app opens already signed in as the seeded person of that role (a private
+  one-person tool on a trusted device). It needs exactly one role of its own, no sign-up, no invitations and no
+  workspaces; the sign-in page only forwards (it shows its form only if no such person is seeded), and nobody signs out.
 - `demoAccounts` become one-click role cards on the sign-in page: `label`, `email`, `password`, and
   optionally `icon` and `description`.
 
@@ -1952,7 +1956,9 @@ because the compare-and-set write rejects it.
 - `APP_TIMERS=off` disables it.
 
 **Notifications.** `notify` rows appear in the bell and on notification pages. They are delivered
-in-app only; there is no email or SMS.
+in-app only; there is no email or SMS. Only an app that sends or shows them gets the `Notification` table and its
+routes: a `notify` step, chat, `comments`, `share`, or a bell, notification centre, notifications block or count on a
+page. An app with none of these has no notifications at all (an app that already has the table keeps it).
 
 **Payments.** The simulated gateway responds to these test cards:
 

@@ -1,0 +1,177 @@
+{
+  "kind": "stateMachine",
+  "name": "leaveRequestFlow",
+  "label": "Leave request",
+  "subject": "LeaveRequest",
+  "initial": "PENDING",
+  "states": ["PENDING", "APPROVED", "REJECTED", "CANCELLED"],
+  "final": ["REJECTED", "CANCELLED"],
+  "transitions": [
+    {
+      "action": "approve",
+      "label": "Approve",
+      "from": ["PENDING"],
+      "to": "APPROVED",
+      "roles": "MANAGER",
+      "pre": {"where": [
+        {"test": {"$row.employee.manager.user": "$actor.id"}, "message": "You can only decide on requests from people who report to you.", "status": 403},
+        {"test": {"$row.employee.user": {"ne": "$actor.id"}}, "message": "You cannot decide on your own request.", "status": 403}
+      ]},
+      "effects": [
+        {"if": {"$row.leaveType": "ANNUAL"}, "then": [
+          {"find": "LeaveBalance", "where": {"employee": "$row.employee", "year": {"part": ["$row.startDate", "year"]}}, "as": "bal", "message": "No leave balance exists for that year."},
+          {"assert": {"$row.days": {"lte": "$bal.remainingDays"}}, "message": "This request no longer fits in the remaining allowance."},
+          {"set": {"usedDays": {"add": ["$bal.usedDays", "$row.days"]}}, "on": "$bal"}
+        ]},
+        {"notify": {"to": "$row.employee.user", "title": "Your leave request was approved", "kind": "approvals"}}
+      ],
+      "implements": ["R6", "R8", "R13", "R14"]
+    },
+    {
+      "action": "reject",
+      "label": "Reject",
+      "from": ["PENDING"],
+      "to": "REJECTED",
+      "roles": "MANAGER",
+      "pre": {"requireNote": "Tell the employee why", "where": [
+        {"test": {"$row.employee.manager.user": "$actor.id"}, "message": "You can only decide on requests from people who report to you.", "status": 403},
+        {"test": {"$row.employee.user": {"ne": "$actor.id"}}, "message": "You cannot decide on your own request.", "status": 403}
+      ]},
+      "effects": [
+        {"set": {"decisionNote": "$note"}},
+        {"notify": {
+          "to": "$row.employee.user",
+          "title": "Your leave request was rejected",
+          "body": "{$note}",
+          "kind": "approvals"
+        }}
+      ],
+      "ui": {"danger": true},
+      "implements": ["R13", "R14", "R15"]
+    },
+    {"action": "cancel", "label": "Cancel", "from": ["PENDING"], "to": "CANCELLED", "roles": "EMPLOYEE|MANAGER", "implements": ["R10", "R30"]},
+    {
+      "action": "cancelApproved",
+      "label": "Cancel approved leave",
+      "from": ["APPROVED"],
+      "to": "CANCELLED",
+      "roles": "EMPLOYEE|MANAGER",
+      "effects": [
+        {"if": {"$row.leaveType": "ANNUAL"}, "then": [
+          {"find": "LeaveBalance", "where": {"employee": "$row.employee", "year": {"part": ["$row.startDate", "year"]}}, "as": "bal", "require": false},
+          {"if": {"$bal.id": {"isNull": false}}, "then": [
+            {"set": {"usedDays": {"max": [0, {"sub": ["$bal.usedDays", "$row.days"]}]}}, "on": "$bal"}
+          ]}
+        ]}
+      ],
+      "ui": {"confirm": "Cancel this approved leave? The days go back to your balance.", "danger": true},
+      "implements": ["R10", "R30"]
+    }
+  ],
+  "procedures": [
+    {
+      "name": "requestLeave",
+      "label": "Request leave",
+      "roles": "EMPLOYEE|MANAGER",
+      "input": {"leaveType": {"type": "enumOf", "of": "LeaveRequest.leaveType", "required": true, "label": "Type"}, "startDate": {"type": "date", "required": true, "label": "First day"}, "endDate": {"type": "date", "required": true, "label": "Last day"}, "reason": {
+        "type": "text",
+        "label": "Reason"
+      }},
+      "pre": {"where": [
+        {"test": {"$input.endDate": {"gte": "$input.startDate"}}, "message": "The last day cannot be before the first day."},
+        {"test": {"$input.endDate": {"lte": {"endOf": ["$input.startDate", "year"]}}}, "message": "A request must start and end in the same year. Make two requests."}
+      ]},
+      "steps": [
+        {"find": "Employee", "where": {"user": "$actor.id"}, "as": "emp", "message": "No employee profile for your account."},
+        {"update": "Employee", "where": {"id": "$emp.id"}, "set": {"fullName": "$emp.fullName"}, "require": true, "message": "Could not start the request. Try again."},
+        {
+          "find": "LeaveRequest",
+          "where": {"employee": "$emp.id", "state": ["PENDING", "APPROVED"], "startDate": {"lte": "$input.endDate"}, "endDate": {"gte": "$input.startDate"}},
+          "as": "clash",
+          "require": false
+        },
+        {"assert": {"$clash.id": {"isNull": true}}, "message": "You already have a leave request that overlaps these dates."},
+        {
+          "create": "LeaveRequest",
+          "data": {"employee": "$emp.id", "leaveType": "$input.leaveType", "startDate": "$input.startDate", "endDate": "$input.endDate", "reason": "$input.reason", "days": {
+            "add": [
+              {"mul": [{"floor": {"div": [{"add": [{"days": ["$input.startDate", "$input.endDate"]}, 1]}, 7]}}, 5]},
+              {"max": [
+                0,
+                {"add": [
+                  {"sub": [
+                    {"min": [
+                      {"sub": [
+                        {"add": [
+                          {"part": ["$input.startDate", "weekday"]},
+                          {"mod": [{"add": [{"days": ["$input.startDate", "$input.endDate"]}, 1]}, 7]}
+                        ]},
+                        1
+                      ]},
+                      5
+                    ]},
+                    {"part": ["$input.startDate", "weekday"]}
+                  ]},
+                  1
+                ]}
+              ]},
+              {"max": [
+                0,
+                {"sub": [
+                  {"min": [
+                    {"sub": [
+                      {"add": [
+                        {"part": ["$input.startDate", "weekday"]},
+                        {"mod": [{"add": [{"days": ["$input.startDate", "$input.endDate"]}, 1]}, 7]}
+                      ]},
+                      1
+                    ]},
+                    12
+                  ]},
+                  7
+                ]}
+              ]}
+            ]
+          }},
+          "as": "lr"
+        },
+        {"assert": {"$lr.days": {"gte": 1}}, "message": "That request covers no working days."},
+        {"if": {"$input.leaveType": "ANNUAL"}, "then": [
+          {"find": "LeaveBalance", "where": {"employee": "$emp.id", "year": {"part": ["$input.startDate", "year"]}}, "as": "bal", "message": "You have no leave balance for that year. Ask HR."},
+          {"assert": {"$lr.days": {"lte": "$bal.remainingDays"}}, "message": "You don't have enough annual leave remaining for those days."}
+        ]},
+        {"if": {"$emp.manager": {"isNull": false}}, "then": [
+          {"find": "Employee", "id": "$emp.manager", "as": "mgr"},
+          {"notify": {"to": "$mgr.user", "title": "{$emp.fullName} requested leave", "kind": "approvals"}}
+        ]}
+      ],
+      "returns": {"id": "$lr.id", "message": {"fmt": "Leave requested: {$lr.days} working days."}},
+      "implements": ["R1", "R2", "R3", "R4", "R5", "R7", "R11", "R32", "R33"]
+    },
+    {
+      "name": "closeYear",
+      "label": "Close the year",
+      "roles": "HR",
+      "input": {"carryOverLimit": {
+        "type": "int",
+        "min": 0,
+        "max": 100,
+        "label": "Carry-over limit (days)",
+        "default": 5
+      }},
+      "steps": [
+        {"forEach": {"entity": "LeaveBalance", "where": {"year": {"sub": [{"part": ["$now", "year"]}, 1]}}, "limit": 1000}, "as": "b", "do": [
+          {"find": "Employee", "id": "$b.employee", "as": "e"},
+          {"upsert": "LeaveBalance", "where": {"employee": "$b.employee", "year": {"part": ["$now", "year"]}}, "data": {
+            "year": {"part": ["$now", "year"]},
+            "allowanceDays": "$e.annualAllowanceDays",
+            "carriedOverDays": {"min": [{"max": [0, "$b.remainingDays"]}, "$input.carryOverLimit"]},
+            "usedDays": 0
+          }}
+        ]}
+      ],
+      "returns": {"message": "The year is closed and next year's balances are ready."},
+      "implements": ["R22", "R23"]
+    }
+  ]
+}

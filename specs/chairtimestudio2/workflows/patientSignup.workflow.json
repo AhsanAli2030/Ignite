@@ -1,0 +1,29 @@
+{
+  "kind": "registration",
+  "name": "patientSignup",
+  "default": true,
+  "role": "PATIENT",
+  "principal": "Patient",
+  "userField": "user",
+  "email": "email",
+  "password": {
+    "minLength": 8
+  },
+  "fields": {
+    "fullName": {
+      "required": true,
+      "max": 120
+    },
+    "phone": {
+      "required": true
+    }
+  },
+  "after": [
+    {
+      "notify": {
+        "to": "$user.id",
+        "title": "Welcome to ChairTime, {$principal.fullName}!"
+      }
+    }
+  ]
+}

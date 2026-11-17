@@ -1,0 +1,64 @@
+{"kind": "stateMachine", "name": "gymItemFlow", "label": "Gym item", "subject": "GymItem", "initial": "TO_BUY", "states": ["TO_BUY", "BOUGHT", "SKIPPED"], "final": ["BOUGHT", "SKIPPED"], "transitions": [
+  {
+    "action": "markBought",
+    "label": "Mark as bought",
+    "from": ["TO_BUY"],
+    "to": "BOUGHT",
+    "roles": "OWNER",
+    "input": {"actualPrice": {"type": "money", "min": 0, "label": "Actual price paid"}},
+    "effects": [
+      {"set": {"boughtOn": "$now", "actualPrice": "$input.actualPrice"}},
+      {"if": {"$row.repeatEvery": "WEEKLY"}, "then": [
+        {"create": "GymItem", "data": {
+          "name": "$row.name",
+          "category": "$row.category",
+          "buyOn": {"shift": ["$row.buyOn", "P7D"]},
+          "remindBefore": "$row.remindBefore",
+          "repeatEvery": "$row.repeatEvery",
+          "estimatedPrice": "$row.estimatedPrice",
+          "store": "$row.store",
+          "notes": "$row.notes"
+        }}
+      ]},
+      {"if": {"$row.repeatEvery": "MONTHLY"}, "then": [
+        {"create": "GymItem", "data": {
+          "name": "$row.name",
+          "category": "$row.category",
+          "buyOn": {"shift": ["$row.buyOn", "P1M"]},
+          "remindBefore": "$row.remindBefore",
+          "repeatEvery": "$row.repeatEvery",
+          "estimatedPrice": "$row.estimatedPrice",
+          "store": "$row.store",
+          "notes": "$row.notes"
+        }}
+      ]},
+      {"if": {"$row.repeatEvery": "EVERY_3_MONTHS"}, "then": [
+        {"create": "GymItem", "data": {
+          "name": "$row.name",
+          "category": "$row.category",
+          "buyOn": {"shift": ["$row.buyOn", "P3M"]},
+          "remindBefore": "$row.remindBefore",
+          "repeatEvery": "$row.repeatEvery",
+          "estimatedPrice": "$row.estimatedPrice",
+          "store": "$row.store",
+          "notes": "$row.notes"
+        }}
+      ]},
+      {"if": {"$row.repeatEvery": "YEARLY"}, "then": [
+        {"create": "GymItem", "data": {
+          "name": "$row.name",
+          "category": "$row.category",
+          "buyOn": {"shift": ["$row.buyOn", "P1Y"]},
+          "remindBefore": "$row.remindBefore",
+          "repeatEvery": "$row.repeatEvery",
+          "estimatedPrice": "$row.estimatedPrice",
+          "store": "$row.store",
+          "notes": "$row.notes"
+        }}
+      ]}
+    ],
+    "ui": {"successToast": "Marked as bought."}
+  },
+  {"action": "skip", "label": "Skip", "from": ["TO_BUY"], "to": "SKIPPED", "roles": "OWNER", "ui": {"successToast": "Skipped."}},
+  {"action": "reopen", "label": "Back to to-buy", "from": ["BOUGHT", "SKIPPED"], "to": "TO_BUY", "roles": "OWNER", "effects": [{"set": {"boughtOn": null, "remindedAt": null}}]}
+]}

@@ -1,0 +1,355 @@
+{
+  "pages": [
+    {
+      "id": "sign-in",
+      "surface": "entry",
+      "path": "/",
+      "title": "Sign in",
+      "kind": "auth",
+      "about": "The app opens straight as its one owner; this page only forwards to My notes."
+    },
+    {
+      "id": "notes-home",
+      "surface": "notes",
+      "path": "/notes",
+      "title": "Notely",
+      "kind": "home",
+      "about": "Launcher of tiles: My notes, Pinned, Recently edited, Search, Write a note, Pin board, Tidy up, Help. Each tile names its section and shows a live count of notes where it makes sense.",
+      "custom": true
+    },
+    {
+      "id": "notes-list",
+      "surface": "notes",
+      "path": "/notes/all",
+      "title": "My notes",
+      "kind": "list",
+      "entity": "Note",
+      "about": "All notes with pinned first then newest-edited first; search by title or text, filter pinned or active, open one, start a new note, delete with confirmation.",
+      "lead": "Every note you have written, pinned ones first, then newest edited.",
+      "empty": "No notes yet. Start one with New note."
+    },
+    {
+      "id": "note-new",
+      "surface": "notes",
+      "path": "/notes/new",
+      "title": "New note",
+      "kind": "form",
+      "entity": "Note",
+      "about": "Create a note: a required title and a plain-text body.",
+      "lead": "Give it a title and write whatever you need."
+    },
+    {
+      "id": "note-detail",
+      "surface": "notes",
+      "path": "/notes/[id]",
+      "title": "Note",
+      "kind": "record",
+      "entity": "Note",
+      "about": "One note: title, text, pinned state, last edited time; Pin and Unpin moves, Edit, and Delete with confirmation.",
+      "lead": "Read the note, pin or unpin it, edit it or delete it."
+    },
+    {
+      "id": "note-edit",
+      "surface": "notes",
+      "path": "/notes/[id]/edit",
+      "title": "Edit",
+      "kind": "form",
+      "entity": "Note",
+      "about": "Edit an existing note's title and text.",
+      "lead": "Change the title or text; the edited time updates on save."
+    },
+    {
+      "id": "note-delete",
+      "surface": "notes",
+      "path": "/notes/[id]/delete",
+      "title": "Delete",
+      "kind": "record",
+      "entity": "Note",
+      "about": "Confirmation step showing the note's title and a start of its text, with Delete permanently and Cancel.",
+      "lead": "Deleting removes the note for good."
+    },
+    {
+      "id": "note-read",
+      "surface": "notes",
+      "path": "/notes/[id]/read",
+      "title": "Reading view",
+      "kind": "record",
+      "entity": "Note",
+      "about": "A calm reading layout of one note with large text, with links to edit and back to the list.",
+      "lead": "The note on its own, easy to read.",
+      "custom": true
+    },
+    {
+      "id": "pinned-notes",
+      "surface": "notes",
+      "path": "/notes/pinned",
+      "title": "Pinned notes",
+      "kind": "list",
+      "entity": "Note",
+      "about": "Only pinned notes, newest edited first, with unpin.",
+      "lead": "Your favourites, kept at the top.",
+      "empty": "Nothing pinned. Open a note and pin it to keep it here."
+    },
+    {
+      "id": "active-notes",
+      "surface": "notes",
+      "path": "/notes/unpinned",
+      "title": "Unpinned notes",
+      "kind": "list",
+      "entity": "Note",
+      "about": "Notes in the Active state, newest edited first, with pin.",
+      "lead": "Everything not pinned, newest edited first.",
+      "empty": "All your notes are pinned, or you have none yet."
+    },
+    {
+      "id": "recent-notes",
+      "surface": "notes",
+      "path": "/notes/recent",
+      "title": "Recently edited",
+      "kind": "list",
+      "entity": "Note",
+      "about": "All notes ordered strictly by last edited, newest first, ignoring pins.",
+      "lead": "What you touched last.",
+      "empty": "No notes yet, so nothing was edited."
+    },
+    {
+      "id": "oldest-notes",
+      "surface": "notes",
+      "path": "/notes/dusty",
+      "title": "Not touched in a while",
+      "kind": "list",
+      "entity": "Note",
+      "about": "All notes by last edited, oldest first, to revisit or delete.",
+      "lead": "Notes you have not edited for longest.",
+      "empty": "No notes yet."
+    },
+    {
+      "id": "notes-az",
+      "surface": "notes",
+      "path": "/notes/a-z",
+      "title": "Notes A to Z",
+      "kind": "list",
+      "entity": "Note",
+      "about": "All notes sorted alphabetically by title.",
+      "lead": "Every note by title.",
+      "empty": "No notes yet. Write your first one."
+    },
+    {
+      "id": "notes-search",
+      "surface": "notes",
+      "path": "/notes/search",
+      "title": "Search",
+      "kind": "list",
+      "entity": "Note",
+      "about": "A big search box over title and text; results update as you type, with matching words in the title and body shown and each result opening the note.",
+      "lead": "Find a note by title or by what is in it.",
+      "empty": "No note matches. Try another word.",
+      "custom": true
+    },
+    {
+      "id": "pin-board",
+      "surface": "notes",
+      "path": "/notes/board",
+      "title": "Pin board",
+      "kind": "list",
+      "entity": "Note",
+      "about": "Pinned notes shown as cards with title and the start of the text; open or unpin each.",
+      "lead": "Your pinned notes as cards.",
+      "empty": "Pin a note and it appears here.",
+      "custom": true
+    },
+    {
+      "id": "quick-note",
+      "surface": "notes",
+      "path": "/notes/quick",
+      "title": "Quick note",
+      "kind": "form",
+      "entity": "Note",
+      "about": "A short form: title and text, then save and return to My notes.",
+      "lead": "Jot something down in seconds."
+    },
+    {
+      "id": "writing-desk",
+      "surface": "notes",
+      "path": "/notes/desk",
+      "title": "Writing desk",
+      "kind": "form",
+      "entity": "Note",
+      "about": "A roomy editor for a new note with a side list of the most recently edited notes to open.",
+      "lead": "Write with your latest notes beside you.",
+      "custom": true
+    },
+    {
+      "id": "empty-notes",
+      "surface": "notes",
+      "path": "/notes/no-text",
+      "title": "Titles only",
+      "kind": "list",
+      "entity": "Note",
+      "about": "Notes whose body is empty, to fill in or delete.",
+      "lead": "Notes with a title but no text yet.",
+      "empty": "Every note has some text."
+    },
+    {
+      "id": "tidy-up",
+      "surface": "notes",
+      "path": "/notes/tidy",
+      "title": "Tidy up",
+      "kind": "list",
+      "entity": "Note",
+      "about": "Unpinned notes oldest first with row-level pin and delete (confirmed) and bulk select.",
+      "lead": "Pin what matters, delete what does not.",
+      "empty": "Nothing to tidy: no notes yet."
+    },
+    {
+      "id": "edited-today",
+      "surface": "notes",
+      "path": "/notes/today",
+      "title": "Edited today",
+      "kind": "list",
+      "entity": "Note",
+      "about": "Notes whose last edited time is today.",
+      "lead": "Notes you wrote or changed today.",
+      "empty": "Nothing edited today yet."
+    },
+    {
+      "id": "edited-this-week",
+      "surface": "notes",
+      "path": "/notes/week",
+      "title": "Edited this week",
+      "kind": "list",
+      "entity": "Note",
+      "about": "Notes edited in the last seven days, newest first.",
+      "lead": "The last seven days of notes.",
+      "empty": "Nothing edited this week."
+    },
+    {
+      "id": "help",
+      "surface": "notes",
+      "path": "/notes/help",
+      "title": "How Notely works",
+      "kind": "content",
+      "about": "Short guide: write a note with a required title, plain text only, edited time set on every save."
+    },
+    {
+      "id": "help-finding",
+      "surface": "notes",
+      "path": "/notes/help/finding",
+      "title": "Finding notes",
+      "kind": "content",
+      "about": "How search by title or text works and the lists that order notes (recent, A to Z, not touched in a while)."
+    },
+    {
+      "id": "help-pinning",
+      "surface": "notes",
+      "path": "/notes/help/pinning",
+      "title": "Pinning and deleting",
+      "kind": "content",
+      "about": "Pinned notes come first; unpin to return a note to normal order; deleting is permanent and asks first."
+    }
+  ],
+  "surfaces": {
+    "entry": {
+      "layout": "storefront",
+      "access": "public",
+      "basePath": "/",
+      "home": "sign-in"
+    },
+    "notes": {
+      "layout": "account",
+      "access": "OWNER",
+      "basePath": "/notes",
+      "home": "notes-home"
+    }
+  },
+  "navbar": {
+    "account": {
+      "signedOut": [
+        {
+          "label": "Sign in",
+          "page": "sign-in",
+          "icon": "KeyRound"
+        }
+      ],
+      "byRole": {
+        "OWNER": [
+          {
+            "label": "Write a note",
+            "page": "writing-desk",
+            "icon": "PenLine"
+          },
+          {
+            "label": "How Notely works",
+            "page": "help",
+            "icon": "BookOpen"
+          }
+        ]
+      }
+    }
+  },
+  "footer": {
+    "note": "Notely, your notes and nothing else."
+  },
+  "menus": {},
+  "labels": {
+    "entities": {
+      "Note": {
+        "name": "Note",
+        "plural": "Notes",
+        "icon": "StickyNote"
+      }
+    },
+    "states": {
+      "noteFlow": {
+        "ACTIVE": {
+          "text": "Active",
+          "tone": "neutral",
+          "icon": "FileText"
+        },
+        "PINNED": {
+          "text": "Pinned",
+          "tone": "primary",
+          "icon": "Pin"
+        }
+      }
+    },
+    "fields": {
+      "Note.body": "Note",
+      "Note.editedAt": "Last edited"
+    }
+  },
+  "auth": {
+    "signInPage": "sign-in",
+    "landing": {
+      "OWNER": "notes-list"
+    },
+    "auto": "OWNER"
+  },
+  "entities": {
+    "Note": {
+      "api": {
+        "list": "OWNER",
+        "detail": "OWNER",
+        "create": "OWNER",
+        "update": "OWNER",
+        "delete": "OWNER"
+      },
+      "ui": {
+        "list": [
+          "title",
+          "pinned",
+          "editedAt"
+        ],
+        "form": [
+          "title",
+          "body"
+        ],
+        "search": [
+          "title",
+          "body"
+        ],
+        "dateField": "editedAt"
+      }
+    }
+  }
+}

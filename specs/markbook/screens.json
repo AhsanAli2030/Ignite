@@ -1,0 +1,554 @@
+{
+  "pages": [
+    {
+      "id": "sign-in",
+      "surface": "entry",
+      "path": "/",
+      "title": "Sign in",
+      "kind": "auth",
+      "about": "Sign-in for teachers and invited students; no sign-up, no marketing."
+    },
+    {
+      "id": "marking-queue",
+      "surface": "teach",
+      "path": "/teach",
+      "title": "To mark",
+      "roles": "TEACHER",
+      "kind": "dashboard",
+      "about": "The teacher's queue: hand-ins waiting for marking grouped by class, late ones flagged, each opening the hand-in to mark; plus homework still in draft and due soon.",
+      "custom": true
+    },
+    {
+      "id": "classes",
+      "surface": "teach",
+      "path": "/teach/classes",
+      "title": "Classes",
+      "roles": "TEACHER",
+      "kind": "list",
+      "entity": "SchoolClass",
+      "about": "Every class with year group and subject; search by name, open one.",
+      "lead": "Your year groups and teaching groups.",
+      "empty": "No classes yet. Add your first class, then invite its students."
+    },
+    {
+      "id": "class-new",
+      "surface": "teach",
+      "path": "/teach/classes/new",
+      "title": "New class",
+      "roles": "TEACHER",
+      "kind": "form",
+      "entity": "SchoolClass",
+      "about": "Create a class with name, year group and subject.",
+      "lead": "Set up a teaching group."
+    },
+    {
+      "id": "class-detail",
+      "surface": "teach",
+      "path": "/teach/classes/[id]",
+      "title": "Class",
+      "roles": "TEACHER",
+      "kind": "record",
+      "entity": "SchoolClass",
+      "about": "A class's details, its homework and its students, with edit.",
+      "lead": "Who is in this class and what has been set."
+    },
+    {
+      "id": "class-edit",
+      "surface": "teach",
+      "path": "/teach/classes/[id]/edit",
+      "title": "Edit class",
+      "roles": "TEACHER",
+      "kind": "form",
+      "entity": "SchoolClass",
+      "about": "Change a class's name, year group or subject.",
+      "lead": "Update this class."
+    },
+    {
+      "id": "homework",
+      "surface": "teach",
+      "path": "/teach/homework",
+      "title": "Homework",
+      "roles": "TEACHER",
+      "kind": "list",
+      "entity": "Assignment",
+      "about": "Homework per class with deadline, state and hand-in counts; filter by state or class.",
+      "lead": "Everything you have set, by class.",
+      "empty": "No homework yet. Set your first piece for a class."
+    },
+    {
+      "id": "homework-new",
+      "surface": "teach",
+      "path": "/teach/homework/new",
+      "title": "New homework",
+      "roles": "TEACHER",
+      "kind": "form",
+      "entity": "Assignment",
+      "about": "Write homework for a class: title, instructions, materials, deadline and total marks. Saved as a draft.",
+      "lead": "Draft homework, then set it for the class."
+    },
+    {
+      "id": "homework-detail",
+      "surface": "teach",
+      "path": "/teach/homework/[id]",
+      "title": "Homework detail",
+      "roles": "TEACHER",
+      "kind": "record",
+      "entity": "Assignment",
+      "about": "Instructions, materials, deadline, set and close moves, and every hand-in for this homework.",
+      "lead": "Instructions and who has handed in."
+    },
+    {
+      "id": "homework-edit",
+      "surface": "teach",
+      "path": "/teach/homework/[id]/edit",
+      "title": "Edit homework",
+      "roles": "TEACHER",
+      "kind": "form",
+      "entity": "Assignment",
+      "about": "Edit homework details.",
+      "lead": "Update this homework."
+    },
+    {
+      "id": "hand-ins",
+      "surface": "teach",
+      "path": "/teach/hand-ins",
+      "title": "Hand-ins",
+      "roles": "TEACHER",
+      "kind": "list",
+      "entity": "Submission",
+      "about": "All hand-ins with student, homework, late flag, state and mark; filter by state.",
+      "lead": "Every piece of work handed in.",
+      "empty": "Nothing handed in yet. Hand-ins appear once students submit."
+    },
+    {
+      "id": "hand-in-detail",
+      "surface": "teach",
+      "path": "/teach/hand-ins/[id]",
+      "title": "Hand-in",
+      "roles": "TEACHER",
+      "kind": "record",
+      "entity": "Submission",
+      "about": "The student's answer and file beside the homework; the teacher enters a mark out of the total and feedback and marks the work.",
+      "lead": "Read the work, then mark it.",
+      "custom": true
+    },
+    {
+      "id": "class-results",
+      "surface": "teach",
+      "path": "/teach/results",
+      "title": "Class results",
+      "roles": "TEACHER",
+      "kind": "dashboard",
+      "about": "Per class: average mark per homework, hand-in rate and late count.",
+      "lead": "How each class is getting on."
+    },
+    {
+      "id": "people",
+      "surface": "teach",
+      "path": "/teach/people",
+      "title": "People",
+      "roles": "TEACHER",
+      "kind": "settings",
+      "about": "Accounts and invitations: invite students by email and manage accounts.",
+      "lead": "Invite students and manage accounts."
+    },
+    {
+      "id": "teacher-inbox",
+      "surface": "teach",
+      "path": "/teach/notifications",
+      "title": "Notifications",
+      "roles": "TEACHER",
+      "kind": "inbox",
+      "about": "Alerts when students hand in work."
+    },
+    {
+      "id": "teacher-settings",
+      "surface": "teach",
+      "path": "/teach/settings",
+      "title": "Your settings",
+      "roles": "TEACHER",
+      "kind": "settings",
+      "about": "Password, email, two-step sign-in, sessions and closing the account.",
+      "lead": "Your account and sign-in."
+    },
+    {
+      "id": "my-homework",
+      "surface": "student",
+      "path": "/student",
+      "title": "My homework",
+      "roles": "STUDENT",
+      "kind": "dashboard",
+      "about": "What is due next with deadlines, work already handed in, and recent marks received.",
+      "custom": true
+    },
+    {
+      "id": "my-homework-list",
+      "surface": "student",
+      "path": "/student/homework",
+      "title": "All homework",
+      "roles": "STUDENT",
+      "kind": "list",
+      "entity": "Assignment",
+      "about": "Homework set for the student's classes with deadlines.",
+      "lead": "Everything set for your classes.",
+      "empty": "Nothing has been set for your classes yet."
+    },
+    {
+      "id": "my-homework-detail",
+      "surface": "student",
+      "path": "/student/homework/[id]",
+      "title": "Homework",
+      "roles": "STUDENT",
+      "kind": "record",
+      "entity": "Assignment",
+      "about": "Instructions, materials, deadline and total marks, with a button to hand in.",
+      "lead": "What to do and when it is due."
+    },
+    {
+      "id": "hand-in-new",
+      "surface": "student",
+      "path": "/student/homework/[id]/hand-in",
+      "title": "Hand in",
+      "roles": "STUDENT",
+      "kind": "form",
+      "about": "Type an answer, upload a file or both, and hand in once; late work is flagged.",
+      "lead": "Hand in your work.",
+      "custom": true
+    },
+    {
+      "id": "my-hand-ins",
+      "surface": "student",
+      "path": "/student/hand-ins",
+      "title": "My hand-ins",
+      "roles": "STUDENT",
+      "kind": "list",
+      "entity": "Submission",
+      "about": "Past hand-ins with state, mark and feedback.",
+      "lead": "Your work and how it was marked.",
+      "empty": "You have not handed anything in yet."
+    },
+    {
+      "id": "my-hand-in-detail",
+      "surface": "student",
+      "path": "/student/hand-ins/[id]",
+      "title": "My hand-in:",
+      "roles": "STUDENT",
+      "kind": "record",
+      "entity": "Submission",
+      "about": "Your work, mark and teacher's feedback.",
+      "lead": "Your mark and feedback."
+    },
+    {
+      "id": "student-inbox",
+      "surface": "student",
+      "path": "/student/notifications",
+      "title": "Notifications",
+      "roles": "STUDENT",
+      "kind": "inbox",
+      "about": "Alerts for new homework and marked work."
+    },
+    {
+      "id": "student-settings",
+      "surface": "student",
+      "path": "/student/settings",
+      "title": "Your settings",
+      "roles": "STUDENT",
+      "kind": "settings",
+      "about": "Password, email, two-step sign-in, sessions and closing the account.",
+      "lead": "Your account and sign-in."
+    }
+  ],
+  "surfaces": {
+    "entry": {
+      "layout": "storefront",
+      "access": "public",
+      "basePath": "/",
+      "home": "sign-in"
+    },
+    "teach": {
+      "layout": "console",
+      "access": "TEACHER",
+      "basePath": "/teach",
+      "home": "marking-queue",
+      "menu": "teach"
+    },
+    "student": {
+      "layout": "account",
+      "access": "STUDENT",
+      "basePath": "/student",
+      "home": "my-homework",
+      "menu": "student"
+    }
+  },
+  "navbar": {
+    "notifications": {
+      "roles": "TEACHER",
+      "page": "teacher-inbox"
+    },
+    "account": {
+      "signedOut": [
+        {
+          "label": "Sign in",
+          "page": "sign-in",
+          "icon": "KeyRound"
+        }
+      ],
+      "byRole": {
+        "TEACHER": [
+          {
+            "label": "Your settings",
+            "page": "teacher-settings",
+            "icon": "SlidersHorizontal"
+          }
+        ],
+        "STUDENT": [
+          {
+            "label": "Your settings",
+            "page": "student-settings",
+            "icon": "SlidersHorizontal"
+          }
+        ]
+      }
+    }
+  },
+  "footer": {
+    "note": "© Markbook"
+  },
+  "menus": {
+    "teach": [
+      {
+        "label": "Teaching",
+        "items": [
+          {
+            "label": "To mark",
+            "page": "marking-queue",
+            "icon": "PenLine",
+            "badge": {
+              "entity": "Submission",
+              "states": [
+                "SUBMITTED"
+              ]
+            }
+          },
+          {
+            "label": "Homework",
+            "page": "homework",
+            "icon": "BookOpenCheck"
+          },
+          {
+            "label": "Hand-ins",
+            "page": "hand-ins",
+            "icon": "Inbox"
+          },
+          {
+            "label": "Classes",
+            "page": "classes",
+            "icon": "School"
+          },
+          {
+            "label": "Results",
+            "page": "class-results",
+            "icon": "ChartColumn"
+          },
+          {
+            "label": "People",
+            "page": "people",
+            "icon": "UserPlus"
+          },
+          {
+            "label": "Notifications",
+            "page": "teacher-inbox",
+            "icon": "Bell",
+            "badge": "unread"
+          }
+        ]
+      }
+    ],
+    "student": [
+      {
+        "label": "Study",
+        "items": [
+          {
+            "label": "My homework",
+            "page": "my-homework",
+            "icon": "NotebookPen"
+          },
+          {
+            "label": "All homework",
+            "page": "my-homework-list",
+            "icon": "BookOpen"
+          },
+          {
+            "label": "My hand-ins",
+            "page": "my-hand-ins",
+            "icon": "FileCheck"
+          },
+          {
+            "label": "Notifications",
+            "page": "student-inbox",
+            "icon": "Bell",
+            "badge": "unread"
+          }
+        ]
+      }
+    ]
+  },
+  "labels": {
+    "entities": {
+      "SchoolClass": {
+        "name": "Class",
+        "plural": "Classes",
+        "icon": "School"
+      },
+      "Assignment": {
+        "name": "Homework",
+        "plural": "Homework",
+        "icon": "BookOpenCheck"
+      },
+      "Submission": {
+        "name": "Hand-in",
+        "plural": "Hand-ins",
+        "icon": "FileCheck"
+      }
+    },
+    "states": {
+      "assignmentFlow": {
+        "DRAFT": {
+          "text": "Draft",
+          "tone": "muted",
+          "icon": "Pencil"
+        },
+        "SET": {
+          "text": "Set",
+          "tone": "info",
+          "icon": "Send"
+        },
+        "CLOSED": {
+          "text": "Closed",
+          "tone": "neutral",
+          "icon": "Lock"
+        }
+      },
+      "submissionFlow": {
+        "SUBMITTED": {
+          "text": "Handed in",
+          "tone": "warning",
+          "customerText": "Waiting to be marked",
+          "icon": "Inbox"
+        },
+        "MARKED": {
+          "text": "Marked",
+          "tone": "success",
+          "customerText": "Marked",
+          "icon": "CheckCheck"
+        }
+      }
+    },
+    "fields": {
+      "Assignment.dueAt": "Deadline",
+      "Assignment.totalMarks": "Total marks",
+      "Submission.isLate": "Late",
+      "Submission.submittedAt": "Handed in at"
+    }
+  },
+  "auth": {
+    "signInPage": "sign-in",
+    "landing": {
+      "TEACHER": "marking-queue",
+      "STUDENT": "my-homework"
+    }
+  },
+  "entities": {
+    "SchoolClass": {
+      "api": {
+        "list": "TEACHER|STUDENT",
+        "detail": "TEACHER|STUDENT",
+        "create": "TEACHER",
+        "update": "TEACHER",
+        "delete": "TEACHER"
+      },
+      "ui": {
+        "list": [
+          "name",
+          "yearGroup",
+          "subject"
+        ],
+        "form": [
+          "name",
+          "yearGroup",
+          "subject"
+        ],
+        "search": [
+          "name",
+          "subject"
+        ]
+      }
+    },
+    "Assignment": {
+      "api": {
+        "list": "TEACHER|STUDENT",
+        "detail": "TEACHER|STUDENT",
+        "create": "TEACHER",
+        "update": "TEACHER",
+        "delete": "TEACHER"
+      },
+      "ui": {
+        "list": [
+          "title",
+          "schoolClass",
+          "dueAt",
+          "totalMarks",
+          "state"
+        ],
+        "form": [
+          "title",
+          "schoolClass",
+          "instructions",
+          "materials",
+          "dueAt",
+          "totalMarks"
+        ],
+        "search": [
+          "title"
+        ],
+        "dateField": "dueAt"
+      },
+      "detail": {
+        "include": {
+          "submissions": [
+            "student",
+            "submittedAt",
+            "isLate",
+            "state",
+            "mark"
+          ]
+        }
+      }
+    },
+    "Submission": {
+      "api": {
+        "list": "TEACHER|STUDENT",
+        "detail": "TEACHER|STUDENT",
+        "update": "TEACHER"
+      },
+      "ui": {
+        "list": [
+          "assignment",
+          "student",
+          "submittedAt",
+          "isLate",
+          "state",
+          "mark"
+        ],
+        "form": [
+          "mark",
+          "feedback"
+        ],
+        "search": [
+          "feedback"
+        ],
+        "dateField": "submittedAt"
+      }
+    }
+  }
+}

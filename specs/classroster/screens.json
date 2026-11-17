@@ -1,0 +1,986 @@
+{
+  "pages": [
+    {
+      "id": "public-timetable",
+      "surface": "entry",
+      "path": "/",
+      "title": "Class timetable",
+      "kind": "content",
+      "about": "Upcoming scheduled classes for visitors, grouped by day with class, level, trainer, time and places left, and a prompt to sign up or sign in to book.",
+      "custom": true
+    },
+    {
+      "id": "sign-in",
+      "surface": "entry",
+      "path": "/sign-in",
+      "title": "Sign in",
+      "kind": "auth",
+      "about": "Sign in with email and password; members can open the join page from here."
+    },
+    {
+      "id": "join",
+      "surface": "entry",
+      "path": "/join",
+      "title": "Join the gym",
+      "kind": "auth",
+      "about": "Members create their own account with name, email and password."
+    },
+    {
+      "id": "member-timetable",
+      "surface": "member",
+      "path": "/member",
+      "title": "Book a class",
+      "kind": "content",
+      "about": "The eventCalendar timetable of upcoming sessions by day; a member opens a session to book a place, or join the waitlist when it is full, and sees credits left.",
+      "custom": true,
+      "components": [
+        "eventCalendar"
+      ]
+    },
+    {
+      "id": "member-session",
+      "surface": "member",
+      "path": "/member/sessions/[id]",
+      "title": "Session",
+      "kind": "record",
+      "entity": "ClassSession",
+      "about": "One session's class, trainer, room, time and places left, with the Book a place button (uses one credit) or waitlist, and the member's own booking if any.",
+      "lead": "Class, trainer, time and places left for this session.",
+      "custom": true
+    },
+    {
+      "id": "member-bookings",
+      "surface": "member",
+      "path": "/member/bookings",
+      "title": "My bookings",
+      "kind": "list",
+      "entity": "Booking",
+      "about": "The member's own bookings, upcoming first then past, with state and a cancel button on those that can still be cancelled.",
+      "lead": "Your upcoming and past class places.",
+      "empty": "You have not booked a class yet. Open the timetable to pick one."
+    },
+    {
+      "id": "member-booking",
+      "surface": "member",
+      "path": "/member/bookings/[id]",
+      "title": "Booking",
+      "kind": "record",
+      "entity": "Booking",
+      "about": "One booking with session details, state, whether the credit was returned, and a cancel button.",
+      "lead": "Your place in one class."
+    },
+    {
+      "id": "member-credits",
+      "surface": "member",
+      "path": "/member/credits",
+      "title": "My credits",
+      "kind": "list",
+      "entity": "CreditPurchase",
+      "about": "Total credits left, expiry dates, the packs on sale with a buy button, and the member's purchase history with payment state.",
+      "lead": "Credits left, packs on sale and what you have bought.",
+      "empty": "You have not bought a pack yet. Buy one to start booking.",
+      "custom": true
+    },
+    {
+      "id": "member-buy-pack",
+      "surface": "member",
+      "path": "/member/credits/buy",
+      "title": "Buy a credit pack",
+      "kind": "form",
+      "entity": "CreditPurchase",
+      "about": "Choose a pack, enter card details and pay; shows the confirmation of payment and the credits added.",
+      "lead": "Pay by card; credits arrive once payment is confirmed.",
+      "custom": true
+    },
+    {
+      "id": "member-inbox",
+      "surface": "member",
+      "path": "/member/notifications",
+      "title": "Notifications",
+      "kind": "inbox",
+      "about": "Booking confirmations, gym cancellations, waitlist promotions and payment confirmations."
+    },
+    {
+      "id": "member-profile",
+      "surface": "member",
+      "path": "/member/profile",
+      "title": "Your details",
+      "kind": "settings",
+      "entity": "MemberProfile",
+      "about": "Edit name, phone, emergency contact and health notes; holds accountSettings (password, email, two-step sign-in, closing the account) and sessions.",
+      "lead": "Your contact details, emergency contact and account."
+    },
+    {
+      "id": "trainer-sessions",
+      "surface": "trainer",
+      "path": "/trainer",
+      "title": "My sessions",
+      "kind": "list",
+      "entity": "ClassSession",
+      "about": "The trainer's own upcoming sessions, today first, each with time, room, booked count against capacity and the first names coming; opens the attendee list.",
+      "lead": "Your upcoming sessions, today first.",
+      "empty": "No sessions are assigned to you yet.",
+      "custom": true
+    },
+    {
+      "id": "trainer-session",
+      "surface": "trainer",
+      "path": "/trainer/sessions/[id]",
+      "title": "Session",
+      "kind": "record",
+      "entity": "ClassSession",
+      "about": "The attendee list of a session the trainer leads, with Mark attended and Mark no-show buttons per booked member, waitlist shown, and Mark completed.",
+      "lead": "Who is coming to this session.",
+      "custom": true
+    },
+    {
+      "id": "trainer-history",
+      "surface": "trainer",
+      "path": "/trainer/history",
+      "title": "Past sessions",
+      "kind": "list",
+      "entity": "ClassSession",
+      "about": "Completed and cancelled sessions the trainer led, newest first, opening the attendance record.",
+      "lead": "Sessions you have led.",
+      "empty": "You have not completed a session yet."
+    },
+    {
+      "id": "trainer-inbox",
+      "surface": "trainer",
+      "path": "/trainer/notifications",
+      "title": "Notifications",
+      "kind": "inbox",
+      "about": "Notices for the trainer such as sessions cancelled by the gym."
+    },
+    {
+      "id": "trainer-profile",
+      "surface": "trainer",
+      "path": "/trainer/profile",
+      "title": "Your details",
+      "kind": "settings",
+      "entity": "TrainerProfile",
+      "about": "Edit the trainer's bio and photo; holds accountSettings (password, email, two-step sign-in, closing the account) and sessions.",
+      "lead": "Your bio, photo and account."
+    },
+    {
+      "id": "manager-schedule",
+      "surface": "manager",
+      "path": "/manager",
+      "title": "Schedule",
+      "kind": "dashboard",
+      "about": "Weekly timetable of every session by day and room with a fill-level bar (booked of capacity), waitlist counts and cancelled sessions marked; click a session to open it, add a session.",
+      "custom": true
+    },
+    {
+      "id": "manager-sessions",
+      "surface": "manager",
+      "path": "/manager/sessions",
+      "title": "Sessions",
+      "kind": "list",
+      "entity": "ClassSession",
+      "about": "All sessions with class, trainer, start, room, booked of capacity and state; filter by state, search by class, create and open.",
+      "lead": "Every session with trainer, time and fill level.",
+      "empty": "No sessions are scheduled. Add the first one."
+    },
+    {
+      "id": "manager-session",
+      "surface": "manager",
+      "path": "/manager/sessions/[id]",
+      "title": "Session",
+      "kind": "record",
+      "entity": "ClassSession",
+      "about": "One session with its bookings and waitlist, attendance buttons, moving people off the waitlist, Mark completed and Cancel session (note required).",
+      "lead": "Attendees, waitlist and moves for this session.",
+      "custom": true
+    },
+    {
+      "id": "manager-session-new",
+      "surface": "manager",
+      "path": "/manager/sessions/new",
+      "title": "New session",
+      "kind": "form",
+      "entity": "ClassSession",
+      "about": "Choose class, trainer, start, room, capacity and optional repeat.",
+      "lead": "Put a class on the timetable."
+    },
+    {
+      "id": "manager-session-edit",
+      "surface": "manager",
+      "path": "/manager/sessions/[id]/edit",
+      "title": "Edit session",
+      "kind": "form",
+      "entity": "ClassSession",
+      "about": "Edit the details of a scheduled session.",
+      "lead": "Change a session's trainer, time, room or capacity."
+    },
+    {
+      "id": "manager-classes",
+      "surface": "manager",
+      "path": "/manager/classes",
+      "title": "Classes",
+      "kind": "list",
+      "entity": "GymClass",
+      "about": "Class types with level, duration and default capacity; create and open.",
+      "lead": "The class types the gym offers.",
+      "empty": "No classes yet. Add spin, yoga or whatever you teach."
+    },
+    {
+      "id": "manager-class",
+      "surface": "manager",
+      "path": "/manager/classes/[id]",
+      "title": "Class",
+      "kind": "record",
+      "entity": "GymClass",
+      "about": "One class with photo, description, level and its sessions.",
+      "lead": "Description and upcoming sessions of this class."
+    },
+    {
+      "id": "manager-class-new",
+      "surface": "manager",
+      "path": "/manager/classes/new",
+      "title": "New class",
+      "kind": "form",
+      "entity": "GymClass",
+      "about": "Name, description, level, duration, default capacity and photo.",
+      "lead": "Add a class type."
+    },
+    {
+      "id": "manager-class-edit",
+      "surface": "manager",
+      "path": "/manager/classes/[id]/edit",
+      "title": "Edit class",
+      "kind": "form",
+      "entity": "GymClass",
+      "about": "Edit class details.",
+      "lead": "Change a class type."
+    },
+    {
+      "id": "manager-members",
+      "surface": "manager",
+      "path": "/manager/members",
+      "title": "Members",
+      "kind": "list",
+      "entity": "MemberProfile",
+      "about": "All members with contact details and join date; search by name or email.",
+      "lead": "Everyone who has joined the gym.",
+      "empty": "No members have joined yet."
+    },
+    {
+      "id": "manager-member",
+      "surface": "manager",
+      "path": "/manager/members/[id]",
+      "title": "Member",
+      "kind": "record",
+      "entity": "MemberProfile",
+      "about": "One member's details, emergency contact, health notes, booking history and credit purchases.",
+      "lead": "Details, bookings and credit packs of this member."
+    },
+    {
+      "id": "manager-bookings",
+      "surface": "manager",
+      "path": "/manager/bookings",
+      "title": "All bookings",
+      "kind": "list",
+      "entity": "Booking",
+      "about": "All bookings with member, session and state; filter by state, move people off the waitlist.",
+      "lead": "Every booking, including the waitlist.",
+      "empty": "No bookings yet."
+    },
+    {
+      "id": "manager-booking",
+      "surface": "manager",
+      "path": "/manager/bookings/[id]",
+      "title": "Booking",
+      "kind": "record",
+      "entity": "Booking",
+      "about": "Booking with session, member, state moves (promote, cancel with credit return decision, attended, no-show).",
+      "lead": "One booking and its credit."
+    },
+    {
+      "id": "manager-packs",
+      "surface": "manager",
+      "path": "/manager/packs",
+      "title": "Credit packs",
+      "kind": "list",
+      "entity": "CreditPack",
+      "about": "Packs with credits, price, validity and on-sale flag; create and open.",
+      "lead": "Packs on sale to members.",
+      "empty": "No packs yet. Add one so members can buy credits."
+    },
+    {
+      "id": "manager-pack",
+      "surface": "manager",
+      "path": "/manager/packs/[id]",
+      "title": "Credit pack",
+      "kind": "record",
+      "entity": "CreditPack",
+      "about": "One pack with its purchases.",
+      "lead": "This pack and who bought it."
+    },
+    {
+      "id": "manager-pack-new",
+      "surface": "manager",
+      "path": "/manager/packs/new",
+      "title": "New credit pack",
+      "kind": "form",
+      "entity": "CreditPack",
+      "about": "Name, credits, price, validity days and on-sale.",
+      "lead": "Add a pack to sell."
+    },
+    {
+      "id": "manager-pack-edit",
+      "surface": "manager",
+      "path": "/manager/packs/[id]/edit",
+      "title": "Edit credit pack",
+      "kind": "form",
+      "entity": "CreditPack",
+      "about": "Edit pack details or take it off sale.",
+      "lead": "Change a pack."
+    },
+    {
+      "id": "manager-purchases",
+      "surface": "manager",
+      "path": "/manager/purchases",
+      "title": "Credit purchases",
+      "kind": "list",
+      "entity": "CreditPurchase",
+      "about": "All purchases with member, pack, state, amount, credits left and expiry; filter by state.",
+      "lead": "Every pack bought, with payment state and credits left.",
+      "empty": "No packs have been bought yet."
+    },
+    {
+      "id": "manager-purchase",
+      "surface": "manager",
+      "path": "/manager/purchases/[id]",
+      "title": "Credit purchase",
+      "kind": "record",
+      "entity": "CreditPurchase",
+      "about": "Purchase with payment reference, credits left, ledger of credits used and returned, and Confirm payment, Refund (note) and Expire buttons.",
+      "lead": "One purchase and its credit movements."
+    },
+    {
+      "id": "manager-trainers",
+      "surface": "manager",
+      "path": "/manager/trainers",
+      "title": "Trainers",
+      "kind": "list",
+      "entity": "TrainerProfile",
+      "about": "Trainers with bio and email; link to invite new trainers on the People page.",
+      "lead": "Trainers who lead classes.",
+      "empty": "No trainers yet. Invite one from People."
+    },
+    {
+      "id": "manager-trainer",
+      "surface": "manager",
+      "path": "/manager/trainers/[id]",
+      "title": "Trainer",
+      "kind": "record",
+      "entity": "TrainerProfile",
+      "about": "One trainer with bio, photo and their sessions.",
+      "lead": "Bio and sessions of this trainer."
+    },
+    {
+      "id": "manager-people",
+      "surface": "manager",
+      "path": "/manager/people",
+      "title": "People",
+      "kind": "settings",
+      "about": "The userAdmin control: member and staff accounts, and inviting trainers.",
+      "lead": "Accounts and invitations for the gym.",
+      "custom": true
+    },
+    {
+      "id": "manager-inbox",
+      "surface": "manager",
+      "path": "/manager/notifications",
+      "title": "Notifications",
+      "kind": "inbox",
+      "about": "Notices for the manager."
+    },
+    {
+      "id": "manager-profile",
+      "surface": "manager",
+      "path": "/manager/profile",
+      "title": "Your account",
+      "kind": "settings",
+      "about": "Holds accountSettings (password, email, two-step sign-in, closing the account) and sessions.",
+      "lead": "Your sign-in and security."
+    }
+  ],
+  "surfaces": {
+    "entry": {
+      "layout": "storefront",
+      "access": "public",
+      "basePath": "/",
+      "home": "public-timetable"
+    },
+    "member": {
+      "layout": "account",
+      "access": "MEMBER",
+      "basePath": "/member",
+      "home": "member-timetable",
+      "menu": "member"
+    },
+    "trainer": {
+      "layout": "console",
+      "access": "TRAINER",
+      "basePath": "/trainer",
+      "home": "trainer-sessions",
+      "menu": "trainer"
+    },
+    "manager": {
+      "layout": "console",
+      "access": "MANAGER",
+      "basePath": "/manager",
+      "home": "manager-schedule",
+      "menu": "manager"
+    }
+  },
+  "navbar": {
+    "account": {
+      "signedOut": [
+        {
+          "label": "Sign in",
+          "page": "sign-in",
+          "icon": "KeyRound"
+        },
+        {
+          "label": "Join the gym",
+          "page": "join",
+          "icon": "Dumbbell"
+        }
+      ],
+      "byRole": {
+        "MEMBER": [
+          {
+            "label": "Your details",
+            "page": "member-profile",
+            "icon": "IdCard"
+          }
+        ],
+        "TRAINER": [
+          {
+            "label": "Your details",
+            "page": "trainer-profile",
+            "icon": "Medal"
+          }
+        ],
+        "MANAGER": [
+          {
+            "label": "Your account",
+            "page": "manager-profile",
+            "icon": "ShieldCheck"
+          }
+        ]
+      }
+    }
+  },
+  "footer": {
+    "note": "© ClassRoster"
+  },
+  "menus": {
+    "member": [
+      {
+        "label": "Classes",
+        "items": [
+          {
+            "label": "Book a class",
+            "page": "member-timetable",
+            "icon": "CalendarDays"
+          },
+          {
+            "label": "My bookings",
+            "page": "member-bookings",
+            "icon": "Ticket"
+          },
+          {
+            "label": "My credits",
+            "page": "member-credits",
+            "icon": "Coins"
+          },
+          {
+            "label": "Notifications",
+            "page": "member-inbox",
+            "icon": "Bell",
+            "badge": "unread"
+          }
+        ]
+      }
+    ],
+    "trainer": [
+      {
+        "label": "Teaching",
+        "items": [
+          {
+            "label": "My sessions",
+            "page": "trainer-sessions",
+            "icon": "ClipboardList"
+          },
+          {
+            "label": "Past sessions",
+            "page": "trainer-history",
+            "icon": "History"
+          },
+          {
+            "label": "Notifications",
+            "page": "trainer-inbox",
+            "icon": "Bell",
+            "badge": "unread"
+          }
+        ]
+      }
+    ],
+    "manager": [
+      {
+        "label": "Timetable",
+        "items": [
+          {
+            "label": "Schedule",
+            "page": "manager-schedule",
+            "icon": "CalendarRange"
+          },
+          {
+            "label": "Sessions",
+            "page": "manager-sessions",
+            "icon": "CalendarClock"
+          },
+          {
+            "label": "Classes",
+            "page": "manager-classes",
+            "icon": "Dumbbell"
+          },
+          {
+            "label": "All bookings",
+            "page": "manager-bookings",
+            "icon": "Ticket",
+            "badge": {
+              "entity": "Booking",
+              "states": [
+                "WAITLISTED"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "label": "People",
+        "items": [
+          {
+            "label": "Members",
+            "page": "manager-members",
+            "icon": "Users"
+          },
+          {
+            "label": "Trainers",
+            "page": "manager-trainers",
+            "icon": "Medal"
+          },
+          {
+            "label": "People",
+            "page": "manager-people",
+            "icon": "UserCog"
+          }
+        ]
+      },
+      {
+        "label": "Credits",
+        "items": [
+          {
+            "label": "Credit packs",
+            "page": "manager-packs",
+            "icon": "Package"
+          },
+          {
+            "label": "Credit purchases",
+            "page": "manager-purchases",
+            "icon": "CreditCard",
+            "badge": {
+              "entity": "CreditPurchase",
+              "states": [
+                "PENDING"
+              ]
+            }
+          },
+          {
+            "label": "Notifications",
+            "page": "manager-inbox",
+            "icon": "Bell",
+            "badge": "unread"
+          }
+        ]
+      }
+    ]
+  },
+  "labels": {
+    "entities": {
+      "MemberProfile": {
+        "name": "Member",
+        "plural": "Members",
+        "icon": "User"
+      },
+      "GymClass": {
+        "name": "Class",
+        "plural": "Classes",
+        "icon": "Dumbbell"
+      },
+      "TrainerProfile": {
+        "name": "Trainer",
+        "plural": "Trainers",
+        "icon": "Medal"
+      },
+      "CreditPack": {
+        "name": "Credit pack",
+        "plural": "Credit packs",
+        "icon": "Package"
+      },
+      "ClassSession": {
+        "name": "Session",
+        "plural": "Sessions",
+        "icon": "CalendarClock"
+      },
+      "Booking": {
+        "name": "Booking",
+        "plural": "Bookings",
+        "icon": "Ticket"
+      },
+      "CreditPurchase": {
+        "name": "Credit purchase",
+        "plural": "Credit purchases",
+        "icon": "CreditCard"
+      },
+      "CreditLedger": {
+        "name": "Credit movement",
+        "plural": "Credit movements",
+        "icon": "Coins"
+      }
+    },
+    "states": {
+      "classSessionFlow": {
+        "SCHEDULED": {
+          "text": "Scheduled",
+          "tone": "info",
+          "icon": "CalendarCheck"
+        },
+        "COMPLETED": {
+          "text": "Completed",
+          "tone": "success",
+          "icon": "CircleCheck"
+        },
+        "CANCELLED": {
+          "text": "Cancelled",
+          "tone": "danger",
+          "icon": "CircleX"
+        }
+      },
+      "creditPurchaseFlow": {
+        "PENDING": {
+          "text": "Awaiting payment",
+          "tone": "warning",
+          "icon": "Hourglass"
+        },
+        "PAID": {
+          "text": "Paid",
+          "tone": "success",
+          "icon": "BadgeCheck"
+        },
+        "REFUNDED": {
+          "text": "Refunded",
+          "tone": "muted",
+          "icon": "Undo2"
+        },
+        "EXPIRED": {
+          "text": "Expired",
+          "tone": "neutral",
+          "icon": "TimerOff"
+        }
+      },
+      "bookingFlow": {
+        "BOOKED": {
+          "text": "Booked",
+          "tone": "info",
+          "icon": "Ticket"
+        },
+        "WAITLISTED": {
+          "text": "On waitlist",
+          "tone": "warning",
+          "icon": "Clock"
+        },
+        "ATTENDED": {
+          "text": "Attended",
+          "tone": "success",
+          "icon": "CircleCheck"
+        },
+        "NO_SHOW": {
+          "text": "No-show",
+          "tone": "danger",
+          "icon": "UserX"
+        },
+        "CANCELLED": {
+          "text": "Cancelled",
+          "tone": "muted",
+          "icon": "CircleX"
+        }
+      }
+    },
+    "enums": {
+      "GymClass.level": {
+        "ALL_LEVELS": {
+          "text": "All levels"
+        },
+        "BEGINNER": {
+          "text": "Beginner"
+        },
+        "INTERMEDIATE": {
+          "text": "Intermediate"
+        },
+        "ADVANCED": {
+          "text": "Advanced"
+        }
+      }
+    }
+  },
+  "auth": {
+    "signInPage": "sign-in",
+    "landing": {
+      "MEMBER": "member-timetable",
+      "TRAINER": "trainer-sessions",
+      "MANAGER": "manager-schedule"
+    },
+    "registerPage": "join"
+  },
+  "entities": {
+    "MemberProfile": {
+      "api": {
+        "list": "MEMBER|TRAINER|MANAGER",
+        "detail": "MEMBER|TRAINER|MANAGER",
+        "update": "MEMBER|MANAGER",
+        "delete": "MANAGER"
+      },
+      "ui": {
+        "list": [
+          "fullName",
+          "email",
+          "phone",
+          "joinedOn"
+        ],
+        "form": [
+          "fullName",
+          "phone",
+          "emergencyContact",
+          "healthNotes"
+        ],
+        "search": [
+          "fullName",
+          "email"
+        ]
+      }
+    },
+    "GymClass": {
+      "api": {
+        "list": "MEMBER|TRAINER|MANAGER",
+        "detail": "MEMBER|TRAINER|MANAGER",
+        "create": "MANAGER",
+        "update": "MANAGER",
+        "delete": "MANAGER"
+      },
+      "ui": {
+        "list": [
+          "name",
+          "level",
+          "durationMinutes",
+          "defaultCapacity"
+        ],
+        "form": [
+          "name",
+          "description",
+          "level",
+          "durationMinutes",
+          "defaultCapacity",
+          "photo"
+        ],
+        "search": [
+          "name"
+        ],
+        "public": [
+          "name",
+          "description",
+          "level",
+          "durationMinutes",
+          "photo"
+        ]
+      }
+    },
+    "TrainerProfile": {
+      "api": {
+        "list": "MEMBER|TRAINER|MANAGER",
+        "detail": "MEMBER|TRAINER|MANAGER",
+        "update": "TRAINER|MANAGER",
+        "delete": "MANAGER"
+      },
+      "ui": {
+        "list": [
+          "fullName",
+          "email"
+        ],
+        "form": [
+          "fullName",
+          "bio",
+          "photo"
+        ],
+        "search": [
+          "fullName",
+          "email"
+        ],
+        "public": [
+          "fullName",
+          "bio",
+          "photo"
+        ]
+      }
+    },
+    "CreditPack": {
+      "api": {
+        "list": "MEMBER|MANAGER",
+        "detail": "MEMBER|MANAGER",
+        "create": "MANAGER",
+        "update": "MANAGER",
+        "delete": "MANAGER"
+      },
+      "ui": {
+        "list": [
+          "name",
+          "credits",
+          "price",
+          "validDays",
+          "active"
+        ],
+        "form": [
+          "name",
+          "credits",
+          "price",
+          "validDays",
+          "active"
+        ],
+        "search": [
+          "name"
+        ]
+      }
+    },
+    "ClassSession": {
+      "api": {
+        "list": "MEMBER|TRAINER|MANAGER",
+        "detail": "MEMBER|TRAINER|MANAGER",
+        "create": "MANAGER",
+        "update": "MANAGER",
+        "delete": "MANAGER"
+      },
+      "ui": {
+        "list": [
+          "gymClass",
+          "trainer",
+          "startsAt",
+          "room",
+          "bookedCount",
+          "capacity"
+        ],
+        "form": [
+          "gymClass",
+          "trainer",
+          "startsAt",
+          "room",
+          "capacity",
+          "repeat"
+        ],
+        "search": [
+          "room"
+        ],
+        "dateField": "startsAt",
+        "public": [
+          "gymClass",
+          "trainer",
+          "startsAt",
+          "endsAt",
+          "room",
+          "capacity",
+          "bookedCount"
+        ]
+      },
+      "publicWhere": {
+        "state": [
+          "SCHEDULED"
+        ]
+      },
+      "detail": {
+        "include": {
+          "bookings": [
+            "member",
+            "state",
+            "bookedAt"
+          ]
+        }
+      }
+    },
+    "Booking": {
+      "api": {
+        "list": "MEMBER|TRAINER|MANAGER",
+        "detail": "MEMBER|TRAINER|MANAGER",
+        "update": "MANAGER",
+        "delete": "MANAGER"
+      },
+      "ui": {
+        "list": [
+          "session",
+          "member",
+          "bookedAt",
+          "state"
+        ],
+        "form": [
+          "note"
+        ],
+        "search": [
+          "note"
+        ],
+        "dateField": "bookedAt"
+      }
+    },
+    "CreditPurchase": {
+      "api": {
+        "list": "MEMBER|MANAGER",
+        "detail": "MEMBER|MANAGER",
+        "update": "MANAGER"
+      },
+      "ui": {
+        "list": [
+          "member",
+          "pack",
+          "purchasedAt",
+          "amountPaid",
+          "creditsRemaining",
+          "expiresOn",
+          "state"
+        ],
+        "form": [
+          "paymentReference"
+        ],
+        "search": [
+          "paymentReference"
+        ],
+        "dateField": "purchasedAt"
+      }
+    },
+    "CreditLedger": {
+      "api": {
+        "list": "MEMBER|MANAGER",
+        "detail": "MEMBER|MANAGER"
+      },
+      "ui": {
+        "list": [
+          "member",
+          "purchase",
+          "delta",
+          "reason"
+        ]
+      }
+    }
+  }
+}

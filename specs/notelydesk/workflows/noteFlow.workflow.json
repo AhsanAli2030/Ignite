@@ -1,0 +1,4 @@
+{"kind": "stateMachine", "name": "noteFlow", "label": "Note", "subject": "Note", "initial": "ACTIVE", "states": ["ACTIVE", "ARCHIVED"], "final": [], "transitions": [
+  {"action": "archive", "label": "Archive", "from": ["ACTIVE"], "to": "ARCHIVED", "roles": "OWNER", "ui": {"successToast": "Note archived."}},
+  {"action": "restore", "label": "Restore", "from": ["ARCHIVED"], "to": "ACTIVE", "roles": "OWNER", "ui": {"successToast": "Note restored."}}
+]}

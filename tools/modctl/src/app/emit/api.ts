@@ -1656,7 +1656,19 @@ export class ${A}AppController {
   settings() {
     return PUBLIC_SETTINGS;
   }
-
+${
+  model.frontend?.auth?.auto
+    ? `
+  /** No sign-in: the app opens signed in as its one person (frontend.auth.auto). */
+  @Public()
+  @Post('auto-sign-in')
+  @HttpCode(200)
+  autoSignIn(@Res({ passthrough: true }) res: Response) {
+    return this.registration.autoSignIn(${q(model.frontend?.auth?.auto)}, res, this.config.get<string>('COOKIE_SECURE') === 'true');
+  }
+`
+    : ''
+}
   /** The staff accounts (roles marked staff in the manifest), for the admin's staff list. */
   @Roles('ADMIN')
   @Get('staff')

@@ -1,0 +1,655 @@
+{
+  "version": 2,
+  "app": {
+    "name": "classroster",
+    "title": "ClassRoster",
+    "description": "Gym members book spots in scheduled classes, and trainers see exactly who is coming to each session.",
+    "currency": "USD",
+    "locale": "en-US",
+    "timezone": "UTC",
+    "dev": {
+      "webPort": 5630,
+      "apiPort": 5631
+    }
+  },
+  "backend": {
+    "roles": [
+      {
+        "name": "MEMBER",
+        "label": "Member",
+        "staff": false,
+        "description": "Gym member who browses the timetable, books and cancels class spots."
+      },
+      {
+        "name": "TRAINER",
+        "label": "Trainer",
+        "staff": true,
+        "description": "Leads classes and sees who is booked into each session, marking attendance."
+      },
+      {
+        "name": "MANAGER",
+        "label": "Manager",
+        "staff": true,
+        "description": "Runs the gym: sets up classes and the timetable, invites trainers and looks after member accounts."
+      }
+    ],
+    "scopes": [
+      {
+        "role": "MEMBER",
+        "principal": "MemberProfile",
+        "userField": "user",
+        "entities": [
+          {
+            "entity": "Booking",
+            "via": "member"
+          },
+          {
+            "entity": "CreditPurchase",
+            "via": "member"
+          },
+          {
+            "entity": "CreditLedger",
+            "via": "member"
+          }
+        ]
+      }
+    ],
+    "entities": [
+      {
+        "model": "MemberProfile",
+        "label": [
+          "fullName"
+        ],
+        "fields": {
+          "user": {
+            "relation": "User",
+            "onDelete": "Cascade",
+            "unique": true
+          },
+          "fullName": "string",
+          "email": "email!unique",
+          "phone": "phone?",
+          "emergencyContact": "string?",
+          "joinedOn": "date=today",
+          "healthNotes": "text?"
+        },
+        "api": {
+          "list": "MEMBER|TRAINER|MANAGER",
+          "detail": "MEMBER|TRAINER|MANAGER",
+          "update": "MEMBER|MANAGER",
+          "delete": "MANAGER"
+        }
+      },
+      {
+        "model": "GymClass",
+        "label": [
+          "name"
+        ],
+        "fields": {
+          "name": "string!unique",
+          "description": "text?",
+          "level": {
+            "values": [
+              "ALL_LEVELS",
+              "BEGINNER",
+              "INTERMEDIATE",
+              "ADVANCED"
+            ],
+            "default": "ALL_LEVELS"
+          },
+          "durationMinutes": "int=60",
+          "defaultCapacity": "int=20",
+          "photo": "image?"
+        }
+      },
+      {
+        "model": "TrainerProfile",
+        "label": [
+          "fullName"
+        ],
+        "fields": {
+          "user": {
+            "relation": "User",
+            "onDelete": "SetNull",
+            "optional": true,
+            "unique": true
+          },
+          "fullName": "string",
+          "email": "email!unique",
+          "bio": "text?",
+          "photo": "image?"
+        }
+      },
+      {
+        "model": "CreditPack",
+        "label": [
+          "name"
+        ],
+        "fields": {
+          "name": "string!unique",
+          "credits": "int",
+          "price": "money",
+          "validDays": "int?",
+          "active": "boolean=true"
+        }
+      },
+      {
+        "model": "ClassSession",
+        "label": [
+          "gymClass",
+          "startsAt"
+        ],
+        "fields": {
+          "gymClass": {
+            "relation": "GymClass",
+            "onDelete": "Restrict",
+            "inverse": "sessions"
+          },
+          "trainer": {
+            "relation": "TrainerProfile",
+            "onDelete": "Restrict",
+            "inverse": "sessions"
+          },
+          "startsAt": "datetime",
+          "endsAt": "datetime?",
+          "room": "string?",
+          "capacity": "int",
+          "repeat": "recurrence?",
+          "cancelReason": "text?",
+          "cancelledAt": "datetime?",
+          "completedAt": "datetime?",
+          "bookedCount": "int=0",
+          "waitlistCount": {
+            "count": "bookings",
+            "where": {
+              "state": [
+                "WAITLISTED"
+              ]
+            }
+          }
+        },
+        "system": [
+          "endsAt",
+          "cancelReason",
+          "cancelledAt",
+          "completedAt",
+          "bookedCount"
+        ],
+        "invariants": [
+          {
+            "test": {
+              "$row.capacity": {
+                "gte": 1
+              }
+            },
+            "message": "A session needs at least one place"
+          },
+          {
+            "on": [
+              "update"
+            ],
+            "test": {
+              "$row.capacity": {
+                "gte": "$row.bookedCount"
+              }
+            },
+            "message": "Capacity can't be lower than the places already booked"
+          },
+          {
+            "test": {
+              "any": [
+                {
+                  "$row.endsAt": {
+                    "isNull": true
+                  }
+                },
+                {
+                  "$row.endsAt": {
+                    "gt": "$row.startsAt"
+                  }
+                }
+              ]
+            },
+            "message": "A session must end after it starts"
+          }
+        ],
+        "hooks": {
+          "afterWrite": [
+            {
+              "set": {
+                "endsAt": {
+                  "shift": [
+                    "$row.startsAt",
+                    {
+                      "minutes": "$row.gymClass.durationMinutes"
+                    }
+                  ]
+                }
+              }
+            }
+          ]
+        }
+      },
+      {
+        "model": "Booking",
+        "label": [
+          "session",
+          "member"
+        ],
+        "fields": {
+          "session": {
+            "relation": "ClassSession",
+            "onDelete": "Restrict",
+            "inverse": "bookings"
+          },
+          "member": {
+            "relation": "MemberProfile",
+            "onDelete": "Restrict",
+            "inverse": "bookings"
+          },
+          "purchase": {
+            "relation": "CreditPurchase",
+            "onDelete": "Restrict",
+            "optional": true,
+            "inverse": "bookings"
+          },
+          "bookedAt": "datetime=now",
+          "cancelledAt": "datetime?",
+          "creditReturned": "boolean=false",
+          "counted": "boolean=false",
+          "note": "string?"
+        },
+        "system": [
+          "bookedAt",
+          "cancelledAt",
+          "creditReturned",
+          "counted",
+          "purchase"
+        ]
+      },
+      {
+        "model": "CreditPurchase",
+        "label": [
+          "member",
+          "pack"
+        ],
+        "fields": {
+          "member": {
+            "relation": "MemberProfile",
+            "onDelete": "Restrict",
+            "inverse": "purchases"
+          },
+          "pack": {
+            "relation": "CreditPack",
+            "onDelete": "Restrict",
+            "inverse": "purchases"
+          },
+          "purchasedAt": "datetime=now",
+          "amountPaid": "money=0",
+          "paymentReference": "string?",
+          "creditsRemaining": "int=0",
+          "expiresOn": "date?",
+          "paidAt": "datetime?",
+          "refundReason": "text?"
+        },
+        "system": [
+          "purchasedAt",
+          "amountPaid",
+          "creditsRemaining",
+          "expiresOn",
+          "paidAt",
+          "refundReason"
+        ]
+      },
+      {
+        "model": "CreditLedger",
+        "label": [
+          "reason",
+          "createdAt"
+        ],
+        "fields": {
+          "member": {
+            "relation": "MemberProfile",
+            "onDelete": "Restrict",
+            "inverse": "creditEntries"
+          },
+          "purchase": {
+            "relation": "CreditPurchase",
+            "onDelete": "Restrict",
+            "inverse": "entries"
+          },
+          "booking": {
+            "relation": "Booking",
+            "onDelete": "SetNull",
+            "optional": true,
+            "inverse": "creditEntries"
+          },
+          "delta": "int=0",
+          "reason": {
+            "values": [
+              "PURCHASE",
+              "BOOKING",
+              "RETURN",
+              "REFUND",
+              "EXPIRY"
+            ],
+            "default": "BOOKING"
+          }
+        },
+        "system": [
+          "delta",
+          "reason"
+        ]
+      }
+    ],
+    "auth": {
+      "reset": true,
+      "verify": "MEMBER",
+      "invite": {
+        "by": "MANAGER",
+        "roles": "TRAINER|MANAGER"
+      },
+      "twoFactor": true,
+      "magicLink": false,
+      "deleteAccount": true,
+      "admin": "MANAGER"
+    }
+  },
+  "frontend": {
+    "theme": {
+      "preset": "nature",
+      "font": "onest",
+      "mode": "light",
+      "radius": "lg"
+    },
+    "brand": {
+      "name": "ClassRoster",
+      "tagline": "Your spot is on the sheet.",
+      "logoIcon": "Dumbbell"
+    },
+    "design": {
+      "colors": {
+        "background": "#F3F4F8",
+        "foreground": "#14172B",
+        "primary": "#1F2A5C",
+        "primaryForeground": "#FFFFFF",
+        "card": "#FFFFFF",
+        "muted": "#E6E8F0",
+        "mutedForeground": "#4A4F66",
+        "accent": "#946A00",
+        "border": "#D2D6E3",
+        "dark": {
+          "background": "#12142A",
+          "foreground": "#ECEEF8",
+          "primary": "#F2B233",
+          "primaryForeground": "#14172B",
+          "card": "#1B1E3A",
+          "muted": "#262A4B",
+          "mutedForeground": "#B5BAD6",
+          "accent": "#F2B233",
+          "border": "#343862"
+        }
+      },
+      "typography": {
+        "heading": "zilla-slab",
+        "body": "onest",
+        "headingWeight": 700,
+        "headingTracking": "normal",
+        "labels": "normal"
+      },
+      "shape": {
+        "corners": "rounded",
+        "buttons": "rounded",
+        "shadows": "soft",
+        "radius": "md"
+      },
+      "spacing": "comfortable",
+      "header": {
+        "layout": "classic",
+        "logo": "wordmark"
+      },
+      "footer": {
+        "tone": "dark"
+      },
+      "sections": {
+        "align": "left"
+      },
+      "console": {
+        "nav": "sidebar",
+        "sidebar": "light"
+      },
+      "account": {
+        "nav": "tabs"
+      },
+      "styles": {
+        "ruledRow": "flex items-center justify-between gap-4 border-b border-border py-3",
+        "outlinedBox": "bg-card border border-border p-5",
+        "labelPlate": "text-xs uppercase tracking-[0.5px] text-muted-foreground",
+        "tightHeadline": "font-heading text-display font-bold leading-[1] text-foreground",
+        "mutedNote": "text-sm text-muted-foreground",
+        "bigAction": "bg-primary text-primary-foreground border border-primary px-6 py-5 font-medium",
+        "quietAction": "bg-card text-foreground border border-border rounded-lg px-6 py-4 font-semibold hover:bg-muted",
+        "tagPill": "inline-flex items-center border border-border rounded-full px-3 text-sm text-foreground",
+        "sectionRule": "border-t border-border pt-8 mt-12",
+        "spotTally": "flex items-center gap-2 text-sm font-semibold text-foreground",
+        "spotFilled": "bg-primary text-primary-foreground rounded-md px-2.5 py-1 text-sm font-semibold",
+        "spotOpen": "border-2 border-dashed border-accent text-accent rounded-md px-2.5 py-1 text-sm font-semibold",
+        "sheetRow": "flex items-center justify-between gap-4 border-b border-dashed border-border py-3",
+        "clipboardCard": "bg-card border border-border rounded-xl p-5 shadow-md border-t-8 border-t-primary",
+        "sessionTime": "font-heading text-2xl font-bold text-foreground tabular-nums",
+        "waitlistNote": "text-sm font-medium text-accent",
+        "sheetLabel": "text-xs font-semibold tracking-wide text-muted-foreground",
+        "whistleAction": "bg-primary text-primary-foreground rounded-lg px-6 py-4 font-semibold shadow-md"
+      },
+      "elements": {
+        "pageHeader": {
+          "variant": "standard",
+          "parts": {
+            "title": "font-heading font-bold text-foreground",
+            "lead": "text-muted-foreground"
+          }
+        },
+        "card": {
+          "variant": "stacked",
+          "parts": {
+            "root": "bg-card border border-border shadow-md rounded-xl",
+            "title": "font-heading font-bold text-foreground"
+          }
+        },
+        "status": {
+          "variant": "pill",
+          "parts": {
+            "root": "bg-primary text-primary-foreground border-0 font-semibold"
+          }
+        },
+        "dataTable": {
+          "variant": "lined",
+          "parts": {
+            "head": "text-xs font-semibold tracking-wide text-muted-foreground border-b border-border",
+            "row": "border-b border-border hover:bg-muted"
+          }
+        },
+        "tabs": {
+          "variant": "vertical",
+          "parts": {
+            "tab": "font-semibold data-[state=selected]:bg-primary data-[state=selected]:text-primary-foreground"
+          }
+        },
+        "calendar": {
+          "variant": "year",
+          "parts": {
+            "header": "font-heading font-bold text-foreground",
+            "day": "data-[state=selected]:bg-primary data-[state=selected]:text-primary-foreground",
+            "heat": "bg-accent/30"
+          }
+        },
+        "gallery": {
+          "variant": "single",
+          "parts": {
+            "image": "rounded-xl shadow-md",
+            "counter": "bg-primary text-primary-foreground font-semibold"
+          }
+        },
+        "schedule": {
+          "variant": "cards",
+          "parts": {
+            "event": "bg-card border border-border border-l-4 border-l-accent shadow-md rounded-lg",
+            "weekday": "font-heading font-bold text-foreground"
+          }
+        },
+        "filters": {
+          "variant": "rail",
+          "parts": {
+            "title": "font-heading font-bold text-foreground",
+            "chip": "data-[state=on]:bg-primary data-[state=on]:text-primary-foreground"
+          }
+        },
+        "chart": {
+          "variant": "bare",
+          "parts": {
+            "bar": "fill-primary",
+            "title": "text-xs font-semibold text-muted-foreground"
+          }
+        },
+        "figures": {
+          "variant": "ruled",
+          "parts": {
+            "value": "font-medium text-foreground",
+            "label": "text-xs uppercase tracking-wide text-muted-foreground"
+          }
+        },
+        "brand": {
+          "variant": "inline",
+          "parts": {
+            "wordmark": "font-heading font-bold text-foreground"
+          }
+        },
+        "navLinks": {
+          "variant": "underline",
+          "parts": {
+            "link": "text-foreground font-semibold hover:text-accent"
+          }
+        },
+        "accountMenu": {
+          "variant": "face",
+          "face": "rounded",
+          "panel": "sheet",
+          "signedOut": "links"
+        },
+        "board": {
+          "variant": "list",
+          "parts": {
+            "column": "bg-muted rounded-xl",
+            "columnTitle": "font-heading font-bold text-foreground",
+            "count": "bg-primary text-primary-foreground rounded-md",
+            "card": "bg-card border border-border rounded-lg shadow-sm"
+          }
+        },
+        "gantt": {
+          "variant": "lanes",
+          "parts": {
+            "bar": "bg-primary text-primary-foreground rounded-md",
+            "barLabel": "font-semibold",
+            "today": "bg-accent"
+          }
+        },
+        "notificationCenter": {
+          "variant": "feed",
+          "parts": {
+            "item": "bg-card border border-border rounded-xl shadow-md",
+            "itemTitle": "font-semibold text-foreground",
+            "unreadDot": "bg-accent"
+          }
+        }
+      },
+      "page": {
+        "wide": "max-w-[1200px] mx-auto px-5 sm:px-8 py-12 sm:py-16",
+        "narrow": "max-w-2xl mx-auto px-5 sm:px-8 py-10 sm:py-14"
+      },
+      "density": "comfortable",
+      "emphasis": "primary"
+    },
+    "views": {
+      "spotRow": [
+        {
+          "el": "drawing",
+          "viewBox": "0 0 96 96",
+          "shapes": [
+            {
+              "kind": "rect",
+              "x": 6,
+              "y": 34,
+              "width": 18,
+              "height": 28,
+              "rx": 4,
+              "fill": "primary",
+              "stroke": "none"
+            },
+            {
+              "kind": "rect",
+              "x": 30,
+              "y": 34,
+              "width": 18,
+              "height": 28,
+              "rx": 4,
+              "fill": "primary",
+              "stroke": "none"
+            },
+            {
+              "kind": "rect",
+              "x": 54,
+              "y": 34,
+              "width": 18,
+              "height": 28,
+              "rx": 4,
+              "fill": "none",
+              "stroke": "mark",
+              "strokeWidth": 3,
+              "strokeDasharray": "4 4"
+            },
+            {
+              "kind": "rect",
+              "x": 78,
+              "y": 34,
+              "width": 14,
+              "height": 28,
+              "rx": 4,
+              "fill": "none",
+              "stroke": "mark",
+              "strokeWidth": 3,
+              "strokeDasharray": "4 4"
+            }
+          ]
+        }
+      ],
+      "signInTick": [
+        {
+          "el": "drawing",
+          "viewBox": "0 0 96 96",
+          "shapes": [
+            {
+              "kind": "rect",
+              "x": 14,
+              "y": 14,
+              "width": 68,
+              "height": 68,
+              "rx": 10,
+              "fill": "none",
+              "stroke": "foreground",
+              "strokeWidth": 4
+            },
+            {
+              "kind": "polyline",
+              "points": "30,50 44,64 68,32",
+              "fill": "none",
+              "stroke": "mark",
+              "strokeWidth": 6,
+              "round": true
+            }
+          ]
+        }
+      ]
+    },
+    "console": false
+  }
+}

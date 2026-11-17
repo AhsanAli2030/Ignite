@@ -66,6 +66,7 @@ export const TEXT_DEFAULTS = {
   'auth.signIn.passwordPlaceholder': 'Your password',
   'auth.signIn.submit': 'Sign in',
   'auth.signIn.failed': 'Invalid email or password',
+  'auth.auto.opening': 'Opening…',
   'auth.signIn.noAccount': 'New to {brand}?',
   'auth.signIn.registerLink': 'Create an account',
   'auth.register.title': 'Create your account',

@@ -1,0 +1,419 @@
+{
+  "version": 2,
+  "app": {
+    "name": "pinnook",
+    "title": "NoteNest",
+    "description": "A personal notes app for writing notes and organising them with folders, tags and pinning.",
+    "currency": "USD",
+    "locale": "en-GB",
+    "timezone": "UTC",
+    "dev": {
+      "webPort": 5612,
+      "apiPort": 5613
+    }
+  },
+  "backend": {
+    "roles": [
+      {
+        "name": "OWNER",
+        "label": "Owner",
+        "staff": true,
+        "description": "Writes, organises and searches their own notes."
+      }
+    ],
+    "entities": [
+      {
+        "model": "Folder",
+        "label": [
+          "name"
+        ],
+        "fields": {
+          "name": "string!unique",
+          "color": "color?",
+          "description": "text?",
+          "sortOrder": "int?"
+        },
+        "api": {
+          "list": "OWNER",
+          "detail": "OWNER",
+          "create": "OWNER",
+          "update": "OWNER",
+          "delete": "OWNER"
+        }
+      },
+      {
+        "model": "Note",
+        "label": [
+          "title"
+        ],
+        "fields": {
+          "title": "string",
+          "body": "richtext?",
+          "folder": {
+            "relation": "Folder",
+            "onDelete": "SetNull",
+            "optional": true,
+            "inverse": "notes"
+          },
+          "tags": "string[]",
+          "pinned": "boolean=false",
+          "updatedOn": "datetime=now",
+          "archivedAt": "datetime?"
+        },
+        "system": [
+          "updatedOn",
+          "archivedAt"
+        ],
+        "search": {
+          "fulltext": [
+            "title",
+            "body"
+          ]
+        },
+        "api": {
+          "list": "OWNER",
+          "detail": "OWNER",
+          "create": "OWNER",
+          "update": "OWNER",
+          "delete": "OWNER"
+        },
+        "hooks": {
+          "onUpdate": [
+            {
+              "set": {
+                "updatedOn": "$now"
+              }
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "frontend": {
+    "theme": {
+      "preset": "bold-tech",
+      "font": "schibsted-grotesk",
+      "mode": "light",
+      "radius": "lg"
+    },
+    "brand": {
+      "name": "NoteNest",
+      "tagline": "Every note, pinned where you'll find it",
+      "logoIcon": "Pin"
+    },
+    "design": {
+      "colors": {
+        "background": "#CFD9E7",
+        "foreground": "#0F1A24",
+        "primary": "#D2401A",
+        "primaryForeground": "#FFFFFF",
+        "card": "#F3F6FA",
+        "muted": "#BFCBDB",
+        "mutedForeground": "#33404E",
+        "accent": "#D2401A",
+        "border": "#A5B4C7",
+        "dark": {
+          "background": "#10161D",
+          "foreground": "#E8EDF2",
+          "primary": "#FF6B45",
+          "primaryForeground": "#10161D",
+          "card": "#18212A",
+          "muted": "#212C37",
+          "mutedForeground": "#A9B6C3",
+          "accent": "#FF7A57",
+          "border": "#2F3C49"
+        }
+      },
+      "typography": {
+        "heading": "fjalla-one",
+        "body": "schibsted-grotesk",
+        "headingWeight": 400,
+        "headingCase": "upper",
+        "headingTracking": "wide",
+        "labels": "upper",
+        "scale": "large"
+      },
+      "shape": {
+        "corners": "rounded",
+        "buttons": "rounded",
+        "shadows": "deep",
+        "radius": "md"
+      },
+      "spacing": "comfortable",
+      "header": {
+        "layout": "classic",
+        "logo": "mark"
+      },
+      "footer": {
+        "tone": "light"
+      },
+      "sections": {
+        "align": "left"
+      },
+      "console": {
+        "nav": "sidebar",
+        "sidebar": "light"
+      },
+      "account": {
+        "nav": "tabs"
+      },
+      "styles": {
+        "slipCard": "bg-card border border-border rounded-xl shadow-xl",
+        "slipRow": "flex items-center justify-between gap-4 border-b border-border py-3",
+        "pinnedWash": "bg-primary-soft text-primary font-semibold",
+        "groupHeading": "flex items-baseline justify-between gap-3 border-b-2 border-foreground pb-2 uppercase tracking-wider text-sm font-semibold",
+        "groupCount": "text-primary font-semibold tabular-nums",
+        "searchSlot": "bg-card border border-border rounded-full shadow-xl px-6 py-4 text-lg",
+        "marginNote": "text-sm text-muted-foreground",
+        "tagChip": "inline-flex items-center rounded-full border border-border bg-muted px-2.5 py-0.5 text-xs font-semibold uppercase tracking-wide",
+        "bandTitle": "text-display uppercase tracking-wide text-foreground",
+        "formSectionHelp": "text-sm text-muted-foreground max-w-xs",
+        "drawerLink": "uppercase tracking-wider font-semibold text-foreground hover:text-primary",
+        "folderTab": "bg-muted border border-border rounded-t-xl px-4 py-2 font-semibold"
+      },
+      "elements": {
+        "pageHeader": {
+          "variant": "standard",
+          "parts": {
+            "title": "uppercase tracking-wide text-foreground",
+            "lead": "text-muted-foreground",
+            "eyebrow": "text-primary"
+          }
+        },
+        "field": {
+          "variant": "stacked",
+          "parts": {
+            "label": "font-medium text-foreground",
+            "control": "border border-border bg-background rounded-md",
+            "hint": "text-muted-foreground"
+          }
+        },
+        "card": {
+          "variant": "overlay",
+          "parts": {
+            "root": "bg-card border border-border rounded-xl shadow-xl",
+            "title": "uppercase tracking-wide text-foreground",
+            "meta": "text-muted-foreground"
+          }
+        },
+        "status": {
+          "variant": "pill",
+          "parts": {
+            "root": "bg-primary-soft text-primary font-semibold text-xs"
+          }
+        },
+        "emptyState": {
+          "variant": "dashed",
+          "parts": {
+            "title": "uppercase tracking-wide text-foreground",
+            "text": "text-muted-foreground"
+          }
+        },
+        "dataTable": {
+          "variant": "rows",
+          "parts": {
+            "root": "bg-card border border-border rounded-xl shadow-xl",
+            "row": "border-b border-border",
+            "head": "uppercase tracking-wider text-muted-foreground"
+          }
+        },
+        "tabs": {
+          "variant": "vertical",
+          "parts": {
+            "tab": "uppercase tracking-wider font-semibold",
+            "panel": "bg-card border border-border rounded-xl shadow-xl"
+          }
+        },
+        "calendar": {
+          "variant": "year",
+          "parts": {
+            "header": "uppercase tracking-wider text-foreground",
+            "day": "text-foreground hover:bg-primary-soft",
+            "today": "bg-primary text-primary-foreground"
+          }
+        },
+        "schedule": {
+          "variant": "cards",
+          "parts": {
+            "event": "bg-card border border-border rounded-lg shadow-xl",
+            "laneHead": "uppercase tracking-wider text-foreground"
+          }
+        },
+        "chart": {
+          "variant": "split",
+          "parts": {
+            "root": "bg-card border border-border rounded-xl shadow-xl",
+            "title": "uppercase tracking-wide text-foreground",
+            "bar": "fill-primary"
+          }
+        },
+        "band": {
+          "parts": {
+            "root": "bg-muted text-foreground",
+            "inner": "uppercase tracking-wide"
+          }
+        },
+        "figures": {
+          "variant": "inline",
+          "parts": {
+            "value": "font-bold tracking-tight text-foreground",
+            "label": "text-muted-foreground"
+          }
+        },
+        "brand": {
+          "variant": "inline",
+          "parts": {
+            "wordmark": "uppercase tracking-wider text-foreground"
+          }
+        },
+        "navLinks": {
+          "variant": "plain",
+          "parts": {
+            "link": "uppercase tracking-wider font-semibold text-foreground hover:text-primary"
+          }
+        },
+        "accountMenu": {
+          "variant": "button",
+          "face": "circle",
+          "panel": "sheet",
+          "signedOut": "button"
+        },
+        "mobileNav": {
+          "variant": "sheet",
+          "parts": {
+            "link": "uppercase tracking-wider font-semibold text-foreground hover:text-primary"
+          },
+          "show": "always"
+        },
+        "board": {
+          "variant": "list",
+          "parts": {
+            "column": "bg-muted border border-border rounded-xl",
+            "columnTitle": "uppercase tracking-wider text-foreground",
+            "card": "bg-card border border-border rounded-lg shadow-xl",
+            "count": "text-primary font-semibold"
+          }
+        },
+        "gantt": {
+          "variant": "lanes",
+          "parts": {
+            "bar": "bg-primary text-primary-foreground rounded-md",
+            "row": "border-b border-border",
+            "barName": "uppercase tracking-wide"
+          }
+        },
+        "notificationCenter": {
+          "variant": "feed",
+          "parts": {
+            "item": "bg-card border border-border rounded-xl shadow-xl",
+            "groupLabel": "uppercase tracking-wider text-muted-foreground",
+            "unreadDot": "bg-primary"
+          }
+        },
+        "footerLinks": {
+          "variant": "columns",
+          "parts": {
+            "title": "font-semibold text-foreground",
+            "line": "text-muted-foreground hover:text-foreground"
+          }
+        },
+        "thread": {
+          "variant": "bubbles"
+        }
+      },
+      "page": {
+        "wide": "max-w-7xl mx-auto px-6 py-12",
+        "narrow": "max-w-xl mx-auto px-6 py-10"
+      },
+      "density": "comfortable",
+      "emphasis": "tint"
+    },
+    "views": {
+      "pinnedSlip": [
+        {
+          "el": "drawing",
+          "viewBox": "0 0 96 96",
+          "shapes": [
+            {
+              "kind": "rect",
+              "x": 20,
+              "y": 22,
+              "width": 56,
+              "height": 58,
+              "rx": 6,
+              "fill": "card",
+              "stroke": "border",
+              "strokeWidth": 3
+            },
+            {
+              "kind": "line",
+              "x1": 30,
+              "y1": 50,
+              "x2": 66,
+              "y2": 50,
+              "stroke": "border",
+              "strokeWidth": 3,
+              "round": true
+            },
+            {
+              "kind": "line",
+              "x1": 30,
+              "y1": 62,
+              "x2": 54,
+              "y2": 62,
+              "stroke": "border",
+              "strokeWidth": 3,
+              "round": true
+            },
+            {
+              "kind": "circle",
+              "cx": 48,
+              "cy": 22,
+              "r": 9,
+              "fill": "primary",
+              "stroke": "primary",
+              "strokeWidth": 2
+            },
+            {
+              "kind": "line",
+              "x1": 48,
+              "y1": 31,
+              "x2": 48,
+              "y2": 40,
+              "stroke": "primary",
+              "strokeWidth": 3,
+              "round": true
+            }
+          ]
+        }
+      ],
+      "slipEdge": [
+        {
+          "el": "drawing",
+          "viewBox": "0 0 96 16",
+          "shapes": [
+            {
+              "kind": "line",
+              "x1": 4,
+              "y1": 8,
+              "x2": 92,
+              "y2": 8,
+              "stroke": "border",
+              "strokeWidth": 2,
+              "strokeDasharray": "2 8",
+              "round": true
+            },
+            {
+              "kind": "circle",
+              "cx": 8,
+              "cy": 8,
+              "r": 3,
+              "fill": "primary",
+              "stroke": "primary"
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

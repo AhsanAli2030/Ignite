@@ -1,0 +1,927 @@
+{
+  "version": 2,
+  "app": {"name": "signoffdesk", "title": "SignOff Desk", "description": "Staff raise purchase requests, managers approve them, finance signs off large spend and raises numbered purchase orders.", "currency": "GBP", "locale": "en-GB", "timezone": "Europe/London", "dev": {"webPort": 5644, "apiPort": 5645}},
+  "backend": {
+    "roles": [
+      {"name": "EMPLOYEE", "label": "Employee", "staff": true, "description": "Raises purchase requests with items and amounts and follows them through approval."},
+      {"name": "MANAGER", "label": "Manager", "staff": true, "description": "Approves, sends back or rejects requests from their direct reports; can also raise their own."},
+      {"name": "FINANCE", "label": "Finance", "staff": true, "description": "Approves requests over £5,000, raises purchase orders, and invites and looks after everyone's accounts."}
+    ],
+    "entities": [
+      {
+        "model": "StaffMember",
+        "label": ["name"],
+        "fields": {"name": "string", "email": "email!unique", "department": "string", "manager": {"relation": "StaffMember", "onDelete": "SetNull", "optional": true, "inverse": "reports"}, "user": {
+          "relation": "User",
+          "onDelete": "SetNull",
+          "optional": true,
+          "unique": true
+        }},
+        "api": {"list": "EMPLOYEE|MANAGER|FINANCE", "detail": "EMPLOYEE|MANAGER|FINANCE", "create": "FINANCE", "update": "FINANCE", "delete": "FINANCE"},
+        "ui": {"list": ["name", "email", "department", "manager"], "form": ["name", "email", "department", "manager"], "search": ["name", "email", "department"], "filters": {"department": {"field": "department", "op": "eq"}}}
+      },
+      {
+        "model": "PurchaseRequest",
+        "audit": "log",
+        "label": ["reference", "title"],
+        "fields": {
+          "reference": "string!unique?",
+          "title": "string",
+          "requester": {"relation": "StaffMember", "onDelete": "Restrict", "inverse": "requests"},
+          "approver": {"relation": "StaffMember", "onDelete": "Restrict", "optional": true, "inverse": "approvals"},
+          "supplier": "string?",
+          "justification": "text",
+          "neededBy": "date?",
+          "totalAmount": {"sum": "lines.lineTotal"},
+          "decisionNote": "text?",
+          "submittedAt": "datetime?",
+          "decidedAt": "datetime?",
+          "items": "text?"
+        },
+        "system": ["reference", "approver", "decisionNote", "submittedAt", "decidedAt"],
+        "numbering": {"field": "reference", "prefix": "REQ-", "pad": 4, "start": 1},
+        "attachments": true,
+        "api": {"list": "EMPLOYEE|MANAGER|FINANCE", "detail": "EMPLOYEE|MANAGER|FINANCE", "create": "EMPLOYEE|MANAGER|FINANCE", "update": "EMPLOYEE|MANAGER|FINANCE", "delete": "FINANCE"},
+        "ui": {"list": ["reference", "title", "requester", "totalAmount", "state", "neededBy"], "form": ["title", "requester", "supplier", "justification", "neededBy"], "search": ["title", "reference", "supplier"]}
+      },
+      {
+        "model": "RequestItem",
+        "label": ["description"],
+        "fields": {"request": {"relation": "PurchaseRequest", "onDelete": "Restrict", "inverse": "lines"}, "description": "string", "quantity": "int=1", "unitPrice": "money", "lineTotal": "money?"},
+        "system": ["lineTotal"],
+        "invariants": [{"test": {"$row.quantity": {"gte": 1}}, "message": "Quantity must be at least 1"}],
+        "hooks": {"afterWrite": [{"set": {"lineTotal": {"mul": ["$row.quantity", "$row.unitPrice"]}}}]},
+        "api": {"list": "EMPLOYEE|MANAGER|FINANCE", "detail": "EMPLOYEE|MANAGER|FINANCE", "create": "EMPLOYEE|MANAGER|FINANCE", "update": "EMPLOYEE|MANAGER|FINANCE", "delete": "EMPLOYEE|MANAGER|FINANCE"},
+        "ui": {"list": ["request", "description", "quantity", "unitPrice", "lineTotal"], "form": ["request", "description", "quantity", "unitPrice"], "search": ["description"]}
+      },
+      {
+        "model": "PurchaseOrder",
+        "label": ["poNumber"],
+        "fields": {"poNumber": "string!unique?", "request": {"relation": "PurchaseRequest", "onDelete": "Restrict", "unique": true, "inverse": "purchaseOrder"}, "amount": "money?", "issuedOn": "datetime=now", "issuedBy": {
+          "relation": "StaffMember",
+          "onDelete": "Restrict",
+          "optional": true,
+          "inverse": "ordersIssued"
+        }},
+        "system": ["poNumber", "amount", "issuedOn", "issuedBy"],
+        "numbering": {"field": "poNumber", "prefix": "PO-", "pad": 5, "start": 1},
+        "api": {"list": "EMPLOYEE|MANAGER|FINANCE", "detail": "EMPLOYEE|MANAGER|FINANCE"},
+        "ui": {"list": ["poNumber", "request", "amount", "issuedOn", "issuedBy"], "search": ["poNumber"]}
+      },
+      {
+        "model": "ApprovalEvent",
+        "label": ["action"],
+        "fields": {
+          "request": {"relation": "PurchaseRequest", "onDelete": "Cascade", "inverse": "events"},
+          "action": "string?",
+          "actor": {"relation": "StaffMember", "onDelete": "SetNull", "optional": true, "inverse": "decisions"},
+          "note": "text?",
+          "at": "datetime=now"
+        },
+        "system": ["action", "actor", "note", "at"],
+        "api": {"list": "EMPLOYEE|MANAGER|FINANCE", "detail": "EMPLOYEE|MANAGER|FINANCE"},
+        "ui": {"list": ["request", "action", "actor", "note", "at"]}
+      }
+    ],
+    "auth": {"reset": true, "invite": {"by": "FINANCE", "roles": "MANAGER|EMPLOYEE|FINANCE"}, "twoFactor": true, "magicLink": false, "deleteAccount": true, "admin": "FINANCE"}
+  },
+  "frontend": {
+    "theme": {"preset": "modern-minimal", "font": "public-sans", "mode": "light", "radius": "sm"},
+    "brand": {"name": "SignOff Desk", "tagline": "Every purchase, signed and numbered", "logoIcon": "Stamp"},
+    "design": {
+      "colors": {"background": "#EEF6E0", "foreground": "#17240F", "primary": "#2A6410", "primaryForeground": "#FFFFFF", "card": "#FAFDF3", "muted": "#DDEBC8", "mutedForeground": "#4D5C3F", "accent": "#357A12", "border": "#B5CF94", "dark": {
+        "background": "#121A0C",
+        "foreground": "#EAF2DE",
+        "primary": "#9ED66A",
+        "primaryForeground": "#121A0C",
+        "card": "#1A2512",
+        "muted": "#25331A",
+        "mutedForeground": "#B0C09C",
+        "accent": "#8BCB55",
+        "border": "#38492A"
+      }},
+      "typography": {"heading": "red-hat-display", "body": "public-sans", "headingWeight": 700, "headingTracking": "tight", "labels": "normal"},
+      "shape": {"corners": "square", "buttons": "square", "shadows": "crisp"},
+      "spacing": "comfortable",
+      "header": {"layout": "centered", "logo": "wordmark"},
+      "footer": {"tone": "light"},
+      "sections": {"align": "left"},
+      "console": {"nav": "sidebar", "sidebar": "light"},
+      "account": {"nav": "tabs"},
+      "styles": {"stampCard": "bg-card border border-border p-6 shadow-[4px_4px_0_0_var(--ds-foreground)]", "stampButton": "inline-flex items-center gap-2 px-4 py-2 bg-primary text-primary-foreground border border-foreground shadow-[3px_3px_0_0_var(--ds-foreground)] transition-transform hover:-translate-x-px hover:-translate-y-px active:translate-x-0.5 active:translate-y-0.5 active:shadow-none", "inkButton": "inline-flex items-center gap-2 px-4 py-2 bg-card text-foreground border border-foreground shadow-[3px_3px_0_0_var(--ds-foreground)] active:translate-x-0.5 active:translate-y-0.5 active:shadow-none", "marginLabel": "text-xs font-semibold uppercase tracking-widest text-mutedForeground", "approvedWash": "bg-primary/10 text-primary px-1.5 font-semibold", "trailRow": "border-b border-border py-4 flex items-baseline justify-between gap-4", "poNumber": "font-bold tabular-nums tracking-tight text-title text-foreground", "headlineSentence": "text-display font-bold tracking-tight leading-none text-foreground", "pinnedNeed": "bg-primary/10 border border-primary p-5 shadow-[4px_4px_0_0_var(--ds-primary)]", "trailEntry": "border-l-2 border-primary pl-4 py-2", "counterfoilEdge": "border-t border-dashed border-foreground pt-4 mt-8", "deskNote": "text-sm text-muted-foreground border-l-2 border-primary pl-4"},
+      "elements": {
+        "pageHeader": {"variant": "standard", "parts": {
+          "title": "text-title font-bold tracking-tight leading-none text-foreground",
+          "lead": "text-muted-foreground",
+          "eyebrow": "text-xs font-semibold uppercase tracking-widest text-primary"
+        }},
+        "field": {"variant": "stacked", "parts": {
+          "label": "text-sm font-semibold text-foreground",
+          "hint": "text-xs text-muted-foreground"
+        }},
+        "card": {"variant": "overlay", "parts": {
+          "root": "bg-card border border-border shadow-[4px_4px_0_0_var(--ds-foreground)]",
+          "title": "font-bold tracking-tight leading-none"
+        }},
+        "status": {"variant": "pill", "parts": {
+          "root": "text-xs font-semibold uppercase tracking-wider bg-primary/10 text-primary border border-primary/30"
+        }},
+        "emptyState": {"variant": "dashed", "parts": {"title": "font-bold tracking-tight", "text": "text-muted-foreground"}},
+        "dataTable": {"variant": "lined", "parts": {
+          "row": "border-b border-border",
+          "head": "text-xs font-semibold uppercase tracking-wider text-muted-foreground",
+          "number": "tabular-nums"
+        }},
+        "tabs": {"variant": "segmented", "parts": {"tab": "text-sm font-medium"}},
+        "calendar": {"variant": "split", "parts": {
+          "header": "font-bold tracking-tight text-foreground",
+          "day": "border border-border hover:bg-muted data-[state=selected]:bg-primary data-[state=selected]:text-primary-foreground"
+        }},
+        "schedule": {"variant": "timeline", "parts": {
+          "event": "bg-primary/10 border border-primary text-primary",
+          "laneHead": "text-xs font-semibold uppercase tracking-wider"
+        }},
+        "filters": {"variant": "bar", "parts": {"pill": "border border-border text-sm font-medium"}},
+        "chart": {"variant": "split", "parts": {
+          "root": "bg-card border border-border",
+          "title": "font-bold tracking-tight",
+          "bar": "fill-primary"
+        }},
+        "figures": {"variant": "ruled", "parts": {
+          "value": "font-bold tracking-tight tabular-nums leading-none text-foreground",
+          "label": "text-xs font-semibold uppercase tracking-wider text-muted-foreground"
+        }},
+        "brand": {"variant": "name", "parts": {"wordmark": "font-bold tracking-tight text-foreground"}},
+        "navLinks": {"variant": "pill", "parts": {"link": "text-sm font-medium text-foreground hover:text-primary"}},
+        "accountMenu": {"variant": "button", "face": "circle", "panel": "sheet", "signedOut": "button"},
+        "mobileNav": {"variant": "sheet", "parts": {"link": "text-base font-medium text-foreground"}},
+        "board": {"variant": "columns", "parts": {
+          "column": "bg-muted/60 border border-border",
+          "columnHeader": "text-xs font-semibold uppercase tracking-wider text-primary",
+          "card": "bg-card border border-foreground shadow-[3px_3px_0_0_var(--ds-foreground)]"
+        }},
+        "gantt": {"variant": "roadmap", "parts": {
+          "bar": "bg-primary",
+          "group": "text-xs font-semibold uppercase tracking-wider text-primary"
+        }},
+        "attachments": {"variant": "grid", "parts": {"tile": "border border-border bg-card", "name": "text-sm font-medium"}},
+        "notificationCenter": {"variant": "cards", "parts": {
+          "item": "bg-card border border-border shadow-[3px_3px_0_0_var(--ds-foreground)]",
+          "groupLabel": "text-xs font-semibold uppercase tracking-widest text-primary",
+          "unreadDot": "bg-primary"
+        }},
+        "headerBar": {"variant": "static", "parts": {"root": "border-b border-border"}},
+        "sideBar": {"variant": "open", "parts": {"root": "border-r border-border"}}
+      },
+      "page": {"wide": "max-w-5xl mx-auto px-6 md:px-10 py-12", "narrow": "max-w-xl mx-auto px-6 py-12"},
+      "density": "comfortable",
+      "emphasis": "tint"
+    },
+    "auth": {"signInPage": "sign-in", "landing": {
+      "EMPLOYEE": "my-requests",
+      "MANAGER": "manager-queue",
+      "FINANCE": "finance-queue"
+    }},
+    "surfaces": {
+      "entry": {"layout": "storefront", "access": "public", "basePath": "/", "home": "sign-in", "chrome": {
+        "header": [
+          {"el": "headerBar", "variant": "autoHide", "children": [
+            {"el": "div", "class": "max-w-5xl mx-auto px-6 md:px-10 pt-6 pb-4 grid grid-cols-[1fr_auto_1fr] items-end gap-4 border-b-2 border-foreground", "children": [
+              {"el": "p", "class": "@marginLabel hidden sm:block", "text": "Purchase approvals"},
+              {"el": "brand", "variant": "stacked", "tagline": true, "class": "text-center"},
+              {"el": "div", "class": "flex justify-end", "children": [
+                {"el": "accountMenu", "variant": "button", "face": "circle", "panel": "sheet", "signedOut": "button"}
+              ]}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "max-w-5xl mx-auto px-6 md:px-10 py-10 @counterfoilEdge grid md:grid-cols-[2fr_1fr] gap-8 items-start", "children": [
+            {"el": "div", "children": [
+              {"el": "p", "class": "@marginLabel", "text": "How accounts work"},
+              {"el": "p", "class": "text-sm text-muted-foreground mt-2 max-w-md", "text": "SignOff Desk is for staff only. Finance invites managers and employees; ask them for a link if you need one."}
+            ]},
+            {"el": "div", "class": "flex flex-col gap-3 md:items-end", "children": [
+              {"el": "themeToggle", "variant": "segmented"},
+              {"el": "p", "class": "text-xs text-muted-foreground tabular-nums", "text": "SignOff Desk · every PO numbered in one run"}
+            ]}
+          ]}
+        ]
+      }},
+      "requests": {"layout": "account", "access": "EMPLOYEE|MANAGER|FINANCE", "basePath": "/requests", "home": "my-requests", "menu": "requests", "chrome": {
+        "frame": "topbar",
+        "class": "bg-background",
+        "header": [
+          {"el": "headerBar", "variant": "static", "class": "border-b border-foreground bg-background", "children": [
+            {"el": "div", "class": "max-w-5xl mx-auto px-6 md:px-10 h-16 flex items-center gap-6", "children": [
+              {"el": "mobileNav", "menu": "requests"},
+              {"el": "brand", "variant": "name"},
+              {"el": "navLinks", "menu": "requests", "variant": "pill", "label": "Requests", "class": "flex-1"},
+              {"el": "accountMenu", "variant": "button", "face": "circle", "panel": "sheet", "signedOut": "button", "class": "ml-auto"}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "border-t border-border mt-16", "children": [
+            {"el": "div", "class": "max-w-5xl mx-auto px-6 md:px-10 py-4 flex items-center justify-between gap-4 text-xs text-muted-foreground", "children": [
+              {"el": "p", "text": "Requests over £5,000 go to finance after your manager."},
+              {"el": "themeToggle", "variant": "text"}
+            ]}
+          ]}
+        ]
+      }},
+      "approvals": {"layout": "account", "access": "MANAGER", "basePath": "/approvals", "home": "manager-queue", "menu": "approvals", "chrome": {
+        "frame": "topbar",
+        "header": [
+          {"el": "headerBar", "variant": "static", "class": "border-b border-foreground bg-background", "children": [
+            {"el": "div", "class": "max-w-6xl mx-auto px-6 md:px-10 h-16 flex items-center gap-6", "children": [
+              {"el": "mobileNav", "menu": "approvals"},
+              {"el": "brand", "variant": "name", "label": "Approvals"},
+              {"el": "navLinks", "menu": "approvals", "variant": "underline", "label": "Approvals", "class": "flex-1"},
+              {"el": "accountMenu", "variant": "button", "face": "circle", "panel": "sheet", "signedOut": "button", "class": "ml-auto"}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "border-t border-border mt-16", "children": [
+            {"el": "div", "class": "max-w-6xl mx-auto px-6 md:px-10 py-4 flex items-center justify-between gap-4 text-xs text-muted-foreground", "children": [
+              {"el": "p", "text": "Requests over £5,000 go on to finance after your approval."},
+              {"el": "smallPrint", "variant": "inline"}
+            ]}
+          ]}
+        ]
+      }},
+      "finance": {"layout": "console", "access": "FINANCE", "basePath": "/finance", "home": "finance-queue", "menu": "finance", "chrome": {
+        "frame": "topbar",
+        "class": "bg-background text-foreground",
+        "main": "min-h-[70vh]",
+        "header": [
+          {"el": "headerBar", "variant": "static", "class": "border-b border-foreground bg-background", "children": [
+            {"el": "div", "class": "max-w-5xl mx-auto px-6 md:px-10 h-14 flex items-center gap-6", "children": [
+              {"el": "brand", "variant": "name", "label": "Finance", "home": "finance-queue"},
+              {"el": "div", "class": "hidden sm:block h-5 w-px bg-border"},
+              {"el": "navLinks", "menu": "finance", "variant": "pill", "phone": "scroll", "class": "flex-1 min-w-0 text-sm"},
+              {"el": "accountMenu", "variant": "button", "face": "circle", "panel": "sheet", "signedOut": "button", "class": "ml-auto"}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "border-t border-border", "children": [
+            {"el": "div", "class": "max-w-5xl mx-auto px-6 md:px-10 py-3 flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground", "children": [
+              {"el": "p", "text": "Finance desk · requests over £5,000 and every purchase order pass through here"},
+              {"el": "smallPrint", "variant": "inline"}
+            ]}
+          ]}
+        ]
+      }}
+    },
+    "navbar": {"account": {
+      "signedOut": [{"label": "Sign in", "page": "sign-in", "icon": "KeyRound"}],
+      "byRole": {"EMPLOYEE": [{"label": "Your details", "page": "profile", "icon": "IdCard"}], "MANAGER": [{"label": "Your details", "page": "profile", "icon": "IdCard"}], "FINANCE": [{"label": "Your details", "page": "profile", "icon": "IdCard"}]}
+    }},
+    "footer": {"note": "© SignOff Desk"},
+    "menus": {
+      "requests": [
+        {"label": "Requests", "items": [
+          {"label": "My requests", "page": "my-requests", "icon": "NotebookText"},
+          {"label": "New request", "page": "request-new", "icon": "PenLine"},
+          {"label": "Approvals", "page": "manager-queue", "icon": "Stamp", "roles": "MANAGER"},
+          {"label": "Finance queue", "page": "finance-queue", "icon": "Landmark", "roles": "FINANCE"},
+          {"label": "Notifications", "page": "notifications", "icon": "Bell", "badge": "unread"}
+        ]}
+      ],
+      "approvals": [
+        {"label": "Approvals", "items": [
+          {"label": "Waiting for me", "page": "manager-queue", "icon": "Stamp", "badge": {"entity": "PurchaseRequest", "states": ["PENDING_MANAGER"]}},
+          {"label": "Team requests", "page": "team-requests", "icon": "Files"},
+          {"label": "My team", "page": "my-team", "icon": "Users"},
+          {"label": "My requests", "page": "my-requests", "icon": "NotebookText"},
+          {"label": "New request", "page": "request-new", "icon": "PenLine"},
+          {"label": "Notifications", "page": "notifications", "icon": "Bell", "badge": "unread"}
+        ]}
+      ],
+      "finance": [
+        {"label": "Finance", "items": [
+          {"label": "Queue", "page": "finance-queue", "icon": "Landmark", "badge": {"entity": "PurchaseRequest", "states": ["PENDING_FINANCE", "APPROVED"]}},
+          {"label": "Requests", "page": "finance-requests", "icon": "Files"},
+          {"label": "Purchase orders", "page": "purchase-orders", "icon": "ReceiptText"},
+          {"label": "People", "page": "people", "icon": "Users"},
+          {"label": "Items", "page": "request-items", "icon": "ListChecks"},
+          {"label": "Reports", "page": "finance-reports", "icon": "ChartColumn"},
+          {"label": "Accounts", "page": "finance-accounts", "icon": "UserCog"}
+        ]}
+      ]
+    },
+    "labels": {
+      "entities": {"StaffMember": {"name": "Person", "plural": "People", "icon": "User"}, "PurchaseRequest": {"name": "Request", "plural": "Requests", "icon": "ShoppingBasket"}, "RequestItem": {"name": "Item", "plural": "Items", "icon": "Package"}, "PurchaseOrder": {"name": "Purchase order", "plural": "Purchase orders", "icon": "ReceiptText"}, "ApprovalEvent": {"name": "Decision", "plural": "Approval trail", "icon": "History"}},
+      "states": {"purchaseRequestFlow": {
+        "DRAFT": {"text": "Draft", "tone": "muted", "icon": "PenLine"},
+        "PENDING_MANAGER": {"text": "Awaiting manager", "tone": "info", "icon": "Hourglass"},
+        "PENDING_FINANCE": {"text": "Awaiting finance", "tone": "warning", "icon": "Landmark"},
+        "APPROVED": {"text": "Approved", "tone": "success", "icon": "BadgeCheck"},
+        "SENT_BACK": {"text": "Sent back", "tone": "warning", "icon": "Undo2"},
+        "REJECTED": {"text": "Rejected", "tone": "danger", "icon": "CircleX"},
+        "PO_RAISED": {"text": "PO raised", "tone": "primary", "icon": "ReceiptText"},
+        "CANCELLED": {"text": "Withdrawn", "tone": "neutral", "icon": "Ban"}
+      }}
+    },
+    "pages": [
+      {"id": "sign-in", "surface": "entry", "path": "/", "title": "Sign in", "layout": "auth", "view": [
+        {"el": "div", "class": "min-h-screen grid md:grid-cols-[1.2fr_1fr]", "children": [
+          {"el": "band", "tone": "ink", "pad": "lg", "class": "flex", "children": [
+            {"el": "div", "class": "flex flex-col justify-between gap-12 h-full min-h-[18rem] md:min-h-[80vh]", "children": [
+              {"el": "brand", "variant": "name"},
+              {"el": "div", "children": [
+                {"el": "use", "view": "approvalStamp"},
+                {"el": "h1", "class": "text-display font-bold tracking-tight leading-none mt-8", "text": "Raised. Approved. Numbered."},
+                {"el": "p", "class": "text-lede mt-6 max-w-md opacity-80", "text": "Every purchase goes past your manager, past finance when it tops £5,000, and leaves with a PO number nobody can skip."}
+              ]},
+              {"el": "p", "class": "@marginLabel", "text": "PO run unbroken since the first order"}
+            ]}
+          ]},
+          {"el": "main", "class": "flex items-center px-6 md:px-14 py-14 bg-background", "children": [
+            {"el": "div", "class": "w-full max-w-sm", "children": [
+              {"el": "p", "class": "@marginLabel", "text": "Sign in"},
+              {"el": "h2", "class": "text-title font-bold tracking-tight mt-2", "text": "Back to your desk"},
+              {"el": "p", "class": "text-sm text-muted-foreground mt-3", "text": "Use the email your finance team invited. There's no sign-up here: new accounts come from finance."},
+              {"el": "form", "class": "mt-8 flex flex-col gap-5", "action": {"auth": "signIn"}, "children": [
+                {"el": "field", "name": "email", "label": "Work email", "autoComplete": "email"},
+                {"el": "field", "name": "password", "label": "Password", "autoComplete": "current-password"},
+                {"el": "error"},
+                {"el": "button", "class": "@stampButton justify-center w-full mt-2", "action": "submit", "text": "Sign in", "pendingText": "Checking…"}
+              ]},
+              {"el": "p", "class": "@deskNote mt-10", "text": "Forgotten your password, or never had an invitation? Ask Priya or anyone in finance to send you a fresh link."}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "my-requests", "surface": "requests", "path": "/requests", "title": "My requests", "layout": "wide", "view": [
+        {"el": "div", "class": "flex flex-wrap items-end justify-between gap-6", "children": [
+          {"el": "div", "children": [
+            {"el": "p", "class": "@marginLabel text-primary", "text": "Your desk"},
+            {"el": "h1", "class": "@headlineSentence mt-2", "text": "My requests"}
+          ]},
+          {"el": "a", "to": "request-new", "class": "@stampButton", "children": [{"el": "icon", "icon": "PenLine"}, "New request"]}
+        ]},
+        {"el": "section", "class": "mt-10", "children": [
+          {"el": "h2", "class": "@marginLabel", "text": "Needs you"},
+          {
+            "el": "each",
+            "class": "mt-4 grid gap-5 md:grid-cols-2",
+            "source": {"entity": "PurchaseRequest", "filter": {"state": ["SENT_BACK", "DRAFT"]}, "sort": "updatedAt:desc", "limit": 4},
+            "as": "n",
+            "live": 30,
+            "empty": [
+              {"el": "p", "class": "@deskNote", "text": "Nothing waiting on you. Drafts and sent-back requests will be pinned here."}
+            ],
+            "children": [
+              {"el": "a", "to": {"page": "request-detail", "params": {"id": "$n.id"}}, "class": "@pinnedNeed block hover:-translate-y-px transition-transform", "children": [
+                {"el": "span", "class": "flex items-start justify-between gap-3", "children": [
+                  {"el": "strong", "class": "text-lg leading-tight", "text": "{$n.title}"},
+                  {"el": "span", "class": "tabular-nums font-bold", "text": "{$n.totalAmount}"}
+                ]},
+                {"el": "span", "class": "mt-2 block text-sm text-muted-foreground", "text": "{$n.reference} · {$n.state}"},
+                {"el": "span", "when": {"$n.state": "SENT_BACK"}, "class": "mt-3 block text-sm", "text": "“{$n.decisionNote}”"}
+              ]}
+            ]
+          }
+        ]},
+        {"el": "section", "class": "mt-14", "children": [
+          {"el": "h2", "class": "text-title font-bold tracking-tight", "text": "Every request you've raised"},
+          {
+            "el": "dataTable",
+            "class": "mt-5",
+            "source": {"entity": "PurchaseRequest", "sort": "createdAt:desc"},
+            "as": "r",
+            "caption": "My requests",
+            "search": true,
+            "filters": ["state"],
+            "pageSize": 25,
+            "columns": [
+              {"label": "Ref", "value": "{$r.reference}", "hide": "sm", "sort": "reference"},
+              {"label": "Title", "value": "{$r.title}", "sort": "title"},
+              {"label": "Supplier", "value": "{$r.supplier}", "hide": "md"},
+              {"label": "Needed by", "value": "{date:$r.neededBy}", "hide": "md", "sort": "neededBy"},
+              {"label": "Total", "value": "{$r.totalAmount}", "align": "end"},
+              {"label": "Status", "status": "$r.state"}
+            ],
+            "to": {"page": "request-detail", "params": {"id": "$r.id"}},
+            "empty": "You haven't raised a request yet. Start one with New request."
+          }
+        ]},
+        {"el": "p", "class": "@deskNote mt-12 max-w-xl", "text": "Your manager decides first. Anything over £5,000 then goes to finance, who raise a numbered purchase order once it's approved."}
+      ]},
+      {"id": "request-new", "surface": "requests", "path": "/requests/new", "title": "New request", "layout": "narrow", "view": [
+        {"el": "a", "to": "my-requests", "class": "text-sm text-muted-foreground hover:text-foreground inline-flex items-center gap-1", "children": [{"el": "icon", "icon": "ArrowLeft"}, "My requests"]},
+        {"el": "p", "class": "@marginLabel text-primary mt-8", "text": "New request"},
+        {"el": "h1", "class": "@headlineSentence mt-2", "text": "What do you need to buy?"},
+        {"el": "steps", "variant": "numbered", "class": "mt-8", "current": 1, "items": [{"label": "Details"}, {"label": "Item lines"}, {"label": "Submit"}]},
+        {
+          "el": "form",
+          "class": "mt-10",
+          "action": {"procedure": "createRequest"},
+          "fields": [
+            {"name": "title", "label": "Title", "placeholder": "e.g. Laptop for new designer"},
+            {"name": "supplier", "label": "Supplier", "hint": "Who you'd buy from, if you know."},
+            {"name": "justification", "label": "Why it's needed", "rows": 5, "hint": "Your manager reads this first."},
+            {"name": "neededBy", "label": "Needed by"}
+          ],
+          "submit": "Save and add items",
+          "onDone": {"to": {"page": "request-edit", "params": {"id": "$result.id"}}, "toast": "Draft saved. Now add its item lines."}
+        },
+        {"el": "p", "class": "@deskNote mt-6", "text": "This saves a draft only. You'll add item lines next, and nothing goes to your manager until you submit."}
+      ]},
+      {"id": "request-edit", "surface": "requests", "path": "/requests/[id]/edit", "title": "Edit {$page.r.title}", "layout": "narrow", "load": {"r": {"entity": "PurchaseRequest", "by": {"id": "$param.id"}}}, "view": [
+        {
+          "el": "pageHeader",
+          "back": {"to": {"page": "request-detail", "params": {"id": "$page.r.id"}}, "label": "Back to the request"},
+          "eyebrow": "{$page.r.reference}",
+          "title": "Edit {$page.r.title}"
+        },
+        {"el": "div", "when": {"$page.r.state": {"nin": ["DRAFT", "SENT_BACK"]}}, "class": "@pinnedNeed", "children": [
+          {"el": "p", "text": "This request has been submitted, so its details and items are locked. If it is sent back, you can change it here."}
+        ]},
+        {"el": "div", "when": {"$page.r.state": ["DRAFT", "SENT_BACK"]}, "class": "space-y-10", "children": [
+          {"el": "p", "when": {"$page.r.state": "SENT_BACK"}, "class": "@deskNote", "text": "Sent back: {$page.r.decisionNote}"},
+          {"el": "section", "children": [
+            {"el": "h2", "class": "@marginLabel mb-4", "text": "Details"},
+            {"el": "form", "edit": "$page.r", "fields": ["title", "supplier", "justification", "neededBy"], "submit": "Save details", "onDone": {"toast": "Details saved"}}
+          ]},
+          {"el": "section", "children": [
+            {"el": "h2", "class": "@marginLabel mb-2", "text": "Items"},
+            {
+              "el": "each",
+              "tag": "div",
+              "source": {"entity": "RequestItem", "filter": {"where": {"request": "$page.r.id"}}, "limit": 100},
+              "as": "i",
+              "empty": [
+                {"el": "emptyState", "icon": "Package", "title": "No items yet", "text": "Add at least one line below before you submit."}
+              ],
+              "children": [
+                {"el": "div", "class": "@trailRow", "children": [
+                  {"el": "div", "children": [
+                    {"el": "p", "class": "font-semibold", "text": "{$i.description}"},
+                    {"el": "p", "class": "text-sm text-muted-foreground", "text": "{$i.quantity} × {money:$i.unitPrice}"}
+                  ]},
+                  {"el": "div", "class": "flex items-center gap-4", "children": [
+                    {"el": "span", "class": "font-bold tabular-nums", "text": "{money:$i.lineTotal}"},
+                    {"el": "form", "action": {"procedure": "removeItem", "record": "$page.r"}, "initial": {"item": "$i.id"}, "submit": "Remove"}
+                  ]}
+                ]}
+              ]
+            },
+            {"el": "div", "class": "flex justify-between pt-4", "children": [
+              {"el": "span", "class": "@marginLabel", "text": "Total"},
+              {"el": "span", "class": "@poNumber", "text": "{money:$page.r.totalAmount}"}
+            ]}
+          ]},
+          {"el": "section", "children": [
+            {"el": "h2", "class": "@marginLabel mb-4", "text": "Add an item"},
+            {"el": "form", "action": {"procedure": "addItem", "record": "$page.r"}, "columns": 2, "fields": [{"name": "description", "wide": true}, "quantity", "unitPrice"], "submit": "Add item"}
+          ]},
+          {"el": "div", "class": "@counterfoilEdge space-y-3", "children": [
+            {"el": "button", "class": "@stampButton", "action": {"transition": "purchaseRequestFlow.submit", "record": "$page.r"}, "text": "Submit for approval", "pendingText": "Submitting…", "onDone": {"to": {"page": "request-detail", "params": {"id": "$page.r.id"}}}},
+            {"el": "p", "class": "text-sm text-muted-foreground", "text": "It goes to your manager to decide; over £5,000 it then goes to finance."}
+          ]}
+        ]}
+      ]},
+      {"id": "request-detail", "surface": "requests", "path": "/requests/[id]", "title": "{$page.req.title}", "layout": "wide", "load": {"req": {"entity": "PurchaseRequest", "by": {"id": "$param.id"}, "live": 10}}, "view": [
+        {"el": "a", "to": "my-requests", "class": "text-sm text-muted-foreground hover:text-foreground inline-flex items-center gap-1", "children": [{"el": "icon", "icon": "ArrowLeft"}, "My requests"]},
+        {"el": "header", "class": "mt-6 grid gap-6 md:grid-cols-[1fr_auto] md:items-end", "children": [
+          {"el": "div", "children": [
+            {"el": "p", "class": "@marginLabel text-primary", "text": "Request {$page.req.reference}"},
+            {"el": "h1", "class": "@headlineSentence mt-2", "text": "{$page.req.title}"},
+            {"el": "p", "class": "mt-3 text-muted-foreground", "text": "Raised by {$page.req.requester} · supplier {$page.req.supplier}"}
+          ]},
+          {"el": "div", "class": "flex flex-col items-start md:items-end gap-2", "children": [
+            {"el": "div", "children": [{"el": "status", "value": "$page.req.state", "size": "lg"}]},
+            {"el": "p", "class": "text-display font-bold tabular-nums tracking-tight", "text": "{$page.req.totalAmount}"}
+          ]}
+        ]},
+        {"el": "facts", "variant": "inline", "class": "mt-8 border-y border-border py-3", "record": "$page.req", "fields": ["approver", "neededBy", "submittedAt", "decidedAt"]},
+        {"el": "section", "class": "mt-10", "children": [
+          {"el": "h2", "class": "@marginLabel", "text": "Why it's needed"},
+          {"el": "p", "class": "mt-3 text-lede max-w-2xl", "text": "{$page.req.justification}"}
+        ]},
+        {"el": "section", "class": "mt-12", "children": [
+          {"el": "div", "class": "flex items-baseline justify-between gap-4", "children": [
+            {"el": "h2", "class": "text-title font-bold tracking-tight", "text": "Item lines"},
+            {"el": "a", "when": {"$page.req.state": ["DRAFT", "SENT_BACK"]}, "to": {"page": "request-edit", "params": {"id": "$page.req.id"}}, "class": "@inkButton text-sm", "children": [{"el": "icon", "icon": "PenLine"}, "Change details and items"]}
+          ]},
+          {
+            "el": "dataTable",
+            "class": "mt-4",
+            "source": {"entity": "RequestItem", "filter": {"where": {"request": "$page.req.id"}}, "limit": 100},
+            "as": "i",
+            "caption": "Item lines",
+            "columns": [
+              {"label": "Description", "value": "{$i.description}"},
+              {"label": "Qty", "value": "{$i.quantity}", "align": "end"},
+              {"label": "Unit price", "value": "{money:$i.unitPrice}", "align": "end", "hide": "sm"},
+              {"label": "Line total", "value": "{money:$i.lineTotal}", "align": "end"}
+            ],
+            "empty": "No items yet. Add at least one line before submitting."
+          },
+          {"el": "div", "class": "flex justify-end gap-6 border-t border-foreground pt-3", "children": [
+            {"el": "span", "class": "@marginLabel", "text": "Total"},
+            {"el": "strong", "class": "tabular-nums text-lg", "text": "{$page.req.totalAmount}"}
+          ]}
+        ]},
+        {"el": "section", "class": "mt-16", "children": [
+          {"el": "h2", "class": "text-title font-bold tracking-tight", "text": "Approval trail"},
+          {"el": "p", "class": "@deskNote mt-2", "text": "Every decision is stamped here with who made it, when, and why."},
+          {
+            "el": "each",
+            "tag": "ol",
+            "class": "mt-6 flex flex-col",
+            "source": {"entity": "ApprovalEvent", "filter": {"where": {"request": "$page.req.id"}}, "sort": "at:asc", "limit": 100},
+            "as": "e",
+            "live": 10,
+            "empty": [
+              {"el": "p", "class": "text-muted-foreground", "text": "Nothing stamped yet. The trail starts when the request is submitted."}
+            ],
+            "children": [
+              {"el": "li", "class": "@trailEntry flex gap-4 items-start", "children": [
+                {"el": "use", "view": "approvalStamp"},
+                {"el": "div", "class": "flex-1", "children": [
+                  {"el": "p", "class": "font-semibold", "text": "{$e.action}"},
+                  {"el": "p", "class": "text-sm text-muted-foreground", "text": "{$e.actor} · {datetime:$e.at}"},
+                  {"el": "p", "when": {"$e.note": {"isNull": false}}, "class": "mt-2 text-sm", "text": "“{$e.note}”"}
+                ]}
+              ]}
+            ]
+          },
+          {"el": "div", "class": "@trailEntry mt-2 border-dashed", "when": {"$page.req.state": ["DRAFT", "SENT_BACK", "PENDING_MANAGER", "PENDING_FINANCE", "APPROVED"]}, "children": [
+            {"el": "p", "class": "@marginLabel text-primary", "text": "Next step"},
+            {"el": "p", "when": {"$page.req.state": "SENT_BACK"}, "class": "@pinnedNeed mt-3", "text": "Sent back: “{$page.req.decisionNote}”. Change what was asked, then submit again."},
+            {"el": "div", "class": "mt-4 flex flex-wrap gap-3", "children": [
+              {"el": "button", "class": "@stampButton", "action": {"transition": "purchaseRequestFlow.submit", "record": "$page.req"}, "text": "Submit for approval", "pendingText": "Submitting…"},
+              {"el": "button", "class": "@stampButton", "action": {"transition": "purchaseRequestFlow.managerApproveSmall", "record": "$page.req"}, "text": "Approve", "pendingText": "Approving…"},
+              {"el": "button", "class": "@stampButton", "action": {"transition": "purchaseRequestFlow.managerApproveLarge", "record": "$page.req"}, "text": "Approve and pass to finance", "pendingText": "Passing on…"},
+              {"el": "button", "class": "@stampButton", "action": {"transition": "purchaseRequestFlow.financeApprove", "record": "$page.req"}, "text": "Approve", "pendingText": "Approving…"},
+              {"el": "button", "class": "@stampButton", "action": {"transition": "purchaseRequestFlow.raisePO", "record": "$page.req"}, "text": "Raise purchase order", "pendingText": "Raising…"},
+              {"el": "button", "class": "@inkButton", "action": {"transition": "purchaseRequestFlow.managerSendBack", "record": "$page.req"}, "text": "Send back"},
+              {"el": "button", "class": "@inkButton", "action": {"transition": "purchaseRequestFlow.financeSendBack", "record": "$page.req"}, "text": "Send back"},
+              {"el": "button", "class": "@inkButton", "action": {"transition": "purchaseRequestFlow.managerReject", "record": "$page.req"}, "text": "Reject"},
+              {"el": "button", "class": "@inkButton", "action": {"transition": "purchaseRequestFlow.financeReject", "record": "$page.req"}, "text": "Reject"},
+              {"el": "button", "class": "text-sm text-muted-foreground underline underline-offset-4 self-center", "action": {"transition": "purchaseRequestFlow.withdraw", "record": "$page.req"}, "text": "Withdraw request"}
+            ]}
+          ]},
+          {"el": "p", "when": {"$page.req.state": "REJECTED"}, "class": "@deskNote mt-4", "text": "Rejected: “{$page.req.decisionNote}”. This request is closed."}
+        ]},
+        {"el": "each", "source": {"entity": "PurchaseOrder", "filter": {"where": {"request": "$page.req.id"}}, "limit": 1}, "as": "po", "children": [
+          {"el": "section", "class": "@counterfoilEdge @stampCard mt-16", "children": [
+            {"el": "div", "class": "flex items-start justify-between gap-6", "children": [
+              {"el": "div", "children": [
+                {"el": "p", "class": "@marginLabel", "text": "Purchase order"},
+                {"el": "p", "class": "@poNumber mt-1", "text": "PO {$po.poNumber}"},
+                {"el": "p", "class": "mt-2 text-sm text-muted-foreground", "text": "Issued {date:$po.issuedOn} by {$po.issuedBy}"}
+              ]},
+              {"el": "use", "view": "counterfoil"}
+            ]},
+            {"el": "p", "class": "mt-4 text-lg font-bold tabular-nums", "text": "{money:$po.amount}"}
+          ]}
+        ]}
+      ]},
+      {"id": "notifications", "surface": "requests", "path": "/requests/notifications", "title": "Notifications", "layout": "wide", "view": [{"el": "pageHeader"}, {"el": "notificationCenter", "limit": 30}]},
+      {"id": "profile", "surface": "requests", "path": "/requests/profile", "title": "Your profile", "layout": "narrow", "view": [
+        {"el": "pageHeader", "eyebrow": "Account", "title": "{$user.fullName}", "lead": "Your sign-in details, password, two-step sign-in and the devices you are signed in on."},
+        {"el": "accountSettings", "variant": "stacked", "sections": ["profile", "security", "preferences", "data"]},
+        {"el": "section", "class": "@counterfoilEdge", "children": [
+          {"el": "h2", "class": "@marginLabel mb-4", "text": "Signed-in devices"},
+          {"el": "sessions"}
+        ]}
+      ]},
+      {"id": "manager-queue", "surface": "approvals", "path": "/approvals", "title": "Approvals waiting for me", "roles": "MANAGER", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "Your desk", "title": "Waiting for your stamp", "lead": "Requests from your reports, oldest first. Approve, send it back with a note, or reject it."},
+        {"el": "section", "class": "mt-8", "children": [
+          {
+            "el": "each",
+            "tag": "div",
+            "class": "grid gap-6",
+            "live": 30,
+            "source": {"entity": "PurchaseRequest", "filter": {"state": ["PENDING_MANAGER"]}, "sort": "submittedAt:asc", "limit": 50},
+            "as": "r",
+            "empty": [
+              {"el": "emptyState", "icon": "Stamp", "title": "Nothing waiting for you", "text": "When one of your reports submits a request, it lands here first. Meanwhile, look over what your team has in flight.", "action": {"label": "See team requests", "to": "team-requests"}}
+            ],
+            "children": [
+              {"el": "article", "class": "@pinnedNeed", "children": [
+                {"el": "div", "class": "flex flex-wrap items-baseline justify-between gap-4", "children": [
+                  {"el": "div", "class": "min-w-0", "children": [
+                    {"el": "p", "class": "@marginLabel", "text": "{$r.reference} · submitted {relative:$r.submittedAt}"},
+                    {"el": "h2", "class": "text-title font-bold tracking-tight mt-1", "children": [
+                      {"el": "a", "to": {"page": "request-detail", "params": {"id": "$r.id"}}, "class": "hover:underline", "text": "{$r.title}"}
+                    ]},
+                    {"el": "p", "class": "text-sm text-muted-foreground mt-1", "text": "{$r.requester} · {$r.supplier}"}
+                  ]},
+                  {"el": "div", "class": "text-right", "children": [
+                    {"el": "p", "class": "@poNumber", "text": "{money:$r.totalAmount}"},
+                    {"el": "p", "class": "text-xs text-muted-foreground", "when": {"$r.neededBy": {"isNull": false}}, "text": "Needed by {date:$r.neededBy}"}
+                  ]}
+                ]},
+                {"el": "div", "class": "mt-5 flex flex-wrap items-center gap-3", "children": [
+                  {"el": "button", "class": "@stampButton", "action": {"transition": "purchaseRequestFlow.managerApproveSmall", "record": "$r"}, "text": "Approve", "pendingText": "Stamping…"},
+                  {"el": "button", "class": "@stampButton", "action": {"transition": "purchaseRequestFlow.managerApproveLarge", "record": "$r"}, "text": "Approve and pass to finance", "pendingText": "Stamping…"},
+                  {"el": "button", "class": "@inkButton", "action": {"transition": "purchaseRequestFlow.managerSendBack", "record": "$r"}, "text": "Send back", "pendingText": "Sending back…"},
+                  {"el": "button", "class": "@inkButton", "action": {"transition": "purchaseRequestFlow.managerReject", "record": "$r"}, "text": "Reject", "pendingText": "Rejecting…"},
+                  {"el": "a", "class": "ml-auto text-sm underline underline-offset-4", "to": {"page": "request-detail", "params": {"id": "$r.id"}}, "text": "Open the request"}
+                ]}
+              ]}
+            ]
+          }
+        ]},
+        {"el": "section", "class": "@counterfoilEdge mt-16", "children": [
+          {"el": "div", "class": "flex items-center gap-4", "children": [
+            {"el": "use", "view": "approvalStamp"},
+            {"el": "div", "children": [
+              {"el": "h2", "class": "text-title font-bold tracking-tight", "text": "Since you were last in"},
+              {"el": "p", "class": "text-sm text-muted-foreground", "text": "Every decision on your team's requests, newest first."}
+            ]}
+          ]},
+          {
+            "el": "each",
+            "tag": "ol",
+            "class": "mt-6",
+            "live": 60,
+            "source": {"entity": "ApprovalEvent", "sort": "at:desc", "limit": 25},
+            "as": "e",
+            "empty": [
+              {"el": "p", "class": "@deskNote", "text": "No decisions yet. The trail starts with the first request your team submits."}
+            ],
+            "children": [
+              {"el": "li", "class": "@trailRow", "children": [
+                {"el": "div", "class": "@trailEntry min-w-0", "children": [
+                  {"el": "p", "class": "font-semibold", "children": [
+                    {"el": "a", "class": "hover:underline", "to": {"page": "request-detail", "params": {"id": "$e.request.id"}}, "text": "{$e.request}"}
+                  ]},
+                  {"el": "p", "class": "text-sm text-muted-foreground", "text": "{$e.action} by {$e.actor}"},
+                  {"el": "p", "class": "text-sm mt-1", "when": {"$e.note": {"isNull": false}}, "text": "“{$e.note}”"}
+                ]},
+                {"el": "time", "class": "text-xs text-muted-foreground tabular-nums shrink-0", "text": "{relative:$e.at}"}
+              ]}
+            ]
+          }
+        ]}
+      ]},
+      {"id": "team-requests", "surface": "approvals", "path": "/approvals/team", "title": "Team requests", "roles": "MANAGER", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "Your team", "title": "Team requests", "lead": "Everything you and your reports have raised, in any state.", "actions": [{"label": "New request", "to": "request-new", "icon": "PenLine"}]},
+        {
+          "el": "dataTable",
+          "class": "mt-8",
+          "source": {"entity": "PurchaseRequest", "sort": "submittedAt:desc"},
+          "as": "r",
+          "search": true,
+          "filters": ["state"],
+          "views": true,
+          "pageSize": 25,
+          "caption": "Team requests",
+          "columns": [
+            {"label": "Ref", "value": "{$r.reference}", "hide": "md", "sort": "reference"},
+            {"label": "Title", "value": "{$r.title}", "sort": "title"},
+            {"label": "Requester", "value": "{$r.requester}"},
+            {"label": "Supplier", "value": "{$r.supplier}", "hide": "lg"},
+            {"label": "Needed by", "value": "{date:$r.neededBy}", "hide": "md", "sort": "neededBy"},
+            {"label": "Total", "value": "{money:$r.totalAmount}", "align": "end", "sort": "totalAmount"},
+            {"label": "Status", "status": "$r.state"}
+          ],
+          "to": {"page": "request-detail", "params": {"id": "$r.id"}},
+          "empty": "No requests from your team yet. Raise one yourself, or wait for your reports to submit theirs."
+        }
+      ]},
+      {"id": "my-team", "surface": "approvals", "path": "/approvals/people", "title": "My team", "roles": "MANAGER", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "Your reports", "title": "My team", "lead": "The people whose requests come to you for approval. Finance keeps this list; ask them if someone is missing."},
+        {
+          "el": "dataTable",
+          "class": "mt-8",
+          "source": {"entity": "StaffMember", "sort": "name:asc"},
+          "as": "s",
+          "search": true,
+          "caption": "My team",
+          "columns": [
+            {"label": "Name", "value": "{$s.name}", "sort": "name"},
+            {"label": "Department", "value": "{$s.department}", "sort": "department"},
+            {"label": "Email", "value": "{$s.email}", "hide": "sm"},
+            {"label": "Manager", "value": "{$s.manager}", "hide": "md"}
+          ],
+          "empty": "Nobody reports to you yet. Finance sets who reports to whom on the People page."
+        }
+      ]},
+      {"id": "finance-queue", "surface": "finance", "path": "/finance", "title": "Finance queue", "layout": "wide", "view": [
+        {"el": "div", "class": "flex flex-wrap items-end justify-between gap-6 border-b border-foreground pb-6", "children": [
+          {"el": "div", "children": [
+            {"el": "p", "class": "@marginLabel mb-3", "text": "Finance desk"},
+            {"el": "p", "class": "@headlineSentence", "children": [
+              {"el": "stat", "source": {
+                "entity": "PurchaseRequest",
+                "filter": {"state": ["PENDING_FINANCE", "APPROVED"]}
+              }},
+              " on your desk"
+            ]}
+          ]},
+          {"el": "launcher", "variant": "icons"}
+        ]},
+        {"el": "section", "class": "mt-10", "children": [
+          {"el": "h1", "class": "text-title font-bold tracking-tight", "text": "Pinned for your signature"},
+          {"el": "p", "class": "text-sm text-muted-foreground mt-1 mb-6", "text": "Over £5,000 and passed by the manager — oldest first."},
+          {
+            "el": "each",
+            "tag": "div",
+            "class": "grid gap-6 md:grid-cols-2",
+            "live": 30,
+            "source": {"entity": "PurchaseRequest", "filter": {"state": ["PENDING_FINANCE"]}, "sort": "submittedAt:asc", "limit": 20},
+            "as": "r",
+            "empty": [
+              {"el": "emptyState", "icon": "Landmark", "title": "No large requests waiting", "text": "When a manager approves something over £5,000 it is pinned here for your sign-off."}
+            ],
+            "children": [
+              {"el": "article", "class": "@pinnedNeed", "children": [
+                {"el": "p", "class": "@marginLabel", "text": "{$r.reference} · {$r.requester}"},
+                {"el": "a", "to": {"page": "request-detail", "params": {"id": "$r.id"}}, "class": "block mt-1 text-lg font-bold tracking-tight hover:underline", "text": "{$r.title}"},
+                {"el": "p", "class": "@poNumber mt-3", "text": "{$r.totalAmount}"},
+                {"el": "div", "class": "mt-4 flex flex-wrap gap-3", "children": [
+                  {"el": "button", "class": "@stampButton", "action": {"transition": "purchaseRequestFlow.financeApprove", "record": "$r"}, "text": "Approve", "pendingText": "Stamping…"},
+                  {"el": "button", "class": "@inkButton", "action": {"transition": "purchaseRequestFlow.financeSendBack", "record": "$r"}, "text": "Send back"},
+                  {"el": "button", "class": "@inkButton", "action": {"transition": "purchaseRequestFlow.financeReject", "record": "$r"}, "text": "Reject"}
+                ]}
+              ]}
+            ]
+          }
+        ]},
+        {"el": "section", "class": "mt-12 @counterfoilEdge", "children": [
+          {"el": "h2", "class": "@marginLabel mb-3", "text": "Approved · ready to number"},
+          {
+            "el": "each",
+            "tag": "div",
+            "class": "flex flex-wrap gap-4",
+            "live": 30,
+            "source": {"entity": "PurchaseRequest", "filter": {"state": ["APPROVED"]}, "sort": "decidedAt:asc", "limit": 20},
+            "as": "a",
+            "empty": [
+              {"el": "p", "class": "text-sm text-muted-foreground", "text": "Nothing approved is waiting for a purchase order."}
+            ],
+            "children": [
+              {"el": "div", "class": "@stampCard flex items-center gap-4 p-4", "children": [
+                {"el": "div", "children": [
+                  {"el": "a", "to": {"page": "request-detail", "params": {"id": "$a.id"}}, "class": "font-semibold hover:underline", "text": "{$a.title}"},
+                  {"el": "p", "class": "text-sm text-muted-foreground tabular-nums", "text": "{$a.totalAmount}"}
+                ]},
+                {"el": "button", "class": "@stampButton text-sm", "action": {"transition": "purchaseRequestFlow.raisePO", "record": "$a"}, "text": "Raise PO", "pendingText": "Numbering…"}
+              ]}
+            ]
+          }
+        ]},
+        {"el": "section", "class": "mt-16 max-w-3xl", "children": [
+          {"el": "h2", "class": "text-title font-bold tracking-tight mb-6", "text": "Since you were last in"},
+          {
+            "el": "each",
+            "tag": "ol",
+            "class": "space-y-1",
+            "live": 60,
+            "source": {"entity": "ApprovalEvent", "sort": "at:desc", "limit": 25},
+            "as": "e",
+            "empty": [
+              {"el": "p", "class": "text-sm text-muted-foreground", "text": "No decisions yet. Every submit, approval and send-back will be listed here."}
+            ],
+            "children": [
+              {"el": "li", "class": "@trailEntry flex items-baseline justify-between gap-4", "children": [
+                {"el": "p", "class": "min-w-0", "children": [
+                  {"el": "time", "class": "text-xs text-muted-foreground mr-3", "text": "{relative:$e.at}"},
+                  {"el": "strong", "text": "{$e.actor}"},
+                  " {$e.action} ",
+                  {"el": "a", "to": {"page": "request-detail", "params": {"id": "$e.request.id"}}, "class": "underline underline-offset-2", "text": "{$e.request}"}
+                ]},
+                {"el": "small", "class": "text-muted-foreground truncate max-w-[40%]", "when": {"$e.note": {"isNull": false}}, "text": "“{$e.note}”"}
+              ]}
+            ]
+          }
+        ]}
+      ]},
+      {"id": "finance-requests", "surface": "finance", "path": "/finance/requests", "title": "All requests", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Every request in the company"},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "PurchaseRequest",
+          "search": true,
+          "empty": "No requests have been raised yet."
+        }}
+      ]},
+      {"id": "purchase-orders", "surface": "finance", "path": "/finance/purchase-orders", "title": "Purchase orders", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Every PO raised, in number order, with no gaps"},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "PurchaseOrder",
+          "search": true,
+          "rowLink": {"page": "purchase-order-detail"},
+          "empty": "No purchase orders yet. Raise one from an approved request."
+        }}
+      ]},
+      {"id": "purchase-order-detail", "surface": "finance", "path": "/finance/purchase-orders/[id]", "title": "Purchase order", "layout": "wide", "load": {"r": {"entity": "PurchaseOrder", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "purchase-orders", "label": "Purchase orders"}, "title": "{$page.r.poNumber}", "lead": "The PO and the request behind it"},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [{"el": "block", "block": {"type": "record", "record": "r"}}]}
+      ]},
+      {"id": "people", "surface": "finance", "path": "/finance/people", "title": "People", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Who works here and who approves their requests"},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "StaffMember",
+          "search": true,
+          "rowLink": {"page": "person-detail"},
+          "empty": "No staff added yet. Add people, then invite them from Accounts."
+        }}
+      ]},
+      {"id": "person-detail", "surface": "finance", "path": "/finance/people/[id]", "title": "Person", "layout": "wide", "load": {"r": {"entity": "StaffMember", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "people", "label": "People"}, "title": "{$page.r.name}", "lead": "Their place in the company", "actions": [
+          {"label": "Edit", "to": {"page": "person-form", "params": {"id": "$page.r.id"}}, "icon": "Pencil", "variant": "outline"}
+        ]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [{"el": "block", "block": {"type": "record", "record": "r"}}]}
+      ]},
+      {"id": "person-form", "surface": "finance", "path": "/finance/people/[id]/edit", "title": "Edit person", "layout": "narrow", "load": {"r": {"entity": "StaffMember", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "people", "label": "People"}, "lead": "Set who the person is and who approves their requests"},
+        {"el": "block", "block": {
+          "type": "form",
+          "entity": "StaffMember",
+          "mode": "edit",
+          "record": "r",
+          "fields": ["name", "email", "department", "manager"],
+          "onSuccess": {"page": "people"}
+        }}
+      ]},
+      {"id": "request-items", "surface": "finance", "path": "/finance/items", "title": "Request items", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "All lines requested across the company"},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "RequestItem",
+          "search": true,
+          "rowLink": {"page": "request-item-detail"},
+          "empty": "No items have been requested yet."
+        }}
+      ]},
+      {"id": "request-item-detail", "surface": "finance", "path": "/finance/items/[id]", "title": "Request item", "layout": "wide", "load": {"r": {"entity": "RequestItem", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "request-items", "label": "Request items"}, "title": "{$page.r.description}", "lead": "A single line on a request"},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [{"el": "block", "block": {"type": "record", "record": "r"}}]}
+      ]},
+      {"id": "finance-reports", "surface": "finance", "path": "/finance/reports", "title": "Spend and approvals", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "Reports", "title": "Spend and approvals", "lead": "What was signed off, what is still moving, and where it sits."},
+        {"el": "figures", "variant": "ruled", "class": "mt-6", "items": [
+          {"label": "Approved spend, 30 days", "entity": "PurchaseRequest", "metric": "sum.totalAmount", "state": ["APPROVED", "PO_RAISED"], "period": "30d", "format": "money", "compare": true},
+          {"label": "Awaiting finance", "entity": "PurchaseRequest", "state": ["PENDING_FINANCE"], "to": "finance-queue"},
+          {"label": "Awaiting managers", "entity": "PurchaseRequest", "state": ["PENDING_MANAGER"]},
+          {"label": "POs raised, 30 days", "entity": "PurchaseOrder", "period": "30d", "compare": true, "to": "purchase-orders"}
+        ]},
+        {"el": "div", "class": "grid gap-10 md:grid-cols-3 mt-12", "children": [
+          {"el": "div", "class": "md:col-span-2 space-y-10", "children": [
+            {"el": "chart", "title": "Purchase orders by month", "source": {"entity": "PurchaseOrder", "limit": 100}, "field": "amount", "date": "issuedOn", "by": "month", "periods": 12, "format": "money", "mark": "column", "compare": true},
+            {
+              "el": "chart",
+              "title": "Approved spend by requester",
+              "type": "bars",
+              "group": "requester",
+              "source": {"entity": "PurchaseRequest", "filter": {"state": ["APPROVED", "PO_RAISED"]}, "limit": 100},
+              "field": "totalAmount",
+              "format": "money"
+            }
+          ]},
+          {"el": "aside", "class": "space-y-6", "children": [
+            {"el": "chart", "title": "Requests by status", "type": "bars", "group": "state", "source": {"entity": "PurchaseRequest", "limit": 100}, "field": "count", "variant": "bare"},
+            {"el": "p", "class": "@deskNote", "text": "Requests over £5,000 need your approval after the manager's; everything at or under goes straight to approved."}
+          ]}
+        ]}
+      ]},
+      {"id": "finance-accounts", "surface": "finance", "path": "/finance/accounts", "title": "Accounts", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "Accounts", "title": "Who can sign in", "lead": "Invite managers and employees, see when they last signed in, and pause or reset an account."},
+        {"el": "p", "class": "@deskNote mt-4 max-w-2xl", "text": "An invitation sends a link to choose a password. Add the person on People too, with their named manager, so their requests reach the right approver."},
+        {"el": "div", "class": "mt-8", "children": [{"el": "userAdmin", "variant": "table"}]}
+      ]}
+    ],
+    "views": {
+      "approvalStamp": [
+        {"el": "drawing", "viewBox": "0 0 96 96", "shapes": [
+          {"kind": "rect", "x": 14, "y": 14, "width": 68, "height": 68, "fill": "none", "stroke": "primary", "strokeWidth": 4},
+          {"kind": "rect", "x": 24, "y": 24, "width": 48, "height": 48, "fill": "none", "stroke": "primary", "strokeWidth": 2},
+          {"kind": "polyline", "points": "34,50 44,60 64,36", "fill": "none", "stroke": "primary", "strokeWidth": 6, "round": true}
+        ]}
+      ],
+      "counterfoil": [
+        {"el": "drawing", "viewBox": "0 0 96 96", "shapes": [
+          {"kind": "rect", "x": 8, "y": 24, "width": 80, "height": 48, "fill": "none", "stroke": "foreground", "strokeWidth": 2},
+          {"kind": "line", "x1": 64, "y1": 24, "x2": 64, "y2": 72, "stroke": "foreground", "strokeWidth": 2, "strokeDasharray": "3 4"},
+          {"kind": "line", "x1": 18, "y1": 40, "x2": 54, "y2": 40, "stroke": "border", "strokeWidth": 3},
+          {"kind": "line", "x1": 18, "y1": 54, "x2": 42, "y2": 54, "stroke": "border", "strokeWidth": 3},
+          {"kind": "rect", "x": 71, "y": 40, "width": 10, "height": 14, "fill": "primary", "stroke": "none"}
+        ]}
+      ]
+    },
+    "notFound": [
+      {"el": "section", "class": "max-w-xl mx-auto px-6 py-20", "children": [
+        {"el": "use", "view": "counterfoil"},
+        {"el": "p", "class": "@marginLabel mt-8", "text": "Not on file"},
+        {"el": "h1", "class": "@headlineSentence mt-3", "text": "There's no page at this address."},
+        {"el": "p", "class": "text-lede text-muted-foreground mt-5", "text": "The link may be old, or the request it pointed to was never raised here. Sign in and look it up from your own list."},
+        {"el": "div", "class": "mt-8", "children": [
+          {"el": "a", "to": "sign-in", "class": "@stampButton", "children": [{"el": "icon", "icon": "KeyRound"}, "Go to sign in"]}
+        ]}
+      ]}
+    ]
+  }
+}

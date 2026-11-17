@@ -1,0 +1,70 @@
+{
+  "kind": "stateMachine",
+  "name": "loanFlow",
+  "label": "Loan",
+  "subject": "Loan",
+  "initial": "ON_LOAN",
+  "states": ["ON_LOAN", "OVERDUE", "RETURNED", "LOST"],
+  "final": ["RETURNED", "LOST"],
+  "transitions": [
+    {
+      "action": "markOverdue",
+      "label": "Mark overdue",
+      "from": "ON_LOAN",
+      "to": "OVERDUE",
+      "roles": "LIBRARIAN|system",
+      "effects": [
+        {"notify": {
+          "to": "$row.member",
+          "title": "A gentle reminder: your loan is overdue",
+          "body": "Please bring the book back when you can. There is no fine.",
+          "kind": "loans"
+        }},
+        {"notify": {"to": {"roles": ["LIBRARIAN"]}, "title": "A loan became overdue", "kind": "loans"}}
+      ],
+      "timeout": {"after": "P1D", "since": "dueOn"}
+    },
+    {"action": "returnBook", "label": "Receive return", "from": ["ON_LOAN", "OVERDUE"], "to": "RETURNED", "roles": "LIBRARIAN", "effects": [
+      {"set": {"returnedOn": "$now"}},
+      {"adjust": "Book", "id": "$row.book", "field": "copiesAvailable", "by": 1, "message": "Could not restore the copy"}
+    ]},
+    {"action": "markLost", "label": "Mark lost", "from": ["ON_LOAN", "OVERDUE"], "to": "LOST", "roles": "LIBRARIAN", "pre": {"requireNote": "What happened to the book?"}, "ui": {"danger": true}}
+  ],
+  "procedures": [
+    {
+      "name": "lend",
+      "label": "Lend a book",
+      "roles": "LIBRARIAN",
+      "input": {"book": {"type": "ref", "entity": "Book", "required": true, "label": "Book"}, "member": {"type": "ref", "entity": "User", "where": {"role": "MEMBER"}, "required": true, "label": "Member"}, "borrowedOn": {
+        "type": "date",
+        "label": "Borrowed on"
+      }},
+      "steps": [
+        {"adjust": "Book", "id": "$input.book", "field": "copiesAvailable", "by": -1, "min": 0, "message": "No copy of this book is available"},
+        {
+          "create": "Loan",
+          "data": {"book": "$input.book", "member": "$input.member", "borrowedOn": {"coalesce": ["$input.borrowedOn", "$now"]}, "dueOn": {"shift": [{"coalesce": ["$input.borrowedOn", "$now"]}, "P14D"]}, "renewals": 0},
+          "as": "loan"
+        }
+      ],
+      "returns": {"id": "$loan.id", "message": "Book lent."}
+    },
+    {
+      "name": "renew",
+      "label": "Renew",
+      "subject": "Loan",
+      "roles": "LIBRARIAN|MEMBER",
+      "when": ["ON_LOAN"],
+      "pre": {"where": [
+        {"test": {"any": [{"$row.renewals": {"isNull": true}}, {"$row.renewals": {"lt": 2}}]}, "message": "A loan can be renewed at most twice"}
+      ]},
+      "steps": [
+        {"set": {
+          "renewals": {"add": [{"coalesce": ["$row.renewals", 0]}, 1]},
+          "dueOn": {"shift": ["$row.dueOn", "P14D"]}
+        }}
+      ],
+      "ui": {"successToast": "Renewed for 14 more days."}
+    }
+  ]
+}

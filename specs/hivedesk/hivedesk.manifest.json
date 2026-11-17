@@ -1,0 +1,1278 @@
+{
+  "version": 2,
+  "app": {"name": "hivedesk", "title": "Hive Desk", "description": "Desk and meeting-room booking, check-in and monthly invoicing for Hive Works coworking space in Manchester.", "currency": "GBP", "locale": "en-GB", "timezone": "Europe/London", "dev": {"webPort": 5660, "apiPort": 5661}},
+  "backend": {
+    "roles": [
+      {"name": "MEMBER", "label": "Member", "staff": false, "description": "Coworking member who books desks and meeting rooms, sees their bookings and monthly invoices."},
+      {"name": "FRONT_DESK", "label": "Front desk", "staff": true, "description": "Runs the day at reception: confirms requests, checks members in, marks no-shows, takes payments."},
+      {"name": "MANAGER", "label": "Manager", "staff": true, "description": "Runs Hive Works: invites front desk staff, manages desks, rooms, plans and invoices, watches occupancy and revenue."}
+    ],
+    "scopes": [
+      {"role": "MEMBER", "principal": "MemberProfile", "userField": "user", "entities": [{"entity": "Invoice", "via": "member"}, {"entity": "Booking", "via": "member"}]}
+    ],
+    "entities": [
+      {
+        "model": "Desk",
+        "label": ["code"],
+        "fields": {"code": "string!unique", "zone": "string", "hasMonitor": "boolean=false", "active": "boolean=true", "lockedAt": "datetime?"},
+        "system": ["lockedAt"],
+        "api": {"list": "MEMBER|FRONT_DESK|MANAGER", "detail": "MEMBER|FRONT_DESK|MANAGER", "create": "MANAGER", "update": "MANAGER", "delete": "MANAGER"},
+        "ui": {"list": ["code", "zone", "hasMonitor", "active"], "form": ["code", "zone", "hasMonitor", "active"], "search": ["code", "zone"], "filters": {"zone": {"field": "zone", "op": "eq"}}}
+      },
+      {
+        "model": "MembershipPlan",
+        "label": ["name"],
+        "fields": {"name": "string!unique", "monthlyFee": "money", "description": "text?", "active": "boolean=true"},
+        "api": {"list": "MEMBER|FRONT_DESK|MANAGER", "detail": "MEMBER|FRONT_DESK|MANAGER", "create": "MANAGER", "update": "MANAGER", "delete": "MANAGER"},
+        "ui": {"list": ["name", "monthlyFee", "active"], "form": ["name", "monthlyFee", "description", "active"], "search": ["name"], "public": ["name", "monthlyFee", "description"], "publicKey": "name"},
+        "publicWhere": {"active": [true]}
+      },
+      {
+        "model": "MemberProfile",
+        "label": ["fullName"],
+        "fields": {
+          "user": {"relation": "User", "onDelete": "Cascade", "optional": true, "unique": true},
+          "fullName": "string",
+          "email": "email!unique",
+          "phone": "phone?",
+          "company": "string?",
+          "plan": {"relation": "MembershipPlan", "onDelete": "SetNull", "optional": true, "inverse": "members"},
+          "joinedOn": "date=today",
+          "openRoomBookings": "int=0"
+        },
+        "system": ["openRoomBookings"],
+        "api": {"list": "FRONT_DESK|MANAGER", "detail": "MEMBER|FRONT_DESK|MANAGER", "update": "MEMBER|FRONT_DESK|MANAGER", "delete": "MANAGER"},
+        "ui": {"list": ["fullName", "company", "plan", "email", "phone", "joinedOn"], "form": ["fullName", "phone", "company", "plan"], "search": ["fullName", "email", "company"]},
+        "detail": {"include": {
+          "bookings": ["kind", "startsAt", "endsAt", "state"],
+          "invoices": ["number", "periodStart", "total", "state"]
+        }}
+      },
+      {
+        "model": "Room",
+        "label": ["name"],
+        "fields": {"name": "string!unique", "capacity": "int", "hourlyPrice": "money", "amenities": "string[]", "photo": "image?", "active": "boolean=true", "lockedAt": "datetime?"},
+        "system": ["lockedAt"],
+        "api": {"list": "MEMBER|FRONT_DESK|MANAGER", "detail": "MEMBER|FRONT_DESK|MANAGER", "create": "MANAGER", "update": "MANAGER", "delete": "MANAGER"},
+        "ui": {"list": ["photo", "name", "capacity", "hourlyPrice", "active"], "form": ["name", "capacity", "hourlyPrice", "amenities", "photo", "active"], "search": ["name"], "public": ["name", "capacity", "hourlyPrice", "amenities", "photo"], "publicKey": "name"},
+        "publicWhere": {"active": [true]}
+      },
+      {
+        "model": "Invoice",
+        "label": ["number"],
+        "fields": {"number": "string!unique", "member": {"relation": "MemberProfile", "onDelete": "Restrict", "inverse": "invoices"}, "periodStart": "date", "periodEnd": "date", "planFee": "money=0", "roomCharges": "money=0", "total": "money=0", "dueOn": "date", "paidOn": "date?", "voidReason": "text?", "issuedAt": "datetime?"},
+        "system": ["number", "total", "paidOn", "issuedAt", "voidReason"],
+        "numbering": {"field": "number", "prefix": "INV-", "pad": 4, "start": 1},
+        "unique": [["member", "periodStart"]],
+        "api": {"list": "MEMBER|FRONT_DESK|MANAGER", "detail": "MEMBER|FRONT_DESK|MANAGER", "create": "MANAGER", "update": "MANAGER"},
+        "invariants": [
+          {"test": {"$row.periodEnd": {"gte": "$row.periodStart"}}, "message": "The period end can't be before its start"}
+        ],
+        "hooks": {"afterWrite": [{"set": {"total": {"add": ["$row.planFee", "$row.roomCharges"]}}}]},
+        "ui": {"list": ["number", "member", "periodStart", "total", "dueOn", "state"], "form": ["member", "periodStart", "periodEnd", "planFee", "roomCharges", "dueOn"], "search": ["number"], "dateField": "periodStart"}
+      },
+      {
+        "model": "Booking",
+        "label": ["kind", "startsAt"],
+        "fields": {"member": {"relation": "MemberProfile", "onDelete": "Restrict", "inverse": "bookings"}, "kind": {"values": ["DESK", "ROOM"]}, "desk": {"relation": "Desk", "onDelete": "SetNull", "optional": true, "inverse": "bookings"}, "room": {"relation": "Room", "onDelete": "SetNull", "optional": true, "inverse": "bookings"}, "startsAt": "datetime", "endsAt": "datetime", "price": "money?", "checkedInAt": "datetime?", "cancelledAt": "datetime?", "cancelReason": "text?", "note": "text?", "invoice": {
+          "relation": "Invoice",
+          "onDelete": "SetNull",
+          "optional": true,
+          "inverse": "bookings"
+        }},
+        "system": ["checkedInAt", "cancelledAt", "invoice"],
+        "unique": [["room", "startsAt"], ["desk", "startsAt"]],
+        "indexes": [["room", "startsAt"], ["desk", "startsAt"], ["member", "startsAt"]],
+        "api": {"list": "MEMBER|FRONT_DESK|MANAGER", "detail": "MEMBER|FRONT_DESK|MANAGER", "create": "FRONT_DESK|MANAGER", "update": "FRONT_DESK|MANAGER"},
+        "invariants": [
+          {"test": {"$row.endsAt": {"gt": "$row.startsAt"}}, "message": "The booking must end after it starts"},
+          {"test": {"any": [{"$row.kind": "DESK"}, {"$row.room": {"isNull": false}}]}, "message": "A room booking needs a room"},
+          {"test": {"any": [{"$row.kind": "ROOM"}, {"$row.desk": {"isNull": false}}]}, "message": "A desk booking needs a desk"}
+        ],
+        "ui": {"list": ["member", "kind", "desk", "room", "startsAt", "endsAt", "price", "state"], "form": ["member", "kind", "desk", "room", "startsAt", "endsAt", "note"], "search": ["note"], "dateField": "startsAt"}
+      }
+    ],
+    "auth": {"reset": true, "verify": "MEMBER", "invite": {"by": "MANAGER", "roles": "FRONT_DESK|MANAGER"}, "twoFactor": true, "magicLink": false, "deleteAccount": true, "admin": "MANAGER"}
+  },
+  "frontend": {
+    "theme": {"preset": "nature", "font": "geist", "mode": "dark", "radius": "lg"},
+    "brand": {"name": "Hive Desk", "tagline": "Desks and rooms at Hive Works, Manchester", "logoIcon": "Hexagon"},
+    "design": {
+      "colors": {"background": "#EDF1EF", "foreground": "#121815", "primary": "#16201B", "primaryForeground": "#FFFFFF", "card": "#FFFFFF", "muted": "#E6EBE7", "mutedForeground": "#536059", "accent": "#00875A", "border": "#CCD5CF", "dark": {
+        "background": "#0E1210",
+        "foreground": "#E8EDE9",
+        "primary": "#2EE89A",
+        "primaryForeground": "#06130C",
+        "card": "#151B18",
+        "muted": "#1C2420",
+        "mutedForeground": "#9AA8A0",
+        "accent": "#2EE89A",
+        "border": "#2A342F"
+      }},
+      "typography": {"heading": "gloock", "body": "geist", "headingWeight": 400, "headingCase": "normal", "headingTracking": "tight", "labels": "upper", "scale": "large"},
+      "shape": {"corners": "rounded", "buttons": "rounded", "shadows": "crisp", "radius": "md"},
+      "spacing": "airy",
+      "header": {"layout": "classic", "logo": "wordmark"},
+      "footer": {"tone": "dark"},
+      "console": {"nav": "topbar", "sidebar": "dark"},
+      "styles": {"cellCode": "font-mono text-xs uppercase tracking-[0.18em] text-muted-foreground", "cellCodeLive": "@cellCode text-accent", "stampCard": "hive-stamp rounded-lg border-2 border-foreground bg-card text-card-foreground p-6", "nowBooking": "@stampCard p-8 sm:p-10 flex flex-col gap-6", "queueRail": "flex flex-col divide-y divide-border border-l-2 border-foreground pl-5", "queueRow": "py-3 flex items-baseline justify-between gap-4 text-sm", "sheetRow": "grid grid-cols-[10rem_1fr] gap-4 py-3 border-b border-border text-sm", "monoFigure": "font-mono tabular-nums text-foreground", "moneyFigure": "@monoFigure text-right", "launchTile": "@stampCard p-5 flex flex-col gap-3 hover:-translate-x-0.5 hover:-translate-y-0.5 transition-transform", "crumbBar": "bg-background text-foreground border-b-2 border-foreground", "splitHeader": "bg-background text-foreground border-b border-border", "dockBar": "hive-stamp bg-card text-foreground border-2 border-foreground rounded-full", "formBand": "bg-muted py-14", "signedNote": "font-[family-name:var(--font-heading)] text-2xl leading-snug text-foreground", "signedName": "@cellCode mt-3", "statusStrip": "@cellCode border-t border-border py-3 px-6 bg-background", "slotTime": "font-mono tabular-nums text-sm", "roomHeading": "text-title font-[family-name:var(--font-heading)] text-foreground"},
+      "elements": {
+        "pageHeader": {"variant": "standard", "parts": {
+          "eyebrow": "@cellCodeLive",
+          "title": "font-[family-name:var(--font-heading)] text-foreground",
+          "lead": "text-muted-foreground max-w-2xl"
+        }},
+        "field": {"variant": "stacked", "parts": {
+          "label": "font-mono text-[11px] uppercase tracking-[0.16em] text-muted-foreground",
+          "control": "bg-background border-border focus-visible:ring-ring",
+          "hint": "text-muted-foreground"
+        }},
+        "card": {"variant": "overlay", "parts": {
+          "root": "hive-stamp border-2 border-foreground",
+          "title": "font-[family-name:var(--font-heading)]",
+          "meta": "font-mono text-xs uppercase tracking-widest",
+          "badge": "bg-primary text-primary-foreground font-mono"
+        }},
+        "facts": {"variant": "list", "parts": {
+          "item": "border-b border-border",
+          "label": "@cellCode",
+          "value": "text-foreground"
+        }},
+        "status": {"variant": "dot", "parts": {"text": "font-mono text-xs uppercase tracking-widest"}},
+        "emptyState": {"variant": "dashed", "parts": {
+          "root": "border-2 border-dashed border-border bg-card",
+          "icon": "text-accent",
+          "title": "font-[family-name:var(--font-heading)] text-foreground",
+          "text": "text-muted-foreground"
+        }},
+        "dataTable": {"variant": "lined", "parts": {
+          "head": "font-mono text-[11px] uppercase tracking-[0.16em] text-muted-foreground",
+          "row": "border-border hover:bg-muted data-[state=selected]:bg-foreground data-[state=selected]:text-background",
+          "number": "font-mono tabular-nums",
+          "toolbar": "border-b border-border"
+        }},
+        "tabs": {"variant": "segmented", "parts": {
+          "list": "bg-muted border border-border",
+          "tab": "font-mono text-xs data-[state=active]:bg-foreground data-[state=active]:text-background",
+          "count": "font-mono"
+        }},
+        "calendar": {"variant": "year", "parts": {
+          "header": "font-[family-name:var(--font-heading)] text-foreground",
+          "month": "font-mono text-xs uppercase tracking-widest text-muted-foreground",
+          "day": "font-mono tabular-nums data-[state=selected]:bg-foreground data-[state=selected]:text-background",
+          "heat": "bg-primary",
+          "today": "ring-2 ring-accent"
+        }},
+        "gallery": {"variant": "mosaic", "parts": {
+          "tile": "border-2 border-foreground rounded-lg overflow-hidden",
+          "caption": "font-mono text-xs uppercase tracking-widest",
+          "counter": "font-mono"
+        }},
+        "schedule": {"variant": "timeline", "parts": {
+          "toolbar": "border-b-2 border-foreground",
+          "laneHead": "font-[family-name:var(--font-heading)] text-foreground",
+          "hours": "font-mono text-[11px] text-muted-foreground",
+          "event": "bg-card text-foreground border-2 border-foreground hive-stamp-sm font-mono text-xs data-[state=selected]:bg-foreground data-[state=selected]:text-background",
+          "now": "bg-accent"
+        }},
+        "filters": {"variant": "rail", "parts": {
+          "panel": "bg-card border-r border-border",
+          "title": "@cellCode",
+          "chip": "font-mono text-xs data-[state=on]:bg-foreground data-[state=on]:text-background"
+        }},
+        "chart": {"variant": "split", "parts": {
+          "title": "font-[family-name:var(--font-heading)] text-foreground",
+          "total": "font-mono tabular-nums text-foreground",
+          "bar": "fill-primary",
+          "axis": "font-mono text-[11px] text-muted-foreground",
+          "period": "font-mono text-xs"
+        }},
+        "band": {"parts": {"root": "bg-muted"}},
+        "figures": {"variant": "ruled", "parts": {
+          "item": "border-border",
+          "label": "@cellCode",
+          "value": "font-mono tabular-nums text-foreground",
+          "delta": "font-mono text-accent"
+        }},
+        "brand": {"variant": "inline", "parts": {
+          "mark": "text-accent",
+          "wordmark": "font-[family-name:var(--font-heading)] text-foreground tracking-tight",
+          "tagline": "font-mono text-muted-foreground"
+        }},
+        "navLinks": {"variant": "underline", "parts": {
+          "link": "text-muted-foreground hover:text-foreground data-[state=active]:text-foreground",
+          "badge": "bg-foreground text-background font-mono"
+        }},
+        "accountMenu": {
+          "variant": "face",
+          "parts": {"face": "bg-accent text-primary-foreground font-mono text-xs", "panel": "bg-card text-card-foreground border-2 border-foreground", "who": "font-mono text-xs text-muted-foreground"},
+          "face": "circle",
+          "panel": "dropdown",
+          "signedOut": "links"
+        },
+        "mobileNav": {"variant": "sheet", "parts": {
+          "panel": "bg-background text-foreground",
+          "link": "text-foreground font-[family-name:var(--font-heading)]",
+          "note": "font-mono text-muted-foreground"
+        }},
+        "board": {"variant": "list", "parts": {
+          "column": "border-t-2 border-foreground",
+          "columnTitle": "font-[family-name:var(--font-heading)] text-foreground",
+          "count": "font-mono text-accent",
+          "card": "bg-card border-b border-border font-mono text-sm hover:bg-muted",
+          "due": "font-mono tabular-nums text-muted-foreground"
+        }},
+        "gantt": {"variant": "lanes", "parts": {
+          "lane": "border-b border-border",
+          "bar": "bg-card text-foreground border-2 border-foreground data-[state=selected]:bg-foreground data-[state=selected]:text-background",
+          "barName": "font-mono text-xs",
+          "today": "bg-accent",
+          "tick": "font-mono text-[11px] text-muted-foreground"
+        }},
+        "notificationCenter": {"variant": "cards", "parts": {
+          "item": "bg-card border-2 border-foreground hive-stamp-sm",
+          "kind": "@cellCode",
+          "itemTitle": "text-foreground",
+          "time": "font-mono text-xs text-muted-foreground",
+          "unreadDot": "bg-accent"
+        }},
+        "headerBar": {"variant": "sticky", "parts": {"root": "bg-background text-foreground border-border"}},
+        "sideBar": {"variant": "toggle", "parts": {"panel": "bg-card text-card-foreground border-border"}},
+        "slotPicker": {"variant": "chips", "parts": {
+          "day": "font-mono text-xs data-[state=selected]:bg-foreground data-[state=selected]:text-background",
+          "slot": "font-mono tabular-nums border-2 border-border hover:border-foreground data-[state=selected]:bg-foreground data-[state=selected]:text-background data-[state=selected]:border-foreground",
+          "groupLabel": "@cellCode",
+          "confirm": "@stampCard"
+        }},
+        "tabBar": {"variant": "floating", "parts": {
+          "root": "bg-card text-foreground border-2 border-foreground",
+          "tab": "text-muted-foreground data-[state=active]:bg-foreground data-[state=active]:text-background",
+          "badge": "bg-primary text-primary-foreground font-mono"
+        }},
+        "breadcrumbs": {"variant": "slash", "parts": {
+          "link": "font-mono text-xs uppercase tracking-widest text-muted-foreground hover:text-foreground",
+          "current": "font-mono text-xs uppercase tracking-widest text-foreground",
+          "separator": "text-accent"
+        }},
+        "launcher": {"variant": "tiles", "parts": {
+          "tile": "@launchTile",
+          "iconBox": "bg-foreground text-background rounded-md",
+          "label": "font-[family-name:var(--font-heading)] text-lg text-foreground",
+          "count": "font-mono text-accent"
+        }}
+      },
+      "page": {"wide": "max-w-7xl mx-auto px-5 sm:px-8 py-10", "narrow": "max-w-2xl mx-auto px-5 sm:px-8 py-12"},
+      "customCss": [".hive-stamp{box-shadow:5px 5px 0 0 var(--foreground);}", ".hive-stamp-sm{box-shadow:3px 3px 0 0 var(--foreground);}", ".dark .hive-stamp{box-shadow:5px 5px 0 0 color-mix(in oklab, var(--primary) 70%, transparent);}", ".dark .hive-stamp-sm{box-shadow:3px 3px 0 0 color-mix(in oklab, var(--primary) 60%, transparent);}"],
+      "density": "spacious",
+      "emphasis": "ink"
+    },
+    "auth": {
+      "signInPage": "sign-in",
+      "landing": {"MEMBER": "booking-mine", "FRONT_DESK": "booking-board", "MANAGER": "manager-dashboard"},
+      "registerPage": "join"
+    },
+    "surfaces": {
+      "entry": {"layout": "storefront", "access": "public", "basePath": "/", "home": "spaces", "chrome": {
+        "header": [
+          {"el": "headerBar", "variant": "sticky", "class": "@crumbBar", "children": [
+            {"el": "div", "class": "max-w-7xl mx-auto px-5 sm:px-8 h-16 grid grid-cols-[1fr_auto_1fr] items-center gap-4", "children": [
+              {"el": "div", "class": "flex items-center gap-3", "children": [
+                {"el": "mobileNav", "links": [
+                  {"label": "Rooms and plans", "to": "spaces", "exact": true},
+                  {"label": "Join Hive Works", "to": "join"},
+                  {"label": "Sign in", "to": "sign-in", "when": "signedOut"}
+                ]},
+                {"el": "navLinks", "links": [
+                  {"label": "Rooms and plans", "to": "spaces", "exact": true},
+                  {"label": "Join", "to": "join", "when": "signedOut"}
+                ]}
+              ]},
+              {"el": "brand", "variant": "inline"},
+              {"el": "div", "class": "flex items-center justify-end gap-3", "children": [
+                {"el": "accountMenu", "variant": "face", "face": "circle", "panel": "dropdown", "signedOut": "links"},
+                {"el": "a", "to": "booking-mine", "roles": "MEMBER", "class": "hidden sm:inline-flex rounded-md bg-primary text-primary-foreground px-4 py-2 text-sm font-medium", "text": "My bookings"}
+              ]}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "border-t-2 border-foreground bg-background", "children": [
+            {"el": "div", "class": "max-w-3xl mx-auto px-5 sm:px-8 py-14", "children": [
+              {"el": "p", "class": "@signedNote", "text": "We built Hive Works for people who need a proper desk on a Tuesday and a quiet room for one call on a Thursday. Book what you need; we'll have it ready when you walk in."},
+              {"el": "p", "class": "@signedName", "text": "Helen Okafor — runs Hive Works, Manchester"}
+            ]},
+            {"el": "div", "class": "@statusStrip", "children": [
+              {"el": "div", "class": "max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-3", "children": [
+                {"el": "smallPrint", "variant": "inline"},
+                {"el": "themeToggle", "variant": "text"}
+              ]}
+            ]}
+          ]}
+        ]
+      }},
+      "member": {"layout": "account", "access": "MEMBER", "basePath": "/member", "home": "booking-mine", "menu": "member", "chrome": {
+        "frame": "dock",
+        "header": [
+          {"el": "headerBar", "variant": "static", "class": "bg-background text-foreground", "children": [
+            {"el": "div", "class": "max-w-7xl mx-auto px-5 sm:px-8 pt-6 pb-3 flex items-end justify-between gap-4 border-b-2 border-foreground", "children": [
+              {"el": "div", "class": "flex flex-col gap-1", "children": [
+                {"el": "span", "class": "@cellCodeLive", "text": "Hive Works · Manchester"},
+                {"el": "brand", "variant": "name"}
+              ]},
+              {"el": "div", "class": "flex items-center gap-3", "children": [
+                {"el": "themeToggle", "variant": "icon"},
+                {"el": "accountMenu", "variant": "face", "face": "circle", "panel": "dropdown"}
+              ]}
+            ]}
+          ]},
+          {"el": "tabBar", "variant": "floating", "menu": "member"}
+        ]
+      }},
+      "desk": {"layout": "console", "access": "FRONT_DESK|MANAGER", "basePath": "/desk", "home": "booking-board", "menu": "desk", "chrome": {
+        "header": [
+          {"el": "headerBar", "variant": "sticky", "class": "@crumbBar", "children": [
+            {"el": "div", "class": "max-w-7xl mx-auto px-5 sm:px-8 h-14 flex items-center gap-5", "children": [
+              {"el": "brand", "variant": "inline", "home": "booking-board"},
+              {"el": "span", "class": "h-5 w-px bg-border hidden sm:block"},
+              {"el": "breadcrumbs", "variant": "slash", "class": "min-w-0 flex-1 @cellCode"},
+              {"el": "div", "class": "flex items-center gap-3", "children": [
+                {"el": "accountMenu", "variant": "face", "face": "circle", "panel": "dropdown", "theme": true}
+              ]}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "div", "class": "@statusStrip", "children": [
+            {"el": "div", "class": "max-w-7xl mx-auto flex flex-wrap justify-between gap-2", "children": [
+              {"el": "span", "text": "Hive Works · Front desk · Manchester"},
+              {"el": "span", "text": "Signed in as {$user.fullName}"}
+            ]}
+          ]}
+        ]
+      }},
+      "manage": {"layout": "console", "access": "MANAGER", "basePath": "/manage", "home": "manager-dashboard", "menu": "manage", "chrome": {
+        "header": [
+          {"el": "headerBar", "variant": "static", "class": "@crumbBar", "children": [
+            {"el": "div", "class": "max-w-7xl mx-auto px-5 sm:px-8 h-14 flex items-center gap-4", "children": [
+              {"el": "brand", "variant": "mark", "home": "manager-dashboard"},
+              {"el": "span", "class": "@cellCode hidden sm:inline", "text": "Manage"},
+              {"el": "breadcrumbs", "class": "min-w-0 flex-1"},
+              {"el": "accountMenu", "variant": "face", "face": "circle", "panel": "dropdown", "signedOut": "links"}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "div", "class": "@statusStrip", "children": [
+            {"el": "div", "class": "max-w-7xl mx-auto flex justify-between gap-4", "children": [
+              {"el": "span", "text": "Hive Works · 1 location · Manchester"},
+              {"el": "span", "text": "Manager"}
+            ]}
+          ]}
+        ]
+      }}
+    },
+    "navbar": {"account": {
+      "signedOut": [{"label": "Sign in", "page": "sign-in", "icon": "KeyRound"}],
+      "byRole": {
+        "MEMBER": [
+          {"label": "Your profile", "page": "member-profile", "icon": "IdCard"},
+          {"label": "Notifications", "page": "member-inbox", "icon": "BellRing"}
+        ],
+        "FRONT_DESK": [
+          {"label": "Your account", "page": "desk-profile", "icon": "Settings"},
+          {"label": "Notifications", "page": "desk-inbox", "icon": "BellRing"}
+        ],
+        "MANAGER": [{"label": "Your account", "page": "manager-profile", "icon": "Settings"}]
+      }
+    }},
+    "footer": {"note": "© Hive Works, Manchester", "about": "Desks and meeting rooms for Manchester's independent workers."},
+    "menus": {
+      "member": [
+        {"label": "Book", "items": [
+          {"label": "My bookings", "page": "booking-mine", "icon": "CalendarCheck"},
+          {"label": "Book a room", "page": "booking-room", "icon": "DoorOpen"},
+          {"label": "Book a desk", "page": "booking-desk", "icon": "Armchair"},
+          {"label": "Invoices", "page": "my-invoices", "icon": "Receipt"}
+        ]}
+      ],
+      "desk": [
+        {"label": "Today", "items": [
+          {"label": "Today at the desk", "page": "booking-board", "icon": "ClipboardList", "badge": {"entity": "Booking", "states": ["REQUESTED"]}},
+          {"label": "Room schedule", "page": "room-schedule", "icon": "GanttChart"},
+          {"label": "All bookings", "page": "bookings", "icon": "CalendarDays"},
+          {"label": "New booking", "page": "booking-new", "icon": "CalendarPlus"}
+        ]},
+        {"label": "Members", "items": [
+          {"label": "Members", "page": "members", "icon": "Users"},
+          {"label": "Invoices", "page": "invoices", "icon": "Receipt"}
+        ]}
+      ],
+      "manage": [
+        {"label": "Overview", "items": [
+          {"label": "Occupancy and revenue", "page": "manager-dashboard", "icon": "ChartColumn"},
+          {"label": "Today at the desk", "page": "booking-board", "icon": "ClipboardList"},
+          {"label": "Invoices", "page": "invoices", "icon": "Receipt"}
+        ]},
+        {"label": "Space", "items": [
+          {"label": "Desks", "page": "desks", "icon": "Armchair"},
+          {"label": "Meeting rooms", "page": "rooms", "icon": "DoorOpen"},
+          {"label": "Plans", "page": "plans", "icon": "Layers"}
+        ]},
+        {"label": "Team", "items": [
+          {"label": "People", "page": "people", "icon": "UsersRound"},
+          {"label": "Members", "page": "members", "icon": "Users"}
+        ]}
+      ]
+    },
+    "labels": {
+      "entities": {"MembershipPlan": {"name": "Plan", "plural": "Plans", "icon": "Layers"}, "MemberProfile": {"name": "Member", "plural": "Members", "icon": "Users"}, "Desk": {"name": "Desk", "plural": "Desks", "icon": "Armchair"}, "Room": {"name": "Meeting room", "plural": "Meeting rooms", "icon": "DoorOpen"}, "Booking": {"name": "Booking", "plural": "Bookings", "icon": "CalendarCheck"}, "Invoice": {"name": "Invoice", "plural": "Invoices", "icon": "Receipt"}},
+      "states": {
+        "bookingFlow": {"REQUESTED": {"text": "Requested", "tone": "warning", "icon": "Hourglass"}, "CONFIRMED": {"text": "Confirmed", "tone": "info", "icon": "BadgeCheck"}, "CHECKED_IN": {"text": "Checked in", "tone": "primary", "icon": "LogIn"}, "COMPLETED": {"text": "Completed", "tone": "success", "icon": "CircleCheck"}, "CANCELLED": {"text": "Cancelled", "tone": "muted", "icon": "CircleX"}, "NO_SHOW": {"text": "No-show", "tone": "danger", "icon": "UserX"}},
+        "invoiceFlow": {"DRAFT": {"text": "Draft", "tone": "muted", "icon": "FilePen"}, "ISSUED": {"text": "Issued", "tone": "info", "icon": "Send"}, "PAID": {"text": "Paid", "tone": "success", "icon": "BadgeCheck"}, "VOID": {"text": "Void", "tone": "danger", "icon": "Ban"}}
+      },
+      "enums": {"Booking.kind": {
+        "DESK": {"text": "Desk", "icon": "Armchair"},
+        "ROOM": {"text": "Room", "icon": "DoorOpen"}
+      }},
+      "fields": {"Room.hourlyPrice": "Hourly price", "Desk.hasMonitor": "Has monitor", "Desk.active": "In service", "Room.active": "In service", "MembershipPlan.active": "Offered", "MembershipPlan.monthlyFee": "Monthly fee"}
+    },
+    "pages": [
+      {"id": "spaces", "surface": "entry", "path": "/", "title": "Hive Works", "layout": "wide", "view": [
+        {"el": "section", "class": "grid gap-10 lg:grid-cols-[1.5fr_1fr] items-end pb-14 border-b-2 border-foreground", "children": [
+          {"el": "div", "class": "flex flex-col gap-5", "children": [
+            {"el": "p", "class": "@cellCodeLive", "text": "Hive Works · Manchester"},
+            {"el": "h1", "class": "text-display font-[family-name:var(--font-heading)] max-w-3xl", "text": "A desk for the day, a room by the hour, booked from your phone."},
+            {"el": "p", "class": "text-lede text-muted-foreground max-w-2xl", "text": "Members pick a free desk or a meeting room slot, the front desk confirms it, and you're checked in when you arrive. Room time and your plan fee come together on one invoice each month."}
+          ]},
+          {"el": "div", "class": "@stampCard flex flex-col gap-4", "children": [
+            {"el": "use", "view": "hexCell"},
+            {"el": "dl", "class": "flex flex-col", "children": [
+              {"el": "div", "class": "@queueRow border-b border-border", "children": [
+                {"el": "dt", "class": "@cellCode", "text": "Rooms"},
+                {"el": "dd", "class": "@monoFigure", "text": "Hourly price × hours"}
+              ]},
+              {"el": "div", "class": "@queueRow border-b border-border", "children": [
+                {"el": "dt", "class": "@cellCode", "text": "Desks"},
+                {"el": "dd", "class": "@monoFigure", "text": "Booked by the day"}
+              ]},
+              {"el": "div", "class": "@queueRow", "children": [
+                {"el": "dt", "class": "@cellCode", "text": "Billing"},
+                {"el": "dd", "class": "@monoFigure", "text": "Monthly invoice"}
+              ]}
+            ]},
+            {"el": "a", "to": "join", "when": "signedOut", "class": "inline-flex justify-center rounded-md bg-primary text-primary-foreground px-5 py-2.5 text-sm font-medium", "text": "Join Hive Works"}
+          ]}
+        ]},
+        {"el": "section", "id": "rooms", "class": "py-16 flex flex-col gap-8", "children": [
+          {"el": "div", "class": "flex flex-wrap items-baseline justify-between gap-4", "children": [
+            {"el": "h2", "class": "@roomHeading", "text": "The meeting rooms"},
+            {"el": "p", "class": "@cellCode", "text": "Price per hour · inc. VAT"}
+          ]},
+          {
+            "el": "each",
+            "tag": "ul",
+            "class": "flex flex-col border-t-2 border-foreground",
+            "source": {"entity": "Room", "public": true, "sort": "name:asc", "limit": 50},
+            "as": "r",
+            "empty": [
+              {"el": "emptyState", "icon": "DoorOpen", "title": "No rooms are open for booking just now", "text": "Join anyway: desks are booked by the day, and rooms show here as soon as they're back in service.", "action": {"label": "Join Hive Works", "to": "join"}}
+            ],
+            "children": [
+              {"el": "li", "class": "grid grid-cols-[5rem_1fr_auto] sm:grid-cols-[8rem_1fr_7rem_8rem] gap-4 sm:gap-6 items-center py-5 border-b border-border", "children": [
+                {"el": "div", "class": "aspect-[4/3] overflow-hidden rounded-md bg-muted flex items-center justify-center", "children": [{"el": "use", "view": "hexCell"}]},
+                {"el": "div", "class": "flex flex-col gap-2", "children": [
+                  {"el": "h3", "class": "text-xl font-[family-name:var(--font-heading)]", "text": "{$r.name}"}
+                ]},
+                {"el": "p", "class": "hidden sm:block @cellCode", "text": "Seats {$r.capacity}"},
+                {"el": "p", "class": "@moneyFigure text-lg", "text": "{money:$r.hourlyPrice}"}
+              ]}
+            ]
+          }
+        ]},
+        {"el": "band", "tone": "ink", "pad": "lg", "label": "Membership plans", "children": [
+          {"el": "div", "id": "plans", "class": "grid gap-10 lg:grid-cols-[1fr_2fr]", "children": [
+            {"el": "div", "class": "flex flex-col gap-4", "children": [
+              {"el": "h2", "class": "text-title font-[family-name:var(--font-heading)]", "text": "Plans, paid monthly"},
+              {"el": "p", "class": "text-muted-foreground", "text": "Your plan fee goes on your monthly invoice alongside any room hours you've used. Pick a plan once you've joined."}
+            ]},
+            {
+              "el": "each",
+              "tag": "ul",
+              "class": "flex flex-col border-t border-border",
+              "source": {"entity": "MembershipPlan", "public": true, "sort": "monthlyFee:asc", "limit": 20},
+              "as": "p",
+              "empty": [
+                {"el": "p", "class": "py-6", "text": "Plans are being updated. Join now and choose yours from your profile when they're back."}
+              ],
+              "children": [
+                {"el": "li", "class": "grid grid-cols-[1fr_auto] gap-6 py-5 border-b border-border", "children": [
+                  {"el": "div", "class": "flex flex-col gap-1", "children": [
+                    {"el": "h3", "class": "text-lg font-medium", "text": "{$p.name}"},
+                    {"el": "p", "when": {"$p.description": {"isNull": false}}, "class": "text-sm opacity-80 max-w-xl", "text": "{$p.description}"}
+                  ]},
+                  {"el": "div", "class": "flex flex-col items-end", "children": [
+                    {"el": "p", "class": "font-mono tabular-nums text-right text-lg", "text": "{money:$p.monthlyFee}"},
+                    {"el": "p", "class": "text-xs uppercase tracking-[0.18em] opacity-70", "text": "a month"}
+                  ]}
+                ]}
+              ]
+            }
+          ]}
+        ]},
+        {"el": "section", "class": "py-16 grid gap-6 sm:grid-cols-[1fr_auto] items-center", "children": [
+          {"el": "p", "class": "text-title font-[family-name:var(--font-heading)] max-w-2xl", "text": "Already a member? Your bookings and invoices are waiting."},
+          {"el": "div", "class": "flex items-center gap-5", "children": [
+            {"el": "a", "to": "sign-in", "when": "signedOut", "class": "text-sm underline underline-offset-4", "text": "Sign in"},
+            {"el": "a", "to": "join", "when": "signedOut", "class": "rounded-md bg-primary text-primary-foreground px-5 py-2.5 text-sm font-medium", "text": "Join"},
+            {"el": "a", "to": "booking-mine", "roles": "MEMBER", "class": "rounded-md bg-primary text-primary-foreground px-5 py-2.5 text-sm font-medium", "text": "Go to my bookings"}
+          ]}
+        ]}
+      ]},
+      {"id": "sign-in", "surface": "entry", "path": "/sign-in", "title": "Sign in", "layout": "auth", "view": [
+        {"el": "section", "class": "min-h-screen flex items-center justify-center px-5 py-16", "children": [
+          {"el": "div", "class": "w-full max-w-sm flex flex-col gap-8", "children": [
+            {"el": "div", "class": "flex items-center justify-between", "children": [{"el": "brand", "variant": "inline"}, {"el": "use", "view": "keyTag"}]},
+            {"el": "p", "class": "text-lede text-muted-foreground", "text": "Desks and meeting rooms at Hive Works, Manchester."},
+            {"el": "form", "action": {"auth": "signIn"}},
+            {"el": "p", "class": "@cellCode", "children": [
+              "New here? ",
+              {"el": "a", "to": "join", "class": "text-foreground underline underline-offset-4", "text": "Join as a member"}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "join", "surface": "entry", "path": "/join", "title": "Join Hive Works", "layout": "auth", "view": [
+        {"el": "section", "class": "min-h-screen flex items-center justify-center px-5 py-16", "children": [
+          {"el": "div", "class": "w-full max-w-md flex flex-col gap-8", "children": [
+            {"el": "brand", "variant": "inline"},
+            {"el": "div", "class": "flex flex-col gap-3", "children": [
+              {"el": "h1", "class": "text-title font-[family-name:var(--font-heading)]", "text": "Join Hive Works"},
+              {"el": "p", "class": "text-muted-foreground", "text": "Make your member account, then book a desk for the day or a meeting room by the hour."}
+            ]},
+            {"el": "div", "class": "@stampCard", "children": [{"el": "form", "action": {"auth": "register"}, "submit": "Create my account"}]},
+            {"el": "p", "class": "@cellCode", "children": [
+              "Already a member? ",
+              {"el": "a", "to": "sign-in", "class": "text-foreground underline underline-offset-4", "text": "Sign in"}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "booking-mine", "surface": "member", "path": "/member", "title": "My bookings", "roles": "MEMBER", "layout": "wide", "view": [
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[1fr_20rem] items-start", "children": [
+          {"el": "div", "class": "flex flex-col gap-6", "children": [
+            {"el": "h1", "class": "@roomHeading", "text": "Your next booking"},
+            {
+              "el": "each",
+              "source": {"entity": "Booking", "filter": {"state": ["REQUESTED", "CONFIRMED", "CHECKED_IN"]}, "range": {"days": 90}, "sort": "startsAt:asc", "limit": 1},
+              "as": "n",
+              "live": 30,
+              "empty": [
+                {"el": "div", "class": "@stampCard flex flex-col items-start gap-4", "children": [
+                  {"el": "use", "view": "keyTag"},
+                  {"el": "emptyState", "icon": "CalendarPlus", "title": "Nothing booked yet", "text": "Pick a desk for tomorrow or a room for your next call.", "action": {"label": "Book a room", "to": "booking-room"}}
+                ]}
+              ],
+              "children": [
+                {"el": "article", "class": "@nowBooking", "children": [
+                  {"el": "div", "class": "flex items-center justify-between gap-4", "children": [
+                    {"el": "div", "class": "flex items-center gap-3", "children": [
+                      {"el": "use", "view": "hexCell"},
+                      {"el": "span", "class": "@cellCodeLive", "text": "Next up · {$n.kind}"}
+                    ]},
+                    {"el": "div", "children": [{"el": "status", "value": "$n.state", "audience": "customer", "size": "lg"}]}
+                  ]},
+                  {"el": "p", "class": "text-display font-[family-name:var(--font-heading)]", "children": [
+                    {"el": "span", "when": {"$n.kind": "ROOM"}, "text": "{$n.room}"},
+                    {"el": "span", "when": {"$n.kind": "DESK"}, "text": "Desk {$n.desk}"}
+                  ]},
+                  {"el": "p", "class": "@slotTime text-lg", "text": "{weekday:$n.startsAt} {date:$n.startsAt} · {time:$n.startsAt}–{time:$n.endsAt}"},
+                  {"el": "p", "class": "@monoFigure", "when": {"$n.price": {"isNull": false}}, "text": "{money:$n.price}"},
+                  {"el": "div", "class": "flex flex-wrap items-center gap-4 border-t border-border pt-5", "children": [
+                    {"el": "a", "to": {"page": "booking-detail", "params": {"id": "$n.id"}}, "class": "underline underline-offset-4", "text": "Open booking"},
+                    {"el": "button", "action": {"transition": "bookingFlow.cancel", "record": "$n"}, "unavailable": "disable", "text": "Cancel", "pendingText": "Cancelling…"},
+                    {"el": "span", "class": "@cellCode", "text": "Cancel up to 2 hours before"}
+                  ]}
+                ]}
+              ]
+            }
+          ]},
+          {"el": "aside", "class": "flex flex-col gap-8", "children": [
+            {"el": "nav", "label": "Book and pay", "class": "grid grid-cols-2 gap-px bg-border border border-border", "children": [
+              {"el": "a", "to": "booking-room", "class": "bg-background p-3 @cellCode hover:text-foreground flex flex-col gap-2", "children": [{"el": "icon", "icon": "DoorOpen"}, "Book a room"]},
+              {"el": "a", "to": "booking-desk", "class": "bg-background p-3 @cellCode hover:text-foreground flex flex-col gap-2", "children": [{"el": "icon", "icon": "Armchair"}, "Book a desk"]},
+              {"el": "a", "to": "my-invoices", "class": "bg-background p-3 @cellCode hover:text-foreground flex flex-col gap-2", "children": [{"el": "icon", "icon": "Receipt"}, "Invoices"]},
+              {"el": "a", "to": "member-profile", "class": "bg-background p-3 @cellCode hover:text-foreground flex flex-col gap-2", "children": [{"el": "icon", "icon": "IdCard"}, "Profile"]}
+            ]},
+            {"el": "div", "children": [
+              {"el": "h2", "class": "@cellCode mb-3", "text": "Coming up"},
+              {
+                "el": "each",
+                "tag": "ul",
+                "class": "@queueRail",
+                "source": {"entity": "Booking", "filter": {"state": ["REQUESTED", "CONFIRMED", "CHECKED_IN"]}, "range": {"days": 90}, "sort": "startsAt:asc", "limit": 10},
+                "as": "q",
+                "live": 30,
+                "empty": [
+                  {"el": "p", "class": "text-sm text-muted-foreground py-3", "text": "Nothing else in the next three months."}
+                ],
+                "children": [
+                  {"el": "li", "class": "@queueRow", "children": [
+                    {"el": "a", "to": {"page": "booking-detail", "params": {"id": "$q.id"}}, "class": "flex flex-col hover:underline", "children": [
+                      {"el": "span", "class": "@slotTime", "text": "{date:$q.startsAt} · {time:$q.startsAt}"},
+                      {"el": "span", "class": "text-muted-foreground", "text": "{$q.kind}"}
+                    ]},
+                    {"el": "div", "children": [{"el": "status", "value": "$q.state", "audience": "customer", "size": "sm"}]}
+                  ]}
+                ]
+              }
+            ]}
+          ]}
+        ]},
+        {"el": "section", "class": "mt-16", "children": [
+          {"el": "h2", "class": "@cellCode mb-4", "text": "Past bookings"},
+          {
+            "el": "dataTable",
+            "source": {"entity": "Booking", "filter": {"state": ["COMPLETED", "CANCELLED", "NO_SHOW"]}, "sort": "startsAt:desc"},
+            "as": "p",
+            "columns": [
+              {"label": "Type", "value": "{$p.kind}"},
+              {"label": "Day", "value": "{date:$p.startsAt}"},
+              {"label": "Time", "value": "{time:$p.startsAt}–{time:$p.endsAt}", "hide": "sm"},
+              {"label": "Price", "value": "{money:$p.price}", "align": "end"},
+              {"label": "Status", "status": "$p.state"}
+            ],
+            "to": {"page": "booking-detail", "params": {"id": "$p.id"}},
+            "pageSize": 10,
+            "empty": "No past bookings yet — once you've used a desk or room it will show here.",
+            "caption": "Past bookings"
+          }
+        ]}
+      ]},
+      {"id": "booking-room", "surface": "member", "path": "/member/book-room", "title": "Book a room", "roles": "MEMBER", "layout": "narrow", "view": [
+        {"el": "pageHeader", "eyebrow": "ROOM · REQUEST", "title": "Book a room", "lead": "Choose a room, take a free slot, and the front desk confirms it."},
+        {"el": "band", "tone": "surface", "pad": "md", "children": [
+          {"el": "form", "action": {"procedure": "bookRoom"}, "class": "@stampCard flex flex-col gap-6", "onDone": {"to": "booking-mine"}, "children": [
+            {"el": "h2", "class": "@cellCode", "text": "1 · Which room"},
+            {"el": "choice", "name": "room", "as": "r", "source": {"entity": "Room", "filter": {"where": {"active": true}}, "sort": "name:asc"}, "class": "grid gap-3 sm:grid-cols-2", "option": {
+              "class": "rounded-lg border border-border p-4 flex flex-col gap-1 aria-checked:border-foreground aria-checked:border-2",
+              "children": [
+                {"el": "strong", "class": "@roomHeading text-lg", "text": "{$r.name}"},
+                {"el": "span", "class": "@cellCode", "text": "Seats {$r.capacity}"},
+                {"el": "span", "class": "@monoFigure", "text": "{money:$r.hourlyPrice} an hour"}
+              ]
+            }},
+            {"el": "h2", "class": "@cellCode", "text": "2 · A free time"},
+            {
+              "el": "slotPicker",
+              "bookings": {"entity": "Booking", "filter": {"state": ["REQUESTED", "CONFIRMED", "CHECKED_IN"]}},
+              "start": "startsAt",
+              "end": "endsAt",
+              "resource": "room",
+              "who": "$form.room",
+              "week": {"mon": ["08:00", "19:00"], "tue": ["08:00", "19:00"], "wed": ["08:00", "19:00"], "thu": ["08:00", "19:00"], "fri": ["08:00", "18:00"]},
+              "length": 60,
+              "step": 30,
+              "days": 21,
+              "minNotice": 1,
+              "input": "startsAt",
+              "endInput": "endsAt",
+              "title": "Free hours"
+            },
+            {"el": "field", "name": "endsAt", "label": "Ends", "hint": "Stretch past the hour if you need longer."},
+            {"el": "field", "name": "note", "label": "Note for the front desk", "rows": 3},
+            {"el": "p", "class": "@cellCode", "text": "Price is the room's hourly rate times the hours booked, added to your monthly invoice."},
+            {"el": "error"},
+            {"el": "button", "action": "submit", "text": "Request this room", "pendingText": "Requesting…"}
+          ]}
+        ]}
+      ]},
+      {"id": "booking-desk", "surface": "member", "path": "/member/book-desk", "title": "Book a desk", "roles": "MEMBER", "layout": "narrow", "view": [
+        {"el": "pageHeader", "eyebrow": "DESK · REQUEST", "title": "Book a desk", "lead": "Pick the day, then a desk in the zone you like."},
+        {"el": "band", "tone": "surface", "pad": "md", "children": [
+          {"el": "form", "action": {"procedure": "bookDesk"}, "class": "@stampCard flex flex-col gap-6", "onDone": {"to": "booking-mine"}, "children": [
+            {"el": "field", "name": "day", "label": "Day"},
+            {"el": "h2", "class": "@cellCode", "text": "Desks in service"},
+            {"el": "choice", "name": "desk", "as": "d", "source": {"entity": "Desk", "filter": {"where": {"active": true}}, "sort": "code:asc", "limit": 100}, "class": "grid grid-cols-2 sm:grid-cols-4 gap-2", "option": {
+              "class": "rounded-lg border border-border p-3 flex flex-col gap-1 aria-checked:bg-foreground aria-checked:text-background",
+              "children": [
+                {"el": "strong", "class": "font-mono tabular-nums", "text": "{$d.code}"},
+                {"el": "span", "class": "text-xs", "text": "{$d.zone}"},
+                {"el": "span", "when": {"$d.hasMonitor": true}, "class": "text-xs", "text": "Monitor"}
+              ]
+            }},
+            {"el": "field", "name": "note", "label": "Note for the front desk", "rows": 2},
+            {"el": "error"},
+            {"el": "button", "action": "submit", "text": "Request this desk", "pendingText": "Requesting…"}
+          ]}
+        ]}
+      ]},
+      {"id": "booking-detail", "surface": "member", "path": "/member/bookings/[id]", "title": "Booking · {date:$page.b.startsAt}", "roles": "MEMBER", "layout": "narrow", "load": {"b": {"entity": "Booking", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "booking-mine", "label": "My bookings"}, "eyebrow": "{$page.b.kind} booking", "title": "{weekday:$page.b.startsAt} {date:$page.b.startsAt}", "lead": "{time:$page.b.startsAt} – {time:$page.b.endsAt}", "children": [
+          {"el": "div", "children": [{"el": "status", "value": "$page.b.state", "audience": "customer"}]}
+        ]},
+        {"el": "article", "class": "@stampCard flex flex-col gap-5", "children": [
+          {"el": "facts", "when": {"$page.b.kind": "ROOM"}, "record": "$page.b", "fields": ["room", "startsAt", "endsAt", "price", "checkedInAt", "note"]},
+          {"el": "facts", "when": {"$page.b.kind": "DESK"}, "record": "$page.b", "fields": ["desk", "startsAt", "endsAt", "checkedInAt", "note"]},
+          {"el": "div", "when": {"$page.b.state": ["REQUESTED", "CONFIRMED"]}, "class": "border-t border-border pt-5 flex flex-wrap items-center justify-between gap-4", "children": [
+            {"el": "p", "class": "@cellCode", "text": "You can cancel up to 2 hours before the start"},
+            {"el": "button", "action": {"transition": "bookingFlow.cancel", "record": "$page.b"}, "unavailable": "disable", "text": "Cancel this booking", "pendingText": "Cancelling…"}
+          ]}
+        ]},
+        {"el": "section", "class": "mt-12", "children": [
+          {"el": "h2", "class": "@cellCode mb-4", "text": "What happened"},
+          {"el": "block", "block": {
+            "type": "timeline",
+            "record": "b",
+            "workflow": "bookingFlow",
+            "audience": "customer"
+          }}
+        ]}
+      ]},
+      {"id": "my-invoices", "surface": "member", "path": "/member/invoices", "title": "My invoices", "roles": "MEMBER", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "INVOICES", "title": "My invoices", "lead": "One a month: your plan fee plus the rooms you used."},
+        {
+          "el": "dataTable",
+          "source": {"entity": "Invoice", "sort": "periodStart:desc"},
+          "as": "i",
+          "columns": [
+            {"label": "Number", "value": "{$i.number}"},
+            {"label": "Period", "value": "{date:$i.periodStart} – {date:$i.periodEnd}"},
+            {"label": "Due", "value": "{date:$i.dueOn}", "hide": "sm"},
+            {"label": "Total", "value": "{money:$i.total}", "align": "end"},
+            {"label": "Status", "status": "$i.state"}
+          ],
+          "to": {"page": "my-invoice", "params": {"id": "$i.id"}},
+          "filters": ["state"],
+          "empty": "No invoices yet — your first arrives at the end of your first month.",
+          "caption": "Your invoices"
+        }
+      ]},
+      {"id": "my-invoice", "surface": "member", "path": "/member/invoices/[id]", "title": "Invoice {$page.inv.number}", "roles": "MEMBER", "layout": "narrow", "load": {"inv": {"entity": "Invoice", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "my-invoices", "label": "My invoices"}, "eyebrow": "Invoice {$page.inv.number}", "title": "{date:$page.inv.periodStart} – {date:$page.inv.periodEnd}", "children": [
+          {"el": "div", "children": [{"el": "status", "value": "$page.inv.state", "audience": "customer"}]}
+        ]},
+        {"el": "article", "class": "@stampCard", "children": [
+          {"el": "div", "class": "@sheetRow", "children": [
+            {"el": "span", "class": "@cellCode", "text": "Plan fee"},
+            {"el": "span", "class": "@moneyFigure", "text": "{money:$page.inv.planFee}"}
+          ]},
+          {"el": "div", "class": "@sheetRow", "children": [
+            {"el": "span", "class": "@cellCode", "text": "Room charges"},
+            {"el": "span", "class": "@moneyFigure", "text": "{money:$page.inv.roomCharges}"}
+          ]},
+          {"el": "div", "class": "grid grid-cols-[10rem_1fr] gap-4 py-6 items-baseline", "children": [
+            {"el": "span", "class": "@cellCode", "text": "Total"},
+            {"el": "span", "class": "@moneyFigure text-title", "text": "{money:$page.inv.total}"}
+          ]},
+          {"el": "div", "class": "@sheetRow border-t", "children": [
+            {"el": "span", "class": "@cellCode", "text": "Due on"},
+            {"el": "span", "class": "@monoFigure text-right", "text": "{date:$page.inv.dueOn}"}
+          ]},
+          {"el": "div", "class": "@sheetRow", "when": {"$page.inv.paidOn": {"isNull": false}}, "children": [
+            {"el": "span", "class": "@cellCodeLive", "text": "Paid on"},
+            {"el": "span", "class": "@monoFigure text-right", "text": "{date:$page.inv.paidOn}"}
+          ]},
+          {"el": "p", "class": "pt-4 text-sm text-muted-foreground", "when": {"$page.inv.state": "ISSUED"}, "text": "Pay at the front desk; they will mark this invoice paid."}
+        ]},
+        {"el": "section", "class": "mt-12", "children": [
+          {"el": "h2", "class": "@cellCode mb-2", "text": "Bookings on this invoice"},
+          {
+            "el": "each",
+            "tag": "ul",
+            "class": "@queueRail",
+            "source": {"entity": "Booking", "filter": {"where": {"invoice": "$page.inv.id"}}, "sort": "startsAt:asc", "limit": 100},
+            "as": "bk",
+            "empty": [
+              {"el": "p", "class": "text-sm text-muted-foreground py-3", "text": "No room bookings were charged this month — just the plan fee."}
+            ],
+            "children": [
+              {"el": "li", "class": "@queueRow", "children": [
+                {"el": "a", "to": {"page": "booking-detail", "params": {"id": "$bk.id"}}, "class": "hover:underline", "text": "{$bk.room} · {date:$bk.startsAt} {time:$bk.startsAt}–{time:$bk.endsAt}"},
+                {"el": "span", "class": "@moneyFigure", "text": "{money:$bk.price}"}
+              ]}
+            ]
+          }
+        ]}
+      ]},
+      {"id": "member-profile", "surface": "member", "path": "/member/profile", "title": "Your profile", "roles": "MEMBER", "layout": "narrow", "load": {"me": {"principal": "MemberProfile"}}, "view": [
+        {"el": "pageHeader", "lead": "Your details and sign-in settings"},
+        {"el": "block", "block": {
+          "type": "form",
+          "entity": "MemberProfile",
+          "mode": "edit",
+          "record": "me",
+          "fields": ["fullName", "phone", "company"]
+        }}
+      ]},
+      {"id": "member-inbox", "surface": "member", "path": "/member/notifications", "title": "Notifications", "roles": "MEMBER", "layout": "wide", "view": [{"el": "pageHeader"}, {"el": "notificationCenter", "limit": 30}]},
+      {"id": "booking-board", "surface": "desk", "path": "/desk", "title": "Today at the desk", "layout": "wide", "view": [
+        {"el": "div", "class": "grid gap-8 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] items-start", "children": [
+          {"el": "section", "label": "Next arrival", "children": [
+            {"el": "h1", "class": "text-title font-[family-name:var(--font-heading)] mb-5", "text": "Who's next through the door"},
+            {
+              "el": "each",
+              "source": {"entity": "Booking", "filter": {"state": ["CONFIRMED"]}, "range": {"days": 1}, "sort": "startsAt:asc", "limit": 1},
+              "as": "b",
+              "live": 30,
+              "empty": [
+                {"el": "emptyState", "icon": "DoorOpen", "title": "Nobody else is due in today", "text": "Confirmed bookings appear here as the next arrival. Check the requests in the queue, or add a booking for a walk-in.", "action": {"label": "New booking", "to": "booking-new"}}
+              ],
+              "children": [
+                {"el": "article", "class": "@nowBooking", "children": [
+                  {"el": "div", "class": "flex items-start justify-between gap-6", "children": [
+                    {"el": "div", "class": "flex flex-col gap-2", "children": [
+                      {"el": "p", "class": "@cellCodeLive", "text": "Next arrival · {$b.kind}"},
+                      {"el": "h2", "class": "text-display font-[family-name:var(--font-heading)] leading-tight", "text": "{$b.member}"},
+                      {"el": "p", "class": "@slotTime text-muted-foreground", "text": "{time:$b.startsAt} – {time:$b.endsAt}"}
+                    ]},
+                    {"el": "use", "view": "keyTag"}
+                  ]},
+                  {"el": "dl", "class": "flex flex-col", "children": [
+                    {"el": "div", "class": "@sheetRow", "when": {"$b.kind": "DESK"}, "children": [
+                      {"el": "dt", "class": "@cellCode", "text": "Desk"},
+                      {"el": "dd", "class": "@monoFigure", "text": "{$b.desk}"}
+                    ]},
+                    {"el": "div", "class": "@sheetRow", "when": {"$b.kind": "ROOM"}, "children": [
+                      {"el": "dt", "class": "@cellCode", "text": "Room"},
+                      {"el": "dd", "class": "@monoFigure", "text": "{$b.room}"}
+                    ]},
+                    {"el": "div", "class": "@sheetRow", "when": {"$b.note": {"isNull": false}}, "children": [
+                      {"el": "dt", "class": "@cellCode", "text": "Note"},
+                      {"el": "dd", "text": "{$b.note}"}
+                    ]}
+                  ]},
+                  {"el": "div", "class": "flex flex-wrap items-center gap-3", "children": [
+                    {"el": "button", "action": {"transition": "bookingFlow.checkIn", "record": "$b"}, "text": "Check in", "pendingText": "Checking in…"},
+                    {"el": "button", "class": "bg-transparent text-foreground border border-border", "action": {"transition": "bookingFlow.markNoShow", "record": "$b"}, "unavailable": "disable", "text": "Mark no-show", "pendingText": "Marking…"},
+                    {"el": "a", "class": "@cellCode underline underline-offset-4 ml-auto", "to": {"page": "booking-record", "params": {"id": "$b.id"}}, "text": "Open booking"}
+                  ]},
+                  {"el": "p", "class": "text-sm text-muted-foreground", "text": "No-show unlocks 15 minutes after the start time."}
+                ]}
+              ]
+            }
+          ]},
+          {"el": "aside", "label": "Rest of today", "class": "lg:pt-2", "children": [
+            {"el": "figures", "variant": "inline", "class": "mb-5", "items": [
+              {"label": "waiting to confirm", "entity": "Booking", "state": ["REQUESTED"], "to": "bookings"},
+              {"label": "in the building", "entity": "Booking", "state": ["CHECKED_IN"]}
+            ]},
+            {"el": "h2", "class": "@cellCode mb-3", "text": "Rest of today"},
+            {
+              "el": "each",
+              "tag": "ul",
+              "class": "@queueRail",
+              "source": {"entity": "Booking", "filter": {"state": ["REQUESTED", "CONFIRMED", "CHECKED_IN"]}, "range": {"days": 1}, "sort": "startsAt:asc", "limit": 30},
+              "as": "q",
+              "live": 30,
+              "empty": [
+                {"el": "p", "class": "text-sm text-muted-foreground py-3", "text": "The queue is clear. New requests land here as members book."}
+              ],
+              "children": [
+                {"el": "li", "children": [
+                  {"el": "a", "class": "@queueRow", "to": {"page": "booking-record", "params": {"id": "$q.id"}}, "children": [
+                    {"el": "span", "class": "@slotTime", "text": "{time:$q.startsAt}"},
+                    {"el": "span", "class": "flex-1 truncate", "text": "{$q.member}"},
+                    {"el": "span", "class": "@cellCode", "text": "{$q.kind}"}
+                  ]},
+                  {"el": "div", "class": "pb-2", "children": [{"el": "status", "value": "$q.state", "size": "sm"}]}
+                ]}
+              ]
+            }
+          ]}
+        ]},
+        {"el": "section", "class": "mt-14 grid gap-8 lg:grid-cols-[1fr_2fr]", "label": "Sections and stages", "children": [
+          {"el": "div", "children": [
+            {"el": "h2", "class": "@cellCode mb-4", "text": "Desk sections"},
+            {"el": "launcher", "variant": "list"}
+          ]},
+          {"el": "div", "children": [
+            {"el": "h2", "class": "@cellCode mb-4", "text": "Today by stage"},
+            {"el": "board", "variant": "list", "source": {"entity": "Booking", "range": {"days": 1}}, "columns": ["REQUESTED", "CONFIRMED", "CHECKED_IN"], "as": "k", "title": "{$k.member}", "subtitle": "{time:$k.startsAt} – {time:$k.endsAt}", "meta": "{$k.kind}", "to": {"page": "booking-record", "params": {"id": "$k.id"}}, "live": 20, "density": "compact"}
+          ]}
+        ]}
+      ]},
+      {"id": "bookings", "surface": "desk", "path": "/desk/bookings", "title": "All bookings", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Search every desk and room booking", "actions": [{"label": "New booking", "to": "booking-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Booking",
+          "search": true,
+          "sort": "startsAt:desc",
+          "rowLink": {"page": "booking-record"},
+          "empty": "No bookings match. Clear the filters or add one for a member.",
+          "facets": ["kind"]
+        }}
+      ]},
+      {"id": "booking-new", "surface": "desk", "path": "/desk/bookings/new", "title": "New booking", "layout": "narrow", "view": [
+        {"el": "band", "tone": "surface", "pad": "sm", "width": "narrow", "class": "rounded-xl", "children": [
+          {"el": "pageHeader", "back": {"to": "bookings", "label": "All bookings"}, "lead": "Book a desk or room for a member"},
+          {"el": "block", "block": {
+            "type": "form",
+            "entity": "Booking",
+            "mode": "create",
+            "fields": ["member", "kind", "desk", "room", "startsAt", "endsAt", "note"],
+            "onSuccess": {"page": "bookings"}
+          }}
+        ]}
+      ]},
+      {"id": "booking-record", "surface": "desk", "path": "/desk/bookings/[id]", "title": "Booking", "layout": "wide", "load": {"r": {"entity": "Booking", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "bookings", "label": "All bookings"}, "title": "{$page.r.kind}", "lead": "Details and next step for this booking", "children": [{"el": "status", "value": "$page.r.state", "size": "md"}]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "block", "block": {"type": "workflowActions", "record": "r", "workflow": "bookingFlow"}},
+          {"el": "block", "block": {"type": "record", "record": "r"}},
+          {"el": "block", "block": {"type": "timeline", "record": "r", "workflow": "bookingFlow", "title": "History"}}
+        ]}
+      ]},
+      {"id": "room-schedule", "surface": "desk", "path": "/desk/schedule", "title": "Room schedule", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "Rooms · by the hour", "title": "Room schedule", "lead": "One row per meeting room. Step through the days, and open any booking from its block."},
+        {"el": "schedule", "variant": "timeline", "view": "day", "source": {"entity": "Booking", "filter": {"where": {"kind": "ROOM"}}}, "start": "startsAt", "end": "endsAt", "resource": "room", "laneSource": {"entity": "Room", "filter": {"where": {"active": true}}, "sort": "name:asc"}, "laneTitle": "name", "open": 7, "close": 21, "skip": ["CANCELLED", "NO_SHOW"], "as": "b", "title": "{$b.member}", "subtitle": "{time:$b.startsAt} – {time:$b.endsAt}", "to": {"page": "booking-record", "params": {"id": "$b.id"}}, "live": 30, "height": "65vh"},
+        {"el": "section", "class": "mt-12 grid gap-6 md:grid-cols-[1fr_2fr]", "children": [
+          {"el": "p", "class": "@signedNote", "text": "Requests still waiting for a yes."},
+          {
+            "el": "each",
+            "tag": "ul",
+            "class": "@queueRail",
+            "source": {"entity": "Booking", "filter": {"state": ["REQUESTED"], "where": {"kind": "ROOM"}}, "sort": "startsAt:asc", "limit": 20},
+            "as": "r",
+            "live": 30,
+            "empty": [
+              {"el": "p", "class": "text-sm text-muted-foreground py-3", "text": "No room requests waiting. New ones show on the schedule as soon as members ask."}
+            ],
+            "children": [
+              {"el": "li", "children": [
+                {"el": "a", "class": "@queueRow", "to": {"page": "booking-record", "params": {"id": "$r.id"}}, "children": [
+                  {"el": "span", "class": "@slotTime", "text": "{date:$r.startsAt} {time:$r.startsAt}"},
+                  {"el": "span", "class": "flex-1 truncate", "text": "{$r.member}"},
+                  {"el": "span", "class": "@cellCode", "text": "{$r.room}"}
+                ]}
+              ]}
+            ]
+          }
+        ]}
+      ]},
+      {"id": "members", "surface": "desk", "path": "/desk/members", "title": "Members", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Everyone with a Hive Works membership"},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "MemberProfile",
+          "search": true,
+          "rowLink": {"page": "member-record"},
+          "empty": "No members yet. They appear when people join."
+        }}
+      ]},
+      {"id": "member-record", "surface": "desk", "path": "/desk/members/[id]", "title": "Member", "layout": "wide", "load": {"r": {"entity": "MemberProfile", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "members", "label": "Members"}, "title": "{$page.r.fullName}", "lead": "Contact details, plan and history"},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "block", "block": {"type": "record", "record": "r"}},
+          {"el": "block", "block": {
+            "type": "related",
+            "record": "r",
+            "include": "bookings",
+            "columns": ["kind", "startsAt", "endsAt", "state"],
+            "title": "Bookings"
+          }},
+          {"el": "block", "block": {
+            "type": "related",
+            "record": "r",
+            "include": "invoices",
+            "columns": ["number", "periodStart", "total", "state"],
+            "title": "Invoices"
+          }}
+        ]}
+      ]},
+      {"id": "invoices", "surface": "desk", "path": "/desk/invoices", "title": "Invoices", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Monthly invoices, drafted to paid"},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Invoice",
+          "search": true,
+          "sort": "periodStart:desc",
+          "rowLink": {"page": "invoice-record"},
+          "empty": "No invoices yet. Monthly drafts appear at the start of each month.",
+          "tabs": [
+            {"label": "All"},
+            {"label": "Draft", "state": ["DRAFT"]},
+            {"label": "Issued", "state": ["ISSUED"]},
+            {"label": "Paid", "state": ["PAID"]},
+            {"label": "Void", "state": ["VOID"]}
+          ]
+        }}
+      ]},
+      {"id": "invoice-record", "surface": "desk", "path": "/desk/invoices/[id]", "title": "Invoice", "layout": "wide", "load": {"r": {"entity": "Invoice", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "invoices", "label": "Invoices"}, "title": "{$page.r.number}", "lead": "Charges, due date and payment", "children": [{"el": "status", "value": "$page.r.state", "size": "md"}]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "block", "block": {"type": "workflowActions", "record": "r", "workflow": "invoiceFlow"}},
+          {"el": "block", "block": {"type": "record", "record": "r"}},
+          {"el": "block", "block": {"type": "timeline", "record": "r", "workflow": "invoiceFlow", "title": "History"}}
+        ]}
+      ]},
+      {"id": "desk-profile", "surface": "desk", "path": "/desk/profile", "title": "Your account", "roles": "FRONT_DESK|MANAGER", "layout": "narrow", "view": [
+        {"el": "pageHeader", "eyebrow": "Your account", "title": "Your account", "lead": "Your name, password, two-step sign-in and the devices you are signed in on."},
+        {"el": "accountSettings", "variant": "tabs", "sections": ["profile", "security", "preferences", "activity", "data"]},
+        {"el": "section", "class": "mt-12 border-t border-border pt-8", "children": [
+          {"el": "h2", "class": "@roomHeading mb-2", "text": "Where you're signed in"},
+          {"el": "p", "class": "text-sm text-muted-foreground mb-4", "text": "Sign out the reception PC at the end of a shift if you used it."},
+          {"el": "sessions", "variant": "list"}
+        ]}
+      ]},
+      {"id": "desk-inbox", "surface": "desk", "path": "/desk/notifications", "title": "Notifications", "roles": "FRONT_DESK|MANAGER", "layout": "wide", "view": [{"el": "pageHeader"}, {"el": "notificationCenter", "limit": 30}]},
+      {"id": "manager-dashboard", "surface": "manage", "path": "/manage", "title": "Occupancy and revenue", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "Hive Works · this month", "title": "Occupancy and revenue", "lead": "What the comb filled this month, what it earned, and who still owes."},
+        {"el": "figures", "variant": "ruled", "items": [
+          {"label": "Desk bookings, 30 days", "entity": "Booking", "metric": "by.kind.DESK", "period": "30d", "compare": true},
+          {"label": "Room bookings, 30 days", "entity": "Booking", "metric": "by.kind.ROOM", "period": "30d", "compare": true},
+          {"label": "Plan fees invoiced", "entity": "Invoice", "metric": "sum.planFee", "period": "30d", "format": "money", "compare": true},
+          {"label": "Room charges invoiced", "entity": "Invoice", "metric": "sum.roomCharges", "period": "30d", "format": "money", "compare": true},
+          {"label": "Issued, not yet paid", "entity": "Invoice", "state": ["ISSUED"], "metric": "sum.total", "format": "money", "to": "invoices"}
+        ]},
+        {"el": "div", "class": "mt-10 grid gap-8 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]", "children": [
+          {"el": "section", "children": [
+            {"el": "p", "class": "@cellCodeLive mb-3", "text": "Next to chase"},
+            {
+              "el": "each",
+              "source": {"entity": "Invoice", "filter": {"state": ["ISSUED"]}, "sort": "dueOn:asc", "limit": 1},
+              "as": "inv",
+              "empty": [
+                {"el": "emptyState", "icon": "BadgeCheck", "title": "Every issued invoice is paid", "text": "Nothing to chase today. Draft next month's invoices from the invoice list when the month closes.", "action": {"label": "Open invoices", "to": "invoices"}}
+              ],
+              "children": [
+                {"el": "article", "class": "@nowBooking", "children": [
+                  {"el": "div", "class": "flex items-start justify-between gap-4", "children": [
+                    {"el": "div", "children": [
+                      {"el": "p", "class": "@cellCode", "text": "Invoice {$inv.number}"},
+                      {"el": "h2", "class": "@roomHeading mt-2", "text": "{$inv.member}"},
+                      {"el": "p", "class": "text-muted-foreground mt-1", "text": "{date:$inv.periodStart} – {date:$inv.periodEnd}"}
+                    ]},
+                    {"el": "div", "children": [{"el": "status", "value": "$inv.state"}]}
+                  ]},
+                  {"el": "div", "class": "grid grid-cols-2 gap-6 border-y border-border py-5", "children": [
+                    {"el": "div", "children": [
+                      {"el": "p", "class": "@cellCode", "text": "Total"},
+                      {"el": "p", "class": "@monoFigure text-display", "text": "{money:$inv.total}"}
+                    ]},
+                    {"el": "div", "children": [
+                      {"el": "p", "class": "@cellCode", "text": "Due"},
+                      {"el": "p", "class": "@monoFigure text-title", "text": "{date:$inv.dueOn}"},
+                      {"el": "p", "class": "text-sm text-muted-foreground", "text": "{relative:$inv.dueOn}"}
+                    ]}
+                  ]},
+                  {"el": "div", "class": "flex flex-wrap gap-3", "children": [
+                    {"el": "button", "action": {"transition": "invoiceFlow.markPaid", "record": "$inv"}, "text": "Mark paid", "pendingText": "Saving…"},
+                    {"el": "a", "class": "inline-flex items-center gap-2 px-4 py-2 rounded-md border border-border text-sm", "to": {"page": "invoice-record", "params": {"id": "$inv.id"}}, "children": [{"el": "icon", "icon": "FileText"}, "Open invoice"]}
+                  ]}
+                ]}
+              ]
+            }
+          ]},
+          {"el": "aside", "children": [
+            {"el": "p", "class": "@cellCode mb-3", "text": "Still issued"},
+            {"el": "each", "tag": "div", "class": "@queueRail", "source": {"entity": "Invoice", "filter": {"state": ["ISSUED"]}, "sort": "dueOn:asc", "limit": 8}, "as": "q", "empty": [{"el": "p", "class": "py-3 text-sm text-muted-foreground", "text": "No invoices waiting on payment."}], "children": [
+              {"el": "a", "class": "@queueRow hover:text-accent", "to": {"page": "invoice-record", "params": {"id": "$q.id"}}, "children": [
+                {"el": "span", "class": "min-w-0 truncate", "children": [
+                  {"el": "span", "class": "@cellCode mr-2", "text": "{$q.number}"},
+                  "{$q.member}"
+                ]},
+                {"el": "span", "class": "@moneyFigure", "text": "{money:$q.total}"}
+              ]}
+            ]}
+          ]}
+        ]},
+        {"el": "div", "class": "mt-14 grid gap-8 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]", "children": [
+          {
+            "el": "chart",
+            "title": "Bookings per week",
+            "source": {"entity": "Booking", "filter": {"state": ["CONFIRMED", "CHECKED_IN", "COMPLETED"]}, "limit": 100},
+            "field": "count",
+            "date": "startsAt",
+            "by": "week",
+            "periods": 12,
+            "mark": "column",
+            "compare": true
+          },
+          {
+            "el": "chart",
+            "title": "Desks and rooms this month",
+            "type": "donut",
+            "group": "kind",
+            "source": {"entity": "Booking", "filter": {"state": ["CONFIRMED", "CHECKED_IN", "COMPLETED"]}, "limit": 100},
+            "field": "count",
+            "date": "startsAt"
+          }
+        ]},
+        {"el": "div", "class": "mt-8 grid gap-8 lg:grid-cols-2", "children": [
+          {"el": "chart", "title": "Plan fees invoiced per month", "source": {"entity": "Invoice", "filter": {"state": ["ISSUED", "PAID"]}, "limit": 100}, "field": "planFee", "date": "periodStart", "by": "month", "periods": 12, "format": "money", "mark": "area", "compare": true},
+          {"el": "chart", "title": "Room charges invoiced per month", "source": {"entity": "Invoice", "filter": {"state": ["ISSUED", "PAID"]}, "limit": 100}, "field": "roomCharges", "date": "periodStart", "by": "month", "periods": 12, "format": "money", "mark": "area", "compare": true}
+        ]},
+        {"el": "chart", "class": "mt-8", "title": "Paid per month", "source": {"entity": "Invoice", "filter": {"state": ["PAID"]}, "limit": 100}, "field": "total", "date": "periodStart", "by": "month", "periods": 12, "format": "money", "mark": "line"},
+        {"el": "section", "class": "mt-14", "children": [
+          {"el": "h2", "class": "@roomHeading mb-5", "text": "The rest of the space"},
+          {"el": "launcher"}
+        ]}
+      ]},
+      {"id": "desks", "surface": "manage", "path": "/manage/desks", "title": "Desks", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Every desk members can book", "actions": [{"label": "New desk", "to": "desk-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Desk",
+          "search": true,
+          "empty": "No desks yet. Add the first one."
+        }}
+      ]},
+      {"id": "desk-new", "surface": "manage", "path": "/manage/desks/new", "title": "New desk", "layout": "narrow", "view": [
+        {"el": "band", "tone": "surface", "pad": "sm", "width": "narrow", "class": "rounded-xl", "children": [
+          {"el": "pageHeader", "back": {"to": "desks", "label": "Desks"}, "lead": "Add a bookable desk"},
+          {"el": "block", "block": {
+            "type": "form",
+            "entity": "Desk",
+            "mode": "create",
+            "fields": ["code", "zone", "hasMonitor", "active"],
+            "onSuccess": {"page": "desks"}
+          }}
+        ]}
+      ]},
+      {"id": "desk-edit", "surface": "manage", "path": "/manage/desks/[id]", "title": "Edit desk {$page.desk.code}", "layout": "wide", "load": {"desk": {"entity": "Desk", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "band", "tone": "surface", "pad": "lg", "width": "narrow", "children": [
+          {"el": "div", "class": "@stampCard flex flex-col gap-6", "children": [
+            {"el": "div", "children": [
+              {"el": "p", "class": "@cellCodeLive", "text": "Desk {$page.desk.code} · {$page.desk.zone}"},
+              {"el": "h1", "class": "@roomHeading mt-2", "text": "Edit desk {$page.desk.code}"},
+              {"el": "p", "class": "text-muted-foreground mt-2", "text": "Move it to another zone, note whether it has a monitor, or take it out of service so members can't book it."}
+            ]},
+            {
+              "el": "form",
+              "edit": "$page.desk",
+              "fields": [
+                "code",
+                "zone",
+                {"name": "hasMonitor", "hint": "Members see this when they pick a desk."},
+                {"name": "active", "hint": "Off takes the desk out of the booking list. Bookings already made stay."}
+              ],
+              "submit": "Save desk",
+              "onDone": {"to": "desks", "toast": "Desk {$result.code} saved"}
+            }
+          ]}
+        ]}
+      ]},
+      {"id": "rooms", "surface": "manage", "path": "/manage/rooms", "title": "Meeting rooms", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Rooms members can book", "actions": [{"label": "New room", "to": "room-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Room",
+          "search": true,
+          "empty": "No rooms yet. Add your first meeting room."
+        }}
+      ]},
+      {"id": "room-new", "surface": "manage", "path": "/manage/rooms/new", "title": "New room", "layout": "narrow", "view": [
+        {"el": "band", "tone": "surface", "pad": "sm", "width": "narrow", "class": "rounded-xl", "children": [
+          {"el": "pageHeader", "back": {"to": "rooms", "label": "Meeting rooms"}, "lead": "Add a meeting room"},
+          {"el": "block", "block": {
+            "type": "form",
+            "entity": "Room",
+            "mode": "create",
+            "fields": ["name", "capacity", "hourlyPrice", "amenities", "photo", "active"],
+            "onSuccess": {"page": "rooms"}
+          }}
+        ]}
+      ]},
+      {"id": "room-edit", "surface": "manage", "path": "/manage/rooms/[id]", "title": "Edit {$page.room.name}", "layout": "wide", "load": {"room": {"entity": "Room", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "band", "tone": "surface", "pad": "lg", "width": "narrow", "children": [
+          {"el": "div", "class": "@stampCard flex flex-col gap-6", "children": [
+            {"el": "div", "class": "flex items-start justify-between gap-4", "children": [
+              {"el": "div", "children": [
+                {"el": "p", "class": "@cellCodeLive", "text": "Room · seats {$page.room.capacity}"},
+                {"el": "h1", "class": "@roomHeading mt-2", "text": "{$page.room.name}"},
+                {"el": "p", "class": "@monoFigure mt-2", "text": "{money:$page.room.hourlyPrice} an hour"}
+              ]}
+            ]},
+            {"el": "fileInput", "record": "$page.room", "field": "photo", "label": "Photo", "hint": "Shown to members when they book this room.", "crop": 1.5},
+            {
+              "el": "form",
+              "edit": "$page.room",
+              "columns": 2,
+              "fields": [
+                "name",
+                "capacity",
+                {"name": "hourlyPrice", "hint": "A room booking costs this times the hours booked."},
+                {"name": "active", "hint": "Off hides the room from booking; bookings already made stay."},
+                {"name": "amenities", "wide": true, "hint": "Screen, whiteboard, phone booth, video kit…"}
+              ],
+              "submit": "Save room",
+              "onDone": {"to": "rooms", "toast": "{$result.name} saved"}
+            }
+          ]}
+        ]}
+      ]},
+      {"id": "plans", "surface": "manage", "path": "/manage/plans", "title": "Plans", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "What members can subscribe to", "actions": [{"label": "New membership plan", "to": "plan-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "MembershipPlan",
+          "search": true,
+          "empty": "No plans yet. Add one so members can choose it."
+        }}
+      ]},
+      {"id": "plan-new", "surface": "manage", "path": "/manage/plans/new", "title": "New plan", "layout": "narrow", "view": [
+        {"el": "band", "tone": "surface", "pad": "sm", "width": "narrow", "class": "rounded-xl", "children": [
+          {"el": "pageHeader", "back": {"to": "plans", "label": "Plans"}, "lead": "Add a membership plan"},
+          {"el": "block", "block": {
+            "type": "form",
+            "entity": "MembershipPlan",
+            "mode": "create",
+            "fields": ["name", "monthlyFee", "description", "active"],
+            "onSuccess": {"page": "plans"}
+          }}
+        ]}
+      ]},
+      {"id": "plan-edit", "surface": "manage", "path": "/manage/plans/[id]", "title": "Edit {$page.plan.name}", "layout": "narrow", "load": {"plan": {"entity": "MembershipPlan", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "breadcrumbs"},
+        {"el": "pageHeader", "eyebrow": "PLAN", "title": "{$page.plan.name}", "lead": "Change the monthly fee or what it includes. Turn off Offered to stop new members choosing it."},
+        {"el": "band", "tone": "surface", "pad": "md", "children": [
+          {"el": "div", "class": "@stampCard", "children": [
+            {"el": "form", "edit": "$page.plan", "fields": ["name", "monthlyFee", {"name": "description", "rows": 5}, "active"], "submit": "Save plan", "onDone": {"to": "plans", "toast": "Saved {$result.name}"}}
+          ]}
+        ]}
+      ]},
+      {"id": "people", "surface": "manage", "path": "/manage/people", "title": "People", "roles": "MANAGER", "layout": "wide", "view": [
+        {"el": "breadcrumbs"},
+        {"el": "pageHeader", "eyebrow": "TEAM", "title": "People", "lead": "Everyone with an account at Hive Desk. Invite front desk staff by email; they choose their own password from the link."},
+        {"el": "userAdmin"}
+      ]},
+      {"id": "manager-profile", "surface": "manage", "path": "/manage/profile", "title": "Your account", "roles": "MANAGER", "layout": "narrow", "view": [
+        {"el": "breadcrumbs"},
+        {"el": "pageHeader", "title": "Your account", "lead": "Your name, password, two-step sign-in and the devices you're signed in on."},
+        {"el": "accountSettings", "variant": "tabs", "sections": ["profile", "security", "preferences", "activity", "data"]},
+        {"el": "h2", "class": "@cellCode mt-10 mb-3", "text": "Signed-in devices"},
+        {"el": "sessions"}
+      ]}
+    ],
+    "views": {
+      "hexCell": [
+        {"el": "drawing", "viewBox": "0 0 96 96", "shapes": [
+          {"kind": "polygon", "points": "48,8 83,28 83,68 48,88 13,68 13,28", "fill": "none", "stroke": "foreground", "strokeWidth": 4, "round": true},
+          {"kind": "polygon", "points": "48,22 71,35 71,61 48,74 25,61 25,35", "fill": "primary", "stroke": "none"},
+          {"kind": "circle", "cx": 48, "cy": 48, "r": 6, "fill": "primary-foreground"}
+        ]}
+      ],
+      "keyTag": [
+        {"el": "drawing", "viewBox": "0 0 96 96", "shapes": [
+          {"kind": "rect", "x": 20, "y": 24, "width": 56, "height": 60, "rx": 8, "fill": "card", "stroke": "foreground", "strokeWidth": 4},
+          {"kind": "circle", "cx": 48, "cy": 38, "r": 6, "fill": "background", "stroke": "foreground", "strokeWidth": 3},
+          {"kind": "line", "x1": 48, "y1": 8, "x2": 48, "y2": 32, "stroke": "foreground", "strokeWidth": 3},
+          {"kind": "line", "x1": 30, "y1": 58, "x2": 66, "y2": 58, "stroke": "primary", "strokeWidth": 5, "round": true},
+          {"kind": "line", "x1": 30, "y1": 70, "x2": 54, "y2": 70, "stroke": "muted", "strokeWidth": 4, "round": true}
+        ]}
+      ]
+    },
+    "notFound": [
+      {"el": "section", "class": "max-w-2xl mx-auto px-5 sm:px-8 py-24 flex flex-col gap-6", "children": [
+        {"el": "p", "class": "@cellCodeLive", "text": "Cell 404 · empty"},
+        {"el": "h1", "class": "text-display font-[family-name:var(--font-heading)]", "text": "There's no desk at this address."},
+        {"el": "p", "class": "text-lede text-muted-foreground", "text": "The page may have moved, or the link was mistyped. The rooms and plans are all on the front page."},
+        {"el": "div", "class": "flex gap-4 items-center", "children": [
+          {"el": "a", "to": "spaces", "class": "rounded-md bg-primary text-primary-foreground px-5 py-2.5 text-sm font-medium", "text": "See rooms and plans"},
+          {"el": "a", "to": "sign-in", "class": "text-sm underline underline-offset-4", "text": "Sign in"}
+        ]}
+      ]}
+    ]
+  }
+}

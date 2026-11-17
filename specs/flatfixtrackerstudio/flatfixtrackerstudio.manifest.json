@@ -1,0 +1,706 @@
+{
+  "version": 2,
+  "app": {
+    "name": "flatfixtrackerstudio",
+    "title": "FlatFix Tracker",
+    "description": "Repair portal for rental flats: tenants report faults with photos, the property team assigns contractors, contractors update the job, tenants follow progress.",
+    "currency": "GBP",
+    "locale": "en-GB",
+    "timezone": "Europe/London",
+    "dev": {
+      "webPort": 5652,
+      "apiPort": 5653
+    }
+  },
+  "backend": {
+    "roles": [
+      {
+        "name": "MANAGER",
+        "label": "Property team",
+        "staff": true,
+        "description": "Office team member: triages new repair requests, assigns contractors, approves quotes, follows jobs to completion, invites tenants, contractors and colleagues, and looks after accounts."
+      },
+      {
+        "name": "TENANT",
+        "label": "Tenant",
+        "staff": false,
+        "description": "Lives in a flat; reports repairs with photos and follows their progress."
+      },
+      {
+        "name": "CONTRACTOR",
+        "label": "Contractor",
+        "staff": false,
+        "description": "Outside tradesperson who accepts assigned jobs, posts updates and marks work done."
+      }
+    ],
+    "scopes": [
+      {
+        "role": "TENANT",
+        "principal": "Tenant",
+        "userField": "user",
+        "entities": [
+          {
+            "entity": "RepairRequest",
+            "via": "reportedBy"
+          },
+          {
+            "entity": "JobUpdate",
+            "through": "repairRequest"
+          }
+        ]
+      },
+      {
+        "role": "CONTRACTOR",
+        "principal": "Contractor",
+        "userField": "user",
+        "entities": [
+          {
+            "entity": "RepairRequest",
+            "via": "contractor"
+          },
+          {
+            "entity": "JobUpdate",
+            "through": "repairRequest"
+          }
+        ]
+      }
+    ],
+    "entities": [
+      {
+        "model": "Flat",
+        "label": [
+          "building",
+          "name"
+        ],
+        "fields": {
+          "name": "string",
+          "building": "string",
+          "address": "string",
+          "postcode": "string",
+          "floor": "int?",
+          "accessNotes": "text?"
+        },
+        "unique": [
+          [
+            "building",
+            "name"
+          ]
+        ],
+        "api": {
+          "list": "MANAGER",
+          "detail": "MANAGER",
+          "create": "MANAGER",
+          "update": "MANAGER",
+          "delete": "MANAGER"
+        }
+      },
+      {
+        "model": "Contractor",
+        "label": [
+          "companyName"
+        ],
+        "fields": {
+          "user": {
+            "relation": "User",
+            "onDelete": "Cascade",
+            "optional": true,
+            "unique": true
+          },
+          "companyName": "string",
+          "trade": {
+            "values": [
+              "PLUMBING",
+              "ELECTRICAL",
+              "HEATING",
+              "APPLIANCES",
+              "CARPENTRY",
+              "GENERAL_HANDYMAN",
+              "PEST_CONTROL"
+            ]
+          },
+          "email": "email!unique",
+          "phone": "phone",
+          "emergencyCallOut": "boolean=false"
+        },
+        "api": {
+          "list": "MANAGER",
+          "detail": "MANAGER|CONTRACTOR",
+          "create": "MANAGER",
+          "update": "MANAGER",
+          "delete": "MANAGER"
+        }
+      },
+      {
+        "model": "Tenant",
+        "label": [
+          "fullName"
+        ],
+        "fields": {
+          "user": {
+            "relation": "User",
+            "onDelete": "Cascade",
+            "optional": true,
+            "unique": true
+          },
+          "fullName": "string",
+          "email": "email!unique",
+          "phone": "phone?",
+          "flat": {
+            "relation": "Flat",
+            "onDelete": "Restrict",
+            "inverse": "tenants"
+          },
+          "moveInDate": "date?"
+        },
+        "api": {
+          "list": "MANAGER",
+          "detail": "MANAGER|TENANT",
+          "create": "MANAGER",
+          "update": "MANAGER",
+          "delete": "MANAGER"
+        }
+      },
+      {
+        "model": "RepairRequest",
+        "audit": "log",
+        "label": [
+          "reference",
+          "title"
+        ],
+        "fields": {
+          "reference": "string!unique?",
+          "title": "string",
+          "description": "text",
+          "category": {
+            "values": [
+              "PLUMBING",
+              "ELECTRICAL",
+              "HEATING",
+              "APPLIANCE",
+              "STRUCTURAL",
+              "PESTS",
+              "OTHER"
+            ]
+          },
+          "priority": {
+            "values": [
+              "LOW",
+              "NORMAL",
+              "URGENT",
+              "EMERGENCY"
+            ],
+            "default": "NORMAL"
+          },
+          "photos": "image[]?",
+          "flat": {
+            "relation": "Flat",
+            "onDelete": "Restrict",
+            "optional": true,
+            "inverse": "repairRequests"
+          },
+          "reportedBy": {
+            "relation": "Tenant",
+            "onDelete": "Restrict",
+            "inverse": "repairRequests"
+          },
+          "contractor": {
+            "relation": "Contractor",
+            "onDelete": "SetNull",
+            "optional": true,
+            "inverse": "jobs",
+            "edit": "MANAGER"
+          },
+          "preferredAccess": "string?",
+          "scheduledFor": "datetime?",
+          "reportedAt": "datetime=now",
+          "assignedAt": "datetime?",
+          "completedAt": "datetime?",
+          "completionNote": "text?",
+          "holdReason": "text?",
+          "reopenReason": "text?",
+          "cancelReason": "text?",
+          "declineReason": "text?",
+          "managerNotes": {
+            "type": "text?",
+            "see": "MANAGER",
+            "edit": "MANAGER"
+          },
+          "quoteAmount": {
+            "type": "money?",
+            "see": "MANAGER|CONTRACTOR",
+            "edit": "MANAGER|CONTRACTOR"
+          },
+          "quoteNote": {
+            "type": "text?",
+            "see": "MANAGER|CONTRACTOR",
+            "edit": "MANAGER|CONTRACTOR"
+          },
+          "quoteRejectReason": {
+            "type": "text?",
+            "see": "MANAGER|CONTRACTOR",
+            "edit": "MANAGER"
+          },
+          "quoteApprovedAt": {
+            "type": "datetime?",
+            "see": "MANAGER|CONTRACTOR",
+            "edit": "MANAGER"
+          },
+          "finalCost": {
+            "type": "money?",
+            "see": "MANAGER|CONTRACTOR",
+            "edit": "MANAGER|CONTRACTOR"
+          }
+        },
+        "system": [
+          "reference",
+          "flat",
+          "reportedAt",
+          "assignedAt",
+          "completedAt",
+          "completionNote",
+          "holdReason",
+          "reopenReason",
+          "cancelReason",
+          "declineReason"
+        ],
+        "numbering": {
+          "field": "reference",
+          "prefix": "REP-",
+          "pad": 4,
+          "start": 1
+        },
+        "indexes": [
+          [
+            "state",
+            "priority"
+          ]
+        ],
+        "api": {
+          "list": "MANAGER|TENANT|CONTRACTOR",
+          "detail": "MANAGER|TENANT|CONTRACTOR",
+          "create": "MANAGER|TENANT",
+          "update": "MANAGER",
+          "delete": "MANAGER"
+        },
+        "attachments": true,
+        "detail": {
+          "include": {
+            "updates": [
+              "message",
+              "photos",
+              "visibleToTenant",
+              "postedAt"
+            ]
+          }
+        },
+        "invariants": [
+          {
+            "test": {
+              "any": [
+                {
+                  "$row.finalCost": {
+                    "isNull": true
+                  }
+                },
+                {
+                  "$row.finalCost": {
+                    "gte": 0
+                  }
+                }
+              ]
+            },
+            "message": "Final cost can't be negative"
+          }
+        ],
+        "hooks": {
+          "onCreate": [
+            {
+              "set": {
+                "flat": "$row.reportedBy.flat"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "model": "JobUpdate",
+        "label": [
+          "postedAt"
+        ],
+        "fields": {
+          "repairRequest": {
+            "relation": "RepairRequest",
+            "onDelete": "Cascade",
+            "inverse": "updates"
+          },
+          "author": {
+            "relation": "User",
+            "onDelete": "SetNull",
+            "optional": true,
+            "default": "$actor"
+          },
+          "message": "text",
+          "photos": "image[]?",
+          "visibleToTenant": "boolean=false",
+          "postedAt": "datetime=now"
+        },
+        "system": [
+          "postedAt"
+        ],
+        "api": {
+          "list": "MANAGER|TENANT|CONTRACTOR",
+          "detail": "MANAGER|TENANT|CONTRACTOR",
+          "create": "MANAGER|CONTRACTOR",
+          "update": "MANAGER",
+          "delete": "MANAGER"
+        },
+        "attachments": true,
+        "rows": {
+          "TENANT": {
+            "visibleToTenant": true
+          }
+        }
+      }
+    ],
+    "auth": {
+      "reset": true,
+      "invite": {
+        "by": "MANAGER",
+        "roles": "TENANT|CONTRACTOR|MANAGER"
+      },
+      "twoFactor": true,
+      "magicLink": false,
+      "deleteAccount": true,
+      "admin": "MANAGER"
+    }
+  },
+  "frontend": {
+    "theme": {
+      "preset": "graphite",
+      "font": "ibm-plex-sans",
+      "mode": "dark",
+      "radius": "sm"
+    },
+    "brand": {
+      "name": "FlatFix Tracker",
+      "tagline": "Every fault tagged, owned and followed to the fix",
+      "logoIcon": "KeyRound"
+    },
+    "design": {
+      "colors": {
+        "background": "#E5ECEC",
+        "foreground": "#0B1A26",
+        "primary": "#3320A8",
+        "primaryForeground": "#FFFFFF",
+        "card": "#F5F9F9",
+        "muted": "#D3DEE0",
+        "mutedForeground": "#3E505C",
+        "accent": "#4B34D0",
+        "border": "#B5C4C8",
+        "dark": {
+          "background": "#080B16",
+          "foreground": "#E9ECF8",
+          "primary": "#7B93FF",
+          "primaryForeground": "#080B16",
+          "card": "#0F1426",
+          "muted": "#1A2140",
+          "mutedForeground": "#A5AECB",
+          "accent": "#8EA3FF",
+          "border": "#262E54"
+        }
+      },
+      "typography": {
+        "heading": "epilogue",
+        "body": "ibm-plex-sans",
+        "headingWeight": 600,
+        "headingCase": "normal",
+        "headingTracking": "tight",
+        "labels": "upper",
+        "scale": "large"
+      },
+      "shape": {
+        "corners": "square",
+        "buttons": "square",
+        "shadows": "none"
+      },
+      "spacing": "comfortable",
+      "header": {
+        "layout": "classic",
+        "logo": "wordmark"
+      },
+      "footer": {
+        "tone": "light"
+      },
+      "sections": {
+        "align": "left"
+      },
+      "console": {
+        "nav": "sidebar",
+        "sidebar": "light"
+      },
+      "account": {
+        "nav": "tabs"
+      },
+      "styles": {
+        "tightHeadline": "text-display font-semibold tracking-tighter leading-none text-foreground",
+        "monoLabel": "font-mono text-xs uppercase tracking-widest text-muted-foreground",
+        "ruledRow": "border-b border-border py-4 flex items-baseline justify-between gap-4",
+        "growButton": "inline-flex items-center px-4 py-2 rounded-sm bg-foreground text-background transition-transform hover:scale-105 active:scale-95",
+        "outlineButton": "inline-flex items-center px-4 py-2 rounded-sm border border-border text-foreground transition-transform hover:scale-105 active:scale-95",
+        "signalMark": "text-primary",
+        "figureLine": "font-semibold tracking-tight leading-none text-title text-foreground",
+        "sectionRule": "border-t border-border pt-8 mt-12",
+        "leadSentence": "text-lede text-foreground max-w-2xl",
+        "quietNote": "text-sm text-muted-foreground border-l-2 border-border pl-4",
+        "tagPanel": "bg-card border border-border p-6",
+        "keyTag": "inline-flex items-center gap-2 border border-border bg-card px-3 py-1 font-mono text-xs uppercase tracking-widest text-foreground",
+        "flatPlate": "font-mono text-title font-semibold tracking-tight leading-none text-primary",
+        "chosenFill": "bg-foreground text-background"
+      },
+      "elements": {
+        "pageHeader": {
+          "variant": "standard",
+          "parts": {
+            "title": "text-title font-semibold tracking-tight leading-none text-foreground",
+            "lead": "text-muted-foreground",
+            "eyebrow": "font-mono text-xs uppercase tracking-widest text-muted-foreground"
+          }
+        },
+        "card": {
+          "variant": "overlay",
+          "parts": {
+            "root": "bg-card border border-border shadow-none",
+            "title": "font-semibold tracking-tight"
+          }
+        },
+        "status": {
+          "variant": "text",
+          "parts": {
+            "root": "font-mono text-xs uppercase tracking-wider"
+          }
+        },
+        "dataTable": {
+          "variant": "cards",
+          "parts": {
+            "row": "border-b border-border",
+            "head": "font-mono text-xs uppercase tracking-wider text-muted-foreground",
+            "card": "bg-card border border-border",
+            "number": "font-mono"
+          }
+        },
+        "tabs": {
+          "variant": "segmented",
+          "parts": {
+            "tab": "font-mono text-xs uppercase tracking-widest"
+          }
+        },
+        "calendar": {
+          "variant": "grid",
+          "parts": {
+            "day": "border border-border font-mono",
+            "header": "font-mono text-xs uppercase tracking-widest"
+          }
+        },
+        "gallery": {
+          "variant": "mosaic",
+          "parts": {
+            "tile": "border border-border",
+            "caption": "font-mono text-xs uppercase tracking-wider"
+          }
+        },
+        "schedule": {
+          "variant": "timeline",
+          "parts": {
+            "event": "bg-primary text-primary-foreground",
+            "laneHead": "font-mono text-xs uppercase tracking-widest"
+          }
+        },
+        "map": {
+          "variant": "inset",
+          "parts": {
+            "pin": "bg-primary text-primary-foreground",
+            "item": "border-b border-border"
+          }
+        },
+        "thread": {
+          "variant": "lines"
+        },
+        "chart": {
+          "variant": "split",
+          "parts": {
+            "header": "font-mono text-xs uppercase tracking-wider text-muted-foreground",
+            "bar": "fill-primary"
+          }
+        },
+        "band": {
+          "parts": {
+            "inner": "border-b border-border"
+          }
+        },
+        "figures": {
+          "variant": "lead",
+          "parts": {
+            "value": "font-mono font-semibold tracking-tight leading-none text-foreground",
+            "label": "font-mono text-xs uppercase tracking-wider text-muted-foreground"
+          }
+        },
+        "brand": {
+          "variant": "name",
+          "parts": {
+            "wordmark": "font-semibold tracking-tight text-foreground"
+          }
+        },
+        "navLinks": {
+          "variant": "pill",
+          "parts": {
+            "link": "font-mono text-xs uppercase tracking-widest text-foreground"
+          }
+        },
+        "accountMenu": {
+          "variant": "face",
+          "parts": {
+            "face": "font-semibold tracking-tight",
+            "item": "text-lg font-semibold tracking-tight"
+          },
+          "face": "square",
+          "panel": "sheet",
+          "signedOut": "button"
+        },
+        "chat": {
+          "variant": "rail",
+          "parts": {
+            "bubble": "border border-border bg-card",
+            "sender": "font-mono text-xs uppercase tracking-wider"
+          }
+        },
+        "board": {
+          "variant": "lanes",
+          "parts": {
+            "lane": "border border-border bg-card",
+            "card": "bg-background border border-border",
+            "columnTitle": "font-mono text-xs uppercase tracking-widest"
+          }
+        },
+        "gantt": {
+          "variant": "table",
+          "parts": {
+            "bar": "bg-primary",
+            "row": "border-b border-border"
+          }
+        },
+        "attachments": {
+          "variant": "grid",
+          "parts": {
+            "tile": "border border-border",
+            "name": "font-mono text-xs uppercase tracking-wider"
+          }
+        },
+        "notificationCenter": {
+          "variant": "cards",
+          "parts": {
+            "item": "bg-card border border-border",
+            "kind": "font-mono text-xs uppercase tracking-widest"
+          }
+        },
+        "tabBar": {
+          "variant": "floating",
+          "parts": {
+            "tab": "font-mono text-xs uppercase tracking-widest",
+            "label": "font-mono text-xs uppercase tracking-widest"
+          }
+        },
+        "breadcrumbs": {
+          "variant": "slash",
+          "parts": {
+            "link": "font-mono text-xs uppercase tracking-widest text-muted-foreground"
+          }
+        }
+      },
+      "page": {
+        "wide": "max-w-7xl mx-auto px-6 md:px-10 py-12",
+        "narrow": "max-w-2xl mx-auto px-6 py-12"
+      },
+      "density": "comfortable",
+      "emphasis": "ink"
+    },
+    "views": {
+      "keyTag": [
+        {
+          "el": "drawing",
+          "viewBox": "0 0 96 96",
+          "shapes": [
+            {
+              "kind": "polygon",
+              "points": "30,10 66,10 78,30 78,86 18,86 18,30",
+              "fill": "none",
+              "stroke": "foreground",
+              "strokeWidth": 3
+            },
+            {
+              "kind": "circle",
+              "cx": 48,
+              "cy": 28,
+              "r": 6,
+              "fill": "none",
+              "stroke": "primary",
+              "strokeWidth": 3
+            },
+            {
+              "kind": "line",
+              "x1": 30,
+              "y1": 54,
+              "x2": 66,
+              "y2": 54,
+              "stroke": "border",
+              "strokeWidth": 3
+            },
+            {
+              "kind": "line",
+              "x1": 30,
+              "y1": 68,
+              "x2": 56,
+              "y2": 68,
+              "stroke": "border",
+              "strokeWidth": 3
+            }
+          ]
+        }
+      ],
+      "keyRing": [
+        {
+          "el": "drawing",
+          "viewBox": "0 0 96 96",
+          "shapes": [
+            {
+              "kind": "circle",
+              "cx": 48,
+              "cy": 48,
+              "r": 28,
+              "fill": "none",
+              "stroke": "border",
+              "strokeWidth": 3
+            },
+            {
+              "kind": "circle",
+              "cx": 48,
+              "cy": 48,
+              "r": 5,
+              "fill": "primary",
+              "stroke": "none"
+            },
+            {
+              "kind": "line",
+              "x1": 48,
+              "y1": 76,
+              "x2": 48,
+              "y2": 92,
+              "stroke": "border",
+              "strokeWidth": 3
+            }
+          ]
+        }
+      ]
+    },
+    "console": false
+  }
+}

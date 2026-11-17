@@ -1,0 +1,355 @@
+{
+  "kind": "stateMachine",
+  "name": "bookingFlow",
+  "label": "Booking",
+  "subject": "Booking",
+  "initial": "BOOKED",
+  "states": [
+    "BOOKED",
+    "WAITLISTED",
+    "ATTENDED",
+    "NO_SHOW",
+    "CANCELLED"
+  ],
+  "final": [
+    "ATTENDED",
+    "NO_SHOW",
+    "CANCELLED"
+  ],
+  "transitions": [
+    {
+      "action": "waitlist",
+      "label": "Put on waitlist",
+      "from": "BOOKED",
+      "to": "WAITLISTED",
+      "roles": "system"
+    },
+    {
+      "action": "promote",
+      "label": "Move off waitlist",
+      "from": "WAITLISTED",
+      "to": "BOOKED",
+      "roles": "MANAGER|system",
+      "effects": [
+        {
+          "find": "ClassSession",
+          "id": "$row.session",
+          "as": "s"
+        },
+        {
+          "assert": {
+            "$s.state": "SCHEDULED"
+          },
+          "message": "The session is no longer scheduled"
+        },
+        {
+          "adjust": "ClassSession",
+          "id": "$row.session",
+          "field": "bookedCount",
+          "by": 1,
+          "min": 0,
+          "max": "$s.capacity",
+          "message": "The session is full: nobody can be moved off the waitlist without a free place"
+        },
+        {
+          "set": {
+            "counted": true
+          }
+        },
+        {
+          "notify": {
+            "to": "$row.member.user",
+            "title": "You're in! A place opened up in your class",
+            "link": "memberBookingList",
+            "kind": "bookings"
+          }
+        }
+      ],
+      "implements": [
+        "R2",
+        "R7",
+        "R16",
+        "R27"
+      ]
+    },
+    {
+      "action": "cancel",
+      "label": "Cancel booking",
+      "from": [
+        "BOOKED",
+        "WAITLISTED"
+      ],
+      "to": "CANCELLED",
+      "roles": "MEMBER|MANAGER",
+      "input": {
+        "returnCredit": {
+          "type": "boolean",
+          "label": "Return the credit (manager decides)",
+          "default": false
+        }
+      },
+      "pre": {
+        "where": [
+          {
+            "test": {
+              "any": [
+                {
+                  "$actor.role": "MANAGER"
+                },
+                {
+                  "$row.counted": false
+                },
+                {
+                  "$row.session.startsAt": {
+                    "gte": {
+                      "shift": [
+                        "$now",
+                        "PT2H"
+                      ]
+                    }
+                  }
+                }
+              ]
+            },
+            "message": "Cancellations within 2 hours of the start need the manager."
+          }
+        ]
+      },
+      "effects": [
+        {
+          "set": {
+            "cancelledAt": "$now"
+          }
+        },
+        {
+          "if": {
+            "any": [
+              {
+                "$actor.role": "MEMBER"
+              },
+              {
+                "$input.returnCredit": true
+              },
+              {
+                "$row.counted": false
+              }
+            ]
+          },
+          "then": [
+            {
+              "use": "returnCredit"
+            }
+          ]
+        },
+        {
+          "if": {
+            "$row.counted": true
+          },
+          "then": [
+            {
+              "adjust": "ClassSession",
+              "id": "$row.session",
+              "field": "bookedCount",
+              "by": -1,
+              "min": 0,
+              "message": "Count error"
+            },
+            {
+              "set": {
+                "counted": false
+              }
+            },
+            {
+              "find": "Booking",
+              "where": {
+                "session": "$row.session",
+                "state": [
+                  "WAITLISTED"
+                ]
+              },
+              "orderBy": "bookedAt:asc",
+              "as": "next",
+              "require": false
+            },
+            {
+              "if": {
+                "$next": {
+                  "isNull": false
+                }
+              },
+              "then": [
+                {
+                  "transition": {
+                    "workflow": "bookingFlow",
+                    "action": "promote",
+                    "target": "$next.id"
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "ui": {
+        "confirm": "Cancel this booking?",
+        "danger": true
+      },
+      "implements": [
+        "R3",
+        "R6",
+        "R7",
+        "R9",
+        "R15",
+        "R28",
+        "R31"
+      ]
+    },
+    {
+      "action": "cancelBySession",
+      "label": "Cancelled with session",
+      "from": [
+        "BOOKED",
+        "WAITLISTED"
+      ],
+      "to": "CANCELLED",
+      "roles": "system",
+      "effects": [
+        {
+          "set": {
+            "cancelledAt": "$now",
+            "counted": false
+          }
+        },
+        {
+          "use": "returnCredit"
+        },
+        {
+          "notify": {
+            "to": "$row.member.user",
+            "title": "Your class on {date:session.startsAt} was cancelled by the gym. Your credit was returned.",
+            "kind": "bookings"
+          }
+        }
+      ],
+      "implements": [
+        "R17",
+        "R27"
+      ]
+    },
+    {
+      "action": "markAttended",
+      "label": "Mark attended",
+      "from": "BOOKED",
+      "to": "ATTENDED",
+      "roles": "TRAINER|MANAGER",
+      "pre": {
+        "where": [
+          {
+            "test": {
+              "any": [
+                {
+                  "$actor.role": "MANAGER"
+                },
+                {
+                  "$row.session.trainer.user": "$actor.id"
+                }
+              ]
+            },
+            "message": "Only the trainer leading this session can do that."
+          },
+          {
+            "test": {
+              "$row.session.startsAt": {
+                "lte": "$now"
+              }
+            },
+            "message": "The session hasn't started yet."
+          }
+        ]
+      },
+      "implements": [
+        "R10",
+        "R16",
+        "R18",
+        "R30"
+      ]
+    },
+    {
+      "action": "markNoShow",
+      "label": "Mark no-show",
+      "from": "BOOKED",
+      "to": "NO_SHOW",
+      "roles": "TRAINER|MANAGER",
+      "pre": {
+        "where": [
+          {
+            "test": {
+              "any": [
+                {
+                  "$actor.role": "MANAGER"
+                },
+                {
+                  "$row.session.trainer.user": "$actor.id"
+                }
+              ]
+            },
+            "message": "Only the trainer leading this session can do that."
+          },
+          {
+            "test": {
+              "$row.session.startsAt": {
+                "lte": "$now"
+              }
+            },
+            "message": "The session hasn't started yet."
+          }
+        ]
+      },
+      "ui": {
+        "confirm": "Mark as no-show? The credit stays used."
+      },
+      "implements": [
+        "R10",
+        "R16",
+        "R18",
+        "R30"
+      ]
+    }
+  ],
+  "fragments": {
+    "returnCredit": [
+      {
+        "if": {
+          "$row.purchase": {
+            "isNull": false
+          }
+        },
+        "then": [
+          {
+            "adjust": "CreditPurchase",
+            "id": "$row.purchase",
+            "field": "creditsRemaining",
+            "by": 1,
+            "min": 0,
+            "message": "Could not return the credit"
+          },
+          {
+            "set": {
+              "creditReturned": true
+            }
+          },
+          {
+            "create": "CreditLedger",
+            "data": {
+              "member": "$row.member",
+              "purchase": "$row.purchase",
+              "booking": "$row.id",
+              "delta": 1,
+              "reason": "RETURN"
+            }
+          }
+        ]
+      }
+    ]
+  }
+}

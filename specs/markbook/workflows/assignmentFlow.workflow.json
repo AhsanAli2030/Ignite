@@ -1,0 +1,38 @@
+{
+  "kind": "stateMachine",
+  "name": "assignmentFlow",
+  "subject": "Assignment",
+  "initial": "DRAFT",
+  "states": ["DRAFT", "SET", "CLOSED"],
+  "final": ["CLOSED"],
+  "transitions": [
+    {"action": "setHomework", "label": "Set for class", "from": ["DRAFT"], "to": "SET", "roles": "TEACHER", "effects": [
+      {"set": {"setAt": "$now"}},
+      {"forEach": {"entity": "Enrollment", "where": {"schoolClass": "$row.schoolClass"}}, "as": "en", "do": [
+        {"notify": {
+          "to": "$en.student",
+          "title": "New homework: {title}",
+          "body": "Due {datetime:dueAt}",
+          "kind": "homework"
+        }}
+      ]}
+    ]},
+    {"action": "closeHomework", "label": "Close", "from": ["SET"], "to": "CLOSED", "roles": "TEACHER", "effects": [{"set": {"closedAt": "$now"}}], "ui": {"confirm": "Close this homework to hand-ins?"}}
+  ],
+  "procedures": [
+    {
+      "name": "createHomework",
+      "label": "Create homework",
+      "roles": "TEACHER",
+      "input": {"title": {"type": "string", "required": true, "max": 200, "label": "Title"}, "schoolClass": {"type": "ref", "entity": "SchoolClass", "required": true, "label": "Class"}, "instructions": {"type": "text", "required": true, "label": "Instructions"}, "dueAt": {"type": "datetime", "required": true, "label": "Deadline"}, "totalMarks": {"type": "int", "required": true, "min": 1, "max": 1000, "label": "Total marks"}},
+      "steps": [
+        {
+          "create": "Assignment",
+          "data": {"title": "$input.title", "schoolClass": "$input.schoolClass", "instructions": "$input.instructions", "dueAt": "$input.dueAt", "totalMarks": "$input.totalMarks"},
+          "as": "a"
+        }
+      ],
+      "returns": {"id": "$a.id", "message": "Homework created as a draft."}
+    }
+  ]
+}

@@ -16,7 +16,7 @@ import { cn } from '@/lib/utils';
 import { account, api, errorCode, errorMessage, type SignInAnswer } from './api';
 import { ResendConfirmation, TwoFactorStep } from './account';
 import type { BlockProps } from './blocks-data';
-import { Brand } from './layouts';
+import { Brand, useAutoSignIn } from './layouts';
 import { afterSignIn, pathFor, SPEC } from './spec';
 import type { PageCtx, PageSpec } from './types';
 import { Avatar, Icon, ImageBox } from './ui';
@@ -192,6 +192,18 @@ export function AuthFormBlock({ block, ctx }: BlockProps) {
   const [ticket, setTicket] = React.useState<string | null>(null);
   const [unconfirmed, setUnconfirmed] = React.useState<string | null>(null);
   const [sentConfirm, setSentConfirm] = React.useState(false);
+  // no sign-in: the sign-in page only forwards, signed in as the app's one person (the form shows only if that fails)
+  const autoSignIn = useAutoSignIn();
+  const [autoState, setAutoState] = React.useState<'idle' | 'opening' | 'failed'>(SPEC.auth.auto && !isRegister ? 'opening' : 'idle');
+  React.useEffect(() => {
+    if (autoState !== 'opening') return;
+    void autoSignIn().then((ok) => {
+      if (!ok) return setAutoState('failed');
+      const user = useAuthStore.getState().user;
+      router.replace(nextOr(ctx, user?.roles ?? []));
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, when the page opens
+  }, []);
   const signIn = async (email: string, password: string, who = 'form') => {
     setBusy(who);
     setProblem(undefined);
@@ -256,6 +268,10 @@ export function AuthFormBlock({ block, ctx }: BlockProps) {
   const textFields = (reg?.fields ?? []).filter((f) => f.type !== 'boolean');
   const toggles = (reg?.fields ?? []).filter((f) => f.type === 'boolean');
 
+  // no sign-in: a moment while the app opens as its one person
+  if (autoState === 'opening') {
+    return <p role="status" className="py-10 text-center text-sm text-muted-foreground">{t('auth.auto.opening')}</p>;
+  }
   if (sentConfirm && unconfirmed) {
     return (
       <div className="grid gap-4 animate-in fade-in slide-in-from-bottom-2 duration-500 motion-reduce:animate-none">

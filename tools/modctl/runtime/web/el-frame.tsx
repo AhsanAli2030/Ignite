@@ -22,7 +22,7 @@ import { ICONS } from '@/app-gen/icons';
 import { accountGroups, iconOf, linkTo, NavEntry, SideBarContext, useClosingOnNavigation, useEntries, type Entry, type LinkItem } from './el-chrome';
 import { initials, part, type ElBase } from './el-kit';
 import { RING, useHref } from './el-nav';
-import { useMenu, useMenuBadge, useSignOut } from './layouts';
+import { useMenu, useMenuBadge, useSignOut, CAN_SIGN_OUT } from './layouts';
 import { pageForPath, pathFor, SPEC } from './spec';
 import { t } from './text';
 import type { MenuSection } from './types';
@@ -163,10 +163,10 @@ export function ElTabBar({ v, links, menu, label, account = true, max, variant =
                     </Link>
                   );
                 })}
-                <button type="button" onClick={() => void signOut()} {...part('tabBar', 'signOut', parts, cn('inline-flex items-center gap-3 rounded-lg px-3 py-2.5 text-base font-medium text-muted-foreground transition hover:bg-muted hover:text-foreground', RING))}>
+                {CAN_SIGN_OUT && <button type="button" onClick={() => void signOut()} {...part('tabBar', 'signOut', parts, cn('inline-flex items-center gap-3 rounded-lg px-3 py-2.5 text-base font-medium text-muted-foreground transition hover:bg-muted hover:text-foreground', RING))}>
                   <LogOutIcon aria-hidden className="size-5" />
                   {t('shell.signOut')}
-                </button>
+                </button>}
               </div>
             ) : null}
           </SheetContent>

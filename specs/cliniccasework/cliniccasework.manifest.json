@@ -1,0 +1,1070 @@
+{
+  "version": 2,
+  "app": {"name": "cliniccasework", "title": "Clinic Casework", "description": "Intake and case management for a legal-aid clinic, keeping each client's enquiry, deadlines and documents private and moving from first contact to closed case.", "currency": "GBP", "locale": "en-GB", "timezone": "Europe/London", "dev": {"webPort": 5658, "apiPort": 5659}},
+  "backend": {
+    "roles": [
+      {"name": "SOLICITOR", "label": "Solicitor", "staff": true, "description": "Reviews enquiries for eligibility, accepts, declines or refers them, runs cases, tracks deadlines and documents, and assigns volunteers to cases."},
+      {"name": "VOLUNTEER", "label": "Volunteer", "staff": true, "description": "Logs enquiries from people seeking help, sends them for review, and sees only the cases assigned to them (no documents)."},
+      {"name": "COORDINATOR", "label": "Coordinator", "staff": true, "description": "Runs the clinic's accounts: creates and invites solicitors and volunteers, switches accounts off. Does not see client cases."}
+    ],
+    "entities": [
+      {
+        "model": "Enquiry",
+        "audit": true,
+        "label": ["enquirerName"],
+        "fields": {
+          "enquirerName": "string",
+          "email": "email?",
+          "phone": "phone?",
+          "areaOfLaw": {"values": ["HOUSING", "EMPLOYMENT", "FAMILY", "IMMIGRATION", "BENEFITS", "DEBT", "OTHER"]},
+          "summary": "text",
+          "householdIncome": "money?",
+          "receivedAt": "datetime=now",
+          "reviewNote": "text?",
+          "decidedAt": "datetime?"
+        },
+        "system": ["decidedAt"],
+        "api": {"list": "SOLICITOR|VOLUNTEER", "detail": "SOLICITOR|VOLUNTEER", "create": "SOLICITOR|VOLUNTEER", "update": "SOLICITOR"},
+        "ui": {
+          "list": ["enquirerName", "areaOfLaw", "state", "receivedAt"],
+          "form": ["enquirerName", "email", "phone", "areaOfLaw", "summary", "householdIncome", "receivedAt", "reviewNote"],
+          "search": ["enquirerName", "summary"],
+          "dateField": "receivedAt"
+        }
+      },
+      {
+        "model": "Client",
+        "audit": true,
+        "label": ["fullName"],
+        "fields": {"fullName": "string", "email": "email?", "phone": "phone?", "dateOfBirth": "date?", "fromEnquiry": {
+          "relation": "Enquiry",
+          "onDelete": "SetNull",
+          "optional": true,
+          "inverse": "clients"
+        }},
+        "api": {"list": "SOLICITOR", "detail": "SOLICITOR", "create": "SOLICITOR", "update": "SOLICITOR"},
+        "ui": {"list": ["fullName", "email", "phone"], "form": ["fullName", "email", "phone", "dateOfBirth", "fromEnquiry"], "search": ["fullName", "email"]},
+        "detail": {"include": {"cases": ["reference", "areaOfLaw", "state", "openedOn"]}}
+      },
+      {
+        "model": "Case",
+        "audit": true,
+        "label": ["reference"],
+        "fields": {
+          "reference": "string!unique",
+          "client": {"relation": "Client", "onDelete": "Restrict", "inverse": "cases"},
+          "enquiry": {"relation": "Enquiry", "onDelete": "Restrict", "inverse": "cases"},
+          "areaOfLaw": {"values": ["HOUSING", "EMPLOYMENT", "FAMILY", "IMMIGRATION", "BENEFITS", "DEBT", "OTHER"]},
+          "openedOn": "date=today",
+          "description": "text",
+          "workingNotes": "richtext?",
+          "outcome": "text?",
+          "holdReason": "text?",
+          "closeReason": "text?",
+          "closedAt": "datetime?"
+        },
+        "system": ["reference", "closedAt"],
+        "numbering": {"field": "reference", "prefix": "", "pad": 4, "start": 1, "per": "year"},
+        "api": {"list": "SOLICITOR|VOLUNTEER", "detail": "SOLICITOR|VOLUNTEER", "create": "SOLICITOR", "update": "SOLICITOR"},
+        "ui": {
+          "list": ["reference", "client", "areaOfLaw", "state", "openedOn"],
+          "form": ["client", "enquiry", "areaOfLaw", "openedOn", "description", "workingNotes", "outcome"],
+          "search": ["reference", "description"],
+          "dateField": "openedOn"
+        },
+        "detail": {"include": {
+          "deadlines": ["title", "dueOn", "kind", "completed"],
+          "documents": ["title", "kind", "uploadedOn"],
+          "assignments": ["volunteer", "assignedOn"]
+        }}
+      },
+      {
+        "model": "Deadline",
+        "label": ["title"],
+        "fields": {
+          "case": {"relation": "Case", "onDelete": "Restrict", "inverse": "deadlines"},
+          "title": "string",
+          "dueOn": "date",
+          "kind": {"values": ["COURT_FILING", "HEARING", "LIMITATION_DATE", "CLIENT_ACTION", "OTHER"]},
+          "completed": "boolean=false",
+          "completedAt": "datetime?"
+        },
+        "system": ["completedAt"],
+        "api": {"list": "SOLICITOR|VOLUNTEER", "detail": "SOLICITOR|VOLUNTEER", "create": "SOLICITOR", "update": "SOLICITOR", "delete": "SOLICITOR"},
+        "ui": {"list": ["title", "case", "kind", "dueOn", "completed"], "form": ["case", "title", "dueOn", "kind", "completed"], "search": ["title"], "dateField": "dueOn"}
+      },
+      {
+        "model": "Document",
+        "audit": true,
+        "label": ["title"],
+        "fields": {"case": {"relation": "Case", "onDelete": "Restrict", "inverse": "documents"}, "title": "string", "kind": {"values": ["EVIDENCE", "CORRESPONDENCE", "COURT_PAPER", "IDENTITY", "OTHER"]}, "file": "file?", "uploadedOn": "date=today"},
+        "api": {"list": "SOLICITOR", "detail": "SOLICITOR", "create": "SOLICITOR", "update": "SOLICITOR", "delete": "SOLICITOR"},
+        "attachments": true,
+        "ui": {"list": ["title", "case", "kind", "uploadedOn"], "form": ["case", "title", "kind", "file", "uploadedOn"], "search": ["title"], "dateField": "uploadedOn"}
+      },
+      {
+        "model": "CaseAssignment",
+        "fields": {"case": {"relation": "Case", "onDelete": "Cascade", "inverse": "assignments"}, "volunteer": {"relation": "User", "onDelete": "Cascade"}, "assignedOn": "date=today"},
+        "unique": [["case", "volunteer"]],
+        "api": {"list": "SOLICITOR", "detail": "SOLICITOR", "create": "SOLICITOR", "delete": "SOLICITOR"},
+        "ui": {"list": ["case", "volunteer", "assignedOn"], "form": ["case", "volunteer", "assignedOn"], "search": []}
+      }
+    ],
+    "auth": {"reset": true, "invite": {"by": "COORDINATOR", "roles": "SOLICITOR|VOLUNTEER|COORDINATOR"}, "twoFactor": {"require": "COORDINATOR|SOLICITOR|VOLUNTEER"}, "magicLink": false, "deleteAccount": true, "admin": "COORDINATOR"}
+  },
+  "frontend": {
+    "theme": {"preset": "graphite", "font": "inter-tight", "mode": "light", "radius": "sm"},
+    "brand": {"name": "Clinic Casework", "tagline": "Every enquiry, deadline and file, kept private", "logoIcon": "Scale"},
+    "design": {
+      "colors": {"background": "#E4E7EF", "foreground": "#141A26", "primary": "#005C5F", "primaryForeground": "#FFFFFF", "card": "#F6F7FA", "muted": "#D3D8E3", "mutedForeground": "#434C5E", "accent": "#00777B", "border": "#BBC2D0", "dark": {
+        "background": "#0F171C",
+        "foreground": "#E6EEF2",
+        "primary": "#4FC3DA",
+        "primaryForeground": "#08161B",
+        "card": "#16222A",
+        "muted": "#1F2E37",
+        "mutedForeground": "#A3B5C0",
+        "accent": "#3BB4CC",
+        "border": "#2C3E49"
+      }},
+      "typography": {"heading": "fjalla-one", "body": "inter-tight", "headingWeight": 400, "headingCase": "upper", "headingTracking": "wide", "labels": "upper"},
+      "shape": {"corners": "square", "buttons": "square", "shadows": "none"},
+      "spacing": "comfortable",
+      "header": {"layout": "classic", "logo": "wordmark"},
+      "footer": {"tone": "light"},
+      "sections": {"align": "left"},
+      "console": {"nav": "sidebar", "sidebar": "light"},
+      "account": {"nav": "tabs"},
+      "styles": {"labelPlate": "text-xs font-semibold uppercase tracking-widest text-muted-foreground", "signalLabel": "text-xs font-semibold uppercase tracking-widest text-primary", "toolPanel": "bg-card border border-border rounded-lg shadow-sm p-6", "slideButton": "inline-flex items-center gap-2 bg-primary text-primary-foreground rounded font-medium px-5 py-2.5 transition-transform hover:translate-x-1.5", "slideLink": "inline-flex items-center gap-2 font-medium text-foreground transition-transform hover:translate-x-1.5 hover:text-primary", "tintTag": "inline-flex items-center rounded bg-primary/10 text-primary text-xs font-medium px-2 py-0.5", "figureLine": "border-t border-border pt-4 text-3xl font-semibold tracking-tight text-foreground", "ruledRow": "flex items-center justify-between gap-4 border-b border-border py-3", "quietNote": "text-sm text-muted-foreground", "stackedCard": "bg-card border border-border rounded-lg shadow-md p-6", "sectionTitle": "text-title font-semibold tracking-tight text-foreground", "fieldGroup": "grid gap-6 border-t border-border pt-6 md:grid-cols-[14rem_1fr]", "redactBar": "inline-block h-3 w-24 bg-foreground align-middle", "fileTab": "inline-flex items-center border border-b-0 border-border bg-card px-3 py-1 text-xs font-semibold uppercase tracking-widest text-primary", "deadlineStamp": "inline-flex items-center border border-primary px-2 py-0.5 text-xs font-semibold uppercase tracking-widest text-primary", "overdueStamp": "inline-flex items-center border border-foreground bg-foreground px-2 py-0.5 text-xs font-semibold uppercase tracking-widest text-background", "caseSheet": "bg-card border border-border border-l-4 border-l-primary p-6", "indexRow": "flex items-baseline justify-between gap-4 border-b border-border py-3"},
+      "elements": {
+        "pageHeader": {"variant": "standard", "parts": {
+          "eyebrow": "text-xs font-semibold uppercase tracking-widest text-primary",
+          "title": "text-foreground"
+        }},
+        "card": {"variant": "poster", "parts": {
+          "root": "bg-card border border-border",
+          "title": "uppercase tracking-wide text-foreground",
+          "meta": "text-xs uppercase tracking-wider text-muted-foreground"
+        }},
+        "status": {"variant": "text", "parts": {"root": "text-primary font-semibold uppercase tracking-wider"}},
+        "dataTable": {"variant": "lined", "parts": {
+          "head": "text-xs uppercase tracking-wider text-muted-foreground",
+          "row": "border-b border-border hover:bg-primary/5",
+          "number": "tabular-nums"
+        }},
+        "tabs": {"variant": "underline", "parts": {"tab": "uppercase tracking-wider text-sm"}},
+        "calendar": {"variant": "strip", "parts": {
+          "day": "border border-border bg-card text-2xl tabular-nums",
+          "header": "uppercase tracking-widest text-xs text-muted-foreground",
+          "chip": "bg-primary/10 text-primary border border-primary/30"
+        }},
+        "schedule": {"variant": "grid", "parts": {
+          "event": "bg-primary/10 text-primary border-l-2 border-primary",
+          "weekday": "uppercase tracking-widest text-xs text-muted-foreground"
+        }},
+        "filters": {"variant": "bar", "parts": {"pill": "border border-border bg-card text-sm"}},
+        "chart": {"variant": "kpi", "parts": {
+          "title": "uppercase tracking-wider text-xs text-muted-foreground",
+          "total": "text-primary font-semibold tabular-nums"
+        }},
+        "figures": {"variant": "inline", "parts": {
+          "label": "text-xs uppercase tracking-wider text-muted-foreground",
+          "value": "font-semibold text-primary"
+        }},
+        "brand": {"variant": "inline", "parts": {"wordmark": "font-semibold tracking-tight text-foreground"}},
+        "navLinks": {"variant": "list", "parts": {"link": "text-sm font-medium text-foreground hover:text-primary"}},
+        "accountMenu": {"variant": "name", "face": "none", "panel": "dropdown", "signedOut": "button"},
+        "mobileNav": {"variant": "sheet", "parts": {"link": "text-base font-medium text-foreground"}},
+        "board": {"variant": "lanes", "parts": {
+          "lane": "border-t border-border",
+          "card": "bg-card border border-border",
+          "columnTitle": "uppercase tracking-wider text-xs text-muted-foreground"
+        }},
+        "gantt": {"variant": "table", "parts": {"bar": "bg-primary/20 border border-primary", "row": "border-b border-border"}},
+        "attachments": {"variant": "inline", "parts": {"chip": "border border-border bg-card text-sm", "file": "text-foreground"}},
+        "notificationCenter": {"variant": "split", "parts": {
+          "item": "border-b border-border",
+          "unreadDot": "bg-primary",
+          "itemTitle": "font-medium text-foreground"
+        }},
+        "headerBar": {"variant": "sticky"},
+        "sideBar": {"variant": "toggle"}
+      },
+      "page": {"wide": "max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10", "narrow": "max-w-3xl mx-auto px-4 sm:px-6 py-10"},
+      "density": "comfortable",
+      "emphasis": "tint"
+    },
+    "auth": {"signInPage": "sign-in", "landing": {
+      "SOLICITOR": "my-desk",
+      "VOLUNTEER": "enquiries",
+      "COORDINATOR": "staff-accounts"
+    }},
+    "surfaces": {
+      "entry": {"layout": "storefront", "access": "public", "basePath": "/", "home": "sign-in", "chrome": {
+        "class": "bg-background text-foreground",
+        "header": [
+          {"el": "headerBar", "variant": "autoHide", "children": [
+            {"el": "div", "class": "max-w-5xl mx-auto px-6 pt-6 pb-4 grid grid-cols-[1fr_auto] items-end gap-4 border-b-2 border-foreground", "children": [
+              {"el": "brand", "variant": "stacked", "tagline": true},
+              {"el": "accountMenu", "variant": "name", "face": "none", "panel": "dropdown", "signedOut": "button"}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "max-w-5xl mx-auto px-6 py-6 mt-16 border-t border-border", "children": [
+            {"el": "footerLinks", "variant": "inline", "columns": [
+              {"title": "Clinic Casework", "lines": [
+                {"label": "Staff only"},
+                {"label": "Accounts by invitation from the coordinator"},
+                {"label": "Sign in", "to": "sign-in"}
+              ]}
+            ]}
+          ]}
+        ]
+      }},
+      "desk": {"layout": "console", "access": "SOLICITOR|VOLUNTEER", "basePath": "/desk", "home": "my-desk", "menu": "desk", "chrome": {
+        "frame": "sidebar",
+        "main": "min-h-[70vh]",
+        "header": [
+          {"el": "sideBar", "variant": "toggle", "label": "Clinic desk", "children": [
+            {"el": "div", "class": "px-2 pt-2 pb-6", "children": [{"el": "brand", "variant": "inline", "label": "Desk"}]},
+            {"el": "navLinks", "variant": "list", "menu": "desk", "label": "Desk sections"},
+            {"el": "div", "class": "mt-auto flex items-center justify-between gap-2 border-t border-border px-2 pt-4", "children": [
+              {"el": "accountMenu", "variant": "name", "face": "none", "panel": "dropdown", "signedOut": "button"},
+              {"el": "themeToggle", "variant": "icon"}
+            ]}
+          ]},
+          {"el": "headerBar", "variant": "sticky", "class": "border-b border-border bg-background", "children": [
+            {"el": "div", "class": "flex h-12 items-center justify-between gap-4 px-4 sm:px-6", "children": [
+              {"el": "div", "class": "flex items-center gap-3", "children": [
+                {"el": "div", "class": "md:hidden", "children": [{"el": "mobileNav", "menu": "desk", "label": "Menu"}]},
+                {"el": "div", "class": "md:hidden", "children": [{"el": "brand", "variant": "name"}]},
+                {"el": "p", "class": "hidden md:block @labelPlate", "text": "Casework desk · confidential"}
+              ]},
+              {"el": "div", "class": "flex items-center gap-3", "children": [
+                {"el": "div", "class": "md:hidden", "children": [{"el": "accountMenu", "variant": "name", "face": "none", "panel": "dropdown"}]}
+              ]}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "flex flex-wrap items-center justify-between gap-2 border-t border-border px-4 py-3 sm:px-6", "children": [
+            {"el": "p", "class": "@labelPlate", "text": "Client details are seen only by the solicitors and assigned volunteers"},
+            {"el": "smallPrint", "variant": "inline"}
+          ]}
+        ]
+      }},
+      "accounts": {"layout": "console", "access": "COORDINATOR", "basePath": "/accounts", "home": "staff-accounts", "menu": "accounts", "chrome": {
+        "frame": "sidebar",
+        "header": [
+          {"el": "sideBar", "variant": "toggle", "label": "Clinic accounts", "children": [
+            {"el": "div", "class": "flex flex-col gap-1 px-4 pt-6 pb-4 border-b border-border", "children": [{"el": "brand", "variant": "inline", "label": "Accounts"}]},
+            {"el": "navLinks", "variant": "list", "menu": "accounts", "label": "Accounts", "class": "flex-1 px-2 py-4"},
+            {"el": "div", "class": "flex items-center justify-between gap-2 border-t border-border px-4 py-4", "children": [
+              {"el": "accountMenu", "variant": "name", "face": "none", "panel": "dropdown", "signedOut": "button"},
+              {"el": "themeToggle", "variant": "icon"}
+            ]}
+          ]},
+          {"el": "div", "class": "md:hidden flex items-center justify-between gap-3 border-b border-border bg-background px-4 py-3", "children": [
+            {"el": "mobileNav", "menu": "accounts", "label": "Menu"},
+            {"el": "brand", "variant": "name"},
+            {"el": "accountMenu", "variant": "name", "face": "none", "panel": "dropdown", "signedOut": "button"}
+          ]}
+        ],
+        "footer": [
+          {"el": "div", "class": "flex items-center justify-between gap-4 border-t border-border px-6 py-3", "children": [
+            {"el": "p", "class": "@labelPlate", "text": "Accounts only · no client files are reachable from here"},
+            {"el": "smallPrint", "variant": "inline"}
+          ]}
+        ]
+      }}
+    },
+    "navbar": {"account": {
+      "signedOut": [{"label": "Sign in", "page": "sign-in", "icon": "KeyRound"}],
+      "byRole": {"SOLICITOR": [{"label": "Your account", "page": "profile", "icon": "ShieldCheck"}], "VOLUNTEER": [{"label": "Your account", "page": "profile", "icon": "ShieldCheck"}], "COORDINATOR": [{"label": "Your account", "page": "accounts-settings", "icon": "ShieldCheck"}]}
+    }},
+    "footer": {"note": "Clinic Casework — client information is confidential"},
+    "menus": {
+      "desk": [
+        {"label": "Intake", "items": [
+          {"label": "My desk", "page": "my-desk", "icon": "Gavel", "roles": "SOLICITOR"},
+          {"label": "Enquiries", "page": "enquiries", "icon": "Inbox", "roles": "SOLICITOR|VOLUNTEER", "badge": {"entity": "Enquiry", "states": ["NEW", "UNDER_REVIEW"]}},
+          {"label": "Log an enquiry", "page": "enquiry-new", "icon": "PhoneIncoming", "roles": "SOLICITOR|VOLUNTEER"},
+          {"label": "My assigned cases", "page": "my-cases", "icon": "FolderOpen", "roles": "VOLUNTEER"}
+        ]},
+        {"label": "Casework", "items": [
+          {"label": "Clients", "page": "clients", "icon": "Users", "roles": "SOLICITOR"},
+          {"label": "Cases", "page": "cases", "icon": "Briefcase", "roles": "SOLICITOR"},
+          {"label": "Deadlines", "page": "deadlines", "icon": "CalendarClock", "roles": "SOLICITOR"},
+          {"label": "Documents", "page": "documents", "icon": "FileText", "roles": "SOLICITOR"},
+          {"label": "Case assignments", "page": "assignments", "icon": "UserCheck", "roles": "SOLICITOR"}
+        ]},
+        {"label": "Updates", "items": [
+          {"label": "Notifications", "page": "desk-inbox", "icon": "Bell", "roles": "SOLICITOR|VOLUNTEER", "badge": "unread"}
+        ]}
+      ],
+      "accounts": [
+        {"label": "Accounts", "items": [{"label": "Staff accounts", "page": "staff-accounts", "icon": "UsersRound"}]}
+      ]
+    },
+    "labels": {
+      "entities": {"Enquiry": {"name": "Enquiry", "plural": "Enquiries", "icon": "Inbox"}, "Client": {"name": "Client", "plural": "Clients", "icon": "Users"}, "Case": {"name": "Case", "plural": "Cases", "icon": "Briefcase"}, "Deadline": {"name": "Deadline", "plural": "Deadlines", "icon": "CalendarClock"}, "Document": {"name": "Document", "plural": "Documents", "icon": "FileText"}, "CaseAssignment": {"name": "Case assignment", "plural": "Case assignments", "icon": "UserCheck"}},
+      "states": {
+        "enquiryFlow": {"NEW": {"text": "New", "tone": "info", "icon": "Sparkles"}, "UNDER_REVIEW": {"text": "Under review", "tone": "warning", "icon": "Scale"}, "ACCEPTED": {"text": "Accepted", "tone": "success", "icon": "CircleCheck"}, "DECLINED": {"text": "Declined", "tone": "danger", "icon": "CircleX"}, "REFERRED": {"text": "Referred elsewhere", "tone": "muted", "icon": "Forward"}},
+        "caseFlow": {"OPEN": {"text": "Open", "tone": "success", "icon": "FolderOpen"}, "ON_HOLD": {"text": "On hold", "tone": "warning", "icon": "Pause"}, "CLOSED": {"text": "Closed", "tone": "muted", "icon": "Archive"}}
+      }
+    },
+    "pages": [
+      {"id": "sign-in", "surface": "entry", "path": "/", "title": "Sign in", "layout": "auth", "view": [
+        {"el": "main", "class": "min-h-screen bg-background flex items-center", "children": [
+          {"el": "div", "class": "w-full max-w-3xl mx-auto px-6 py-16", "children": [
+            {"el": "div", "class": "flex items-center justify-between", "children": [
+              {"el": "brand", "variant": "inline"},
+              {"el": "span", "class": "@fileTab", "text": "Staff entry"}
+            ]},
+            {"el": "div", "class": "border-t border-border pt-12", "children": [
+              {"el": "h1", "class": "text-display font-semibold uppercase tracking-wide leading-none text-foreground", "text": "Each file stays shut until the right person opens it."},
+              {"el": "div", "class": "mt-6 max-w-xl", "children": [{"el": "use", "view": "redactionLines"}]},
+              {"el": "p", "class": "mt-6 max-w-xl text-lede text-muted-foreground", "text": "Solicitors, volunteers and the clinic coordinator sign in here. You will be asked for the code from your authenticator app after your password."}
+            ]},
+            {"el": "div", "class": "mt-12 max-w-md", "children": [
+              {"el": "form", "action": {"auth": "signIn"}, "children": [
+                {"el": "field", "name": "email", "label": "Clinic email", "autoComplete": "email"},
+                {"el": "field", "name": "password", "label": "Password", "autoComplete": "current-password"},
+                {"el": "error"},
+                {"el": "button", "class": "@slideButton mt-2", "action": "submit", "text": "Open the desk", "pendingText": "Checking…"}
+              ]},
+              {"el": "p", "class": "@quietNote mt-6", "text": "No account? The clinic coordinator sends every invitation — ask them for one."}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "my-desk", "surface": "desk", "path": "/desk", "title": "My desk", "roles": "SOLICITOR", "layout": "wide", "view": [
+        {"el": "div", "class": "flex items-end gap-4", "children": [{"el": "use", "view": "fileTab"}]},
+        {"el": "pageHeader", "title": "My desk", "lead": "What changed since you last looked, and who is waiting on you.", "actions": [
+          {"label": "Log an enquiry", "to": "enquiry-new", "icon": "PhoneIncoming", "variant": "outline"}
+        ]},
+        {"el": "figures", "variant": "inline", "class": "mb-8", "items": [
+          {"label": "enquiries waiting for review", "entity": "Enquiry", "state": ["NEW", "UNDER_REVIEW"], "to": "enquiries"},
+          {"label": "open cases", "entity": "Case", "state": ["OPEN"], "to": "cases"},
+          {"label": "cases on hold", "entity": "Case", "state": ["ON_HOLD"], "to": "cases"}
+        ]},
+        {"el": "section", "class": "mb-14", "children": [
+          {"el": "notificationCenter", "title": "Since you last looked", "limit": 20, "kinds": [
+            {"key": "review", "label": "Sent for review", "icon": "Scale", "tone": "primary"},
+            {"key": "deadline", "label": "Deadline reminders", "icon": "CalendarClock", "tone": "warning"}
+          ]}
+        ]},
+        {"el": "div", "class": "grid gap-12 lg:grid-cols-2", "let": {"soon": {"shift": ["$now", "P7D"]}}, "children": [
+          {"el": "section", "children": [
+            {"el": "div", "class": "flex items-baseline justify-between border-b border-foreground pb-2", "children": [
+              {"el": "h2", "class": "@sectionTitle", "text": "Waiting for your review"},
+              {"el": "a", "to": "enquiries", "class": "@slideLink text-sm", "text": "All enquiries"}
+            ]},
+            {
+              "el": "each",
+              "source": {"entity": "Enquiry", "filter": {"state": ["NEW", "UNDER_REVIEW"]}, "sort": "receivedAt:desc", "limit": 12},
+              "as": "e",
+              "live": 30,
+              "tag": "div",
+              "children": [
+                {"el": "a", "to": {"page": "enquiry", "params": {"id": "$e.id"}}, "class": "@indexRow hover:bg-muted", "children": [
+                  {"el": "span", "class": "flex flex-col", "children": [
+                    {"el": "strong", "class": "font-medium text-foreground", "text": "{$e.enquirerName}"},
+                    {"el": "small", "class": "@quietNote", "text": "{$e.areaOfLaw} · received {date:$e.receivedAt}"}
+                  ]},
+                  {"el": "span", "class": "@deadlineStamp", "text": "{$e.state}"}
+                ]}
+              ],
+              "empty": [
+                {"el": "use", "view": "redactionLines"},
+                {"el": "p", "class": "@quietNote pt-3", "text": "No enquiry is waiting. New ones appear here when a volunteer sends them for review."}
+              ]
+            }
+          ]},
+          {"el": "section", "children": [
+            {"el": "div", "class": "flex items-baseline justify-between border-b border-foreground pb-2", "children": [
+              {"el": "h2", "class": "@sectionTitle", "text": "Deadlines not yet done"},
+              {"el": "a", "to": "deadlines", "class": "@slideLink text-sm", "text": "Calendar"}
+            ]},
+            {
+              "el": "each",
+              "source": {"entity": "Deadline", "filter": {"where": {"completed": false}}, "sort": "dueOn:asc", "limit": 12},
+              "as": "d",
+              "live": 60,
+              "tag": "div",
+              "children": [
+                {"el": "a", "to": {"page": "deadline", "params": {"id": "$d.id"}}, "class": "@indexRow hover:bg-muted", "children": [
+                  {"el": "span", "class": "flex flex-col", "children": [
+                    {"el": "strong", "class": "font-medium text-foreground", "text": "{$d.title}"},
+                    {"el": "small", "class": "@quietNote", "text": "{$d.case} · {$d.kind}"}
+                  ]},
+                  {"el": "span", "class": "flex items-center gap-3", "children": [
+                    {"el": "time", "class": "tabular-nums text-sm text-foreground", "text": "{date:$d.dueOn}"},
+                    {"el": "span", "class": "@overdueStamp", "when": {"$d.dueOn": {"lt": "$now"}}, "text": "Overdue"},
+                    {"el": "span", "class": "@deadlineStamp", "when": {"all": [{"$d.dueOn": {"gte": "$now"}}, {"$d.dueOn": {"lte": "$soon"}}]}, "text": "Due soon"}
+                  ]}
+                ]}
+              ],
+              "empty": [
+                {"el": "use", "view": "redactionLines"},
+                {"el": "p", "class": "@quietNote pt-3", "text": "Every deadline is done. Add the next one from a case when it is set."}
+              ]
+            }
+          ]}
+        ]},
+        {"el": "section", "class": "mt-14", "children": [
+          {"el": "h2", "class": "@sectionTitle border-b border-foreground pb-2 mb-2", "text": "Open cases"},
+          {
+            "el": "dataTable",
+            "source": {"entity": "Case", "filter": {"state": ["OPEN"]}, "sort": "openedOn:asc", "limit": 20},
+            "as": "c",
+            "caption": "Open cases",
+            "columns": [
+              {"label": "Reference", "value": "{$c.reference}"},
+              {"label": "Client", "value": "{$c.client}"},
+              {"label": "Area of law", "value": "{$c.areaOfLaw}", "hide": "sm"},
+              {"label": "Opened", "value": "{date:$c.openedOn}", "align": "end"}
+            ],
+            "to": {"page": "case", "params": {"id": "$c.id"}},
+            "empty": "No open cases. Accept an enquiry and open a case from it."
+          }
+        ]}
+      ]},
+      {"id": "enquiries", "surface": "desk", "path": "/desk/enquiries", "title": "Enquiries", "roles": "SOLICITOR|VOLUNTEER", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Every approach for help, from first contact to decision", "actions": [{"label": "New enquiry", "to": "enquiry-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Enquiry",
+          "search": true,
+          "sort": "receivedAt:desc",
+          "rowLink": {"page": "enquiry"},
+          "empty": "No enquiries yet. Log one when someone calls or walks in.",
+          "tabs": [
+            {"label": "All"},
+            {"label": "New", "state": ["NEW"]},
+            {"label": "Under review", "state": ["UNDER_REVIEW"]},
+            {"label": "Accepted", "state": ["ACCEPTED"]},
+            {"label": "Declined", "state": ["DECLINED"]},
+            {"label": "Referred elsewhere", "state": ["REFERRED"]}
+          ],
+          "facets": ["areaOfLaw"]
+        }}
+      ]},
+      {"id": "enquiry-new", "surface": "desk", "path": "/desk/enquiries/new", "title": "Log an enquiry", "roles": "SOLICITOR|VOLUNTEER", "layout": "narrow", "view": [
+        {"el": "pageHeader", "back": {"to": "enquiries", "label": "Enquiries"}, "lead": "Record what the person told you"},
+        {"el": "block", "block": {
+          "type": "form",
+          "entity": "Enquiry",
+          "mode": "create",
+          "fields": ["enquirerName", "email", "phone", "areaOfLaw", "summary", "householdIncome", "receivedAt", "reviewNote"],
+          "onSuccess": {"page": "enquiries"}
+        }}
+      ]},
+      {"id": "enquiry", "surface": "desk", "path": "/desk/enquiries/[id]", "title": "Enquiry from {$page.e.enquirerName}", "roles": "SOLICITOR|VOLUNTEER", "layout": "wide", "load": {"e": {"entity": "Enquiry", "by": {"id": "$param.id"}, "live": 15}}, "view": [
+        {"el": "breadcrumbs", "variant": "back"},
+        {"el": "div", "class": "flex items-end gap-3 mt-4", "children": [
+          {"el": "use", "view": "fileTab"},
+          {"el": "span", "class": "@fileTab", "text": "Enquiry"}
+        ]},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[1fr_20rem]", "children": [
+          {"el": "article", "class": "@caseSheet", "children": [
+            {"el": "div", "class": "flex flex-wrap items-start justify-between gap-4", "children": [
+              {"el": "div", "children": [
+                {"el": "p", "class": "@labelPlate", "text": "Received {datetime:$page.e.receivedAt}"},
+                {"el": "h1", "class": "text-display font-semibold uppercase tracking-wide text-foreground mt-2", "text": "{$page.e.enquirerName}"},
+                {"el": "p", "class": "@quietNote mt-1", "text": "{$page.e.areaOfLaw}"}
+              ]},
+              {"el": "div", "children": [{"el": "status", "value": "$page.e.state", "size": "lg"}]}
+            ]},
+            {"el": "section", "class": "@fieldGroup mt-8", "children": [
+              {"el": "h2", "class": "@labelPlate", "text": "What they need help with"},
+              {"el": "p", "class": "text-lede text-foreground whitespace-pre-line", "text": "{$page.e.summary}"}
+            ]},
+            {"el": "section", "class": "@fieldGroup mt-6", "children": [
+              {"el": "h2", "class": "@labelPlate", "text": "Contact and means"},
+              {"el": "facts", "record": "$page.e", "fields": ["email", "phone", "householdIncome"]}
+            ]},
+            {"el": "section", "class": "@fieldGroup mt-6", "children": [
+              {"el": "h2", "class": "@labelPlate", "text": "Eligibility note"},
+              {"el": "div", "children": [
+                {"el": "p", "class": "text-foreground whitespace-pre-line", "when": {"$page.e.reviewNote": {"isNull": false}}, "text": "{$page.e.reviewNote}"},
+                {"el": "div", "class": "flex items-center gap-3", "when": {"$page.e.reviewNote": {"isNull": true}}, "children": [
+                  {"el": "span", "class": "@redactBar"},
+                  {"el": "span", "class": "@quietNote", "text": "No decision recorded yet."}
+                ]},
+                {"el": "p", "class": "@quietNote mt-2", "when": {"$page.e.decidedAt": {"isNull": false}}, "text": "Decided {datetime:$page.e.decidedAt}"}
+              ]}
+            ]}
+          ]},
+          {"el": "aside", "class": "space-y-8", "children": [
+            {"el": "section", "class": "space-y-3", "children": [
+              {"el": "h2", "class": "@signalLabel", "text": "Next step"},
+              {"el": "p", "class": "@quietNote", "when": {"$page.e.state": ["NEW"]}, "text": "Send it for review so a solicitor checks eligibility. Accepting, declining or referring asks for a written reason."},
+              {"el": "p", "class": "@quietNote", "when": {"$page.e.state": ["UNDER_REVIEW"]}, "text": "Waiting on a solicitor. Accepting, declining or referring asks for a written reason."},
+              {"el": "div", "class": "flex flex-col items-start gap-2", "children": [
+                {"el": "button", "class": "@slideButton", "action": {"transition": "enquiryFlow.sendForReview", "record": "$page.e"}, "text": "Send for review", "pendingText": "Sending…"},
+                {"el": "button", "roles": "SOLICITOR", "class": "@slideButton", "action": {"transition": "enquiryFlow.accept", "record": "$page.e"}, "text": "Accept", "pendingText": "Accepting…"},
+                {"el": "button", "roles": "SOLICITOR", "class": "@slideLink", "action": {"transition": "enquiryFlow.refer", "record": "$page.e"}, "text": "Refer elsewhere", "pendingText": "Referring…"},
+                {"el": "button", "roles": "SOLICITOR", "class": "@slideLink", "action": {"transition": "enquiryFlow.decline", "record": "$page.e"}, "text": "Decline", "pendingText": "Declining…"},
+                {"el": "a", "roles": "SOLICITOR", "class": "@slideLink", "to": {"page": "enquiry-edit", "params": {"id": "$page.e.id"}}, "children": [{"el": "icon", "icon": "Pencil"}, "Correct the details"]}
+              ]},
+              {"el": "p", "class": "@quietNote", "when": {"$page.e.state": ["DECLINED", "REFERRED"]}, "text": "This enquiry is closed. The reason is kept in the eligibility note."}
+            ]},
+            {"el": "section", "roles": "SOLICITOR", "when": {"$page.e.state": ["ACCEPTED"]}, "class": "space-y-3 border-t border-border pt-6", "children": [
+              {"el": "h2", "class": "@signalLabel", "text": "Open a case"},
+              {"el": "p", "class": "@quietNote", "text": "Describe the matter. The case gets its reference automatically and is linked to this enquiry's client."},
+              {"el": "form", "action": {"procedure": "openCase", "record": "$page.e"}, "fields": [{"name": "description", "label": "The matter", "rows": 5}], "submit": "Open the case", "onDone": {"to": {"page": "case", "params": {"id": "$result.id"}}}}
+            ]}
+          ]}
+        ]},
+        {"el": "section", "class": "mt-12", "children": [
+          {"el": "h2", "class": "@sectionTitle mb-4", "text": "History"},
+          {"el": "block", "block": {"type": "timeline", "record": "e", "workflow": "enquiryFlow"}}
+        ]}
+      ]},
+      {"id": "enquiry-edit", "surface": "desk", "path": "/desk/enquiries/[id]/edit", "title": "Edit enquiry", "roles": "SOLICITOR", "layout": "narrow", "load": {"r": {"entity": "Enquiry", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "enquiries", "label": "Enquiries"}, "lead": "Correct details or add the eligibility note"},
+        {"el": "block", "block": {
+          "type": "form",
+          "entity": "Enquiry",
+          "mode": "edit",
+          "record": "r",
+          "fields": ["enquirerName", "email", "phone", "areaOfLaw", "summary", "householdIncome", "receivedAt", "reviewNote"],
+          "onSuccess": {"page": "enquiries"}
+        }}
+      ]},
+      {"id": "clients", "surface": "desk", "path": "/desk/clients", "title": "Clients", "roles": "SOLICITOR", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "People the clinic is acting for", "actions": [{"label": "New client", "to": "client-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Client",
+          "search": true,
+          "rowLink": {"page": "client"},
+          "empty": "No clients yet. They appear when an enquiry is accepted."
+        }}
+      ]},
+      {"id": "client-new", "surface": "desk", "path": "/desk/clients/new", "title": "Add a client", "roles": "SOLICITOR", "layout": "narrow", "view": [
+        {"el": "pageHeader", "back": {"to": "clients", "label": "Clients"}, "lead": "Add a person the clinic is acting for"},
+        {"el": "block", "block": {
+          "type": "form",
+          "entity": "Client",
+          "mode": "create",
+          "fields": ["fullName", "email", "phone", "dateOfBirth", "fromEnquiry"],
+          "onSuccess": {"page": "clients"}
+        }}
+      ]},
+      {"id": "client", "surface": "desk", "path": "/desk/clients/[id]", "title": "{$page.c.fullName}", "roles": "SOLICITOR", "layout": "wide", "load": {"c": {"entity": "Client", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "breadcrumbs", "variant": "back"},
+        {"el": "div", "class": "mt-4", "children": [{"el": "use", "view": "fileTab"}]},
+        {"el": "article", "class": "@caseSheet", "children": [
+          {"el": "p", "class": "@labelPlate", "text": "Client"},
+          {"el": "h1", "class": "text-display font-semibold uppercase tracking-wide text-foreground mt-2", "text": "{$page.c.fullName}"},
+          {"el": "section", "class": "@fieldGroup mt-8", "children": [
+            {"el": "h2", "class": "@labelPlate", "text": "Contact"},
+            {"el": "facts", "record": "$page.c", "fields": ["email", "phone", "dateOfBirth"], "edit": true}
+          ]},
+          {"el": "section", "class": "@fieldGroup mt-6", "children": [
+            {"el": "h2", "class": "@labelPlate", "text": "Came to us through"},
+            {"el": "div", "children": [
+              {"el": "a", "class": "@slideLink", "when": {"$page.c.fromEnquiry": {"isNull": false}}, "to": {"page": "enquiry", "params": {"id": "$page.c.fromEnquiry.id"}}, "children": ["Enquiry from {$page.c.fromEnquiry}", {"el": "icon", "icon": "ArrowRight"}]},
+              {"el": "div", "class": "flex items-center gap-3", "when": {"$page.c.fromEnquiry": {"isNull": true}}, "children": [
+                {"el": "span", "class": "@redactBar"},
+                {"el": "span", "class": "@quietNote", "text": "Added directly, not from an enquiry."}
+              ]}
+            ]}
+          ]}
+        ]},
+        {"el": "section", "class": "mt-12", "children": [
+          {"el": "div", "class": "flex items-baseline justify-between gap-4 mb-2", "children": [
+            {"el": "h2", "class": "@sectionTitle", "text": "Cases"},
+            {"el": "span", "class": "@quietNote", "let": {"n": {"count": "$page.c.cases"}}, "text": "{plural:$n|# case|# cases}"}
+          ]},
+          {
+            "el": "each",
+            "source": "$page.c.cases",
+            "as": "k",
+            "tag": "div",
+            "children": [
+              {"el": "a", "class": "@indexRow hover:text-primary", "to": {"page": "case", "params": {"id": "$k.id"}}, "children": [
+                {"el": "span", "class": "font-semibold tabular-nums", "text": "{$k.reference}"},
+                {"el": "span", "class": "@quietNote", "text": "{$k.areaOfLaw} · opened {date:$k.openedOn}"},
+                {"el": "span", "class": "@tintTag", "text": "{$k.state}"}
+              ]}
+            ],
+            "empty": [
+              {"el": "emptyState", "icon": "Briefcase", "title": "No case for this client yet", "text": "Open one from their accepted enquiry so it carries the right reference.", "variant": "dashed"}
+            ]
+          }
+        ]}
+      ]},
+      {"id": "cases", "surface": "desk", "path": "/desk/cases", "title": "Cases", "roles": "SOLICITOR", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Every matter the clinic is working on"},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Case",
+          "search": true,
+          "sort": "openedOn:desc",
+          "rowLink": {"page": "case"},
+          "empty": "No cases yet. Open one from an accepted enquiry.",
+          "tabs": [
+            {"label": "All"},
+            {"label": "Open", "state": ["OPEN"]},
+            {"label": "On hold", "state": ["ON_HOLD"]},
+            {"label": "Closed", "state": ["CLOSED"]}
+          ],
+          "facets": ["areaOfLaw"]
+        }}
+      ]},
+      {"id": "case", "surface": "desk", "path": "/desk/cases/[id]", "title": "Case {$page.c.reference}", "roles": "SOLICITOR", "layout": "wide", "load": {"c": {"entity": "Case", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "breadcrumbs", "variant": "back"},
+        {"el": "div", "class": "flex items-end gap-3", "children": [
+          {"el": "use", "view": "fileTab"},
+          {"el": "span", "class": "@fileTab", "text": "Case {$page.c.reference}"}
+        ]},
+        {"el": "article", "class": "@caseSheet grid gap-8", "children": [
+          {"el": "header", "class": "flex flex-wrap items-start justify-between gap-6", "children": [
+            {"el": "div", "class": "grid gap-1", "children": [
+              {"el": "p", "class": "@labelPlate", "text": "Client"},
+              {"el": "h1", "class": "text-display font-semibold tracking-tight uppercase", "text": "{$page.c.client}"},
+              {"el": "p", "class": "@quietNote", "text": "{$page.c.areaOfLaw} · opened {date:$page.c.openedOn}"}
+            ]},
+            {"el": "div", "class": "flex flex-col items-end gap-2", "children": [
+              {"el": "div", "children": [{"el": "status", "value": "$page.c.state", "size": "lg"}]},
+              {"el": "a", "class": "@slideLink text-sm", "to": {"page": "client", "params": {"id": "$page.c.client.id"}}, "children": ["Open the client file ", {"el": "icon", "icon": "ArrowRight"}]}
+            ]}
+          ]},
+          {"el": "section", "class": "@fieldGroup", "children": [
+            {"el": "h2", "class": "@labelPlate", "text": "The matter"},
+            {"el": "div", "class": "grid gap-3", "children": [
+              {"el": "p", "class": "text-lede whitespace-pre-line", "text": "{$page.c.description}"},
+              {"el": "p", "class": "@quietNote", "when": {"$page.c.holdReason": {"isNull": false}}, "text": "On hold because: {$page.c.holdReason}"},
+              {"el": "p", "class": "@quietNote", "when": {"$page.c.closeReason": {"isNull": false}}, "text": "Closed because: {$page.c.closeReason}"},
+              {"el": "p", "class": "@quietNote", "when": {"$page.c.outcome": {"isNull": false}}, "text": "Outcome: {$page.c.outcome}"}
+            ]}
+          ]},
+          {"el": "section", "class": "@fieldGroup", "children": [
+            {"el": "h2", "class": "@labelPlate", "text": "Working notes"},
+            {"el": "richText", "record": "$page.c", "field": "workingNotes", "variant": "minimal", "placeholder": "What was said, what was sent, what comes next…"}
+          ]},
+          {"el": "section", "class": "@fieldGroup", "children": [
+            {"el": "div", "class": "grid gap-2 content-start", "children": [
+              {"el": "h2", "class": "@labelPlate", "text": "Deadlines"},
+              {"el": "a", "class": "@slideLink text-sm", "to": "deadline-new", "children": [{"el": "icon", "icon": "Plus"}, "Add a deadline"]}
+            ]},
+            {
+              "el": "each",
+              "tag": "ul",
+              "source": "$page.c.deadlines",
+              "as": "d",
+              "children": [
+                {"el": "li", "class": "@indexRow", "children": [
+                  {"el": "a", "class": "@slideLink", "to": {"page": "deadline", "params": {"id": "$d.id"}}, "text": "{$d.title}"},
+                  {"el": "span", "class": "flex items-center gap-3", "children": [
+                    {"el": "span", "class": "@quietNote", "text": "{$d.kind}"},
+                    {"el": "span", "class": "@overdueStamp", "when": {"all": [{"$d.completed": false}, {"$d.dueOn": {"lt": "$now"}}]}, "text": "Overdue {date:$d.dueOn}"},
+                    {"el": "span", "class": "@deadlineStamp", "when": {"all": [{"$d.completed": false}, {"not": {"$d.dueOn": {"lt": "$now"}}}]}, "text": "Due {date:$d.dueOn}"},
+                    {"el": "span", "class": "@quietNote", "when": {"$d.completed": true}, "text": "Done · {date:$d.dueOn}"}
+                  ]}
+                ]}
+              ],
+              "empty": [
+                {"el": "p", "class": "@quietNote", "text": "No deadlines on this case yet. Add the first filing or hearing date so it reaches your desk in time."}
+              ]
+            }
+          ]},
+          {"el": "section", "class": "@fieldGroup", "children": [
+            {"el": "div", "class": "grid gap-2 content-start", "children": [
+              {"el": "h2", "class": "@labelPlate", "text": "Documents"},
+              {"el": "a", "class": "@slideLink text-sm", "to": "document-new", "children": [{"el": "icon", "icon": "Upload"}, "Upload a document"]}
+            ]},
+            {
+              "el": "each",
+              "tag": "ul",
+              "source": "$page.c.documents",
+              "as": "f",
+              "children": [
+                {"el": "li", "class": "@indexRow", "children": [
+                  {"el": "a", "class": "@slideLink", "to": {"page": "document", "params": {"id": "$f.id"}}, "text": "{$f.title}"},
+                  {"el": "span", "class": "@quietNote", "text": "{$f.kind} · {date:$f.uploadedOn}"}
+                ]}
+              ],
+              "empty": [
+                {"el": "p", "class": "@quietNote", "text": "No documents filed yet. Upload evidence or letters here; only solicitors can see them."}
+              ]
+            }
+          ]},
+          {"el": "section", "class": "@fieldGroup", "children": [
+            {"el": "h2", "class": "@labelPlate", "text": "Volunteers on this case"},
+            {"el": "div", "class": "grid gap-4", "children": [
+              {
+                "el": "each",
+                "tag": "ul",
+                "source": "$page.c.assignments",
+                "as": "v",
+                "children": [
+                  {"el": "li", "class": "@indexRow", "children": [
+                    {"el": "a", "class": "@slideLink", "to": {"page": "assignment", "params": {"id": "$v.id"}}, "text": "{$v.volunteer.firstName} {$v.volunteer.lastName}"},
+                    {"el": "span", "class": "@quietNote", "text": "Since {date:$v.assignedOn}"}
+                  ]}
+                ],
+                "empty": [
+                  {"el": "p", "class": "@quietNote", "text": "No volunteer can see this case. Assign one below to share its matter, notes and deadlines."}
+                ]
+              },
+              {"el": "form", "action": {"procedure": "assignVolunteer", "record": "$page.c"}, "fields": [{"name": "volunteer", "label": "Volunteer"}], "submit": "Give access"}
+            ]}
+          ]}
+        ]},
+        {"el": "div", "class": "flex flex-wrap items-center gap-3", "children": [
+          {"el": "button", "class": "@slideButton", "action": {"transition": "caseFlow.resume", "record": "$page.c"}, "text": "Resume the case"},
+          {"el": "button", "action": {"transition": "caseFlow.putOnHold", "record": "$page.c"}, "text": "Put on hold"},
+          {"el": "button", "action": {"transition": "caseFlow.closeCase", "record": "$page.c"}, "text": "Close the case"},
+          {"el": "a", "class": "@slideLink", "to": {"page": "case-edit", "params": {"id": "$page.c.id"}}, "children": [{"el": "icon", "icon": "PenLine"}, "Edit matter and outcome"]}
+        ]},
+        {"el": "p", "class": "@quietNote", "text": "Putting a case on hold or closing it asks for a written reason, kept on the case."},
+        {"el": "section", "class": "grid gap-3", "children": [
+          {"el": "h2", "class": "@labelPlate", "text": "History"},
+          {"el": "block", "block": {"type": "timeline", "record": "c", "workflow": "caseFlow"}}
+        ]}
+      ]},
+      {"id": "case-edit", "surface": "desk", "path": "/desk/cases/[id]/edit", "title": "Edit case", "roles": "SOLICITOR", "layout": "narrow", "load": {"r": {"entity": "Case", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "cases", "label": "Cases"}, "lead": "Update the matter, notes and outcome"},
+        {"el": "block", "block": {
+          "type": "form",
+          "entity": "Case",
+          "mode": "edit",
+          "record": "r",
+          "fields": ["client", "enquiry", "areaOfLaw", "openedOn", "description", "workingNotes", "outcome"],
+          "onSuccess": {"page": "cases"}
+        }}
+      ]},
+      {"id": "deadlines", "surface": "desk", "path": "/desk/deadlines", "title": "Deadlines", "roles": "SOLICITOR", "layout": "wide", "view": [
+        {"el": "div", "class": "flex items-end justify-between gap-4", "children": [
+          {"el": "div", "children": [
+            {"el": "use", "view": "fileTab"},
+            {"el": "pageHeader", "title": "Deadlines", "lead": "Every date a case must meet. Overdue ones are stamped in ink, ones due within seven days in petrol.", "actions": [{"label": "Add a deadline", "to": "deadline-new", "icon": "Plus"}]}
+          ]}
+        ]},
+        {"el": "figures", "items": [
+          {"label": "open deadlines", "entity": "Deadline", "metric": "by.completed.false"},
+          {"label": "done in the last 30 days", "entity": "Deadline", "metric": "by.completed.true", "period": "30d"}
+        ]},
+        {"el": "calendar", "variant": "grid", "source": {"entity": "Deadline", "filter": {"where": {"completed": false}}}, "date": "dueOn", "heat": "count"},
+        {"el": "section", "class": "mt-12", "let": {"soon": {"shift": ["$now", "P7D"]}}, "children": [
+          {"el": "h2", "class": "@sectionTitle", "text": "Still to do, earliest first"},
+          {"el": "p", "class": "@quietNote mt-1", "text": "Open one to see its case, or mark it done here once it has happened."},
+          {
+            "el": "each",
+            "tag": "ul",
+            "class": "mt-4 border-t border-border",
+            "source": {"entity": "Deadline", "filter": {"where": {"completed": false}}, "sort": "dueOn:asc", "limit": 50},
+            "as": "d",
+            "live": 60,
+            "empty": [
+              {"el": "emptyState", "icon": "CalendarCheck", "title": "Nothing outstanding", "text": "Every deadline on every case is marked done. Add one when a new date comes in.", "action": {"label": "Add a deadline", "to": "deadline-new"}}
+            ],
+            "children": [
+              {"el": "li", "class": "@indexRow", "children": [
+                {"el": "a", "to": {"page": "deadline", "params": {"id": "$d.id"}}, "class": "@slideLink min-w-0", "children": [
+                  {"el": "span", "class": "tabular-nums w-28 shrink-0 text-muted-foreground", "text": "{date:$d.dueOn}"},
+                  {"el": "span", "class": "truncate", "text": "{$d.title}"},
+                  {"el": "span", "class": "@labelPlate", "text": "{$d.case} · {$d.kind}"}
+                ]},
+                {"el": "div", "class": "flex items-center gap-3 shrink-0", "children": [
+                  {"el": "span", "class": "@overdueStamp", "when": {"$d.dueOn": {"lt": "$now"}}, "text": "Overdue"},
+                  {"el": "span", "class": "@deadlineStamp", "when": {"all": [{"$d.dueOn": {"gte": "$now"}}, {"$d.dueOn": {"lte": "$soon"}}]}, "text": "Due soon"},
+                  {"el": "rowActions", "record": "$d", "edit": true}
+                ]}
+              ]}
+            ]
+          }
+        ]},
+        {"el": "section", "class": "mt-12", "children": [
+          {"el": "h2", "class": "@sectionTitle", "text": "All deadlines"},
+          {
+            "el": "dataTable",
+            "class": "mt-4",
+            "source": {"entity": "Deadline", "sort": "dueOn:desc"},
+            "as": "r",
+            "search": true,
+            "filters": ["kind", "completed"],
+            "pageSize": 25,
+            "columns": [
+              {"label": "Due", "value": "{date:$r.dueOn}", "sort": "dueOn"},
+              {"label": "What is due", "value": "{$r.title}"},
+              {"label": "Case", "value": "{$r.case}", "hide": "sm"},
+              {"label": "Type", "value": "{$r.kind}", "hide": "md"},
+              {"label": "Done", "value": "{$r.completed}", "edit": "completed", "align": "end"}
+            ],
+            "to": {"page": "deadline", "params": {"id": "$r.id"}},
+            "empty": "No deadlines yet. Add the first one from a case or with Add a deadline.",
+            "caption": "All case deadlines"
+          }
+        ]}
+      ]},
+      {"id": "deadline-new", "surface": "desk", "path": "/desk/deadlines/new", "title": "Add a deadline", "roles": "SOLICITOR", "layout": "narrow", "view": [
+        {"el": "pageHeader", "lead": "Put a date on something that must happen"},
+        {"el": "block", "block": {
+          "type": "form",
+          "entity": "Deadline",
+          "mode": "create",
+          "fields": ["case", "title", "dueOn", "kind", "completed"]
+        }}
+      ]},
+      {"id": "deadline", "surface": "desk", "path": "/desk/deadlines/[id]", "title": "{$page.d.title}", "roles": "SOLICITOR", "layout": "narrow", "load": {"d": {"entity": "Deadline", "by": {"id": "$param.id"}, "live": 30}}, "view": [
+        {"el": "breadcrumbs", "variant": "back"},
+        {"el": "div", "class": "mt-4", "children": [{"el": "use", "view": "fileTab"}]},
+        {"el": "article", "class": "@caseSheet", "children": [
+          {"el": "div", "class": "flex flex-wrap items-center gap-3", "children": [
+            {"el": "span", "class": "@deadlineStamp", "when": {"$page.d.completed": false}, "text": "Due {date:$page.d.dueOn}"},
+            {"el": "span", "class": "@tintTag", "when": {"$page.d.completed": true}, "text": "Done"},
+            {"el": "span", "class": "@labelPlate", "text": "{$page.d.kind}"}
+          ]},
+          {"el": "h1", "class": "text-display font-semibold uppercase tracking-wide text-foreground mt-4", "text": "{$page.d.title}"},
+          {"el": "p", "class": "text-lede text-muted-foreground mt-2", "when": {"$page.d.completed": false}, "text": "{relative:$page.d.dueOn}"},
+          {"el": "section", "class": "@fieldGroup mt-8", "children": [
+            {"el": "h2", "class": "@labelPlate", "text": "On case"},
+            {"el": "a", "class": "@slideLink", "to": {"page": "case", "params": {"id": "$page.d.case.id"}}, "children": ["{$page.d.case}", {"el": "icon", "icon": "ArrowRight"}]}
+          ]},
+          {"el": "section", "class": "@fieldGroup mt-6", "children": [
+            {"el": "h2", "class": "@labelPlate", "text": "Details"},
+            {"el": "facts", "record": "$page.d", "fields": ["title", "dueOn", "kind", "completed"], "edit": true}
+          ]},
+          {"el": "p", "class": "@quietNote mt-6", "when": {"$page.d.completedAt": {"isNull": false}}, "text": "Marked done {datetime:$page.d.completedAt}."}
+        ]},
+        {"el": "p", "class": "@quietNote mt-6", "text": "Change any detail above in place. Ticking Done stops the reminders that go out seven days before and the day before."}
+      ]},
+      {"id": "documents", "surface": "desk", "path": "/desk/documents", "title": "Documents", "roles": "SOLICITOR", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Files kept on cases", "actions": [{"label": "New document", "to": "document-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Document",
+          "search": true,
+          "sort": "uploadedOn:desc",
+          "rowLink": {"page": "document"},
+          "empty": "No documents yet. Upload one from a case.",
+          "facets": ["kind"]
+        }}
+      ]},
+      {"id": "document-new", "surface": "desk", "path": "/desk/documents/new", "title": "Upload a document", "roles": "SOLICITOR", "layout": "narrow", "view": [
+        {"el": "pageHeader", "back": {"to": "documents", "label": "Documents"}, "lead": "Add a file to a case"},
+        {"el": "block", "block": {
+          "type": "form",
+          "entity": "Document",
+          "mode": "create",
+          "fields": ["case", "title", "kind", "file", "uploadedOn"],
+          "onSuccess": {"page": "documents"}
+        }}
+      ]},
+      {"id": "document", "surface": "desk", "path": "/desk/documents/[id]", "title": "{$page.doc.title}", "roles": "SOLICITOR", "layout": "narrow", "load": {"doc": {"entity": "Document", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "breadcrumbs", "variant": "back", "class": "mb-6"},
+        {"el": "use", "view": "fileTab"},
+        {"el": "article", "class": "@caseSheet", "children": [
+          {"el": "p", "class": "@labelPlate", "text": "Document on case {$page.doc.case}"},
+          {"el": "h1", "class": "text-title font-semibold uppercase tracking-wider text-foreground mt-2", "text": "{$page.doc.title}"},
+          {"el": "div", "class": "mt-6 border-t border-border pt-4", "children": [
+            {"el": "facts", "record": "$page.doc", "fields": ["case", "kind", "uploadedOn"], "variant": "list"}
+          ]},
+          {"el": "div", "class": "mt-6 border-t border-border pt-6", "children": [
+            {"el": "p", "class": "@labelPlate mb-3", "text": "The file"},
+            {"el": "fileInput", "record": "$page.doc", "field": "file", "variant": "button", "hint": "Only solicitors can open or replace this file."}
+          ]}
+        ]},
+        {"el": "div", "class": "mt-6 flex flex-wrap items-center justify-between gap-4", "children": [
+          {"el": "a", "to": {"page": "case", "params": {"id": "$page.doc.case.id"}}, "class": "@slideButton", "children": [{"el": "icon", "icon": "Briefcase"}, "Open the case"]},
+          {"el": "rowActions", "record": "$page.doc", "variant": "inline", "edit": true, "delete": true}
+        ]}
+      ]},
+      {"id": "assignments", "surface": "desk", "path": "/desk/assignments", "title": "Case assignments", "roles": "SOLICITOR", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Volunteers and the cases they can see", "actions": [{"label": "New case assignment", "to": "assignment-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "CaseAssignment",
+          "search": false,
+          "rowLink": {"page": "assignment"},
+          "empty": "No volunteers assigned. Assign one to a case."
+        }}
+      ]},
+      {"id": "assignment-new", "surface": "desk", "path": "/desk/assignments/new", "title": "Assign a volunteer", "roles": "SOLICITOR", "layout": "narrow", "view": [
+        {"el": "pageHeader", "back": {"to": "assignments", "label": "Case assignments"}, "lead": "Choose a case and a volunteer"},
+        {"el": "block", "block": {
+          "type": "form",
+          "entity": "CaseAssignment",
+          "mode": "create",
+          "fields": ["case", "volunteer", "assignedOn"],
+          "onSuccess": {"page": "assignments"}
+        }}
+      ]},
+      {"id": "assignment", "surface": "desk", "path": "/desk/assignments/[id]", "title": "Assignment", "roles": "SOLICITOR", "layout": "narrow", "load": {"a": {"entity": "CaseAssignment", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "breadcrumbs", "variant": "back"},
+        {"el": "div", "class": "flex items-end gap-3", "children": [
+          {"el": "use", "view": "fileTab"},
+          {"el": "span", "class": "@fileTab", "text": "Access slip"}
+        ]},
+        {"el": "article", "class": "@caseSheet grid gap-6", "children": [
+          {"el": "div", "class": "grid gap-1", "children": [
+            {"el": "p", "class": "@labelPlate", "text": "Volunteer"},
+            {"el": "h1", "class": "text-title font-semibold tracking-tight uppercase", "text": "{$page.a.volunteer.firstName} {$page.a.volunteer.lastName}"}
+          ]},
+          {"el": "dl", "class": "grid", "children": [
+            {"el": "div", "class": "@ruledRow", "children": [
+              {"el": "dt", "class": "@labelPlate", "text": "Can see case"},
+              {"el": "dd", "children": [
+                {"el": "a", "class": "@slideLink", "to": {"page": "case", "params": {"id": "$page.a.case.id"}}, "text": "{$page.a.case}"}
+              ]}
+            ]},
+            {"el": "div", "class": "@ruledRow", "children": [
+              {"el": "dt", "class": "@labelPlate", "text": "Since"},
+              {"el": "dd", "class": "tabular-nums", "text": "{date:$page.a.assignedOn}"}
+            ]}
+          ]},
+          {"el": "p", "class": "@quietNote", "text": "This volunteer sees the case's matter, working notes and deadlines. Documents stay with solicitors."}
+        ]},
+        {"el": "div", "class": "flex items-center gap-4", "children": [
+          {"el": "rowActions", "record": "$page.a", "variant": "inline", "delete": true},
+          {"el": "span", "class": "@quietNote", "text": "Withdrawing removes their access straight away."}
+        ]}
+      ]},
+      {"id": "my-cases", "surface": "desk", "path": "/desk/my-cases", "title": "My assigned cases", "roles": "VOLUNTEER", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Cases a solicitor has given you"},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Case",
+          "search": true,
+          "sort": "openedOn:desc",
+          "rowLink": {"page": "case"},
+          "empty": "Nothing assigned to you yet.",
+          "tabs": [
+            {"label": "All"},
+            {"label": "Open", "state": ["OPEN"]},
+            {"label": "On hold", "state": ["ON_HOLD"]},
+            {"label": "Closed", "state": ["CLOSED"]}
+          ],
+          "facets": ["areaOfLaw"]
+        }}
+      ]},
+      {"id": "my-case", "surface": "desk", "path": "/desk/my-cases/[id]", "title": "Case {$page.k.reference}", "roles": "VOLUNTEER", "layout": "wide", "load": {"k": {"entity": "Case", "by": {"id": "$param.id"}, "live": 30}}, "view": [
+        {"el": "breadcrumbs", "variant": "back"},
+        {"el": "div", "class": "mt-4", "children": [{"el": "use", "view": "fileTab"}]},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[1fr_22rem]", "children": [
+          {"el": "article", "class": "@caseSheet", "children": [
+            {"el": "div", "class": "flex flex-wrap items-start justify-between gap-4", "children": [
+              {"el": "div", "children": [
+                {"el": "p", "class": "@labelPlate", "text": "Case {$page.k.reference} · opened {date:$page.k.openedOn}"},
+                {"el": "h1", "class": "text-display font-semibold uppercase tracking-wide text-foreground mt-2", "text": "{$page.k.client}"},
+                {"el": "p", "class": "@quietNote mt-1", "text": "{$page.k.areaOfLaw}"}
+              ]},
+              {"el": "div", "children": [{"el": "status", "value": "$page.k.state", "size": "lg"}]}
+            ]},
+            {"el": "section", "class": "@fieldGroup mt-8", "children": [
+              {"el": "h2", "class": "@labelPlate", "text": "The matter"},
+              {"el": "p", "class": "text-lede text-foreground whitespace-pre-line", "text": "{$page.k.description}"}
+            ]},
+            {"el": "section", "class": "@fieldGroup mt-6", "children": [
+              {"el": "h2", "class": "@labelPlate", "text": "Working notes"},
+              {"el": "div", "children": [
+                {"el": "prose", "record": "$page.k", "field": "workingNotes", "variant": "compact", "when": {"$page.k.workingNotes": {"isNull": false}}},
+                {"el": "div", "class": "flex items-center gap-3", "when": {"$page.k.workingNotes": {"isNull": true}}, "children": [
+                  {"el": "span", "class": "@redactBar"},
+                  {"el": "span", "class": "@quietNote", "text": "The solicitor hasn't written notes yet."}
+                ]}
+              ]}
+            ]},
+            {"el": "section", "class": "@fieldGroup mt-6", "when": {"$page.k.state": ["ON_HOLD"]}, "children": [
+              {"el": "h2", "class": "@labelPlate", "text": "On hold because"},
+              {"el": "p", "class": "text-foreground", "text": "{$page.k.holdReason}"}
+            ]},
+            {"el": "section", "class": "@fieldGroup mt-6", "when": {"$page.k.state": ["CLOSED"]}, "children": [
+              {"el": "h2", "class": "@labelPlate", "text": "Outcome"},
+              {"el": "p", "class": "text-foreground", "text": "{$page.k.outcome}"}
+            ]}
+          ]},
+          {"el": "aside", "children": [
+            {"el": "h2", "class": "@signalLabel mb-2", "text": "Deadlines"},
+            {
+              "el": "each",
+              "source": "$page.k.deadlines",
+              "as": "dl",
+              "tag": "div",
+              "children": [
+                {"el": "div", "class": "@indexRow", "children": [
+                  {"el": "div", "children": [
+                    {"el": "p", "class": "font-medium text-foreground", "text": "{$dl.title}"},
+                    {"el": "p", "class": "@quietNote", "text": "{$dl.kind}"}
+                  ]},
+                  {"el": "span", "class": "@deadlineStamp", "when": {"$dl.completed": false}, "text": "{date:$dl.dueOn}"},
+                  {"el": "span", "class": "@tintTag", "when": {"$dl.completed": true}, "text": "Done"}
+                ]}
+              ],
+              "empty": [
+                {"el": "p", "class": "@quietNote py-3", "text": "No deadlines on this case yet. Your solicitor adds them as dates are set."}
+              ]
+            },
+            {"el": "p", "class": "@quietNote mt-6", "text": "You can see this case because a solicitor assigned you to it. Documents stay with the solicitors."}
+          ]}
+        ]}
+      ]},
+      {"id": "desk-inbox", "surface": "desk", "path": "/desk/notifications", "title": "Notifications", "roles": "SOLICITOR|VOLUNTEER", "layout": "wide", "view": [{"el": "pageHeader"}, {"el": "notificationCenter", "limit": 30}]},
+      {"id": "profile", "surface": "desk", "path": "/desk/profile", "title": "Your account", "roles": "SOLICITOR|VOLUNTEER", "layout": "narrow", "view": [
+        {"el": "pageHeader", "title": "Your account", "lead": "Your sign-in details and two-step code keep every client's file private."},
+        {"el": "accountSettings", "variant": "tabs"}
+      ]},
+      {"id": "staff-accounts", "surface": "accounts", "path": "/accounts", "title": "Staff accounts", "roles": "COORDINATOR", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Staff accounts", "lead": "Invite solicitors and volunteers, change a role, or switch an account off the day someone leaves.", "children": [{"el": "use", "view": "fileTab"}]},
+        {"el": "div", "class": "mb-10 grid gap-6 md:grid-cols-[1fr_16rem]", "children": [
+          {"el": "userAdmin", "variant": "table"},
+          {"el": "aside", "class": "border-l border-border pl-6", "children": [
+            {"el": "p", "class": "@labelPlate", "text": "Who sees what"},
+            {"el": "dl", "class": "mt-3", "children": [
+              {"el": "div", "class": "border-b border-border py-3", "children": [
+                {"el": "dt", "class": "text-sm font-semibold text-foreground", "text": "Volunteer"},
+                {"el": "dd", "class": "@quietNote mt-1", "text": "Only the cases a solicitor assigns, never documents."}
+              ]},
+              {"el": "div", "class": "border-b border-border py-3", "children": [
+                {"el": "dt", "class": "text-sm font-semibold text-foreground", "text": "Solicitor"},
+                {"el": "dd", "class": "@quietNote mt-1", "text": "Every enquiry, case and file."}
+              ]},
+              {"el": "div", "class": "py-3", "children": [
+                {"el": "dt", "class": "text-sm font-semibold text-foreground", "text": "Switched off"},
+                {"el": "dd", "class": "@quietNote mt-1", "text": "Signed out everywhere at once."}
+              ]}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "accounts-settings", "surface": "accounts", "path": "/accounts/settings", "title": "Your account", "roles": "COORDINATOR", "layout": "narrow", "view": [
+        {"el": "pageHeader", "title": "Your account", "lead": "Your own sign-in: name, email, password, two-step code and the devices you are signed in on."},
+        {"el": "accountSettings", "variant": "tabs"}
+      ]}
+    ],
+    "views": {
+      "fileTab": [
+        {"el": "drawing", "viewBox": "0 0 96 96", "shapes": [
+          {"kind": "polygon", "points": "10,30 40,30 48,20 86,20 86,30 86,80 10,80", "fill": "none", "stroke": "primary", "strokeWidth": 3},
+          {"kind": "line", "x1": 10, "y1": 30, "x2": 86, "y2": 30, "stroke": "primary", "strokeWidth": 3},
+          {"kind": "rect", "x": 22, "y": 46, "width": 36, "height": 8, "fill": "foreground", "stroke": "none"},
+          {"kind": "line", "x1": 22, "y1": 64, "x2": 74, "y2": 64, "stroke": "border", "strokeWidth": 3}
+        ]}
+      ],
+      "redactionLines": [
+        {"el": "drawing", "viewBox": "0 0 96 96", "shapes": [
+          {"kind": "line", "x1": 12, "y1": 28, "x2": 84, "y2": 28, "stroke": "border", "strokeWidth": 3},
+          {"kind": "rect", "x": 12, "y": 42, "width": 48, "height": 10, "fill": "foreground", "stroke": "none"},
+          {"kind": "line", "x1": 12, "y1": 68, "x2": 84, "y2": 68, "stroke": "border", "strokeWidth": 3},
+          {"kind": "rect", "x": 64, "y": 62, "width": 20, "height": 12, "fill": "primary", "stroke": "none"}
+        ]}
+      ]
+    },
+    "notFound": [
+      {"el": "section", "class": "max-w-3xl mx-auto px-6 py-24", "children": [
+        {"el": "span", "class": "@fileTab", "text": "File not found"},
+        {"el": "div", "class": "border-t border-border pt-8", "children": [
+          {"el": "h1", "class": "text-display font-semibold uppercase tracking-widest text-foreground", "text": "No file at this address"},
+          {"el": "p", "class": "mt-4 text-lede text-muted-foreground", "text": "The page may have moved, or the link was copied short. Case files are only reached from inside the desk once you have signed in."},
+          {"el": "a", "class": "@slideButton mt-8", "to": "sign-in", "children": ["Go to sign-in", {"el": "icon", "icon": "ArrowRight"}]}
+        ]}
+      ]}
+    ]
+  }
+}

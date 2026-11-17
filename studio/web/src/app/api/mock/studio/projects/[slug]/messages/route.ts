@@ -20,6 +20,8 @@ export async function POST(req: Request, { params }: Ctx) {
   if (isSite(slug)) return siteTurn(req, slug);
   const brief = latestBrief(slug);
   if (!brief) return notFound('No such project');
+  // a new app interview takes its answers as one form (…/answers); only older transcripts continue here
+  if (!(db().messages[slug] ?? []).some((m) => m.role === 'STUDIO' && !m.form)) return bad('This interview takes its answers as one form');
   const { text } = (await req.json().catch(() => ({}))) as { text?: string };
   if (!text?.trim()) return bad('Write an answer first');
 

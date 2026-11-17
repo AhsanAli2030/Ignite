@@ -1,0 +1,10 @@
+{"kind": "schedule", "name": "morningDigest", "every": "day at 07:00", "steps": [
+  {"forEach": {"entity": "Task", "where": {"state": ["OPEN"], "dueDate": {"lte": "$now"}}, "orderBy": "dueDate:asc", "limit": 100}, "as": "t", "do": [
+    {"notify": {
+      "to": {"roles": ["OWNER"]},
+      "title": "{$t.title} is due",
+      "body": "Due {date:$t.dueDate}",
+      "kind": "digest"
+    }}
+  ]}
+]}

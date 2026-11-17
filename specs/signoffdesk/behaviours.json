@@ -1,0 +1,145 @@
+{
+  "rules": [
+    {"id": "R1", "text": "Each item's line total is its quantity × unit price, and a request's total is the sum of its item line totals, recalculated whenever an item is added, changed or removed.", "kind": "computation", "mechanism": "workflow", "why": "Totals drive the £5,000 routing and the PO amount, so they must never be typed in by hand."},
+    {"id": "R2", "text": "When the manager approves, a request with a total over £5,000 (500000 pence) goes to Awaiting finance; a request of £5,000 or less goes straight to Approved.", "kind": "automation", "mechanism": "workflow", "why": "Large spend needs finance sign-off; the guard on the two manager approve moves picks the route."},
+    {"id": "R3", "text": "Only the requester's named approving manager can approve, send back or reject a request at the manager stage, and nobody can approve, send back or reject their own request at any stage.", "kind": "permission", "mechanism": "workflow", "why": "Separation of duties is the point of the approval trail."},
+    {"id": "R4", "text": "A request needs at least one item before it can be submitted.", "kind": "validation", "mechanism": "workflow", "why": "An empty request has nothing to approve or buy."},
+    {"id": "R5", "text": "Sending back or rejecting a request, by a manager or by finance, requires a note explaining why.", "kind": "validation", "mechanism": "workflow", "why": "The requester needs to know what to fix, and auditors need the reason."},
+    {"id": "R6", "text": "A sent-back request can be edited by its requester and resubmitted, and a resubmitted request always starts again at the manager stage.", "kind": "automation", "mechanism": "workflow", "why": "Sent back means fix and try again, not start over."},
+    {"id": "R7", "text": "PO numbers are assigned by the app when a PO is raised, each one exactly one more than the last PO number, with no gaps and no duplicates.", "kind": "computation", "mechanism": "capability", "why": "Gap-free numbering is an audit requirement; a sequence engine guarantees it even when two POs are raised at once."},
+    {"id": "R8", "text": "A PO number can never be edited and a purchase order can never be deleted, by anyone.", "kind": "permission", "mechanism": "capability", "why": "A deleted or renumbered PO would leave a gap in the audit sequence."},
+    {"id": "R9", "text": "Only finance can raise a purchase order, and only for a request that is Approved.", "kind": "permission", "mechanism": "workflow", "why": "POs commit company money and must follow full approval."},
+    {"id": "R10", "text": "Each request gets at most one purchase order.", "kind": "validation", "mechanism": "workflow", "why": "Raising a PO moves the request to the final PO raised state, so a second PO can't be raised for it."},
+    {"id": "R11", "text": "Employees see only their own requests; managers see their own requests and those of their direct reports; finance sees all requests and all purchase orders.", "kind": "permission", "mechanism": "capability", "why": "Spend requests are private to the people involved in approving them."},
+    {"id": "R12", "text": "Items, quantities, unit prices and the total cannot be changed once a request is submitted, until it is sent back.", "kind": "validation", "mechanism": "workflow", "why": "An approver must be approving exactly what will be bought."},
+    {"id": "R13", "text": "On submit, the request's approving manager is set to the requester's named manager at that moment.", "kind": "automation", "mechanism": "workflow", "why": "Routes each request to the right person without the requester choosing their approver."},
+    {"id": "R14", "text": "A request cannot be submitted if the requester has no named manager.", "kind": "validation", "mechanism": "workflow", "why": "Without a manager there is nobody allowed to approve it."},
+    {"id": "R15", "text": "When a PO is raised, its amount is the request's total, its issued-on time is the moment it is raised, and its issued-by is the finance person who raised it.", "kind": "automation", "mechanism": "workflow", "why": "The PO must match what was approved and show who issued it and when."},
+    {"id": "R16", "text": "An item's quantity must be a whole number of at least 1 and its unit price cannot be negative.", "kind": "validation", "mechanism": "capability", "why": "Zero or negative lines would distort totals and the approval threshold."},
+    {"id": "R17", "text": "Only the requester can withdraw their own request, and only while it is Draft, Sent back or Awaiting manager.", "kind": "permission", "mechanism": "workflow", "why": "Once finance is reviewing or it is approved, withdrawal would undo a decision already made."},
+    {"id": "R18", "text": "Rejected, PO raised and Withdrawn requests are final: they cannot be moved, edited or resubmitted.", "kind": "validation", "mechanism": "workflow", "why": "Final decisions must stay as recorded for audit."},
+    {"id": "R19", "text": "Only finance can invite people, set their department and named manager, and manage or close their accounts.", "kind": "permission", "mechanism": "capability", "why": "Who reports to whom decides who approves spend, so it is controlled centrally."},
+    {"id": "R20", "text": "Finance users must use two-factor sign-in; employees and managers are offered it but not required to.", "kind": "permission", "mechanism": "capability", "why": "Finance can raise POs and manage every account."},
+    {"id": "R21", "text": "A staff member cannot be set as their own manager.", "kind": "validation", "mechanism": "workflow", "why": "Otherwise they could approve their own requests."},
+    {"id": "R22", "text": "Every move on a request is recorded in its approval history with who made it, when, the state it moved from and to, and any note; the most recent send-back or reject note is shown as the latest decision note.", "kind": "automation", "mechanism": "workflow", "why": "A clear approval trail for every purchase is the main goal."},
+    {"id": "R23", "text": "In-app notifications go to the requester's manager when a request is submitted, to finance when a manager passes a request over £5,000 to them and when a request becomes Approved, and to the requester when their request is approved, sent back, rejected or has a PO raised.", "kind": "automation", "mechanism": "workflow", "why": "People need to know when something is waiting for them."},
+    {"id": "R24", "text": "The spend and approvals report shows approved spend (totals of requests that reached Approved) by department and month, the number of requests in each status, and the average hours from first submission to Approved.", "kind": "computation", "mechanism": "capability", "why": "Finance tracks spend and how fast approvals happen."},
+    {"id": "R25", "text": "A new request's requester is always the signed-in person; nobody can raise a request on someone else's behalf.", "kind": "permission", "mechanism": "workflow", "why": "Keeps the trail honest about who asked for the spend."}
+  ],
+  "calculations": [
+    {"id": "K1", "name": "Item line total", "formula": "quantity * unitPrice", "examples": [
+      {"given": {"quantity": 3, "unitPrice": 25000}, "expect": 75000},
+      {"given": {"quantity": 1, "unitPrice": 129999}, "expect": 129999},
+      {"given": {"quantity": 1, "unitPrice": 0}, "expect": 0}
+    ]},
+    {"id": "K2", "name": "Request total", "formula": "lineTotal1 + lineTotal2 + lineTotal3", "examples": [
+      {"given": {"lineTotal1": 75000, "lineTotal2": 129999, "lineTotal3": 0}, "expect": 204999},
+      {"given": {"lineTotal1": 500000, "lineTotal2": 0, "lineTotal3": 0}, "expect": 500000},
+      {"given": {"lineTotal1": 300000, "lineTotal2": 200000, "lineTotal3": 1}, "expect": 500001}
+    ]},
+    {"id": "K3", "name": "Needs finance approval (1 = yes, 0 = no)", "formula": "min(1, max(0, requestTotal - 500000))", "examples": [
+      {"given": {"requestTotal": 500000}, "expect": 0},
+      {"given": {"requestTotal": 500001}, "expect": 1},
+      {"given": {"requestTotal": 204999}, "expect": 0},
+      {"given": {"requestTotal": 600000}, "expect": 1}
+    ]},
+    {"id": "K4", "name": "Next PO number", "formula": "lastPoNumber + 1", "examples": [
+      {"given": {"lastPoNumber": 0}, "expect": 1},
+      {"given": {"lastPoNumber": 41}, "expect": 42}
+    ]},
+    {"id": "K5", "name": "Average hours to approve (one decimal place)", "formula": "round(totalHoursToApprove * 10 / approvedRequests) / 10", "examples": [
+      {"given": {"totalHoursToApprove": 100, "approvedRequests": 3}, "expect": 33.3},
+      {"given": {"totalHoursToApprove": 5, "approvedRequests": 1}, "expect": 5}
+    ]},
+    {"id": "K6", "name": "Approved spend for a department and month", "formula": "approvedTotal1 + approvedTotal2", "examples": [
+      {"given": {"approvedTotal1": 204999, "approvedTotal2": 600000}, "expect": 804999},
+      {"given": {"approvedTotal1": 0, "approvedTotal2": 0}, "expect": 0}
+    ]}
+  ],
+  "journeys": [
+    {
+      "id": "J1",
+      "role": "EMPLOYEE",
+      "title": "Raise and submit a purchase request",
+      "steps": ["Open My requests", "Start a new request", "Enter title, justification, supplier and needed-by date", "Add items with quantity and unit price and see the total", "Submit for approval", "Follow its status and approval history"],
+      "cases": ["C1", "C2", "C3", "C4", "C5", "C26", "C27"]
+    },
+    {
+      "id": "J2",
+      "role": "EMPLOYEE",
+      "title": "Fix and resubmit a sent-back request, or withdraw one",
+      "steps": ["Open the sent-back request from My requests", "Read the latest decision note", "Change the items", "Resubmit for approval", "Or withdraw a request no longer needed"],
+      "cases": ["C13", "C14", "C22", "C23", "C24"]
+    },
+    {
+      "id": "J3",
+      "role": "MANAGER",
+      "title": "Decide on requests from my reports",
+      "steps": ["Open Approvals waiting for me", "Open a request and review items, total and justification", "Approve, send back with a note, or reject with a note"],
+      "cases": ["C6", "C7", "C8", "C9", "C10", "C11", "C12", "C20"]
+    },
+    {
+      "id": "J4",
+      "role": "FINANCE",
+      "title": "Sign off large spend",
+      "steps": ["Open the Finance queue", "Open a request awaiting finance", "Approve, send back with a note, or reject with a note"],
+      "cases": ["C15", "C16"]
+    },
+    {
+      "id": "J5",
+      "role": "FINANCE",
+      "title": "Raise a purchase order",
+      "steps": ["Open the Finance queue", "Pick an approved request", "Raise the purchase order", "See it in Purchase orders in number order"],
+      "cases": ["C17", "C18", "C19", "C25", "C28"]
+    },
+    {
+      "id": "J6",
+      "role": "FINANCE",
+      "title": "Invite people and set who reports to whom",
+      "steps": ["Open People", "Invite a person with name, email and department", "Set their named manager", "Close accounts of people who leave"],
+      "cases": ["C29", "C30", "C31", "C32"]
+    },
+    {
+      "id": "J7",
+      "role": "FINANCE",
+      "title": "Review spend and approvals",
+      "steps": ["Open the Spend and approvals report", "See approved spend by department and month", "See requests by status and average time to approve"],
+      "cases": ["C33", "C21"]
+    }
+  ],
+  "cases": [
+    {"id": "C1", "title": "Employee builds a request and sees the total", "rules": ["R1", "R25"], "kind": "happy", "expect": "Aisha adds 3 monitors at £250.00 and 1 laptop at £1,299.99; line totals are £750.00 (75000 pence) and £1,299.99 (129999 pence), the request total is £2,049.99 (204999 pence), it is in Draft and Aisha is the requester."},
+    {"id": "C2", "title": "Submitting routes the request to the named manager", "rules": ["R13", "R22", "R23"], "kind": "happy", "expect": "Aisha submits her £2,049.99 request; it is Awaiting manager, its approving manager is Tom Becker, the history shows Aisha moved it from Draft to Awaiting manager, and Tom has an in-app notification."},
+    {"id": "C3", "title": "Submitting with no items is refused", "rules": ["R4"], "kind": "refusal", "expect": "Aisha tries to submit a request with no items; it is refused with a message that at least one item is needed and the request stays in Draft."},
+    {"id": "C4", "title": "Submitting without a named manager is refused", "rules": ["R14"], "kind": "refusal", "expect": "A staff member with no named manager tries to submit a request with one item; it is refused and the request stays in Draft."},
+    {"id": "C5", "title": "Bad item values are refused", "rules": ["R16"], "kind": "refusal", "expect": "An item with quantity 0, quantity 1.5 or a unit price of -£10.00 is refused and not saved; quantity 1 at £0.00 is accepted with a line total of £0.00."},
+    {"id": "C6", "title": "Manager approves a small request straight to Approved", "rules": ["R2", "R23"], "kind": "happy", "expect": "Tom approves Aisha's £2,049.99 request; it goes straight to Approved without passing finance, Aisha is notified and finance is notified it is fully approved."},
+    {"id": "C7", "title": "Exactly £5,000 does not need finance", "rules": ["R2"], "kind": "edge", "expect": "Tom approves a request totalling exactly £5,000.00 (500000 pence); it goes straight to Approved, and the Approve and pass to finance move is not available for it."},
+    {"id": "C8", "title": "Over £5,000 goes to finance", "rules": ["R2", "R23"], "kind": "edge", "expect": "Tom approves a request totalling £5,000.01 (500001 pence); it moves to Awaiting finance, finance is notified, and the plain Approve move is not available for it."},
+    {"id": "C9", "title": "A manager who is not the named approver cannot decide", "rules": ["R3"], "kind": "refusal", "expect": "Another manager who is not Aisha's named manager tries to approve, send back or reject Aisha's Awaiting manager request; each is refused and the request stays Awaiting manager."},
+    {"id": "C10", "title": "A manager cannot approve their own request", "rules": ["R3", "R13"], "kind": "refusal", "expect": "Tom submits his own request; its approving manager is Tom's own manager, and Tom's attempt to approve it is refused, leaving it Awaiting manager."},
+    {"id": "C11", "title": "Send back needs a note", "rules": ["R5", "R22", "R23"], "kind": "refusal", "expect": "Tom tries to send back Aisha's request with an empty note and is refused; with the note 'Please attach a supplier quote' it moves to Sent back, the latest decision note reads 'Please attach a supplier quote', the history records Tom, the time and the note, and Aisha is notified."},
+    {"id": "C12", "title": "Reject needs a note and is final", "rules": ["R5", "R18", "R23"], "kind": "refusal", "expect": "Rejecting without a note is refused; with a note the request is Rejected, Aisha is notified, and afterwards it cannot be edited, resubmitted, withdrawn or moved by anyone."},
+    {"id": "C13", "title": "Items are locked after submit", "rules": ["R12"], "kind": "refusal", "expect": "While the request is Awaiting manager, Aisha's attempt to add an item or change a quantity or unit price is refused and the total stays £2,049.99."},
+    {"id": "C14", "title": "Sent-back request is fixed and resubmitted", "rules": ["R6", "R1", "R12"], "kind": "happy", "expect": "After being sent back, Aisha changes the monitors from 3 to 2; the total becomes £1,799.99 (179999 pence); she resubmits and it is Awaiting manager with Tom again."},
+    {"id": "C15", "title": "Finance approves large spend", "rules": ["R2", "R3", "R23"], "kind": "happy", "expect": "Priya approves a £6,000.00 request Awaiting finance; it becomes Approved and the requester is notified."},
+    {"id": "C16", "title": "Finance sends back a large request, which restarts at the manager", "rules": ["R5", "R6", "R3"], "kind": "edge", "expect": "Finance send back without a note is refused; with a note it is Sent back; when the requester resubmits it is Awaiting manager, not Awaiting finance. A finance user cannot approve, send back or reject their own request when it is Awaiting finance."},
+    {"id": "C17", "title": "Finance raises a PO with the next number", "rules": ["R7", "R9", "R15", "R23"], "kind": "happy", "expect": "The last PO number is 41; Priya raises a PO for an Approved £2,049.99 request; the PO number is 42, the amount is £2,049.99 (204999 pence), issued by Priya at the current time, the request is PO raised and the requester is notified."},
+    {"id": "C18", "title": "PO numbers stay gap-free", "rules": ["R7"], "kind": "edge", "expect": "With no POs yet, the first PO raised is number 1; two POs raised one after another, or at the same moment, get consecutive numbers with no gap and no duplicate."},
+    {"id": "C19", "title": "No second PO for a request", "rules": ["R10"], "kind": "refusal", "expect": "Trying to raise another PO for a request already PO raised is refused and no PO number is used up."},
+    {"id": "C20", "title": "PO cannot be raised before approval or by non-finance", "rules": ["R9"], "kind": "refusal", "expect": "Raising a PO for a request Awaiting finance or Awaiting manager is refused; Tom or Aisha trying to raise a PO on an Approved request is refused; no PO is created and the next PO number is unchanged."},
+    {"id": "C21", "title": "POs cannot be renumbered or deleted", "rules": ["R8"], "kind": "refusal", "expect": "Priya's attempt to edit PO 42's number or delete PO 42 is refused and PO 42 still exists with number 42."},
+    {"id": "C22", "title": "Requester withdraws a request", "rules": ["R17", "R18"], "kind": "happy", "expect": "Aisha withdraws her request while it is Awaiting manager; it is Withdrawn and cannot be resubmitted or edited afterwards."},
+    {"id": "C23", "title": "Withdrawal refused after the manager stage or by someone else", "rules": ["R17"], "kind": "refusal", "expect": "Withdrawing a request that is Awaiting finance or Approved is refused; Tom trying to withdraw Aisha's request is refused; the request keeps its state."},
+    {"id": "C24", "title": "Employees see only their own requests", "rules": ["R11"], "kind": "refusal", "expect": "Aisha's My requests list shows only her requests, and opening another employee's request is refused."},
+    {"id": "C25", "title": "Managers see their reports' requests; finance sees all", "rules": ["R11"], "kind": "happy", "expect": "Tom sees his own requests and those of his three reports but not requests of people outside his team; Priya sees every request and every purchase order."},
+    {"id": "C26", "title": "Nobody raises a request for someone else", "rules": ["R25"], "kind": "refusal", "expect": "Trying to create a request with a different person as requester is refused; the request's requester is always the signed-in person."},
+    {"id": "C27", "title": "Approval history is complete", "rules": ["R22"], "kind": "happy", "expect": "A request that was submitted, sent back, resubmitted and approved shows four history entries in order, each with who, when, from and to states, and the send-back note."},
+    {"id": "C28", "title": "Withdrawal is not possible once a PO is raised", "rules": ["R18", "R17"], "kind": "refusal", "expect": "Trying to withdraw or edit a PO raised request is refused and it stays PO raised."},
+    {"id": "C29", "title": "Finance invites a person and sets their manager", "rules": ["R19"], "kind": "happy", "expect": "Priya invites a new employee in the Design department with Tom as their manager; the person appears in People with Tom as named manager, and their requests route to Tom."},
+    {"id": "C30", "title": "Non-finance cannot invite or manage accounts", "rules": ["R19"], "kind": "refusal", "expect": "Tom or Aisha trying to invite someone, change someone's manager or close an account is refused."},
+    {"id": "C31", "title": "A person cannot be their own manager", "rules": ["R21"], "kind": "refusal", "expect": "Setting Tom as Tom's own manager is refused and his named manager is unchanged."},
+    {"id": "C32", "title": "Finance must use two-factor sign-in", "rules": ["R20"], "kind": "edge", "expect": "Priya cannot reach finance screens until two-factor sign-in is set up; Aisha can sign in without it and is offered it."},
+    {"id": "C33", "title": "Spend report figures", "rules": ["R24"], "kind": "happy", "expect": "Design had a £2,049.99 and a £6,000.00 request reach Approved in March, so March approved spend for Design is £8,049.99 (804999 pence); three approved requests that took 10, 30 and 60 hours show an average of 33.3 hours; requests are counted by status."}
+  ]
+}

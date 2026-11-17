@@ -23,7 +23,7 @@ import { PaymentBadge, SOCIAL } from './brand-icons';
 import { initials, part, usePrefersReducedMotion, type ElBase, type IconComp } from './el-kit';
 import { menuHref, RING, useActive, useHref } from './el-nav';
 import { imageUrl } from './image';
-import { NotificationBell, useMenu, useMenuBadge, useSignOut } from './layouts';
+import { NotificationBell, useMenu, useMenuBadge, useSignOut, CAN_SIGN_OUT } from './layouts';
 import { hasAny, pathFor, roleLabel, SPEC } from './spec';
 import type { MenuItem, NavLink } from './types';
 import { t } from './text';
@@ -629,7 +629,7 @@ export function ElAccountMenu({
           ))}
           <div className="mt-auto grid gap-2 border-t border-border pt-4">
             {theme ? <ThemeRow el="accountMenu" parts={parts} /> : null}
-            {user ? (
+            {user && CAN_SIGN_OUT ? (
               <button
                 type="button"
                 onClick={() => void signOut()}
@@ -684,7 +684,7 @@ export function ElAccountMenu({
             </DropdownMenuItem>
           </>
         ) : null}
-        {user ? (
+        {user && CAN_SIGN_OUT ? (
           <>
             <DropdownMenuSeparator {...part('accountMenu', 'separator', parts)} />
             <DropdownMenuItem onSelect={() => void signOut()} {...part('accountMenu', 'signOut', parts, 'gap-2.5')}>
@@ -826,7 +826,7 @@ export function ElMobileNav({
           ))}
           {children}
           {theme ? <ThemeRow el="mobileNav" parts={parts} /> : null}
-          {account && v.user ? (
+          {account && v.user && CAN_SIGN_OUT ? (
             <button
               type="button"
               onClick={() => void signOut()}

@@ -72,6 +72,51 @@ export function RolesView({ b }: { b: Brief }) {
   );
 }
 
+const HOW = { self: 'Signs up themselves', invite: 'Invited', created: 'Has an account from the start' } as const;
+
+/** Sign-in and accounts: how each kind of person gets in, and the account features the app has. */
+export function AccessView({ b }: { b: Brief }) {
+  const a = b.access;
+  const names = (keys: string[]) => keys.map((k) => b.roles.find((r) => r.key === k)?.label ?? k).join(', ');
+  if (a?.signIn === 'none') {
+    return (
+      <div className="mt-8 space-y-2">
+        <div className="studio-eyebrow">Sign-in and accounts</div>
+        <p className="border-y border-border py-3.5 text-[0.9375rem]">No sign-in: the app opens straight away for {b.roles[0]?.label ?? 'its one person'}. <span className="text-muted-foreground">Anyone using that device can see it — best for a private tool on your own computer.</span></p>
+      </div>
+    );
+  }
+  if (!a?.signUp?.length) {
+    return <p className="mt-6 border-y border-border py-3.5 text-[0.9375rem] text-muted-foreground">Sign-in isn’t decided yet: the app signs people in with accounts set up for them.</p>;
+  }
+  const lines = [
+    a.inviteBy.length ? `${names(a.inviteBy)} can invite people by email` : 'Nobody invites people',
+    a.manageAccountsBy.length ? `${names(a.manageAccountsBy)} look${a.manageAccountsBy.length === 1 ? 's' : ''} after everyone’s accounts` : '',
+    a.reset ? 'A reset link by email for a forgotten password' : 'No password reset by email',
+    a.signUp.some((s) => s.how === 'self') ? (a.verifyEmail ? 'People who sign up confirm their email first' : 'Sign-ups can use the app at once') : '',
+    a.twoFactor === 'off' ? 'No two-step sign-in' : a.twoFactor === 'required' ? `Two-step sign-in required for ${names(a.requireFor) || 'nobody yet'}, offered to everyone` : 'Two-step sign-in offered to whoever wants it',
+    a.magicLink ? 'Sign in with a link by email, too' : '',
+    a.closeAccount ? 'People can close their own account' : '',
+  ].filter(Boolean);
+  return (
+    <div className="mt-8 space-y-4">
+      <div className="studio-eyebrow">Sign-in and accounts</div>
+      <ul className="divide-y divide-border border-y border-border">
+        {b.roles.map((r) => {
+          const s = a.signUp.find((x) => x.role === r.key);
+          return (
+            <li key={r.key} className="grid gap-1 py-3 sm:grid-cols-[12rem_1fr] sm:gap-6">
+              <span className="text-[0.9375rem] text-foreground">{r.label}</span>
+              <span className={s ? 'text-[0.9375rem] text-muted-foreground' : 'text-[0.9375rem] text-danger'}>{s ? HOW[s.how] : 'Not decided'}{s?.how === 'invite' && a.inviteBy.length ? ` by ${names(a.inviteBy)}` : ''}</span>
+            </li>
+          );
+        })}
+      </ul>
+      <ul className="space-y-1.5 text-meta text-muted-foreground">{lines.map((l) => <li key={l}>{l}</li>)}</ul>
+    </div>
+  );
+}
+
 function fieldType(b: Brief, f: BriefField) {
   if (f.type === 'relation') return <span>→ {recordLabel(b, f.relation?.to ?? '?')}{f.relation?.many && <span className="text-muted-foreground"> (many)</span>}</span>;
   if (f.type === 'enum') return <span><span className="studio-num text-sm text-muted-foreground">one of </span>{f.options?.length ? f.options.join(' · ') : <span className="text-faint">no options yet</span>}</span>;
@@ -210,7 +255,13 @@ export function ComponentsView({ b }: { b: Brief }) {
   );
 }
 
+/** An optional part the interview decided this app doesn't need. */
+function NotNeeded({ what }: { what: string }) {
+  return <p className="border-y border-border py-3.5 text-[0.9375rem] text-muted-foreground">Studio decided this app doesn’t need {what}. Add one if it should.</p>;
+}
+
 export function NotificationsView({ b }: { b: Brief }) {
+  if (!b.notifications.length && (b.notNeeded ?? []).includes('notifications')) return <NotNeeded what="any alerts" />;
   return (
     <Table head={['When', 'Who hears']}>
       {b.notifications.map((n, i) => (
@@ -221,6 +272,7 @@ export function NotificationsView({ b }: { b: Brief }) {
 }
 
 export function ReportsView({ b }: { b: Brief }) {
+  if (!b.reports.length && (b.notNeeded ?? []).includes('reports')) return <NotNeeded what="any reports" />;
   return (
     <ul className="divide-y divide-border border-y border-border">
       {b.reports.map((r, i) => (

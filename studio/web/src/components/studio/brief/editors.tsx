@@ -200,6 +200,71 @@ export function ComponentsEdit({ d, set }: P) {
   );
 }
 
+/** Pick any of the brief's roles: a row of toggles. */
+function RolePicks({ d, value, onChange, label }: { d: Brief; value: string[]; onChange: (v: string[]) => void; label: string }) {
+  return (
+    <div role="group" aria-label={label} className="flex flex-wrap gap-2">
+      {d.roles.map((r) => {
+        const on = value.includes(r.key);
+        return (
+          <button key={r.key} type="button" aria-pressed={on} onClick={() => onChange(on ? value.filter((k) => k !== r.key) : [...value, r.key])}
+            className={`rounded-full border px-2.5 py-1 text-meta transition-colors ${on ? 'border-foreground/60 bg-card-raised text-foreground' : 'border-border text-muted-foreground hover:border-border-strong'}`}>
+            {r.label}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+const HOW_OPTS = [{ value: 'self', label: 'Signs up themselves' }, { value: 'invite', label: 'Invited' }, { value: 'created', label: 'Account from the start' }];
+
+/** Sign-in and accounts: how each role gets in, who invites and manages accounts, and the account features. */
+export function AccessEdit({ d, set }: P) {
+  const a = d.access;
+  const toggle = (k: 'reset' | 'verifyEmail' | 'magicLink' | 'closeAccount', label: string) => (
+    <Field label={label}><span className="flex h-9 items-center"><Switch checked={a[k]} onCheckedChange={(v) => set((x) => { x.access[k] = v; })} aria-label={label} /></span></Field>
+  );
+  const single = d.roles.length === 1;
+  return (
+    <div className="mt-8 space-y-4">
+      <Eyebrow>Sign-in and accounts</Eyebrow>
+      <Field label="Sign-in">
+        <Sel
+          label="Sign-in"
+          value={a.signIn}
+          options={[{ value: 'accounts', label: 'People sign in' }, ...(single || a.signIn === 'none' ? [{ value: 'none', label: 'No sign-in: opens straight away' }] : [])]}
+          onChange={(v) => set((x) => {
+            x.access.signIn = v as 'accounts' | 'none';
+            // no sign-in: the one person has their account from the start, and nobody invites or signs up
+            if (v === 'none') { x.access.signUp = x.roles.slice(0, 1).map((r) => ({ role: r.key, how: 'created' as const })); x.access.inviteBy = []; x.access.manageAccountsBy = []; }
+          })}
+        />
+      </Field>
+      {a.signIn === 'none' ? null : <>
+      {d.roles.map((r) => (
+        <Field key={r.key} label={r.label}>
+          <Sel label={`How ${r.label} gets an account`} value={a.signUp.find((s) => s.role === r.key)?.how ?? ''} options={HOW_OPTS}
+            onChange={(v) => set((x) => { x.access.signUp = [...x.access.signUp.filter((s) => s.role !== r.key), { role: r.key, how: v as 'self' | 'invite' | 'created' }]; })} />
+        </Field>
+      ))}
+      <Field label="Who can invite people"><RolePicks d={d} label="Who can invite" value={a.inviteBy} onChange={(v) => set((x) => { x.access.inviteBy = v; })} /></Field>
+      <Field label="Who looks after accounts"><RolePicks d={d} label="Who manages accounts" value={a.manageAccountsBy} onChange={(v) => set((x) => { x.access.manageAccountsBy = v; })} /></Field>
+      <Field label="Two-step sign-in">
+        <Sel label="Two-step sign-in" value={a.twoFactor} options={[{ value: 'off', label: 'Off' }, { value: 'offered', label: 'Offered' }, { value: 'required', label: 'Required for some' }]} onChange={(v) => set((x) => { x.access.twoFactor = v as 'off' | 'offered' | 'required'; })} />
+      </Field>
+      {a.twoFactor === 'required' && <Field label="Required for"><RolePicks d={d} label="Two-step sign-in required for" value={a.requireFor} onChange={(v) => set((x) => { x.access.requireFor = v; })} /></Field>}
+      <div className="grid gap-3 sm:grid-cols-2">
+        {toggle('reset', 'Password reset by email')}
+        {toggle('verifyEmail', 'Sign-ups confirm their email')}
+        {toggle('magicLink', 'Sign in with a link by email')}
+        {toggle('closeAccount', 'People can close their account')}
+      </div>
+      </>}
+    </div>
+  );
+}
+
 export function NotificationsEdit({ d, set }: P) {
   return (
     <div className="space-y-3">

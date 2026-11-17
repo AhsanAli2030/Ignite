@@ -1,0 +1,395 @@
+{
+  "gaps": [
+    {
+      "need": "Guest checkout with several ticket types in one order, tickets issued on payment",
+      "why": "Steps cannot repeat a create N times for a quantity, and a procedure is only callable by signed-in roles, so I can't offer anonymous checkout.",
+      "closest": "placeOrder buys 1–10 tickets of one ticket type per order, for FAN or ORGANISER; tickets are created with the order but can't be scanned until it is paid. Guest checkout isn't built."
+    },
+    {
+      "need": "Test C2: Mixed order has no booking fee",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C3: Free gig skips payment",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C4: Ticket type quantity is used up",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C5: Gig capacity is reached",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C7: Draft gig cannot be bought",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C8: Ticket type sales have closed",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C11: Places taken while awaiting payment",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C15: Ticket for a different gig",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C16: Made-up code",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C22: Guest buys without an account",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C23: Guest order shows under a matching fan account",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C27: Organiser sets up a gig and puts it on sale",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C28: Bad gig or ticket type details",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C29: Capacity cut below tickets sold",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C34: Reopening after places come free",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C35: Sales report per gig",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    }
+  ],
+  "api": {
+    "passed": 7,
+    "failed": 23,
+    "results": [
+      {
+        "id": "G1",
+        "name": "anonymous reads expose only ui.public fields",
+        "ok": true,
+        "ms": 0
+      },
+      {
+        "id": "G2",
+        "name": "rows outside publicWhere are invisible anonymously",
+        "ok": true,
+        "ms": 0
+      },
+      {
+        "id": "G3",
+        "name": "list access follows api.list for every role",
+        "ok": false,
+        "ms": 1255,
+        "error": "FAN GET fans: expected 403, got 401"
+      },
+      {
+        "id": "G4",
+        "name": "system-only actions have no HTTP route",
+        "ok": false,
+        "ms": 1,
+        "error": "list Event: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "G5",
+        "name": "each workflow subject's state equals its last history entry",
+        "ok": false,
+        "ms": 1,
+        "error": "list Event: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "G6",
+        "name": "a list matches a unique field exactly (what a page loading a record by it relies on)",
+        "ok": true,
+        "ms": 0
+      },
+      {
+        "id": "G7",
+        "name": "two new customers can't see each other's rows or anyone else's",
+        "ok": true,
+        "ms": 185
+      },
+      {
+        "id": "G8",
+        "name": "a new customer can't open or act on somebody else's record",
+        "ok": true,
+        "ms": 90
+      },
+      {
+        "id": "G9",
+        "name": "server-owned fields refuse writes from the API",
+        "ok": true,
+        "ms": 1
+      },
+      {
+        "id": "G10",
+        "name": "pressing the same action twice at once has at most one winner",
+        "ok": true,
+        "ms": 1
+      },
+      {
+        "id": "C1",
+        "name": "Fan buys a general admission ticket and pays",
+        "ok": false,
+        "ms": 93,
+        "error": "find TicketType:id=seed-ticket-type-1: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C6",
+        "name": "Over the max per order",
+        "ok": false,
+        "ms": 93,
+        "error": "find TicketType:id=seed-ticket-type-1: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C10",
+        "name": "Order with no tickets",
+        "ok": false,
+        "ms": 94,
+        "error": "find TicketType:id=seed-ticket-type-1: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C12",
+        "name": "Valid ticket is scanned in",
+        "ok": false,
+        "ms": 95,
+        "error": "find TicketType:id=seed-ticket-type-1: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C26",
+        "name": "Abandoned order is expired",
+        "ok": false,
+        "ms": 93,
+        "error": "step 1 (placeOrder): expected 2xx, got 401 {\"message\":\"Unauthorized\",\"statusCode\":401}"
+      },
+      {
+        "id": "C33",
+        "name": "Sold out gig cannot be bought",
+        "ok": false,
+        "ms": 91,
+        "error": "find Event:slug=velvet-static-live: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C32",
+        "name": "Cancel without a note",
+        "ok": false,
+        "ms": 2,
+        "error": "find Event:slug=the-lantern-club-folk-night: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C30",
+        "name": "Only the organiser manages gigs",
+        "ok": false,
+        "ms": 93,
+        "error": "find Event:slug=hollow-pines-album-launch: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C13",
+        "name": "Ticket scanned a second time",
+        "ok": false,
+        "ms": 104,
+        "error": "find TicketType:name=Student concession: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C14",
+        "name": "Void ticket at the door",
+        "ok": false,
+        "ms": 99,
+        "error": "find TicketType:name=Student concession: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C18",
+        "name": "Refund refused after a scan",
+        "ok": false,
+        "ms": 93,
+        "error": "find TicketType:name=Student concession: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C19",
+        "name": "Refund refused for an unpaid order or without a note",
+        "ok": false,
+        "ms": 92,
+        "error": "find TicketType:name=Student concession: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C20",
+        "name": "Only the organiser can refund",
+        "ok": false,
+        "ms": 99,
+        "error": "find TicketType:name=Student concession: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C21",
+        "name": "Door staff cannot see sales",
+        "ok": false,
+        "ms": 6,
+        "error": "step 2 (GET /gigpass/ticket-types?): expected 403, got 200 {\"data\":[{\"id\":\"seed-ticket-type-6\",\"eventId\":\"cmwkxh0370018g3r9ba7bxptc\",\"name\":\"Standing plus merch bundle\",\"price\":11600,\"quantity\":7,\"maxPerOrder\":6,\"salesEnd\":\"2026-11-09T05:15:00.000Z\",\"sold\":2,\"createdAt\":\"2026-11-17T16:49:49.481Z\",\"updatedAt\":\"2026-11-17T16:49:58.789Z\",\"event\":{\"id\":\"cmwkxh0"
+      },
+      {
+        "id": "C24",
+        "name": "Fan cannot see other fans' tickets",
+        "ok": false,
+        "ms": 181,
+        "error": "find TicketType:name=Student concession: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C36",
+        "name": "Organiser voids a lost ticket",
+        "ok": false,
+        "ms": 94,
+        "error": "step 1 (placeOrder): expected 2xx, got 401 {\"message\":\"Unauthorized\",\"statusCode\":401}"
+      },
+      {
+        "id": "C17",
+        "name": "Organiser refunds an unscanned order",
+        "ok": false,
+        "ms": 91,
+        "error": "find TicketType:name=Student concession: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C9",
+        "name": "Cancelled gig cannot be bought",
+        "ok": false,
+        "ms": 92,
+        "error": "find Event:slug=velvet-static-live: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C25",
+        "name": "Ticket codes are unique and not guessable",
+        "ok": false,
+        "ms": 91,
+        "error": "find TicketType:name=Student concession: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C31",
+        "name": "Organiser cancels a gig",
+        "ok": false,
+        "ms": 91,
+        "error": "find TicketType:name=Student concession: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      }
+    ]
+  },
+  "at": "2026-11-17T16:50:11.404Z",
+  "unproven": [
+    {
+      "where": "workflows/G3",
+      "message": "The test \"list access follows api.list for every role\" failed: FAN GET fans: expected 403, got 401"
+    },
+    {
+      "where": "workflows/G4",
+      "message": "The test \"system-only actions have no HTTP route\" failed: list Event: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/G5",
+      "message": "The test \"each workflow subject's state equals its last history entry\" failed: list Event: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C1",
+      "message": "The test \"Fan buys a general admission ticket and pays\" failed: find TicketType:id=seed-ticket-type-1: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C6",
+      "message": "The test \"Over the max per order\" failed: find TicketType:id=seed-ticket-type-1: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C10",
+      "message": "The test \"Order with no tickets\" failed: find TicketType:id=seed-ticket-type-1: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C12",
+      "message": "The test \"Valid ticket is scanned in\" failed: find TicketType:id=seed-ticket-type-1: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C26",
+      "message": "The test \"Abandoned order is expired\" failed: step 1 (placeOrder): expected 2xx, got 401 {\"message\":\"Unauthorized\",\"statusCode\":401}"
+    },
+    {
+      "where": "workflows/C33",
+      "message": "The test \"Sold out gig cannot be bought\" failed: find Event:slug=velvet-static-live: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C32",
+      "message": "The test \"Cancel without a note\" failed: find Event:slug=the-lantern-club-folk-night: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C30",
+      "message": "The test \"Only the organiser manages gigs\" failed: find Event:slug=hollow-pines-album-launch: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C13",
+      "message": "The test \"Ticket scanned a second time\" failed: find TicketType:name=Student concession: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C14",
+      "message": "The test \"Void ticket at the door\" failed: find TicketType:name=Student concession: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C18",
+      "message": "The test \"Refund refused after a scan\" failed: find TicketType:name=Student concession: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C19",
+      "message": "The test \"Refund refused for an unpaid order or without a note\" failed: find TicketType:name=Student concession: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C20",
+      "message": "The test \"Only the organiser can refund\" failed: find TicketType:name=Student concession: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C21",
+      "message": "The test \"Door staff cannot see sales\" failed: step 2 (GET /gigpass/ticket-types?): expected 403, got 200 {\"data\":[{\"id\":\"seed-ticket-type-6\",\"eventId\":\"cmwkxh0370018g3r9ba7bxptc\",\"name\":\"Standing plus merch bundle\",\"price\":11600,\"quantity\":7,\"maxPerOrder\":6,\"salesEnd\":\"2026-11-09T05:15:00.000Z\",\"sold\":2,\"createdAt\":\"2026-11-17T16:49:49.481Z\",\"updatedAt\":\"2026-11-17T16:49:58.789Z\",\"event\":{\"id\":\"cmwkxh0"
+    },
+    {
+      "where": "workflows/C24",
+      "message": "The test \"Fan cannot see other fans' tickets\" failed: find TicketType:name=Student concession: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C36",
+      "message": "The test \"Organiser voids a lost ticket\" failed: step 1 (placeOrder): expected 2xx, got 401 {\"message\":\"Unauthorized\",\"statusCode\":401}"
+    },
+    {
+      "where": "workflows/C17",
+      "message": "The test \"Organiser refunds an unscanned order\" failed: find TicketType:name=Student concession: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C9",
+      "message": "The test \"Cancelled gig cannot be bought\" failed: find Event:slug=velvet-static-live: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C25",
+      "message": "The test \"Ticket codes are unique and not guessable\" failed: find TicketType:name=Student concession: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C31",
+      "message": "The test \"Organiser cancels a gig\" failed: find TicketType:name=Student concession: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    }
+  ],
+  "tier": "complex",
+  "domain": null
+}

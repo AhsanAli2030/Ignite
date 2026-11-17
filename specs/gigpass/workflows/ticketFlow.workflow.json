@@ -1,0 +1,65 @@
+{
+  "kind": "stateMachine",
+  "name": "ticketFlow",
+  "subject": "Ticket",
+  "initial": "VALID",
+  "states": [
+    "VALID",
+    "SCANNED",
+    "VOID"
+  ],
+  "final": [
+    "SCANNED",
+    "VOID"
+  ],
+  "transitions": [
+    {
+      "action": "scanIn",
+      "label": "Scan in",
+      "from": "VALID",
+      "to": "SCANNED",
+      "roles": "DOOR_STAFF|ORGANISER|system",
+      "pre": {
+        "where": [
+          {
+            "test": {
+              "$row.order.state": "PAID"
+            },
+            "message": "This order is not paid, so the ticket is not valid"
+          }
+        ]
+      },
+      "effects": [
+        {
+          "set": {
+            "scannedAt": "$now",
+            "scannedBy": "$actor.id"
+          }
+        }
+      ],
+      "ui": {
+        "successToast": "Valid: let them in."
+      }
+    },
+    {
+      "action": "voidTicket",
+      "label": "Void ticket",
+      "from": "VALID",
+      "to": "VOID",
+      "roles": "ORGANISER|system",
+      "pre": {
+        "requireNote": "Why void this ticket?"
+      },
+      "effects": [
+        {
+          "set": {
+            "voidReason": "$note"
+          }
+        }
+      ],
+      "ui": {
+        "danger": true
+      }
+    }
+  ]
+}

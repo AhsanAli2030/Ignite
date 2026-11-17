@@ -1,0 +1,531 @@
+{
+  "pages": [
+    {
+      "id": "sign-in",
+      "surface": "entry",
+      "path": "/",
+      "title": "Sign in",
+      "kind": "auth",
+      "about": "Sign in to your TaskNest with email and password; link to create an account and to reset a forgotten password."
+    },
+    {
+      "id": "sign-up",
+      "surface": "entry",
+      "path": "/sign-up",
+      "title": "Create your nest",
+      "kind": "auth",
+      "about": "Create your own private TaskNest account with name, email and password."
+    },
+    {
+      "id": "forgot-password",
+      "surface": "entry",
+      "path": "/forgot-password",
+      "title": "Forgot password",
+      "kind": "auth",
+      "about": "Ask for an email link to choose a new password."
+    },
+    {
+      "id": "reset-password",
+      "surface": "entry",
+      "path": "/reset-password",
+      "title": "Choose a new password",
+      "kind": "auth",
+      "about": "Set a new password after following the emailed reset link."
+    },
+    {
+      "id": "my-day",
+      "surface": "nest",
+      "path": "/nest",
+      "title": "My day",
+      "roles": "OWNER",
+      "kind": "dashboard",
+      "about": "Your day plan: tasks due today with one-tap Start and Mark done, overdue tasks to catch up on, tasks in progress, and pinned notes. Quick add of a task.",
+      "custom": true
+    },
+    {
+      "id": "week",
+      "surface": "nest",
+      "path": "/nest/week",
+      "title": "This week",
+      "roles": "OWNER",
+      "kind": "dashboard",
+      "about": "The next seven days laid out day by day, each showing the open tasks due that day, with a spot for undated tasks.",
+      "custom": true
+    },
+    {
+      "id": "tasks",
+      "surface": "nest",
+      "path": "/nest/tasks",
+      "title": "Tasks",
+      "roles": "OWNER",
+      "kind": "list",
+      "entity": "Task",
+      "about": "All tasks: filter by status, priority, due date and tag, search by title, open one or add a new one.",
+      "lead": "Everything you have to do, in one place",
+      "empty": "No tasks yet. Add your first task to start your list."
+    },
+    {
+      "id": "task-board",
+      "surface": "nest",
+      "path": "/nest/tasks/board",
+      "title": "Task board",
+      "roles": "OWNER",
+      "kind": "dashboard",
+      "about": "Tasks in To do, In progress and Done columns; move a task between columns with Start, Mark done and Reopen; cards show due date, priority and tags.",
+      "custom": true
+    },
+    {
+      "id": "task-new",
+      "surface": "nest",
+      "path": "/nest/tasks/new",
+      "title": "New task",
+      "roles": "OWNER",
+      "kind": "form",
+      "entity": "Task",
+      "about": "Add a task: title, details, due date (not before today), priority and tags.",
+      "lead": "Write down what needs doing"
+    },
+    {
+      "id": "task-detail",
+      "surface": "nest",
+      "path": "/nest/tasks/[id]",
+      "title": "Task",
+      "roles": "OWNER",
+      "kind": "record",
+      "entity": "Task",
+      "about": "One task with its details, due date, priority, tags, status moves (Start, Mark done, Reopen) and the notes related to it.",
+      "lead": "Everything about this task"
+    },
+    {
+      "id": "task-edit",
+      "surface": "nest",
+      "path": "/nest/tasks/[id]/edit",
+      "title": "Edit task",
+      "roles": "OWNER",
+      "kind": "form",
+      "entity": "Task",
+      "about": "Change a task's title, details, due date, priority or tags.",
+      "lead": "Update this task"
+    },
+    {
+      "id": "tasks-overdue",
+      "surface": "nest",
+      "path": "/nest/tasks/overdue",
+      "title": "Overdue",
+      "roles": "OWNER",
+      "kind": "list",
+      "entity": "Task",
+      "about": "Open tasks whose due date has passed, oldest first, to finish or reschedule.",
+      "lead": "Tasks that slipped past their date",
+      "empty": "Nothing overdue. You are all caught up."
+    },
+    {
+      "id": "tasks-upcoming",
+      "surface": "nest",
+      "path": "/nest/tasks/upcoming",
+      "title": "Upcoming",
+      "roles": "OWNER",
+      "kind": "list",
+      "entity": "Task",
+      "about": "Open tasks with a due date ahead, soonest first.",
+      "lead": "What is coming up next",
+      "empty": "No dated tasks ahead. Give a task a due date to see it here."
+    },
+    {
+      "id": "tasks-priority",
+      "surface": "nest",
+      "path": "/nest/tasks/priority",
+      "title": "High priority",
+      "roles": "OWNER",
+      "kind": "list",
+      "entity": "Task",
+      "about": "Open tasks marked high priority, soonest due first.",
+      "lead": "The tasks that matter most",
+      "empty": "No high-priority tasks. Mark an important task as high priority."
+    },
+    {
+      "id": "tasks-done",
+      "surface": "nest",
+      "path": "/nest/tasks/done",
+      "title": "Done",
+      "roles": "OWNER",
+      "kind": "list",
+      "entity": "Task",
+      "about": "Finished tasks, most recently completed first; reopen one if it needs more work.",
+      "lead": "What you have finished",
+      "empty": "Nothing finished yet. Completed tasks collect here."
+    },
+    {
+      "id": "notes",
+      "surface": "nest",
+      "path": "/nest/notes",
+      "title": "Notes",
+      "roles": "OWNER",
+      "kind": "list",
+      "entity": "Note",
+      "about": "All notes, pinned first, searchable by title and tag.",
+      "lead": "Everything you have written down",
+      "empty": "No notes yet. Write your first note."
+    },
+    {
+      "id": "note-new",
+      "surface": "nest",
+      "path": "/nest/notes/new",
+      "title": "New note",
+      "roles": "OWNER",
+      "kind": "form",
+      "entity": "Note",
+      "about": "Write a note: title, rich-text body, tags, pin it, and link it to a task.",
+      "lead": "Capture a thought"
+    },
+    {
+      "id": "note-detail",
+      "surface": "nest",
+      "path": "/nest/notes/[id]",
+      "title": "Note",
+      "roles": "OWNER",
+      "kind": "record",
+      "entity": "Note",
+      "about": "One note with its formatted body, tags, pin state and the task it relates to.",
+      "lead": "Read your note"
+    },
+    {
+      "id": "note-edit",
+      "surface": "nest",
+      "path": "/nest/notes/[id]/edit",
+      "title": "Edit note",
+      "roles": "OWNER",
+      "kind": "form",
+      "entity": "Note",
+      "about": "Change a note's title, body, tags, pin or related task.",
+      "lead": "Update this note"
+    },
+    {
+      "id": "notes-pinned",
+      "surface": "nest",
+      "path": "/nest/notes/pinned",
+      "title": "Pinned notes",
+      "roles": "OWNER",
+      "kind": "list",
+      "entity": "Note",
+      "about": "Only the notes you have pinned, for quick reach.",
+      "lead": "Notes you keep close",
+      "empty": "No pinned notes. Pin a note to keep it here."
+    },
+    {
+      "id": "search",
+      "surface": "nest",
+      "path": "/nest/search",
+      "title": "Search",
+      "roles": "OWNER",
+      "kind": "content",
+      "about": "One search box that finds tasks and notes by title, details and tag, showing both result groups side by side.",
+      "custom": true
+    },
+    {
+      "id": "tags",
+      "surface": "nest",
+      "path": "/nest/tags",
+      "title": "Tags",
+      "roles": "OWNER",
+      "kind": "content",
+      "about": "Every tag you have used on tasks and notes with how many of each; choose a tag to see its tasks and notes.",
+      "custom": true
+    },
+    {
+      "id": "help",
+      "surface": "nest",
+      "path": "/nest/help",
+      "title": "How TaskNest works",
+      "roles": "OWNER",
+      "kind": "content",
+      "about": "A short guide: how task statuses move, how due dates and priorities work, how to pin and tag notes."
+    },
+    {
+      "id": "profile",
+      "surface": "nest",
+      "path": "/nest/me",
+      "title": "Your profile",
+      "roles": "OWNER",
+      "kind": "settings",
+      "about": "Your name, email and display preferences.",
+      "lead": "How you appear in your nest"
+    },
+    {
+      "id": "account",
+      "surface": "nest",
+      "path": "/nest/me/account",
+      "title": "Account and security",
+      "roles": "OWNER",
+      "kind": "settings",
+      "about": "Account settings (password, email, two-step sign-in, closing your account) and the signed-in devices (sessions) list.",
+      "lead": "Keep your nest safe"
+    }
+  ],
+  "surfaces": {
+    "entry": {
+      "layout": "storefront",
+      "access": "public",
+      "basePath": "/",
+      "home": "sign-in"
+    },
+    "nest": {
+      "layout": "console",
+      "access": "OWNER",
+      "basePath": "/nest",
+      "home": "my-day",
+      "menu": "nest"
+    }
+  },
+  "navbar": {
+    "account": {
+      "signedOut": [
+        {
+          "label": "Sign in",
+          "page": "sign-in",
+          "icon": "KeyRound"
+        },
+        {
+          "label": "Create your nest",
+          "page": "sign-up",
+          "icon": "Feather"
+        }
+      ],
+      "byRole": {
+        "OWNER": [
+          {
+            "label": "Your profile",
+            "page": "profile",
+            "icon": "Smile"
+          },
+          {
+            "label": "Account and security",
+            "page": "account",
+            "icon": "ShieldCheck"
+          }
+        ]
+      }
+    }
+  },
+  "footer": {
+    "note": "© TaskNest — your private place for tasks and notes"
+  },
+  "menus": {
+    "nest": [
+      {
+        "label": "Today",
+        "items": [
+          {
+            "label": "My day",
+            "page": "my-day",
+            "icon": "Sun"
+          },
+          {
+            "label": "This week",
+            "page": "week",
+            "icon": "CalendarDays"
+          }
+        ]
+      },
+      {
+        "label": "Tasks",
+        "items": [
+          {
+            "label": "Tasks",
+            "page": "tasks",
+            "icon": "ListChecks"
+          },
+          {
+            "label": "Board",
+            "page": "task-board",
+            "icon": "Columns3"
+          },
+          {
+            "label": "Overdue",
+            "page": "tasks-overdue",
+            "icon": "AlarmClock"
+          },
+          {
+            "label": "High priority",
+            "page": "tasks-priority",
+            "icon": "Flag"
+          },
+          {
+            "label": "Done",
+            "page": "tasks-done",
+            "icon": "CircleCheck"
+          }
+        ]
+      },
+      {
+        "label": "Notes",
+        "items": [
+          {
+            "label": "Notes",
+            "page": "notes",
+            "icon": "NotebookPen"
+          },
+          {
+            "label": "Pinned",
+            "page": "notes-pinned",
+            "icon": "Pin"
+          }
+        ]
+      },
+      {
+        "label": "Find",
+        "items": [
+          {
+            "label": "Search",
+            "page": "search",
+            "icon": "Search"
+          },
+          {
+            "label": "Tags",
+            "page": "tags",
+            "icon": "Tags"
+          }
+        ]
+      }
+    ]
+  },
+  "labels": {
+    "entities": {
+      "Task": {
+        "name": "Task",
+        "plural": "Tasks",
+        "icon": "ListChecks"
+      },
+      "Note": {
+        "name": "Note",
+        "plural": "Notes",
+        "icon": "NotebookPen"
+      }
+    },
+    "states": {
+      "taskFlow": {
+        "TODO": {
+          "text": "To do",
+          "tone": "neutral",
+          "icon": "Circle"
+        },
+        "IN_PROGRESS": {
+          "text": "In progress",
+          "tone": "info",
+          "icon": "Loader"
+        },
+        "DONE": {
+          "text": "Done",
+          "tone": "success",
+          "icon": "CircleCheck"
+        }
+      }
+    },
+    "enums": {
+      "Task.priority": {
+        "LOW": {
+          "text": "Low",
+          "icon": "ArrowDown"
+        },
+        "MEDIUM": {
+          "text": "Medium",
+          "icon": "Minus"
+        },
+        "HIGH": {
+          "text": "High",
+          "icon": "ArrowUp"
+        }
+      }
+    },
+    "fields": {
+      "Task.dueDate": "Due date",
+      "Note.task": "Related task",
+      "Note.pinned": "Pinned"
+    }
+  },
+  "auth": {
+    "signInPage": "sign-in",
+    "registerPage": "sign-up",
+    "landing": {
+      "OWNER": "my-day"
+    }
+  },
+  "entities": {
+    "Task": {
+      "api": {
+        "list": "OWNER",
+        "detail": "OWNER",
+        "create": "OWNER",
+        "update": "OWNER",
+        "delete": "OWNER"
+      },
+      "ui": {
+        "list": [
+          "title",
+          "state",
+          "priority",
+          "dueDate",
+          "tags"
+        ],
+        "form": [
+          "title",
+          "details",
+          "dueDate",
+          "priority",
+          "tags"
+        ],
+        "search": [
+          "title",
+          "details"
+        ],
+        "dateField": "dueDate",
+        "filters": {
+          "dueBefore": {
+            "field": "dueDate",
+            "op": "lte"
+          },
+          "dueAfter": {
+            "field": "dueDate",
+            "op": "gte"
+          }
+        }
+      },
+      "detail": {
+        "include": {
+          "notes": [
+            "title",
+            "pinned",
+            "tags"
+          ]
+        }
+      }
+    },
+    "Note": {
+      "api": {
+        "list": "OWNER",
+        "detail": "OWNER",
+        "create": "OWNER",
+        "update": "OWNER",
+        "delete": "OWNER"
+      },
+      "ui": {
+        "list": [
+          "title",
+          "tags",
+          "pinned",
+          "task"
+        ],
+        "form": [
+          "title",
+          "body",
+          "tags",
+          "pinned",
+          "task"
+        ],
+        "search": [
+          "title"
+        ]
+      }
+    }
+  }
+}

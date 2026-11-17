@@ -1,0 +1,4 @@
+{"kind": "registration", "name": "memberSignup", "role": "MEMBER", "principal": "Member", "userField": "user", "email": "email", "password": {"minLength": 8}, "fields": {"fullName": {"required": true, "max": 120, "user": "firstName"}, "phone": {}, "company": {}}, "after": [
+  {"set": {"joinedOn": "$now"}, "on": "$principal"},
+  {"notify": {"to": "$user.id", "title": "Welcome to Hive Works, {$principal.fullName}!"}}
+]}

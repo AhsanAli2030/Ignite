@@ -1,0 +1,916 @@
+{
+  "version": 2,
+  "app": {"name": "dailydo", "title": "DailyDo", "description": "A simple personal to-do list for planning and ticking off your daily tasks.", "currency": "USD", "locale": "en-GB", "timezone": "UTC", "dev": {"webPort": 5622, "apiPort": 5623}},
+  "backend": {
+    "roles": [
+      {"name": "OWNER", "label": "Owner", "staff": true, "description": "The one person who plans and completes their own daily tasks."}
+    ],
+    "entities": [
+      {
+        "model": "Task",
+        "label": ["title"],
+        "fields": {
+          "owner": {"relation": "User", "onDelete": "SetNull", "optional": true, "inverse": "tasks", "default": "$actor"},
+          "title": "string",
+          "notes": "text?",
+          "dueDate": "date?",
+          "priority": {"values": ["LOW", "NORMAL", "HIGH"], "optional": true},
+          "repeat": "recurrence?",
+          "completedAt": "datetime?"
+        },
+        "system": ["owner", "completedAt"],
+        "api": {"list": "OWNER", "detail": "OWNER", "create": "OWNER", "update": "OWNER", "delete": "OWNER"},
+        "ui": {"list": ["title", "dueDate", "priority", "state", "repeat"], "form": ["title", "notes", "dueDate", "priority", "repeat"], "search": ["title", "notes"], "dateField": "dueDate", "filters": {
+          "dueFrom": {"field": "dueDate", "op": "gte"},
+          "dueTo": {"field": "dueDate", "op": "lte"},
+          "priorities": {"field": "priority", "op": "in"}
+        }}
+      }
+    ],
+    "auth": {"reset": true, "invite": false, "twoFactor": true, "magicLink": false, "deleteAccount": true}
+  },
+  "frontend": {
+    "theme": {"preset": "modern-minimal", "font": "figtree", "mode": "light", "radius": "lg"},
+    "brand": {"name": "DailyDo", "tagline": "Today's list, ticked off.", "logoIcon": "ListChecks"},
+    "design": {
+      "colors": {"background": "#D8EAF0", "foreground": "#08293A", "primary": "#0B4F6C", "primaryForeground": "#FFFFFF", "card": "#F1F8FA", "muted": "#C2DDE6", "mutedForeground": "#37596A", "accent": "#0A6F94", "border": "#8FB8C7", "dark": {
+        "background": "#081B26",
+        "foreground": "#E0F0F5",
+        "primary": "#5DBBE0",
+        "primaryForeground": "#051820",
+        "card": "#10293A",
+        "muted": "#183748",
+        "mutedForeground": "#9FC3D1",
+        "accent": "#4AB0D6",
+        "border": "#2B5367"
+      }},
+      "typography": {"heading": "figtree", "body": "figtree", "headingWeight": 700, "headingCase": "normal", "headingTracking": "tight", "labels": "normal"},
+      "shape": {"corners": "rounded", "buttons": "rounded", "shadows": "crisp", "radius": "md"},
+      "spacing": "comfortable",
+      "header": {"layout": "classic", "logo": "wordmark"},
+      "footer": {"tone": "dark"},
+      "sections": {"align": "left"},
+      "console": {"nav": "sidebar", "sidebar": "light"},
+      "account": {"nav": "tabs"},
+      "styles": {"ruledRow": "flex items-center justify-between gap-4 border-b border-border py-3", "outlinedBox": "bg-card border border-border p-5", "labelPlate": "text-xs uppercase tracking-[0.5px] text-muted-foreground", "tightHeadline": "text-display font-medium leading-[0.92] tracking-tight text-foreground", "figureLine": "text-4xl font-medium text-foreground", "mutedNote": "text-sm text-muted-foreground", "tabUnderline": "px-4 py-3 font-medium text-foreground shadow-[inset_0_-4px_0_0_var(--border)]", "tabActive": "shadow-[inset_0_-4px_0_0_var(--ds-accent)]", "bigAction": "bg-primary text-primary-foreground border border-primary px-6 py-5 font-medium", "quietAction": "bg-card text-foreground border border-border px-6 py-5 font-medium hover:bg-muted", "tagPill": "inline-flex items-center border border-border rounded-full px-3 text-sm text-foreground", "stepBand": "border-t border-border py-10 grid gap-6 md:grid-cols-[96px_1fr]", "sectionRule": "border-t border-border pt-8 mt-12", "stampCard": "bg-card border-2 border-foreground rounded-xl p-5 shadow-[4px_4px_0_0_var(--foreground)]", "taskLine": "flex items-center gap-3 border-b border-dashed border-border py-3", "doneLine": "flex items-center gap-3 border-b border-dashed border-border py-3 line-through text-muted-foreground", "daySheetTitle": "text-display font-bold tracking-tight text-foreground", "inkChip": "inline-flex items-center rounded-full border-2 border-foreground px-3 py-0.5 text-sm font-semibold text-foreground", "inkChipOn": "inline-flex items-center rounded-full border-2 border-foreground bg-foreground px-3 py-0.5 text-sm font-semibold text-background", "tearBreak": "border-t-2 border-dashed border-foreground/40 pt-6 mt-10", "leftCount": "text-5xl font-extrabold tracking-tight text-foreground", "quietNote": "text-sm text-muted-foreground", "stampButton": "bg-primary text-primary-foreground border-2 border-foreground rounded-xl px-6 py-3 font-bold shadow-[3px_3px_0_0_var(--foreground)] hover:translate-x-px hover:translate-y-px", "overdueMark": "text-sm font-bold text-accent"},
+      "elements": {
+        "pageHeader": {"variant": "standard", "parts": {
+          "title": "font-bold tracking-tight text-foreground",
+          "lead": "text-muted-foreground"
+        }},
+        "card": {"variant": "stacked", "parts": {
+          "root": "bg-card border-2 border-foreground shadow-[4px_4px_0_0_var(--foreground)] hover:border-foreground",
+          "title": "font-bold text-foreground"
+        }},
+        "status": {"variant": "pill", "parts": {"root": "border-2 border-foreground bg-card text-foreground font-semibold"}},
+        "dataTable": {"variant": "lined", "parts": {
+          "head": "text-xs uppercase tracking-wide text-muted-foreground border-b border-border",
+          "row": "border-b border-border hover:bg-muted"
+        }},
+        "tabs": {"variant": "vertical", "parts": {
+          "tab": "text-foreground font-semibold data-[state=selected]:bg-foreground data-[state=selected]:text-background"
+        }},
+        "calendar": {"variant": "grid", "parts": {
+          "day": "border border-border data-[state=selected]:bg-foreground data-[state=selected]:text-background",
+          "header": "font-bold text-foreground",
+          "today": "border-2 border-foreground"
+        }},
+        "schedule": {"variant": "cards", "parts": {
+          "event": "bg-card border-2 border-foreground rounded-lg shadow-[3px_3px_0_0_var(--foreground)]",
+          "laneHead": "font-bold text-foreground",
+          "now": "bg-accent"
+        }},
+        "filters": {"variant": "bar", "parts": {
+          "pill": "border-2 border-foreground text-foreground data-[state=on]:bg-foreground data-[state=on]:text-background"
+        }},
+        "chart": {"variant": "bare", "parts": {
+          "bar": "fill-primary",
+          "title": "font-bold text-foreground",
+          "axis": "text-muted-foreground"
+        }},
+        "figures": {"variant": "ruled", "parts": {
+          "value": "font-medium text-foreground",
+          "label": "text-xs uppercase tracking-wide text-muted-foreground"
+        }},
+        "brand": {"variant": "name", "parts": {"wordmark": "font-extrabold tracking-tight text-foreground"}},
+        "navLinks": {"variant": "plain", "parts": {"link": "text-foreground font-medium hover:text-muted-foreground"}},
+        "accountMenu": {"variant": "text", "face": "none", "panel": "dropdown", "signedOut": "links"},
+        "board": {"variant": "lanes", "parts": {
+          "lane": "border-b-2 border-dashed border-border",
+          "card": "bg-card border-2 border-foreground shadow-[3px_3px_0_0_var(--foreground)] rounded-lg",
+          "columnTitle": "font-bold text-foreground"
+        }},
+        "gantt": {"variant": "table", "parts": {
+          "bar": "bg-primary rounded-md border-2 border-foreground",
+          "row": "border-b border-dashed border-border",
+          "today": "bg-accent"
+        }},
+        "notificationCenter": {"variant": "feed", "parts": {
+          "item": "bg-card border-2 border-foreground rounded-xl shadow-[3px_3px_0_0_var(--foreground)]",
+          "itemTitle": "font-bold text-foreground",
+          "time": "text-muted-foreground"
+        }},
+        "recurrence": {"variant": "sentence", "parts": {
+          "summary": "font-semibold text-foreground",
+          "edit": "text-accent underline",
+          "panel": "bg-card border-2 border-foreground rounded-xl shadow-[3px_3px_0_0_var(--foreground)]"
+        }},
+        "tabBar": {"variant": "side", "parts": {
+          "tab": "text-foreground font-semibold data-[state=selected]:bg-foreground data-[state=selected]:text-background"
+        }}
+      },
+      "page": {"wide": "max-w-[1200px] mx-auto px-5 sm:px-8 py-12 sm:py-16", "narrow": "max-w-2xl mx-auto px-5 sm:px-8 py-10 sm:py-14"},
+      "density": "comfortable",
+      "emphasis": "ink"
+    },
+    "auth": {"signInPage": "sign-in", "landing": {"OWNER": "today"}},
+    "surfaces": {
+      "entry": {"layout": "storefront", "access": "public", "basePath": "/", "home": "sign-in", "chrome": {
+        "class": "bg-background text-foreground",
+        "header": [
+          {"el": "headerBar", "variant": "static", "children": [
+            {"el": "div", "class": "max-w-[1200px] mx-auto px-5 sm:px-8 py-4 flex items-center justify-between border-b-2 border-foreground", "children": [
+              {"el": "brand", "variant": "name"},
+              {"el": "accountMenu", "variant": "text", "panel": "dropdown", "signedOut": "links", "label": "Your sheet"}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "max-w-[1200px] mx-auto px-5 sm:px-8 pb-10", "children": [
+            {"el": "use", "view": "tearLine"},
+            {"el": "div", "class": "flex flex-wrap items-center justify-between gap-4 pt-4", "children": [
+              {"el": "p", "class": "@quietNote", "text": "One sheet a day. Tick it, strike it, start again tomorrow."},
+              {"el": "smallPrint", "variant": "inline"}
+            ]}
+          ]}
+        ]
+      }},
+      "desk": {"layout": "account", "access": "OWNER", "basePath": "/desk", "home": "today", "menu": "desk", "chrome": {
+        "frame": "dock",
+        "main": "pb-28",
+        "header": [
+          {"el": "tabBar", "variant": "floating", "menu": "desk"},
+          {"el": "headerBar", "variant": "static", "class": "border-b-2 border-foreground bg-background", "children": [
+            {"el": "div", "class": "max-w-[1200px] mx-auto px-5 sm:px-8 h-14 flex items-center justify-between gap-4", "children": [
+              {"el": "brand", "variant": "name"},
+              {"el": "accountMenu", "variant": "text", "label": "My sheet", "panel": "dropdown", "signedOut": "links"}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "max-w-[1200px] mx-auto px-5 sm:px-8 py-4 flex items-center justify-between gap-4 border-t border-dashed border-border", "children": [
+            {"el": "p", "class": "@quietNote", "text": "Tick a line, it moves to Done. Repeating tasks come back on their next date."},
+            {"el": "smallPrint", "variant": "inline"}
+          ]}
+        ]
+      }}
+    },
+    "navbar": {"account": {
+      "signedOut": [{"label": "Sign in", "page": "sign-in", "icon": "KeyRound"}],
+      "byRole": {"OWNER": [
+        {"label": "Account & security", "page": "settings", "icon": "ShieldCheck"},
+        {"label": "How it works", "page": "help", "icon": "CircleHelp"}
+      ]}
+    }},
+    "footer": {"note": "DailyDo"},
+    "menus": {"desk": [
+      {"label": "Plan", "items": [
+        {"label": "Today", "page": "today", "icon": "Sun", "badge": {"entity": "Task", "states": ["TODO"]}},
+        {"label": "Week", "page": "week", "icon": "CalendarDays"},
+        {"label": "All tasks", "page": "tasks", "icon": "ListTodo"},
+        {"label": "Overdue", "page": "overdue", "icon": "AlarmClock"},
+        {"label": "Done", "page": "done", "icon": "CheckCheck"},
+        {"label": "You", "page": "profile", "icon": "Smile"}
+      ]}
+    ]},
+    "labels": {
+      "entities": {"Task": {"name": "Task", "plural": "Tasks", "icon": "ListTodo"}},
+      "states": {"taskFlow": {
+        "TODO": {"text": "To do", "tone": "info", "icon": "Circle"},
+        "DONE": {"text": "Done", "tone": "success", "icon": "CircleCheck"}
+      }},
+      "enums": {"Task.priority": {
+        "LOW": {"text": "Low", "icon": "ArrowDown"},
+        "NORMAL": {"text": "Normal", "icon": "Minus"},
+        "HIGH": {"text": "High", "icon": "ArrowUp"}
+      }},
+      "fields": {"Task.dueDate": "Due", "Task.repeat": "Repeats", "Task.completedAt": "Completed"}
+    },
+    "pages": [
+      {"id": "sign-in", "surface": "entry", "path": "/", "title": "Sign in", "layout": "auth", "view": [
+        {"el": "div", "class": "min-h-screen grid md:grid-cols-[1.1fr_1fr] bg-background", "children": [
+          {"el": "section", "class": "bg-primary text-primary-foreground border-b-2 md:border-b-0 md:border-r-2 border-foreground px-8 py-10 sm:px-12 sm:py-14 flex flex-col justify-between gap-12", "children": [
+            {"el": "brand", "variant": "name"},
+            {"el": "div", "children": [
+              {"el": "p", "class": "text-display font-extrabold leading-[0.9] tracking-tight", "text": "Today's list."},
+              {"el": "p", "class": "text-display font-extrabold leading-[0.9] tracking-tight line-through opacity-60", "text": "Ticked off."}
+            ]},
+            {"el": "p", "class": "text-lede max-w-md opacity-90", "text": "Overdue first, then today. Tick a line and it's struck through; a repeating task puts its next date on the sheet for you."}
+          ]},
+          {"el": "section", "class": "px-6 py-12 sm:px-12 flex items-center", "children": [
+            {"el": "div", "class": "w-full max-w-sm mx-auto", "children": [
+              {"el": "div", "class": "flex items-center gap-3", "children": [
+                {"el": "use", "view": "tickBox"},
+                {"el": "h1", "class": "text-title font-bold tracking-tight text-foreground", "text": "Open your sheet"}
+              ]},
+              {"el": "p", "class": "@quietNote mt-2", "text": "Sign in with the email and password for your DailyDo account."},
+              {"el": "div", "class": "mt-8", "children": [
+                {"el": "form", "action": {"auth": "signIn"}, "children": [
+                  {"el": "field", "name": "email", "label": "Email"},
+                  {"el": "field", "name": "password", "label": "Password"},
+                  {"el": "error"},
+                  {"el": "button", "action": "submit", "class": "@stampButton w-full mt-2", "text": "Open today's sheet", "pendingText": "Opening…"}
+                ]}
+              ]}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "today", "surface": "desk", "path": "/desk", "title": "Today", "roles": "OWNER", "layout": "narrow", "view": [
+        {"el": "div", "let": {"today": {"startOf": ["$now", "day"]}}, "children": [
+          {"el": "header", "class": "flex items-start gap-4", "children": [
+            {"el": "use", "view": "tickBox"},
+            {"el": "div", "class": "min-w-0", "children": [
+              {"el": "h1", "class": "@daySheetTitle", "text": "{weekday:$now} {day:$now}"},
+              {"el": "p", "class": "@quietNote mt-1", "text": "Today's sheet. Tick a line when it's done."}
+            ]}
+          ]},
+          {"el": "div", "class": "mt-8 flex items-baseline gap-3", "children": [
+            {"el": "stat", "class": "@leftCount", "source": {"entity": "Task", "filter": {"state": ["TODO"]}, "range": {"days": 1}}},
+            {"el": "span", "class": "@quietNote", "text": "left to tick today"}
+          ]},
+          {"el": "div", "class": "@stampCard mt-8", "children": [
+            {"el": "p", "class": "font-bold text-foreground mb-3", "text": "Add a line to today"},
+            {
+              "el": "form",
+              "create": "Task",
+              "columns": 2,
+              "fields": [
+                {"name": "title", "label": "What needs doing", "placeholder": "Pick up the dry cleaning", "wide": true},
+                "priority",
+                {"name": "dueDate", "label": "Due"}
+              ],
+              "initial": {"dueDate": "$today", "priority": "NORMAL"},
+              "submit": "Add to the sheet",
+              "onDone": {"toast": "Added {$result.title}"}
+            }
+          ]},
+          {"el": "section", "class": "mt-12", "children": [
+            {"el": "h2", "class": "@overdueMark", "text": "Overdue"},
+            {"el": "each", "tag": "div", "source": {"entity": "Task", "filter": {"state": ["TODO"]}, "sort": "dueDate:asc", "limit": 100}, "as": "o", "live": 30, "children": [
+              {"el": "use", "view": "deskTickRow", "with": {"t": "$o"}, "when": {"$o.dueDate": {"lt": "$today"}}}
+            ]}
+          ]},
+          {"el": "section", "class": "mt-8", "children": [
+            {"el": "h2", "class": "text-title font-bold text-foreground", "text": "Due today"},
+            {
+              "el": "each",
+              "tag": "div",
+              "source": {"entity": "Task", "filter": {"state": ["TODO"]}, "range": {"days": 1}, "sort": "priority:desc", "limit": 100},
+              "as": "t",
+              "live": 30,
+              "children": [{"el": "use", "view": "deskTickRow", "with": {"t": "$t"}}],
+              "empty": [
+                {"el": "emptyState", "variant": "dashed", "icon": "CheckCheck", "title": "Nothing left on today's sheet", "text": "Add a line above, or look at what's coming this week.", "action": {"label": "Open the week", "to": "week"}}
+              ]
+            }
+          ]},
+          {"el": "div", "class": "mt-12", "children": [{"el": "use", "view": "tearLine"}]},
+          {"el": "section", "class": "mt-6 text-sm", "children": [
+            {"el": "div", "class": "flex items-baseline justify-between gap-4", "children": [
+              {"el": "h2", "class": "font-bold text-foreground", "text": "Coming up this week"},
+              {"el": "a", "to": "week", "class": "@quietNote hover:underline", "text": "See the week"}
+            ]},
+            {
+              "el": "each",
+              "tag": "ul",
+              "class": "mt-2",
+              "source": {"entity": "Task", "filter": {"state": ["TODO"]}, "range": {"days": 7}, "sort": "dueDate:asc", "limit": 30},
+              "as": "u",
+              "children": [
+                {"el": "li", "class": "flex items-center justify-between gap-3 border-b border-dashed border-border py-2", "when": {"$u.dueDate": {"gt": "$today"}}, "children": [
+                  {"el": "a", "to": {"page": "task", "params": {"id": "$u.id"}}, "class": "text-muted-foreground hover:text-foreground hover:underline truncate", "text": "{$u.title}"},
+                  {"el": "span", "class": "text-muted-foreground whitespace-nowrap", "text": "{weekday:$u.dueDate}"}
+                ]}
+              ],
+              "empty": [
+                {"el": "p", "class": "@quietNote py-2", "text": "Nothing else this week. Undated tasks wait under No date."}
+              ]
+            }
+          ]}
+        ]}
+      ]},
+      {"id": "tomorrow", "surface": "desk", "path": "/desk/tomorrow", "title": "Tomorrow", "layout": "wide", "view": [
+        {"el": "div", "class": "flex items-center gap-3", "children": [
+          {"el": "use", "view": "tickBox"},
+          {"el": "h1", "class": "@daySheetTitle", "text": "Tomorrow"}
+        ]},
+        {"el": "p", "class": "@quietNote mt-2", "text": "What's already on tomorrow's sheet. Tick a line if you get to it early."},
+        {"el": "div", "class": "mt-8", "let": {"tmrw": {"shift": ["$now", "P1D"]}}, "children": [
+          {
+            "el": "dataTable",
+            "source": {"entity": "Task", "filter": {"state": ["TODO"]}, "range": {"days": 1, "from": "$tmrw"}, "sort": "priority:desc", "limit": 100},
+            "as": "t",
+            "columns": [
+              {"label": "Task", "value": "{$t.title}"},
+              {"label": "Priority", "value": "{$t.priority}", "hide": "sm"},
+              {"label": "Repeats", "value": "{$t.repeat}", "hide": "md"}
+            ],
+            "to": {"page": "task", "params": {"id": "$t.id"}},
+            "rowActions": ["moves"],
+            "empty": "Nothing set for tomorrow yet. Add a task and give it tomorrow's date.",
+            "caption": "Tasks due tomorrow"
+          }
+        ]},
+        {"el": "div", "class": "@tearBreak", "children": [
+          {"el": "a", "class": "@stampButton inline-block", "to": "task-new", "text": "Add a task"}
+        ]}
+      ]},
+      {"id": "week", "surface": "desk", "path": "/desk/week", "title": "This week", "layout": "wide", "view": [
+        {"el": "header", "class": "flex flex-wrap items-end justify-between gap-6", "children": [
+          {"el": "div", "class": "flex items-center gap-4", "children": [
+            {"el": "use", "view": "tickBox"},
+            {"el": "div", "children": [
+              {"el": "h1", "class": "@daySheetTitle", "text": "The next seven days"},
+              {"el": "p", "class": "@quietNote mt-1", "text": "Every open task with a due date this week, one column a day. Tick a box to clear it."}
+            ]}
+          ]},
+          {"el": "a", "to": "task-new", "class": "@stampButton", "text": "Add a task"}
+        ]},
+        {
+          "el": "each",
+          "as": "day",
+          "groupBy": {"day": "dueDate"},
+          "source": {"entity": "Task", "filter": {"state": ["TODO"]}, "range": {"days": 7}, "sort": "dueDate:asc", "limit": 100},
+          "live": 30,
+          "tag": "div",
+          "class": "mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-7",
+          "empty": [
+            {"el": "emptyState", "icon": "CalendarCheck", "title": "Nothing due in the next seven days", "text": "Give a task a date this week and it lands in its day's column.", "action": {"label": "Add a task", "to": "task-new"}, "variant": "dashed"}
+          ],
+          "children": [
+            {"el": "section", "class": "@outlinedBox flex min-w-0 flex-col", "let": {"left": {"count": "$day.items"}}, "children": [
+              {"el": "div", "class": "border-b-2 border-foreground pb-2", "children": [
+                {"el": "h2", "class": "text-lg font-bold tracking-tight text-foreground", "text": "{weekday:$day.date}"},
+                {"el": "p", "class": "@quietNote", "text": "{date:$day.date} · {plural:$left|# left|# left}"}
+              ]},
+              {"el": "each", "source": "$day.items", "as": "t", "children": [{"el": "use", "view": "deskTaskLine", "with": {"t": "$t"}}]}
+            ]}
+          ]
+        },
+        {"el": "div", "class": "@tearBreak flex flex-wrap gap-x-8 gap-y-2", "children": [
+          {"el": "p", "class": "@quietNote", "text": "Days with nothing due are left out."},
+          {"el": "a", "to": "later", "class": "text-sm font-semibold text-foreground underline-offset-4 hover:underline", "text": "Further out: Later"},
+          {"el": "a", "to": "month", "class": "text-sm font-semibold text-foreground underline-offset-4 hover:underline", "text": "See the whole month"},
+          {"el": "a", "to": "someday", "class": "text-sm font-semibold text-foreground underline-offset-4 hover:underline", "text": "Tasks with no date"}
+        ]}
+      ]},
+      {"id": "month", "surface": "desk", "path": "/desk/month", "title": "Month", "layout": "wide", "query": {"day": "date"}, "class": "grid gap-10 lg:grid-cols-[1fr_380px]", "view": [
+        {"el": "section", "children": [
+          {"el": "div", "class": "flex items-center gap-4", "children": [
+            {"el": "use", "view": "tickBox"},
+            {"el": "h1", "class": "@daySheetTitle", "text": "The month ahead"}
+          ]},
+          {"el": "p", "class": "@quietNote mt-2", "text": "Darker days hold more open tasks. Pick a day to see what is on it."},
+          {"el": "form", "action": {"query": "month"}, "initial": {"day": "$query.day"}, "class": "mt-8", "children": [
+            {
+              "el": "calendar",
+              "mode": "picker",
+              "name": "day",
+              "months": 1,
+              "source": {"entity": "Task", "filter": {"state": ["TODO"]}, "sort": "dueDate:asc", "limit": 100},
+              "date": "dueDate",
+              "heat": "count",
+              "place": "inline"
+            },
+            {"el": "button", "action": "submit", "class": "@stampButton mt-6", "text": "Show this day"}
+          ]}
+        ]},
+        {"el": "aside", "class": "@stampCard self-start", "children": [
+          {"el": "div", "when": {"$query.day": {"isNull": true}}, "children": [
+            {"el": "emptyState", "icon": "CalendarSearch", "title": "No day picked yet", "text": "Choose a date on the calendar, then Show this day, to list its tasks and add one."}
+          ]},
+          {"el": "div", "when": {"$query.day": {"isNull": false}}, "children": [
+            {"el": "h2", "class": "text-2xl font-bold tracking-tight text-foreground", "text": "{weekday:$query.day} {date:$query.day}"},
+            {
+              "el": "each",
+              "as": "t",
+              "source": {"entity": "Task", "filter": {"state": ["TODO"]}, "range": {"days": 1, "from": "$query.day"}, "sort": "priority:desc", "limit": 50},
+              "live": 30,
+              "tag": "div",
+              "class": "mt-4",
+              "empty": [{"el": "p", "class": "@quietNote mt-4", "text": "Nothing open on this day. Add one below."}],
+              "children": [{"el": "use", "view": "deskTaskLine", "with": {"t": "$t"}}]
+            },
+            {"el": "div", "class": "@tearBreak", "children": [
+              {"el": "h3", "class": "font-bold text-foreground", "text": "Add a task to this day"},
+              {"el": "form", "create": "Task", "fields": ["title", "dueDate", "priority"], "initial": {"dueDate": "$query.day"}, "submit": "Add to this day", "onDone": {"toast": "Added {$result.title}"}, "class": "mt-3"}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "later", "surface": "desk", "path": "/desk/later", "title": "Later", "layout": "wide", "view": [
+        {"el": "div", "class": "flex items-center gap-3", "children": [
+          {"el": "use", "view": "tickBox"},
+          {"el": "h1", "class": "@daySheetTitle", "text": "Later"}
+        ]},
+        {"el": "p", "class": "@quietNote mt-2", "text": "Open tasks due more than a week from today, soonest first."},
+        {"el": "div", "class": "mt-8", "let": {"weekOut": {"shift": ["$now", "P8D"]}}, "children": [
+          {
+            "el": "dataTable",
+            "source": {"entity": "Task", "filter": {"state": ["TODO"]}, "range": {"days": 365, "from": "$weekOut"}, "sort": "dueDate:asc"},
+            "as": "t",
+            "search": true,
+            "filters": ["priority"],
+            "columns": [
+              {"label": "Task", "value": "{$t.title}"},
+              {"label": "Due", "value": "{date:$t.dueDate}", "sort": "dueDate"},
+              {"label": "Priority", "value": "{$t.priority}", "hide": "sm"},
+              {"label": "Repeats", "value": "{$t.repeat}", "hide": "md"}
+            ],
+            "to": {"page": "task", "params": {"id": "$t.id"}},
+            "rowActions": ["moves"],
+            "empty": "Nothing planned beyond next week. Add a task with a later due date and it will wait here."
+          }
+        ]}
+      ]},
+      {"id": "overdue", "surface": "desk", "path": "/desk/overdue", "title": "Overdue", "layout": "wide", "view": [
+        {"el": "div", "class": "flex items-center gap-3", "children": [
+          {"el": "use", "view": "tickBox"},
+          {"el": "h1", "class": "@daySheetTitle", "text": "Overdue"}
+        ]},
+        {"el": "p", "class": "@quietNote mt-2", "text": "Still open, past their day. Tick one off, or open it to give it a new date."},
+        {
+          "el": "each",
+          "tag": "ul",
+          "class": "mt-8",
+          "source": {"entity": "Task", "filter": {"state": ["TODO"]}, "sort": "dueDate:asc", "limit": 100},
+          "as": "t",
+          "live": 30,
+          "children": [
+            {"el": "li", "when": {"$t.dueDate": {"lt": "$now"}}, "class": "@taskLine", "children": [
+              {"el": "button", "action": {"transition": "taskFlow.complete", "record": "$t"}, "label": "Mark {$t.title} done", "class": "size-6 shrink-0 rounded border-2 border-foreground hover:bg-muted", "text": ""},
+              {"el": "a", "to": {"page": "task", "params": {"id": "$t.id"}}, "class": "flex-1 font-medium text-foreground hover:underline", "text": "{$t.title}"},
+              {"el": "span", "class": "@overdueMark", "text": "{relative:$t.dueDate}"},
+              {"el": "span", "class": "@quietNote hidden sm:inline", "text": "{$t.priority}"}
+            ]}
+          ],
+          "empty": [
+            {"el": "emptyState", "icon": "CircleCheck", "title": "Nothing overdue", "text": "Every open task is on time. Have a look at today's sheet.", "action": {"label": "Go to Today", "to": "today"}, "variant": "dashed"}
+          ]
+        },
+        {"el": "use", "view": "tearLine"}
+      ]},
+      {"id": "someday", "surface": "desk", "path": "/desk/someday", "title": "No date", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "No date", "lead": "Open tasks that aren't pinned to a day yet. Give one a date and it lands on that day's sheet.", "actions": [{"label": "New task", "to": "task-new", "icon": "Plus"}]},
+        {
+          "el": "each",
+          "as": "t",
+          "source": {"entity": "Task", "filter": {"state": ["TODO"]}, "sort": "createdAt:desc", "limit": 100},
+          "empty": [
+            {"el": "p", "class": "@mutedNote", "text": "Every open task has a day. Add one without a date when it can wait."}
+          ],
+          "children": [
+            {"el": "div", "when": {"$t.dueDate": {"isNull": true}}, "class": "@taskLine", "children": [
+              {"el": "a", "to": {"page": "task", "params": {"id": "$t.id"}}, "class": "flex-1 font-medium text-foreground", "text": "{$t.title}"},
+              {"el": "span", "class": "@mutedNote hidden sm:inline", "text": "{$t.priority}"},
+              {"el": "span", "class": "@tagPill", "text": "{$t.state}"}
+            ]}
+          ]
+        }
+      ]},
+      {"id": "tasks", "surface": "desk", "path": "/desk/tasks", "title": "All tasks", "layout": "wide", "view": [
+        {"el": "div", "class": "flex items-center gap-3", "children": [
+          {"el": "use", "view": "tickBox"},
+          {"el": "h1", "class": "@daySheetTitle", "text": "All tasks"}
+        ]},
+        {"el": "div", "class": "flex flex-wrap items-center justify-between gap-4 mt-4", "children": [
+          {"el": "p", "class": "@quietNote", "text": "Everything on your list, open or finished. Search by title, or narrow by status and priority."},
+          {"el": "a", "to": "task-new", "class": "@stampButton", "text": "Add a task"}
+        ]},
+        {
+          "el": "dataTable",
+          "class": "mt-8",
+          "source": {"entity": "Task", "sort": "dueDate:asc"},
+          "as": "t",
+          "search": true,
+          "filters": ["state", "priority"],
+          "pageSize": 25,
+          "caption": "All tasks",
+          "columns": [
+            {"label": "Task", "value": "{$t.title}", "sort": "title"},
+            {"label": "Due", "value": "{date:$t.dueDate}", "sort": "dueDate"},
+            {"label": "Priority", "value": "{$t.priority}", "hide": "sm"},
+            {"label": "Status", "status": "$t.state"}
+          ],
+          "to": {"page": "task", "params": {"id": "$t.id"}},
+          "rowActions": ["moves"],
+          "empty": "No tasks yet. Add your first one and it will land on its day's sheet."
+        }
+      ]},
+      {"id": "priority-board", "surface": "desk", "path": "/desk/priorities", "title": "By priority", "roles": "OWNER", "layout": "wide", "view": [
+        {"el": "header", "class": "flex items-start gap-4", "children": [
+          {"el": "use", "view": "tickBox"},
+          {"el": "div", "children": [
+            {"el": "h1", "class": "@daySheetTitle", "text": "By priority"},
+            {"el": "p", "class": "@quietNote mt-1", "text": "Every open task, sorted by how much it matters. Clear the left column first."}
+          ]}
+        ]},
+        {"el": "div", "class": "mt-10 grid gap-8 md:grid-cols-[1.4fr_1fr_1fr]", "children": [
+          {"el": "section", "class": "@stampCard", "children": [
+            {"el": "div", "class": "flex items-baseline justify-between", "children": [
+              {"el": "h2", "class": "text-title font-bold text-foreground", "text": "High"},
+              {"el": "stat", "class": "text-2xl font-extrabold text-foreground", "source": {"entity": "Task", "filter": {"state": ["TODO"], "where": {"priority": "HIGH"}}}}
+            ]},
+            {
+              "el": "each",
+              "tag": "div",
+              "class": "mt-3",
+              "source": {"entity": "Task", "filter": {"state": ["TODO"], "where": {"priority": "HIGH"}}, "sort": "dueDate:asc", "limit": 100},
+              "as": "h",
+              "live": 30,
+              "children": [{"el": "use", "view": "deskTickRow", "with": {"t": "$h"}}],
+              "empty": [
+                {"el": "p", "class": "@quietNote py-3", "text": "No high-priority tasks open. Good place to be."}
+              ]
+            }
+          ]},
+          {"el": "section", "children": [
+            {"el": "div", "class": "flex items-baseline justify-between border-b-2 border-foreground pb-2", "children": [
+              {"el": "h2", "class": "text-lg font-bold text-foreground", "text": "Normal"},
+              {"el": "stat", "class": "text-xl font-bold text-foreground", "source": {
+                "entity": "Task",
+                "filter": {"state": ["TODO"], "where": {"priority": "NORMAL"}}
+              }}
+            ]},
+            {
+              "el": "each",
+              "tag": "div",
+              "source": {"entity": "Task", "filter": {"state": ["TODO"], "where": {"priority": "NORMAL"}}, "sort": "dueDate:asc", "limit": 100},
+              "as": "n",
+              "live": 30,
+              "children": [{"el": "use", "view": "deskTickRow", "with": {"t": "$n"}}],
+              "empty": [
+                {"el": "p", "class": "@quietNote py-3", "text": "Nothing at normal priority. Add one from Today."}
+              ]
+            }
+          ]},
+          {"el": "section", "class": "text-sm", "children": [
+            {"el": "div", "class": "flex items-baseline justify-between border-b border-border pb-2", "children": [
+              {"el": "h2", "class": "font-bold text-muted-foreground", "text": "Low"},
+              {"el": "stat", "class": "font-bold text-muted-foreground", "source": {"entity": "Task", "filter": {"state": ["TODO"], "where": {"priority": "LOW"}}}}
+            ]},
+            {
+              "el": "each",
+              "tag": "div",
+              "source": {"entity": "Task", "filter": {"state": ["TODO"], "where": {"priority": "LOW"}}, "sort": "dueDate:asc", "limit": 100},
+              "as": "l",
+              "live": 30,
+              "children": [{"el": "use", "view": "deskTickRow", "with": {"t": "$l"}}],
+              "empty": [{"el": "p", "class": "@quietNote py-3", "text": "No low-priority tasks waiting."}]
+            }
+          ]}
+        ]},
+        {"el": "p", "class": "@quietNote mt-10", "children": [
+          "Tasks with no priority set are under ",
+          {"el": "a", "to": "tasks", "class": "underline", "text": "All tasks"},
+          "."
+        ]}
+      ]},
+      {"id": "high-priority", "surface": "desk", "path": "/desk/high", "title": "High priority", "layout": "wide", "view": [
+        {"el": "div", "class": "flex items-center gap-3", "children": [
+          {"el": "use", "view": "tickBox"},
+          {"el": "h1", "class": "@daySheetTitle", "text": "High priority"}
+        ]},
+        {"el": "p", "class": "@quietNote mt-2", "text": "Open tasks marked High, soonest due first."},
+        {"el": "div", "class": "mt-8", "children": [
+          {
+            "el": "dataTable",
+            "source": {"entity": "Task", "filter": {"state": ["TODO"], "where": {"priority": "HIGH"}}, "sort": "dueDate:asc", "limit": 100},
+            "as": "t",
+            "columns": [
+              {"label": "Task", "value": "{$t.title}"},
+              {"label": "Due", "value": "{date:$t.dueDate}", "sort": "dueDate"},
+              {"label": "Repeats", "value": "{$t.repeat}", "hide": "md"}
+            ],
+            "to": {"page": "task", "params": {"id": "$t.id"}},
+            "rowActions": ["moves"],
+            "search": true,
+            "empty": "No high-priority tasks open. Mark a task High when it can't wait.",
+            "caption": "High priority tasks"
+          }
+        ]}
+      ]},
+      {"id": "low-priority", "surface": "desk", "path": "/desk/low", "title": "Low priority", "layout": "wide", "view": [
+        {"el": "div", "class": "flex items-center gap-3", "children": [
+          {"el": "use", "view": "tickBox"},
+          {"el": "h1", "class": "@daySheetTitle", "text": "Low priority"}
+        ]},
+        {"el": "p", "class": "@quietNote mt-2", "text": "Open tasks marked Low, by due date. Tick them off when a quiet moment comes."},
+        {"el": "div", "class": "mt-8", "children": [
+          {
+            "el": "dataTable",
+            "source": {"entity": "Task", "filter": {"state": ["TODO"], "where": {"priority": "LOW"}}, "sort": "dueDate:asc"},
+            "as": "t",
+            "search": true,
+            "columns": [
+              {"label": "Task", "value": "{$t.title}"},
+              {"label": "Due", "value": "{date:$t.dueDate}", "sort": "dueDate"},
+              {"label": "Repeats", "value": "{$t.repeat}", "hide": "md"}
+            ],
+            "to": {"page": "task", "params": {"id": "$t.id"}},
+            "rowActions": ["moves"],
+            "empty": "No open Low tasks. Set a task's priority to Low and it will show here."
+          }
+        ]}
+      ]},
+      {"id": "repeating", "surface": "desk", "path": "/desk/repeating", "title": "Repeating", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Repeating", "lead": "Tasks that come back. When you tick one off, the next one is added on its next date.", "actions": [{"label": "New repeating task", "to": "repeating-new", "icon": "Repeat"}]},
+        {
+          "el": "each",
+          "tag": "ul",
+          "class": "mt-6",
+          "source": {"entity": "Task", "filter": {"state": ["TODO"]}, "sort": "dueDate:asc", "limit": 100},
+          "as": "t",
+          "children": [
+            {"el": "li", "when": {"$t.repeat": {"isNull": false}}, "class": "@taskLine items-start", "children": [
+              {"el": "button", "action": {"transition": "taskFlow.complete", "record": "$t"}, "label": "Mark {$t.title} done", "class": "mt-1 size-6 shrink-0 rounded border-2 border-foreground hover:bg-muted", "text": ""},
+              {"el": "div", "class": "flex-1 min-w-0", "children": [
+                {"el": "a", "to": {"page": "task", "params": {"id": "$t.id"}}, "class": "font-medium text-foreground hover:underline", "text": "{$t.title}"},
+                {"el": "recurrence", "record": "$t", "field": "repeat", "readOnly": true, "count": 1}
+              ]},
+              {"el": "span", "class": "@quietNote", "text": "Next: {date:$t.dueDate}"}
+            ]}
+          ],
+          "empty": [
+            {"el": "emptyState", "icon": "Repeat", "title": "No repeating tasks yet", "text": "Set one up for things you do every morning or every Monday.", "action": {"label": "New repeating task", "to": "repeating-new"}, "variant": "dashed"}
+          ]
+        }
+      ]},
+      {"id": "task", "surface": "desk", "path": "/desk/tasks/[id]", "title": "{$page.t.title}", "layout": "wide", "load": {"t": {"entity": "Task", "by": {"id": "$param.id"}}}, "class": "grid gap-10 lg:grid-cols-[1fr_320px]", "view": [
+        {"el": "article", "class": "min-w-0", "children": [
+          {"el": "breadcrumbs", "variant": "back"},
+          {
+            "el": "h1",
+            "class": "@daySheetTitle mt-4",
+            "classIf": [{"when": {"$page.t.state": "DONE"}, "class": "line-through text-muted-foreground"}],
+            "text": "{$page.t.title}"
+          },
+          {"el": "div", "class": "mt-6", "when": {"$page.t.notes": {"isNull": false}}, "children": [{"el": "prose", "value": "{$page.t.notes}", "variant": "compact"}]},
+          {"el": "p", "class": "@quietNote mt-6", "when": {"$page.t.notes": {"isNull": true}}, "text": "No notes on this task. Add some from Edit."},
+          {"el": "section", "class": "@sectionRule", "children": [
+            {"el": "h2", "class": "text-xl font-bold tracking-tight text-foreground", "text": "How it repeats"},
+            {"el": "p", "class": "@quietNote mt-1 mb-4", "text": "When a repeating task is marked done, the next one is added on its next date."},
+            {"el": "recurrence", "record": "$page.t", "field": "repeat", "from": "$page.t.dueDate", "count": 5, "label": "Repeats"}
+          ]},
+          {"el": "section", "class": "@tearBreak", "children": [
+            {"el": "h2", "class": "text-xl font-bold tracking-tight text-foreground", "text": "History"},
+            {"el": "block", "block": {"type": "timeline", "record": "t", "workflow": "taskFlow"}}
+          ]}
+        ]},
+        {"el": "aside", "class": "@stampCard flex flex-col gap-5 self-start", "children": [
+          {"el": "div", "children": [{"el": "status", "value": "$page.t.state", "size": "lg"}]},
+          {"el": "button", "when": {"$page.t.state": "TODO"}, "action": {"transition": "taskFlow.complete", "record": "$page.t"}, "class": "@stampButton w-full", "text": "Mark done", "pendingText": "Ticking…"},
+          {"el": "button", "when": {"$page.t.state": "DONE"}, "action": {"transition": "taskFlow.reopen", "record": "$page.t"}, "class": "@stampButton w-full", "text": "Reopen", "pendingText": "Reopening…"},
+          {"el": "facts", "record": "$page.t", "fields": ["dueDate", "priority", "completedAt"]},
+          {"el": "div", "class": "flex items-center justify-between gap-3 border-t border-dashed border-border pt-4", "children": [
+            {"el": "a", "to": {"page": "task-edit", "params": {"id": "$page.t.id"}}, "class": "inline-flex items-center gap-2 font-semibold text-foreground hover:underline", "children": [{"el": "icon", "icon": "Pencil"}, "Edit task"]},
+            {"el": "rowActions", "record": "$page.t", "delete": true, "variant": "menu"}
+          ]}
+        ]}
+      ]},
+      {"id": "task-new", "surface": "desk", "path": "/desk/tasks/new", "title": "New task", "layout": "narrow", "view": [
+        {"el": "pageHeader", "title": "New task"},
+        {"el": "form", "create": "Task", "fields": ["title", "notes", "dueDate", "priority"], "submit": "Add to the sheet", "onDone": {
+          "to": {"page": "task", "params": {"id": "$result.id"}},
+          "toast": "Added {$result.title}"
+        }},
+        {"el": "p", "class": "@quietNote mt-4", "text": "The task appears on its due day's sheet; leave the date empty to keep it under No date."}
+      ]},
+      {"id": "task-edit", "surface": "desk", "path": "/desk/tasks/[id]/edit", "title": "Edit task", "layout": "narrow", "load": {"t": {"entity": "Task", "by": {"id": "$param.id"}}}, "view": [
+        {
+          "el": "pageHeader",
+          "back": {"to": {"page": "task", "params": {"id": "$page.t.id"}}, "label": "Back to the task"},
+          "title": "Edit {$page.t.title}"
+        },
+        {"el": "form", "edit": "$page.t", "fields": ["title", "notes", "dueDate", "priority", "repeat"], "submit": "Save changes", "onDone": {"to": {"page": "task", "params": {"id": "$result.id"}}, "toast": "Saved"}},
+        {"el": "p", "class": "@quietNote mt-4", "text": "The task moves to the sheet for its new due date."}
+      ]},
+      {"id": "repeating-new", "surface": "desk", "path": "/desk/repeating/new", "title": "New repeating task", "layout": "narrow", "view": [
+        {"el": "div", "class": "flex items-center gap-3", "children": [
+          {"el": "use", "view": "tickBox"},
+          {"el": "h1", "class": "@daySheetTitle", "text": "A task that comes back"}
+        ]},
+        {"el": "p", "class": "@quietNote mt-2", "text": "Set how often it repeats first, then the day it starts."},
+        {"el": "form", "create": "Task", "class": "mt-8 grid gap-6", "onDone": {"to": {"page": "task", "params": {"id": "$result.id"}}, "toast": "{$result.title} is on your sheet"}, "children": [
+          {"el": "field", "name": "repeat", "label": "Repeats"},
+          {"el": "field", "name": "title", "label": "What needs doing", "placeholder": "Water the plants"},
+          {"el": "field", "name": "dueDate", "label": "First day", "hint": "The first sheet it lands on."},
+          {"el": "field", "name": "priority", "label": "Priority", "type": "pills"},
+          {"el": "error"},
+          {"el": "p", "class": "@quietNote", "text": "Each time you tick it done, the next one appears on its next date."},
+          {"el": "button", "action": "submit", "class": "@stampButton", "text": "Add repeating task", "pendingText": "Adding…"}
+        ]}
+      ]},
+      {"id": "done", "surface": "desk", "path": "/desk/done", "title": "Done", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Done", "lead": "Everything you've ticked off, newest first. Reopen a line to put it back on the sheet.", "actions": [
+          {"label": "Done today", "to": "done-today", "variant": "outline"},
+          {"label": "This week", "to": "done-week", "variant": "outline"}
+        ]},
+        {
+          "el": "dataTable",
+          "source": {"entity": "Task", "filter": {"state": ["DONE"]}, "sort": "completedAt:desc"},
+          "as": "t",
+          "columns": [
+            {"label": "Task", "value": "{$t.title}"},
+            {"label": "Completed", "value": "{datetime:$t.completedAt}", "sort": "completedAt"},
+            {"label": "Priority", "value": "{$t.priority}", "hide": "sm"},
+            {"label": "Status", "status": "$t.state"}
+          ],
+          "to": {"page": "done-task", "params": {"id": "$t.id"}},
+          "search": true,
+          "filters": ["priority"],
+          "rowActions": ["moves"],
+          "empty": "Nothing ticked off yet. Head to Today and stamp your first task."
+        }
+      ]},
+      {"id": "done-today", "surface": "desk", "path": "/desk/done/today", "title": "Done today", "layout": "narrow", "view": [
+        {"el": "div", "class": "flex items-center gap-3", "children": [
+          {"el": "use", "view": "tickBox"},
+          {"el": "h1", "class": "@daySheetTitle", "text": "Done today"}
+        ]},
+        {"el": "p", "class": "@quietNote mt-2", "text": "What you have struck off since midnight. Reopen one if it isn't really finished."},
+        {"el": "div", "class": "mt-8", "let": {"dayStart": {"startOf": ["$now", "day"]}}, "children": [
+          {
+            "el": "each",
+            "source": {"entity": "Task", "filter": {"state": ["DONE"]}, "sort": "completedAt:desc", "limit": 100},
+            "as": "t",
+            "live": 30,
+            "tag": "ul",
+            "empty": [
+              {"el": "emptyState", "icon": "CircleCheck", "title": "Nothing ticked off yet", "text": "Head to today's sheet and stamp your first task.", "action": {"label": "Open Today", "to": "today"}}
+            ],
+            "children": [
+              {"el": "li", "when": {"$t.completedAt": {"gte": "$dayStart"}}, "class": "@doneLine justify-between", "children": [
+                {"el": "a", "to": {"page": "done-task", "params": {"id": "$t.id"}}, "class": "flex-1", "text": "{$t.title}"},
+                {"el": "time", "class": "text-sm no-underline", "text": "{time:$t.completedAt}"},
+                {"el": "button", "action": {"transition": "taskFlow.reopen", "record": "$t"}, "class": "text-sm font-semibold text-foreground underline", "text": "Reopen", "pendingText": "Reopening…"}
+              ]}
+            ]
+          }
+        ]}
+      ]},
+      {"id": "done-week", "surface": "desk", "path": "/desk/done/week", "title": "Done this week", "layout": "wide", "view": [
+        {"el": "div", "class": "flex items-center gap-3", "children": [
+          {"el": "use", "view": "tickBox"},
+          {"el": "h1", "class": "@daySheetTitle", "text": "Done this week"}
+        ]},
+        {"el": "p", "class": "@quietNote mt-2", "text": "Lines you struck through, newest first. Reopen one if it wasn't really finished."},
+        {"el": "div", "class": "mt-8", "children": [
+          {
+            "el": "dataTable",
+            "source": {"entity": "Task", "filter": {"state": ["DONE"]}, "sort": "completedAt:desc", "limit": 100},
+            "as": "t",
+            "columns": [
+              {"label": "Task", "value": "{$t.title}"},
+              {"label": "Completed", "value": "{relative:$t.completedAt}"},
+              {"label": "Priority", "value": "{$t.priority}", "hide": "sm"}
+            ],
+            "to": {"page": "done-task", "params": {"id": "$t.id"}},
+            "rowActions": ["moves"],
+            "empty": "Nothing ticked off yet. Finished tasks land here.",
+            "caption": "Tasks completed"
+          }
+        ]}
+      ]},
+      {"id": "done-task", "surface": "desk", "path": "/desk/done/[id]", "title": "{$page.t.title}", "roles": "OWNER", "layout": "wide", "load": {"t": {"entity": "Task", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "a", "to": "done", "class": "@quietNote inline-flex items-center gap-1 hover:underline", "children": [{"el": "icon", "icon": "ArrowLeft", "class": "size-4"}, "Back to Done"]},
+        {"el": "div", "class": "mt-6 grid gap-10 md:grid-cols-[1fr_300px]", "children": [
+          {"el": "article", "class": "min-w-0", "children": [
+            {"el": "div", "class": "flex items-start gap-4", "children": [
+              {"el": "use", "view": "tickBox"},
+              {"el": "h1", "class": "@daySheetTitle line-through decoration-2", "text": "{$page.t.title}"}
+            ]},
+            {"el": "p", "class": "text-lede text-muted-foreground mt-4", "text": "Finished {datetime:$page.t.completedAt}."},
+            {"el": "section", "class": "@sectionRule", "children": [
+              {"el": "h2", "class": "font-bold text-foreground mb-2", "text": "Notes"},
+              {"el": "p", "class": "text-foreground whitespace-pre-line", "when": {"$page.t.notes": {"isNull": false}}, "text": "{$page.t.notes}"},
+              {"el": "p", "class": "@quietNote", "when": {"$page.t.notes": {"isNull": true}}, "text": "No notes on this one."}
+            ]},
+            {"el": "section", "class": "@sectionRule", "when": {"$page.t.repeat": {"isNull": false}}, "children": [
+              {"el": "h2", "class": "font-bold text-foreground mb-2", "text": "Repeats"},
+              {"el": "recurrence", "record": "$page.t", "field": "repeat", "readOnly": true, "count": 3},
+              {"el": "p", "class": "@quietNote mt-2", "text": "Ticking this off put the next one on its date's sheet."}
+            ]}
+          ]},
+          {"el": "aside", "class": "@stampCard self-start flex flex-col gap-5", "children": [
+            {"el": "div", "children": [{"el": "status", "value": "$page.t.state"}]},
+            {"el": "button", "class": "@stampButton w-full", "action": {"transition": "taskFlow.reopen", "record": "$page.t"}, "text": "Reopen", "pendingText": "Reopening…", "onDone": {
+              "to": {"page": "task", "params": {"id": "$page.t.id"}},
+              "toast": "Back on your list"
+            }},
+            {"el": "p", "class": "@quietNote -mt-2", "text": "Reopening puts it back as To do and clears the finish time."},
+            {"el": "facts", "record": "$page.t", "fields": ["completedAt", "dueDate", "priority"]}
+          ]}
+        ]}
+      ]},
+      {"id": "help", "surface": "desk", "path": "/desk/help", "title": "How DailyDo works", "layout": "narrow", "view": [
+        {"el": "div", "class": "flex items-center gap-3", "children": [
+          {"el": "use", "view": "tickBox"},
+          {"el": "h1", "class": "@daySheetTitle", "text": "How DailyDo works"}
+        ]},
+        {"el": "p", "class": "text-lede text-muted-foreground mt-3", "text": "One sheet a day. Tick what you finish; what's left is what's left."},
+        {"el": "div", "class": "@stampCard mt-10", "children": [
+          {"el": "h2", "class": "text-title font-bold", "text": "Tick it on Today"},
+          {"el": "p", "class": "mt-2", "text": "Today lists overdue tasks first, then today's. Tick the box on a line and it moves to Done, stamped with the time."},
+          {"el": "a", "to": "today", "class": "mt-4 inline-block underline font-semibold", "text": "Open Today"}
+        ]},
+        {"el": "div", "class": "@tearBreak", "children": [
+          {"el": "h2", "class": "text-title font-bold", "text": "Repeating tasks"},
+          {"el": "p", "class": "mt-2", "text": "Give a task a repeat rule, like every morning or every Monday. When you mark it done, a new To do task is made for its next date."},
+          {"el": "a", "to": "repeating-new", "class": "mt-3 inline-block underline", "text": "Set one up"}
+        ]},
+        {"el": "div", "class": "@sectionRule", "children": [
+          {"el": "h2", "class": "text-title font-bold", "text": "Changed your mind?"},
+          {"el": "p", "class": "mt-2", "text": "Open Done and press Reopen. The task goes back to To do and its completed time is cleared."}
+        ]},
+        {"el": "div", "class": "@sectionRule", "children": [
+          {"el": "h2", "class": "text-title font-bold", "text": "Priorities"},
+          {"el": "ul", "class": "mt-3", "children": [
+            {"el": "li", "class": "@taskLine", "text": "High — do these before anything else."},
+            {"el": "li", "class": "@taskLine", "text": "Normal — the everyday list."},
+            {"el": "li", "class": "@taskLine", "text": "Low — when there's time."}
+          ]}
+        ]}
+      ]},
+      {"id": "profile", "surface": "desk", "path": "/desk/you", "title": "Your details", "layout": "narrow", "view": [
+        {"el": "div", "class": "flex items-center gap-3", "children": [
+          {"el": "use", "view": "tickBox"},
+          {"el": "h1", "class": "@daySheetTitle", "text": "Your details"}
+        ]},
+        {"el": "p", "class": "@quietNote mt-2", "text": "Your name as DailyDo shows it, and your sign-in email."},
+        {"el": "div", "class": "mt-8", "children": [
+          {"el": "accountSettings", "variant": "stacked", "sections": ["profile", "preferences"]}
+        ]},
+        {"el": "p", "class": "@quietNote mt-10", "children": [
+          "Password, two-step sign-in and devices live under ",
+          {"el": "a", "to": "settings", "class": "underline", "text": "Account & security"},
+          "."
+        ]}
+      ]},
+      {"id": "settings", "surface": "desk", "path": "/desk/you/account", "title": "Account & security", "layout": "narrow", "view": [
+        {"el": "pageHeader", "title": "Account & security", "lead": "Your password, email, two-step sign-in, and closing the account."},
+        {"el": "accountSettings", "variant": "stacked", "sections": ["security", "data"]},
+        {"el": "section", "class": "@tearBreak", "children": [
+          {"el": "h2", "class": "text-title font-bold text-foreground", "text": "Where you're signed in"},
+          {"el": "p", "class": "@quietNote mb-4", "text": "Sign out any device you don't recognise."},
+          {"el": "sessions"}
+        ]}
+      ]}
+    ],
+    "views": {
+      "tickBox": [
+        {"el": "drawing", "viewBox": "0 0 96 96", "shapes": [
+          {"kind": "rect", "x": 16, "y": 16, "width": 64, "height": 64, "rx": 12, "fill": "card", "stroke": "foreground", "strokeWidth": 6},
+          {"kind": "polyline", "points": "32,50 44,62 66,34", "fill": "none", "stroke": "primary", "strokeWidth": 8, "round": true}
+        ]}
+      ],
+      "tearLine": [
+        {"el": "drawing", "viewBox": "0 0 96 96", "shapes": [
+          {"kind": "line", "x1": 4, "y1": 48, "x2": 92, "y2": 48, "stroke": "foreground", "strokeWidth": 3, "strokeDasharray": "8 8"},
+          {"kind": "circle", "cx": 8, "cy": 48, "r": 5, "fill": "background", "stroke": "foreground", "strokeWidth": 3}
+        ]}
+      ],
+      "deskTaskLine": {"params": {"t": {}}, "children": [
+        {"el": "div", "class": "@taskLine", "children": [
+          {"el": "button", "action": {"transition": "taskFlow.complete", "record": "$t"}, "label": "Mark {$t.title} done", "pendingText": "Ticking…", "class": "inline-flex size-6 shrink-0 items-center justify-center rounded border-2 border-foreground hover:bg-muted", "children": [{"el": "icon", "icon": "Check", "class": "size-4 opacity-0 hover:opacity-100"}]},
+          {"el": "a", "to": {"page": "task", "params": {"id": "$t.id"}}, "class": "min-w-0 flex-1 truncate font-medium text-foreground hover:underline", "text": "{$t.title}"},
+          {"el": "span", "when": {"$t.priority": "HIGH"}, "class": "@overdueMark", "text": "High"},
+          {"el": "span", "when": {"$t.priority": "LOW"}, "class": "@quietNote", "text": "Low"}
+        ]}
+      ]},
+      "deskTickRow": {"params": {"t": {}}, "children": [
+        {"el": "div", "class": "@taskLine", "children": [
+          {"el": "button", "action": {"transition": "taskFlow.complete", "record": "$t"}, "label": "Mark {$t.title} done", "class": "group size-6 shrink-0 inline-flex items-center justify-center rounded-md border-2 border-foreground hover:bg-foreground", "children": [
+            {"el": "icon", "icon": "Check", "class": "size-4 text-background opacity-0 group-hover:opacity-100"}
+          ]},
+          {"el": "a", "to": {"page": "task", "params": {"id": "$t.id"}}, "class": "flex-1 min-w-0 truncate font-medium text-foreground hover:underline", "text": "{$t.title}"},
+          {"el": "span", "when": {"$t.priority": "HIGH"}, "class": "@inkChip", "text": "High"},
+          {"el": "span", "when": {"$t.dueDate": {"isNull": false}}, "class": "@quietNote whitespace-nowrap", "text": "{date:$t.dueDate}"}
+        ]}
+      ]}
+    },
+    "notFound": [
+      {"el": "section", "class": "max-w-2xl mx-auto px-5 sm:px-8 py-20", "children": [
+        {"el": "div", "class": "flex items-center gap-3", "children": [
+          {"el": "use", "view": "tickBox"},
+          {"el": "h1", "class": "@daySheetTitle", "text": "No sheet here"}
+        ]},
+        {"el": "p", "class": "mt-4 text-lede text-muted-foreground", "text": "This address isn't a page of DailyDo. Your list is waiting where you left it."},
+        {"el": "div", "class": "mt-8", "children": [
+          {"el": "a", "to": "sign-in", "class": "@stampButton inline-flex", "text": "Back to your list"}
+        ]}
+      ]}
+    ]
+  }
+}

@@ -13,7 +13,7 @@ import { cpSync, existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, wri
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { modelName, roleName, type Brief } from 'studio-shared';
+import { isAdminKey, modelName, roleName, type Brief } from 'studio-shared';
 
 export type OwnerEntry = { entity: string; via: string } | { entity: string; through: string };
 export type RoleScope = { role: string; principal: string; userField?: string; entities: OwnerEntry[] };
@@ -51,7 +51,7 @@ function principalOf(r: Role, i: OwnershipInput): { entity: string; userField: s
 export function ownedByOf(brief: Brief): Map<string, Set<string>> {
   const out = new Map<string, Set<string>>();
   for (const r of brief.records) {
-    if (!r.ownedBy || /^admin(istrator)?s?$/i.test(r.ownedBy)) continue;
+    if (!r.ownedBy || isAdminKey(r.ownedBy)) continue;
     const role = roleName(r.ownedBy);
     out.set(role, (out.get(role) ?? new Set()).add(modelName(r.key)));
   }

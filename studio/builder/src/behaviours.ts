@@ -194,11 +194,16 @@ export function binderAgent(model: string, known: Behaviours, onCase: (c: Accept
   return { name: 'test binder', model, maxTurns: 30, system: prompt('spec-binder.md'), tools };
 }
 
-/** A few real, passing cases of another app, as the shape of a good one. */
-export function binderExample(root: string): string {
+/**
+ * A few real, passing cases of another app, as the shape of a good one. Without an administrator in this app, the
+ * example has none either: no shared admin actor, and none of the cases that use one.
+ */
+export function binderExample(root: string, withAdmin = true): string {
   try {
     const file = JSON.parse(readFileSync(path.join(root, 'specs/ridehail/acceptance.json'), 'utf8')) as { actors?: unknown; cases: { id: string }[] };
-    return JSON.stringify({ actors: file.actors, cases: file.cases.filter((c) => ['D3', 'D9', 'F1', 'S2'].includes(c.id)) });
+    const cases = file.cases.filter((c) => ['D3', 'D9', 'F1', 'S2'].includes(c.id));
+    if (withAdmin) return JSON.stringify({ actors: file.actors, cases });
+    return JSON.stringify({ cases: cases.filter((c) => !/"admin"/.test(JSON.stringify(c))) });
   } catch {
     return '';
   }
