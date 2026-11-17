@@ -26,6 +26,7 @@ import { NOTES_MAX, NOTE_TEXT_CAP, type Note as RequestNote, type Target } from 
 import { LIVE_HIT, type CinderApi } from '@/hooks/use-cinder';
 import type { Tab } from '../frame/phone-tabs';
 import { ANSWER_MS, type FromAppMsg, type Hit, type Rect } from './bridge';
+import { throwEmber } from './ember';
 import { clip, crumbsOf, targetOf, toFrame, toStudio, wordsFor, type AppSurface, type Crumb, type ShownPage } from './point-app';
 import './pointing.css';
 
@@ -41,6 +42,8 @@ const REBUILD = 'Built before pointing at parts, so I can only point at the page
 const QUIET = ['pointerdown', 'pointerup', 'mousedown', 'mouseup', 'dblclick', 'auxclick', 'contextmenu', 'dragstart', 'selectstart', 'pointerover', 'pointerout', 'pointerenter', 'pointerleave', 'mouseover', 'mouseout', 'mouseenter', 'mouseleave'];
 /** A press that moves this far draws a box; a finger that holds this long without moving then draws one. */
 const DRAG_PX = 4, HOLD_MS = 350, HOLD_PX = 10;
+/** The character nods when the person stops for this long after writing this many characters (once for each such pause: not on a key). */
+const NOD_AFTER = 1100, NOD_CHARS = 10;
 
 const narrow = () => matchMedia('(max-width: 760px)').matches;   // frame.css: the conversation and the panel are tabs
 const labelOf = (el: HTMLElement) => clip(el.dataset.label ?? (el.matches('.k-briefpiece') ? el.querySelector('.k-briefpiece__text') : el)?.textContent ?? '');
@@ -105,8 +108,8 @@ type Note = { id: number; text: string; target: Target; whole: string; page: Sho
 type Draft = { key: number; id?: number; hit: Hit; target: Target; label: string; whole: string; page: ShownPage | null; text: string; dropped: boolean; geo: boolean };
 /** What a note's chip in the composer says (`label`, cut at a word; `whole`: its whole name, for the tip, with `text`, the words). `page`: the page it is on, when that is not the one on screen. */
 export type NoteChip = { id: number; n: number; label: string; whole: string; text: string; page?: string; gone: boolean };
-/** What the popover shows: the way down (`crumbs`, and which level is picked), the words, and whether the request is full (`capped`). */
-export type NoteView = { key: number; label: string; crumbs: Crumb[]; current: number; deep: boolean; text: string; editing: boolean; capped: boolean; send: boolean; area: boolean };
+/** What the popover shows: the number the note has (or will have) and what it is about (`label`, and `whole`: its whole name), the way down (`crumbs`, and which level is picked), the words, whether the request is full (`capped`), and whether there is a character to give a seat. */
+export type NoteView = { key: number; n: number; label: string; whole: string; crumbs: Crumb[]; current: number; deep: boolean; text: string; editing: boolean; capped: boolean; send: boolean; area: boolean; seat: boolean };
 type Ui = { aiming: (v: boolean) => void; target: (t: Target | null) => void; gone: (v: boolean) => void; notes: (c: NoteChip[]) => void; draft: (v: NoteView | null) => void };
 
 /** Everything that happens outside React's render: the state is `s`, what React draws is told through `ui`. Made once per page. */
@@ -123,12 +126,16 @@ function makePointer(ui: Ui) {
     clear: null as [number, number][] | null,   // how far up there is clear room over the part's top edge, at points along it (frame px), as the app said
     fit: false,   // the ghost's top is the part's own top edge (it is in view): the app's room is what is over it
     part: null as Rect | null,   // the box the ghost is over, in the frame's pixels: the selection (a note being written), else the part being worked on; none: no ghost
-    drop: null as [number, number] | null,   // where the character was let go on the app: it stays there, small, while the note is written
+    drop: null as [number, number] | null,   // where the character was let go on the app: it stays there, small, until the note opens and it hops to its seat
     touch: null as { id: number; x: number; y: number; at: number; vx: number; vy: number; far: number; x0: number; y0: number; box: boolean; hold?: ReturnType<typeof setTimeout> } | null, dragged: false,
     press: null as { id: number; x: number; y: number; box: boolean } | null,   // a mouse or pen pressed over the app: past a few px it draws a box
     // the notes
     notes: [] as Note[], draft: null as Draft | null, nid: 0, dkey: 0, lostN: new Set<number>(), chips: '', posted: '', pageAt: undefined as string | undefined,
-    note: null as HTMLElement | null, nside: '', reveal: false, sheetTop: 0, retrack: false,
+    note: null as HTMLElement | null, nside: '', ntail: '', reveal: false, sheetTop: 0, retrack: false,
+    seat: null as HTMLElement | null,   // the ledge in the note, where the character stands while the note is written
+    nodT: undefined as ReturnType<typeof setTimeout> | undefined, typed: 0,   // the pause after writing, and how many characters were written since the last nod
+    hold: null as { id: number; at: [number, number] | null; est: [number, number] | null; t0: number; flying: boolean } | null,   // a note just added whose pin is held back until the ember lands: where the app says it goes, and where the part it is about is, as a guess
+    ember: null as (() => void) | null, holdT: undefined as ReturnType<typeof setTimeout> | undefined, safeT: undefined as ReturnType<typeof setTimeout> | undefined,
     working: false, ran: false, workTimer: undefined as ReturnType<typeof setTimeout> | undefined,   // the request with notes went: their pins stay until the change ends
     pieces: null as HTMLElement[] | null, dir: 1,   // the pieces of Studio's page a step in the app may come round to
     ghost: null as HTMLElement | null, tag: null as HTMLElement | null, pill: null as HTMLButtonElement | null, band: null as HTMLElement | null, edge: '', told: false,
@@ -257,8 +264,8 @@ function makePointer(ui: Ui) {
   /** The kind of the part being worked on (its note's label up to the dot): what the line over the frame calls it. */
   const workWord = () => s.notes.find((n) => n.sent)?.target.label.split(' · ')[0] ?? 'The part';
   /**
-   * The ghost: an invisible box over the part, which the character stands on and follows, or, where the character was let go on the app, a small spot there (it stays where the
-   * person put it, drawn small, while the note is written). Out of view it is on the frame's edge nearest the part.
+   * The ghost: an invisible box over the part, which the character stands on and follows, or, where the character was let go on the app, a small spot there (where the
+   * person put it, drawn small, until the note opens and it hops to its seat). Out of view it is on the frame's edge nearest the part.
    */
   function placeGhost() {
     const g = s.ghost!, b = frameBox(), spot = !!s.drop, part = s.part && (s.draft || s.working) ? s.part : null;
@@ -291,21 +298,28 @@ function makePointer(ui: Ui) {
     if (!n || !d || !b) return;
     const v = visible(b.f);
     if (narrow()) {
-      n.style.transform = '';
+      n.style.transform = ''; s.ntail = '';
+      for (const k of ['--tail', '--ax', '--ay']) n.style.removeProperty(k);
       const top = Math.round(n.getBoundingClientRect().top);
       if (s.reveal || Math.abs(top - s.sheetTop) > 6) { s.reveal = false; s.sheetTop = top; post({ type: 'reveal', pad: Math.max(0, (v.b - top) / b.k) }); }
       return;
     }
     const w = n.offsetWidth, h = n.offsetHeight, g = 12, m = 8, q = s.part ? toStudio(b.r, b.k, s.part) : null;
     const l = q ? Math.max(q[0], v.l) : 0, t = q ? Math.max(q[1], v.t) : 0, r = q ? Math.min(q[0] + q[2], v.r) : 0, bt = q ? Math.min(q[1] + q[3], v.b) : 0;
+    const up = Math.min(t, (t + bt) / 2 - 28), lf = Math.min(l, (l + r) / 2 - 28);   // its top (or left) is the selection's, or higher where the selection is short: the tail then points at its middle
     const at: Record<string, [number, number]> = q && r > l && bt > t ? {
-      right: [r + g, between(t, v.t + m, v.b - h - m)], left: [l - g - w, between(t, v.t + m, v.b - h - m)],
-      below: [between(l, v.l + m, v.r - w - m), bt + g], above: [between(l, v.l + m, v.r - w - m), t - g - h],
+      right: [r + g, between(up, v.t + m, v.b - h - m)], left: [l - g - w, between(up, v.t + m, v.b - h - m)],
+      below: [between(lf, v.l + m, v.r - w - m), bt + g], above: [between(lf, v.l + m, v.r - w - m), t - g - h],
     } : {};
     const fits = ([x, y]: [number, number]) => x >= v.l + m - 1 && y >= v.t + m - 1 && x + w <= v.r - m + 1 && y + h <= v.b - m + 1;
     const side = [s.nside, 'right', 'left', 'below', 'above'].find((k) => !!at[k] && fits(at[k])) ?? 'dock', [x, y] = at[side] ?? [v.r - w - 12, v.b - h - 12];
     s.nside = side; n.dataset.side = side;
-    n.style.transform = `translate3d(${Math.round(Math.max(x, 0))}px,${Math.round(Math.max(y, 0))}px,0)`;
+    const X = Math.round(Math.max(x, 0)), Y = Math.round(Math.max(y, 0));
+    n.style.transform = `translate3d(${X}px,${Y}px,0)`;
+    // the tail: on the edge that faces the selection, opposite its middle (kept off the corners); the card grows out of its tip
+    const across = side === 'right' || side === 'left', mid = q && r > l && bt > t ? (across ? (t + bt) / 2 - Y : (l + r) / 2 - X) : 0, tail = Math.round(between(mid, 24, (across ? h : w) - 24));
+    const [ax, ay] = side === 'right' ? [-7, tail] : side === 'left' ? [w + 7, tail] : side === 'below' ? [tail, -7] : side === 'above' ? [tail, h + 7] : [w, h], key = `${tail},${ax},${ay}`;
+    if (key !== s.ntail) { s.ntail = key; n.style.setProperty('--tail', `${tail}px`); n.style.setProperty('--ax', `${ax}px`); n.style.setProperty('--ay', `${ay}px`); }
   }
   /** Where the pick is relative to the page on screen: the pins on another page are not drawn there (the app is told which notes are on this one), and coming back they are again. */
   function appTick() {
@@ -374,7 +388,7 @@ function makePointer(ui: Ui) {
   const syncNotes = () => {
     const a = s.app;
     if (!a || !speaks() || a.off()) return;
-    const here = pageKey(a.page()), list = s.notes.flatMap((n, i) => (pageKey(n.page) === here ? [{ id: n.id, n: i + 1, ...addrOf(n.target), sent: n.sent }] : []));
+    const here = pageKey(a.page()), list = s.notes.flatMap((n, i) => (pageKey(n.page) === here ? [{ id: n.id, n: i + 1, ...addrOf(n.target), sent: n.sent, ...(n.id === s.hold?.id ? { hold: true } : {}) }] : []));
     const work = s.working ? list.find((e) => e.sent)?.id ?? 0 : 0, key = JSON.stringify([list, work]);
     if (key !== s.posted) { s.posted = key; post({ type: 'notes', list, work }); }
   };
@@ -382,7 +396,8 @@ function makePointer(ui: Ui) {
     const d = s.draft;
     if (!d) return null;
     const c = crumbsOf(d.hit, d.page?.title ?? 'This page');
-    return { key: d.key, label: d.label, crumbs: c.crumbs, current: c.current, deep: !!d.hit.chain && !d.hit.area, text: d.text, editing: d.id !== undefined, capped: d.id === undefined && s.notes.filter((n) => !n.sent).length >= NOTES_MAX, send: !!P.current.send, area: !!d.hit.area };
+    const at = d.id === undefined ? -1 : s.notes.findIndex((x) => x.id === d.id);   // a pin is numbered by its place in the list
+    return { key: d.key, n: at < 0 ? s.notes.length + 1 : at + 1, label: d.label, whole: d.whole, crumbs: c.crumbs, current: c.current, deep: !!d.hit.chain && !d.hit.area, text: d.text, editing: d.id !== undefined, capped: d.id === undefined && s.notes.filter((n) => !n.sent).length >= NOTES_MAX, send: !!P.current.send, area: !!d.hit.area, seat: !!P.current.cinder };
   };
   const emitDraft = () => ui.draft(viewOf());
   /**
@@ -390,28 +405,44 @@ function makePointer(ui: Ui) {
    * says is there (none: it did not answer, so the page). `edit`: an added note being written again, at the element it has.
    */
   const openDraft = (hit: Hit | null, o: { dropped?: boolean; edit?: Note } = {}) => {
-    const p = P.current, page = o.edit?.page ?? s.app?.page() ?? null, h = hit ?? WHOLE, had = s.draft, dropped = o.dropped ?? had?.dropped ?? false;
+    const page = o.edit?.page ?? s.app?.page() ?? null, h = hit ?? WHOLE, had = s.draft, dropped = o.dropped ?? had?.dropped ?? false;
     if (!s.aiming) start(false);   // a note is written with aiming on, whatever opened it (the hand, a chip): the next one is a click away (what is under the pointer is what was picked: nothing lights until it moves)
     if (s.hit) lit(null);   // what the pointer had lit is not what was picked (a key picked it): its name tag would sit over the note
     const { tag: label, full } = wordsFor(h, page?.title ?? 'This page');
     s.draft = { key: had?.key ?? ++s.dkey, id: o.edit?.id ?? had?.id, hit: h, target: o.edit?.target ?? targetOf(h, page, label), label: o.edit?.target.label ?? label, whole: o.edit?.whole ?? full, page, text: o.edit?.text ?? had?.text ?? '', dropped, geo: !o.edit && !!h.area && h.count === undefined };
     s.part = h.area ?? h.element?.rect ?? null; s.clear = h.clear ?? null;
-    if (!dropped && s.drop) { s.drop = null; void p.cinder?.home(); }   // a click or a crumb, not the hand: the character looks from where it is
-    if (!dropped && s.ghost) p.cinder?.attend?.(s.ghost, 600_000);
+    if (!dropped) s.drop = null;   // a click or a crumb, not the hand: no spot where it was let go
+    if (had && o.dropped) sit();   // the hand dropped it on another element while a note is open: it hops from where it landed to its seat (a note that opens now has the seat drawn first: note-popover.tsx asks)
     s.reveal = true; s.nside = had ? s.nside : '';
     say(`${s.draft.label}. Write what should change.`);
     emitDraft(); wake();
   };
-  const closeDraft = () => {
+  /** The character comes to the seat in the note, from wherever it is (the spot it was let go at, home), and listens: its eyes are on the cursor. */
+  const sit = () => {
+    const c = P.current.cinder, el = s.seat, f = s.note?.querySelector('textarea');
+    if (!c || !el || !f || !s.draft) return;
+    s.drop = null;   // the spot where it was let go gives way to the seat
+    void c.work(el, { mood: 'listening' });
+    c.attend?.(f, 600_000);
+  };
+  /** The note is over: the character's eyes are off the cursor and it leaves the seat (home, or back to the part being worked on), after `stay` ms if it is to be seen reacting; not if something has taken it since. */
+  const rise = (stay: number) => {
+    const c = P.current.cinder, el = s.seat, f = s.note?.querySelector('textarea');
+    clearTimeout(s.nodT); s.typed = 0;
+    if (!c) return;
+    if (f) c.attend?.(f, 0);
+    const go = () => { if (!s.draft && el && c.state().work === el) { if (s.working) visit(); else void c.home(); } };
+    if (stay) setTimeout(go, stay); else go();
+  };
+  const closeDraft = (stay = 0) => {
     const d = s.draft;
     if (!d) return;
     s.draft = null; ui.draft(null);
     s.part = null; s.clear = null;
     if (s.working) s.posted = '';   // the app says where the part being worked on is again
     appClear();
-    const c = P.current.cinder;
-    if (s.ghost) c?.attend?.(s.ghost, 0);
-    if (s.drop) { s.drop = null; void c?.home(); }
+    if (s.drop) { s.drop = null; void P.current.cinder?.home(); }
+    rise(stay);
     say(''); wake();
     if (s.aiming && s.px >= 0) requestAnimationFrame(() => { if (s.aiming && !s.draft) aimAt(s.px, s.py); });   // what the pointer is over lights again at once: the next note is a click away
   };
@@ -419,17 +450,51 @@ function makePointer(ui: Ui) {
   const addNote = (go = false) => {
     const d = s.draft, text = d?.text.trim().slice(0, NOTE_TEXT_CAP);
     if (!d || !text) return;
-    const old = d.id === undefined ? undefined : s.notes.find((n) => n.id === d.id && !n.sent);
+    const old = d.id === undefined ? undefined : s.notes.find((n) => n.id === d.id && !n.sent), c = P.current.cinder, part = s.part;
+    let note = old;
     if (old) Object.assign(old, { text, target: d.target, whole: d.whole, page: d.page });
-    else if (s.notes.filter((n) => !n.sent).length < NOTES_MAX) s.notes.push({ id: ++s.nid, text, target: d.target, whole: d.whole, page: d.page, sent: false });
+    else if (s.notes.filter((n) => !n.sent).length < NOTES_MAX) s.notes.push(note = { id: ++s.nid, text, target: d.target, whole: d.whole, page: d.page, sent: false });
     else return;
-    closeDraft(); s.posted = ''; emitNotes();
+    // a new note's pin is thrown to its place from the character's hand: the app is asked to hold the pin back and to say where it goes, and it comes in as the ember lands
+    const throws = !old && !go && !reducedMotion() && !!c?.state().shown && speaks() && !s.app?.off();
+    if (throws) {
+      unhold();
+      s.hold = { id: note!.id, at: null, est: part ? [part[0] - 4, part[1] - 4] : null, t0: performance.now(), flying: false };
+      s.holdT = setTimeout(flyPin, 200);   // the app did not say where in time: the corner of the part
+      s.safeT = setTimeout(release, 2500);
+    }
+    closeDraft(go ? 450 : 0); s.posted = ''; emitNotes();
     say(old ? 'Note changed' : 'Note added');
+    void c?.react(old ? 'nod' : 'delight');
+    if (!old && !throws && !go) setTimeout(() => c?.say('Noted', { ms: 1800 }), 160);   // (after the field has lost the cursor: nothing is said over typing)
     if (go && P.current.send) { end(false); if (narrow()) P.current.setTab('chat'); P.current.send(); }
     wake();
   };
+  /** The held pin is let go: the app draws it (and it pops in). */
+  const release = () => {
+    clearTimeout(s.holdT); clearTimeout(s.safeT);
+    if (s.hold) { s.hold = null; s.posted = ''; wake(); }
+  };
+  /** Nothing is held back and no ember is in the air. */
+  const unhold = () => { s.ember?.(); s.ember = null; release(); };
+  /** The ember goes from the character's hand to where the held pin goes (what the app said, else the corner of the part), and the pin comes in as it lands. */
+  const flyPin = () => {
+    const h = s.hold, c = P.current.cinder;
+    if (!h || h.flying) return;
+    if (!c) { release(); return; }
+    h.flying = true;
+    const to = (): [number, number] => {
+      const b = frameBox(), at = h.at ?? h.est;
+      if (!b || !at) return [innerWidth / 2, innerHeight / 2];
+      const v = visible(b.f), [x, y] = toStudio(b.r, b.k, [at[0], at[1], 0, 0]);
+      return [between(x, v.l + 8, v.r - 8), between(y, v.t + 8, v.b - 8)];
+    };
+    const st = c.state(), [tx] = to();
+    s.ember = throwEmber([st.x + (tx >= st.x ? 14 : -14), st.y - 22], to, () => { s.ember = null; release(); c.say('Noted', { ms: 1800 }); });
+  };
   const removeNote = (id: number) => {
     s.notes = s.notes.filter((n) => n.id !== id || n.sent);
+    if (s.hold?.id === id) unhold();
     if (s.draft?.id === id) closeDraft();
     s.posted = ''; emitNotes(); say('Note removed'); wake();
   };
@@ -448,14 +513,21 @@ function makePointer(ui: Ui) {
     s.n = s.wn = s.app!.bridge().next();
     post({ type: 'widen', to: level, n: s.n });
   };
-  const setText = (v: string) => { if (s.draft) { s.draft.text = v.slice(0, NOTE_TEXT_CAP); emitDraft(); } };
+  const setText = (v: string) => {
+    const d = s.draft;
+    if (!d) return;
+    s.typed += Math.abs(v.length - d.text.length);
+    d.text = v.slice(0, NOTE_TEXT_CAP); emitDraft();
+    clearTimeout(s.nodT);   // the character nods when the person stops for a moment after writing some words: once for a pause, and nothing on each key
+    s.nodT = setTimeout(() => { if (s.draft && s.typed >= NOD_CHARS) { s.typed = 0; void P.current.cinder?.react('nod'); } }, NOD_AFTER);
+  };
 
   /** The words that go with a request: the notes it carries (their pins stay where they are until the change ends). */
   const takeNotes = (): RequestNote[] => {
     if (s.draft?.text.trim()) addNote();   // words typed in an open note go with the rest
     const out = s.notes.filter((n) => !n.sent);
     for (const n of out) n.sent = true;
-    if (out.length) { s.posted = ''; emitNotes(); }
+    if (out.length) { unhold(); s.posted = ''; emitNotes(); }   // they go with the request: their pins are not held back
     return out.map((n) => ({ text: n.text, target: n.target }));
   };
 
@@ -569,6 +641,8 @@ function makePointer(ui: Ui) {
       return;
     }
     if (m.type === 'noted') {
+      const h = s.hold;
+      if (h && m.held?.id === h.id && !h.at) { h.at = m.held.at; setTimeout(flyPin, Math.max(0, 70 - (performance.now() - h.t0))); }   // the pin's place is known: the ember goes, after the character has crouched to leave
       const g = new Set(m.gone);
       if (g.size !== s.lostN.size || [...g].some((i) => !s.lostN.has(i))) { s.lostN = g; emitNotes(); }
       if (s.working && !s.draft) {   // the part being worked on: the character goes to it where there is room
@@ -581,6 +655,7 @@ function makePointer(ui: Ui) {
     }
     if (m.type !== 'over' || (m.n && m.n < s.n)) return;
     if (m.hit.outside || s.press?.box || s.touch?.box) return;   // the pointer is not in the app (nothing is under it), or draws a box (what it passed over is not lit)
+    if (s.draft && !m.n && matchMedia('(pointer: coarse)').matches) return;   // a finger is not a pointer: what scrolls under where it tapped is not lit
     if (s.draft && m.n && m.n === s.wn) { openDraft(m.hit); return; }   // the answer to a crumb: the selection is another element (an answer with no `n` is the page scrolling under the pointer)
     clearTimeout(s.waitTimer); s.wait = 0;
     if (s.aiming || carrying()) {
@@ -666,13 +741,13 @@ function makePointer(ui: Ui) {
     wake();
   };
   const reset = () => {
-    closeDraft(); end(false); if (s.target) drop();
+    unhold(); closeDraft(); end(false); if (s.target) drop();
     clearTimeout(s.workTimer); s.working = s.ran = false; s.notes = []; s.part = null; s.posted = ''; emitNotes();
   };
   /** The App view takes the app in (and out, when it closes: the notes made there are not given back). */
   const attach = (a: AppSurface | null) => {
     s.unlisten?.(); s.unlisten = null;
-    if (!a && s.app) { closeDraft(); end(false); s.drop = null; clearTimeout(s.workTimer); s.working = s.ran = false; s.notes = []; s.part = null; s.posted = ''; s.pageAt = undefined; pill(null); emitNotes(); }
+    if (!a && s.app) { unhold(); closeDraft(); end(false); s.drop = null; clearTimeout(s.workTimer); s.working = s.ran = false; s.notes = []; s.part = null; s.posted = ''; s.pageAt = undefined; pill(null); emitNotes(); }
     s.app = a;
     if (a) s.unlisten = a.bridge().listen(onApp);
   };
@@ -851,7 +926,10 @@ function makePointer(ui: Ui) {
     /** The popover's element (the frame places it), and a look at where it goes (once it has drawn, before it is painted). */
     mount: (el: HTMLElement | null) => { s.note = el; },
     place: placeNote,
-    text: setText, add: addNote, cancel: closeDraft, remove: (id: number) => removeNote(id), crumb, edit: editNote,
+    /** The ledge in the card (the character's seat), and the character's coming to it as the note opens. */
+    seat: (el: HTMLElement | null) => { s.seat = el; },
+    sit,
+    text: setText, add: addNote, cancel: () => closeDraft(), remove: (id: number) => removeNote(id), crumb, edit: editNote,
     delete: () => { const id = s.draft?.id; if (id !== undefined) removeNote(id); },
   };
   return { start, stop: () => end(true), clear, take, takeNotes, sent, settle, restore, reset, mount, drive, attach, note, put: (i: Input) => { P.current = i; } };
