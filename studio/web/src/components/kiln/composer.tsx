@@ -13,6 +13,9 @@ export type ComposerChip = { text: string; tip?: string; icon?: string; removeLa
 /** "Point at something": the crosshair that picks a piece of the screen for the next words to be about (`aiming`: it is on, and the hint slot says Esc cancels, in Simple too: it is a mode, and the way out is not on screen). */
 export type ComposerPoint = { aiming: boolean; onToggle: () => void };
 
+/** A note about a part of the app, made by pointing at it (its number is on its pin in the app): its chip opens it, to write again or to delete. `page`: the page it is on, when that is not the one on screen; `gone`: the part is not there any more. */
+export type ComposerNote = { id: number; n: number; label: string; text: string; page?: string; gone?: boolean; onOpen: () => void; onRemove: () => void };
+
 /** An image attached to the message: being added, attached, or failed (`why`, and Try again). It can be removed unless it is being added. */
 export type ComposerImage = { key: string; name: string; state: 'uploading' | 'done' | 'failed'; why?: string; onRemove?: () => void; onRetry?: () => void };
 /** "Add images": the kinds of file it takes, and what it does with the ones chosen, pasted or dropped on the composer. */
@@ -27,7 +30,7 @@ const mmss = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, 
  * The microphone dictates into `value` as the words are heard. The home of Cinder is this `.k-composer`; the caller's wrapper
  * brings `data-cinder-scope`.
  */
-export function Composer({ mode, value, onChange, onSend, onStop, chip, point, images, attach, placeholder, busy = mode === 'stop', choices, approve, voice, inputRef }: {
+export function Composer({ mode, value, onChange, onSend, onStop, chip, point, notes, images, attach, placeholder, busy = mode === 'stop', choices, approve, voice, inputRef }: {
   mode: ComposerMode;
   value: string;
   onChange: (value: string) => void;
@@ -36,7 +39,9 @@ export function Composer({ mode, value, onChange, onSend, onStop, chip, point, i
   chip?: ComposerChip;
   /** Where "Point at something" is offered: a button before Send. */
   point?: ComposerPoint;
-  /** Images attached to the message, after the page chip. */
+  /** The notes that go with the message, numbered, after the page chip: with notes, Send is on with no words of its own. */
+  notes?: ComposerNote[];
+  /** Images attached to the message, after the notes. */
   images?: ComposerImage[];
   /** Where "Add images" is offered: the paperclip, and an image pasted or files dropped on the composer. */
   attach?: ComposerAttach;
@@ -58,7 +63,7 @@ export function Composer({ mode, value, onChange, onSend, onStop, chip, point, i
   const canDictate = useCanDictate();
   const dictation = voice ?? own;
   const off = mode === 'none';
-  const empty = !value.trim();
+  const empty = !value.trim() && !notes?.length;
 
   useEffect(() => { if (dictation.error) toast.error(dictation.error); }, [dictation.error]);
 
@@ -97,7 +102,7 @@ export function Composer({ mode, value, onChange, onSend, onStop, chip, point, i
 
   return (
     <div className="k-composer" data-drop={dropping ? '' : undefined} data-busy={busy ? '' : undefined} data-recording={dictation.listening ? '' : undefined} onKeyDown={onEsc} onDragOver={onDragOver} onDragLeave={onDragLeave} onDrop={onDrop}>
-      {(chip || !!images?.length) && (
+      {(chip || !!notes?.length || !!images?.length) && (
         <div className="k-composer__chips">
           {chip && (
             <span className="k-chip" data-state={chip.state} data-wide={chip.wide ? '' : undefined} {...tip(chip.tip)}>
@@ -109,6 +114,18 @@ export function Composer({ mode, value, onChange, onSend, onStop, chip, point, i
               )}
             </span>
           )}
+          {notes?.map((x) => (
+            <span key={x.id} className="k-chip" data-state={x.gone ? 'gone' : undefined} data-wide="" data-notes="" {...tip(x.text)}>
+              <span className="k-chip__main">
+                <button type="button" className="k-chip__open" aria-label={`Note ${x.n}: ${x.label}${x.gone ? ', gone' : ''}${x.page ? `, on ${x.page}` : ''}. Edit it`} onClick={x.onOpen}>
+                  <span className="s-point-n" aria-hidden="true">{x.n}</span>
+                  <span className="k-chip__text">{x.label}{x.gone ? ' (gone)' : ''}</span>
+                  {x.page && <span className="s-point-page">on {x.page}</span>}
+                </button>
+              </span>
+              <button type="button" aria-label={`Remove note ${x.n}`} {...tip('Remove')} onClick={x.onRemove}><Icon name="x" size="sm" /></button>
+            </span>
+          ))}
           {images?.map((x) => (
             <span key={x.key} className="k-chip" data-state={x.state} {...tip(x.state === 'failed' ? x.why : x.name)}>
               {x.state === 'uploading' ? <span className="k-spinner" aria-hidden="true" /> : <Icon name={x.state === 'failed' ? 'warning-circle' : 'image'} size="sm" />}

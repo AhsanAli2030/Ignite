@@ -5,7 +5,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import dynamic from 'next/dynamic';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentType } from 'react';
-import type { Target } from 'studio-shared';
+import type { Note, Target } from 'studio-shared';
 import { Composer } from '@/components/kiln/composer';
 import { YouMsg } from '@/components/kiln/msg';
 import { Notice, NoticeSlot } from '@/components/kiln/notice';
@@ -29,6 +29,7 @@ import { NO_READ } from '@/lib/studio/reads';
 import { composerMode, defaultView, viewLabel, viewLocks, VIEWS, type ComposerMode, type View } from '@/lib/studio/views';
 import { CommandMenu } from './command-menu';
 import { PhoneTabs, type Tab } from './phone-tabs';
+import { NotePopover } from '../workspace/note-popover';
 import { PointingHint } from '../workspace/pointing-hint';
 import type { AppSurface } from '../workspace/point-app';
 import { usePointing } from '../workspace/use-pointing';
@@ -131,9 +132,9 @@ export function WorkspaceFrame({ slug }: { slug: string }) {
   const flip = useRef<[Element, DOMRect][] | null>(null);
   const slid = useRef(0);   // the timer that hands the panes' transitions back after a swap
   const cinder = useCinder(CINDER_HOME);
-  const giveTarget = useRef<(t: Target) => void>(() => {});   // what they pointed at (`pointing.restore`, made below)
+  const giveTarget = useRef<(t?: Target, notes?: Note[]) => void>(() => {});   // what they pointed at, and the notes they wrote (`pointing.restore`, made below)
   const { restore: restoreWords } = words;
-  const giveBack = useCallback((text: string, target?: Target) => { restoreWords(text); if (target) giveTarget.current(target); }, [restoreWords]);   // words handed back go in front of what has been typed since: they never replace it; what they pointed at comes back with them
+  const giveBack = useCallback((text: string, target?: Target, notes?: Note[]) => { if (text) restoreWords(text); if (target || notes?.length) giveTarget.current(target, notes); }, [restoreWords]);   // words handed back go in front of what has been typed since: they never replace it; what they pointed at comes back with them, and every note
   const interview = useInterviewHost(slug, p, giveBack);
   const replace = useCallback((set: Record<string, string | null>) => {
     const q = new URLSearchParams(search.toString());
@@ -173,7 +174,7 @@ export function WorkspaceFrame({ slug }: { slug: string }) {
   const takes = asking || (site && mode === 'answer');   // chips are taken only where a message can carry them: they are not drained by words that are queued or sent to the plan
   const label = viewLabel(p ?? { kind: 'APP' }, view);
   const mood = p ? moodOf(p, interview.reading) : null;
-  const pointing = usePointing({ on: mode !== 'none', cinder, mood, focus: focusComposer, tab, setTab, slug });
+  const pointing = usePointing({ on: mode !== 'none', cinder, mood, focus: focusComposer, tab, setTab, slug, send: mode === 'change' || mode === 'wake' ? () => sending.current(draft) : undefined });
   useLayoutEffect(() => { giveTarget.current = pointing.restore; });
   // a part of the app that was pointed at stays outlined while its change is made, and is let go when the change ends (done, failed or stopped)
   const runningId = change.running?.id, { settle } = pointing;
@@ -250,6 +251,7 @@ export function WorkspaceFrame({ slug }: { slug: string }) {
   const building = p?.status === 'BUILDING';
   const dispatch = (text: string, taken: Taken | null) => {
     const target = pointing.take();   // what they pointed at; none when its piece has since left the document (the chip said so: the words go without it)
+    const notes = mode === 'change' || mode === 'wake' ? pointing.takeNotes() : [];   // the notes they wrote in the app go together as one request: their pins stay while it is made
     const back = (ok: boolean) => { if (ok) words.finish(text); else giveBack(text, target); };   // the words stay kept until it is known they went, and come back (with what they pointed at) if they did not
     let ran: Promise<unknown> | undefined;   // a request that makes no run (a brief edit): the character stops working on the piece when it ends
     if (mode === 'answer') {
@@ -262,9 +264,9 @@ export function WorkspaceFrame({ slug }: { slug: string }) {
     else if (mode === 'stop' && planning) { words.begin(text); plan.queue(text, target); words.finish(text); }
     else if (mode === 'stop' && building) { words.begin(text); build.queue(text, target); words.finish(text); }
     else if (mode === 'change' || mode === 'wake') {
-      words.begin(text);
+      if (text) words.begin(text);
       // an app's change names the images that go with it; a website's reads them all. A change that could not be started gives its words back itself (`giveBack`) and its chips here
-      void change.request(text, site ? [] : taken?.images ?? [], target).then((out) => { if (out === 'sent') words.finish(text); else if (taken) void attach.restore(taken, out === 'gone'); });
+      void change.request(text, site ? [] : taken?.images ?? [], target, notes).then((out) => { if (out === 'sent') words.finish(text); else if (taken) void attach.restore(taken, out === 'gone'); });
     }
     pointing.sent(ran);
   };
@@ -276,11 +278,10 @@ export function WorkspaceFrame({ slug }: { slug: string }) {
     const go = () => dispatch(text, takes ? attach.take() : null);
     if (!(takes && attach.busy)) { go(); return; }
     const key = ++heldKey.current;
-    words.begin(text);
-    setHeld((h) => [...h, { key, text }]);
+    if (text) { words.begin(text); setHeld((h) => [...h, { key, text }]); }   // notes with no words of their own wait with nothing to show
     void attach.settled().then((ok) => {
-      setHeld((h) => h.filter((x) => x.key !== key));
-      if (ok) { words.finish(text); go(); } else words.restore(text);
+      if (text) setHeld((h) => h.filter((x) => x.key !== key));
+      if (ok) { if (text) words.finish(text); go(); } else if (text) words.restore(text);
     });
   };
   useLayoutEffect(() => { sending.current = send; });
@@ -339,7 +340,7 @@ export function WorkspaceFrame({ slug }: { slug: string }) {
               <StaleNotice thing={threadStale.thing} read={threadStale.read} />
               <Thread><Interview project={p} setView={setView} />{planThread}{buildThread}{changeThread}{held.map((h) => <YouMsg key={h.key} text={h.text} />)}</Thread>
               <div className="s-composer" data-cinder-scope>
-                <Composer inputRef={composer} mode={mode} value={draft} onChange={setDraft} onSend={send} onStop={stop} chip={chip} point={mode !== 'none' ? { aiming: pointing.aiming, onToggle: pointing.aiming ? pointing.stop : pointing.start } : undefined} images={takes ? attach.chips : undefined} attach={offersImages ? { accept: IMAGE_TYPES, onFiles: attach.add } : undefined} choices={interview.open?.options.length} approve={approving} placeholder={pointing.aiming ? 'Click what you mean' : mode === 'answer' && interview.turn?.you ? 'Add more. Studio reads it next' : mode === 'answer' && !interview.open && !interview.reading ? PLACEHOLDER.change : PLACEHOLDER[mode]} />
+                <Composer inputRef={composer} mode={mode} value={draft} onChange={setDraft} onSend={send} onStop={stop} chip={chip} point={mode !== 'none' ? { aiming: pointing.aiming, onToggle: pointing.aiming ? pointing.stop : pointing.start } : undefined} notes={mode !== 'none' ? pointing.notes.map((x) => ({ ...x, onOpen: () => pointing.note.edit(x.id), onRemove: () => pointing.note.remove(x.id) })) : undefined} images={takes ? attach.chips : undefined} attach={offersImages ? { accept: IMAGE_TYPES, onFiles: attach.add } : undefined} choices={interview.open?.options.length} approve={approving} placeholder={pointing.aiming ? 'Click what you mean, or drag a box' : mode === 'answer' && interview.turn?.you ? 'Add more. Studio reads it next' : mode === 'answer' && !interview.open && !interview.reading ? PLACEHOLDER.change : PLACEHOLDER[mode]} />
               </div>
             </>,
           }}
@@ -347,6 +348,7 @@ export function WorkspaceFrame({ slug }: { slug: string }) {
         />
         <PhoneTabs tab={shownTab} onTab={setTab} panel={label} />
         <PointingHint pointing={pointing} />
+        <NotePopover pointing={pointing} />
         </>}
       </div>
       <CommandMenu open={cmdk} onClose={() => setCmdk(false)} />

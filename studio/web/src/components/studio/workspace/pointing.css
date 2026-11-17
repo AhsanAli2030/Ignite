@@ -1,5 +1,5 @@
 /* Pointing (use-pointing.ts). The crosshair while aiming: every pointer over the page is one, except over the character, which is picked up to be dropped on a piece. */
-html[data-aiming], html[data-aiming] :not(.k-creature__hit, .k-cinder-live__hit) { cursor: crosshair !important; }
+html[data-aiming], html[data-aiming] :not(.k-creature__hit, .k-cinder-live__hit, .k-composer, .k-composer *, .s-point-note, .s-point-note *) { cursor: crosshair !important; }
 
 /* The one outline: focus blue (the only blue in Kiln, never heat), under the character's layer, click-through. It is placed by transform and sized to the piece
    plus the focus ring's offset (2px of air, a 2px ring) and takes the piece's radius (`--r`); it goes from piece to piece at once, and only its opacity fades.
@@ -66,3 +66,68 @@ html[data-aiming] .s-live-frame[data-point-off] .k-deviceframe__device, html[dat
 .s-point-off__act { margin-left: 8px; padding-left: 8px; border-left: 1px solid var(--line-strong); color: var(--text-secondary); }
 .s-point-off:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 @media (prefers-reduced-motion: reduce) { .s-point-tag, .s-point-tag[data-on], .s-point-off, .s-point-off[data-on] { transition: none; } }
+
+/* The box a drag draws over the app: Studio's own, since the pointer is Studio's while aiming. It stays until the app has drawn its own. */
+.s-point-band {
+  position: fixed; left: 0; top: 0; z-index: calc(var(--layer-cinder, 30) - 1); box-sizing: border-box; border: 1.5px solid var(--focus); border-radius: 2px;
+  background: color-mix(in srgb, var(--focus) 8%, transparent); opacity: 0; pointer-events: none; will-change: transform, opacity; transition: opacity var(--dur-exit) var(--ease-out);
+}
+.s-point-band[data-on] { opacity: 1; transition: none; }
+
+/* A note's number: on its chip, in the thread, and (drawn by the app) on its pin. Focus blue, with the text that reads on it in each theme. */
+.s-point-n {
+  flex: none; display: grid; place-items: center; min-width: 16px; height: 16px; padding: 0 4px; border-radius: var(--radius-pill); box-sizing: border-box;
+  background: var(--focus); color: #0b1220; font: 600 11px/1 var(--font-sans); font-variant-numeric: tabular-nums;
+}
+[data-theme="light"] .s-point-n { color: #fff; }
+/* a note's chip in the composer: its number and label open it; the cross removes it */
+.k-chip__main { display: inline-flex; align-items: center; min-width: 0; }
+.k-chip__open { display: inline-flex; align-items: center; gap: 6px; min-width: 0; height: 24px; padding: 0; border: 0; border-radius: var(--radius-xs); background: transparent; color: inherit; font: inherit; cursor: pointer; }
+.k-chip__open:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+.s-point-page { flex: none; color: var(--text-muted); font-weight: 400; }
+.k-composer__chips > .k-chip[data-notes] { max-width: 100%; }
+/* a note in the request, in the thread */
+.k-msg__notes { display: flex; flex-direction: column; gap: 8px; width: 100%; margin: 0; padding: 0; list-style: none; }
+.k-msg__notes > li { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 8px; align-items: baseline; }
+.k-msg__notes .s-point-n { align-self: start; margin-top: 2px; }
+.k-msg__nlabel { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-muted); font: 500 12px/20px var(--font-sans); }
+.k-msg__ntext { grid-column: 2; min-width: 0; overflow-wrap: anywhere; color: var(--text); font: 400 14px/20px var(--font-sans); }
+
+/* The note being written: a Kiln popover, placed beside the selection by use-pointing.ts (transform on this element), growing from the side it sits on. On a phone it is a sheet at the bottom, above the keyboard. */
+.s-point-note { position: fixed; left: 0; top: 0; z-index: var(--layer-popover); width: 332px; max-width: calc(100vw - 24px); visibility: hidden; pointer-events: none; transition: visibility 0s linear var(--dur-hover); }
+.s-point-note[data-open] { visibility: visible; pointer-events: auto; transition: none; }
+.s-point-note__card {
+  display: flex; flex-direction: column; gap: 10px; padding: 10px 12px 12px; border-radius: var(--radius-xl); background: var(--surface-raised); box-shadow: var(--shadow-overlay); color: var(--text); font: 400 13px/18px var(--font-sans);
+  opacity: 0; transform: scale(.97); transform-origin: var(--o, 0 16px); transition: opacity var(--dur-hover) ease, transform var(--dur-hover) var(--ease-out);
+}
+.s-point-note[data-open] .s-point-note__card { opacity: 1; transform: none; transition: opacity var(--dur-press) var(--ease-out), transform var(--dur-press) var(--ease-out); }
+.s-point-note[data-side="left"] { --o: 100% 16px; }
+.s-point-note[data-side="below"] { --o: 24px 0; }
+.s-point-note[data-side="above"] { --o: 24px 100%; }
+.s-point-note[data-side="dock"] { --o: 100% 100%; }
+.s-point-note__crumbs {
+  display: flex; align-items: center; gap: 2px; min-width: 0; margin: 0 -12px; padding: 0 12px; overflow-x: auto; scrollbar-width: none;
+  mask-image: linear-gradient(90deg, transparent, #000 12px, #000 calc(100% - 12px), transparent);   /* a long way down runs under the edges: it scrolls */
+}
+.s-point-note__crumbs::-webkit-scrollbar { display: none; }
+.s-point-note__crumb { flex: none; height: 22px; padding: 0 6px; border: 0; border-radius: var(--radius-xs); background: transparent; color: var(--text-muted); font: 500 12px/16px var(--font-sans); white-space: nowrap; cursor: pointer; }
+.s-point-note__crumb[aria-disabled="true"] { cursor: default; }
+.s-point-note__crumb[aria-current="true"] { background: var(--surface-active); color: var(--ink); }
+@media (hover: hover) and (pointer: fine) { .s-point-note__crumb:not([aria-disabled="true"]):hover { background: var(--surface-hover); color: var(--text); } }
+.s-point-note__crumb:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+.s-point-note__sep { flex: none; color: var(--text-subtle); font-size: 12px; line-height: 16px; }
+.s-point-note__input {
+  display: block; width: 100%; min-height: 64px; max-height: 168px; padding: 8px 10px; border: 0; border-radius: var(--radius-md); resize: none; outline: none; box-sizing: border-box; field-sizing: content;
+  background: var(--surface-sunken); box-shadow: inset 0 0 0 1px var(--line-strong); color: var(--text); font: 400 14px/20px var(--font-sans); transition: box-shadow var(--dur-hover) ease;
+}
+.s-point-note__input:focus { box-shadow: inset 0 0 0 1px var(--line-control); }
+.s-point-note__input::placeholder { color: var(--text-subtle); }
+.s-point-note__bar { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
+.s-point-note__bar > .s-point-note__del { margin-right: auto; color: var(--danger); }
+.s-point-note__full { margin: 0; color: var(--text-muted); font: 400 12px/16px var(--font-sans); }
+@media (max-width: 760px) {
+  .s-point-note { left: 12px; right: 12px; top: auto; bottom: calc(12px + var(--kb, 0px)); width: auto; max-width: none; }
+  .s-point-note__card { --o: 50% 100%; transform-origin: 50% 100%; }
+  .s-point-note__input { font-size: 16px; line-height: 22px; }   /* a phone does not zoom the page to a field of 16px or more */
+}
+@media (prefers-reduced-motion: reduce) { .s-point-note__card, .s-point-note[data-open] .s-point-note__card { transform: none; } .s-point-band { transition: none; } }
