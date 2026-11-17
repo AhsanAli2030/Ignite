@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { EventEmitter } from 'node:events';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
@@ -12,6 +12,7 @@ import { listening } from '../proc';
 import { ProjectsService, assertWritable } from '../projects.service';
 import { SiteService } from '../site/site.service';
 import { APPROVE_AT, LOOK_REQUEST, SITE_APPROVE_AT, cleanSpecTitle, coverage, isBlocked, lint, siteCoverage, siteLint, type JobEvent, type LiveEvent, type LiveJobEvent, type Note, type SiteAsset, type StoredJobEvent, type Target } from '../shared';
+import { foundOn, withSources } from '../target';
 import { UsageService } from '../usage.service';
 import { resumeInfo, simplifiedOf } from './stop-reason';
 
@@ -45,6 +46,7 @@ const previewPorts = () => {
  */
 @Injectable()
 export class JobsService {
+  private readonly log = new Logger('Jobs');
   readonly bus = new EventEmitter();
   private seqs = new Map<string, number>();
   private chains = new Map<string, Promise<unknown>>();
@@ -190,6 +192,12 @@ export class JobsService {
     });
   }
 
+  /** The target and the notes as a job stores them: each with `found`, as the plan stands now. Nothing pointed at, nothing read; a read that fails stores them as they came. */
+  private async pointed(p: Awaited<ReturnType<ProjectsService['find']>>, target?: Target, notes?: Note[]): Promise<{ target?: Target; notes?: Note[] }> {
+    if (!target && !notes?.length) return {};
+    return withSources(this.prisma, p, (m) => this.log.warn(m), { target, notes }, (src) => foundOn(src, target, notes));
+  }
+
   private async assertIdle(projectId: string) {
     const busy = await this.prisma.buildJob.findFirst({ where: { projectId, status: { in: ['QUEUED', 'RUNNING'] } } });
     if (!busy) return;
@@ -257,7 +265,8 @@ export class JobsService {
       }
     } else if (!existsSync(path.join(SPECS, p.slug, `${p.slug}.manifest.json`))) throw new BadRequestException('There is no spec to change yet');
     await this.assertIdle(p.id);
-    const job = await this.queue(p.id, brief.version, 'SPEC', text.slice(0, 4000), null, null, [], target);
+    const pointed = await this.pointed(p, target);
+    const job = await this.queue(p.id, brief.version, 'SPEC', text.slice(0, 4000), null, null, [], pointed.target);
     await this.projects.touch(p.id);
     return this.view(job, p.slug);
   }
@@ -299,7 +308,9 @@ export class JobsService {
   async requestChange(user: AuthUser, slug: string, prompt: string, page?: string, assets?: unknown, target?: Target, notes?: Note[]) {
     const p = await this.projects.find(user, slug);
     assertWritable(p);
-    const text = prompt.trim() || notes?.[0]?.text || '';
+    // a note's words stand for a typed line too short to say anything (a stray key or two)
+    const typed = prompt.trim();
+    const text = typed.length < 3 && notes?.length ? notes[0].text : typed;
     if (text.length < 3 && !notes?.length) throw new BadRequestException('Describe the change you want');
     // a path in the app, without its query, hash or trailing slashes: no spaces or control characters
     const pagePath = page?.trim().split(/[?#]/)[0].replace(/(.)\/+$/, '$1') || null;
@@ -307,7 +318,8 @@ export class JobsService {
     const keys = p.kind === 'SITE' ? [] : this.assets.parseKeys({ slug: p.slug, kind: p.kind }, assets);
     const build = await this.liveBuild(p.id);
     await this.assertIdle(p.id);
-    const job = await this.queue(p.id, build.briefVersion, 'CHANGE', text.slice(0, 4000), null, pagePath?.slice(0, 190), keys, target, notes);
+    const pointed = await this.pointed(p, target, notes);
+    const job = await this.queue(p.id, build.briefVersion, 'CHANGE', text.slice(0, 4000), null, pagePath?.slice(0, 190), keys, pointed.target, pointed.notes);
     await this.projects.touch(p.id);
     return this.view(job, p.slug);
   }

@@ -11,6 +11,7 @@ import { killGroup, spawnGroup } from '../proc';
 import { ProjectsService } from '../projects.service';
 import { SettingsService } from '../settings.service';
 import { INTERVIEW_TURN_LIMIT_MS, SITE_DIMENSIONS, patchOfEvent, siteCoverage, siteStageOf, type BriefPatch, type InterviewEvent, type ModelSpend, type SiteDimensionKey, type Target } from '../shared';
+import { resolvePiece, withSources } from '../target';
 import { UsageService } from '../usage.service';
 import { SiteService } from './site.service';
 
@@ -177,7 +178,9 @@ export class SiteInterviewService {
 
     const last = rows[rows.length - 1];
     const transcript = transcriptOf(rows);
-    const input = { brief, version: cur.version, transcript, edit: text, open: last?.role === 'STUDIO' ? last.text : null };
+    // what the person pointed at, as the brief and the plan have it now (a target that is not found, or cannot be read, is left out)
+    const about = target ? await withSources(this.prisma, project, (m) => this.log.warn(m), null, (src) => resolvePiece(src, target)) : null;
+    const input = { brief, version: cur.version, transcript, edit: text, open: last?.role === 'STUDIO' ? last.text : null, ...(about ? { target: about } : {}) };
     const got = await this.run(project, input, ['--mode', 'edit'], 'Interview · brief edit', 'Try the change again.', emit, signal);
     if (got.aborted) throw new InterviewError('The change was cancelled.');
 

@@ -10,7 +10,8 @@ import { REPO, SITE_BUILD_ENTRY, SITE_CHANGE_ENTRY, SITE_PLAN_ENTRY, claudeChild
 import { PreviewService } from '../preview.service';
 import { killGroup, listening, spawnGroup, type Running } from '../proc';
 import type { Limits } from '../settings.service';
-import { LOOK_REQUEST, cleanLead, cleanReason, cleanSay, emptySiteBrief, type JobEvent, type LiveJobEvent, type ModelSpend, type PhaseKey, type SiteBrief, type StopKind, type TokenTotals } from '../shared';
+import { LOOK_REQUEST, cleanLead, cleanReason, cleanSay, emptySiteBrief, type JobEvent, type LiveJobEvent, type ModelSpend, type Note, type PhaseKey, type SiteBrief, type StopKind, type Target, type TokenTotals } from '../shared';
+import { pointedLabel, storedNotes, targetArgs, withSources } from '../target';
 import { UsageService } from '../usage.service';
 import { SiteService } from './site.service';
 import { restoreSnapshot } from './snapshot';
@@ -36,6 +37,9 @@ export class SiteRun {
   constructor(
     readonly id: string, readonly projectId: string, readonly slug: string, readonly brief: SiteBrief, readonly webPort: number, readonly limits: Limits,
     readonly kind: 'SPEC' | 'BUILD' | 'CHANGE', readonly number: number, readonly prompt: string | null, readonly ref: string | null, readonly pagePath: string | null,
+    /** A plan edit or a CHANGE: what the person pointed at. */
+    readonly target: Target | null = null,
+    readonly notes: Note[] = [],
   ) {}
 }
 
@@ -80,13 +84,19 @@ export class SiteWorker {
   async begin(next: BuildJob & { project: ProjectRow }, limits: Limits) {
     const row = await this.prisma.brief.findUnique({ where: { projectId_version: { projectId: next.projectId, version: next.briefVersion } } });
     const brief = row ? this.sites.briefData(row, next.project.slug) : emptySiteBrief();
-    return new SiteRun(next.id, next.projectId, next.project.slug, brief, next.webPort, limits, next.kind, next.number, next.prompt, next.ref, next.pagePath);
+    return new SiteRun(next.id, next.projectId, next.project.slug, brief, next.webPort, limits, next.kind, next.number, next.prompt, next.ref, next.pagePath, next.target as Target | null, storedNotes(next.notes));
   }
 
   execute(run: SiteRun) {
     if (run.kind === 'SPEC') return this.guarded(run, () => this.plan(run));
     if (run.kind === 'CHANGE') return this.guarded(run, () => (run.ref ? this.undo(run) : this.change(run)), () => this.fellBack(run));
     return this.guarded(run, () => this.build(run), () => this.preview.stop(run.slug));
+  }
+
+  /** What the run was pointed at, resolved against the plan as it stands now and written to the job folder (`--target <file>`); nothing when it was pointed at nothing, or when it cannot be read. */
+  private pointed(run: SiteRun): Promise<string[]> {
+    if (!run.target && !run.notes.length) return Promise.resolve([]);
+    return withSources(this.prisma, { id: run.projectId, kind: 'SITE', slug: run.slug }, (m) => this.log.warn(m), [], (src) => targetArgs(src, jobDir(run.id), run.target, run.notes));
   }
 
   /** Stops the run; `kind` says how it ended (the person's Stop, as WorkerService's, unless the caller says otherwise). */
@@ -245,7 +255,7 @@ export class SiteWorker {
     else if (run.prompt) {
       const file = path.join(dir, 'change.md');
       writeFileSync(file, run.prompt);
-      args.push('--mode', 'edit', '--prompt', file);
+      args.push('--mode', 'edit', '--prompt', file, ...(await this.pointed(run)));
     }
     await this.runner(run, args, 'plan.log', 'The plan still has problems after its fix rounds');
     return { summary: run.prompt ? 'The change is in the plan, and it passes its checks.' : 'The pages, their words and the look are ready. Review them, then approve the plan to build the site.' };
@@ -298,10 +308,11 @@ export class SiteWorker {
     writeFileSync(request, run.prompt ?? '');
     const args = [SITE_CHANGE_ENTRY, '--job', run.id, '--slug', run.slug, '--dir', dir, '--web-port', String(run.webPort), '--max-cost', this.remaining(run), '--feedback', request];
     if (run.pagePath) args.push('--page', run.pagePath);
-    const earlier = await this.prisma.buildJob.findMany({ where: { projectId: run.projectId, kind: 'CHANGE', status: 'PASSED', ref: null, number: { lt: run.number } }, orderBy: { number: 'desc' }, take: HISTORY, select: { prompt: true, reply: true } });
+    args.push(...(await this.pointed(run)));
+    const earlier = await this.prisma.buildJob.findMany({ where: { projectId: run.projectId, kind: 'CHANGE', status: 'PASSED', ref: null, number: { lt: run.number } }, orderBy: { number: 'desc' }, take: HISTORY, select: { prompt: true, reply: true, target: true, notes: true } });
     if (earlier.length) {
       const file = path.join(dir, 'history.json');
-      writeFileSync(file, JSON.stringify(earlier.reverse().map((e) => ({ ask: e.prompt ?? '', reply: e.reply ?? '' })), null, 2));
+      writeFileSync(file, JSON.stringify(earlier.reverse().map((e) => ({ ask: e.prompt ?? '', ...(pointedLabel(e) ? { target: pointedLabel(e) } : {}), reply: e.reply ?? '' })), null, 2));
       args.push('--history', file);
     }
     await this.runner(run, args, 'change.log', 'The change didn’t pass its checks');

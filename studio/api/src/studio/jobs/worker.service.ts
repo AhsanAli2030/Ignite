@@ -8,8 +8,9 @@ import { PreviewService } from '../preview.service';
 import { killGroup, listening, spawnGroup, waitHttp, type Running } from '../proc';
 import { SettingsService, type Limits } from '../settings.service';
 import { snapshotSpec, versionAtEnd } from '../spec-versions';
-import { LOOK_REQUEST, briefSchema, cleanLead, cleanReason, cleanSay, cleanSpecTitle, type Brief, type JobEvent, type LiveJobEvent, type ModelSpend, type PhaseKey, type StopKind, type TokenTotals } from '../shared';
+import { LOOK_REQUEST, briefSchema, cleanLead, cleanReason, cleanSay, cleanSpecTitle, type Brief, type JobEvent, type LiveJobEvent, type ModelSpend, type Note, type PhaseKey, type StopKind, type Target, type TokenTotals } from '../shared';
 import { SiteRun, SiteWorker } from '../site/site-worker';
+import { pointedLabel, storedNotes, targetArgs, withSources } from '../target';
 import { UsageService } from '../usage.service';
 import { JobsService } from './jobs.service';
 import { fromExit, readStop, resumeInfo, stopInfo, stopReason, stopSummary, type Stop } from './stop-reason';
@@ -56,6 +57,9 @@ class Run {
     readonly pagePath: string | null = null,
     /** A CHANGE: the keys of the project's images attached to the request. */
     readonly assets: string[] = [],
+    /** A plan edit or a CHANGE: what the person pointed at, and the notes they wrote at parts of the app. */
+    readonly target: Target | null = null,
+    readonly notes: Note[] = [],
   ) {}
 }
 
@@ -155,7 +159,7 @@ export class WorkerService implements OnModuleInit, OnApplicationShutdown {
         const brief = await this.prisma.brief.findUnique({ where: { projectId_version: { projectId: next.projectId, version: next.briefVersion } } });
         const limits = await this.settings.limits();
         const frozen = next.kind !== 'SPEC' && !!(await this.prisma.buildJob.findFirst({ where: { projectId: next.projectId, kind: 'SPEC', approvedAt: { not: null } } }));
-        const run = new Run(next.id, next.projectId, next.project.slug, briefSchema.parse(brief?.data ?? {}), next.webPort, next.apiPort, limits, next.kind, next.prompt, frozen, next.ref, next.pagePath, assetKeys(next.assets));
+        const run = new Run(next.id, next.projectId, next.project.slug, briefSchema.parse(brief?.data ?? {}), next.webPort, next.apiPort, limits, next.kind, next.prompt, frozen, next.ref, next.pagePath, assetKeys(next.assets), next.target as Target | null, storedNotes(next.notes));
         this.runs.set(next.id, run);
         void this.execute(run).finally(() => this.runs.delete(next.id));
       }
@@ -302,7 +306,7 @@ export class WorkerService implements OnModuleInit, OnApplicationShutdown {
       if (run.prompt === LOOK_REQUEST) args.push('--mode', 'look');
       else if (run.prompt) {
         writeFileSync(path.join(dir, 'change.md'), run.prompt);
-        args.push('--mode', 'edit', '--prompt', path.join(dir, 'change.md'));
+        args.push('--mode', 'edit', '--prompt', path.join(dir, 'change.md'), ...(await this.pointed(run)));
       }
       run.stderr = [];
       run.current = spawnGroup('bun', args, {
@@ -419,12 +423,18 @@ export class WorkerService implements OnModuleInit, OnApplicationShutdown {
     }
   }
 
+  /** What the run was pointed at, resolved against the plan as it stands now and written to the job folder (`--target <file>`); nothing when it was pointed at nothing, or when it cannot be read. */
+  private pointed(run: Run): Promise<string[]> {
+    if (!run.target && !run.notes.length) return Promise.resolve([]);
+    return withSources(this.prisma, { id: run.projectId, kind: 'APP', slug: run.slug }, (m) => this.log.warn(m), [], (src) => targetArgs(src, jobDir(run.id), run.target, run.notes));
+  }
+
   /**
-   * A change's context for its runner: the page the person is looking at (--page), the images attached to the request (--assets: the
+   * A change's context for its runner: the page the person is looking at (--page), what they pointed at (--target), the images attached to the request (--assets: the
    * file `assets.json` in the job folder, only the images still in the store) and the conversation so far (--history).
    */
   private async changeContext(run: Run): Promise<string[]> {
-    const args = run.pagePath ? ['--page', run.pagePath] : [];
+    const args = [...(run.pagePath ? ['--page', run.pagePath] : []), ...(await this.pointed(run))];
     const attached = this.assets.writeContext({ slug: run.slug, kind: 'APP' }, run.assets, jobDir(run.id));
     if (attached) args.push('--assets', attached);
     try {
@@ -451,7 +461,7 @@ export class WorkerService implements OnModuleInit, OnApplicationShutdown {
     const rows = await this.prisma.buildJob.findMany({
       where: { projectId: run.projectId, kind: 'CHANGE', number: { lt: me.number }, status: { in: ['PASSED', 'FAILED', 'CANCELLED'] } },
       orderBy: { number: 'asc' },
-      select: { id: true, number: true, prompt: true, reply: true, title: true, status: true, needsSpec: true, unchanged: true, ref: true, assets: true },
+      select: { id: true, number: true, prompt: true, reply: true, title: true, status: true, needsSpec: true, unchanged: true, ref: true, assets: true, target: true, notes: true },
     });
     const stored = rows.some((r) => assetKeys(r.assets).length) ? this.assets.list({ slug: run.slug, kind: 'APP' }) : undefined;   // read once for every request
     const numberOf = new Map(rows.map((r) => [r.id, r.number]));
@@ -459,6 +469,8 @@ export class WorkerService implements OnModuleInit, OnApplicationShutdown {
     const undone = (n: number) => undos.some((u) => n >= u.from && n < u.at);
     return rows.filter((r) => !r.ref).slice(-HISTORY).map((r) => ({
       asked: r.prompt ?? '',
+      // what it was about: the label of what the person pointed at, or how many notes they wrote
+      ...(pointedLabel(r) ? { target: pointedLabel(r) } : {}),
       // what each request attached, by the labels of the images still in the store
       images: this.assets.forJob({ slug: run.slug, kind: 'APP' }, assetKeys(r.assets), stored).filter((a) => a.url).map((a) => a.label),
       answered: r.reply ?? '',

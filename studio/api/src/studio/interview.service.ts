@@ -11,6 +11,7 @@ import { killGroup, spawnGroup } from './proc';
 import { FIRST_QUESTION, ProjectsService } from './projects.service';
 import { SettingsService } from './settings.service';
 import { DIMENSIONS, INTERVIEW_TURN_LIMIT_MS, coverage, patchOfEvent, stageOf, type BriefPatch, type DimensionKey, type InterviewEvent, type ModelSpend, type Target } from './shared';
+import { resolvePiece, withSources } from './target';
 import { UsageService } from './usage.service';
 
 const DIMENSION_KEYS = new Set<string>(DIMENSIONS.map((d) => d.key));
@@ -181,7 +182,7 @@ export class InterviewService {
    * Reads an edit the person wrote into the brief (a sentence of their own, "Take out: …"): the interviewer records what the words
    * decide and asks nothing. It is not an answer, so no message is made (the open question stays the open question), and what
    * it records is saved the way a turn's is. Ends with `edit.done`; what goes wrong is thrown, for the stream's `error`. `target`: what the
-   * person pointed at when they wrote it (kept nowhere: an edit makes no job).
+   * person pointed at when they wrote it: resolved and given to the interviewer in its input (kept nowhere: an edit makes no job).
    */
   async edit(project: ProjectRow, text: string, emit: (e: InterviewEvent) => void, signal?: AbortSignal, target?: Target) {
     const problem = claudeProblem(true);
@@ -195,7 +196,9 @@ export class InterviewService {
     // the question still waiting: Studio's last line, with nothing of the person's after it
     const last = rows[rows.length - 1];
     const transcript = transcriptOf(rows);
-    const input = { brief, version: cur.version, transcript, edit: text, open: last?.role === 'STUDIO' ? last.text : null };
+    // what the person pointed at, as the brief and the plan have it now (a target that is not found, or cannot be read, is left out)
+    const about = target ? await withSources(this.prisma, project, (m) => this.log.warn(m), null, (src) => resolvePiece(src, target)) : null;
+    const input = { brief, version: cur.version, transcript, edit: text, open: last?.role === 'STUDIO' ? last.text : null, ...(about ? { target: about } : {}) };
     const got = await this.run(project, input, ['--mode', 'edit'], 'Interview · brief edit', 'Try the change again.', emit, signal);
     if (got.aborted) throw new InterviewError('The change was cancelled.');
 
