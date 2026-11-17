@@ -20,7 +20,7 @@ import { Steps, type StepItem } from '@/components/kiln/steps';
 import { Notice } from '@/components/kiln/notice';
 import { toast } from '@/components/kiln/toast';
 import { Waiting } from '@/components/studio/states/states';
-import { ASSET_GONE, type ChangeAsset, type Target } from 'studio-shared';
+import { ASSET_GONE, type ChangeAsset, type Note, type Target } from 'studio-shared';
 import { pageAt } from '@/components/studio/preview/change-state';
 import type { CinderApi } from '@/hooks/use-cinder';
 import type { Job, Project } from '@/lib/mock/studio/schemas';
@@ -36,7 +36,7 @@ import './change.css';
 /** A page of the running app (the spec's pages; `param`: it needs a record, so it opens from its list). */
 export type AppPage = { id: string; title: string; path: string; surface: string | null; param: boolean };
 /** Words sent and not yet a change in the thread (`id`: its job, once Studio took it; `images`: what went with them). */
-type Pending = { key: number; text: string; page: AppPage | null; images: ChangeAsset[]; target?: Target; id?: string };
+type Pending = { key: number; text: string; page: AppPage | null; images: ChangeAsset[]; target?: Target; notes?: Note[]; id?: string };
 /** How a request ended: Studio took it, an image it names is gone (the 422), or it could not be started (the words and the images go back). */
 export type Requested = 'sent' | 'gone' | 'failed';
 /** An attached image as the thread shows it: its label, and where it opens (none once it has been removed). */
@@ -48,10 +48,10 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const openable = (path?: string | null): path is string => !!path && !path.includes('[');
 
 /**
- * `giveBack`: words Studio couldn't take go back to the composer, with what they pointed at. `giveBackImages`: so do the images of a request made again from the
+ * `giveBack`: words Studio couldn't take go back to the composer, with what they pointed at and every note they wrote. `giveBackImages`: so do the images of a request made again from the
  * thread (`retry`); `gone`: one of them was reported gone, so the chips of those that no longer exist go.
  */
-export function useChangeHost(slug: string, p: Project | undefined, giveBack: (text: string, target?: Target) => void, giveBackImages: (images: ChangeAsset[], gone: boolean) => void, setView: (v: View) => void, cinder: CinderApi | null) {
+export function useChangeHost(slug: string, p: Project | undefined, giveBack: (text: string, target?: Target, notes?: Note[]) => void, giveBackImages: (images: ChangeAsset[], gone: boolean) => void, setView: (v: View) => void, cinder: CinderApi | null) {
   const qc = useQueryClient();
   const site = p?.kind === 'SITE', built = !!p?.preview;
   const jobsRead = useJobs(slug, built);
@@ -114,12 +114,12 @@ export function useChangeHost(slug: string, p: Project | undefined, giveBack: (t
   const seq = useRef(0);
   const stopping = useRef(false), undoing = useRef(new Set<string>());   // a second press while the first is on its way asks nothing
   const sends = useRef<Promise<void>>(Promise.resolve());   // the requests asked so far, each until the server has taken or refused it
-  // `assets`: the images that go with the words (an app's); they go with the request, after the wake when it is asleep. `target`: what they pointed at
-  const request = useCallback((text: string, assets: ChangeAsset[] = [], target?: Target): Promise<Requested> => {
+  // `assets`: the images that go with the words (an app's); they go with the request, after the wake when it is asleep. `target`: what they pointed at. `notes`: what they wrote at parts of the app, which go together with the words (`text` may be none then)
+  const request = useCallback((text: string, assets: ChangeAsset[] = [], target?: Target, notes: Note[] = []): Promise<Requested> => {
     const { here: pg, chip: on, asleep: sleeping, giveBack: back } = latest.current;
     const page = on ? pg : null, key = ++seq.current;
-    const fail = (why: string): Requested => { toast.error(why); setPending((xs) => xs.filter((x) => x.key !== key)); back(text, target); return 'failed'; };
-    const send = () => requestChange({ prompt: text, page: page?.path ?? null, assets: assets.map((a) => a.key), target }).then(
+    const fail = (why: string): Requested => { toast.error(why); setPending((xs) => xs.filter((x) => x.key !== key)); back(text, target, notes); return 'failed'; };
+    const send = () => requestChange({ prompt: text, page: page?.path ?? null, assets: assets.map((a) => a.key), target, notes }).then(
       (j): Requested => { setPending((xs) => xs.map((x) => (x.key === key ? { ...x, id: j.id } : x))); return 'sent'; },
       (e): Requested => {
         if (e instanceof StudioError && e.status === 422) {
@@ -130,7 +130,7 @@ export function useChangeHost(slug: string, p: Project | undefined, giveBack: (t
         return fail(actionFailed(e, 'Studio couldn’t start that change.'));
       },
     );
-    setPending((xs) => [...xs, { key, text, page, images: assets, target }]);
+    setPending((xs) => [...xs, { key, text, page, images: assets, target, notes }]);
     setComparing(null);
     const before = sends.current;
     const sent = (async (): Promise<Requested> => {
@@ -146,7 +146,7 @@ export function useChangeHost(slug: string, p: Project | undefined, giveBack: (t
   // Try again on a change that failed: the same words and the images of it that are still there; if it can't be started they all come back to the composer
   const retry = useCallback((job: Job) => {
     const images = job.assets.filter((a) => a.url);
-    void request(job.prompt ?? '', images, job.target ?? undefined).then((out) => { if (out !== 'sent') giveBackImages(images, out === 'gone'); });
+    void request(job.prompt ?? '', images, job.target ?? undefined, job.notes).then((out) => { if (out !== 'sent') giveBackImages(images, out === 'gone'); });
   }, [request, giveBackImages]);
 
   const running = changes.asks.find((j) => changes.standing(j) === 'applying') ?? changes.undoing;
@@ -256,7 +256,7 @@ export function ChangeThread({ project: p }: { project: Project | undefined }) {
       {asks.slice(at).map((j) => <ChangeTurn key={j.id} job={j} />)}
       {ch.pending.map((w) => {
         const said = mentioned(w.text, ch.pages);
-        return <div key={w.key} className="s-live-turn"><YouMsg text={said.text} page={w.page && !said.named && !w.target ? { name: w.page.title, path: w.page.path } : undefined} images={youImages(w.images)} target={w.target} /></div>;
+        return <div key={w.key} className="s-live-turn"><YouMsg text={said.text} page={w.page && !said.named && !w.target && !w.notes?.length ? { name: w.page.title, path: w.page.path } : undefined} images={youImages(w.images)} target={w.target} notes={w.notes} /></div>;
       })}
     </>
   );
@@ -324,12 +324,6 @@ function ChangeTurn({ job }: { job: Job }) {
   const pages = (s?.pages ?? []).filter((x) => x.id !== '#look').map((x) => chipOf(x, now?.id === x.id));
   if (now && !pages.some((x) => x.live)) pages.push(chipOf(now, true));
   if (!pages.length && target) pages.push(chipOf(target, applying));
-  // what they pointed at in the app takes the place of the page's chip: the same chip, named by the part (it still opens the page)
-  const pointed = job.target?.surface === 'app' ? job.target : null;
-  if (pointed) {
-    const at = pages.findIndex((x) => !!x.path && x.path === pointed.page?.path), chip: ChangePage = { name: pointed.label, path: pointed.page?.path, live: at >= 0 ? pages[at].live : false };
-    if (at >= 0) pages[at] = chip; else pages.unshift(chip);
-  }
   const latest = ch.changes.current?.id === job.id;
   const shots = !!s?.shots.length && (standing === 'applied' || standing === 'undone');
 
@@ -339,7 +333,7 @@ function ChangeTurn({ job }: { job: Job }) {
   const { cinder, following } = ch;
   useLayoutEffect(() => {
     if (!cinder || !applying) return;
-    if (cinder.state().work?.matches('.s-point-at')) return;   // it is already working at the part of the app that was pointed at (use-pointing.ts): that is where the change is
+    if (cinder.state().work?.matches('.s-point-at')) return;   // it is already working at a part of the app that was pointed at (use-pointing.ts): that is where the change is
     const el = (following && document.querySelector('.s-live-frame .k-deviceframe__screen')) || turn.current?.querySelector('.k-change');
     if (el) void cinder.work(el);
   }, [cinder, applying, following]);
@@ -354,7 +348,7 @@ function ChangeTurn({ job }: { job: Job }) {
 
   return (
     <div className="s-live-turn" ref={turn}>
-      <YouMsg text={said.text} page={from && !said.named && !job.target ? { name: from.title, path: from.path, onOpen: openable(from.path) ? () => ch.open(from.path) : undefined } : undefined} images={youImages(job.assets)} target={job.target ?? undefined} />
+      <YouMsg text={said.text} page={from && !said.named && !job.target && !job.notes?.length ? { name: from.title, path: from.path, onOpen: openable(from.path) ? () => ch.open(from.path) : undefined } : undefined} images={youImages(job.assets)} target={job.target ?? undefined} notes={job.notes} />
       <Streamed text={sentence} think={think} whole tight />
       {applying && steps.length > 0 && <div className="s-live-run"><Steps steps={items(true)} enter label="Steps" className="s-live-steps" /></div>}
       {standing !== 'unchanged' && (
@@ -375,7 +369,7 @@ function ChangeTurn({ job }: { job: Job }) {
           onUndo={standing === 'applied' && latest ? () => ch.undo(job.id) : undefined}
           onRestore={standing === 'applied' && !latest ? () => ch.askRestore(job) : undefined}
           onCompare={shots ? () => ch.compare(job.id) : undefined}
-          onRetry={standing === 'failed' && job.prompt ? () => ch.retry(job) : undefined}
+          onRetry={standing === 'failed' && (job.prompt || job.notes?.length) ? () => ch.retry(job) : undefined}
           onPlan={standing === 'data' ? () => ch.toPlan(job.needsSpec ?? job.prompt ?? '') : undefined}
           onOpenPage={(pg) => { if (openable(pg.path)) ch.open(pg.path); }}
         />

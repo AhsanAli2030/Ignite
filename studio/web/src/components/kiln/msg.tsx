@@ -70,9 +70,10 @@ export type YouImage = { name: string; href?: string };
 /**
  * Kiln's `k-msg--you`: the person's words as typed, in a quiet block. `[[Today|page:today]]` in `text` is a mention. `page` is
  * where they sent it from: a chip that opens it (its path shows in Technical). `images` are what they attached: a chip each,
- * which opens the image in its own tab. `target`: what they pointed at, a chip that only names it.
+ * which opens the image in its own tab. `target`: what they pointed at, a chip that only names it. `notes`: what they wrote at parts of the app, listed in the order they were
+ * numbered, each with its label and its words (`text` may be none then).
  */
-export function YouMsg({ text, page, images, target }: { text: string; page?: { name: string; path?: string; onOpen?: () => void }; images?: YouImage[]; target?: { label: string } }) {
+export function YouMsg({ text, page, images, target, notes }: { text: string; page?: { name: string; path?: string; onOpen?: () => void }; images?: YouImage[]; target?: { label: string }; notes?: { text: string; target: { label: string } }[] }) {
   const pageChip = page && (
     <button type="button" className="k-msg__chip" {...tip(`Open ${page.name}`)} onClick={page.onOpen}>
       <Icon name="browser" size="sm" />
@@ -94,7 +95,12 @@ export function YouMsg({ text, page, images, target }: { text: string; page?: { 
   });
   return (
     <div className="k-msg k-msg--you">
-      <p className="k-msg__text"><Mentions text={text} /></p>
+      {(text || !notes?.length) && <p className="k-msg__text"><Mentions text={text} /></p>}
+      {!!notes?.length && (
+        <ol className="k-msg__notes" aria-label="Notes">
+          {notes.map((n, i) => <li key={i}><span className="s-point-n" aria-hidden="true">{i + 1}</span><span className="k-msg__nlabel">{n.target.label}</span><span className="k-msg__ntext">{n.text}</span></li>)}
+        </ol>
+      )}
       {imageChips?.length || targetChip ? <div className="s-you-chips">{pageChip}{targetChip}{imageChips}</div> : pageChip}
     </div>
   );

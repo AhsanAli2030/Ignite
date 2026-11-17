@@ -61,9 +61,9 @@ export function versionsOf(jobs: readonly Job[]): Version[] {
 export const buildTitle = (first: boolean) => (first ? 'First full build' : 'Full build');
 
 /** A change's name: Studio's, else the person's words cut at a word (live-app.js). */
-export function titleOf(j: Pick<Job, 'title' | 'prompt'>): string {
+export function titleOf(j: Pick<Job, 'title' | 'prompt' | 'notes'>): string {
   if (j.title) return j.title;
-  const t = (j.prompt ?? '').trim().replace(/[.\s]+$/, '');
+  const t = (j.prompt?.trim() || j.notes?.[0]?.text || '').trim().replace(/[.\s]+$/, '');
   const cut = t.length > 56 ? `${t.slice(0, 54).replace(/\s+\S*$/, '')}…` : t;
   return cut.charAt(0).toUpperCase() + cut.slice(1);
 }

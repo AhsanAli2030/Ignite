@@ -1,6 +1,6 @@
 /** Helpers shared by the STUDIO mock routes. */
 import { NextResponse } from 'next/server';
-import { targetSchema, type Target } from 'studio-shared';
+import { notesSchema, targetSchema, type Note, type Target } from 'studio-shared';
 
 /**
  * Every handler under /api/mock is wrapped in this, and it is the gate: a route is a test double (fixtures, a read of specs/tidemark
@@ -25,6 +25,12 @@ export const targetOf = (raw: unknown): Target | null | undefined => {
   return t.success ? t.data : null;
 };
 export const NOT_A_TARGET = 'That isn’t something Studio can be pointed at';
+/** A request's `notes` (what the person wrote at parts of the app), checked as the API checks them: none when none were sent, null when they are not notes. */
+export const notesOf = (raw: unknown): Note[] | null => {
+  if (raw === undefined || raw === null) return [];
+  const n = notesSchema.safeParse(raw);
+  return n.success ? n.data : null;
+};
 export const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /** A text/event-stream response fed by an async writer; `send` frames one event. */

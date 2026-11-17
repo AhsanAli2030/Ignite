@@ -2,7 +2,7 @@
  * In-memory state behind the mock routes (one copy per dev server, kept on globalThis so hot reload
  * doesn't reset it). Job progress is derived from the wall clock against a recorded script.
  */
-import { ASSET_PENDING, PRICED_MODELS, applyPatch, briefSchema, coverage, emptyBrief, isBlocked, lint, LOOK_REQUEST, pickVersion, rankVersions, stoppedAfter, tileNeed, tilePicture, type AnswerEffects, type Brief, type BriefPatch, type JobEvent, type SpecCurrent, type SpecVersion, type StoredJobEvent, type Target, type VersionJob, type VersionRefusal } from 'studio-shared';
+import { ASSET_PENDING, PRICED_MODELS, applyPatch, briefSchema, coverage, emptyBrief, isBlocked, lint, LOOK_REQUEST, pickVersion, rankVersions, stoppedAfter, tileNeed, tilePicture, type AnswerEffects, type Brief, type BriefPatch, type JobEvent, type Note, type SpecCurrent, type SpecVersion, type StoredJobEvent, type Target, type VersionJob, type VersionRefusal } from 'studio-shared';
 import { ACCENTS, BRIEFS, TRANSCRIPTS, harbourMid } from './fixtures';
 import { messagesOf, seededAs, startedAs } from './previews';
 import { DOCS, buildRun, changeRun, failingRun, harbourChanges, passingRun, scriptLength, specRun, type Scripted } from './job-scripts';
@@ -24,6 +24,8 @@ type JobRow = {
   prompt?: string | null; approvedAt?: string | null; ref?: string | null; pagePath?: string | null;
   /** What the person pointed at (a plan edit or a change). */
   target?: Target;
+  /** What they wrote at parts of the app (a change). */
+  notes?: Note[];
   /** A CHANGE: the keys of the project's images attached to the request. */
   assets?: string[];
   /** Scripted offset (s) after which nothing more happens: the job stays RUNNING (a held scenario, until it is stopped). */
@@ -155,7 +157,7 @@ export function jobView(j: JobRow): Job {
   return {
     id: j.id, number: j.number, projectSlug: j.slug, briefVersion: j.briefVersion, status, phase: phase?.phase ?? 'queued', kind: j.kind,
     prompt: j.prompt ?? null, approvedAt: j.approvedAt ?? null, ref: j.ref ?? null, reply: reply?.text ?? null, needsSpec: reply?.needsSpec ?? null, unchanged: !!reply?.needsSpec || reply?.unchanged,
-    title: reply?.title ?? named?.title ?? null, pagePath: j.pagePath ?? null, target: j.target ?? null,
+    title: reply?.title ?? named?.title ?? null, pagePath: j.pagePath ?? null, target: j.target ?? null, ...(j.notes?.length ? { notes: j.notes } : {}),
     assets: forJob(db(), j.slug, j.assets ?? []),
     costUsd: usage?.costUsd ?? 0, turns: usage?.turns ?? 0, billing: 'api-key',
     webPort: built ? j.port : null, apiPort: built ? j.port + 1 : null,
@@ -290,14 +292,15 @@ export function cancelJob(id: string) {
 const SHOTS: Record<string, string> = { harbour: '/api/mock/studio/app-shot/harbour' };
 
 /** A change to the running app, in the person's words (a CHANGE job); `assets`: the keys of the project's images that go with it (already checked). */
-export function requestChange(slug: string, prompt: string, pagePath?: string | null, assets: string[] = [], target?: Target): Job | string {
+export function requestChange(slug: string, prompt: string, pagePath?: string | null, assets: string[] = [], target?: Target, notes: Note[] = []): Job | string {
   if (!jobsFor(slug).some((j) => j.kind === 'BUILD' && j.status === 'PASSED')) return 'Build the app before asking for changes';
   if (busy(slug)) return 'Something is already running for this project';
   const pages = planFor(slug)!.screens.pages;
   const page = pages.find((p) => p.path === pagePath) ?? pages[0];
-  const needsData = /emergency contact|\bnew (field|record|table)\b/i.test(prompt) ? (/emergency contact/i.test(prompt) ? 'Keep each patient’s emergency contact' : prompt) : undefined;
+  const said = prompt || notes.map((n) => n.text).join('. ');   // the words the mock reads a change from: the person's own, else their notes'
+  const needsData = /emergency contact|\bnew (field|record|table)\b/i.test(said) ? (/emergency contact/i.test(said) ? 'Keep each patient’s emergency contact' : said) : undefined;
   const images = forJob(db(), slug, assets).map((a) => a.label);
-  return jobView(queue(slug, 'CHANGE', changeRun(prompt, page, { needsData, shots: SHOTS[slug], images }), { prompt, pagePath: pagePath ?? null, target, ...(assets.length ? { assets } : {}) }));
+  return jobView(queue(slug, 'CHANGE', changeRun(said, page, { needsData, shots: SHOTS[slug], images }), { prompt, pagePath: pagePath ?? null, target, ...(notes.length ? { notes } : {}), ...(assets.length ? { assets } : {}) }));
 }
 
 /**
