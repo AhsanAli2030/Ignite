@@ -10,6 +10,7 @@ type Body = KilnCinderLive & { sit(el: Element, nearX?: number): void };
 export function makeCharacter(first: KilnCinderLive) {
   let cur = first;
   let dropped: KilnCinderLive['onDrop'];   // what is asked when it is let go: the next body is given it too
+  let cleared: [Element, (x: number) => number | undefined] | null = null;   // the room over a part of a framed app, as the page told it: the next body is told too
   let followed: Follow | null = null;   // the last follow the page gave it: the next body keeps it up
   const api: KilnCinderLive = {
     work: (el, o) => { followed = null; return cur.work(el, o); },
@@ -30,12 +31,13 @@ export function makeCharacter(first: KilnCinderLive) {
     get point() { return cur.point?.bind(cur); },   // only the creature has a hand to point with
     get onDrop() { return dropped; },
     set onDrop(f) { dropped = f; cur.onDrop = f; },
+    clearance: (el, give) => { cleared = give ? [el, give] : null; cur.clearance?.(el, give); },
   };
   function swap(next: Body) {
     if (next === cur) return;
     const s = cur.state();
     cur.hush(); cur.follow(null);
-    next.homeSelector = cur.homeSelector; next.dozeAfter = cur.dozeAfter; next.onDrop = dropped; next.mood(s.mood);
+    next.homeSelector = cur.homeSelector; next.dozeAfter = cur.dozeAfter; next.onDrop = dropped; if (cleared) next.clearance?.(...cleared); next.mood(s.mood);
     const at = s.work ?? s.perch;
     if (at?.isConnected) next.sit(at, s.x);   // on the clear spot nearest where it was
     if (s.work) void next.work(s.work, { mood: s.mood });

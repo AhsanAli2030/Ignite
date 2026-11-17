@@ -34,6 +34,8 @@ interface KilnCinderLive {
   point?(el: Element): Promise<boolean>;
   /** The creature's: asked when it is let go, with where the pointer is. The element it answers is where it lands (a piece pointed at); null: where it would land by itself. */
   onDrop?: (x: number, y: number) => Element | null;
+  /** The creature's: the clear room above `el`'s edge at x, as the page knows it (what is over a part of a framed app); `undefined` where it knows nothing; null takes it back. */
+  clearance?(el: Element, give: ((x: number) => number | undefined) | null): void;
 }
 
 /** A spring on one axis. Units: px, seconds, px/s. */

@@ -60,6 +60,13 @@ function covered(x: number, y: number, perch?: Element): boolean {
 }
 
 /**
+ * A perch the page cannot look into (the stand-in for a part of a framed app, which is another document) can say how much clear room there is above its edge at x
+ * (px; the app measured it): that stands in for the page's own sampling there. `undefined`: the page's own sampling applies (nothing is known at that x).
+ */
+const clearance = new WeakMap<Element, (x: number) => number | undefined>();
+export function setClearance(el: Element, give: ((x: number) => number | undefined) | null) { if (give) clearance.set(el, give); else clearance.delete(el); }
+
+/**
  * How high the clear space above an edge goes at x, in px: up to the lowest text or control over five points across the creature (found to the pixel), or to `top`
  * (the window's, or the scroller's), and no more than a whole body and a hop (`f.hh + HOP`).
  * ponytail: a column of elementsFromPoint every 14 px (a line of text is never between two rows), so anything thinner than that (a caret, a hairline icon) can slip between the points,
@@ -68,8 +75,11 @@ function covered(x: number, y: number, perch?: Element): boolean {
  */
 export function roomAt(x: number, edgeY: number, f: Foot, top = 0, perch?: Element): number {
   let room = Math.max(0, Math.min(f.hh + HOP, edgeY - top));
+  const give = perch && clearance.get(perch);
   for (let i = 0; i < 5 && room > 0; i++) {
     const cx = x + f.hw * (i / 2 - 1);
+    const told = give?.(cx);
+    if (told !== undefined) { room = Math.min(room, Math.max(0, told)); continue; }
     let lo = 0;
     for (let h = Math.min(6, room); lo < room; h = Math.min(room, h + 14)) {
       if (!covered(cx, edgeY - h, perch)) { lo = h; continue; }
