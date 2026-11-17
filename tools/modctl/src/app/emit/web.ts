@@ -1131,6 +1131,7 @@ function rootLayout(model: AppModel): string {
 ${imports.length ? `import { ${imports.join(', ')} } from 'next/font/google';\n` : ''}import { ThemePresetProvider } from '@/components/theme-preset-provider';
 import { Toaster } from '@/components/ui/sonner';
 import { AppBoot, AppQueryProvider, AppThemeProvider, StudioBridge } from '@/appkit';
+import { STUDIO_REV } from '@/app-gen/spec';
 import './globals.css';
 import '@/app-gen/design.css';
 ${fontDecl}
@@ -1142,7 +1143,7 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
     <html lang="${model.locale?.split('-')[0] ?? 'en'}"${className} data-scroll-behavior="smooth" suppressHydrationWarning>
-      <body className="antialiased" suppressHydrationWarning>
+      <body className="antialiased" data-studio-rev={STUDIO_REV} suppressHydrationWarning>
         <AppQueryProvider>
           <AppThemeProvider>
             <ThemePresetProvider>
@@ -1218,7 +1219,7 @@ export function emitAppWeb(model: AppModel, d: Diagnostics): EmitFile[] {
   const files: EmitFile[] = [
     {
       path: 'web/src/app-gen/spec.ts',
-      contents: `import type { AppSpec } from '@/appkit/types';\n\n/** ${model.title} — generated from specs/${model.name}/ (manifest + workflows). */\nexport const SPEC: AppSpec = ${JSON.stringify(spec, null, 2)};\n`,
+      contents: `import type { AppSpec } from '@/appkit/types';\n\n/** ${model.title} — generated from specs/${model.name}/ (manifest + workflows). */\nexport const SPEC: AppSpec = ${JSON.stringify(spec, null, 2)};\n\n/** The manifest's revision, written on the page as \`data-studio-rev\`. */\nexport const STUDIO_REV = ${JSON.stringify(model.revision)};\n`,
     },
     { path: 'web/src/app-gen/icons.ts', contents: iconsFile(model, d) },
     { path: 'web/src/app-gen/design.css', contents: designCss(model) },

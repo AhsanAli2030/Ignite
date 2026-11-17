@@ -5,6 +5,7 @@
  * Loading never throws on bad input: zod issues and normalization problems go
  * to `Diagnostics` with a file#pointer, so `app:check` reports everything at once.
  */
+import { createHash } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { basename, isAbsolute, join, relative } from 'node:path';
 import type { z } from 'zod';
@@ -227,6 +228,12 @@ export interface AppModel {
   seed: { users?: z.infer<typeof SeedUsersSchema>; catalog?: Record<string, unknown>; scenarios?: z.infer<typeof SeedScenariosSchema> };
   specDir: string;
   manifestFile: string;
+  /**
+   * What the manifest said when the app was generated: a hash of the file as parsed and written again as JSON (not of
+   * its bytes, and not of this model). The app carries it as `data-studio-rev`; Studio computes the same from the
+   * same file to know when a note was written on an older version.
+   */
+  revision: string;
   /** User back-references added to auth.prisma (identity pins). */
   userInverses: InverseModel[];
 }
@@ -350,6 +357,8 @@ export function loadApp(app: string, opts: { specDir?: string; designFrom?: stri
     return { diagnostics: d };
   }
   const manifestRaw = readJson(manifestFile, d, rel(manifestFile));
+  // taken here, before `designFrom` borrows another app's look into the parsed manifest
+  const revision = manifestRaw === undefined ? '' : createHash('sha1').update(JSON.stringify(manifestRaw)).digest('hex').slice(0, 12);
   // a preview in another app's look (app:gen --design-from): its design and theme, this app's everything else
   if (opts.designFrom && manifestRaw && typeof manifestRaw === 'object') {
     const otherFile = join(resolveSpecDir(opts.designFrom), `${opts.designFrom}.manifest.json`);
@@ -422,7 +431,7 @@ export function loadApp(app: string, opts: { specDir?: string; designFrom?: stri
   if (manifest.app.name !== app) {
     d.error(`${rel(manifestFile)}#/app/name`, `app.name "${manifest.app.name}" must equal the spec folder name "${app}"`);
   }
-  const model = normalize(manifest, workflowFiles, seed, specDir, rel(manifestFile), d);
+  const model = normalize(manifest, workflowFiles, seed, specDir, rel(manifestFile), revision, d);
   return { model, diagnostics: d };
 }
 
@@ -498,6 +507,7 @@ function normalize(
   seed: AppModel['seed'],
   specDir: string,
   manifestFile: string,
+  revision: string,
   d: Diagnostics,
 ): AppModel {
   const M = manifestFile;
@@ -937,6 +947,7 @@ function normalize(
     seed,
     specDir,
     manifestFile: M,
+    revision,
     userInverses,
   };
 }
