@@ -1,0 +1,20 @@
+/* The line over a pane (work-line.ts): why the app cannot be pointed into, or what is being made out of view, an arrow toward it and Show. It is placed by `transform` (its owner knows its pane);
+   it comes in from the edge it is on by `translate` and opacity, and the character stands on its top edge. */
+.s-line {
+  position: fixed; left: 0; top: 0; z-index: var(--layer-popover, 40); display: inline-flex; align-items: center; height: 28px; padding: 0 12px; border: 0; border-radius: var(--radius-pill); cursor: default;
+  background: var(--surface-raised); box-shadow: var(--shadow-overlay); color: var(--text); font: 500 12px/16px var(--font-sans); white-space: nowrap;
+  opacity: 0; pointer-events: none; will-change: transform, opacity; translate: 0 var(--from, 0px); transition: opacity var(--dur-exit) var(--ease-out), translate var(--dur-exit) var(--ease-out);
+}
+.s-line[data-edge="above"] { --from: -6px; }
+.s-line[data-edge="below"] { --from: 6px; }
+.s-line[data-edge="left"] { --from: 0px; translate: -6px 0; }
+.s-line[data-edge="right"] { --from: 0px; translate: 6px 0; }
+.s-line[data-on] { opacity: 1; translate: 0 0; transition-duration: var(--dur-enter); }
+.s-line[data-kind="away"][data-on] { pointer-events: auto; cursor: pointer; }
+.s-line__text { min-width: 0; max-width: min(60vw, 320px); overflow: hidden; text-overflow: ellipsis; }
+.s-line__arrow { flex: none; display: inline-flex; margin-left: 6px; color: var(--text-secondary); }
+.s-line__act { flex: none; margin-left: 8px; padding-left: 8px; border-left: 1px solid var(--line-strong); color: var(--text-secondary); }
+.s-line__arrow + .s-line__act { margin-left: 6px; }
+@media (hover: hover) and (pointer: fine) { .s-line[data-kind="away"]:hover { background: var(--surface-hover); } }
+.s-line:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { .s-line, .s-line[data-on] { transition: opacity var(--dur-hover) ease; translate: none; } }

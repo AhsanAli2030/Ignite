@@ -27,6 +27,7 @@ import { LIVE_HIT, type CinderApi } from '@/hooks/use-cinder';
 import type { Tab } from '../frame/phone-tabs';
 import { ANSWER_MS, type FromAppMsg, type Hit, type Rect } from './bridge';
 import { throwEmber } from './ember';
+import { makeLine, setLine, type Edge } from './work-line';
 import { clip, crumbsOf, targetOf, toFrame, toStudio, wordsFor, type AppSurface, type Crumb, type ShownPage } from './point-app';
 import './pointing.css';
 
@@ -169,18 +170,7 @@ function makePointer(ui: Ui) {
   const post = (msg: Record<string, unknown>) => s.app?.bridge().post(msg);
   const appClear = (keep = false) => { if (s.aimed || !keep) post({ type: 'clear', keep }); s.aimed = false; };
   /** The line over the frame: why pointing into the app is off, or that the part is out of view (a button that shows it). */
-  const pill = (kind: 'off' | 'away' | null, text = '') => {
-    const p = s.pill; if (!p) return;
-    if (!kind) { p.removeAttribute('data-on'); p.inert = true; return; }
-    if (p.dataset.text !== text || p.dataset.kind !== kind) {
-      p.dataset.text = text;
-      const act = document.createElement('span');   // a line that shows the part: its words, and what pressing it does
-      act.className = 's-point-off__act'; act.textContent = 'Show';
-      p.replaceChildren(text, ...(kind === 'away' ? [act] : []));
-      if (kind === 'away') p.setAttribute('aria-label', `${text}. Show it`); else p.removeAttribute('aria-label');
-    }
-    p.dataset.kind = kind; p.inert = kind === 'off'; p.setAttribute('data-on', '');
-  };
+  const pill = (kind: 'off' | 'away' | null, text = '') => { if (s.pill) setLine(s.pill, kind, text, kind === 'away' ? (s.edge || undefined) as Edge | undefined : undefined); };
   /** The reason pointing into the app is off no longer holds, or the pointer is not over it: the line goes (not the one about a part out of view). */
   const unsay = () => { if (s.pill?.dataset.kind === 'off' && !s.app?.off()) pill(null); };
   /** Said once for each project: the app cannot be pointed into at parts. */
@@ -759,12 +749,11 @@ function makePointer(ui: Ui) {
   const mount = () => {
     s.pop = window.Kiln?.motion ? window.Kiln.motion.spring({ value: 100, response: .3 }) : null;   // in percent: a spring is settled within .05 of its unit, which is 5 % of a scale
     const o = s.outline = document.createElement('div'), st = s.status = document.createElement('div');
-    const g = s.ghost = document.createElement('div'), tg = s.tag = document.createElement('div'), pl = s.pill = document.createElement('button'), bd = s.band = document.createElement('div');
+    const g = s.ghost = document.createElement('div'), tg = s.tag = document.createElement('div'), pl = s.pill = makeLine(), bd = s.band = document.createElement('div');
     o.className = 's-point'; o.setAttribute('aria-hidden', 'true');
     g.className = 's-point-at'; g.setAttribute('aria-hidden', 'true');
     tg.className = 's-point-tag'; tg.setAttribute('aria-hidden', 'true');
     bd.className = 's-point-band'; bd.setAttribute('aria-hidden', 'true');
-    pl.type = 'button'; pl.className = 's-point-off'; pl.inert = true;
     pl.addEventListener('click', () => post({ type: 'reveal', ...(s.working && !s.draft ? { note: s.notes.find((n) => n.sent)?.id } : {}) }));
     st.className = 'k-sr'; st.setAttribute('role', 'status'); st.setAttribute('aria-live', 'polite');
     document.body.append(o, g, tg, bd, pl, st);
