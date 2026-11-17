@@ -93,6 +93,7 @@ export default function AppView() {
   const asked = useRef<string | null>(null);
   const handsOn = useRef(0);
   const frame = useRef<HTMLIFrameElement | null>(null);
+  const deviceEl = useRef<HTMLDivElement>(null);   // the device the app is shown in, there when the frame is not (what pointing draws round "this page", and its line over the frame)
   // why pointing into the app is off (read when it is needed: the time since the frame loaded counts)
   const covered = !!ch.comparing && !asleep;
   const pointOff = () => asleep ? (down ? 'The preview isn’t answering, so you can’t point at the app.' : 'The preview is asleep. Wake it to point at the app.')
@@ -125,7 +126,7 @@ export default function AppView() {
   useEffect(() => {
     pointApp({
       frame: () => frame.current,
-      device: () => frame.current?.closest<HTMLElement>('.k-deviceframe__device') ?? null,
+      device: () => deviceEl.current,
       bridge: () => now.current.bridge,
       page: () => now.current.shown,
       off: () => now.current.off(),
@@ -282,7 +283,7 @@ export default function AppView() {
         </button>
       </div>
       <div className="k-deviceframe__ground">
-        <div className="k-deviceframe__device">
+        <div className="k-deviceframe__device" ref={deviceEl}>
           <span className="k-deviceframe__edge" aria-hidden="true"><i /></span>
           <div className="k-deviceframe__screen" data-cinder-perch="center">
             {up ? (

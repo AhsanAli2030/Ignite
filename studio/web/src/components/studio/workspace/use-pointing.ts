@@ -276,9 +276,9 @@ function makePointer(ui: Ui) {
   }
   /** The line over the frame sits at its top, or at its bottom for a part that is below. */
   function placePill() {
-    const p = s.pill!, b = frameBox();
-    if (!b || !p.hasAttribute('data-on')) return;
-    const v = visible(b.f);
+    const p = s.pill!, el = s.app?.frame() ?? s.app?.device();   // the frame, or, while there is none (the preview is starting or does not answer), the device it will be shown in
+    if (!el || !p.hasAttribute('data-on')) return;
+    const v = visible(el);
     p.style.transform = `translate3d(${Math.round(v.l + (v.r - v.l - p.offsetWidth) / 2)}px,${Math.round(p.dataset.kind === 'away' && s.edge === 'below' ? v.b - 12 - p.offsetHeight : v.t + 12)}px,0)`;
   }
   /**
@@ -580,13 +580,15 @@ function makePointer(ui: Ui) {
       return;
     }
     if (m.type !== 'over' || (m.n && m.n < s.n)) return;
-    if (m.hit.outside) return;   // the pointer is not in the app: nothing is under it
-    if (s.draft && m.n === s.wn) { openDraft(m.hit); return; }   // the answer to a crumb: the selection is another element
+    if (m.hit.outside || s.press?.box || s.touch?.box) return;   // the pointer is not in the app (nothing is under it), or draws a box (what it passed over is not lit)
+    if (s.draft && m.n && m.n === s.wn) { openDraft(m.hit); return; }   // the answer to a crumb: the selection is another element (an answer with no `n` is the page scrolling under the pointer)
     clearTimeout(s.waitTimer); s.wait = 0;
     if (s.aiming || carrying()) {
       const h = m.hit;
       if (h.wrapped && s.pieces?.length) { leaveApp(); setLit(s.pieces[s.dir > 0 ? 0 : s.pieces.length - 1]); s.pieces = null; return; }
-      s.pieces = null; lit(h);
+      s.pieces = null;
+      const sel = s.draft?.hit.element?.rect, there = h.element?.rect;
+      lit(sel && there && sel.every((v, i) => Math.abs(v - there[i]) < 1) ? null : h);   // what the note is already about needs no name tag over it
     }
   };
   /** Up and down: the element around the one lit, and back. */
@@ -753,7 +755,7 @@ function makePointer(ui: Ui) {
       s.px = e.clientX; s.py = e.clientY;
       const pr = s.press;
       if (pr && e.pointerId === pr.id) {
-        if (!pr.box && Math.hypot(e.clientX - pr.x, e.clientY - pr.y) >= DRAG_PX) { pr.box = true; s.dragged = true; if (s.hit) leaveApp(); }
+        if (!pr.box && Math.hypot(e.clientX - pr.x, e.clientY - pr.y) >= DRAG_PX) { pr.box = true; s.dragged = true; leaveApp(); }   // the app is asked to let go of what the pointer lit, whether or not its answer is here yet
         if (pr.box) { band(pr.x, pr.y, e.clientX, e.clientY); return; }
       }
       if (s.aiming && s.touch && drag(e)) return;
@@ -781,7 +783,7 @@ function makePointer(ui: Ui) {
         aimAt(d.clientX, d.clientY);
         if (inApp) {
           s.touch = { id: d.pointerId, x: d.clientX, y: d.clientY, at: performance.now(), vx: 0, vy: 0, far: 0, x0: d.clientX, y0: d.clientY, box: false };
-          s.touch.hold = setTimeout(() => { if (s.touch && !s.dragged) { s.touch.box = true; s.dragged = true; if (s.hit) leaveApp(); navigator.vibrate?.(8); band(s.touch.x0, s.touch.y0, s.touch.x0, s.touch.y0); } }, HOLD_MS);   // held still: the finger draws a box
+          s.touch.hold = setTimeout(() => { if (s.touch && !s.dragged) { s.touch.box = true; s.dragged = true; leaveApp(); navigator.vibrate?.(8); band(s.touch.x0, s.touch.y0, s.touch.x0, s.touch.y0); } }, HOLD_MS);   // held still: the finger draws a box
           const b = frameBox(); if (b) { const [fx, fy] = toFrame(b.r, b.k, d.clientX, d.clientY); post({ type: 'scroll', x: fx, y: fy, dx: 0, dy: 0 }); }   // a page still gliding stops under the finger
         }
       } else if (inApp && d.button === 0) s.press = { id: d.pointerId, x: d.clientX, y: d.clientY, box: false };
