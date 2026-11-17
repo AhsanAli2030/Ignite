@@ -1,0 +1,65 @@
+/* The characters' page (characters-view.tsx; spec 2026-11-18-studio-characters-design.md §1): layout only, on its own classes. The 3D characters are drawn on one
+   clear canvas that covers the whole window (lineup.ts): there is no card, frame or ground drawn for any of them, and nothing holds one that is picked up. */
+.s-chars { width: 100%; max-width: 1120px; margin: 0 auto; padding: var(--space-12) var(--space-10) var(--space-16); display: flex; flex-direction: column; }
+.s-chars__head { display: flex; flex-direction: column; gap: var(--space-2); }
+.s-chars__title { margin: 0; font: 500 32px/38px var(--font-sans); letter-spacing: -.02em; color: var(--ink); }
+.s-chars__sub { margin: 0; max-width: 56ch; font: 400 15px/22px var(--font-sans); color: var(--text-secondary); text-wrap: pretty; }
+
+/* the canvas: the whole window, over the page and under its menus and dialogs. It takes no pointer: the buttons under it do */
+.s-chars__canvas { position: fixed; inset: 0; width: 100vw; height: 100vh; z-index: var(--layer-cinder, 30); pointer-events: none; }
+
+/* the line: four places side by side */
+.s-chars__line { position: relative; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); margin-top: var(--space-4); }
+.s-chars__line[data-drawn="no"] { grid-template-columns: minmax(0, 260px); justify-content: center; }
+/* the name of the one being shown, very large, behind where they stand (the characters are drawn over it). The one loud thing on the page that is not a character */
+.s-chars__back {
+  position: absolute; left: 50%; bottom: 46px; translate: -50% 0; z-index: 0; pointer-events: none; white-space: nowrap; user-select: none;
+  font: 600 clamp(120px, 21vw, 300px)/.8 var(--font-sans); letter-spacing: -.055em; color: color-mix(in srgb, var(--ink) 7%, transparent);
+  animation: s-chars-back var(--dur-enter) var(--ease-out);
+}
+@keyframes s-chars-back { from { opacity: 0; translate: -50% 10px; } }
+@media (prefers-reduced-motion: reduce) { .s-chars__back { animation: none; } }
+/* a place: nothing is drawn but the name under where the character stands. The button is the whole column, so the character itself is what is pressed */
+.s-chars__place {
+  position: relative; z-index: 1; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 2px; min-width: 0; height: 372px; padding: 0 var(--space-2) var(--space-2);
+  border: 0; border-radius: var(--radius-xl); background: none; color: inherit; font: inherit; cursor: grab; touch-action: pan-y; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent;
+}
+.s-chars__place:active { cursor: grabbing; }
+.s-chars__place[data-character="cinder"] { cursor: pointer; }
+.s-chars__place:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+.s-chars__name { margin-top: 22px; font: 600 15px/22px var(--font-sans); color: var(--text-muted); transition: color var(--dur-base) ease; }
+.s-chars__made { font: 400 13px/18px var(--font-sans); color: var(--text-muted); }
+.s-chars__place[data-shown] .s-chars__name { color: var(--ink); }
+/* the one in use: a short line under its name, the only mark */
+.s-chars__place[data-mine] .s-chars__name { box-shadow: 0 2px 0 0 currentColor; }
+/* Cinder is drawn flat by Kiln: it stands where the others stand, on the same line, and comes forward as they do */
+.s-chars__flat { display: grid; place-items: end center; flex: 1; margin-bottom: -6px; transition: transform var(--dur-enter) var(--ease-out); transform-origin: 50% 100%; }
+.s-chars__place[data-shown] .s-chars__flat { transform: scale(1.4); }
+@media (prefers-reduced-motion: reduce) { .s-chars__flat, .s-chars__name { transition: none; } }
+
+/* who the one brought forward is: its words on the left, its manner measured on the right */
+.s-chars__who { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: var(--space-12); align-items: start; margin-top: var(--space-6); padding-top: var(--space-6); box-shadow: inset 0 1px 0 0 var(--line); min-height: 168px; }
+.s-chars__words { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-2); min-width: 0; }
+.s-chars__whoname { display: flex; align-items: baseline; flex-wrap: wrap; gap: 0 var(--space-3); margin: 0; font: 600 24px/32px var(--font-sans); letter-spacing: -.015em; color: var(--ink); }
+.s-chars__whomade { font: 400 15px/22px var(--font-sans); letter-spacing: 0; color: var(--text-muted); }
+.s-chars__wholine { margin: 0; max-width: 52ch; font: 400 15px/22px var(--font-sans); color: var(--text-secondary); text-wrap: pretty; }
+.s-chars__use { margin-top: var(--space-3); }
+.s-chars__inuse { display: inline-flex; align-items: center; height: 36px; margin: var(--space-3) 0 0; font: 500 14px/20px var(--font-sans); color: var(--text-muted); }
+.s-chars__meters { display: grid; row-gap: 10px; margin: 6px 0 0; }
+.s-chars__meter { display: grid; grid-template-columns: 64px auto; align-items: center; column-gap: var(--space-4); }
+.s-chars__meter > dt { font: 400 13px/18px var(--font-sans); color: var(--text-secondary); }
+.s-chars__meter > dd { display: flex; gap: 4px; margin: 0; }
+.s-chars__meter i { display: block; width: 22px; height: 6px; border-radius: 3px; background: var(--line-strong); transition: background-color var(--dur-base) ease; }
+.s-chars__meter i[data-on] { background: var(--ink); }
+@media (prefers-reduced-motion: reduce) { .s-chars__meter i { transition: none; transition-delay: 0ms !important; } }
+.s-chars__only { margin: var(--space-6) 0 0; font: 400 13px/18px var(--font-sans); color: var(--text-muted); text-align: center; }
+
+/* narrow: two to a row, two rows (each row has its own line to stand on); the words, the button and the measures under them */
+@media (max-width: 760px) {
+  .s-chars { padding: var(--space-8) var(--space-4) var(--space-12); }
+  .s-chars__title { font-size: 24px; line-height: 30px; letter-spacing: -.015em; }
+  .s-chars__line { grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: var(--space-2); }
+  .s-chars__place { height: 236px; }
+  .s-chars__back { bottom: auto; top: 96px; font-size: clamp(84px, 30vw, 140px); }
+  .s-chars__who { grid-template-columns: minmax(0, 1fr); row-gap: var(--space-6); }
+}

@@ -102,6 +102,7 @@ function PageMenu({ onClose }: { onClose: () => void }) {
         <Row icon="eye" label={detail === 'technical' ? 'Switch to Simple' : 'Switch to Technical'} end={<Kbds keys={['⇧', '⌘', 'T']} />} onSelect={run(() => setDetail(detail === 'technical' ? 'simple' : 'technical'))} />
         <Row icon={resolvedTheme === 'light' ? 'moon' : 'sun'} label={resolvedTheme === 'light' ? 'Use the dark theme' : 'Use the light theme'} onSelect={run(() => setTheme(resolvedTheme === 'light' ? 'dark' : 'light'))} />
         {path !== '/' && <Row icon="house" label="Go to Home" onSelect={run(() => router.push('/'))} />}
+        {path !== '/characters' && <Row icon="user-circle" label="Choose your character" onSelect={run(() => router.push('/characters'))} />}
         {hasRole('ADMIN') && path !== '/settings' && <Row icon="gear-six" label="Open Settings" onSelect={run(() => router.push('/settings'))} />}
       </Command.Group>
       <Projects projects={(projects ?? []).filter((x) => x.status !== 'ARCHIVED')} detail={detail} open={(x) => run(() => router.push(homeHref(x)))()} />

@@ -1,0 +1,47 @@
+'use client';
+
+/**
+ * Which character is the person's (docs/superpowers/specs/2026-11-18-studio-characters-design.md §4): kept in this browser, read by the page's
+ * character (hooks/use-cinder.ts) and chosen on /characters. `ponytail`: per browser, not per account; a column on the user is the upgrade if
+ * people expect it to follow them to another device.
+ */
+import { useSyncExternalStore } from 'react';
+
+export const CHARACTERS = ['gather', 'clinker', 'bisque', 'cinder'] as const;
+export type Character = (typeof CHARACTERS)[number];
+export const CHARACTER_KEY = 'studio-character';
+/** The older switch: `'cinder'` there kept the creature off every page, and still does until a character is chosen. */
+const BODY_KEY = 'studio-body';
+const DEFAULT: Character = 'gather';
+
+const isCharacter = (v: unknown): v is Character => (CHARACTERS as readonly unknown[]).includes(v);
+
+/** The person's character: the one chosen, else Cinder where the older switch says so, else Gather. Storage that cannot be read: Gather. */
+export function readCharacter(): Character {
+  try {
+    const v = localStorage.getItem(CHARACTER_KEY);
+    if (isCharacter(v)) return v;
+    return localStorage.getItem(BODY_KEY) === 'cinder' ? 'cinder' : DEFAULT;
+  } catch { return DEFAULT; }
+}
+
+const subs = new Set<() => void>();
+/** Told when the choice changes, here or in another tab. Returns how to stop being told. */
+export function onCharacter(f: () => void): () => void {
+  const other = (e: StorageEvent) => { if (e.key === CHARACTER_KEY || e.key === BODY_KEY || e.key === null) f(); };
+  subs.add(f);
+  window.addEventListener('storage', other);
+  return () => { subs.delete(f); window.removeEventListener('storage', other); };
+}
+
+/** Makes `name` the person's character, everywhere this browser has Studio open. False when the browser would not keep it. */
+export function chooseCharacter(name: Character): boolean {
+  try {
+    localStorage.setItem(CHARACTER_KEY, name);
+    localStorage.removeItem(BODY_KEY);   // the choice is the one place it is said now
+  } catch { return false; }
+  subs.forEach((f) => f());
+  return true;
+}
+
+export const useCharacter = (): Character => useSyncExternalStore(onCharacter, readCharacter, () => DEFAULT);
