@@ -16,6 +16,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { waitForHttp } from './client';
 import type { AppModel } from './model';
+import { localBin } from './local-bin';
 
 export function readEnvUrl(root: string): string {
   const env = readFileSync(join(root, 'api', '.env'), 'utf8');
@@ -118,14 +119,17 @@ export function withDatabase(url: string, db: string): string {
 /** Only a database this run made, by the name it gave it: never one that holds anyone's data. */
 export async function dropThrowaway(root: string, url: string, name: string): Promise<void> {
   if (!/^[a-z0-9-]+_proof_[a-z0-9]+$/.test(name)) throw new Error(`refusing to drop "${name}": not a proof database`);
-  await execa('npx', ['prisma', 'db', 'execute', '--stdin'], { cwd: join(root, 'api'), env: { ...process.env, DATABASE_URL: url }, input: `DROP DATABASE \`${name}\`;`, stdout: 'ignore', stderr: 'inherit' });
+  const drop = localBin(join(root, 'api'), 'prisma', ['db', 'execute', '--stdin']);
+  await execa(drop.cmd, drop.args, { cwd: join(root, 'api'), env: { ...process.env, DATABASE_URL: url }, input: `DROP DATABASE \`${name}\`;`, stdout: 'ignore', stderr: 'inherit' });
 }
 
 /** Push the app's schema into `url` (a new proof database) and load its seed. */
 export async function pushAndSeed(root: string, url: string): Promise<void> {
   const env = { ...process.env, DATABASE_URL: url };
-  await execa('npx', ['prisma', 'db', 'push'], { cwd: join(root, 'api'), env, stdout: 'ignore', stderr: 'inherit' });
-  await execa('npx', ['tsx', 'prisma/seed.ts'], { cwd: join(root, 'api'), env, stdout: 'ignore', stderr: 'inherit' });
+  const push = localBin(join(root, 'api'), 'prisma', ['db', 'push']);
+  await execa(push.cmd, push.args, { cwd: join(root, 'api'), env, stdout: 'ignore', stderr: 'inherit' });
+  const seed = localBin(join(root, 'api'), 'tsx', ['prisma/seed.ts']);
+  await execa(seed.cmd, seed.args, { cwd: join(root, 'api'), env, stdout: 'ignore', stderr: 'inherit' });
 }
 
 export interface ThrowawayApi {

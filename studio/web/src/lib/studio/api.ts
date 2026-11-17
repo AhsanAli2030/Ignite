@@ -69,6 +69,10 @@ export const keys = {
 /** The check of every page as every role that runs after a build is ready: what a person would trip over. */
 export type JobQa = {
   status: 'none' | 'running' | 'done' | 'failed';
+  /** While running: the main journeys first (complex apps), then every page. */
+  step?: 'journeys' | 'pages';
+  /** A complex app's main journeys played through its screens, after Ready. */
+  journeys?: { passed?: number; failed?: number; failing?: string[]; error?: string; seconds?: number };
   visits?: number;
   seconds?: number;
   issues?: { level: 'error' | 'warn'; who: string; page: string; what: string }[];

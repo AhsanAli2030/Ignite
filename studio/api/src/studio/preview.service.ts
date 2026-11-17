@@ -100,7 +100,9 @@ export class PreviewService implements OnModuleInit, OnApplicationShutdown {
     writeFileSync(path.join(previewDir(), `${slug}.json`), JSON.stringify(p));
     const timeout = opts.timeoutMs ?? 4 * 60_000;
     const stop = () => !!opts.stop?.() || !alive(p.pid);
-    const ok = (await waitHttp(`http://localhost:${apiPort}/apis/v1/health`, timeout, stop)) && (await waitHttp(`http://localhost:${webPort}/`, timeout, stop));
+    // the API and the website waited for side by side: the home page compiles while the API compiles
+    const [apiUp, webUp] = await Promise.all([waitHttp(`http://localhost:${apiPort}/apis/v1/health`, timeout, stop), waitHttp(`http://localhost:${webPort}/`, timeout, stop)]);
+    const ok = apiUp && webUp;
     if (!ok) {
       const tail = this.logTail(slug);
       await this.stop(slug);
@@ -108,7 +110,31 @@ export class PreviewService implements OnModuleInit, OnApplicationShutdown {
     }
     this.probes.delete(webPort);
     void this.snap(slug, webPort);
+    void this.warm(slug, webPort);
     return { ok: true, logTail: '' };
+  }
+
+  /**
+   * Every page of the app opened once in the background, three at a time, as soon as it answers: the dev server
+   * compiles a page on its first visit (3–10 s each), so the person's first clicks, and the check after Ready, find
+   * them compiled. A record's page is opened with a made-up id: the page compiles all the same.
+   */
+  private async warm(slug: string, webPort: number) {
+    let paths: string[] = [];
+    try {
+      const m = JSON.parse(readFileSync(path.join(REPO, 'specs', slug, `${slug}.manifest.json`), 'utf8')) as { frontend?: { pages?: { path?: string }[] } };
+      paths = [...new Set((m.frontend?.pages ?? []).map((p) => p.path).filter((p): p is string => typeof p === 'string' && p !== '/').map((p) => p.replace(/\[[^\]]+\]/g, '0')))];
+    } catch {
+      return;
+    }
+    const queue = [...paths];
+    const one = async () => {
+      for (let p = queue.shift(); p !== undefined; p = queue.shift()) {
+        if (!this.running.has(slug)) return;
+        await fetch(`http://localhost:${webPort}${p}`, { signal: AbortSignal.timeout(60_000) }).catch(() => undefined);
+      }
+    };
+    await Promise.all([one(), one(), one()]);
   }
 
   /**

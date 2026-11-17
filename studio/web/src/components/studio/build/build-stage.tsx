@@ -14,7 +14,7 @@ import { AgentLanes } from '@/components/studio/agent-lanes';
 import { Dots, Eyebrow, Meter, ago, duration } from '@/components/studio/primitives';
 import { tokens, usd } from '@/components/studio/usage/usage-view';
 import { CopyButton } from '@/components/studio/preview/copy';
-import { apiUrl, useJobQa, useRequestChange } from '@/lib/studio/api';
+import { apiUrl, useJobQa, useRequestChange, type JobQa } from '@/lib/studio/api';
 import type { Job, Project } from '@/lib/mock/studio/schemas';
 import { cn } from '@/lib/utils';
 import { STAGES, progressOf, stageLine, type BuildPage, type BuildState } from './build-state';
@@ -32,9 +32,60 @@ const roleWords = (r?: string) => (r ? r.split('|').map((x) => human(x.replace(/
  */
 function PageCheck({ job, slug, titles }: { job: Job; slug: string; titles: Map<string, string> }) {
   const qa = useJobQa(job.id, job.status === 'PASSED', job.endedAt).data;
+  if (!qa || qa.status === 'none') return null;
+  return (
+    <div className="space-y-2.5">
+      {qa.status === 'running' && qa.step === 'journeys' ? (
+        <p className="flex items-center gap-2 text-[0.8125rem] text-muted-foreground"><Dots className="text-primary" /> Playing the main journeys through the real screens…</p>
+      ) : (
+        <>
+          <Journeys qa={qa} slug={slug} />
+          <Pages qa={qa} slug={slug} titles={titles} />
+        </>
+      )}
+    </div>
+  );
+}
+
+/** A complex app's main journeys, played through its real screens after Ready: how many work, and the ones that don't. */
+function Journeys({ qa, slug }: { qa: JobQa; slug: string }) {
   const fix = useRequestChange(slug);
-  if (!qa) return null;
-  if (qa.status === 'none') return null;
+  const j = qa.journeys;
+  if (!j) return null;
+  if (j.error || j.passed === undefined) return <p className="text-[0.8125rem] text-faint">The main journeys couldn’t be played this time.</p>;
+  const total = (j.passed ?? 0) + (j.failed ?? 0);
+  const failing = j.failing ?? [];
+  if (!failing.length) {
+    return (
+      <p className="flex items-center gap-2 text-[0.8125rem] text-muted-foreground">
+        <Check className="size-3.5 text-success" /> All {total} main journeys work through the real screens
+      </p>
+    );
+  }
+  const ask = `Studio played the app's main journeys through its real screens and ${failing.length === 1 ? 'one doesn’t' : `${failing.length} don’t`} work yet. Make ${failing.length === 1 ? 'it' : 'them'} work:\n${failing.slice(0, 12).map((f) => `- ${f}`).join('\n')}`;
+  return (
+    <div className="space-y-2.5 rounded-lg border border-warning/30 bg-warning-soft/40 p-3">
+      <p className="flex items-center gap-2 text-[0.8125rem] font-medium text-foreground">
+        <AlertTriangle className="size-3.5 text-warning" /> {j.passed} of {total} main journeys work through the real screens
+      </p>
+      <ul className="space-y-1 text-[0.8125rem] text-muted-foreground">
+        {failing.slice(0, 5).map((f, i) => <li key={i} className="min-w-0 truncate">Doesn’t work on screen yet: <span className="text-foreground/85">{f}</span></li>)}
+        {failing.length > 5 && <li className="text-faint">and {failing.length - 5} more</li>}
+      </ul>
+      {fix.isSuccess ? (
+        <p className="text-[0.8125rem] text-muted-foreground">Fixing — follow it in the <Link href={`/p/${slug}/preview`} className="underline underline-offset-2">Preview</Link>.</p>
+      ) : (
+        <button type="button" onClick={() => fix.mutate(ask)} disabled={fix.isPending} className="inline-flex h-8 items-center gap-1.5 rounded-md border border-border-strong px-3 text-[0.8125rem] hover:bg-muted disabled:opacity-50">
+          {fix.isPending ? <Loader2 className="size-3.5 animate-spin" /> : null} Fix {failing.length === 1 ? 'it' : 'them'}
+        </button>
+      )}
+    </div>
+  );
+}
+
+/** Every page opened as each demo account and as a visitor. */
+function Pages({ qa, slug, titles }: { qa: JobQa; slug: string; titles: Map<string, string> }) {
+  const fix = useRequestChange(slug);
   if (qa.status === 'running') {
     return <p className="flex items-center gap-2 text-[0.8125rem] text-muted-foreground"><Dots className="text-primary" /> Opening every page as each person who uses it…</p>;
   }

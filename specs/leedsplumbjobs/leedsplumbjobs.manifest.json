@@ -1,0 +1,1251 @@
+{
+  "version": 2,
+  "app": {"name": "leedsplumbjobs", "title": "Leeds Plumb Jobs", "description": "Job management for a Leeds plumbing firm: the office dispatches jobs, plumbers work them from their phones, and the office invoices and tracks payment.", "currency": "GBP", "locale": "en-GB", "timezone": "Europe/London", "dev": {"webPort": 5690, "apiPort": 5691}},
+  "backend": {
+    "roles": [
+      {"name": "OFFICE", "label": "Office", "staff": true, "description": "Takes calls, creates jobs, assigns plumbers and time slots, raises invoices and records payment."},
+      {"name": "PLUMBER", "label": "Plumber", "staff": true, "description": "Sees their own day on their phone, marks arrival, adds notes, photos, parts and hours, and gets the customer's signature."},
+      {"name": "OWNER", "label": "Owner", "staff": true, "description": "Runs the firm: watches revenue, unpaid invoices and each plumber's workload, and can see every job."}
+    ],
+    "entities": [
+      {
+        "model": "PlumberProfile",
+        "label": ["name"],
+        "fields": {"user": {"relation": "User", "onDelete": "SetNull", "optional": true, "unique": true}, "name": "string", "mobile": "phone", "vanRegistration": "string?", "active": "boolean=true"},
+        "api": {"list": "OFFICE|OWNER|PLUMBER", "detail": "OFFICE|OWNER|PLUMBER", "create": "OFFICE|OWNER", "update": "OFFICE|OWNER", "delete": "OWNER"},
+        "ui": {"list": ["name", "mobile", "vanRegistration", "active"], "form": ["name", "mobile", "vanRegistration", "active"], "search": ["name", "mobile"]}
+      },
+      {
+        "model": "Customer",
+        "label": ["name"],
+        "fields": {"code": "string!unique?", "name": "string", "phone": "phone", "email": "email?", "address": "string?", "notes": "text?"},
+        "system": ["code"],
+        "numbering": {"field": "code", "prefix": "CUS-", "pad": 4, "start": 1},
+        "api": {"list": "OFFICE|OWNER|PLUMBER", "detail": "OFFICE|OWNER|PLUMBER", "create": "OFFICE", "update": "OFFICE", "delete": "OFFICE"},
+        "ui": {"list": ["code", "name", "phone", "address"], "form": ["name", "phone", "email", "address", "notes"], "search": ["name", "phone", "address"]}
+      },
+      {
+        "model": "Job",
+        "audit": true,
+        "label": ["reference"],
+        "fields": {
+          "reference": "string!unique",
+          "customer": {"relation": "Customer", "onDelete": "Restrict", "inverse": "jobs"},
+          "address": "string",
+          "problem": "text",
+          "urgency": {"values": ["EMERGENCY", "URGENT", "ROUTINE"], "default": "ROUTINE"},
+          "plumber": {"relation": "PlumberProfile", "onDelete": "SetNull", "optional": true, "inverse": "jobs"},
+          "slotStart": "datetime?",
+          "slotEnd": "datetime?",
+          "assignedAt": "datetime?",
+          "arrivedAt": "datetime?",
+          "workNotes": "text?",
+          "hoursWorked": "decimal(5,2)?",
+          "customerSignature": "signature?",
+          "signedByName": "string?",
+          "completedAt": "datetime?",
+          "cancelledAt": "datetime?",
+          "cancelReason": "text?"
+        },
+        "system": ["reference", "assignedAt", "cancelledAt", "completedAt", "arrivedAt"],
+        "numbering": {"field": "reference", "prefix": "JOB-", "pad": 5, "start": 1001},
+        "api": {"list": "OFFICE|OWNER|PLUMBER", "detail": "OFFICE|OWNER|PLUMBER", "create": "OFFICE", "update": "OFFICE|PLUMBER", "delete": "OWNER"},
+        "attachments": true,
+        "invariants": [
+          {
+            "test": {"any": [
+              {"$row.slotStart": {"isNull": true}},
+              {"$row.slotEnd": {"isNull": true}},
+              {"$row.slotEnd": {"gt": "$row.slotStart"}}
+            ]},
+            "message": "The slot must end after it starts"
+          }
+        ],
+        "ui": {
+          "list": ["reference", "customer", "address", "urgency", "plumber", "slotStart", "state"],
+          "form": ["customer", "address", "problem", "urgency", "plumber", "slotStart", "slotEnd", "workNotes", "hoursWorked", "customerSignature", "signedByName"],
+          "search": ["reference", "address", "problem"],
+          "filters": {}
+        }
+      },
+      {
+        "model": "JobPhoto",
+        "label": ["caption"],
+        "fields": {"job": {"relation": "Job", "onDelete": "Cascade", "inverse": "photos"}, "photo": "image", "caption": "string?"},
+        "api": {"list": "OFFICE|OWNER|PLUMBER", "detail": "OFFICE|OWNER|PLUMBER", "create": "OFFICE|PLUMBER", "update": "OFFICE|PLUMBER", "delete": "OFFICE|PLUMBER"},
+        "ui": {"list": ["job", "photo", "caption"], "form": ["job", "photo", "caption"], "search": ["caption"]}
+      },
+      {
+        "model": "JobPart",
+        "label": ["description"],
+        "fields": {"job": {"relation": "Job", "onDelete": "Cascade", "inverse": "parts"}, "description": "string", "quantity": "int=1", "unitCost": "money"},
+        "api": {"list": "OFFICE|OWNER|PLUMBER", "detail": "OFFICE|OWNER|PLUMBER", "create": "OFFICE|PLUMBER", "update": "OFFICE|PLUMBER", "delete": "OFFICE|PLUMBER"},
+        "invariants": [{"test": {"$row.quantity": {"gt": 0}}, "message": "Quantity must be at least 1"}],
+        "ui": {"list": ["job", "description", "quantity", "unitCost"], "form": ["job", "description", "quantity", "unitCost"], "search": ["description"]}
+      },
+      {
+        "model": "Invoice",
+        "label": ["number"],
+        "fields": {
+          "number": "string!unique",
+          "job": {"relation": "Job", "onDelete": "Restrict", "unique": true, "inverse": "invoice"},
+          "labour": "money=0",
+          "parts": "money=0",
+          "vat": "money=0",
+          "total": "money=0",
+          "issuedOn": "date?",
+          "paidOn": "date?"
+        },
+        "system": ["number", "labour", "parts", "vat", "total", "issuedOn", "paidOn"],
+        "numbering": {"field": "number", "prefix": "INV-", "pad": 4, "start": 1},
+        "api": {"list": "OFFICE|OWNER", "detail": "OFFICE|OWNER", "create": "OFFICE", "update": "OFFICE"},
+        "ui": {"list": ["number", "job", "issuedOn", "total", "paidOn"], "form": ["job"], "search": ["number"]}
+      }
+    ],
+    "auth": {"reset": true, "invite": {"by": "OFFICE|OWNER", "roles": "PLUMBER|OWNER|OFFICE"}, "twoFactor": true, "magicLink": false, "deleteAccount": true, "admin": "OWNER|OFFICE"}
+  },
+  "frontend": {
+    "theme": {"preset": "bold-tech", "font": "karla", "mode": "light", "radius": "lg"},
+    "brand": {"name": "Leeds Plumb Jobs", "tagline": "Every call, from the phone to paid", "logoIcon": "Wrench"},
+    "design": {
+      "colors": {"background": "#F3E4C6", "foreground": "#1E2624", "primary": "#07665A", "primaryForeground": "#FFFFFF", "card": "#FFF8E8", "muted": "#E7D6B4", "mutedForeground": "#585F5A", "accent": "#0A7C6C", "border": "#C9B78F", "dark": {
+        "background": "#131A16",
+        "foreground": "#EFEADD",
+        "primary": "#4FD0BC",
+        "primaryForeground": "#0C1514",
+        "card": "#1C2520",
+        "muted": "#26312B",
+        "mutedForeground": "#B3B9AE",
+        "accent": "#60D9C6",
+        "border": "#39463E"
+      }},
+      "typography": {"heading": "fredoka", "body": "karla", "headingWeight": 600, "headingCase": "normal", "headingTracking": "normal", "labels": "normal"},
+      "shape": {"corners": "rounded", "buttons": "pill", "shadows": "crisp", "radius": "xl"},
+      "spacing": "comfortable",
+      "header": {"layout": "classic", "logo": "wordmark"},
+      "footer": {"tone": "dark"},
+      "sections": {"align": "left"},
+      "console": {"nav": "topbar", "sidebar": "light"},
+      "account": {"nav": "tabs"},
+      "styles": {"pillAction": "rounded-full bg-primary text-primary-foreground px-6 py-3 font-medium hover:opacity-90", "pillOutline": "rounded-full border border-primary text-primary bg-transparent px-6 py-3 font-medium", "darkBand": "bg-foreground text-background", "paleBand": "bg-background text-foreground", "mutedBand": "bg-muted text-foreground", "hairlineCard": "rounded-2xl border border-border bg-card p-6", "figureLine": "text-4xl font-semibold tracking-tight leading-none text-foreground", "labelPlate": "text-xs font-medium text-muted-foreground", "ruledRow": "flex items-center justify-between border-b border-border py-4", "tightHeadline": "text-display font-semibold tracking-tight leading-none", "statusWords": "text-sm font-medium text-muted-foreground", "sideNote": "rounded-2xl bg-muted p-5 text-sm text-muted-foreground", "jobTag": "rounded-2xl border-2 border-foreground bg-card p-5 shadow-[4px_4px_0_0_var(--ds-foreground)]", "stampedRow": "flex items-center justify-between gap-3 rounded-2xl border-2 border-foreground bg-card px-4 py-3 shadow-[3px_3px_0_0_var(--ds-foreground)]", "pipeRule": "border-b-2 border-dashed border-border py-3", "urgentChip": "rounded-full bg-primary text-primary-foreground px-3 py-1 text-xs font-bold", "slotLabel": "text-xs font-bold uppercase tracking-wide text-muted-foreground", "vanNote": "rounded-2xl bg-muted p-4 text-sm text-foreground", "totalLine": "flex items-baseline justify-between border-t-2 border-foreground pt-3 text-xl font-bold", "queueCount": "text-sm font-bold text-primary"},
+      "elements": {
+        "pageHeader": {"variant": "standard", "parts": {
+          "title": "font-semibold tracking-tight leading-none text-foreground",
+          "lead": "text-muted-foreground"
+        }},
+        "card": {"variant": "poster", "parts": {
+          "root": "border-2 border-foreground bg-card rounded-2xl shadow-[4px_4px_0_0_var(--ds-foreground)]",
+          "title": "font-bold text-foreground"
+        }},
+        "status": {"variant": "pill", "parts": {"root": "text-xs font-medium"}},
+        "dataTable": {"variant": "grid", "parts": {
+          "head": "text-xs font-bold text-muted-foreground bg-muted",
+          "row": "border-b border-border",
+          "cell": "border border-border"
+        }},
+        "tabs": {"variant": "underline", "parts": {"tab": "font-bold"}},
+        "calendar": {"variant": "year", "parts": {"day": "rounded-md", "header": "font-bold text-foreground"}},
+        "gallery": {"variant": "carousel", "parts": {
+          "tile": "rounded-2xl border-2 border-foreground",
+          "caption": "text-sm text-muted-foreground"
+        }},
+        "schedule": {"variant": "grid", "parts": {
+          "event": "bg-primary text-primary-foreground rounded-xl font-bold",
+          "laneHead": "font-bold text-foreground"
+        }},
+        "map": {"variant": "full", "parts": {
+          "pin": "bg-primary text-primary-foreground",
+          "card": "border-2 border-foreground bg-card rounded-2xl"
+        }},
+        "chart": {"variant": "kpi", "parts": {"root": "border-2 border-foreground bg-card rounded-2xl", "title": "font-bold"}},
+        "figures": {"variant": "ruled", "parts": {
+          "value": "font-semibold tracking-tight text-foreground",
+          "label": "text-sm text-muted-foreground"
+        }},
+        "brand": {"variant": "name", "parts": {"wordmark": "font-semibold tracking-tight text-foreground"}},
+        "navLinks": {"variant": "tabs", "parts": {"link": "text-sm font-bold text-foreground"}},
+        "accountMenu": {"variant": "name", "face": "none", "panel": "dropdown", "signedOut": "button"},
+        "board": {"variant": "list", "parts": {
+          "column": "rounded-2xl bg-muted",
+          "card": "border-2 border-foreground bg-card rounded-xl"
+        }},
+        "gantt": {"variant": "lanes", "parts": {
+          "bar": "bg-primary text-primary-foreground rounded-full",
+          "lane": "border-b border-border"
+        }},
+        "attachments": {"variant": "inline", "parts": {
+          "chip": "rounded-full border-2 border-foreground bg-card text-sm font-bold",
+          "add": "text-primary font-bold"
+        }},
+        "notificationCenter": {"variant": "split", "parts": {"item": "border-b border-border", "unreadDot": "bg-primary"}},
+        "signaturePad": {"variant": "box", "parts": {
+          "frame": "border-2 border-dashed border-foreground bg-card rounded-2xl",
+          "baseline": "border-primary"
+        }}
+      },
+      "page": {"wide": "max-w-6xl mx-auto px-5 sm:px-8 py-10", "narrow": "max-w-xl mx-auto px-5 py-8"},
+      "density": "comfortable",
+      "emphasis": "primary"
+    },
+    "auth": {"signInPage": "sign-in", "landing": {"OFFICE": "dispatch-board", "PLUMBER": "my-day", "OWNER": "revenue"}},
+    "surfaces": {
+      "entry": {"layout": "storefront", "access": "public", "basePath": "/", "home": "sign-in", "chrome": {
+        "class": "min-h-screen flex flex-col bg-background",
+        "main": "flex-1",
+        "header": [
+          {"el": "headerBar", "variant": "sticky", "class": "bg-background", "children": [
+            {"el": "div", "class": "bg-foreground text-background", "children": [
+              {"el": "div", "class": "max-w-6xl mx-auto px-5 sm:px-8 py-1.5 flex items-center justify-between gap-3 text-xs font-bold", "children": [
+                {"el": "span", "text": "Job management for the firm's office and plumbers"},
+                {"el": "themeToggle", "variant": "text"}
+              ]}
+            ]},
+            {"el": "div", "class": "max-w-6xl mx-auto px-5 sm:px-8 py-5 flex items-end justify-between gap-4", "children": [
+              {"el": "brand", "variant": "stacked", "tagline": true},
+              {"el": "accountMenu", "variant": "name", "face": "none", "panel": "dropdown", "signedOut": "button", "label": "Sign in"}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "border-t-2 border-foreground mt-12", "children": [
+            {"el": "div", "class": "max-w-6xl mx-auto px-5 sm:px-8 py-8 grid gap-6 sm:grid-cols-[1fr_auto] items-start", "children": [
+              {"el": "div", "children": [
+                {"el": "p", "class": "@slotLabel", "text": "Staff only"},
+                {"el": "p", "class": "mt-2 text-sm text-muted-foreground max-w-md", "text": "Accounts are made by the office. Plumbers join from the invitation sent to their email."}
+              ]},
+              {"el": "footerLinks", "variant": "list", "columns": [
+                {"title": "Getting in", "lines": [
+                  {"label": "Sign in", "to": "sign-in"},
+                  {"label": "Locked out? Ask the office to send a reset link."}
+                ]}
+              ]}
+            ]}
+          ]}
+        ]
+      }},
+      "desk": {"layout": "console", "access": "OFFICE|OWNER", "basePath": "/desk", "home": "dispatch-board", "menu": "desk", "chrome": {
+        "frame": "tabs",
+        "class": "bg-background text-foreground",
+        "header": [
+          {"el": "headerBar", "variant": "sticky", "class": "bg-background border-b-2 border-foreground", "children": [
+            {"el": "div", "class": "max-w-6xl mx-auto px-5 sm:px-8 flex items-center justify-between gap-4 py-3", "children": [
+              {"el": "div", "class": "flex items-baseline gap-3", "children": [
+                {"el": "brand", "variant": "name"},
+                {"el": "span", "class": "@slotLabel hidden sm:inline", "text": "Office desk"}
+              ]},
+              {"el": "div", "class": "flex items-center gap-2", "children": [
+                {"el": "commandPalette", "placeholder": "Find a job or customer"},
+                {"el": "bell"},
+                {"el": "accountMenu", "variant": "name", "face": "none", "panel": "dropdown", "signedOut": "button"}
+              ]}
+            ]},
+            {"el": "div", "class": "max-w-6xl mx-auto px-5 sm:px-8", "children": [
+              {"el": "navLinks", "variant": "tabs", "menu": "desk", "phone": "scroll", "label": "Desk sections"}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "div", "class": "border-t-2 border-dashed border-border mt-12", "children": [
+            {"el": "div", "class": "max-w-6xl mx-auto px-5 sm:px-8 py-4 flex flex-wrap items-center justify-between gap-2 text-xs font-bold text-muted-foreground", "children": [
+              {"el": "span", "text": "Leeds Plumb Jobs · office desk"},
+              {"el": "themeToggle", "variant": "text"}
+            ]}
+          ]}
+        ]
+      }},
+      "field": {"layout": "account", "access": "PLUMBER", "basePath": "/field", "home": "my-day", "menu": "field", "chrome": {
+        "frame": "tabs",
+        "class": "bg-muted",
+        "main": "bg-background",
+        "header": [
+          {"el": "headerBar", "variant": "static", "class": "bg-muted text-foreground", "children": [
+            {"el": "div", "class": "mx-auto max-w-xl px-4 pt-3 pb-2", "children": [
+              {"el": "div", "class": "flex items-center justify-between gap-3", "children": [
+                {"el": "brand", "variant": "mark"},
+                {"el": "p", "class": "@slotLabel flex-1", "text": "Van kit · Leeds"},
+                {"el": "accountMenu", "variant": "name", "face": "none", "panel": "dropdown", "signedOut": "button"}
+              ]},
+              {"el": "div", "class": "@stampedRow mt-3 px-2 py-1", "children": [
+                {"el": "navLinks", "variant": "tabs", "menu": "field", "phone": "scroll", "label": "Your work", "class": "w-full"}
+              ]}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "div", "class": "mx-auto max-w-xl px-4 py-3 border-t-2 border-dashed border-border", "children": [
+            {"el": "p", "class": "@labelPlate", "text": "Hours and signatures save to the job as you go."}
+          ]}
+        ]
+      }}
+    },
+    "navbar": {"notifications": {"roles": "OFFICE|OWNER", "page": "desk-inbox"}, "account": {
+      "signedOut": [{"label": "Sign in", "page": "sign-in", "icon": "KeyRound"}],
+      "byRole": {"OFFICE": [{"label": "Your settings", "page": "desk-settings", "icon": "Settings"}], "OWNER": [{"label": "Your settings", "page": "desk-settings", "icon": "Settings"}], "PLUMBER": [{"label": "Your settings", "page": "field-settings", "icon": "Wrench"}]}
+    }},
+    "footer": {"note": "© Leeds Plumb Jobs"},
+    "menus": {
+      "desk": [
+        {"label": "Work", "items": [
+          {"label": "Dispatch", "page": "dispatch-board", "icon": "LayoutDashboard", "roles": "OFFICE", "badge": {"entity": "Job", "states": ["NEW"]}},
+          {"label": "Schedule", "page": "schedule", "icon": "CalendarClock", "roles": "OFFICE"},
+          {"label": "Revenue", "page": "revenue", "icon": "PoundSterling", "roles": "OWNER|OFFICE"},
+          {"label": "Jobs", "page": "jobs", "icon": "ClipboardList"},
+          {"label": "Customers", "page": "customers", "icon": "Users"},
+          {"label": "Invoices", "page": "invoices", "icon": "Receipt"},
+          {"label": "Plumbers", "page": "plumbers", "icon": "HardHat"},
+          {"label": "People", "page": "people", "icon": "UserCog"}
+        ]}
+      ],
+      "field": [
+        {"label": "Field", "items": [
+          {"label": "My day", "page": "my-day", "icon": "CalendarCheck"},
+          {"label": "Notifications", "page": "field-inbox", "icon": "Bell", "badge": "unread"}
+        ]}
+      ]
+    },
+    "labels": {
+      "entities": {"Customer": {"name": "Customer", "plural": "Customers", "icon": "Users"}, "Job": {"name": "Job", "plural": "Jobs", "icon": "ClipboardList"}, "JobPhoto": {"name": "Photo", "plural": "Job photos", "icon": "Camera"}, "JobPart": {"name": "Part used", "plural": "Parts used", "icon": "Cog"}, "Invoice": {"name": "Invoice", "plural": "Invoices", "icon": "Receipt"}, "PlumberProfile": {"name": "Plumber", "plural": "Plumbers", "icon": "HardHat"}},
+      "states": {"jobFlow": {
+        "NEW": {"text": "New", "tone": "info", "icon": "Phone"},
+        "ASSIGNED": {"text": "Assigned", "tone": "primary", "icon": "UserCheck"},
+        "ON_SITE": {"text": "On site", "tone": "warning", "icon": "MapPin"},
+        "COMPLETED": {"text": "Completed", "tone": "success", "icon": "CheckCircle"},
+        "INVOICED": {"text": "Invoiced", "tone": "info", "icon": "Receipt"},
+        "PAID": {"text": "Paid", "tone": "success", "icon": "BadgeCheck"},
+        "CANCELLED": {"text": "Cancelled", "tone": "muted", "icon": "XCircle"}
+      }},
+      "enums": {"Job.urgency": {
+        "EMERGENCY": {"text": "Emergency", "tone": "danger"},
+        "URGENT": {"text": "Urgent", "tone": "warning"},
+        "ROUTINE": {"text": "Routine", "tone": "neutral"}
+      }}
+    },
+    "pages": [
+      {"id": "sign-in", "surface": "entry", "path": "/", "title": "Sign in", "layout": "auth", "view": [
+        {"el": "div", "class": "relative min-h-screen flex items-center justify-center sm:justify-end px-5 sm:px-12 py-12", "children": [
+          {"el": "img", "src": "unsplash:1585704032915-c3400ca199e7", "alt": "A plumber fitting pipework under a sink", "eager": true, "width": 1920, "class": "absolute inset-0 h-full w-full object-cover"},
+          {"el": "div", "class": "@jobTag relative w-full max-w-md", "children": [
+            {"el": "div", "class": "flex items-center justify-between gap-3 border-b-2 border-dashed border-border pb-3", "children": [
+              {"el": "brand", "variant": "name"},
+              {"el": "span", "class": "@slotLabel", "text": "Leeds"}
+            ]},
+            {"el": "h1", "class": "text-title font-semibold tracking-tight mt-5", "text": "Sign in to today's jobs"},
+            {"el": "p", "class": "mt-2 text-sm text-muted-foreground", "text": "The office opens on the dispatch board, plumbers on their day, the owner on revenue."},
+            {"el": "div", "class": "mt-6", "children": [
+              {"el": "form", "action": {"auth": "signIn"}, "children": [
+                {"el": "field", "name": "email", "label": "Work email", "autoComplete": "email"},
+                {"el": "field", "name": "password", "label": "Password", "autoComplete": "current-password"},
+                {"el": "error"},
+                {"el": "button", "action": "submit", "class": "@pillAction w-full mt-2", "text": "Sign in", "pendingText": "Signing in…"}
+              ]}
+            ]},
+            {"el": "p", "class": "@sideNote mt-6", "text": "No account yet? The office sets one up for staff, and plumbers get an emailed invitation from the office."}
+          ]}
+        ]}
+      ]},
+      {"id": "dispatch-board", "surface": "desk", "path": "/desk", "title": "Dispatch board", "roles": "OFFICE", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Dispatch board", "lead": "Calls waiting for a plumber, finished jobs waiting for a bill, then every job by stage.", "actions": [{"label": "Log a call", "to": "job-new", "icon": "PhoneIncoming"}]},
+        {"el": "div", "class": "flex flex-wrap items-baseline gap-x-2 gap-y-1 mb-4", "children": [
+          {"el": "stat", "class": "@queueCount", "source": {"entity": "Job", "filter": {"state": ["NEW"]}}},
+          {"el": "span", "class": "@statusWords", "text": "waiting for a plumber and slot ·"},
+          {"el": "stat", "class": "@queueCount", "source": {"entity": "Job", "filter": {"state": ["COMPLETED"]}}},
+          {"el": "span", "class": "@statusWords", "text": "finished and waiting for an invoice"}
+        ]},
+        {"el": "section", "class": "space-y-3", "label": "Waiting for a plumber", "children": [
+          {
+            "el": "each",
+            "source": {"entity": "Job", "filter": {"state": ["NEW"]}, "sort": "createdAt:asc", "limit": 30},
+            "as": "j",
+            "live": 20,
+            "tag": "div",
+            "class": "space-y-3",
+            "children": [
+              {"el": "div", "class": "@stampedRow flex-wrap", "children": [
+                {"el": "div", "class": "min-w-0 flex-1", "children": [
+                  {"el": "div", "class": "flex flex-wrap items-center gap-2", "children": [
+                    {"el": "a", "class": "font-bold underline-offset-4 hover:underline", "to": {"page": "job", "params": {"id": "$j.id"}}, "text": "{$j.reference}"},
+                    {"el": "span", "class": "rounded-full border-2 border-foreground px-3 py-0.5 text-xs font-bold", "classIf": [{"when": {"$j.urgency": "EMERGENCY"}, "class": "@urgentChip border-primary"}], "text": "{$j.urgency}"},
+                    {"el": "span", "class": "@statusWords", "text": "{$j.customer}"}
+                  ]},
+                  {"el": "p", "class": "mt-1 truncate text-sm", "text": "{$j.address}"},
+                  {"el": "p", "class": "@labelPlate", "when": {"$j.plumber": {"isNull": false}}, "text": "{$j.plumber} · {datetime:$j.slotStart}"}
+                ]},
+                {"el": "div", "class": "flex flex-wrap gap-2", "children": [
+                  {"el": "a", "class": "@pillOutline px-4 py-2 text-sm", "to": {"page": "job-edit", "params": {"id": "$j.id"}}, "text": "Plumber & slot"},
+                  {
+                    "el": "button",
+                    "class": "@pillAction px-4 py-2 text-sm",
+                    "when": {"all": [
+                      {"$j.plumber": {"isNull": false}},
+                      {"$j.slotStart": {"isNull": false}},
+                      {"$j.slotEnd": {"isNull": false}}
+                    ]},
+                    "action": {"transition": "jobFlow.assign", "record": "$j"},
+                    "text": "Assign",
+                    "pendingText": "Assigning…"
+                  }
+                ]}
+              ]}
+            ],
+            "empty": [
+              {"el": "div", "class": "flex items-center gap-4 @vanNote", "children": [
+                {"el": "use", "view": "jobStamp"},
+                {"el": "p", "text": "No calls waiting. When the phone rings, log it with Log a call and it lands here."}
+              ]}
+            ]
+          }
+        ]},
+        {"el": "section", "class": "mt-8 space-y-3", "label": "Waiting for an invoice", "children": [
+          {"el": "h2", "class": "@slotLabel", "text": "Finished on site, not yet billed"},
+          {
+            "el": "each",
+            "source": {"entity": "Job", "filter": {"state": ["COMPLETED"]}, "sort": "completedAt:asc", "limit": 20},
+            "as": "c",
+            "live": 30,
+            "tag": "div",
+            "class": "space-y-2",
+            "children": [
+              {"el": "div", "class": "@pipeRule flex flex-wrap items-center justify-between gap-3", "children": [
+                {"el": "div", "class": "min-w-0", "children": [
+                  {"el": "a", "class": "font-bold hover:underline", "to": {"page": "job", "params": {"id": "$c.id"}}, "text": "{$c.reference} · {$c.customer}"},
+                  {"el": "p", "class": "@labelPlate", "text": "{$c.plumber} · finished {relative:$c.completedAt} · {decimal:$c.hoursWorked} h"}
+                ]},
+                {"el": "button", "class": "@pillAction px-4 py-2 text-sm", "action": {"transition": "jobFlow.invoice", "record": "$c"}, "text": "Raise invoice", "pendingText": "Raising…"}
+              ]}
+            ],
+            "empty": [
+              {"el": "p", "class": "@statusWords", "text": "Nothing to bill: every finished job has an invoice."}
+            ]
+          }
+        ]},
+        {"el": "section", "class": "mt-10", "label": "Every job by stage", "children": [
+          {"el": "h2", "class": "text-title font-semibold tracking-tight mb-3", "text": "Every job by stage"},
+          {"el": "board", "source": {"entity": "Job"}, "as": "b", "columns": ["NEW", "ASSIGNED", "ON_SITE", "COMPLETED", "INVOICED", "PAID"], "title": "{$b.reference} · {$b.customer}", "subtitle": "{$b.address}", "person": "$b.plumber", "due": "$b.slotStart", "tag": "urgency", "to": {"page": "job", "params": {"id": "$b.id"}}, "add": "job-new", "live": 20}
+        ]}
+      ]},
+      {"id": "schedule", "surface": "desk", "path": "/desk/schedule", "title": "Plumber schedule", "roles": "OFFICE", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Plumber schedule", "lead": "Drag a booked slot to move it to another time or another plumber. Jobs still waiting for a slot are listed underneath.", "actions": [{"label": "New job", "to": "job-new", "icon": "Plus"}]},
+        {
+          "el": "schedule",
+          "variant": "grid",
+          "view": "day",
+          "source": {"entity": "Job", "filter": {"state": ["NEW", "ASSIGNED", "ON_SITE", "COMPLETED"]}},
+          "start": "slotStart",
+          "end": "slotEnd",
+          "resource": "plumber",
+          "laneSource": {"entity": "PlumberProfile", "filter": {"where": {"active": true}}},
+          "laneTitle": "name",
+          "laneNote": "vanRegistration",
+          "open": 7,
+          "close": 19,
+          "skip": ["CANCELLED"],
+          "as": "j",
+          "title": "{$j.reference} · {$j.customer}",
+          "subtitle": "{$j.address}",
+          "to": {"page": "job", "params": {"id": "$j.id"}},
+          "live": 30,
+          "move": true,
+          "snap": 15,
+          "height": "65vh"
+        },
+        {"el": "section", "class": "mt-12", "children": [
+          {"el": "p", "class": "@queueCount", "children": [
+            {"el": "stat", "source": {"entity": "Job", "filter": {"state": ["NEW"]}}},
+            " waiting for a plumber and a slot"
+          ]},
+          {"el": "h2", "class": "text-title font-semibold tracking-tight mt-1 mb-5", "text": "Still to book"},
+          {
+            "el": "each",
+            "tag": "div",
+            "class": "flex flex-col gap-3",
+            "source": {"entity": "Job", "filter": {"state": ["NEW"]}, "sort": "createdAt:asc", "limit": 30},
+            "as": "n",
+            "live": 30,
+            "children": [
+              {"el": "div", "class": "@stampedRow", "children": [
+                {"el": "div", "class": "min-w-0", "children": [
+                  {"el": "p", "class": "font-bold", "text": "{$n.reference} · {$n.customer}"},
+                  {"el": "p", "class": "@statusWords truncate", "text": "{$n.urgency} · {$n.address}"}
+                ]},
+                {"el": "div", "class": "flex shrink-0 items-center gap-2", "children": [
+                  {"el": "a", "class": "@pillOutline px-4 py-2 text-sm", "to": {"page": "job-edit", "params": {"id": "$n.id"}}, "text": "Pick plumber and slot"},
+                  {"el": "button", "class": "@pillAction px-4 py-2 text-sm", "action": {"transition": "jobFlow.assign", "record": "$n"}, "text": "Assign", "pendingText": "Assigning…"}
+                ]}
+              ]}
+            ],
+            "empty": [
+              {"el": "emptyState", "icon": "CalendarCheck", "title": "Every job has a plumber and a slot", "text": "New calls will show here until they are booked in.", "action": {"label": "Log a new job", "to": "job-new"}, "variant": "dashed"}
+            ]
+          }
+        ]}
+      ]},
+      {"id": "jobs", "surface": "desk", "path": "/desk/jobs", "title": "All jobs", "roles": "OFFICE|OWNER", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Every job the firm has taken, from phone call to payment.", "actions": [{"label": "New job", "to": "job-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Job",
+          "search": true,
+          "rowLink": {"page": "job"},
+          "empty": "No jobs yet. Log the next phone call as a new job.",
+          "tabs": [
+            {"label": "All"},
+            {"label": "New", "state": ["NEW"]},
+            {"label": "Assigned", "state": ["ASSIGNED"]},
+            {"label": "On site", "state": ["ON_SITE"]},
+            {"label": "Completed", "state": ["COMPLETED"]},
+            {"label": "Invoiced", "state": ["INVOICED"]},
+            {"label": "Paid", "state": ["PAID"]},
+            {"label": "Cancelled", "state": ["CANCELLED"]}
+          ],
+          "facets": ["urgency"]
+        }}
+      ]},
+      {"id": "job-new", "surface": "desk", "path": "/desk/jobs/new", "title": "New job", "roles": "OFFICE", "layout": "narrow", "view": [
+        {"el": "pageHeader", "back": {"to": "jobs", "label": "All jobs"}, "lead": "Log a phone call as a job."},
+        {"el": "block", "block": {
+          "type": "form",
+          "entity": "Job",
+          "mode": "create",
+          "fields": ["customer", "address", "problem", "urgency", "plumber", "slotStart", "slotEnd", "workNotes", "hoursWorked", "customerSignature", "signedByName"],
+          "onSuccess": {"page": "jobs"}
+        }}
+      ]},
+      {"id": "job-edit", "surface": "desk", "path": "/desk/jobs/[id]/edit", "title": "Edit job", "roles": "OFFICE", "layout": "narrow", "load": {"r": {"entity": "Job", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "jobs", "label": "All jobs"}, "lead": "Correct or reschedule this job."},
+        {"el": "block", "block": {
+          "type": "form",
+          "entity": "Job",
+          "mode": "edit",
+          "record": "r",
+          "fields": ["customer", "address", "problem", "urgency", "plumber", "slotStart", "slotEnd", "workNotes", "hoursWorked", "customerSignature", "signedByName"],
+          "onSuccess": {"page": "jobs"}
+        }}
+      ]},
+      {"id": "job", "surface": "desk", "path": "/desk/jobs/[id]", "title": "Job {$page.job.reference}", "roles": "OFFICE|OWNER", "layout": "wide", "load": {"job": {"entity": "Job", "by": {"id": "$param.id"}, "live": 15}}, "view": [
+        {"el": "breadcrumbs", "variant": "back"},
+        {"el": "use", "view": "pipeRun"},
+        {"el": "article", "class": "@jobTag mt-6 p-0 overflow-hidden", "children": [
+          {"el": "header", "class": "flex flex-wrap items-center justify-between gap-3 border-b-2 border-foreground bg-muted px-6 py-4", "children": [
+            {"el": "div", "children": [
+              {"el": "p", "class": "@slotLabel", "text": "Job number"},
+              {"el": "p", "class": "text-2xl font-bold tracking-tight", "text": "{$page.job.reference}"}
+            ]},
+            {"el": "div", "class": "flex items-center gap-2", "children": [
+              {"el": "span", "class": "@urgentChip", "when": {"$page.job.urgency": ["EMERGENCY", "URGENT"]}, "text": "{$page.job.urgency}"},
+              {"el": "status", "value": "$page.job.state", "size": "lg"}
+            ]}
+          ]},
+          {"el": "div", "class": "px-6 py-6", "children": [
+            {"el": "h1", "class": "text-title font-semibold tracking-tight", "text": "{$page.job.address}"},
+            {"el": "p", "class": "mt-3 text-lede text-foreground", "text": "{$page.job.problem}"},
+            {"el": "p", "class": "mt-4 text-sm", "children": [
+              "For ",
+              {"el": "a", "class": "font-bold underline", "to": {"page": "customer", "params": {"id": "$page.job.customer.id"}}, "text": "{$page.job.customer}"}
+            ]}
+          ]},
+          {"el": "div", "class": "border-t-2 border-dashed border-border px-6 py-5", "children": [
+            {"el": "facts", "variant": "inline", "items": [
+              {"label": "Plumber", "value": "{$page.job.plumber}", "icon": "HardHat"},
+              {"label": "Slot", "value": "{datetime:$page.job.slotStart} – {time:$page.job.slotEnd}", "icon": "CalendarClock"},
+              {"label": "Arrived", "value": "{datetime:$page.job.arrivedAt}", "icon": "MapPin"},
+              {"label": "Hours worked", "value": "{decimal:$page.job.hoursWorked}", "icon": "Timer"},
+              {"label": "Completed", "value": "{datetime:$page.job.completedAt}", "icon": "CheckCircle"}
+            ]}
+          ]},
+          {"el": "div", "class": "grid gap-0 border-t-2 border-dashed border-border md:grid-cols-2", "children": [
+            {"el": "section", "class": "px-6 py-5", "children": [
+              {"el": "h2", "class": "@slotLabel mb-2", "text": "Work notes"},
+              {"el": "p", "class": "whitespace-pre-line", "when": {"$page.job.workNotes": {"isNull": false}}, "text": "{$page.job.workNotes}"},
+              {"el": "p", "class": "@statusWords", "when": {"$page.job.workNotes": {"isNull": true}}, "text": "The plumber hasn't written any notes yet."}
+            ]},
+            {"el": "section", "class": "border-t-2 border-dashed border-border px-6 py-5 md:border-l-2 md:border-t-0", "children": [
+              {"el": "h2", "class": "@slotLabel mb-2", "text": "Customer sign-off"},
+              {"el": "signaturePad", "record": "$page.job", "field": "customerSignature", "readOnly": true, "label": "Signed by {$page.job.signedByName}"}
+            ]}
+          ]}
+        ]},
+        {"el": "div", "class": "mt-6 flex flex-wrap items-center gap-3", "children": [
+          {"el": "button", "class": "@pillAction", "action": {"transition": "jobFlow.assign", "record": "$page.job"}, "text": "Assign to plumber", "pendingText": "Assigning…"},
+          {"el": "button", "class": "@pillAction", "action": {"transition": "jobFlow.invoice", "record": "$page.job"}, "text": "Raise invoice", "pendingText": "Raising…"},
+          {"el": "button", "class": "@pillAction", "action": {"transition": "jobFlow.markPaid", "record": "$page.job"}, "text": "Mark paid", "pendingText": "Saving…"},
+          {"el": "a", "class": "@pillOutline", "roles": "OFFICE", "to": {"page": "job-edit", "params": {"id": "$page.job.id"}}, "text": "Change plumber or slot"},
+          {"el": "button", "class": "@pillOutline", "action": {"transition": "jobFlow.cancel", "record": "$page.job"}, "text": "Cancel job", "pendingText": "Cancelling…"}
+        ]},
+        {"el": "p", "class": "@sideNote mt-4", "when": {"$page.job.state": "NEW"}, "text": "Set a plumber and a slot with Change plumber or slot, then Assign sends the job to their phone."},
+        {"el": "div", "class": "mt-10 grid gap-8 lg:grid-cols-5", "children": [
+          {"el": "section", "class": "lg:col-span-3", "children": [
+            {"el": "h2", "class": "text-xl font-semibold tracking-tight mb-3", "text": "Parts fitted"},
+            {
+              "el": "dataTable",
+              "source": {"entity": "JobPart", "filter": {"where": {"job": "$page.job"}}, "limit": 50},
+              "as": "pt",
+              "columns": [
+                {"label": "Part", "value": "{$pt.description}"},
+                {"label": "Qty", "value": "{$pt.quantity}", "align": "end"},
+                {"label": "Cost each", "value": "{money:$pt.unitCost}", "align": "end"}
+              ],
+              "to": {"page": "job-part", "params": {"id": "$pt.id"}},
+              "empty": "No parts recorded on this job."
+            },
+            {"el": "h2", "class": "text-xl font-semibold tracking-tight mt-8 mb-3", "text": "Invoice"},
+            {
+              "el": "each",
+              "tag": "div",
+              "source": {"entity": "Invoice", "filter": {"where": {"job": "$page.job"}}, "limit": 1},
+              "as": "inv",
+              "children": [
+                {"el": "a", "class": "@stampedRow", "to": {"page": "invoice", "params": {"id": "$inv.id"}}, "children": [
+                  {"el": "span", "children": [
+                    {"el": "strong", "text": "{$inv.number}"},
+                    {"el": "small", "class": "@statusWords block", "text": "Issued {date:$inv.issuedOn}"}
+                  ]},
+                  {"el": "span", "class": "text-right", "children": [
+                    {"el": "strong", "class": "text-xl", "text": "{money:$inv.total}"},
+                    {"el": "small", "class": "@statusWords block", "text": "Paid {date:$inv.paidOn}"}
+                  ]}
+                ]}
+              ],
+              "empty": [
+                {"el": "p", "class": "@vanNote", "text": "No invoice yet. Once the plumber completes the job, Raise invoice works it out from the hours and parts."}
+              ]
+            }
+          ]},
+          {"el": "section", "class": "lg:col-span-2", "children": [
+            {"el": "h2", "class": "text-xl font-semibold tracking-tight mb-3", "text": "Photos from site"},
+            {
+              "el": "each",
+              "tag": "div",
+              "class": "grid grid-cols-2 gap-3",
+              "source": {"entity": "JobPhoto", "filter": {"where": {"job": "$page.job"}}, "limit": 24},
+              "as": "ph",
+              "children": [
+                {"el": "a", "class": "block overflow-hidden rounded-2xl border-2 border-foreground bg-card", "to": {"page": "job-photo", "params": {"id": "$ph.id"}}, "children": [
+                  {"el": "img", "class": "aspect-square w-full object-cover", "src": "{$ph.photo.url}", "alt": "{$ph.caption}", "width": 300},
+                  {"el": "small", "class": "block truncate px-2 py-1 font-medium", "text": "{$ph.caption}"}
+                ]}
+              ],
+              "empty": [
+                {"el": "p", "class": "@sideNote", "text": "No photos yet. The plumber adds them from their phone on site."}
+              ]
+            },
+            {"el": "h2", "class": "text-xl font-semibold tracking-tight mt-8 mb-3", "text": "History"},
+            {"el": "block", "block": {"type": "timeline", "record": "job", "workflow": "jobFlow", "showNotes": true}}
+          ]}
+        ]}
+      ]},
+      {"id": "customers", "surface": "desk", "path": "/desk/customers", "title": "Customers", "roles": "OFFICE|OWNER", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Everyone the firm does plumbing work for.", "actions": [{"label": "New customer", "to": "customer-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Customer",
+          "search": true,
+          "rowLink": {"page": "customer"},
+          "empty": "No customers yet. Add one when the next call comes in."
+        }}
+      ]},
+      {"id": "customer-new", "surface": "desk", "path": "/desk/customers/new", "title": "New customer", "roles": "OFFICE", "layout": "narrow", "view": [
+        {"el": "pageHeader", "back": {"to": "customers", "label": "Customers"}, "lead": "Add someone new to the directory."},
+        {"el": "block", "block": {
+          "type": "form",
+          "entity": "Customer",
+          "mode": "create",
+          "fields": ["name", "phone", "email", "address", "notes"],
+          "onSuccess": {"page": "customers"}
+        }}
+      ]},
+      {"id": "customer-edit", "surface": "desk", "path": "/desk/customers/[id]/edit", "title": "Edit customer", "roles": "OFFICE", "layout": "narrow", "load": {"r": {"entity": "Customer", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "customers", "label": "Customers"}, "lead": "Keep contact details up to date."},
+        {"el": "block", "block": {
+          "type": "form",
+          "entity": "Customer",
+          "mode": "edit",
+          "record": "r",
+          "fields": ["name", "phone", "email", "address", "notes"],
+          "onSuccess": {"page": "customers"}
+        }}
+      ]},
+      {"id": "customer", "surface": "desk", "path": "/desk/customers/[id]", "title": "{$page.c.name}", "roles": "OFFICE|OWNER", "layout": "wide", "load": {"c": {"entity": "Customer", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "breadcrumbs", "variant": "back"},
+        {"el": "article", "class": "@jobTag mt-4 flex flex-col gap-5", "children": [
+          {"el": "div", "class": "flex flex-wrap items-center justify-between gap-3 border-b-2 border-dashed border-border pb-3", "children": [
+            {"el": "span", "class": "@slotLabel", "text": "Customer {$page.c.code}"},
+            {"el": "a", "roles": "OFFICE", "class": "@pillOutline px-4 py-2 text-sm", "to": {"page": "customer-edit", "params": {"id": "$page.c.id"}}, "text": "Edit details"}
+          ]},
+          {"el": "h1", "class": "text-title font-semibold tracking-tight", "text": "{$page.c.name}"},
+          {"el": "facts", "variant": "inline", "record": "$page.c", "fields": ["phone", "email", "address"]},
+          {"el": "p", "class": "@vanNote", "when": {"$page.c.notes": {"isNull": false}}, "text": "{$page.c.notes}"}
+        ]},
+        {"el": "section", "class": "mt-10 flex flex-col gap-4", "children": [
+          {"el": "div", "class": "flex flex-wrap items-end justify-between gap-3", "children": [
+            {"el": "div", "children": [
+              {"el": "p", "class": "@queueCount", "children": [
+                {"el": "stat", "source": {"entity": "Job", "filter": {"where": {"customer": "$page.c.id"}}}},
+                " jobs on record"
+              ]},
+              {"el": "h2", "class": "text-xl font-semibold", "text": "Job history"}
+            ]},
+            {"el": "a", "roles": "OFFICE", "class": "@pillAction", "to": "job-new", "text": "Log a new job"}
+          ]},
+          {
+            "el": "dataTable",
+            "source": {"entity": "Job", "filter": {"where": {"customer": "$page.c.id"}}, "sort": "createdAt:desc"},
+            "as": "j",
+            "caption": "Jobs for {$page.c.name}",
+            "columns": [
+              {"label": "Job number", "value": "{$j.reference}"},
+              {"label": "Address", "value": "{$j.address}", "hide": "sm"},
+              {"label": "Urgency", "value": "{$j.urgency}"},
+              {"label": "Plumber", "value": "{$j.plumber}", "hide": "md"},
+              {"label": "Slot", "value": "{datetime:$j.slotStart}", "hide": "md"},
+              {"label": "Stage", "status": "$j.state"}
+            ],
+            "to": {"page": "job", "params": {"id": "$j.id"}},
+            "empty": "No jobs for this customer yet. Log their next call as a new job."
+          }
+        ]}
+      ]},
+      {"id": "invoices", "surface": "desk", "path": "/desk/invoices", "title": "Invoices", "roles": "OFFICE|OWNER", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "What has been billed and what is still unpaid."},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Invoice",
+          "search": true,
+          "rowLink": {"page": "invoice"},
+          "empty": "No invoices yet. They appear when a completed job is invoiced."
+        }}
+      ]},
+      {
+        "id": "invoice",
+        "surface": "desk",
+        "path": "/desk/invoices/[id]",
+        "title": "Invoice {$page.inv.number}",
+        "roles": "OFFICE|OWNER",
+        "layout": "wide",
+        "load": {"inv": {"entity": "Invoice", "by": {"id": "$param.id"}}, "job": {"entity": "Job", "by": {"id": "$page.inv.job.id"}}},
+        "view": [
+          {"el": "breadcrumbs", "variant": "back"},
+          {"el": "div", "class": "mt-4 grid gap-8 lg:grid-cols-[1fr_18rem]", "children": [
+            {"el": "document", "variant": "invoice", "size": "A4", "title": "Invoice {$page.inv.number}", "children": [
+              {"el": "div", "class": "flex items-start justify-between gap-6", "children": [
+                {"el": "div", "children": [
+                  {"el": "p", "class": "@slotLabel", "text": "Billed to"},
+                  {"el": "p", "class": "text-lg font-bold", "text": "{$page.job.customer}"},
+                  {"el": "p", "class": "text-sm", "text": "{$page.job.address}"}
+                ]},
+                {"el": "div", "class": "flex items-start gap-4", "children": [
+                  {"el": "dl", "class": "text-sm space-y-1 text-right", "children": [
+                    {"el": "div", "children": [
+                      {"el": "dt", "class": "@labelPlate", "text": "Issued on"},
+                      {"el": "dd", "class": "font-bold", "text": "{date:$page.inv.issuedOn}"}
+                    ]},
+                    {"el": "div", "children": [
+                      {"el": "dt", "class": "@labelPlate", "text": "Job"},
+                      {"el": "dd", "class": "font-bold", "text": "{$page.job.reference}"}
+                    ]}
+                  ]},
+                  {"el": "use", "view": "jobStamp"}
+                ]}
+              ]},
+              {"el": "p", "class": "mt-6 text-sm", "text": "Work carried out: {$page.job.problem}"},
+              {"el": "div", "class": "mt-6", "children": [
+                {"el": "p", "class": "@slotLabel mb-2", "text": "Parts fitted"},
+                {
+                  "el": "each",
+                  "source": {"entity": "JobPart", "filter": {"where": {"job": "$page.job.id"}}, "limit": 100},
+                  "as": "pt",
+                  "tag": "div",
+                  "children": [
+                    {"el": "div", "class": "@pipeRule flex justify-between gap-4 text-sm", "children": [
+                      {"el": "span", "text": "{$pt.quantity} × {$pt.description}"},
+                      {"el": "span", "class": "font-bold", "text": "{money:$pt.unitCost} each at cost"}
+                    ]}
+                  ],
+                  "empty": [{"el": "p", "class": "@statusWords", "text": "No parts fitted on this job."}]
+                }
+              ]},
+              {"el": "dl", "class": "mt-8 ml-auto max-w-sm text-sm", "children": [
+                {"el": "div", "class": "@ruledRow", "children": [
+                  {"el": "dt", "text": "Labour ({decimal:$page.job.hoursWorked} h at £65.00)"},
+                  {"el": "dd", "class": "font-bold", "text": "{money:$page.inv.labour}"}
+                ]},
+                {"el": "div", "class": "@ruledRow", "children": [
+                  {"el": "dt", "text": "Parts (cost + 20%)"},
+                  {"el": "dd", "class": "font-bold", "text": "{money:$page.inv.parts}"}
+                ]},
+                {"el": "div", "class": "@ruledRow", "children": [
+                  {"el": "dt", "text": "VAT 20%"},
+                  {"el": "dd", "class": "font-bold", "text": "{money:$page.inv.vat}"}
+                ]},
+                {"el": "div", "class": "@totalLine mt-2", "children": [
+                  {"el": "dt", "text": "Total due"},
+                  {"el": "dd", "text": "{money:$page.inv.total}"}
+                ]}
+              ]},
+              {"el": "p", "class": "mt-6 text-sm font-bold", "when": {"$page.inv.paidOn": {"isNull": false}}, "text": "Paid in full on {date:$page.inv.paidOn}. Thank you."},
+              {"el": "p", "class": "mt-6 text-sm", "when": {"$page.inv.paidOn": {"isNull": true}}, "text": "Payment due on receipt. Please quote {$page.inv.number} with your payment."}
+            ]},
+            {"el": "aside", "class": "space-y-4", "children": [
+              {"el": "div", "class": "@jobTag space-y-3", "children": [
+                {"el": "p", "class": "@slotLabel", "text": "Payment"},
+                {"el": "p", "class": "@figureLine", "text": "{money:$page.inv.total}"},
+                {"el": "div", "children": [{"el": "status", "value": "$page.job.state"}]},
+                {"el": "p", "class": "text-sm", "when": {"$page.inv.paidOn": {"isNull": true}}, "text": "Not paid yet. Mark it paid once the money is in the bank."},
+                {"el": "button", "class": "@pillAction w-full", "action": {"transition": "jobFlow.markPaid", "record": "$page.job"}, "text": "Mark paid", "pendingText": "Saving…"}
+              ]},
+              {"el": "div", "class": "@vanNote space-y-1", "children": [
+                {"el": "p", "class": "@labelPlate", "text": "The job"},
+                {"el": "a", "class": "font-bold underline underline-offset-4", "to": {"page": "job", "params": {"id": "$page.job.id"}}, "text": "{$page.job.reference} · {$page.job.customer}"},
+                {"el": "p", "text": "Done by {$page.job.plumber}, signed by {$page.job.signedByName}."}
+              ]}
+            ]}
+          ]}
+        ]
+      },
+      {"id": "revenue", "surface": "desk", "path": "/desk/revenue", "title": "Revenue and workload", "roles": "OWNER|OFFICE", "layout": "wide", "view": [
+        {"el": "figures", "variant": "inline", "items": [
+          {"label": "invoices unpaid", "entity": "Job", "state": ["INVOICED"], "to": {"page": "invoices"}},
+          {"label": "jobs waiting for a plumber", "entity": "Job", "state": ["NEW"], "to": {"page": "jobs"}},
+          {"label": "completed, not yet invoiced", "entity": "Job", "state": ["COMPLETED"]}
+        ]},
+        {"el": "h1", "class": "mt-3 text-title font-semibold tracking-tight", "text": "Money waiting, oldest first"},
+        {"el": "tabs", "class": "mt-4", "param": "queue", "tabs": [
+          {"id": "unpaid", "label": "Awaiting payment", "count": {"entity": "Job", "filter": {"state": ["INVOICED"]}}, "children": [
+            {
+              "el": "each",
+              "tag": "div",
+              "class": "flex flex-col gap-3 pt-3",
+              "source": {"entity": "Job", "filter": {"state": ["INVOICED"]}, "sort": "completedAt:asc", "limit": 20},
+              "as": "j",
+              "live": 30,
+              "children": [
+                {"el": "div", "class": "@stampedRow flex-wrap", "children": [
+                  {"el": "div", "class": "min-w-0", "children": [
+                    {"el": "a", "class": "font-bold underline-offset-4 hover:underline", "to": {"page": "job", "params": {"id": "$j.id"}}, "text": "{$j.reference} · {$j.customer}"},
+                    {"el": "p", "class": "@statusWords truncate", "text": "{$j.address} · done {relative:$j.completedAt}"}
+                  ]},
+                  {"el": "button", "roles": "OFFICE", "class": "@pillAction px-4 py-2 text-sm", "action": {"transition": "jobFlow.markPaid", "record": "$j"}, "text": "Mark paid", "pendingText": "Saving…"},
+                  {"el": "a", "roles": "OWNER", "class": "@pillOutline px-4 py-2 text-sm", "to": {"page": "job", "params": {"id": "$j.id"}}, "text": "Open job"}
+                ]}
+              ],
+              "empty": [
+                {"el": "emptyState", "variant": "dashed", "icon": "BadgeCheck", "title": "Every invoice is paid", "text": "When the office raises an invoice it waits here until the money is in.", "action": {"label": "See all invoices", "to": "invoices"}}
+              ]
+            }
+          ]},
+          {"id": "unassigned", "label": "Waiting for a plumber", "count": {"entity": "Job", "filter": {"state": ["NEW"]}}, "children": [
+            {
+              "el": "each",
+              "tag": "div",
+              "class": "flex flex-col gap-3 pt-3",
+              "source": {"entity": "Job", "filter": {"state": ["NEW"]}, "sort": "createdAt:asc", "limit": 20},
+              "as": "n",
+              "live": 30,
+              "children": [
+                {"el": "div", "class": "@stampedRow flex-wrap", "children": [
+                  {"el": "div", "class": "min-w-0", "children": [
+                    {"el": "p", "class": "font-bold", "text": "{$n.reference} · {$n.urgency}"},
+                    {"el": "p", "class": "@statusWords truncate", "text": "{$n.address} · logged {relative:$n.createdAt}"}
+                  ]},
+                  {"el": "a", "roles": "OFFICE", "class": "@pillAction px-4 py-2 text-sm", "to": {"page": "job-edit", "params": {"id": "$n.id"}}, "text": "Pick plumber and slot"},
+                  {"el": "a", "roles": "OWNER", "class": "@pillOutline px-4 py-2 text-sm", "to": {"page": "job", "params": {"id": "$n.id"}}, "text": "Open job"}
+                ]}
+              ],
+              "empty": [
+                {"el": "emptyState", "variant": "dashed", "icon": "UserCheck", "title": "No job is waiting", "text": "New calls the office logs wait here until a plumber and slot are booked.", "action": {"label": "Open all jobs", "to": "jobs"}}
+              ]
+            }
+          ]}
+        ]},
+        {"el": "section", "class": "mt-12 grid items-center gap-8 md:grid-cols-[2fr_3fr]", "children": [
+          {"el": "figures", "variant": "lead", "items": [
+            {"label": "Invoiced in the last 30 days", "entity": "Invoice", "metric": "sum.total", "period": "30d", "format": "money", "compare": true},
+            {"label": "Invoices issued", "entity": "Invoice", "period": "30d"}
+          ]},
+          {"el": "chart", "variant": "bare", "mark": "line", "source": {"entity": "Invoice", "limit": 100}, "field": "total", "date": "issuedOn", "by": "month", "periods": 12, "format": "money", "title": "Invoiced each month, last 12 months"}
+        ]},
+        {"el": "section", "class": "mt-12", "children": [
+          {"el": "h2", "class": "@slotLabel", "text": "Jobs completed per plumber, last 30 days"},
+          {
+            "el": "each",
+            "tag": "div",
+            "class": "mt-2",
+            "source": {"entity": "PlumberProfile", "filter": {"where": {"active": true}}, "sort": "name:asc", "limit": 20},
+            "as": "pl",
+            "children": [
+              {"el": "div", "class": "@ruledRow", "children": [
+                {"el": "a", "class": "font-semibold underline-offset-4 hover:underline", "to": {"page": "plumber", "params": {"id": "$pl.id"}}, "text": "{$pl.name}"},
+                {"el": "span", "class": "text-2xl font-bold", "children": [
+                  {"el": "stat", "source": {
+                    "entity": "Job",
+                    "filter": {"state": ["COMPLETED", "INVOICED", "PAID"], "where": {"plumber": "$pl.id"}},
+                    "period": "30d"
+                  }}
+                ]}
+              ]}
+            ],
+            "empty": [
+              {"el": "p", "class": "@sideNote", "text": "No active plumbers yet. Add one on the Plumbers page."}
+            ]
+          }
+        ]}
+      ]},
+      {"id": "plumbers", "surface": "desk", "path": "/desk/plumbers", "title": "Plumbers", "roles": "OFFICE|OWNER", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Your team of plumbers and who is working.", "actions": [{"label": "New plumber profile", "to": "plumber-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "PlumberProfile",
+          "search": true,
+          "rowLink": {"page": "plumber"},
+          "empty": "No plumbers yet. Add a profile, then invite them from People."
+        }}
+      ]},
+      {"id": "plumber-new", "surface": "desk", "path": "/desk/plumbers/new", "title": "New plumber", "roles": "OFFICE|OWNER", "layout": "narrow", "view": [
+        {"el": "pageHeader", "back": {"to": "plumbers", "label": "Plumbers"}, "lead": "Add a plumber so jobs can be assigned."},
+        {"el": "block", "block": {
+          "type": "form",
+          "entity": "PlumberProfile",
+          "mode": "create",
+          "fields": ["name", "mobile", "vanRegistration", "active"],
+          "onSuccess": {"page": "plumbers"}
+        }}
+      ]},
+      {"id": "plumber-edit", "surface": "desk", "path": "/desk/plumbers/[id]/edit", "title": "Edit plumber", "roles": "OFFICE|OWNER", "layout": "narrow", "load": {"r": {"entity": "PlumberProfile", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "plumbers", "label": "Plumbers"}, "lead": "Keep the plumber's details current."},
+        {"el": "block", "block": {
+          "type": "form",
+          "entity": "PlumberProfile",
+          "mode": "edit",
+          "record": "r",
+          "fields": ["name", "mobile", "vanRegistration", "active"],
+          "onSuccess": {"page": "plumbers"}
+        }}
+      ]},
+      {"id": "plumber", "surface": "desk", "path": "/desk/plumbers/[id]", "title": "{$page.p.name}", "roles": "OFFICE|OWNER", "layout": "wide", "load": {"p": {"entity": "PlumberProfile", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "breadcrumbs", "variant": "back"},
+        {"el": "section", "class": "@jobTag mt-4 flex flex-wrap items-center justify-between gap-6", "children": [
+          {"el": "div", "children": [
+            {"el": "p", "class": "@slotLabel", "text": "Plumber"},
+            {"el": "h1", "class": "text-display font-semibold tracking-tight leading-none", "text": "{$page.p.name}"},
+            {"el": "p", "class": "@statusWords mt-2", "when": {"$page.p.active": false}, "text": "Not taking jobs: marked inactive"},
+            {"el": "p", "class": "@statusWords mt-2", "when": {"$page.p.active": true}, "text": "Active, taking jobs"}
+          ]},
+          {"el": "div", "class": "flex flex-col items-end gap-3", "children": [
+            {"el": "facts", "variant": "inline", "items": [
+              {"label": "Mobile", "value": "{$page.p.mobile}", "icon": "Phone"},
+              {"label": "Van", "value": "{$page.p.vanRegistration}", "icon": "Truck"}
+            ]},
+            {"el": "a", "class": "@pillOutline px-4 py-2 text-sm", "to": {"page": "plumber-edit", "params": {"id": "$page.p.id"}}, "text": "Edit details"}
+          ]}
+        ]},
+        {"el": "section", "class": "mt-10", "children": [
+          {"el": "h2", "class": "text-title font-semibold tracking-tight mb-4", "text": "On the books"},
+          {
+            "el": "each",
+            "tag": "div",
+            "class": "flex flex-col gap-3",
+            "source": {"entity": "Job", "filter": {"state": ["ASSIGNED", "ON_SITE"], "where": {"plumber": "$page.p"}}, "sort": "slotStart:asc", "limit": 20},
+            "as": "j",
+            "live": 30,
+            "children": [
+              {"el": "a", "class": "@stampedRow", "to": {"page": "job", "params": {"id": "$j.id"}}, "children": [
+                {"el": "span", "class": "min-w-0", "children": [
+                  {"el": "time", "class": "@slotLabel block", "text": "{weekday:$j.slotStart} {time:$j.slotStart} – {time:$j.slotEnd}"},
+                  {"el": "strong", "class": "block truncate", "text": "{$j.reference} · {$j.address}"}
+                ]},
+                {"el": "span", "class": "font-medium text-sm shrink-0", "text": "{$j.state}"}
+              ]}
+            ],
+            "empty": [
+              {"el": "p", "class": "@vanNote", "text": "Nothing booked for {$page.p.name} right now. Give them a slot from the schedule."}
+            ]
+          }
+        ]},
+        {"el": "band", "tone": "surface", "pad": "md", "children": [
+          {"el": "h2", "class": "text-xl font-semibold tracking-tight mb-4", "text": "Every job they've had"},
+          {
+            "el": "dataTable",
+            "source": {"entity": "Job", "filter": {"where": {"plumber": "$page.p"}}, "sort": "slotStart:desc", "limit": 100},
+            "as": "h",
+            "columns": [
+              {"label": "Job", "value": "{$h.reference}"},
+              {"label": "Customer", "value": "{$h.customer}"},
+              {"label": "Address", "value": "{$h.address}", "hide": "md"},
+              {"label": "Slot", "value": "{date:$h.slotStart}", "hide": "sm"},
+              {"label": "Stage", "status": "$h.state"}
+            ],
+            "to": {"page": "job", "params": {"id": "$h.id"}},
+            "empty": "No jobs assigned to this plumber yet.",
+            "pageSize": 25
+          }
+        ]}
+      ]},
+      {"id": "job-photos", "surface": "desk", "path": "/desk/photos", "title": "Job photos", "roles": "OFFICE", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Photos plumbers took on site."},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "JobPhoto",
+          "search": true,
+          "rowLink": {"page": "job-photo"},
+          "empty": "No photos yet. Plumbers add them from their phones."
+        }}
+      ]},
+      {"id": "job-parts", "surface": "desk", "path": "/desk/parts", "title": "Parts used", "roles": "OFFICE", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Every part fitted and what it cost."},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "JobPart",
+          "search": true,
+          "rowLink": {"page": "job-part"},
+          "empty": "No parts recorded yet."
+        }}
+      ]},
+      {"id": "people", "surface": "desk", "path": "/desk/people", "title": "People", "roles": "OFFICE|OWNER", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "People", "lead": "Who can sign in: the office, the owner and the plumbers. Invite a new plumber here and they choose their own password from the email."},
+        {"el": "userAdmin", "variant": "table", "roles": "OFFICE|OWNER"}
+      ]},
+      {"id": "desk-inbox", "surface": "desk", "path": "/desk/inbox", "title": "Notifications", "roles": "OFFICE|OWNER", "layout": "wide", "view": [{"el": "pageHeader"}, {"el": "notificationCenter", "limit": 30}]},
+      {"id": "desk-settings", "surface": "desk", "path": "/desk/settings", "title": "Your settings", "roles": "OFFICE|OWNER", "layout": "narrow", "view": [
+        {"el": "pageHeader", "title": "Your settings", "lead": "Your name, email and password, two-step sign-in, and the devices you're signed in on."},
+        {"el": "accountSettings", "variant": "stacked", "sections": ["profile", "security", "preferences", "data"]},
+        {"el": "h2", "class": "text-title font-semibold mt-10 mb-3", "text": "Signed-in devices"},
+        {"el": "sessions", "variant": "list"}
+      ]},
+      {"id": "my-day", "surface": "field", "path": "/field", "title": "My day", "roles": "PLUMBER", "layout": "narrow", "view": [
+        {"el": "p", "class": "@queueCount", "children": [
+          {"el": "stat", "source": {"entity": "Job", "filter": {"state": ["ASSIGNED", "ON_SITE"]}}},
+          " jobs on your list"
+        ]},
+        {"el": "h1", "class": "@tightHeadline mt-1", "text": "My day"},
+        {"el": "p", "class": "@statusWords mt-2", "text": "In slot order. Mark arrived at the door, then open the job to record the work."},
+        {
+          "el": "each",
+          "source": {"entity": "Job", "filter": {"state": ["ON_SITE", "ASSIGNED"]}, "sort": "slotStart:asc", "limit": 30},
+          "as": "j",
+          "live": 30,
+          "tag": "ol",
+          "class": "mt-6 space-y-4",
+          "children": [
+            {"el": "li", "class": "@jobTag", "children": [
+              {"el": "div", "class": "flex items-center justify-between gap-3", "children": [
+                {"el": "time", "class": "text-xl font-bold", "text": "{time:$j.slotStart}–{time:$j.slotEnd}"},
+                {"el": "div", "children": [{"el": "status", "value": "$j.state", "variant": "text"}]}
+              ]},
+              {"el": "p", "class": "@slotLabel mt-1", "text": "{weekday:$j.slotStart} · {$j.urgency} · {$j.reference}"},
+              {"el": "a", "to": {"page": "my-job", "params": {"id": "$j.id"}}, "class": "block mt-3", "children": [
+                {"el": "strong", "class": "block text-lg leading-snug", "text": "{$j.address}"},
+                {"el": "span", "class": "block text-muted-foreground", "text": "{$j.customer}"}
+              ]},
+              {"el": "div", "class": "mt-4 flex flex-wrap gap-2 border-t-2 border-dashed border-border pt-4", "children": [
+                {"el": "button", "when": {"$j.state": "ASSIGNED"}, "class": "@pillAction flex-1", "action": {"transition": "jobFlow.markArrived", "record": "$j"}, "text": "I've arrived", "pendingText": "Marking…", "onDone": {"to": {"page": "my-job", "params": {"id": "$j.id"}}}},
+                {"el": "a", "class": "@pillOutline flex-1 text-center", "to": {"page": "my-job", "params": {"id": "$j.id"}}, "text": "Open job"}
+              ]}
+            ]}
+          ],
+          "empty": [
+            {"el": "div", "class": "mt-8 text-center", "children": [
+              {"el": "use", "view": "jobStamp"},
+              {"el": "emptyState", "variant": "plain", "icon": "Coffee", "title": "Nothing booked for you right now", "text": "When the office assigns you a job it lands here and in your notifications.", "action": {"label": "See notifications", "to": "field-inbox"}}
+            ]}
+          ]
+        },
+        {"el": "section", "class": "mt-12", "children": [
+          {"el": "h2", "class": "@slotLabel mb-2", "text": "Done and handed back to the office"},
+          {
+            "el": "each",
+            "source": {"entity": "Job", "filter": {"state": ["COMPLETED"]}, "sort": "completedAt:desc", "limit": 10},
+            "as": "d",
+            "tag": "ul",
+            "children": [
+              {"el": "li", "class": "@pipeRule", "children": [
+                {"el": "a", "to": {"page": "my-job", "params": {"id": "$d.id"}}, "class": "flex items-center justify-between gap-3 text-sm", "children": [
+                  {"el": "span", "text": "{$d.address}"},
+                  {"el": "span", "class": "text-muted-foreground", "text": "{time:$d.completedAt}"}
+                ]}
+              ]}
+            ],
+            "empty": [
+              {"el": "p", "class": "@statusWords", "text": "Jobs you complete show here until the office invoices them."}
+            ]
+          }
+        ]}
+      ]},
+      {
+        "id": "my-job",
+        "surface": "field",
+        "path": "/field/jobs/[id]",
+        "title": "Job {$page.job.reference}",
+        "roles": "PLUMBER",
+        "layout": "narrow",
+        "load": {"job": {"entity": "Job", "by": {"id": "$param.id"}, "live": 15}, "cust": {"entity": "Customer", "by": {"id": "$page.job.customer.id"}}},
+        "view": [
+          {"el": "a", "to": "my-day", "class": "@statusWords inline-flex items-center gap-1 py-2", "children": [{"el": "icon", "icon": "ArrowLeft"}, "Back to my day"]},
+          {"el": "article", "class": "@jobTag mt-2", "children": [
+            {"el": "div", "class": "flex items-center justify-between gap-3 border-b-2 border-dashed border-border pb-3", "children": [
+              {"el": "span", "class": "@slotLabel", "text": "Job {$page.job.reference}"},
+              {"el": "div", "children": [{"el": "status", "value": "$page.job.state"}]}
+            ]},
+            {"el": "p", "class": "@slotLabel mt-4", "text": "{time:$page.job.slotStart} – {time:$page.job.slotEnd} · {$page.job.urgency}"},
+            {"el": "h1", "class": "text-title font-bold leading-tight mt-1", "text": "{$page.job.address}"},
+            {"el": "p", "class": "text-lede mt-3", "text": "{$page.job.problem}"},
+            {"el": "div", "class": "mt-4 flex flex-wrap items-center gap-3", "children": [
+              {"el": "strong", "text": "{$page.cust.name}"},
+              {"el": "a", "href": "tel:{$page.cust.phone}", "class": "@pillOutline px-4 py-2 text-sm inline-flex items-center gap-2", "children": [{"el": "icon", "icon": "Phone"}, "Ring {$page.cust.phone}"]}
+            ]},
+            {"el": "p", "class": "@vanNote mt-4", "when": {"$page.cust.notes": {"isNull": false}}, "text": "{$page.cust.notes}"}
+          ]},
+          {"el": "div", "class": "my-6", "children": [{"el": "use", "view": "pipeRun"}]},
+          {"el": "section", "when": {"$page.job.state": "ASSIGNED"}, "class": "py-4", "children": [
+            {"el": "p", "class": "text-lede font-semibold", "text": "Outside the door? Let the office know you've arrived."},
+            {"el": "button", "class": "@pillAction mt-4 w-full", "action": {"transition": "jobFlow.markArrived", "record": "$page.job"}, "text": "I've arrived", "pendingText": "Marking arrived…"}
+          ]},
+          {"el": "section", "when": {"$page.job.state": "ON_SITE"}, "class": "space-y-8", "children": [
+            {"el": "p", "class": "@queueCount", "text": "On site since {time:$page.job.arrivedAt}"},
+            {"el": "div", "children": [
+              {"el": "h2", "class": "text-xl font-bold mb-2", "text": "The work"},
+              {
+                "el": "form",
+                "edit": "$page.job",
+                "fields": [
+                  {"name": "workNotes", "label": "What you did", "rows": 5},
+                  {"name": "hoursWorked", "label": "Hours on the job", "hint": "Labour is billed at £65 an hour from this."}
+                ],
+                "submit": "Save notes and hours",
+                "onDone": {"toast": "Saved to the job"}
+              }
+            ]},
+            {"el": "div", "class": "@pipeRule", "children": [
+              {"el": "h2", "class": "text-xl font-bold mb-3", "text": "Photos"},
+              {
+                "el": "each",
+                "source": {"entity": "JobPhoto", "filter": {"where": {"job": "$page.job"}}, "limit": 50},
+                "as": "ph",
+                "tag": "div",
+                "class": "grid grid-cols-2 gap-3",
+                "children": [
+                  {"el": "figure", "class": "space-y-1", "children": [
+                    {"el": "img", "src": "{$ph.photo.url}", "alt": "{$ph.caption}", "class": "aspect-square w-full rounded-2xl border-2 border-foreground object-cover", "width": 320},
+                    {"el": "figcaption", "class": "@labelPlate", "text": "{$ph.caption}"}
+                  ]}
+                ],
+                "empty": [
+                  {"el": "p", "class": "@statusWords", "text": "No photos yet. Take one of the fault before you start and one when it's done."}
+                ]
+              },
+              {"el": "form", "create": "JobPhoto", "class": "mt-4", "initial": {"job": "$page.job.id"}, "fields": ["job", "photo", "caption"], "submit": "Add photo", "onDone": {"toast": "Photo added"}}
+            ]},
+            {"el": "div", "class": "@pipeRule", "children": [
+              {"el": "h2", "class": "text-xl font-bold mb-3", "text": "Parts fitted"},
+              {
+                "el": "each",
+                "source": {"entity": "JobPart", "filter": {"where": {"job": "$page.job"}}, "limit": 50},
+                "as": "pt",
+                "tag": "ul",
+                "class": "space-y-2",
+                "children": [
+                  {"el": "li", "class": "@stampedRow", "children": [
+                    {"el": "span", "class": "font-medium", "text": "{$pt.quantity} × {$pt.description}"},
+                    {"el": "strong", "text": "{money:$pt.unitCost} each"}
+                  ]}
+                ],
+                "empty": [
+                  {"el": "p", "class": "@statusWords", "text": "No parts logged. Add each part as you fit it, at what it cost the firm."}
+                ]
+              },
+              {"el": "form", "create": "JobPart", "class": "mt-4", "columns": 2, "initial": {"job": "$page.job.id"}, "fields": ["job", {"name": "description", "wide": true}, "quantity", "unitCost"], "submit": "Add part", "onDone": {"toast": "Part added"}}
+            ]},
+            {"el": "div", "class": "@pipeRule", "children": [
+              {"el": "h2", "class": "text-xl font-bold mb-3", "text": "Customer sign-off"},
+              {"el": "form", "edit": "$page.job", "fields": [{"name": "signedByName", "label": "Name of the person signing"}], "submit": "Save name"},
+              {"el": "signaturePad", "class": "mt-4", "record": "$page.job", "field": "customerSignature", "label": "Customer signature", "hint": "Hand over the phone once the work is done and checked."}
+            ]},
+            {"el": "div", "class": "pt-2", "children": [
+              {"el": "p", "class": "@statusWords mb-3", "text": "Completing needs your hours and the customer's signature. The office is told straight away and raises the invoice."},
+              {"el": "button", "class": "@pillAction w-full", "action": {"transition": "jobFlow.complete", "record": "$page.job"}, "unavailable": "disable", "text": "Complete job", "pendingText": "Completing…", "onDone": {"to": "my-day", "toast": "Job {$page.job.reference} completed"}}
+            ]}
+          ]},
+          {"el": "section", "when": {"$page.job.state": ["COMPLETED", "INVOICED", "PAID"]}, "class": "@sideNote", "children": [
+            {"el": "p", "class": "font-bold text-foreground", "text": "Done at {time:$page.job.completedAt}. Signed by {$page.job.signedByName}."},
+            {"el": "p", "class": "mt-1", "text": "{$page.job.hoursWorked} hours logged. {$page.job.workNotes}"},
+            {"el": "signaturePad", "class": "mt-3", "record": "$page.job", "field": "customerSignature", "readOnly": true}
+          ]},
+          {"el": "section", "when": {"$page.job.state": "CANCELLED"}, "class": "@sideNote", "children": [{"el": "p", "text": "The office cancelled this job: {$page.job.cancelReason}"}]}
+        ]
+      },
+      {"id": "field-inbox", "surface": "field", "path": "/field/inbox", "title": "Notifications", "roles": "PLUMBER", "layout": "wide", "view": [{"el": "pageHeader"}, {"el": "notificationCenter", "limit": 30}]},
+      {"id": "field-settings", "surface": "field", "path": "/field/settings", "title": "Your settings", "roles": "PLUMBER", "layout": "narrow", "view": [
+        {"el": "pageHeader", "title": "Your settings", "lead": "Your name, password and the phones you're signed in on. Van and mobile details are kept by the office."},
+        {"el": "accountSettings", "variant": "stacked", "sections": ["profile", "security", "preferences", "data"]},
+        {"el": "section", "class": "mt-10 @pipeRule", "children": [
+          {"el": "h2", "class": "text-xl font-bold mb-1", "text": "Signed-in devices"},
+          {"el": "p", "class": "@statusWords mb-4", "text": "Lost a phone? Sign it out here, then tell the office."},
+          {"el": "sessions", "variant": "list"}
+        ]}
+      ]},
+      {"id": "job-photo", "surface": "desk", "path": "/desk/photos/[id]", "title": "Photo for {$page.p.job}", "roles": "OFFICE", "layout": "narrow", "load": {"p": {"entity": "JobPhoto", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "breadcrumbs", "variant": "back"},
+        {"el": "figure", "class": "@jobTag mt-4 flex flex-col gap-4", "children": [
+          {"el": "div", "class": "flex items-center justify-between gap-3 border-b-2 border-dashed border-border pb-3", "children": [
+            {"el": "span", "class": "@slotLabel", "text": "Site photo"},
+            {"el": "a", "class": "@pillOutline px-4 py-2 text-sm", "to": {"page": "job", "params": {"id": "$page.p.job.id"}}, "text": "Open job {$page.p.job}"}
+          ]},
+          {"el": "fileInput", "record": "$page.p", "field": "photo", "readOnly": true, "label": "Photo"},
+          {"el": "figcaption", "class": "text-lg font-semibold", "when": {"$page.p.caption": {"isNull": false}}, "text": "{$page.p.caption}"},
+          {"el": "p", "class": "@statusWords", "when": {"$page.p.caption": {"isNull": true}}, "text": "No caption was added on site."},
+          {"el": "p", "class": "@statusWords", "text": "Taken {datetime:$page.p.createdAt}"}
+        ]}
+      ]},
+      {"id": "job-part", "surface": "desk", "path": "/desk/parts/[id]", "title": "{$page.part.description}", "roles": "OFFICE", "layout": "narrow", "load": {"part": {"entity": "JobPart", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "breadcrumbs", "variant": "back"},
+        {"el": "div", "class": "@jobTag mt-4", "children": [
+          {"el": "div", "class": "flex items-center justify-between gap-3 border-b-2 border-dashed border-border pb-3", "children": [
+            {"el": "p", "class": "@slotLabel", "text": "Part used"},
+            {"el": "a", "class": "@urgentChip", "to": {"page": "job", "params": {"id": "$page.part.job.id"}}, "text": "Job {$page.part.job}"}
+          ]},
+          {"el": "h1", "class": "text-title font-semibold tracking-tight mt-4", "text": "{$page.part.description}"},
+          {"el": "dl", "class": "mt-4 text-sm", "children": [
+            {"el": "div", "class": "@ruledRow", "children": [
+              {"el": "dt", "text": "Quantity"},
+              {"el": "dd", "class": "font-bold", "text": "{$page.part.quantity}"}
+            ]},
+            {"el": "div", "class": "@ruledRow", "children": [
+              {"el": "dt", "text": "Cost each to the firm"},
+              {"el": "dd", "class": "font-bold", "text": "{money:$page.part.unitCost}"}
+            ]}
+          ]},
+          {"el": "p", "class": "@sideNote mt-5", "text": "On the invoice each part is charged at its cost plus 20%, then VAT is added. Changing it here only counts if the job has not been invoiced yet."}
+        ]},
+        {"el": "div", "class": "mt-6 flex justify-end", "children": [
+          {"el": "rowActions", "variant": "inline", "record": "$page.part", "edit": true, "delete": true}
+        ]}
+      ]}
+    ],
+    "views": {
+      "pipeRun": [
+        {"el": "drawing", "viewBox": "0 0 96 96", "shapes": [
+          {"kind": "path", "d": "M6 70 H36 V30 H60 V70 H90", "fill": "none", "stroke": "primary", "strokeWidth": 6, "round": true},
+          {"kind": "circle", "cx": 36, "cy": 70, "r": 7, "fill": "card", "stroke": "foreground", "strokeWidth": 3},
+          {"kind": "circle", "cx": 60, "cy": 30, "r": 7, "fill": "primary", "stroke": "foreground", "strokeWidth": 3}
+        ]}
+      ],
+      "jobStamp": [
+        {"el": "drawing", "viewBox": "0 0 96 96", "shapes": [
+          {"kind": "rect", "x": 14, "y": 22, "width": 68, "height": 52, "rx": 12, "fill": "none", "stroke": "foreground", "strokeWidth": 3},
+          {"kind": "rect", "x": 20, "y": 28, "width": 68, "height": 52, "rx": 12, "fill": "none", "stroke": "primary", "strokeWidth": 3, "strokeDasharray": "6 5"},
+          {"kind": "circle", "cx": 34, "cy": 40, "r": 5, "fill": "primary", "stroke": "none"}
+        ]}
+      ]
+    },
+    "notFound": [
+      {"el": "section", "class": "max-w-xl mx-auto px-5 py-20", "children": [
+        {"el": "div", "class": "@jobTag", "children": [
+          {"el": "p", "class": "@slotLabel", "text": "Job number not found"},
+          {"el": "h1", "class": "text-title font-semibold tracking-tight mt-2", "text": "There's no page at this address"},
+          {"el": "p", "class": "mt-3 text-muted-foreground", "text": "The link may be old or mistyped. Sign in and you'll land on your own board or day."},
+          {"el": "div", "class": "mt-6", "children": [
+            {"el": "a", "to": "sign-in", "class": "@pillAction inline-flex", "text": "Go to sign in"}
+          ]}
+        ]}
+      ]}
+    ]
+  }
+}

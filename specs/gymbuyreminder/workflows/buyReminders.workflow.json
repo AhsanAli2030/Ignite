@@ -1,0 +1,28 @@
+{"kind": "schedule", "name": "buyReminders", "every": "day at 08:00", "steps": [
+  {"forEach": {"entity": "GymItem", "where": {"state": ["TO_BUY"]}, "limit": 1000}, "as": "i", "do": [
+    {
+      "if": {"$i.buyOn": {"gte": {"startOf": ["$now", "day"]}, "lte": {"endOf": ["$now", "day"]}}, "$i.dayOfRemindedAt": {"isNull": true}},
+      "then": [
+        {"set": {"dayOfRemindedAt": "$now"}, "on": "$i"},
+        {"notify": {
+          "to": {"roles": ["OWNER"]},
+          "title": "Buy today: {$i.name}",
+          "link": "/app/items/{$i.id}",
+          "kind": "reminders"
+        }}
+      ]
+    },
+    {
+      "if": {"$i.buyOn": {"gt": {"endOf": ["$now", "day"]}, "lte": {"shift": ["$now", {"days": 1}]}}, "$i.dayBeforeRemindedAt": {"isNull": true}},
+      "then": [
+        {"set": {"dayBeforeRemindedAt": "$now"}, "on": "$i"},
+        {"notify": {
+          "to": {"roles": ["OWNER"]},
+          "title": "Buy tomorrow: {$i.name}",
+          "link": "/app/items/{$i.id}",
+          "kind": "reminders"
+        }}
+      ]
+    }
+  ]}
+]}

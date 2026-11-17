@@ -1,0 +1,442 @@
+{
+  "version": 2,
+  "app": {"name": "gymbuyreminder", "title": "GymBuy Reminder", "description": "A personal gym shopping list where you note what to buy and on which date, and get reminded when it is time.", "currency": "USD", "locale": "en-GB", "timezone": "UTC", "dev": {"webPort": 5696, "apiPort": 5697}},
+  "backend": {
+    "roles": [
+      {"name": "OWNER", "label": "Owner", "staff": true, "description": "Keeps the gym shopping list, invites others and gets the reminders."},
+      {"name": "MEMBER", "label": "Helper", "staff": false, "description": "Someone the owner invites to see the shared list and calendar and mark things as bought. Cannot add, edit or delete items."}
+    ],
+    "entities": [
+      {
+        "model": "GymItem",
+        "label": ["name"],
+        "fields": {
+          "reference": "string!unique?",
+          "name": "string",
+          "category": {"values": ["SUPPLEMENTS", "EQUIPMENT", "CLOTHING", "FOOTWEAR", "ACCESSORIES", "OTHER"], "optional": true},
+          "buyOn": "date",
+          "quantity": "int?",
+          "estimatedPrice": "money?",
+          "actualPrice": "money?",
+          "repeat": "recurrence?",
+          "notes": "text?",
+          "boughtAt": "datetime?",
+          "skippedAt": "datetime?",
+          "nextItem": {"relation": "GymItem", "onDelete": "SetNull", "optional": true, "inverse": "previousItems"},
+          "dayBeforeRemindedAt": "datetime?",
+          "dayOfRemindedAt": "datetime?"
+        },
+        "system": ["reference", "boughtAt", "skippedAt", "nextItem"],
+        "numbering": {"field": "reference", "prefix": "ITEM-", "pad": 4, "start": 1},
+        "api": {"list": "OWNER|MEMBER", "detail": "OWNER|MEMBER", "create": "OWNER", "update": "OWNER", "delete": "OWNER"},
+        "ui": {
+          "list": ["name", "category", "buyOn", "quantity", "estimatedPrice", "actualPrice"],
+          "form": ["name", "category", "buyOn", "quantity", "estimatedPrice", "actualPrice", "repeat", "notes"],
+          "search": ["name", "notes"],
+          "dateField": "buyOn"
+        }
+      }
+    ],
+    "auth": {"reset": true, "invite": {"by": "OWNER", "roles": "MEMBER|OWNER"}, "twoFactor": true, "magicLink": false, "deleteAccount": true, "admin": "OWNER"}
+  },
+  "frontend": {
+    "theme": {"preset": "graphite", "font": "ibm-plex-sans", "mode": "dark", "radius": "lg"},
+    "brand": {"name": "GymBuy Reminder", "tagline": "Know what to buy, and the day to buy it.", "logoIcon": "Dumbbell"},
+    "design": {
+      "colors": {"background": "#E6F0F7", "foreground": "#0B1E2B", "primary": "#0A6584", "primaryForeground": "#FFFFFF", "card": "#FAFCFE", "muted": "#D2E2EE", "mutedForeground": "#3B5668", "accent": "#0A7E9E", "border": "#B5CCDD", "dark": {
+        "background": "#071820",
+        "foreground": "#E4F2F6",
+        "primary": "#34C7DE",
+        "primaryForeground": "#03141A",
+        "card": "#0F2631",
+        "muted": "#183340",
+        "mutedForeground": "#9BBCC8",
+        "accent": "#52D3E8",
+        "border": "#244858"
+      }},
+      "typography": {"heading": "barlow-condensed", "body": "ibm-plex-sans", "headingWeight": 600, "headingCase": "upper", "headingTracking": "wide", "labels": "upper", "scale": "large"},
+      "shape": {"corners": "rounded", "buttons": "rounded", "shadows": "soft", "radius": "md"},
+      "spacing": "comfortable",
+      "header": {"layout": "classic", "logo": "mark"},
+      "footer": {"tone": "light"},
+      "sections": {"align": "left"},
+      "console": {"nav": "sidebar", "sidebar": "light"},
+      "account": {"nav": "tabs"},
+      "styles": {"whisperBox": "bg-card border border-border rounded-xl shadow-sm", "whisperRule": "border-b border-border", "tightHeadline": "font-bold tracking-tight text-foreground", "warmBand": "bg-muted text-foreground", "quietText": "text-muted-foreground", "ruledRow": "flex items-center justify-between gap-4 border-b border-border", "statusPill": "inline-flex items-center rounded-full bg-primary-soft text-primary text-xs font-semibold", "figureLine": "text-title font-bold tracking-tight text-foreground", "pageSheet": "bg-card border border-border rounded-xl", "actionLink": "text-primary font-medium hover:underline", "softButton": "bg-muted text-foreground rounded-md font-medium", "metricCard": "bg-card border border-border rounded-xl shadow-sm"},
+      "elements": {
+        "pageHeader": {"variant": "standard", "parts": {
+          "title": "font-bold tracking-tight text-foreground",
+          "lead": "text-muted-foreground"
+        }},
+        "field": {"variant": "stacked", "parts": {
+          "label": "font-medium text-foreground",
+          "control": "border border-border bg-background rounded-md",
+          "hint": "text-muted-foreground"
+        }},
+        "card": {"variant": "stacked", "parts": {
+          "root": "bg-card border border-border rounded-xl shadow-sm",
+          "title": "font-bold text-foreground",
+          "meta": "text-muted-foreground"
+        }},
+        "status": {"variant": "pill", "parts": {"root": "bg-primary-soft text-primary font-semibold text-xs"}},
+        "dataTable": {"variant": "rows", "parts": {
+          "root": "border border-border rounded-xl bg-card",
+          "row": "border-b border-border"
+        }},
+        "tabs": {"variant": "vertical", "parts": {"tab": "uppercase tracking-wider font-semibold", "panel": "pl-6"}},
+        "calendar": {"variant": "split", "parts": {
+          "day": "rounded-lg hover:bg-muted data-[state=selected]:bg-foreground data-[state=selected]:text-background",
+          "header": "font-semibold uppercase tracking-wider text-foreground",
+          "side": "border-l border-border text-muted-foreground"
+        }},
+        "schedule": {"variant": "cards", "parts": {
+          "event": "bg-card border border-border rounded-xl shadow-sm",
+          "weekday": "uppercase tracking-wider text-muted-foreground"
+        }},
+        "chart": {"variant": "bare", "parts": {
+          "title": "uppercase tracking-wider text-muted-foreground",
+          "bar": "fill-primary"
+        }},
+        "figures": {"variant": "inline", "parts": {
+          "value": "font-bold tracking-tight text-foreground",
+          "label": "text-muted-foreground"
+        }},
+        "brand": {"variant": "inline", "parts": {"wordmark": "font-bold tracking-tight text-foreground"}},
+        "navLinks": {"variant": "plain", "parts": {"link": "font-medium text-foreground hover:text-primary"}},
+        "accountMenu": {"variant": "text", "parts": {"trigger": "uppercase tracking-wider hover:underline"}, "face": "circle", "panel": "dropdown", "signedOut": "links"},
+        "board": {"variant": "lanes", "parts": {
+          "column": "border-b border-border",
+          "card": "bg-card border border-border rounded-xl shadow-sm",
+          "columnTitle": "uppercase tracking-wider font-semibold text-foreground"
+        }},
+        "gantt": {"variant": "table", "parts": {"bar": "bg-primary", "row": "border-b border-border"}},
+        "notificationCenter": {"variant": "feed", "parts": {
+          "item": "bg-card border border-border rounded-xl shadow-sm",
+          "groupLabel": "uppercase tracking-wider text-muted-foreground",
+          "unreadDot": "bg-accent"
+        }},
+        "footerLinks": {"variant": "columns", "parts": {
+          "title": "font-semibold text-foreground",
+          "line": "text-muted-foreground hover:text-foreground"
+        }}
+      },
+      "page": {"wide": "max-w-7xl mx-auto px-6 py-12", "narrow": "max-w-xl mx-auto px-6 py-10"},
+      "density": "comfortable",
+      "emphasis": "ink"
+    },
+    "auth": {"signInPage": "sign-in", "landing": {"OWNER": "to-buy", "MEMBER": "to-buy"}},
+    "surfaces": {
+      "entry": {"layout": "storefront", "access": "public", "basePath": "/", "home": "sign-in", "chrome": {
+        "header": [
+          {"el": "headerBar", "variant": "static", "children": [
+            {"el": "div", "class": "max-w-5xl mx-auto px-6 h-16 flex items-center justify-between @whisperRule", "children": [
+              {"el": "brand", "variant": "inline"},
+              {"el": "accountMenu", "variant": "text", "panel": "dropdown", "signedOut": "links"}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "max-w-5xl mx-auto px-6 py-8 flex flex-wrap items-center justify-between gap-4 border-t border-border", "children": [
+            {"el": "p", "class": "@quietText text-sm", "text": "A private gym shopping list. Ask the owner for an invitation."},
+            {"el": "smallPrint", "variant": "inline"}
+          ]}
+        ]
+      }},
+      "gym": {"layout": "console", "access": "OWNER|MEMBER", "basePath": "/gym", "home": "to-buy", "menu": "gym", "chrome": {
+        "frame": "rail",
+        "main": "min-h-screen bg-background",
+        "header": [
+          {"el": "sideBar", "variant": "rail", "label": "Gym shopping", "children": [
+            {"el": "brand", "variant": "mark"},
+            {"el": "navLinks", "variant": "list", "menu": "gym", "class": "mt-6"},
+            {"el": "div", "class": "mt-auto flex flex-col gap-3 pt-6", "children": [
+              {"el": "themeToggle"},
+              {"el": "accountMenu", "variant": "text", "label": "Your kit bag", "panel": "dropdown", "signedOut": "links"}
+            ]}
+          ]},
+          {"el": "div", "class": "flex items-center justify-between gap-3 px-4 py-3 md:hidden @whisperRule", "children": [
+            {"el": "mobileNav", "menu": "gym", "label": "Menu"},
+            {"el": "brand", "variant": "inline"},
+            {"el": "accountMenu", "variant": "text", "label": "Your kit bag", "signedOut": "links"}
+          ]},
+          {"el": "div", "class": "hidden md:flex items-center justify-between gap-4 px-8 py-3 @whisperRule", "children": [
+            {"el": "breadcrumbs", "variant": "slash"},
+            {"el": "span", "class": "text-xs uppercase tracking-widest @quietText", "text": "Know what to buy, and the day to buy it"}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "px-8 py-3 text-xs @quietText border-t border-border flex items-center justify-between gap-4", "children": [
+            {"el": "span", "text": "GymBuy Reminder · reminders arrive the day before and on the day"},
+            {"el": "smallPrint", "variant": "inline"}
+          ]}
+        ]
+      }}
+    },
+    "navbar": {"account": {
+      "signedOut": [{"label": "Sign in", "page": "sign-in", "icon": "Dumbbell"}],
+      "byRole": {"OWNER": [{"label": "Your profile", "page": "profile", "icon": "Contact"}], "MEMBER": [{"label": "Your details", "page": "profile", "icon": "Contact"}]}
+    }},
+    "footer": {"note": "GymBuy Reminder"},
+    "menus": {"gym": [
+      {"label": "Shopping", "items": [
+        {"label": "What to buy", "page": "to-buy", "icon": "ShoppingBasket", "badge": {"entity": "GymItem", "states": ["TO_BUY"]}},
+        {"label": "Buying calendar", "page": "calendar", "icon": "CalendarDays"},
+        {"label": "Bought and skipped", "page": "history", "icon": "PackageCheck"},
+        {"label": "Add item", "page": "item-new", "icon": "PlusCircle", "roles": "OWNER"}
+      ]},
+      {"label": "Owner", "items": [
+        {"label": "Reminders", "page": "notifications", "icon": "Bell", "roles": "OWNER", "badge": "unread"},
+        {"label": "Helpers", "page": "people", "icon": "UsersRound", "roles": "OWNER"}
+      ]}
+    ]},
+    "labels": {
+      "entities": {"GymItem": {"name": "Gym item", "plural": "Gym items", "icon": "Dumbbell"}},
+      "states": {"gymItemFlow": {
+        "TO_BUY": {"text": "To buy", "tone": "info", "icon": "ShoppingBasket"},
+        "BOUGHT": {"text": "Bought", "tone": "success", "icon": "CheckCheck"},
+        "SKIPPED": {"text": "Skipped", "tone": "muted", "icon": "SkipForward"}
+      }},
+      "enums": {"GymItem.category": {
+        "SUPPLEMENTS": {"text": "Supplements", "icon": "Pill"},
+        "EQUIPMENT": {"text": "Equipment", "icon": "Dumbbell"},
+        "CLOTHING": {"text": "Clothing", "icon": "Shirt"},
+        "FOOTWEAR": {"text": "Footwear", "icon": "Footprints"},
+        "ACCESSORIES": {"text": "Accessories", "icon": "Watch"},
+        "OTHER": {"text": "Other", "icon": "Package"}
+      }},
+      "fields": {"GymItem.buyOn": "Buy on", "GymItem.estimatedPrice": "Estimated price", "GymItem.actualPrice": "Actual price", "GymItem.repeat": "Repeats"}
+    },
+    "pages": [
+      {"id": "sign-in", "surface": "entry", "path": "/", "title": "Sign in", "layout": "auth", "view": [
+        {"el": "band", "tone": "canvas", "pad": "lg", "width": "narrow", "children": [
+          {"el": "pattern"},
+          {"el": "div", "class": "min-h-[80vh] flex items-center justify-center", "children": [
+            {"el": "div", "class": "@whisperBox w-full max-w-md p-8 flex flex-col gap-6", "children": [
+              {"el": "div", "class": "flex items-center justify-between", "children": [{"el": "brand", "variant": "inline"}, {"el": "use", "view": "tallyGate"}]},
+              {"el": "div", "class": "flex flex-col gap-2", "children": [
+                {"el": "h1", "class": "@tightHeadline text-title uppercase tracking-widest", "text": "Back to the list"},
+                {"el": "p", "class": "@quietText", "text": "Protein, straps, new shoes: see what's due and tick it off once it's bought."}
+              ]},
+              {"el": "form", "action": {"auth": "signIn"}, "children": [
+                {"el": "field", "name": "email", "label": "Email", "autoComplete": "email"},
+                {"el": "field", "name": "password", "label": "Password", "autoComplete": "current-password"},
+                {"el": "error"},
+                {"el": "button", "action": "submit", "class": "w-full", "text": "Open my list", "pendingText": "Opening…"}
+              ]},
+              {"el": "p", "class": "@quietText text-sm border-t border-border pt-4", "text": "Helpers join by invitation from the list's owner. There's no public sign-up."}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "to-buy", "surface": "gym", "path": "/gym", "title": "What to buy", "layout": "wide", "view": [
+        {"el": "div", "class": "flex items-end justify-between gap-6 pb-6", "children": [
+          {"el": "div", "class": "flex items-center gap-4", "children": [
+            {"el": "use", "view": "tallyGate"},
+            {"el": "h1", "class": "text-display uppercase tracking-widest @tightHeadline", "text": "What to buy"}
+          ]},
+          {"el": "a", "roles": "OWNER", "to": "item-new", "class": "@actionLink", "text": "Add an item"}
+        ]},
+        {"el": "calendar", "variant": "strip", "source": {"entity": "GymItem", "filter": {"state": ["TO_BUY"]}, "limit": 100}, "date": "buyOn", "heat": "count"},
+        {"el": "div", "class": "grid gap-12 py-12 lg:grid-cols-3", "children": [
+          {"el": "section", "class": "lg:col-span-2", "children": [
+            {"el": "p", "class": "text-xs uppercase tracking-widest @quietText", "text": "Next up"},
+            {
+              "el": "each",
+              "as": "n",
+              "source": {"entity": "GymItem", "filter": {"state": ["TO_BUY"]}, "range": {"days": 90}, "sort": "buyOn:asc", "limit": 1},
+              "empty": [
+                {"el": "p", "class": "text-lede mt-4 @quietText", "text": "Nothing coming up in the next three months. Add the next thing you need and pick a day to buy it."}
+              ],
+              "children": [
+                {"el": "a", "to": {"page": "item", "params": {"id": "$n.id"}}, "class": "mt-4 block text-display uppercase tracking-wide @tightHeadline hover:underline", "text": "{$n.name}"},
+                {"el": "p", "class": "mt-3 text-lede", "children": [{"el": "strong", "text": "{date:$n.buyOn}"}, " · {relative:$n.buyOn}"]},
+                {"el": "p", "class": "mt-1 text-sm @quietText", "text": "{$n.category} · qty {$n.quantity} · about {money:$n.estimatedPrice}"},
+                {
+                  "el": "form",
+                  "class": "mt-6 max-w-sm",
+                  "action": {"transition": "gymItemFlow.markBought", "record": "$n"},
+                  "fields": [
+                    {"name": "actualPrice", "label": "What you paid", "hint": "Leave empty if you don't know yet"}
+                  ],
+                  "submit": "Mark as bought"
+                }
+              ]
+            }
+          ]},
+          {"el": "aside", "children": [
+            {"el": "p", "class": "text-xs uppercase tracking-widest @quietText", "text": "Past their day"},
+            {"el": "each", "tag": "ul", "as": "o", "class": "mt-2", "live": 60, "source": {"entity": "GymItem", "filter": {"state": ["TO_BUY"]}, "sort": "buyOn:asc", "limit": 8}, "children": [
+              {"el": "li", "when": {"$o.buyOn": {"lt": "$now"}}, "class": "py-2 text-sm @ruledRow", "children": [
+                {"el": "a", "to": {"page": "item", "params": {"id": "$o.id"}}, "class": "font-semibold text-foreground hover:underline", "text": "{$o.name}"},
+                {"el": "span", "class": "text-primary font-semibold uppercase tracking-wider", "text": "{date:$o.buyOn}"}
+              ]}
+            ]},
+            {"el": "div", "roles": "OWNER", "class": "mt-10", "children": [
+              {"el": "notificationCenter", "title": "Your reminders", "limit": 6, "chips": false, "group": "none", "density": "compact"}
+            ]}
+          ]}
+        ]},
+        {"el": "band", "tone": "surface", "pad": "md", "label": "Everything still to buy", "children": [
+          {
+            "el": "dataTable",
+            "source": {"entity": "GymItem", "filter": {"state": ["TO_BUY"]}, "sort": "buyOn:asc"},
+            "as": "r",
+            "columns": [
+              {"label": "Item", "value": "{$r.name}"},
+              {"label": "Buy on", "value": "{date:$r.buyOn}", "sort": "buyOn"},
+              {"label": "Category", "value": "{$r.category}", "hide": "sm"},
+              {"label": "About", "value": "{money:$r.estimatedPrice}", "align": "end", "hide": "md"},
+              {"label": "State", "status": "$r.state"}
+            ],
+            "to": {"page": "item", "params": {"id": "$r.id"}},
+            "rowActions": ["moves"],
+            "empty": "Your list is clear. When you think of something for the gym, add it with the day you want to buy it.",
+            "caption": "Everything still to buy, soonest first"
+          }
+        ]}
+      ]},
+      {"id": "item", "surface": "gym", "path": "/gym/items/[id]", "title": "Item", "layout": "wide", "load": {"r": {"entity": "GymItem", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "band", "tone": "surface", "pad": "sm", "class": "mb-8 rounded-xl", "children": [
+          {
+            "el": "pageHeader",
+            "back": {"to": "to-buy", "label": "What to buy"},
+            "title": "{$page.r.name}",
+            "lead": "One item with its buy date, prices and notes",
+            "actions": [
+              {"label": "Edit", "to": {"page": "item-edit", "params": {"id": "$page.r.id"}}, "icon": "Pencil", "variant": "outline"}
+            ],
+            "children": [{"el": "status", "value": "$page.r.state", "size": "md"}]
+          },
+          {"el": "block", "block": {"type": "workflowActions", "record": "r", "workflow": "gymItemFlow"}}
+        ]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "block", "block": {"type": "record", "record": "r"}},
+          {"el": "block", "block": {"type": "timeline", "record": "r", "workflow": "gymItemFlow", "title": "History"}}
+        ]}
+      ]},
+      {"id": "item-new", "surface": "gym", "path": "/gym/items/new", "title": "Add item", "roles": "OWNER", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "to-buy", "label": "What to buy"}, "lead": "Note what to buy and on which date"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Note what to buy and on which date"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "GymItem",
+              "mode": "create",
+              "fields": ["name", "category", "buyOn", "quantity", "estimatedPrice", "actualPrice", "repeat", "notes"],
+              "onSuccess": {"page": "to-buy"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "item-edit", "surface": "gym", "path": "/gym/items/[id]/edit", "title": "Edit item", "roles": "OWNER", "layout": "wide", "load": {"r": {"entity": "GymItem", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "to-buy", "label": "What to buy"}, "lead": "Change what, when or how much"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Change what, when or how much"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "GymItem",
+              "mode": "edit",
+              "record": "r",
+              "fields": ["name", "category", "buyOn", "quantity", "estimatedPrice", "actualPrice", "repeat", "notes"],
+              "onSuccess": {"page": "to-buy"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "calendar", "surface": "gym", "path": "/gym/calendar", "title": "Buying calendar", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Buying calendar", "lead": "Every item still to buy, on the day you planned to buy it. Open one to mark it bought.", "children": [{"el": "use", "view": "tallyGate"}]},
+        {
+          "el": "calendar",
+          "source": {"entity": "GymItem", "filter": {"state": ["TO_BUY"]}, "sort": "buyOn:asc", "limit": 100},
+          "date": "buyOn",
+          "weeks": true
+        },
+        {
+          "el": "each",
+          "tag": "ul",
+          "source": {"entity": "GymItem", "filter": {"state": ["TO_BUY"]}, "sort": "buyOn:asc", "limit": 100},
+          "as": "g",
+          "class": "mt-6",
+          "children": [
+            {"el": "li", "class": "@ruledRow py-3", "children": [
+              {"el": "a", "to": {"page": "item", "params": {"id": "$g.id"}}, "class": "@actionLink", "text": "{$g.name}"},
+              {"el": "span", "class": "@quietText text-sm", "text": "{date:$g.buyOn}"}
+            ]}
+          ],
+          "empty": [{"el": "p", "class": "@quietText", "text": "Nothing left to buy."}]
+        },
+        {"el": "p", "class": "@quietText mt-6 text-sm", "children": [
+          "Bought or skipped something already? It moves to ",
+          {"el": "a", "to": "history", "class": "@actionLink", "text": "Bought and skipped"},
+          "."
+        ]}
+      ]},
+      {"id": "history", "surface": "gym", "path": "/gym/history", "title": "Bought and skipped", "layout": "wide", "query": {"q": "string"}, "view": [
+        {"el": "pageHeader", "lead": "Items already bought or skipped", "actions": [{"label": "New gym item", "to": "item-new", "icon": "Plus"}]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "form", "action": {"query": "history"}, "initial": {"q": "$query.q"}, "class": "flex max-w-md gap-2", "children": [
+            {"el": "input", "name": "q", "type": "text", "label": "Search gym items", "placeholder": "Search gym items"},
+            {"el": "button", "action": "submit", "class": "inline-flex shrink-0 items-center rounded-md border border-border px-4 text-sm font-medium text-foreground transition-colors hover:bg-muted", "text": "Search"}
+          ]},
+          {
+            "el": "dataTable",
+            "variant": "rows",
+            "source": {"entity": "GymItem", "sort": "buyOn:desc", "limit": 50, "query": {"q": "$query.q"}},
+            "as": "r",
+            "columns": [
+              {"label": "Name", "value": "{$r.name}"},
+              {"label": "Category", "value": "{$r.category}"},
+              {"label": "Buy on", "value": "{date:$r.buyOn}", "hide": "sm"},
+              {"label": "Quantity", "value": "{$r.quantity}", "hide": "sm"},
+              {"label": "Status", "status": "$r.state", "align": "end"}
+            ],
+            "to": {"page": "item", "params": {"id": "$r.id"}},
+            "caption": "Bought and skipped",
+            "empty": "Nothing bought or skipped yet. Finished items appear here."
+          }
+        ]}
+      ]},
+      {"id": "notifications", "surface": "gym", "path": "/gym/notifications", "title": "Reminders", "roles": "OWNER", "layout": "wide", "view": [{"el": "pageHeader"}, {"el": "notificationCenter", "limit": 30}]},
+      {"id": "people", "surface": "gym", "path": "/gym/people", "title": "Helpers", "roles": "OWNER", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Helpers", "lead": "People you invite can see the list and the calendar and mark things as bought. Only you add, edit, skip or delete items."},
+        {"el": "userAdmin"}
+      ]},
+      {"id": "profile", "surface": "gym", "path": "/gym/profile", "title": "Your profile", "layout": "narrow", "view": [
+        {"el": "pageHeader", "title": "Your profile", "lead": "Your name, email, password and two-step sign-in."},
+        {"el": "accountSettings", "variant": "stacked", "sections": ["profile", "security", "preferences", "data"]},
+        {"el": "h2", "class": "@tightHeadline text-title mt-12 mb-4", "text": "Signed-in devices"},
+        {"el": "sessions"}
+      ]}
+    ],
+    "views": {
+      "plateStack": [
+        {"el": "drawing", "viewBox": "0 0 96 96", "shapes": [
+          {"kind": "line", "x1": 8, "y1": 48, "x2": 88, "y2": 48, "stroke": "border", "strokeWidth": 4, "round": true},
+          {"kind": "rect", "x": 28, "y": 20, "width": 10, "height": 56, "rx": 3, "fill": "primary"},
+          {"kind": "rect", "x": 42, "y": 28, "width": 8, "height": 40, "rx": 3, "fill": "muted", "stroke": "border", "strokeWidth": 2},
+          {"kind": "rect", "x": 58, "y": 28, "width": 8, "height": 40, "rx": 3, "fill": "muted", "stroke": "border", "strokeWidth": 2},
+          {"kind": "rect", "x": 70, "y": 20, "width": 10, "height": 56, "rx": 3, "fill": "primary"}
+        ]}
+      ],
+      "tallyGate": [
+        {"el": "drawing", "viewBox": "0 0 96 96", "shapes": [
+          {"kind": "line", "x1": 24, "y1": 22, "x2": 24, "y2": 74, "stroke": "primary", "strokeWidth": 6, "round": true},
+          {"kind": "line", "x1": 40, "y1": 22, "x2": 40, "y2": 74, "stroke": "primary", "strokeWidth": 6, "round": true},
+          {"kind": "line", "x1": 56, "y1": 22, "x2": 56, "y2": 74, "stroke": "primary", "strokeWidth": 6, "round": true},
+          {"kind": "line", "x1": 72, "y1": 22, "x2": 72, "y2": 74, "stroke": "primary", "strokeWidth": 6, "round": true},
+          {"kind": "line", "x1": 12, "y1": 64, "x2": 84, "y2": 32, "stroke": "border", "strokeWidth": 5, "round": true}
+        ]}
+      ]
+    },
+    "notFound": [
+      {"el": "section", "class": "max-w-xl mx-auto px-6 py-24 flex flex-col items-start gap-6", "children": [
+        {"el": "use", "view": "tallyGate"},
+        {"el": "h1", "class": "@tightHeadline text-display uppercase", "text": "Nothing on this shelf"},
+        {"el": "p", "class": "@quietText text-lede", "text": "This page isn't on the list. Head back and sign in to see what's still to buy."},
+        {"el": "a", "to": "sign-in", "class": "@actionLink", "text": "Back to sign in"}
+      ]}
+    ]
+  }
+}

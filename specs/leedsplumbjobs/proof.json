@@ -1,0 +1,305 @@
+{
+  "gaps": [
+    {
+      "need": "Test C1: Office logs a new job from a phone call",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C2: Office assigns a job to an active plumber",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C5: Inactive plumber cannot be given a job",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C7: Office reassigns a job to another plumber",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C10: Plumber sees only their own jobs",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C14: Plumber records parts and hours on site",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C15: Part with zero quantity or negative cost is refused",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C17: Plumber completes the job",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C18: Office raises the invoice and it fills itself in",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C19: Invoice with part hours and no parts",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C20: Invoice rounding to the penny",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C22: A job cannot be invoiced twice",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C23: Hours and parts are locked after invoicing",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C24: Office marks the invoice paid",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C25: Monthly revenue shows issued, paid and unpaid",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C26: Jobs per plumber counts completed jobs",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C28: Owner must use two-factor",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C29: Plumbers join only by invitation",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C12: Plumber marks arrival",
+      "why": "no route \"me/plumber-profile\": a person's own row is not available in this app",
+      "closest": "Left out of the proof"
+    }
+  ],
+  "api": {
+    "passed": 8,
+    "failed": 12,
+    "results": [
+      {
+        "id": "G1",
+        "name": "anonymous reads expose only ui.public fields",
+        "ok": true,
+        "ms": 0
+      },
+      {
+        "id": "G2",
+        "name": "rows outside publicWhere are invisible anonymously",
+        "ok": true,
+        "ms": 0
+      },
+      {
+        "id": "G3",
+        "name": "list access follows api.list for every role",
+        "ok": true,
+        "ms": 1166
+      },
+      {
+        "id": "G4",
+        "name": "system-only actions have no HTTP route",
+        "ok": false,
+        "ms": 1,
+        "error": "list Job: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "G5",
+        "name": "each workflow subject's state equals its last history entry",
+        "ok": false,
+        "ms": 1,
+        "error": "list Job: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "G6",
+        "name": "a list matches a unique field exactly (what a page loading a record by it relies on)",
+        "ok": true,
+        "ms": 1
+      },
+      {
+        "id": "G7",
+        "name": "two new customers can't see each other's rows or anyone else's",
+        "ok": true,
+        "ms": 0
+      },
+      {
+        "id": "G8",
+        "name": "a new customer can't open or act on somebody else's record",
+        "ok": true,
+        "ms": 1
+      },
+      {
+        "id": "G9",
+        "name": "server-owned fields refuse writes from the API",
+        "ok": true,
+        "ms": 0
+      },
+      {
+        "id": "G10",
+        "name": "pressing the same action twice at once has at most one winner",
+        "ok": true,
+        "ms": 0
+      },
+      {
+        "id": "C27",
+        "name": "Owner sees every job but cannot move them",
+        "ok": false,
+        "ms": 17,
+        "error": "find PlumberProfile:name=Dave Pickering: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C13",
+        "name": "Another plumber cannot mark arrival",
+        "ok": false,
+        "ms": 3,
+        "error": "bad target \"seed-job-2\" (expected $alias or Entity:field=value)"
+      },
+      {
+        "id": "C3",
+        "name": "Assign without a slot is refused",
+        "ok": false,
+        "ms": 3,
+        "error": "bad target \"seed-job-1\" (expected $alias or Entity:field=value)"
+      },
+      {
+        "id": "C16",
+        "name": "Completing without signature or hours is refused",
+        "ok": false,
+        "ms": 2,
+        "error": "bad target \"seed-job-3\" (expected $alias or Entity:field=value)"
+      },
+      {
+        "id": "C21",
+        "name": "Plumber cannot raise an invoice",
+        "ok": false,
+        "ms": 2,
+        "error": "bad target \"seed-job-4\" (expected $alias or Entity:field=value)"
+      },
+      {
+        "id": "C4",
+        "name": "Slot ending before it starts is refused",
+        "ok": false,
+        "ms": 2,
+        "error": "bad target \"seed-job-1\" (expected $alias or Entity:field=value)"
+      },
+      {
+        "id": "C6",
+        "name": "Plumber cannot assign jobs",
+        "ok": false,
+        "ms": 2,
+        "error": "bad target \"seed-job-1\" (expected $alias or Entity:field=value)"
+      },
+      {
+        "id": "C9",
+        "name": "Cancelling without a reason or once on site is refused",
+        "ok": false,
+        "ms": 2,
+        "error": "bad target \"seed-job-1\" (expected $alias or Entity:field=value)"
+      },
+      {
+        "id": "C11",
+        "name": "Plumber cannot open another plumber's job",
+        "ok": false,
+        "ms": 2,
+        "error": "bad target \"seed-job-1\" (expected $alias or Entity:field=value)"
+      },
+      {
+        "id": "C8",
+        "name": "Office cancels a job with a reason",
+        "ok": false,
+        "ms": 2,
+        "error": "bad target \"seed-job-2\" (expected $alias or Entity:field=value)"
+      }
+    ]
+  },
+  "at": "2026-11-17T18:58:18.614Z",
+  "unproven": [
+    {
+      "where": "workflows/G4",
+      "message": "The test \"system-only actions have no HTTP route\" failed: list Job: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/G5",
+      "message": "The test \"each workflow subject's state equals its last history entry\" failed: list Job: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C27",
+      "message": "The test \"Owner sees every job but cannot move them\" failed: find PlumberProfile:name=Dave Pickering: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C13",
+      "message": "The test \"Another plumber cannot mark arrival\" failed: bad target \"seed-job-2\" (expected $alias or Entity:field=value)"
+    },
+    {
+      "where": "workflows/C3",
+      "message": "The test \"Assign without a slot is refused\" failed: bad target \"seed-job-1\" (expected $alias or Entity:field=value)"
+    },
+    {
+      "where": "workflows/C16",
+      "message": "The test \"Completing without signature or hours is refused\" failed: bad target \"seed-job-3\" (expected $alias or Entity:field=value)"
+    },
+    {
+      "where": "workflows/C21",
+      "message": "The test \"Plumber cannot raise an invoice\" failed: bad target \"seed-job-4\" (expected $alias or Entity:field=value)"
+    },
+    {
+      "where": "workflows/C4",
+      "message": "The test \"Slot ending before it starts is refused\" failed: bad target \"seed-job-1\" (expected $alias or Entity:field=value)"
+    },
+    {
+      "where": "workflows/C6",
+      "message": "The test \"Plumber cannot assign jobs\" failed: bad target \"seed-job-1\" (expected $alias or Entity:field=value)"
+    },
+    {
+      "where": "workflows/C9",
+      "message": "The test \"Cancelling without a reason or once on site is refused\" failed: bad target \"seed-job-1\" (expected $alias or Entity:field=value)"
+    },
+    {
+      "where": "workflows/C11",
+      "message": "The test \"Plumber cannot open another plumber's job\" failed: bad target \"seed-job-1\" (expected $alias or Entity:field=value)"
+    },
+    {
+      "where": "workflows/C8",
+      "message": "The test \"Office cancels a job with a reason\" failed: bad target \"seed-job-2\" (expected $alias or Entity:field=value)"
+    }
+  ],
+  "tier": "complex",
+  "domain": "on-demand",
+  "browser": {
+    "app": "leedsplumbjobs",
+    "database": "leedsplumbjobs_proof_mwl248gu62",
+    "passed": 0,
+    "failed": 1,
+    "results": [
+      {
+        "id": "C8",
+        "name": "Office cancels a job with a reason",
+        "ok": false,
+        "ms": 1758,
+        "error": "bad target \"seed-job-2\" (expected $alias or Entity:field=value)"
+      }
+    ]
+  }
+}

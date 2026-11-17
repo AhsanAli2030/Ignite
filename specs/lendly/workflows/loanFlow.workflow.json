@@ -1,0 +1,63 @@
+{
+  "kind": "stateMachine",
+  "name": "loanFlow",
+  "label": "Loan",
+  "subject": "Loan",
+  "initial": "ACTIVE",
+  "states": ["ACTIVE", "OVERDUE", "RETURNED", "LOST"],
+  "final": ["RETURNED", "LOST"],
+  "transitions": [
+    {
+      "action": "markOverdue",
+      "label": "Mark overdue",
+      "from": ["ACTIVE"],
+      "to": "OVERDUE",
+      "roles": "LIBRARIAN|system",
+      "effects": [
+        {"notify": {
+          "to": "$row.member.user",
+          "title": "Your loan of {$row.book.title} is overdue",
+          "link": "myLoans",
+          "kind": "loans"
+        }}
+      ],
+      "timeout": {"after": "PT1M", "since": "dueOn"}
+    },
+    {"action": "returnBook", "label": "Record return", "from": ["ACTIVE", "OVERDUE"], "to": "RETURNED", "roles": "LIBRARIAN", "effects": [
+      {"set": {"returnedOn": "$now"}},
+      {"adjust": "Book", "id": "$row.book", "field": "copiesAvailable", "by": 1, "min": 0, "max": "$row.book.copiesTotal", "message": "All copies are already on the shelf."}
+    ]},
+    {
+      "action": "markLost",
+      "label": "Mark lost",
+      "from": ["ACTIVE", "OVERDUE"],
+      "to": "LOST",
+      "roles": "LIBRARIAN",
+      "pre": {"requireNote": "Describe what happened to the book"},
+      "effects": [
+        {"set": {"notes": "$note"}},
+        {"adjust": "Book", "id": "$row.book", "field": "copiesTotal", "by": -1, "min": 0, "message": "No copies left to write off."}
+      ],
+      "ui": {"confirm": "Mark this book as lost?", "danger": true}
+    }
+  ],
+  "procedures": [
+    {
+      "name": "lendBook",
+      "label": "Lend a book",
+      "roles": "LIBRARIAN",
+      "input": {"book": {"type": "ref", "entity": "Book", "required": true, "label": "Book"}, "member": {"type": "ref", "entity": "Member", "required": true, "label": "Member"}, "dueOn": {"type": "date", "label": "Due on (default 21 days)"}},
+      "steps": [
+        {"find": "Member", "id": "$input.member", "as": "m"},
+        {"assert": {"$m.active": true}, "message": "This member is not active.", "status": 409},
+        {"adjust": "Book", "id": "$input.book", "field": "copiesAvailable", "by": -1, "min": 0, "message": "No copy of this book is on the shelf."},
+        {
+          "create": "Loan",
+          "data": {"book": "$input.book", "member": "$input.member", "borrowedOn": "$now", "dueOn": {"coalesce": ["$input.dueOn", {"shift": ["$now", "P21D"]}]}, "renewals": 0},
+          "as": "loan"
+        }
+      ],
+      "returns": {"id": "$loan.id", "message": "Loan recorded."}
+    }
+  ]
+}

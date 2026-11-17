@@ -134,13 +134,35 @@ async function fill(page: any, root: any, values: Record<string, unknown>): Prom
 /** What a page is still fetching (a form's choices come from the API), so a field isn't looked for before it exists. */
 const settled = (page: any): Promise<void> => page.waitForLoadState('networkidle', { timeout: 6_000 }).catch(() => undefined);
 
+/**
+ * Element waits that already ran out once: the same person, on the same page, waiting for the same thing. The page was
+ * compiled and loaded the first time, so the next case that waits for it is given 8 s, not 25 s; it still runs, and
+ * passes if the element shows (most journeys share their first steps, and a missing button used to cost every one of
+ * them the full wait).
+ */
+const missing = new WeakMap<object, Set<string>>(); // per signed-in person (one browser context each)
+const FIRST_WAIT = 25_000;
+const AGAIN_WAIT = 8_000;
+async function shown(page: any, locator: any, what: string): Promise<void> {
+  const ctx = page.context() as object;
+  const seen = missing.get(ctx) ?? new Set<string>();
+  missing.set(ctx, seen);
+  const key = `${new URL(page.url()).pathname}|${what}`;
+  try {
+    await locator.waitFor({ timeout: seen.has(key) ? AGAIN_WAIT : FIRST_WAIT });
+  } catch (e) {
+    seen.add(key);
+    throw e;
+  }
+}
+
 /** The form for this action: this record's, when a page lists several. */
 async function formFor(page: any, action: string, to: string | undefined): Promise<any> {
   const css = `[data-cc-action="${action}"]`;
-  await page.locator(css).first().waitFor({ timeout: 25_000 });
+  await shown(page, page.locator(css).first(), css);
   if (!to || !(await page.locator(`${css}[data-cc-record]`).count())) return page.locator(css).first();
   const mine = page.locator(`${css}[data-cc-record="${to}"]`).first();
-  await mine.waitFor({ timeout: 25_000 });
+  await shown(page, mine, `${css}[data-cc-record="${to}"]`);
   return mine;
 }
 
@@ -182,7 +204,7 @@ export function browserDoStep(p: BrowserProof): DoStep {
       if (offer.kind === 'button') {
         const css = s.to ? `[data-cc-action="${s.do}"][data-cc-record="${s.to}"]` : `[data-cc-action="${s.do}"]`;
         const button = page.locator(css).first();
-        await button.waitFor({ timeout: 25_000 });
+        await shown(page, button, css);
         return await submitted(page, async () => {
           await button.click();
           await page.waitForTimeout(250);

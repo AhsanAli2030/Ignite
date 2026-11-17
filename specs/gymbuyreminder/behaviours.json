@@ -1,0 +1,84 @@
+{
+  "rules": [
+    {"id": "R1", "text": "An item needs a name and a buy-on date.", "kind": "validation", "mechanism": "capability", "why": "Without a name and a date there is nothing to remind about."},
+    {"id": "R2", "text": "Quantity, if given, must be a whole number of at least 1; left blank it counts as 1.", "kind": "validation", "mechanism": "capability", "why": "You can't buy zero or half a pair of shoes."},
+    {"id": "R3", "text": "Estimated price and actual price, if given, cannot be negative.", "kind": "validation", "mechanism": "capability", "why": "Prices are money spent, never below zero."},
+    {"id": "R4", "text": "A new item starts as To buy.", "kind": "automation", "mechanism": "workflow", "why": "Everything added is something still to buy."},
+    {"id": "R5", "text": "An item can only be marked bought or skipped while it is To buy, and only a bought or skipped item can be put back on the list.", "kind": "validation", "mechanism": "workflow", "why": "Keeps the To buy / Bought / Skipped states honest."},
+    {"id": "R6", "text": "Actual price can be entered when an item is marked bought; it is optional.", "kind": "validation", "mechanism": "workflow", "why": "Lets the owner see what things really cost."},
+    {"id": "R7", "text": "The date an item is marked bought or skipped is recorded, and cleared if it is put back on the list.", "kind": "automation", "mechanism": "workflow", "why": "The history needs to show when things were bought."},
+    {"id": "R8", "text": "Helpers can view items and mark them bought (entering the actual price), but only the owner can add, edit, skip, reopen or delete items.", "kind": "permission", "mechanism": "capability", "why": "The owner keeps control of the list; helpers just tick things off."},
+    {"id": "R9", "text": "Only the owner can invite helpers and manage or remove their accounts.", "kind": "permission", "mechanism": "capability", "why": "It is the owner's personal list."},
+    {"id": "R10", "text": "The day before the buy-on date and on the day, an item still marked To buy sends an in-app reminder.", "kind": "automation", "mechanism": "workflow", "why": "The point of the app: never forget what to buy and when."},
+    {"id": "R11", "text": "Reminders go to the owner only, not to helpers.", "kind": "automation", "mechanism": "workflow", "why": "The owner asked to be reminded; helpers shouldn't be nagged."},
+    {"id": "R12", "text": "An item gets at most one reminder for the day before and one for the day itself, and none once it is bought or skipped.", "kind": "automation", "mechanism": "workflow", "why": "Duplicate or stale reminders are noise."},
+    {"id": "R13", "text": "Items still To buy whose buy-on date has passed (before today, UTC) show as overdue; an item due today is not overdue.", "kind": "computation", "mechanism": "capability", "why": "Highlights what was missed."},
+    {"id": "R14", "text": "When a repeating item is marked bought, the next one is added as To buy on its next repeat date, with the same name, category, quantity, estimated price, repeat and notes, and no actual price.", "kind": "automation", "mechanism": "workflow", "why": "Regular buys like protein don't need re-entering each time."},
+    {"id": "R15", "text": "If a repeating item is put back on the list and marked bought again, a second next item is not added.", "kind": "automation", "mechanism": "workflow", "why": "Prevents duplicate future items."},
+    {"id": "R16", "text": "The What to buy list shows only To buy items, soonest buy-on date first; the Bought and skipped list shows the rest, most recent first.", "kind": "computation", "mechanism": "capability", "why": "The main screen is what's left to buy, in order."},
+    {"id": "R17", "text": "The buying calendar shows each To buy item on its buy-on date.", "kind": "computation", "mechanism": "capability", "why": "See at a glance what to buy on which day."}
+  ],
+  "calculations": [
+    {"id": "K1", "name": "Estimated cost of an item", "formula": "estimatedPrice * max(quantity, 1)", "examples": [
+      {"given": {"estimatedPrice": 2999, "quantity": 2}, "expect": 5998},
+      {"given": {"estimatedPrice": 1500, "quantity": 1}, "expect": 1500},
+      {"given": {"estimatedPrice": 1500, "quantity": 0}, "expect": 1500}
+    ]},
+    {"id": "K2", "name": "Price difference (actual minus estimated)", "formula": "actualPrice - estimatedPrice", "examples": [
+      {"given": {"actualPrice": 2800, "estimatedPrice": 2999}, "expect": -199},
+      {"given": {"actualPrice": 4500, "estimatedPrice": 4500}, "expect": 0},
+      {"given": {"actualPrice": 5200, "estimatedPrice": 4500}, "expect": 700}
+    ]},
+    {"id": "K3", "name": "Days overdue (day numbers)", "formula": "max(today - buyOn, 0)", "examples": [
+      {"given": {"today": 20, "buyOn": 18}, "expect": 2},
+      {"given": {"today": 18, "buyOn": 18}, "expect": 0},
+      {"given": {"today": 15, "buyOn": 18}, "expect": 0}
+    ]},
+    {"id": "K4", "name": "Day-before reminder date (day numbers)", "formula": "buyOn - 1", "examples": [{"given": {"buyOn": 18}, "expect": 17}, {"given": {"buyOn": 1}, "expect": 0}]}
+  ],
+  "journeys": [
+    {
+      "id": "J1",
+      "role": "owner",
+      "title": "Add something to buy and get reminded",
+      "steps": ["Open What to buy", "Add an item with a name, buy-on date and optional price, quantity and repeat", "See it on the list and the buying calendar", "Get an in-app reminder the day before and on the day", "Mark it bought, entering the actual price"],
+      "cases": ["C1", "C2", "C3", "C4", "C5", "C6", "C7", "C8", "C9", "C10", "C11"]
+    },
+    {"id": "J2", "role": "owner", "title": "Keep the list tidy", "steps": ["Open an item", "Edit it, skip it or delete it", "Open Bought and skipped", "Put an item back on the list"], "cases": [
+      "C12",
+      "C13",
+      "C14",
+      "C15",
+      "C16",
+      "C17",
+      "C18"
+    ]},
+    {"id": "J3", "role": "owner", "title": "Invite a helper", "steps": ["Invite a training partner as a helper", "Later remove their access"], "cases": ["C19", "C20"]},
+    {"id": "J4", "role": "member", "title": "Tick off what I bought", "steps": ["Open What to buy", "Pick an item", "Mark it bought and enter what it cost"], "cases": ["C21", "C22", "C23"]}
+  ],
+  "cases": [
+    {"id": "C1", "title": "Owner adds an item", "rules": ["R1", "R4", "R16", "R17"], "kind": "happy", "expect": "Sam adds 'Whey protein', buy on 2026-11-20, estimated price 29.99, quantity 2. It is saved as To buy, appears on What to buy and on the calendar on 20 Nov, and its estimated cost shows 59.98."},
+    {"id": "C2", "title": "Item without a name or date is refused", "rules": ["R1"], "kind": "refusal", "expect": "Saving an item with no name, or with no buy-on date, is refused with a message and nothing is saved."},
+    {"id": "C3", "title": "Bad quantity or price refused", "rules": ["R2", "R3"], "kind": "refusal", "expect": "Quantity 0, quantity 1.5 or an estimated price of -5.00 is refused; nothing is saved. A blank quantity is accepted and counts as 1."},
+    {"id": "C4", "title": "List is soonest first", "rules": ["R16"], "kind": "happy", "expect": "With To buy items dated 25 Nov, 19 Nov and 22 Nov, What to buy lists them 19 Nov, 22 Nov, 25 Nov; bought and skipped items are not on it."},
+    {"id": "C5", "title": "Reminders the day before and on the day", "rules": ["R10", "R11"], "kind": "happy", "expect": "For 'Whey protein' due 2026-11-20 and still To buy, Sam gets one in-app reminder on 19 Nov and one on 20 Nov naming the item. Jo gets none."},
+    {"id": "C6", "title": "No reminder once bought", "rules": ["R12"], "kind": "edge", "expect": "An item due 20 Nov that is marked bought on 19 Nov gets no reminder on 20 Nov; running the reminder check twice on 19 Nov still leaves only one reminder for that day."},
+    {"id": "C7", "title": "Overdue items are highlighted", "rules": ["R13"], "kind": "edge", "expect": "On 2026-11-20, a To buy item dated 18 Nov shows as overdue by 2 days; an item dated 20 Nov is not overdue; a bought item dated 18 Nov is not overdue."},
+    {"id": "C8", "title": "Owner marks bought with actual price", "rules": ["R5", "R6", "R7"], "kind": "happy", "expect": "Sam marks 'Whey protein' (estimated 29.99) bought on 20 Nov entering 28.00. It becomes Bought, leaves What to buy, shows in Bought and skipped with bought date 20 Nov, actual price 28.00 and a difference of -1.99."},
+    {"id": "C9", "title": "Marking bought without a price", "rules": ["R6"], "kind": "edge", "expect": "Marking an item bought with no actual price is accepted; it is Bought with the actual price blank."},
+    {"id": "C10", "title": "Repeating item adds the next one", "rules": ["R14"], "kind": "happy", "expect": "'Creatine', repeating every month, due 2026-11-20, estimated 19.99, quantity 1, is marked bought. A new To buy 'Creatine' dated 2026-12-20 appears with estimated 19.99, quantity 1, the same repeat and no actual price."},
+    {"id": "C11", "title": "No duplicate next item after reopen", "rules": ["R15"], "kind": "edge", "expect": "The bought 'Creatine' from 20 Nov is put back on the list and marked bought again; there is still only one 'Creatine' dated 20 Dec."},
+    {"id": "C12", "title": "Owner edits an item", "rules": ["R8", "R10"], "kind": "happy", "expect": "Sam moves 'Lifting straps' from 22 Nov to 25 Nov; it shows on 25 Nov in the list and calendar, and reminders come on 24 and 25 Nov instead."},
+    {"id": "C13", "title": "Owner skips an item", "rules": ["R5", "R7", "R12"], "kind": "happy", "expect": "Sam skips 'Gym gloves'; it becomes Skipped, leaves What to buy, shows in Bought and skipped with the skip date, and sends no more reminders."},
+    {"id": "C14", "title": "Owner puts an item back on the list", "rules": ["R5", "R7"], "kind": "happy", "expect": "Sam reopens the skipped 'Gym gloves'; it is To buy again, back on What to buy, and its skipped date is cleared."},
+    {"id": "C15", "title": "Can't skip a bought item", "rules": ["R5"], "kind": "refusal", "expect": "Skipping or marking bought an item that is already Bought is refused; it stays Bought."},
+    {"id": "C16", "title": "Can't reopen a To buy item", "rules": ["R5"], "kind": "refusal", "expect": "Putting back an item that is already To buy is refused; nothing changes."},
+    {"id": "C17", "title": "Owner deletes an item", "rules": ["R8"], "kind": "happy", "expect": "Sam deletes 'Shaker bottle'; it no longer appears on any list or the calendar and sends no reminders."},
+    {"id": "C18", "title": "History is most recent first", "rules": ["R16"], "kind": "happy", "expect": "Items bought on 10 Nov and 15 Nov and one skipped on 12 Nov show in Bought and skipped as 15 Nov, 12 Nov, 10 Nov."},
+    {"id": "C19", "title": "Owner invites a helper", "rules": ["R9"], "kind": "happy", "expect": "Sam invites Jo as a helper; after accepting, Jo signs in and lands on What to buy seeing Sam's items and the calendar."},
+    {"id": "C20", "title": "Owner removes a helper", "rules": ["R9"], "kind": "happy", "expect": "Sam removes Jo's access; Jo can no longer sign in or see the list."},
+    {"id": "C21", "title": "Helper marks an item bought", "rules": ["R8", "R6"], "kind": "happy", "expect": "Jo marks 'Running shoes' (estimated 120.00) bought entering 110.00; it becomes Bought with actual price 110.00 and leaves What to buy."},
+    {"id": "C22", "title": "Helper can't add, edit, skip, reopen or delete", "rules": ["R8"], "kind": "refusal", "expect": "Jo trying to add an item, change an item's date, skip, reopen or delete an item is refused and nothing changes."},
+    {"id": "C23", "title": "Helper can't invite or get reminders", "rules": ["R9", "R11"], "kind": "refusal", "expect": "Jo cannot invite anyone or manage accounts, and receives no reminders even for items due today."}
+  ]
+}

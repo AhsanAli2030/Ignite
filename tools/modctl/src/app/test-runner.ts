@@ -33,6 +33,7 @@ import { dropThrowaway, freePort, proofDbName, readEnvUrl, startTestApi, withDat
 import type { AppModel, EntityModel } from './model';
 import { Replayer, replayScenarios } from './scenarios';
 import type { ScenarioStep } from './schema';
+import { localBin } from './local-bin';
 
 export interface TestCase {
   id: string;
@@ -501,8 +502,10 @@ async function runOn(
 ): Promise<number> {
   console.log(`  test db: ${testDb} (prisma db push + seed) …`);
   const env = { ...process.env, DATABASE_URL: testUrl };
-  await execa('npx', ['prisma', 'db', 'push'], { cwd: join(root, 'api'), env, stdout: 'ignore', stderr: 'inherit' });
-  await execa('npx', ['tsx', 'prisma/seed.ts'], { cwd: join(root, 'api'), env, stdout: 'ignore', stderr: 'inherit' });
+  const push = localBin(join(root, 'api'), 'prisma', ['db', 'push']);
+  await execa(push.cmd, push.args, { cwd: join(root, 'api'), env, stdout: 'ignore', stderr: 'inherit' });
+  const seed = localBin(join(root, 'api'), 'tsx', ['prisma/seed.ts']);
+  await execa(seed.cmd, seed.args, { cwd: join(root, 'api'), env, stdout: 'ignore', stderr: 'inherit' });
 
   console.log(`  api: starting a test instance on :${port} …`);
   let api: Awaited<ReturnType<typeof startTestApi>>;

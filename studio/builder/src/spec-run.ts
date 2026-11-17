@@ -1221,58 +1221,63 @@ async function main() {
   const prevIds: SeedIds = prev?.seedIds ?? (prev?.seed ? seedIdsOf(prev.seed) : {});
   // the library first: a saved look that suits this app keeps its structure and is made this business's own, for much less than
   // designing one. "Try another look" always gets a new one
-  const match = a.mode === 'build' ? await matchAppLook(a.slug, brief) : null;
-  const reuse = match?.chosen ?? null;
-  if (match?.considered) log(`app design library: ${reuse ? `reusing ${reuse.look.id} (${reuse.score}/10): ${reuse.why}` : `nothing reached the bar (closest ${match.closest}/10, ${match.considered} considered)`}`);
-  const drawn = drawSeed(
-    seedHistory(ROOT, a.mode === 'look' ? { includeSelf: a.slug } : { exclude: a.slug }),
-    { hueBands: recentHueBands(ROOT, a.slug) },
-    // the shape the person asked for in their own words is kept, whatever else is drawn
-    { ...(reuse ? keptAxes(reuse.look) : a.mode === 'look' && prevIds.navigation ? { navigation: prevIds.navigation } : {}), ...askedFrames(brief) },
-  );
-  const designSeed = drawn.seed;
-  lookIds = drawn.ids;
-  log(`design direction: ${Object.entries(drawn.ids).map(([k, v]) => `${k}=${v}`).join(' ')}`);
-  const dir = direction(brief, designSeed, fromPerson);
-  const lookAgent = (saved?: StoredLook): Agent => {
-    const agent: Agent = {
-      name: saved ? 'look tailor' : 'look agent', model: saved ? TAILOR_MODEL : LOOK_MODEL, effort: 'medium', maxTurns: 12, summarize: true, onDraft, onThinking,
-      system: `${prompt('spec-look.md')}${saved ? `\n\n${prompt('spec-look-tailor.md')}` : ''}\n\n---\n\n${designPack(ROOT)}`, tools: lookTools(a.slug, dir.summary, saved),
+  // the match is a judge call (9–24 s): it runs beside the data model, the workflows and the rules, which don't need
+  // it; only the look and the screens' navigation wait for it
+  const prepared = (a.mode === 'build' ? matchAppLook(a.slug, brief) : Promise.resolve(null)).then((match) => {
+    const reuse = match?.chosen ?? null;
+    if (match?.considered) log(`app design library: ${reuse ? `reusing ${reuse.look.id} (${reuse.score}/10): ${reuse.why}` : `nothing reached the bar (closest ${match.closest}/10, ${match.considered} considered)`}`);
+    const drawn = drawSeed(
+      seedHistory(ROOT, a.mode === 'look' ? { includeSelf: a.slug } : { exclude: a.slug }),
+      { hueBands: recentHueBands(ROOT, a.slug) },
+      // the shape the person asked for in their own words is kept, whatever else is drawn
+      { ...(reuse ? keptAxes(reuse.look) : a.mode === 'look' && prevIds.navigation ? { navigation: prevIds.navigation } : {}), ...askedFrames(brief) },
+    );
+    const designSeed = drawn.seed;
+    lookIds = drawn.ids;
+    log(`design direction: ${Object.entries(drawn.ids).map(([k, v]) => `${k}=${v}`).join(' ')}`);
+    const dir = direction(brief, designSeed, fromPerson);
+    const lookAgent = (saved?: StoredLook): Agent => {
+      const agent: Agent = {
+        name: saved ? 'look tailor' : 'look agent', model: saved ? TAILOR_MODEL : LOOK_MODEL, effort: 'medium', maxTurns: 12, summarize: true, onDraft, onThinking,
+        system: `${prompt('spec-look.md')}${saved ? `\n\n${prompt('spec-look-tailor.md')}` : ''}\n\n---\n\n${designPack(ROOT)}`, tools: lookTools(a.slug, dir.summary, saved),
+      };
+      agent.tools.push(doneTool(() => (lookDone = true)));
+      return agent;
     };
-    agent.tools.push(doneTool(() => (lookDone = true)));
-    return agent;
-  };
-  const designLook = () => {
-    const source = designSource(match, a.mode === 'prove' ? 'build' : a.mode);
-    writeDirection(a, designSeed, drawn.ids, dir, source, reuse ? { id: reuse.look.id, score: reuse.score } : undefined);
-    emit({ type: 'spec.direction', ...dir, source });
-    lane('look', 'working', reuse ? `Making a saved design its own — ${dir.summary.split(' · ')[0]}` : `Choosing the look — ${dir.summary.split(' · ')[0]}`);
-    // the looks other apps already have: a new look avoids them on its first try instead of being sent back
-    const taken = takenLooks(ROOT, a.slug);
-    const avoid = taken.length
-      ? `\n\n## Looks other Studio apps already have\nNever the same font pair${lookPerson.colours ? '' : ', a palette close to one of these (primary, canvas and accent together), the same signal hue family on the same kind of canvas'}, or the theme preset of the two newest:\n${taken.map((t) => `- ${t}`).join('\n')}`
-      : '';
-    const notes = appIndustryNotes(brief.context.industry, brief.app.oneLiner);
-    const uses = lookUses.length ? `\n\n## Complex elements this app shows\n${lookUses.map((el) => `- \`${el}\``).join('\n')}` : '';
-    const task = `${briefText}${notes ? `\n\n${notes}` : ''}\n\n${seedPrompt(designSeed, fromPerson, brief.design.direction ?? '', publicSiteOf(brief))}${uses}${avoid}`;
-    const invent = () => run(lookAgent(), `${task}\n\nDesign the look now with set_look, then call done.`, 'look');
-    // a tailor that can't finish costs that attempt, not the app's look: one is designed as if the library had nothing
-    const tailor = (saved: StoredLook) => run(lookAgent(saved), `${task}\n\n<saved_look>\n${JSON.stringify({ theme: saved.theme, design: saved.design, art: saved.art }).replaceAll('</saved_look>', '‹/saved_look>')}\n</saved_look>\n\nMake this look this business's own with adjust_look, then call done.`, 'look-tailor')
-      .catch((e: Error) => { if (abort.signal.aborted) throw e; log(`look tailor: ${e.message}`); })
-      .then(() => {
-        if (spec.look || costStopped() || abort.signal.aborted) return;
-        log('look tailor stopped without a look: designing one instead');
-        const fresh: DesignSource = { kind: 'new', text: 'New design: the saved design could not be adapted to this business.' };
-        writeDirection(a, designSeed, drawn.ids, dir, fresh);
-        emit({ type: 'spec.direction', ...dir, source: fresh });
-        lookalikeRounds = 0;
-        return invent();
-      });
-    return (reuse ? tailor(reuse.look) : invent())
-      .then(() => (spec.look ? recordPalette(a, spec.look as z.infer<typeof LookSchema>) : undefined))
-      .then(() => lane('look', spec.look ? 'done' : 'failed', spec.look ? `${reuse ? 'From a saved design' : 'New design'} · ${dir.summary.split(' · ')[0]}${lookDone ? '' : ' (stopped early)'}` : 'No look yet: the build will choose one'))
-      .catch((e) => { log(`look agent: ${(e as Error).message}`); lane('look', 'failed', 'No look yet: the build will choose one'); });
-  };
+    const designLook = () => {
+      const source = designSource(match, a.mode === 'prove' ? 'build' : a.mode);
+      writeDirection(a, designSeed, drawn.ids, dir, source, reuse ? { id: reuse.look.id, score: reuse.score } : undefined);
+      emit({ type: 'spec.direction', ...dir, source });
+      lane('look', 'working', reuse ? `Making a saved design its own — ${dir.summary.split(' · ')[0]}` : `Choosing the look — ${dir.summary.split(' · ')[0]}`);
+      // the looks other apps already have: a new look avoids them on its first try instead of being sent back
+      const taken = takenLooks(ROOT, a.slug);
+      const avoid = taken.length
+        ? `\n\n## Looks other Studio apps already have\nNever the same font pair${lookPerson.colours ? '' : ', a palette close to one of these (primary, canvas and accent together), the same signal hue family on the same kind of canvas'}, or the theme preset of the two newest:\n${taken.map((t) => `- ${t}`).join('\n')}`
+        : '';
+      const notes = appIndustryNotes(brief.context.industry, brief.app.oneLiner);
+      const uses = lookUses.length ? `\n\n## Complex elements this app shows\n${lookUses.map((el) => `- \`${el}\``).join('\n')}` : '';
+      const task = `${briefText}${notes ? `\n\n${notes}` : ''}\n\n${seedPrompt(designSeed, fromPerson, brief.design.direction ?? '', publicSiteOf(brief))}${uses}${avoid}`;
+      const invent = () => run(lookAgent(), `${task}\n\nDesign the look now with set_look, then call done.`, 'look');
+      // a tailor that can't finish costs that attempt, not the app's look: one is designed as if the library had nothing
+      const tailor = (saved: StoredLook) => run(lookAgent(saved), `${task}\n\n<saved_look>\n${JSON.stringify({ theme: saved.theme, design: saved.design, art: saved.art }).replaceAll('</saved_look>', '‹/saved_look>')}\n</saved_look>\n\nMake this look this business's own with adjust_look, then call done.`, 'look-tailor')
+        .catch((e: Error) => { if (abort.signal.aborted) throw e; log(`look tailor: ${e.message}`); })
+        .then(() => {
+          if (spec.look || costStopped() || abort.signal.aborted) return;
+          log('look tailor stopped without a look: designing one instead');
+          const fresh: DesignSource = { kind: 'new', text: 'New design: the saved design could not be adapted to this business.' };
+          writeDirection(a, designSeed, drawn.ids, dir, fresh);
+          emit({ type: 'spec.direction', ...dir, source: fresh });
+          lookalikeRounds = 0;
+          return invent();
+        });
+      return (reuse ? tailor(reuse.look) : invent())
+        .then(() => (spec.look ? recordPalette(a, spec.look as z.infer<typeof LookSchema>) : undefined))
+        .then(() => lane('look', spec.look ? 'done' : 'failed', spec.look ? `${reuse ? 'From a saved design' : 'New design'} · ${dir.summary.split(' · ')[0]}${lookDone ? '' : ' (stopped early)'}` : 'No look yet: the build will choose one'))
+        .catch((e) => { log(`look agent: ${(e as Error).message}`); lane('look', 'failed', 'No look yet: the build will choose one'); });
+    };
+    return { designLook, designSeed };
+  });
+  const designLook = () => prepared.then((p) => p.designLook());
   // what an edit or a new look starts from, so the Spec page shows the spec as it is
   const snapshot = () => {
     const look = spec.look ? designTokens(ROOT, spec.look.design, spec.look.theme as { font?: string }) : null;
@@ -1402,6 +1407,7 @@ async function main() {
     });
     screens = agent;
     lane('screens', 'working', 'Planning every page and the way around them');
+    const { designSeed } = await prepared;
     screensRun = run(agent, screensTask(brief, spec.roles, [...spec.entities.values()], [...spec.workflows.values()], designSeed.navigation, lookOnly(a, brief).backend?.groups, designSeed.account, spec.admin), 'screens')
       .then(() => { if (!spec.screens) lane('screens', 'failed', `No plan yet${screensDone ? '' : ' (stopped early)'}`); })
       .catch((e) => { log(`screens agent: ${(e as Error).message}`); });
@@ -1426,6 +1432,8 @@ async function main() {
 
   // merge → write → seed → check, with fix rounds by the session that owns each problem
   emit({ type: 'phase', phase: 'check', label: 'Checking' });
+  // what the last round left, to see whether a fix round changed anything
+  let lastLeft = '';
   for (let round = 0; ; round++) {
     mergeNeeds();
     closeCreateBypasses();
@@ -1460,7 +1468,14 @@ async function main() {
       if (!errors.length) errors = await proveLogic(a, round);
     }
     if (!errors.length) break;
-    if (round >= FIX_ROUNDS && errors.every(nonBlocking)) {
+    // a fix round that left exactly the same findings: another round is the same agents on the same findings (in the
+    // measured runs it never changed a result), so when none of them blocks the app they're listed now, as they would
+    // be after the last round
+    const left = errors.map((e) => `${e.where}|${e.message}`).sort().join('\n');
+    const unchanged = round > 0 && left === lastLeft;
+    lastLeft = left;
+    if ((round >= FIX_ROUNDS || unchanged) && errors.every(nonBlocking)) {
+      if (unchanged && round < FIX_ROUNDS) log(`fix round ${round} changed nothing: the ${errors.length} finding(s) are listed now, without another round`);
       // what can't be proven or fixed is listed for the person. It doesn't stop them getting an app
       log(`not proven: ${errors.map((e) => e.message).join(' · ').slice(0, 600)}`);
       writeProof(a, { unproven: errors.map((e) => ({ where: e.where, rule: e.rule, message: e.message })) });

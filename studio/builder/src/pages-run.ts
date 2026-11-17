@@ -736,6 +736,13 @@ function writerTools(w: Writer): AnyTool[] {
     def(tool('done', 'Finish: a one-line summary of what you did.', { summary: z.string() }, async ({ summary }) => {
       const hold = designNotes.holdDone(w.id);
       if (hold) return reply(`Not yet: ${hold}.`, true);
+      // the components the plan put on this writer's pages, checked now (once) instead of by a whole writer round at the
+      // end: the writer that has the page open places what it left out (the round stays as the safety net)
+      const owed = componentsOwed(w);
+      if (owed.length && !componentsAsked.has(w.id)) {
+        componentsAsked.add(w.id);
+        return reply(`Not yet: ${owed.map((o) => `the page "${o.page}" must hold ${o.ids.map((id) => planned.find((c) => c.id === id)?.ask ?? id).map((x) => `"${x}"`).join(', ')}`).join('; ')}. Put ${owed.length === 1 ? 'that page' : 'those pages'} again with ${owed.length === 1 && owed[0].ids.length === 1 ? 'its element' : 'their elements'}, then call done.${owed.map((o) => componentsForPage(o.ids, planned)).join('')}`, true);
+      }
       w.done = true;
       w.summary = summary;
       return reply('ok — finished; stop here.');
@@ -955,7 +962,7 @@ async function waitUp(web: number, api: number, ms: number): Promise<boolean> {
     }
   };
   for (const end = Date.now() + ms; Date.now() < end && !abort.signal.aborted; await new Promise((r) => setTimeout(r, 2_000))) {
-    if ((await answers(`http://localhost:${api}/apis/v1/health`)) && (await answers(`http://localhost:${web}/`))) return true;
+    if ((await Promise.all([answers(`http://localhost:${api}/apis/v1/health`), answers(`http://localhost:${web}/`)])).every(Boolean)) return true;
   }
   return false;
 }
@@ -2511,6 +2518,18 @@ function placedOn(): Map<string, string[]> {
   const out = new Map<string, string[]>();
   for (const p of plan.pages) for (const id of p.components ?? []) out.set(id, [...(out.get(id) ?? []), p.id]);
   return out;
+}
+
+/** Writers already asked, at their done, for the components their pages left out (asked once each). */
+const componentsAsked = new Set<string>();
+
+/** The components the screens plan put on this writer's pages that no page holds yet: page title → component ids. */
+function componentsOwed(w: Writer): { page: string; ids: string[] }[] {
+  if (!planned.length || w.surface === '*') return [];
+  const mine = w.pages.filter((p) => p.components?.length);
+  if (!mine.length) return [];
+  const missing = new Set(componentCoverage(planned, assemble(), placedOn()).missing.map((c) => c.id));
+  return mine.map((p) => ({ page: p.title, ids: (p.components ?? []).filter((id) => missing.has(id)) })).filter((o) => o.ids.length);
 }
 
 async function componentRound(system: string, writersSoFar: number): Promise<void> {

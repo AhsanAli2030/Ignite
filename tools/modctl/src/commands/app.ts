@@ -45,6 +45,7 @@ import { withElementsReference } from '../app/views/elements-doc';
 import { apiEngines, apiPackages, webEngines, webPackages } from '../app/engines';
 import { createProjectShell, ensureApiPackages, ensureEnginePackages, ensureWebPackages } from './project';
 import { printGenResult } from './gen';
+import { localBin } from '../app/local-bin';
 
 export interface AppOpts {
   spec?: string;
@@ -149,20 +150,26 @@ function applyAppPins(root: string, pins: ModulePins): ReturnType<typeof applyPi
 }
 
 async function inApi(root: string, args: string[], env: Record<string, string> = {}) {
-  await execa('npx', args, { cwd: join(root, 'api'), stdio: 'inherit', env: { ...process.env, ...env } });
+  // the project's own copy of the tool, not npx (about 8 s of start-up saved per call)
+  const run = localBin(join(root, 'api'), args[0], args.slice(1));
+  await execa(run.cmd, run.args, { cwd: join(root, 'api'), stdio: 'inherit', env: { ...process.env, ...env } });
 }
 
 export async function dbPushAndSeed(root: string, opts: { reset: boolean; seed: boolean; acceptDataLoss?: boolean }): Promise<void> {
-  console.log('\n  db: prisma generate …');
-  await inApi(root, ['prisma', 'generate']);
+  // Prisma 7's push no longer generates, so the two don't depend on each other: run them side by side
+  // (the seed below still waits for both).
   // Never destructive by default: a plain push only adds/changes structure.
   // --reset-db (user-requested) wipes the dev database; Prisma itself also
   // refuses that from an AI agent without the user's explicit consent.
-  console.log(`  db: prisma db push${opts.reset ? ' --force-reset' : ''} …`);
-  await inApi(root, ['prisma', 'db', 'push', ...(opts.reset ? ['--force-reset'] : []), ...(opts.acceptDataLoss ? ['--accept-data-loss'] : [])]);
+  console.log(`\n  db: prisma generate · prisma db push${opts.reset ? ' --force-reset' : ''} …`);
+  await Promise.all([
+    inApi(root, ['prisma', 'generate']),
+    inApi(root, ['prisma', 'db', 'push', ...(opts.reset ? ['--force-reset'] : []), ...(opts.acceptDataLoss ? ['--accept-data-loss'] : [])]),
+  ]);
   if (opts.seed) {
     console.log('  db: seed …');
-    await execa('npx', ['tsx', 'prisma/seed.ts'], { cwd: join(root, 'api'), stdio: 'inherit' });
+    const seed = localBin(join(root, 'api'), 'tsx', ['prisma/seed.ts']);
+    await execa(seed.cmd, seed.args, { cwd: join(root, 'api'), stdio: 'inherit' });
   }
 }
 

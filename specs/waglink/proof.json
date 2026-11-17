@@ -1,0 +1,497 @@
+{
+  "gaps": [
+    {
+      "need": "A walker cannot take two overlapping bookings (any partial overlap of time ranges).",
+      "why": "Checking overlap means reading other bookings then writing, which two simultaneous requests can both pass. A database unique index can only stop identical keys, not overlapping ranges.",
+      "closest": "A unique constraint on walker + start time, so a walker can't have two bookings starting at the same moment. Partly overlapping walks (e.g. 10:00 and 10:15) are not refused. A cancelled or declined booking also keeps its slot taken."
+    },
+    {
+      "need": "Test C15: Tom raises his rate after a booking is made",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C17: A walker with a limit of 3 dogs takes a group walk",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C26: Profile numbers must make sense",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C28: Everyone sees only their own payments",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C30: Admin accounts are only made by admins",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C31: Priya filters the search",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    }
+  ],
+  "api": {
+    "passed": 9,
+    "failed": 28,
+    "results": [
+      {
+        "id": "G1",
+        "name": "anonymous reads expose only ui.public fields",
+        "ok": true,
+        "ms": 0
+      },
+      {
+        "id": "G2",
+        "name": "rows outside publicWhere are invisible anonymously",
+        "ok": true,
+        "ms": 0
+      },
+      {
+        "id": "G3",
+        "name": "list access follows api.list for every role",
+        "ok": false,
+        "ms": 2140,
+        "error": "DOG_OWNER GET dog-owners: expected 403, got 401"
+      },
+      {
+        "id": "G4",
+        "name": "system-only actions have no HTTP route",
+        "ok": true,
+        "ms": 8
+      },
+      {
+        "id": "G5",
+        "name": "each workflow subject's state equals its last history entry",
+        "ok": true,
+        "ms": 93
+      },
+      {
+        "id": "G6",
+        "name": "a list matches a unique field exactly (what a page loading a record by it relies on)",
+        "ok": true,
+        "ms": 41
+      },
+      {
+        "id": "G7",
+        "name": "two new customers can't see each other's rows or anyone else's",
+        "ok": true,
+        "ms": 375
+      },
+      {
+        "id": "G8",
+        "name": "a new customer can't open or act on somebody else's record",
+        "ok": false,
+        "ms": 98,
+        "error": "a new DOG_OWNER opened someone else's Dog: 401"
+      },
+      {
+        "id": "G9",
+        "name": "server-owned fields refuse writes from the API",
+        "ok": true,
+        "ms": 22
+      },
+      {
+        "id": "G10",
+        "name": "pressing the same action twice at once has at most one winner",
+        "ok": true,
+        "ms": 84
+      },
+      {
+        "id": "C25",
+        "name": "Rejecting an applicant",
+        "ok": false,
+        "ms": 108,
+        "error": "step 1 (GET me/walker-profile): expected 2xx, got 401 {\"message\":\"Unauthorized\",\"statusCode\":401}"
+      },
+      {
+        "id": "C13",
+        "name": "Priya tries to book a walk in the past",
+        "ok": true,
+        "ms": 22
+      },
+      {
+        "id": "C14",
+        "name": "Priya's booking is priced by the app",
+        "ok": false,
+        "ms": 21,
+        "error": "step 2 (requestWalk): expected 2xx, got 409 {\"message\":\"This walker is not available for bookings.\",\"statusCode\":409}"
+      },
+      {
+        "id": "C18",
+        "name": "Biscuit can't be on two walks at once",
+        "ok": false,
+        "ms": 20,
+        "error": "step 1 (requestWalk): expected 2xx, got 409 {\"message\":\"This walker is not available for bookings.\",\"statusCode\":409}"
+      },
+      {
+        "id": "C19",
+        "name": "Tom declines a request",
+        "ok": false,
+        "ms": 22,
+        "error": "step 2 (requestWalk): expected 2xx, got 409 {\"message\":\"This walker is not available for bookings.\",\"statusCode\":409}"
+      },
+      {
+        "id": "C1",
+        "name": "Priya requests a 60-minute walk for Biscuit with Tom",
+        "ok": false,
+        "ms": 14,
+        "error": "step 2 $wp.state: expected \"APPROVED\", got \"PENDING\""
+      },
+      {
+        "id": "C20",
+        "name": "Priya cancels an accepted walk",
+        "ok": false,
+        "ms": 27,
+        "error": "step 2 (requestWalk): expected 2xx, got 409 {\"message\":\"This walker is not available for bookings.\",\"statusCode\":409}"
+      },
+      {
+        "id": "C2",
+        "name": "Tom accepts Priya's request",
+        "ok": false,
+        "ms": 22,
+        "error": "step 3 (requestWalk): expected 2xx, got 409 {\"message\":\"This walker is not available for bookings.\",\"statusCode\":409}"
+      },
+      {
+        "id": "C21",
+        "name": "Cancelling is refused once a walk has started or without a reason",
+        "ok": false,
+        "ms": 109,
+        "error": "step 2 (requestWalk): expected 2xx, got 409 {\"message\":\"This walker is not available for bookings.\",\"statusCode\":409}"
+      },
+      {
+        "id": "C3",
+        "name": "Tom starts and finishes Biscuit's walk",
+        "ok": false,
+        "ms": 21,
+        "error": "step 3 (requestWalk): expected 2xx, got 409 {\"message\":\"This walker is not available for bookings.\",\"statusCode\":409}"
+      },
+      {
+        "id": "C22",
+        "name": "Only the booked walker can answer and run the walk",
+        "ok": false,
+        "ms": 119,
+        "error": "step 2 (requestWalk): expected 2xx, got 409 {\"message\":\"This walker is not available for bookings.\",\"statusCode\":409}"
+      },
+      {
+        "id": "C4",
+        "name": "Priya reviews the finished walk",
+        "ok": false,
+        "ms": 22,
+        "error": "step 3 (requestWalk): expected 2xx, got 409 {\"message\":\"This walker is not available for bookings.\",\"statusCode\":409}"
+      },
+      {
+        "id": "C23",
+        "name": "A new walker applies",
+        "ok": false,
+        "ms": 100,
+        "error": "step 1 (GET me/walker-profile): expected 2xx, got 401 {\"message\":\"Unauthorized\",\"statusCode\":401}"
+      },
+      {
+        "id": "C24",
+        "name": "Maya approves a walker",
+        "ok": false,
+        "ms": 106,
+        "error": "step 1 (GET me/walker-profile): expected 2xx, got 401 {\"message\":\"Unauthorized\",\"statusCode\":401}"
+      },
+      {
+        "id": "C5",
+        "name": "Priya tries to review the same walk twice",
+        "ok": false,
+        "ms": 25,
+        "error": "step 3 (requestWalk): expected 2xx, got 409 {\"message\":\"This walker is not available for bookings.\",\"statusCode\":409}"
+      },
+      {
+        "id": "C6",
+        "name": "Priya tries to review a walk that hasn't happened",
+        "ok": false,
+        "ms": 21,
+        "error": "step 3 (requestWalk): expected 2xx, got 409 {\"message\":\"This walker is not available for bookings.\",\"statusCode\":409}"
+      },
+      {
+        "id": "C7",
+        "name": "Ratings outside 1 to 5 are refused",
+        "ok": false,
+        "ms": 21,
+        "error": "step 3 (requestWalk): expected 2xx, got 409 {\"message\":\"This walker is not available for bookings.\",\"statusCode\":409}"
+      },
+      {
+        "id": "C8",
+        "name": "Another owner tries to review Priya's walk",
+        "ok": false,
+        "ms": 108,
+        "error": "step 3 (requestWalk): expected 2xx, got 409 {\"message\":\"This walker is not available for bookings.\",\"statusCode\":409}"
+      },
+      {
+        "id": "C9",
+        "name": "A walker awaiting approval can't be found or booked",
+        "ok": false,
+        "ms": 107,
+        "error": "step 2 (GET me/walker-profile): expected 2xx, got 401 {\"message\":\"Unauthorized\",\"statusCode\":401}"
+      },
+      {
+        "id": "C10",
+        "name": "Maya suspends and reinstates Tom",
+        "ok": false,
+        "ms": 19,
+        "error": "step 4 (walkerProfileFlow.suspend): expected 2xx, got 409 {\"message\":\"Can't suspend — this walkerprofile is pending\",\"statusCode\":409}"
+      },
+      {
+        "id": "C11",
+        "name": "Priya tries to book with someone else's dog",
+        "ok": false,
+        "ms": 98,
+        "error": "step 3 (GET /waglink/bookings?): expected 2xx, got 401 {\"message\":\"Unauthorized\",\"statusCode\":401}"
+      },
+      {
+        "id": "C12",
+        "name": "Walk length limits",
+        "ok": false,
+        "ms": 36,
+        "error": "step 6 (requestWalk): expected 2xx, got 409 {\"message\":\"This walker is not available for bookings.\",\"statusCode\":409}"
+      },
+      {
+        "id": "C29",
+        "name": "Tom's average rating across several reviews",
+        "ok": false,
+        "ms": 99,
+        "error": "step 1 (GET me/walker-profile): expected 2xx, got 401 {\"message\":\"Unauthorized\",\"statusCode\":401}"
+      },
+      {
+        "id": "C16",
+        "name": "Tom (limit 1 dog) can't take overlapping walks",
+        "ok": false,
+        "ms": 104,
+        "error": "step 1 (GET me/walker-profile): expected 2xx, got 401 {\"message\":\"Unauthorized\",\"statusCode\":401}"
+      },
+      {
+        "id": "C27",
+        "name": "Dog and address privacy",
+        "ok": false,
+        "ms": 187,
+        "error": "bad target \"seed-dog-1\" (expected $alias or Entity:field=value)"
+      },
+      {
+        "id": "C32",
+        "name": "Tom reads his reviews",
+        "ok": false,
+        "ms": 198,
+        "error": "step 1 (GET me/walker-profile): expected 2xx, got 401 {\"message\":\"Unauthorized\",\"statusCode\":401}"
+      },
+      {
+        "id": "C33",
+        "name": "Maya cancels a booking",
+        "ok": false,
+        "ms": 99,
+        "error": "step 1 (GET me/walker-profile): expected 2xx, got 401 {\"message\":\"Unauthorized\",\"statusCode\":401}"
+      }
+    ]
+  },
+  "at": "2026-11-17T19:04:58.187Z",
+  "unproven": [
+    {
+      "where": "workflows/G3",
+      "message": "The test \"list access follows api.list for every role\" failed: DOG_OWNER GET dog-owners: expected 403, got 401"
+    },
+    {
+      "where": "workflows/G8",
+      "message": "The test \"a new customer can't open or act on somebody else's record\" failed: a new DOG_OWNER opened someone else's Dog: 401"
+    },
+    {
+      "where": "workflows/C25",
+      "message": "The test \"Rejecting an applicant\" failed: step 1 (GET me/walker-profile): expected 2xx, got 401 {\"message\":\"Unauthorized\",\"statusCode\":401}"
+    },
+    {
+      "where": "workflows/C14",
+      "message": "The test \"Priya's booking is priced by the app\" failed: step 2 (requestWalk): expected 2xx, got 409 {\"message\":\"This walker is not available for bookings.\",\"statusCode\":409}"
+    },
+    {
+      "where": "workflows/C18",
+      "message": "The test \"Biscuit can't be on two walks at once\" failed: step 1 (requestWalk): expected 2xx, got 409 {\"message\":\"This walker is not available for bookings.\",\"statusCode\":409}"
+    },
+    {
+      "where": "workflows/C19",
+      "message": "The test \"Tom declines a request\" failed: step 2 (requestWalk): expected 2xx, got 409 {\"message\":\"This walker is not available for bookings.\",\"statusCode\":409}"
+    },
+    {
+      "where": "workflows/C1",
+      "message": "The test \"Priya requests a 60-minute walk for Biscuit with Tom\" failed: step 2 $wp.state: expected \"APPROVED\", got \"PENDING\""
+    },
+    {
+      "where": "workflows/C20",
+      "message": "The test \"Priya cancels an accepted walk\" failed: step 2 (requestWalk): expected 2xx, got 409 {\"message\":\"This walker is not available for bookings.\",\"statusCode\":409}"
+    },
+    {
+      "where": "workflows/C2",
+      "message": "The test \"Tom accepts Priya's request\" failed: step 3 (requestWalk): expected 2xx, got 409 {\"message\":\"This walker is not available for bookings.\",\"statusCode\":409}"
+    },
+    {
+      "where": "workflows/C21",
+      "message": "The test \"Cancelling is refused once a walk has started or without a reason\" failed: step 2 (requestWalk): expected 2xx, got 409 {\"message\":\"This walker is not available for bookings.\",\"statusCode\":409}"
+    },
+    {
+      "where": "workflows/C3",
+      "message": "The test \"Tom starts and finishes Biscuit's walk\" failed: step 3 (requestWalk): expected 2xx, got 409 {\"message\":\"This walker is not available for bookings.\",\"statusCode\":409}"
+    },
+    {
+      "where": "workflows/C22",
+      "message": "The test \"Only the booked walker can answer and run the walk\" failed: step 2 (requestWalk): expected 2xx, got 409 {\"message\":\"This walker is not available for bookings.\",\"statusCode\":409}"
+    },
+    {
+      "where": "workflows/C4",
+      "message": "The test \"Priya reviews the finished walk\" failed: step 3 (requestWalk): expected 2xx, got 409 {\"message\":\"This walker is not available for bookings.\",\"statusCode\":409}"
+    },
+    {
+      "where": "workflows/C23",
+      "message": "The test \"A new walker applies\" failed: step 1 (GET me/walker-profile): expected 2xx, got 401 {\"message\":\"Unauthorized\",\"statusCode\":401}"
+    },
+    {
+      "where": "workflows/C24",
+      "message": "The test \"Maya approves a walker\" failed: step 1 (GET me/walker-profile): expected 2xx, got 401 {\"message\":\"Unauthorized\",\"statusCode\":401}"
+    },
+    {
+      "where": "workflows/C5",
+      "message": "The test \"Priya tries to review the same walk twice\" failed: step 3 (requestWalk): expected 2xx, got 409 {\"message\":\"This walker is not available for bookings.\",\"statusCode\":409}"
+    },
+    {
+      "where": "workflows/C6",
+      "message": "The test \"Priya tries to review a walk that hasn't happened\" failed: step 3 (requestWalk): expected 2xx, got 409 {\"message\":\"This walker is not available for bookings.\",\"statusCode\":409}"
+    },
+    {
+      "where": "workflows/C7",
+      "message": "The test \"Ratings outside 1 to 5 are refused\" failed: step 3 (requestWalk): expected 2xx, got 409 {\"message\":\"This walker is not available for bookings.\",\"statusCode\":409}"
+    },
+    {
+      "where": "workflows/C8",
+      "message": "The test \"Another owner tries to review Priya's walk\" failed: step 3 (requestWalk): expected 2xx, got 409 {\"message\":\"This walker is not available for bookings.\",\"statusCode\":409}"
+    },
+    {
+      "where": "workflows/C9",
+      "message": "The test \"A walker awaiting approval can't be found or booked\" failed: step 2 (GET me/walker-profile): expected 2xx, got 401 {\"message\":\"Unauthorized\",\"statusCode\":401}"
+    },
+    {
+      "where": "workflows/C10",
+      "message": "The test \"Maya suspends and reinstates Tom\" failed: step 4 (walkerProfileFlow.suspend): expected 2xx, got 409 {\"message\":\"Can't suspend — this walkerprofile is pending\",\"statusCode\":409}"
+    },
+    {
+      "where": "workflows/C11",
+      "message": "The test \"Priya tries to book with someone else's dog\" failed: step 3 (GET /waglink/bookings?): expected 2xx, got 401 {\"message\":\"Unauthorized\",\"statusCode\":401}"
+    },
+    {
+      "where": "workflows/C12",
+      "message": "The test \"Walk length limits\" failed: step 6 (requestWalk): expected 2xx, got 409 {\"message\":\"This walker is not available for bookings.\",\"statusCode\":409}"
+    },
+    {
+      "where": "workflows/C29",
+      "message": "The test \"Tom's average rating across several reviews\" failed: step 1 (GET me/walker-profile): expected 2xx, got 401 {\"message\":\"Unauthorized\",\"statusCode\":401}"
+    },
+    {
+      "where": "workflows/C16",
+      "message": "The test \"Tom (limit 1 dog) can't take overlapping walks\" failed: step 1 (GET me/walker-profile): expected 2xx, got 401 {\"message\":\"Unauthorized\",\"statusCode\":401}"
+    },
+    {
+      "where": "workflows/C27",
+      "message": "The test \"Dog and address privacy\" failed: bad target \"seed-dog-1\" (expected $alias or Entity:field=value)"
+    },
+    {
+      "where": "workflows/C32",
+      "message": "The test \"Tom reads his reviews\" failed: step 1 (GET me/walker-profile): expected 2xx, got 401 {\"message\":\"Unauthorized\",\"statusCode\":401}"
+    },
+    {
+      "where": "workflows/C33",
+      "message": "The test \"Maya cancels a booking\" failed: step 1 (GET me/walker-profile): expected 2xx, got 401 {\"message\":\"Unauthorized\",\"statusCode\":401}"
+    }
+  ],
+  "tier": "complex",
+  "domain": null,
+  "browser": {
+    "app": "waglink",
+    "database": "waglink_proof_mwl2d2jlnq",
+    "passed": 0,
+    "failed": 11,
+    "results": [
+      {
+        "id": "C19",
+        "name": "Tom declines a request",
+        "ok": false,
+        "ms": 28020,
+        "error": "requestWalk (form on /owner/book/[slug]): for: Timeout 25000ms exceeded.. At /owner/book, picture: /var/folders/rw/rwv18jqs6fg1w6v5j89nym640000gn/T/cc-proof/requestWalk-mwl2dwdz.png"
+      },
+      {
+        "id": "C1",
+        "name": "Priya requests a 60-minute walk for Biscuit with Tom",
+        "ok": false,
+        "ms": 60,
+        "error": "step 2 $wp.state: expected \"APPROVED\", got \"PENDING\""
+      },
+      {
+        "id": "C20",
+        "name": "Priya cancels an accepted walk",
+        "ok": false,
+        "ms": 8447,
+        "error": "requestWalk (form on /owner/book/[slug]): for: Timeout 8000ms exceeded.. At /owner/book, picture: /var/folders/rw/rwv18jqs6fg1w6v5j89nym640000gn/T/cc-proof/requestWalk-mwl2e30x.png"
+      },
+      {
+        "id": "C2",
+        "name": "Tom accepts Priya's request",
+        "ok": false,
+        "ms": 8312,
+        "error": "requestWalk (form on /owner/book/[slug]): for: Timeout 8000ms exceeded.. At /owner/book, picture: /var/folders/rw/rwv18jqs6fg1w6v5j89nym640000gn/T/cc-proof/requestWalk-mwl2e9gp.png"
+      },
+      {
+        "id": "C3",
+        "name": "Tom starts and finishes Biscuit's walk",
+        "ok": false,
+        "ms": 8289,
+        "error": "requestWalk (form on /owner/book/[slug]): for: Timeout 8000ms exceeded.. At /owner/book, picture: /var/folders/rw/rwv18jqs6fg1w6v5j89nym640000gn/T/cc-proof/requestWalk-mwl2efv8.png"
+      },
+      {
+        "id": "C4",
+        "name": "Priya reviews the finished walk",
+        "ok": false,
+        "ms": 8309,
+        "error": "requestWalk (form on /owner/book/[slug]): for: Timeout 8000ms exceeded.. At /owner/book, picture: /var/folders/rw/rwv18jqs6fg1w6v5j89nym640000gn/T/cc-proof/requestWalk-mwl2emad.png"
+      },
+      {
+        "id": "C23",
+        "name": "A new walker applies",
+        "ok": false,
+        "ms": 172,
+        "error": "step 1 (GET me/walker-profile): expected 2xx, got 401 {\"message\":\"Unauthorized\",\"statusCode\":401}"
+      },
+      {
+        "id": "C24",
+        "name": "Maya approves a walker",
+        "ok": false,
+        "ms": 125,
+        "error": "step 1 (GET me/walker-profile): expected 2xx, got 401 {\"message\":\"Unauthorized\",\"statusCode\":401}"
+      },
+      {
+        "id": "C10",
+        "name": "Maya suspends and reinstates Tom",
+        "ok": false,
+        "ms": 41,
+        "error": "no page offers \"walkerProfileFlow.suspend\" to this person: the screens can't do what the API can"
+      },
+      {
+        "id": "C32",
+        "name": "Tom reads his reviews",
+        "ok": false,
+        "ms": 243,
+        "error": "step 1 (GET me/walker-profile): expected 2xx, got 401 {\"message\":\"Unauthorized\",\"statusCode\":401}"
+      },
+      {
+        "id": "C33",
+        "name": "Maya cancels a booking",
+        "ok": false,
+        "ms": 113,
+        "error": "step 1 (GET me/walker-profile): expected 2xx, got 401 {\"message\":\"Unauthorized\",\"statusCode\":401}"
+      }
+    ]
+  }
+}

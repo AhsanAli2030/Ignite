@@ -59,6 +59,8 @@ class BuildStop extends Error {
 }
 
 const ANSI = /\u001b\[[0-9;]*m/g;
+/** A complex app's main journeys played through its screens after Ready (qa.json's `journeys`). */
+type JourneyResult = { passed?: number; failed?: number; failing?: string[]; error?: string; seconds?: number };
 /** Builder and spec-runner events stored and relayed as they are (`usage`, `session`, `done` are handled apart). */
 const FORWARD = new Set([
   'phase', 'note', 'file', 'gate', 'screenshot', 'error', 'activity', 'lane', 'build.plan', 'build.design', 'build.page', 'build.shot', 'build.agent', 'reply',
@@ -209,14 +211,15 @@ export class WorkerService implements OnModuleInit, OnApplicationShutdown {
       const pages = this.writesPages(run);
       await this.builder(run, 'build', undefined, pages ? PAGES_ENTRY : BUILDER_ENTRY, pages ? await this.continueArgs(run) : []);
       await this.verify(run);
-      if (pages) await this.proveJourneys(run);
+      // a complex app's main journeys are played through its screens after Ready, in the background check below
+      // (they still run, and what they find is shown on the Build page; they no longer hold the app back)
 
       await this.phase(run, 'done', 'Done');
       await this.emit(run, { type: 'done', ok: true, summary: this.summary(run), webPort: run.webPort, apiPort: run.apiPort, gaps: this.gaps(run.slug) });
       await this.jobs.finish(run.id, 'PASSED');
       this.preview.touch(run.slug);
-      // ready now; every page is opened as every role in the background, for the Build page to show
-      if (this.writesPages(run)) void this.qa(run);
+      // ready now; the main journeys played and every page opened as every role in the background, for the Build page to show
+      if (pages) void this.qa(run);
     } catch (e) {
       const cancelled = run.cancelled && run.reason === 'Cancelled by you';
       const message = run.cancelled ? run.reason : e instanceof BuildStop ? e.message : `Studio hit an unexpected error: ${(e as Error).message}`;
@@ -445,31 +448,36 @@ export class WorkerService implements OnModuleInit, OnApplicationShutdown {
   private async qa(run: Run) {
     const file = path.join(jobDir(run.id), 'qa.json');
     const started = Date.now();
-    writeFileSync(file, JSON.stringify({ status: 'running', startedAt: new Date(started).toISOString() }));
     const lines: string[] = [];
+    let journeys: JourneyResult | undefined;
     try {
+      // first a complex app's main journeys, through its real screens (they used to hold Ready back)
+      writeFileSync(file, JSON.stringify({ status: 'running', step: 'journeys', startedAt: new Date(started).toISOString() }));
+      journeys = await this.proveJourneys(run).catch((e: Error) => ({ error: e.message.slice(0, 300) }) as JourneyResult);
+      writeFileSync(file, JSON.stringify({ status: 'running', step: 'pages', startedAt: new Date(started).toISOString(), ...(journeys ? { journeys } : {}) }));
       const pw = playwrightEntry();
       let code = 0;
       // signed in as every seeded person too (the app's sign-in page lists no one), then as a visitor on a desktop, on a phone and in dark mode
       const logins = seededLogins(run.slug).map((l) => `--login=${l.email}:${l.password}`);
-      for (const extra of [[], ['--mobile'], ['--dark']]) {
-        const crawl = spawnGroup('bun', [CRAWL, run.slug, `--web=http://localhost:${run.webPort}`, `--api=http://localhost:${run.apiPort}`, ...logins, ...extra], {
+      const crawl = (extra: string[]) =>
+        spawnGroup('bun', [CRAWL, run.slug, `--web=http://localhost:${run.webPort}`, `--api=http://localhost:${run.apiPort}`, ...logins, ...extra], {
           cwd: path.join(REPO, 'tools', 'modctl'),
           env: { ...process.env, ...(pw ? { EDGE_PLAYWRIGHT: pw } : {}) },
           log: path.join(jobDir(run.id), 'qa.log'),
           onLine: (l) => lines.push(l.replace(ANSI, '')),
-        });
-        code = (await crawl.done) || code;
-      }
+        }).done;
+      // one pass after another: run side by side, the passes fight over the same accounts and dev server (measured: the
+      // phone and dark passes together took 521 s and 547 s against about 46 s each alone)
+      for (const extra of [[], ['--mobile'], ['--dark']]) code = (await crawl(extra)) || code;
       // "  ✗ <who> <page> <what>" (! for a warning), then "✓|✗ crawl <app>: N page visits, …"
       const issues = lines
         .map((l) => /^\s+([✗!])\s+(\S+)\s+(\S+)\s+(.+)$/.exec(l))
         .filter((m): m is RegExpExecArray => !!m)
         .map((m) => ({ level: m[1] === '✗' ? 'error' : 'warn', who: m[2], page: m[3], what: m[4].trim() }));
       const visits = lines.filter((l) => / page visits, /.test(l)).reduce((n, l) => n + Number(/(\d+) page visits/.exec(l)?.[1] ?? 0), 0);
-      writeFileSync(file, JSON.stringify({ status: visits || !code ? 'done' : 'failed', visits, issues, seconds: Math.round((Date.now() - started) / 1000) }));
+      writeFileSync(file, JSON.stringify({ status: visits || !code ? 'done' : 'failed', visits, issues, seconds: Math.round((Date.now() - started) / 1000), ...(journeys ? { journeys } : {}) }));
     } catch (e) {
-      writeFileSync(file, JSON.stringify({ status: 'failed', error: (e as Error).message.slice(0, 300) }));
+      writeFileSync(file, JSON.stringify({ status: 'failed', error: (e as Error).message.slice(0, 300), ...(journeys ? { journeys } : {}) }));
     }
   }
 
@@ -638,7 +646,7 @@ export class WorkerService implements OnModuleInit, OnApplicationShutdown {
    * A complex app's main journeys, through its real screens against a throwaway database: what the page writers wired up
    * either does what the rules say or is listed as not working. It doesn't stop the person getting their app.
    */
-  private async proveJourneys(run: Run) {
+  private async proveJourneys(run: Run): Promise<JourneyResult | undefined> {
     const file = path.join(SPECS, run.slug, 'proof.json');
     const proof = (() => {
       try {
@@ -647,8 +655,8 @@ export class WorkerService implements OnModuleInit, OnApplicationShutdown {
         return null;
       }
     })();
-    if (proof?.tier !== 'complex') return;
-    await this.phase(run, 'check', 'Playing the main journeys through the real screens');
+    if (proof?.tier !== 'complex') return undefined;
+    const started = Date.now();
     const out = path.join(jobDir(run.id), 'proof-browser.json');
     const pw = playwrightEntry();
     const lines: string[] = [];
@@ -666,9 +674,9 @@ export class WorkerService implements OnModuleInit, OnApplicationShutdown {
       this.log.warn(`browser proof wrote no results for ${run.slug}: ${lines.slice(-3).join(' | ')}`);
     }
     writeFileSync(file, `${JSON.stringify({ ...proof, browser: browser ?? { error: lines.slice(-3).join(' ').slice(0, 400) } }, null, 2)}\n`);
-    const text = browser ? `Main journeys through the real screens: ${browser.passed} of ${browser.passed + browser.failed} work` : 'The main journeys could not be played';
-    await this.emit(run, { type: 'gate', gate: 'run', ok: !!browser && browser.failed === 0, errors: browser?.failed ?? 1, warnings: 0, detail: text });
-    await this.emit(run, { type: 'note', text });
+    const seconds = Math.round((Date.now() - started) / 1000);
+    if (!browser) return { error: lines.slice(-3).join(' ').slice(0, 300) || 'no results', seconds };
+    return { passed: browser.passed, failed: browser.failed, failing: browser.results.filter((r) => !r.ok).map((r) => r.name).slice(0, 20), seconds };
   }
 
   /** What isn't proven or can't be done, read from what the build wrote down; else the older list in elements.md. */

@@ -1,0 +1,76 @@
+{"actors": {}, "cases": [
+  {"id": "C27", "title": "Owner sees every job but cannot move them", "rules": ["R4"], "actors": {"o": {"role": "OWNER"}}, "steps": [
+    {"list": "Job", "query": {}, "as": "o", "save": "rows", "check": [{"path": "$rows.total", "gt": 0}]},
+    {"read": "Job", "on": "$rows.data.0", "as": "o", "save": "before"},
+    {
+      "as": "o",
+      "do": "jobFlow.assign",
+      "on": "$rows.data.0",
+      "with": {"plumber": "ref:PlumberProfile:name=Dave Pickering", "slotStart": "now+2d@09:00", "slotEnd": "now+2d@11:00"},
+      "expect": 403
+    },
+    {"as": "o", "do": "jobFlow.invoice", "on": "$rows.data.0", "expect": 403},
+    {"as": "o", "do": "jobFlow.cancel", "on": "$rows.data.0", "with": {"note": "Owner should not cancel"}, "expect": 403},
+    {"read": "Job", "on": "$rows.data.0", "as": "o", "save": "after", "check": [{"path": "$after.state", "equals": "$before.state"}]}
+  ]},
+  {"id": "C13", "title": "Another plumber cannot mark arrival", "rules": ["R7"], "actors": {"p": {"role": "PLUMBER"}}, "steps": [
+    {"as": "p", "do": "jobFlow.markArrived", "on": "seed-job-2", "expect": "refused"},
+    {"read": "Job", "on": "seed-job-2", "as": "p", "save": "row", "check": [{"path": "$row.state", "equals": "ASSIGNED"}]}
+  ]},
+  {"id": "C3", "title": "Assign without a slot is refused", "rules": ["R5"], "actors": {"o": {"role": "OFFICE"}}, "steps": [
+    {"as": "o", "do": "jobFlow.assign", "on": "seed-job-1", "with": {"fields": {"plumber": "seed-plumber-profile-1"}}, "expect": "refused"},
+    {"read": "Job", "on": "seed-job-1", "as": "o", "save": "j", "check": [{"path": "$j.state", "equals": "NEW"}]}
+  ]},
+  {"id": "C16", "title": "Completing without signature or hours is refused", "rules": ["R8"], "actors": {"p": {"role": "PLUMBER"}}, "steps": [
+    {"as": "p", "do": "jobFlow.complete", "on": "seed-job-3", "expect": "refused"},
+    {"read": "Job", "on": "seed-job-3", "as": "p", "save": "row", "check": [{"path": "$row.state", "equals": "ON_SITE"}]}
+  ]},
+  {"id": "C21", "title": "Plumber cannot raise an invoice", "rules": ["R2"], "actors": {"p": {"role": "PLUMBER"}}, "steps": [
+    {"as": "p", "do": "jobFlow.invoice", "on": "seed-job-4", "expect": 403},
+    {"read": "Job", "on": "seed-job-4", "as": "p", "save": "row", "check": [{"path": "$row.state", "equals": "COMPLETED"}]}
+  ]},
+  {"id": "C4", "title": "Slot ending before it starts is refused", "rules": ["R5"], "actors": {"o": {"role": "OFFICE"}}, "steps": [
+    {
+      "as": "o",
+      "do": "jobFlow.assign",
+      "on": "seed-job-1",
+      "with": {"fields": {"plumber": "seed-plumber-profile-1", "slotStart": "now+4d@14:00", "slotEnd": "now+4d@13:00"}},
+      "expect": "refused"
+    },
+    {"read": "Job", "on": "seed-job-1", "as": "o", "save": "j", "check": [{"path": "$j.state", "equals": "NEW"}]}
+  ]},
+  {"id": "C6", "title": "Plumber cannot assign jobs", "rules": ["R1"], "actors": {"d": {"role": "PLUMBER"}}, "steps": [
+    {
+      "as": "d",
+      "do": "jobFlow.assign",
+      "on": "seed-job-1",
+      "with": {"fields": {"plumber": "seed-plumber-profile-1", "slotStart": "now+6d@09:00", "slotEnd": "now+6d@11:00"}},
+      "expect": 403
+    },
+    {"read": "Job", "on": "seed-job-1", "as": "d", "save": "j", "expect": "refused"}
+  ]},
+  {"id": "C9", "title": "Cancelling without a reason or once on site is refused", "rules": ["R19"], "actors": {"o": {"role": "OFFICE"}}, "steps": [
+    {"as": "o", "do": "jobFlow.cancel", "on": "seed-job-1", "with": {}, "expect": "refused"},
+    {"as": "o", "do": "jobFlow.cancel", "on": "seed-job-3", "with": {"note": "Customer changed mind"}, "expect": "refused"},
+    {"read": "Job", "on": "seed-job-1", "as": "o", "save": "a", "check": [{"path": "$a.state", "equals": "NEW"}]},
+    {"read": "Job", "on": "seed-job-3", "as": "o", "save": "b", "check": [{"path": "$b.state", "equals": "ON_SITE"}]}
+  ]},
+  {"id": "C11", "title": "Plumber cannot open another plumber's job", "rules": ["R3", "R10"], "actors": {"dave": {"role": "PLUMBER"}}, "steps": [{"read": "Job", "on": "seed-job-1", "as": "dave", "expect": 403}]},
+  {
+    "id": "C8",
+    "title": "Office cancels a job with a reason",
+    "rules": ["R2", "R19", "R18"],
+    "actors": {"o": {"role": "OFFICE"}},
+    "steps": [
+      {"read": "Job", "on": "seed-job-2", "as": "o", "save": "j"},
+      {"as": "o", "do": "jobFlow.cancel", "on": "$j", "with": {"note": "Customer fixed it themselves"}},
+      {"read": "Job", "on": "$j", "as": "o", "save": "after", "check": [
+        {"path": "$after.state", "equals": "CANCELLED"},
+        {"path": "$after.cancelReason", "equals": "Customer fixed it themselves"},
+        {"path": "$after.cancelledAt", "isNull": false}
+      ]},
+      {"as": "o", "do": "jobFlow.assign", "on": "$j", "with": {}, "expect": "refused"}
+    ],
+    "browser": true
+  }
+]}
