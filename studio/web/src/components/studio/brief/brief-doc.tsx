@@ -130,9 +130,11 @@ export type BriefDocProps = {
   asking?: string | null;
   /** The brief can't be changed now: shown, not written in. */
   readOnly?: boolean;
+  /** The sentence Studio wrote last, as the page is rebuilt with what it changed (the view follows it). */
+  onWrote?: (sentence: HTMLElement) => void;
 };
 
-export function BriefDoc({ slug, kind = 'APP', brief, ghost = null, onRead, onEvents, ask: host, edit: hostEdit, keep, asking = null, readOnly = false }: BriefDocProps) {
+export function BriefDoc({ slug, kind = 'APP', brief, ghost = null, onRead, onEvents, ask: host, edit: hostEdit, keep, asking = null, readOnly = false, onWrote }: BriefDocProps) {
   const qc = useQueryClient();
   const m = docModel(kind);
   const patchBrief = usePatchBrief<AnyBrief>(slug);
@@ -172,6 +174,8 @@ export function BriefDoc({ slug, kind = 'APP', brief, ghost = null, onRead, onEv
     }
     requestAnimationFrame(() => requestAnimationFrame(() => els.forEach((el) => el.classList.remove('is-fresh'))));   // the tint fades over dur-highlight
     if (changed.length) setSaid(changed.map(([, s]) => s.plain).join(' '));
+    if (els.length) onWrote?.(els[els.length - 1]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the page is the build: what it tells of the sentence is told once per build
   }, [shown]);
   useLayoutEffect(() => {   // a previewed answer's sentences, dashed, where they would land (interview-v2's `ghostLine`)
     const root = ref.current;

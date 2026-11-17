@@ -25,6 +25,7 @@ import type { FlowMapEngine } from '@/components/studio/map/flowmap';
 import { useInterview, type Line } from '@/components/studio/thread/interview';
 import { LIVE_HIT, type CinderApi } from '@/hooks/use-cinder';
 import { hush, say } from '@/components/studio/cinder-says';
+import { followWork, workDone, workOver } from '@/components/studio/workspace/follow-work';
 import { useSplits } from '@/hooks/use-split';
 import { PanelState, StaleNotice } from '@/components/studio/states/states';
 import { useBrief, useSiteBrief } from '@/lib/studio/api';
@@ -176,6 +177,12 @@ export default function BriefView({ slug }: { slug: string; view: View }) {
   const cycling = useRef(false);
   const previewing = shownMap !== data;   // the board is drawn for a preview: Cinder keeps to where it is
   const busy = iv.reading;   // Studio is reading an answer (this page's own, or a run it follows), or writing the opening question
+  const turn = useRef(0);   // which turn Studio is writing in: following the work comes back with each (follow-work.ts)
+  useLayoutEffect(() => {   // before what a turn writes is drawn
+    if (!busy) return;
+    const mine = ++turn.current;
+    return () => workOver(`brief:${mine}`);
+  }, [busy]);
   const note = iv.turn?.note ?? '';   // what Studio says it wrote down for this answer, when it says so
   const latest = useRef({ open: iv.open, brief, data, answering: iv.answering, site, previewing, busy, note });
   useEffect(() => { latest.current = { open: iv.open, brief, data, answering: iv.answering, site, previewing, busy, note }; });
@@ -214,7 +221,8 @@ export default function BriefView({ slug }: { slug: string; view: View }) {
     setHotIds(new Set(heat.current.keys()));
     cycling.current = lead;
     if (lead) cinder!.mood('working');
-    const landed = lead && shown(el) ? await cinder!.work(el) : false;
+    const run = `brief:${turn.current}`;
+    const landed = lead && shown(el) ? await followWork(el, { run, key: ids[0], say: 'Writing the brief' }) : false;
     // at the piece, what the answer did to it: in Studio's own words when it gave some and they have not been said yet this turn (they may not describe the next piece), else the plain fact the page has
     if (landed && g === gen.current) {
       const { note: n, site: isSite } = latest.current, first = !!n && noteSaid.current !== n;
@@ -222,6 +230,7 @@ export default function BriefView({ slug }: { slug: string; view: View }) {
       say(first ? n : wrote(ids.length, fresh, isSite));
     }
     await sleep(landed ? 700 : 1100);
+    if (lead) workDone(run, ids[0], latest.current.site ? 'page' : 'screen', 'written');
     for (const [id, k] of heat.current) if (k === g) { map.current?.state(id, 'planned'); heat.current.delete(id); }   // a screen fired again since stays hot
     setHotIds(new Set(heat.current.keys()));
     if (!lead || g !== gen.current) return;   // Cinder has gone somewhere newer
@@ -473,7 +482,7 @@ export default function BriefView({ slug }: { slug: string; view: View }) {
         }}
         a={{
           className: 'k-briefpanel__body s-brief-body', label: 'Brief', live: writing, fade: true,
-          children: <BriefDoc key={slug} slug={slug} kind={site ? 'SITE' : 'APP'} brief={{ data: brief }} ghost={ghostBrief} ask={iv.ask} edit={iv.edit} keep={iv.keep} asking={iv.asking} readOnly={readOnly(p)} />,
+          children: <BriefDoc key={slug} slug={slug} kind={site ? 'SITE' : 'APP'} brief={{ data: brief }} ghost={ghostBrief} ask={iv.ask} edit={iv.edit} keep={iv.keep} asking={iv.asking} readOnly={readOnly(p)} onWrote={(el) => { if (latest.current.busy) void followWork(el, { run: `brief:${turn.current}`, key: 'sentence', say: 'Writing the brief', quiet: true }); }} />,
         }}
         b={{
           className: 's-brief-map', label: site ? 'How the site is laid out' : 'How the app flows', live: hot,

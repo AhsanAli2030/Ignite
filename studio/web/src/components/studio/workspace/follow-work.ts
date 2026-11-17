@@ -24,7 +24,7 @@ import { makeLine, setLine, type Edge } from './work-line';
 /** A glide brings a piece this far under the top of its scroller: room for the whole character above it. */
 const ROOM = BODY_PX + 8;
 /** A piece whose top is this far under the top is in view (the character's eyes show over it). */
-const SEEN = 40;
+const SEEN = 36;
 /** The air at the other sides, and between the line and its pane's edge. */
 const PAD = 12;
 const TICK = 120;
@@ -47,6 +47,8 @@ export type WorkOpts = {
   /** The scroller the piece is in, when it is not the nearest one that scrolls. */
   scroller?: HTMLElement;
   own?: Own;
+  /** The piece is only told (its line, its count, what is said): the character is the run's own, and goes where it sends it. */
+  quiet?: boolean;
 };
 type Piece = WorkOpts & { el: Element; at: number };
 type Gone = { el: Element; noun: string; verb: string };
@@ -103,12 +105,17 @@ const axis = (lo: number, hi: number, a: number, b: number, lead: number) => {
   if (hi - lo > b - a - lead) return lo < a + lead || lo > b - SEEN ? lo - (a + lead) : 0;
   return lo < a + lead ? lo - (a + lead) : hi > b ? hi - b : 0;
 };
-/** How far the scroller must move ([x, y], px) for `el` to be in view with `lead` of room above it. */
-function need(el: Element, lead: number): [number, number] {
+/** How far the scroller must move ([x, y], px) for `el` to be in view with `lead` of room above it and `pad` at its other sides. */
+function need(el: Element, lead: number, pad = 0): [number, number] {
   const r = el.getBoundingClientRect(), v = clipOf(scrollersOf(el));
-  return [axis(r.left, r.right, v.l, v.r - PAD, PAD), axis(r.top, r.bottom, v.t, v.b - PAD, lead)];
+  return [axis(r.left, r.right, v.l, v.r - pad, pad), axis(r.top, r.bottom, v.t, v.b - pad, lead)];
 }
 const comfy = (el: Element) => { const [x, y] = need(el, SEEN); return Math.abs(x) < 2 && Math.abs(y) < 2; };
+/** The person can see it: its top edge is in view with a line's height of it showing (what they are told about when it is not; a glide wants more, `comfy`). */
+function shows(el: Element) {
+  const r = el.getBoundingClientRect(), v = clipOf(scrollersOf(el)), h = Math.min(r.height, 24), w = Math.min(r.width, 24);
+  return el.getClientRects().length > 0 && r.top >= v.t && r.top <= v.b - h && r.right > v.l + w && r.left < v.r - w;
+}
 const edgeOf = (el: Element): Edge => { const [x, y] = need(el, SEEN); return Math.abs(y) >= Math.abs(x) ? (y < 0 ? 'above' : 'below') : x < 0 ? 'left' : 'right'; };
 const tabOf = (el: Element): Tab | null => (el.closest('.s-convo') ? 'chat' : el.closest('.s-panel') ? 'panel' : null);
 /** Nothing is being asked of the view: the person is pointing, writing a note, carrying the character, or typing in a field in this pane. */
@@ -164,10 +171,10 @@ function retire(key: Element | string, l: Lane) {
 }
 
 /* ---------------- the glide ---------------- */
-function glide(l: Lane, el: Element) {
+function glide(l: Lane, el: Element | null) {
   const sc = l.sc;
   if (!sc) return;
-  const [dx, dy] = need(el, ROOM);
+  const [dx, dy] = el ? need(el, ROOM, PAD) : [0, Infinity];   // no piece: to the end
   const goal: [number, number] = [clamp(sc.scrollLeft + dx, 0, sc.scrollWidth - sc.clientWidth), clamp(sc.scrollTop + dy, 0, sc.scrollHeight - sc.clientHeight)];
   const dist = Math.hypot(goal[0] - sc.scrollLeft, goal[1] - sc.scrollTop);
   if (dist < 2 || (l.glide && Math.hypot(l.glide.goal[0] - goal[0], l.glide.goal[1] - goal[1]) < 2)) return;
@@ -188,9 +195,9 @@ function glide(l: Lane, el: Element) {
 /** Show: the work is brought into view and following is back (a phone's tab is opened). */
 function show(l: Lane) {
   if (l.tab) { S.host?.open(l.tab); return; }
-  const ps = piecesOf(l), at = ps[ps.length - 1]?.el ?? l.built[0]?.el;
+  const ps = piecesOf(l), at = l.own ? null : ps[ps.length - 1]?.el ?? l.built[0]?.el;   // a scroller that keeps its end (the conversation) is taken to its end, and keeps it again from there
   l.paused = null; l.visible = false; setLine(l.line, null);
-  if (at) glide(l, at);
+  if (at || l.own) glide(l, at ?? null);
 }
 
 /* ---------------- the tick ---------------- */
@@ -199,17 +206,17 @@ const piecesOf = (l: Lane) => [...S.pieces.values()].filter((p) => p.el.isConnec
 function settle(l: Lane, ps: Piece[], now: number) {
   const latest = ps[ps.length - 1];
   if (latest) l.idle = now;
-  l.built = l.built.filter((g) => g.el.isConnected && !seen(g.el));
+  l.built = l.built.filter((g) => g.el.isConnected && !shows(g.el));   // counted until it is seen
   const target = latest?.el ?? l.built[0]?.el;
   if (!target) { l.visible = false; setLine(l.line, null); return; }
-  const out = l.tab ? true : !comfy(target);
+  const out = l.tab ? true : !shows(target);   // for the line; a glide is asked for what is not `comfy`
   if (out !== l.out) { l.out = out; l.since = now; }
   if (l.paused && out) l.away = true;
   if (l.paused && l.scrolled && l.away && !out) l.paused = null;   // the person scrolled the work back into view: following is back
   l.scrolled = false;
   const paused = l.tab || (l.own ? l.own.paused() : !!l.paused);
   if (!paused) {
-    if (out && !l.own && !blocked(l)) glide(l, target);   // the latest piece: a glide under way is bent toward it
+    if (!comfy(target) && !l.own && !blocked(l)) glide(l, target);   // the latest piece: a glide under way is bent toward it
     l.visible = false;
   } else if (!l.glide) {
     if (!l.visible && out && now - l.since >= APPEAR) l.visible = true;
@@ -224,8 +231,6 @@ function settle(l: Lane, ps: Piece[], now: number) {
     if (l.visible) cinderNow()?.attend(target, 700);
   }
 }
-/** Seen: some of it is in view (what finished out of view is counted until then). */
-const seen = (el: Element) => { const [x, y] = need(el, 0); const r = el.getBoundingClientRect(); return el.getClientRects().length > 0 && Math.abs(y) < r.height && Math.abs(x) < r.width; };
 
 function place(l: Lane) {
   const p = l.line, w = p.offsetWidth, h = p.offsetHeight;
@@ -294,8 +299,9 @@ export function followWork(el: Element | null | undefined, o: WorkOpts): Promise
   if (!el.getClientRects().length && !(S.host && tabOf(el) && narrow())) return Promise.resolve(false);   // not drawn and not on a phone's other tab: a folded pane
   S.pieces.set(`${o.run}:${o.key}`, p);
   const l = laneFor(p);
-  say(o.say);
+  if (!o.quiet || ![...S.pieces.values()].some((x) => !x.quiet)) say(o.say);   // a piece that is only told is said when it is all there is
   wake();
+  if (o.quiet) { if (l && l.run !== o.run) { l.run = o.run; l.paused = null; l.built = []; l.over = false; } tick(); return Promise.resolve(false); }
   if (!l) { S.owner = null; return c.work(el); }
   if (l.run !== o.run) { l.run = o.run; l.paused = null; l.built = []; l.over = false; }
   S.owner = l;
@@ -310,7 +316,7 @@ export function workDone(run: string, key: string, noun: string, verb: string) {
   if (!p) return;
   S.pieces.delete(k);
   const l = laneFor(p);
-  if (l && l.paused && !seen(p.el)) l.built.push({ el: p.el, noun, verb });
+  if (l && l.paused && !shows(p.el)) l.built.push({ el: p.el, noun, verb });
 }
 /** The run is over (it ended, failed or was stopped): nothing of it is being made. What it finished out of view stays counted until it is seen. */
 export function workOver(run: string) {
