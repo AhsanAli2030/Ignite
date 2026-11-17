@@ -32,6 +32,7 @@ import { PhoneTabs, type Tab } from './phone-tabs';
 import { NotePopover } from '../workspace/note-popover';
 import { PointingHint } from '../workspace/pointing-hint';
 import type { AppSurface } from '../workspace/point-app';
+import { useFollowWork } from '../workspace/follow-work';
 import { usePointing } from '../workspace/use-pointing';
 import { TopBar } from './top-bar';
 import { UsageSheet } from './usage-sheet';
@@ -306,6 +307,7 @@ export function WorkspaceFrame({ slug }: { slug: string }) {
   // plans or builds, and not on the Plan's changes
   const offersImages = site ? asking || mode === 'answer' : asking && view === 'app';
   const shownTab: Tab = tab ?? (mode === 'answer' || mode === 'fix' ? 'chat' : 'panel');
+  useFollowWork(shownTab, setTab);   // the view follows the work: its status region, and a phone's other tab opened by its line
   // no project to work on: it could not be read, or it is not there (deleted while it was open too). The top bar stays, so the person can go elsewhere. While it loads the frame
   // is drawn as it will be (the composer and the panes in their places, each pane waiting in its own words), so nothing moves when the project arrives
   // the conversation or the changes read again and failed while the project read fine: what is shown there may be old (one sentence, in the composer's region)

@@ -15,6 +15,7 @@ import type { StepState } from '@/components/kiln/steps';
 import { toast } from '@/components/kiln/toast';
 import type { FlowMapEngine } from '@/components/studio/map/flowmap';
 import type { CinderApi } from '@/hooks/use-cinder';
+import { followWork, workDone, workOver } from '@/components/studio/workspace/follow-work';
 
 export type RunKind = 'first' | 'edit' | 'look';
 export type StepKey = 'keeps' | 'pages' | 'look' | 'relook' | 'lay' | 'edit' | 'check';
@@ -38,7 +39,6 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 /** The beats of a page's sections arriving, and of a record's rows (ms). */
 export const SECTIONS = { first: 220, each: 150, last: 240 };
 export const ROWS = { first: 160, each: 100, last: 200 };
-const shown = (el: Element | null | undefined): el is HTMLElement => !!el && el.getClientRects().length > 0;
 const words = (field: string) => snake(field).replace(/_/g, ' ');
 const an = (w: string) => (/^[aeiou]/i.test(w) ? 'an' : 'a');
 
@@ -154,6 +154,7 @@ export class PlanRun {
     for (const [id, s] of Object.entries(this.pieces)) if (s === 'firing') this.set(id, this.cur === id ? 'stopped' : 'planned');
     const live = this.steps.find((s) => s.state === 'doing');
     if (live) live.state = 'stopped';
+    workOver(this.id);
     void this.rest(false);
     this.coarse();
   }
@@ -261,10 +262,11 @@ export class PlanRun {
     if (edit) {
       const ids = [key, ...pages].filter((k): k is string => !!k);
       ids.forEach((id) => this.set(id, 'firing'));
-      this.work(ids[ids.length - 1]);
+      this.work(ids[ids.length - 1], 'Changing');
       await sleep(1500);
       if (this.halted) return;
       ids.forEach((id) => this.set(id, 'planned'));
+      this.cooled(...ids);
       this.landed();
       return;
     }
@@ -279,7 +281,7 @@ export class PlanRun {
     this.fill(id, 0); this.set(id, 'firing'); this.work(id);
     for (let i = 0; i < parts; i++) { await sleep(i ? t.each : t.first); if (this.halted) return false; this.fill(id, i + 1); }
     await sleep(t.last); if (this.halted) return false;
-    this.fill(id, null); this.set(id, 'planned'); this.landed();
+    this.fill(id, null); this.set(id, 'planned'); this.cooled(id); this.landed();
     return true;
   }
 
@@ -312,7 +314,7 @@ export class PlanRun {
   /** The pages wear the look one after another: a ripple of heat across the map, one page at a time. */
   protected async ripple(L: MapLook, k: StepKey, instant: boolean) {
     this.go(k, { name: L.name ?? '' });
-    if (!instant) { const first = this.pageIds().find((id) => this.pieces[id] === 'planned'); if (first) this.work(first); }   // plan-run.js: Cinder works from the first page
+    if (!instant) { const first = this.pageIds().find((id) => this.pieces[id] === 'planned'); if (first) this.work(first, 'Choosing a look'); }   // plan-run.js: Cinder works from the first page
     for (const id of this.pageIds()) {
       if (this.pieces[id] !== 'planned') continue;
       if (instant) { this.wear(id, L); continue; }
@@ -329,6 +331,7 @@ export class PlanRun {
   protected async end(ok: boolean, summary: string, instant: boolean, version?: number) {
     if (this.pendingLook && ok) { const L = this.pendingLook; this.pendingLook = null; await this.ripple(L, 'look', instant); }
     this.outcome = { ok, summary, version };
+    workOver(this.id);
     if (ok) {
       for (const s of this.steps) if (s.state !== 'done') s.state = 'done';
     } else if (!this.halted) {
@@ -372,13 +375,16 @@ export class PlanRun {
   protected made(id: string) { this.fills[id] = null; this.map?.fill(id, null); if (this.pieces[id] !== 'planned') this.set(id, 'planned'); }
 
   /* ---------------- Cinder works on the piece being made, nods as it lands, goes home when the plan is ready ---------------- */
-  protected work(id: string) {
+  protected work(id: string, verb = 'Planning') {
     const c = this.cinder, el = this.map && (id.startsWith('rec:') ? this.map.record(id.slice(4)) : this.map.node(id));
-    if (!c || !shown(el)) return;
+    if (!c || !el) return;
     ++this.cgen;
     c.mood('working');
-    void c.work(el);
+    const d = this.board.data(), name = (id.startsWith('rec:') ? d?.records.find((r) => 'rec:' + r.id === id)?.name : d?.nodes.find((n) => n.id === id)?.name) ?? '';
+    void followWork(el, { run: this.id, key: id, say: verb === 'Choosing a look' ? verb : `${verb} ${name}`.trim() });
   }
+  /** Pieces made: if one was out of view while the view was held still, it is counted on the line until it is seen. */
+  protected cooled(...ids: string[]) { for (const id of ids) workDone(this.id, id, id.startsWith('rec:') ? 'record' : 'page', 'planned'); }
   protected landed() { if (this.cinder && this.map && !matchMedia('(prefers-reduced-motion: reduce)').matches) void this.cinder.react('nod'); }
   protected async rest(delight: boolean) {
     const c = this.cinder;

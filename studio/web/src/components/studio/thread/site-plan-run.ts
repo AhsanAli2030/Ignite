@@ -132,10 +132,11 @@ export class SitePlanRun extends PlanRun {
     ids.forEach((id) => this.set(id, 'firing'));
     const sec = since?.section;
     if (sec) this.map?.hot(sec.page, sec.index);
-    this.work(ids[ids.length - 1]);
+    this.work(ids[ids.length - 1], 'Changing');
     await sleep(1500);
     if (this.halted) return;
     ids.forEach((id) => this.set(id, 'planned'));
+    this.cooled(...ids);
     this.landed();
   }
 

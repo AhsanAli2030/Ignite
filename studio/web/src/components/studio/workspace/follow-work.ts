@@ -1,0 +1,343 @@
+/**
+ * The view follows the work (docs/superpowers/specs/2026-11-15-live-creature-design.md, "The view follows the work"). Every run calls `followWork` where it sends
+ * the character to the piece it is making; this decides what the person sees:
+ *   - the piece is in view: nothing to do (the character goes to it);
+ *   - it is not, and following is on: its scroller glides (a spring on the scroll position, interruptible, a jump under reduced motion) until the piece is just in view with
+ *     room above it for the character, and the character's parked trip lands by itself;
+ *   - it is not, and following is paused (the person's hand: a wheel, a touch drag, a drag of the scrollbar or a scrolling key on that scroller): a line sits at the edge of the
+ *     pane nearest the piece (work-line.ts: "Planning Invoices ↓ · Show"), the character stands on it, working, and looks toward the piece. What finished out of view meanwhile is
+ *     counted on it until it is seen ("2 pages built").
+ * Following comes back when the person presses Show, scrolls the work back into view themselves, or the next run starts. Nothing glides while the person is pointing, has a
+ * note open, is carrying the character or has the cursor in a field in that pane. On a phone the tab that is not showing has a dot, and the same line above the tab bar; Show
+ * opens it. One polite status region says each piece, at most once a second.
+ *
+ * Everything runs from one tick over the pieces that are being made (120 ms, only while there are any): the glide, the line and the count are what the tick finds, so a piece
+ * that is in view for a moment never shows a line, and pieces made faster than a glide takes go to the latest.
+ */
+import { useEffect, useLayoutEffect, useRef, useSyncExternalStore } from 'react';
+import { cinderNow } from '@/hooks/use-cinder';
+import { BODY_PX, TEXT_FIELD, clipOf, scrollersOf } from '@/creature/place';
+import { clamp, reduced } from '@/creature/math';
+import type { Tab } from '../frame/phone-tabs';
+import { makeLine, setLine, type Edge } from './work-line';
+
+/** A glide brings a piece this far under the top of its scroller: room for the whole character above it. */
+const ROOM = BODY_PX + 8;
+/** A piece whose top is this far under the top is in view (the character's eyes show over it). */
+const SEEN = 40;
+/** The air at the other sides, and between the line and its pane's edge. */
+const PAD = 12;
+const TICK = 120;
+/** How long a piece is out of view before its line comes, and how long it is in view before the line goes. */
+const APPEAR = 350, VANISH = 600;
+const SCROLL_KEYS = new Set(['PageUp', 'PageDown', 'Home', 'End', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', ' ']);
+const narrow = () => matchMedia('(max-width: 760px)').matches;   // frame.css: the conversation and the panel are tabs
+
+/** A scroller that keeps its own place (the thread sticks to its end): where the person is, and whether they are away from the end. */
+export type Own = { paused: () => boolean };
+export type WorkOpts = {
+  /** The run (its job's id): another run starts following again. */
+  run: string;
+  /** The piece in the run: begun and finished by it. */
+  key: string;
+  /** What is being made, as the line says it ("Planning Invoices"). */
+  say: string;
+  /** How many more are in hand beside it ("and 2 more"), asked when the line is drawn. */
+  more?: () => number;
+  /** The scroller the piece is in, when it is not the nearest one that scrolls. */
+  scroller?: HTMLElement;
+  own?: Own;
+};
+type Piece = WorkOpts & { el: Element; at: number };
+type Gone = { el: Element; noun: string; verb: string };
+type Lane = {
+  /** The scroller; none for a phone's tab. */
+  sc: HTMLElement | null;
+  tab?: Tab;
+  run: string;
+  /** The run the person's hand paused it in. */
+  paused: string | null;
+  /** The run is over: the lane goes once nothing is left to count. */
+  over: boolean;
+  own?: Own;
+  built: Gone[];
+  glide: { pt: KilnPoint; goal: [number, number]; stop: () => void } | null;
+  line: HTMLButtonElement;
+  visible: boolean;
+  out: boolean;
+  since: number;
+  /** The person scrolled it since the last tick, and the work was out of view since they stopped it. */
+  scrolled: boolean;
+  away: boolean;
+  /** When it last had a piece. */
+  idle: number;
+  sent: Element | null;
+  off: () => void;
+};
+
+const S = {
+  pieces: new Map<string, Piece>(),
+  lanes: new Map<Element | string, Lane>(),
+  owner: null as Lane | null,
+  host: null as { tab: () => Tab; open: (t: Tab) => void } | null,
+  region: null as HTMLElement | null,
+  said: { text: '', at: 0, timer: 0 as ReturnType<typeof setTimeout> | 0 },
+  timer: 0 as ReturnType<typeof setInterval> | 0,
+  raf: 0,
+  tabs: '',
+  subs: new Set<() => void>(),
+};
+
+/* ---------------- where a piece is ---------------- */
+const canScroll = (e: Element) => {
+  const s = getComputedStyle(e);
+  return (/auto|scroll/.test(s.overflowY) && e.scrollHeight > e.clientHeight + 1) || (/auto|scroll/.test(s.overflowX) && e.scrollWidth > e.clientWidth + 1);
+};
+/** The nearest ancestor that scrolls right now (a map that fits does not). */
+function scrollerOf(el: Element): HTMLElement | null {
+  for (let p = el.parentElement; p && p !== document.body; p = p.parentElement) if (canScroll(p)) return p;
+  return null;
+}
+/** How far to move `[lo, hi]` to bring it inside `[a, b]` with `lead` of room in front; a piece too long for it only has its front brought in. */
+const axis = (lo: number, hi: number, a: number, b: number, lead: number) => {
+  if (hi - lo > b - a - lead) return lo < a + lead || lo > b - SEEN ? lo - (a + lead) : 0;
+  return lo < a + lead ? lo - (a + lead) : hi > b ? hi - b : 0;
+};
+/** How far the scroller must move ([x, y], px) for `el` to be in view with `lead` of room above it. */
+function need(el: Element, lead: number): [number, number] {
+  const r = el.getBoundingClientRect(), v = clipOf(scrollersOf(el));
+  return [axis(r.left, r.right, v.l, v.r - PAD, PAD), axis(r.top, r.bottom, v.t, v.b - PAD, lead)];
+}
+const comfy = (el: Element) => { const [x, y] = need(el, SEEN); return Math.abs(x) < 2 && Math.abs(y) < 2; };
+const edgeOf = (el: Element): Edge => { const [x, y] = need(el, SEEN); return Math.abs(y) >= Math.abs(x) ? (y < 0 ? 'above' : 'below') : x < 0 ? 'left' : 'right'; };
+const tabOf = (el: Element): Tab | null => (el.closest('.s-convo') ? 'chat' : el.closest('.s-panel') ? 'panel' : null);
+/** Nothing is being asked of the view: the person is pointing, writing a note, carrying the character, or typing in a field in this pane. */
+function blocked(l: Lane) {
+  const c = cinderNow(), a = document.activeElement, pane = l.sc?.closest('.s-panel, .s-convo');
+  return document.documentElement.hasAttribute('data-aiming') || !!document.querySelector('.s-point-note[data-open]') || (!!c && (c.state().mode === 'drag' || c.state().pressed))
+    || (!!a?.matches?.(TEXT_FIELD) && !!pane?.contains(a));
+}
+
+/* ---------------- lanes: a scroller (or a phone's tab) and what the person did to it ---------------- */
+function laneFor(p: Piece): Lane | null {
+  const el = p.el;
+  if (!el.getClientRects().length) {   // not drawn: on a phone, the tab that is not showing
+    const tab = tabOf(el);
+    return S.host && tab && narrow() && S.host.tab() !== tab ? lane(`tab:${tab}`, null, tab, p) : null;
+  }
+  const sc = p.scroller ?? scrollerOf(el);
+  return sc ? lane(sc, sc, undefined, p) : null;
+}
+function lane(key: Element | string, sc: HTMLElement | null, tab: Tab | undefined, p: Piece): Lane {
+  let l = S.lanes.get(key);
+  if (l) { if (p.own) l.own = p.own; return l; }
+  const line = makeLine();
+  document.body.appendChild(line);
+  l = { sc, tab, run: p.run, paused: null, over: false, own: p.own, built: [], glide: null, line, visible: false, out: false, since: 0, scrolled: false, away: false, idle: performance.now(), sent: null, off: () => {} };
+  const me = l;
+  line.addEventListener('click', () => show(me));
+  if (sc) {
+    const hand = () => { me.glide?.stop(); me.glide = null; if (!me.over && !me.paused) { me.paused = me.run; me.away = false; } };   // the person's hand: it stops at once and stays stopped
+    const key = (e: KeyboardEvent) => {
+      const t = e.target as Element | null;
+      if (SCROLL_KEYS.has(e.key) && !e.metaKey && !e.ctrlKey && !e.altKey && t && sc.contains(t) && !t.closest?.(`${TEXT_FIELD}, select, [role="slider"], [role="listbox"], [role="menu"], [role="tablist"]`) && !(e.key === ' ' && t.closest?.('button, a, [role="button"]'))) hand();
+    };
+    const bar = (e: MouseEvent) => { if (e.target === sc && (e.offsetX >= sc.clientWidth || e.offsetY >= sc.clientHeight)) hand(); };   // a press on its scrollbar
+    const scroll = () => { me.scrolled = true; };
+    sc.addEventListener('wheel', hand, { passive: true });
+    sc.addEventListener('touchmove', hand, { passive: true });
+    sc.addEventListener('pointerdown', bar);
+    sc.addEventListener('mousedown', bar);
+    sc.addEventListener('scroll', scroll, { passive: true });
+    document.addEventListener('keydown', key);
+    l.off = () => {
+      sc.removeEventListener('wheel', hand); sc.removeEventListener('touchmove', hand); sc.removeEventListener('pointerdown', bar); sc.removeEventListener('mousedown', bar);
+      sc.removeEventListener('scroll', scroll); document.removeEventListener('keydown', key);
+    };
+  }
+  S.lanes.set(key, l);
+  return l;
+}
+function retire(key: Element | string, l: Lane) {
+  l.glide?.stop(); l.off(); l.line.remove(); S.lanes.delete(key);
+  if (S.owner === l) S.owner = null;
+}
+
+/* ---------------- the glide ---------------- */
+function glide(l: Lane, el: Element) {
+  const sc = l.sc;
+  if (!sc) return;
+  const [dx, dy] = need(el, ROOM);
+  const goal: [number, number] = [clamp(sc.scrollLeft + dx, 0, sc.scrollWidth - sc.clientWidth), clamp(sc.scrollTop + dy, 0, sc.scrollHeight - sc.clientHeight)];
+  const dist = Math.hypot(goal[0] - sc.scrollLeft, goal[1] - sc.scrollTop);
+  if (dist < 2 || (l.glide && Math.hypot(l.glide.goal[0] - goal[0], l.glide.goal[1] - goal[1]) < 2)) return;
+  if (reduced() || !window.Kiln?.motion) { sc.scrollTo({ left: goal[0], top: goal[1], behavior: 'instant' }); return; }
+  const response = clamp(.3 + dist / 2400, .3, .6);
+  if (l.glide) { l.glide.pt.to(goal[0], goal[1], { response }); l.glide.goal = goal; return; }   // another piece: the same move, bent toward the latest
+  const pt = window.Kiln.motion.point({ x: sc.scrollLeft, y: sc.scrollTop });
+  pt.to(goal[0], goal[1], { response, damping: 1 });
+  const g = l.glide = { pt, goal, stop: window.Kiln.motion.run((dt) => {
+    pt.step(dt);
+    sc.scrollTo({ left: pt.x.value, top: pt.y.value, behavior: 'instant' });
+    if (!pt.settled(.5)) return true;
+    if (l.glide === g) l.glide = null;
+    return false;
+  }) };
+}
+
+/** Show: the work is brought into view and following is back (a phone's tab is opened). */
+function show(l: Lane) {
+  if (l.tab) { S.host?.open(l.tab); return; }
+  const ps = piecesOf(l), at = ps[ps.length - 1]?.el ?? l.built[0]?.el;
+  l.paused = null; l.visible = false; setLine(l.line, null);
+  if (at) glide(l, at);
+}
+
+/* ---------------- the tick ---------------- */
+const piecesOf = (l: Lane) => [...S.pieces.values()].filter((p) => p.el.isConnected && laneFor(p) === l).sort((a, b) => a.at - b.at);
+
+function settle(l: Lane, ps: Piece[], now: number) {
+  const latest = ps[ps.length - 1];
+  if (latest) l.idle = now;
+  l.built = l.built.filter((g) => g.el.isConnected && !seen(g.el));
+  const target = latest?.el ?? l.built[0]?.el;
+  if (!target) { l.visible = false; setLine(l.line, null); return; }
+  const out = l.tab ? true : !comfy(target);
+  if (out !== l.out) { l.out = out; l.since = now; }
+  if (l.paused && out) l.away = true;
+  if (l.paused && l.scrolled && l.away && !out) l.paused = null;   // the person scrolled the work back into view: following is back
+  l.scrolled = false;
+  const paused = l.tab || (l.own ? l.own.paused() : !!l.paused);
+  if (!paused) {
+    if (out && !l.own && !blocked(l)) glide(l, target);   // the latest piece: a glide under way is bent toward it
+    l.visible = false;
+  } else if (!l.glide) {
+    if (!l.visible && out && now - l.since >= APPEAR) l.visible = true;
+    else if (l.visible && !out && now - l.since >= VANISH) l.visible = false;
+  }
+  const n = l.built.length, more = latest?.more?.() ?? 0, name = latest ? `${latest.say}${more ? ` and ${more} more` : ''}` : `${n} ${l.built[0].noun}${n === 1 ? '' : 's'} ${l.built[0].verb}`;
+  if (l.visible) { setLine(l.line, 'away', name, l.tab ? (l.tab === 'panel' ? 'right' : 'left') : edgeOf(target)); place(l); } else setLine(l.line, null);
+  // the character stands where the work can be seen from: on the piece, or on the line while the piece is out of view and following is paused
+  if (S.owner === l && latest) {
+    const want = l.visible && out ? l.line : latest.el;   // the line fades a moment after the piece is in view again: the character is on the piece by then
+    if (want !== l.sent) { l.sent = want; void cinderNow()?.work(want); }
+    if (l.visible) cinderNow()?.attend(target, 700);
+  }
+}
+/** Seen: some of it is in view (what finished out of view is counted until then). */
+const seen = (el: Element) => { const [x, y] = need(el, 0); const r = el.getBoundingClientRect(); return el.getClientRects().length > 0 && Math.abs(y) < r.height && Math.abs(x) < r.width; };
+
+function place(l: Lane) {
+  const p = l.line, w = p.offsetWidth, h = p.offsetHeight;
+  if (!l.visible || !w) return;
+  let x: number, y: number;
+  if (l.tab) {
+    const bar = document.querySelector('.s-tabs')?.getBoundingClientRect();
+    if (!bar) return;
+    x = bar.left + (bar.width - w) / 2; y = bar.top - 8 - h;
+  } else {
+    const v = clipOf([l.sc!, ...scrollersOf(l.sc!)]), e = p.dataset.edge;
+    x = e === 'left' ? v.l + PAD : e === 'right' ? v.r - PAD - w : v.l + (v.r - v.l - w) / 2;
+    y = e === 'above' ? v.t + PAD : e === 'below' ? v.b - PAD - h : v.t + (v.b - v.t - h) / 2;
+  }
+  p.style.transform = `translate3d(${Math.round(x)}px,${Math.round(y)}px,0)`;
+}
+function frame() {
+  S.raf = 0;
+  let any = false;
+  for (const l of S.lanes.values()) if (l.visible) { place(l); any = true; }
+  if (any) S.raf = requestAnimationFrame(frame);
+}
+
+function tick() {
+  const now = performance.now();
+  for (const [k, p] of S.pieces) if (!p.el.isConnected) S.pieces.delete(k);
+  const groups = new Map<Lane, Piece[]>();
+  for (const p of S.pieces.values()) {
+    const l = laneFor(p);
+    if (l) (groups.get(l) ?? groups.set(l, []).get(l)!).push(p);
+  }
+  for (const l of S.lanes.values()) if (!groups.has(l)) groups.set(l, []);
+  for (const [l, ps] of groups) {
+    const key = l.tab ? `tab:${l.tab}` : l.sc!;
+    if (l.sc && !l.sc.isConnected) { retire(key, l); continue; }
+    settle(l, ps.sort((a, b) => a.at - b.at), now);
+    if (!ps.length && !l.built.length && (l.over || now - l.idle > 20_000)) retire(key, l);
+  }
+  const tabs = [...new Set([...S.lanes.values()].filter((l) => l.tab && l.visible).map((l) => l.tab))].sort().join(' ');
+  if (tabs !== S.tabs) { S.tabs = tabs; S.subs.forEach((f) => f()); }
+  if ([...S.lanes.values()].some((l) => l.visible) && !S.raf) S.raf = requestAnimationFrame(frame);
+  if (!S.pieces.size && !S.lanes.size && S.timer) { clearInterval(S.timer); S.timer = 0; }
+}
+const wake = () => { if (!S.timer) S.timer = setInterval(tick, TICK); };
+
+/* ---------------- said ---------------- */
+/** The status region says `text`, at most once a second (the latest wins), and not the same twice. */
+function say(text: string) {
+  const s = S.said, r = S.region;
+  if (!r || !text || (text === s.text && !s.timer)) return;
+  const put = () => { s.timer = 0; s.at = performance.now(); s.text = text; r.textContent = text; };
+  clearTimeout(s.timer || undefined);
+  const wait = 1000 - (performance.now() - s.at);
+  if (wait <= 0) put(); else s.timer = setTimeout(() => { if (text !== s.text) put(); else s.timer = 0; }, wait);
+}
+
+/* ---------------- what the runs call ---------------- */
+/**
+ * `el` is the piece being made now. The character goes to it, or to the line while it is out of view and following is paused; its scroller glides to it while following is on.
+ * Resolves when the character lands (false if a newer trip replaced it).
+ */
+export function followWork(el: Element | null | undefined, o: WorkOpts): Promise<boolean> {
+  const c = cinderNow();
+  if (!el || !c) return Promise.resolve(false);
+  const p: Piece = { ...o, el, at: S.pieces.get(`${o.run}:${o.key}`)?.at ?? performance.now() };
+  if (!el.getClientRects().length && !(S.host && tabOf(el) && narrow())) return Promise.resolve(false);   // not drawn and not on a phone's other tab: a folded pane
+  S.pieces.set(`${o.run}:${o.key}`, p);
+  const l = laneFor(p);
+  say(o.say);
+  wake();
+  if (!l) { S.owner = null; return c.work(el); }
+  if (l.run !== o.run) { l.run = o.run; l.paused = null; l.built = []; l.over = false; }
+  S.owner = l;
+  l.sent = l.visible ? l.line : el;
+  const landed = c.work(l.sent);
+  tick();
+  return landed;
+}
+/** The piece is made. Out of view while following is paused, it is counted on the line until it is seen. */
+export function workDone(run: string, key: string, noun: string, verb: string) {
+  const k = `${run}:${key}`, p = S.pieces.get(k);
+  if (!p) return;
+  S.pieces.delete(k);
+  const l = laneFor(p);
+  if (l && l.paused && !seen(p.el)) l.built.push({ el: p.el, noun, verb });
+}
+/** The run is over (it ended, failed or was stopped): nothing of it is being made. What it finished out of view stays counted until it is seen. */
+export function workOver(run: string) {
+  for (const [k, p] of S.pieces) if (p.run === run) S.pieces.delete(k);
+  for (const l of S.lanes.values()) if (l.run === run) l.over = true;
+}
+
+/* ---------------- the workspace ---------------- */
+/** The workspace has the follow: its status region, and what opens a phone's tab. */
+export function useFollowWork(tab: Tab, open: (t: Tab) => void) {
+  const host = useRef({ tab, open });
+  useLayoutEffect(() => { host.current = { tab, open }; });
+  useEffect(() => {
+    const r = document.createElement('div');
+    r.className = 'k-sr'; r.setAttribute('role', 'status'); r.setAttribute('aria-live', 'polite');
+    document.body.appendChild(r);
+    S.region = r; S.host = { tab: () => host.current.tab, open: (t) => host.current.open(t) };
+    return () => {
+      for (const [k, l] of [...S.lanes]) retire(k, l);
+      clearInterval(S.timer || undefined); S.timer = 0; cancelAnimationFrame(S.raf); S.raf = 0;
+      clearTimeout(S.said.timer || undefined); S.said = { text: '', at: 0, timer: 0 };
+      S.pieces.clear(); S.owner = null; S.host = null; S.region = null; S.tabs = ''; r.remove();
+    };
+  }, []);
+}
+/** The phone's tabs that have work going on that is out of view: a dot on each. */
+export function useWorkTabs(): Tab[] {
+  const s = useSyncExternalStore((f) => { S.subs.add(f); return () => { S.subs.delete(f); }; }, () => S.tabs, () => '');
+  return s ? (s.split(' ') as Tab[]) : [];
+}

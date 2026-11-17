@@ -21,6 +21,7 @@ import type { StepState } from '@/components/kiln/steps';
 import { toast } from '@/components/kiln/toast';
 import type { FlowMapEngine } from '@/components/studio/map/flowmap';
 import type { CinderApi } from '@/hooks/use-cinder';
+import { followWork, workDone, workOver } from '@/components/studio/workspace/follow-work';
 
 /** A page of the build as the map and the thread show it. */
 export type BuildPage = {
@@ -388,7 +389,7 @@ export class BuildRun {
     const ended = !this.last.ended && (!!this.outcome || this.halted);
     this.remember();
     this.emit();
-    if (ended) this.onChange?.();   // the frame re-renders on an ending, not on every page
+    if (ended) { workOver(this.id); this.onChange?.(); }   // the frame re-renders on an ending, not on every page
   }
   protected remember() {
     this.last = { current: this.current, show: Object.fromEntries(this.pages.map((p) => [p.id, p.show])), phase: this.phase, ended: !!this.outcome || this.halted };
@@ -434,6 +435,7 @@ export class BuildRun {
       }
       return;
     }
+    if (was.current && was.current !== this.current && this.pages.some((p) => p.id === was.current && (p.show === 'built' || p.show === 'planned'))) workDone(this.id, was.current, 'page', 'built');   // made, whether it was in view or not
     if (this.current && (this.current !== was.current || (c && this.map && c.state().work !== this.map.node(this.current)))) this.work(this.current);
     if (c && this.map && !reduced() && this.pages.some((p) => p.show === 'built' && was.show[p.id] && was.show[p.id] !== 'built' && was.show[p.id] !== 'raw')) void c.react('nod');
     if (c && !this.current && this.phase !== was.phase && ['check', 'seed', 'start'].includes(this.phase)) { ++this.cgen; c.mood('working'); void c.home(); }
@@ -488,10 +490,11 @@ export class BuildRun {
 
   private work(id: string) {
     const c = this.cinder, el = this.map?.node(id);
-    if (!c || !shown(el)) return;
+    if (!c || !el) return;
     ++this.cgen;
     c.mood('working');
-    void c.work(el);
+    const title = this.pages.find((p) => p.id === id)?.title ?? this.map?.data.nodes.find((n) => n.id === id)?.name ?? '';
+    void followWork(el, { run: this.id, key: id, say: `Building ${title}`.trim(), more: () => this.pages.filter((p) => busy(p.state) && p.id !== id).length });
   }
   private rest(mood: 'idle' | 'help') {
     const c = this.cinder;
