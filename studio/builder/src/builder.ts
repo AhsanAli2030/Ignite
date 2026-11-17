@@ -35,7 +35,7 @@ import { referencePack } from './pack.ts';
 import { quality, type Quality } from './quality.ts';
 import { readAttached } from './uploads.ts';
 import { readScreens, screensFromManifest, writeScreens } from './screens-file.ts';
-import { readTargetFile, targetBlock } from './target-block.ts';
+import { earlierLabel, readTargetFile, targetBlock } from './target-block.ts';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const PROMPTS = path.join(HERE, '..', 'prompt');
@@ -189,7 +189,7 @@ function changeContext(a: Args): { conversation: string; where: string; attached
   const raw = a.history ? readJson(a.history) : null;
   const items = (Array.isArray(raw) ? raw : []).filter((x) => x && typeof x.asked === 'string').slice(-8) as { asked: string; target?: string; images?: string[]; answered?: string; title?: string; outcome?: string }[];
   const conversation = items.length
-    ? `<conversation>\n${items.map((h, i) => `${i + 1}. They asked: "${clip(h.asked, 500)}"${h.target ? ` (pointing at ${JSON.stringify(clip(h.target, 80))})` : ''}${h.images?.length ? ` (with the images: ${h.images.map((l) => `‘${clip(l, 60)}’`).join(', ')})` : ''}\n   You answered: "${clip(h.answered, 400) || '(nothing)'}"${h.title ? ` [${h.title}]` : ''}\n   Outcome: ${OUTCOME[h.outcome ?? ''] ?? h.outcome ?? 'made'}`).join('\n')}\n</conversation>\nThat is this conversation so far, oldest first. Read before you change: the app may have changed since (a change undone or failed, another made) — read the manifest as it is now.\n\n`
+    ? `<conversation>\n${items.map((h, i) => `${i + 1}. They asked: "${clip(h.asked, 500)}"${earlierLabel(h.target)}${h.images?.length ? ` (with the images: ${h.images.map((l) => `‘${clip(l, 60)}’`).join(', ')})` : ''}\n   You answered: "${clip(h.answered, 400) || '(nothing)'}"${h.title ? ` [${h.title}]` : ''}\n   Outcome: ${OUTCOME[h.outcome ?? ''] ?? h.outcome ?? 'made'}`).join('\n')}\n</conversation>\nThat is this conversation so far, oldest first. Read before you change: the app may have changed since (a change undone or failed, another made) — read the manifest as it is now.\n\n`
     : '';
   const at = a.page?.replace(/[\u0000-\u001f]/g, '').slice(0, 300);
   // this session is shown no pictures: each image is named by its path

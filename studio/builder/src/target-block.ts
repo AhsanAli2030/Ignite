@@ -21,6 +21,12 @@ export function readTargetFile(file?: string): ResolvedFile | null {
   }
 }
 
+/**
+ * What an earlier request pointed at, for the history a change is told: ` (pointing at "label")`, or '' when `t` is not a non-empty string.
+ * The label is words from the screen: it is clipped to 80, quoted, and every `</` in it is broken (`<\/`, a JSON escape) so it cannot close the tag around the history.
+ */
+export const earlierLabel = (t: unknown): string => (typeof t === 'string' && t ? ` (pointing at ${JSON.stringify(t.slice(0, 80)).replaceAll('</', '<\\/')})` : '');
+
 const q = (s: unknown) => JSON.stringify(String(s ?? ''));
 const isResolved = (r: unknown): r is Resolved => r !== null && typeof r === 'object' && typeof (r as Resolved).label === 'string';
 

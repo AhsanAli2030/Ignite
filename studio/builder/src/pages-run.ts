@@ -52,7 +52,7 @@ import { pagesPack } from './pack.ts';
 import { partialJson } from './partial-json.ts';
 import { quality } from './quality.ts';
 import { adminAccess, planManifest, readScreens, screensAgent, screensFromManifest, screensTask, writeScreens } from './screens.ts';
-import { readTargetFile, targetBlock } from './target-block.ts';
+import { earlierLabel, readTargetFile, targetBlock } from './target-block.ts';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = process.cwd();
@@ -1885,7 +1885,7 @@ function changeTask(request: string, history: Exchange[], at: string | undefined
   const conversation = history.length
     ? [
       '<conversation>',
-      ...history.map((h, i) => `${i + 1}. They asked: "${clip(h.asked, 500)}"${h.target ? ` (pointing at ${JSON.stringify(clip(h.target, 80))})` : ''}${h.images?.length ? ` (with the images: ${h.images.map((l) => `‘${clip(l, 60)}’`).join(', ')})` : ''}\n   You answered: "${clip(h.answered || '(nothing)', 400)}"${h.title ? ` [${h.title}]` : ''}\n   Outcome: ${OUTCOME[h.outcome] ?? h.outcome}`),
+      ...history.map((h, i) => `${i + 1}. They asked: "${clip(h.asked, 500)}"${earlierLabel(h.target)}${h.images?.length ? ` (with the images: ${h.images.map((l) => `‘${clip(l, 60)}’`).join(', ')})` : ''}\n   You answered: "${clip(h.answered || '(nothing)', 400)}"${h.title ? ` [${h.title}]` : ''}\n   Outcome: ${OUTCOME[h.outcome] ?? h.outcome}`),
       '</conversation>',
       'That is this conversation so far, oldest first. Read before you change: the app may have changed since (a change undone or failed, another made) — get_page and get_frontend show it as it is now.',
     ].join('\n')

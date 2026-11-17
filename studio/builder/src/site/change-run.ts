@@ -22,7 +22,7 @@ import { supportedFonts } from '../fonts.ts';
 import { effort, model, modelProblem } from '../models.ts';
 import { partialJson } from '../partial-json.ts';
 import { launch, newContext, shoot } from '../shoot.ts';
-import { readTargetFile, targetBlock } from '../target-block.ts';
+import { earlierLabel, readTargetFile, targetBlock } from '../target-block.ts';
 import { KIT_DIR, ROOT, arg, need, pageFile, prompt, readAssets, readLook, readPlan, siteDir, specDir, writeAtomic } from './common.ts';
 import { loadCheckContext } from './checker.ts';
 import { SiteFiles, Snapshot } from './files.ts';
@@ -169,7 +169,7 @@ async function main() {
   const page = pagePath ? plan.pages.find((x) => x.path === pagePath) : undefined;
   herePage = page ? { id: page.key, title: page.title, path: page.path } : null;
   const historyFile = arg('history');
-  const history = historyFile && existsSync(historyFile) ? (JSON.parse(readFileSync(historyFile, 'utf8')) as { ask: string; target?: string; reply: string }[]) : [];
+  const history = historyFile && existsSync(historyFile) ? (JSON.parse(readFileSync(historyFile, 'utf8')) as { ask: string; target?: unknown; reply: string }[]) : [];
 
   let finished = false;
   let refusals = 0;
@@ -316,7 +316,7 @@ async function main() {
   const text = [
     `<site>\n${JSON.stringify({ name: brief.site.name, voice: brief.voice, pages: plan.pages.map((x) => ({ key: x.key, path: x.path, title: x.title })), uploads: assets.map((a) => ({ key: `asset:${a.key}`, kind: a.kind, label: a.label, alt: a.alt })) })}\n</site>`,
     `<look>\n${JSON.stringify(look)}\n</look>`,
-    history.length ? `<earlier>\n${history.map((h) => `They asked: ${h.ask}${h.target ? ` (pointing at ${JSON.stringify(h.target.slice(0, 80))})` : ''}\nYou answered: ${h.reply}`).join('\n\n')}\n</earlier>` : '',
+    history.length ? `<earlier>\n${history.map((h) => `They asked: ${h.ask}${earlierLabel(h.target)}\nYou answered: ${h.reply}`).join('\n\n')}\n</earlier>` : '',
     page ? `<their_page path="${page.path}" title="${page.title}">\n${shown}\n</their_page>` : '',
     `<request>\n${request}\n</request>`,
     targetBlock(readTargetFile(arg('target'))),
