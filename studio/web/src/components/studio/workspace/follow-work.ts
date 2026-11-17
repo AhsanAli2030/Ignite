@@ -112,11 +112,11 @@ function need(el: Element, lead: number, pad = 0): [number, number] {
   const r = el.getBoundingClientRect(), v = clipOf(scrollersOf(el));
   return [axis(r.left, r.right, v.l, v.r - pad, pad), axis(r.top, r.bottom, v.t, v.b - pad, lead)];
 }
-const comfy = (el: Element) => { const [x, y] = need(el, SEEN); return Math.abs(x) < 2 && Math.abs(y) < 2; };
-/** The person can see it: its top edge is in view with a line's height of it showing (what they are told about when it is not; a glide wants more, `comfy`). */
+const comfy = (el: Element) => { const [x, y] = need(el, SEEN); return Math.abs(x) < 4 && Math.abs(y) < 4; };
+/** The person can see it, and the character can stand on it: its top edge is in view (place.ts `seen`: 30 px under the top) with a line's height of it showing. What they are told about when it is not; a glide wants more (`comfy`). */
 function shows(el: Element) {
   const r = el.getBoundingClientRect(), v = clipOf(scrollersOf(el)), h = Math.min(r.height, 24), w = Math.min(r.width, 24);
-  return el.getClientRects().length > 0 && r.top >= v.t && r.top <= v.b - h && r.right > v.l + w && r.left < v.r - w;
+  return el.getClientRects().length > 0 && r.top >= v.t + 30 && r.top <= v.b - h && r.right > v.l + w && r.left < v.r - w;
 }
 const edgeOf = (el: Element): Edge => { const [x, y] = need(el, SEEN); return Math.abs(y) >= Math.abs(x) ? (y < 0 ? 'above' : 'below') : x < 0 ? 'left' : 'right'; };
 const tabOf = (el: Element): Tab | null => (el.closest('.s-convo') ? 'chat' : el.closest('.s-panel') ? 'panel' : null);
@@ -178,7 +178,7 @@ function glide(l: Lane, el: Element | null) {
   const [dx, dy] = el ? need(el, ROOM, PAD) : [0, Infinity];   // no piece: to the end
   const goal: [number, number] = [clamp(sc.scrollLeft + dx, 0, sc.scrollWidth - sc.clientWidth), clamp(sc.scrollTop + dy, 0, sc.scrollHeight - sc.clientHeight)];
   const dist = Math.hypot(goal[0] - sc.scrollLeft, goal[1] - sc.scrollTop);
-  if (dist < 2 || (l.glide && Math.hypot(l.glide.goal[0] - goal[0], l.glide.goal[1] - goal[1]) < 2)) return;
+  if (dist < 4 || (l.glide && Math.hypot(l.glide.goal[0] - goal[0], l.glide.goal[1] - goal[1]) < 4)) return;   // a few px is not worth a move
   if (reduced() || !window.Kiln?.motion) { sc.scrollTo({ left: goal[0], top: goal[1], behavior: 'instant' }); return; }
   const response = clamp(.3 + dist / 2400, .3, .6);
   if (l.glide) { l.glide.pt.to(goal[0], goal[1], { response }); l.glide.goal = goal; return; }   // another piece: the same move, bent toward the latest
@@ -223,7 +223,8 @@ function settle(l: Lane, ps: Piece[], now: number) {
     if (!l.visible && out && now - l.since >= APPEAR) l.visible = true;
     else if (l.visible && !out && now - l.since >= VANISH) l.visible = false;
   }
-  const n = l.built.length, more = latest?.more?.() ?? 0, name = latest ? `${latest.say}${more ? ` and ${more} more` : ''}` : `${n} ${l.built[0].noun}${n === 1 ? '' : 's'} ${l.built[0].verb}`;
+  const n = l.built.length, more = latest?.more?.() ?? 0, count = n ? `${n} ${l.built[0].noun}${n === 1 ? '' : 's'} ${l.built[0].verb}` : '';
+  const name = latest ? `${latest.say}${more ? ` and ${more} more` : ''}${count ? ` · ${count}` : ''}` : count;
   if (l.visible) { setLine(l.line, 'away', name, l.tab ? (l.tab === 'panel' ? 'right' : 'left') : edgeOf(target)); place(l); } else setLine(l.line, null);
   // the character stands where the work can be seen from: on the piece, or on the line while the piece is out of view and following is paused
   const lead = ps.find((p) => idOf(p) === S.lead);
@@ -245,7 +246,7 @@ function place(l: Lane) {
   } else {
     const v = clipOf([l.sc!, ...scrollersOf(l.sc!)]), e = p.dataset.edge;
     x = e === 'left' ? v.l + PAD : e === 'right' ? v.r - PAD - w : v.l + (v.r - v.l - w) / 2;
-    y = e === 'above' ? v.t + PAD : e === 'below' ? v.b - PAD - h : v.t + (v.b - v.t - h) / 2;
+    y = e === 'above' ? v.t + PAD : e === 'below' ? v.b - PAD - h : v.t + (v.b - v.t - h) / 2;   // the line toward a piece above is lower than the pane's top: the character stands on it, with room above it
   }
   p.style.transform = `translate3d(${Math.round(x)}px,${Math.round(y)}px,0)`;
 }
