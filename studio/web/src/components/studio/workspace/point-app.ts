@@ -5,7 +5,7 @@
  * what the app says the element is (its role, its name, its text) and from the page it is on.
  */
 import type { Target } from 'studio-shared';
-import type { Bridge, Hit, Rect } from './bridge';
+import type { Bridge, Hit, Lite, Rect } from './bridge';
 
 /** The page on screen in the preview: its id in the plan (when the plan has it), its title, the route pattern, and the real address with its query. */
 export type ShownPage = { id?: string; title: string; path: string; url: string };
@@ -23,34 +23,59 @@ export type AppSurface = {
 export const LABEL_MAX = 80;
 export const clip = (s: string, max = LABEL_MAX) => { const t = s.replace(/\s+/g, ' ').trim(); return t.length > max ? `${t.slice(0, max - 1).trimEnd()}…` : t; };
 
-/** What an element is called: by its role, else its tag; an element with neither is a container. */
+/** What an element is: by its role, else its tag, in plain words; a plain wrapper (a div, a span with tags in it) is a group. */
 const KIND: Record<string, string> = {
   link: 'Link', a: 'Link', button: 'Button', textbox: 'Field', input: 'Field', textarea: 'Field', combobox: 'Field', checkbox: 'Field', switch: 'Switch',
-  search: 'Search', searchbox: 'Search', form: 'Form', table: 'Table', grid: 'Table', columnheader: 'Column', row: 'Row', cell: 'Cell', list: 'List', listitem: 'Item',
-  navigation: 'Navigation', nav: 'Navigation', heading: 'Heading', img: 'Image', icon: 'Icon', svg: 'Icon', menu: 'Menu', menuitem: 'Menu item', option: 'Option', tab: 'Tab',
-  region: 'Section', section: 'Section', group: 'Group', dialog: 'Dialog', main: 'Content', text: 'Text',
+  search: 'Search', searchbox: 'Search', form: 'Form', table: 'Table', grid: 'Table', columnheader: 'Column', row: 'Row', cell: 'Cell', gridcell: 'Cell', list: 'List', listitem: 'Item',
+  navigation: 'Nav', nav: 'Nav', heading: 'Heading', img: 'Image', icon: 'Icon', svg: 'Icon', menu: 'Menu', menuitem: 'Menu item', option: 'Option', tab: 'Tab',
+  region: 'Section', section: 'Section', main: 'Section', group: 'Group', dialog: 'Dialog', text: 'Text',
 };
-export const kindOf = (p: { tag: string; role?: string }) => (p.role && KIND[p.role]) || KIND[p.tag] || 'Container';
+export const kindOf = (p: { tag: string; role?: string }) => (p.role && KIND[p.role]) || KIND[p.tag] || 'Group';
+/** Words cut at a word, at about `max` characters ("…" says it was cut). */
+export const cut = (s: string, max = 32) => {
+  const t = s.replace(/\s+/g, ' ').trim();
+  if (t.length <= max) return t;
+  const w = t.slice(0, max + 1).replace(/\s+\S*$/, '');
+  return `${(w.length > 8 ? w : t.slice(0, max)).trimEnd()}…`;
+};
+/** What a thing is and holds: "Cell · 07700 900142", "Group · Booked 14", "Section · Next up"; `full`: its whole name, not cut. */
+export const nameFor = (p: { tag: string; role?: string; name?: string }, full = false) => (p.name ? `${kindOf(p)} · ${full ? p.name : cut(p.name)}` : kindOf(p));
 
 /**
- * The words for what is lit or picked, on a page called `title`.
- * - tag: what the name tag on the outline says while aiming, and what a note is called ("Cell · 07700 900142", "Text · 312 patients", "Container", "Area · 3 elements")
+ * The words for what is lit or picked, on a page called `title`: one name, used by the name tag, the note's chip, the thread and the screen reader.
+ * - tag: "Cell · 07700 900142", "Text · 312 patients", "Group · Booked 14", "Area · 3 elements"; what it is, then what it holds, cut at a word
+ * - full: the same with the whole name
  * - word: the kind alone ("Table"), for the line that says an element is out of view
  */
-export function wordsFor(hit: Pick<Hit, 'element' | 'area' | 'count'>, title: string): { tag: string; word: string } {
-  if (hit.area) return { tag: hit.count ? `Area · ${hit.count} element${hit.count === 1 ? '' : 's'}` : 'Area', word: 'Area' };
+export function wordsFor(hit: Pick<Hit, 'element' | 'area' | 'count'>, title: string): { tag: string; full: string; word: string } {
+  if (hit.area) { const t = hit.count ? `Area · ${hit.count} element${hit.count === 1 ? '' : 's'}` : 'Area'; return { tag: t, full: t, word: 'Area' }; }
   const { element } = hit;
-  if (!element) return { tag: `Page · ${title}`, word: 'Page' };
-  const word = kindOf(element);
-  return { tag: clip(element.name && word !== 'Container' ? `${word} · ${element.name}` : word), word };   // a container is named for what it is, not by the words inside it
+  if (!element) { const t = `Page · ${cut(title)}`; return { tag: t, full: `Page · ${title}`, word: 'Page' }; }
+  return { tag: clip(nameFor(element)), full: clip(nameFor(element, true)), word: kindOf(element) };
 }
 
-/** The way down to the element, as the note's popover shows it: the page, then each real ancestor to the element (its kind; the name is its tip), and which of them is picked now. */
-export function crumbsOf(hit: Hit, title: string): { items: { text: string; tip?: string }[]; at: number; up: number } {
-  const page = { text: title, tip: 'The whole page' };
-  if (hit.area) return { items: [page, { text: 'Area' }], at: 1, up: 0 };
-  const n = hit.chain?.length ?? 0, ups = [...(hit.chain ?? (hit.element ? [hit.element] : []))].reverse();
-  return { items: [page, ...ups.map((p) => ({ text: kindOf(p), tip: p.name }))], at: hit.chain ? n - (hit.level ?? 0) : hit.element ? 1 : 0, up: n };
+/** One step of the way down in the note's popover: what it says, its whole name, the level to move the pick to, and (the fold) what it hides. */
+export type Crumb = { text: string; tip?: string; level: number; fold?: Crumb[] };
+const FOLD = 4;
+
+/**
+ * The way down to the element, as the note's popover shows it: the page, then only the ancestors worth a step. One is not when it holds the whole page, when it says nothing its child
+ * or its parent does not (a wrapper with the same name), or when it is named as its child is. At most four crumbs: past that, the middle is one "…" that opens the rest. `current`: the level picked now.
+ */
+export function crumbsOf(hit: Hit, title: string): { crumbs: Crumb[]; current: number } {
+  const chain: Lite[] = hit.chain ?? (hit.element ? [hit.element] : []), n = hit.chain?.length ?? 0, cur = hit.chain ? hit.level ?? 0 : 0;
+  const page: Crumb = { text: cut(title, 24), tip: 'The whole page', level: n };
+  if (hit.area) return { crumbs: [page, { text: 'Area', level: -1 }], current: -1 };
+  const worth = chain.flatMap((p, i) => {
+    const as = i > 0 ? chain[i - 1].name : undefined, up = chain[i + 1]?.name;
+    const skip = i !== 0 && i !== cur && (p.role === 'main' || (p.top && !p.role) || (!p.role && (!p.name || p.name === as || p.name === up)) || (!!p.name && p.name === as));
+    return skip ? [] : [{ text: nameFor(p), tip: nameFor(p, true), level: i }];
+  }).reverse();
+  const items = [page, ...worth], at = Math.max(0, items.findIndex((c) => c.level === cur));
+  if (items.length <= FOLD) return { crumbs: items, current: cur };
+  const end = Math.max(2, at >= items.length - 2 ? items.length - 1 : at + 1);
+  const shown = [end - 1, end], hidden = items.filter((_, i) => i !== 0 && !shown.includes(i));
+  return { crumbs: [items[0], { text: '…', tip: 'More of the way down', level: -2, fold: hidden }, items[end - 1], items[end]], current: cur };
 }
 
 /** The target for a pick: the element (or the area) as the app said it, on the page it was on. A pick with no element is the page. */

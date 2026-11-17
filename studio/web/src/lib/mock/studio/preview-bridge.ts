@@ -55,7 +55,9 @@ function bridgeMain(base: string) {
   const rectOf = (el: Element): Box | null => { const b = box(el); return b && [b[0], b[1], b[2] - b[0], b[3] - b[1]]; };
   const withMark = (m: string) => [...document.querySelectorAll(MARKED)].filter((e) => markOf(e) === m);
   const ownText = (el: Element) => [...el.childNodes].some((n) => n.nodeType === 3 && !!n.textContent?.trim());
-  const roleOf = (el: Element) => { const tag = el.tagName.toLowerCase(); return el.getAttribute('role') || (tag === 'input' && (el as HTMLInputElement).type === 'search' ? 'searchbox' : IMPLICIT[tag]) || (ownText(el) ? 'text' : undefined); };
+  /** Text is words and nothing else (a paragraph, a number, a span with no tag inside it); an element with tags inside it and no role of its own is a group, which Studio says. */
+  const TEXTY = /^(p|b|strong|em|i|u|small|mark|time|code|pre|blockquote|figcaption|dt|dd|legend|cite|q|s|abbr|sub|sup)$/;
+  const roleOf = (el: Element) => { const tag = el.tagName.toLowerCase(); return el.getAttribute('role') || (tag === 'input' && (el as HTMLInputElement).type === 'search' ? 'searchbox' : IMPLICIT[tag]) || (TEXTY.test(tag) || (!el.children.length && ownText(el)) ? 'text' : undefined); };
   /** What it shows in words, as far as 240 characters: its text nodes that are drawn, a space between each (a name in one tag and the line under it in another read as two). */
   const textOf = (el: Element) => {
     let out = '';
@@ -66,12 +68,21 @@ function bridgeMain(base: string) {
     }
     return norm(out);
   };
-  const describe = (el: Element) => {
-    const tag = el.tagName.toLowerCase(), text = textOf(el), heading = el.querySelector('h1,h2,h3,h4,h5,h6');
-    const name = el.getAttribute('aria-label') || el.getAttribute('alt') || (markOf(el) ? (text.length <= 48 ? text : norm(heading?.textContent)) : text.length <= 60 ? text : '');
-    return { tag, role: roleOf(el), name: name.slice(0, 80), text: text.slice(0, 200), rect: rectOf(el) };
+  /** What it holds, in a few words: its accessible name, else the one heading inside it, else its own first words. Studio cuts it to a word at about 32 characters. */
+  const nameOf = (el: Element, text = textOf(el)) => {
+    const tag = el.tagName.toLowerCase(), by = el.getAttribute('aria-labelledby');
+    const own = el.getAttribute('aria-label') || el.getAttribute('alt') || (by ? by.split(/\s+/).map((id) => document.getElementById(id)?.textContent).join(' ') : '')
+      || (/^(input|textarea|select)$/.test(tag) ? (el as HTMLInputElement).labels?.[0]?.textContent || el.getAttribute('placeholder') : '') || (el instanceof SVGElement ? el.querySelector('title')?.textContent : '');
+    if (norm(own)) return norm(own).slice(0, 80);
+    const heads = /^h[1-6]$/.test(tag) ? [] : el.querySelectorAll('h1,h2,h3,h4,h5,h6');   // a heading names what holds it only when it is the one
+    return norm(heads.length === 1 ? heads[0].textContent : text).slice(0, 80);
   };
-  const lite = (el: Element) => ({ tag: el.tagName.toLowerCase(), role: roleOf(el), name: (el.getAttribute('aria-label') || el.getAttribute('alt') || '').slice(0, 80) });
+  const describe = (el: Element) => {
+    const text = textOf(el);
+    return { tag: el.tagName.toLowerCase(), role: roleOf(el), name: nameOf(el, text), text: text.slice(0, 200), rect: rectOf(el) };
+  };
+  /** An ancestor, for the way down: what it is and holds, and whether it is a direct child of the body (a wrapper of the whole page, when it has no role). */
+  const lite = (el: Element) => ({ tag: el.tagName.toLowerCase(), role: roleOf(el), name: nameOf(el), top: el.parentElement === document.body });
   /** The marks of the marked parts it is in, from the element outward (itself first, if it is one). */
   const marksOf = (el: Element) => { const out: string[] = []; for (let p: Element | null = el; p; p = p.parentElement) { const m = markOf(p); if (m && m !== out[out.length - 1]) out.push(m); } return out.slice(0, 24); };
   /** The child index at each step from its nearest marked part (else the body) down to it; none when that is deeper than 32 steps. */

@@ -14,7 +14,7 @@ export type ComposerChip = { text: string; tip?: string; icon?: string; removeLa
 export type ComposerPoint = { aiming: boolean; onToggle: () => void };
 
 /** A note about a part of the app, made by pointing at it (its number is on its pin in the app): its chip opens it, to write again or to delete. `page`: the page it is on, when that is not the one on screen; `gone`: the part is not there any more. */
-export type ComposerNote = { id: number; n: number; label: string; text: string; page?: string; gone?: boolean; onOpen: () => void; onRemove: () => void };
+export type ComposerNote = { id: number; n: number; label: string; whole: string; text: string; page?: string; gone?: boolean; onOpen: () => void; onRemove: () => void };
 
 /** An image attached to the message: being added, attached, or failed (`why`, and Try again). It can be removed unless it is being added. */
 export type ComposerImage = { key: string; name: string; state: 'uploading' | 'done' | 'failed'; why?: string; onRemove?: () => void; onRetry?: () => void };
@@ -115,7 +115,7 @@ export function Composer({ mode, value, onChange, onSend, onStop, chip, point, n
             </span>
           )}
           {notes?.map((x) => (
-            <span key={x.id} className="k-chip" data-state={x.gone ? 'gone' : undefined} data-wide="" data-notes="" {...tip(x.text)}>
+            <span key={x.id} className="k-chip" data-state={x.gone ? 'gone' : undefined} data-wide="" data-notes="" {...tip(`${x.whole}: ${x.text}`)}>
               <span className="k-chip__main">
                 <button type="button" className="k-chip__open" aria-label={`Note ${x.n}: ${x.label}${x.gone ? ', gone' : ''}${x.page ? `, on ${x.page}` : ''}. Edit it`} onClick={x.onOpen}>
                   <span className="s-point-n" aria-hidden="true">{x.n}</span>

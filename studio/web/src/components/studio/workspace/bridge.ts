@@ -22,7 +22,8 @@ type FromApp = { source?: unknown; type?: unknown; path?: unknown; v?: unknown; 
 export type Rect = [number, number, number, number];
 /** What the app says a part is. `tag`, `role`, `name` and `text` come from the app: capped, never HTML. */
 export type Part = { tag: string; role?: string; name?: string; text?: string; rect: Rect };
-export type Lite = Pick<Part, 'tag' | 'role' | 'name'>;
+/** An ancestor on the way down: what it is and holds, and (`top`) that it is a direct child of the body. */
+export type Lite = Pick<Part, 'tag' | 'role' | 'name'> & { top?: boolean };
 export type Hit = {
   /** The marks of the marked parts it is in, from the element outward (opaque: never read). None for an element outside every mark. */
   marks: string[];
@@ -61,7 +62,7 @@ const partOf = (v: unknown): Part | null => {
 };
 const clearOf = (v: unknown): [number, number][] | undefined =>
   Array.isArray(v) ? v.slice(0, 64).flatMap((q) => (Array.isArray(q) && num(q[0]) && num(q[1]) ? [[q[0], q[1]] as [number, number]] : [])) : undefined;
-const liteOf = (v: unknown): Lite | null => { const p = v as Record<string, unknown> | null, tag = p && str(p.tag, 24); return p && tag ? { tag, role: str(p.role, 24), name: str(p.name, 80) } : null; };
+const liteOf = (v: unknown): Lite | null => { const p = v as Record<string, unknown> | null, tag = p && str(p.tag, 24); return p && tag ? { tag, role: str(p.role, 24), name: str(p.name, 80), top: p.top === true } : null; };
 const hitOf = (m: Record<string, unknown>): Hit => {
   const v = m.view as Record<string, unknown> | undefined, sc = v && Array.isArray(v.scroll) ? v.scroll : [];
   const marks = (x: unknown) => (Array.isArray(x) ? x.filter((y): y is string => typeof y === 'string').slice(0, 48).map((y) => y.slice(0, 200)) : []);

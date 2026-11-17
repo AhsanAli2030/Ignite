@@ -26,7 +26,7 @@ import { NOTES_MAX, NOTE_TEXT_CAP, type Note as RequestNote, type Target } from 
 import { LIVE_HIT, type CinderApi } from '@/hooks/use-cinder';
 import type { Tab } from '../frame/phone-tabs';
 import { ANSWER_MS, type FromAppMsg, type Hit, type Rect } from './bridge';
-import { clip, crumbsOf, targetOf, toFrame, toStudio, wordsFor, type AppSurface, type ShownPage } from './point-app';
+import { clip, crumbsOf, targetOf, toFrame, toStudio, wordsFor, type AppSurface, type Crumb, type ShownPage } from './point-app';
 import './pointing.css';
 
 /** The pieces with an identity: map pieces and the failed run's card (`data-key`), brief sentences, mentions. */
@@ -100,13 +100,13 @@ type Input = {
   send?: () => void;
 };
 /** A note that was added: its words and where, and the page it was made on. `sent`: it went with a request that is still being made (its pin stays until the change ends). */
-type Note = { id: number; text: string; target: Target; page: ShownPage | null; sent: boolean };
+type Note = { id: number; text: string; target: Target; whole: string; page: ShownPage | null; sent: boolean };
 /** The note being written (its popover is open): a pick not added yet, or an added note being edited. */
-type Draft = { key: number; id?: number; hit: Hit; target: Target; label: string; page: ShownPage | null; text: string; dropped: boolean; geo: boolean };
-/** What a note's chip in the composer says. `page`: the page it is on, when that is not the one on screen. */
-export type NoteChip = { id: number; n: number; label: string; text: string; page?: string; gone: boolean };
-/** What the popover shows. */
-export type NoteView = { key: number; label: string; crumbs: { text: string; tip?: string }[]; at: number; deep: boolean; text: string; editing: boolean; full: boolean; send: boolean; area: boolean };
+type Draft = { key: number; id?: number; hit: Hit; target: Target; label: string; whole: string; page: ShownPage | null; text: string; dropped: boolean; geo: boolean };
+/** What a note's chip in the composer says (`label`, cut at a word; `whole`: its whole name, for the tip, with `text`, the words). `page`: the page it is on, when that is not the one on screen. */
+export type NoteChip = { id: number; n: number; label: string; whole: string; text: string; page?: string; gone: boolean };
+/** What the popover shows: the way down (`crumbs`, and which level is picked), the words, and whether the request is full (`capped`). */
+export type NoteView = { key: number; label: string; crumbs: Crumb[]; current: number; deep: boolean; text: string; editing: boolean; capped: boolean; send: boolean; area: boolean };
 type Ui = { aiming: (v: boolean) => void; target: (t: Target | null) => void; gone: (v: boolean) => void; notes: (c: NoteChip[]) => void; draft: (v: NoteView | null) => void };
 
 /** Everything that happens outside React's render: the state is `s`, what React draws is told through `ui`. Made once per page. */
@@ -363,7 +363,7 @@ function makePointer(ui: Ui) {
   // ---- the notes
   const chipsOf = (): NoteChip[] => {
     const here = pageKey(s.app?.page());
-    return s.notes.flatMap((n, i) => (n.sent ? [] : [{ id: n.id, n: i + 1, label: n.target.label, text: n.text, page: pageKey(n.page) === here ? undefined : n.page?.title, gone: pageKey(n.page) === here && s.lostN.has(n.id) }]));
+    return s.notes.flatMap((n, i) => (n.sent ? [] : [{ id: n.id, n: i + 1, label: n.target.label, whole: n.whole, text: n.text, page: pageKey(n.page) === here ? undefined : n.page?.title, gone: pageKey(n.page) === here && s.lostN.has(n.id) }]));
   };
   /** The composer's chips are told when they change. */
   const emitNotes = () => {
@@ -382,7 +382,7 @@ function makePointer(ui: Ui) {
     const d = s.draft;
     if (!d) return null;
     const c = crumbsOf(d.hit, d.page?.title ?? 'This page');
-    return { key: d.key, label: d.label, crumbs: c.items, at: c.at, deep: !!d.hit.chain, text: d.text, editing: d.id !== undefined, full: d.id === undefined && s.notes.filter((n) => !n.sent).length >= NOTES_MAX, send: !!P.current.send, area: !!d.hit.area };
+    return { key: d.key, label: d.label, crumbs: c.crumbs, current: c.current, deep: !!d.hit.chain && !d.hit.area, text: d.text, editing: d.id !== undefined, capped: d.id === undefined && s.notes.filter((n) => !n.sent).length >= NOTES_MAX, send: !!P.current.send, area: !!d.hit.area };
   };
   const emitDraft = () => ui.draft(viewOf());
   /**
@@ -393,8 +393,8 @@ function makePointer(ui: Ui) {
     const p = P.current, page = o.edit?.page ?? s.app?.page() ?? null, h = hit ?? WHOLE, had = s.draft, dropped = o.dropped ?? had?.dropped ?? false;
     if (!s.aiming) start(false);   // a note is written with aiming on, whatever opened it (the hand, a chip): the next one is a click away (what is under the pointer is what was picked: nothing lights until it moves)
     if (s.hit) lit(null);   // what the pointer had lit is not what was picked (a key picked it): its name tag would sit over the note
-    const label = wordsFor(h, page?.title ?? 'This page').tag;
-    s.draft = { key: had?.key ?? ++s.dkey, id: o.edit?.id ?? had?.id, hit: h, target: o.edit?.target ?? targetOf(h, page, label), label: o.edit?.target.label ?? label, page, text: o.edit?.text ?? had?.text ?? '', dropped, geo: !o.edit && !!h.area && h.count === undefined };
+    const { tag: label, full } = wordsFor(h, page?.title ?? 'This page');
+    s.draft = { key: had?.key ?? ++s.dkey, id: o.edit?.id ?? had?.id, hit: h, target: o.edit?.target ?? targetOf(h, page, label), label: o.edit?.target.label ?? label, whole: o.edit?.whole ?? full, page, text: o.edit?.text ?? had?.text ?? '', dropped, geo: !o.edit && !!h.area && h.count === undefined };
     s.part = h.area ?? h.element?.rect ?? null; s.clear = h.clear ?? null;
     if (!dropped && s.drop) { s.drop = null; void p.cinder?.home(); }   // a click or a crumb, not the hand: the character looks from where it is
     if (!dropped && s.ghost) p.cinder?.attend?.(s.ghost, 600_000);
@@ -420,8 +420,8 @@ function makePointer(ui: Ui) {
     const d = s.draft, text = d?.text.trim().slice(0, NOTE_TEXT_CAP);
     if (!d || !text) return;
     const old = d.id === undefined ? undefined : s.notes.find((n) => n.id === d.id && !n.sent);
-    if (old) Object.assign(old, { text, target: d.target, page: d.page });
-    else if (s.notes.filter((n) => !n.sent).length < NOTES_MAX) s.notes.push({ id: ++s.nid, text, target: d.target, page: d.page, sent: false });
+    if (old) Object.assign(old, { text, target: d.target, whole: d.whole, page: d.page });
+    else if (s.notes.filter((n) => !n.sent).length < NOTES_MAX) s.notes.push({ id: ++s.nid, text, target: d.target, whole: d.whole, page: d.page, sent: false });
     else return;
     closeDraft(); s.posted = ''; emitNotes();
     say(old ? 'Note changed' : 'Note added');
@@ -442,11 +442,11 @@ function makePointer(ui: Ui) {
     if (pageKey(n.page) === pageKey(a.page()) && speaks()) post({ type: 'track', ...addrOf(t) });
   };
   /** A crumb was pressed: the selection moves to that container (or back down), and the popover follows it. */
-  const crumb = (k: number) => {
+  const crumb = (level: number) => {
     const d = s.draft;
     if (!d?.hit.chain || d.hit.area) return;
     s.n = s.wn = s.app!.bridge().next();
-    post({ type: 'widen', to: d.hit.chain.length - k, n: s.n });
+    post({ type: 'widen', to: level, n: s.n });
   };
   const setText = (v: string) => { if (s.draft) { s.draft.text = v.slice(0, NOTE_TEXT_CAP); emitDraft(); } };
 
@@ -650,7 +650,7 @@ function makePointer(ui: Ui) {
     if (back?.length) {
       for (const b of back) {
         const n = s.notes.find((x) => x.sent && x.target === b.target);
-        if (n) n.sent = false; else if (s.notes.length < NOTES_MAX) s.notes.push({ id: ++s.nid, text: b.text, target: b.target, page: b.target.page ? { ...b.target.page, title: b.target.page.path } : null, sent: false });
+        if (n) n.sent = false; else if (s.notes.length < NOTES_MAX) s.notes.push({ id: ++s.nid, text: b.text, target: b.target, whole: b.target.label, page: b.target.page ? { ...b.target.page, title: b.target.page.path } : null, sent: false });
       }
       if (s.working && !s.notes.some((n) => n.sent)) {   // nothing went after all: the character stops working at the part and is as the project's mood has it
         clearTimeout(s.workTimer); s.working = s.ran = false; s.part = null; s.clear = null;
