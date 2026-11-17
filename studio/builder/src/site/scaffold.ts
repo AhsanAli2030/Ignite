@@ -9,7 +9,7 @@ import { KIT_DIR, ROOT, pageFile, siteDir, specDir, writeAtomic } from './common
 import { footerStubSource, generated, headerStubSource, pageRouteSource, planRevision, sectionFile, sectionStubSource } from './generate.ts';
 
 /** Copied from the kit every time: agents can't edit these, so a fix to the kit reaches the site. */
-const KIT_ROOT = ['next.config.ts', 'tsconfig.json', 'postcss.config.mjs', 'next-env.d.ts', '.env.example', 'src/components/studio-bridge.tsx', 'src/kit'];
+const KIT_ROOT = ['next.config.ts', 'tsconfig.json', 'postcss.config.mjs', 'next-env.d.ts', '.env.example', 'src/components/studio-bridge.tsx', 'src/components/studio-point.ts', 'src/kit'];
 /** Everything in the kit's src/app except its gallery and sample pages. */
 const kitOwned = () => [...KIT_ROOT, ...readdirSync(path.join(KIT_DIR, 'src', 'app')).filter((n) => n !== '(kit)' && n !== '(pages)').map((n) => `src/app/${n}`)];
 /** A real node_modules whose entries point where the kit's point: no install, no lockfile change, no network. */
@@ -107,7 +107,7 @@ export function scaffold(slug: string, webPort: number, parts: { plan: SitePlan;
   if (existsSync(pieces)) {
     const components = path.join(dir, 'src', 'components');
     mkdirSync(components, { recursive: true });
-    for (const n of readdirSync(components)) if (n !== 'studio-bridge.tsx') rmSync(path.join(components, n), { force: true });
+    for (const n of readdirSync(components)) if (n !== 'studio-bridge.tsx' && n !== 'studio-point.ts') rmSync(path.join(components, n), { force: true });
     for (const n of readdirSync(pieces)) copyFileSync(path.join(pieces, n), path.join(components, n));
   }
   writeFileSync(path.join(dir, '.gitignore'), '.next/\n.outbox/\nnode_modules/\n.env\n.studio/\n');

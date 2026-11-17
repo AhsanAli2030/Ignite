@@ -56,7 +56,7 @@ const partEvent = (t: Part, state: SiteSectionState, error?: string) => emit({ t
 
 function systemPrompt(ctx: Ctx, config: string): string {
   const direction = readDirection(ctx.slug);
-  const pieces = ctx.files.list().filter((f) => f.startsWith('src/components/') && !f.endsWith('studio-bridge.tsx')).map((f) => `--- ${f}\n${ctx.files.read(f)}`).join('\n\n');
+  const pieces = ctx.files.list().filter((f) => f.startsWith('src/components/') && !f.endsWith('studio-bridge.tsx') && !f.endsWith('studio-point.ts')).map((f) => `--- ${f}\n${ctx.files.read(f)}`).join('\n\n');
   const { language, ...look } = ctx.look;
   return [
     prompt('build-section.md'),

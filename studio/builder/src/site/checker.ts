@@ -44,7 +44,7 @@ const WRITABLE = [
 
 export function pathProblem(rel: string): string | null {
   if (rel.includes('..') || path.isAbsolute(rel)) return `"${rel}" isn't a path inside the site`;
-  if (rel === 'src/components/studio-bridge.tsx') return 'That file belongs to the kit.';
+  if (rel === 'src/components/studio-bridge.tsx' || rel === 'src/components/studio-point.ts') return 'That file belongs to the kit.';
   if (!WRITABLE.some((r) => r.test(rel))) return `You can't write "${rel}". Pages are src/app/(pages)/<route>/page.tsx, sections src/sections/<page>/<name>.tsx, shared pieces src/components/<name>.tsx, the header and footer src/site/chrome/*.tsx. The kit, styles and config are off limits.`;
   return null;
 }
