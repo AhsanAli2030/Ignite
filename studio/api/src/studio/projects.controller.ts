@@ -175,7 +175,7 @@ export class ProjectsController {
     const text = typeof body?.text === 'string' ? body.text.trim() : '';
     if (!text) throw new HttpException('Write the change first', HttpStatus.BAD_REQUEST);
     if (!this.interview.ready()) throw new HttpException(claudeProblem(true) ?? 'Claude isn’t available', HttpStatus.SERVICE_UNAVAILABLE);
-    await this.pipeRun(res, this.beginRun(p, 'edit'), (emit) => (p.kind === 'SITE' ? this.siteInterview : this.interview).edit(p, text.slice(0, 8000), emit, readTarget(body?.target, this.warn)));
+    await this.pipeRun(res, this.beginRun(p, 'edit'), (emit) => (p.kind === 'SITE' ? this.siteInterview : this.interview).edit(p, text.slice(0, 8000), emit, undefined, readTarget(body?.target, this.warn)));
   }
 
   /** The run under way for the project, as its own stream would have said it: every event so far, then the live ones, then the stream ends. With no run, it ends at once. */

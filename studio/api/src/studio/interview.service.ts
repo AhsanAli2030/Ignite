@@ -183,7 +183,7 @@ export class InterviewService {
    * it records is saved the way a turn's is. Ends with `edit.done`; what goes wrong is thrown, for the stream's `error`. `target`: what the
    * person pointed at when they wrote it (kept nowhere: an edit makes no job).
    */
-  async edit(project: ProjectRow, text: string, emit: (e: InterviewEvent) => void, target?: Target, signal?: AbortSignal) {
+  async edit(project: ProjectRow, text: string, emit: (e: InterviewEvent) => void, signal?: AbortSignal, target?: Target) {
     const problem = claudeProblem(true);
     if (problem) throw new InterviewError(problem);
 

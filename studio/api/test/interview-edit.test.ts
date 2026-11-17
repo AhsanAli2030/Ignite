@@ -120,7 +120,7 @@ describe('InterviewService.edit', () => {
     run.lines = [setC];
     const ctrl = new AbortController();
     ctrl.abort();
-    const err = await w.svc().edit(w.project, 'x', events().emit, undefined, ctrl.signal).catch((e) => e);
+    const err = await w.svc().edit(w.project, 'x', events().emit, ctrl.signal).catch((e) => e);
     expect(err).toBeInstanceOf(InterviewError);
     expect(err.message).toBe('The change was cancelled.');
     expect(w.brief.rev).toBe(0);

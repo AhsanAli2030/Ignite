@@ -166,7 +166,7 @@ export class SiteInterviewService {
   }
 
   /** An edit the person wrote into a website's brief, read as an app's is (`InterviewService.edit`): no message, no question, `edit.done` at the end. */
-  async edit(project: ProjectRow, text: string, emit: (e: InterviewEvent) => void, target?: Target, signal?: AbortSignal) {
+  async edit(project: ProjectRow, text: string, emit: (e: InterviewEvent) => void, signal?: AbortSignal, target?: Target) {
     const problem = claudeProblem(true);
     if (problem) throw new InterviewError(problem);
 
