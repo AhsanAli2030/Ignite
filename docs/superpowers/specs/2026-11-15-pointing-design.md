@@ -260,6 +260,78 @@ It is added in `spec-run.ts` (the plan edit's task), `site/plan-run.ts` (`editAg
 
 `jobs.service.ts` strips a trailing slash from the page as well as the query, and `site/change-run.ts` matches the page on the cleaned path.
 
+## Step 3, inside the app: what changed (design pass of 2026-11-17)
+
+On 2026-11-17 the person said that picking parts of the generated app is the main thing. Step 3 is built next, before the server side of step 2 is finished; both share one resolver and one plan. A second survey of the generator (`tools/modctl`, `studio/builder`, `studio/sitekit`) found that the marks table above cannot work as written. This section replaces "Marks in built apps" and the revision part of "The bridge, version 2" where they differ.
+
+### A mark is the piece's address in the manifest
+
+One attribute, `data-studio`, whose value is a JSON pointer relative to `frontend`, with pages by id. It is the address the change agent's tools already take (`set_frontend`, `put_page`, `put_view`, `set_chrome`), and what `pointer()` in `checker.ts` produces. Studio's web side never parses it.
+
+| Piece | Mark | Written in |
+|---|---|---|
+| Block on a block page | `pages/<id>/content/<i>`, `<i>` being the index in the manifest, taken before blocks are filtered by role | `runtime/web/page.tsx`; the `auth` layout gains a wrapper per block |
+| Table column, facet, tab | `…/content/<i>/columns/<k>`, `/facets/<k>`, `/tabs/<k>`, `<k>` from the manifest's list before filtering | `blocks-data.tsx` |
+| Form field | `…/content/<i>/fields/<k>` | `forms.tsx` |
+| Header action | `pages/<id>/header/actions/<k>` | `page-header.tsx` |
+| View node | the compiler's `where` without `#/frontend/`: `pages/<id>/view/0/children/2`, `views/<name>/children/1` | `views/compile.ts`: native tags directly; widgets through a `mark` prop on `ElBase` and `part('root')` |
+| Compiled chrome | `surfaces/<s>/chrome/header/0` and so on | `compile.ts` |
+| Kit chrome | `navbar`, `menus/<m>`, `footer` | `layouts.tsx` |
+| Website section | `data-section="<id>"`, as today | `site/generate.ts` |
+
+There is no page mark: view pages and website routes have no root element. The page comes from the address the bridge reports, matched on the server with `pageAtPath`, which gains named groups so the record's key is read from it too (the key may be a unique field other than the id).
+
+Pieces that are not marked, and what a pick on them means:
+
+- Text, `use`, `each` without a tag, `block` without a class: no element of their own. The pick lands on the nearest marked ancestor.
+- Menus, dialogs and select lists render in a portal, outside every mark. The pick carries the page and the element (role, name, text) with no marks. The resolver names the page and quotes the element; `exact` is false.
+- A row action whose definition lives in the workflow, a stats tile whose label lives in `labels/states`: the mark is the block; the resolver adds the workflow or label the element's text matches.
+- A website has nothing smaller than a section. A pick inside one names the section, its file `src/sections/<page>/<id>.tsx`, and the element.
+
+### The revision
+
+A hash of the manifest parsed and written again as JSON (not of the file's bytes), emitted into `web/src/app-gen/spec.ts` and rendered as `data-studio-rev` on the app's root; a website writes the hash of its plan the same way. The bridge reads it from the DOM for every `over` and `picked`, so the two copies of the bridge stay identical and a hot reload is seen without a new `ready`.
+
+### The bridge
+
+The prototype of 2026-11-17 settled the messages. This table replaces the one in "The bridge, version 2" (`box` comes with step 4). Every message carries `source` (`'studio'` or `'studio-app'`) and `type`; where Studio sends `n`, the answer repeats it, and a late answer is dropped. Pixels are the frame's own.
+
+| From | Message | Fields | Answer |
+|---|---|---|---|
+| Studio | `hello` | | `ready` |
+| Studio | `navigate` | `path` | `route` |
+| Studio | `refresh` | | `ready` |
+| Studio | `aim` | `n`, `x?`, `y?`; with no point: where the app's pointer last was, if it is still inside | `over` |
+| Studio | `pick` | `n`, `x?`, `y?`; with no point: the part now lit | `picked` |
+| Studio | `step` | `n`, `dir` (±1), `fresh?` | `over`, with `wrapped` at the end of the page |
+| Studio | `widen` | `n`, `dir` (+1 to the parent, −1 back) | `over`; the page is `element: null`, `marks: []` |
+| Studio | `track` | `marks`, `at?` (a point, for a part with no mark) | `rect` |
+| Studio | `scroll` | `x`, `y`, `dx`, `dy`, `fling?` (`[vx, vy]`, px/ms) | |
+| Studio | `reveal` | | `rect` follows |
+| Studio | `clear` | `keep?` (true drops only the aimed outline) | |
+| App | `ready` | `path`, `v: 2` | |
+| App | `route` | `path` | |
+| App | `over` | `n`, `marks`, `element` (`{ tag, role?, name?, text?, rect }` or null), `within?` (the marked part it sits in), `rev?`, `clear?`, `wrapped?`, `outside?` | |
+| App | `picked` | `n`, `marks`, `element`, `within?`, `rev?`, `view`, `clear?` | |
+| App | `rect` | `rect` or null, `aimed`, `gone`, `clear?`; at most once a frame, on change | |
+| App | `key` | `key: '.'`, `at?`; `.` pressed inside the app, outside a field | |
+
+- `scroll` exists because the shield swallows the wheel and the finger. A touch drag scrolls, a tap picks, a flick hands its speed to the app.
+- `clear` is `[[x, px], …]`: at points along the part's top edge, how far up nothing has text of its own and nothing is a control. Gather stands on a part only inside that room, with the fit it already has, and points from home when there is none. It never covers the app's text or controls.
+- `rev` is read from `data-studio-rev` at each `over` and `picked`.
+- The app outlines a section by measuring the children of its `display: contents` wrapper.
+- An app that is silent for 3.5 s after its frame loads is taken as built before the link.
+
+While a change runs on a picked part, the part keeps its outline in the app (no tint) until the run ends, fails or is stopped, and Gather works at it when there is room.
+
+### In Studio
+
+While aiming, the outline carries a name tag ("Table · Appointments"), so the person sees what a click will pick. `↑` widens to the parent mark and `↓` narrows; the top of the chain is the page. The chip names the page and the piece. All of it lives in `use-pointing.ts`.
+
+### One more check on a website change
+
+`checkFile` refuses a route file that drops a section id the plan has, so a change cannot remove the marks.
+
 ## Open questions
 
 - **Keyboard inside the app.** With the crosshair, Tab can move through Studio's own pieces and Enter picks. Inside the running app the first version offers only "This page" by keyboard. Finer keyboard picking needs the bridge to walk the app's marks.
