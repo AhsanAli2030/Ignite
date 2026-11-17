@@ -10,7 +10,7 @@ import { INTERVIEWER_ENTRY, REPO, claudeChildEnv, claudeProblem } from './paths'
 import { killGroup, spawnGroup } from './proc';
 import { FIRST_QUESTION, ProjectsService } from './projects.service';
 import { SettingsService } from './settings.service';
-import { DIMENSIONS, INTERVIEW_TURN_LIMIT_MS, coverage, patchOfEvent, stageOf, type BriefPatch, type DimensionKey, type InterviewEvent, type ModelSpend } from './shared';
+import { DIMENSIONS, INTERVIEW_TURN_LIMIT_MS, coverage, patchOfEvent, stageOf, type BriefPatch, type DimensionKey, type InterviewEvent, type ModelSpend, type Target } from './shared';
 import { UsageService } from './usage.service';
 
 const DIMENSION_KEYS = new Set<string>(DIMENSIONS.map((d) => d.key));
@@ -180,9 +180,10 @@ export class InterviewService {
   /**
    * Reads an edit the person wrote into the brief (a sentence of their own, "Take out: …"): the interviewer records what the words
    * decide and asks nothing. It is not an answer, so no message is made (the open question stays the open question), and what
-   * it records is saved the way a turn's is. Ends with `edit.done`; what goes wrong is thrown, for the stream's `error`.
+   * it records is saved the way a turn's is. Ends with `edit.done`; what goes wrong is thrown, for the stream's `error`. `target`: what the
+   * person pointed at when they wrote it (kept nowhere: an edit makes no job).
    */
-  async edit(project: ProjectRow, text: string, emit: (e: InterviewEvent) => void, signal?: AbortSignal) {
+  async edit(project: ProjectRow, text: string, emit: (e: InterviewEvent) => void, target?: Target, signal?: AbortSignal) {
     const problem = claudeProblem(true);
     if (problem) throw new InterviewError(problem);
 

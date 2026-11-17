@@ -11,7 +11,7 @@ import { GEN, GEN_SITES, SITE_SPECS, SPECS, claudeAuth } from '../paths';
 import { listening } from '../proc';
 import { ProjectsService, assertWritable } from '../projects.service';
 import { SiteService } from '../site/site.service';
-import { APPROVE_AT, LOOK_REQUEST, SITE_APPROVE_AT, cleanSpecTitle, coverage, isBlocked, lint, siteCoverage, siteLint, type JobEvent, type LiveEvent, type LiveJobEvent, type SiteAsset, type StoredJobEvent } from '../shared';
+import { APPROVE_AT, LOOK_REQUEST, SITE_APPROVE_AT, cleanSpecTitle, coverage, isBlocked, lint, siteCoverage, siteLint, type JobEvent, type LiveEvent, type LiveJobEvent, type Note, type SiteAsset, type StoredJobEvent, type Target } from '../shared';
 import { UsageService } from '../usage.service';
 import { resumeInfo, simplifiedOf } from './stop-reason';
 
@@ -121,6 +121,8 @@ export class JobsService {
       id: j.id, number: j.number, projectSlug: slug, briefVersion: j.briefVersion, status: j.status, phase: j.phase,
       kind: j.kind, prompt: j.prompt, approvedAt: iso(j.approvedAt), ref: j.ref, reply: j.reply, needsSpec: j.needsSpec, unchanged: j.unchanged,
       title: j.title, pagePath: j.pagePath,
+      // what the person pointed at, and the notes they wrote at parts of the app, as the request had them (checked then)
+      target: (j.target as Target | null) ?? null, notes: Array.isArray(j.notes) ? (j.notes as Note[]) : [],
       // a change's attached images, as the store has them now (one removed since reads "Removed image")
       assets: this.assets.forJob({ slug, kind: 'APP' }, assetKeys(j.assets), stored),
       costUsd: Number(j.costUsd), turns: j.turns, billing: j.billing === 'subscription' ? 'subscription' : 'api-key',
@@ -180,11 +182,11 @@ export class JobsService {
     throw new BadRequestException(`No free ports left for a preview (${pool.from}–${pool.to})`);
   }
 
-  private async queue(projectId: string, briefVersion: number, kind: JobKind = 'BUILD', prompt?: string | null, ref?: string | null, pagePath?: string | null, assets: string[] = []) {
+  private async queue(projectId: string, briefVersion: number, kind: JobKind = 'BUILD', prompt?: string | null, ref?: string | null, pagePath?: string | null, assets: string[] = [], target?: Target | null, notes?: Note[]) {
     const ports = await this.ports(projectId);
     const last = await this.prisma.buildJob.findFirst({ where: { projectId }, orderBy: { number: 'desc' }, select: { number: true } });
     return this.prisma.buildJob.create({
-      data: { billing: claudeAuth() === 'api-key' ? 'api-key' : 'subscription', projectId, number: (last?.number ?? 0) + 1, briefVersion, kind, prompt: prompt ?? null, ref: ref ?? null, pagePath: pagePath ?? null, ...(assets.length ? { assets } : {}), ...ports },
+      data: { billing: claudeAuth() === 'api-key' ? 'api-key' : 'subscription', projectId, number: (last?.number ?? 0) + 1, briefVersion, kind, prompt: prompt ?? null, ref: ref ?? null, pagePath: pagePath ?? null, ...(assets.length ? { assets } : {}), ...(target ? { target } : {}), ...(notes?.length ? { notes } : {}), ...ports },
     });
   }
 
@@ -241,7 +243,7 @@ export class JobsService {
   }
 
   /** A change to the spec in the person's words: a Spec job that edits the spec on disk. */
-  async editSpec(user: AuthUser, slug: string, prompt: string) {
+  async editSpec(user: AuthUser, slug: string, prompt: string, target?: Target) {
     const p = await this.projects.find(user, slug);
     assertWritable(p);
     const text = prompt.trim();
@@ -255,7 +257,7 @@ export class JobsService {
       }
     } else if (!existsSync(path.join(SPECS, p.slug, `${p.slug}.manifest.json`))) throw new BadRequestException('There is no spec to change yet');
     await this.assertIdle(p.id);
-    const job = await this.queue(p.id, brief.version, 'SPEC', text.slice(0, 4000));
+    const job = await this.queue(p.id, brief.version, 'SPEC', text.slice(0, 4000), null, null, [], target);
     await this.projects.touch(p.id);
     return this.view(job, p.slug);
   }
@@ -291,20 +293,21 @@ export class JobsService {
   /**
    * A change in the person's words, applied to the running app (a CHANGE job). `page`: the path of the page they
    * are looking at in the preview, so "this page" means it. `assets`: keys of the project's images that go with it
-   * (at most six, each one of the project's, else 422); a website's change takes none, it reads the whole store.
+   * (at most six, each one of the project's, else 422); a website's change takes none, it reads the whole store. `target`, `notes`: what the
+   * person pointed at, and what they wrote at parts of the app; with a note the prompt may be empty, and the first note's words stand for it.
    */
-  async requestChange(user: AuthUser, slug: string, prompt: string, page?: string, assets?: unknown) {
+  async requestChange(user: AuthUser, slug: string, prompt: string, page?: string, assets?: unknown, target?: Target, notes?: Note[]) {
     const p = await this.projects.find(user, slug);
     assertWritable(p);
-    const text = prompt.trim();
-    if (text.length < 3) throw new BadRequestException('Describe the change you want');
-    // a path in the app, without its query or hash: no spaces or control characters
-    const pagePath = page?.trim().split(/[?#]/)[0] || null;
+    const text = prompt.trim() || notes?.[0]?.text || '';
+    if (text.length < 3 && !notes?.length) throw new BadRequestException('Describe the change you want');
+    // a path in the app, without its query, hash or trailing slashes: no spaces or control characters
+    const pagePath = page?.trim().split(/[?#]/)[0].replace(/(.)\/+$/, '$1') || null;
     if (pagePath && !/^\/[^\s\u0000-\u001f]*$/.test(pagePath)) throw new BadRequestException('The page must be a path in the app, like /orders');
     const keys = p.kind === 'SITE' ? [] : this.assets.parseKeys({ slug: p.slug, kind: p.kind }, assets);
     const build = await this.liveBuild(p.id);
     await this.assertIdle(p.id);
-    const job = await this.queue(p.id, build.briefVersion, 'CHANGE', text.slice(0, 4000), null, pagePath?.slice(0, 190), keys);
+    const job = await this.queue(p.id, build.briefVersion, 'CHANGE', text.slice(0, 4000), null, pagePath?.slice(0, 190), keys, target, notes);
     await this.projects.touch(p.id);
     return this.view(job, p.slug);
   }
@@ -330,7 +333,7 @@ export class JobsService {
     const brief = await this.prisma.brief.findFirst({ where: { projectId: j.projectId, approvedAt: { not: null } }, orderBy: { version: 'desc' } });
     if (!brief) throw new BadRequestException('Approve the brief before building');
     // Build again starts over: a BUILD's `ref` means "continue that one", which only Continue from here asks for
-    const job = await this.queue(j.projectId, brief.version, j.kind, j.prompt, j.kind === 'BUILD' ? null : j.ref, j.pagePath, assetKeys(j.assets));
+    const job = await this.queue(j.projectId, brief.version, j.kind, j.prompt, j.kind === 'BUILD' ? null : j.ref, j.pagePath, assetKeys(j.assets), j.target as Target | null, Array.isArray(j.notes) ? (j.notes as Note[]) : undefined);
     await this.projects.touch(j.projectId);
     return this.view(job, j.project.slug);
   }

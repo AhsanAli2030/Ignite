@@ -18,12 +18,15 @@ import { SITE_FIRST_QUESTION, SiteInterviewService } from './site/site-interview
 import { SiteService } from './site/site.service';
 import { SpecService } from './spec.service';
 import { openSse, type Sse } from './sse';
+import { readNotes, readTarget } from './target';
 import { UsageService } from './usage.service';
 
 /** /apis/v1/studio/projects — projects, the interview, briefs, builds, spec and preview of each. */
 @Controller('studio/projects')
 export class ProjectsController {
   private readonly log = new Logger('Projects');
+  /** What `readTarget` and `readNotes` say when they drop what does not pass: pointing never fails a request. */
+  private readonly warn = (m: string) => this.log.warn(m);
 
   constructor(
     private readonly projects: ProjectsService,
@@ -172,7 +175,7 @@ export class ProjectsController {
     const text = typeof body?.text === 'string' ? body.text.trim() : '';
     if (!text) throw new HttpException('Write the change first', HttpStatus.BAD_REQUEST);
     if (!this.interview.ready()) throw new HttpException(claudeProblem(true) ?? 'Claude isn’t available', HttpStatus.SERVICE_UNAVAILABLE);
-    await this.pipeRun(res, this.beginRun(p, 'edit'), (emit) => (p.kind === 'SITE' ? this.siteInterview : this.interview).edit(p, text.slice(0, 8000), emit));
+    await this.pipeRun(res, this.beginRun(p, 'edit'), (emit) => (p.kind === 'SITE' ? this.siteInterview : this.interview).edit(p, text.slice(0, 8000), emit, readTarget(body?.target, this.warn)));
   }
 
   /** The run under way for the project, as its own stream would have said it: every event so far, then the live ones, then the stream ends. With no run, it ends at once. */
@@ -291,16 +294,16 @@ export class ProjectsController {
     return this.jobs.tryLook(user, slug);
   }
 
-  /** A change to the spec, in the person's words: runs a Spec job that edits and re-checks it. */
+  /** A change to the spec, in the person's words: runs a Spec job that edits and re-checks it. `target`: what they pointed at. */
   @Post(':slug/spec/edit')
   editSpec(@CurrentUser() user: AuthUser, @Param('slug') slug: string, @Body() body: Record<string, unknown>) {
-    return this.jobs.editSpec(user, slug, typeof body?.prompt === 'string' ? body.prompt : '');
+    return this.jobs.editSpec(user, slug, typeof body?.prompt === 'string' ? body.prompt : '', readTarget(body?.target, this.warn));
   }
 
-  /** A change to the running app, in the person's words (the Preview's chat); `page`: the path they are looking at; `assets`: keys of the project's images that go with it. */
+  /** A change to the running app, in the person's words (the Preview's chat); `page`: the path they are looking at; `assets`: keys of the project's images that go with it; `target`: what they pointed at; `notes`: what they wrote at parts of the app (with one, `prompt` may be empty). */
   @Post(':slug/changes')
   requestChange(@CurrentUser() user: AuthUser, @Param('slug') slug: string, @Body() body: Record<string, unknown>) {
-    return this.jobs.requestChange(user, slug, typeof body?.prompt === 'string' ? body.prompt : '', typeof body?.page === 'string' ? body.page : undefined, body?.assets);
+    return this.jobs.requestChange(user, slug, typeof body?.prompt === 'string' ? body.prompt : '', typeof body?.page === 'string' ? body.page : undefined, body?.assets, readTarget(body?.target, this.warn), readNotes(body?.notes, this.warn));
   }
 
   /** Undoes a change: the app goes back to how it was before it. */

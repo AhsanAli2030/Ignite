@@ -10,7 +10,7 @@ import { REPO, SITE_INTERVIEWER_ENTRY, claudeChildEnv, claudeProblem } from '../
 import { killGroup, spawnGroup } from '../proc';
 import { ProjectsService } from '../projects.service';
 import { SettingsService } from '../settings.service';
-import { INTERVIEW_TURN_LIMIT_MS, SITE_DIMENSIONS, patchOfEvent, siteCoverage, siteStageOf, type BriefPatch, type InterviewEvent, type ModelSpend, type SiteDimensionKey } from '../shared';
+import { INTERVIEW_TURN_LIMIT_MS, SITE_DIMENSIONS, patchOfEvent, siteCoverage, siteStageOf, type BriefPatch, type InterviewEvent, type ModelSpend, type SiteDimensionKey, type Target } from '../shared';
 import { UsageService } from '../usage.service';
 import { SiteService } from './site.service';
 
@@ -166,7 +166,7 @@ export class SiteInterviewService {
   }
 
   /** An edit the person wrote into a website's brief, read as an app's is (`InterviewService.edit`): no message, no question, `edit.done` at the end. */
-  async edit(project: ProjectRow, text: string, emit: (e: InterviewEvent) => void, signal?: AbortSignal) {
+  async edit(project: ProjectRow, text: string, emit: (e: InterviewEvent) => void, target?: Target, signal?: AbortSignal) {
     const problem = claudeProblem(true);
     if (problem) throw new InterviewError(problem);
 
