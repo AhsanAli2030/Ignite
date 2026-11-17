@@ -256,7 +256,7 @@ export function ChangeThread({ project: p }: { project: Project | undefined }) {
       {asks.slice(at).map((j) => <ChangeTurn key={j.id} job={j} />)}
       {ch.pending.map((w) => {
         const said = mentioned(w.text, ch.pages);
-        return <div key={w.key} className="s-live-turn"><YouMsg text={said.text} page={w.page && !said.named ? { name: w.page.title, path: w.page.path } : undefined} images={youImages(w.images)} target={w.target} /></div>;
+        return <div key={w.key} className="s-live-turn"><YouMsg text={said.text} page={w.page && !said.named && !w.target ? { name: w.page.title, path: w.page.path } : undefined} images={youImages(w.images)} target={w.target} /></div>;
       })}
     </>
   );
@@ -324,6 +324,12 @@ function ChangeTurn({ job }: { job: Job }) {
   const pages = (s?.pages ?? []).filter((x) => x.id !== '#look').map((x) => chipOf(x, now?.id === x.id));
   if (now && !pages.some((x) => x.live)) pages.push(chipOf(now, true));
   if (!pages.length && target) pages.push(chipOf(target, applying));
+  // what they pointed at in the app takes the place of the page's chip: the same chip, named by the part (it still opens the page)
+  const pointed = job.target?.surface === 'app' ? job.target : null;
+  if (pointed) {
+    const at = pages.findIndex((x) => !!x.path && x.path === pointed.page?.path), chip: ChangePage = { name: pointed.label, path: pointed.page?.path, live: at >= 0 ? pages[at].live : false };
+    if (at >= 0) pages[at] = chip; else pages.unshift(chip);
+  }
   const latest = ch.changes.current?.id === job.id;
   const shots = !!s?.shots.length && (standing === 'applied' || standing === 'undone');
 
@@ -333,6 +339,7 @@ function ChangeTurn({ job }: { job: Job }) {
   const { cinder, following } = ch;
   useLayoutEffect(() => {
     if (!cinder || !applying) return;
+    if (cinder.state().work?.matches('.s-point-at')) return;   // it is already working at the part of the app that was pointed at (use-pointing.ts): that is where the change is
     const el = (following && document.querySelector('.s-live-frame .k-deviceframe__screen')) || turn.current?.querySelector('.k-change');
     if (el) void cinder.work(el);
   }, [cinder, applying, following]);
@@ -347,7 +354,7 @@ function ChangeTurn({ job }: { job: Job }) {
 
   return (
     <div className="s-live-turn" ref={turn}>
-      <YouMsg text={said.text} page={from && !said.named ? { name: from.title, path: from.path, onOpen: openable(from.path) ? () => ch.open(from.path) : undefined } : undefined} images={youImages(job.assets)} target={job.target ?? undefined} />
+      <YouMsg text={said.text} page={from && !said.named && !job.target ? { name: from.title, path: from.path, onOpen: openable(from.path) ? () => ch.open(from.path) : undefined } : undefined} images={youImages(job.assets)} target={job.target ?? undefined} />
       <Streamed text={sentence} think={think} whole tight />
       {applying && steps.length > 0 && <div className="s-live-run"><Steps steps={items(true)} enter label="Steps" className="s-live-steps" /></div>}
       {standing !== 'unchanged' && (
