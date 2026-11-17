@@ -157,7 +157,7 @@ function build(o: LiveOptions, mod: typeof import('./stage'), stage: Stage, hook
   const slack = () => (!seat || mode === 'drag' || (mode === 'glide' && trip) ? Infinity : seat.room - foot().hh);
   /** How far it sits lower, and how big it is drawn, where it is now. */
   const sunk = () => Math.max(0, -slack());
-  const sizeNow = () => (seat && slack() !== Infinity ? seat.size : 1);
+  const sizeNow = () => (seat && (slack() !== Infinity || (mode === 'glide' && seat.el.hasAttribute('data-cinder-small'))) ? seat.size : 1);   // in the air it is whole, unless it is on its way to a spot the page marks small: it shrinks on the way, not after it lands
   const setMood = (m: CinderMood) => {
     if (m !== mood) drv.wobble();
     mood = m; clearTimeout(doneTimer);
@@ -288,8 +288,11 @@ function build(o: LiveOptions, mod: typeof import('./stage'), stage: Stage, hook
       inp.point = [dx >= 0 ? Math.max(dx, 40) : Math.min(dx, -40), Math.max(fy - c.y, -Math.max(Math.abs(dx), 40) * .5)];
     }
     else if (attendEl?.isConnected && now < attendUntil) {
-      const c = centre(attendEl); inp.look = aim(c.x, c.y, fx, fy, 200);
-      if (Math.hypot(c.x - fx, c.y - fy) > 110) { inp.point = [c.x - fx, fy - c.y]; inp.dir = c.x >= fx ? 1 : -1; }
+      if (attendEl.matches(TEXT_FIELD)) { const c = textEnd(attendEl); inp.look = aim(c.x, c.y, fx, fy, 200); }   // a field: its eyes are on the cursor, at the end of the words (no hand toward it)
+      else {
+        const c = centre(attendEl); inp.look = aim(c.x, c.y, fx, fy, 200);
+        if (Math.hypot(c.x - fx, c.y - fy) > 110) { inp.point = [c.x - fx, fy - c.y]; inp.dir = c.x >= fx ? 1 : -1; }
+      }
     } else if (typing && typingEl?.isConnected) { const c = textEnd(typingEl); inp.look = aim(c.x, c.y, fx, fy, 200); }
     else if (ctl?.isConnected && seenPtr && Math.hypot(centre(ctl).x - fx, centre(ctl).y - fy) < 320) { const c = centre(ctl); inp.look = aim(c.x, c.y, fx, fy); }
     else if (workEl?.isConnected && (mood === 'working' || follow)) { const c = centre(workEl); inp.look = aim(c.x, c.y, fx, fy, 140); }
