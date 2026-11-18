@@ -40,9 +40,9 @@ export interface CreatureLive extends KilnCinderLive {
   speak(text: string): Promise<boolean>;
   /** Stops speaking at once. */
   quiet(): void;
-  /** Goes to `el` as `work` does, then holds the pointing pose toward it (a hand along the edge it stands on, never down into it) until a later `work`, `home` or `follow`. Resolves when it has arrived (false if a newer trip replaced it). */
+  /** Goes to the nearest `data-cinder-perch` around `el` (else `el` itself) as `work` does, but only if it can show itself standing there (else it points from home); then holds the pointing pose toward `el` (a hand along the edge it stands on, never down into it) until a later `work`, `home` or `follow`. Resolves when it has arrived (false if a newer trip replaced it). */
   point(el: Element): Promise<boolean>;
-  /** Asked when it is let go (x, y: where the pointer is): the element it lands on, or null for where it would land by itself. */
+  /** Asked when it is let go (x, y: where the pointer is): the element pointed at, or null. It lands on the nearest `data-cinder-perch` around that element if it can show itself standing there; otherwise (and for null) where it would land by itself, and points at the element from there. */
   onDrop?: (x: number, y: number) => Element | null;
   /** Whether it can show itself standing on `el`: its eyes show over its edge at its smallest size (else it only peeks, and the page keeps it at home). */
   stands(el: Element): boolean;
@@ -334,7 +334,8 @@ function build(o: LiveOptions, mod: typeof import('./stage'), stage: Stage, hook
     }
     if (now - scrollAt > 200 && now - resizeAt > 200) settle();
     if (typing && now - typingAt > 1200) typing = false;
-    if (!dozing && mood === 'idle' && !workEl && !pointEl && !follow && !speech && !reaction && !pressed && mode === 'rest' && !(attendEl && now < attendUntil) && now - lastInput > api.dozeAfter) dozing = true;
+    if (pointEl && !pointEl.isConnected) pointEl = null;   // what it pointed at has left the page: nothing is pointed at, and it may doze
+    if (!dozing && mood === 'idle' && !workEl && !pointing() && !follow && !speech && !reaction && !pressed && mode === 'rest' && !(attendEl && now < attendUntil) && now - lastInput > api.dozeAfter) dozing = true;
     if (attendEl && now >= attendUntil) attendEl = null;
   }
   function integrate(dt: number, now: number) {
