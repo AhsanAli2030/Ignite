@@ -38,8 +38,7 @@ const CHANGED = {
   site: 'The site changed after this was picked, or was built before pointing, or this is not a section of the page: only the page and the element’s words are known.',
 };
 const LOOSE = 'This part is not a piece of the plan on its own (a menu, a dialog or a list the page opens): only the page and the element’s words are known.';
-const NO_PARTS = 'The box covers no piece of the plan on its own: only the page and the element it was measured from are known.';
-const SOME_MISSING = 'Some of the parts the box covers are not pieces of the plan: only the ones that are, are listed.';
+const BOX = 'A box names the plan pieces it touches; it may cover only part of one.';
 
 const LIMIT = 8000;
 const LARGE = 'The piece is large: read it at its address.';
@@ -86,11 +85,9 @@ export function resolveApp(src: Sources, t: Target): Resolved {
   });
   const changed = CHANGED[site ? 'site' : 'app'];
 
-  if (t.area) {   // a box: the parts it covers, each by its mark
-    const inside = t.inside ?? [], found = inside.map((address) => [address, find(address)] as const).filter(([, piece]) => piece !== undefined);
-    const parts = found.map(([address, piece]) => ({ address, ...keep(piece) }));
-    const exact = same && !!inside.length && found.length === inside.length;
-    return out('area', exact, { parts }, exact ? undefined : !inside.length ? NO_PARTS : !same ? changed : SOME_MISSING);
+  if (t.area) {   // a box: the parts it touches, each by its mark. Never exact: it names the pieces that are in it or that hold what is in it, and may cover only part of one
+    const parts = (t.inside ?? []).flatMap((address) => { const piece = find(address); return piece === undefined ? [] : [{ address, ...keep(piece) }]; });
+    return out('area', false, { parts }, BOX);
   }
   const marks = t.marks ?? [];
   if (!marks.length) return out('element', false, {}, LOOSE);

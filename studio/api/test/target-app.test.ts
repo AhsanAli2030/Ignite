@@ -80,15 +80,16 @@ describe('an app', () => {
     expect(resolveApp(app(), pick({ marks: ['navbar'] })).data).not.toHaveProperty('note');
   });
 
-  test('a box: the parts it covers are listed by address and piece; one missing makes it not exact, a changed app lists none', () => {
+  test('a box: the parts it touches are listed by address and piece, and it is never exact; a changed app lists none', () => {
     const box = (inside: string[], extra: Partial<Target> = {}) => resolveApp(app(), pick({ label: 'Area', area: [0, 0, 300, 200], marks: [COLUMN], inside, ...extra }));
     const whole = box(['pages/appointments/content/0', COLUMN]);
-    expect(whole).toMatchObject({ kind: 'area', exact: true, data: { parts: [{ address: 'pages/appointments/content/0', piece: { type: 'hero' } }, { address: COLUMN, piece: column }], element: { tag: 'td' } } });
+    const BOX = 'A box names the plan pieces it touches; it may cover only part of one.';
+    expect(whole).toMatchObject({ kind: 'area', exact: false, why: BOX, data: { parts: [{ address: 'pages/appointments/content/0', piece: { type: 'hero' } }, { address: COLUMN, piece: column }], element: { tag: 'td' } } });
     const partial = box(['pages/appointments/content/0', 'pages/appointments/content/5', COLUMN]);
-    expect(partial).toMatchObject({ kind: 'area', exact: false, why: expect.stringContaining('Some of the parts') });
+    expect(partial).toMatchObject({ kind: 'area', exact: false, why: BOX });
     expect((partial.data as { parts: unknown[] }).parts).toHaveLength(2);
-    expect(box([COLUMN], { rev: 'abc123abc123' })).toMatchObject({ exact: false, data: { parts: [] }, why: expect.stringContaining('The app changed') });
-    expect(box([])).toMatchObject({ exact: false, data: { parts: [] }, why: expect.stringContaining('covers no piece') });
+    expect(box([COLUMN], { rev: 'abc123abc123' })).toMatchObject({ exact: false, data: { parts: [] }, why: BOX });
+    expect(box([])).toMatchObject({ exact: false, data: { parts: [] }, why: BOX });
   });
 });
 
@@ -108,7 +109,7 @@ describe('a website', () => {
 
   test('a box over sections', () => {
     const r = resolveApp(site, on({ area: [0, 0, 9, 9], inside: ['why', 'numbers'], marks: ['why'] }));
-    expect(r).toMatchObject({ kind: 'area', exact: true, data: { parts: [{ address: 'why', piece: { file: 'src/sections/wholesale/why.tsx' } }, { address: 'numbers' }] } });
+    expect(r).toMatchObject({ kind: 'area', exact: false, data: { parts: [{ address: 'why', piece: { file: 'src/sections/wholesale/why.tsx' } }, { address: 'numbers' }] } });
   });
 });
 

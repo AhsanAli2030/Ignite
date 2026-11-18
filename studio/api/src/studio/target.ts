@@ -12,6 +12,9 @@ import { NOTES_MAX, askLabel, briefSchema, kebab, mapFromBrief, mapFromPlan, not
 /** `shot` and `found` are the API's to set, never a sender's. */
 const own = ({ shot, found, ...t }: Target): Target => t;
 
+/** Why a target or a note failed its schema, for the log: where (the schema's keys and list positions, never what the sender wrote) and the schema's own message. */
+const why = (i?: { path: PropertyKey[]; message: string }) => `${i?.path.map(String).join('.') || 'the whole'}: ${i?.message}`;
+
 /**
  * A request's `target` (what the person pointed at), checked with `targetSchema`: undefined when none was sent or it is not a target
  * (dropped with a warning, and the request goes on: pointing never fails a request).
@@ -19,7 +22,7 @@ const own = ({ shot, found, ...t }: Target): Target => t;
 export function readTarget(raw: unknown, warn: (m: string) => void): Target | undefined {
   if (raw === undefined || raw === null) return undefined;
   const t = targetSchema.safeParse(raw);
-  if (!t.success) warn(`dropped a target that is not one: ${t.error.issues[0]?.message}`);
+  if (!t.success) warn(`dropped a target that is not one: ${why(t.error.issues[0])}`);
   return t.success ? own(t.data) : undefined;
 }
 
@@ -31,7 +34,7 @@ export function readNotes(raw: unknown, warn: (m: string) => void): Note[] {
   if (!Array.isArray(raw)) return [];
   return raw.slice(0, NOTES_MAX * 4).flatMap((x) => {
     const n = noteSchema.safeParse(x);
-    if (!n.success) warn(`dropped a note that is not one: ${n.error.issues[0]?.message}`);
+    if (!n.success) warn(`dropped a note that is not one: ${why(n.error.issues[0])}`);
     return n.success ? [{ ...n.data, target: own(n.data.target) }] : [];
   }).slice(0, NOTES_MAX);
 }

@@ -34,6 +34,15 @@ describe('readTarget', () => {
     const w = warned();
     expect(readTarget(target('x'.repeat(300)), w.warn)).toBeUndefined();
     expect(w.said).toHaveLength(1);
+    expect(w.said[0]).toContain('label:');   // where it failed (a key of the schema), and none of what the sender wrote
+    expect(w.said[0]).not.toContain('xxx');
+  });
+
+  test('a note whose page address is over 200 characters says which field in the warning', () => {
+    const w = warned();
+    expect(readNotes([{ text: 'Wider', target: { ...target('Cell'), surface: 'app', page: { path: '/a', url: `/a?${'q'.repeat(300)}` } } }], w.warn)).toEqual([]);
+    expect(w.said[0]).toContain('target.page.url:');
+    expect(w.said[0]).not.toContain('qqq');
   });
 
   test('a rect of three numbers is dropped, four are kept', () => {

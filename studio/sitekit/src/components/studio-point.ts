@@ -157,6 +157,8 @@ export function studioPoint(post: (type: string, fields?: Record<string, unknown
     }
     return out;
   };
+  /** A box `b` lies wholly inside `r` (x, y, w, h), to a pixel. */
+  const wholly = (b: Box, r: Box) => b[0] >= r[0] - 1 && b[1] >= r[1] - 1 && b[2] <= r[0] + r[2] + 1 && b[3] <= r[1] + r[3] + 1;
   /** The outermost elements wholly inside a box (x, y, w, h): where one is inside the box its own children are not asked. */
   const caughtIn = (r: Box): Element[] => {
     const out: Element[] = [], R = [r[0] - 1, r[1] - 1, r[0] + r[2] + 1, r[1] + r[3] + 1];
@@ -165,7 +167,7 @@ export function studioPoint(post: (type: string, fields?: Record<string, unknown
         if (out.length >= 200 || cover(c) || GIVE_UP.test(c.tagName)) continue;
         const b = box(c);
         if (!b) continue;
-        if (b[0] >= R[0] && b[1] >= R[1] && b[2] <= R[2] && b[3] <= R[3]) out.push(c);
+        if (wholly(b, r)) out.push(c);
         else if (b[0] < R[2] && b[2] > R[0] && b[1] < R[3] && b[3] > R[1]) walk(c);
       }
     };
@@ -387,7 +389,13 @@ export function studioPoint(post: (type: string, fields?: Record<string, unknown
     } else if (m.type === 'box' && [m.x, m.y, m.w, m.h].every(finite)) {   // the outermost elements wholly inside it are caught
       const r = [m.x, m.y, m.w, m.h] as Box, caught = caughtIn(r), a = caught[0] ?? document.elementFromPoint(r[0] + r[2] / 2, r[1] + r[3] / 2), anchor = a && !cover(a) && rectOf(a) ? a : null;
       area = areaAt(r, anchor, caught); sel = null; cur = null; lost = null; sentAim = sentSel = ''; pop();
-      const marks = new Set(caught.map((c) => marksOf(c)[0]).filter(Boolean));
+      const marks = new Set<string>();   // the marks of what lies wholly inside the box: a caught element's nearest marked part counts only when that part's own box is inside it too (else the element is a piece of something bigger, which the box only touches)
+      for (const c of caught) {
+        let p: Element | null = c;
+        while (p && !markOf(p)) p = p.parentElement;
+        const b = p && p !== c ? box(p) : null;
+        if (p && (p === c || (b && wholly(b, r)))) marks.add(markOf(p)!);
+      }
       run();
       post('picked', { n, area: r, inside: [...marks].slice(0, 48), count: caught.length, ...(anchor ? { marks: marksOf(anchor), element: describe(anchor), path: pathOf(anchor) } : { marks: [], element: null }), rev: rev(), view: view(null) });
     } else if (m.type === 'track' && addrIn(m)) {   // a pick that was made before the page was drawn again, found by its address
