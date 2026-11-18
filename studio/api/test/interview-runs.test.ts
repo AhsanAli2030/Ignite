@@ -259,3 +259,40 @@ test('the stream route is the run’s events and then its end, and a project wit
   run.emit(delta('b'));
   expect(mid.frames().map((e) => (e as { text: string }).text)).toEqual(['a', 'b']);
 });
+
+/* ---------------- the brief being approved ---------------- */
+test('approving holds the project: no run begins until it is released, and approving is refused while a run may still write the brief', () => {
+  const { runs } = setup();
+  const release = runs.hold('p1');
+  expect(runs.live('p1')).toBe('approving');
+  expect(() => runs.begin('p1', 'turn')).toThrow();
+  expect(() => runs.hold('p1')).toThrow();   // a second approval at once
+  expect(runs.live('p2')).toBeNull();   // another project is its own
+  release();
+  expect(runs.live('p1')).toBeNull();
+  const run = runs.begin('p1', 'turn');
+  expect(() => runs.hold('p1')).toThrow();   // the turn has not asked its question: it may still write the brief
+  run.emit(done());
+  expect(runs.hold('p1')).toBeFunction();   // asked: it writes only its previews now, so the brief can be approved
+});
+
+test('the approve route: 409 in the person’s words while an answer is read, and held while it approves, so no answer starts in between', async () => {
+  const runs = new InterviewRuns();
+  let during: string | null = 'not asked';
+  const jobs = { approve: async () => { during = runs.live('p1'); return 'approved'; } };
+  const projects = { find: async () => ({ id: 'p1', slug: 'harbour', kind: 'APP', archived: false, ownerId: 'u1' }) };
+  const c = new ProjectsController(projects as never, {} as never, jobs as never, {} as never, {} as never, {} as never, {} as never, {} as never, {} as never, runs);
+  const user = { id: 'u1', role: 'USER' } as never;
+  const turn = runs.begin('p1', 'turn');
+  const refused = await c.approve(user, 'harbour').then(() => null, (e: Error & { getStatus(): number }) => [e.getStatus(), e.message]);
+  expect(refused).toEqual([409, 'Studio is still reading your last answer. Approve the brief once it has asked its next question.']);
+  expect(during).toBe('not asked');   // refused before anything was approved
+  turn.emit(done());
+  expect(await c.approve(user, 'harbour')).toBe('approved');
+  expect(during).toBe('approving');
+  expect(runs.live('p1')).toBeNull();   // released
+  // and released when the approval fails too
+  jobs.approve = async () => { throw new Error('refused'); };
+  await c.approve(user, 'harbour').catch(() => null);
+  expect(runs.live('p1')).toBeNull();
+});

@@ -203,6 +203,33 @@ test.describe('the interview turn', () => {
     await expect(page.locator('.s-thread .k-msg__think[data-state="done"]')).toContainText('Thought for');   // the page that read it as its own turn knows how long it took
   });
 
+  test('approving the brief while Studio reads an answer is refused in its own words, the answer still lands, and once the question is asked the brief is approved and planned', async ({ page, request }) => {
+    await harbour(request, 'real');
+    await open(page);
+    await expect(title(page)).toHaveText('When a patient misses an appointment, what should happen?');
+    const approve = thread(page).getByRole('button', { name: /Approve the brief/ });
+    await expect(approve).toHaveCount(0);   // not ready yet (82% covered)
+    await page.keyboard.press('1');
+    await expect(title(page)).toHaveText(NEXT, { timeout: 30_000 });
+    await expect(approve).toBeVisible();   // that answer made it ready: the card waits under the next question, as the interview goes on
+    const after = await (await request.get(`${MOCK}/projects/harbour/messages`)).json() as unknown[];
+    await question(page).getByRole('button', { name: /^Booked/ }).click();
+    await expect(task(page)).toBeVisible();   // Studio is reading this answer
+    const refused = page.waitForResponse((r) => r.request().method() === 'POST' && r.url().endsWith('/projects/harbour/brief/approve'));
+    await approve.click();
+    expect((await refused).status()).toBe(409);
+    await expect(page.locator('.k-toast')).toHaveText('Studio is still reading your last answer. Approve the brief once it has asked its next question.');
+    // the answer is read and the next question asked, as if nothing had been pressed
+    await expect.poll(async () => ((await (await request.get(`${MOCK}/projects/harbour/messages`)).json()) as unknown[]).length, { timeout: 30_000 }).toBe(after.length + 2);
+    await expect(task(page)).toHaveCount(0, { timeout: 10_000 });
+    let p = await (await request.get(`${MOCK}/projects/harbour`)).json() as { status: string; briefApproved: boolean; briefVersion: number };
+    expect([p.status, p.briefApproved]).toEqual(['DRAFTING', false]);
+    // now it is approved: the brief as the answer left it, one version, and its plan is made
+    await approve.click();
+    await expect.poll(async () => (p = await (await request.get(`${MOCK}/projects/harbour`)).json()).status).toMatch(/^(SPECCING|SPEC_READY)$/);
+    expect([p.briefApproved, p.briefVersion]).toEqual([true, 1]);
+  });
+
   test('a pick made the moment the next question appears is accepted: a run is over once its question is said, and the page does not follow its own turn', async ({ page, request }) => {
     await harbour(request, 'real');
     const events: string[] = [];

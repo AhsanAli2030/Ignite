@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 import { z } from 'zod';
-import { BRIEF_MOVED, PROJECT_ARCHIVED } from 'studio-shared';
+import { BRIEF_MOVED, BRIEF_READING, PROJECT_ARCHIVED } from 'studio-shared';
 import { NO_WORDS, actionFailed, approveFailed, loadFailed, staleFailed, whyFailed } from './failure';
 
 const err = (status: number, message = 'x', extra: object = {}) => ({ status, message, ...extra });
@@ -51,6 +51,7 @@ test('approving the brief: a 409 is "the brief changed" unless the server says t
   expect(approveFailed(err(409, BRIEF_MOVED))).toBe(BRIEF_MOVED);
   expect(approveFailed(err(409, 'Conflict'))).toBe(BRIEF_MOVED);
   expect(approveFailed(err(409, PROJECT_ARCHIVED))).toBe(PROJECT_ARCHIVED);
+  expect(approveFailed(err(409, BRIEF_READING))).toBe(BRIEF_READING);   // Studio is still reading an answer: its own words, not "the brief changed"
   expect(approveFailed(err(400, 'Resolve the blocking items in the brief first'))).toBe('Resolve the blocking items in the brief first.');
   expect(approveFailed(err(500))).toBe('The brief wasn’t approved.');
   expect(approveFailed(err(0))).toBe('Studio isn’t answering. Try again when it is back.');

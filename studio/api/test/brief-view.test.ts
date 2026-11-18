@@ -132,3 +132,23 @@ describe('GET brief: left (a website)', () => {
     expect((await fake('SITE', [row(b)], talk('P', 'purpose')).site()).left).toBe(8);
   });
 });
+
+/* ---------------- the project's approval: the latest version's ---------------- */
+describe('a project’s briefApproved and status', () => {
+  /** The project as the list and the page read it, from its briefs (newest last) and its plan jobs. */
+  const viewOf = async (briefs: ReturnType<typeof row>[], jobs: unknown[]) => {
+    const projects = new ProjectsService({ brief: { count: async () => briefs.filter((b) => b.approvedAt).length } } as never, { isRunning: () => false, reachable: async () => false, hasSnap: () => true, thumb: () => null } as never, {} as never, new InterviewRuns());
+    return projects.view(project('APP') as never, { jobs: jobs as never, brief: briefs[briefs.length - 1] as never, costUsd: 0 });
+  };
+  const plan = (briefVersion: number) => ({ id: 'j1', number: 1, kind: 'SPEC', status: 'PASSED', briefVersion, approvedAt: null, prompt: null, startedAt: now, endedAt: now });
+
+  test('the brief approved and planned: the plan waits for its approval', async () => {
+    const v = await viewOf([row(BRIEFS.harbour, { approvedAt: now })], [plan(1)]);
+    expect([v.status, v.briefApproved, v.briefReady]).toEqual(['SPEC_READY', true, true]);
+  });
+
+  test('the brief changed after its approval (version 2, as an answer read while it was approved made it): not approved, so the page offers to approve version 2', async () => {
+    const v = await viewOf([row(BRIEFS.harbour, { approvedAt: now }), row(BRIEFS.harbour, { version: 2 })], [plan(1)]);
+    expect([v.status, v.briefApproved, v.briefReady, v.briefVersion]).toEqual(['DRAFTING', false, true, 2]);
+  });
+});
