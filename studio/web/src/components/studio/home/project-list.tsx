@@ -5,15 +5,19 @@
  * one next step; the lead (the project being built, else the newest) spans two columns. Live sits on the shelf, smaller.
  * Archived waits behind one quiet button as plain rows (ProjectRow). Newest change first inside each group. Opening
  * Archived does not animate.
+ * While a tile is carried (carry.ts) the list holds still: the polling does not move it or lay its group out again, and what changed
+ * is applied when it is let go. A project that is gone by then goes with a sentence. The tile under the pointer is held the same way: it stays as it
+ * was, in its group, until the pointer goes (a build that ends under the pointer does not take the tile from under it).
  */
-import Link from 'next/link';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Icon } from '@/components/kiln/icon';
-import { tip } from '@/components/kiln/tooltip-attrs';
+import { toast } from '@/components/kiln/toast';
 import type { Project } from '@/lib/mock/studio/schemas';
-import { useDetail } from '@/lib/studio/detail';
-import { homeHref } from '@/lib/studio/views';
-import { Badge, dayOf, edited, ProjectTile, tileState } from './project-tile';
+import { knowList, land, pinnedProject, pendingLanding, useCarried, useReleased } from './carry';
+import { DropTargets } from './drop-targets';
+import { ProjectRow } from './project-row';
+import { ProjectTile, tileState } from './project-tile';
+import './tile.css';
 
 const Head = ({ id, title, n, children }: { id: string; title: string; n: number; children?: React.ReactNode }) => (
   <header className="k-plist__head">
@@ -22,9 +26,23 @@ const Head = ({ id, title, n, children }: { id: string; title: string; n: number
   </header>
 );
 
-export function ProjectList({ projects }: { projects: Project[] }) {
-  const [detail] = useDetail();
+export function ProjectList({ projects: fresh }: { projects: Project[] }) {
   const [open, setOpen] = useState(false);
+  const carried = useCarried();
+  const archivedList = useRef<HTMLUListElement>(null);
+  const [held, setHeld] = useState(fresh);   // the list as it was when a tile was picked up
+  if (!carried && held !== fresh) setHeld(fresh);
+  useReleased();   // the pointer went off a tile the list had changes for
+  useEffect(() => { knowList(fresh); }, [fresh]);
+  const pin = pinnedProject();
+  const projects = carried ? held : pin && fresh.some((p) => p.slug === pin.slug) ? fresh.map((p) => (p.slug === pin.slug ? pin : p)) : fresh;
+  // a tile let go whose project is gone from the list now: it goes, and says so (a tile that is still there has taken its landing)
+  useEffect(() => {
+    const l = !carried && pendingLanding();
+    if (!l) return;
+    land(null);
+    if (!fresh.some((p) => p.slug === l.slug)) toast({ text: `${l.name} was removed.` });
+  }, [carried, fresh]);
   const newest = [...projects].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
   const shelf = newest.filter((p) => tileState(p) === 'live');
   const archived = newest.filter((p) => p.status === 'ARCHIVED');
@@ -32,12 +50,13 @@ export function ProjectList({ projects }: { projects: Project[] }) {
   const hot = rest.find((p) => tileState(p) === 'building');
   const bench = hot ? [hot, ...rest.filter((p) => p !== hot)] : rest;   // the lead (Home's one rule): the piece in the kiln, else the newest
   return (
-    <div className="k-plist">
+    <div className="k-plist s-plist" data-carrying={carried ? '' : undefined}>
+      <DropTargets />
       {bench.length > 0 && (
         <section className="k-plist__group" aria-labelledby="s-home-bench">
           <Head id="s-home-bench" title="In progress" n={bench.length} />
           <ul className="k-plist__bench">
-            {bench.map((p, i) => <li key={p.id} className={i === 0 ? 'k-plist__lead' : undefined}><ProjectTile p={p} i={i} lead={i === 0} /></li>)}
+            {bench.map((p, i) => <li key={p.id} className={i === 0 ? 'k-plist__lead s-tile' : 's-tile'} data-slug={p.slug}><ProjectTile p={p} i={i} lead={i === 0} /></li>)}
           </ul>
         </section>
       )}
@@ -50,22 +69,11 @@ export function ProjectList({ projects }: { projects: Project[] }) {
           )}
         </Head>
         {shelf.length ? (
-          <ul className="k-plist__shelf">{shelf.map((p, i) => <li key={p.id}><ProjectTile p={p} i={bench.length + i} sm /></li>)}</ul>
+          <ul className="k-plist__shelf">{shelf.map((p, i) => <li key={p.id} className="s-tile" data-slug={p.slug}><ProjectTile p={p} i={bench.length + i} sm /></li>)}</ul>
         ) : <p className="k-plist__empty">Nothing live yet</p>}
         {archived.length > 0 && (
-          <ul className="k-prows k-plist__archived" id="s-home-archived" hidden={!open}>
-            {archived.map((p) => (
-              <li key={p.id} className="k-prows__item">
-                <Link className="k-prow k-prow--archived" href={homeHref(p)}>
-                  <span className="k-prow__main">
-                    <span className="k-prow__title"><span className="k-prow__name" data-trunc>{p.name}</span></span>
-                    {p.oneLiner && <span className="k-prow__line" data-trunc>{p.oneLiner}</span>}
-                  </span>
-                  <span className="k-prow__status"><Badge p={p} detail={detail} /></span>
-                  <span className="k-prow__when" {...tip(edited(p.updatedAt))}>{dayOf(p.updatedAt)}</span>
-                </Link>
-              </li>
-            ))}
+          <ul ref={archivedList} className="k-prows k-plist__archived s-archived" id="s-home-archived" hidden={!open}>
+            {archived.map((p) => <ProjectRow key={p.id} p={p} list={archivedList} />)}
           </ul>
         )}
       </section>

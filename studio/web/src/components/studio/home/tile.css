@@ -1,0 +1,88 @@
+/* Home's tiles in the hand: the box a tile or an Archived row is held by (use-tile-hand.ts), its menu (tile-menu.tsx), the thin index of the pages it
+   walks through, the two places a carried tile can be dropped (drop-targets.tsx), and what a build being written does to its tile. Kiln's own tile
+   rules are in kiln.css; home.css lays the page out. */
+
+/* ---------- the box: the list item that holds a tile (or a row) and its menu, which is what the hand carries ---------- */
+.s-tile { position: relative; touch-action: pan-y; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.s-tile[data-lift] { z-index: 5; }   /* above its neighbours while it is held and while it is on its way home */
+/* the hand holds it by capture; Gather, which keeps clear of what covers it, does not take a carried tile for a cover (nor any part of it: a cut name in its picture takes the pointer at rest, home.css) */
+.s-tile[data-carry], .s-tile[data-carry] * { pointer-events: none !important; }
+html:has(.s-plist[data-carrying]), html:has(.s-plist[data-carrying]) * { cursor: grabbing !important; }
+.s-tile[data-pending] { pointer-events: none; }
+/* the hand sets the picture's transform on every frame: Kiln's CSS press (a transition on it) does not run under it */
+.s-tile .s-tile__frame { transition: box-shadow var(--dur-base) ease; }
+.s-tile[data-pick] .s-tile__frame { box-shadow: var(--shadow-overlay); }
+/* carried, a tile is one card: a solid surface behind its whole height, so that its name and status are on something and not on the tiles under them (use-tile-hand.ts moves and swings it as one) */
+.s-tile:not(.s-tile--row)[data-carry]::before {
+  content: ""; position: absolute; z-index: -1; inset: -10px; border-radius: var(--radius-2xl); background: var(--surface-raised);
+  box-shadow: inset 0 0 0 1px var(--line-strong), var(--shadow-overlay); pointer-events: none;
+}
+@media (prefers-reduced-motion: reduce) { .s-tile .s-tile__link:active .s-tile__frame { transform: none; } }
+html:has(.s-plist[data-carrying]) { overflow-x: clip; }   /* a tile carried past the edge does not widen the page */
+
+/* ---------- the menu: a quiet button on hover and on focus; a held press that did not move opens it ---------- */
+.s-tile > .s-tile__menu { position: absolute; top: 8px; right: 8px; z-index: 4; opacity: 0; transition: opacity var(--dur-hover) ease; }
+.s-tile__menu > .s-tile__menubtn { background: var(--surface-raised); color: var(--text-secondary); box-shadow: inset 0 0 0 1px var(--line-strong), var(--shadow-control); }
+@media (hover: hover) and (pointer: fine) {
+  .s-tile:hover > .s-tile__menu { opacity: 1; }
+  .s-tile__menu > .s-tile__menubtn:hover { background: var(--surface-hover); color: var(--ink); }
+}
+.s-tile:has(:focus-visible) > .s-tile__menu, .s-tile > .s-tile__menu:has([aria-expanded="true"]) { opacity: 1; }
+.s-tile:is([data-carry], [data-pick]) > .s-tile__menu { opacity: 0; pointer-events: none; }
+
+/* ---------- the pages: a thin index and the page's name, while the pointer or the arrow keys are looking through them ---------- */
+.s-tile__idx { position: absolute; z-index: 3; left: 8px; right: 8px; bottom: 8px; display: flex; gap: 3px; height: 12px; padding: 4px 5px; border-radius: 6px;
+  background: color-mix(in srgb, var(--stage) 78%, transparent); opacity: 0; pointer-events: none; transition: opacity var(--dur-hover) ease; }
+.s-tile__idx > i { position: relative; flex: 1; height: 4px; border-radius: 2px; background: color-mix(in srgb, var(--stage-ink) 26%, transparent); }
+.s-tile__idx > b { position: absolute; left: 5px; top: 4px; height: 4px; border-radius: 2px; background: var(--stage-ink);
+  width: calc((100% - 10px - (var(--n) - 1) * 3px) / var(--n)); transform: translateX(calc(var(--at) * (100% + 3px))); transition: transform var(--dur-press) var(--ease-out); }
+.s-tile[data-by-key] .s-tile__idx > b { transition: none; }   /* a key does not animate */
+@media (prefers-reduced-motion: reduce) { .s-tile__idx > b { transition: none; } }
+.s-tile__tag { position: absolute; z-index: 3; left: 8px; top: 8px; max-width: calc(100% - 52px); padding: 2px 8px; border-radius: 6px; background: color-mix(in srgb, var(--stage) 82%, transparent);
+  color: var(--stage-ink); font: 500 11px/16px var(--font-sans); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; opacity: 0; pointer-events: none; transition: opacity var(--dur-hover) ease; }
+.s-tile[data-walk] :is(.s-tile__idx, .s-tile__tag), .s-tile:has(.s-tile__link:focus-visible) .s-tile__idx { opacity: 1; }
+@media (hover: none) { .s-tile:not(:has(.s-tile__link:focus-visible)) :is(.s-tile__idx, .s-tile__tag) { display: none; } }   /* not on touch */
+
+/* ---------- an Archived row, held like a tile ---------- */
+.s-archived { overflow: visible; }   /* a row is carried out of its list, and its menu opens over the next row */
+.s-tile--row:first-child .s-row { border-radius: calc(var(--radius-xl) - 1px) calc(var(--radius-xl) - 1px) 0 0; }
+.s-tile--row:last-child .s-row { border-radius: 0 0 calc(var(--radius-xl) - 1px) calc(var(--radius-xl) - 1px); }
+.s-tile--row:only-child .s-row { border-radius: calc(var(--radius-xl) - 1px); }
+.s-tile--row .s-row { position: relative; padding-right: 48px; transition: background-color var(--dur-hover) ease; }
+.s-tile--row > .s-tile__menu { top: 50%; right: 12px; translate: 0 -50%; }
+.s-row__restore { position: absolute; top: 50%; right: 16px; translate: 0 -50%; font: 500 12px/16px var(--font-sans); color: var(--ink); opacity: 0; transition: opacity var(--dur-hover) ease; }
+.s-tile--row[data-out] .s-row__restore { opacity: 1; }
+.s-tile--row[data-out] :is(.s-row__when, .s-row__status) { visibility: hidden; }
+.s-tile--row[data-carry] .s-row { background: var(--surface-raised); border-radius: var(--radius-xl); box-shadow: var(--shadow-overlay); }
+
+/* ---------- the two places a carried tile is dropped ----------
+   The tray is above the page (under the bar, Gather and the toasts): a tile carried onto it goes in behind its front edge, as into a box. */
+.s-tray { position: fixed; z-index: 8; left: 50%; bottom: 0; display: flex; align-items: center; justify-content: center; gap: 8px; width: min(520px, calc(100% - 32px)); height: 72px;
+  padding-bottom: env(safe-area-inset-bottom); border-radius: var(--radius-2xl) var(--radius-2xl) 0 0; background: var(--surface-raised); box-shadow: inset 0 0 0 1px var(--line-strong), var(--shadow-overlay);
+  color: var(--text-secondary); font: 500 13px/18px var(--font-sans); pointer-events: none; visibility: hidden; transform: translate(-50%, 100%);
+  transition: transform var(--dur-exit) var(--ease-out), box-shadow var(--dur-hover) ease, color var(--dur-hover) ease, background-color var(--dur-hover) ease, visibility 0s linear var(--dur-exit); }
+.s-tray[data-up] { visibility: visible; transform: translate(-50%, 0); transition: transform var(--dur-enter) var(--ease-drawer), box-shadow var(--dur-hover) ease, color var(--dur-hover) ease, background-color var(--dur-hover) ease, visibility 0s; }
+.s-tray[data-over] { background: var(--surface-hover); color: var(--ink); box-shadow: inset 0 0 0 1.5px var(--ink), var(--shadow-overlay); }
+.s-ring { position: fixed; z-index: 29; left: 0; top: 0; border-radius: 50%; outline: 1.5px dashed var(--line-control); pointer-events: none; opacity: 0; transition: opacity var(--dur-base) ease, outline-color var(--dur-hover) ease; }
+.s-ring[data-up] { opacity: 1; }
+.s-ring[data-over] { outline-style: solid; outline-color: var(--ink); }
+@media (prefers-reduced-motion: reduce) {
+  .s-tray, .s-tray[data-up] { transform: translate(-50%, 0); transition: opacity var(--dur-base) ease, visibility 0s linear var(--dur-base); opacity: 0; }
+  .s-tray[data-up] { opacity: 1; transition: opacity var(--dur-base) ease, visibility 0s; }
+}
+
+/* ---------- a build being written: the next page lands, and the place being written carries a white-hot line ----------
+   The only heat among the tiles (with the ember edge Kiln gives the tile and the part): the line is on the part in the kiln and goes with it, when the part is
+   written and when the build ends. It sits on the part's lower edge, half over the stage, where a light app's page does not hide it. */
+@keyframes s-tile-land { from { opacity: 0; transform: translateY(8px); } }
+@keyframes s-tile-fade { from { opacity: 0; } }
+@keyframes s-tile-write { from { transform: scaleX(0); } }
+.s-home-pg--land { animation: s-tile-land var(--dur-enter) var(--ease-out) both; }
+.s-home-pg--kiln .s-build-part[data-b="hot"]::before {
+  content: ""; position: absolute; z-index: 1; left: calc(-1px / var(--s)); right: calc(-1px / var(--s)); bottom: calc(-2px / var(--s)); height: calc(2px / var(--s)); border-radius: calc(1px / var(--s));
+  background: var(--spark); transform-origin: 0 50%; pointer-events: none; animation: s-tile-write var(--dur-enter) var(--ease-out) both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .s-home-pg--land { animation-name: s-tile-fade; }
+  .s-home-pg--kiln .s-build-part[data-b="hot"]::before { animation: none; }
+}

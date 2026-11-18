@@ -40,7 +40,8 @@ export function seen(el: Element, chain = scrollersOf(el)): boolean {
   return r.top > b.t + 30 && r.top < b.b + 10 && r.right > b.l + 20 && r.left < b.r - 20;
 }
 
-const NOT_ITS_OWN = (e: Element) => !e.closest('.k-creature-layer') && e !== document.documentElement && e !== document.body;
+/* (a dialog and its scrim, the command menu: they are a layer above the creature, which stays where it stands under them. Only what is on the page with it is in its way) */
+const NOT_ITS_OWN = (e: Element) => !e.closest('.k-creature-layer, .k-dialog, .k-cmdk, .k-cmdk__scrim') && e !== document.documentElement && e !== document.body;
 let range: Range | null = null;
 
 /** Text or a control is drawn at this point (a control the perch is in is its seat, not in the way). */

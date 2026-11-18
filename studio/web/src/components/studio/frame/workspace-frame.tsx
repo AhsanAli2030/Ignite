@@ -1,6 +1,7 @@
 'use client';
 
 import { CinderSays } from '@/components/studio/cinder-says';
+import { seen } from '@/components/studio/home/since';
 import { useQueryClient } from '@tanstack/react-query';
 import dynamic from 'next/dynamic';
 import { useRouter, useSearchParams } from 'next/navigation';
@@ -121,6 +122,7 @@ export function WorkspaceFrame({ slug }: { slug: string }) {
   const projectRead = useProject(slug);
   const { data: p, error } = projectRead;
   const why = error ? whyFailed(error) : null;
+  useEffect(() => { if (p) seen(p); }, [p]);   // Home's "Since you were here" compares each project with how it was when it was last open: this is the one place that says so
   // no such project (it was never here, or it was deleted while it was open), or a project that has since been closed to the person: a project that was open is no longer one
   const lost = why === 'gone' || (!!p && why === 'forbidden');
   const blocked = (!p && !!error) || lost;   // no project to work on: the frame says so in place of its panes

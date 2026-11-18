@@ -401,6 +401,7 @@ test.describe('Home', () => {
   test('(Review Focus 1) a 60-character name is cut in its tile and shown whole in its tooltip', async ({ page }) => {
     const name = 'Fieldnote Site Inspections and Defect Signoff for Quayside Q';
     expect(name).toHaveLength(60);
+    await page.setViewportSize({ width: 1440, height: 1100 });   // the tile is whole on screen: a scroll puts a tooltip away, and nothing here is about scrolling
     await page.route(`**${MOCK}/projects`, async (r) => {
       if (r.request().method() !== 'GET') return r.fallback();
       const res = await r.fetch();
@@ -496,6 +497,83 @@ test.describe('the first visit', () => {
     await expect(page.locator('.k-cinder-layer')).toHaveCount(1);
     await expect.poll(() => page.evaluate(() => (window.Kiln.cinder.live().state().perch as Element | null)?.matches('.k-hstart .k-composer') ?? false)).toBe(true);
     expect(errors).toEqual([]);
+  });
+});
+
+test.describe('⌘K on Home and Settings', () => {
+  const cmdk = (page: Page) => page.getByRole('dialog', { name: 'Command menu' });
+  const option = (page: Page, name: string | RegExp) => cmdk(page).getByRole('option', { name });
+
+  test('a first visit: ⌘K and Search open the menu; it starts something new, switches Technical and the theme; Esc gives the focus back', async ({ page }) => {
+    const errors = consoleErrors(page);
+    await page.route(`**${MOCK}/projects`, (r) => (r.request().method() === 'GET' ? r.fulfill({ json: [] }) : r.fallback()));
+    await page.goto('/');
+    await expect(input(page)).toBeFocused();
+    await page.keyboard.press('ControlOrMeta+K');
+    await expect(cmdk(page)).toBeVisible();
+    await expect(option(page, 'Start something new')).toBeVisible();
+    await expect(option(page, /^Switch to Technical/)).toBeVisible();
+    await expect(option(page, 'Use the light theme')).toBeVisible();
+    await expect(cmdk(page).getByText('Projects', { exact: true })).toHaveCount(0);   // there are none: no empty group
+    await page.keyboard.press('Escape');
+    await expect(cmdk(page)).toBeHidden();
+    await expect(input(page)).toBeFocused();   // the focus is back where it was
+    await expect(input(page)).toHaveValue('');   // and the K was not typed
+    // the button in the page's head, with its shortcut in its tooltip
+    await page.getByRole('button', { name: 'Search', exact: true }).click();
+    await expect(cmdk(page)).toBeVisible();
+    await page.keyboard.type('technical');
+    await page.keyboard.press('Enter');
+    await expect(cmdk(page)).toBeHidden();
+    await expect(page.locator('html')).toHaveAttribute('data-view', 'technical');
+    await page.keyboard.press('ControlOrMeta+K');
+    await page.keyboard.type('light');
+    await page.keyboard.press('Enter');
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+    // start something new: the composer has the focus, wherever it was
+    await page.getByRole('button', { name: 'Account' }).focus();
+    await page.keyboard.press('ControlOrMeta+K');
+    await page.keyboard.type('start');
+    await page.keyboard.press('Enter');
+    await expect(cmdk(page)).toBeHidden();
+    await expect(input(page)).toBeFocused();
+    // ⌘K again closes it; what matches nothing says so
+    await page.keyboard.press('ControlOrMeta+K');
+    await expect(cmdk(page)).toBeVisible();
+    await page.keyboard.press('ControlOrMeta+K');
+    await expect(cmdk(page)).toBeHidden();
+    await page.keyboard.press('ControlOrMeta+K');
+    await page.keyboard.type('invoce');
+    await expect(cmdk(page).getByRole('status')).toHaveText('No commands match “invoce”');
+    await page.keyboard.press('Escape');
+    expect(errors).toEqual([]);
+  });
+
+  test('with projects: every project that is not archived is in the menu, and choosing one opens it; the account menu has Search too', async ({ page, request }) => {
+    const ps = await projects(request), open = ps.filter((p) => p.status !== 'ARCHIVED'), gone = ps.filter((p) => p.status === 'ARCHIVED');
+    await page.goto('/');
+    await expect(page.locator('.k-plist')).toBeVisible();
+    await page.getByRole('button', { name: 'Account' }).click();
+    await page.getByRole('menuitem', { name: /^Search/ }).click();
+    await expect(cmdk(page)).toBeVisible();
+    for (const p of open) await expect(option(page, new RegExp(`^${p.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`))).toHaveCount(1);
+    for (const p of gone) await expect(cmdk(page).getByRole('option').filter({ hasText: p.name })).toHaveCount(0);
+    const pick = open.find((p) => p.slug === 'harbour') ?? open[0];
+    await page.keyboard.type(pick.name);
+    await page.keyboard.press('Enter');
+    await expect(page).toHaveURL(new RegExp(`/p/${pick.slug}(\\?|$)`));
+  });
+
+  test('on Settings: the same menu, and it goes Home', async ({ page }) => {
+    await page.goto('/settings');
+    await expect(page.getByRole('button', { name: 'Search', exact: true })).toBeVisible();
+    await page.keyboard.press('ControlOrMeta+K');
+    await expect(option(page, 'Go to Home')).toBeVisible();
+    await expect(option(page, 'Open Settings')).toHaveCount(0);   // it is where the person is
+    await page.keyboard.type('go to home');
+    await page.keyboard.press('Enter');
+    await expect(page).toHaveURL(/\/$/);
+    await expect(input(page)).toBeVisible();
   });
 });
 

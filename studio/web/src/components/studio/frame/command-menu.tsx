@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, type KeyboardEvent, type ReactNode } from 'react';
-import { useRouter } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import { useTheme } from 'next-themes';
 import { Command, useCommandState } from 'cmdk';
 import { toast } from '@/components/kiln/toast';
@@ -9,7 +9,9 @@ import { Icon } from '@/components/kiln/icon';
 import { Kbds } from '@/components/kiln/kbd';
 import { useApproveBrief, useApproveSpec, useJobAction, useJobs, useProjects } from '@/lib/studio/api';
 import { actionFailed } from '@/lib/studio/failure';
-import { useDetail } from '@/lib/studio/detail';
+import type { Project } from '@/lib/mock/studio/schemas';
+import { useDetail, type Detail } from '@/lib/studio/detail';
+import { useAuthStore } from '@/lib/stores';
 import { homeHref, statusWords, viewLocks, VIEWS, type View } from '@/lib/studio/views';
 import { useWorkspace } from './workspace-frame';
 
@@ -32,6 +34,82 @@ function Empty({ q }: { q: string }) {
   return none ? <div className="k-cmdk__empty" role="status">No commands match “<b>{q}</b>”</div> : null;
 }
 
+/** The menu closes, and the focus goes back to where it was when the menu opened (read before the input takes it). */
+function useClose(onClose: () => void) {
+  const [opener] = useState(() => document.activeElement);
+  return () => {
+    onClose();
+    if (opener instanceof HTMLElement && opener.isConnected) opener.focus({ preventScroll: true });
+  };
+}
+
+/** The menu's frame: the scrim, the input, the list and the line for no match. Esc closes; Tab keeps the focus in the input. */
+function Frame({ close, children }: { close: () => void; children: ReactNode }) {
+  const [q, setQ] = useState('');
+  const onKeyDown = (e: KeyboardEvent) => {
+    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); }
+    else if (e.key === 'Tab') e.preventDefault();   // focus stays in the input
+  };
+  return (
+    <>
+      <div className="k-cmdk__scrim" onClick={close} />
+      <Command className="k-cmdk" role="dialog" aria-modal="true" aria-label="Command menu" label="Type a command or search" vimBindings={false} onKeyDown={onKeyDown}>
+        <div className="k-cmdk__input">
+          <Icon name="magnifying-glass" />
+          <Command.Input autoFocus placeholder="Type a command or search" value={q} onValueChange={setQ} />
+        </div>
+        <Command.List className="k-cmdk__list" label="Commands" data-q={q ? '' : undefined}>
+          {children}
+          <Empty q={q} />
+        </Command.List>
+      </Command>
+    </>
+  );
+}
+
+const Projects = ({ projects, detail, open }: { projects: Project[]; detail: Detail; open: (p: Project) => void }) => projects.length > 0 && (
+  <Command.Group heading={<div className="k-cmdk__group">Projects</div>}>
+    {projects.map((x) => (
+      <Row key={x.slug} icon={<span className={DOT[statusWords(x, detail).tone]} aria-hidden="true" />} label={x.name} end={statusWords(x, detail).label} onSelect={() => open(x)} />
+    ))}
+  </Command.Group>
+);
+
+/**
+ * ⌘K on Home and Settings, where there is no project: start something new, Simple/Technical, the theme, Settings (admins), and every project that is not archived.
+ * The same menu as a workspace's, with the rows that make sense here.
+ */
+export function PageCommandMenu({ open, onClose }: { open: boolean; onClose: () => void }) {
+  if (!open) return null;
+  return <PageMenu onClose={onClose} />;
+}
+
+function PageMenu({ onClose }: { onClose: () => void }) {
+  const [detail, setDetail] = useDetail();
+  const { resolvedTheme, setTheme } = useTheme();
+  const { data: projects } = useProjects();
+  const { hasRole } = useAuthStore();
+  const router = useRouter();
+  const path = usePathname();
+  const close = useClose(onClose);
+  const run = (f: () => unknown) => () => { close(); void f(); };
+  // on Home the composer is there to be written in (after the menu has given the focus back); from anywhere else, Home is where it is
+  const start = () => { const box = document.querySelector<HTMLElement>('.k-hstart .k-composer__input'); if (path === '/' && box) box.focus(); else router.push('/'); };
+  return (
+    <Frame close={close}>
+      <Command.Group heading={<div className="k-cmdk__group">Actions</div>}>
+        <Row icon="plus" label="Start something new" onSelect={run(start)} />
+        <Row icon="eye" label={detail === 'technical' ? 'Switch to Simple' : 'Switch to Technical'} end={<Kbds keys={['⇧', '⌘', 'T']} />} onSelect={run(() => setDetail(detail === 'technical' ? 'simple' : 'technical'))} />
+        <Row icon={resolvedTheme === 'light' ? 'moon' : 'sun'} label={resolvedTheme === 'light' ? 'Use the dark theme' : 'Use the light theme'} onSelect={run(() => setTheme(resolvedTheme === 'light' ? 'dark' : 'light'))} />
+        {path !== '/' && <Row icon="house" label="Go to Home" onSelect={run(() => router.push('/'))} />}
+        {path !== '/characters' && <Row icon="user-circle" label="Choose your character" onSelect={run(() => router.push('/characters'))} />}
+        {hasRole('ADMIN') && path !== '/settings' && <Row icon="gear-six" label="Open Settings" onSelect={run(() => router.push('/settings'))} />}
+      </Command.Group>
+      <Projects projects={(projects ?? []).filter((x) => x.status !== 'ARCHIVED')} detail={detail} open={(x) => run(() => router.push(homeHref(x)))()} />
+    </Frame>
+  );
+}
+
 /**
  * ⌘K (Kiln CommandMenu over cmdk): views, approve and stop when there is something to approve or stop, point at something while the
  * composer is on, Simple/Technical, the theme, swap sides, other projects. Opens and closes with no motion; Esc closes and gives focus back.
@@ -51,12 +129,7 @@ function Menu({ onClose }: { onClose: () => void }) {
   const approveSpec = useApproveSpec(slug);
   const jobAction = useJobAction(slug);
   const router = useRouter();
-  const [q, setQ] = useState('');
-  const [opener] = useState(() => document.activeElement);   // read before the input takes focus
-  const close = () => {
-    onClose();
-    if (opener instanceof HTMLElement && opener.isConnected) opener.focus({ preventScroll: true });
-  };
+  const close = useClose(onClose);
   /** The menu closes (and unmounts) as it runs, and a mutation's per-call callbacks do not run once its component is gone: the follow-ups ride on the promise. */
   const run = (f: () => unknown) => () => { close(); void f(); };
   const locks = p ? viewLocks(p) : {};
@@ -78,36 +151,15 @@ function Menu({ onClose }: { onClose: () => void }) {
   ].filter(Boolean);
   const others = (projects ?? []).filter((x) => x.slug !== slug && x.status !== 'ARCHIVED');
 
-  const onKeyDown = (e: KeyboardEvent) => {
-    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); }
-    else if (e.key === 'Tab') e.preventDefault();   // focus stays in the input
-  };
-
   return (
-    <>
-      <div className="k-cmdk__scrim" onClick={close} />
-      <Command className="k-cmdk" role="dialog" aria-modal="true" aria-label="Command menu" label="Type a command or search" vimBindings={false} onKeyDown={onKeyDown}>
-        <div className="k-cmdk__input">
-          <Icon name="magnifying-glass" />
-          <Command.Input autoFocus placeholder="Type a command or search" value={q} onValueChange={setQ} />
-        </div>
-        <Command.List className="k-cmdk__list" label="Commands" data-q={q ? '' : undefined}>
-          <Command.Group heading={<div className="k-cmdk__group">Actions</div>}>{actions}</Command.Group>
-          <Command.Group heading={<div className="k-cmdk__group">Views</div>}>
-            {VIEWS.map((v) => (
-              <Row key={v} icon={ICON[v]} label={p?.kind === 'SITE' && v === 'app' ? 'Open the site' : OPEN[v]} disabled={locks[v]} onSelect={run(() => setView(v))} />
-            ))}
-          </Command.Group>
-          {others.length > 0 && (
-            <Command.Group heading={<div className="k-cmdk__group">Projects</div>}>
-              {others.map((x) => (
-                <Row key={x.slug} icon={<span className={DOT[statusWords(x, detail).tone]} aria-hidden="true" />} label={x.name} end={statusWords(x, detail).label} onSelect={run(() => router.push(homeHref(x)))} />
-              ))}
-            </Command.Group>
-          )}
-          <Empty q={q} />
-        </Command.List>
-      </Command>
-    </>
+    <Frame close={close}>
+      <Command.Group heading={<div className="k-cmdk__group">Actions</div>}>{actions}</Command.Group>
+      <Command.Group heading={<div className="k-cmdk__group">Views</div>}>
+        {VIEWS.map((v) => (
+          <Row key={v} icon={ICON[v]} label={p?.kind === 'SITE' && v === 'app' ? 'Open the site' : OPEN[v]} disabled={locks[v]} onSelect={run(() => setView(v))} />
+        ))}
+      </Command.Group>
+      <Projects projects={others} detail={detail} open={(x) => run(() => router.push(homeHref(x)))()} />
+    </Frame>
   );
 }

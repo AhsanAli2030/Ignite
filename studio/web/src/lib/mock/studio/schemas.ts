@@ -22,7 +22,11 @@ export const projectSchema = z.object({
   coverage: z.number(),
   briefVersion: z.number(),
   /** The newest build: `id` and `startedAt` (null until it starts) let the lead's tile follow its stream and tick its clock. */
-  lastBuild: z.object({ id: z.string(), number: z.number(), status: jobStatus, startedAt: z.string().nullable(), endedAt: z.string().nullable() }).nullable(),
+  lastBuild: z.object({
+    id: z.string(), number: z.number(), status: jobStatus, startedAt: z.string().nullable(), endedAt: z.string().nullable(),
+    /** Where a build that failed or was stopped got to: the page it stopped at (null: it stopped before or between pages) and how many of the plan's pages were made. On the list only. */
+    stop: z.object({ page: z.string().nullable(), ready: z.number(), total: z.number() }).nullable().optional(),
+  }).nullable(),
   preview: z.object({
     webUrl: z.string(),
     awake: z.boolean(),
@@ -48,6 +52,8 @@ export const projectSchema = z.object({
   updatedAt: z.string(),
   /** What the tile on Home draws (studio-shared `tilePicture`); on the list only. Not parsed here: a malformed one is caught by the tile and draws its sketch. */
   picture: z.custom<TilePicture>().nullable().optional(),
+  /** The pages of a built app that have a picture of their own (`GET /projects/:slug/shots/:id`), in the app's order: the page's id, its name and the API path of its picture. On the list only: a tile walks through them. */
+  shots: z.array(z.object({ id: z.string(), name: z.string(), url: z.string() })).optional(),
 });
 
 export const messageSchema = z.object({

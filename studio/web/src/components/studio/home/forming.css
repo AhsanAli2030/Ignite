@@ -1,0 +1,141 @@
+/* The first read, drawn (spec 2026-11-17-studio-home-alive-design.md §2, §3): the words marked in the composer, and the piece, the sketch that forms from them on a plate of glass.
+   Heat is only on what is being made now: a word the moment it is understood, a part as it lands and the glass under it. Each cools over Kiln's cooling time. */
+
+/* ---------- the composer's words, marked: a layer behind the textarea that sets the same text in the same box ---------- */
+.s-fr-field { position: relative; display: block; }
+.s-fr-field > .s-fr-input { position: relative; z-index: 1; display: block; }
+.s-fr-marks {
+  position: absolute; inset: 0; z-index: 0; overflow: hidden; pointer-events: none; padding-right: var(--s-fr-sb, 0px);
+  margin: 0; border: 0; color: transparent; font: 400 14px/22px var(--font-sans); letter-spacing: normal; text-align: start; text-indent: 0;
+  white-space: pre-wrap; overflow-wrap: break-word; word-break: normal; tab-size: 8;
+}
+/* a mark draws no box of its own (no padding, border or margin: it would move the words off the textarea's), only an underline and a ground */
+.s-fr-marks > mark {
+  color: transparent; background: transparent; border-radius: 2px; box-shadow: inset 0 -1.5px 0 var(--line-control);
+  transition: box-shadow var(--dur-cool) var(--ease-cool), background-color var(--dur-cool) var(--ease-cool);
+}
+.s-fr-marks > mark[data-hot] { background: var(--ember-soft); box-shadow: inset 0 -2px 0 var(--ember); transition: none; }
+@media (prefers-reduced-motion: reduce) { .s-fr-marks > mark { transition: background-color var(--dur-cool) ease; } }
+
+/* ---------- the piece ---------- */
+/* it fills the column it is put in (its height is the column's; with none given, 260px) */
+.s-fr-piece { display: flex; flex-direction: column; gap: var(--space-3); width: 100%; height: 100%; min-height: 260px; min-width: 0; }
+.s-fr-stage { position: relative; flex: 1; min-height: 0; perspective: 900px; overflow-x: clip; }
+.s-fr-stage[data-scroll] { overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin;
+  /* where it is cut it fades (fitSheet sets how far, as far as there is more to scroll to): no row is ever cut off hard */
+  mask-image: linear-gradient(to bottom, transparent, #000 var(--fade-t, 0px), #000 calc(100% - var(--fade-b, 0px)), transparent); }
+/* a stage that grows (--s-grow, set where the piece has no column of its own: home.css, since.css) is as tall as fitSheet says, and gets there on a transition */
+.s-fr-stage[data-grow] { flex: none; height: var(--s-stage-h, 0px); transition: height var(--dur-enter) var(--ease-out); }
+@media (prefers-reduced-motion: reduce) { .s-fr-stage[data-grow] { transition: none; } }
+.s-fr-lean { position: absolute; inset: 0; }
+.s-fr-stage[data-scroll] > .s-fr-lean { position: relative; min-height: 100%; }
+.s-fr-sheet {
+  --s: 1; position: absolute; left: 50%; top: 50%; display: flex; flex-direction: column; align-items: center; gap: 14px; padding: calc(var(--space-4) + 1.5px);
+  transform: translate(-50%, -50%) scale(var(--s)); transform-origin: 50% 50%; transition: transform var(--dur-enter) var(--ease-out), opacity var(--dur-enter) ease;
+}
+/* the plate: glass, drawn by glass.ts on a canvas under the parts (as large as the plate and its shadow, about the sheet's middle). Dark in both themes, like the character:
+   the parts on it are set in the stage's colours, whatever the theme. Its shadow is lighter on a light page */
+.s-fr-sheet, .s-fr-flier {
+  --surface: rgba(9, 9, 10, .66); --line: var(--stage-line); --line-strong: color-mix(in srgb, var(--stage-ink) 22%, transparent); --line-control: color-mix(in srgb, var(--stage-ink) 40%, transparent);
+  --text-secondary: var(--stage-text); --text-muted: var(--stage-muted); --ember-text: #ffe2cc;
+}
+.s-fr-piece { --s-fr-shade: .7; }
+[data-theme="light"] .s-fr-piece { --s-fr-shade: .2; }
+/* (centred by layout, not by a transform: a stage that scrolls counts where the canvas is laid out, and would scroll far past the sheet) */
+.s-fr-glass { position: absolute; inset: 0; z-index: -1; display: flex; align-items: center; justify-content: center; pointer-events: none; }
+.s-fr-glass > canvas { display: block; flex: none; }
+.s-fr-sheet[data-flat] > .s-fr-glass { display: none; }
+/* where no glass can be drawn (no WebGL, or it was lost): a flat plate, its own layer, so that it can grow and shrink as the sheet does (a transform, from the old size to the new) */
+.s-fr-sheet[data-flat]::before {
+  content: ""; position: absolute; inset: 0; z-index: -1; border-radius: 20px; background: #17171b;
+  box-shadow: inset 0 0 0 1px rgba(170, 180, 200, .22), inset 0 1px 0 0 rgba(170, 180, 200, .3), 0 12px 26px -8px rgba(0, 0, 0, var(--s-fr-shade));
+  transform: var(--edge, none); transition: transform var(--dur-enter) var(--ease-out);
+}
+.s-fr-sheet[data-flip]::before { transition: none; }
+.s-fr-stage[data-scroll] .s-fr-sheet { top: 0; transform: translate(-50%, 0) scale(var(--s)); transform-origin: 50% 0; }
+.s-fr-stage[data-still] .s-fr-sheet, .s-fr-stage[data-still] .s-fr-sheet::before { transition: none; }   /* the column is being resized: the sheet follows it, it does not chase it */
+/* nothing understood: no plate (Home gives the piece no room then: home.css, since.css). Studio reading is not drawn here: the glass warms (glass.ts) and the character listens */
+.s-fr-sheet[data-empty] { opacity: 0; transition-duration: var(--dur-exit); }
+.s-fr-piece[data-starting] .s-fr-sheet { opacity: .55; }
+
+.s-fr-row { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.s-fr-pages { display: grid; grid-template-columns: repeat(var(--cols, 3), 112px); justify-content: center; gap: 12px 10px; margin: 0; padding: 0; list-style: none; }
+.s-fr-pagemore { display: flex; align-items: center; justify-content: center; width: 112px; height: 84px; }   /* the pages left over: a cell of the grid, the height of a page's picture */
+
+/* a part (a chip or a page with its name): hidden while it travels, hot where it lands, then cool */
+.s-fr-part { --heat: 0; transition: opacity var(--dur-enter) ease; }
+.s-fr-part[data-state="wait"], .s-fr-part[data-state="fly"] { visibility: hidden; }
+.s-fr-part[data-state="out"] { opacity: 0; transform: scale(.92); transition: opacity var(--dur-exit) ease, transform var(--dur-exit) var(--ease-out); }
+@media (prefers-reduced-motion: reduce) { .s-fr-part[data-state="wait"] { visibility: visible; opacity: 0; } .s-fr-part[data-state="out"] { transform: none; } }
+
+.s-fr-chip {
+  display: inline-flex; align-items: center; gap: 6px; height: 26px; max-width: 100%; padding: 0 10px 0 7px; border-radius: 13px;
+  background: var(--surface); box-shadow: inset 0 0 0 1px var(--line-strong); color: var(--text-secondary); font: 500 13px/16px var(--font-sans);
+  transition: box-shadow var(--dur-cool) var(--ease-cool), background-color var(--dur-cool) var(--ease-cool), color var(--dur-cool) var(--ease-cool);
+}
+.s-fr-chip[data-group="record"] { border-radius: var(--radius-sm); }
+.s-fr-chip > .s-fr-chip__i { flex: none; width: 14px; height: 14px; color: var(--text-muted); transition: color var(--dur-cool) var(--ease-cool); }
+.s-fr-chip > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.s-fr-more { color: var(--text-muted); background: transparent; box-shadow: inset 0 0 0 1px var(--line); padding-left: 10px; }
+
+.s-fr-page { display: flex; flex-direction: column; align-items: center; gap: 4px; width: 112px; }
+.s-fr-name { max-width: 112px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 500 13px/16px var(--font-sans); color: var(--text-secondary); transition: color var(--dur-cool) var(--ease-cool); }
+
+[data-hot] > .s-fr-chip { background: rgba(48, 16, 4, .78); box-shadow: inset 0 0 0 1px var(--ember); color: var(--ember-text); transition-duration: 90ms; }
+[data-hot] > .s-fr-chip > .s-fr-chip__i { color: var(--ember-text); }
+[data-hot] > .s-fr-name { color: var(--ember-text); transition-duration: 90ms; }
+
+/* a page, drawn by its shape at 112 by 84: bars where words go, outlines where things sit */
+.s-fr-pic {
+  position: relative; display: grid; align-content: start; gap: 5px; width: 112px; height: 84px; padding: 8px; overflow: hidden; border-radius: var(--radius-sm); background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--line-strong); transition: box-shadow var(--dur-cool) var(--ease-cool), background-color var(--dur-cool) var(--ease-cool);
+}
+.s-fr-pic > b { display: block; height: 6px; width: 38%; border-radius: 3px; background: var(--line-control); }
+.s-fr-pic i, .s-fr-pic u, .s-fr-pic s { display: block; border-radius: 3px; background: var(--line-strong); text-decoration: none; }
+[data-hot] > .s-fr-pic { background: rgba(48, 16, 4, .78); box-shadow: inset 0 0 0 1px var(--ember); transition-duration: 90ms; }
+
+.s-fr-pic[data-shape="list"] > i { position: relative; height: 6px; margin-left: 12px; }
+.s-fr-pic[data-shape="list"] > i::before { content: ""; position: absolute; left: -12px; top: 0; width: 6px; height: 6px; border-radius: 50%; background: var(--line-control); }
+.s-fr-pic[data-shape="list"] > i:nth-of-type(2n) { width: 74%; }
+.s-fr-pic[data-shape="list"] > i:nth-of-type(3n) { width: 58%; }
+.s-fr-pic[data-shape="calendar"] { grid-template-columns: repeat(5, 1fr); gap: 3px 4px; }
+.s-fr-pic[data-shape="calendar"] > b { grid-column: 1 / -1; margin-bottom: 2px; }
+.s-fr-pic[data-shape="calendar"] > i { height: 13px; background: transparent; box-shadow: inset 0 0 0 1px var(--line-strong); }
+.s-fr-pic[data-shape="calendar"] > i:nth-of-type(7n + 3), .s-fr-pic[data-shape="calendar"] > i:nth-of-type(5n + 1) { background: var(--line); }
+.s-fr-pic[data-shape="form"] > i { height: 4px; width: 30%; background: var(--line-control); }
+.s-fr-pic[data-shape="form"] > i:nth-of-type(2n) { height: 11px; width: 100%; background: transparent; box-shadow: inset 0 0 0 1px var(--line-strong); }
+.s-fr-pic[data-shape="form"] > u { height: 10px; width: 36%; margin-top: 1px; background: var(--line-control); }
+.s-fr-pic[data-shape="detail"] { grid-template-columns: 40% 1fr; gap: 5px 8px; }
+.s-fr-pic[data-shape="detail"] > b { grid-column: 1 / -1; }
+.s-fr-pic[data-shape="detail"] > s { grid-row: span 3; height: 34px; background: transparent; box-shadow: inset 0 0 0 1px var(--line-strong); }
+.s-fr-pic[data-shape="detail"] > i { height: 5px; }
+.s-fr-pic[data-shape="detail"] > i:nth-of-type(n + 4) { grid-column: 1 / -1; }
+.s-fr-pic[data-shape="board"] { grid-template-columns: repeat(3, 1fr); gap: 5px 5px; }
+.s-fr-pic[data-shape="board"] > b { grid-column: 1 / -1; }
+.s-fr-pic[data-shape="board"] > span { display: grid; align-content: start; gap: 4px; }
+.s-fr-pic[data-shape="board"] > span > i { height: 12px; background: transparent; box-shadow: inset 0 0 0 1px var(--line-strong); }
+.s-fr-pic[data-shape="dashboard"] { grid-template-columns: repeat(3, 1fr); gap: 5px; }
+.s-fr-pic[data-shape="dashboard"] > b { grid-column: 1 / -1; }
+.s-fr-pic[data-shape="dashboard"] > u { height: 15px; background: transparent; box-shadow: inset 0 0 0 1px var(--line-strong); }
+.s-fr-pic[data-shape="dashboard"] > span { grid-column: 1 / -1; display: flex; align-items: flex-end; gap: 4px; height: 28px; }
+.s-fr-pic[data-shape="dashboard"] > span > i { flex: 1; border-radius: 2px 2px 0 0; background: var(--line-control); }
+.s-fr-pic[data-shape="page"] > s { height: 24px; background: transparent; box-shadow: inset 0 0 0 1px var(--line-strong); }
+.s-fr-pic[data-shape="page"] > i { height: 5px; }
+.s-fr-pic[data-shape="page"] > i:nth-of-type(2) { width: 72%; }
+
+/* what travels from its word to its place: the same part, in a layer of its own, so no column can cut it */
+.s-fr-fliers { position: fixed; inset: 0; z-index: calc(var(--layer-cinder, 30) - 1); pointer-events: none; }
+.s-fr-flier { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+.s-fr-flier .s-fr-part { transition: none; }
+
+/* (it keeps under the sheet, which is centred in a stage that may be taller: piece.tsx `--s-slack`) */
+.s-fr-note { margin: 0; text-align: center; text-wrap: balance; font: 400 12px/16px var(--font-sans); color: var(--text-muted); transform: translateY(calc(-1 * var(--s-slack, 0px))); transition: transform var(--dur-enter) var(--ease-out); }
+.s-fr-stage[data-still] + .s-fr-note { transition: none; }
+@media (prefers-reduced-motion: reduce) { .s-fr-note { transition: none; } }
+
+/* ---------- the starter ideas: they lean, press and can be carried to the composer ---------- */
+.s-fr-idea { touch-action: pan-y; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; cursor: grab; transform-origin: 50% 40%; }
+.s-fr-idea[data-grab] { cursor: grabbing; }
+.s-fr-idea[data-grab] { position: relative; z-index: 2; }
+.s-fr-idea:active .s-fr-idea__frame { transform: none; }   /* the press is the idea's own (a spring), not Kiln's */
+.s-fr-idea[data-lift] .s-fr-idea__frame { box-shadow: var(--shadow-overlay); }

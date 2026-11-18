@@ -1,6 +1,8 @@
 'use client';
 
 import { useLayoutEffect, useSyncExternalStore } from 'react';
+import type { CreatureLive } from '@/creature';
+import { onCharacter, readCharacter, type Character } from '@/lib/studio/character';
 import { makeCharacter } from './character';
 
 /** The page's character, with Kiln's live Cinder interface (window.Kiln.cinder.live): see studio/design/kiln/project/components/Cinder/README.md. */
@@ -28,8 +30,29 @@ const subscribe = (f: () => void) => { subs.add(f); return () => { subs.delete(f
 export const liveCinderShown = () => !!document.querySelector('.k-cinder-layer:not([hidden]), .k-creature-layer:not([hidden])');
 export const useLiveCinderShown = () => useSyncExternalStore(subscribe, liveCinderShown, () => false);
 
-const skipsCreature = (only?: 'cinder') => {
-  try { return only === 'cinder' || localStorage.getItem(BODY_KEY) === 'cinder'; } catch { return false; }
+/** The person's character is Cinder (chosen on /characters, or the older `BODY_KEY` switch), or this page wants Cinder. */
+const skipsCreature = (only?: 'cinder') => only === 'cinder' || readCharacter() === 'cinder';
+
+/** The creature, once it has been made, and whose body it is wearing: a choice made on /characters (or in another tab) changes it in place. */
+let creature: CreatureLive | null = null;
+let wearing: Character = 'gather';
+/** The creature wears the body of the character the person chose, in its own manner (components/studio/characters/body-of.ts, loaded with the creature). */
+const dress = async (c: CreatureLive) => {
+  const want = readCharacter();
+  if (want === 'cinder' || want === wearing) return;
+  const { bodyOf } = await import('@/components/studio/characters/body-of');
+  if (await c.creature(bodyOf(want))) wearing = want;
+  if (readCharacter() !== want) await dress(c);   // another was chosen while this body was being made: the last choice is the one worn
+};
+/**
+ * The creature hears of a choice for as long as it lives, not only while a page shows it: /characters does not show it, and the person comes back from
+ * there with no reload, to the body they chose and not the one it wore when they left.
+ */
+let following = false;
+const follow = () => {
+  if (following) return;
+  following = true;
+  onCharacter(() => { if (creature) void dress(creature).catch(() => {}); });
 };
 
 /** The creature said it cannot be drawn any more: Cinder takes its place (hidden stays hidden: no page may be using it now). */
@@ -65,13 +88,16 @@ export function useCinder(home: string, opts?: { only?: 'cinder' }): CinderApi |
     notify();
     let off = false, raf = 0;
     if (!skip && !gaveUp && c.current() === k) {
-      import('@/creature').then(({ live: gather }) => gather({ home, onUnavailable: backToCinder })).then((creature) => {
-        creature.el.hidden = true;
+      import('@/creature').then(({ live: gather }) => gather({ home, onUnavailable: backToCinder })).then(async (made) => {
+        creature = made;
+        follow();
+        made.el.hidden = true;
+        await dress(made).catch(() => {});   // (a body that cannot be made: it stays as it is)
         if (off) return;
         const hand = () => {   // it takes over when nothing has Cinder in its hand
           if (gaveUp) return;   // it was lost for good while Cinder was held: the dead creature is not swapped in
           if (c.current().state().pressed) { raf = requestAnimationFrame(hand); return; }
-          c.swap(creature); notify();
+          c.swap(made); notify();
         };
         raf = requestAnimationFrame(hand);
       }, (e: unknown) => {   // it could not be drawn: Cinder stays
@@ -79,8 +105,12 @@ export function useCinder(home: string, opts?: { only?: 'cinder' }): CinderApi |
         if ((e as Error | null)?.name !== 'CreatureUnavailable') console.warn('The creature failed to start; Cinder stays.', e);   // not "no WebGL": a bug
       });
     }
+    // the person chose Cinder (on /characters in another tab) while this page shows the creature: it gives way to Cinder. (Another body: `follow`.)
+    const chosen = onCharacter(() => {
+      if (readCharacter() === 'cinder' && c.current() !== k) { c.swap(k); notify(); }
+    });
     return () => {
-      off = true; cancelAnimationFrame(raf);
+      off = true; cancelAnimationFrame(raf); chosen();
       c.current().el.hidden = true;
       notify();
     };

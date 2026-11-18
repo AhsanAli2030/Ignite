@@ -124,7 +124,7 @@ function KeyGroup({ s }: { s?: Settings }) {
   const sub = s?.auth === 'subscription';
   const missing = !!s && !s.apiKeyPresent;
   // always a hint, so the row is the same height before the data comes and in any mode
-  const hint = !s ? <Skel w={140} /> : sub ? 'Not used with a subscription' : s.auth === 'interview-key' ? (missing ? 'The interview waits until a key is added' : 'Used for the interview only') : missing ? 'Builds wait until a key is added' : 'Used for every build';
+  const hint = !s ? <Skel w={140} /> : sub ? 'Not used with a subscription' : s.auth === 'interview-key' ? (missing ? 'The interview waits until a key is added' : 'Used for the interview and Home’s first read') : missing ? 'Builds wait until a key is added' : 'Used for every build';
   return (
     <Group id="set-key" title="API key" desc={<>Billing and the key are set on the server, not here.<span className="k-srow__tech"> studio/api/.env</span></>}>
       <div className="k-sgroup__card">
