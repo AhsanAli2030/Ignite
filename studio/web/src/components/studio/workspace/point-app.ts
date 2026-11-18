@@ -4,7 +4,7 @@
  * app's pixels are in Studio's. Nothing here reads a mark: a mark is the app's address for a part, opaque to Studio, and the words come from
  * what the app says the element is (its role, its name, its text) and from the page it is on.
  */
-import type { Target } from 'studio-shared';
+import { TARGET_TEXT_CAP, type Target } from 'studio-shared';
 import type { Bridge, Hit, Lite, Rect } from './bridge';
 
 /** The page on screen in the preview: its id in the plan (when the plan has it), its title, the route pattern, and the real address with its query. */
@@ -83,7 +83,7 @@ export function targetOf(hit: Hit, page: ShownPage | null, label: string): Targe
   const e = hit.element;
   return {
     surface: 'app',
-    ...(page ? { page: { id: page.id, path: page.path, url: page.url } } : {}),
+    ...(page ? { page: { id: page.id, path: page.path.slice(0, TARGET_TEXT_CAP), url: page.url.slice(0, TARGET_TEXT_CAP) } } : {}),   // a long address (a query string) is cut: a target past its caps is dropped whole
     ...(hit.marks.length ? { marks: hit.marks } : {}),
     ...(e ? { element: { tag: e.tag, role: e.role, name: e.name, text: e.text, rect: e.rect, ...(hit.path ? { path: hit.path } : {}) } } : {}),
     ...(hit.area ? { area: hit.area, inside: hit.inside ?? [] } : {}),

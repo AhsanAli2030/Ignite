@@ -112,7 +112,7 @@ export function useBridge(appUrl: string) {
       if (!m || m.source !== 'studio-app' || typeof m.type !== 'string') return;
       if (m.type === 'ready' || m.type === 'route') {
         setReady(true);
-        if (typeof m.path === 'string') setPath(m.path);
+        if (typeof m.path === 'string' && m.path.startsWith('/') && !m.path.startsWith('//') && m.path.length <= 2048) setPath(m.path);   // an address of a page of the app, as the app can be asked to go to it (the same test studio-bridge.tsx applies); anything else is not one
         if (m.type === 'ready') { setVersion(m.v === 3 ? 3 : 0); heard.current.forEach((f) => f({ type: 'ready' })); }
       } else if (m.type === 'over' || m.type === 'picked') {
         if (num(m.n)) heard.current.forEach((f) => f({ type: m.type as 'over' | 'picked', n: m.n as number, hit: hitOf(m) }));
