@@ -59,6 +59,11 @@ describe('an app', () => {
     expect(resolveApp(app(null), pick()).exact).toBe(false);   // no manifest: built before pointing
   });
 
+  test('a page of the plan with no path does not take the targets of the request with it', () => {
+    const bad: Sources = { ...app(), model: { screens: { pages: [{ id: 'draft', title: 'No path' }, ...model.screens.pages] } } as never };
+    expect(resolveApp(bad, pick())).toMatchObject({ exact: true, data: { page: { id: 'appointments', title: 'Appointments' } } });
+  });
+
   test('an element in a menu has no marks: not exact, and the element is quoted', () => {
     const r = resolveApp(app(), pick({ label: 'Menu item', marks: [], element: { tag: 'div', role: 'menuitem', name: 'Archive', text: 'Archive', rect: [0, 0, 1, 1] } }));
     expect(r).toMatchObject({ kind: 'element', exact: false, data: { page: { id: 'appointments' }, element: { tag: 'div', role: 'menuitem', name: 'Archive', text: 'Archive' } } });
@@ -105,6 +110,12 @@ describe('a website', () => {
       expect(r).toMatchObject({ exact: false, why: expect.stringContaining('The site changed') });
       expect(r.data).not.toHaveProperty('section');
     }
+  });
+
+  test('a part in no section (the header, the footer) says so, not that a menu or a dialog opens', () => {
+    const r = resolveApp(site, on({ marks: [] }));
+    expect(r.exact).toBe(false);
+    expect(r.why).toBe('This part is in no section of the page (the header or the footer): only the page and the element’s words are known.');
   });
 
   test('a box over sections', () => {

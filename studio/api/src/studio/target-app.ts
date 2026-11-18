@@ -38,6 +38,7 @@ const CHANGED = {
   site: 'The site changed after this was picked, or was built before pointing, or this is not a section of the page: only the page and the element’s words are known.',
 };
 const LOOSE = 'This part is not a piece of the plan on its own (a menu, a dialog or a list the page opens): only the page and the element’s words are known.';
+const NO_SECTION = 'This part is in no section of the page (the header or the footer): only the page and the element’s words are known.';
 const BOX = 'A box names the plan pieces it touches; it may cover only part of one.';
 
 const LIMIT = 8000;
@@ -52,7 +53,7 @@ type Page = { path: string; id?: string; key?: string; title?: string; sections?
  */
 export function resolveApp(src: Sources, t: Target): Resolved {
   const site = src.kind === 'SITE';
-  const pages: Page[] = (site ? src.sitePlan?.pages : src.model?.screens?.pages ?? src.model?.pages) ?? [];
+  const pages = ((site ? src.sitePlan?.pages : src.model?.screens?.pages ?? src.model?.pages) ?? []).filter((p: Page) => typeof p?.path === 'string') as Page[];   // (a page of the plan's file with no path would throw in `pageAt` and take every target of the request with it)
   const hit = t.page ? pageAt(pages, t.page.url) : null;
   const [name, value] = Object.entries(hit?.params ?? {})[0] ?? [];
   const raw = site ? src.sitePlanRaw : src.manifest;
@@ -90,7 +91,7 @@ export function resolveApp(src: Sources, t: Target): Resolved {
     return out('area', false, { parts }, BOX);
   }
   const marks = t.marks ?? [];
-  if (!marks.length) return out('element', false, {}, LOOSE);
+  if (!marks.length) return out('element', false, {}, site ? NO_SECTION : LOOSE);
   const piece = find(marks[0]);
   if (piece === undefined) return out('element', false, {}, changed);
   return out('element', true, site ? { section: piece } : { address: marks[0], ...keep(piece), around: marks.slice(1) });
