@@ -222,7 +222,9 @@ Choices where this spec was silent:
 - The conversation keeps its end by itself (it sticks within 80 px) and does not glide; away from its end, with something live in it, it gets the line "Studio is working", and Show takes it to its end. It never moves the character (home is under it).
 - The app is another document: `reveal` is its glide (a jump, or the app's own smooth scroll), asked once the part has been out of view, then a `scroll` of the room above the part for the character. Its scroll is the person's when the part moves, Studio did not ask, and the pointer is over the frame or the frame has the focus (Studio cannot see a wheel over a frame).
 - A page zoomed into is followed through its diagram (`.s-pg`), which is all the zoom draws of the page; nothing in the zoom shows a part being made, so it has no finer piece to follow.
-- On a phone, a hidden tab's work is a dot on the tab and the line above the composer (above the tab bar where the conversation is not showing); Show opens the tab.
+- On a phone, work on the tab that is not showing is a dot on that tab and the line above the composer (above the tab bar where the conversation is not showing); Show opens the tab. The conversation's "Studio is working" on the hidden Conversation tab, while the canvas shows the work, is only a dot.
+- A line toward a piece above goes into the pane's head bar (Plan, Build, Brief), in its widest free stretch, with its words cut short with an ellipsis if they are too long for it (at least 110 px of them stay; else it is at the pane's top edge as before). The character stands on it.
+- The line holds the name of the piece that was made for 600 ms until the next is named, and changes its words once a second at most.
 - The status region is one `role="status"` in the body, from the workspace frame; the thread's "Studio is working" is said only when no other piece is.
 
 ## Not built
