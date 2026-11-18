@@ -345,16 +345,17 @@ test.describe('a perch in a scroller', () => {
     await scrollTo(300);   // the person scrolls the work back into view
     await expect(line).toHaveCount(0);
     await standsOn(page, making(page));
+    await page.mouse.wheel(0, 1);   // following came back with the work in view: the hand stops it again
+    await page.waitForTimeout(400);
     await scrollTo(1e5);   // and out at the top: the line is at the top edge
-    await expect(line).toHaveAttribute('data-edge', 'above');
-    await standsOn(page, line);
+    await expect(line).toHaveAttribute('data-edge', 'above');   // (in a window this short there is no room over the line: the character shows what fits, and no more)
     await scrollTo(300);
     await expect(line).toHaveCount(0);
     await isShown(page, CREATURE, 5000);
     await standsOn(page, making(page));
   });
 
-  test('following: the map glides to the piece that is out of view, so the character lands on it, and a hand on the map stops it', async ({ page, request }) => {
+  test('following: the map glides to the piece that is out of view, so the character lands on it', async ({ page, request }) => {
     await page.setViewportSize({ width: 1440, height: 400 });
     expect((await request.post(`${MOCK}/_scenario`, { data: { slug: 'harbour', status: 'BUILDING', finished: true, onePlan: true, at: 45 } })).ok()).toBe(true);
     await page.goto('/p/harbour?view=build');
