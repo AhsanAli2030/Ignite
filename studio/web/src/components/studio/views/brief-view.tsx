@@ -25,7 +25,7 @@ import type { FlowMapEngine } from '@/components/studio/map/flowmap';
 import { useInterview, type Line } from '@/components/studio/thread/interview';
 import { LIVE_HIT, type CinderApi } from '@/hooks/use-cinder';
 import { hush, say } from '@/components/studio/cinder-says';
-import { followWork, workDone, workOver } from '@/components/studio/workspace/follow-work';
+import { followWork, holdWork, workDone, workOver } from '@/components/studio/workspace/follow-work';
 import { useSplits } from '@/hooks/use-split';
 import { PanelState, StaleNotice } from '@/components/studio/states/states';
 import { useBrief, useSiteBrief } from '@/lib/studio/api';
@@ -216,13 +216,13 @@ export default function BriefView({ slug }: { slug: string; view: View }) {
   const fire = async (ids: string[], fresh = 0) => {
     const m = map.current;
     if (!m) return;
-    const g = ++gen.current, el = m.node(ids[0]), lead = !!cinder && latest.current.answering;
+    const g = ++gen.current, el = m.node(ids[0]), follows = latest.current.answering, lead = !!cinder && follows;   // (the view follows the work with no character too)
     ids.forEach((id) => { m.state(id, 'firing'); heat.current.set(id, g); });
     setHotIds(new Set(heat.current.keys()));
     cycling.current = lead;
     if (lead) cinder!.mood('working');
     const run = `brief:${turn.current}`;
-    const landed = lead && shown(el) ? await followWork(el, { run, key: ids[0], say: 'Writing the brief' }) : false;
+    const landed = follows && shown(el) ? await followWork(el, { run, key: ids[0], say: 'Writing the brief' }) : false;
     // at the piece, what the answer did to it: in Studio's own words when it gave some and they have not been said yet this turn (they may not describe the next piece), else the plain fact the page has
     if (landed && g === gen.current) {
       const { note: n, site: isSite } = latest.current, first = !!n && noteSaid.current !== n;
@@ -230,7 +230,7 @@ export default function BriefView({ slug }: { slug: string; view: View }) {
       say(first ? n : wrote(ids.length, fresh, isSite));
     }
     await sleep(landed ? 700 : 1100);
-    if (lead) workDone(run, ids[0], latest.current.site ? 'page' : 'screen', 'written');
+    if (follows) workDone(run, ids[0], latest.current.site ? 'page' : 'screen', 'written');
     for (const [id, k] of heat.current) if (k === g) { map.current?.state(id, 'planned'); heat.current.delete(id); }   // a screen fired again since stays hot
     setHotIds(new Set(heat.current.keys()));
     if (!lead || g !== gen.current) return;   // Cinder has gone somewhere newer
@@ -291,6 +291,7 @@ export default function BriefView({ slug }: { slug: string; view: View }) {
     splits.find((x) => x.key === 'brief')?.open('a', true);
     requestAnimationFrame(() => requestAnimationFrame(() => {
       const first = els[0], pane = first.closest<HTMLElement>('.s-brief-body');
+      if (pane) holdWork(first);   // the person asked for it (they clicked the screen): Studio scrolls the brief for them, and following does not take it back
       if (pane) pane.scrollBy({ top: first.getBoundingClientRect().top - pane.getBoundingClientRect().top - 96, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
     }));
   };

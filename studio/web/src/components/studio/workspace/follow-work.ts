@@ -32,10 +32,12 @@ const TICK = 120;
 const APPEAR = 350, VANISH = 600;
 /** The name of the piece that was made stays on the line this long when none is named yet; and the line's words change once a second at most. */
 const HOLD = 600, DWELL = 1000;
+/** What lets go of a held scrollbar. */
+const LET_GO = ['pointerup', 'pointercancel', 'mouseup', 'pointermove'];
 const SCROLL_KEYS = new Set(['PageUp', 'PageDown', 'Home', 'End', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', ' ']);
 const narrow = () => matchMedia('(max-width: 760px)').matches;   // frame.css: the conversation and the panel are tabs
 
-/** A scroller that keeps its own place (the thread sticks to its end): where the person is, and whether they are away from the end. */
+/** A scroller that keeps its own place (the thread sticks to its end): it says only whether the person has left the end (`paused`: they are reading above it), which is what following waits for; it never glides. */
 export type Own = { paused: () => boolean };
 export type WorkOpts = {
   /** The run (its job's id): another run starts following again. */
@@ -66,7 +68,8 @@ type Lane = {
   over: boolean;
   own?: Own;
   built: Gone[];
-  glide: { pt: KilnPoint; goal: [number, number]; stop: () => void } | null;
+  /** A glide under way, and the piece it goes toward (a glide that is not toward the latest piece is bent to it). */
+  glide: { pt: KilnPoint; goal: [number, number]; el: Element | null; stop: () => void } | null;
   line: HTMLButtonElement;
   /** The work is out of view (the tab's dot, the line). */
   visible: boolean;
@@ -81,6 +84,15 @@ type Lane = {
   /** The person scrolled it since the last tick, and the work was out of view since they stopped it. */
   scrolled: boolean;
   away: boolean;
+  /** When the person's hand last moved it (a wheel, a touch, a key), and whether a scrollbar's thumb is held now: following does not come back under a hand. */
+  handAt: number;
+  holding: boolean;
+  /** The person's hand is on it (the same as a wheel): used by what scrolls it for them (`holdWork`). */
+  hold: () => void;
+  /** The run whose line was last said in the status region (once for each run). */
+  told: string;
+  /** The character's trip that `followWork` sent it on (what the tick decided), to hand back to the caller. */
+  trip: Promise<boolean> | null;
   /** When it last had a piece. */
   idle: number;
   sent: Element | null;
@@ -93,6 +105,9 @@ type Lane = {
 const HOME = {} as Element;
 
 const S = {
+  /** Until when the line's place is looked at each frame: a scroll, a resize or a pane sliding moves it; the tick looks at it otherwise. */
+  until: 0,
+  ro: null as ResizeObserver | null,
   pieces: new Map<string, Piece>(),
   lanes: new Map<Element | string, Lane>(),
   /** The piece the character is working on: the one a run last sent it to (the key of `pieces`). */
@@ -157,26 +172,41 @@ function lane(key: Element | string, sc: HTMLElement | null, tab: Tab | undefine
   const line = makeLine();
   line.setAttribute('data-cinder-top', '12');   // the character on it keeps 12 px from the window's top (place.ts `roomAt`)
   document.body.appendChild(line);
-  l = { sc, tab, run: p.run, paused: null, over: false, own: p.own, built: [], glide: null, line, visible: false, shown: false, text: '', textAt: 0, said: null, out: false, since: 0, scrolled: false, away: false, idle: performance.now(), sent: null, stands: true, askedAt: 0, off: () => {} };
+  l = { sc, tab, run: p.run, paused: null, over: false, own: p.own, built: [], glide: null, line, visible: false, shown: false, text: '', textAt: 0, said: null, out: false, since: 0, scrolled: false, away: false, handAt: 0, holding: false, hold: () => {}, told: '', trip: null, idle: performance.now(), sent: null, stands: true, askedAt: 0, off: () => {} };
   const me = l;
   line.addEventListener('click', () => show(me));
   if (sc) {
-    const hand = () => { me.glide?.stop(); me.glide = null; if (!me.over && !me.paused) { me.paused = me.run; me.away = false; } };   // the person's hand: it stops at once and stays stopped
+    const hand = () => { me.handAt = performance.now(); me.glide?.stop(); me.glide = null; if (!me.over && !me.paused) { me.paused = me.run; me.away = false; } };   // the person's hand: it stops at once and stays stopped
+    me.hold = hand;
     const key = (e: KeyboardEvent) => {
       const t = e.target as Element | null;
       if (SCROLL_KEYS.has(e.key) && !e.metaKey && !e.ctrlKey && !e.altKey && t && sc.contains(t) && !t.closest?.(`${TEXT_FIELD}, select, [role="slider"], [role="listbox"], [role="menu"], [role="tablist"]`) && !(e.key === ' ' && t.closest?.('button, a, [role="button"]'))) hand();
     };
-    const bar = (e: MouseEvent) => { if (e.target === sc && (e.offsetX >= sc.clientWidth || e.offsetY >= sc.clientHeight)) hand(); };   // a press on its scrollbar
+    // a scrollbar's thumb that is held sends no more events: it is held until the button is let go (or a move with none down is seen: the release was missed)
+    const letGo = (e: Event) => {
+      if (e.type === 'pointermove' && (e as PointerEvent).buttons) return;
+      me.holding = false; me.handAt = performance.now();
+      for (const t of LET_GO) removeEventListener(t, letGo, true);
+    };
+    // a press on the scroller itself (its blank, its scrollbar) is a hand: the browser's PageDown and Space go to the scroller last pressed, which is not a key aimed at anything inside it
+    const bar = (e: MouseEvent) => {
+      if (e.target !== sc) return;
+      hand();
+      if (e.offsetX >= sc.clientWidth || e.offsetY >= sc.clientHeight) { me.holding = true; for (const t of LET_GO) addEventListener(t, letGo, true); }
+    };
     const scroll = () => { me.scrolled = true; };
+    const focus = (e: FocusEvent) => { const t = e.target as Element; if (t.matches?.(':focus-visible') && !t.matches?.(TEXT_FIELD)) hand(); };   // Tab to a piece out of view: the browser scrolls to it, and that is the person's (a field they type in is `blocked`, not a hand)
     sc.addEventListener('wheel', hand, { passive: true });
     sc.addEventListener('touchmove', hand, { passive: true });
     sc.addEventListener('pointerdown', bar);
     sc.addEventListener('mousedown', bar);
+    sc.addEventListener('focusin', focus);
     sc.addEventListener('scroll', scroll, { passive: true });
     document.addEventListener('keydown', key);
+    S.ro?.observe(sc);   // a pane that is resized (a split dragged) moves its line
     l.off = () => {
       sc.removeEventListener('wheel', hand); sc.removeEventListener('touchmove', hand); sc.removeEventListener('pointerdown', bar); sc.removeEventListener('mousedown', bar);
-      sc.removeEventListener('scroll', scroll); document.removeEventListener('keydown', key);
+      sc.removeEventListener('focusin', focus); sc.removeEventListener('scroll', scroll); document.removeEventListener('keydown', key); S.ro?.unobserve(sc);
     };
   }
   S.lanes.set(key, l);
@@ -193,13 +223,14 @@ function glide(l: Lane, el: Element | null) {
   const [dx, dy] = el ? need(el, ROOM, PAD) : [0, Infinity];   // no piece: to the end
   const goal: [number, number] = [clamp(sc.scrollLeft + dx, 0, sc.scrollWidth - sc.clientWidth), clamp(sc.scrollTop + dy, 0, sc.scrollHeight - sc.clientHeight)];
   const dist = Math.hypot(goal[0] - sc.scrollLeft, goal[1] - sc.scrollTop);
-  if (dist < 4 || (l.glide && Math.hypot(l.glide.goal[0] - goal[0], l.glide.goal[1] - goal[1]) < 4)) return;   // a few px is not worth a move
+  if (dist < 4) { l.glide?.stop(); l.glide = null; return; }   // a few px is not worth a move, and a glide under way toward somewhere else has nothing left to do: it does not carry on to what is no longer the goal
+  if (l.glide && Math.hypot(l.glide.goal[0] - goal[0], l.glide.goal[1] - goal[1]) < 4) { l.glide.el = el; return; }
   if (reduced() || !window.Kiln?.motion) { sc.scrollTo({ left: goal[0], top: goal[1], behavior: 'instant' }); return; }
-  const response = clamp(.3 + dist / 2400, .3, .6);
-  if (l.glide) { l.glide.pt.to(goal[0], goal[1], { response }); l.glide.goal = goal; return; }   // another piece: the same move, bent toward the latest
+  const response = clamp(.3 + dist / 2400, .3, .6);   // a longer way takes longer: .3 s for a short one, .6 s from 720 px on
+  if (l.glide) { l.glide.pt.to(goal[0], goal[1], { response }); l.glide.goal = goal; l.glide.el = el; return; }   // another piece: the same move, bent toward the latest
   const pt = window.Kiln.motion.point({ x: sc.scrollLeft, y: sc.scrollTop });
   pt.to(goal[0], goal[1], { response, damping: 1 });
-  const g = l.glide = { pt, goal, stop: window.Kiln.motion.run((dt) => {
+  const g = l.glide = { pt, goal, el, stop: window.Kiln.motion.run((dt) => {
     pt.step(dt);
     sc.scrollTo({ left: pt.x.value, top: pt.y.value, behavior: 'instant' });
     if (!pt.settled(.5)) return true;
@@ -210,16 +241,36 @@ function glide(l: Lane, el: Element | null) {
 
 /** Show: the work is brought into view and following is back (a phone's tab is opened). */
 function show(l: Lane) {
-  if (l.tab) { S.host?.open(l.tab); return; }
+  const kept = document.activeElement === l.line;   // pressed from the keyboard: the line goes inert, and the focus must be somewhere else by then
+  if (l.tab) {
+    S.host?.open(l.tab);
+    if (kept) requestAnimationFrame(() => focusIn(document.querySelector<HTMLElement>(l.tab === 'panel' ? '.s-panel' : '.s-convo')));   // (once the tab is drawn)
+    return;
+  }
   const ps = piecesOf(l), at = l.own ? null : ps[ps.length - 1]?.el ?? l.built[0]?.el;   // a scroller that keeps its end (the conversation) is taken to its end, and keeps it again from there
+  if (kept) focusIn(at instanceof HTMLElement && at.matches('a[href], button, [tabindex]') ? at : l.sc);   // (before following is back: the focus moves the scroller's own, which pauses it)
   l.paused = null; l.visible = l.shown = false; setLine(l.line, null);
   if (at || l.own) glide(l, at ?? null);
+}
+
+/** Keyboard focus goes to `el` (a pane, which is made focusable by a script only), without scrolling. */
+function focusIn(el: HTMLElement | null) {
+  if (!el) return;
+  if (!el.matches('a[href], button, input, textarea, select, [tabindex]')) el.setAttribute('tabindex', '-1');
+  el.focus({ preventScroll: true });
+}
+
+/** The person's hand is on the scroller of `el` while Studio scrolls it for them (a page named in a step, a screen clicked on the map): following waits, as it does for a wheel. */
+export function holdWork(el: Element | null | undefined) {
+  const sc = el && scrollerOf(el), l = sc && S.lanes.get(sc);
+  if (l) l.hold();
 }
 
 /* ---------------- the tick ---------------- */
 const piecesOf = (l: Lane) => [...S.pieces.values()].filter((p) => p.el.isConnected && laneFor(p) === l).sort((a, b) => a.at - b.at);
 
 function settle(l: Lane, ps: Piece[], now: number) {
+  if (l.sc && !l.sc.getClientRects().length) { l.visible = l.shown = false; setLine(l.line, null); return; }   // its pane is folded or on a phone's other tab (the tab's own lane speaks for it): nothing here is placed, and no line stays at the window's corner
   const latest = ps[ps.length - 1];
   if (latest) l.idle = now;
   l.built = l.built.filter((g) => g.el.isConnected && !shows(g.el));   // counted until it is seen
@@ -228,18 +279,23 @@ function settle(l: Lane, ps: Piece[], now: number) {
   const out = l.tab ? true : !shows(target);   // for the line; a glide is asked for what is not `comfy`
   if (out !== l.out) { l.out = out; l.since = now; }
   if (l.paused && out) l.away = true;
-  if (l.paused && l.scrolled && l.away && !out) l.paused = null;   // the person scrolled the work back into view: following is back
-  l.scrolled = false;
+  // the person scrolled the work back into view: following is back, but not under their hand (a wheel or a trackpad's momentum goes on sending events, and a held scrollbar sends none)
+  const back = !!l.paused && l.scrolled && l.away && !out;
+  if (back && !l.holding && now - l.handAt > 250) l.paused = null;
+  if (!back || !l.paused) l.scrolled = false;
   const paused = l.tab || (l.own ? l.own.paused() : !!l.paused);
   if (!paused) {
-    if (!comfy(target) && !l.own && !blocked(l)) glide(l, target);   // the latest piece: a glide under way is bent toward it
+    if (blocked(l)) { l.glide?.stop(); l.glide = null; }   // pointing, a note, the character in a hand, a field typed in: a glide under way stops where it is
+    else if (!l.own && (l.glide ? l.glide.el !== target : !comfy(target))) glide(l, target);   // the latest piece: a glide under way is bent toward it, and one toward another piece is not left to carry on
     l.visible = false;
   } else if (!l.glide) {
     if (!l.visible && out && now - l.since >= APPEAR) l.visible = true;
     else if (l.visible && !out && now - l.since >= VANISH) l.visible = false;
   }
   // the words: the piece being made, held a moment after it is made until the next is named, and what was finished out of view; changed once a second at most
-  const n = l.built.length, more = latest?.more?.() ?? 0, count = n ? `${n} ${l.built[0].noun}${n === 1 ? '' : 's'} ${l.built[0].verb}` : '';
+  const tally = new Map<string, number>();
+  for (const g of l.built) tally.set(`${g.noun} ${g.verb}`, (tally.get(`${g.noun} ${g.verb}`) ?? 0) + 1);
+  const more = latest?.more?.() ?? 0, count = [...tally].map(([k, n]) => { const [noun, verb] = k.split(' '); return `${n} ${noun}${n === 1 ? '' : 's'} ${verb}`; }).join(', ');   // two pages and a record: "2 pages planned, 1 record planned"
   if (latest) l.said = { text: `${latest.say}${more ? ` and ${more} more` : ''}`, at: now };
   const name = [latest || (l.said && now - l.said.at < HOLD) ? l.said?.text : '', count].filter(Boolean).join(' · ');
   const only = !!l.tab && ps.length > 0 && ps.every((p) => p.quiet), was = l.shown;
@@ -248,6 +304,7 @@ function settle(l: Lane, ps: Piece[], now: number) {
     if (!was || (name !== l.text && now - l.textAt >= DWELL)) { l.text = name; l.textAt = now; }
     setLine(l.line, 'away', l.text, l.tab ? (l.tab === 'panel' ? 'right' : 'left') : edgeOf(target));
     place(l);
+    if (!was && l.told !== l.run) { l.told = l.run; say(`${l.text}, out of view. Show brings it back.`); }   // the line is for the eyes: its words and its button are said once for a run
   } else setLine(l.line, null);
   // the character stands where the work can be seen from: on the piece, or on the line while the piece is out of view and following is paused; where it cannot show its eyes on
   // the line (no room over it, at its smallest size) it stays at home, working, looking toward the piece, and the line alone says where the work is
@@ -257,7 +314,10 @@ function settle(l: Lane, ps: Piece[], now: number) {
     if (!on) l.askedAt = 0;
     else if (now - l.askedAt > 500) { l.askedAt = now; l.stands = c?.stands?.(l.line) !== false; }
     const want = on ? (l.stands ? l.line : HOME) : lead.el;
-    if (want !== l.sent) { l.sent = want; if (want === HOME) { void c?.home(); c?.mood('working'); } else void c?.work(want); }
+    if (want !== l.sent) {
+      l.sent = want;
+      if (want === HOME) { l.trip = c?.home() ?? null; c?.mood('working'); } else l.trip = c?.work(want) ?? null;
+    }
     if (l.shown) c?.attend(lead.el, 700);
   }
 }
@@ -276,7 +336,7 @@ function inHead(l: Lane, p: HTMLElement, h: number): [number, number] | null {
   let gap: [number, number] | null = null;
   for (let i = 0; i < edges.length; i += 2) if (!gap || edges[i + 1] - edges[i] > gap[1] - gap[0]) gap = [edges[i], edges[i + 1]];
   const chrome = p.offsetWidth - text.offsetWidth, fit = gap ? gap[1] - gap[0] - 24 : 0;   // 12 px of air each side
-  if (!gap || fit - chrome < 110) return null;
+  if (!gap || fit - chrome < 110) return null;   // less than 110 px for the words is too little to read: the line stays at the pane's top edge
   const cut = chrome + text.scrollWidth > fit ? `${Math.floor(fit - chrome)}px` : '';
   if (p.style.getPropertyValue('--room') !== cut) { if (cut) p.style.setProperty('--room', cut); else p.style.removeProperty('--room'); }
   return [(gap[0] + gap[1] - p.offsetWidth) / 2, r.top + (r.height - h) / 2];
@@ -299,11 +359,16 @@ function place(l: Lane) {
   if (room) [x, y] = room; else if (p.style.getPropertyValue('--room')) p.style.removeProperty('--room');
   p.style.transform = `translate3d(${Math.round(x)}px,${Math.round(y)}px,0)`;
 }
-function frame() {
+/** Something that can move a line (a scroll, a resize, a pane sliding) happened: it is placed each frame for a moment (the slide of a pane takes 360 ms), and otherwise by the tick, not every frame for as long as it shows. */
+function nudge(ms = 500) {
+  if (![...S.lanes.values()].some((l) => l.shown)) return;
+  S.until = Math.max(S.until, performance.now() + ms);
+  if (!S.raf) S.raf = requestAnimationFrame(frame);
+}
+function frame(now: number) {
   S.raf = 0;
-  let any = false;
-  for (const l of S.lanes.values()) if (l.shown) { place(l); any = true; }
-  if (any) S.raf = requestAnimationFrame(frame);
+  for (const l of S.lanes.values()) if (l.shown) place(l);
+  if (now < S.until) S.raf = requestAnimationFrame(frame);
 }
 
 function tick() {
@@ -319,11 +384,10 @@ function tick() {
     const key = l.tab ? `tab:${l.tab}` : l.sc!;
     if (l.sc && !l.sc.isConnected) { retire(key, l); continue; }
     settle(l, ps.sort((a, b) => a.at - b.at), now);
-    if (!ps.length && !l.built.length && (l.over || now - l.idle > 20_000)) retire(key, l);
+    if (!ps.length && !l.built.length && !l.glide && (l.over || now - l.idle > 20_000)) retire(key, l);   // (a glide under way finishes: the view does not stop short of the last piece. 20 s with nothing to do: a run that ended without saying so)
   }
   const tabs = [...new Set([...S.lanes.values()].filter((l) => l.tab && l.visible).map((l) => l.tab))].sort().join(' ');
   if (tabs !== S.tabs) { S.tabs = tabs; S.subs.forEach((f) => f()); }
-  if ([...S.lanes.values()].some((l) => l.shown) && !S.raf) S.raf = requestAnimationFrame(frame);
   if (!S.pieces.size && !S.lanes.size && S.timer) { clearInterval(S.timer); S.timer = 0; }
 }
 const wake = () => { if (!S.timer) S.timer = setInterval(tick, TICK); };
@@ -345,31 +409,31 @@ function say(text: string) {
  * Resolves when the character lands (false if a newer trip replaced it).
  */
 export function followWork(el: Element | null | undefined, o: WorkOpts): Promise<boolean> {
-  const c = cinderNow();
-  if (!el || !c) return Promise.resolve(false);
+  const c = cinderNow();   // (the view follows, and the line is drawn, with no character too: it only has no trips to make)
+  if (!el) return Promise.resolve(false);
   const had = S.pieces.get(idOf(o));
   const p: Piece = { ...o, el, at: had?.at ?? performance.now() };
   if (!el.getClientRects().length && !(S.host && tabOf(el) && narrow())) return Promise.resolve(false);   // not drawn and not on a phone's other tab: a folded pane
   S.pieces.set(idOf(o), p);
   const l = laneFor(p);
-  if (!o.quiet || (![...S.pieces.values()].some((x) => !x.quiet) && performance.now() - S.said.at > 4000)) say(o.say);   // a piece that is only told is said when it is all there is, and nothing was said a moment ago
+  if (!o.quiet || (![...S.pieces.values()].some((x) => !x.quiet) && performance.now() - S.said.at > 4000)) say(o.say);   // a piece that is only told is said when it is all there is, and nothing was said a moment ago (4 s: a run's own words are not talked over)
   wake();
   if (o.quiet) { if (l && l.run !== o.run) { l.run = o.run; l.paused = null; l.built = []; l.over = false; l.said = null; } if (had?.el !== el) tick(); return Promise.resolve(false); }   // told again with the same piece: the tick sees it
   S.lead = idOf(o);
-  if (!l) return c.work(el);
+  if (!l) return c ? c.work(el) : Promise.resolve(false);
   if (l.run !== o.run) { l.run = o.run; l.paused = null; l.built = []; l.over = false; l.said = null; }
-  l.sent = l.shown && l.stands ? l.line : el;
-  const landed = c.work(l.sent);
+  l.sent = l.trip = null;   // the tick says where the character goes (the piece, the line, or home looking toward it): one decision, and this returns its trip
   tick();
-  return landed;
+  return tripOf(l);
 }
+const tripOf = (l: Lane) => l.trip ?? Promise.resolve(false);
 /** The piece is made. Out of view while following is paused, it is counted on the line until it is seen. */
 export function workDone(run: string, key: string, noun: string, verb: string) {
   const k = idOf({ run, key }), p = S.pieces.get(k);
   if (!p) return;
   S.pieces.delete(k);
   const l = laneFor(p);
-  if (l && l.paused && !shows(p.el)) l.built.push({ el: p.el, noun, verb });
+  if (l && l.paused && !shows(p.el) && !l.built.some((g) => g.el === p.el)) l.built.push({ el: p.el, noun, verb });   // (once: a page that is made again is the same page)
 }
 /** The run is over (it ended, failed or was stopped): nothing of it is being made. What it finished out of view stays counted until it is seen. */
 export function workOver(run: string) {
@@ -387,8 +451,16 @@ export function useFollowWork(tab: Tab, open: (t: Tab) => void) {
     r.className = 'k-sr'; r.setAttribute('role', 'status'); r.setAttribute('aria-live', 'polite');
     document.body.appendChild(r);
     S.region = r; S.host = { tab: () => host.current.tab, open: (t) => host.current.open(t) };
+    const near = () => nudge();
+    const slides = (e: TransitionEvent) => { if ((e.target as Element).closest?.('.s-body, .s-panel, .s-convo')) nudge(600); };   // a pane sliding (⌘\ swaps the sides) moves the line with it
+    S.ro = new ResizeObserver(near);
+    document.addEventListener('scroll', near, { capture: true, passive: true });
+    addEventListener('resize', near);
+    document.addEventListener('transitionrun', slides as EventListener, true);
     return () => {
-      for (const [k, l] of [...S.lanes]) retire(k, l);
+      document.removeEventListener('scroll', near, true); removeEventListener('resize', near); document.removeEventListener('transitionrun', slides as EventListener, true);
+      S.ro?.disconnect(); S.ro = null;
+      for (const [k, l] of [...S.lanes]) { l.glide?.stop(); l.glide = null; retire(k, l); }
       clearInterval(S.timer || undefined); S.timer = 0; cancelAnimationFrame(S.raf); S.raf = 0;
       clearTimeout(S.said.timer || undefined); S.said = { text: '', at: 0, timer: 0 };
       S.pieces.clear(); S.lead = ''; S.host = null; S.region = null; S.tabs = ''; r.remove();

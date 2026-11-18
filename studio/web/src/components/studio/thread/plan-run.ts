@@ -314,7 +314,8 @@ export class PlanRun {
   /** The pages wear the look one after another: a ripple of heat across the map, one page at a time. */
   protected async ripple(L: MapLook, k: StepKey, instant: boolean) {
     this.go(k, { name: L.name ?? '' });
-    if (!instant) { const first = this.pageIds().find((id) => this.pieces[id] === 'planned'); if (first) this.work(first, 'Choosing a look'); }   // plan-run.js: Cinder works from the first page
+    const first = !instant ? this.pageIds().find((id) => this.pieces[id] === 'planned') : undefined;
+    if (first) this.work(first, 'Choosing a look');   // plan-run.js: Cinder works from the first page
     for (const id of this.pageIds()) {
       if (this.pieces[id] !== 'planned') continue;
       if (instant) { this.wear(id, L); continue; }
@@ -324,6 +325,7 @@ export class PlanRun {
       if (this.halted) return;
     }
     if (!instant) { await sleep(400); if (this.halted) return; }
+    if (first) workDone(this.id, first, 'page', 'planned');   // the look is chosen: its line and its glide are over (the piece was the first page's)
     this.finish(k);
     this.landed();
   }
@@ -377,9 +379,9 @@ export class PlanRun {
   /* ---------------- Cinder works on the piece being made, nods as it lands, goes home when the plan is ready ---------------- */
   protected work(id: string, verb = 'Planning') {
     const c = this.cinder, el = this.map && (id.startsWith('rec:') ? this.map.record(id.slice(4)) : this.map.node(id));
-    if (!c || !el) return;
+    if (!el) return;
     ++this.cgen;
-    c.mood('working');
+    c?.mood('working');   // (the view follows the work with no character too)
     const zoomed = document.querySelector(`.s-pm[data-open][data-page="${CSS.escape(id)}"] .s-pg`);   // a page zoomed into: the piece is its diagram, which is what can be seen of it
     const d = this.board.data(), name = (id.startsWith('rec:') ? d?.records.find((r) => 'rec:' + r.id === id)?.name : d?.nodes.find((n) => n.id === id)?.name) ?? '';
     void followWork(zoomed ?? el, { run: this.id, key: id, say: verb === 'Choosing a look' ? verb : `${verb} ${name}`.trim() });
