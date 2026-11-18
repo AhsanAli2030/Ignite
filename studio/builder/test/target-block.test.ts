@@ -36,9 +36,17 @@ describe('targetBlock', () => {
     const at: Resolved = { label: 'When', kind: 'element', exact: true, data: { address: 'pages/orders/content/1/columns/1', piece: { key: 'when' } } };
     const lines = targetBlock({ target: at }).split('\n');
     expect(lines[2]).toBe('Pointed at: "When" (kind: element)');
-    expect(lines[3]).toBe('Its address is the piece’s place in the app’s plan, and the path the change tools take.');
-    expect(targetBlock({ target: page })).not.toContain('Its address');
-    expect(targetBlock({ notes: [{ n: 1, text: 'Wider', about: at }] })).toContain('Pointed at: "When" (kind: element)\n   Its address is');
+    expect(lines[3]).toBe('An address in its data is the piece’s place in the app’s plan, and the path the change tools take.');
+    expect(targetBlock({ target: page })).not.toContain('An address in its data');
+    expect(targetBlock({ notes: [{ n: 1, text: 'Wider', about: at }] })).toContain('Pointed at: "When" (kind: element)\n   An address in its data is');
+  });
+
+  test('a box whose parts have addresses says it once, not once per part', () => {
+    const box: Resolved = { label: 'Area', kind: 'area', exact: true, data: { parts: [{ address: 'pages/orders/content/0', piece: {} }, { address: 'pages/orders/content/1', piece: {} }] } };
+    const b = targetBlock({ target: box });
+    expect(b.split('\n')[3]).toBe('An address in its data is the piece’s place in the app’s plan, and the path the change tools take.');
+    expect(count(b, 'An address in its data')).toBe(1);
+    expect(targetBlock({ target: { ...box, data: { parts: [] } } })).not.toContain('An address in its data');
   });
 
   test('two notes: numbered, each with the person’s words and its own piece', () => {
