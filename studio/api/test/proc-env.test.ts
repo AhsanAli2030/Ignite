@@ -21,3 +21,14 @@ test('Studio’s own database, secrets and keys do not', () => {
   for (const k of ['DATABASE_URL', 'JWT_ACCESS_SECRET', 'ANTHROPIC_API_KEY', 'PORT']) expect(env).not.toHaveProperty(k);
   expect(env.EXTRA).toBe('1');
 });
+
+test('what a preview is told (the address Studio is opened by, the host, the cookie name) is passed through as given, since a child gets exactly what the caller passes', () => {
+  const given = { DEV_ALLOWED_ORIGINS: 'arch.example', NEXT_PUBLIC_STUDIO_ORIGIN: 'http://arch.example:3230', AUTH_COOKIE_PREFIX: 'leavedesk_' };
+  expect(childEnv(given)).toMatchObject(given);
+});
+
+test('NEXT_PUBLIC_STUDIO_ORIGIN is not inherited from this process, only passed, so a stale value cannot reach a child', () => {
+  process.env.NEXT_PUBLIC_STUDIO_ORIGIN = 'http://stale.example:1';
+  expect(childEnv()).not.toHaveProperty('NEXT_PUBLIC_STUDIO_ORIGIN');
+  expect(childEnv({ NEXT_PUBLIC_STUDIO_ORIGIN: 'http://arch.example:3230' }).NEXT_PUBLIC_STUDIO_ORIGIN).toBe('http://arch.example:3230');
+});

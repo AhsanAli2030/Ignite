@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from 'bun:test';
 import { apiBase } from '../../../apps/web/src/lib/services/api-client';
-import { previewEnv, previewHost } from '../src/studio/preview.service';
+import { previewEnv, previewHost, studioOrigin } from '../src/studio/preview.service';
 
 /**
  * A preview is shown in a frame inside Studio's page. A browser keeps an app's session cookie in a frame only when the frame is the same site as the page:
@@ -23,10 +23,26 @@ describe('where a preview is served', () => {
     }
   });
 
-  test('a preview is told the host it is opened by, and an app the name its cookies carry', () => {
+  test('a preview is told the host it is opened by, the address its bridge answers, and an app the name its cookies carry', () => {
     process.env.STUDIO_WEB_URL = 'http://arch.tail2de24e.ts.net:3230';
-    expect(previewEnv('leavedesk', 'app')).toEqual({ DEV_ALLOWED_ORIGINS: 'arch.tail2de24e.ts.net', AUTH_COOKIE_PREFIX: 'leavedesk_' });
-    expect(previewEnv('bakery', 'site')).toEqual({ DEV_ALLOWED_ORIGINS: 'arch.tail2de24e.ts.net' });
+    expect(previewEnv('leavedesk', 'app')).toEqual({ DEV_ALLOWED_ORIGINS: 'arch.tail2de24e.ts.net', NEXT_PUBLIC_STUDIO_ORIGIN: 'http://arch.tail2de24e.ts.net:3230', AUTH_COOKIE_PREFIX: 'leavedesk_' });
+    expect(previewEnv('bakery', 'site')).toEqual({ DEV_ALLOWED_ORIGINS: 'arch.tail2de24e.ts.net', NEXT_PUBLIC_STUDIO_ORIGIN: 'http://arch.tail2de24e.ts.net:3230' });
+  });
+
+  test('the address is an origin: scheme, host and port, with no path, and the default port left out', () => {
+    process.env.STUDIO_WEB_URL = ' http://arch.example:3230/some/path?x=1 ';
+    expect(previewEnv('leavedesk', 'app').NEXT_PUBLIC_STUDIO_ORIGIN).toBe('http://arch.example:3230');
+    expect(previewEnv('bakery', 'site').NEXT_PUBLIC_STUDIO_ORIGIN).toBe('http://arch.example:3230');
+    process.env.STUDIO_WEB_URL = 'https://studio.example.com:443/';
+    expect(studioOrigin()).toBe('https://studio.example.com');
+  });
+
+  test('the address is left out, for an app and a site, when STUDIO_WEB_URL is not set or is not an address', () => {
+    for (const bad of [undefined, '', '  ', 'not a url', 'arch.ts.net', 'arch.ts.net:3230']) {
+      if (bad === undefined) delete process.env.STUDIO_WEB_URL; else process.env.STUDIO_WEB_URL = bad;
+      expect(studioOrigin()).toBeUndefined();
+      for (const kind of ['app', 'site'] as const) expect(previewEnv('leavedesk', kind)).not.toHaveProperty('NEXT_PUBLIC_STUDIO_ORIGIN');
+    }
   });
 });
 

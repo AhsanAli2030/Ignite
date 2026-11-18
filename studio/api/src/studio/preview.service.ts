@@ -27,14 +27,33 @@ export function previewHost(): string {
 }
 
 /**
- * What a preview's processes are told about where they run. `DEV_ALLOWED_ORIGINS`: the host `next dev` is opened by (it serves its dev resources to no host
- * it was not given, and the page then never comes to life). `AUTH_COOKIE_PREFIX` (an app): a host's cookies are shared by all its ports, so an app's
- * session cookies carry its own name, and signing in to one preview does not replace Studio's session or another preview's.
+ * The address people open Studio by (scheme, host and port of STUDIO_WEB_URL, as a browser writes an origin), and nothing when that is not set or is not an address.
+ * It is what a page in a frame is told to trust: a message from any other origin is not Studio's.
  */
-export const previewEnv = (slug: string, kind: 'app' | 'site'): NodeJS.ProcessEnv => ({
-  DEV_ALLOWED_ORIGINS: previewHost(),
-  ...(kind === 'app' ? { AUTH_COOKIE_PREFIX: `${slug}_` } : {}),
-});
+export function studioOrigin(): string | undefined {
+  try {
+    const { origin } = new URL(process.env.STUDIO_WEB_URL?.trim() ?? '');
+    return origin === 'null' ? undefined : origin;   // an address with no host (`arch.ts.net:3230` reads as a scheme) has no origin
+  } catch {
+    return undefined;   // not set, or not an address
+  }
+}
+
+/**
+ * What a preview's processes are told about where they run. `DEV_ALLOWED_ORIGINS`: the host `next dev` is opened by (it serves its dev resources to no host
+ * it was not given, and the page then never comes to life). `NEXT_PUBLIC_STUDIO_ORIGIN`: the address Studio is opened by, which the app's bridge answers
+ * (and no other page); without it the bridge answers only a Studio on this machine, and a Studio opened by another name takes the app for one built before the link.
+ * It is left out when STUDIO_WEB_URL is not an address, and the bridge keeps that rule. `AUTH_COOKIE_PREFIX` (an app): a host's cookies are shared by all its
+ * ports, so an app's session cookies carry its own name, and signing in to one preview does not replace Studio's session or another preview's.
+ */
+export const previewEnv = (slug: string, kind: 'app' | 'site'): NodeJS.ProcessEnv => {
+  const origin = studioOrigin();
+  return {
+    DEV_ALLOWED_ORIGINS: previewHost(),
+    ...(origin ? { NEXT_PUBLIC_STUDIO_ORIGIN: origin } : {}),
+    ...(kind === 'app' ? { AUTH_COOKIE_PREFIX: `${slug}_` } : {}),
+  };
+};
 
 /**
  * Runs generated apps for the Preview tab: `bun --cwd gen-projects/<slug> dev` on the ports the
