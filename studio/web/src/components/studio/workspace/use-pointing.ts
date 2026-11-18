@@ -33,8 +33,8 @@ import './pointing.css';
 
 /** The pieces with an identity: map pieces and the failed run's card (`data-key`), brief sentences, mentions. */
 const PIECE = '[data-key], .k-briefpiece[data-line][data-bind], .k-mention[data-ref]';
-/** What stays the page's own while aiming: the character in hand (to drop it on a piece), the phone's tabs, the composer (its chips, Send and the Point button), the note being written, and what ends aiming (the finger's Cancel). */
-const OURS = `${LIVE_HIT}, .s-tabs, .k-composer, .s-point-note, .s-point-hint, .s-point-off`;
+/** What stays the page's own while aiming: the character in hand (to drop it on a piece), the phone's tabs, the composer (its chips, Send and the Point button), the note being written, what ends aiming (the finger's Cancel), and the line that says a part is out of view (its Show). */
+const OURS = `${LIVE_HIT}, .s-tabs, .k-composer, .s-point-note, .s-point-hint, .s-line`;
 const LAYERS = '.k-creature-layer, .k-cinder-layer';
 const HINT = 'Pointing. Move over a piece, or Tab to step through them. Enter picks, Esc leaves.';
 const HINT_APP = ' In the app, click anything or drag a box. The up and down arrows pick a larger or a smaller element.';
@@ -82,7 +82,8 @@ const between = (v: number, lo: number, hi: number) => Math.min(Math.max(v, lo),
 const modalOpen = () => [...document.querySelectorAll('[aria-modal="true"]')].some((m) => m.checkVisibility() && !m.closest('[inert]'));
 const typing = (t: EventTarget | null) => t instanceof HTMLElement && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName));
 const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
-const pageKey = (p: ShownPage | null | undefined) => (p ? p.id ?? p.path : undefined);
+/** Which page a pin is on: the address without its query or hash. Not the page's id in the plan: that is not known until the plan model has loaded, and a key that changed then would leave every note "on another page". Not the route pattern: record 12 and record 13 are two pages. */
+const pageKey = (p: ShownPage | null | undefined) => (p ? p.url.split(/[?#]/)[0] : undefined);
 /** Where a target's element or box is in the app: what the app finds it again by (its marks and path, and its tag and words to know it is the one), and, for a box, where it is in that element's. */
 const addrOf = (t: Target) => {
   const e = t.element, r = e?.rect;
@@ -144,6 +145,7 @@ function makePointer(ui: Ui) {
     working: false, ran: false, workTimer: undefined as ReturnType<typeof setTimeout> | undefined,   // the request with notes went: their pins stay until the change ends
     pieces: null as HTMLElement[] | null, dir: 1,   // the pieces of Studio's page a step in the app may come round to
     ghost: null as HTMLElement | null, tag: null as HTMLElement | null, pill: null as HTMLButtonElement | null, band: null as HTMLElement | null, edge: '', told: false,
+    pickSeq: 0,   // the last pick or box asked of the app: an answer to an older one, or one that comes after aiming ended, is dropped
     paused: false, out: 0, revealAt: -1e9, roomed: true,   // the part being worked on is out of view: since when; whether the person's hand has the app (following it waits); when the app was last asked to show it
   };
 
@@ -339,7 +341,7 @@ function makePointer(ui: Ui) {
     const a = s.app!, key = pageKey(a.page());
     if (key !== s.pageAt) {
       s.pageAt = key; s.posted = ''; s.lostN = new Set();
-      if (s.draft && pageKey(s.draft.page) !== key) closeDraft();
+      if (s.draft && pageKey(s.draft.page) !== key) { if (s.draft.text.trim()) addNote(); closeDraft(); }   // the page changed under a note (Studio's own follow, a link in the app): the words written are added, on the page they were written for
       emitNotes();
     }
     if (s.retrack && a.bridge().ready && s.draft) { s.retrack = false; post({ type: 'track', ...addrOf(s.draft.target) }); }
@@ -397,13 +399,16 @@ function makePointer(ui: Ui) {
     const c = chipsOf(), j = JSON.stringify(c);
     if (j !== s.chips) { s.chips = j; ui.notes(c); }
   };
-  /** The app is told which notes are on its page, to draw their pins (numbered as they are in the list), and which is being worked on. */
+  /**
+   * The app is told which notes are on its page, to draw their pins (numbered as they are in the list), and which is being worked on. Told when something in it has changed, not looked
+   * at each frame: every change to the notes, the page, the hold on a pin and the work sets `posted` to '' (and so does the app's saying it is ready: it has lost them).
+   */
   const syncNotes = () => {
     const a = s.app;
-    if (!a || !speaks() || a.off()) return;
+    if (!a || !speaks() || a.off() || s.posted) return;
     const here = pageKey(a.page()), list = s.notes.flatMap((n, i) => (pageKey(n.page) === here ? [{ id: n.id, n: i + 1, ...addrOf(n.target), sent: n.sent, ...(n.id === s.hold?.id ? { hold: true } : {}) }] : []));
-    const work = s.working ? list.find((e) => e.sent)?.id ?? 0 : 0, key = JSON.stringify([list, work]);
-    if (key !== s.posted) { s.posted = key; post({ type: 'notes', list, work }); }
+    s.posted = 'told';
+    post({ type: 'notes', list, work: s.working ? list.find((e) => e.sent)?.id ?? 0 : 0 });
   };
   const viewOf = (): NoteView | null => {
     const d = s.draft;
@@ -447,10 +452,17 @@ function makePointer(ui: Ui) {
     const go = () => { if (!s.draft && el && c.state().work === el) { if (s.working) visit(); else void c.home(); } };
     if (stay) setTimeout(go, stay); else go();
   };
+  /** Keyboard focus is given back where the person was: to `to` (the chip of a note that was opened from it), else the composer's Point button (which does not end aiming, as the field does). Only when it was in the note or on nothing: a click elsewhere has put it where they want it. */
+  const refocus = (to?: HTMLElement | null) => {
+    const at = document.activeElement;
+    if (at && at !== document.body && !s.note?.contains(at)) return;
+    (to ?? document.querySelector<HTMLElement>('.k-composer__point'))?.focus({ preventScroll: true });
+  };
   const closeDraft = (stay = 0) => {
     const d = s.draft;
     if (!d) return;
     s.draft = null; ui.draft(null);
+    refocus(d.id !== undefined && s.notes.some((n) => n.id === d.id && !n.sent) ? document.querySelector<HTMLElement>(`.k-chip__open[data-note="${d.id}"]`) : null);
     s.part = null; s.clear = null;
     if (s.working) s.posted = '';   // the app says where the part being worked on is again
     appClear();
@@ -515,6 +527,7 @@ function makePointer(ui: Ui) {
   const editNote = (id: number) => {
     const n = s.notes.find((x) => x.id === id && !x.sent), a = s.app;
     if (!n || !a || P.current.on === false) return;
+    if (s.draft?.text.trim()) addNote();   // another note's words are not thrown away by opening this one
     const t = n.target, e = t.element;
     openDraft({ marks: t.marks ?? [], element: e ? { tag: e.tag, role: e.role, name: e.name, text: e.text, rect: e.rect } : null, path: e?.path, area: t.area, inside: t.inside, rev: t.rev, view: t.view }, { edit: n });
     if (pageKey(n.page) === pageKey(a.page()) && speaks()) post({ type: 'track', ...addrOf(t) });
@@ -551,8 +564,10 @@ function makePointer(ui: Ui) {
     const why = a.off();
     if (why) { s.drop = null; pill('off', why); say(why); wake(); return; }
     if (!speaks()) { rebuild(); openDraft(null, { dropped }); return; }
-    const [x, y] = at ? toFrame(b.r, b.k, at[0], at[1]) : [undefined, undefined];
-    openDraft(await a.bridge().ask({ type: 'pick', x, y }, 'picked'), { dropped });
+    const [x, y] = at ? toFrame(b.r, b.k, at[0], at[1]) : [undefined, undefined], t = ++s.pickSeq;
+    const hit = await a.bridge().ask({ type: 'pick', x, y }, 'picked');
+    if (t !== s.pickSeq || s.app !== a || (!dropped && !s.aiming)) return;   // Esc, the Point button or the App view's closing came first: the note does not open (a character let go on the app was not aiming)
+    openDraft(hit, { dropped });
   };
   // ---- a box dragged over the app
   const bandOff = () => s.band?.removeAttribute('data-on');
@@ -581,21 +596,24 @@ function makePointer(ui: Ui) {
     const v = visible(b.f), l = between(Math.min(x0, x1), v.l, v.r), t = between(Math.min(y0, y1), v.t, v.b), r = between(Math.max(x0, x1), v.l, v.r), bt = between(Math.max(y0, y1), v.t, v.b);
     if (r - l < 6 && bt - t < 6) { bandOff(); void pickApp([x1, y1]); return; }   // hardly moved: a click
     const [fx, fy] = toFrame(b.r, b.k, l, t), area: Rect = [Math.round(fx), Math.round(fy), Math.round((r - l) / b.k), Math.round((bt - t) / b.k)];
-    const bd = s.band!;
+    const bd = s.band!, a = s.app, seq = ++s.pickSeq;
     bd.dataset.wait = '';   // the box stays drawn until the app has drawn its own, or the note holds it
     const hit = speaks() ? await s.app!.bridge().ask({ type: 'box', x: area[0], y: area[1], w: area[2], h: area[3] }, 'picked') : null;
-    openDraft(hit?.area ? hit : { marks: [], element: null, area, inside: [] });
+    if (seq === s.pickSeq && s.aiming && s.app === a) openDraft(hit?.area ? hit : { marks: [], element: null, area, inside: [] });   // (not after Esc, the Point button or the App view's closing)
     delete bd.dataset.wait; placeBand();
   };
 
   /** Aiming ends: the character is back in the project's mood. A note being written is added if it has words, else it goes. `restore`: nothing was picked of Studio's own (Esc, Cancel), so the tab is as it was and it points at the old target again. */
   function end(restore: boolean) {
     if (!s.aiming) return;
+    s.pickSeq++;   // what was asked of the app and is not answered yet is not wanted
     if (s.draft?.text.trim()) addNote();
     closeDraft();   // (one that could not be added, the request being full, goes)
+    if (s.drop) { s.drop = null; void P.current.cinder?.home(); }   // a character let go on the app, and its pick not answered: it goes home
     s.aiming = false; ui.aiming(false);
     document.documentElement.removeAttribute('data-aiming');
     setLit(null); say('');
+    refocus();   // the keys were Studio's while aiming: the person goes on from the Point button, not from the top of the page
     if (s.pill?.dataset.kind === 'off') pill(null);
     leaveApp(); bandOff(); clearTimeout(s.touch?.hold); s.press = s.touch = null;
     const { cinder, mood, setTab } = P.current;
@@ -698,7 +716,7 @@ function makePointer(ui: Ui) {
   /** The request with notes went: aiming is over, the pins stay and the character works at the first of them until the change ends (`settle`), or the notes come back. */
   const work = () => {
     end(false);
-    s.working = true; s.ran = false; s.part = null; s.clear = null; s.paused = false;   // a run begins: following is back
+    s.working = true; s.ran = false; s.part = null; s.clear = null; s.paused = false; s.posted = '';   // a run begins: following is back, and the app is told which note is being worked on
     clearTimeout(s.workTimer);   // (`took` starts the wait once the request is known to have gone)
     visit(); wake();
   };
@@ -769,11 +787,16 @@ function makePointer(ui: Ui) {
     unhold(); closeDraft(); end(false); if (s.target) drop();
     clearTimeout(s.workTimer); s.working = s.ran = false; s.notes = []; s.part = null; s.posted = ''; emitNotes();
   };
-  /** The App view takes the app in (and out, when it closes: the notes made there are not given back). */
+  /** The App view takes the app in (and out, when it closes: the notes written and not sent stay, as chips "on" their page; the pins of those that went are done with). */
   const attach = (a: AppSurface | null) => {
     s.unlisten?.(); s.unlisten = null;
-    if (!a && s.app) { unhold(); closeDraft(); end(false); s.drop = null; clearTimeout(s.workTimer); s.working = s.ran = false; s.notes = []; s.part = null; s.posted = ''; s.pageAt = undefined; pill(null); emitNotes(); }
+    const left = !a && !!s.app;
+    if (left) {
+      end(false); unhold(); closeDraft();   // aiming ends, and a note being written is added if it has words
+      s.drop = null; clearTimeout(s.workTimer); s.working = s.ran = false; s.notes = s.notes.filter((n) => !n.sent); s.part = null; s.posted = ''; s.pageAt = undefined; pill(null);
+    }
     s.app = a;
+    if (left) emitNotes();   // (with no app, every chip that is left is "on" its page)
     if (a) s.unlisten = a.bridge().listen(onApp);
   };
 

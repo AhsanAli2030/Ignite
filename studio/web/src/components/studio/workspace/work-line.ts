@@ -23,8 +23,8 @@ export function makeLine(): HTMLButtonElement {
 export function setLine(p: HTMLButtonElement, kind: 'off' | 'away' | null, text = '', edge?: Edge) {
   if (!kind) { p.removeAttribute('data-on'); p.inert = true; return; }
   const key = `${kind}|${text}|${edge ?? ''}`;
-  if (p.dataset.key !== key) {
-    p.dataset.key = key;
+  if (p.dataset.said !== key) {   // (not `data-key`: that names a piece of Studio's screen that can be pointed at)
+    p.dataset.said = key;
     const words = document.createElement('span');
     words.className = 's-line__text'; words.textContent = text;
     if (kind === 'away' && edge) {

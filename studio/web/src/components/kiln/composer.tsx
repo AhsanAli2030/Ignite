@@ -119,7 +119,7 @@ export function Composer({ mode, value, onChange, onSend, onStop, chip, point, n
           {notes?.map((x) => (
             <span key={x.id} className="k-chip" data-state={x.gone ? 'gone' : undefined} data-wide="" {...tip(`${x.whole}: ${x.text}`)}>
               <span className="k-chip__main">
-                <button type="button" className="k-chip__open" aria-label={`Note ${x.n}: ${x.label}${x.gone ? ', gone' : ''}${x.page ? `, on ${x.page}` : ''}. Edit it`} onClick={x.onOpen}>
+                <button type="button" className="k-chip__open" data-note={x.id} aria-label={`Note ${x.n}: ${x.label}${x.gone ? ', gone' : ''}${x.page ? `, on ${x.page}` : ''}. Edit it`} onClick={x.onOpen}>
                   <span className="s-point-n" aria-hidden="true">{x.n}</span>
                   <span className="k-chip__text">{x.label}{x.gone ? ' (gone)' : ''}</span>
                   {x.page && <span className="s-point-page">on {x.page}</span>}
