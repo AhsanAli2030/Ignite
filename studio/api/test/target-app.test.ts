@@ -1,0 +1,124 @@
+import { describe, expect, test } from 'bun:test';
+import type { Target } from '../src/studio/shared';
+import { atMark, resolveApp, revOf } from '../src/studio/target-app';
+import { foundOn, resolveAll, type Sources } from '../src/studio/target';
+import { SITES } from '../../web/src/lib/mock/studio/site/fixtures';
+
+/** A target inside the app, resolved to the piece of the manifest (or the website's section) its mark is at, while the app is the one it was picked on. */
+const column = { key: 'when', label: 'When' };
+const manifest = {
+  backend: { entities: [] },
+  frontend: {
+    pages: [
+      { id: 'appointments', path: '/appointments', title: 'Appointments', content: [{ type: 'hero' }, { type: 'table', entity: 'Appointment', columns: [{ key: 'who' }, column] }] },
+      { id: 'order', path: '/orders/[number]', title: 'Order', content: [{ type: 'detail', fields: [{ key: 'total' }] }] },
+    ],
+    navbar: { brand: 'Harbour' },
+    menus: { main: [{ label: 'Home' }] },
+  },
+};
+const model = { screens: { pages: [{ id: 'appointments', path: '/appointments', title: 'Appointments' }, { id: 'order', path: '/orders/[number]', title: 'Order' }] } };
+const app = (m: unknown = manifest): Sources => ({ kind: 'APP', slug: 'harbour', brief: null, model: model as never, sitePlan: null, manifest: m, jobs: [] });
+const REV = revOf(manifest);
+const COLUMN = 'pages/appointments/content/1/columns/1';
+const el = { tag: 'td', role: 'cell', text: 'Tue 9:30', rect: [1, 2, 3, 4] as [number, number, number, number], path: [2, 0] };
+const pick = (extra: Partial<Target> = {}): Target => ({ surface: 'app', label: 'Cell', page: { id: 'appointments', path: '/appointments', url: '/appointments?tab=today' }, marks: [COLUMN, 'pages/appointments/content/1'], element: el, rev: REV, ...extra });
+
+describe('revOf and atMark', () => {
+  test('the revision is the first 12 hex digits of the sha1 of the file as parsed and written again', () => {
+    expect(revOf(JSON.parse('{"a": 1,  "b": [true, null]}'))).toBe('df11b3b927ce');
+    expect(revOf(JSON.parse('{ "a":1,\n"b":[true,null] }'))).toBe(revOf(JSON.parse('{"a": 1,  "b": [true, null]}')));   // the bytes do not matter, the parsed value does
+  });
+
+  test('a page is found by its id, the rest by key or position, and nothing by a prototype key', () => {
+    const fe = manifest.frontend;
+    expect(atMark(fe, COLUMN)).toBe(column);
+    expect(atMark(fe, 'pages/order/content/0/fields/0')).toEqual({ key: 'total' });
+    expect(atMark(fe, 'navbar')).toBe(fe.navbar);
+    expect(atMark(fe, 'menus/main/0')).toEqual({ label: 'Home' });
+    for (const gone of ['pages/nope/content/0', 'pages/appointments/content/9', 'pages/appointments/content/01', 'pages/appointments/content/length', 'footer', '__proto__', 'constructor', 'pages/appointments/__proto__', 'navbar/constructor/name', 'menus/main/constructor']) expect(atMark(fe, gone)).toBeUndefined();
+  });
+});
+
+describe('an app', () => {
+  test('a column of the revision it was picked on: exact, at its address, and the piece is the column', () => {
+    const r = resolveApp(app(), pick());
+    expect(r).toMatchObject({ label: 'Cell', kind: 'element', exact: true, data: { address: COLUMN, piece: column, around: ['pages/appointments/content/1'], page: { id: 'appointments', title: 'Appointments', path: '/appointments', url: '/appointments?tab=today' }, element: { tag: 'td', text: 'Tue 9:30', path: [2, 0] } } });
+    expect(r.why).toBeUndefined();
+    expect(r.data).not.toHaveProperty('element.rect');
+  });
+
+  test('the same mark on another revision, or on none, or one that is not there: not exact, no address, and the page and the words are what is known', () => {
+    for (const t of [pick({ rev: 'abc123abc123' }), pick({ rev: undefined }), pick({ marks: ['pages/appointments/content/1/columns/7'] })]) {
+      const r = resolveApp(app(), t);
+      expect(r).toMatchObject({ kind: 'element', exact: false, data: { page: { id: 'appointments' }, element: { text: 'Tue 9:30' } } });
+      expect(r.data).not.toHaveProperty('address');
+      expect(r.data).not.toHaveProperty('piece');
+      expect(r.why).toContain('The app changed after this was picked');
+    }
+    expect(resolveApp(app(null), pick()).exact).toBe(false);   // no manifest: built before pointing
+  });
+
+  test('an element in a menu has no marks: not exact, and the element is quoted', () => {
+    const r = resolveApp(app(), pick({ label: 'Menu item', marks: [], element: { tag: 'div', role: 'menuitem', name: 'Archive', text: 'Archive', rect: [0, 0, 1, 1] } }));
+    expect(r).toMatchObject({ kind: 'element', exact: false, data: { page: { id: 'appointments' }, element: { tag: 'div', role: 'menuitem', name: 'Archive', text: 'Archive' } } });
+    expect(r.why).toContain('not a piece of the plan on its own');
+    expect(r.data).not.toHaveProperty('address');
+  });
+
+  test('a record page: the page by its route, and the record by the param’s own name and decoded value', () => {
+    const r = resolveApp(app(), pick({ page: { id: 'order', path: '/orders/[number]', url: '/orders/A%2F1?tab=x' }, marks: ['pages/order/content/0/fields/0'] }));
+    expect(r).toMatchObject({ exact: true, data: { address: 'pages/order/content/0/fields/0', piece: { key: 'total' }, page: { id: 'order', title: 'Order', path: '/orders/[number]', record: { name: 'number', value: 'A/1' } } } });
+    expect(resolveApp(app(), pick()).data).not.toHaveProperty('page.record');
+  });
+
+  test('a piece of more than 8000 characters is left out, and says to read it at its address; exact stays', () => {
+    const big = { ...manifest, frontend: { ...manifest.frontend, navbar: { items: 'x'.repeat(9000) } } };
+    const r = resolveApp(app(big), pick({ marks: ['navbar'], rev: revOf(big) }));
+    expect(r).toMatchObject({ exact: true, data: { address: 'navbar', note: 'The piece is large: read it at its address.' } });
+    expect(r.data).not.toHaveProperty('piece');
+    expect(resolveApp(app(), pick({ marks: ['navbar'] })).data).not.toHaveProperty('note');
+  });
+
+  test('a box: the parts it covers are listed by address and piece; one missing makes it not exact, a changed app lists none', () => {
+    const box = (inside: string[], extra: Partial<Target> = {}) => resolveApp(app(), pick({ label: 'Area', area: [0, 0, 300, 200], marks: [COLUMN], inside, ...extra }));
+    const whole = box(['pages/appointments/content/0', COLUMN]);
+    expect(whole).toMatchObject({ kind: 'area', exact: true, data: { parts: [{ address: 'pages/appointments/content/0', piece: { type: 'hero' } }, { address: COLUMN, piece: column }], element: { tag: 'td' } } });
+    const partial = box(['pages/appointments/content/0', 'pages/appointments/content/5', COLUMN]);
+    expect(partial).toMatchObject({ kind: 'area', exact: false, why: expect.stringContaining('Some of the parts') });
+    expect((partial.data as { parts: unknown[] }).parts).toHaveLength(2);
+    expect(box([COLUMN], { rev: 'abc123abc123' })).toMatchObject({ exact: false, data: { parts: [] }, why: expect.stringContaining('The app changed') });
+    expect(box([])).toMatchObject({ exact: false, data: { parts: [] }, why: expect.stringContaining('covers no piece') });
+  });
+});
+
+describe('a website', () => {
+  const { plan } = SITES.find((s) => s.slug === 'marrowgrain')!;
+  const site: Sources = { kind: 'SITE', slug: 'marrowgrain', brief: null, model: null, sitePlan: plan, sitePlanRaw: plan, manifest: null, jobs: [] };
+  const on = (extra: Partial<Target> = {}): Target => ({ surface: 'app', label: 'Heading', page: { path: '/wholesale', url: '/wholesale/?x=1' }, marks: ['numbers'], element: { tag: 'h2', text: 'The numbers', rect: [0, 0, 1, 1] }, rev: revOf(plan), ...extra });
+
+  test('a section of the page is its file; on another revision, on a page with none, or not of that page, it is not exact', () => {
+    expect(resolveApp(site, on())).toMatchObject({ exact: true, data: { page: { id: 'wholesale', path: '/wholesale' }, section: { id: 'numbers', file: 'src/sections/wholesale/numbers.tsx' }, element: { tag: 'h2' } } });
+    for (const t of [on({ rev: 'abc123abc123' }), on({ rev: undefined }), on({ marks: ['hero'] }), on({ page: { path: '/nowhere', url: '/nowhere' } })]) {
+      const r = resolveApp(site, t);
+      expect(r).toMatchObject({ exact: false, why: expect.stringContaining('The site changed') });
+      expect(r.data).not.toHaveProperty('section');
+    }
+  });
+
+  test('a box over sections', () => {
+    const r = resolveApp(site, on({ area: [0, 0, 9, 9], inside: ['why', 'numbers'], marks: ['why'] }));
+    expect(r).toMatchObject({ kind: 'area', exact: true, data: { parts: [{ address: 'why', piece: { file: 'src/sections/wholesale/why.tsx' } }, { address: 'numbers' }] } });
+  });
+});
+
+describe('resolveAll and foundOn', () => {
+  test('a target inside the app and every note resolve, numbered from 1; found is exact', () => {
+    const src = app(), stale = pick({ rev: 'abc123abc123' }), notes = [{ text: 'Wider', target: pick() }, { text: 'Gone', target: stale }];
+    const all = resolveAll(src, pick({ marks: [] }), notes);
+    expect(all.target).toMatchObject({ kind: 'element', exact: false });
+    expect(all.notes).toMatchObject([{ n: 1, text: 'Wider', about: { exact: true } }, { n: 2, text: 'Gone', about: { exact: false } }]);
+    const found = foundOn(src, pick(), notes);
+    expect([found.target.found, ...found.notes.map((n) => n.target.found)]).toEqual([true, true, false]);
+  });
+});

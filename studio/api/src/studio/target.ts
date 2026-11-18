@@ -4,8 +4,9 @@ import type { Project as ProjectRow } from '../prisma/client';
 import type { PrismaService } from '../prisma/prisma.service';
 import { readStop } from './jobs/stop-reason';
 import { DATA, SPECS } from './paths';
-import { readSitePlan } from './site/site-disk';
+import { readSitePlan, siteSpecDir } from './site/site-disk';
 import { readSpecModel } from './spec-disk';
+import { resolveApp } from './target-app';
 import { NOTES_MAX, askLabel, briefSchema, kebab, mapFromBrief, mapFromPlan, noteSchema, pascal, siteBriefSchema, targetSchema, type Brief, type MapNode, type Note, type Resolved, type ResolvedFile, type SiteBrief, type SitePlan, type Target } from './shared';
 
 /** `shot` and `found` are the API's to set, never a sender's. */
@@ -53,7 +54,9 @@ export type Sources = {
   brief: Brief | SiteBrief | null;
   model: ReturnType<typeof readSpecModel>;
   sitePlan: SitePlan | null;
-  /** An app's manifest, as it is on disk: step 3 resolves the marks of the app's pages against it. */
+  /** A website's plan file as it is on disk, parsed and nothing more: its revision is of this, not of the schema-parsed `sitePlan` (a missing one: not known). */
+  sitePlanRaw?: unknown | null;
+  /** An app's manifest, as it is on disk (parsed and nothing more): its revision is of this, and a mark is found in its `frontend`. */
   manifest: unknown | null;
   jobs: { id: string; kind: string; status: string; phase: string | null; error: string | null; stop?: unknown }[];
 };
@@ -176,7 +179,7 @@ function siteSection(src: Sources, ref: string, out: Out): Resolved | null {
 /**
  * The piece of the brief or the plan a target names, or null when it is not there. The ids are the ones the screen gave the piece (`mapFromBrief`,
  * `mapFromPlan` and `mapFromSite` build the map the person saw; a sentence's id is `briefSentences`'); a position (`rule-2`, `note:q-1`, an indexed `bind`)
- * is believed only while the words there are `target.text`, else the words are looked for among its siblings. Pieces inside a built app (`surface: 'app'`) come with step 3.
+ * is believed only while the words there are `target.text`, else the words are looked for among its siblings. Targets inside a built app (`surface: 'app'`) are `resolveApp`'s (target-app.ts).
  */
 export function resolvePiece(src: Sources, t: Target): Resolved | null {
   if (t.surface !== 'studio' || !t.piece) return null;
@@ -210,20 +213,28 @@ export function resolvePiece(src: Sources, t: Target): Resolved | null {
   return null;
 }
 
-/** What a request pointed at, resolved to what the runner reads (`target.json`): the target and the notes, each as `resolvePiece` has it. One with `surface: 'app'` resolves to nothing until step 3; one with `surface: 'studio'` resolves as a piece does. */
+/** One target: inside the app, `resolveApp`'s (never null); a piece of Studio's own screen, `resolvePiece`'s. */
+const resolveOne = (src: Sources, t: Target): Resolved | null => (t.surface === 'app' ? resolveApp(src, t) : resolvePiece(src, t));
+/** Found: a piece of Studio's screen is when it is there; a target inside the app only when it is exact. */
+const foundIn = (src: Sources, t: Target): boolean => {
+  const r = resolveOne(src, t);
+  return !!r && (t.surface !== 'app' || r.exact);
+};
+
+/** What a request pointed at, resolved to what the runner reads (`target.json`): the target and the notes (`n` is the place in the list, from 1), each as `resolveOne` has it. */
 export function resolveAll(src: Sources, target?: Target, notes: Note[] = []): ResolvedFile {
-  const about = target && resolvePiece(src, target);
+  const about = target && resolveOne(src, target);
   const named = notes.flatMap((n, i) => {
-    const a = resolvePiece(src, n.target);
+    const a = resolveOne(src, n.target);
     return a ? [{ n: i + 1, text: n.text, about: a }] : [];
   });
   return { ...(about ? { target: about } : {}), ...(named.length ? { notes: named } : {}) };
 }
 
-/** The target and each note's target with `found` set (`resolvePiece(...) !== null`): what a job stores, and the thread shows. */
+/** The target and each note's target with `found` set (a piece of Studio's screen: it is there; inside the app: it is `exact`): what a job stores, and the thread shows. */
 export const foundOn = (src: Sources, target?: Target, notes?: Note[]) => ({
-  target: target && { ...target, found: !!resolvePiece(src, target) },
-  notes: notes?.map((n) => ({ ...n, target: { ...n.target, found: !!resolvePiece(src, n.target) } })),
+  target: target && { ...target, found: foundIn(src, target) },
+  notes: notes?.map((n) => ({ ...n, target: { ...n.target, found: foundIn(src, n.target) } })),
 });
 
 /** `--target <file>` for a runner: the job's target and notes resolved against the project now (the plan may have changed while the job waited), written to `<dir>/target.json`; no args when there is nothing to say. */
@@ -257,6 +268,7 @@ export async function loadSources(prisma: PrismaService, project: Pick<ProjectRo
     kind, slug: project.slug, brief: parsed?.success ? parsed.data : null,
     model: kind === 'APP' ? readSpecModel(project.slug) : null,
     sitePlan: kind === 'SITE' ? readSitePlan(project.slug) : null,
+    sitePlanRaw: kind === 'SITE' ? readJson(path.join(siteSpecDir(project.slug), 'plan.json')) : null,
     manifest: kind === 'APP' ? readJson(path.join(SPECS, project.slug, `${project.slug}.manifest.json`)) : null,
     jobs: jobs.map((j) => (j.status === 'FAILED' || j.status === 'CANCELLED' ? { ...j, stop: readStop(path.join(DATA, 'jobs', j.id)) } : j)),
   };

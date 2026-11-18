@@ -1,0 +1,100 @@
+import { createHash } from 'node:crypto';
+import { pageAt, type Resolved, type Target } from './shared';
+import type { Sources } from './target';
+
+/**
+ * The revision a generated app or website says it was built from (`data-studio-rev`): the file as parsed from disk and written again as JSON, hashed.
+ * The manifest `specs/<slug>/<slug>.manifest.json` for an app, `site-specs/<slug>/plan.json` for a website. Never a schema-parsed or defaulted copy:
+ * the generator (tools/modctl, `loadApp`) and the website builder (`planRevision`) hash the same way.
+ */
+export const revOf = (parsed: unknown): string => createHash('sha1').update(JSON.stringify(parsed)).digest('hex').slice(0, 12);
+
+const PROTOTYPE = new Set(['__proto__', 'constructor', 'prototype']);
+/** One step of a mark: an array is indexed by a whole number, an object by an own key. Never a prototype's. */
+const step = (o: unknown, k: string): unknown => {
+  if (PROTOTYPE.has(k)) return undefined;
+  if (Array.isArray(o)) return /^(0|[1-9]\d*)$/.test(k) ? o[Number(k)] : undefined;
+  return o !== null && typeof o === 'object' && Object.prototype.hasOwnProperty.call(o, k) ? (o as Record<string, unknown>)[k] : undefined;
+};
+
+/**
+ * What a mark names in the manifest's `frontend`: a pointer relative to it (`pages/<id>/content/2/columns/1`, `blocks/<name>/…`, `views/<name>/…`,
+ * `surfaces/<s>/chrome/…`, `navbar`, `menus/<m>`, `footer`, `notFound/…`). Pages are found by their `id`; every other first segment is a key of `frontend`.
+ * `undefined` when anything on the way is missing.
+ */
+export function atMark(frontend: unknown, mark: string): unknown {
+  const segs = mark.split('/');
+  let at = step(frontend, segs[0]), rest = segs.slice(1);
+  if (segs[0] === 'pages' && segs.length > 1) {   // a page is found by its id, not its position
+    at = Array.isArray(at) ? at.find((p) => step(p, 'id') === segs[1]) : undefined;
+    rest = segs.slice(2);
+  }
+  return rest.reduce(step, at);
+}
+
+/** Every sentence `why` can be: written here, never built from words that came from the screen or the app. */
+const CHANGED = {
+  app: 'The app changed after this was picked, or was built before pointing, so where this is in its plan is not known: only the page and the element’s words are known.',
+  site: 'The site changed after this was picked, or was built before pointing, or this is not a section of the page: only the page and the element’s words are known.',
+};
+const LOOSE = 'This part is not a piece of the plan on its own (a menu, a dialog or a list the page opens): only the page and the element’s words are known.';
+const NO_PARTS = 'The box covers no piece of the plan on its own: only the page and the element it was measured from are known.';
+const SOME_MISSING = 'Some of the parts the box covers are not pieces of the plan: only the ones that are, are listed.';
+
+const LIMIT = 8000;
+const LARGE = 'The piece is large: read it at its address.';
+
+type Page = { path: string; id?: string; key?: string; title?: string; sections?: { id: string }[] };
+
+/**
+ * What a target inside the app is, in the plan: the page (from the real address, with the record's key when the route has one), and the piece of the manifest
+ * its mark is at (a website's mark is a section). `exact` only while the app's revision is the one the pick was made on and every mark is found; else only
+ * the page and the element's words are known, and `why` says so. Never null.
+ */
+export function resolveApp(src: Sources, t: Target): Resolved {
+  const site = src.kind === 'SITE';
+  const pages: Page[] = (site ? src.sitePlan?.pages : src.model?.screens?.pages ?? src.model?.pages) ?? [];
+  const hit = t.page ? pageAt(pages, t.page.url) : null;
+  const [name, value] = Object.entries(hit?.params ?? {})[0] ?? [];
+  const raw = site ? src.sitePlanRaw : src.manifest;
+  const same = !!t.rev && raw != null && t.rev === revOf(raw);
+  const frontend = site ? null : step(src.manifest, 'frontend');
+  /** The piece a mark is: the manifest's fragment, or a website's section and its file; nothing when the revision is not the pick's or the mark is not there. */
+  const find = (mark: string): unknown => {
+    if (!same) return undefined;
+    if (!site) return atMark(frontend, mark);
+    const section = hit?.page.sections?.find((s) => s.id === mark);
+    return section ? { id: section.id, file: `src/sections/${hit.page.key}/${section.id}.tsx` } : undefined;
+  };
+  let room = LIMIT, large = false;
+  /** A piece goes in while the pieces so far, with it, are at most `LIMIT` characters of JSON; one that does not is left out and `note` says to read it at its address. */
+  const keep = (piece: unknown) => {
+    const n = JSON.stringify(piece).length;
+    if (n > room) { large = true; return {}; }
+    room -= n;
+    return { piece };
+  };
+  const out = (kind: Resolved['kind'], exact: boolean, data: object, why?: string): Resolved => ({
+    label: t.label, kind, exact,
+    data: {
+      ...(t.page ? { page: { id: hit?.page.key ?? hit?.page.id ?? t.page.id, title: hit?.page.title, path: hit?.page.path ?? t.page.path, url: t.page.url, ...(name ? { record: { name, value } } : {}) } } : {}),
+      ...data,
+      ...(t.element ? { element: { tag: t.element.tag, role: t.element.role, name: t.element.name, text: t.element.text, path: t.element.path } } : {}),
+      ...(large ? { note: LARGE } : {}),
+    },
+    ...(why ? { why } : {}),
+  });
+  const changed = CHANGED[site ? 'site' : 'app'];
+
+  if (t.area) {   // a box: the parts it covers, each by its mark
+    const inside = t.inside ?? [], found = inside.map((address) => [address, find(address)] as const).filter(([, piece]) => piece !== undefined);
+    const parts = found.map(([address, piece]) => ({ address, ...keep(piece) }));
+    const exact = same && !!inside.length && found.length === inside.length;
+    return out('area', exact, { parts }, exact ? undefined : !inside.length ? NO_PARTS : !same ? changed : SOME_MISSING);
+  }
+  const marks = t.marks ?? [];
+  if (!marks.length) return out('element', false, {}, LOOSE);
+  const piece = find(marks[0]);
+  if (piece === undefined) return out('element', false, {}, changed);
+  return out('element', true, site ? { section: piece } : { address: marks[0], ...keep(piece), around: marks.slice(1) });
+}

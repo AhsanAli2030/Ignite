@@ -89,9 +89,8 @@ describe('an app', () => {
     expect(at(app(), 'job:other')).toBeNull();
   });
 
-  test('a target inside the app, and every note, resolve to nothing until step 3; the file has only what resolved', () => {
+  test('a target inside the app is not a Studio piece (target-app.test.ts resolves it); the file has only what resolved', () => {
     expect(resolvePiece(app(), { surface: 'app', label: 'Cell', marks: ['pages/today/content/0'] })).toBeNull();
-    expect(resolveAll(app(), pick('node:today'), [{ text: 'Make it bigger', target: { surface: 'app', label: 'Cell' } }])).toEqual({ target: expect.objectContaining({ kind: 'page' }) });
     expect(resolveAll(app(), pick('node:nowhere'))).toEqual({});
   });
 });
