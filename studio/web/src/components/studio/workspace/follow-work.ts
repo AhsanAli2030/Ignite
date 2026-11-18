@@ -66,7 +66,10 @@ type Lane = {
   built: Gone[];
   glide: { pt: KilnPoint; goal: [number, number]; stop: () => void } | null;
   line: HTMLButtonElement;
+  /** The work is out of view (the tab's dot, the line). */
   visible: boolean;
+  /** The line is drawn: not for a phone's tab that has only the conversation's "Studio is working" (the work is on the tab that shows: that tab only has a dot). */
+  shown: boolean;
   out: boolean;
   since: number;
   /** The person scrolled it since the last tick, and the work was out of view since they stopped it. */
@@ -142,7 +145,7 @@ function lane(key: Element | string, sc: HTMLElement | null, tab: Tab | undefine
   if (l) { if (p.own) l.own = p.own; return l; }
   const line = makeLine();
   document.body.appendChild(line);
-  l = { sc, tab, run: p.run, paused: null, over: false, own: p.own, built: [], glide: null, line, visible: false, out: false, since: 0, scrolled: false, away: false, idle: performance.now(), sent: null, off: () => {} };
+  l = { sc, tab, run: p.run, paused: null, over: false, own: p.own, built: [], glide: null, line, visible: false, shown: false, out: false, since: 0, scrolled: false, away: false, idle: performance.now(), sent: null, off: () => {} };
   const me = l;
   line.addEventListener('click', () => show(me));
   if (sc) {
@@ -197,7 +200,7 @@ function glide(l: Lane, el: Element | null) {
 function show(l: Lane) {
   if (l.tab) { S.host?.open(l.tab); return; }
   const ps = piecesOf(l), at = l.own ? null : ps[ps.length - 1]?.el ?? l.built[0]?.el;   // a scroller that keeps its end (the conversation) is taken to its end, and keeps it again from there
-  l.paused = null; l.visible = false; setLine(l.line, null);
+  l.paused = null; l.visible = l.shown = false; setLine(l.line, null);
   if (at || l.own) glide(l, at ?? null);
 }
 
@@ -209,7 +212,7 @@ function settle(l: Lane, ps: Piece[], now: number) {
   if (latest) l.idle = now;
   l.built = l.built.filter((g) => g.el.isConnected && !shows(g.el));   // counted until it is seen
   const target = latest?.el ?? l.built[0]?.el;
-  if (!target) { l.visible = false; setLine(l.line, null); return; }
+  if (!target) { l.visible = l.shown = false; setLine(l.line, null); return; }
   const out = l.tab ? true : !shows(target);   // for the line; a glide is asked for what is not `comfy`
   if (out !== l.out) { l.out = out; l.since = now; }
   if (l.paused && out) l.away = true;
@@ -225,19 +228,21 @@ function settle(l: Lane, ps: Piece[], now: number) {
   }
   const n = l.built.length, more = latest?.more?.() ?? 0, count = n ? `${n} ${l.built[0].noun}${n === 1 ? '' : 's'} ${l.built[0].verb}` : '';
   const name = latest ? `${latest.say}${more ? ` and ${more} more` : ''}${count ? ` · ${count}` : ''}` : count;
-  if (l.visible) { setLine(l.line, 'away', name, l.tab ? (l.tab === 'panel' ? 'right' : 'left') : edgeOf(target)); place(l); } else setLine(l.line, null);
+  const only = !!l.tab && ps.length > 0 && ps.every((p) => p.quiet);
+  l.shown = l.visible && !only;
+  if (l.shown) { setLine(l.line, 'away', name, l.tab ? (l.tab === 'panel' ? 'right' : 'left') : edgeOf(target)); place(l); } else setLine(l.line, null);
   // the character stands where the work can be seen from: on the piece, or on the line while the piece is out of view and following is paused
   const lead = ps.find((p) => idOf(p) === S.lead);
   if (lead) {
-    const want = l.visible && out ? l.line : lead.el;   // the line fades a moment after the piece is in view again: the character is on the piece by then
+    const want = l.shown && out ? l.line : lead.el;   // the line fades a moment after the piece is in view again: the character is on the piece by then
     if (want !== l.sent) { l.sent = want; void cinderNow()?.work(want); }
-    if (l.visible) cinderNow()?.attend(lead.el, 700);
+    if (l.shown) cinderNow()?.attend(lead.el, 700);
   }
 }
 
 function place(l: Lane) {
   const p = l.line, w = p.offsetWidth, h = p.offsetHeight;
-  if (!l.visible || !w) return;
+  if (!l.shown || !w) return;
   let x: number, y: number;
   if (l.tab) {
     const bar = document.querySelector('.s-tabs')?.getBoundingClientRect(), composer = document.querySelector('.s-composer')?.getBoundingClientRect();   // above the tab bar; where the conversation shows, above its composer (its buttons are not covered)
@@ -246,14 +251,14 @@ function place(l: Lane) {
   } else {
     const v = clipOf([l.sc!, ...scrollersOf(l.sc!)]), e = p.dataset.edge;
     x = e === 'left' ? v.l + PAD : e === 'right' ? v.r - PAD - w : v.l + (v.r - v.l - w) / 2;
-    y = e === 'above' ? v.t + PAD : e === 'below' ? v.b - PAD - h : v.t + (v.b - v.t - h) / 2;   // the line toward a piece above is lower than the pane's top: the character stands on it, with room above it
+    y = e === 'above' ? v.t + PAD : e === 'below' ? v.b - PAD - h : v.t + (v.b - v.t - h) / 2;   // a line toward a piece above is at the pane's top edge, or in its head bar (below)
   }
   p.style.transform = `translate3d(${Math.round(x)}px,${Math.round(y)}px,0)`;
 }
 function frame() {
   S.raf = 0;
   let any = false;
-  for (const l of S.lanes.values()) if (l.visible) { place(l); any = true; }
+  for (const l of S.lanes.values()) if (l.shown) { place(l); any = true; }
   if (any) S.raf = requestAnimationFrame(frame);
 }
 
@@ -274,7 +279,7 @@ function tick() {
   }
   const tabs = [...new Set([...S.lanes.values()].filter((l) => l.tab && l.visible).map((l) => l.tab))].sort().join(' ');
   if (tabs !== S.tabs) { S.tabs = tabs; S.subs.forEach((f) => f()); }
-  if ([...S.lanes.values()].some((l) => l.visible) && !S.raf) S.raf = requestAnimationFrame(frame);
+  if ([...S.lanes.values()].some((l) => l.shown) && !S.raf) S.raf = requestAnimationFrame(frame);
   if (!S.pieces.size && !S.lanes.size && S.timer) { clearInterval(S.timer); S.timer = 0; }
 }
 const wake = () => { if (!S.timer) S.timer = setInterval(tick, TICK); };
@@ -309,7 +314,7 @@ export function followWork(el: Element | null | undefined, o: WorkOpts): Promise
   S.lead = idOf(o);
   if (!l) return c.work(el);
   if (l.run !== o.run) { l.run = o.run; l.paused = null; l.built = []; l.over = false; }
-  l.sent = l.visible ? l.line : el;
+  l.sent = l.shown ? l.line : el;
   const landed = c.work(l.sent);
   tick();
   return landed;
