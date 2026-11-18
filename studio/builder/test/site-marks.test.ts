@@ -53,6 +53,10 @@ describe('the site’s revision', () => {
     expect(planRevision(file.replace('home', 'about'))).not.toBe(want);
   });
 
+  test('is the same revision the API and the generator work out: one fixed value, pinned in each of the three places', () => {
+    expect(planRevision('{"a": 1,  "b": [true, null]}')).toBe('df11b3b927ce');
+  });
+
   test('is written by the layout over every page, not by a route', () => {
     expect(pagesLayoutSource('abc123def456')).toContain('data-studio-rev="abc123def456"');
     expect(written).not.toContain('data-studio-rev');
