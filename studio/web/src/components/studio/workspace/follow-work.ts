@@ -30,6 +30,8 @@ const PAD = 12;
 const TICK = 120;
 /** How long a piece is out of view before its line comes, and how long it is in view before the line goes. */
 const APPEAR = 350, VANISH = 600;
+/** The name of the piece that was made stays on the line this long when none is named yet; and the line's words change once a second at most. */
+const HOLD = 600, DWELL = 1000;
 const SCROLL_KEYS = new Set(['PageUp', 'PageDown', 'Home', 'End', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', ' ']);
 const narrow = () => matchMedia('(max-width: 760px)').matches;   // frame.css: the conversation and the panel are tabs
 
@@ -70,6 +72,10 @@ type Lane = {
   visible: boolean;
   /** The line is drawn: not for a phone's tab that has only the conversation's "Studio is working" (the work is on the tab that shows: that tab only has a dot). */
   shown: boolean;
+  /** The words on the line, when they were put there, and the piece's words last named (held while none is). */
+  text: string;
+  textAt: number;
+  said: { text: string; at: number } | null;
   out: boolean;
   since: number;
   /** The person scrolled it since the last tick, and the work was out of view since they stopped it. */
@@ -145,7 +151,7 @@ function lane(key: Element | string, sc: HTMLElement | null, tab: Tab | undefine
   if (l) { if (p.own) l.own = p.own; return l; }
   const line = makeLine();
   document.body.appendChild(line);
-  l = { sc, tab, run: p.run, paused: null, over: false, own: p.own, built: [], glide: null, line, visible: false, shown: false, out: false, since: 0, scrolled: false, away: false, idle: performance.now(), sent: null, off: () => {} };
+  l = { sc, tab, run: p.run, paused: null, over: false, own: p.own, built: [], glide: null, line, visible: false, shown: false, text: '', textAt: 0, said: null, out: false, since: 0, scrolled: false, away: false, idle: performance.now(), sent: null, off: () => {} };
   const me = l;
   line.addEventListener('click', () => show(me));
   if (sc) {
@@ -212,7 +218,7 @@ function settle(l: Lane, ps: Piece[], now: number) {
   if (latest) l.idle = now;
   l.built = l.built.filter((g) => g.el.isConnected && !shows(g.el));   // counted until it is seen
   const target = latest?.el ?? l.built[0]?.el;
-  if (!target) { l.visible = l.shown = false; setLine(l.line, null); return; }
+  if (!target) { l.visible = l.shown = false; l.text = ''; setLine(l.line, null); return; }
   const out = l.tab ? true : !shows(target);   // for the line; a glide is asked for what is not `comfy`
   if (out !== l.out) { l.out = out; l.since = now; }
   if (l.paused && out) l.away = true;
@@ -226,11 +232,17 @@ function settle(l: Lane, ps: Piece[], now: number) {
     if (!l.visible && out && now - l.since >= APPEAR) l.visible = true;
     else if (l.visible && !out && now - l.since >= VANISH) l.visible = false;
   }
+  // the words: the piece being made, held a moment after it is made until the next is named, and what was finished out of view; changed once a second at most
   const n = l.built.length, more = latest?.more?.() ?? 0, count = n ? `${n} ${l.built[0].noun}${n === 1 ? '' : 's'} ${l.built[0].verb}` : '';
-  const name = latest ? `${latest.say}${more ? ` and ${more} more` : ''}${count ? ` · ${count}` : ''}` : count;
-  const only = !!l.tab && ps.length > 0 && ps.every((p) => p.quiet);
+  if (latest) l.said = { text: `${latest.say}${more ? ` and ${more} more` : ''}`, at: now };
+  const name = [latest || (l.said && now - l.said.at < HOLD) ? l.said?.text : '', count].filter(Boolean).join(' · ');
+  const only = !!l.tab && ps.length > 0 && ps.every((p) => p.quiet), was = l.shown;
   l.shown = l.visible && !only;
-  if (l.shown) { setLine(l.line, 'away', name, l.tab ? (l.tab === 'panel' ? 'right' : 'left') : edgeOf(target)); place(l); } else setLine(l.line, null);
+  if (l.shown) {
+    if (!was || (name !== l.text && now - l.textAt >= DWELL)) { l.text = name; l.textAt = now; }
+    setLine(l.line, 'away', l.text, l.tab ? (l.tab === 'panel' ? 'right' : 'left') : edgeOf(target));
+    place(l);
+  } else setLine(l.line, null);
   // the character stands where the work can be seen from: on the piece, or on the line while the piece is out of view and following is paused
   const lead = ps.find((p) => idOf(p) === S.lead);
   if (lead) {
@@ -310,10 +322,10 @@ export function followWork(el: Element | null | undefined, o: WorkOpts): Promise
   const l = laneFor(p);
   if (!o.quiet || (![...S.pieces.values()].some((x) => !x.quiet) && performance.now() - S.said.at > 4000)) say(o.say);   // a piece that is only told is said when it is all there is, and nothing was said a moment ago
   wake();
-  if (o.quiet) { if (l && l.run !== o.run) { l.run = o.run; l.paused = null; l.built = []; l.over = false; } if (had?.el !== el) tick(); return Promise.resolve(false); }   // told again with the same piece: the tick sees it
+  if (o.quiet) { if (l && l.run !== o.run) { l.run = o.run; l.paused = null; l.built = []; l.over = false; l.said = null; } if (had?.el !== el) tick(); return Promise.resolve(false); }   // told again with the same piece: the tick sees it
   S.lead = idOf(o);
   if (!l) return c.work(el);
-  if (l.run !== o.run) { l.run = o.run; l.paused = null; l.built = []; l.over = false; }
+  if (l.run !== o.run) { l.run = o.run; l.paused = null; l.built = []; l.over = false; l.said = null; }
   l.sent = l.shown ? l.line : el;
   const landed = c.work(l.sent);
   tick();
