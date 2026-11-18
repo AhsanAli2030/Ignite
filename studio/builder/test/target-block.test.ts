@@ -32,6 +32,15 @@ describe('targetBlock', () => {
     expect(b).toContain('Not exact: The plan holds this page');
   });
 
+  test('a piece with an address says, right after the pointed-at line, that it is its place in the plan and the path the change tools take', () => {
+    const at: Resolved = { label: 'When', kind: 'element', exact: true, data: { address: 'pages/orders/content/1/columns/1', piece: { key: 'when' } } };
+    const lines = targetBlock({ target: at }).split('\n');
+    expect(lines[2]).toBe('Pointed at: "When" (kind: element)');
+    expect(lines[3]).toBe('Its address is the piece’s place in the app’s plan, and the path the change tools take.');
+    expect(targetBlock({ target: page })).not.toContain('Its address');
+    expect(targetBlock({ notes: [{ n: 1, text: 'Wider', about: at }] })).toContain('Pointed at: "When" (kind: element)\n   Its address is');
+  });
+
   test('two notes: numbered, each with the person’s words and its own piece', () => {
     const b = targetBlock({ notes: [{ n: 1, text: 'Make this wider', about: page }, { n: 3, text: 'Drop the totals row', about: { ...page, label: 'Totals', kind: 'part', exact: false, why: 'Part of the page.' } }] });
     expect(b).toContain('They wrote 2 notes');
