@@ -264,8 +264,8 @@ export class JobsService {
         throw new BadRequestException('This site is built: ask for changes in the Preview, where you can see them land.');
       }
     } else if (!existsSync(path.join(SPECS, p.slug, `${p.slug}.manifest.json`))) throw new BadRequestException('There is no spec to change yet');
+    const pointed = await this.pointed(p, target);   // (read before the check that nothing is running: the time between the check and the new job is the shortest it can be)
     await this.assertIdle(p.id);
-    const pointed = await this.pointed(p, target);
     const job = await this.queue(p.id, brief.version, 'SPEC', text.slice(0, 4000), null, null, [], pointed.target);
     await this.projects.touch(p.id);
     return this.view(job, p.slug);
@@ -317,8 +317,8 @@ export class JobsService {
     if (pagePath && !/^\/[^\s\u0000-\u001f]*$/.test(pagePath)) throw new BadRequestException('The page must be a path in the app, like /orders');
     const keys = p.kind === 'SITE' ? [] : this.assets.parseKeys({ slug: p.slug, kind: p.kind }, assets);
     const build = await this.liveBuild(p.id);
+    const pointed = await this.pointed(p, target, notes);   // (read before the check that nothing is running: the time between the check and the new job is the shortest it can be)
     await this.assertIdle(p.id);
-    const pointed = await this.pointed(p, target, notes);
     const job = await this.queue(p.id, build.briefVersion, 'CHANGE', text.slice(0, 4000), null, pagePath?.slice(0, 190), keys, pointed.target, pointed.notes);
     await this.projects.touch(p.id);
     return this.view(job, p.slug);
@@ -341,11 +341,13 @@ export class JobsService {
   async retry(user: AuthUser, id: string) {
     const j = await this.find(user, id);
     assertWritable(j.project);
+    // what it pointed at is found again against the plan as it stands now, not as it stood when the job was made (read before the check that nothing is running)
+    const pointed = await this.pointed(j.project, (j.target as Target | null) ?? undefined, Array.isArray(j.notes) ? (j.notes as Note[]) : undefined);
     await this.assertIdle(j.projectId);
     const brief = await this.prisma.brief.findFirst({ where: { projectId: j.projectId, approvedAt: { not: null } }, orderBy: { version: 'desc' } });
     if (!brief) throw new BadRequestException('Approve the brief before building');
     // Build again starts over: a BUILD's `ref` means "continue that one", which only Continue from here asks for
-    const job = await this.queue(j.projectId, brief.version, j.kind, j.prompt, j.kind === 'BUILD' ? null : j.ref, j.pagePath, assetKeys(j.assets), j.target as Target | null, Array.isArray(j.notes) ? (j.notes as Note[]) : undefined);
+    const job = await this.queue(j.projectId, brief.version, j.kind, j.prompt, j.kind === 'BUILD' ? null : j.ref, j.pagePath, assetKeys(j.assets), pointed.target, pointed.notes);
     await this.projects.touch(j.projectId);
     return this.view(job, j.project.slug);
   }
