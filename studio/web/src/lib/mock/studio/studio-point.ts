@@ -27,7 +27,7 @@ export function studioPoint(post: (type: string, fields?: Record<string, unknown
   /** Where an element is, as Studio keeps it for a note: the marks and path find it, its tag and the start of its words say it is still the one (a path is only a position: take a sibling away and it points at the next). */
   type Addr = { marks: string[]; path: number[]; tag?: string; text?: string };
   type Cur = { levels: Element[]; i: number; page: boolean; key: Addr };
-  type Entry = Addr & { id: number; n: number; off?: Box; el: Element | null; hold?: boolean };
+  type Entry = Addr & { id: number; n: number; off?: Box; el: Element | null; hold?: boolean; looked?: number };
   type Area = { anchor: Element | null; off: Box; fixed: Box; caught: Element[]; key: Addr };
   const norm = (s: string | null | undefined) => (s || '').replace(/\s+/g, ' ').trim();
   const markOf = (el: Element) => el.getAttribute('data-studio') || el.getAttribute('data-section');
@@ -291,7 +291,7 @@ export function studioPoint(post: (type: string, fields?: Record<string, unknown
     const gone: number[] = [];
     let w: { id: number; rect: Box } | null = null;
     for (const e of notes) {
-      if (!e.el?.isConnected) e.el = find(e);   // a note whose element is not there is looked for each frame (find says it is the one), and is gone until it is
+      if (!e.el?.isConnected && now - (e.looked ?? -1e9) >= 250) { e.el = find(e); e.looked = e.el ? undefined : now; }   // a note whose element is not there is looked for at once (find says it is the one), and after a miss four times a second: it is gone until it is found
       const r = e.el && rectOf(e.el);
       if (!e.el || !r) { gone.push(e.id); continue; }
       const q: Box = e.off ? [r[0] + e.off[0], r[1] + e.off[1], e.off[2], e.off[3]] : r;
@@ -374,7 +374,7 @@ export function studioPoint(post: (type: string, fields?: Record<string, unknown
       if (to) into(to);
       sentAim = ''; run(); post('over', { n, ...answer(cur), wrapped });
     } else if (m.type === 'widen') {
-      const c = cur ?? sel;
+      const c = finite(m.to) ? sel ?? cur : cur ?? sel;   // a level asked for is the note's: the selection, not what the pointer is over
       if (c && finite(m.to)) { c.page = m.to >= c.levels.length; c.i = Math.max(0, Math.min(m.to, c.levels.length - 1)); }
       else if (c && (m.dir as number) > 0) { if (!c.page && c.i + 1 < c.levels.length) c.i++; else c.page = true; }
       else if (c && c.page) { if (c.levels.length) c.page = false; }
