@@ -258,6 +258,9 @@ export function WorkspaceFrame({ slug }: { slug: string }) {
   const planning = p?.status === 'SPECCING' || p?.status === 'READY';
   const building = p?.status === 'BUILDING';
   const dispatch = (text: string, taken: Taken | null) => {
+    // a message that has nowhere to go (a change is being made to a live app: its words stay in the composer) takes nothing with it: what they pointed at stays pointed at
+    const goes = mode === 'answer' || mode === 'edit-plan' || mode === 'fix' || mode === 'change' || mode === 'wake' || (mode === 'stop' && (planning || building));
+    if (!goes) return;
     const target = pointing.take();   // what they pointed at; none when its piece has since left the document (the chip said so: the words go without it)
     const notes = mode === 'change' || mode === 'wake' ? pointing.takeNotes() : [];   // the notes they wrote in the app go together as one request: their pins stay while it is made
     const back = (ok: boolean) => { if (ok) words.finish(text); else giveBack(text, target); };   // the words stay kept until it is known they went, and come back (with what they pointed at) if they did not
@@ -274,7 +277,7 @@ export function WorkspaceFrame({ slug }: { slug: string }) {
     else if (mode === 'change' || mode === 'wake') {
       if (text) words.begin(text);
       // an app's change names the images that go with it; a website's reads them all. A change that could not be started gives its words back itself (`giveBack`) and its chips here
-      void change.request(text, site ? [] : taken?.images ?? [], target, notes).then((out) => { if (out === 'sent') words.finish(text); else if (taken) void attach.restore(taken, out === 'gone'); });
+      void change.request(text, site ? [] : taken?.images ?? [], target, notes).then((out) => { if (out === 'sent') { words.finish(text); pointing.took(); } else if (taken) void attach.restore(taken, out === 'gone'); });
     }
     pointing.sent(ran);
   };
@@ -349,7 +352,7 @@ export function WorkspaceFrame({ slug }: { slug: string }) {
               <StaleNotice thing={threadStale.thing} read={threadStale.read} />
               <Thread><Interview project={p} setView={setView} />{planThread}{buildThread}{changeThread}{held.map((h) => <YouMsg key={h.key} text={h.text} />)}</Thread>
               <div className="s-composer" data-cinder-scope>
-                <Composer inputRef={composer} mode={mode} value={draft} onChange={setDraft} onSend={send} onStop={stop} chip={chip} point={mode !== 'none' ? { aiming: pointing.aiming, onToggle: pointing.aiming ? pointing.stop : pointing.start } : undefined} notes={mode !== 'none' ? pointing.notes.map((x) => ({ ...x, onOpen: () => pointing.note.edit(x.id), onRemove: () => pointing.note.remove(x.id) })) : undefined} images={takes ? attach.chips : undefined} attach={offersImages ? { accept: IMAGE_TYPES, onFiles: attach.add } : undefined} choices={interview.open?.options.length} approve={approving} placeholder={pointing.aiming ? 'Click what you mean, or drag a box' : mode === 'answer' && interview.turn?.you ? 'Add more. Studio reads it next' : mode === 'answer' && !interview.open && !interview.reading ? PLACEHOLDER.change : PLACEHOLDER[mode]} />
+                <Composer inputRef={composer} mode={mode} value={draft} onChange={setDraft} onSend={send} onStop={stop} chip={chip} point={mode !== 'none' ? { aiming: pointing.aiming, onToggle: pointing.aiming ? pointing.stop : pointing.start } : undefined} notesSend={mode === 'change' || mode === 'wake'} notes={mode !== 'none' ? pointing.notes.map((x) => ({ ...x, onOpen: () => pointing.note.edit(x.id), onRemove: () => pointing.note.remove(x.id) })) : undefined} images={takes ? attach.chips : undefined} attach={offersImages ? { accept: IMAGE_TYPES, onFiles: attach.add } : undefined} choices={interview.open?.options.length} approve={approving} placeholder={pointing.aiming ? 'Click what you mean, or drag a box' : mode === 'answer' && interview.turn?.you ? 'Add more. Studio reads it next' : mode === 'answer' && !interview.open && !interview.reading ? PLACEHOLDER.change : PLACEHOLDER[mode]} />
               </div>
             </>,
           }}

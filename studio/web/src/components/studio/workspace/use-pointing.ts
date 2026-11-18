@@ -699,8 +699,13 @@ function makePointer(ui: Ui) {
   const work = () => {
     end(false);
     s.working = true; s.ran = false; s.part = null; s.clear = null; s.paused = false;   // a run begins: following is back
-    clearTimeout(s.workTimer); s.workTimer = setTimeout(() => settle(false, true), 20_000);   // a change that was never seen to run (it ended before it was read) does not leave the pins on
+    clearTimeout(s.workTimer);   // (`took` starts the wait once the request is known to have gone)
     visit(); wake();
+  };
+  /** The request that carries the notes was taken by the server: a change that is never seen to run within 20 s (a run that began and ended between two reads of the jobs) does not leave the pins on. A run that is seen ends them itself (`settle`). */
+  const took = () => {
+    clearTimeout(s.workTimer);
+    if (s.working && !s.ran) s.workTimer = setTimeout(() => settle(false, true), 20_000);
   };
   /** The words that go with it are sent: Studio's own piece goes with them and the character works on it until the run's own drivers move it; notes keep their pins. `ran`: a request that makes no run (a brief edit) ends the work. */
   const sent = (ran?: Promise<unknown>) => {
@@ -720,7 +725,7 @@ function makePointer(ui: Ui) {
   };
   /** The change ended (done, failed or stopped): the pins go. `running`: one is under way now. `late`: the wait for one to be seen is over. */
   const settle = (running: boolean, late = false) => {
-    if (running) { s.ran = true; return; }
+    if (running) { s.ran = true; clearTimeout(s.workTimer); return; }   // seen to run: the run's own end is what ends the pins, however long it lasts
     if (!s.working || (!s.ran && !late)) return;
     leave();
   };
@@ -951,7 +956,7 @@ function makePointer(ui: Ui) {
     text: setText, add: addNote, cancel: () => closeDraft(), remove: (id: number) => removeNote(id), crumb, edit: editNote,
     delete: () => { const id = s.draft?.id; if (id !== undefined) removeNote(id); },
   };
-  return { start, stop: () => end(true), clear, take, takeNotes, sent, settle, restore, reset, mount, drive, attach, note, put: (i: Input) => { P.current = i; } };
+  return { start, stop: () => end(true), clear, take, takeNotes, sent, took, settle, restore, reset, mount, drive, attach, note, put: (i: Input) => { P.current = i; } };
 }
 
 export type Pointing = ReturnType<typeof usePointing>;
@@ -968,6 +973,6 @@ export function usePointing(input: Input) {
   useEffect(() => pointer.mount(), [pointer]);
   useEffect(() => pointer.drive(cinder, on), [pointer, cinder, on]);
   useEffect(() => () => pointer.reset(), [pointer, on, slug]);   // no composer, or another project: nothing is pointed at
-  const { start, stop, clear, take, takeNotes, sent, settle, restore, attach, note } = pointer;
-  return useMemo(() => ({ aiming, target, gone, notes, draft, start, stop, clear, take, takeNotes, sent, settle, restore, attach, note }), [aiming, target, gone, notes, draft, start, stop, clear, take, takeNotes, sent, settle, restore, attach, note]);
+  const { start, stop, clear, take, takeNotes, sent, took, settle, restore, attach, note } = pointer;
+  return useMemo(() => ({ aiming, target, gone, notes, draft, start, stop, clear, take, takeNotes, sent, took, settle, restore, attach, note }), [aiming, target, gone, notes, draft, start, stop, clear, take, takeNotes, sent, took, settle, restore, attach, note]);
 }

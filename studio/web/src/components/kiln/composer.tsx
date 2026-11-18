@@ -30,7 +30,7 @@ const mmss = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, 
  * The microphone dictates into `value` as the words are heard. The home of Cinder is this `.k-composer`; the caller's wrapper
  * brings `data-cinder-scope`.
  */
-export function Composer({ mode, value, onChange, onSend, onStop, chip, point, notes, images, attach, placeholder, busy = mode === 'stop', choices, approve, voice, inputRef }: {
+export function Composer({ mode, value, onChange, onSend, onStop, chip, point, notes, notesSend = true, images, attach, placeholder, busy = mode === 'stop', choices, approve, voice, inputRef }: {
   mode: ComposerMode;
   value: string;
   onChange: (value: string) => void;
@@ -39,8 +39,10 @@ export function Composer({ mode, value, onChange, onSend, onStop, chip, point, n
   chip?: ComposerChip;
   /** Where "Point at something" is offered: a button before Send. */
   point?: ComposerPoint;
-  /** The notes that go with the message, numbered, after the page chip: with notes, Send is on with no words of its own. */
+  /** The notes that go with the message, numbered, after the page chip: with notes, Send is on with no words of its own (`notesSend`). */
   notes?: ComposerNote[];
+  /** The notes go with a message sent from here (the default): false where the message goes elsewhere (to the plan, to the build's queue), so the chips are shown and Send is not on for them alone. */
+  notesSend?: boolean;
   /** Images attached to the message, after the notes. */
   images?: ComposerImage[];
   /** Where "Add images" is offered: the paperclip, and an image pasted or files dropped on the composer. */
@@ -63,7 +65,7 @@ export function Composer({ mode, value, onChange, onSend, onStop, chip, point, n
   const canDictate = useCanDictate();
   const dictation = voice ?? own;
   const off = mode === 'none';
-  const empty = !value.trim() && !notes?.length;
+  const empty = !value.trim() && !(notesSend && notes?.length);
 
   useEffect(() => { if (dictation.error) toast.error(dictation.error); }, [dictation.error]);
 
