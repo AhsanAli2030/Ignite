@@ -45,6 +45,8 @@ export interface CreatureLive extends KilnCinderLive {
   point(el: Element): Promise<boolean>;
   /** Asked when it is let go (x, y: where the pointer is): the element it lands on, or null for where it would land by itself. */
   onDrop?: (x: number, y: number) => Element | null;
+  /** Whether it can show itself standing on `el`: its eyes show over its edge at its smallest size (else it only peeks, and the page keeps it at home). */
+  stands(el: Element): boolean;
   /** The clear room above `el`'s edge, at x, when the page knows what is over it and the character cannot (a part of a framed app): `undefined` at an x it knows nothing about; null takes it back. */
   clearance(el: Element, give: ((x: number) => number | undefined) | null): void;
   /** Already sitting on `el`, no hop: on the spot of its edge nearest `nearX` (viewport px; where it came from) where all of it fits, else the one with the most room (it sits lower by what it lacks, behind the edge, and never over text or a control). */
@@ -572,6 +574,7 @@ function build(o: LiveOptions, mod: typeof import('./stage'), stage: Stage, hook
     },
     sit(el, nearX) { cancelTrips(); sit(el, nearX); },
     clearance: setClearance,
+    stands: standable,
     follow(target, opts) {
       follow = target; pointEl = null; followHit = performance.now(); followWent = false;
       if (target === null) return;

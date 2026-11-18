@@ -74,6 +74,7 @@ export function setClearance(el: Element, give: ((x: number) => number | undefin
  * Upgrade: collect the obstacle rectangles of the perch's surroundings once per layout change and test against those.
  */
 export function roomAt(x: number, edgeY: number, f: Foot, top = 0, perch?: Element): number {
+  top = Math.max(top, +(perch?.getAttribute('data-cinder-top') ?? 0) || 0);   // `data-cinder-top`: px under the window's top the body keeps clear of (a perch near it: never cut by the window)
   let room = Math.max(0, Math.min(f.hh + HOP, edgeY - top));
   const give = perch && clearance.get(perch);
   for (let i = 0; i < 5 && room > 0; i++) {

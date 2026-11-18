@@ -84,8 +84,13 @@ type Lane = {
   /** When it last had a piece. */
   idle: number;
   sent: Element | null;
+  /** Whether the character can show itself on the line (asked of it every half second, not every tick), and when it was asked. */
+  stands: boolean;
+  askedAt: number;
   off: () => void;
 };
+/** What `sent` is while the character is at home, working, looking toward the piece the line speaks for. */
+const HOME = {} as Element;
 
 const S = {
   pieces: new Map<string, Piece>(),
@@ -150,8 +155,9 @@ function lane(key: Element | string, sc: HTMLElement | null, tab: Tab | undefine
   let l = S.lanes.get(key);
   if (l) { if (p.own) l.own = p.own; return l; }
   const line = makeLine();
+  line.setAttribute('data-cinder-top', '12');   // the character on it keeps 12 px from the window's top (place.ts `roomAt`)
   document.body.appendChild(line);
-  l = { sc, tab, run: p.run, paused: null, over: false, own: p.own, built: [], glide: null, line, visible: false, shown: false, text: '', textAt: 0, said: null, out: false, since: 0, scrolled: false, away: false, idle: performance.now(), sent: null, off: () => {} };
+  l = { sc, tab, run: p.run, paused: null, over: false, own: p.own, built: [], glide: null, line, visible: false, shown: false, text: '', textAt: 0, said: null, out: false, since: 0, scrolled: false, away: false, idle: performance.now(), sent: null, stands: true, askedAt: 0, off: () => {} };
   const me = l;
   line.addEventListener('click', () => show(me));
   if (sc) {
@@ -243,12 +249,16 @@ function settle(l: Lane, ps: Piece[], now: number) {
     setLine(l.line, 'away', l.text, l.tab ? (l.tab === 'panel' ? 'right' : 'left') : edgeOf(target));
     place(l);
   } else setLine(l.line, null);
-  // the character stands where the work can be seen from: on the piece, or on the line while the piece is out of view and following is paused
+  // the character stands where the work can be seen from: on the piece, or on the line while the piece is out of view and following is paused; where it cannot show its eyes on
+  // the line (no room over it, at its smallest size) it stays at home, working, looking toward the piece, and the line alone says where the work is
   const lead = ps.find((p) => idOf(p) === S.lead);
   if (lead) {
-    const want = l.shown && out ? l.line : lead.el;   // the line fades a moment after the piece is in view again: the character is on the piece by then
-    if (want !== l.sent) { l.sent = want; void cinderNow()?.work(want); }
-    if (l.shown) cinderNow()?.attend(lead.el, 700);
+    const c = cinderNow(), on = l.shown && out;   // the line fades a moment after the piece is in view again: the character is on the piece by then
+    if (!on) l.askedAt = 0;
+    else if (now - l.askedAt > 500) { l.askedAt = now; l.stands = c?.stands?.(l.line) !== false; }
+    const want = on ? (l.stands ? l.line : HOME) : lead.el;
+    if (want !== l.sent) { l.sent = want; if (want === HOME) { void c?.home(); c?.mood('working'); } else void c?.work(want); }
+    if (l.shown) c?.attend(lead.el, 700);
   }
 }
 
@@ -348,7 +358,7 @@ export function followWork(el: Element | null | undefined, o: WorkOpts): Promise
   S.lead = idOf(o);
   if (!l) return c.work(el);
   if (l.run !== o.run) { l.run = o.run; l.paused = null; l.built = []; l.over = false; l.said = null; }
-  l.sent = l.shown ? l.line : el;
+  l.sent = l.shown && l.stands ? l.line : el;
   const landed = c.work(l.sent);
   tick();
   return landed;

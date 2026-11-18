@@ -36,6 +36,8 @@ interface KilnCinderLive {
   onDrop?: (x: number, y: number) => Element | null;
   /** The creature's: the clear room above `el`'s edge at x, as the page knows it (what is over a part of a framed app); `undefined` where it knows nothing; null takes it back. */
   clearance?(el: Element, give: ((x: number) => number | undefined) | null): void;
+  /** The creature's: whether it can show itself standing on `el` (its eyes show over the edge at its smallest size). */
+  stands?(el: Element): boolean;
 }
 
 /** A spring on one axis. Units: px, seconds, px/s. */

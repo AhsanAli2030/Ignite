@@ -29,6 +29,7 @@ export function makeCharacter(first: KilnCinderLive) {
     set homeSelector(v) { cur.homeSelector = v; },
     get el() { return cur.el; },
     get point() { return cur.point?.bind(cur); },   // only the creature has a hand to point with
+    get stands() { return cur.stands?.bind(cur); },
     get onDrop() { return dropped; },
     set onDrop(f) { dropped = f; cur.onDrop = f; },
     clearance: (el, give) => { cleared = give ? [el, give] : null; cur.clearance?.(el, give); },
