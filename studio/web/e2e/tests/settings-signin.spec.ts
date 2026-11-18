@@ -225,7 +225,7 @@ test.describe('Settings', () => {
       ['a subscription, the key set', {}, 'Claude subscription', 'Not used with a subscription', 'Set'],
       ['a subscription, no key', { apiKeyPresent: false }, 'Claude subscription', 'Not used with a subscription', 'Not set'],
       ['an API key, set', { auth: 'api-key' }, 'API key', 'Used for every build', 'Set'],
-      ['the interview on a key, set', { auth: 'interview-key' }, 'Claude subscription, interview on an API key', 'Used for the interview only', 'Set'],
+      ['the interview on a key, set', { auth: 'interview-key' }, 'Claude subscription, interview on an API key', 'Used for the interview and Home’s first read', 'Set'],
       ['the interview on a key, missing', { auth: 'interview-key', apiKeyPresent: false }, 'Claude subscription, interview on an API key', 'The interview waits until a key is added', 'Missing'],
       ['an API key, missing', { auth: 'api-key', apiKeyPresent: false }, 'API key', 'Builds wait until a key is added', 'Missing'],
     ] as const) {
@@ -239,7 +239,7 @@ test.describe('Settings', () => {
       });
       await page.goto('/settings');
       await expect(page.locator('.k-set__body')).toHaveAttribute('aria-busy', 'true');
-      await expect(key.getByText(/Not used|Used for every|Used for the interview only|Builds wait|interview waits/)).toHaveCount(0);   // nothing is claimed before it is known ({mode})
+      await expect(key.getByText(/Not used|Used for every|Used for the interview and Home’s first read|Builds wait|interview waits/)).toHaveCount(0);   // nothing is claimed before it is known ({mode})
       await expect(key.locator('.s-settings-skel')).toHaveCount(3);
       const before = await shape();
       release();

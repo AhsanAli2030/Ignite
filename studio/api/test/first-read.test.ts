@@ -4,8 +4,9 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import type { Response } from 'express';
-import { readOf } from '../../builder/src/first-read';
+import { readOf, replyFromApi } from '../../builder/src/first-read';
 import { FirstReadController, firstReadEntry } from '../src/studio/first-read.controller';
+import { dotenv } from '../src/studio/paths';
 import { FIRST_READ, firstReadAnswerSchema } from '../src/studio/shared';
 
 /**
@@ -81,8 +82,20 @@ const started = (cmd: string, args: string[], opts: { cwd: string; onLine?: (l: 
   return { child, done: new Promise<number>((done, fail) => { child.on('error', fail); child.on('close', (code) => (code === 0 ? done(0) : fail(new Error(`exit ${code}`)))); }) };
 };
 const ended = async (pid?: number | null) => { if (pid) try { process.kill(-pid, 'SIGKILL'); } catch { /* gone */ } };
-beforeEach(() => { Object.assign(firstReadEntry, { spawn: started, kill: ended }); });
-afterEach(() => { Object.assign(firstReadEntry, saved); });
+/** How Claude is reached is this test's to say (the subscription unless a test says a key), never the machine's: its environment and its .env decide nothing. */
+const savedEnv = { STUDIO_CLAUDE_AUTH: process.env.STUDIO_CLAUDE_AUTH, ANTHROPIC_API_KEY: process.env.ANTHROPIC_API_KEY, STUDIO_EFFORT_SMALL: process.env.STUDIO_EFFORT_SMALL };
+const savedFile = dotenv.file;
+beforeEach(() => {
+  Object.assign(firstReadEntry, { spawn: started, kill: ended });
+  dotenv.file = path.join(dir, 'no.env');
+  process.env.STUDIO_CLAUDE_AUTH = 'subscription';
+  delete process.env.ANTHROPIC_API_KEY;
+});
+afterEach(() => {
+  Object.assign(firstReadEntry, saved);
+  dotenv.file = savedFile;
+  for (const [k, v] of Object.entries(savedEnv)) if (v === undefined) delete process.env[k]; else process.env[k] = v;
+});
 /** A script in place of the builder's: it runs `body` (which may print events with `out`). */
 const script = (name: string, body: string) => {
   const file = path.join(dir, `${name}.ts`);
@@ -153,4 +166,34 @@ test('a newer read ends the one before for the same person, and not another pers
   expect(await older).toBe(503);
   expect(await closed).toBe(503);
   expect(Date.now() - t0).toBeLessThan(6000);   // none of them waited for the slow script
+});
+
+/* ---------------- with a key ---------------- */
+test('with a key, in interview-key too, the read’s process is given the key and told api-key, and the page is told the shorter pause; with no key there is no read', async () => {
+  script('ok3', READ);
+  const c = new FirstReadController();
+  for (const auth of ['interview-key', 'api-key']) {
+    process.env.STUDIO_CLAUDE_AUTH = auth;
+    process.env.ANTHROPIC_API_KEY = 'sk-test';
+    let env: NodeJS.ProcessEnv = {};
+    firstReadEntry.spawn = ((cmd: string, args: string[], opts: { cwd: string; env: NodeJS.ProcessEnv }) => { env = opts.env; return started(cmd, args, opts); }) as never;
+    expect((await c.read(user(), { line: LINE }, response().res)).pauseMs).toBe(FIRST_READ.pauseMs.key);
+    expect(env).toEqual({ STUDIO_CLAUDE_AUTH: 'api-key', ANTHROPIC_API_KEY: 'sk-test' });
+    delete process.env.ANTHROPIC_API_KEY;
+    script('never2', `throw new Error('spawned');`);
+    expect(await status(c.read(user(), { line: LINE }, response().res))).toBe(503);
+    script('ok3', READ);
+  }
+});
+
+test('the read asked of the Claude API: the model and the effort from the environment, the reply’s text and what it spent; a reply declined or cut off is no read', async () => {
+  process.env.STUDIO_EFFORT_SMALL = 'low';
+  const usage = { input_tokens: 400, output_tokens: 90, cache_read_input_tokens: null, cache_creation_input_tokens: null };
+  let asked: Record<string, unknown> = {};
+  const client = (stop_reason: string) => ({ messages: { create: async (p: Record<string, unknown>) => { asked = p; return { stop_reason, usage, content: [{ type: 'thinking', thinking: '' }, { type: 'text', text: '{"kind":"APP",' }, { type: 'text', text: '"pages":[]}' }] }; } } }) as never;
+  const reply = await replyFromApi('a-model', 'The sentence:\nhello', client('end_turn'));
+  expect(reply).toMatchObject({ text: '{"kind":"APP","pages":[]}', turns: 1, spend: [{ model: 'a-model', input: 400, output: 90, cacheRead: 0, cacheWrite: 0 }] });
+  expect(asked).toMatchObject({ model: 'a-model', output_config: { effort: 'low' }, messages: [{ role: 'user', content: 'The sentence:\nhello' }] });
+  expect(asked.thinking).toBeUndefined();   // (no model takes every setting of it: the model's own default is used)
+  for (const stopped of ['refusal', 'max_tokens']) expect(await replyFromApi('a-model', 'x', client(stopped))).toMatchObject({ text: null, turns: 1, error: `The model stopped early (${stopped}).` });
 });

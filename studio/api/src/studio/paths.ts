@@ -87,8 +87,8 @@ export function anthropicKey(): string | undefined {
 /**
  * How Claude is reached (Builder and Interviewer): STUDIO_CLAUDE_AUTH in the env or studio/api/.env. `subscription` (default)
  * runs everything on the Claude account logged in on this machine and never passes an API key; `api-key` bills every run to
- * ANTHROPIC_API_KEY; `interview-key` bills only the interview (its questions and brief edits) to the key, on the Claude API,
- * and runs everything else on the subscription.
+ * ANTHROPIC_API_KEY; `interview-key` bills only the interview (its questions and brief edits, and Home's first read of the
+ * words before it) to the key, on the Claude API, and runs everything else on the subscription.
  */
 export type ClaudeAuth = 'subscription' | 'api-key' | 'interview-key';
 export function claudeAuth(): ClaudeAuth {
@@ -102,7 +102,7 @@ export function claudeAuth(): ClaudeAuth {
 }
 
 /** Whether a run is paid with the key: every run in `api-key`, only an interviewer's in `interview-key`. */
-const withKey = (forInterview: boolean) => claudeAuth() === 'api-key' || (forInterview && claudeAuth() === 'interview-key');
+export const withKey = (forInterview: boolean) => claudeAuth() === 'api-key' || (forInterview && claudeAuth() === 'interview-key');
 
 /** A reason Claude can't run in the chosen mode, or null. `forInterview`: asked for the interview, the only part that needs the key in `interview-key`. */
 export function claudeProblem(forInterview = false): string | null {
