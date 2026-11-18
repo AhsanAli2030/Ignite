@@ -81,6 +81,11 @@
 .k-msg__chip:not(.k-msg__chip--static):active, .k-msg__chip.is-active { transform: scale(.97); }
 @media (hover: hover) and (pointer: fine) { .k-msg__chip:not(.k-msg__chip--static):hover, .k-msg__chip.is-hover { background: var(--surface-hover); color: var(--text); } }
 .k-msg__chip--static { cursor: default; }   /* a label, not a button: an image that was removed. Same size and colour as the chips beside it, and it does not answer a press */
+/* the notes of a request, one under another: a number in the first column; what it is about and the words said about it in the second */
+.k-msg__notes { display: flex; flex-direction: column; gap: 8px; width: 100%; margin: 0; padding: 0; list-style: none; }
+.k-msg__notes > li { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 8px; align-items: baseline; }
+.k-msg__nlabel { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-muted); font: 500 12px/20px var(--font-sans); }
+.k-msg__ntext { grid-column: 2; min-width: 0; overflow-wrap: anywhere; color: var(--text); font: 400 14px/20px var(--font-sans); }
 
 /* specimen stage: holds the height while a message streams */
 .k-msg-stage { min-height: 80px; }

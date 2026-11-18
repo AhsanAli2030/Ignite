@@ -228,7 +228,7 @@
       '<i class="k-cinder-live__shadow" style="position:absolute;left:0;top:0;width:' + 14 * s + 'px;height:' + s + 'px;will-change:transform"></i>' +
       '<div class="k-cinder-live__body" style="position:absolute;left:0;top:0;width:' + 32 * s + 'px;height:' + 26 * s + 'px;will-change:transform">' +
         '<svg width="' + 32 * s + '" height="' + 26 * s + '" viewBox="0 0 32 26" shape-rendering="crispEdges" style="position:absolute;inset:0;overflow:visible;pointer-events:none"></svg>' +
-        '<i class="k-cinder-live__hit" style="position:absolute;left:' + (AX - 12) * s + 'px;top:' + (AY - 18) * s + 'px;width:' + 24 * s + 'px;height:' + 18 * s + 'px;pointer-events:auto;touch-action:none;cursor:grab;-webkit-user-select:none;user-select:none"></i>' +
+        '<i class="k-cinder-live__hit" data-own-cursor style="position:absolute;left:' + (AX - 12) * s + 'px;top:' + (AY - 18) * s + 'px;width:' + 24 * s + 'px;height:' + 18 * s + 'px;pointer-events:auto;touch-action:none;cursor:grab;-webkit-user-select:none;user-select:none"></i>' +
       '</div></div>';
     var wrap = layer.firstChild, shadow = wrap.firstChild, body = wrap.lastChild, svg = body.firstChild, hit = body.lastChild;
     /* The fade is the one motion reduced motion keeps, so it is set important: a page-wide `transition-duration: 0.01ms !important` for reduced motion must not take it away.

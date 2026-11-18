@@ -216,16 +216,21 @@ textarea.k-input { height: auto; min-height: 76px; padding: 8px 10px; resize: ve
 }
 .k-composer:focus-within, .k-composer.is-focus { outline: none; box-shadow: inset 0 0 0 1px var(--line-control), var(--shadow-raised); }
 .k-composer[data-drop] { outline: 1.5px dashed var(--line-control); outline-offset: 3px; }   /* files dragged over a composer that takes them: a dashed edge says they would be added */
-.k-composer__chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.k-composer__chips { display: flex; flex-wrap: wrap; gap: 6px; max-height: 112px; overflow-y: auto; scrollbar-width: thin; }   /* a request with many chips: they scroll, the composer does not grow with them */
 .k-chip {
   display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 4px 0 8px; border-radius: var(--radius-sm);
   max-width: 100%; min-width: 0;
   background: var(--surface-sunken); box-shadow: inset 0 0 0 1px var(--line); color: var(--text-secondary); font: 500 12px/16px var(--font-sans);
 }
+.k-chip[data-state="gone"] { color: var(--text-muted); }   /* a chip for a target that is no longer there: it stays, quiet, and the request goes without it */
 .k-chip[data-state="failed"] { color: var(--danger); }   /* a chip that did not go (an image that was not added): its glyph and name say so, in its own colour, which they inherit */
 .k-chip__text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .k-composer__chips > .k-chip { max-width: 240px; }
+.k-composer__chips > .k-chip[data-wide] { max-width: 100%; }   /* its words are a sentence's or a card's: the chip takes what the row has */
 .k-chip .k-mono { color: var(--text-muted); font-size: 11px; }
+.k-chip__main { display: inline-flex; align-items: center; min-width: 0; }   /* a chip whose words open something: the button inside it, and the cross beside it removes the chip */
+.k-chip__open { display: inline-flex; align-items: center; gap: 6px; min-width: 0; height: 24px; padding: 0; border: 0; border-radius: var(--radius-xs); background: transparent; color: inherit; font: inherit; cursor: pointer; }
+.k-chip__open:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
 .k-chip > button { flex: none; display: grid; place-items: center; width: 18px; height: 18px; border: 0; border-radius: var(--radius-xs); background: transparent; color: var(--text-muted); cursor: pointer; padding: 0; }
 @media (hover: hover) and (pointer: fine) { .k-chip > button:hover { background: var(--surface-hover); color: var(--text); } }
 .k-composer__input {
@@ -244,6 +249,9 @@ textarea.k-input { height: auto; min-height: 76px; padding: 8px 10px; resize: ve
 /* send becomes stop while Studio works: two buttons in one slot, crossfading with a 2px blur */
 .k-sendslot { position: relative; display: inline-grid; justify-items: end; align-items: center; }
 .k-composer__bar > .k-sendslot { margin-left: auto; }
+/* the Point button sits against Send, whether or not a key hint takes the room between them */
+.k-composer__point { margin-left: auto; }
+.k-composer__point ~ .k-sendslot { margin-left: 0; }
 .k-sendslot > * { grid-area: 1 / 1; transition: opacity var(--dur-base) ease, filter var(--dur-base) ease, transform var(--dur-press) var(--ease-out); }
 .k-send {
   display: grid; place-items: center; width: var(--control-sm); height: var(--control-sm); padding: 0; border: 0; border-radius: var(--radius-pill);
@@ -375,6 +383,25 @@ html[data-k-fading] [data-k-fade] [data-k-fade="veil"]::after { opacity: 0; }
 .k-cinder-spec__live { display: flex; flex-direction: column; gap: 40px; padding: 48px 24px 24px; border-radius: var(--radius-xl); background: var(--canvas); box-shadow: inset 0 0 0 1px var(--line); }
 .k-cinder-spec__live > .k-spec__row { margin-top: -24px; }
 
+/* ---------- Gather (the 3D creature) draws into the same kind of layer as the live Cinder: one fixed, click-through box over the page, the canvas moved by transform, and a hit box over the body.
+   The words beside it are .k-cinder-says (conversation) ---------- */
+.k-creature-layer { position: fixed; inset: 0; z-index: var(--layer-creature, var(--layer-cinder, 30)); pointer-events: none; }   /* --layer-creature: a page that seats it over a popover sets it, on an ancestor */
+/* Leaving for a page with no character is a fade, never a cut: `hidden` is opacity 0 over the same 180 ms as the body's fade-in, and `display: none` (Kiln's and Tailwind's, both !important)
+   only lands at its end (a discrete transition runs on the computed value, whatever rule it came from). Coming back is at once: only this state has a transition, and the body fades in. */
+.k-creature-layer[hidden] { opacity: 0; transition: opacity 180ms ease, display 180ms allow-discrete; }
+.k-creature-layer[hidden] .k-creature__hit { pointer-events: none; }
+.k-creature { position: absolute; left: 0; top: 0; will-change: transform; transition: opacity 180ms ease; opacity: 0; }
+.k-creature canvas { display: block; }
+.k-creature__hit { position: absolute; pointer-events: auto; touch-action: none; cursor: grab; border-radius: 50%; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
+.k-creature[data-out] .k-creature__hit { pointer-events: none; }
+.k-creature__hit[data-pressed] { cursor: grabbing; }
+/* where it will land when let go: a small shadow on the perch's edge, scaled, never resized */
+.k-creature__mark { position: absolute; left: 0; top: 0; width: 56px; height: 10px; margin: -5px 0 0 -28px; border-radius: 50%; background: rgba(0, 0, 0, .45); opacity: 0; transition: opacity 120ms ease; will-change: transform; }
+/* a spoken line: every word is in the tag from the start (it has its whole size), and each appears as it is said */
+.k-creature__w { transition: opacity 140ms linear; }
+.k-creature__w[data-off] { opacity: 0; }
+@media (prefers-reduced-motion: reduce) { .k-creature__w { transition: none; } }
+
 /* ==================== conversation ==================== */
 
 /* Kiln v3, conversation batch: StudioMessage, StepList, ApprovalCard, ChangeCard, ErrorCard, Toast, Notice.
@@ -460,6 +487,11 @@ html[data-k-fading] [data-k-fade] [data-k-fade="veil"]::after { opacity: 0; }
 .k-msg__chip:not(.k-msg__chip--static):active, .k-msg__chip.is-active { transform: scale(.97); }
 @media (hover: hover) and (pointer: fine) { .k-msg__chip:not(.k-msg__chip--static):hover, .k-msg__chip.is-hover { background: var(--surface-hover); color: var(--text); } }
 .k-msg__chip--static { cursor: default; }   /* a label, not a button: an image that was removed. Same size and colour as the chips beside it, and it does not answer a press */
+/* the notes of a request, one under another: a number in the first column; what it is about and the words said about it in the second */
+.k-msg__notes { display: flex; flex-direction: column; gap: 8px; width: 100%; margin: 0; padding: 0; list-style: none; }
+.k-msg__notes > li { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 8px; align-items: baseline; }
+.k-msg__nlabel { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-muted); font: 500 12px/20px var(--font-sans); }
+.k-msg__ntext { grid-column: 2; min-width: 0; overflow-wrap: anywhere; color: var(--text); font: 400 14px/20px var(--font-sans); }
 
 /* specimen stage: holds the height while a message streams */
 .k-msg-stage { min-height: 80px; }

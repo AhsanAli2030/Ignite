@@ -29,6 +29,12 @@ The placeholder says what to do now, in the person's words; never "Type a messag
 
 - `data-drop` on `k-composer`: files are being dragged over a composer that takes them; a dashed edge says they would be added.
 - `data-state="failed"` on a `k-chip` (an image that was not added): the glyph and name read in `danger`.
+- `data-state="gone"` on a `k-chip` (a target that is no longer there): the chip stays, in `text-muted`, and the request goes without it.
+- `data-wide` on a `k-chip` in `k-composer__chips`: the chip takes the width the row has, not 240px (its words are a sentence's or a card's; the name still truncates).
+- `k-chip__main` holding a `k-chip__open` button (24px, no ground of its own, `focus` ring on keyboard focus): a chip whose words open something. The cross after it removes the chip.
+- `k-composer__chips` holds at most 112px and scrolls past it (thin bar), so a request with many chips does not make the composer grow with them.
+- `k-composer__point`: the icon button that points at something (`cursor-click`, `aria-pressed` while pointing). It sits against Send, whether or not a key hint takes the room between them.
+- `data-own-cursor` on `k-composer`: the composer keeps its own cursors (text, pointer) when a page-wide cursor mode is on, and so does everything in it.
 
 ## Markup
 ```html
