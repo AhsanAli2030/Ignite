@@ -334,6 +334,7 @@ test.describe('a perch in a scroller', () => {
     // the person's hand on the map (a wheel) stops following: the window gets shorter and the piece is below the fold, and the map stays where it was
     await map.hover();
     await page.mouse.wheel(0, 1);
+    await page.waitForTimeout(400);   // the wheel's own scroll is done
     const held = await map.evaluate((el) => el.scrollTop);
     await page.setViewportSize({ width: 1440, height: 300 });
     await expect(line, 'the line says what is made and where').toContainText('Building Patients');
