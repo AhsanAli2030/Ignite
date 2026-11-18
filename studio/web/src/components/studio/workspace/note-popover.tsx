@@ -109,9 +109,9 @@ export function NotePopover({ pointing }: { pointing: Pointing }) {
               {v.editing && <button type="button" className="k-btn k-btn--ghost k-btn--sm s-point-note__del" onClick={del}><span className="k-btn__label">Delete</span></button>}
               {len >= NEAR && <span className="s-point-note__count" data-full={full ? '' : undefined} aria-hidden="true">{len} / {NOTE_TEXT_CAP}</span>}
               <span className="k-sr" role="status">{full ? 'This note is at its limit' : ''}</span>
-              <button type="button" className="k-btn k-btn--ghost k-btn--sm s-point-note__cancel" {...tip('Close without adding', 'Esc')} onClick={cancel}><span className="k-btn__label">Cancel</span><Kbds keys={['Esc']} /></button>
-              {v.send && !v.editing && <button type="button" className="k-btn k-btn--secondary k-btn--sm" disabled={!ok} {...tip('Add this note and send everything now', '⌘↵')} onClick={() => add(true)}><span className="k-btn__label">Send now</span><Kbds keys={['⌘', '↵']} /></button>}
-              <button type="button" className="k-btn k-btn--primary k-btn--sm" disabled={!ok} onClick={() => add()}><span className="k-btn__label">{v.editing ? 'Save note' : 'Add note'}</span><Kbds keys={['↵']} /></button>
+              <button type="button" className="k-btn k-btn--ghost k-btn--sm s-point-note__cancel" {...tip('Close without adding', 'Esc')} onClick={cancel}><span className="k-btn__label">Cancel</span><Kbds className="s-point-note__keys" keys={['Esc']} /></button>
+              {v.send && !v.editing && <button type="button" className="k-btn k-btn--secondary k-btn--sm" disabled={!ok} {...tip('Add this note and send everything now', '⌘↵')} onClick={() => add(true)}><span className="k-btn__label">Send now</span><Kbds className="s-point-note__keys" keys={['⌘', '↵']} /></button>}
+              <button type="button" className="k-btn k-btn--primary k-btn--sm" disabled={!ok} onClick={() => add()}><span className="k-btn__label">{v.editing ? 'Save note' : 'Add note'}</span><Kbds className="s-point-note__keys" keys={['↵']} /></button>
             </div>
           </>
         )}

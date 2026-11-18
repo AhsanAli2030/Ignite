@@ -21,7 +21,7 @@ The body has two calls for it, and the page's own code (`components/studio/works
 - `drive.ts`: mood and events turned into the numbers of one `BodyFrame`. `place.ts`: how much room there is above a perch's edge (up to the text or control over it), and where on the edge there is most.
 - `stage.ts`: the three.js scene, camera and canvas. It is a chunk of its own (loaded by `live()`), so none of three.js is in a page's first load.
 - `body.ts`: the contract. `bodies.ts`: Bisque, Clinker and Gather. `floating.ts`: what the three share (two hands floating beside a painted face).
-- `says.ts`: the tag. `creature.css`: its layer (`.k-creature-layer`, body `.k-creature`, hit box `.k-creature__hit`).
+- `says.ts`: the tag. Its layer (`.k-creature-layer`, body `.k-creature`, hit box `.k-creature__hit`) is Kiln's, in `design/kiln/parts/01-cinder.css` with the Cinder README; `live.ts` builds the elements.
 
 ## Tight spots: it peeks
 

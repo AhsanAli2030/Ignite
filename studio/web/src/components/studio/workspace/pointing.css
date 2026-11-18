@@ -1,6 +1,6 @@
 /* Pointing (use-pointing.ts). While aiming every pointer over the page is an arrow with click sparks (Kiln's `cursor-click`, drawn for a cursor: dark with a white edge, so it reads on light and dark), its tip the hot spot at 10 10,
-   except over the character, which is picked up to be dropped on a piece. The second line gives a sharp image on a dense screen; a browser that cannot use either falls back to the plain arrow. */
-html[data-aiming], html[data-aiming] :not(.k-creature__hit, .k-cinder-live__hit, .k-composer, .k-composer *, .s-point-note, .s-point-note *) {
+   except over the character, which is picked up to be dropped on a piece, and over the composer and the note box (what keeps its own cursors says so with `data-own-cursor`). The second line gives a sharp image on a dense screen; a browser that cannot use either falls back to the plain arrow. */
+html[data-aiming], html[data-aiming] :not([data-own-cursor], [data-own-cursor] *, .s-point-note, .s-point-note *) {
   cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='32' viewBox='0 0 32 32'%3E%3Cg stroke-linejoin='round' stroke-linecap='round'%3E%3Cpath d='M10 5V1.6M5 10H1.6M6.6 6.6 3.9 3.9' stroke='%23fff' stroke-width='3.4'/%3E%3Cpath d='M10 10v17.2l4.5-4 3.2 7 3.4-1.5-3.1-6.9H24.5z' fill='%23fff' stroke='%23fff' stroke-width='3.2'/%3E%3Cpath d='M10 5V1.6M5 10H1.6M6.6 6.6 3.9 3.9' stroke='%23111' stroke-width='2'/%3E%3Cpath d='M10 10v17.2l4.5-4 3.2 7 3.4-1.5-3.1-6.9H24.5z' fill='%23111'/%3E%3C/g%3E%3C/svg%3E") 10 10, default !important;
   cursor: image-set(url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='64' viewBox='0 0 32 32'%3E%3Cg stroke-linejoin='round' stroke-linecap='round'%3E%3Cpath d='M10 5V1.6M5 10H1.6M6.6 6.6 3.9 3.9' stroke='%23fff' stroke-width='3.4'/%3E%3Cpath d='M10 10v17.2l4.5-4 3.2 7 3.4-1.5-3.1-6.9H24.5z' fill='%23fff' stroke='%23fff' stroke-width='3.2'/%3E%3Cpath d='M10 5V1.6M5 10H1.6M6.6 6.6 3.9 3.9' stroke='%23111' stroke-width='2'/%3E%3Cpath d='M10 10v17.2l4.5-4 3.2 7 3.4-1.5-3.1-6.9H24.5z' fill='%23111'/%3E%3C/g%3E%3C/svg%3E") 2x, url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='32' viewBox='0 0 32 32'%3E%3Cg stroke-linejoin='round' stroke-linecap='round'%3E%3Cpath d='M10 5V1.6M5 10H1.6M6.6 6.6 3.9 3.9' stroke='%23fff' stroke-width='3.4'/%3E%3Cpath d='M10 10v17.2l4.5-4 3.2 7 3.4-1.5-3.1-6.9H24.5z' fill='%23fff' stroke='%23fff' stroke-width='3.2'/%3E%3Cpath d='M10 5V1.6M5 10H1.6M6.6 6.6 3.9 3.9' stroke='%23111' stroke-width='2'/%3E%3Cpath d='M10 10v17.2l4.5-4 3.2 7 3.4-1.5-3.1-6.9H24.5z' fill='%23111'/%3E%3C/g%3E%3C/svg%3E") 1x) 10 10, default !important;
 }
@@ -18,17 +18,6 @@ html[data-aiming], html[data-aiming] :not(.k-creature__hit, .k-cinder-live__hit,
 .s-point[data-state="picked"]::before { opacity: 0; }
 @media (prefers-reduced-motion: reduce) { .s-point, .s-point[data-on], .s-point::before { transition: none; } }
 
-/* its words are a sentence's or a card's: the chip takes what the row has */
-/* a request with many notes: the chips scroll, the composer does not grow with them */
-.k-composer__chips { max-height: 112px; overflow-y: auto; scrollbar-width: thin; }
-.k-composer__chips > .k-chip[data-wide] { max-width: 100%; }
-/* A target whose piece is no longer there: it stays in the composer, quiet, and the request goes without it */
-.k-chip[data-state="gone"] { color: var(--text-muted); }
-
-/* The button sits against Send, whether or not a key hint (Technical) takes the room between them */
-.k-composer__point { margin-left: auto; }
-.k-composer__point ~ .k-sendslot { margin-left: 0; }
-
 /* Aiming with a finger: a pill over the bottom of the panel, with the way out */
 .s-point-hint { display: none; }
 @media (pointer: coarse), (max-width: 760px) {
@@ -45,8 +34,8 @@ html[data-aiming], html[data-aiming] :not(.k-creature__hit, .k-cinder-live__hit,
 /* The running app: while aiming it does not take the pointer, so the pointer stays in Studio's page, which asks the app what is under it (bridge.ts). A frame that cannot be pointed into says so in its cursor. */
 html[data-aiming] iframe { pointer-events: none; }
 /* and a finger over it is the app's to scroll, not the browser's (use-pointing.ts passes the drag on): a tap picks, a drag scrolls */
-html[data-aiming] .k-deviceframe__device, html[data-aiming] .k-deviceframe__device * { touch-action: none; }
-html[data-aiming] .s-live-frame[data-point-off] .k-deviceframe__device, html[data-aiming] .s-live-frame[data-point-off] .k-deviceframe__device * { cursor: not-allowed !important; }
+html[data-aiming] .s-live-device, html[data-aiming] .s-live-device * { touch-action: none; }
+html[data-aiming] .s-live-frame[data-point-off] .s-live-device, html[data-aiming] .s-live-frame[data-point-off] .s-live-device * { cursor: not-allowed !important; }
 
 /* The ghost: nothing to see. It is where the part of the app that was pointed at is, so the character has an edge to stand on and follows it; gone with the part. */
 .s-point-at { position: fixed; left: 0; top: 0; z-index: calc(var(--layer-cinder, 30) - 2); box-sizing: border-box; visibility: hidden; pointer-events: none; will-change: transform; }
@@ -75,18 +64,9 @@ html[data-aiming] .s-live-frame[data-point-off] .k-deviceframe__device, html[dat
   background: var(--focus); color: #0b1220; font: 600 11px/1 var(--font-sans); font-variant-numeric: tabular-nums;
 }
 [data-theme="light"] .s-point-n { color: #fff; }
-/* a note's chip in the composer: its number and label open it; the cross removes it */
-.k-chip__main { display: inline-flex; align-items: center; min-width: 0; }
-.k-chip__open { display: inline-flex; align-items: center; gap: 6px; min-width: 0; height: 24px; padding: 0; border: 0; border-radius: var(--radius-xs); background: transparent; color: inherit; font: inherit; cursor: pointer; }
-.k-chip__open:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
 .s-point-page { flex: none; color: var(--text-muted); font-weight: 400; }
-.k-composer__chips > .k-chip[data-notes] { max-width: 100%; }
-/* a note in the request, in the thread */
-.k-msg__notes { display: flex; flex-direction: column; gap: 8px; width: 100%; margin: 0; padding: 0; list-style: none; }
-.k-msg__notes > li { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 8px; align-items: baseline; }
-.k-msg__notes .s-point-n { align-self: start; margin-top: 2px; }
-.k-msg__nlabel { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-muted); font: 500 12px/20px var(--font-sans); }
-.k-msg__ntext { grid-column: 2; min-width: 0; overflow-wrap: anywhere; color: var(--text); font: 400 14px/20px var(--font-sans); }
+/* a note's number in the thread, against the first line of its words */
+.s-point-n--thread { align-self: start; margin-top: 2px; }
 
 /* The note being written: a Kiln popover beside the selection, placed by use-pointing.ts (transform on this element), with a tail toward it (`--tail`: where along its edge, `data-side`: which edge) and
    growing out of it (the spring is note-popover.tsx's: it sets the card's opacity and transform, about `--ax --ay`, the tail's tip). It never covers the selection. The head is the number the note will have and
@@ -137,10 +117,9 @@ html[data-aiming] .s-live-frame[data-point-off] .k-deviceframe__device, html[dat
 .s-point-note__count { color: var(--text-subtle); font: 400 12px/16px var(--font-sans); font-variant-numeric: tabular-nums; }
 .s-point-note__count[data-full] { color: var(--warning); }
 .s-point-note__cancel { margin-left: auto; color: var(--text-muted); }
-.s-point-note__foot .k-kbd { height: 16px; }
-@media (pointer: coarse) { .s-point-note__foot .k-kbds { display: none; } }   /* a finger has no keys */
-/* The character is over the card while it sits there (the layer is under popovers otherwise) */
-body:has(.s-point-note[data-open]) :is(.k-creature-layer, .k-cinder-layer) { z-index: calc(var(--layer-popover) + 1); }
+@media (pointer: coarse) { .s-point-note__keys { display: none; } }   /* a finger has no keys */
+/* The character is over the card while it sits there (the layer is under popovers otherwise): Gather's layer reads `--layer-creature` */
+body:has(.s-point-note[data-open]) { --layer-creature: calc(var(--layer-popover) + 1); }
 @media (max-width: 760px) {
   .s-point-note { left: 12px; right: 12px; top: auto; bottom: calc(12px + var(--kb, 0px)); width: auto; max-width: none; }
   .s-point-note__card { --ax: 50%; --ay: 100%; }

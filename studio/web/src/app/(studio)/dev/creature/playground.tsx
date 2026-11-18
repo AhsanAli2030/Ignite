@@ -192,7 +192,7 @@ export function Playground() {
             </section>
             <section className="k-stageframe k-stageframe--ground lab-stage" aria-label="Plan">
               <h3>Plan</h3>
-              <div className="k-stageframe__canvas">
+              <div className="k-stageframe__canvas lab-canvas">
                 <Piece id="piece-1" title="Patients" tech="patients" state={states[0]} made="12 examples" />
                 <Piece id="piece-2" title="Appointments" tech="appointments" state={states[1]} made="40 examples" />
                 <Piece id="piece-3" title="Clinics" tech="clinics" state={states[2]} made="6 examples" />

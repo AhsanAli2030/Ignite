@@ -4,7 +4,6 @@
  * and being picked up; what it is drawn as is a `CreatureBody` it never looks inside. three.js is in its own chunk (`./stage`),
  * loaded by the dynamic import below, so none of it is in the first load.
  */
-import './creature.css';
 import type { BodyFactory, CreatureName } from './body';
 import { createDriver, type DriveInput, type DriveMood } from './drive';
 import { clamp, reduced } from './math';
@@ -91,7 +90,7 @@ const div = (cls: string) => { const d = document.createElement('div'); d.classN
 function build(o: LiveOptions, mod: typeof import('./stage'), stage: Stage, hooks: { lost(): void; restored(): void }): CreatureLive {
   const M = window.Kiln.motion, drv = createDriver(), mouthSource = o.mouthSource ?? madeUpRhythm;
   const layer = div('k-creature-layer'), group = div('k-creature'), hit = div('k-creature__hit'), mark = div('k-creature__mark');
-  layer.setAttribute('aria-hidden', 'true');
+  layer.setAttribute('aria-hidden', 'true'); hit.setAttribute('data-own-cursor', '');
   group.style.width = group.style.height = `${BOX}px`;
   group.append(stage.canvas, hit); layer.append(mark, group); document.body.appendChild(layer);
   const says = createSays({

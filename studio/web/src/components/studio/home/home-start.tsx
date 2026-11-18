@@ -145,7 +145,7 @@ export function HomeStart({ first, className }: { first?: boolean; className?: s
   return (
     <div className={className ? `k-hstart ${className}` : 'k-hstart'}>
       {first && <h1 className="k-hstart__ask">What do you want to make?</h1>}
-      <div className="k-composer">
+      <div className="k-composer" data-own-cursor="">
         <textarea
           ref={input}
           className="k-composer__input"

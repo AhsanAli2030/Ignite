@@ -283,7 +283,7 @@ export default function AppView() {
         </button>
       </div>
       <div className="k-deviceframe__ground">
-        <div className="k-deviceframe__device" ref={deviceEl}>
+        <div className="k-deviceframe__device s-live-device" ref={deviceEl}>
           <span className="k-deviceframe__edge" aria-hidden="true"><i /></span>
           <div className="k-deviceframe__screen" data-cinder-perch="center">
             {up ? (

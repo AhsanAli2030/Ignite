@@ -98,7 +98,7 @@ export function YouMsg({ text, page, images, target, notes }: { text: string; pa
       {(text || !notes?.length) && <p className="k-msg__text"><Mentions text={text} /></p>}
       {!!notes?.length && (
         <ol className="k-msg__notes" aria-label="Notes">
-          {notes.map((n, i) => <li key={i}><span className="s-point-n" aria-hidden="true">{i + 1}</span><span className="k-msg__nlabel">{n.target.label}</span><span className="k-msg__ntext">{n.text}</span></li>)}
+          {notes.map((n, i) => <li key={i}><span className="s-point-n s-point-n--thread" aria-hidden="true">{i + 1}</span><span className="k-msg__nlabel">{n.target.label}</span><span className="k-msg__ntext">{n.text}</span></li>)}
         </ol>
       )}
       {imageChips?.length || targetChip ? <div className="s-you-chips">{pageChip}{targetChip}{imageChips}</div> : pageChip}
