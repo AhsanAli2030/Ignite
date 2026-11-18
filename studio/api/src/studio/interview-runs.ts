@@ -2,6 +2,8 @@ import { Injectable } from '@nestjs/common';
 import type { InterviewEvent } from './shared';
 
 export type RunKind = 'opening' | 'turn' | 'edit';
+/** What a project is busy with: an interview run that may still write its brief, or its brief being approved (`hold`). */
+export type Busy = RunKind | 'approving';
 
 /** How long a finished run's events are kept, so a page that arrives just after the end still sees how it went. */
 export const KEEP_MS = 5000;
@@ -19,6 +21,8 @@ type Run = { kind: RunKind; events: InterviewEvent[]; followers: Set<{ on: (e: I
 @Injectable()
 export class InterviewRuns {
   private readonly runs = new Map<string, Run>();
+  /** The projects whose brief is being approved (`hold`). */
+  private readonly held = new Set<string>();
   /** The clock (a field so a test can move it). */
   now = () => Date.now();
 
@@ -57,8 +61,21 @@ export class InterviewRuns {
     };
   }
 
-  /** The kind of the run under way for the project (one that has not yet said its question), or null. */
-  live(projectId: string): RunKind | null {
+  /**
+   * Holds the project while its brief is approved: no run may begin until the returned `release` is called, and none may be under way
+   * when it is asked for (it throws, as `begin` does). A run writes the brief until it has asked its question; one under way at the
+   * approval, or begun during it, would write into the brief afterwards, as a new version, and the project would fall back to drafting
+   * under a plan made without it. A settled run is left alone: it writes no more of the brief, only its previews.
+   */
+  hold(projectId: string): () => void {
+    if (this.live(projectId)) throw new Error('The project is busy');
+    this.held.add(projectId);
+    return () => void this.held.delete(projectId);
+  }
+
+  /** What the project is busy with: the kind of the run under way (one that has not yet said its question), `approving`, or null. */
+  live(projectId: string): Busy | null {
+    if (this.held.has(projectId)) return 'approving';
     this.sweep();
     const r = this.runs.get(projectId);
     return r && r.endedAt === null && !r.settled ? r.kind : null;

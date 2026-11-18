@@ -25,6 +25,11 @@ export const REMOVE_CONFLICT = 'That sentence changed, so it wasn’t removed.';
 const NO_WORDS = 'A removal’s match is the words of what it removes, and has some';
 /** The brief changed between the check and the approval (409): approving it as it was read would approve what was never checked. */
 export const BRIEF_MOVED = 'The brief changed while you were approving it. Have a look, then approve again.';
+/**
+ * The brief was approved while Studio was still reading an answer (409): the turn would write that answer into the brief after the approval, as a
+ * new version, and the plan would be made from the brief without it.
+ */
+export const BRIEF_READING = 'Studio is still reading your last answer. Approve the brief once it has asked its next question.';
 /** An interview turn's patches could not be saved (the turn's `error` event, code `unsaved`). */
 export const BRIEF_UNSAVED = 'Studio couldn’t save that to the brief.';
 /** Any write to an archived project (409): it is read-only, on the server as in the page. */

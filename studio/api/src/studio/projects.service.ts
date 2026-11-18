@@ -60,7 +60,7 @@ export type ProjectView = {
   spec: { jobId: string; number: number; status: string; approvedAt: string | null; editing: boolean } | null;
   /** A change from the Preview is being applied to the running app. */
   changing: boolean;
-  /** Tab gates: the interview is complete enough to review; a brief version is approved; a spec is approved. */
+  /** Tab gates: the interview is complete enough to review; the brief as it is now (its latest version) is approved; a spec is approved. */
   briefReady: boolean;
   briefApproved: boolean;
   specApproved: boolean;
@@ -147,7 +147,10 @@ export class ProjectsService implements OnModuleInit {
     const passed = builds.find((j) => j.status === 'PASSED');
     // Awake means the app answers on its port, not just that a build once passed.
     const awake = !!passed && (this.preview.isRunning(p.slug) || (await this.preview.reachable(passed.webPort)));
-    const briefApproved = !!brief?.approvedAt || (await this.prisma.brief.count({ where: { projectId: p.id, approvedAt: { not: null } } })) > 0;
+    // the latest version, as the page and the mock have it: a brief changed after its approval is a new version, waiting to be approved in turn.
+    // (Any version approved once was the rule here: the page then drew the brief as approved and offered nothing to approve, and the project
+    // was stuck in drafting under the plan of the version before.)
+    const briefApproved = !!brief?.approvedAt;
     const briefReady = briefApproved || (!!brief && (p.kind === 'SITE' ? this.siteBriefReady(brief) : this.appBriefReady(brief)));
     // the newest job says where the project is: a spec run (and its review) or a build (and its preview)
     const status = p.archived ? 'ARCHIVED'

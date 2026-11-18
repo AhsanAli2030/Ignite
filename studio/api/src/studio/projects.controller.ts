@@ -13,7 +13,7 @@ import { claudeProblem } from './paths';
 import { JobsService } from './jobs/jobs.service';
 import { PreviewService } from './preview.service';
 import { FIRST_QUESTION, ProjectsService, assertWritable } from './projects.service';
-import type { InterviewEvent } from './shared';
+import { BRIEF_READING, type InterviewEvent } from './shared';
 import { SITE_FIRST_QUESTION, SiteInterviewService } from './site/site-interview.service';
 import { SiteService } from './site/site.service';
 import { SpecService } from './spec.service';
@@ -56,7 +56,8 @@ export class ProjectsController {
 
   /** Starts the project's interview run, or refuses (409) while one is under way. The check and the start are one step, so two answers cannot both get in. */
   private beginRun(p: ProjectRow, kind: RunKind) {
-    if (this.runs.live(p.id)) throw new ConflictException('Studio is still reading your last answer.');
+    const busy = this.runs.live(p.id);
+    if (busy) throw new ConflictException(busy === 'approving' ? 'The brief is being approved.' : 'Studio is still reading your last answer.');
     return this.runs.begin(p.id, kind);
   }
 
@@ -253,10 +254,22 @@ export class ProjectsController {
     return this.sites.outbox(await this.site(user, slug));
   }
 
-  /** Freezes the brief and queues a build of it. */
+  /**
+   * Freezes the brief and queues its plan. Refused (409) while Studio is still reading an answer: that turn would write the answer into the
+   * brief after it was approved, as a new version, and the project would fall back to drafting with a plan made without it. The project is
+   * held while it is approved, so no answer can start being read in between.
+   */
   @Post(':slug/brief/approve')
-  approve(@CurrentUser() user: AuthUser, @Param('slug') slug: string) {
-    return this.jobs.approve(user, slug);
+  async approve(@CurrentUser() user: AuthUser, @Param('slug') slug: string) {
+    const p = await this.projects.find(user, slug);
+    const busy = this.runs.live(p.id);
+    if (busy) throw new ConflictException(busy === 'approving' ? 'The brief is being approved.' : BRIEF_READING);
+    const release = this.runs.hold(p.id);
+    try {
+      return await this.jobs.approve(user, slug);
+    } finally {
+      release();
+    }
   }
 
   @Get(':slug/jobs')
