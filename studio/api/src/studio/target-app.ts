@@ -91,7 +91,7 @@ export function resolveApp(src: Sources, t: Target): Resolved {
     return out('area', false, { parts }, BOX);
   }
   const marks = t.marks ?? [];
-  if (!marks.length) return out('element', false, {}, site ? NO_SECTION : LOOSE);
+  if (!marks.length) return out('element', false, {}, site ? (same ? NO_SECTION : changed) : LOOSE);   // (a website that was built before pointing, or since changed, has no marks to tell a header from anything else: that is the reason, not "in no section")
   const piece = find(marks[0]);
   if (piece === undefined) return out('element', false, {}, changed);
   return out('element', true, site ? { section: piece } : { address: marks[0], ...keep(piece), around: marks.slice(1) });

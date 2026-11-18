@@ -116,6 +116,7 @@ describe('a website', () => {
     const r = resolveApp(site, on({ marks: [] }));
     expect(r.exact).toBe(false);
     expect(r.why).toBe('This part is in no section of the page (the header or the footer): only the page and the element’s words are known.');
+    for (const t of [on({ marks: [], rev: undefined }), on({ marks: [], rev: 'abc123abc123' })]) expect(resolveApp(site, t).why).toContain('The site changed after this was picked');   // no marks and not the revision it was picked on: the app cannot tell a header from a part it does not know
   });
 
   test('a box over sections', () => {

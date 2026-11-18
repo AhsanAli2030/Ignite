@@ -284,8 +284,10 @@ export class BuildRun {
   light(id: string) {
     const m = this.map, el = m?.node(id);
     if (!m || !el) return;
-    holdWork(el);   // the person asked for it: Studio scrolls the map for them, and following does not take it back
-    if (m.root.hasAttribute('data-pan')) el.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: reduced() ? 'auto' : 'smooth' });
+    if (m.root.hasAttribute('data-pan')) {
+      holdWork(el);   // the person asked for it: Studio scrolls the map for them, and following does not take it back (a map that does not pan has nothing to hold)
+      el.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: reduced() ? 'auto' : 'smooth' });
+    }
     m.light('node:' + id);
     clearTimeout(this.litT);
     this.litT = window.setTimeout(() => { if (this.map === m && m.root.querySelector('.is-lit') === el) m.light(null); }, 1600);

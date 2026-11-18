@@ -68,8 +68,8 @@ type Lane = {
   over: boolean;
   own?: Own;
   built: Gone[];
-  /** A glide under way, and the piece it goes toward (a glide that is not toward the latest piece is bent to it). */
-  glide: { pt: KilnPoint; goal: [number, number]; el: Element | null; stop: () => void } | null;
+  /** A glide under way, and the piece it goes toward (a glide that is not toward the latest piece is bent to it). `asked`: Show started it (or bent it): it runs to its end, whatever the person is doing, and only their hand stops it. */
+  glide: { pt: KilnPoint; goal: [number, number]; el: Element | null; asked: boolean; stop: () => void } | null;
   line: HTMLButtonElement;
   /** The work is out of view (the tab's dot, the line). */
   visible: boolean;
@@ -192,7 +192,8 @@ function lane(key: Element | string, sc: HTMLElement | null, tab: Tab | undefine
     const bar = (e: MouseEvent) => {
       if (e.target !== sc) return;
       hand();
-      if (e.offsetX >= sc.clientWidth || e.offsetY >= sc.clientHeight) { me.holding = true; for (const t of LET_GO) addEventListener(t, letGo, true); }
+      me.holding = true;   // held until it is let go: a drag of its scrollbar sends no more events, and an overlay scrollbar (which takes no room: `offsetX` is inside the scroller) cannot be told from its blank
+      for (const t of LET_GO) addEventListener(t, letGo, true);
     };
     const scroll = () => { me.scrolled = true; };
     const focus = (e: FocusEvent) => { const t = e.target as Element; if (t.matches?.(':focus-visible') && !t.matches?.(TEXT_FIELD)) hand(); };   // Tab to a piece out of view: the browser scrolls to it, and that is the person's (a field they type in is `blocked`, not a hand)
@@ -217,20 +218,20 @@ function retire(key: Element | string, l: Lane) {
 }
 
 /* ---------------- the glide ---------------- */
-function glide(l: Lane, el: Element | null) {
+function glide(l: Lane, el: Element | null, asked = false) {
   const sc = l.sc;
   if (!sc) return;
   const [dx, dy] = el ? need(el, ROOM, PAD) : [0, Infinity];   // no piece: to the end
   const goal: [number, number] = [clamp(sc.scrollLeft + dx, 0, sc.scrollWidth - sc.clientWidth), clamp(sc.scrollTop + dy, 0, sc.scrollHeight - sc.clientHeight)];
   const dist = Math.hypot(goal[0] - sc.scrollLeft, goal[1] - sc.scrollTop);
   if (dist < 4) { l.glide?.stop(); l.glide = null; return; }   // a few px is not worth a move, and a glide under way toward somewhere else has nothing left to do: it does not carry on to what is no longer the goal
-  if (l.glide && Math.hypot(l.glide.goal[0] - goal[0], l.glide.goal[1] - goal[1]) < 4) { l.glide.el = el; return; }
+  if (l.glide && Math.hypot(l.glide.goal[0] - goal[0], l.glide.goal[1] - goal[1]) < 4) { l.glide.el = el; l.glide.asked ||= asked; return; }
   if (reduced() || !window.Kiln?.motion) { sc.scrollTo({ left: goal[0], top: goal[1], behavior: 'instant' }); return; }
   const response = clamp(.3 + dist / 2400, .3, .6);   // a longer way takes longer: .3 s for a short one, .6 s from 720 px on
-  if (l.glide) { l.glide.pt.to(goal[0], goal[1], { response }); l.glide.goal = goal; l.glide.el = el; return; }   // another piece: the same move, bent toward the latest
+  if (l.glide) { l.glide.pt.to(goal[0], goal[1], { response }); l.glide.goal = goal; l.glide.el = el; l.glide.asked ||= asked; return; }   // another piece: the same move, bent toward the latest
   const pt = window.Kiln.motion.point({ x: sc.scrollLeft, y: sc.scrollTop });
   pt.to(goal[0], goal[1], { response, damping: 1 });
-  const g = l.glide = { pt, goal, el, stop: window.Kiln.motion.run((dt) => {
+  const g = l.glide = { pt, goal, el, asked, stop: window.Kiln.motion.run((dt) => {
     pt.step(dt);
     sc.scrollTo({ left: pt.x.value, top: pt.y.value, behavior: 'instant' });
     if (!pt.settled(.5)) return true;
@@ -250,7 +251,7 @@ function show(l: Lane) {
   const ps = piecesOf(l), at = l.own ? null : ps[ps.length - 1]?.el ?? l.built[0]?.el;   // a scroller that keeps its end (the conversation) is taken to its end, and keeps it again from there
   if (kept) focusIn(at instanceof HTMLElement && at.matches('a[href], button, [tabindex]') ? at : l.sc);   // (before following is back: the focus moves the scroller's own, which pauses it)
   l.paused = null; l.visible = l.shown = false; setLine(l.line, null);
-  if (at || l.own) glide(l, at ?? null);
+  if (at || l.own) glide(l, at ?? null, true);   // asked for: it is not cut short by the pointing or the note that may be on (the line's Show works while aiming)
 }
 
 /** Keyboard focus goes to `el` (a pane, which is made focusable by a script only), without scrolling. */
@@ -285,7 +286,7 @@ function settle(l: Lane, ps: Piece[], now: number) {
   if (!back || !l.paused) l.scrolled = false;
   const paused = l.tab || (l.own ? l.own.paused() : !!l.paused);
   if (!paused) {
-    if (blocked(l)) { l.glide?.stop(); l.glide = null; }   // pointing, a note, the character in a hand, a field typed in: a glide under way stops where it is
+    if (blocked(l)) { if (l.glide && !l.glide.asked) { l.glide.stop(); l.glide = null; } }   // pointing, a note, the character in a hand, a field typed in: a glide that following started stops where it is; one that Show asked for runs to its end
     else if (!l.own && (l.glide ? l.glide.el !== target : !comfy(target))) glide(l, target);   // the latest piece: a glide under way is bent toward it, and one toward another piece is not left to carry on
     l.visible = false;
   } else if (!l.glide) {
