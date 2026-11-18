@@ -210,6 +210,21 @@ One small piece, `workspace/follow-work.ts`, used by every run where it calls `w
 
 The App view's "Follow Studio" switch and its 10 s pause stay as they are.
 
+### What was built (2026-11-18)
+
+`workspace/follow-work.ts` is the one piece; `workspace/work-line.ts` is the line (the part of the app that is out of view in `use-pointing.ts` draws it too). The runs call `followWork` where they sent the character (`plan-run.ts` `work`, `build-run.ts` `work`, the brief's `fire` and its sentences, the thread's live step), `workDone` when a piece is made and `workOver` when the run ends.
+
+Choices where this spec was silent:
+- One tick (120 ms, only while a piece is being made) decides everything: the glide, the line and the count. A piece is *in view* when its top edge is 30 px under the scroller's top (the character can stand on it) with a line's height of it showing; a glide is asked when it is not wholly in view with 36 px of room, and lands with room for a whole body (84 px). Pieces too tall for the pane only have their front brought in. A glide under way is bent toward the latest piece, so two pieces made close together are one move.
+- The line comes after the piece has been out of view for 350 ms and goes 600 ms after it is in view again, so a piece that is in view for a moment never flashes one. The character goes to the piece at once, and to the line only while the piece is out of view.
+- The person's hand is read from events on that scroller: a wheel, a touch drag, a press on its scrollbar (`mousedown` past its content), PageUp/PageDown/Home/End/arrows/space from inside it. Studio's own scrolls are never read as a hand, because nothing but those events pauses. It is paused for the run it happened in; it comes back on Show, when a scroll of the person's brings the work back into view (after it was out), and when another run's piece is told.
+- Out of view while paused, a piece that finishes is counted ("1 page built") until some of it is in view; the count shows beside the piece being made ("Building My day · 1 page built"), and alone when none is. "and 2 more" counts the pages in hand besides the one being named (a website's parallel writers).
+- The conversation keeps its end by itself (it sticks within 80 px) and does not glide; away from its end, with something live in it, it gets the line "Studio is working", and Show takes it to its end. It never moves the character (home is under it).
+- The app is another document: `reveal` is its glide (a jump, or the app's own smooth scroll), asked once the part has been out of view, then a `scroll` of the room above the part for the character. Its scroll is the person's when the part moves, Studio did not ask, and the pointer is over the frame or the frame has the focus (Studio cannot see a wheel over a frame).
+- A page zoomed into is followed through its diagram (`.s-pg`), which is all the zoom draws of the page; nothing in the zoom shows a part being made, so it has no finer piece to follow.
+- On a phone, a hidden tab's work is a dot on the tab and the line above the composer (above the tab bar where the conversation is not showing); Show opens the tab.
+- The status region is one `role="status"` in the body, from the workspace frame; the thread's "Studio is working" is said only when no other piece is.
+
 ## Not built
 
-Voice (step 5b), initiative (5c), pointing (`2026-11-15-pointing-design.md`), the view following the work (above: designed, not built).
+Voice (step 5b), initiative (5c), pointing (`2026-11-15-pointing-design.md`).

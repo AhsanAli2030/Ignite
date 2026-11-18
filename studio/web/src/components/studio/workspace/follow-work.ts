@@ -287,7 +287,7 @@ function say(text: string) {
   const put = () => { s.timer = 0; s.at = performance.now(); s.text = text; r.textContent = text; };
   clearTimeout(s.timer || undefined);
   const wait = 1000 - (performance.now() - s.at);
-  if (wait <= 0) put(); else s.timer = setTimeout(() => { if (text !== s.text) put(); else s.timer = 0; }, wait);
+  if (wait <= 0) put(); else s.timer = setTimeout(() => { if (text !== s.text) put(); else s.timer = 0; }, wait + 40);   // (a timer can fire a few ms early)
 }
 
 /* ---------------- what the runs call ---------------- */
@@ -298,13 +298,14 @@ function say(text: string) {
 export function followWork(el: Element | null | undefined, o: WorkOpts): Promise<boolean> {
   const c = cinderNow();
   if (!el || !c) return Promise.resolve(false);
-  const p: Piece = { ...o, el, at: S.pieces.get(idOf(o))?.at ?? performance.now() };
+  const had = S.pieces.get(idOf(o));
+  const p: Piece = { ...o, el, at: had?.at ?? performance.now() };
   if (!el.getClientRects().length && !(S.host && tabOf(el) && narrow())) return Promise.resolve(false);   // not drawn and not on a phone's other tab: a folded pane
   S.pieces.set(idOf(o), p);
   const l = laneFor(p);
-  if (!o.quiet || ![...S.pieces.values()].some((x) => !x.quiet)) say(o.say);   // a piece that is only told is said when it is all there is
+  if (!o.quiet || (![...S.pieces.values()].some((x) => !x.quiet) && performance.now() - S.said.at > 4000)) say(o.say);   // a piece that is only told is said when it is all there is, and nothing was said a moment ago
   wake();
-  if (o.quiet) { if (l && l.run !== o.run) { l.run = o.run; l.paused = null; l.built = []; l.over = false; } tick(); return Promise.resolve(false); }
+  if (o.quiet) { if (l && l.run !== o.run) { l.run = o.run; l.paused = null; l.built = []; l.over = false; } if (had?.el !== el) tick(); return Promise.resolve(false); }   // told again with the same piece: the tick sees it
   S.lead = idOf(o);
   if (!l) return c.work(el);
   if (l.run !== o.run) { l.run = o.run; l.paused = null; l.built = []; l.over = false; }
