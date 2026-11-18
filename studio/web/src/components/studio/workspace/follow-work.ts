@@ -252,6 +252,26 @@ function settle(l: Lane, ps: Piece[], now: number) {
   }
 }
 
+/**
+ * Where a line toward a piece above goes when its pane has a head bar: the widest free stretch of the bar, with its words cut short (`--room`) if they are too long for it, as long as
+ * some of them stay (else none: it is at the pane's top edge).
+ */
+function inHead(l: Lane, p: HTMLElement, h: number): [number, number] | null {
+  const head = l.sc?.closest('.k-briefpanel')?.querySelector<HTMLElement>(':scope > .k-briefpanel__head');
+  const r = head?.getBoundingClientRect(), text = p.firstElementChild as HTMLElement | null;
+  if (!head || !r || !text || r.height < h) return null;
+  const cs = getComputedStyle(head), range = document.createRange();
+  const used = [...head.children].map((c) => { range.selectNodeContents(c); return range.getBoundingClientRect(); }).filter((b) => b.width > 2 && b.height > 2).sort((a, b) => a.left - b.left);
+  const edges = [r.left + parseFloat(cs.paddingLeft), ...used.flatMap((b) => [b.left, b.right]), r.right - parseFloat(cs.paddingRight)];
+  let gap: [number, number] | null = null;
+  for (let i = 0; i < edges.length; i += 2) if (!gap || edges[i + 1] - edges[i] > gap[1] - gap[0]) gap = [edges[i], edges[i + 1]];
+  const chrome = p.offsetWidth - text.offsetWidth, fit = gap ? gap[1] - gap[0] - 24 : 0;   // 12 px of air each side
+  if (!gap || fit - chrome < 110) return null;
+  const cut = chrome + text.scrollWidth > fit ? `${Math.floor(fit - chrome)}px` : '';
+  if (p.style.getPropertyValue('--room') !== cut) { if (cut) p.style.setProperty('--room', cut); else p.style.removeProperty('--room'); }
+  return [(gap[0] + gap[1] - p.offsetWidth) / 2, r.top + (r.height - h) / 2];
+}
+
 function place(l: Lane) {
   const p = l.line, w = p.offsetWidth, h = p.offsetHeight;
   if (!l.shown || !w) return;
@@ -265,6 +285,8 @@ function place(l: Lane) {
     x = e === 'left' ? v.l + PAD : e === 'right' ? v.r - PAD - w : v.l + (v.r - v.l - w) / 2;
     y = e === 'above' ? v.t + PAD : e === 'below' ? v.b - PAD - h : v.t + (v.b - v.t - h) / 2;   // a line toward a piece above is at the pane's top edge, or in its head bar (below)
   }
+  const room = !l.tab && p.dataset.edge === 'above' ? inHead(l, p, h) : null;   // a piece above, and a head bar over the pane with room: the line is in it, where it covers nothing
+  if (room) [x, y] = room; else if (p.style.getPropertyValue('--room')) p.style.removeProperty('--room');
   p.style.transform = `translate3d(${Math.round(x)}px,${Math.round(y)}px,0)`;
 }
 function frame() {

@@ -11,7 +11,7 @@
 .s-line[data-edge="right"] { --from: 0px; translate: 6px 0; }
 .s-line[data-on] { opacity: 1; translate: 0 0; transition-duration: var(--dur-enter); }
 .s-line[data-kind="away"][data-on] { pointer-events: auto; cursor: pointer; }
-.s-line__text { min-width: 0; max-width: min(60vw, 320px); overflow: hidden; text-overflow: ellipsis; }
+.s-line__text { min-width: 0; max-width: min(60vw, 320px, var(--room, 320px)); overflow: hidden; text-overflow: ellipsis; }   /* `--room`: the line is in a head bar with less room than its words (follow-work.ts) */
 .s-line__arrow { flex: none; display: inline-flex; margin-left: 6px; color: var(--text-secondary); }
 .s-line__act { flex: none; margin-left: 8px; padding-left: 8px; border-left: 1px solid var(--line-strong); color: var(--text-secondary); }
 .s-line__arrow + .s-line__act { margin-left: 6px; }
