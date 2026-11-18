@@ -134,7 +134,7 @@ It never blocks Start. When the call fails, times out (6s), is refused for too m
 malformed, the piece keeps the last good read and the line becomes: "Couldn’t read that just now. You can start: the
 interview asks about everything." While offline no call is made.
 
-### 2a. The first read's API (built 2026-11-18, subscription path)
+### 2a. The first read's API (built 2026-11-18: the subscription path, then the direct call with a key)
 
 `POST /apis/v1/studio/first-read` (signed in, as every Studio route). Request and answer are the shared schemas in
 `studio/shared/src/first-read.ts`, the same ones the mock route serves, so the page did not change:
@@ -145,7 +145,8 @@ interview asks about everything." While offline no call is made.
   `had` is what the page already holds ("page: Bookings (calendar)", "person: Dentist"): the model is told to keep
   those names and shapes for what the sentence still names, so the piece does not change under the person between
   two reads of a growing sentence.
-- Answer, 200: `{ kind, pages: [{ name, shape, span }], people: [{ name, span }], records: [{ name, span }], pauseMs: 900 }`.
+- Answer, 200: `{ kind, pages: [{ name, shape, span }], people: [{ name, span }], records: [{ name, span }], pauseMs }`.
+  `pauseMs` is how long the page waits after the last key before it asks again: 900 on the subscription, 500 with a key.
   A span is `[start, end)` into the line that was sent; the route answers nothing with a span outside it.
 - 503: Claude could not be reached, or gave no read in time (the page says "Couldn't read that just now").
 - No database model: nothing is kept, and no project exists yet.
@@ -158,7 +159,16 @@ and seven. So the page waits ten seconds (`FIRST_READ.waitMs`), not six: a late 
 why a read gave nothing (too long, or no read in the reply). The model is asked for the words each thing came from, not
 for character positions; the script finds the positions and drops a thing whose words are not in the sentence. One read
 at a time for a person: a newer one ends the one before, and a request that is closed ends its read. What a read spends
-is not recorded yet (usage is kept by project). The direct call with a key (about a second) is still to come.
+is not recorded yet (usage is kept by project).
+
+**The direct call with a key (built 2026-11-18).** The first read is paid as the interview is. With
+`STUDIO_CLAUDE_AUTH=api-key` or `interview-key` the route gives the script the key and the script asks the Claude API
+itself (`replyFromApi`, one Messages request, the same prompt, model and effort; thinking is left at the model's own
+default, since no setting of it is taken by every model); no Claude Code process is started. On `subscription` nothing
+changed. Section 2 said "from the API process": the script is kept instead, so the prompt and `readOf` stay in one
+place, and starting it costs about 0.13 s (measured). A key that is refused, and a reply that was declined or cut off,
+are logged by the route with the reason. Not measured yet: the time of a real read with a key (no key was on the
+machine that built it); only the script against a stand-in for the Claude API.
 
 ### 3. The piece (DOM parts on WebGL glass)
 
