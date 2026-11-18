@@ -51,7 +51,9 @@ const APP_ROOM = 84;
 const narrow = () => matchMedia('(max-width: 760px)').matches;   // frame.css: the conversation and the panel are tabs
 /** The words a piece shows (a brief sentence: its sentence, not the field's name beside it). */
 const shown = (el: HTMLElement) => (el.matches('.k-briefpiece') ? el.querySelector('.k-briefpiece__text') : el)?.textContent ?? '';
-const labelOf = (el: HTMLElement) => clip(el.dataset.label ?? shown(el));
+/** What a piece is, in plain words: its name when it has no words and no label of its own (a target needs one). */
+const KINDS: Record<string, string> = { node: 'Page', sec: 'Section', rec: 'Record', note: 'Note', line: 'Sentence', ref: 'Mention', job: 'Run' };
+const labelOf = (el: HTMLElement) => clip(el.dataset.label ?? shown(el)) || KINDS[identity(el).piece.split(':')[0].split('/')[0]] || 'Piece';
 const identity = (el: Element): { piece: string; bind?: string } =>
   el.matches('.k-mention') ? { piece: `ref:${el.getAttribute('data-ref')}` }
   : el.matches('.k-briefpiece') ? { piece: `line:${el.getAttribute('data-line')}`, bind: el.getAttribute('data-bind') ?? undefined }
@@ -115,7 +117,7 @@ type Draft = { key: number; id?: number; hit: Hit; target: Target; label: string
 /** What a note's chip in the composer says (`label`, cut at a word; `whole`: its whole name, for the tip, with `text`, the words). `page`: the page it is on, when that is not the one on screen. */
 export type NoteChip = { id: number; n: number; label: string; whole: string; text: string; page?: string; gone: boolean };
 /** What the popover shows: the number the note has (or will have) and what it is about (`label`, and `whole`: its whole name), the way down (`crumbs`, and which level is picked), the words, whether the request is full (`capped`), and whether there is a character to give a seat. */
-export type NoteView = { key: number; n: number; label: string; whole: string; crumbs: Crumb[]; current: number; deep: boolean; text: string; editing: boolean; capped: boolean; send: boolean; area: boolean; seat: boolean };
+export type NoteView = { key: number; n: number; label: string; whole: string; crumbs: Crumb[]; current: number; deep: boolean; text: string; editing: boolean; capped: boolean; send: boolean; seat: boolean };
 type Ui = { aiming: (v: boolean) => void; target: (t: Target | null) => void; gone: (v: boolean) => void; notes: (c: NoteChip[]) => void; draft: (v: NoteView | null) => void };
 
 /** Everything that happens outside React's render: the state is `s`, what React draws is told through `ui`. Made once per page. */
@@ -128,7 +130,7 @@ function makePointer(ui: Ui) {
     // the running app
     app: null as AppSurface | null, unlisten: null as (() => void) | null,
     hit: null as Hit | null,   // what the app said is under the pointer (or stepped to): no element is the page
-    n: 0, wn: 0, wait: 0, waitTimer: undefined as ReturnType<typeof setTimeout> | undefined, aimQ: false, aimed: false, pt: null as [number, number] | null,
+    n: 0, wn: 0, wait: 0, waitN: 0, waitTimer: undefined as ReturnType<typeof setTimeout> | undefined, aimQ: false, aimed: false, pt: null as [number, number] | null,
     clear: null as [number, number][] | null,   // how far up there is clear room over the part's top edge, at points along it (frame px), as the app said
     fit: false,   // the ghost's top is the part's own top edge (it is in view): the app's room is what is over it
     part: null as Rect | null,   // the box the ghost is over, in the frame's pixels: the selection (a note being written), else the part being worked on; none: no ghost
@@ -203,7 +205,7 @@ function makePointer(ui: Ui) {
       s.n = s.app!.bridge().next(); s.aimed = true;
       const [ax, ay] = toFrame(b.r, b.k, s.pt[0], s.pt[1]);
       post({ type: 'aim', x: ax, y: ay, n: s.n });
-      if (!s.wait) { s.wait = performance.now(); s.waitTimer = setTimeout(() => { s.wait = 0; if (s.aiming || carrying()) lit(WHOLE); }, ANSWER_MS); }
+      if (!s.wait) { s.wait = performance.now(); s.waitN = s.n; s.waitTimer = setTimeout(() => { s.wait = 0; if (s.aiming || carrying()) lit(WHOLE); }, ANSWER_MS); }
     });
   };
   /** The pointer left the app (or aiming ended): its outline for the pointer goes, the one for the selection stays. */
@@ -415,7 +417,7 @@ function makePointer(ui: Ui) {
     if (!d) return null;
     const c = crumbsOf(d.hit, d.page?.title ?? 'This page');
     const at = d.id === undefined ? -1 : s.notes.findIndex((x) => x.id === d.id);   // a pin is numbered by its place in the list
-    return { key: d.key, n: at < 0 ? s.notes.length + 1 : at + 1, label: d.label, whole: d.whole, crumbs: c.crumbs, current: c.current, deep: !!d.hit.chain && !d.hit.area, text: d.text, editing: d.id !== undefined, capped: d.id === undefined && s.notes.filter((n) => !n.sent).length >= NOTES_MAX, send: !!P.current.send, area: !!d.hit.area, seat: !!P.current.cinder };
+    return { key: d.key, n: at < 0 ? s.notes.length + 1 : at + 1, label: d.label, whole: d.whole, crumbs: c.crumbs, current: c.current, deep: !!d.hit.chain && !d.hit.area, text: d.text, editing: d.id !== undefined, capped: d.id === undefined && s.notes.filter((n) => !n.sent).length >= NOTES_MAX, send: !!P.current.send, seat: !!P.current.cinder };
   };
   const emitDraft = () => ui.draft(viewOf());
   /**
@@ -551,7 +553,7 @@ function makePointer(ui: Ui) {
   /** The words that go with a request: the notes it carries (their pins stay where they are until the change ends). */
   const takeNotes = (): RequestNote[] => {
     if (s.draft?.text.trim()) addNote();   // words typed in an open note go with the rest
-    const out = s.notes.filter((n) => !n.sent);
+    const out = s.notes.filter((n) => !n.sent).slice(0, NOTES_MAX);   // a request takes this many: notes given back after others were written can be more, and the rest stay as chips for the next
     for (const n of out) n.sent = true;
     if (out.length) { unhold(); s.posted = ''; emitNotes(); }   // they go with the request: their pins are not held back
     return out.map((n) => ({ text: n.text, target: n.target }));
@@ -691,7 +693,11 @@ function makePointer(ui: Ui) {
       }
       return;
     }
-    if (m.type !== 'over' || (m.n && m.n < s.n)) return;
+    if (m.type !== 'over') return;
+    if (m.n && m.n < s.n) {   // an answer to an older aim is not shown, but a slow app that answers is not a silent one: the wait for the answer that armed it is over (it is not "Page")
+      if (m.n >= s.waitN) { clearTimeout(s.waitTimer); s.wait = 0; }
+      return;
+    }
     if (m.hit.outside || s.press?.box || s.touch?.box) return;   // the pointer is not in the app (nothing is under it), or draws a box (what it passed over is not lit)
     if (s.draft && !m.n && matchMedia('(pointer: coarse)').matches) return;   // a finger is not a pointer: what scrolls under where it tapped is not lit
     if (s.draft && m.n && m.n === s.wn) { openDraft(m.hit); return; }   // the answer to a crumb: the selection is another element (an answer with no `n` is the page scrolling under the pointer)
@@ -785,7 +791,7 @@ function makePointer(ui: Ui) {
   };
   const reset = () => {
     unhold(); closeDraft(); end(false); if (s.target) drop();
-    clearTimeout(s.workTimer); s.working = s.ran = false; s.notes = []; s.part = null; s.posted = ''; emitNotes();
+    clearTimeout(s.workTimer); s.working = s.ran = false; s.notes = []; s.part = null; s.posted = ''; s.told = false; emitNotes();   // (another project starts clean: what is said once about it is said again)
   };
   /** The App view takes the app in (and out, when it closes: the notes written and not sent stay, as chips "on" their page; the pins of those that went are done with). */
   const attach = (a: AppSurface | null) => {

@@ -74,7 +74,7 @@ const hitOf = (m: Record<string, unknown>): Hit => {
     level: num(m.level) && m.level >= 0 ? Math.floor(m.level) : undefined,
     area: rectOf(m.area) ?? undefined,
     inside: m.area ? marks(m.inside) : undefined,
-    count: num(m.count) && m.count >= 0 ? Math.floor(m.count) : undefined,
+    count: num(m.count) && m.count >= 0 ? Math.min(Math.floor(m.count), 999) : undefined,   // (the app catches at most 200: a bigger number is not true, and is only drawn in words)
     rev: str(m.rev, 64),
     wrapped: m.wrapped === true,
     outside: m.outside === true,
@@ -119,7 +119,7 @@ export function useBridge(appUrl: string) {
       } else if (m.type === 'rect') heard.current.forEach((f) => f({ type: 'rect', rect: rectOf(m.rect), aimed: m.aimed === true, gone: m.gone === true, clear: clearOf(m.clear) }));
       else if (m.type === 'noted') {
         const w = m.work as Record<string, unknown> | undefined, rect = w && rectOf(w.rect), h = m.held as Record<string, unknown> | undefined;
-        heard.current.forEach((f) => f({ type: 'noted', gone: Array.isArray(m.gone) ? m.gone.filter(num) : [], work: w && rect && num(w.id) ? { id: w.id, rect, clear: clearOf(w.clear) } : undefined, held: h && num(h.id) && Array.isArray(h.at) && num(h.at[0]) && num(h.at[1]) ? { id: h.id, at: [h.at[0], h.at[1]] } : undefined }));
+        heard.current.forEach((f) => f({ type: 'noted', gone: Array.isArray(m.gone) ? m.gone.filter(num).slice(0, 64) : [], work: w && rect && num(w.id) ? { id: w.id, rect, clear: clearOf(w.clear) } : undefined, held: h && num(h.id) && Array.isArray(h.at) && num(h.at[0]) && num(h.at[1]) ? { id: h.id, at: [h.at[0], h.at[1]] } : undefined }));
       }
       else if (m.type === 'key' && typeof m.key === 'string') heard.current.forEach((f) => f({ type: 'key', key: (m.key as string).slice(0, 8), at: Array.isArray(m.at) && num(m.at[0]) && num(m.at[1]) ? [m.at[0], m.at[1]] : null }));
     };

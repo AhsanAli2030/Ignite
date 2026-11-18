@@ -5,7 +5,9 @@
  * moment. It bursts there and is gone. Transform and opacity only. Reduced motion has no throw: the caller does not ask for one. Returns the way to stop it, which takes it off the page.
  */
 export function throwEmber(from: [number, number], to: () => [number, number], landed: () => void): () => void {
-  const M = window.Kiln.motion, [tx0, ty0] = to();
+  const M = window.Kiln?.motion;
+  if (!M) { landed(); return () => {}; }   // no motion library (not loaded, or it failed): nothing is thrown, and the pin comes in
+  const [tx0, ty0] = to();
   const bits = [11, 7, 6, 5].map((d, i) => {
     const e = document.createElement('i');
     e.className = i ? 's-ember' : 's-ember s-ember--head'; e.setAttribute('aria-hidden', 'true'); e.style.setProperty('--d', `${d}px`);

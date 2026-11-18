@@ -63,7 +63,7 @@ const FOLD = 4;
  * or its parent does not (a wrapper with the same name), or when it is named as its child is. At most four crumbs: past that, the middle is one "…" that opens the rest. `current`: the level picked now.
  */
 export function crumbsOf(hit: Hit, title: string): { crumbs: Crumb[]; current: number } {
-  const chain: Lite[] = hit.chain ?? (hit.element ? [hit.element] : []), n = hit.chain?.length ?? 0, cur = hit.chain ? hit.level ?? 0 : 0;
+  const chain: Lite[] = hit.chain ?? (hit.element ? [hit.element] : []), n = chain.length, cur = hit.chain ? hit.level ?? 0 : 0;   // (a note opened from its chip has no chain: the element is the one level, the page is above it)
   const page: Crumb = { text: cut(title, 24), tip: 'The whole page', level: n };
   if (hit.area) return { crumbs: [page, { text: 'Area', level: -1 }], current: -1 };
   const worth = chain.flatMap((p, i) => {
