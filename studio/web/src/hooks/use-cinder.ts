@@ -42,6 +42,17 @@ const dress = async (c: CreatureLive) => {
   if (want === 'cinder' || want === wearing) return;
   const { bodyOf } = await import('@/components/studio/characters/body-of');
   if (await c.creature(bodyOf(want))) wearing = want;
+  if (readCharacter() !== want) await dress(c);   // another was chosen while this body was being made: the last choice is the one worn
+};
+/**
+ * The creature hears of a choice for as long as it lives, not only while a page shows it: /characters does not show it, and the person comes back from
+ * there with no reload, to the body they chose and not the one it wore when they left.
+ */
+let following = false;
+const follow = () => {
+  if (following) return;
+  following = true;
+  onCharacter(() => { if (creature) void dress(creature).catch(() => {}); });
 };
 
 /** The creature said it cannot be drawn any more: Cinder takes its place (hidden stays hidden: no page may be using it now). */
@@ -79,6 +90,7 @@ export function useCinder(home: string, opts?: { only?: 'cinder' }): CinderApi |
     if (!skip && !gaveUp && c.current() === k) {
       import('@/creature').then(({ live: gather }) => gather({ home, onUnavailable: backToCinder })).then(async (made) => {
         creature = made;
+        follow();
         made.el.hidden = true;
         await dress(made).catch(() => {});   // (a body that cannot be made: it stays as it is)
         if (off) return;
@@ -93,10 +105,9 @@ export function useCinder(home: string, opts?: { only?: 'cinder' }): CinderApi |
         if ((e as Error | null)?.name !== 'CreatureUnavailable') console.warn('The creature failed to start; Cinder stays.', e);   // not "no WebGL": a bug
       });
     }
-    // the person chose another character (on /characters in another tab): the creature changes body where it stands, or gives way to Cinder
+    // the person chose Cinder (on /characters in another tab) while this page shows the creature: it gives way to Cinder. (Another body: `follow`.)
     const chosen = onCharacter(() => {
-      if (readCharacter() === 'cinder') { if (c.current() !== k) { c.swap(k); notify(); } }
-      else if (creature && c.current() === creature) void dress(creature).catch(() => {});
+      if (readCharacter() === 'cinder' && c.current() !== k) { c.swap(k); notify(); }
     });
     return () => {
       off = true; cancelAnimationFrame(raf); chosen();

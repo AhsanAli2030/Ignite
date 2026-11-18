@@ -16,13 +16,14 @@ test.beforeEach(async ({ page }) => { await page.addInitScript(DRAWN); });
 type State = { x: number; y: number; h: number; mood: string; carried: boolean; heat: number; front: boolean };
 const place = (page: Page, name: string) => page.locator(`.s-chars__place[data-character="${name}"]`);
 const state = (page: Page, name: string) => page.evaluate((n) => (document.querySelector('.s-chars__canvas') as unknown as { lineup: { state(n: string): State } }).lineup.state(n), name);
-const open = async (page: Page) => {
-  await page.goto('/characters');
+/** The line is drawn and every character stands still on it. */
+const ready = async (page: Page) => {
   await expect(page.locator('.s-chars__line')).toHaveAttribute('data-drawn', 'yes', { timeout: 30_000 });
   await expect.poll(async () => (await state(page, 'gather')).h, { timeout: 10_000 }).toBeGreaterThan(40);
   // they come down onto their lines one after another: wait until all three stand still
   await expect.poll(async () => { const a = await Promise.all(['gather', 'clinker', 'bisque'].map((n) => state(page, n))); await page.waitForTimeout(150); const b = await Promise.all(['gather', 'clinker', 'bisque'].map((n) => state(page, n))); return a.every((s, i) => Math.abs(s.y - b[i].y) < .5 && Math.abs(s.h - b[i].h) < .5); }, { timeout: 10_000 }).toBe(true);
 };
+const open = async (page: Page) => { await page.goto('/characters'); await ready(page); };
 const middle = async (page: Page, name: string) => { const b = (await place(page, name).boundingBox())!; return { x: b.x + b.width / 2, y: b.y + b.height * .5 }; };
 const use = (page: Page, name: string) => page.getByRole('button', { name: `Use ${name}` });
 const chosen = (page: Page) => page.evaluate(() => localStorage.getItem('studio-character'));
@@ -142,6 +143,37 @@ test.describe('the characters', () => {
     await page.goto('/');
     await isShown(page, CREATURE);
     await expect.poll(() => page.locator('.k-creature').getAttribute('data-peek'), { timeout: 10_000 }).toBe(gather);
+  });
+
+  test('chosen without leaving Studio (the account menu there, the browser’s Back to Home): it is that one at once, with no reload', async ({ page }) => {
+    await page.goto('/');
+    await isShown(page, CREATURE);
+    const gather = await page.locator('.k-creature').getAttribute('data-peek');
+    await page.evaluate(() => { (window as unknown as { stayed: boolean }).stayed = true; });   // gone if the document is ever loaded again
+    /** To /characters through the account menu, `name` chosen there, and back to Home with the browser's Back: the document is never loaded again. */
+    const choose = async (name: string) => {
+      await page.getByRole('button', { name: 'Account' }).click();
+      await page.getByRole('menuitem', { name: 'Characters' }).click();
+      await expect(page).toHaveURL(/\/characters$/);
+      await ready(page);
+      const c = await middle(page, name.toLowerCase());
+      await page.mouse.move(c.x, c.y, { steps: 4 });
+      await use(page, name).click();
+      expect(await chosen(page)).toBe(name.toLowerCase());
+      await page.goBack();
+      await expect(page.getByRole('textbox', { name: 'Describe what to build' })).toBeVisible();
+    };
+    const peek = () => page.locator('.k-creature').getAttribute('data-peek');
+    await choose('Clinker');
+    await isShown(page, CREATURE);
+    await expect.poll(peek, { timeout: 10_000 }).not.toBe(gather);   // Clinker's body, not Gather's
+    await choose('Cinder');
+    await isShown(page, CINDER);
+    expect(await page.locator(CREATURE).evaluate((e) => (e as HTMLElement).hidden)).toBe(true);
+    await choose('Gather');
+    await isShown(page, CREATURE);
+    await expect.poll(peek, { timeout: 10_000 }).toBe(gather);
+    expect(await page.evaluate(() => (window as unknown as { stayed?: boolean }).stayed)).toBe(true);
   });
 
   test('the older switch still means Cinder until a character is chosen', async ({ page }) => {
