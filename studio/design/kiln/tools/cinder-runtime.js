@@ -223,7 +223,7 @@
     var api = { dozeAfter: o.dozeAfter || 25000, homeSelector: o.home || '.k-composer' };
     var layer = document.createElement('div');
     layer.className = 'k-cinder-layer'; layer.setAttribute('aria-hidden', 'true');
-    layer.style.cssText = 'position:fixed;inset:0;z-index:var(--layer-cinder,30);pointer-events:none;overflow:hidden;contain:strict;display:block!important';   // the hidden attribute takes it away by a fade (below), never by display: none
+    layer.style.cssText = 'position:fixed;inset:0;z-index:var(--layer-creature,var(--layer-cinder,30));pointer-events:none;overflow:hidden;contain:strict;display:block!important';   // the hidden attribute takes it away by a fade (below), never by display: none
     layer.innerHTML = '<div class="k-cinder-live" style="position:absolute;inset:0;opacity:0">' +
       '<i class="k-cinder-live__shadow" style="position:absolute;left:0;top:0;width:' + 14 * s + 'px;height:' + s + 'px;will-change:transform"></i>' +
       '<div class="k-cinder-live__body" style="position:absolute;left:0;top:0;width:' + 32 * s + 'px;height:' + 26 * s + 'px;will-change:transform">' +
