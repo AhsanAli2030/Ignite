@@ -163,10 +163,11 @@ async function main() {
   syncAssets(slug, assets);
   writeAtomic(path.join(siteDir(slug), 'src', 'site', 'assets.ts'), siteAssetsSource(assets));
 
-  // the revision the site shows is the plan file's as it is now (the plan can change outside a run, and a site built before the revision existed has none)
+  // the revision the site shows is the plan file's as it is now (the plan can change outside a run, and a site built before the revision existed has none). Not saved for an undo:
+  // a run that fails or is undone puts back the plan it started with, and with it a layout of that plan's revision; `saveShell` saves the layout when the plan is about to change
   const layout = path.join(siteDir(slug), PAGES_LAYOUT);
   const layoutNow = pagesLayoutSource(revisionOf(slug));
-  if (!existsSync(layout) || readFileSync(layout, 'utf8') !== layoutNow) { snapshot.save(layout); writeAtomic(layout, layoutNow); }
+  if (!existsSync(layout) || readFileSync(layout, 'utf8') !== layoutNow) writeAtomic(layout, layoutNow);
   const quiet = snapshot.touched.length; // what the run itself wrote before the agent started: more than this means the agent changed something
 
   // each page's route has to keep the wrapper of every section the plan gives it, so a change cannot lose a section's mark
