@@ -402,6 +402,15 @@ The person tried the prototype on the mock and wrote: "it is much better and we 
 
 The app's side of the link must speak version 3 as in "The bridge" and "The bridge, version 3", and a built app must carry the marks of "A mark is the piece's address in the manifest" and `data-studio-rev`.
 
+## A container holds pieces (2026-11-18, from the first real use)
+
+The person used comment mode on the real server for the first time on 2026-11-18. Job 9 of GlowDesk: they picked the page's outer wrapper ("Group · The menu Treatments Every…") and wrote "improve the ui of the page". The wrapper has no mark of its own and sits outside every mark, so the agent was given the page and the wrapper's words only, under the reason "a menu, a dialog or a list the page opens", which was not true. A container is the most natural thing to pick for "this whole part", and it is exactly what the agent then knows least about.
+
+- **The app says what a container holds.** `studio-point.ts` (three copies): for a pick whose element has no mark of its own, `picked` also carries `inside`: the marks of the outermost marked elements under it (an element whose mark is found is not looked into), in document order, at most 24. The same for each caught element of a dragged box that has no mark of its own, so a box round an unmarked wrapper of marked tiles names the tiles.
+- **Studio passes it on.** `bridge.ts` reads `inside` for every `picked`, not only for a box; `point-app.ts` puts it on the target.
+- **The server resolves it.** `target-app.ts`: an element pick with no marks of its own and a non-empty `inside` resolves like a box: the page, `parts` (each address found with its piece, under the shared size budget), `exact: false`, and a fixed reason: "This part holds the plan pieces listed; it is not one itself." An element pick with neither marks nor `inside` keeps the menu or dialog reason only when the element's role is a menu, a dialog, a listbox, an option or a menu item; otherwise: "This part is not a piece of the plan: only the page and the element's words are known."
+- Checked on the real server, not only on the mock: the same pick as job 9 hands the agent the pieces of the Treatments page.
+
 ## Open questions
 
 - **Marks in a deployed app.** They are written always, which also puts plan ids in a published app's markup. They could be written only for previews.

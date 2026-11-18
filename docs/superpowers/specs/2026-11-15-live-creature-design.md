@@ -227,6 +227,14 @@ Choices where this spec was silent:
 - The line holds the name of the piece that was made for 600 ms until the next is named, and changes its words once a second at most.
 - The status region is one `role="status"` in the body, from the workspace frame; the thread's "Studio is working" is said only when no other piece is.
 
+## Following is the person's to switch (2026-11-18)
+
+The person's words, after trying it: "the view follows the work by default but we coould also pause it or interaction could stopped following and then we could manually resume". What is built differs in two ways, and this changes it:
+
+- **A Follow switch** on each pane that follows (the Plan and Build canvas head bar, the brief's head), as the App view's "Follow Studio" is: on by default, remembered per browser (`studio.workspace.follow-work`), named for a screen reader ("Follow the work"). Off: no glide, and the line at the edge still says where the work is, with Show.
+- **After a pause, following comes back only when the person says so.** It no longer resumes by itself when the person scrolls the work back into view, or when a new run starts. It resumes on Show (which also glides there) or on the switch. While paused by the person's hand, the switch shows "Paused" and is one press from on.
+- The App view's "Follow Studio" switch and its 10 s pause are not changed.
+
 ## Not built
 
 Voice (step 5b), initiative (5c), pointing (`2026-11-15-pointing-design.md`).
