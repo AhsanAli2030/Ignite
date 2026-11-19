@@ -78,7 +78,7 @@ const segments = (s: string) => s.split(/[?#]/)[0].split('/').filter(Boolean).ma
 
 /**
  * The page a real address (`/orders/A%2F1?tab=x`) is, among the plan's routes. An exact path wins; else a `[name]` segment matches one
- * segment, and its decoded value is `params.name`. `null`: no page has that address.
+ * segment, and its decoded value is `params.name`. `null`: no page has that address. A page with no string `path` (a plan file is an agent's, read as written) is not a candidate.
  */
 export function pageAt<P extends { path: string }>(pages: P[], address: string): { page: P; params: Record<string, string> } | null {
   const at = segments(address);
@@ -91,7 +91,7 @@ export function pageAt<P extends { path: string }>(pages: P[], address: string):
     }
     return params;
   };
-  for (const loose of [false, true]) for (const page of pages) { const params = read(segments(page.path), loose); if (params) return { page, params }; }
+  for (const loose of [false, true]) for (const page of pages) { const params = typeof page?.path === 'string' ? read(segments(page.path), loose) : null; if (params) return { page, params }; }
   return null;
 }
 

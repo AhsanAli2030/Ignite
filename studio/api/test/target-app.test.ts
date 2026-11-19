@@ -59,9 +59,30 @@ describe('an app', () => {
     expect(resolveApp(app(null), pick()).exact).toBe(false);   // no manifest: built before pointing
   });
 
-  test('a page of the plan with no path does not take the targets of the request with it', () => {
-    const bad: Sources = { ...app(), model: { screens: { pages: [{ id: 'draft', title: 'No path' }, ...model.screens.pages] } } as never };
-    expect(resolveApp(bad, pick())).toMatchObject({ exact: true, data: { page: { id: 'appointments', title: 'Appointments' } } });
+  test('a page of the plan whose path is not a string (none, a number, null, or no page at all) is skipped, and does not take the targets of the request with it', () => {
+    for (const draft of [{ id: 'draft', title: 'No path' }, { id: 'draft', path: 7 }, { id: 'draft', path: null }, null]) {
+      const bad: Sources = { ...app(), model: { screens: { pages: [draft, ...model.screens.pages] } } as never };
+      expect(resolveApp(bad, pick())).toMatchObject({ exact: true, data: { page: { id: 'appointments', title: 'Appointments' } } });
+    }
+  });
+
+  test('a target with no page: the mark still resolves, and the answer says no page', () => {
+    const r = resolveApp(app(), pick({ page: undefined }));
+    expect(r).toMatchObject({ exact: true, data: { address: COLUMN, piece: column } });
+    expect(r.data).not.toHaveProperty('page');
+  });
+
+  test('a mark that is only a collection root names nothing: not exact, no piece, however the app has it', () => {
+    for (const mark of ['pages', 'blocks', 'views', 'menus', 'surfaces']) {
+      const withIt = { ...manifest, frontend: { ...manifest.frontend, blocks: { b: { type: 'card' } }, views: { v: {} }, surfaces: { s: {} } } };
+      expect(atMark(withIt.frontend, mark)).toBeUndefined();
+      const r = resolveApp(app(withIt), pick({ marks: [mark], rev: revOf(withIt) }));
+      expect(r).toMatchObject({ kind: 'element', exact: false, why: expect.stringContaining('The app changed after this was picked') });
+      expect(r.data).not.toHaveProperty('piece');
+      expect(r.data).not.toHaveProperty('address');
+    }
+    expect(atMark(manifest.frontend, 'navbar')).toBe(manifest.frontend.navbar);   // a single segment that is not a collection is still one part
+    expect(atMark(manifest.frontend, 'menus/main')).toEqual([{ label: 'Home' }]);
   });
 
   test('an element in a menu has no marks: not exact, and the element is quoted', () => {
@@ -111,6 +132,19 @@ describe('an app', () => {
     expect(resolveApp(app(), pick({ marks: ['navbar'] })).data).not.toHaveProperty('note');
   });
 
+  test('a piece of exactly 8000 characters is kept; one of 8001 is left out', () => {
+    const pad = (n: number) => ({ pad: 'x'.repeat(n - JSON.stringify({ pad: '' }).length) });
+    for (const [n, kept] of [[8000, true], [8001, false]] as const) {
+      const m = { ...manifest, frontend: { ...manifest.frontend, navbar: pad(n) } };
+      expect(JSON.stringify(m.frontend.navbar)).toHaveLength(n);
+      const r = resolveApp(app(m), pick({ marks: ['navbar'], rev: revOf(m) }));
+      expect(r.exact).toBe(true);
+      expect(r.data).toHaveProperty('address', 'navbar');
+      if (kept) { expect(r.data).toHaveProperty('piece'); expect(r.data).not.toHaveProperty('note'); }
+      else { expect(r.data).not.toHaveProperty('piece'); expect(r.data).toHaveProperty('note', 'The piece is large: read it at its address.'); }
+    }
+  });
+
   test('a box: the parts it touches are listed by address and piece, and it is never exact; a changed app lists none', () => {
     const box = (inside: string[], extra: Partial<Target> = {}) => resolveApp(app(), pick({ label: 'Area', area: [0, 0, 300, 200], marks: [COLUMN], inside, ...extra }));
     const whole = box(['pages/appointments/content/0', COLUMN]);
@@ -157,6 +191,20 @@ describe('a website', () => {
 });
 
 describe('resolveAll and foundOn', () => {
+  test('the pieces of one request come to at most 32000 characters: the target first, then the notes in order; one that does not fit is left out and says to read it at its address, a smaller one after it still goes in', () => {
+    const pad = (n: number) => ({ pad: 'x'.repeat(n - JSON.stringify({ pad: '' }).length) });
+    const m = { ...manifest, frontend: { ...manifest.frontend, menus: { m1: pad(7000), m2: pad(7000), m3: pad(7000), m4: pad(7000), m5: pad(7000) }, navbar: pad(3000) } };
+    const on = (mark: string) => pick({ marks: [mark], rev: revOf(m) });
+    const all = resolveAll(app(m), on('menus/m1'), ['menus/m2', 'menus/m3', 'menus/m4', 'menus/m5', 'navbar'].map((mark) => ({ text: mark, target: on(mark) })));   // 7000 x 4 = 28000, the fifth would be 35000; then 3000 is 31000
+    const kept = (d: unknown) => 'piece' in (d as object);
+    expect(kept(all.target!.data)).toBe(true);
+    expect(all.notes!.map((n) => kept(n.about.data))).toEqual([true, true, true, false, true]);
+    expect(all.notes![3].about).toMatchObject({ exact: true, data: { address: 'menus/m5', note: 'The piece is large: read it at its address.' } });
+    expect(all.notes![4].about.data).not.toHaveProperty('note');
+    expect(foundOn(app(m), on('menus/m5')).target!.found).toBe(true);   // being left out of the file does not change whether it was found
+  });
+
+
   test('a target inside the app and every note resolve, numbered from 1; found is exact', () => {
     const src = app(), stale = pick({ rev: 'abc123abc123' }), notes = [{ text: 'Wider', target: pick() }, { text: 'Gone', target: stale }];
     const all = resolveAll(src, pick({ marks: [] }), notes);

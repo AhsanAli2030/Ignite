@@ -10,6 +10,8 @@ import type { Sources } from './target';
 export const revOf = (parsed: unknown): string => createHash('sha1').update(JSON.stringify(parsed)).digest('hex').slice(0, 12);
 
 const PROTOTYPE = new Set(['__proto__', 'constructor', 'prototype']);
+/** The keys of `frontend` that hold a collection of parts: a mark that is only one of these names the whole collection, which is no part. */
+const COLLECTIONS = new Set(['pages', 'blocks', 'views', 'menus', 'surfaces']);
 /** One step of a mark: an array is indexed by a whole number, an object by an own key. Never a prototype's. */
 const step = (o: unknown, k: string): unknown => {
   if (PROTOTYPE.has(k)) return undefined;
@@ -24,6 +26,7 @@ const step = (o: unknown, k: string): unknown => {
  */
 export function atMark(frontend: unknown, mark: string): unknown {
   const segs = mark.split('/');
+  if (segs.length === 1 && COLLECTIONS.has(segs[0])) return undefined;
   let at = step(frontend, segs[0]), rest = segs.slice(1);
   if (segs[0] === 'pages' && segs.length > 1) {   // a page is found by its id, not its position
     at = Array.isArray(at) ? at.find((p) => step(p, 'id') === segs[1]) : undefined;
@@ -45,6 +48,8 @@ const NO_SECTION = 'This part is in no section of the page (the header or the fo
 const BOX = 'A box names the plan pieces it touches; it may cover only part of one.';
 
 const LIMIT = 8000;
+/** What the pieces of one request (the target and every note) may come to, in characters of JSON: the target's first, then each note's in order. */
+export const REQUEST_LIMIT = 32000;
 const LARGE = 'The piece is large: read it at its address.';
 
 type Page = { path: string; id?: string; key?: string; title?: string; sections?: { id: string }[] };
@@ -52,11 +57,11 @@ type Page = { path: string; id?: string; key?: string; title?: string; sections?
 /**
  * What a target inside the app is, in the plan: the page (from the real address, with the record's key when the route has one), and the piece of the manifest
  * its mark is at (a website's mark is a section). `exact` only while the app's revision is the one the pick was made on and every mark is found; else only
- * the page and the element's words are known, and `why` says so. Never null.
+ * the page and the element's words are known, and `why` says so. Never null. `budget`: what is left of the request's `REQUEST_LIMIT`, shared by every target of one request (a piece takes from it as it is kept).
  */
-export function resolveApp(src: Sources, t: Target): Resolved {
+export function resolveApp(src: Sources, t: Target, budget: { left: number } = { left: REQUEST_LIMIT }): Resolved {
   const site = src.kind === 'SITE';
-  const pages = ((site ? src.sitePlan?.pages : src.model?.screens?.pages ?? src.model?.pages) ?? []).filter((p: Page) => typeof p?.path === 'string') as Page[];   // (a page of the plan's file with no path would throw in `pageAt` and take every target of the request with it)
+  const pages = ((site ? src.sitePlan?.pages : src.model?.screens?.pages ?? src.model?.pages) ?? []) as Page[];
   const hit = t.page ? pageAt(pages, t.page.url) : null;
   const [name, value] = Object.entries(hit?.params ?? {})[0] ?? [];
   const raw = site ? src.sitePlanRaw : src.manifest;
@@ -70,11 +75,11 @@ export function resolveApp(src: Sources, t: Target): Resolved {
     return section ? { id: section.id, file: `src/sections/${hit.page.key}/${section.id}.tsx` } : undefined;
   };
   let room = LIMIT, large = false;
-  /** A piece goes in while the pieces so far, with it, are at most `LIMIT` characters of JSON; one that does not is left out and `note` says to read it at its address. */
+  /** A piece goes in while the pieces so far, with it, are at most `LIMIT` characters of JSON (and the request's, `budget`); one that does not is left out and `note` says to read it at its address. */
   const keep = (piece: unknown) => {
     const n = JSON.stringify(piece).length;
-    if (n > room) { large = true; return {}; }
-    room -= n;
+    if (n > room || n > budget.left) { large = true; return {}; }
+    room -= n; budget.left -= n;
     return { piece };
   };
   const out = (kind: Resolved['kind'], exact: boolean, data: object, why?: string): Resolved => ({

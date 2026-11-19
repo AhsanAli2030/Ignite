@@ -6,7 +6,7 @@ import { readStop } from './jobs/stop-reason';
 import { DATA, SPECS } from './paths';
 import { readSitePlan, siteSpecDir } from './site/site-disk';
 import { readSpecModel } from './spec-disk';
-import { resolveApp } from './target-app';
+import { REQUEST_LIMIT, resolveApp } from './target-app';
 import { NOTES_MAX, askLabel, briefSchema, kebab, mapFromBrief, mapFromPlan, noteSchema, pascal, siteBriefSchema, targetSchema, type Brief, type MapNode, type Note, type Resolved, type ResolvedFile, type SiteBrief, type SitePlan, type Target } from './shared';
 
 /** `shot` and `found` are the API's to set, never a sender's. */
@@ -58,7 +58,7 @@ export type Sources = {
   model: ReturnType<typeof readSpecModel>;
   sitePlan: SitePlan | null;
   /** A website's plan file as it is on disk, parsed and nothing more: its revision is of this, not of the schema-parsed `sitePlan` (a missing one: not known). */
-  sitePlanRaw?: unknown | null;
+  sitePlanRaw?: unknown;
   /** An app's manifest, as it is on disk (parsed and nothing more): its revision is of this, and a mark is found in its `frontend`. */
   manifest: unknown | null;
   jobs: { id: string; kind: string; status: string; phase: string | null; error: string | null; stop?: unknown }[];
@@ -129,10 +129,11 @@ function record(src: Sources, key: string | undefined) {
 
 /** A page of an app by the id the person saw: the plan's page, else the brief's screen (the Brief's ids are the screens' keys in kebab case); with its node on the map. */
 function appPage(src: Sources, id: string): { node?: MapNode; data: unknown; rec?: string } | null {
-  const b = src.brief as Brief, plan = src.model?.screens;
+  const b = src.brief as Brief, screens = src.model?.screens;
+  const plan = screens?.auth?.landing && Array.isArray(screens.pages) ? screens : null;   // a screens.json with no pages or no auth is not a plan: the brief's screen stands in, as when there is none
   const p = plan?.pages.find((x) => x.id === id), s = b.screens.find((x) => kebab(x.key) === id);
   if (!p && !s) return null;
-  const node = (p ? mapFromPlan(b, plan, src.model) : mapFromBrief(b)).nodes.find((n) => n.id === id);
+  const node = (plan && p ? mapFromPlan(b, plan, src.model) : mapFromBrief(b)).nodes.find((n) => n.id === id);
   const entity = p && b.records.find((r) => pascal(r.label) === p.entity || pascal(r.key) === p.entity)?.key;
   const key = entity ?? node?.secs.find((x) => x.uses.length)?.uses[0], rec = record(src, key);
   return { node, rec: key, data: { ...(p ?? { id, title: s.title, path: `/${id}`, kind: s.kind, roles: s.roles, about: s.purpose }), ...(rec ? { record: rec } : {}) } };
@@ -205,7 +206,7 @@ export function resolvePiece(src: Sources, t: Target): Resolved | null {
     case 'note': {
       if (!id.startsWith('q-')) return null;
       // `q-open`, the question being asked, has no place in the list: its words are looked for, and when they are not in the brief the pick's own words are the question
-      return sentence(line(src, `open-${id.slice(2)}`, undefined, t.text)) ?? (id === 'q-open' && t.text ? out('question', { text: t.text, asking: true }, false, ASKING_WHY) : null);
+      return sentence(line(src, `open-${id.slice(2)}`, undefined, t.text)) ?? (id === 'q-open' && t.text?.trim() ? out('question', { text: t.text, asking: true }, false, ASKING_WHY) : null);
     }
     case 'line': return sentence(line(src, id, t.bind, t.text));
     case 'ref': {   // a mention: `page:<key>`, `role:<key>`, `rec:<key>`; `new:` names nothing yet
@@ -217,7 +218,7 @@ export function resolvePiece(src: Sources, t: Target): Resolved | null {
 }
 
 /** One target: inside the app, `resolveApp`'s (never null); a piece of Studio's own screen, `resolvePiece`'s. */
-const resolveOne = (src: Sources, t: Target): Resolved | null => (t.surface === 'app' ? resolveApp(src, t) : resolvePiece(src, t));
+const resolveOne = (src: Sources, t: Target, budget?: { left: number }): Resolved | null => (t.surface === 'app' ? resolveApp(src, t, budget) : resolvePiece(src, t));
 /** Found: a piece of Studio's screen is when it is there; a target inside the app only when it is exact. */
 const foundIn = (src: Sources, t: Target): boolean => {
   const r = resolveOne(src, t);
@@ -226,9 +227,10 @@ const foundIn = (src: Sources, t: Target): boolean => {
 
 /** What a request pointed at, resolved to what the runner reads (`target.json`): the target and the notes (`n` is the place in the list, from 1), each as `resolveOne` has it. */
 export function resolveAll(src: Sources, target?: Target, notes: Note[] = []): ResolvedFile {
-  const about = target && resolveOne(src, target);
+  const budget = { left: REQUEST_LIMIT };   // the pieces of the whole request come to at most this: the target's first, then each note's in order
+  const about = target && resolveOne(src, target, budget);
   const named = notes.flatMap((n, i) => {
-    const a = resolveOne(src, n.target);
+    const a = resolveOne(src, n.target, budget);
     return a ? [{ n: i + 1, text: n.text, about: a }] : [];
   });
   return { ...(about ? { target: about } : {}), ...(named.length ? { notes: named } : {}) };
