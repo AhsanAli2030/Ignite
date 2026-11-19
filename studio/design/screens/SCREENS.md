@@ -56,6 +56,7 @@ You are composing Studio's real screens out of Kiln, its finished design system.
   - a review bar at the bottom that steps through all screens (`[` and `]`).
 
   Listen for `shell:view` if your screen must react to Simple/Technical beyond what `[data-view]` CSS already does.
+- The interview's screen is `interview-v3.html`: one large question, the answer as the control that fits it, the trail, the wait. The other `interview*.html` files are earlier explorations. Its parts are Kiln's `Ask`.
 - Screens connect into one clickable flow through `data-go`. For example, "Approve the brief" on `brief-ready.html` goes to `planning.html`; a running plan can finish in place and then offer the next step.
 - Content: Harbour Clinics, six physiotherapy clinics.
   - Roles: front desk, physio, operations manager, patient.
