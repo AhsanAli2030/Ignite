@@ -235,6 +235,16 @@ The person's words, after trying it: "the view follows the work by default but w
 - **After a pause, following comes back only when the person says so.** It no longer resumes by itself when the person scrolls the work back into view, or when a new run starts. It resumes on Show (which also glides there) or on the switch. While paused by the person's hand, the switch shows "Paused" and is one press from on.
 - The App view's "Follow Studio" switch and its 10 s pause are not changed.
 
+### What was built (2026-11-20)
+
+`workspace/follow-switch.tsx` is the switch: the App view's markup (`k-switch`, with the App bar's label class), at the right end of the Plan, Build and Brief heads; its label reads "Follow", or "Paused" after the person's hand. Choices where this spec was silent:
+- One setting for all three panes (`studio.workspace.follow-work`, `0` = off); the pause is the pane's: a scroller the person's hand (a wheel, a touch drag, the scrollbar, a scrolling key, a Tab into it, or a scroll Studio made for them with `holdWork`) has paused stays paused from run to run until Show or the switch, for as long as that pane is on the screen.
+- The switch pressed: on goes off (a glide that following began stops; one Show asked for runs to its end); off, or paused here, goes on and lets go of the pane's scrollers, so the map glides to the work at the next tick.
+- Show lets go of its scroller and glides there, and does not turn the switch on: with the switch off it is a look at the work, once.
+- A phone has room for it in every head (the Plan's counts are cut shorter with an ellipsis), so the heads keep one place for it.
+- The conversation is not a pane that follows (it keeps its end by itself) and is not touched by the switch.
+- Pointing's Tab stepping scrolls a pane for the person, so it calls `holdWork` like the step link and a click on the brief's map.
+
 ## Not built
 
 Voice (step 5b), initiative (5c), pointing (`2026-11-15-pointing-design.md`).

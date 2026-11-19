@@ -314,7 +314,17 @@ test.describe('the creature takes over', () => {
 });
 
 test.describe('a perch in a scroller', () => {
-  test('scrolled away by the person: the view stops following, a line says where the piece is and the character stands on it; scrolled back, it is on the piece again', async ({ page, request }) => {
+  /** The Follow switch in the Build head, as a screen reader gets it. */
+  const followSwitch = (page: Page) => page.getByRole('switch', { name: /Follow the work/ });
+  const KEY = 'studio.workspace.follow-work';
+  const MAP_PIECE = '.s-fm-node[data-state="firing"]';
+  /** The piece being made is in view with room above it, in the map that scrolls. */
+  const inView = (page: Page) => page.evaluate((sel) => {
+    const m = document.querySelector('.s-fm')!.getBoundingClientRect(), p = document.querySelector(sel)!.getBoundingClientRect();
+    return p.top >= m.top + 36 && p.bottom <= m.bottom;
+  }, MAP_PIECE);
+
+  test('scrolled away by the person: the view stops following, a line says where the piece is and the character stands on it; scrolled back it stays stopped (the switch reads Paused) until Show', async ({ page, request }) => {
     await page.setViewportSize({ width: 1440, height: 500 });   // the map scrolls (at 900 it does not)
     expect((await request.post(`${MOCK}/_scenario`, { data: { slug: 'harbour', status: 'BUILDING', finished: true, onePlan: true, at: 45 } })).ok()).toBe(true);
     await page.goto('/p/harbour?view=build');
@@ -331,6 +341,7 @@ test.describe('a perch in a scroller', () => {
       return !!document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)?.closest('.k-creature__hit');
     });
     expect(await catches(), 'its hit box catches the click while it stands there').toBe(true);
+    await expect(followSwitch(page), 'following is on by default').toHaveAttribute('aria-checked', 'true');
     // the person's hand on the map (a wheel) stops following: the window gets shorter and the piece is below the fold, and the map stays where it was
     await map.hover();
     await page.mouse.wheel(0, 1);
@@ -342,17 +353,29 @@ test.describe('a perch in a scroller', () => {
     expect(await map.evaluate((el) => el.scrollTop), 'the map did not move').toBe(held);
     await standsOn(page, line);   // the character is on the line, at the edge, and not over text or a control
     expect(await catches(), 'its hit box catches the click while it stands there').toBe(true);
-    await scrollTo(300);   // the person scrolls the work back into view
+    await expect(followSwitch(page), 'the switch says it paused').toHaveAttribute('aria-checked', 'false');
+    await expect(page.locator('.k-deviceframe__switch-label', { hasText: 'Paused' })).toBeVisible();
+    await scrollTo(300);   // the person scrolls the work back into view: the line goes, the character is on the piece, and following does not come back
     await expect(line).toHaveCount(0);
     await standsOn(page, making(page));
-    await page.mouse.wheel(0, 1);   // following came back with the work in view: the hand stops it again
-    await page.waitForTimeout(400);
-    await scrollTo(1e5);   // and out at the top: the line is at the top edge
+    await expect(followSwitch(page)).toHaveAttribute('aria-checked', 'false');
+    await scrollTo(1e5);   // and out at the top: still paused, so the line is at the top edge, and the map stays there
     await expect(line).toHaveAttribute('data-edge', 'above');   // (in a window this short there is no room over the line: the character shows what fits, and no more)
+    await page.waitForTimeout(1500);
+    expect(await map.evaluate((el) => el.scrollTop), 'the map is not taken back to the work').toBe(await map.evaluate((el) => el.scrollHeight - el.clientHeight));
     await scrollTo(300);
     await expect(line).toHaveCount(0);
-    await isShown(page, CREATURE, 5000);
     await standsOn(page, making(page));
+    await expect(followSwitch(page), 'still paused: scrolling the work back into view is not asking for it').toHaveAttribute('aria-checked', 'false');
+    // Show brings it back, and glides there
+    await scrollTo(1e5);
+    await expect(line).toHaveAttribute('data-edge', 'above');
+    await line.click();
+    await expect.poll(() => inView(page), { message: 'the map glides to the piece', timeout: 10_000 }).toBe(true);
+    await expect(followSwitch(page), 'following is back').toHaveAttribute('aria-checked', 'true');
+    await expect(line).toHaveCount(0);
+    await scrollTo(1e5);   // and it follows again: out of view, the map goes back to the piece with no hand on it
+    await expect.poll(() => inView(page), { message: 'it follows again', timeout: 10_000 }).toBe(true);
   });
 
   test('following: the map glides to the piece that is out of view, so the character lands on it', async ({ page, request }) => {
@@ -370,6 +393,84 @@ test.describe('a perch in a scroller', () => {
     });
     expect(await inView(), 'the piece being made is in view, with room above it, with nothing done by anyone').toBe(true);
     expect(await map.evaluate((el) => el.scrollTop), 'the map moved to it').toBeGreaterThan(0);
+  });
+
+  test('the switch pressed from a pause follows again, and the next run does not resume a pause by itself', async ({ page, request }) => {
+    await page.setViewportSize({ width: 1440, height: 400 });
+    expect((await request.post(`${MOCK}/_scenario`, { data: { slug: 'harbour', status: 'BUILDING', finished: true, onePlan: true, at: 45 } })).ok()).toBe(true);
+    await page.goto('/p/harbour?view=build');
+    await expect(making(page)).toHaveCount(1);
+    await isShown(page, CREATURE, 30_000);
+    const map = page.locator('.s-fm');
+    await expect.poll(() => inView(page), { timeout: 10_000 }).toBe(true);
+    await map.hover();
+    await page.mouse.wheel(0, 1);   // paused by the person's hand
+    await expect(followSwitch(page)).toHaveAttribute('aria-checked', 'false');
+    await map.evaluate((el) => { el.scrollTop = 0; });
+    await page.locator('.s-line[data-on]').waitFor();
+    // a new run starts (the mock's scenario again, on the same page): the pause is not undone by it
+    expect((await request.post(`${MOCK}/_scenario`, { data: { slug: 'harbour', status: 'BUILDING', finished: true, onePlan: true, at: 46 } })).ok()).toBe(true);
+    await page.waitForTimeout(3000);
+    expect(await map.evaluate((el) => el.scrollTop), 'a new piece does not take the map back').toBe(0);
+    await expect(followSwitch(page)).toHaveAttribute('aria-checked', 'false');
+    await followSwitch(page).click();   // the switch: following is on again, and the map goes to the piece
+    await expect(followSwitch(page)).toHaveAttribute('aria-checked', 'true');
+    await expect.poll(() => inView(page), { message: 'the map glides to the piece', timeout: 10_000 }).toBe(true);
+  });
+
+  test('the switch off: the map does not move during the run, the line still says where the piece is, and the choice is remembered after a reload', async ({ page, request }) => {
+    await page.setViewportSize({ width: 1440, height: 400 });
+    expect((await request.post(`${MOCK}/_scenario`, { data: { slug: 'harbour', status: 'BUILDING', finished: true, onePlan: true, at: 45 } })).ok()).toBe(true);
+    await page.goto('/p/harbour?view=build');
+    await expect(making(page)).toHaveCount(1);
+    const sw = followSwitch(page), map = page.locator('.s-fm'), line = page.locator('.s-line[data-on]');
+    await expect(sw).toHaveAttribute('aria-checked', 'true');
+    await sw.click();
+    await expect(sw).toHaveAttribute('aria-checked', 'false');
+    expect(await page.evaluate((k) => localStorage.getItem(k), KEY)).toBe('0');
+    await expect(page.locator('.k-deviceframe__switch-label', { hasText: 'Paused' }), 'off is not paused').toHaveCount(0);
+    await map.evaluate((el) => { el.scrollTop = 0; });
+    await expect(line, 'the line says where it is').toContainText('Building Patients');
+    await page.reload();   // a whole run, from its start, with the switch off
+    await expect(making(page)).toHaveCount(1);
+    await expect(followSwitch(page), 'remembered').toHaveAttribute('aria-checked', 'false');
+    await expect(line).toContainText('Building Patients');
+    await isShown(page, CREATURE, 30_000);
+    await page.waitForTimeout(2000);
+    expect(await map.evaluate((el) => el.scrollTop), 'the map never moved').toBe(0);
+    // Show is a look at the work, and does not turn following on
+    await line.click();
+    await expect.poll(() => inView(page), { message: 'Show glides to the piece', timeout: 10_000 }).toBe(true);
+    await expect(followSwitch(page)).toHaveAttribute('aria-checked', 'false');
+    // the switch on: following is back
+    await followSwitch(page).click();
+    await expect(followSwitch(page)).toHaveAttribute('aria-checked', 'true');
+    await map.evaluate((el) => { el.scrollTop = 0; });
+    await expect.poll(() => inView(page), { message: 'it follows again', timeout: 10_000 }).toBe(true);
+    expect(await page.evaluate((k) => localStorage.getItem(k), KEY)).toBe('1');
+  });
+
+  test('Tab stepping while pointing scrolls the pane for the person: following does not take it back once aiming ends', async ({ page, request }) => {
+    await page.setViewportSize({ width: 1440, height: 400 });
+    expect((await request.post(`${MOCK}/_scenario`, { data: { slug: 'harbour', status: 'BUILDING', finished: true, onePlan: true, at: 45 } })).ok()).toBe(true);
+    await page.goto('/p/harbour?view=build');
+    await expect(making(page)).toHaveCount(1);
+    await isShown(page, CREATURE, 30_000);
+    const map = page.locator('.s-fm');
+    await expect.poll(() => inView(page), { timeout: 10_000 }).toBe(true);
+    await page.mouse.move(2, 2);
+    await page.keyboard.press('.');   // aiming
+    await expect(page.locator('html')).toHaveAttribute('data-aiming', '');
+    const before = await map.evaluate((el) => el.scrollTop);
+    // Tab steps through the pieces of the screen in order, and brings each into view: the first ones are above the work
+    for (let i = 0; i < 40 && (await map.evaluate((el) => el.scrollTop)) === before; i++) await page.keyboard.press('Tab');
+    const stepped = await map.evaluate((el) => el.scrollTop);
+    expect(stepped, 'a piece higher in the map was brought into view').not.toBe(before);
+    await page.keyboard.press('Escape');   // aiming ends
+    await expect(page.locator('html')).not.toHaveAttribute('data-aiming', '');
+    await page.waitForTimeout(2000);
+    expect(await map.evaluate((el) => el.scrollTop), 'the map is where the person put it').toBe(stepped);
+    await expect(followSwitch(page), 'and following is paused').toHaveAttribute('aria-checked', 'false');
   });
 });
 
