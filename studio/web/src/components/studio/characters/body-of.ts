@@ -4,6 +4,12 @@
  */
 import type { BodyFactory, CreatureName } from '@/creature/body';
 import { BODIES } from '@/creature/bodies';
+import { HEAT } from '@/lib/studio/heat';
+import { PALETTE_OF } from '@/lib/studio/palette';
 import { MANNERS, withManner } from './manner';
 
-export const bodyOf = (name: CreatureName): BodyFactory => () => (name === 'gather' ? BODIES.gather() : withManner(BODIES[name](), MANNERS[name]));
+/** Every body is made here, in its character's heat (its palette's canvas colours), so the lineup and the live creature glow alike. */
+export const bodyOf = (name: CreatureName): BodyFactory => () => {
+  const heat = HEAT[PALETTE_OF[name]];
+  return name === 'gather' ? BODIES.gather(heat) : withManner(BODIES[name](heat), MANNERS[name]);
+};

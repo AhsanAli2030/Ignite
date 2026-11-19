@@ -49,6 +49,7 @@ export function withManner(body: CreatureBody, m: Manner): CreatureBody & { read
   return {
     object: body.object,
     size: body.size,
+    heat: body.heat,
     drawn: g,
     setLight: body.setLight?.bind(body),
     draw(f) {

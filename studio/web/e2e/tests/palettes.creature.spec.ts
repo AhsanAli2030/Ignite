@@ -1,5 +1,6 @@
 import type { Page } from '@playwright/test';
 import { test, expect, SIGNED_IN } from '../fixtures';
+import { CINDER, CREATURE, DRAWN, bodyBox, delayChunks, hotHues, isShown, shown } from '../creature-kit';
 
 /**
  * Choosing a character changes the room (docs/superpowers/specs/2026-11-18-character-palettes-design.md §2): a 280ms cross-fade where it was chosen,
@@ -34,17 +35,31 @@ const countFades = (page: Page) => page.addInitScript(() => {
   if (start) Document.prototype.startViewTransition = function (this: Document, ...a: Parameters<typeof start>) { w.__fades++; return start.apply(this, a); } as typeof start;
 });
 
-test.beforeEach(async ({ page }) => { await countFades(page); });
+/** The cross-fade's old picture is drawn by an animation on `::view-transition-old(root)`: its duration in ms once the browser has started it, else null. */
+const oldRoomFade = () => {
+  const a = document.getAnimations().find((x) => (x.effect as KeyframeEffect | null)?.pseudoElement === '::view-transition-old(root)');
+  return a ? (a.effect!.getTiming().duration as number) : null;
+};
+
+test.beforeEach(async ({ page }) => { await page.addInitScript(DRAWN); await countFades(page); });
+test.afterEach(async ({ page }) => {
+  await page.goto('about:blank');   // a held chunk goes now, not into the next test
+  await page.unrouteAll({ behavior: 'ignoreErrors' });
+});
 
 test('choosing a character changes the room, and another tab follows', async ({ page, context }) => {
   const other = await context.newPage();
   await other.addInitScript((v) => localStorage.setItem('auth-storage', v), SIGNED_IN);
+  await other.addInitScript(DRAWN);
   await countFades(other);
   await open(page);
   await other.goto('/');
   await expect.poll(() => palette(other)).toBe('gather');
+  await isShown(other, CREATURE, 30_000);   // hydrated: its creature is made by the page's effect and a dynamic import, so PaletteSync has subscribed to storage by now
   await other.evaluate(() => { (window as unknown as { stayed: boolean }).stayed = true; });   // gone if the document is ever loaded again
+  const fading = page.waitForFunction(oldRoomFade, undefined, { polling: 'raf' });   // started before the click: the fade lasts 280 ms
   await choose(page, 'Clinker');
+  expect(await (await fading).jsonValue()).toBe(280);   // the cross-fade is really drawn, at Kiln's enter time, and not only asked for
   await expect.poll(() => palette(page)).toBe('clinker');
   await expect.poll(() => palette(other)).toBe('clinker');
   expect(await fades(page)).toBe(1);   // the cross-fade is where it was chosen
@@ -77,4 +92,42 @@ test('no cross-fade under reduced motion', async ({ page }) => {
   await choose(page, 'Clinker');
   await expect.poll(() => palette(page)).toBe('clinker');
   expect(await fades(page)).toBe(0);
+});
+
+/** Which character the page stores: nothing is Gather's (the default). */
+const store = (page: Page, character: string | null) => page.evaluate((c) => (c ? localStorage.setItem('studio-character', c) : localStorage.removeItem('studio-character')), character);
+
+test("the live creature glows in the room's colour from its first frame", async ({ page }) => {
+  await page.goto('/');
+  for (const [character, hue] of [[null, 'aqua'], ['clinker', 'blue'], ['bisque', 'violet']] as const) {
+    await store(page, character);
+    await page.reload();
+    await isShown(page, CREATURE, 30_000);   // the first frame it shows, not after it settles
+    const box = (await bodyBox(page))!;
+    const { n, share } = await hotHues(page, box);
+    const label = `${character ?? 'gather'}: ${n} pixels, ${JSON.stringify(share)}`;
+    expect(n, label).toBeGreaterThan(30);
+    expect(share[hue], label).toBeGreaterThanOrEqual(.7);
+    if (!character) expect(share.orange, label).toBeLessThanOrEqual(.05);
+  }
+});
+
+test("in another character's room Cinder never stands in", async ({ page, context }) => {
+  await page.addInitScript(() => localStorage.setItem('studio-character', 'clinker'));
+  const hold = await delayChunks(page, 3000);
+  await page.goto('/');
+  await expect.poll(() => hold.held(), { timeout: 20_000 }).toBeGreaterThan(0);   // the creature's code is being held
+  await expect(page.locator(CINDER)).toBeAttached();
+  expect(await page.locator(CINDER).evaluate((el) => getComputedStyle(el).opacity)).toBe('0');   // its place is not held by an orange Cinder
+  expect(await shown(page, CREATURE)).toBe(false);
+  await isShown(page, CREATURE, 30_000);   // then the creature shows, in Clinker's colours
+  expect(await shown(page, CINDER)).toBe(false);
+  // Cinder's own room: Cinder stands in the place, as it always did
+  const own = await context.newPage();
+  await own.addInitScript((v) => { localStorage.setItem('auth-storage', v); localStorage.setItem('studio-character', 'cinder'); }, SIGNED_IN);
+  await own.addInitScript(DRAWN);
+  await own.goto('/');
+  await isShown(own, CINDER);
+  expect(await own.locator(CINDER).evaluate((el) => getComputedStyle(el).opacity)).toBe('1');
+  expect(await shown(own, CREATURE)).toBe(false);
 });
