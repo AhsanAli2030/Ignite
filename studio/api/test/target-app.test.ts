@@ -111,7 +111,8 @@ describe('an app', () => {
     expect(r).toMatchObject({ kind: 'element', exact: false, why: 'This part holds the plan pieces listed; it is not one itself.', data: { parts: [{ address: 'pages/appointments/content/0', piece: { type: 'hero' } }, { address: COLUMN, piece: column }], element: { tag: 'div', text: 'Appointments Tue 9:30' } } });
     expect((r.data as { parts: unknown[] }).parts).toHaveLength(2);
     expect(r.data).not.toHaveProperty('address');
-    expect(resolveApp(app(), wrapper({ rev: 'abc123abc123' }))).toMatchObject({ exact: false, why: expect.stringContaining('not a piece of the plan') });   // none found (another revision): no listed pieces to say it holds
+    expect(resolveApp(app(), wrapper({ rev: 'abc123abc123' }))).toMatchObject({ exact: false, why: expect.stringContaining('The app changed after this was picked') });   // none found (another revision): the app changed, not a wrapper that holds nothing
+    expect(resolveApp(app(), wrapper({ inside: ['pages/nowhere/content/0'] }))).toMatchObject({ exact: false, why: expect.stringContaining('not a piece of the plan') });   // the same revision and none found: a plain wrapper
   });
 
   test('an element with no marks and nothing inside: a menu, a dialog, a list or an option keeps the menu reason, anything else is not a piece of the plan', () => {
@@ -129,6 +130,19 @@ describe('an app', () => {
     const full = resolveApp(app(big), pick({ marks: ['navbar'], inside: ['menus/main'], rev: revOf(big) }));
     expect(full).toMatchObject({ exact: true, data: { address: 'navbar', piece: { items: 'x'.repeat(5000) }, parts: [{ address: 'menus/main' }], note: 'The piece is large: read it at its address.' } });   // 5000 and 5000 are not both under 8000: the second is named and left out
     expect((full.data as { parts: object[] }).parts[0]).not.toHaveProperty('piece');
+  });
+
+  test('a part inside the piece that is sent goes as its address only; one outside it keeps its piece', () => {
+    const r = resolveApp(app(), pick({ marks: ['pages/appointments/content/1'], inside: [COLUMN, 'pages/appointments/content/0'] }));
+    expect(r).toMatchObject({ exact: true, data: { address: 'pages/appointments/content/1', piece: { type: 'table' }, parts: [{ address: COLUMN }, { address: 'pages/appointments/content/0', piece: { type: 'hero' } }] } });
+    expect((r.data as { parts: object[] }).parts[0]).not.toHaveProperty('piece');
+    const box = resolveApp(app(), pick({ area: [0, 0, 9, 9], marks: ['pages/appointments/content/1'], inside: [COLUMN] }));
+    expect(box.data).toMatchObject({ parts: [{ address: COLUMN, piece: column }] });   // a box sends no piece of its own: the part is not held by anything else
+    const wide = { ...manifest, frontend: { ...manifest.frontend, navbar: { columns: [{ pad: 'x'.repeat(3500) }, { pad: 'y'.repeat(3500) }] } } };
+    const kept = resolveApp(app(wide), pick({ marks: ['navbar'], inside: ['navbar/columns/0', 'navbar/columns/1'], rev: revOf(wide) }));
+    expect(kept.data).toMatchObject({ address: 'navbar', parts: [{ address: 'navbar/columns/0' }, { address: 'navbar/columns/1' }] });
+    expect(JSON.stringify(kept.data).length).toBeLessThan(7500);   // the doubled columns would be 7000 more
+    expect(kept.data).not.toHaveProperty('note');
   });
 
   test('a record page: the page by its route, and the record by the param’s own name and decoded value', () => {
@@ -217,7 +231,7 @@ describe('resolveAll and foundOn', () => {
     const kept = (d: unknown) => 'piece' in (d as object);
     expect(kept(all.target!.data)).toBe(true);
     expect(all.notes!.map((n) => kept(n.about.data))).toEqual([true, true, true, false, true]);
-    expect(all.notes![3].about).toMatchObject({ exact: true, data: { address: 'menus/m5', note: 'The piece is large: read it at its address.' } });
+    expect(all.notes![3].about).toMatchObject({ exact: true, data: { address: 'menus/m5', note: 'This piece did not fit: read it at its address.' } });   // 7000 is under the target's own 8000: the request's budget ran out, so it is not called large
     expect(all.notes![4].about.data).not.toHaveProperty('note');
     expect(foundOn(app(m), on('menus/m5')).target!.found).toBe(true);   // being left out of the file does not change whether it was found
   });
