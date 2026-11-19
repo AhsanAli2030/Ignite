@@ -408,7 +408,7 @@ git commit -m "feat(studio): the lineup's glow is each character's own; Home's g
 - [ ] **Step 1: The grep check.** Run from `studio/web`:
 
 ```bash
-grep -rn -E "ff5a00|ffb020|ff8a4c|ff8a1f|ffa040|5a1606|5c2810|255, ?90, ?0|255, ?138, ?31" src | grep -v -E "^src/kiln/kiln\.css:|^src/creature/body\.ts:"
+grep -rn -E "ff5a00|ffb020|ff8a4c|ff8a1f|ffa040|5a1606|5c2810|255, ?90, ?0|255, ?138, ?31" src | grep -v -E "^src/kiln/kiln\.css:|^src/creature/body\.ts:|^src/components/studio/characters/lineup\.ts:.*panel\(6, 2, '#ff8a4c'"
 ```
 
 Expected: no output. In `kiln.css`, hits are allowed only in Kiln's own theme blocks: check with `grep -n` that none falls inside a `[data-palette` block.

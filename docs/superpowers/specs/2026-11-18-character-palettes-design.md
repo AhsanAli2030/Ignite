@@ -268,6 +268,8 @@ Each one moves onto the tokens, or onto the ramp for canvases:
   `255,90,0` or `255, 138, 31` left in `studio/web/src`, except in:
   - `kiln/kiln.css`'s Kiln token blocks;
   - `creature/body.ts`'s `KILN_HEAT`;
+  - `components/studio/characters/lineup.ts`'s reflected room (`env()`, the warm bounce panel `#ff8a4c`), which stays
+    warm for every body (My calls);
   - `public/kiln/bundle.js` (Cinder).
 - Playwright, mock mode, in a new `e2e/tests/palettes.spec.ts`, dark and light:
   - For each character stored in `studio-character`, `<html>` has the right `data-palette` at `DOMContentLoaded`
@@ -294,11 +296,15 @@ Each one moves onto the tokens, or onto the ramp for canvases:
 - **Edited by this work, in `studio/web/src/creature/`:**
   - `body.ts`: the `Heat` type, `KILN_HEAT`, and `heat?` on `CreatureBody`.
   - `index.ts`: exports `Heat` and `KILN_HEAT`.
-  - `floating.ts`: `HEAT` replaced by `rampOf`, and the ramp as a parameter of `heatCol`; `heat?` on `floatingBody`.
+  - `floating.ts`: `HEAT` replaced by `rampOf`, and the ramp as a parameter of `heatCol`; `glowDisc(heat)`; the parts
+    passed to `floatingBody` carry `colours?: Heat` (named so, because the parts already have a `heat()` method), and
+    the body it returns carries it as `heat`.
   - `bodies.ts`: `heat = KILN_HEAT` on each factory.
   - `stage.ts`: `named(name, heat?)`, and glow, sparks and bounce from the body's `heat`.
 - **Outside that folder:**
-  - `hooks/use-cinder.ts`: the first body through `bodyOf`, and the stand-in stays hidden in a non-Kiln room (§3).
+  - `hooks/use-cinder.ts`: the first body through `bodyOf`; the stand-in stays invisible and takes no pointer input in
+    a non-Kiln room (§3), and shows again on every path where Cinder is the character (load failed, WebGL lost,
+    Cinder chosen while the creature loads).
   - `components/studio/characters/manner.ts`: `withManner` carries `heat`.
   - `body-of.ts`: passes each character's `Heat`.
 
