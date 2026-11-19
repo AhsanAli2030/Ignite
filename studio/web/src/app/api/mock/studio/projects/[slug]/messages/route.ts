@@ -4,7 +4,8 @@ import { isSite, latest as latestSite, siteMessages } from '@/lib/mock/studio/si
 import { STUDIO_BUSY } from '@/lib/studio/failure';
 import { paceOf, type Pace } from '@/lib/mock/studio/real-shape';
 import { begin, live } from '@/lib/mock/studio/runs';
-import { Abandoned, app, picked, play, readPick, site, type Kind } from '@/lib/mock/studio/turns';
+import { readPick } from 'studio-shared';
+import { Abandoned, app, picked, play, site, type Kind } from '@/lib/mock/studio/turns';
 
 type Ctx = { params: Promise<{ slug: string }> };
 

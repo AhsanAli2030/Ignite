@@ -84,17 +84,6 @@ export const site = (slug: string): Kind<SiteBrief> => ({
   effects: (b, turn, suggestions) => siteEffectsFor(b, turn.dimension as SiteDimensionKey, suggestions),
 });
 
-/** The pick an answer's body carries, when it is one of the three the API reads (`option`, `options`, `value`: exactly one of them, and the message it answers); else null: the answer is read as typed. */
-export function readPick(raw: unknown): AnswerPick | null {
-  const p = raw as { message?: unknown; option?: unknown; options?: unknown; value?: unknown } | null;
-  if (!p || typeof p !== 'object' || typeof p.message !== 'string') return null;
-  const has = [p.option, p.options, p.value].filter((x) => x !== undefined);
-  if (has.length !== 1) return null;
-  if (Number.isInteger(p.option)) return { message: p.message, option: p.option as number };
-  if (Array.isArray(p.options) && p.options.every((i) => Number.isInteger(i))) return { message: p.message, options: p.options as number[] };
-  return typeof p.value === 'number' && Number.isFinite(p.value) ? { message: p.message, value: p.value } : null;
-}
-
 /**
  * The stored effects of what a `pick` names (the real API's `applyPick`), as the one list the brief takes: only when the pick is what it says (the latest question's, and the answer's words are
  * `answerText` of it), every suggestion it names has a set stored (`options`: all or nothing, in the order of the question's options, joined), and the brief takes them; else null and the answer is read as
