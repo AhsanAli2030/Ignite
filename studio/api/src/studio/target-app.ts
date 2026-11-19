@@ -10,8 +10,8 @@ import type { Sources } from './target';
 export const revOf = (parsed: unknown): string => createHash('sha1').update(JSON.stringify(parsed)).digest('hex').slice(0, 12);
 
 const PROTOTYPE = new Set(['__proto__', 'constructor', 'prototype']);
-/** The keys of `frontend` that hold a collection of parts: a mark that is only one of these names the whole collection, which is no part. */
-const COLLECTIONS = new Set(['pages', 'blocks', 'views', 'menus', 'surfaces']);
+/** The keys of `frontend` that hold a collection (or a table) of parts: a mark that is only one of these names the whole of it, which is no part. The app never writes one: its marks are a page or a view's node, `navbar`, `footer`, `menus/<m>`; `flows`, `labels` and `auth` are here only so that none could be read as a piece. */
+const COLLECTIONS = new Set(['pages', 'blocks', 'views', 'menus', 'surfaces', 'flows', 'labels', 'auth']);
 /** One step of a mark: an array is indexed by a whole number, an object by an own key. Never a prototype's. */
 const step = (o: unknown, k: string): unknown => {
   if (PROTOTYPE.has(k)) return undefined;
@@ -45,6 +45,7 @@ const NOT_PIECE = 'This part is not a piece of the plan: only the page and the e
 const HOLDS = 'This part holds the plan pieces listed; it is not one itself.';
 const OPENED = /^(menu|dialog|listbox|option|menuitem)$/;   // the roles of what a page opens, which is in no piece of the plan (the app's word: tested, never quoted)
 const NO_SECTION = 'This part is in no section of the page (the header or the footer): only the page and the element’s words are known.';
+const WHOLE_LIST = 'This names a whole list of the plan, not one piece of it.';
 const BOX = 'A box names the plan pieces it touches; it may cover only part of one.';
 
 const LIMIT = 8000;
@@ -61,7 +62,7 @@ type Page = { path: string; id?: string; key?: string; title?: string; sections?
  */
 export function resolveApp(src: Sources, t: Target, budget: { left: number } = { left: REQUEST_LIMIT }): Resolved {
   const site = src.kind === 'SITE';
-  const pages = ((site ? src.sitePlan?.pages : src.model?.screens?.pages ?? src.model?.pages) ?? []) as Page[];
+  const pages = ([site ? src.sitePlan?.pages : src.model?.screens?.pages, src.model?.pages].find((l) => Array.isArray(l)) ?? []) as Page[];   // (a plan file is an agent's, read as written: `pages` may be anything)
   const hit = t.page ? pageAt(pages, t.page.url) : null;
   const [name, value] = Object.entries(hit?.params ?? {})[0] ?? [];
   const raw = site ? src.sitePlanRaw : src.manifest;
@@ -104,7 +105,7 @@ export function resolveApp(src: Sources, t: Target, budget: { left: number } = {
     return out('element', false, {}, site ? (same ? NO_SECTION : changed) : OPENED.test(t.element?.role ?? '') ? LOOSE : NOT_PIECE);   // (a website that was built before pointing, or since changed, has no marks to tell a header from anything else: that is the reason, not "in no section")
   }
   const piece = find(marks[0]);
-  if (piece === undefined) return out('element', false, {}, changed);
+  if (piece === undefined) return out('element', false, {}, !site && COLLECTIONS.has(marks[0]) ? WHOLE_LIST : changed);   // (a website's mark is a section's id, which may be any word)
   const mine = site ? { section: piece } : { address: marks[0], ...keep(piece), around: marks.slice(1) }, held = parts();   // (the piece takes the budget first)
   return out('element', true, held.length ? { ...mine, parts: held } : mine);
 }

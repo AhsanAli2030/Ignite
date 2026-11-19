@@ -66,20 +66,33 @@ describe('an app', () => {
     }
   });
 
+  test('a plan whose pages are not a list does not throw: the manifest’s pages stand in, else none', () => {
+    for (const pages of [{}, 42, 'x']) {
+      const odd: Sources = { ...app(), model: { screens: { pages }, pages: model.screens.pages } as never };
+      expect(resolveApp(odd, pick())).toMatchObject({ exact: true, data: { page: { id: 'appointments', title: 'Appointments' } } });
+      const none: Sources = { ...app(), model: { screens: { pages } } as never };
+      const r = resolveApp(none, pick());
+      expect(r).toMatchObject({ exact: true, data: { address: COLUMN } });   // no page is found, so the page is told as the person's pick had it
+      expect(r.data).toMatchObject({ page: { id: 'appointments', path: '/appointments' } });
+    }
+  });
+
   test('a target with no page: the mark still resolves, and the answer says no page', () => {
     const r = resolveApp(app(), pick({ page: undefined }));
     expect(r).toMatchObject({ exact: true, data: { address: COLUMN, piece: column } });
     expect(r.data).not.toHaveProperty('page');
   });
 
-  test('a mark that is only a collection root names nothing: not exact, no piece, however the app has it', () => {
-    for (const mark of ['pages', 'blocks', 'views', 'menus', 'surfaces']) {
-      const withIt = { ...manifest, frontend: { ...manifest.frontend, blocks: { b: { type: 'card' } }, views: { v: {} }, surfaces: { s: {} } } };
+  test('a mark that is only a collection root names nothing: not exact, no piece, and a reason of its own (not "the app changed"), however the app has it', () => {
+    const withIt = { ...manifest, frontend: { ...manifest.frontend, blocks: { b: { type: 'card' } }, views: { v: {} }, surfaces: { s: {} }, flows: { f: {} }, labels: { enums: {} }, auth: { signInPage: 'login', demoAccounts: [] } } };
+    for (const mark of ['pages', 'blocks', 'views', 'menus', 'surfaces', 'flows', 'labels', 'auth']) {
       expect(atMark(withIt.frontend, mark)).toBeUndefined();
-      const r = resolveApp(app(withIt), pick({ marks: [mark], rev: revOf(withIt) }));
-      expect(r).toMatchObject({ kind: 'element', exact: false, why: expect.stringContaining('The app changed after this was picked') });
-      expect(r.data).not.toHaveProperty('piece');
-      expect(r.data).not.toHaveProperty('address');
+      for (const rev of [revOf(withIt), 'abc123abc123']) {   // the revision does not matter: no mark is ever one of these
+        const r = resolveApp(app(withIt), pick({ marks: [mark], rev }));
+        expect(r).toMatchObject({ kind: 'element', exact: false, why: 'This names a whole list of the plan, not one piece of it.' });
+        expect(r.data).not.toHaveProperty('piece');
+        expect(r.data).not.toHaveProperty('address');
+      }
     }
     expect(atMark(manifest.frontend, 'navbar')).toBe(manifest.frontend.navbar);   // a single segment that is not a collection is still one part
     expect(atMark(manifest.frontend, 'menus/main')).toEqual([{ label: 'Home' }]);
@@ -170,6 +183,11 @@ describe('a website', () => {
       expect(r).toMatchObject({ exact: false, why: expect.stringContaining('The site changed') });
       expect(r.data).not.toHaveProperty('section');
     }
+  });
+
+  test('a section id that is a word of a collection root is still a section id: only an app’s marks are read as pointers', () => {
+    const r = resolveApp(site, on({ marks: ['pages'] }));
+    expect(r).toMatchObject({ exact: false, why: expect.stringContaining('The site changed') });
   });
 
   test('a part in no section (the header, the footer) says so, not that a menu or a dialog opens', () => {

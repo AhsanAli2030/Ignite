@@ -130,7 +130,7 @@ function record(src: Sources, key: string | undefined) {
 /** A page of an app by the id the person saw: the plan's page, else the brief's screen (the Brief's ids are the screens' keys in kebab case); with its node on the map. */
 function appPage(src: Sources, id: string): { node?: MapNode; data: unknown; rec?: string } | null {
   const b = src.brief as Brief, screens = src.model?.screens;
-  const plan = screens?.auth?.landing && Array.isArray(screens.pages) ? screens : null;   // a screens.json with no pages or no auth is not a plan: the brief's screen stands in, as when there is none
+  const plan = screens?.auth?.landing && Array.isArray(screens.pages) ? { ...screens, pages: screens.pages.filter((x) => x && typeof x === 'object') } : null;   // a screens.json with no pages or no auth is not a plan: the brief's screen stands in, as when there is none; a page that is not an object is not a page
   const p = plan?.pages.find((x) => x.id === id), s = b.screens.find((x) => kebab(x.key) === id);
   if (!p && !s) return null;
   const node = (plan && p ? mapFromPlan(b, plan, src.model) : mapFromBrief(b)).nodes.find((n) => n.id === id);
