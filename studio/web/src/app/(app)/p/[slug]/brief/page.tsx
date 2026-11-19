@@ -1,7 +1,8 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import { use, useState } from 'react';
+import { use, useEffect, useRef, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import type { Brief } from 'studio-shared';
 import { ApprovePanel, ApproveSentence, LintPanel, SECTIONS, Toc, VersionPicker, approveState } from '@/components/studio/brief/chrome';
@@ -29,6 +30,14 @@ function AppBrief({ slug }: { slug: string }) {
   // the look a build gave the app, shown in the Design section
   const look = useSpecModel(slug).data?.look ?? null;
   const patch = usePatchBrief(slug);
+  // when the job making the look and the demo data ends, the Brief is read again: it carries them now
+  const qc = useQueryClient();
+  const prepping = !!jobs?.some((j) => j.kind === 'LOOK' && (j.status === 'RUNNING' || j.status === 'QUEUED'));
+  const wasPrepping = useRef(false);
+  useEffect(() => {
+    if (wasPrepping.current && !prepping) void qc.invalidateQueries({ queryKey: ['studio', 'brief', slug] });
+    wasPrepping.current = prepping;
+  }, [prepping, qc, slug]);
   const approve = useApproveBrief(slug);
 
   if (isLoading) {
@@ -65,6 +74,8 @@ function AppBrief({ slug }: { slug: string }) {
   };
 
   const common = { brief: b, editable, onSave: save };
+  // the look and the demo data being made for this Brief (one job, when the interview finished)
+  const preparing = !!jobs?.some((j) => j.kind === 'LOOK' && (j.status === 'RUNNING' || j.status === 'QUEUED'));
   const cov = view.detail.byDimension;
   const n = (id: string) => SECTIONS.findIndex((s) => s.id === id) + 1;
 
@@ -99,8 +110,8 @@ function AppBrief({ slug }: { slug: string }) {
         <Section n={n('components')} id="components" title="Components" {...common} empty={!b.components.length} aside={<span className="studio-num">{b.components.length}</span>} view={<V.ComponentsView b={b} />} edit={(d, set) => <E.ComponentsEdit d={d} set={set} />} />
         <Section n={n('notifications')} id="notifications" title="Notifications" {...common} empty={!b.notifications.length} view={<V.NotificationsView b={b} />} edit={(d, set) => <E.NotificationsEdit d={d} set={set} />} />
         <Section n={n('reports')} id="reports" title="Reports" {...common} empty={!b.reports.length} view={<V.ReportsView b={b} />} edit={(d, set) => <E.ReportsEdit d={d} set={set} />} />
-        <Section n={n('design')} id="design" title="Design" {...common} empty={!b.design.direction && !b.design.palette.accent} view={<V.DesignView b={b} look={look} designing={!!jobs?.some((j) => j.kind === 'LOOK' && (j.status === 'RUNNING' || j.status === 'QUEUED'))} />} edit={(d, set) => <E.DesignEdit d={d} set={set} />} />
-        <Section n={n('demo')} id="demo" title="Demo data" {...common} empty={!b.demo.personas.length} view={<V.DemoView b={b} />} edit={(d, set) => <E.DemoEdit d={d} set={set} />} />
+        <Section n={n('design')} id="design" title="Design" {...common} empty={!b.design.direction && !b.design.palette.accent} view={<V.DesignView b={b} look={look} designing={preparing} />} edit={(d, set) => <E.DesignEdit d={d} set={set} />} />
+        <Section n={n('demo')} id="demo" title="Demo data" {...common} empty={!b.demo.personas.length} view={<V.DemoView b={b} preparing={preparing} />} edit={(d, set) => <E.DemoEdit d={d} set={set} />} />
         {b.openQuestions.length > 0 && (
           <section className="space-y-3 border-t border-border pt-4">
             <h2 className="studio-display text-[1.375rem]">Open questions</h2>

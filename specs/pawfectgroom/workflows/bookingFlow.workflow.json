@@ -1,0 +1,178 @@
+{
+  "kind": "stateMachine",
+  "name": "bookingFlow",
+  "label": "Booking lifecycle",
+  "subject": "Booking",
+  "initial": "CONFIRMED",
+  "states": [
+    "CONFIRMED",
+    "IN_PROGRESS",
+    "COMPLETED",
+    "CANCELLED",
+    "NO_SHOW"
+  ],
+  "final": [
+    "COMPLETED",
+    "CANCELLED",
+    "NO_SHOW"
+  ],
+  "transitions": [
+    {
+      "action": "start",
+      "label": "Start groom",
+      "from": [
+        "CONFIRMED"
+      ],
+      "to": "IN_PROGRESS",
+      "roles": "GROOMER|OWNER",
+      "effects": [
+        {
+          "set": {
+            "startedAt": "$now"
+          }
+        },
+        {
+          "notify": {
+            "to": {
+              "roles": [
+                "CUSTOMER"
+              ]
+            },
+            "title": "{dog} has started their groom",
+            "kind": "bookings"
+          }
+        }
+      ]
+    },
+    {
+      "action": "finish",
+      "label": "Finish groom",
+      "from": [
+        "IN_PROGRESS"
+      ],
+      "to": "COMPLETED",
+      "roles": "GROOMER|OWNER",
+      "effects": [
+        {
+          "set": {
+            "finishedAt": "$now"
+          }
+        },
+        {
+          "notify": {
+            "to": {
+              "roles": [
+                "CUSTOMER"
+              ]
+            },
+            "title": "{dog} is ready for pick-up",
+            "kind": "bookings"
+          }
+        }
+      ]
+    },
+    {
+      "action": "cancel",
+      "label": "Cancel booking",
+      "from": [
+        "CONFIRMED"
+      ],
+      "to": "CANCELLED",
+      "roles": "CUSTOMER|OWNER",
+      "pre": {
+        "requireNote": true,
+        "where": [
+          {
+            "test": {
+              "any": [
+                {
+                  "$row.customer.user": "$actor.id"
+                },
+                {
+                  "$actor.role": {
+                    "in": [
+                      "OWNER"
+                    ]
+                  }
+                }
+              ]
+            },
+            "message": "Only the customer on this booking can do this."
+          }
+        ]
+      },
+      "effects": [
+        {
+          "set": {
+            "cancelledAt": "$now",
+            "stateNote": "$note"
+          }
+        },
+        {
+          "as": "pay",
+          "find": "Payment",
+          "where": {
+            "booking": "$row.id"
+          }
+        },
+        {
+          "if": {
+            "$row.startsAt": {
+              "gte": {
+                "shift": [
+                  "$now",
+                  "P1D"
+                ]
+              }
+            }
+          },
+          "then": [
+            {
+              "transition": {
+                "when": [
+                  "PAID"
+                ],
+                "action": "refund",
+                "target": "$pay.id",
+                "workflow": "paymentFlow"
+              }
+            }
+          ]
+        },
+        {
+          "notify": {
+            "to": {
+              "roles": [
+                "OWNER"
+              ]
+            },
+            "title": "Booking cancelled",
+            "kind": "bookings"
+          }
+        }
+      ],
+      "ui": {
+        "confirm": "Cancel this booking? Deposits are refunded when you cancel 24 hours or more ahead."
+      }
+    },
+    {
+      "action": "noShow",
+      "label": "Mark no-show",
+      "from": [
+        "CONFIRMED"
+      ],
+      "to": "NO_SHOW",
+      "roles": "OWNER|GROOMER",
+      "effects": [
+        {
+          "set": {
+            "noShowAt": "$now"
+          }
+        }
+      ],
+      "ui": {
+        "confirm": "Mark this dog as a no-show?"
+      }
+    }
+  ]
+}

@@ -88,3 +88,22 @@ After all that, 17 of 38 cases pass. All 10 generic checks pass. Every remaining
 - the look was designed in 112 s before Approve (no saved design fit, so a new one was made);
 - the Spec then had the look at once, compiled the schema and workflows in 0.45 s, seeded from the Brief's names with no namer, checked clean, loaded 71 rows and ran no fix round;
 - rule proofs: 15 of 19, against 9 of 20 before. The remaining 4 were demo-row cases, which the new rule now sends back.
+
+## Round 3: the look and the full demo data prepared together in the Brief
+
+**One job, two halves in parallel.** When the interview is done, the same job (`spec-run --mode prelook`) runs:
+- **the look:** today's path, a saved design at ≥7/10 or a new one;
+- **the demo data:** the data model compiled from the skeleton, then `mergeNeeds` and `closeCreateBypasses`, then the real `seed()`: the Brief's names, `app:autoseed`, and the namer for any field still on the generic lists.
+
+Both halves work in the job's own folder, so nothing is written to `specs/` before Approve. The worker saves `brief.look` and `brief.demo.seed`: the catalog, users and names, the counts, the logins, a `key = seedKey(model, demo)` and a `briefKey = demoKey(brief)`. On Approve, the Spec writes the rows into `seed/` and loads them, as long as the data model's `seedKey` is unchanged; there is no generator and no namer. A Brief edit that changes either half queues the job again.
+
+**Proved in the running Studio** (project "pawfectgroom", dog grooming, a real interview):
+- the interview ended at 283 s and the prep job ran for 113 s: a reused saved design and 85 rows for 10 people, both in the Brief;
+- after Approve, the Spec's lanes read "From your brief · a saved design", "6 tables · ready from your brief", "4 workflows · ready from your brief" and "85 rows · 10 people · from your brief". There was no look agent, namer or autoseed;
+- the Spec passed in 301 s, spent on the screens agent and the rule tests.
+
+**What that run's tests found:**
+- **Wrong access default:** `ownedBy` named a staff role for a customer's dog. The default access now lets a person outside the team keep the rows that can't be without their own profile, and the checker refuses an `ownedBy` the record doesn't belong to.
+- **An app-generator bug:** a computed value that opens with a bracket (`($row.price * 25) / 100`) was emitted as a literal string. `derived.ts` now compiles arithmetic as arithmetic.
+
+Proven rules went from 13 to 26 of 31. The rest are rule details the Brief didn't state (no bookings in the past, the exact 24-hour refund boundary).

@@ -1,0 +1,664 @@
+{
+  "pages": [
+    {
+      "id": "catalog",
+      "surface": "entry",
+      "path": "/",
+      "title": "Laptops for sale",
+      "kind": "list",
+      "entity": "Laptop",
+      "about": "Public catalogue of listed laptops as big photo cards with the grade stamp, battery health and price; filter by brand, grade and price, search by title or processor, open one",
+      "lead": "Every laptop tested, graded and tagged before it goes on sale",
+      "empty": "No laptops are listed right now. Check back soon."
+    },
+    {
+      "id": "laptop-public",
+      "surface": "entry",
+      "path": "/laptops/[id]",
+      "title": "Laptop",
+      "kind": "record",
+      "entity": "Laptop",
+      "about": "One listed laptop: photo mosaic, spec sheet, grade stamp, battery gauge, warranty and price, with a sign-in prompt to buy",
+      "lead": "The full test sheet for this laptop",
+      "custom": true
+    },
+    {
+      "id": "sign-in",
+      "surface": "entry",
+      "path": "/sign-in",
+      "title": "Sign in",
+      "kind": "auth",
+      "about": "Sign in for buyers and the shop team, with a link to create a buyer account"
+    },
+    {
+      "id": "sign-up",
+      "surface": "entry",
+      "path": "/sign-up",
+      "title": "Create your account",
+      "kind": "auth",
+      "about": "Buyers register themselves with name, email and password"
+    },
+    {
+      "id": "buyer-catalog",
+      "surface": "account",
+      "path": "/account/laptops",
+      "title": "Laptops for sale",
+      "kind": "list",
+      "entity": "Laptop",
+      "about": "The buyer's start: listed laptops as photo cards with grade stamp, battery %, warranty and price; filter by brand, grade, price and memory, search, open one to buy",
+      "lead": "Pick a laptop, check its grade and battery, and order it",
+      "empty": "Nothing is listed at the moment. New laptops arrive often.",
+      "custom": true
+    },
+    {
+      "id": "buyer-laptop",
+      "surface": "account",
+      "path": "/account/laptops/[id]",
+      "title": "Laptop",
+      "kind": "record",
+      "entity": "Laptop",
+      "about": "One listed laptop with photos, specs, condition notes, grade stamp, battery gauge, warranty and a Buy this laptop button",
+      "lead": "Everything you need to know before you buy",
+      "custom": true
+    },
+    {
+      "id": "buy-laptop",
+      "surface": "account",
+      "path": "/account/laptops/[id]/buy",
+      "title": "Buy this laptop",
+      "kind": "form",
+      "entity": "Order",
+      "about": "Confirm the laptop and enter a delivery address (prefilled from the profile) to place the order with the buyLaptop action; a side note says it is then reserved for you and you pay next",
+      "lead": "Tell us where to send it; the laptop is reserved for you once you order",
+      "custom": true
+    },
+    {
+      "id": "my-orders",
+      "surface": "account",
+      "path": "/account/orders",
+      "title": "My orders",
+      "kind": "list",
+      "entity": "Order",
+      "about": "The buyer's own orders with laptop, total, tracking number and state, newest first; open one",
+      "lead": "Follow each order from payment to delivery",
+      "empty": "You have not ordered anything yet. Browse the laptops to find yours."
+    },
+    {
+      "id": "my-order",
+      "surface": "account",
+      "path": "/account/orders/[id]",
+      "title": "Order",
+      "kind": "record",
+      "entity": "Order",
+      "about": "One order with a progress tracker (placed, paid, shipped, delivered), laptop, delivery address, tracking number, total and the next move: Pay now, Mark delivered or Cancel",
+      "lead": "Where your laptop is right now",
+      "custom": true
+    },
+    {
+      "id": "profile",
+      "surface": "account",
+      "path": "/account/profile",
+      "title": "Your details",
+      "kind": "form",
+      "entity": "BuyerProfile",
+      "about": "Edit the buyer's own name, email, phone and delivery address",
+      "lead": "Used to prefill your delivery address"
+    },
+    {
+      "id": "buyer-notifications",
+      "surface": "account",
+      "path": "/account/notifications",
+      "title": "Updates",
+      "kind": "inbox",
+      "about": "Notifications for the buyer, such as an order being shipped, as tiles by category",
+      "lead": "News about your orders",
+      "empty": "No updates yet."
+    },
+    {
+      "id": "buyer-settings",
+      "surface": "account",
+      "path": "/account/settings",
+      "title": "Account settings",
+      "kind": "settings",
+      "about": "Account settings (password, email, two-step sign-in, closing the account) and signed-in sessions",
+      "lead": "Keep your account safe"
+    },
+    {
+      "id": "order-queue",
+      "surface": "desk",
+      "path": "/desk",
+      "title": "Orders to handle",
+      "kind": "list",
+      "entity": "Order",
+      "about": "A one-line count of paid orders waiting to ship, then each paid order as a row with laptop, age and a Ship button, with missing tracking numbers flagged; every other order sits beneath in smaller rows",
+      "lead": "Paid orders first, oldest at the top",
+      "empty": "No paid orders are waiting. Nice work.",
+      "custom": true
+    },
+    {
+      "id": "order-detail",
+      "surface": "desk",
+      "path": "/desk/orders/[id]",
+      "title": "Order",
+      "kind": "record",
+      "entity": "Order",
+      "about": "One order: buyer, laptop, delivery address, tracking, total and state, with moves to ship, mark delivered or cancel, and a link to add tracking",
+      "lead": "Everything needed to pack and ship this order"
+    },
+    {
+      "id": "order-tracking",
+      "surface": "desk",
+      "path": "/desk/orders/[id]/tracking",
+      "title": "Add tracking",
+      "kind": "form",
+      "entity": "Order",
+      "about": "Enter the courier tracking number (and fix the delivery address if needed) so the order can be shipped",
+      "lead": "An order cannot ship without a tracking number"
+    },
+    {
+      "id": "laptops-manage",
+      "surface": "desk",
+      "path": "/desk/laptops",
+      "title": "Manage laptops",
+      "kind": "list",
+      "entity": "Laptop",
+      "about": "Every laptop in every state as a ruled sheet with grade, battery, price and state; filter by state, grade and brand, search, add new",
+      "lead": "The whole stock, from draft to sold",
+      "empty": "No laptops yet. Add the first one."
+    },
+    {
+      "id": "laptop-new",
+      "surface": "desk",
+      "path": "/desk/laptops/new",
+      "title": "Add a laptop",
+      "kind": "form",
+      "entity": "Laptop",
+      "about": "Create a laptop with specs, condition grade, battery health, warranty, price, description and photos; it starts as a draft",
+      "lead": "Enter what the bench test found",
+      "components": []
+    },
+    {
+      "id": "laptop-detail",
+      "surface": "desk",
+      "path": "/desk/laptops/[id]",
+      "title": "Laptop",
+      "kind": "record",
+      "entity": "Laptop",
+      "about": "One laptop with photos, specs, grade, battery, state and moves (list, withdraw, put back on sale), plus the orders placed for it",
+      "lead": "The full record and its orders"
+    },
+    {
+      "id": "laptop-edit",
+      "surface": "desk",
+      "path": "/desk/laptops/[id]/edit",
+      "title": "Edit laptop",
+      "kind": "form",
+      "entity": "Laptop",
+      "about": "Change a laptop's specs, grade, battery, warranty, price, description and photos",
+      "lead": "Keep the listing accurate"
+    },
+    {
+      "id": "buyers",
+      "surface": "desk",
+      "path": "/desk/buyers",
+      "title": "Buyers",
+      "kind": "list",
+      "entity": "BuyerProfile",
+      "about": "Everyone who signed up, with email, phone and reference; search by name or email, open one",
+      "lead": "Who has signed up",
+      "empty": "No buyers have signed up yet."
+    },
+    {
+      "id": "buyer-detail",
+      "surface": "desk",
+      "path": "/desk/buyers/[id]",
+      "title": "Buyer",
+      "kind": "record",
+      "entity": "BuyerProfile",
+      "about": "One buyer's contact details and delivery address, with everything they ordered",
+      "lead": "Contact details and order history"
+    },
+    {
+      "id": "people",
+      "surface": "desk",
+      "path": "/desk/people",
+      "title": "People",
+      "kind": "settings",
+      "about": "Shop team accounts and invitations (userAdmin): invite a colleague, see who has access",
+      "lead": "Invite the rest of the shop team"
+    },
+    {
+      "id": "desk-notifications",
+      "surface": "desk",
+      "path": "/desk/notifications",
+      "title": "Notifications",
+      "kind": "inbox",
+      "about": "Alerts for the shop team, such as new and paid orders, as tiles by category",
+      "lead": "What happened on the orders",
+      "empty": "Nothing new."
+    },
+    {
+      "id": "desk-settings",
+      "surface": "desk",
+      "path": "/desk/settings",
+      "title": "Account settings",
+      "kind": "settings",
+      "about": "Account settings (password, email, two-step sign-in, closing the account) and signed-in sessions",
+      "lead": "Keep your account safe"
+    }
+  ],
+  "surfaces": {
+    "entry": {
+      "layout": "storefront",
+      "access": "public",
+      "basePath": "/",
+      "home": "catalog"
+    },
+    "account": {
+      "layout": "account",
+      "access": "BUYER",
+      "basePath": "/account",
+      "home": "buyer-catalog",
+      "menu": "account"
+    },
+    "desk": {
+      "layout": "console",
+      "access": "SHOP_TEAM",
+      "basePath": "/desk",
+      "home": "order-queue",
+      "menu": "desk"
+    }
+  },
+  "navbar": {
+    "account": {
+      "signedOut": [
+        {
+          "label": "Sign in",
+          "page": "sign-in",
+          "icon": "KeyRound"
+        }
+      ],
+      "byRole": {
+        "BUYER": [
+          {
+            "label": "Your details",
+            "page": "profile",
+            "icon": "IdCard"
+          },
+          {
+            "label": "Account settings",
+            "page": "buyer-settings",
+            "icon": "Settings"
+          }
+        ],
+        "SHOP_TEAM": [
+          {
+            "label": "Account settings",
+            "page": "desk-settings",
+            "icon": "ShieldCheck"
+          }
+        ]
+      }
+    }
+  },
+  "footer": {
+    "note": "© RefurbBook",
+    "columns": [
+      {
+        "title": "Shop",
+        "links": [
+          {
+            "label": "Laptops for sale",
+            "page": "catalog"
+          },
+          {
+            "label": "Sign in",
+            "page": "sign-in"
+          },
+          {
+            "label": "Create account",
+            "page": "sign-up"
+          }
+        ]
+      }
+    ]
+  },
+  "menus": {
+    "account": [
+      {
+        "label": "Shop",
+        "items": [
+          {
+            "label": "Laptops",
+            "page": "buyer-catalog",
+            "icon": "Laptop"
+          },
+          {
+            "label": "My orders",
+            "page": "my-orders",
+            "icon": "PackageCheck"
+          },
+          {
+            "label": "Updates",
+            "page": "buyer-notifications",
+            "icon": "Bell",
+            "badge": "unread"
+          }
+        ]
+      }
+    ],
+    "desk": [
+      {
+        "label": "Orders",
+        "items": [
+          {
+            "label": "To handle",
+            "page": "order-queue",
+            "icon": "Truck",
+            "badge": {
+              "entity": "Order",
+              "states": [
+                "PAID"
+              ]
+            }
+          },
+          {
+            "label": "Notifications",
+            "page": "desk-notifications",
+            "icon": "BellRing",
+            "badge": "unread"
+          }
+        ]
+      },
+      {
+        "label": "Stock",
+        "items": [
+          {
+            "label": "Laptops",
+            "page": "laptops-manage",
+            "icon": "Laptop"
+          }
+        ]
+      },
+      {
+        "label": "People",
+        "items": [
+          {
+            "label": "Buyers",
+            "page": "buyers",
+            "icon": "Users"
+          },
+          {
+            "label": "Shop team",
+            "page": "people",
+            "icon": "UserPlus"
+          }
+        ]
+      }
+    ]
+  },
+  "labels": {
+    "entities": {
+      "BuyerProfile": {
+        "name": "Buyer",
+        "plural": "Buyers",
+        "icon": "User"
+      },
+      "Laptop": {
+        "name": "Laptop",
+        "plural": "Laptops",
+        "icon": "Laptop"
+      },
+      "Order": {
+        "name": "Order",
+        "plural": "Orders",
+        "icon": "PackageCheck"
+      }
+    },
+    "states": {
+      "laptopFlow": {
+        "DRAFT": {
+          "text": "Draft",
+          "tone": "muted",
+          "icon": "PencilLine"
+        },
+        "LISTED": {
+          "text": "Listed",
+          "tone": "success",
+          "icon": "Tag"
+        },
+        "RESERVED": {
+          "text": "Reserved",
+          "tone": "warning",
+          "icon": "Lock"
+        },
+        "SOLD": {
+          "text": "Sold",
+          "tone": "neutral",
+          "icon": "BadgeCheck"
+        },
+        "WITHDRAWN": {
+          "text": "Withdrawn",
+          "tone": "danger",
+          "icon": "Ban"
+        }
+      },
+      "orderFlow": {
+        "PLACED": {
+          "text": "Placed",
+          "tone": "info",
+          "customerText": "Waiting for your payment",
+          "icon": "ShoppingCart"
+        },
+        "PAID": {
+          "text": "Paid",
+          "tone": "warning",
+          "customerText": "Paid, being packed",
+          "icon": "CreditCard"
+        },
+        "SHIPPED": {
+          "text": "Shipped",
+          "tone": "primary",
+          "customerText": "On its way",
+          "icon": "Truck"
+        },
+        "DELIVERED": {
+          "text": "Delivered",
+          "tone": "success",
+          "customerText": "Delivered",
+          "icon": "PackageCheck"
+        },
+        "CANCELLED": {
+          "text": "Cancelled",
+          "tone": "danger",
+          "customerText": "Cancelled",
+          "icon": "XCircle"
+        }
+      }
+    },
+    "enums": {
+      "Laptop.grade": {
+        "A_LIKE_NEW": {
+          "text": "A - like new"
+        },
+        "B_GOOD": {
+          "text": "B - good"
+        },
+        "C_WORN": {
+          "text": "C - worn"
+        }
+      }
+    },
+    "fields": {
+      "Laptop.ramGb": "Memory (GB)",
+      "Laptop.batteryHealth": "Battery health",
+      "Laptop.warrantyMonths": "Warranty (months)",
+      "Order.shippingFee": "Delivery fee"
+    }
+  },
+  "auth": {
+    "signInPage": "sign-in",
+    "landing": {
+      "BUYER": "buyer-catalog",
+      "SHOP_TEAM": "order-queue"
+    },
+    "registerPage": "sign-up"
+  },
+  "entities": {
+    "BuyerProfile": {
+      "api": {
+        "list": "SHOP_TEAM|BUYER",
+        "detail": "SHOP_TEAM|BUYER",
+        "create": "SHOP_TEAM",
+        "update": "SHOP_TEAM|BUYER",
+        "delete": "SHOP_TEAM"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "fullName",
+          "email",
+          "phone"
+        ],
+        "form": [
+          "user",
+          "fullName",
+          "email",
+          "phone",
+          "address"
+        ],
+        "search": [
+          "fullName",
+          "email"
+        ]
+      },
+      "detail": {
+        "include": {
+          "orders": [
+            "reference",
+            "laptop",
+            "total",
+            "state"
+          ]
+        }
+      }
+    },
+    "Laptop": {
+      "api": {
+        "list": "SHOP_TEAM|BUYER",
+        "detail": "SHOP_TEAM|BUYER",
+        "create": "SHOP_TEAM",
+        "update": "SHOP_TEAM",
+        "delete": "SHOP_TEAM"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "title",
+          "grade",
+          "batteryHealth",
+          "price",
+          "state"
+        ],
+        "form": [
+          "title",
+          "brand",
+          "model",
+          "processor",
+          "ramGb",
+          "storageGb",
+          "storageType",
+          "screenInches",
+          "grade",
+          "batteryHealth",
+          "warrantyMonths",
+          "price",
+          "description"
+        ],
+        "search": [
+          "title",
+          "model",
+          "processor"
+        ],
+        "public": [
+          "title",
+          "brand",
+          "model",
+          "processor",
+          "ramGb",
+          "storageGb",
+          "storageType",
+          "screenInches",
+          "grade",
+          "batteryHealth",
+          "warrantyMonths",
+          "price",
+          "description",
+          "state"
+        ],
+        "filters": {
+          "minPrice": {
+            "field": "price",
+            "op": "gte"
+          },
+          "maxPrice": {
+            "field": "price",
+            "op": "lte"
+          },
+          "minRam": {
+            "field": "ramGb",
+            "op": "gte"
+          },
+          "brandIn": {
+            "field": "brand",
+            "op": "in"
+          },
+          "gradeIn": {
+            "field": "grade",
+            "op": "in"
+          }
+        }
+      },
+      "publicWhere": {
+        "state": [
+          "LISTED"
+        ]
+      },
+      "detail": {
+        "include": {
+          "orders": [
+            "reference",
+            "buyer",
+            "state"
+          ]
+        }
+      }
+    },
+    "Order": {
+      "api": {
+        "list": "SHOP_TEAM|BUYER",
+        "detail": "SHOP_TEAM|BUYER",
+        "update": "SHOP_TEAM|BUYER",
+        "delete": "BUYER"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "buyer",
+          "laptop",
+          "total",
+          "trackingNumber",
+          "state"
+        ],
+        "form": [
+          "deliveryAddress",
+          "trackingNumber"
+        ],
+        "search": [
+          "reference",
+          "trackingNumber"
+        ]
+      }
+    }
+  }
+}

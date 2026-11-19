@@ -356,16 +356,21 @@ export class WorkerService implements OnModuleInit, OnApplicationShutdown {
       const code = await run.current.done;
       run.current = undefined;
       if (run.cancelled) throw new BuildStop(run.reason, undefined, run.stopKind ?? 'user');
-      const out = path.join(dir, 'look.out.json');
-      if (code !== 0 || !existsSync(out)) {
+      // the look and the demo rows, whichever were made: each goes into the Brief it was made for (and any later draft)
+      const read = (name: string) => (existsSync(path.join(dir, name)) ? (JSON.parse(readFileSync(path.join(dir, name), 'utf8')) as Record<string, unknown>) : null);
+      const look = read('look.out.json');
+      const seed = read('demo.out.json');
+      if (code !== 0 || (!look && !seed)) {
         const tail = run.stderr.map((l) => l.replace(ANSI, '')).filter(Boolean).slice(-3).join(' · ');
-        throw new BuildStop(`The look couldn’t be designed (exit ${code})${tail ? `: ${tail}` : '.'}`, 'No look yet: the Spec stage will design it.');
+        throw new BuildStop(`The brief couldn’t be prepared (exit ${code})${tail ? `: ${tail}` : '.'}`, 'Not prepared yet: the Spec stage will make the look and the demo data.');
       }
-      const look = JSON.parse(readFileSync(out, 'utf8')) as unknown;
-      // into the Brief the look was made for (and the newest draft, when that is a later one with the same look-shaping parts)
       const rows = await this.prisma.brief.findMany({ where: { projectId: run.projectId, version: { gte: (await this.prisma.buildJob.findUnique({ where: { id: run.id }, select: { briefVersion: true } }))!.briefVersion } } });
-      for (const row of rows) await this.prisma.brief.update({ where: { id: row.id }, data: { data: { ...(row.data as object), look } as never } });
-      await this.emit(run, { type: 'done', ok: true, summary: 'The look is ready in the brief.', gaps: [] });
+      for (const row of rows) {
+        const data = row.data as Record<string, unknown> & { demo?: Record<string, unknown> };
+        await this.prisma.brief.update({ where: { id: row.id }, data: { data: { ...data, ...(look ? { look } : {}), ...(seed ? { demo: { ...(data.demo ?? {}), seed } } : {}) } as never } });
+      }
+      const made = [look ? 'the look' : '', seed ? 'the demo data' : ''].filter(Boolean).join(' and ');
+      await this.emit(run, { type: 'done', ok: true, summary: `${made.charAt(0).toUpperCase()}${made.slice(1)} ${look && seed ? 'are' : 'is'} ready in the brief.`, gaps: [] });
       await this.jobs.finish(run.id, 'PASSED');
     } catch (e) {
       const message = run.cancelled ? run.reason : e instanceof BuildStop ? e.message : `Studio hit an unexpected error: ${(e as Error).message}`;

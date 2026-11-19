@@ -27,7 +27,7 @@ import { fileURLToPath } from 'node:url';
 import { tool } from '@anthropic-ai/claude-agent-sdk';
 import { z } from 'zod';
 import {
-  adminOf, adminRole, authOf, baseTables, briefSchema, deriveContract, lookKey, manifestRole, mentionsAdmin, modelName, workflowKey,
+  adminOf, adminRole, authOf, baseTables, briefSchema, deriveContract, demoKey, lookKey, manifestRole, mentionsAdmin, modelName, seedKey, workflowKey,
   type AppAuth, type Brief, type BriefLook, type Contract, type DesignSource, type DesignTokens, type LaneKey, type LaneState, type RawEntity, type RawField, type RawRole, type RawWorkflow, type ScreensPlan,
 } from 'studio-shared';
 import { BackendSchema, DesignSchema, EntitySchema, FrontendSchema, ViewNodeSchema, WorkflowFileSchema } from '../../../tools/modctl/src/app/schema.ts';
@@ -75,7 +75,7 @@ const RESERVED_FIELDS = new Set(['id', 'state', 'createdAt', 'updatedAt', 'creat
 /* ---------- arguments ---------- */
 
 /** `look`: only a new look ("Try another look"); the data model, workflows, screens and demo data stay as they are. */
-type Args = { job: string; slug: string; brief: string; dir: string; webPort: number; apiPort: number; mode: 'build' | 'edit' | 'look' | 'prove' | 'prelook'; prompt?: string; maxCost: number };
+type Args = { job: string; slug: string; brief: string; dir: string; webPort: number; apiPort: number; mode: 'build' | 'edit' | 'look' | 'prove' | 'prelook'; prompt?: string; maxCost: number; specRoot?: string };
 
 function fail(msg: string, code = 1): never {
   log(`✗ ${msg}`);
@@ -680,8 +680,9 @@ function setScreens(plan: ScreensPlan) {
 
 /* ---------- files ---------- */
 
+/** The app's spec folder: specs/<slug>, or (preparing a Brief before Approve) one in the job's own folder. */
 function specDir(a: Args) {
-  return path.join(ROOT, 'specs', a.slug);
+  return path.join(a.specRoot ?? path.join(ROOT, 'specs'), a.slug);
 }
 
 /** Reads what is on disk (edit mode and older projects): roles, entities, workflow files, the look, the screens. */
@@ -874,12 +875,14 @@ async function seed(a: Args, brief: Brief, final: boolean) {
   writeFileSync(peopleFile, JSON.stringify(people));
   // the names and titles come from seed/names.json, which the namer fills for whatever is new
   // a demo administrator only when the brief has one
-  const autoseed = () => cli(['app:autoseed', a.slug, '--json', `--volume=${brief.demo.volume}`, `--people=${peopleFile}`, `--admin=${spec.admin ? 'yes' : 'no'}`]);
-  // the Brief's own demo words: the seed generator uses them in order and fills the rest itself — no namer
-  const fromBrief = namesFromBrief(a, brief);
+  // the demo rows the Brief already has, made for exactly this data model: loaded as they are
+  if (a.mode === 'build' && rowsFromBrief(a, brief, final)) return true;
+  const autoseed = () => cli(['app:autoseed', a.slug, '--json', `--volume=${brief.demo.volume}`, `--people=${peopleFile}`, `--admin=${spec.admin ? 'yes' : 'no'}`, `--spec=${specDir(a)}`]);
+  // the Brief's own demo words first; the namer writes only what they leave out (a field still on the generic lists)
+  namesFromBrief(a, brief);
   let r = await autoseed();
   let j = lastJson(r.out);
-  if (r.code === 0 && j?.nameable && !fromBrief && (await nameDemo(a, brief, people, j.nameable))) {
+  if (r.code === 0 && j?.nameable && (await nameDemo(a, brief, people, j.nameable))) {
     lane('seed', 'working', final ? 'Seeding the final model' : 'Seeding a first draft');
     r = await autoseed();
     j = lastJson(r.out);
@@ -891,6 +894,33 @@ async function seed(a: Args, brief: Brief, final: boolean) {
   }
   emit({ type: 'spec.seed', counts: j.counts, rows: j.rows, users: j.users, demo: j.demo, skipped: j.skipped ?? {}, final });
   lane('seed', final ? 'done' : 'working', `${j.rows} rows · ${j.users} people`);
+  lastSeed = { counts: j.counts ?? {}, rows: j.rows ?? 0, people: j.users ?? 0, logins: j.demo ?? [], skipped: j.skipped ?? {} };
+  return true;
+}
+
+/** What the last seeding made (for the Brief's demo data). */
+let lastSeed: { counts: Record<string, number>; rows: number; people: number; logins: unknown[]; skipped: Record<string, string> } | null = null;
+
+/** The key of the demo data for the spec as it is now (the Brief's rows fit only this). */
+const currentSeedKey = (brief: Brief) =>
+  seedKey({ entities: [...spec.entities.values()], workflows: [...spec.workflows.values()], roles: spec.roles, admin: !!spec.admin }, brief.demo);
+
+/**
+ * The Brief's demo rows (made when its interview finished), when they were made for this very data model: written to
+ * seed/ and loaded as they are — no generator, no namer. False when there are none or the data model has changed since.
+ */
+function rowsFromBrief(a: Args, brief: Brief, final: boolean): boolean {
+  const s = brief.demo.seed;
+  if (!s) return false;
+  if (s.key !== currentSeedKey(brief)) { log('demo rows from the brief: the data model differs from the one they were made for — making them again'); return false; }
+  const dir = path.join(specDir(a), 'seed');
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(path.join(dir, 'catalog.json'), `${JSON.stringify(s.catalog, null, 2)}\n`);
+  writeFileSync(path.join(dir, 'users.json'), `${JSON.stringify(s.users, null, 2)}\n`);
+  if (Object.keys(s.names).length) writeFileSync(path.join(dir, 'names.json'), `${JSON.stringify(s.names, null, 2)}\n`);
+  emit({ type: 'spec.seed', counts: s.counts, rows: s.rows, users: s.people, demo: s.logins, skipped: s.skipped, final });
+  lane('seed', final ? 'done' : 'working', `${s.rows} rows · ${s.people} people · from your brief`);
+  log(`demo rows from the brief: ${s.rows} rows, ${s.people} people`);
   return true;
 }
 
@@ -1217,6 +1247,51 @@ async function finishScreens(a: Args, brief: Brief, agent: Agent | null) {
 
 /* ---------- main ---------- */
 
+/**
+ * The demo rows for the Brief, as the Spec stage makes them (the data model compiled from the skeleton, the Brief's
+ * names, the seed generator, the namer for whatever the names leave out), written to <jobDir>/demo.out.json with the
+ * key of the data model they were made for. False for a Brief without a skeleton that compiles: the Spec makes them.
+ */
+async function prepareDemo(a: Args, brief: Brief): Promise<boolean> {
+  if (brief.skeleton !== 1) { log('demo data: the brief has no skeleton — made with the spec'); return false; }
+  if (brief.demo.seed && brief.demo.seed.briefKey === demoKey(brief)) { log('demo data: the brief\'s rows still fit'); return true; }
+  const { compiled, problems } = compileBrief(brief);
+  if (!compiled || problems.length) { log(`demo data: the skeleton doesn't compile (${problems.slice(0, 2).join(' · ')}) — made with the spec`); return false; }
+  const contract = deriveContract(brief);
+  spec.contract = contract;
+  spec.roles = compiled.roles;
+  spec.chat = compiled.chat;
+  spec.shared = new Set(compiled.shared);
+  for (const e of compiled.entities) {
+    const c = checkEntity(e);
+    if (!c.ok) { log(`demo data: ${e.model}: ${c.why} — made with the spec`); return false; }
+    spec.entities.set(e.model, c.entity);
+  }
+  for (const [name, w] of Object.entries(compiled.workflows)) {
+    const c = checkWorkflow(w);
+    if (!c.ok) { log(`demo data: ${name}: ${c.why} — made with the spec`); return false; }
+    spec.workflows.set(workflowKey(c.workflow), c.workflow);
+    spec.files.set(workflowKey(c.workflow), `${name}.workflow.json`);
+  }
+  // exactly what the Spec stage does before it seeds, so the key matches there
+  mergeNeeds();
+  closeCreateBypasses();
+  writeSpec(a, brief, true);
+  if (!(await seed(a, brief, true)) || !lastSeed) return false;
+  const dir = path.join(specDir(a), 'seed');
+  const out = {
+    key: currentSeedKey(brief),
+    briefKey: demoKey(brief),
+    catalog: readJson(path.join(dir, 'catalog.json')) ?? {},
+    users: readJson(path.join(dir, 'users.json')) ?? {},
+    names: readJson(path.join(dir, 'names.json')) ?? {},
+    ...lastSeed,
+  };
+  writeFileSync(path.join(a.dir, 'demo.out.json'), `${JSON.stringify(out, null, 2)}\n`);
+  log(`demo data for the brief: ${lastSeed.rows} rows, ${lastSeed.people} people`);
+  return true;
+}
+
 /** The Brief's look when it was made for the Brief as it is now and still checks; null otherwise (it is designed afresh). */
 function usableBriefLook(brief: Brief): BriefLook | null {
   const l = brief.look;
@@ -1320,6 +1395,8 @@ async function fromSkeleton(brief: Brief): Promise<boolean> {
 
 async function main() {
   const a = parseArgs(process.argv.slice(2));
+  // preparing a Brief writes nothing into specs/: its spec (look direction, data model, demo rows) lives in the job
+  if (a.mode === 'prelook') a.specRoot = path.join(a.dir, 'spec');
   setMaxCost(a.maxCost);
   const problem = authProblem();
   if (problem) fail(problem);
@@ -1332,7 +1409,7 @@ async function main() {
   mkdirSync(a.dir, { recursive: true });
   emit({ type: 'phase', phase: 'plan', label: 'Reading the brief' });
   // who ADMIN is: the brief's administrator; an older app whose spec already gives ADMIN something keeps it
-  if (a.mode === 'build') spec.admin = adminRole(brief);
+  if (a.mode === 'build' || a.mode === 'prelook') spec.admin = adminRole(brief);
   else {
     const wfDir = path.join(specDir(a), 'workflows');
     const workflows = existsSync(wfDir) ? readdirSync(wfDir).filter((f) => f.endsWith('.json')).map((f) => readJson(path.join(wfDir, f))) : [];
@@ -1341,7 +1418,7 @@ async function main() {
   }
   log(`administrator: ${spec.admin ? spec.admin.label : 'none (roles from the brief only)'}`);
   // sign-in and accounts, as the interview decided them (an edit keeps what the spec already has)
-  spec.auth = a.mode === 'build' ? authOf(brief) : undefined;
+  spec.auth = a.mode === 'build' || a.mode === 'prelook' ? authOf(brief) : undefined;
   if (spec.auth) log(`accounts: ${JSON.stringify(spec.auth)}`);
 
   const domain = domainOf(brief);
@@ -1444,32 +1521,39 @@ async function main() {
   const rulesText = () => (spec.behaviours ? `\n\n<rules>\n${JSON.stringify({ rules: spec.behaviours.rules, calculations: spec.behaviours.calculations })}\n</rules>\nCarry out every rule that isn't marked unsupported.` : '');
   let screens: Agent | null = null;
 
-  // the look alone, when the interview finishes: stored in the Brief, so Approve finds it ready
+  // when the interview finishes: the look and the demo data, side by side, each into the Brief, so Approve finds them
+  // ready. Each is made only when the Brief hasn't one that still fits it
   if (a.mode === 'prelook') {
-    emit({ type: 'phase', phase: 'design', label: 'Choosing the look' });
-    await designLook();
-    if (!spec.look) {
-      emit({ type: 'error', message: 'The look agent stopped before setting a look', phase: 'design' });
-      process.exit(costStopped() ? 2 : 1);
-    }
-    const drawn = readJson(path.join(specDir(a), 'look.json')) as (BriefLook['direction'] & Record<string, unknown>) | null;
-    if (!drawn) fail('the look was set but its direction (look.json) is missing');
-    const out: BriefLook = {
-      key: lookKey(brief),
-      theme: spec.look.theme as Record<string, unknown>,
-      brand: spec.look.brand as Record<string, unknown> | undefined,
-      design: spec.look.design,
-      ...(spec.art ? { art: spec.art as unknown as Record<string, unknown> } : {}),
-      tokens: designTokens(ROOT, spec.look.design, spec.look.theme as { font?: string }),
-      direction: {
-        seed: drawn.seed, seedIds: drawn.seedIds, summary: drawn.summary, fromPerson: !!drawn.fromPerson, facets: drawn.facets ?? [],
-        source: drawn.source, ...(drawn.library ? { library: drawn.library } : {}),
-      },
+    emit({ type: 'phase', phase: 'design', label: 'Preparing the look and the demo data' });
+    const lookPart = async (): Promise<boolean> => {
+      if (brief.look && brief.look.key === lookKey(brief)) { log('look: the brief\'s look still fits'); return true; }
+      await designLook();
+      if (!spec.look) { log('look: the look agent stopped before setting a look'); return false; }
+      const drawn = readJson(path.join(specDir(a), 'look.json')) as (BriefLook['direction'] & Record<string, unknown>) | null;
+      if (!drawn) { log('look: set, but its direction (look.json) is missing'); return false; }
+      const out: BriefLook = {
+        key: lookKey(brief),
+        theme: spec.look.theme as Record<string, unknown>,
+        brand: spec.look.brand as Record<string, unknown> | undefined,
+        design: spec.look.design,
+        ...(spec.art ? { art: spec.art as unknown as Record<string, unknown> } : {}),
+        tokens: designTokens(ROOT, spec.look.design, spec.look.theme as { font?: string }),
+        direction: {
+          seed: drawn.seed, seedIds: drawn.seedIds, summary: drawn.summary, fromPerson: !!drawn.fromPerson, facets: drawn.facets ?? [],
+          source: drawn.source, ...(drawn.library ? { library: drawn.library } : {}),
+        },
+      };
+      writeFileSync(path.join(a.dir, 'look.out.json'), `${JSON.stringify(out, null, 2)}\n`);
+      log(`look for the brief: ${out.direction.source.kind} · ${out.direction.summary}`);
+      return true;
     };
-    writeFileSync(path.join(a.dir, 'look.out.json'), `${JSON.stringify(out, null, 2)}\n`);
-    log(`look for the brief: ${out.direction.source.kind} · ${out.direction.summary}`);
+    const [lookOk, demoOk] = await Promise.all([
+      lookPart().catch((e) => { log(`look: ${(e as Error).message}`); return false; }),
+      prepareDemo(a, brief).catch((e) => { log(`demo data: ${(e as Error).message}`); return false; }),
+    ]);
+    log(`brief prepared: look ${lookOk ? 'ready' : 'not made'} · demo data ${demoOk ? 'ready' : 'not made'}`);
     emit({ type: 'phase', phase: 'done', label: 'Done' });
-    process.exit(costStopped() ? 2 : 0);
+    process.exit(lookOk || demoOk ? 0 : costStopped() ? 2 : 1);
   }
 
   if (a.mode === 'look') {

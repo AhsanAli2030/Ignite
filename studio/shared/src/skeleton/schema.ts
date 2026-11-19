@@ -126,10 +126,16 @@ function accessOf(b: Brief, r: BriefRecord): Record<string, string> {
   for (const x of [...b.actions, ...b.lifecycles.flatMap((l) => l.moves)]) {
     if ((x.input ?? []).some((i) => i.type === 'relation' && i.to === r.key)) touches.push(...x.roles);
   }
+  // someone outside the team keeps the rows that can't be without their own profile (a customer's dogs, their reviews):
+  // they add, change and remove them, and their row ownership keeps those rows theirs alone
+  const own = r.fields
+    .filter((f) => f.required && f.relation && !f.relation.many)
+    .map((f) => b.records.find((x) => x.key === f.relation!.to)?.profileOf)
+    .filter((k): k is string => !!k && !b.roles.find((x) => x.key === k)?.staff);
   const a = r.access ?? {};
   const see = a.see ?? [...allStaff, ...touches];
   // a profile is made by its sign-up; anything else by its owner, else by the staff
-  const create = a.create ?? (r.profileOf ? allStaff.filter((k) => k !== r.profileOf) : r.ownedBy ? [r.ownedBy, ...(adminRole(b) ? b.roles.filter((x) => manifestRole(x.key) === 'ADMIN').map((x) => x.key) : [])] : allStaff);
+  const create = a.create ?? (r.profileOf ? allStaff.filter((k) => k !== r.profileOf) : [...(r.ownedBy ? [r.ownedBy, ...(adminRole(b) ? b.roles.filter((x) => manifestRole(x.key) === 'ADMIN').map((x) => x.key) : [])] : allStaff), ...own]);
   const edit = a.edit ?? [...create, ...(r.profileOf ? [r.profileOf] : [])];
   const del = a.delete ?? create;
   const out: Record<string, string> = {};

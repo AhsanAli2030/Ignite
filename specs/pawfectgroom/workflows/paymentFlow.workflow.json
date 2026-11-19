@@ -1,0 +1,67 @@
+{
+  "kind": "stateMachine",
+  "name": "paymentFlow",
+  "label": "Deposit payment lifecycle",
+  "subject": "Payment",
+  "initial": "PAID",
+  "states": [
+    "PAID",
+    "REFUNDED",
+    "KEPT"
+  ],
+  "final": [
+    "REFUNDED",
+    "KEPT"
+  ],
+  "transitions": [
+    {
+      "action": "refund",
+      "label": "Refund deposit",
+      "from": [
+        "PAID"
+      ],
+      "to": "REFUNDED",
+      "roles": "OWNER|system",
+      "effects": [
+        {
+          "set": {
+            "refundedAt": "$now"
+          }
+        },
+        {
+          "notify": {
+            "to": {
+              "roles": [
+                "CUSTOMER"
+              ]
+            },
+            "title": "Your deposit was refunded",
+            "kind": "payments"
+          }
+        }
+      ],
+      "ui": {
+        "confirm": "Refund this deposit?"
+      }
+    },
+    {
+      "action": "keep",
+      "label": "Keep deposit",
+      "from": [
+        "PAID"
+      ],
+      "to": "KEPT",
+      "roles": "OWNER",
+      "effects": [
+        {
+          "set": {
+            "keptAt": "$now"
+          }
+        }
+      ],
+      "ui": {
+        "confirm": "Keep this deposit?"
+      }
+    }
+  ]
+}

@@ -1,0 +1,553 @@
+{
+  "rules": [
+    {
+      "id": "R1",
+      "text": "A laptop can only be bought while it is listed; a draft, reserved, sold or withdrawn laptop cannot be ordered.",
+      "kind": "validation",
+      "mechanism": "workflow",
+      "why": "The Buy this laptop action checks the laptop is Listed before it creates the order, so the same unit is never sold twice."
+    },
+    {
+      "id": "R2",
+      "text": "Once a laptop is ordered it is reserved straight away, so nobody else can buy it.",
+      "kind": "automation",
+      "mechanism": "workflow",
+      "why": "Each laptop is a single unit; the Buy action moves it from Listed to Reserved in the same step as creating the order."
+    },
+    {
+      "id": "R3",
+      "text": "The order total is the laptop price plus the delivery fee.",
+      "kind": "computation",
+      "mechanism": "capability",
+      "why": "Computed field on the order (K1)."
+    },
+    {
+      "id": "R4",
+      "text": "The order price is the laptop's price at the moment it was ordered, and it does not change if the laptop's price is edited afterwards.",
+      "kind": "computation",
+      "mechanism": "workflow",
+      "why": "The Buy action copies the laptop price onto the order (K2); the buyer pays what they agreed to."
+    },
+    {
+      "id": "R5",
+      "text": "The delivery fee is zero unless the shop team sets one.",
+      "kind": "computation",
+      "mechanism": "capability",
+      "why": "Field default on the order."
+    },
+    {
+      "id": "R6",
+      "text": "An order cannot be shipped without a tracking number.",
+      "kind": "validation",
+      "mechanism": "workflow",
+      "why": "The Mark shipped move requires a tracking number."
+    },
+    {
+      "id": "R7",
+      "text": "Cancelling an order puts the laptop back on sale.",
+      "kind": "automation",
+      "mechanism": "workflow",
+      "why": "The Cancel move releases the reserved laptop back to Listed."
+    },
+    {
+      "id": "R8",
+      "text": "When an order is delivered, its laptop is marked sold.",
+      "kind": "automation",
+      "mechanism": "workflow",
+      "why": "The Mark delivered move sells the reserved laptop, closing it for good."
+    },
+    {
+      "id": "R9",
+      "text": "An order can only be cancelled while it is placed or paid; once shipped it cannot be cancelled.",
+      "kind": "validation",
+      "mechanism": "workflow",
+      "why": "Cancel is only allowed from Placed and Paid."
+    },
+    {
+      "id": "R10",
+      "text": "Orders go Placed, then Paid, then Shipped, then Delivered, in that order; delivered and cancelled orders are closed and cannot move again.",
+      "kind": "validation",
+      "mechanism": "workflow",
+      "why": "Order state machine with final states."
+    },
+    {
+      "id": "R11",
+      "text": "Only the buyer who placed an order can pay for it.",
+      "kind": "permission",
+      "mechanism": "workflow",
+      "why": "The Pay now move is restricted to the order's own buyer."
+    },
+    {
+      "id": "R12",
+      "text": "Buyers only see their own orders; the shop team sees every order.",
+      "kind": "permission",
+      "mechanism": "capability",
+      "why": "Orders are owned by the buyer."
+    },
+    {
+      "id": "R13",
+      "text": "Only the shop team can add, edit, list and withdraw laptops, and only the shop team can mark an order shipped.",
+      "kind": "permission",
+      "mechanism": "workflow",
+      "why": "Role limits on the laptop record and on the List, Withdraw and Mark shipped moves."
+    },
+    {
+      "id": "R14",
+      "text": "The catalogue shows buyers only laptops that are listed for sale; drafts and withdrawn laptops are hidden from them.",
+      "kind": "permission",
+      "mechanism": "capability",
+      "why": "The public catalogue lists Listed laptops only."
+    },
+    {
+      "id": "R15",
+      "text": "A laptop's price must be above zero.",
+      "kind": "validation",
+      "mechanism": "capability",
+      "why": "Record check on the laptop: 'Price must be above zero.'"
+    },
+    {
+      "id": "R16",
+      "text": "A laptop needs a title, brand, model, processor, memory, storage, condition grade and price before it can be saved.",
+      "kind": "validation",
+      "mechanism": "capability",
+      "why": "Required fields; buyers rely on these to trust what they buy."
+    },
+    {
+      "id": "R17",
+      "text": "A new laptop comes with a 6-month warranty and SSD storage unless the shop team says otherwise.",
+      "kind": "computation",
+      "mechanism": "capability",
+      "why": "Field defaults on the laptop."
+    },
+    {
+      "id": "R18",
+      "text": "Sold and withdrawn laptops are closed and cannot be put back on sale; only a draft laptop can be listed.",
+      "kind": "validation",
+      "mechanism": "workflow",
+      "why": "Laptop state machine with final states."
+    },
+    {
+      "id": "R19",
+      "text": "Every order needs a delivery address.",
+      "kind": "validation",
+      "mechanism": "capability",
+      "why": "Required field on the order and on the Buy action."
+    },
+    {
+      "id": "R20",
+      "text": "The shop team is told when a buyer places an order and when a buyer pays; the buyer is told when their order is shipped.",
+      "kind": "automation",
+      "mechanism": "workflow",
+      "why": "In-app notifications on the Buy action, Pay now and Mark shipped."
+    },
+    {
+      "id": "R21",
+      "text": "Buyers sign themselves up; shop team members join only by invitation from another shop team member.",
+      "kind": "permission",
+      "mechanism": "capability",
+      "why": "Account sign-up settings."
+    }
+  ],
+  "calculations": [
+    {
+      "id": "K1",
+      "name": "Order total",
+      "formula": "price + shippingFee",
+      "examples": [
+        {
+          "given": {
+            "price": 24600,
+            "shippingFee": 0
+          },
+          "expect": 24600
+        },
+        {
+          "given": {
+            "price": 7900,
+            "shippingFee": 13899
+          },
+          "expect": 21799
+        },
+        {
+          "given": {
+            "price": 17100,
+            "shippingFee": 18800
+          },
+          "expect": 35900
+        },
+        {
+          "given": {
+            "price": 1,
+            "shippingFee": 0
+          },
+          "expect": 1
+        }
+      ]
+    },
+    {
+      "id": "K2",
+      "name": "Order price taken from the laptop",
+      "formula": "laptopPrice",
+      "examples": [
+        {
+          "given": {
+            "laptopPrice": 18450
+          },
+          "expect": 18450
+        },
+        {
+          "given": {
+            "laptopPrice": 1
+          },
+          "expect": 1
+        }
+      ]
+    }
+  ],
+  "journeys": [
+    {
+      "id": "J1",
+      "role": "BUYER",
+      "title": "Buy a laptop and follow it to delivery",
+      "steps": [
+        "Open Laptops for sale and browse the listed laptops",
+        "Open a laptop to see its grade, battery health, warranty and price",
+        "Choose Buy this laptop and enter a delivery address",
+        "Pay now on the new order",
+        "Follow the order in My orders until it is shipped and delivered"
+      ],
+      "cases": [
+        "C1",
+        "C2",
+        "C3",
+        "C4",
+        "C5",
+        "C6",
+        "C7",
+        "C8",
+        "C14",
+        "C19"
+      ]
+    },
+    {
+      "id": "J2",
+      "role": "BUYER",
+      "title": "Cancel an order",
+      "steps": [
+        "Open My orders",
+        "Open an order that is placed or paid",
+        "Choose Cancel order and confirm"
+      ],
+      "cases": [
+        "C12",
+        "C13",
+        "C15",
+        "C16"
+      ]
+    },
+    {
+      "id": "J3",
+      "role": "SHOP_TEAM",
+      "title": "List a laptop for sale",
+      "steps": [
+        "Open Manage laptops",
+        "Add a laptop with its specs, condition grade, battery health and price",
+        "Save it as a draft",
+        "Choose List for sale"
+      ],
+      "cases": [
+        "C17",
+        "C18",
+        "C20",
+        "C21",
+        "C22",
+        "C23",
+        "C24"
+      ]
+    },
+    {
+      "id": "J4",
+      "role": "SHOP_TEAM",
+      "title": "Ship a paid order",
+      "steps": [
+        "Open Orders to handle",
+        "Pick a paid order",
+        "Enter the tracking number",
+        "Choose Mark shipped",
+        "Choose Mark delivered once it arrives"
+      ],
+      "cases": [
+        "C9",
+        "C10",
+        "C11",
+        "C25"
+      ]
+    },
+    {
+      "id": "J5",
+      "role": "SHOP_TEAM",
+      "title": "Invite another shop team member",
+      "steps": [
+        "Open the team accounts",
+        "Invite a colleague by email as shop team",
+        "The colleague accepts the invitation and signs in"
+      ],
+      "cases": [
+        "C26"
+      ]
+    }
+  ],
+  "cases": [
+    {
+      "id": "C1",
+      "title": "Buyer orders a listed laptop",
+      "rules": [
+        "R1",
+        "R2",
+        "R4",
+        "R5",
+        "R20"
+      ],
+      "kind": "happy",
+      "expect": "Priya buys a Listed MacBook Air M1 priced £184.50 with delivery address '123 Castle Hill'. A new order is created for Priya in state Placed with laptop price £184.50, delivery fee £0.00 and total £184.50. The laptop is now Reserved. The shop team gets a 'New order placed' notification."
+    },
+    {
+      "id": "C2",
+      "title": "Cannot buy a laptop someone else has already ordered",
+      "rules": [
+        "R1",
+        "R2"
+      ],
+      "kind": "refusal",
+      "expect": "The laptop is Reserved by another buyer's order. When Chloe tries Buy this laptop she is refused with 'Sorry, this laptop is no longer available.' No new order is created and the laptop stays Reserved."
+    },
+    {
+      "id": "C3",
+      "title": "Cannot buy a draft, sold or withdrawn laptop",
+      "rules": [
+        "R1"
+      ],
+      "kind": "refusal",
+      "expect": "Buy this laptop on a Draft, Sold or Withdrawn laptop is refused with 'Sorry, this laptop is no longer available.' No order is created and the laptop's state is unchanged."
+    },
+    {
+      "id": "C4",
+      "title": "Order total includes the delivery fee",
+      "rules": [
+        "R3"
+      ],
+      "kind": "happy",
+      "expect": "An order with laptop price £79.00 and delivery fee £138.99 shows a total of £217.99."
+    },
+    {
+      "id": "C5",
+      "title": "Order keeps the price agreed at ordering",
+      "rules": [
+        "R4"
+      ],
+      "kind": "edge",
+      "expect": "Priya orders a laptop listed at £184.50. The shop team then changes that laptop's price to £150.00. Priya's order still shows laptop price £184.50 and total £184.50."
+    },
+    {
+      "id": "C6",
+      "title": "Buyer pays for their order",
+      "rules": [
+        "R10",
+        "R11",
+        "R20"
+      ],
+      "kind": "happy",
+      "expect": "Priya chooses Pay now on her Placed order. The order is now Paid, and the shop team gets the notification 'Order ORD-… has been paid' with the order's reference."
+    },
+    {
+      "id": "C7",
+      "title": "A buyer cannot pay someone else's order",
+      "rules": [
+        "R11",
+        "R12"
+      ],
+      "kind": "refusal",
+      "expect": "Fatima cannot see or pay Priya's Placed order; an attempt to pay it is refused and the order stays Placed."
+    },
+    {
+      "id": "C8",
+      "title": "Buyers see only their own orders",
+      "rules": [
+        "R12"
+      ],
+      "kind": "happy",
+      "expect": "Priya's My orders lists only orders where she is the buyer; none of Fatima's or Grace's orders appear. Marcus (shop team) sees every buyer's orders in Orders to handle."
+    },
+    {
+      "id": "C9",
+      "title": "Shipping without a tracking number is refused",
+      "rules": [
+        "R6"
+      ],
+      "kind": "refusal",
+      "expect": "Marcus chooses Mark shipped on a Paid order that has no tracking number. It is refused, asking for the tracking number, and the order stays Paid."
+    },
+    {
+      "id": "C10",
+      "title": "Shop team ships a paid order",
+      "rules": [
+        "R6",
+        "R13",
+        "R20"
+      ],
+      "kind": "happy",
+      "expect": "Marcus enters tracking number RM204519106GB on a Paid order and chooses Mark shipped. The order is now Shipped with that tracking number, and the buyer gets the notification 'Your laptop is on its way'."
+    },
+    {
+      "id": "C11",
+      "title": "Delivered order marks the laptop sold",
+      "rules": [
+        "R8",
+        "R10"
+      ],
+      "kind": "happy",
+      "expect": "Marcus chooses Mark delivered on a Shipped order. The order is now Delivered and its laptop moves from Reserved to Sold; the laptop does not appear in the catalogue."
+    },
+    {
+      "id": "C12",
+      "title": "Cancelling a placed order puts the laptop back on sale",
+      "rules": [
+        "R7",
+        "R9"
+      ],
+      "kind": "happy",
+      "expect": "Priya cancels her Placed order. The order is Cancelled and its laptop moves from Reserved back to Listed, shows in the catalogue again, and another buyer can now buy it."
+    },
+    {
+      "id": "C13",
+      "title": "Cancelling a paid order puts the laptop back on sale",
+      "rules": [
+        "R7",
+        "R9"
+      ],
+      "kind": "happy",
+      "expect": "Marcus cancels a Paid order. The order is Cancelled and its laptop moves from Reserved back to Listed."
+    },
+    {
+      "id": "C14",
+      "title": "Order cannot skip payment",
+      "rules": [
+        "R10"
+      ],
+      "kind": "refusal",
+      "expect": "Mark shipped on a Placed (unpaid) order is refused and the order stays Placed."
+    },
+    {
+      "id": "C15",
+      "title": "A shipped order cannot be cancelled",
+      "rules": [
+        "R9"
+      ],
+      "kind": "refusal",
+      "expect": "Cancel order on a Shipped order is refused; the order stays Shipped and its laptop stays Reserved."
+    },
+    {
+      "id": "C16",
+      "title": "Closed orders cannot move again",
+      "rules": [
+        "R10"
+      ],
+      "kind": "refusal",
+      "expect": "A Delivered order cannot be cancelled and a Cancelled order cannot be paid; both attempts are refused and the orders keep their states."
+    },
+    {
+      "id": "C17",
+      "title": "Shop team lists a draft laptop",
+      "rules": [
+        "R13",
+        "R14",
+        "R17"
+      ],
+      "kind": "happy",
+      "expect": "Marcus adds a ThinkPad T480 14in, Lenovo, Intel Core i5-8350U, 16 GB memory, 256 GB storage, grade 'B - good', battery health 87%, price £249.00, leaving warranty and storage type blank. It is saved as Draft with warranty 6 months and storage SSD, and buyers cannot see it. After List for sale it is Listed and appears in Laptops for sale at £249.00."
+    },
+    {
+      "id": "C18",
+      "title": "Buyers only see listed laptops",
+      "rules": [
+        "R14"
+      ],
+      "kind": "happy",
+      "expect": "In Laptops for sale a buyer sees Listed laptops only; Draft and Withdrawn laptops are not shown."
+    },
+    {
+      "id": "C19",
+      "title": "Buyer cannot manage laptops or ship orders",
+      "rules": [
+        "R13"
+      ],
+      "kind": "refusal",
+      "expect": "Priya cannot add, edit, list or withdraw a laptop and cannot mark an order shipped; every attempt is refused and nothing changes."
+    },
+    {
+      "id": "C20",
+      "title": "Price must be above zero",
+      "rules": [
+        "R15"
+      ],
+      "kind": "refusal",
+      "expect": "Saving a laptop with price £0.00 is refused with 'Price must be above zero.' Saving it with price £0.01 succeeds."
+    },
+    {
+      "id": "C21",
+      "title": "A laptop needs its key details",
+      "rules": [
+        "R16"
+      ],
+      "kind": "refusal",
+      "expect": "Saving a laptop without a condition grade (or without title, brand, model, processor, memory, storage or price) is refused and no laptop is created."
+    },
+    {
+      "id": "C22",
+      "title": "Withdrawing a listed laptop",
+      "rules": [
+        "R13",
+        "R18"
+      ],
+      "kind": "happy",
+      "expect": "Marcus withdraws a Listed laptop. It is Withdrawn and disappears from the catalogue."
+    },
+    {
+      "id": "C23",
+      "title": "Sold and withdrawn laptops cannot go back on sale",
+      "rules": [
+        "R18"
+      ],
+      "kind": "refusal",
+      "expect": "List for sale on a Withdrawn or Sold laptop is refused; the laptop keeps its state."
+    },
+    {
+      "id": "C24",
+      "title": "Order without a delivery address is refused",
+      "rules": [
+        "R19"
+      ],
+      "kind": "refusal",
+      "expect": "Buy this laptop with an empty delivery address is refused; no order is created and the laptop stays Listed."
+    },
+    {
+      "id": "C25",
+      "title": "New order has no delivery fee by default",
+      "rules": [
+        "R5",
+        "R3"
+      ],
+      "kind": "edge",
+      "expect": "An order for a £1.00 laptop with no delivery fee set shows delivery fee £0.00 and total £1.00."
+    },
+    {
+      "id": "C26",
+      "title": "Staff join by invitation only",
+      "rules": [
+        "R21"
+      ],
+      "kind": "refusal",
+      "expect": "Anyone can sign up as a buyer. Signing up as shop team without an invitation is not possible; Marcus invites a colleague, who joins as shop team and lands on Orders to handle."
+    }
+  ]
+}

@@ -61,6 +61,13 @@ export function checkSkeleton(b: Brief): SkeletonIssue[] {
       if (how && how !== 'self') bad(at, `${r.profileOf} ${how === 'invite' ? 'is invited' : 'has an account from the start'}: only a role that signs up itself has a profile record (the generator can't invite people into a role with one). Drop profileOf, or let them sign up`);
     }
     if (typeof r.ref === 'string' && !fieldOf(r, r.ref)) bad(at, `ref "${r.ref}" isn't a field of ${r.label}`);
+    // ownedBy names the role whose people the rows belong to: the one its required link to a person's profile reaches
+    if (r.ownedBy && !r.profileOf) {
+      const belongs = r.fields.filter((f) => f.required && f.relation && !f.relation.many).map((f) => ({ f, role: rec.get(f.relation!.to)?.profileOf })).filter((x) => !!x.role);
+      if (belongs.length && !belongs.some((x) => x.role === r.ownedBy)) {
+        bad(at, `ownedBy "${r.ownedBy}", but ${r.label} belongs to ${belongs.map((x) => `${x.role} (through "${x.f.key}")`).join(' or ')}: set ownedBy to that role`);
+      }
+    }
     if (r.ref && typeof r.ref === 'object' && fieldOf(r, 'reference')) bad(at, 'ref { number } adds a "reference" field: drop the one in fields');
     for (const u of r.unique ?? []) for (const k of u) if (!fieldOf(r, k)) bad(at, `unique names "${k}", which isn't a field`);
     if (r.noOverlap) for (const k of [r.noOverlap.by, r.noOverlap.start, r.noOverlap.end]) if (!fieldOf(r, k)) bad(at, `noOverlap names "${k}", which isn't a field`);

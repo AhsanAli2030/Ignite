@@ -1,0 +1,530 @@
+{
+  "version": 2,
+  "app": {
+    "name": "refurbbook",
+    "title": "RefurbBook",
+    "description": "A catalogue and ordering app where buyers browse graded second-hand laptops, order one and follow it to delivery.",
+    "currency": "GBP",
+    "locale": "en-GB",
+    "timezone": "Europe/London",
+    "dev": {
+      "webPort": 5726,
+      "apiPort": 5727
+    }
+  },
+  "backend": {
+    "roles": [
+      {
+        "name": "BUYER",
+        "label": "Buyer",
+        "staff": false,
+        "description": "Browses laptops, orders one and follows the order to delivery."
+      },
+      {
+        "name": "SHOP_TEAM",
+        "label": "Shop team",
+        "staff": true,
+        "description": "Lists laptops with their condition and price, packs and ships paid orders, and invites other staff."
+      }
+    ],
+    "scopes": [
+      {
+        "role": "BUYER",
+        "principal": "BuyerProfile",
+        "userField": "user",
+        "entities": [
+          {
+            "entity": "Order",
+            "via": "buyer"
+          }
+        ]
+      }
+    ],
+    "entities": [
+      {
+        "model": "BuyerProfile",
+        "label": [
+          "fullName"
+        ],
+        "fields": {
+          "user": {
+            "relation": "User",
+            "onDelete": "Cascade",
+            "unique": true
+          },
+          "reference": "string!unique",
+          "fullName": "string",
+          "email": "email!unique",
+          "phone": "phone?",
+          "address": "address?"
+        },
+        "system": [
+          "reference"
+        ],
+        "numbering": {
+          "field": "reference",
+          "prefix": "BUY-",
+          "pad": 5,
+          "start": 1
+        },
+        "api": {
+          "list": "SHOP_TEAM|BUYER",
+          "detail": "SHOP_TEAM|BUYER",
+          "create": "SHOP_TEAM",
+          "update": "SHOP_TEAM|BUYER",
+          "delete": "SHOP_TEAM"
+        }
+      },
+      {
+        "model": "Laptop",
+        "label": [
+          "title"
+        ],
+        "fields": {
+          "reference": "string!unique",
+          "title": "string",
+          "brand": {
+            "values": [
+              "APPLE",
+              "DELL",
+              "HP",
+              "LENOVO",
+              "ASUS",
+              "ACER",
+              "MICROSOFT",
+              "OTHER"
+            ]
+          },
+          "model": "string",
+          "processor": "string",
+          "ramGb": "int",
+          "storageGb": "int",
+          "storageType": {
+            "values": [
+              "SSD",
+              "HDD"
+            ],
+            "default": "SSD"
+          },
+          "screenInches": "decimal?",
+          "grade": {
+            "values": [
+              "A_LIKE_NEW",
+              "B_GOOD",
+              "C_WORN"
+            ]
+          },
+          "batteryHealth": "percent?",
+          "warrantyMonths": "int=6",
+          "price": "money",
+          "description": "text?",
+          "listedAt": "datetime?",
+          "reservedAt": "datetime?",
+          "soldAt": "datetime?",
+          "withdrawnAt": "datetime?"
+        },
+        "system": [
+          "reference",
+          "listedAt",
+          "reservedAt",
+          "soldAt",
+          "withdrawnAt"
+        ],
+        "numbering": {
+          "field": "reference",
+          "prefix": "LAP-",
+          "pad": 5,
+          "start": 1
+        },
+        "api": {
+          "list": "SHOP_TEAM|BUYER",
+          "detail": "SHOP_TEAM|BUYER",
+          "create": "SHOP_TEAM",
+          "update": "SHOP_TEAM",
+          "delete": "SHOP_TEAM"
+        },
+        "attachments": true,
+        "invariants": [
+          {
+            "test": {
+              "$row.price": {
+                "gte": 1
+              }
+            },
+            "message": "Price must be above zero."
+          }
+        ]
+      },
+      {
+        "model": "Order",
+        "label": [
+          "reference"
+        ],
+        "fields": {
+          "reference": "string!unique",
+          "buyer": {
+            "relation": "BuyerProfile",
+            "onDelete": "Restrict",
+            "inverse": "orders"
+          },
+          "laptop": {
+            "relation": "Laptop",
+            "onDelete": "Restrict",
+            "inverse": "orders"
+          },
+          "price": "money?",
+          "shippingFee": "money=0",
+          "total": {
+            "computed": "$row.price + $row.shippingFee",
+            "type": "money"
+          },
+          "deliveryAddress": "text",
+          "trackingNumber": "string?",
+          "paidAt": "datetime?",
+          "shippedAt": "datetime?",
+          "deliveredAt": "datetime?",
+          "cancelledAt": "datetime?"
+        },
+        "system": [
+          "reference",
+          "price",
+          "paidAt",
+          "shippedAt",
+          "deliveredAt",
+          "cancelledAt"
+        ],
+        "numbering": {
+          "field": "reference",
+          "prefix": "ORD-",
+          "pad": 5,
+          "start": 1
+        },
+        "api": {
+          "list": "SHOP_TEAM|BUYER",
+          "detail": "SHOP_TEAM|BUYER",
+          "update": "BUYER",
+          "delete": "BUYER"
+        }
+      }
+    ],
+    "auth": {
+      "reset": true,
+      "verify": "BUYER",
+      "invite": {
+        "by": "SHOP_TEAM",
+        "roles": "SHOP_TEAM"
+      },
+      "twoFactor": true,
+      "magicLink": false,
+      "deleteAccount": true,
+      "admin": "SHOP_TEAM"
+    }
+  },
+  "frontend": {
+    "theme": {
+      "font": "dm-sans",
+      "mode": "dark",
+      "preset": "bold-tech",
+      "radius": "lg"
+    },
+    "brand": {
+      "name": "RefurbBook",
+      "tagline": "Graded laptops, tested and tagged",
+      "logoIcon": "Laptop"
+    },
+    "design": {
+      "page": {
+        "wide": "max-w-[1600px] mx-auto px-4 md:px-12 lg:px-20 py-12 md:py-20",
+        "narrow": "max-w-2xl mx-auto px-4 md:px-8 py-12 md:py-16"
+      },
+      "shape": {
+        "buttons": "pill",
+        "corners": "rounded",
+        "shadows": "crisp",
+        "radius": "xl"
+      },
+      "colors": {
+        "card": "#F0FFFD",
+        "dark": {
+          "card": "#0A3230",
+          "muted": "#0F3E3B",
+          "accent": "#7DF0D6",
+          "border": "#1D5651",
+          "primary": "#2BC7A0",
+          "background": "#05211F",
+          "foreground": "#E8F6F1",
+          "mutedForeground": "#A5C9C1",
+          "primaryForeground": "#05211F"
+        },
+        "muted": "#A6DEDA",
+        "accent": "#00747F",
+        "border": "#5FB0AF",
+        "primary": "#006D78",
+        "background": "#BFEDEA",
+        "foreground": "#01282B",
+        "mutedForeground": "#124A4D",
+        "primaryForeground": "#FFFFFF"
+      },
+      "footer": {
+        "tone": "dark"
+      },
+      "header": {
+        "logo": "wordmark",
+        "layout": "classic"
+      },
+      "styles": {
+        "specNote": "font-mono text-xs uppercase tracking-widest text-muted-foreground",
+        "benchBand": "bg-muted text-foreground py-16 md:py-24 border-y-2 border-foreground",
+        "gradeChip": "inline-flex items-center rounded-full bg-foreground text-background font-mono text-xs font-bold uppercase tracking-widest px-3 py-1",
+        "testSheet": "bg-card text-foreground rounded-2xl border-2 border-foreground shadow-[5px_5px_0_0_currentColor] p-6 md:p-8",
+        "accentBand": "bg-accent text-background py-16 md:py-24",
+        "fieldPlate": "rounded-full border-2 border-foreground bg-card text-foreground px-4 py-2 font-mono focus:ring-2 focus:ring-accent",
+        "serialCell": "font-mono text-sm tabular-nums text-muted-foreground",
+        "bigSpecHead": "font-bold text-display tracking-tight text-foreground leading-[0.95]",
+        "gradeTagGhost": "rounded-full border-2 border-foreground bg-card text-foreground px-5 py-3 font-bold uppercase tracking-wider shadow-[3px_3px_0_0_currentColor] transition active:translate-x-[2px] active:translate-y-[2px] active:shadow-none",
+        "batteryReadout": "font-mono font-bold text-display text-primary leading-none",
+        "gradeTagPrimary": "rounded-full bg-primary text-primary-foreground px-6 py-3 font-bold uppercase tracking-wider border-2 border-foreground shadow-[3px_3px_0_0_currentColor] transition active:translate-x-[2px] active:translate-y-[2px] active:shadow-none"
+      },
+      "account": {
+        "nav": "tabs"
+      },
+      "console": {
+        "nav": "sidebar",
+        "sidebar": "dark"
+      },
+      "spacing": "airy",
+      "elements": {
+        "map": {
+          "parts": {
+            "pin": "bg-accent text-background border-2 border-foreground",
+            "card": "bg-card border-2 border-foreground rounded-xl",
+            "item": "bg-card border-2 border-foreground rounded-xl"
+          },
+          "variant": "stacked"
+        },
+        "card": {
+          "parts": {
+            "meta": "font-mono text-xs uppercase text-muted-foreground",
+            "root": "@testSheet p-0 overflow-hidden",
+            "price": "font-mono font-bold text-foreground",
+            "title": "font-bold text-xl text-foreground"
+          },
+          "variant": "overlay"
+        },
+        "board": {
+          "parts": {
+            "card": "bg-card border-2 border-foreground rounded-xl shadow-[3px_3px_0_0_currentColor]",
+            "lane": "bg-muted border-2 border-foreground rounded-2xl",
+            "columnTitle": "font-mono uppercase tracking-widest font-bold"
+          },
+          "variant": "lanes"
+        },
+        "brand": {
+          "parts": {
+            "wordmark": "font-bold tracking-tight text-foreground"
+          },
+          "variant": "inline"
+        },
+        "status": {
+          "parts": {
+            "root": "bg-foreground text-background font-mono text-xs font-bold uppercase tracking-widest"
+          },
+          "variant": "pill"
+        },
+        "figures": {
+          "parts": {
+            "label": "font-mono text-xs uppercase tracking-widest text-muted-foreground",
+            "value": "font-mono font-bold text-display text-foreground"
+          },
+          "variant": "lead"
+        },
+        "gallery": {
+          "parts": {
+            "tile": "rounded-2xl border-2 border-foreground overflow-hidden",
+            "caption": "font-mono text-xs uppercase"
+          },
+          "variant": "mosaic"
+        },
+        "sideBar": {
+          "parts": {
+            "root": "bg-background text-foreground border-border"
+          },
+          "variant": "open"
+        },
+        "navLinks": {
+          "parts": {
+            "link": "text-sm font-bold uppercase tracking-wider text-foreground hover:text-accent"
+          },
+          "variant": "underline"
+        },
+        "dataTable": {
+          "parts": {
+            "row": "border-b-2 border-border",
+            "head": "font-mono text-xs uppercase tracking-widest text-muted-foreground bg-muted",
+            "number": "font-mono tabular-nums"
+          },
+          "variant": "grid"
+        },
+        "headerBar": {
+          "parts": {
+            "root": "bg-background text-foreground"
+          },
+          "variant": "sticky"
+        },
+        "mobileNav": {
+          "parts": {
+            "link": "text-lg font-bold text-foreground"
+          },
+          "variant": "sheet"
+        },
+        "pageHeader": {
+          "parts": {
+            "lead": "text-muted-foreground",
+            "title": "font-bold text-title tracking-tight text-foreground",
+            "eyebrow": "font-mono text-accent"
+          },
+          "variant": "standard"
+        },
+        "accountMenu": {
+          "face": "circle",
+          "panel": "sheet",
+          "variant": "button",
+          "signedOut": "button"
+        },
+        "notificationCenter": {
+          "parts": {
+            "item": "bg-card border-2 border-foreground rounded-2xl shadow-[3px_3px_0_0_currentColor]",
+            "unreadDot": "bg-accent",
+            "groupLabel": "font-mono uppercase tracking-widest text-muted-foreground"
+          },
+          "variant": "cards"
+        },
+        "gantt": {
+          "variant": "table"
+        },
+        "tabs": {
+          "variant": "segmented"
+        },
+        "chart": {
+          "variant": "split"
+        },
+        "attachments": {
+          "variant": "grid"
+        },
+        "calendar": {
+          "variant": "split"
+        },
+        "schedule": {
+          "variant": "timeline"
+        }
+      },
+      "sections": {
+        "align": "left"
+      },
+      "typography": {
+        "body": "dm-sans",
+        "labels": "upper",
+        "heading": "chivo",
+        "headingWeight": 700,
+        "headingTracking": "tight"
+      },
+      "density": "spacious",
+      "emphasis": "ink"
+    },
+    "views": {
+      "gradeStamp": [
+        {
+          "el": "drawing",
+          "shapes": [
+            {
+              "r": 40,
+              "cx": 48,
+              "cy": 48,
+              "fill": "none",
+              "kind": "circle",
+              "stroke": "foreground",
+              "strokeWidth": 4
+            },
+            {
+              "r": 32,
+              "cx": 48,
+              "cy": 48,
+              "fill": "none",
+              "kind": "circle",
+              "stroke": "mark",
+              "strokeWidth": 2,
+              "strokeDasharray": "3 4"
+            },
+            {
+              "d": "M32 50 L44 62 L66 34",
+              "fill": "none",
+              "kind": "path",
+              "round": true,
+              "stroke": "mark",
+              "strokeWidth": 7
+            }
+          ],
+          "viewBox": "0 0 96 96"
+        }
+      ],
+      "batteryGauge": [
+        {
+          "el": "drawing",
+          "shapes": [
+            {
+              "x": 8,
+              "y": 34,
+              "rx": 8,
+              "fill": "none",
+              "kind": "rect",
+              "width": 72,
+              "height": 28,
+              "stroke": "foreground",
+              "strokeWidth": 4
+            },
+            {
+              "x": 82,
+              "y": 42,
+              "rx": 2,
+              "fill": "foreground",
+              "kind": "rect",
+              "width": 6,
+              "height": 12
+            },
+            {
+              "x": 14,
+              "y": 40,
+              "rx": 3,
+              "fill": "mark",
+              "kind": "rect",
+              "width": 18,
+              "height": 16
+            },
+            {
+              "x": 36,
+              "y": 40,
+              "rx": 3,
+              "fill": "mark",
+              "kind": "rect",
+              "width": 18,
+              "height": 16
+            },
+            {
+              "x": 58,
+              "y": 40,
+              "rx": 3,
+              "fill": "none",
+              "kind": "rect",
+              "width": 16,
+              "height": 16,
+              "stroke": "border",
+              "strokeWidth": 2
+            }
+          ],
+          "viewBox": "0 0 96 96"
+        }
+      ]
+    },
+    "console": false
+  }
+}

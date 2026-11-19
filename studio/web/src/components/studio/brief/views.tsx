@@ -372,7 +372,9 @@ export function DesignView({ b, look, designing = false }: { b: Brief; look?: De
   );
 }
 
-export function DemoView({ b }: { b: Brief }) {
+/** `preparing`: the demo rows are being made for this Brief right now (with its look). */
+export function DemoView({ b, preparing = false }: { b: Brief; preparing?: boolean }) {
+  const seed = b.demo.seed;
   return (
     <div className="space-y-4">
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
@@ -385,6 +387,31 @@ export function DemoView({ b }: { b: Brief }) {
         ))}
       </div>
       <p className="text-meta text-muted-foreground">Volume: <span className="text-foreground">{b.demo.volume}</span> — about a month of believable activity.</p>
+      {seed ? (
+        <div className="space-y-3 rounded-lg border border-border bg-card p-4">
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <Eyebrow>The demo data · ready for Approve</Eyebrow>
+            <span className="studio-num text-meta text-muted-foreground">{seed.rows} rows · {seed.people} people</span>
+          </div>
+          <p className="text-[0.875rem] text-muted-foreground">
+            {Object.entries(seed.counts).map(([table, n]) => `${table} ${n}`).join(' · ')}
+          </p>
+          {seed.logins.length > 0 && (
+            <ul className="space-y-1 text-[0.875rem]">
+              {seed.logins.map((u) => (
+                <li key={u.email} className="flex flex-wrap gap-x-3">
+                  <span className="text-foreground">{[u.firstName, u.lastName].filter(Boolean).join(' ') || u.email}</span>
+                  <span className="text-muted-foreground">{u.role.toLowerCase().replace(/_/g, ' ')}</span>
+                  <span className="studio-num text-muted-foreground">{u.email} / {u.password}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+          <p className="text-meta text-muted-foreground">Approve loads these rows into the app’s database as they are.</p>
+        </div>
+      ) : preparing ? (
+        <p className="text-meta text-muted-foreground">Preparing your demo data…</p>
+      ) : null}
       {b.demo.names && Object.keys(b.demo.names).length > 0 && (
         <div className="space-y-3">
           <Eyebrow>The demo records, in your words</Eyebrow>

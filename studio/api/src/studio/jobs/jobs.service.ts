@@ -10,7 +10,7 @@ import { listening } from '../proc';
 import { ProjectsService } from '../projects.service';
 import { checkSiteUrl, hostOf } from '../site/source-url';
 import { SiteService } from '../site/site.service';
-import { APPROVE_AT, LOOK_REQUEST, SITE_APPROVE_AT, coverage, isBlocked, lint, lookKey, siteBriefSchema, siteCoverage, siteLint, type JobEvent, type LiveEvent, type LiveJobEvent, type StoredJobEvent } from '../shared';
+import { APPROVE_AT, LOOK_REQUEST, SITE_APPROVE_AT, coverage, isBlocked, lint, lookKey, demoKey, siteBriefSchema, siteCoverage, siteLint, type JobEvent, type LiveEvent, type LiveJobEvent, type StoredJobEvent } from '../shared';
 import { UsageService } from '../usage.service';
 import { resumeInfo, simplifiedOf } from './stop-reason';
 
@@ -257,10 +257,9 @@ export class JobsService {
     if (isBlocked(lint(data))) throw new BadRequestException('Resolve the blocking items in the brief first');
     if (coverage(data).total < APPROVE_AT) throw new BadRequestException(`The brief needs at least ${APPROVE_AT}% coverage before it can be built`);
     await this.assertIdle(p.id);
+    // preparing the Brief writes nothing into specs/: only a real run counts as this app's first
     const first = !(await this.prisma.buildJob.count({ where: { projectId: p.id, kind: { not: 'LOOK' } } }));
-    // the Brief's look job writes the direction into specs/<slug>/: only into a folder no other app had (prepareLook)
-    const looked = (await this.prisma.buildJob.count({ where: { projectId: p.id, kind: 'LOOK' } })) > 0;
-    if (first && !looked && (existsSync(path.join(SPECS, slug)) || existsSync(path.join(GEN, slug)))) {
+    if (first && (existsSync(path.join(SPECS, slug)) || existsSync(path.join(GEN, slug)))) {
       throw new BadRequestException(`An app called "${slug}" already exists in specs/ or gen-projects/. Rename the project to build it.`);
     }
     const brief = cur.approvedAt ? cur : await this.prisma.brief.update({ where: { id: cur.id }, data: { approvedAt: new Date() } });
@@ -271,8 +270,9 @@ export class JobsService {
   }
 
   /**
-   * The look for the Brief: designed as soon as the interview is done (a saved design reused when it fits, else a new
-   * one) and kept in the Brief, so Approve finds it ready. Nothing when the Brief's look still fits it, when a look is
+   * The look and the demo data for the Brief, side by side, as soon as the interview is done (the look: a saved design
+   * reused when it fits, else a new one; the demo rows: the seed generator, the Brief's names, the namer for the rest),
+   * kept in the Brief so Approve finds them ready. Nothing when both still fit the Brief, when one is
    * already being made, or when something else is running; never into another app's spec folder.
    */
   async prepareLook(p: { id: string; slug: string; kind: string }) {
@@ -280,7 +280,8 @@ export class JobsService {
     const cur = await this.projects.latestBrief(p.id);
     if (!cur) return null;
     const data = this.projects.briefData(cur);
-    if (data.look && data.look.key === lookKey(data)) return null;
+    // nothing to do while the look and the demo rows were both made for the Brief as it is
+    if (data.look && data.look.key === lookKey(data) && (data.skeleton !== 1 || data.demo.seed?.briefKey === demoKey(data))) return null;
     if (!(await this.prisma.buildJob.count({ where: { projectId: p.id } })) && (existsSync(path.join(SPECS, p.slug)) || existsSync(path.join(GEN, p.slug)))) return null;
     const active = await this.prisma.buildJob.findFirst({ where: { projectId: p.id, status: { in: ['QUEUED', 'RUNNING'] } } });
     if (active) return null;

@@ -298,6 +298,23 @@ export const briefSchema = z.object({
      * with the seed generator's own words. Written with the skeleton, so no agent names the demo data after Approve.
      */
     names: z.record(key, z.record(key, z.array(z.string().min(1)).min(1))).optional(),
+    /**
+     * The demo rows themselves, made when the interview finished (the seed generator, the Brief's names, the namer for
+     * any it lacked), for exactly the data model whose seedKey() is `key`: Approve loads them as they are.
+     */
+    seed: z.object({
+      key: z.string(),
+      /** demoKey() of the Brief the rows were made from */
+      briefKey: z.string().default(''),
+      catalog: z.record(z.string(), raw),
+      users: z.record(z.string(), raw),
+      names: z.record(z.string(), raw).default({}),
+      counts: z.record(z.string(), z.number()).default({}),
+      rows: z.number().default(0),
+      people: z.number().default(0),
+      logins: z.array(z.object({ email: z.string(), password: z.string(), role: z.string(), firstName: z.string().default(''), lastName: z.string().default('') })).default([]),
+      skipped: z.record(z.string(), z.string()).default({}),
+    }).optional(),
   }),
   openQuestions: z.array(z.string()).default([]),
   /** Parts the interview decided this app doesn't need (no alerts, no reports): complete, not missing. */

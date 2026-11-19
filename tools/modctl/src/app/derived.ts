@@ -4,7 +4,7 @@
  * from the child field they total, in model.ts, once the relations are read.
  */
 import type { Diagnostics } from './diagnostics';
-import { compileExpr, compileTemplate, type Binding, type Scope } from './expr';
+import { compileExpr, compileTemplate, infixExpr, type Binding, type Scope } from './expr';
 import type { AppModel, EntityModel, FieldModel, FieldType } from './model';
 import type { Expr } from './schema';
 
@@ -15,7 +15,9 @@ export function computedScope(model: AppModel, e: EntityModel, d: Diagnostics, w
 
 /** A computed value as a TS expression, and its type. A string with `{…}` in it is a template. */
 export function compileComputed(expr: Expr, scope: Scope, where: string): Binding {
-  if (typeof expr === 'string' && !expr.startsWith('$')) return { ty: { k: 'scalar', t: 'string' }, js: compileTemplate(expr, scope, where), nn: true };
+  // a template ("{firstName} {lastName}") is text; plain arithmetic, even when it opens with a bracket
+  // ("($row.price * 25) / 100"), is the operators it means — as the model already reads it (model.ts, expr.ts infixExpr)
+  if (typeof expr === 'string' && !expr.startsWith('$') && !infixExpr(expr)) return { ty: { k: 'scalar', t: 'string' }, js: compileTemplate(expr, scope, where), nn: true };
   return compileExpr(expr, scope, where);
 }
 
