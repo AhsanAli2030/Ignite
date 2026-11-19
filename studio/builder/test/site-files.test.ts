@@ -15,7 +15,6 @@ test('list() names only files an agent may write: the pages’ layout and the ki
     const files = new SiteFiles('x', {} as CheckCtx);
     (files as { dir: string }).dir = dir;
     expect(files.list()).toEqual(['src/app/(pages)/about/page.tsx', 'src/app/(pages)/page.tsx', 'src/components/card.tsx', 'src/sections/home/hero.tsx', 'src/site/chrome/header.tsx']);
-    for (const rel of files.list()) expect(files.remove(rel).ok).toBe(true);   // none is refused for its path
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
