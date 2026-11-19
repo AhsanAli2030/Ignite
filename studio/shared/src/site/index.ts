@@ -9,3 +9,4 @@ export * from './address';
 export * from './reference';
 export * from './blocks';
 export * from './experience';
+export * from './kit-choice';

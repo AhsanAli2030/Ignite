@@ -81,8 +81,8 @@ export async function inventFamily(slug: string, brief: SiteBrief, assets: SiteA
     const f = raw.fingerprint;
     if (!isFingerprint(f)) return reply(`The fingerprint needs one exact value on every axis: ${Object.keys(AXES).join(', ')}.`, true);
     if (hasOwnPhotos && (f.pictures === 'drawn-only' || f.pictures === 'type-only')) return reply(`This organisation has ${photos} real photographs from its own site, and they stay: pictures can't be ${f.pictures}.`, true);
-    if (hasStyle(brief, 'cinematic') && (f.pictures === 'drawn-only' || f.pictures === 'type-only')) return reply(`This site is cinematic: the person asked for moving pictures, so pictures can't be ${f.pictures}.`, true);
-    if (hasStyle(brief, 'depth') && (f.pictures === 'drawn-only' || f.pictures === 'type-only')) return reply(`This site is 3D Parallax: its scenes are pictures set in depth, so pictures can't be ${f.pictures}.`, true);
+    if (hasStyle(brief, 'cinematic') && (f.pictures === 'drawn-only' || f.pictures === 'type-only')) return reply(`This site uses film: it is made of moving pictures, so pictures can't be ${f.pictures}.`, true);
+    if (hasStyle(brief, 'depth') && (f.pictures === 'drawn-only' || f.pictures === 'type-only')) return reply(`This site uses depth: its scenes are pictures set in depth, so pictures can't be ${f.pictures}.`, true);
     const words = [...wordProblems(raw as Raw, f), ...(raw.moves.includes('shader') && !isTechnical(brief) ? [NOT_TECHNICAL] : [])];
     if (words.length) return reply(`Not saved. ${words.slice(0, 6).join('; ')}`, true);
     tries++;
@@ -105,7 +105,7 @@ export async function inventFamily(slug: string, brief: SiteBrief, assets: SiteA
   const used = [...new Set(past.slice(0, 8).flatMap((d) => (d.ids?.font ? [d.ids.font] : [])))];
   const accents = recentLooks(slug).slice(0, 4).map((r) => r.look.palette.light.accent);
   const { site, voice, design, motion, pages } = brief;
-  const who = { name: site.name, what: site.oneLiner, type: site.type, audience: site.audience, mainAction: site.primaryAction, voice, ...(person ? { lookInThePersonsWords: design.direction } : {}), ...(design.avoid ? { looksToAvoid: design.avoid } : {}), ...(brief.source?.changes.length ? { whatThePersonAsked: brief.source.changes } : {}), imagery: design.imagery, motion: motion.level, pages: pages.map((p) => p.title), uploads: assets.map((a) => a.kind) };
+  const who = { name: site.name, what: site.oneLiner, type: site.type, audience: site.audience, mainAction: site.primaryAction, voice, ...(brief.kit.why ? { whatTheKitIsFor: brief.kit.why } : {}), ...(person ? { lookInThePersonsWords: design.direction } : {}), ...(design.avoid ? { looksToAvoid: design.avoid } : {}), ...(brief.source?.changes.length ? { whatThePersonAsked: brief.source.changes } : {}), imagery: design.imagery, motion: motion.level, pages: pages.map((p) => p.title), uploads: assets.map((a) => a.kind) };
   const text = [
     `<organisation>\n${JSON.stringify(who)}\n</organisation>`,
     `<already_made newest="first">\nDiffer from every one of these on at least ${MIN_DIFFERENT} axes.${person ? '' : ' Your alignment, pictures and opening also have to differ from the first two.'}\n${unique.slice(0, 40).map((l) => `- ${l}`).join('\n')}\n</already_made>`,

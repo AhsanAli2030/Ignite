@@ -10,7 +10,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { ArrowRight, Check, ChevronDown } from 'lucide-react';
 import { toast } from 'sonner';
 import {
-  IMAGERY, MOTION_LEVELS, PROOF_KINDS, SITE_APPROVE_AT, STYLES, PREMIUM_PITCH, isPremium, premiumLabel, stylesOf, SITE_DIMENSIONS, SITE_FIELD_TYPES, SITE_TYPES,
+  IMAGERY, MOTION_LEVELS, PROOF_KINDS, SITE_APPROVE_AT, SITE_DIMENSIONS, SITE_FIELD_TYPES, SITE_TYPES, stylesOf,
   type SiteBrief, type SiteDimensionKey, type SiteForm,
 } from 'studio-shared';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
@@ -27,6 +27,9 @@ import { srcUrl, useApproveBrief, useJobs, usePatchSiteBrief, useSite, useSiteBr
 import { cn } from '@/lib/utils';
 import { AssetGrid, AssetImage } from './assets';
 import { ExploreAgain } from './explore';
+import { KitSummary, kitChange } from './kit';
+import { OwnModels } from './own-models';
+import { OwnVideos } from './own-videos';
 
 type Set = (fn: (d: SiteBrief) => void) => void;
 type P = { d: SiteBrief; set: Set };
@@ -239,13 +242,23 @@ function LookView({ b, assets }: { b: SiteBrief; assets: SiteView['assets'] }) {
   );
 }
 
-function MotionView({ b }: { b: SiteBrief }) {
+function MotionView({ b, slug, editable }: { b: SiteBrief; slug: string; editable: boolean }) {
   const LABEL = { calm: 'Calm — slow reveals, nothing flashy', lively: 'Gently lively — sections and pictures move in as you scroll', bold: 'Bold — things move when you touch them' } as const;
   return (
     <div className="space-y-3">
       <p className="text-[1.0625rem]">{LABEL[b.motion.level]}</p>
-      {stylesOf(b).length > 0 && <p className="text-[0.9375rem]"><span className="text-foreground">{premiumLabel(stylesOf(b))} website</span> <span className="text-muted-foreground">— {isPremium(b) ? PREMIUM_PITCH : STYLES[stylesOf(b)[0]].pitch}</span></p>}
+      <div>
+        <Eyebrow>Film, depth and live 3D: what this site uses</Eyebrow>
+        <KitSummary brief={b} className="mt-1.5" />
+        {!b.kit.decided && !stylesOf(b).length && <p className="mt-1.5 text-[0.9375rem] text-muted-foreground">Chosen when the interview ends.</p>}
+      </div>
       {b.motion.ideas.length > 0 && <ul className="space-y-1.5">{b.motion.ideas.map((i, n) => <li key={n} className="border-l border-border-strong pl-3 text-[0.9375rem] text-muted-foreground">{i}</li>)}</ul>}
+      {editable && (
+        <div className="space-y-2 rounded-lg border border-border px-3 py-2.5">
+          <OwnVideos slug={slug} />
+          <OwnModels slug={slug} />
+        </div>
+      )}
       <p className="text-meta text-faint">Every movement respects the visitor’s “reduce motion” setting.</p>
     </div>
   );
@@ -384,6 +397,7 @@ function LookEdit({ d, set }: P) {
 function MotionEdit({ d, set }: P) {
   return (
     <div className="space-y-4">
+      <p className="text-meta text-muted-foreground">Want film, depth or live 3D, or less of them? Say it in your words in the ideas, for example “a short film of the kitchen”, “our chairs in 3D, to turn”, “no video”. Studio follows what you write.</p>
       <div role="radiogroup" aria-label="How much it moves" className="grid gap-2 sm:grid-cols-3">
         {MOTION_LEVELS.map((l) => (
           <button key={l} type="button" role="radio" aria-checked={d.motion.level === l} onClick={() => set((x) => { x.motion.level = l; })} className={cn('rounded-lg border px-3.5 py-3 text-left text-sm capitalize', d.motion.level === l ? 'border-foreground/70 bg-card-raised' : 'border-border bg-card hover:border-border-strong')}>{l}</button>
@@ -535,9 +549,11 @@ export function SiteBriefPage({ slug }: { slug: string }) {
   const state = stateOf(view, isLatest, jobs);
   const by = view.detail.byDimension;
   const save = async (next: SiteBrief) => {
-    await patch.mutateAsync({ data: next });
+    const saved = await patch.mutateAsync({ data: next });
     setVersion(undefined);
-    toast.success(view.approvedAt ? `Saved as v${latest + 1}` : 'Saved');
+    // the person's words decide the kit: say when they moved it
+    const moved = kitChange(stylesOf(b), stylesOf(saved.data));
+    toast.success(`${view.approvedAt ? `Saved as v${latest + 1}` : 'Saved'}${moved ? `. ${moved}, as you wrote` : ''}`);
   };
   const onApprove = async () => {
     try { await approve.mutateAsync(); router.push(`/p/${slug}/spec`); } catch (e) { toast.error(e instanceof Error ? e.message : 'The brief couldn’t be approved'); }
@@ -579,7 +595,7 @@ export function SiteBriefPage({ slug }: { slug: string }) {
         <SiteSection n={n('contact')} id="contact" title="Contact & forms" {...common} empty={!b.contact.email && !b.contact.forms.length} aside={b.contact.forms.length ? <span className="studio-num">{b.contact.forms.length} form{b.contact.forms.length === 1 ? '' : 's'}</span> : undefined} view={<ContactView b={b} />} edit={(d, set) => <ContactEdit d={d} set={set} />} />
         <SiteSection n={n('images')} id="images" title="Images" {...common} aside={<span className="studio-num">{site?.assets.length ?? 0}</span>} view={<AssetGrid slug={slug} assets={site?.assets ?? []} editable={isLatest} />} />
         <SiteSection n={n('look')} id="look" title="Look" {...common} view={<LookView b={b} assets={site?.assets ?? []} />} edit={(d, set) => <LookEdit d={d} set={set} />} />
-        <SiteSection n={n('motion')} id="motion" title="Motion" {...common} view={<MotionView b={b} />} edit={(d, set) => <MotionEdit d={d} set={set} />} />
+        <SiteSection n={n('motion')} id="motion" title="Motion" {...common} view={<MotionView b={b} slug={slug} editable={isLatest} />} edit={(d, set) => <MotionEdit d={d} set={set} />} />
         {!fromUrl && b.openQuestions.length > 0 && (
           <section className="space-y-3 border-t border-border pt-4"><h2 className="studio-display text-[1.375rem]">Open questions</h2><ul className="space-y-2">{b.openQuestions.map((q, i) => <li key={i} className="border-l border-border-strong pl-3 text-[0.9375rem] text-muted-foreground">{q}</li>)}</ul></section>
         )}

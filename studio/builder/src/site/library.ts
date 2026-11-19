@@ -52,8 +52,8 @@ export const systemSchema = z.object({
     /** Words a shortlist may also match on (a brand document's tags): never shown to a visitor. */
     aliases: z.array(z.string()).default([]),
     /**
-     * Made for a site of these styles: one (cinematic, depth, webgl, stored as the string, as before) or a Premium
-     * combination (stored as the list). Offered only to a site with the same set, and never to any other.
+     * Made for a site with these parts of the kit: one (cinematic, depth, webgl, stored as the string, as before) or
+     * several (stored as the list). Offered to a site that uses at least these parts (library-match.ts `eligible`).
      */
     experience: z.union([z.enum(STYLE_IDS), z.array(z.enum(STYLE_IDS)).min(2)]).optional(),
     /** Saved before the styles had one field: true is the cinematic style. */

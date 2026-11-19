@@ -18,7 +18,7 @@ declare const Bun: { Transpiler: new (o: { loader: 'ts' | 'tsx' }) => { transfor
 export type DesignRule = { re: RegExp; why: string; files?: RegExp; must?: boolean };
 export type CheckCtx = {
   kitNames: Set<string>; lucideNames: Set<string>; assetKeys: Set<string>; design?: DesignRule[];
-  /** The site's styles (brief.experience): each one's kit pieces exist only on a site that has it. */
+  /** The kit's heavy parts the site uses (brief.experience): each one's pieces exist only on a site that uses it. */
   styles?: Style[];
   /** A cinematic site's clips, by key (`video:<key>`). */
   videoKeys?: Set<string>;
@@ -324,7 +324,7 @@ function selfTest() {
   const cineMore: CheckCtx = { ...cine, kitNames: new Set([...cine.kitNames, 'Showreel', 'FilmActs', 'TitleKnockout']) };
   const gl: CheckCtx = { ...ctx, kitNames: new Set([...ctx.kitNames, 'Model3D', 'Scene3D', 'ProductViewer', 'ProductLineup']), styles: ['webgl'], modelKeys: new Set(['chair', 'shoe']) };
   const depth: CheckCtx = { ...ctx, kitNames: new Set([...ctx.kitNames, 'Landscape', 'SubjectTitle', 'PhotoDepth', 'PartsBreakdown']), styles: ['depth'], modelKeys: new Set(['camera']), sceneKeys: new Set(['portrait']) };
-  // Premium contexts, built the way loadCheckContext builds them: the union of the chosen styles' pieces and media
+  // Premium contexts, built the way loadCheckContext builds them: the union of the site's parts' pieces and media
   const allKit = [...ctx.kitNames];
   const premium = (styles: Style[]): CheckCtx => ({
     ...ctx, styles,
@@ -363,7 +363,7 @@ function selfTest() {
     ['live 3D on a depth site', depth, "import { ProductViewer } from '@/kit';\nexport const A = () => <ProductViewer model=\"model:camera\" />;\n", false, 'The kit has no "ProductViewer"'],
     ['a depth piece on another site', ctx, "import { Landscape } from '@/kit';\nexport const A = () => <Landscape kind=\"sea\" />;\n", false, 'The kit has no "Landscape"'],
     ['dark words on a subject title', depth, "import { SubjectTitle } from '@/kit';\nexport const A = () => <SubjectTitle scene=\"scene:portrait\" title=\"Jo\"><p className=\"text-canvas\">Hi</p></SubjectTitle>;\n", false, 'never text-canvas'],
-    // a Premium site: every chosen style's pieces and media together, each style's own rules still in force
+    // a Premium site: every part's pieces and media together, each part's own rules still in force
     ['film, depth and live 3D on one premium site', all3, "import { Showreel, PartsBreakdown, ProductViewer } from '@/kit';\nexport const A = () => <><Showreel src=\"video:hero\"><h1>Hi</h1></Showreel><PartsBreakdown model=\"model:camera\" items={[]} /><ProductViewer model=\"model:camera\" /></>;\n", true],
     ['live 3D on depth + webgl', depthGl, "import { ProductViewer } from '@/kit';\nexport const A = () => <ProductViewer model=\"model:camera\" />;\n", true],
     ['a model taken apart on depth + webgl', depthGl, "import { PartsBreakdown } from '@/kit';\nexport const A = () => <PartsBreakdown model=\"model:camera\" items={[]} />;\n", true],

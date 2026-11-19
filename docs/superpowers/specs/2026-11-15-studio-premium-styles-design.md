@@ -3,6 +3,10 @@
 Date: 2026-11-15. Status: implemented. Extends the website styles (`2026-11-15-studio-website-styles-design.md`) and
 their detailed designs (`…-cinematic-film-design.md`, `…-depth-worlds-design.md`, `…-webgl-showroom-design.md`).
 
+> **Who chooses: superseded by `2026-11-19-studio-one-website-kit-design.md`.** There is one kit and no cards: Studio
+> chooses film, depth and live 3D from the organisation's needs, and the person's own words win. The pieces, checks
+> and media described here stand.
+
 ## What the person sees
 The interview's three style cards are now toggles: press none, one, or several.
 - **None:** a standard site, made exactly as before.

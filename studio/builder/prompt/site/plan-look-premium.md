@@ -1,6 +1,6 @@
 # This site is Premium
 
-The person chose several styles (each one's notes follow): film, depth in parallax, live 3D. Direct one look that holds
+This site uses several of the kit's heavy parts (each one's notes follow): film, depth in parallax, live 3D. Direct one look that holds
 all of them:
 - One palette that works as a film's grade, a drawn world's sky and hills, and a 3D stage: the darkest colour is the
   dark of the clips' veil, the night sky and the stage (a deep colour of its own, not plain black); the accent is a

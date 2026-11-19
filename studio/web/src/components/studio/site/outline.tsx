@@ -3,7 +3,7 @@
 /** The live site Brief beside the interview: eight dimensions, each with a line in the person's own words. */
 import Link from 'next/link';
 import { ArrowRight, Check } from 'lucide-react';
-import { SITE_APPROVE_AT, SITE_DIMENSIONS, siteStageOf, type SiteBrief, type SiteCoverage, type SiteDimensionKey } from 'studio-shared';
+import { SITE_APPROVE_AT, SITE_DIMENSIONS, partsLabel, siteStageOf, stylesOf, type SiteBrief, type SiteCoverage, type SiteDimensionKey } from 'studio-shared';
 import { cn } from '@/lib/utils';
 import { Eyebrow, Meter } from '../primitives';
 
@@ -19,7 +19,7 @@ export function siteSummarise(b: SiteBrief, d: SiteDimensionKey): string {
     }
     case 'contact': return names([b.contact.email, ...b.contact.forms.map((f) => `${f.title} form`)].filter(Boolean), 3);
     case 'look': return [b.assets.some((a) => a.kind === 'logo') ? 'Logo' : '', b.assets.filter((a) => a.kind === 'photo').length ? `${b.assets.filter((a) => a.kind === 'photo').length} photos` : '', b.design.direction].filter(Boolean).join(' · ');
-    case 'motion': return b.motion.ideas.length ? `${b.motion.level} — ${b.motion.ideas[0]}` : '';
+    case 'motion': return [partsLabel(stylesOf(b)), b.motion.ideas.length ? `${b.motion.level} — ${b.motion.ideas[0]}` : ''].filter(Boolean).join(' · ');
     case 'voice': return b.voice.tone;
   }
 }
@@ -29,6 +29,7 @@ export const siteDimensionOfPath = (path: string): SiteDimensionKey => {
   return head === 'site' ? (path.startsWith('site.audience') ? 'audience' : 'purpose')
     : head === 'context' ? 'audience'
     : head === 'design' || head === 'assets' ? 'look'
+    : head === 'experience' || head === 'kit' ? 'motion'
     : head === 'seo' ? 'purpose'
     : (['pages', 'content', 'contact', 'motion', 'voice'].includes(head) ? head : 'purpose') as SiteDimensionKey;
 };

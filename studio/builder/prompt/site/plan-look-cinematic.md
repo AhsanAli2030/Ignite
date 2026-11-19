@@ -1,6 +1,6 @@
 # This site is cinematic
 
-The person asked for a cinematic website: footage graded into one look, words set the way films set them. The kit's
+This site uses film (the brief's `kit` says what for): footage graded into one look, words set the way films set them. The kit's
 cinematic pieces are described with the kit. Direct for it:
 - The palette should hold the film: its darkest colour is the dark of the clips' veil and title cards (a deep colour of
   its own, not plain black), its lightest the words on the clips. With a duotone grade the clips are made in exactly

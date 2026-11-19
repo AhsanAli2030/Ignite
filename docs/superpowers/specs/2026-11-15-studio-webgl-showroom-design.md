@@ -4,6 +4,10 @@ Date: 2026-11-15. Status: implemented. Extends the 3D WebGL style (`2026-11-15-s
 that style it is opt-in: a site gets the showroom only when the person picks the **3D WebGL** card on the interview, and
 nothing changes for standard, cinematic or 3D parallax sites.
 
+> **Who chooses: superseded by `2026-11-19-studio-one-website-kit-design.md`.** There is one kit and no cards: Studio
+> chooses film, depth and live 3D from the organisation's needs, and the person's own words win. The pieces, checks
+> and media described here stand.
+
 ## Why
 The first WebGL style drew scenes and turned a model with the scroll, but the visitor couldn't touch anything. A
 business that sells objects (shoes, furniture, cameras) wants what the best 3D product sites do:

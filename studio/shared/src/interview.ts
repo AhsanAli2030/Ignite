@@ -6,8 +6,10 @@
  */
 import { z } from 'zod';
 import { DIMENSIONS, type DimensionKey } from './coverage';
+import { SITE_DIMENSIONS, type SiteDimensionKey } from './site/coverage';
 
-const DIMENSION_KEYS = DIMENSIONS.map((d) => d.key) as [DimensionKey, ...DimensionKey[]];
+// a question names a dimension of an app's Brief or of a website's (the two lists share a few keys)
+const DIMENSION_KEYS = [...new Set([...DIMENSIONS.map((d) => d.key), ...SITE_DIMENSIONS.map((d) => d.key)])] as [DimensionKey | SiteDimensionKey, ...(DimensionKey | SiteDimensionKey)[]];
 
 /**
  * A safety net, never a target: the interviewer decides how many rounds an interview needs (a detailed description
@@ -15,6 +17,8 @@ const DIMENSION_KEYS = DIMENSIONS.map((d) => d.key) as [DimensionKey, ...Dimensi
  */
 export const MAX_ROUNDS = 5;
 export const MAX_QUESTIONS = 10;
+/** A website's interview: one form of what its description leaves open, and one more only if the answers open something. */
+export const SITE_MAX_ROUNDS = 2;
 
 export const interviewOptionSchema = z.object({
   label: z.string().min(1).max(60),

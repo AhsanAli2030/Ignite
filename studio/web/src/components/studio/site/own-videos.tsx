@@ -1,13 +1,14 @@
 'use client';
 
 /**
- * A cinematic site's own footage: the person uploads clips of their real place, product or people (.mp4 / .mov), and
- * the Plan offers them first (Studio cuts, grades and encodes each one; their sound is never used). Shown on the
- * interview only once the Cinematic style is chosen.
+ * The person's own footage: clips of their real place, product or people (.mp4 / .mov), which the Plan offers first
+ * (Studio cuts, grades and encodes each one; their sound is never used). Always on offer: uploading one asks for film,
+ * so a site without it gets it (a new brief version once the brief is approved).
  */
 import { useRef } from 'react';
 import { Film, Loader2, Plus, X } from 'lucide-react';
 import { toast } from 'sonner';
+import { PART_LABEL } from 'studio-shared';
 import { useOwnVideos, useRemoveOwnVideo, useUploadOwnVideo } from '@/lib/studio/api';
 import { cn } from '@/lib/utils';
 
@@ -19,7 +20,8 @@ export function OwnVideos({ slug, className }: { slug: string; className?: strin
   const pick = async (files: FileList | null) => {
     for (const f of Array.from(files ?? [])) {
       try {
-        await upload.mutateAsync({ file: f, label: f.name.replace(/\.[^.]+$/, '') });
+        const out = await upload.mutateAsync({ file: f, label: f.name.replace(/\.[^.]+$/, '') });
+        if (out.kitAdded) toast.success(`${PART_LABEL[out.kitAdded]} added to the brief: Studio plans the site with your clips`);
       } catch (e) {
         toast.error(e instanceof Error ? e.message : `${f.name} couldn’t be uploaded`);
       }
@@ -45,7 +47,7 @@ export function OwnVideos({ slug, className }: { slug: string; className?: strin
         {upload.isPending ? <Loader2 className="size-3.5 motion-safe:animate-spin" /> : <Plus className="size-3.5" />}
         {upload.isPending ? 'Uploading…' : 'Add a clip'}
       </button>
-      {!models.length && <span className="text-faint">Optional: clips of your real place or work (.mp4, .mov, up to 200 MB). Without them, Studio finds footage that fits.</span>}
+      {!models.length && <span className="text-faint">Optional: clips of your real place or work (.mp4, .mov, up to 200 MB). A clip gives the site film; Studio grades it with the rest.</span>}
     </div>
   );
 }

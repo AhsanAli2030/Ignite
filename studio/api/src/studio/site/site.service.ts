@@ -7,8 +7,9 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { GEN_SITES, SITE_SPECS } from '../paths';
 import { ProjectsService } from '../projects.service';
 import {
-  MODEL_KEY, VIDEO_KEY, applySitePatch, siteAssetSchema, siteBriefSchema, siteCoverage, siteLint, siteLookSchema, sitePlanSchema, siteReferenceSchema,
-  type BriefPatch, type ExploreResult, type SiteAsset, type SiteBrief, type SiteLook, type SitePlan, type SiteReference,
+  MODEL_KEY, VIDEO_KEY, addedUtterances, applySitePatch, hearKit, kitWhy, normaliseExperience, sameStyles, settleKit, siteAssetSchema, siteBriefSchema, siteCoverage, siteLint,
+  siteLookSchema, sitePlanSchema, siteReferenceSchema,
+  type BriefPatch, type ExploreResult, type SiteAsset, type SiteBrief, type SiteLook, type SitePlan, type SiteReference, type Style,
 } from '../shared';
 import { imageInfo } from './image-info';
 
@@ -163,12 +164,17 @@ export class SiteService {
     };
     writeFileSync(path.join(refDir, 'reference.json'), JSON.stringify(reference, null, 1));
 
+    // the kit comes from the person's own words only (their request, then the Brief), never from the reader: a request
+    // is heard when it is new, so exploring again with the same words keeps what the Brief page said since
+    const fresh = input.request.trim() && (!stored.source.exploredAt || input.request.trim() !== stored.source.request.trim());
+    const heard = fresh ? hearKit(stored.kit, [{ text: input.request }]) : stored.kit;
+    const parts = settleKit(stored.kit.decided ? stored.experience : [], heard);
     const data: SiteBrief = {
       ...draft,
       site: { ...draft.site, slug: p.slug, name: draft.site.name.slice(0, 120) || p.name },
       context: { ...draft.context, depth: stored.context.depth, depthLocked: stored.context.depthLocked },
-      // the person's choice, never the reader's
-      experience: stored.experience,
+      experience: parts,
+      kit: { ...heard, decided: true, why: stored.kit.why && sameStyles(parts, stored.experience) ? stored.kit.why : kitWhy(parts, heard) },
       source: { ...stored.source, url: input.url, request: input.request, ...(input.permission ? { permission: input.permission } : {}), design: r.design, changes: r.changes, skipped, exploredAt: new Date().toISOString() },
       assets: [],
     };
@@ -216,19 +222,26 @@ export class SiteService {
     };
   }
 
-  /** Edits the working brief: the latest version, or a new one after approval. Uploads are never part of it. */
-  async writeBrief(project: ProjectRow, change: { patches: BriefPatch[] } | { data: unknown }) {
+  /**
+   * Edits the working brief: the latest version, or a new one after approval. Uploads are never part of it, and nor is
+   * the kit's record on a whole-brief save (the server keeps it). `by: 'person'`: the person's own edit, whose new words
+   * are heard for the kit (studio-shared kit-choice.ts), so "a short film of the vines" in Motion adds film.
+   */
+  async writeBrief(project: ProjectRow, change: { patches: BriefPatch[] } | { data: unknown }, by: 'studio' | 'person' = 'studio') {
     const cur = await this.projects.latestBrief(project.id);
     if (!cur) throw new NotFoundException('This project has no brief');
     let next: SiteBrief;
     try {
       const stored = siteBriefSchema.parse(cur.data);
+      const top = (x: BriefPatch) => x.path.split('.')[0];
       next = 'patches' in change
-        ? change.patches.filter((x) => !['assets', 'source'].includes(x.path.split('.')[0])).reduce(applySitePatch, stored)
-        : siteBriefSchema.parse(change.data);
+        ? change.patches.filter((x) => !['assets', 'source'].includes(top(x)) && !(by === 'person' && top(x) === 'kit')).reduce(applySitePatch, stored)
+        // a form opened before Studio chose the kit would otherwise put the old parts back
+        : { ...siteBriefSchema.parse(change.data), experience: stored.experience, kit: stored.kit };
       // where a site came from is the Explore job's to write
       if (stored.source) next = { ...next, source: stored.source };
       else delete next.source;
+      if (by === 'person') next = this.heardFromPerson(stored, next);
     } catch (e) {
       const why = e instanceof z.ZodError ? e.issues.slice(0, 3).map((i) => `${i.path.join('.') || 'brief'}: ${i.message}`).join('; ') : e instanceof Error ? e.message.slice(0, 300) : '';
       throw new BadRequestException(`That change doesn’t fit the brief${why ? ` — ${why}` : ''}`);
@@ -245,20 +258,63 @@ export class SiteService {
     return row;
   }
 
+  /**
+   * The person's own edit, heard for the kit: the clauses they added (a "no video" in what to avoid rules film out), and
+   * a change they made to the parts themselves (an API driver's patch). Their word wins; the reason is rewritten when
+   * the parts move.
+   */
+  private heardFromPerson(stored: SiteBrief, next: SiteBrief): SiteBrief {
+    let heard = hearKit(next.kit, addedUtterances(stored, next));
+    const added = next.experience.filter((x) => !stored.experience.includes(x));
+    const removed = stored.experience.filter((x) => !next.experience.includes(x));
+    if (added.length || removed.length) {
+      heard = {
+        ...heard,
+        asked: normaliseExperience([...heard.asked.filter((x) => !removed.includes(x)), ...added]),
+        refused: normaliseExperience([...heard.refused.filter((x) => !added.includes(x)), ...removed]),
+      };
+    }
+    const parts = settleKit(next.experience, heard);
+    const why = sameStyles(parts, stored.experience) ? next.kit.why : kitWhy(parts, heard);
+    return { ...next, experience: parts, kit: { ...heard, why } };
+  }
+
+  /**
+   * An upload of the person's own footage (film) or 3D model (live 3D) asks for that part, like saying so. The part
+   * that was added, or null. Once the brief is approved, a part it already has needs no new version.
+   */
+  async uploadAsks(p: ProjectRow, part: Style, label: string): Promise<Style | null> {
+    const cur = await this.projects.latestBrief(p.id);
+    if (!cur) return null;
+    const stored = siteBriefSchema.parse(cur.data);
+    if (stored.experience.includes(part) && (cur.approvedAt || stored.kit.asked.includes(part))) return null;
+    const said = { text: `${part === 'cinematic' ? 'Your clip' : 'Your 3D model'}: ${label}`.slice(0, 140), ask: [part], refuse: [] as Style[], plain: false };
+    const heard = {
+      ...stored.kit,
+      asked: normaliseExperience([...stored.kit.asked, part]),
+      refused: stored.kit.refused.filter((x) => x !== part),
+      said: [...stored.kit.said.filter((x) => x.text !== said.text), said].slice(-8),
+    };
+    const parts = settleKit(stored.experience, heard);
+    const added = !stored.experience.includes(part) && parts.includes(part);
+    await this.writeBrief(p, { patches: [{ path: 'experience', value: parts }, { path: 'kit', value: { ...heard, why: added ? kitWhy(parts, heard) : stored.kit.why } }] });
+    return added ? part : null;
+  }
+
   async patchBrief(p: ProjectRow, body: { patches?: unknown; data?: unknown }) {
     if (Array.isArray(body.patches)) {
       const patches = body.patches.map((x) => {
         if (!x || typeof (x as BriefPatch).path !== 'string') throw new BadRequestException('Each patch needs a path and a value');
         return { path: (x as BriefPatch).path, value: (x as BriefPatch).value };
       });
-      await this.writeBrief(p, { patches });
+      await this.writeBrief(p, { patches }, 'person');
     } else if (body.data !== undefined) {
       // a form opened before a run finished would otherwise put the old words over what it wrote
       const cur = await this.projects.latestBrief(p.id);
       const stored = cur ? siteBriefSchema.safeParse(cur.data) : null;
       const sent = (body.data as { source?: { exploredAt?: unknown } } | null)?.source;
       if (stored?.success && stored.data.source && sent && sent.exploredAt !== stored.data.source.exploredAt) throw new BadRequestException('The brief has changed since you opened it. Reload to see the latest.');
-      await this.writeBrief(p, { data: body.data });
+      await this.writeBrief(p, { data: body.data }, 'person');
     } else {
       throw new BadRequestException('Send patches or data');
     }
@@ -346,7 +402,7 @@ export class SiteService {
     return abs;
   }
 
-  /* ---------- the person's own 3D models (a WebGL site) ---------- */
+  /* ---------- the person's own 3D models (live 3D: an upload asks for it, see uploadAsks) ---------- */
 
   private ownModelsFile(slug: string) {
     return path.join(this.specDir(slug), 'own-models.json');
@@ -393,7 +449,7 @@ export class SiteService {
     return { ok: true };
   }
 
-  /* ---------- the person's own footage (a cinematic site) ---------- */
+  /* ---------- the person's own footage (film: an upload asks for it, see uploadAsks) ---------- */
 
   private ownVideosFile(slug: string) {
     return path.join(this.specDir(slug), 'own-videos.json');

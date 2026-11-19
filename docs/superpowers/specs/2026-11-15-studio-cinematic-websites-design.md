@@ -2,6 +2,10 @@
 
 Date: 2026-11-15. Status: implemented behind an explicit opt-in.
 
+> **Who chooses: superseded by `2026-11-19-studio-one-website-kit-design.md`.** There is one kit and no cards: Studio
+> chooses film, depth and live 3D from the organisation's needs, and the person's own words win. The pieces, checks
+> and media described here stand.
+
 ## What and why
 
 A person making a website in Studio can ask for a **cinematic** site: it opens on a moving picture (a background clip, or

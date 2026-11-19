@@ -45,14 +45,6 @@ const PLACEHOLDER: Record<Kind, string> = {
   SITE: 'A site for a boutique architecture studio in Lisbon…',
 };
 
-/** How deep a website's interview goes; the person picks one, and the Interviewer keeps to it. (An app's interview reads the whole description instead.) */
-const DEPTHS = [
-  { key: 'quick', label: 'Quick', count: '~5 questions', blurb: 'The essentials. Studio decides the rest; you refine the brief after.', site: { count: '~4 questions', blurb: 'What it is and who it’s for. Studio plans the pages and writes the words.' } },
-  { key: 'standard', label: 'Standard', count: '~10 questions', blurb: 'The main workflows, rules and alerts. Right for most tools.', site: { count: '~8 questions', blurb: 'The pages, what they say, the forms and the feel. Right for most sites.' } },
-  { key: 'thorough', label: 'Thorough', count: '15–20 questions', blurb: 'Edge cases, exceptions and money. For regulated or complex work.', site: { count: '12–15 questions', blurb: 'Every page’s content, the voice, the images and how it moves.' } },
-] as const;
-type Depth = (typeof DEPTHS)[number]['key'];
-
 const STEPS: Record<Kind, [string, string][]> = {
   APP: [
     ['Describe', 'As much detail as you like. Studio writes the brief from it and asks only what it can’t decide — all at once, on one form.'],
@@ -61,7 +53,7 @@ const STEPS: Record<Kind, [string, string][]> = {
     ['Preview', 'A running app with demo data. Ask for changes; each build is a version.'],
   ],
   SITE: [
-    ['Interview', 'What the site is for and what it should say. Add your logo and photos as you go.'],
+    ['Interview', 'What the site is for and what it should say. Studio picks film, depth and live 3D to suit it: just say if you want them or not, and add your own logo, photos, clips or 3D models.'],
     ['Brief', 'A document you can read, edit and approve.'],
     ['Plan', 'Every page, its words and the look, for you to approve before anything is built.'],
     ['Build', 'Studio writes the site and checks every page and form on desktop and phone.'],
@@ -162,7 +154,6 @@ function Composer({ kind, setKind, start: how, setStart }: { kind: Kind; setKind
   const router = useRouter();
   const create = useCreateProject();
   const [line, setLine] = useState('');
-  const [depth, setDepth] = useState<Depth>('standard');
   // Stays true from the click until the interview page replaces this one, so the wait never flickers.
   const [starting, setStarting] = useState(false);
   const ref = useRef<HTMLTextAreaElement>(null);
@@ -180,7 +171,7 @@ function Composer({ kind, setKind, start: how, setStart }: { kind: Kind; setKind
     if (text.trim().length < 8 || starting) return;
     setStarting(true);
     try {
-      const p = await create.mutateAsync({ line: text.trim(), kind, ...(kind === 'SITE' ? { depth } : {}) });
+      const p = await create.mutateAsync({ line: text.trim(), kind });
       router.push(`/p/${p.slug}`);
     } catch (e) {
       setStarting(false);
@@ -223,37 +214,6 @@ function Composer({ kind, setKind, start: how, setStart }: { kind: Kind; setKind
         </button>
         {starting && <div className="studio-sweep absolute inset-x-0 -bottom-px h-px" aria-hidden />}
       </div>
-      {kind === 'SITE' && <div role="radiogroup" aria-label="Interview depth" className="mt-5 grid gap-2.5 sm:grid-cols-3">
-        {DEPTHS.map((d) => {
-          const on = depth === d.key;
-          return (
-            <button
-              key={d.key}
-              type="button"
-              role="radio"
-              aria-checked={on}
-              disabled={starting}
-              onClick={() => setDepth(d.key)}
-              className={cn(
-                'group/depth rounded-lg border px-3.5 py-3 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none',
-                on ? 'border-foreground/70 bg-card-raised' : 'border-border bg-card hover:border-border-strong',
-                starting && !on && 'opacity-40',
-              )}
-            >
-              <div className="flex items-center justify-between gap-2">
-                <span className="flex items-center gap-2 text-[0.9375rem] text-foreground">
-                  <span className={cn('grid size-3.5 place-items-center rounded-full border', on ? 'border-primary' : 'border-border-strong')} aria-hidden>
-                    {on && <span className="size-1.5 rounded-full bg-primary" />}
-                  </span>
-                  {d.label}
-                </span>
-                <span className="studio-num text-[0.6875rem] text-faint">{kind === 'SITE' ? d.site.count : d.count}</span>
-              </div>
-              <p className="mt-1.5 text-meta leading-snug text-muted-foreground">{kind === 'SITE' ? d.site.blurb : d.blurb}</p>
-            </button>
-          );
-        })}
-      </div>}
       {starting ? (
         <p className="studio-rise mt-4 flex items-center gap-2.5 text-meta text-muted-foreground" role="status">
           <Dots className="text-primary" /> {kind === 'APP' ? 'Setting up the project…' : 'Setting up the project and opening the interview…'}
@@ -387,7 +347,7 @@ export default function ProjectsPage() {
               </li>
             ))}
           </ol>
-          <p className="mt-6 flex items-center gap-1.5 text-meta text-faint"><CornerDownLeft className="size-3" /> {fromUrl ? 'A few minutes to explore, then about 10 minutes to plan and build.' : kind === 'SITE' ? 'About 4, 8 or 15 questions depending on the depth you pick, then about 10 minutes to plan and build.' : 'Often no questions at all, at most one short form, then about 5 to 10 minutes to build.'}</p>
+          <p className="mt-6 flex items-center gap-1.5 text-meta text-faint"><CornerDownLeft className="size-3" /> {fromUrl ? 'A few minutes to explore, then about 10 minutes to plan and build.' : kind === 'SITE' ? 'Often no questions at all, at most one short form, then about 10 minutes to plan and build.' : 'Often no questions at all, at most one short form, then about 5 to 10 minutes to build.'}</p>
         </aside>
       </div>
       <ProjectIndex />

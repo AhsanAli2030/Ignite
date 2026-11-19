@@ -82,8 +82,9 @@ function photoExists(id: string): Promise<boolean> {
 const isCinematic = (m: string) => (CINEMATIC_EFFECTS as readonly string[]).includes(m);
 
 /**
- * `styles`: the site's styles, which the person chose (none for a standard site). Only their own pieces and media are
- * allowed: clips on a cinematic site, 3D models on a WebGL or parallax site, and each style's moves on its sites alone.
+ * `styles`: the kit's heavy parts the site uses (none for a site with only the ordinary moves), chosen from its needs
+ * at the interview. Only their own pieces and media are allowed: clips on a site with film, 3D models on one with live
+ * 3D or depth, and each part's moves on its sites alone.
  */
 function pageWordProblems(p: PlanPage, family: Family | null, real = false, styles: Style[] = []): string[] {
   const out: string[] = [];
@@ -462,7 +463,7 @@ type Ctx = {
   /** It should look like that site. Off for a new design, which takes only the information. */
   follow: boolean;
   ingested: Set<string>;
-  /** The site's styles (the person chose them on the interview): none for a standard site, two or three for Premium. */
+  /** The kit's heavy parts the site uses (brief.experience): none for the ordinary moves only, two or three for Premium. */
   styles: Style[];
   /** A cinematic site: its clips, the ones looked at, and those still being prepared. */
   cinema: Cinema | null;
@@ -520,19 +521,28 @@ async function viewPhotos(ctx: Ctx, ids: string[]) {
   return { content: shown.flat(), isError: false };
 }
 
-/** Stock clips for a query, each shown by its first frame. */
+/** Whether this site has footage to work with: stock video search, or the person's own clips. */
+const footageOn = (slug: string) => videoSearchOn() || ownClips(slug).length > 0;
+
+/** The person's own clips first, then stock clips for a query (with a search key), each shown as a contact sheet. */
 async function findVideos(ctx: Ctx, query: string, orientation?: 'landscape' | 'portrait') {
   const cinema = ctx.cinema!;
-  if (!videoSearchOn()) return reply('Video search isn\'t set up here. Make the moving moments from photographs instead: parallax-layers.', true);
-  lane('content', 'working', `Looking for clips: ${query.slice(0, 60)}`);
-  let list: Clip[];
-  try {
-    list = await searchClips(query, { orientation, count: 6 });
-  } catch (e) {
-    return reply(`The search failed (${(e as Error).message}). Try once more, or make the moment from photographs: parallax-layers.`, true);
-  }
-  // the person's own footage first, every search, until it is chosen
+  // the person's own footage first, every search, until it is chosen: with or without stock search
   const own = ownClips(ctx.slug).filter((c) => !cinema.seen.has(c.id));
+  if (!videoSearchOn() && !own.length) {
+    return reply(ownClips(ctx.slug).length
+      ? 'You have seen every clip of the person\'s own, and stock video search isn\'t set up here: choose from those, or make the moment from photographs (parallax-layers).'
+      : 'Video search isn\'t set up here. Make the moving moments from photographs instead: parallax-layers.', true);
+  }
+  lane('content', 'working', `Looking for clips: ${query.slice(0, 60)}`);
+  let list: Clip[] = [];
+  if (videoSearchOn()) {
+    try {
+      list = await searchClips(query, { orientation, count: 6 });
+    } catch (e) {
+      if (!own.length) return reply(`The search failed (${(e as Error).message}). Try once more, or make the moment from photographs: parallax-layers.`, true);
+    }
+  }
   list = [...own, ...list];
   if (!list.length) return reply(`No clips for "${query}": try other words.`);
   // each clip as a contact sheet: six frames across it with timecodes, cuts marked red, its best uncut stretch in green
@@ -803,7 +813,7 @@ const chosenMedia = (ctx: Ctx): [string[] | undefined, string[] | undefined, str
 function contentTools(ctx: Ctx, opts: { onDone: (summary: string) => void }): AnyTool[] {
   const cinematic: AnyTool[] = ctx.cinema ? [
     def(tool('set_cinema_look', 'Sets the film\'s look, once, before choosing clips: grade (natural, warm, cool, teal-orange, bleach, noir, duotone in the site\'s own colours), film { grain, vignette, letterbox }, pace (slow or cut), type (display, subtitles, credits), and why.', { look: OBJECT }, async ({ look }) => setCinemaLook(ctx, look))),
-    def(tool('find_videos', 'Searches stock video and shows you each clip as a contact sheet: six frames across it with timecodes, the frames just after a cut marked red, its best uncut stretch outlined green, and a line on how it moves. A clip you haven\'t seen can\'t be chosen.', { query: z.string(), orientation: z.enum(['landscape', 'portrait']).optional() }, async ({ query, orientation }) => findVideos(ctx, query, orientation))),
+    def(tool('find_videos', 'Shows the person\'s own clips first, then searches stock video, and shows you each clip as a contact sheet: six frames across it with timecodes, the frames just after a cut marked red, its best uncut stretch outlined green, and a line on how it moves. A clip you haven\'t seen can\'t be chosen.', { query: z.string(), orientation: z.enum(['landscape', 'portrait']).optional() }, async ({ query, orientation }) => findVideos(ctx, query, orientation))),
     def(tool('choose_video', 'Takes a clip you looked at for this site, as video:<key>: Studio cuts it to its best uncut seconds (or `window`: { start, length } in seconds), grades it in the site\'s look, loops it, frames it for phones. scroll: true for the clip a scroll-video plays.', { key: z.string(), clip: z.string(), alt: z.string(), scroll: z.boolean().optional(), window: z.object({ start: z.number(), length: z.number().optional() }).optional() }, async ({ key, clip, alt, scroll, window }) => chooseVideo(ctx, key, clip, alt, scroll, window))),
     def(tool('video_frames', 'Shows a chosen clip as Studio made it (graded, cut, looped), and how a phone frames it. Waits for it to be ready.', { key: z.string() }, async ({ key }) => videoFramesTool(ctx, key))),
     def(tool('make_reel', 'Joins three to six chosen clips into one reel (for a video-reel opening or the gallery\'s showreel), with a transition: fade, fadeblack (a dip to black), wipeleft, hblur (a whip pan).', { key: z.string(), clips: z.array(z.string()), transition: z.enum(['fade', 'fadeblack', 'wipeleft', 'hblur']), alt: z.string() }, async ({ key, clips, transition, alt }) => makeReelTool(ctx, key, clips, transition, alt))),
@@ -867,7 +877,7 @@ function contentTools(ctx: Ctx, opts: { onDone: (summary: string) => void }): An
       return reply({ ok: true, pages: pages.map((x) => x.key) });
     })),
     def(tool('done', 'Finish: a one-line summary. Refused while the plan has unresolved problems.', { summary: z.string() }, async ({ summary }) => {
-      const problems = [...await clipsReady(ctx), ...planProblems(ctx.plan, ctx.assets.map((a) => a.key), ...chosenMedia(ctx)), ...(ctx.cinema && videoSearchOn() && !ctx.plan.cinema ? ['this cinematic site has no look yet: set_cinema_look'] : []), ...(ctx.depth && !ctx.plan.depth ? ['this parallax site has no world yet: set_depth_world'] : [])];
+      const problems = [...await clipsReady(ctx), ...planProblems(ctx.plan, ctx.assets.map((a) => a.key), ...chosenMedia(ctx)), ...(ctx.cinema && footageOn(ctx.slug) && !ctx.plan.cinema ? ['this cinematic site has no look yet: set_cinema_look'] : []), ...(ctx.depth && !ctx.plan.depth ? ['this parallax site has no world yet: set_depth_world'] : [])];
       // a page of the brief left out is told once: the agent may have folded it into another on purpose
       const missing = ctx.editing || ctx.missingToldOnce ? [] : ctx.brief.pages.filter((p) => !ctx.plan.pages.some((x) => x.key === p.key || x.path === p.path)).map((p) => p.title);
       if (missing.length) ctx.missingToldOnce = true;
@@ -1280,7 +1290,9 @@ async function setDirection(ctx: Ctx, old?: Direction | null) {
   }
   // the inventor failed: a fixed family, so the site still gets made
   const scores = old?.scores ?? (await rateFamilies(ctx));
-  const family = chooseFamily(scores, history(ctx.slug), old?.family);
+  // film and depth are made of pictures: a family that shows none can't carry them
+  const pictured = ctx.styles.includes('cinematic') || ctx.styles.includes('depth');
+  const family = chooseFamily(scores, history(ctx.slug), old?.family, (f) => !pictured || f.photos !== 'none');
   ctx.family = family;
   ctx.direction = keep(drawDirection(ctx.slug, ctx.brief, family, scores, old), missed === undefined ? {} : { missed });
   writeDirection(ctx.slug, ctx.direction);
@@ -1303,8 +1315,8 @@ function cinemaHint(ctx: Ctx): string {
 function styleHint(ctx: Ctx): string {
   const has = (x: Style) => ctx.styles.includes(x);
   const parts = [
-    isPremiumStyles(ctx.styles) ? `This is a Premium site: ${premiumLabel(ctx.styles).replace(/^Premium · /, '')}, one site in one art direction. Decide the whole first: ${[has('cinematic') && videoSearchOn() ? 'the film\'s look (set_cinema_look)' : '', has('depth') ? 'the depth world (set_depth_world)' : ''].filter(Boolean).join(' and ') || 'what each style is for'}, in the same palette and mood; then the clips, photos and models; then the pages, giving each style the moments it does best, with calm between.` : '',
-    has('cinematic') ? (videoSearchOn() ? cinemaHint(ctx) : 'This site is cinematic, but video search isn\'t set up here: make its moving moments from photographs (parallax-layers).') : '',
+    isPremiumStyles(ctx.styles) ? `This is a Premium site: ${premiumLabel(ctx.styles).replace(/^Premium · /, '')}, one site in one art direction. Decide the whole first: ${[has('cinematic') && footageOn(ctx.slug) ? 'the film\'s look (set_cinema_look)' : '', has('depth') ? 'the depth world (set_depth_world)' : ''].filter(Boolean).join(' and ') || 'what each style is for'}, in the same palette and mood; then the clips, photos and models; then the pages, giving each style the moments it does best, with calm between.` : '',
+    has('cinematic') ? (videoSearchOn() ? cinemaHint(ctx) : footageOn(ctx.slug) ? `${cinemaHint(ctx)} Stock video search isn't set up here: its clips are the person's own (find_videos shows them); make any other moving moment from photographs (parallax-layers).` : 'This site is cinematic, but video search isn\'t set up here: make its moving moments from photographs (parallax-layers).') : '',
     has('depth') ? depthHint(ctx) : '',
     has('webgl') ? 'This site is 3D WebGL: its 3D moments are drawn live. Where real products tell the story, find and choose 3D models (find_models, choose_model), look at each (look_at_model) and set its parts, looks and hotspots (set_model_details) before the pages that show it; otherwise a scene is drawn in code (scene-3d).' : '',
   ];

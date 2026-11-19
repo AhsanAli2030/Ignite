@@ -6,7 +6,7 @@
 'use client';
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { AnswersBody, Brief, BriefPatch, Coverage, DesignTokens, InterviewEvent, LintItem, LiveEvent, RawEntity, RawRole, RawWorkflow, ScreensPlan, SiteBrief, SiteCoverage, StoredJobEvent } from 'studio-shared';
+import type { AnswersBody, Brief, BriefPatch, Coverage, DesignTokens, InterviewEvent, LintItem, LiveEvent, RawEntity, RawRole, RawWorkflow, ScreensPlan, SiteBrief, SiteCoverage, StoredJobEvent, Style } from 'studio-shared';
 import type { BriefVersion, Container, Job, Message, Project, Settings, SpecNode } from '@/lib/mock/studio/schemas';
 import type { OutboxMessage, SiteAssetView, SiteBriefVersion, SiteView } from '@/lib/mock/studio/site/schemas';
 import { renewSession } from '@/lib/services/session';
@@ -169,8 +169,7 @@ export const useContainers = () => useQuery({ queryKey: keys.containers, queryFn
 export function useCreateProject() {
   const qc = useQueryClient();
   return useMutation({
-    // an app's interview reads the whole description, so only a website sends a depth
-    mutationFn: ({ line, depth, kind = 'APP', source }: { line: string; depth?: 'quick' | 'standard' | 'thorough'; kind?: 'APP' | 'SITE'; source?: { url: string; request: string; permission: boolean } }) => call<Project>('/projects', { method: 'POST', body: JSON.stringify({ line, kind, ...(kind === 'SITE' && depth ? { depth } : {}), ...(source ? { source } : {}) }) }),
+    mutationFn: ({ line, depth, kind = 'APP', source }: { line: string; depth?: 'quick' | 'standard' | 'thorough'; kind?: 'APP' | 'SITE'; source?: { url: string; request: string; permission: boolean } }) => call<Project>('/projects', { method: 'POST', body: JSON.stringify({ line, kind, ...(kind === 'SITE' && source && depth ? { depth } : {}), ...(source ? { source } : {}) }) }),
     onSuccess: () => qc.invalidateQueries({ queryKey: keys.projects }),
   });
 }
@@ -307,6 +306,8 @@ export const useSiteOutbox = (slug: string, enabled = true) =>
   useQuery({ queryKey: siteKeys.outbox(slug), queryFn: () => call<OutboxMessage[]>(`/projects/${slug}/site/outbox`), enabled, refetchInterval: enabled ? 5000 : false });
 
 export type OwnModelView = { key: string; label: string; bytes: number };
+/** An upload of the person's own clip or model, and the part of the kit it added to the brief (film, live 3D), if any. */
+export type OwnUploadView = OwnModelView & { kitAdded?: Style | null };
 
 /** A WebGL site's own 3D models (.glb): the person's products. */
 export const useOwnModels = (slug: string, enabled = true) =>
@@ -321,9 +322,10 @@ export function useUploadOwnModel(slug: string) {
       const res = await authed(`${BASE}/projects/${slug}/site/own-models`, { method: 'POST', body });
       const out = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error((out as { message?: string }).message ?? 'That model couldn’t be uploaded');
-      return out as OwnModelView;
+      return out as OwnUploadView;
     },
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['studio', 'own-models', slug] }),
+    // an upload asks for live 3D: the brief may have changed with it
+    onSuccess: () => Promise.all([qc.invalidateQueries({ queryKey: ['studio', 'own-models', slug] }), qc.invalidateQueries({ queryKey: keys.brief(slug) }), qc.invalidateQueries({ queryKey: keys.project(slug) })]),
   });
 }
 
@@ -347,9 +349,10 @@ export function useUploadOwnVideo(slug: string) {
       const res = await authed(`${BASE}/projects/${slug}/site/own-videos`, { method: 'POST', body });
       const out = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error((out as { message?: string }).message ?? 'That clip couldn’t be uploaded');
-      return out as OwnModelView;
+      return out as OwnUploadView;
     },
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['studio', 'own-videos', slug] }),
+    // an upload asks for film: the brief may have changed with it
+    onSuccess: () => Promise.all([qc.invalidateQueries({ queryKey: ['studio', 'own-videos', slug] }), qc.invalidateQueries({ queryKey: keys.brief(slug) }), qc.invalidateQueries({ queryKey: keys.project(slug) })]),
   });
 }
 

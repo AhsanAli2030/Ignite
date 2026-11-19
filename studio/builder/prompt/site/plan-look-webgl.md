@@ -1,6 +1,6 @@
 # This site is 3D WebGL
 
-The person asked for a 3D WebGL website: live 3D the visitor can handle (a showroom of its products when it sells
+This site uses live 3D, WebGL (the brief's `kit` says what for): live 3D the visitor can handle (a showroom of its products when it sells
 objects, drawn scenes when it doesn't); the kit's WebGL pieces are described with the kit. Direct for it:
 - The design language says how the 3D meets the type: where the words sit against a product or a scene, how large, and
   how the page goes from a 3D moment to the calm sections after it. Products are lit in a studio: say which light suits

@@ -1,6 +1,6 @@
 # This site is 3D WebGL
 
-The person asked for a 3D WebGL website: real 3D, drawn live, that the visitor can handle. Plan it the way the best
+This site uses live 3D, WebGL (chosen for what this organisation needs; the brief's `kit` says what for, in the person's own words when they asked for it): real 3D, drawn live, that the visitor can handle. Plan it the way the best
 3D product studios would, while every page still reads and works.
 
 ## First: is this a showroom?

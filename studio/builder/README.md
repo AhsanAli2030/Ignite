@@ -107,7 +107,12 @@ A project of kind `SITE` runs its own pipeline and shares no runner with an app.
 `docs/superpowers/specs/2026-11-03-studio-websites-design.md`. The API side is `studio/api/src/studio/site/*`; the kit every
 site is copied from is `studio/sitekit` (its reference for the writers is `KIT.md`).
 
-- **`site/interviewer.ts`:** the app interviewer's mechanics over the site Brief. It never invents facts (§16 of the design).
+- **`site/interviewer.ts`:** the app interviewer's mechanics over the site Brief: it reads the whole description, writes the Brief with
+  its own defaults, then finishes or shows one form (`ask_batch`, at most `SITE_MAX_ROUNDS` = 2). No chat, no depth picker. It
+  never invents facts (§16 of the design); a missing one goes to `openQuestions` and is added on the Brief page. It also
+  chooses the site's kit (film, depth, live 3D: `experience` and `kit.why`) generously from what the organisation needs;
+  the person's own words win, heard by code (`studio-shared` kit-choice.ts) and settled by the API each time a form is
+  shown or the interview ends. `--self-test` checks the word rules (docs/superpowers/specs/2026-11-19-studio-one-website-kit-design.md).
 - **`site/invent.ts`, `site/axes.ts`, `site/families.ts`, `site/seed.ts`:** each site gets a design family invented for it,
   which decides how it is built. It declares a structural fingerprint, code refuses one too close to any earlier site on the
   machine, and the rules on written code come from that fingerprint. The ten fixed families are examples and the fallback.

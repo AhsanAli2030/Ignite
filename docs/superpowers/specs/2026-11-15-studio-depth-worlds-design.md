@@ -4,6 +4,10 @@ Date: 2026-11-15. Status: implemented. Extends the 3D Parallax style (`2026-11-1
 that style it is opt-in: a site gets it only when the person picks the **3D Parallax** card on the interview, and
 nothing changes for standard, cinematic or 3D WebGL sites.
 
+> **Who chooses: superseded by `2026-11-19-studio-one-website-kit-design.md`.** There is one kit and no cards: Studio
+> chooses film, depth and live 3D from the organisation's needs, and the person's own words win. The pieces, checks
+> and media described here stand.
+
 ## Why
 The first parallax style had seven pieces, and in practice every depth site came out the same way: a hero of re-cropped
 stock photos, a fly-through, a ring or a stack. There was no way to cut a subject out of a photo, so the stage-set look

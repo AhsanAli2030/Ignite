@@ -3,6 +3,10 @@
 Date: 2026-11-15. Status: implemented; the cinematic style is described in more detail in
 `2026-11-15-studio-cinematic-websites-design.md`.
 
+> **Who chooses: superseded by `2026-11-19-studio-one-website-kit-design.md`.** There is one kit and no cards: Studio
+> chooses film, depth and live 3D from the organisation's needs, and the person's own words win. The pieces, checks
+> and media described here stand.
+
 ## The choice
 
 The website interview shows three style cards (`studio/web/src/components/studio/site/experience.tsx`): **Cinematic**,

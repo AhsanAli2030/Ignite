@@ -5,12 +5,14 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import type { Message as MessageRow, Project as ProjectRow } from '../prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
-import { INTERVIEWER_ENTRY, REPO, claudeChildEnv, claudeProblem } from './paths';
+import { INTERVIEWER_ENTRY, REPO, SITE_INTERVIEWER_ENTRY, claudeChildEnv, claudeProblem } from './paths';
 import { killGroup, spawnGroup } from './proc';
 import { ProjectsService } from './projects.service';
+import { SiteService } from './site/site.service';
 import {
-  APPROVE_AT, MAX_ROUNDS, coverage, formOf, interviewQuestionSchema, isBlocked, lint,
-  type Brief, type BriefPatch, type InterviewEvent, type InterviewQuestion, type ModelSpend,
+  APPROVE_AT, MAX_ROUNDS, SITE_MAX_ROUNDS, SITE_REVIEW_AT, answerUtterances, coverage, formOf, hearKit, interviewQuestionSchema, isBlocked, kitFit, kitWhy, lint,
+  normaliseExperience, partsLabel, sameStyles, settleKit, siteCoverage,
+  type Brief, type BriefPatch, type KitUtterance, type SiteBrief, type InterviewEvent, type InterviewQuestion, type ModelSpend,
 } from './shared';
 import { UsageService } from './usage.service';
 
@@ -21,6 +23,23 @@ const RUN_LIMIT_MS = 300_000;
 export class InterviewError extends Error {}
 
 type Emit = (e: InterviewEvent) => void;
+/** What runs of one interview step saw: whether the interviewer chose the site's kit itself. */
+type RunState = { kitChosen: boolean };
+
+/**
+ * An interviewer's change to a website's brief, as it may be saved: never the person's uploads or the old style flag,
+ * and of the kit record only its reason (what the person's words asked for is code's to hear). Null to drop it.
+ */
+function sitePatch(p: BriefPatch): BriefPatch | null {
+  const top = p.path.split('.')[0];
+  if (top === 'cinematic' || top === 'assets') return null;
+  if (p.path === 'kit') {
+    const why = (p.value as { why?: unknown } | null)?.why;
+    return typeof why === 'string' ? { path: 'kit.why', value: why } : null;
+  }
+  if (top === 'kit' && p.path !== 'kit.why') return null;
+  return p;
+}
 type Ended = { kind: 'questions'; recap: string; questions: InterviewQuestion[] } | { kind: 'finish'; summary: string; decided: string[] };
 /** The events that end what a run shows: the round's form, the end of the interview, or a failure. */
 const FINAL = new Set(['questions', 'interview.done', 'error']);
@@ -69,7 +88,7 @@ export class InterviewService {
     return { stop: () => c.bus.off('event', onEvent), ended: replay.some((e) => FINAL.has(e.type)) };
   }
 
-  constructor(private readonly prisma: PrismaService, private readonly projects: ProjectsService, private readonly usage: UsageService) {}
+  constructor(private readonly prisma: PrismaService, private readonly projects: ProjectsService, private readonly sites: SiteService, private readonly usage: UsageService) {}
 
   ready() {
     return claudeProblem() === null;
@@ -92,16 +111,24 @@ export class InterviewService {
     this.projects.interviewErrors.delete(project.slug);
     await this.projects.briefSettled(project.id);
     try {
+      const state: RunState = { kitChosen: false };
       for (let attempt = 0; attempt < 2; attempt++) {
-        const ended = await this.once(project, emit, signal, attempt);
-        if (ended) return await this.deliver(project, ended, emit);
+        const ended = await this.once(project, emit, signal, attempt, state);
+        if (ended) return await this.deliver(project, ended, emit, state);
         if (signal?.aborted) throw new InterviewError('Stopped.');
       }
       // twice without a form or a finish: a brief that is already buildable is done, anything else is stuck
       const cur = await this.projects.latestBrief(project.id);
-      const brief = cur ? this.projects.briefData(cur) : null;
-      if (brief && coverage(brief).total >= APPROVE_AT && !isBlocked(lint(brief))) {
-        return await this.deliver(project, { kind: 'finish', summary: brief.app.oneLiner, decided: [] }, emit);
+      if (project.kind === 'SITE') {
+        const site = cur ? this.sites.briefData(cur, project.slug) : null;
+        if (site && siteCoverage(site).total >= SITE_REVIEW_AT) {
+          return await this.deliver(project, { kind: 'finish', summary: site.site.oneLiner, decided: [] }, emit, state);
+        }
+      } else {
+        const brief = cur ? this.projects.briefData(cur) : null;
+        if (brief && coverage(brief).total >= APPROVE_AT && !isBlocked(lint(brief))) {
+          return await this.deliver(project, { kind: 'finish', summary: brief.app.oneLiner, decided: [] }, emit, state);
+        }
       }
       throw new InterviewError('Studio couldn’t finish writing the brief. Try again.');
     } catch (e) {
@@ -133,11 +160,11 @@ export class InterviewService {
   }
 
   /** One run of the interviewer; its brief updates are saved before it returns. Null when it ended without a form or a finish. */
-  private async once(project: ProjectRow, emit: Emit, signal: AbortSignal | undefined, attempt: number): Promise<Ended | null> {
+  private async once(project: ProjectRow, emit: Emit, signal: AbortSignal | undefined, attempt: number, state: RunState): Promise<Ended | null> {
     const rows = await this.prisma.message.findMany({ where: { projectId: project.id }, orderBy: { createdAt: 'asc' } });
     const cur = await this.projects.latestBrief(project.id);
     if (!cur) throw new InterviewError('This project has no brief');
-    const brief: Brief = this.projects.briefData(cur);
+    const brief: Brief | SiteBrief = project.kind === 'SITE' ? this.sites.briefData(cur, project.slug) : this.projects.briefData(cur);
     const input = this.inputOf(rows, project);
 
     const dir = mkdtempSync(path.join(tmpdir(), 'studio-interview-'));
@@ -149,15 +176,18 @@ export class InterviewService {
     let failure: string | null = null;
     const stderr: string[] = [];
 
-    const run = spawnGroup('bun', [INTERVIEWER_ENTRY, '--input', file], {
+    const run = spawnGroup('bun', [project.kind === 'SITE' ? SITE_INTERVIEWER_ENTRY : INTERVIEWER_ENTRY, '--input', file], {
       cwd: REPO,
       env: claudeChildEnv(),
       onLine: (line) => {
         let e: Record<string, unknown>;
         try { e = JSON.parse(line); } catch { return; }
         if (e.type === 'brief.patch' && typeof e.path === 'string') {
-          patches.push({ path: e.path, value: e.value });
-          emit({ type: 'brief.patch', path: e.path, value: e.value });
+          const p = project.kind === 'SITE' ? sitePatch({ path: e.path, value: e.value }) : { path: e.path, value: e.value };
+          if (!p) return;
+          if (project.kind === 'SITE' && p.path.split('.')[0] === 'experience') state.kitChosen = true;
+          patches.push(p);
+          emit({ type: 'brief.patch', path: p.path, value: p.value });
         } else if (e.type === 'coverage') {
           emit(e as InterviewEvent);
         } else if (e.type === 'say' && typeof e.text === 'string') {
@@ -205,7 +235,8 @@ export class InterviewService {
     // the brief first, so the form (or the end) is never shown ahead of what it was written against
     if (patches.length) {
       try {
-        await this.projects.writeBrief(project, { patches }, true);
+        if (project.kind === 'SITE') await this.sites.writeBrief(project, { patches });
+        else await this.projects.writeBrief(project, { patches }, true);
       } catch (e) {
         this.log.warn(`could not save the interview's brief updates for ${project.slug}: ${(e as Error).message}`);
       }
@@ -219,12 +250,19 @@ export class InterviewService {
     return got;
   }
 
-  /** The form, or the end of the interview, saved as Studio's message and streamed. */
-  private async deliver(project: ProjectRow, ended: Ended, emit: Emit) {
+  /** The form, or the end of the interview, saved as Studio's message and streamed. A website's kit is settled first. */
+  private async deliver(project: ProjectRow, ended: Ended, emit: Emit, state: RunState) {
+    if (project.kind === 'SITE') {
+      try {
+        await this.settleKit(project, state.kitChosen, emit);
+      } catch (e) {
+        this.log.warn(`could not settle the kit for ${project.slug}: ${(e as Error).message}`);
+      }
+    }
     if (ended.kind === 'questions') {
       const asked = await this.prisma.message.findMany({ where: { projectId: project.id, role: 'STUDIO' }, select: { form: true } });
       const batch = asked.filter((m) => formOf({ role: 'STUDIO', form: m.form })?.kind === 'questions').length + 1;
-      if (batch <= MAX_ROUNDS) {
+      if (batch <= (project.kind === 'SITE' ? SITE_MAX_ROUNDS : MAX_ROUNDS)) {
         const recap = ended.recap.trim();
         const intro = ended.questions.length === 1 ? 'One thing only you can decide.' : 'A few things only you can decide.';
         const msg = await this.projects.addMessage(project.id, {
@@ -245,8 +283,47 @@ export class InterviewService {
     return msg;
   }
 
+  /**
+   * A website's kit (film, depth, live 3D), settled each time its interview shows a form or ends: the person's words not
+   * heard yet (each interview message once, in order), Studio's choice (the interviewer's, or the usual parts for this
+   * kind of organisation when nothing was chosen yet), and the rule that the person's words win.
+   */
+  private async settleKit(project: ProjectRow, chosen: boolean, emit: Emit) {
+    const cur = await this.projects.latestBrief(project.id);
+    if (!cur) return;
+    const brief = this.sites.briefData(cur, project.slug);
+    const rows = await this.prisma.message.findMany({ where: { projectId: project.id }, orderBy: { createdAt: 'asc' } });
+    const done = new Set(brief.kit.heard);
+    const asked = new Map<string, InterviewQuestion[]>();
+    const fresh: { id: string; said: KitUtterance[] }[] = [];
+    for (const m of rows) {
+      const f = formOf(m);
+      if (f?.kind === 'questions') asked.set(m.id, f.questions);
+      if (m.role !== 'PERSON' || done.has(m.id)) continue;
+      if (f?.kind === 'answers') fresh.push({ id: m.id, said: answerUtterances(asked.get(f.questionsId) ?? [], f.answers, f.note) });
+      else if (!f) fresh.push({ id: m.id, said: [{ text: m.text }] });
+    }
+    const heard = hearKit(brief.kit, fresh.flatMap((x) => x.said));
+    const fit = kitFit(brief, rows.find((m) => m.role === 'PERSON')?.text ?? '');
+    const fromFit = !brief.kit.decided && !chosen;
+    const choice = fromFit ? normaliseExperience([...fit.parts, ...brief.experience]) : brief.experience;
+    const parts = settleKit(choice, heard);
+    // the interviewer's reason stands when its choice did; the usual parts have their own; anything else, code says why
+    const why = !fromFit && brief.kit.why.trim() && sameStyles(parts, brief.experience) ? brief.kit.why.trim()
+      : fromFit && sameStyles(parts, fit.parts) && !heard.said.length ? `${fit.why.charAt(0).toUpperCase()}${fit.why.slice(1)}.`
+      : kitWhy(parts, heard);
+    const kit = { ...heard, why, decided: true, heard: [...brief.kit.heard, ...fresh.map((x) => x.id)] };
+    const moved = !sameStyles(parts, brief.experience);
+    if (!moved && JSON.stringify(kit) === JSON.stringify(brief.kit)) return;
+    const patches: BriefPatch[] = [...(moved ? [{ path: 'experience', value: parts }] : []), { path: 'kit', value: kit }];
+    await this.sites.writeBrief(project, { patches });
+    for (const p of patches) emit({ type: 'brief.patch', path: p.path, value: p.value });
+    emit({ type: 'noted', text: parts.length ? `The kit: ${partsLabel(parts)}` : 'The kit: the ordinary moves only' });
+  }
+
   private async summaryOf(project: ProjectRow) {
     const cur = await this.projects.latestBrief(project.id);
-    return cur ? this.projects.briefData(cur).app.oneLiner : null;
+    if (!cur) return null;
+    return project.kind === 'SITE' ? this.sites.briefData(cur, project.slug).site.oneLiner : this.projects.briefData(cur).app.oneLiner;
   }
 }

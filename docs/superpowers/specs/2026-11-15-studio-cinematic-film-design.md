@@ -4,6 +4,10 @@ Date: 2026-11-15. Status: implemented. Extends the Cinematic style (`2026-11-15-
 `2026-11-15-studio-website-styles-design.md`). It is opt-in: only a site whose person picks **Cinematic** on the
 interview gets it. Nothing changes for standard, 3D parallax or 3D WebGL sites.
 
+> **Who chooses: superseded by `2026-11-19-studio-one-website-kit-design.md`.** There is one kit and no cards: Studio
+> chooses film, depth and live 3D from the organisation's needs, and the person's own words win. The pieces, checks
+> and media described here stand.
+
 ## Why
 The first Cinematic style had four pieces, and every cinematic site used the same two: a video band and a
 scroll-played clip. Its footage had problems:

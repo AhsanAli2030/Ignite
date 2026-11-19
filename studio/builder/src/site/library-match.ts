@@ -6,7 +6,7 @@
  */
 import { tool } from '@anthropic-ai/claude-agent-sdk';
 import { z } from 'zod';
-import { normaliseExperience, sameStyles, stylesOf, type SiteAsset, type SiteBrief } from 'studio-shared';
+import { normaliseExperience, stylesOf, type SiteAsset, type SiteBrief } from 'studio-shared';
 import { abort, def, reply, run, type Agent } from '../agent.ts';
 import { log } from '../events.ts';
 import { fingerprintText, different, type Fingerprint } from './axes.ts';
@@ -59,9 +59,12 @@ export function eligible(slug: string, brief: SiteBrief, assets: SiteAsset[], op
   const drawn = (f: Fingerprint) => f.pictures === 'drawn-only' || f.pictures === 'type-only';
   const list = all.filter((c) => {
     if (tried.has(c.id)) return false;
-    // a design made for some styles is only for a site with the same set, and such a site only gets those
+    // a design made for some parts of the kit serves a site that uses at least those (its plan adds the rest); a site
+    // with film or depth is made of pictures, so a design that draws everything in code or in type can't carry it
     const card = c.system?.card;
-    if (!sameStyles(normaliseExperience(card?.experience ?? (card?.cinematic ? 'cinematic' : null)), stylesOf(brief))) return false;
+    const parts = stylesOf(brief);
+    if (!normaliseExperience(card?.experience ?? (card?.cinematic ? 'cinematic' : null)).every((x) => parts.includes(x))) return false;
+    if ((parts.includes('cinematic') || parts.includes('depth')) && drawn(c.fingerprint)) return false;
     if (c.kind === 'builtin' && !builtinsOn()) return false;
     // a structure already used `cap` times lately rests (the site it came from counts as a use)
     if (past.filter((p) => different(c.fingerprint, p) < TOO_CLOSE).length >= cap) return false;

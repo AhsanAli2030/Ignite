@@ -1,9 +1,9 @@
 
 ## Premium: several styles on one site
 
-The person chose two or three styles for this site, so it is **Premium**: one site that uses each chosen style where it
-lands best, not three sites stacked on each other. Each style's pieces follow below, with their own rules, and those
-rules all still hold. This part says how they live together.
+This site uses two or three of the kit's heavy parts, so it is **Premium**: one site that uses each part where it lands
+best, not three sites stacked on each other. Each part's pieces follow below, with their own rules, and those rules all
+still hold. This part says how they live together.
 
 **What each style is for**
 - **Film** (Cinematic): openings, atmosphere, acts, endings. The feeling of the place and its people, in motion.

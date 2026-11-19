@@ -1,12 +1,14 @@
 'use client';
 
 /**
- * A 3D WebGL site's own product models: the person uploads .glb files of their real products, and the Plan uses them
- * first (Studio compresses and renders each one). Shown on the interview only once the 3D WebGL style is chosen.
+ * The person's own 3D models: .glb files of their real products, which the Plan uses first (Studio compresses and
+ * renders each one; a site with depth also takes them apart). Always on offer: uploading one asks for live 3D, so a site
+ * without it gets it (a new brief version once the brief is approved).
  */
 import { useRef } from 'react';
 import { Box, Loader2, Plus, X } from 'lucide-react';
 import { toast } from 'sonner';
+import { PART_LABEL } from 'studio-shared';
 import { useOwnModels, useRemoveOwnModel, useUploadOwnModel } from '@/lib/studio/api';
 import { cn } from '@/lib/utils';
 
@@ -18,7 +20,8 @@ export function OwnModels({ slug, className }: { slug: string; className?: strin
   const pick = async (files: FileList | null) => {
     for (const f of Array.from(files ?? [])) {
       try {
-        await upload.mutateAsync({ file: f, label: f.name.replace(/\.[^.]+$/, '') });
+        const out = await upload.mutateAsync({ file: f, label: f.name.replace(/\.[^.]+$/, '') });
+        if (out.kitAdded) toast.success(`${PART_LABEL[out.kitAdded]} added to the brief: Studio plans the site with your model`);
       } catch (e) {
         toast.error(e instanceof Error ? e.message : `${f.name} couldn’t be uploaded`);
       }
@@ -44,7 +47,7 @@ export function OwnModels({ slug, className }: { slug: string; className?: strin
         {upload.isPending ? <Loader2 className="size-3.5 motion-safe:animate-spin" /> : <Plus className="size-3.5" />}
         {upload.isPending ? 'Uploading…' : 'Add .glb'}
       </button>
-      {!models.length && <span className="text-faint">Optional: your real products in 3D. Without them, Studio finds models that fit.</span>}
+      {!models.length && <span className="text-faint">Optional: your real products in 3D (.glb, up to 40 MB). A model gives the site live 3D, to turn and zoom.</span>}
     </div>
   );
 }

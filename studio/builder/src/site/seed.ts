@@ -112,8 +112,10 @@ const familyIdOf = (d: Direction) => d.family ?? HOUSE_STYLE;
  * The family for this site. Those close to the best fit make the shortlist, and whichever of them was used longest ago
  * wins; a family that doesn't suit is never picked for the sake of change. Without scores, the one used longest ago.
  */
-export function chooseFamily(scores: Record<string, number>, past: Direction[], avoid?: string): Family {
-  const open = FAMILIES.filter((f) => f.id !== avoid);
+/** `allow`: the families this site can use at all (a site with film or depth needs pictures); all of them when none is left. */
+export function chooseFamily(scores: Record<string, number>, past: Direction[], avoid?: string, allow: (f: Family) => boolean = () => true): Family {
+  const fit = FAMILIES.filter(allow);
+  const open = (fit.length ? fit : FAMILIES).filter((f) => f.id !== avoid);
   const rated = open.map((f) => ({ f, score: scores[f.id] ?? 0 }));
   const best = Math.max(...rated.map((x) => x.score));
   const shortlist = rated.filter((x) => x.score >= best - 2 && (best < 6 || x.score >= 6));

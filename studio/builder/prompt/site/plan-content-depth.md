@@ -1,7 +1,7 @@
 
 # This site is 3D Parallax
 
-The person asked for a 3D parallax website: depth as the page scrolls, like the best parallax sites (a game's drawn
+This site uses depth, 3D parallax (chosen for what this organisation needs; the brief's `kit` says what for, in the person's own words when they asked for it): depth as the page scrolls, like the best parallax sites (a game's drawn
 world, a product page that takes the thing apart, a magazine cover with the subject standing out of it). Plan it that
 way, while every page still reads and works.
 

@@ -10,7 +10,7 @@ import { listening } from '../proc';
 import { ProjectsService } from '../projects.service';
 import { checkSiteUrl, hostOf } from '../site/source-url';
 import { SiteService } from '../site/site.service';
-import { APPROVE_AT, LOOK_REQUEST, SITE_APPROVE_AT, coverage, isBlocked, lint, siteBriefSchema, siteCoverage, siteLint, type JobEvent, type LiveEvent, type LiveJobEvent, type StoredJobEvent } from '../shared';
+import { APPROVE_AT, LOOK_REQUEST, SITE_APPROVE_AT, coverage, isBlocked, lateAsk, lint, partsSentence, siteBriefSchema, siteCoverage, siteLint, type JobEvent, type LiveEvent, type LiveJobEvent, type StoredJobEvent } from '../shared';
 import { UsageService } from '../usage.service';
 import { resumeInfo, simplifiedOf } from './stop-reason';
 
@@ -267,6 +267,24 @@ export class JobsService {
     return { brief: this.projects.briefVersionView(brief), job: this.view(job, p.slug) };
   }
 
+  /**
+   * A website change that needs a part of the kit (film, depth, live 3D) the site was planned without: refused at once
+   * with where to ask for it (the Brief, then a new plan), instead of an edit that can't use what isn't there.
+   */
+  private async refuseLateAsk(p: { id: string; slug: string; kind: string }, text: string, briefVersion: number, stage: 'plan' | 'built') {
+    if (p.kind !== 'SITE' || text === LOOK_REQUEST || text.startsWith('Undo: ')) return;
+    const row = await this.prisma.brief.findFirst({ where: { projectId: p.id, version: briefVersion } });
+    if (!row) return;
+    const late = lateAsk(text, this.sites.briefData(row, p.slug).experience, stage);
+    if (!late) return;
+    // planned again with it but not built yet: the new plan is the way
+    const newer = await this.prisma.brief.findFirst({ where: { projectId: p.id, approvedAt: { not: null }, version: { gt: briefVersion } }, orderBy: { version: 'desc' } });
+    if (newer && late.missing.every((x) => this.sites.briefData(newer, p.slug).experience.includes(x))) {
+      throw new BadRequestException(`The new plan has ${partsSentence(late.missing)}: approve it on the Plan page, and Studio builds the site with it.`);
+    }
+    throw new BadRequestException(late.message);
+  }
+
   /** A change to the spec in the person's words: a Spec job that edits the spec on disk. */
   async editSpec(user: AuthUser, slug: string, prompt: string) {
     const p = await this.projects.find(user, slug);
@@ -279,6 +297,7 @@ export class JobsService {
       if (await this.prisma.buildJob.count({ where: { projectId: p.id, kind: 'BUILD', status: 'PASSED' } })) {
         throw new BadRequestException('This site is built: ask for changes in the Preview, where you can see them land.');
       }
+      await this.refuseLateAsk(p, text, brief.version, 'plan');
     } else if (!existsSync(path.join(SPECS, p.slug, `${p.slug}.manifest.json`))) throw new BadRequestException('There is no spec to change yet');
     await this.assertIdle(p.id);
     const job = await this.queue(p.id, brief.version, 'SPEC', text.slice(0, 4000));
@@ -325,6 +344,7 @@ export class JobsService {
     const pagePath = page?.trim().split(/[?#]/)[0] || null;
     if (pagePath && !/^\/[^\s\u0000-\u001f]*$/.test(pagePath)) throw new BadRequestException('The page must be a path in the app, like /orders');
     const build = await this.liveBuild(p.id);
+    await this.refuseLateAsk(p, text, build.briefVersion, 'built');
     await this.assertIdle(p.id);
     const job = await this.queue(p.id, build.briefVersion, 'CHANGE', text.slice(0, 4000), null, pagePath?.slice(0, 190));
     await this.projects.touch(p.id);
@@ -350,6 +370,8 @@ export class JobsService {
     await this.assertIdle(j.projectId);
     const brief = await this.prisma.brief.findFirst({ where: { projectId: j.projectId, approvedAt: { not: null } }, orderBy: { version: 'desc' } });
     if (!brief) throw new BadRequestException('Approve the brief before building');
+    // a website's change that failed for want of a part (asked before this check existed) would only fail again
+    if (j.prompt && (j.kind === 'SPEC' || j.kind === 'CHANGE')) await this.refuseLateAsk(j.project, j.prompt, j.kind === 'SPEC' ? brief.version : j.briefVersion, j.kind === 'SPEC' ? 'plan' : 'built');
     // Build again starts over: a BUILD's `ref` means "continue that one", which only Continue from here asks for
     const job = await this.queue(j.projectId, brief.version, j.kind, j.prompt, j.kind === 'BUILD' ? null : j.ref, j.pagePath);
     await this.projects.touch(j.projectId);

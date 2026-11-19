@@ -1,6 +1,6 @@
-import { Body, Controller, Delete, Get, HttpCode, HttpException, HttpStatus, Logger, NotFoundException, Param, Patch, Post, Query, Req, Res, UploadedFile, UseInterceptors } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, HttpException, HttpStatus, Logger, NotFoundException, Param, Patch, Post, Query, Res, UploadedFile, UseInterceptors } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
-import type { Request, Response } from 'express';
+import type { Response } from 'express';
 import { createReadStream, existsSync } from 'node:fs';
 import type { Project as ProjectRow } from '../prisma/client';
 import { CurrentUser, type AuthUser } from '../common/decorators/current-user.decorator';
@@ -10,7 +10,6 @@ import { JobsService } from './jobs/jobs.service';
 import { PreviewService } from './preview.service';
 import { ProjectsService } from './projects.service';
 import { answersBodySchema } from './shared';
-import { SITE_FIRST_QUESTION, SiteInterviewService } from './site/site-interview.service';
 import { SiteService } from './site/site.service';
 import { checkSiteUrl } from './site/source-url';
 import { SpecService } from './spec.service';
@@ -30,7 +29,6 @@ export class ProjectsController {
     private readonly preview: PreviewService,
     private readonly usage: UsageService,
     private readonly sites: SiteService,
-    private readonly siteInterview: SiteInterviewService,
   ) {}
 
   /** A website's own routes answer only for a website. */
@@ -61,8 +59,8 @@ export class ProjectsController {
       return this.projects.get(user, site.slug);
     }
     const kind = body?.kind === 'SITE' ? 'SITE' : 'APP';
-    // an app's interview reads the whole description: no depth to pick (a website keeps its own)
-    const p = await this.projects.create(user, typeof body?.line === 'string' ? body.line : '', kind === 'SITE' ? body?.depth : undefined, kind);
+    // an interview reads the whole description: no depth to pick
+    const p = await this.projects.create(user, typeof body?.line === 'string' ? body.line : '', undefined, kind);
     if (kind === 'APP' && body?.interview === false) {
       // a brief supplied directly (the bench): no interview to run
       await this.projects.addMessage(p.id, { role: 'STUDIO', text: 'Brief supplied directly.', form: { kind: 'done', summary: '', decided: [] } });
@@ -73,38 +71,13 @@ export class ProjectsController {
     return this.projects.get(user, p.slug);
   }
 
-  /**
-   * An app: Studio reads the description and writes the brief, then shows one form of questions or finishes. A
-   * website: the opening question with Claude, or the fixed one when Claude can't answer in time.
-   */
+  /** Studio reads the description and writes the brief, then shows one form of questions or finishes (an app or a website). */
   private async openInterview(p: ProjectRow) {
-    if (p.kind !== 'SITE') {
-      try {
-        await this.interview.run(p);
-      } catch (e) {
-        // the page shows the stalled interview with the reason and a Try again
-        this.log.warn(`the interview for ${p.slug} stalled: ${(e as Error).message}`);
-      } finally {
-        this.projects.thinking.delete(p.slug);
-      }
-      return;
-    }
     try {
-      if (this.interview.ready()) {
-        const ctrl = new AbortController();
-        const timer = setTimeout(() => ctrl.abort(), 90_000);
-        try {
-          await this.siteInterview.turn(p, () => undefined, ctrl.signal);
-          return;
-        } catch {
-          /* fall back to the fixed first question */
-        } finally {
-          clearTimeout(timer);
-        }
-      }
-      await this.projects.addMessage(p.id, { role: 'STUDIO', ...SITE_FIRST_QUESTION });
+      await this.interview.run(p);
     } catch (e) {
-      this.log.warn(`could not open the interview for ${p.slug}: ${(e as Error).message}`);
+      // the page shows the stalled interview with the reason and a Try again
+      this.log.warn(`the interview for ${p.slug} stalled: ${(e as Error).message}`);
     } finally {
       this.projects.thinking.delete(p.slug);
     }
@@ -125,30 +98,8 @@ export class ProjectsController {
     return this.projects.messages(user, slug);
   }
 
-  /** One website interview turn, streamed as server-sent InterviewEvents. An app answers its form at :slug/answers. */
-  @Post(':slug/messages')
-  async answer(@CurrentUser() user: AuthUser, @Param('slug') slug: string, @Body() body: Record<string, unknown>, @Req() req: Request, @Res() res: Response) {
-    const p = await this.projects.find(user, slug);
-    if (p.kind !== 'SITE') throw new HttpException('This interview takes its answers as one form', HttpStatus.BAD_REQUEST);
-    const text = typeof body?.text === 'string' ? body.text.trim() : '';
-    if (!text) throw new HttpException('Write an answer first', HttpStatus.BAD_REQUEST);
-    if (!this.interview.ready()) throw new HttpException(claudeProblem() ?? 'Claude isn’t available', HttpStatus.SERVICE_UNAVAILABLE);
-    await this.projects.answer(p.id, text.slice(0, 8000));
-    const sse = openSse(res);
-    const ctrl = new AbortController();
-    sse.onClose(() => ctrl.abort());
-    try {
-      await this.siteInterview.turn(p, (e) => sse.send(e), ctrl.signal);
-    } catch (e) {
-      sse.send({ type: 'error', message: e instanceof InterviewError ? e.message : 'The interview stopped unexpectedly. Send your answer again.' });
-    } finally {
-      sse.end();
-    }
-    void req;
-  }
-
   /**
-   * An app interview, live: what the current run has shown so far (a page that opens or reloads mid-run catches up),
+   * An interview, live: what the current run has shown so far (a page that opens or reloads mid-run catches up),
    * then each event as it comes, as server-sent InterviewEvents. Ends with the round's form, the end of the interview
    * or a failure; at once when nothing is running.
    */
@@ -179,7 +130,6 @@ export class ProjectsController {
   @HttpCode(200)
   async answers(@CurrentUser() user: AuthUser, @Param('slug') slug: string, @Body() body: Record<string, unknown>) {
     const p = await this.projects.find(user, slug);
-    if (p.kind === 'SITE') throw new HttpException('A website’s interview takes one answer at a time', HttpStatus.BAD_REQUEST);
     const parsed = answersBodySchema.safeParse(body ?? {});
     if (!parsed.success) throw new HttpException('Those answers don’t fit the questions', HttpStatus.BAD_REQUEST);
     if (this.projects.thinking.has(p.slug)) throw new HttpException('Studio is already working on this brief', HttpStatus.CONFLICT);
@@ -200,7 +150,7 @@ export class ProjectsController {
   @HttpCode(200)
   async retryInterview(@CurrentUser() user: AuthUser, @Param('slug') slug: string) {
     const p = await this.projects.find(user, slug);
-    if (p.kind === 'SITE') throw new NotFoundException('This project isn’t an app');
+    if (p.kind === 'SITE' && (await this.projects.get(user, slug)).source) throw new NotFoundException('This website was read from an address: it has no interview to retry');
     if (this.projects.thinking.has(p.slug)) throw new HttpException('Studio is already working on this brief', HttpStatus.CONFLICT);
     if (!this.interview.ready()) throw new HttpException(claudeProblem() ?? 'Claude isn’t available', HttpStatus.SERVICE_UNAVAILABLE);
     const state = await this.projects.interviewState(p);
@@ -288,7 +238,7 @@ export class ProjectsController {
     createReadStream(abs).pipe(res);
   }
 
-  /** A WebGL site's own 3D models (.glb): the person's products, which the Plan uses first. */
+  /** The person's own 3D models (.glb): their products, which the Plan uses first. Uploading one asks for live 3D. */
   @Get(':slug/site/own-models')
   async ownModels(@CurrentUser() user: AuthUser, @Param('slug') slug: string) {
     return this.sites.ownModels(await this.site(user, slug)).map(({ key, label, bytes }) => ({ key, label, bytes }));
@@ -297,7 +247,9 @@ export class ProjectsController {
   @Post(':slug/site/own-models')
   @UseInterceptors(FileInterceptor('file', { limits: { fileSize: 48 * 1024 * 1024, files: 1 } }))
   async addOwnModel(@CurrentUser() user: AuthUser, @Param('slug') slug: string, @UploadedFile() file: { originalname: string; size: number; buffer: Buffer } | undefined, @Body() body: Record<string, unknown>) {
-    return this.sites.addOwnModel(await this.site(user, slug), file, body ?? {});
+    const p = await this.site(user, slug);
+    const added = this.sites.addOwnModel(p, file, body ?? {});
+    return { ...added, kitAdded: await this.sites.uploadAsks(p, 'webgl', added.label) };
   }
 
   @Delete(':slug/site/own-models/:key')
@@ -305,7 +257,7 @@ export class ProjectsController {
     return this.sites.removeOwnModel(await this.site(user, slug), key);
   }
 
-  /** A cinematic site's own clips (.mp4 / .mov): the person's real footage, which the Plan offers first. */
+  /** The person's own clips (.mp4 / .mov): their real footage, which the Plan offers first. Uploading one asks for film. */
   @Get(':slug/site/own-videos')
   async ownVideos(@CurrentUser() user: AuthUser, @Param('slug') slug: string) {
     return this.sites.ownVideos(await this.site(user, slug)).map(({ key, label, bytes }) => ({ key, label, bytes }));
@@ -314,7 +266,9 @@ export class ProjectsController {
   @Post(':slug/site/own-videos')
   @UseInterceptors(FileInterceptor('file', { limits: { fileSize: 210 * 1024 * 1024, files: 1 } }))
   async addOwnVideo(@CurrentUser() user: AuthUser, @Param('slug') slug: string, @UploadedFile() file: { originalname: string; size: number; buffer: Buffer } | undefined, @Body() body: Record<string, unknown>) {
-    return this.sites.addOwnVideo(await this.site(user, slug), file, body ?? {});
+    const p = await this.site(user, slug);
+    const added = this.sites.addOwnVideo(p, file, body ?? {});
+    return { ...added, kitAdded: await this.sites.uploadAsks(p, 'cinematic', added.label) };
   }
 
   @Delete(':slug/site/own-videos/:key')

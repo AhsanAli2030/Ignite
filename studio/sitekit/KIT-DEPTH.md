@@ -1,8 +1,8 @@
 
 ## 3D parallax pieces
 
-The person chose **3D Parallax** for this site: depth as the page scrolls. These pieces exist only on a site whose
-person chose it. They are built from real 3D transforms (perspective and depth), SVG and canvas, never WebGL: through
+This site uses **depth** (3D Parallax): depth as the page scrolls. These pieces exist only on a site that uses depth.
+They are built from real 3D transforms (perspective and depth), SVG and canvas, never WebGL: through
 them a model is pictures of it that Studio rendered (its parts, a turn). Only on a site that is also 3D WebGL do the
 WebGL pieces show the same model live. Each owns its 3D wrappers: never put `overflow-hidden`, `filter`, `opacity`,
 `blur`, `clip-path`, `mask`, `mix-blend-*` or `backdrop-*` classes on them or on their direct wrapper (any of those

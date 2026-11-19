@@ -6,11 +6,12 @@ import { use, useEffect, useMemo, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { ArrowRight, Check, Loader2, PanelRightOpen, RotateCcw } from 'lucide-react';
 import { toast } from 'sonner';
-import { DIMENSIONS, STAGES, applyPatch, coverage, type AnswersBody, type Brief, type DimensionKey, type MessageForm } from 'studio-shared';
+import { DIMENSIONS, STAGES, applyPatch, applySitePatch, coverage, siteCoverage, type AnswersBody, type Brief, type MessageForm, type SiteBrief } from 'studio-shared';
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
 import { BriefOutline, dimensionOfPath } from '@/components/studio/interview/brief-outline';
 import { SiteExplore } from '@/components/studio/site/explore';
-import { SiteInterview } from '@/components/studio/site/interview';
+import { SiteInterviewExtras } from '@/components/studio/site/interview';
+import { SiteBriefOutline, siteDimensionOfPath } from '@/components/studio/site/outline';
 import { ArrivingQuestions, QuestionForm, clearAnswersDraft } from '@/components/studio/interview/question-form';
 import { useInterviewStream, type LiveInterview } from '@/components/studio/interview/use-interview-stream';
 import { Dots, Ghost } from '@/components/studio/primitives';
@@ -43,13 +44,13 @@ function Exchange({ m, latest }: { m: Message; latest: boolean }) {
   );
 }
 
-/** A website's interview is its own (site Brief, uploads); an app's is below. */
+/** A website read from an address is explored; an app, or a website described in words, is interviewed below. */
 export default function InterviewPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = use(params);
   const { data: project } = useProject(slug);
   if (!project) return <div className="space-y-8">{[0, 1, 2].map((i) => <div key={i} className="space-y-2"><Ghost className="h-3 w-16" /><Ghost className="h-7 w-full max-w-xl" /></div>)}</div>;
   if (project.kind !== 'SITE') return <AppInterview slug={slug} />;
-  return project.source ? <SiteExplore slug={slug} /> : <SiteInterview slug={slug} />;
+  return project.source ? <SiteExplore slug={slug} /> : <AppInterview slug={slug} />;
 }
 
 
@@ -161,7 +162,8 @@ function AppInterview({ slug }: { slug: string }) {
   const { data: messages, isLoading } = useMessages(slug, working);
   const { data: briefView } = useBrief(slug);
   const retry = useRetryInterview(slug);
-  const [flashing, setFlashing] = useState<Set<DimensionKey>>(new Set());
+  const isSite = project?.kind === 'SITE';
+  const [flashing, setFlashing] = useState<Set<string>>(new Set());
   const endRef = useRef<HTMLDivElement>(null);
   // the brief opens by itself only when this visit saw Studio finish it (never on coming back to a finished interview)
   const sawWork = useRef(false);
@@ -175,13 +177,15 @@ function AppInterview({ slug }: { slug: string }) {
 
   // the brief as the run is writing it: the saved one with the run's changes on top
   const brief = useMemo(() => {
-    const base = briefView?.data ?? null;
+    const base = (briefView?.data ?? null) as Brief | SiteBrief | null;
     if (!base || !live.patches.length) return base;
     let b = base;
-    for (const p of live.patches) { try { b = applyPatch(b, p); } catch { /* a change the saved brief already has */ } }
+    for (const p of live.patches) {
+      try { b = isSite ? applySitePatch(b as SiteBrief, p) : applyPatch(b as Brief, p); } catch { /* a change the saved brief already has */ }
+    }
     return b;
-  }, [briefView?.data, live.patches]);
-  const cov = useMemo(() => (brief ? coverage(brief) : null), [brief]);
+  }, [briefView?.data, live.patches, isSite]);
+  const cov = useMemo(() => (brief ? (isSite ? siteCoverage(brief as SiteBrief) : coverage(brief as Brief)) : null), [brief, isSite]);
   const readonly = project && !['DRAFTING', 'READY'].includes(project.status) && project.status !== 'FAILED';
 
   useEffect(() => { if (working) sawWork.current = true; }, [working]);
@@ -191,11 +195,11 @@ function AppInterview({ slug }: { slug: string }) {
   useEffect(() => {
     const fresh = live.patches.slice(flashed.current);
     flashed.current = live.patches.length;
-    for (const d of new Set(fresh.map((p) => dimensionOfPath(p.path)))) {
+    for (const d of new Set(fresh.map((p) => (isSite ? siteDimensionOfPath(p.path) : dimensionOfPath(p.path))))) {
       setFlashing((s) => new Set(s).add(d));
       setTimeout(() => setFlashing((s) => { const n = new Set(s); n.delete(d); return n; }), 1300);
     }
-  }, [live.patches]);
+  }, [live.patches, isSite]);
   useEffect(() => { if (!working) flashed.current = 0; }, [working]);
 
   // when a background run ends, fetch what it wrote
@@ -239,7 +243,9 @@ function AppInterview({ slug }: { slug: string }) {
   const firstPerson = shown.findIndex((m) => m.role === 'PERSON');
   const opening = firstPerson >= 0 ? shown[firstPerson].text : project.oneLiner ?? '';
   const answersFor = (id: string) => shown.map((m) => m.form).find((f): f is Extract<MessageForm, { kind: 'answers' }> => f?.kind === 'answers' && f.questionsId === id);
-  const outline = <BriefOutline slug={slug} brief={brief} cov={cov} flashing={flashing} legacy={state === 'legacy'} />;
+  const outline = isSite
+    ? <SiteBriefOutline slug={slug} brief={brief as SiteBrief} cov={cov as ReturnType<typeof siteCoverage>} flashing={flashing as Set<never>} live={working} />
+    : <BriefOutline slug={slug} brief={brief as Brief} cov={cov as ReturnType<typeof coverage>} flashing={flashing as Set<never>} legacy={state === 'legacy'} />;
   const latest = shown[shown.length - 1];
 
   return (
@@ -329,6 +335,8 @@ function AppInterview({ slug }: { slug: string }) {
             </li>
           )}
         </ol>
+
+        {isSite && !readonly && !working && state !== 'stalled' && <SiteInterviewExtras slug={slug} brief={brief as SiteBrief} disabled={sent} className="mt-10" />}
 
         {readonly && (
           <div className="mt-12 border-t border-border pt-6 text-[0.9375rem] text-muted-foreground">

@@ -22,8 +22,8 @@ export const MOTION_EFFECTS = [
 ] as const;
 
 /**
- * The cinematic pieces, by id: only on a site whose brief is cinematic (the person asked for it), and never in a
- * design family's moves, so a site without it is planned exactly as before.
+ * The cinematic pieces, by id: only on a site whose brief uses film (chosen from its needs; the person's words win),
+ * and never in a design family's moves, so a site without film is planned with the ordinary moves only.
  */
 export const CINEMATIC_EFFECTS = [
   'video', 'video-band', 'parallax-layers', 'scroll-video',

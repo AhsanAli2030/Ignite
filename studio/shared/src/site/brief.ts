@@ -15,9 +15,10 @@ export const IMAGERY = ['photography', 'illustration', 'abstract', 'typographic'
 export const MOTION_LEVELS = ['calm', 'lively', 'bold'] as const;
 export const ASSET_KINDS = ['logo', 'photo'] as const;
 /**
- * The site's styles: none, one or several of cinematic (video), depth (3D parallax, no WebGL) and webgl (three.js
- * scenes). Only the person chooses them, with the cards on the interview (never an agent). With none a site is made
- * exactly as before; with one, that style's site; with two or three, a Premium site that choreographs them together.
+ * The kit's heavy parts a site uses: none, one or several of cinematic (film), depth (3D parallax, no WebGL) and webgl
+ * (three.js scenes). One kit for every site: Studio chooses the parts from what the organisation needs, and the
+ * person's own words win (`kit` below, and ./kit-choice.ts). With none a site uses only the ordinary moves; with one,
+ * that part's pieces; with two or three, a Premium site that choreographs them together.
  */
 export const STYLE_IDS = ['cinematic', 'depth', 'webgl'] as const;
 export type Style = (typeof STYLE_IDS)[number];
@@ -103,6 +104,36 @@ export const siteSourceSchema = z.object({
   skipped: z.array(z.string()).default([]),
 });
 
+const styleList = z.array(z.enum(STYLE_IDS)).default([]).transform(normaliseExperience);
+
+/** One clause of the person's that said something about the kit, quoted on the Brief page. */
+export const siteKitSaidSchema = z.object({
+  text: z.string(),
+  ask: styleList,
+  refuse: styleList,
+  plain: z.boolean().default(false),
+});
+
+/**
+ * Why the site uses the parts it does, and what the person's own words asked for or ruled out. `why` is the
+ * interviewer's (or code's, when the person's words changed the parts); everything else only code writes
+ * (studio-shared kit-choice.ts): the latest word on each part wins, and `plain` keeps only what they asked for.
+ */
+export const siteKitSchema = z.object({
+  /** One or two plain sentences: what each part is for on this site. */
+  why: z.string().default(''),
+  asked: styleList,
+  refused: styleList,
+  /** They asked for a plain site ("keep it simple"): nothing Studio adds. */
+  plain: z.boolean().default(false),
+  said: z.array(siteKitSaidSchema).default([]),
+  /** Studio has chosen the parts (the interview, or an Explore); before that an empty list means "not chosen yet". */
+  decided: z.boolean().default(false),
+  /** The interview messages already heard, so each is heard once. */
+  heard: z.array(z.string()).default([]),
+});
+export const EMPTY_SITE_KIT = { why: '', asked: [], refused: [], plain: false, said: [], decided: false, heard: [] };
+
 /**
  * A brief saved before the styles were a list: one string ('standard', 'depth', …), or older still `cinematic: true`.
  * Every shape reads as the list.
@@ -160,10 +191,13 @@ export const siteBriefSchema = z.preprocess(withExperience, z.object({
   motion: z.object({ level: z.enum(MOTION_LEVELS).default('lively'), ideas: z.array(z.string()).default([]) }).default({ level: 'lively', ideas: [] }),
   seo: z.object({ title: z.string().default(''), description: z.string().default('') }).default({ title: '', description: '' }),
   openQuestions: z.array(z.string()).default([]),
-  experience: z.array(z.enum(STYLE_IDS)).default([]).transform(normaliseExperience),
+  /** The kit's heavy parts this site uses (see STYLE_IDS); `kit` says why, and what the person said about them. */
+  experience: styleList,
+  kit: siteKitSchema.default(EMPTY_SITE_KIT),
 }));
 
 export type SiteBrief = z.infer<typeof siteBriefSchema>;
+export type SiteKit = z.infer<typeof siteKitSchema>;
 export type SitePage = z.infer<typeof sitePageSchema>;
 export type SiteForm = z.infer<typeof siteFormSchema>;
 export type SiteFormField = z.infer<typeof siteFormFieldSchema>;

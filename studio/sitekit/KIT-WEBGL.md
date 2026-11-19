@@ -1,8 +1,8 @@
 
 ## 3D WebGL pieces
 
-The person chose **3D WebGL** for this site: real 3D, drawn live with three.js. These pieces exist only on a site whose
-person chose it; three.js itself is never imported (the kit draws it). Every piece loads its 3D only when it nears the
+This site uses **live 3D** (3D WebGL): real 3D, drawn live with three.js. These pieces exist only on a site that uses
+live 3D; three.js itself is never imported (the kit draws it). Every piece loads its 3D only when it nears the
 screen, takes the site's own colours, and has a still in the server's HTML: a glow for a drawn scene, the model's render
 for a model, with its words, features and colourways as real text and buttons. Without WebGL or JavaScript that still is
 what shows. The pieces that show a product are **handled by the visitor**: dragged (or swiped sideways) to turn, pinched

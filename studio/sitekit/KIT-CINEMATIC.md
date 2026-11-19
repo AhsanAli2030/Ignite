@@ -1,7 +1,7 @@
 
 ## Cinematic pieces
 
-The person chose **Cinematic** for this site: film. These pieces exist only on a site whose person chose it. Its clips
+This site uses **film** (Cinematic). These pieces exist only on a site that uses film. Its clips
 are `video:<key>` (chosen by the plan, cut to their best seconds, graded in one look, looped, framed upright for phones,
 encoded small); never write a raw `<video>` or `<canvas>`. Every clip plays muted, only while in view, AV1 first; the
 page gets one "Pause video" switch on its own (never add one). Every piece is its poster and its words without

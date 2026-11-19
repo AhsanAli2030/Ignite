@@ -1,8 +1,9 @@
 /**
- * A website's styles (brief.experience), chosen by the person on the interview: none, one or several. Each style brings
+ * The kit's heavy parts a website uses (brief.experience): film, depth and live 3D. One kit for every site: Studio
+ * chooses the parts from what the organisation needs and the person's own words win (./kit-choice.ts). Each part brings
  * its own kit pieces, its own effect ids in the plan, its own kit reference and its own prompt addenda. With none a site
- * is made exactly as before; with one, that style's site; with two or three, a **Premium** site: every chosen style's
- * moments on one site, choreographed by the Premium prompts and kit doc (KIT-PREMIUM.md) on top of each style's own.
+ * uses only the ordinary moves; with one, that part's pieces; with two or three, a **Premium** site: every part's
+ * moments on one site, choreographed by the Premium prompts and kit doc (KIT-PREMIUM.md) on top of each part's own.
  */
 import { STYLE_IDS, normaliseExperience, type Style } from './brief';
 import { CINEMATIC_EFFECTS, DEPTH_EFFECTS, WEBGL_EFFECTS } from './plan';
@@ -10,7 +11,7 @@ import { CINEMATIC_EFFECTS, DEPTH_EFFECTS, WEBGL_EFFECTS } from './plan';
 export type { Style };
 
 export const STYLES: Record<Style, {
-  /** On the interview's card. */
+  /** Its name for agents and logs (the person reads PART_LABEL: Film, Depth, Live 3D). */
   label: string;
   pitch: string;
   /** The plan's effect ids for it. */
@@ -23,14 +24,11 @@ export const STYLES: Record<Style, {
   webgl: { label: '3D WebGL', pitch: 'Real 3D, drawn live: products visitors pick up, turn, zoom and recolour, guided tours and live scenes.', effects: WEBGL_EFFECTS, kitDoc: 'KIT-WEBGL.md' },
 };
 
-/** What a Premium site is, on the interview. */
-export const PREMIUM_PITCH = 'Every style you chose on one site, each where it lands best: one art direction, one pace, the heavy moments spaced by calm.';
-
 type HasStyles = { experience?: unknown } | null | undefined;
 
-/** The site's styles, in the fixed order (empty for a standard site). Reads any stored shape. */
+/** The site's parts, in the fixed order (empty for a site with only the ordinary moves). Reads any stored shape. */
 export const stylesOf = (brief: HasStyles): Style[] => normaliseExperience(brief?.experience);
-/** Whether the person chose this style. */
+/** Whether the site uses this part. */
 export const hasStyle = (brief: HasStyles, style: Style): boolean => stylesOf(brief).includes(style);
 /** Two or three styles: a Premium site. */
 export const isPremiumStyles = (styles: readonly Style[]): boolean => styles.length >= 2;

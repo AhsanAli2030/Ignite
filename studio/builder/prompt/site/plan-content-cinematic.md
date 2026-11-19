@@ -1,6 +1,6 @@
 # This site is cinematic
 
-The person asked for a cinematic website: a site that feels like a film. The best ones (Apple's product films, a
+This site uses film (chosen for what this organisation needs; the brief's `kit` says what for, in the person's own words when they asked for it): where it is on film, it feels like a film. The best ones (Apple's product films, a
 production house's reel, Snow Fall) are made of few, long shots, one look across all of them, acts with title cards,
 and words set the way films set them. Plan it that way, while every page still reads and works.
 

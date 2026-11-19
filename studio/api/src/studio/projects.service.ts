@@ -178,11 +178,13 @@ export class ProjectsService implements OnModuleInit {
     const sourceUrl = p.kind === 'SITE' ? (brief?.data as { source?: { url?: string } } | undefined)?.source?.url ?? null : null;
     // a site that has been explored opens its Brief even with gaps: that page is where they get filled in
     const explored = !!sourceUrl && explores.some((j) => j.status === 'PASSED') && !explores.some(active);
-    const interview = p.kind === 'SITE' ? null : await this.interviewState(p);
+    // a website read from an address has no interview (its Explore job writes the brief); one described in words has the same as an app
+    const interview = p.kind === 'SITE' && sourceUrl ? null : await this.interviewState(p);
     // an app's brief opens when its interview is done (questions still waiting are part of it); an older interview, or
-    // one that stalled, opens once its brief is buildable; a website by its own score
-    const appReady = interview === 'done' || ((interview === 'legacy' || interview === 'stalled') && !!brief && this.appBriefReady(brief));
-    const briefReady = briefApproved || (sourceUrl ? explored : p.kind === 'SITE' ? !!brief && this.siteBriefReady(brief) : appReady);
+    // one that stalled, opens once its brief is buildable; a website by its own score (its brief is a site Brief, which
+    // the app's check can't read)
+    const appReady = p.kind !== 'SITE' && (interview === 'done' || ((interview === 'legacy' || interview === 'stalled') && !!brief && this.appBriefReady(brief)));
+    const briefReady = briefApproved || (sourceUrl ? explored : p.kind === 'SITE' ? interview === 'done' || (!!brief && this.siteBriefReady(brief)) : appReady);
     // the newest job says where the project is: a spec run (and its review) or a build (and its preview)
     const status = p.archived ? 'ARCHIVED'
       : explores.some(active) ? 'EXPLORING'
@@ -368,10 +370,7 @@ export class ProjectsService implements OnModuleInit {
     brief.site.name = name;
     brief.site.slug = slug;
     brief.site.oneLiner = text;
-    if (DEPTHS.includes(depth as (typeof DEPTHS)[number])) {
-      brief.context.depth = depth as (typeof DEPTHS)[number];
-      brief.context.depthLocked = true;
-    }
+    void depth; // a website's interview reads the whole description: no depth to pick
     const project = await this.prisma.project.create({
       data: {
         slug, name, oneLiner: text, ownerId: user.id, kind: 'SITE',

@@ -24,8 +24,8 @@ export const specDir = (slug: string) => path.join(ROOT, 'site-specs', slug);
 export const siteDir = (slug: string) => path.join(ROOT, 'gen-sites', slug);
 export const KIT_DIR = path.join(ROOT, 'studio', 'sitekit');
 /**
- * The kit's reference, and the pieces of each style the person chose, only for their site. A Premium site (two or
- * three styles) also gets KIT-PREMIUM.md, before the styles' own docs: how they share one site.
+ * The kit's reference, and the pieces of each heavy part the site uses (film, depth, live 3D), only for sites that use
+ * them. A Premium site (two or three parts) also gets KIT-PREMIUM.md, before the parts' own docs: how they share one site.
  */
 export const kitDoc = (brief?: Pick<SiteBrief, 'experience'> | null) => {
   const styles = stylesOf(brief);
@@ -33,8 +33,8 @@ export const kitDoc = (brief?: Pick<SiteBrief, 'experience'> | null) => {
   return `${read('KIT.md')}${isPremiumStyles(styles) ? read('KIT-PREMIUM.md') : ''}${styles.map((s) => read(STYLES[s].kitDoc)).join('')}`;
 };
 /**
- * The prompt addenda of the site's styles (`plan-content` → plan-content-depth.md), or nothing for a standard site. A
- * Premium site gets the premium preface first (plan-content-premium.md), then each chosen style's addendum.
+ * The prompt addenda of the site's parts (`plan-content` → plan-content-depth.md), or nothing for a site with only the
+ * ordinary moves. A Premium site gets the premium preface first (plan-content-premium.md), then each part's addendum.
  */
 export const stylePrompt = (base: string, brief?: Pick<SiteBrief, 'experience'> | null) => {
   const styles = stylesOf(brief);
@@ -99,7 +99,9 @@ export function briefText(b: SiteBrief): string {
     }
     return v === '' || v === null ? undefined : v;
   };
-  return JSON.stringify(strip({ ...b, source: b.source ? { changes: b.source.changes } : undefined, site: { ...b.site, slug: undefined }, context: { ...b.context, depth: undefined, depthLocked: undefined, persona: undefined } }), null, 1);
+  // of the kit's record, what it is for and the person's own words about it: the rest is bookkeeping
+  const kit = { why: b.kit.why, inThePersonsWords: b.kit.said.map((x) => x.text) };
+  return JSON.stringify(strip({ ...b, kit, source: b.source ? { changes: b.source.changes } : undefined, site: { ...b.site, slug: undefined }, context: { ...b.context, depth: undefined, depthLocked: undefined, persona: undefined } }), null, 1);
 }
 
 /** The route file of a plan page: "/" is the home page, "/our-work" a folder of its own. */
