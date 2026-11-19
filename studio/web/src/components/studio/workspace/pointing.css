@@ -5,11 +5,11 @@ html[data-aiming], html[data-aiming] :not([data-own-cursor], [data-own-cursor] *
   cursor: image-set(url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='64' viewBox='0 0 32 32'%3E%3Cg stroke-linejoin='round' stroke-linecap='round'%3E%3Cpath d='M10 5V1.6M5 10H1.6M6.6 6.6 3.9 3.9' stroke='%23fff' stroke-width='3.4'/%3E%3Cpath d='M10 10v17.2l4.5-4 3.2 7 3.4-1.5-3.1-6.9H24.5z' fill='%23fff' stroke='%23fff' stroke-width='3.2'/%3E%3Cpath d='M10 5V1.6M5 10H1.6M6.6 6.6 3.9 3.9' stroke='%23111' stroke-width='2'/%3E%3Cpath d='M10 10v17.2l4.5-4 3.2 7 3.4-1.5-3.1-6.9H24.5z' fill='%23111'/%3E%3C/g%3E%3C/svg%3E") 2x, url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='32' viewBox='0 0 32 32'%3E%3Cg stroke-linejoin='round' stroke-linecap='round'%3E%3Cpath d='M10 5V1.6M5 10H1.6M6.6 6.6 3.9 3.9' stroke='%23fff' stroke-width='3.4'/%3E%3Cpath d='M10 10v17.2l4.5-4 3.2 7 3.4-1.5-3.1-6.9H24.5z' fill='%23fff' stroke='%23fff' stroke-width='3.2'/%3E%3Cpath d='M10 5V1.6M5 10H1.6M6.6 6.6 3.9 3.9' stroke='%23111' stroke-width='2'/%3E%3Cpath d='M10 10v17.2l4.5-4 3.2 7 3.4-1.5-3.1-6.9H24.5z' fill='%23111'/%3E%3C/g%3E%3C/svg%3E") 1x) 10 10, default !important;
 }
 
-/* The one outline: focus blue (the only blue in Kiln, never heat), under the character's layer, click-through. It is placed by transform and sized to the piece
+/* The one outline: the person's colour (`--focus`: blue in Kiln, ink with a hairline edge in the other rooms, never heat), under the character's layer, click-through. It is placed by transform and sized to the piece
    plus the focus ring's offset (2px of air, a 2px ring) and takes the piece's radius (`--r`); it goes from piece to piece at once, and only its opacity fades.
    Aiming tints the piece; a pick keeps the ring and drops the tint. A short delay before it fades out keeps it from flickering across the gap between two pieces. */
 .s-point {
-  position: fixed; left: 0; top: 0; z-index: calc(var(--layer-cinder, 30) - 1); box-sizing: border-box; border: 2px solid var(--focus);
+  position: fixed; left: 0; top: 0; z-index: calc(var(--layer-cinder, 30) - 1); box-sizing: border-box; border: 2px solid var(--focus); box-shadow: 0 0 0 1px var(--focus-edge);
   border-radius: calc(var(--r, 0px) + 4px); opacity: 0; pointer-events: none; will-change: transform, opacity;
   transition: opacity var(--dur-exit) var(--ease-out) 90ms;
 }
@@ -53,17 +53,16 @@ html[data-aiming] .s-live-frame[data-point-off] .s-live-device, html[data-aiming
 
 /* The box a drag draws over the app: Studio's own, since the pointer is Studio's while aiming. It stays until the app has drawn its own. */
 .s-point-band {
-  position: fixed; left: 0; top: 0; z-index: calc(var(--layer-cinder, 30) - 1); box-sizing: border-box; border: 1.5px solid var(--focus); border-radius: 2px;
+  position: fixed; left: 0; top: 0; z-index: calc(var(--layer-cinder, 30) - 1); box-sizing: border-box; border: 1.5px solid var(--focus); box-shadow: 0 0 0 1px var(--focus-edge); border-radius: 2px;
   background: color-mix(in srgb, var(--focus) 8%, transparent); opacity: 0; pointer-events: none; will-change: transform, opacity; transition: opacity var(--dur-exit) var(--ease-out);
 }
 .s-point-band[data-on] { opacity: 1; transition: none; }
 
-/* A note's number: on its chip, in the thread, and (drawn by the app) on its pin. Focus blue, with the text that reads on it in each theme. */
+/* A note's number: on its chip, in the thread, and (drawn by the app) on its pin. The person's colour, with the text that reads on it (`--on-focus`) and its hairline edge. */
 .s-point-n {
   flex: none; display: grid; place-items: center; min-width: 16px; height: 16px; padding: 0 4px; border-radius: var(--radius-pill); box-sizing: border-box;
-  background: var(--focus); color: #0b1220; font: 600 11px/1 var(--font-sans); font-variant-numeric: tabular-nums;
+  background: var(--focus); color: var(--on-focus); box-shadow: 0 0 0 1px var(--focus-edge); font: 600 11px/1 var(--font-sans); font-variant-numeric: tabular-nums;
 }
-[data-theme="light"] .s-point-n { color: #fff; }
 .s-point-page { flex: none; color: var(--text-muted); font-weight: 400; }
 /* a note's number in the thread, against the first line of its words */
 .s-point-n--thread { align-self: start; margin-top: 2px; }

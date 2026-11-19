@@ -28,3 +28,20 @@ The React app ports these specimens exactly:
 - Phosphor icons in the Light weight;
 - each `k-` component becomes a React component with the same states, motion and `data-*` hooks its README lists;
 - Cinder becomes a component around the same runtime logic.
+
+## Palettes
+
+Each character wears a palette, and the whole of Studio takes it. `<html>` carries `data-palette` next to `data-theme`; the blocks are in `screens/kiln/tokens.css`, after Kiln's own two theme blocks.
+
+| Character | Palette | Heat hue (OKLCH) |
+|---|---|---|
+| Cinder | `kiln` (the tokens above: no attribute block) | 40 |
+| Clinker | `clinker` | 259 |
+| Gather | `gather` | 195 |
+| Bisque | `bisque` | 292 |
+
+- **What a palette may change:** the heat (`--ember`, `--amber`, `--spark`, `--ember-soft`, `--ember-text`, `--on-ember`, `--shadow-heat`); the person's colour (`--focus`, `--on-focus`, `--focus-edge`); and the room (`--canvas`, the `--surface*`, `--line*` and `--text*` sets, `--ink`, `--primary`, `--primary-hover`, `--on-primary`, `--tooltip`, `--on-tooltip`, the `--stage*` neutrals). Status colours, the other shadows, `--usage-*`, spacing, type and motion stay Kiln's.
+- **Same token set in every block.** A palette has a dark and a light block, and the first selector also matches a light page at the same specificity as Kiln's `[data-theme="light"]`. So both blocks declare exactly the same tokens (the light one then wins on every one), and every palette declares the same set as every other (a token one forgets shows Kiln's warm value). `bun run kiln:sync` throws, naming the palette, the theme and the token, when the sets differ or fewer than six are found.
+- **Heat is `--ember`.** Component CSS never writes the orange as a literal: it uses `var(--ember)`, or `color-mix(in srgb, var(--ember) N%, transparent)` for a tint. In Kiln's room that is exactly the old colour.
+- **How the values were made** (Clinker's room, approved, is the reference). In OKLCH, each room token keeps Clinker's lightness and chroma and takes the palette's hue; white stays white. The heat tokens sit at Kiln's lightness steps in the palette's hue, chroma clamped to sRGB; `--amber` and `--spark` take a partner hue (Gather +15, Bisque +25). `--focus` is the room's `--text`: the person's marks are ink with a hairline of the opposite tone (`--focus-edge`). Make a fifth palette by the same rule.
+- **The values, with their contrast checks and the canvas heat ramps:** `docs/superpowers/specs/2026-11-18-character-palettes-design.md`, "UI Contract: palettes".
