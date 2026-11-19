@@ -38,6 +38,9 @@ const CHANGED = {
   site: 'The site changed after this was picked, or was built before pointing, or this is not a section of the page: only the page and the element’s words are known.',
 };
 const LOOSE = 'This part is not a piece of the plan on its own (a menu, a dialog or a list the page opens): only the page and the element’s words are known.';
+const NOT_PIECE = 'This part is not a piece of the plan: only the page and the element’s words are known.';
+const HOLDS = 'This part holds the plan pieces listed; it is not one itself.';
+const OPENED = /^(menu|dialog|listbox|option|menuitem)$/;   // the roles of what a page opens, which is in no piece of the plan (the app's word: tested, never quoted)
 const NO_SECTION = 'This part is in no section of the page (the header or the footer): only the page and the element’s words are known.';
 const BOX = 'A box names the plan pieces it touches; it may cover only part of one.';
 
@@ -86,13 +89,17 @@ export function resolveApp(src: Sources, t: Target): Resolved {
   });
   const changed = CHANGED[site ? 'site' : 'app'];
 
-  if (t.area) {   // a box: the parts it touches, each by its mark. Never exact: it names the pieces that are in it or that hold what is in it, and may cover only part of one
-    const parts = (t.inside ?? []).flatMap((address) => { const piece = find(address); return piece === undefined ? [] : [{ address, ...keep(piece) }]; });
-    return out('area', false, { parts }, BOX);
-  }
+  /** The addresses a box or a container says it holds, each found with its piece (a website's: its section), under the shared budget. */
+  const parts = () => (t.inside ?? []).flatMap((address) => { const piece = find(address); return piece === undefined ? [] : [{ address, ...keep(piece) }]; });
+  if (t.area) return out('area', false, { parts: parts() }, BOX);   // a box: the parts it touches, each by its mark. Never exact: it names the pieces that are in it or that hold what is in it, and may cover only part of one
   const marks = t.marks ?? [];
-  if (!marks.length) return out('element', false, {}, site ? (same ? NO_SECTION : changed) : LOOSE);   // (a website that was built before pointing, or since changed, has no marks to tell a header from anything else: that is the reason, not "in no section")
+  if (!marks.length) {
+    const held = parts();
+    if (held.length) return out('element', false, { parts: held }, HOLDS);   // an element with no mark of its own that holds marked parts (a page's wrapper): like a box
+    return out('element', false, {}, site ? (same ? NO_SECTION : changed) : OPENED.test(t.element?.role ?? '') ? LOOSE : NOT_PIECE);   // (a website that was built before pointing, or since changed, has no marks to tell a header from anything else: that is the reason, not "in no section")
+  }
   const piece = find(marks[0]);
   if (piece === undefined) return out('element', false, {}, changed);
-  return out('element', true, site ? { section: piece } : { address: marks[0], ...keep(piece), around: marks.slice(1) });
+  const mine = site ? { section: piece } : { address: marks[0], ...keep(piece), around: marks.slice(1) }, held = parts();   // (the piece takes the budget first)
+  return out('element', true, held.length ? { ...mine, parts: held } : mine);
 }

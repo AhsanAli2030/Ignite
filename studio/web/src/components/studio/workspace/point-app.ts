@@ -86,7 +86,8 @@ export function targetOf(hit: Hit, page: ShownPage | null, label: string): Targe
     ...(page ? { page: { id: page.id, path: page.path.slice(0, TARGET_TEXT_CAP), url: page.url.slice(0, TARGET_TEXT_CAP) } } : {}),   // a long address (a query string) is cut: a target past its caps is dropped whole
     ...(hit.marks.length ? { marks: hit.marks } : {}),
     ...(e ? { element: { tag: e.tag, role: e.role, name: e.name, text: e.text, rect: e.rect, ...(hit.path ? { path: hit.path } : {}) } } : {}),
-    ...(hit.area ? { area: hit.area, inside: hit.inside ?? [] } : {}),
+    ...(hit.area ? { area: hit.area } : {}),
+    ...(hit.area || hit.inside?.length ? { inside: hit.inside ?? [] } : {}),   // a box says what lies in it; an element with no mark of its own, which marked parts it holds
     ...(hit.rev ? { rev: hit.rev } : {}),
     ...(hit.view ? { view: hit.view } : {}),
     label,

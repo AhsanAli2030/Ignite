@@ -17,7 +17,7 @@ export type Target = {
   element?: { tag: string; role?: string; name?: string; text?: string; rect: [number, number, number, number]; path?: number[] };   // path: the child index at each step from the nearest marked ancestor (or the body, when there is none) down to the element; for a box, the element its first part (else the one at its centre) is measured from
   rev?: string;                   // app: the revision the app said it was built from when this was picked (`data-studio-rev`): the marks are only true for that one
   area?: [number, number, number, number];   // a drawn box, in the surface's own pixels
-  inside?: string[];              // a box: the marks of the outermost parts that lie wholly inside it
+  inside?: string[];              // a box: the marks of the outermost parts that lie wholly inside it; an element with no mark of its own: the marks of the outermost marked parts it holds
   view?: { w: number; h: number; scroll: [number, number]; theme: 'light' | 'dark' };
   label: string;                  // what the chip says
   text?: string;                  // studio: the words the piece showed when it was picked (at most 200): checked against the plan before a position is believed

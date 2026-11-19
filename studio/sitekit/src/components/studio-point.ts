@@ -84,6 +84,13 @@ export function studioPoint(post: (type: string, fields?: Record<string, unknown
   const lite = (el: Element) => ({ tag: el.tagName.toLowerCase(), role: roleOf(el), name: nameOf(el), top: el.parentElement === document.body });
   /** The marks of the marked parts it is in, from the element outward (itself first, if it is one). */
   const marksOf = (el: Element) => { const out: string[] = []; for (let p: Element | null = el; p; p = p.parentElement) { const m = markOf(p); if (m && m !== out[out.length - 1]) out.push(m); } return out.slice(0, 24); };
+  /** The marks of the outermost marked elements under it (one whose mark is found is not looked into), in document order, at most 24: what a container holds. */
+  const markedUnder = (el: Element) => {
+    const out: string[] = [];
+    const walk = (p: Element) => { for (const c of p.children) { const m = markOf(c); if (!m) walk(c); else if (!out.includes(m) && out.length < 24) out.push(m); } };
+    walk(el);
+    return out;
+  };
   /** The child index at each step from its nearest marked part (else the body) down to it; none when that is deeper than 32 steps. */
   const pathOf = (el: Element) => { const out: number[] = []; for (let e: Element | null = el; e && e !== document.body && !markOf(e) && e.parentElement; e = e.parentElement) out.unshift([...e.parentElement.children].indexOf(e)); return out.length <= 32 ? out : []; };
   const addrOf = (el: Element): Addr => ({ marks: marksOf(el), path: pathOf(el), tag: el.tagName.toLowerCase(), text: textOf(el).slice(0, 60) });
@@ -127,8 +134,8 @@ export function studioPoint(post: (type: string, fields?: Record<string, unknown
   };
   const rev = () => document.querySelector('[data-studio-rev]')?.getAttribute('data-studio-rev') || undefined;
   const answer = (c: Cur | null, extra?: Record<string, unknown>, deep = false) => {
-    const el = c && !c.page && levelOf(c), d = el && describe(el);
-    return { marks: el ? marksOf(el) : [], element: d && d.rect ? d : null, ...(el ? { path: pathOf(el) } : {}), rev: rev(), ...(deep && c ? { chain: c.levels.map(lite), level: c.page ? c.levels.length : c.i } : {}), ...(deep && el && d && d.rect ? { clear: clearAbove(d.rect) } : {}), ...extra };
+    const el = c && !c.page && levelOf(c), d = el && describe(el), inside = deep && el && !markOf(el) ? markedUnder(el) : [];   // an element with no mark of its own says which marked parts it holds
+    return { marks: el ? marksOf(el) : [], element: d && d.rect ? d : null, ...(el ? { path: pathOf(el) } : {}), ...(inside.length ? { inside } : {}), rev: rev(), ...(deep && c ? { chain: c.levels.map(lite), level: c.page ? c.levels.length : c.i } : {}), ...(deep && el && d && d.rect ? { clear: clearAbove(d.rect) } : {}), ...extra };
   };
   const view = (c: Cur | null) => { const s = c && !c.page && levelOf(c) ? scroller(levelOf(c)) : document.scrollingElement; return { w: innerWidth, h: innerHeight, scroll: [s ? s.scrollLeft : 0, s ? s.scrollTop : 0], theme: light() ? 'light' : 'dark' }; };
   /** Text of its own or a control is drawn at this point (what the character may not stand over). */
@@ -395,6 +402,7 @@ export function studioPoint(post: (type: string, fields?: Record<string, unknown
         while (p && !markOf(p)) p = p.parentElement;
         const b = p && p !== c ? box(p) : null;
         if (p && (p === c || (b && wholly(b, r)))) marks.add(markOf(p)!);
+        if (!markOf(c)) markedUnder(c).forEach((m) => marks.add(m));   // a caught element with no mark of its own: the marked parts it holds are in the box too
       }
       run();
       post('picked', { n, area: r, inside: [...marks].slice(0, 48), count: caught.length, ...(anchor ? { marks: marksOf(anchor), element: describe(anchor), path: pathOf(anchor) } : { marks: [], element: null }), rev: rev(), view: view(null) });

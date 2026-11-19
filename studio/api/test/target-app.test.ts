@@ -71,6 +71,32 @@ describe('an app', () => {
     expect(r.data).not.toHaveProperty('address');
   });
 
+  test('an element with no marks that holds marked parts resolves like a box: the parts found, not exact, and says it holds them', () => {
+    const wrapper = (extra: Partial<Target> = {}) => pick({ label: 'Group', marks: [], element: { tag: 'div', name: 'Appointments', text: 'Appointments Tue 9:30', rect: [0, 0, 9, 9], path: [0] }, inside: ['pages/appointments/content/0', COLUMN, 'pages/appointments/content/5'], ...extra });
+    const r = resolveApp(app(), wrapper());
+    expect(r).toMatchObject({ kind: 'element', exact: false, why: 'This part holds the plan pieces listed; it is not one itself.', data: { parts: [{ address: 'pages/appointments/content/0', piece: { type: 'hero' } }, { address: COLUMN, piece: column }], element: { tag: 'div', text: 'Appointments Tue 9:30' } } });
+    expect((r.data as { parts: unknown[] }).parts).toHaveLength(2);
+    expect(r.data).not.toHaveProperty('address');
+    expect(resolveApp(app(), wrapper({ rev: 'abc123abc123' }))).toMatchObject({ exact: false, why: expect.stringContaining('not a piece of the plan') });   // none found (another revision): no listed pieces to say it holds
+  });
+
+  test('an element with no marks and nothing inside: a menu, a dialog, a list or an option keeps the menu reason, anything else is not a piece of the plan', () => {
+    const one = (role?: string) => resolveApp(app(), pick({ marks: [], element: { tag: 'div', role, text: 'Archive', rect: [0, 0, 1, 1] } }));
+    for (const role of ['menu', 'dialog', 'listbox', 'option', 'menuitem']) expect(one(role).why).toContain('a menu, a dialog or a list the page opens');
+    for (const role of [undefined, 'text', 'region']) expect(one(role).why).toBe('This part is not a piece of the plan: only the page and the element’s words are known.');
+    expect(one('menuitem').data).not.toHaveProperty('parts');
+  });
+
+  test('an element inside a marked piece that also holds marked parts keeps its piece and lists the parts, the piece first in the size budget', () => {
+    const r = resolveApp(app(), pick({ inside: ['pages/appointments/content/0', 'pages/appointments/content/5'] }));
+    expect(r).toMatchObject({ exact: true, data: { address: COLUMN, piece: column, parts: [{ address: 'pages/appointments/content/0', piece: { type: 'hero' } }] } });
+    expect(r.why).toBeUndefined();
+    const big = { ...manifest, frontend: { ...manifest.frontend, navbar: { items: 'x'.repeat(5000) }, menus: { main: 'y'.repeat(5000) } } };
+    const full = resolveApp(app(big), pick({ marks: ['navbar'], inside: ['menus/main'], rev: revOf(big) }));
+    expect(full).toMatchObject({ exact: true, data: { address: 'navbar', piece: { items: 'x'.repeat(5000) }, parts: [{ address: 'menus/main' }], note: 'The piece is large: read it at its address.' } });   // 5000 and 5000 are not both under 8000: the second is named and left out
+    expect((full.data as { parts: object[] }).parts[0]).not.toHaveProperty('piece');
+  });
+
   test('a record page: the page by its route, and the record by the param’s own name and decoded value', () => {
     const r = resolveApp(app(), pick({ page: { id: 'order', path: '/orders/[number]', url: '/orders/A%2F1?tab=x' }, marks: ['pages/order/content/0/fields/0'] }));
     expect(r).toMatchObject({ exact: true, data: { address: 'pages/order/content/0/fields/0', piece: { key: 'total' }, page: { id: 'order', title: 'Order', path: '/orders/[number]', record: { name: 'number', value: 'A/1' } } } });
@@ -117,6 +143,11 @@ describe('a website', () => {
     expect(r.exact).toBe(false);
     expect(r.why).toBe('This part is in no section of the page (the header or the footer): only the page and the element’s words are known.');
     for (const t of [on({ marks: [], rev: undefined }), on({ marks: [], rev: 'abc123abc123' })]) expect(resolveApp(site, t).why).toContain('The site changed after this was picked');   // no marks and not the revision it was picked on: the app cannot tell a header from a part it does not know
+  });
+
+  test('a wrapper of sections: the sections it holds, not exact', () => {
+    const r = resolveApp(site, on({ marks: [], inside: ['why', 'numbers', 'nope'] }));
+    expect(r).toMatchObject({ kind: 'element', exact: false, why: 'This part holds the plan pieces listed; it is not one itself.', data: { parts: [{ address: 'why', piece: { file: 'src/sections/wholesale/why.tsx' } }, { address: 'numbers' }] } });
   });
 
   test('a box over sections', () => {

@@ -10,7 +10,7 @@
  * area and what it caught, the pin of each note) and answers with what is there:
  *
  *   Studio → app  aim { x?, y? } | pick { x?, y? } | box { x, y, w, h } | step { dir, fresh? } | widen { dir } or { to } | track { marks, path, off? } | notes { list (a note with `hold: true` is not drawn: its pin's place is told, `noted.held`), work? } | scroll { x, y, dx, dy, fling? } | reveal { pad? } | clear { keep? }      (each answered one with `n`, which the answer repeats)
- *   app → Studio  over { n, marks, element, path?, chain?, level?, rev, clear?, wrapped?, outside? } | picked { n, marks, element, path?, chain?, level?, area?, inside?, count?, rev, view, clear? } | rect { rect, aimed, gone, clear? } | noted { gone, work?, held? } | key { key, at? }
+ *   app → Studio  over { n, marks, element, path?, chain?, level?, inside?, rev, clear?, wrapped?, outside? } | picked { n, marks, element, path?, chain?, level?, area?, inside?, count?, rev, view, clear? } | rect { rect, aimed, gone, clear? } | noted { gone, work?, held? } | key { key, at? }
  *
  * Everything the app says is data: it is read here into a `Hit` with every string capped, and anything else is dropped. A part's `rect` is in the
  * frame's own pixels. A Hit with no `element` is the page itself (nothing under the pointer is an element).
@@ -34,8 +34,9 @@ export type Hit = {
   /** Its real ancestors as far as the page, the element first (each with a box bigger than its child's), and which of them is the element now (the length of the chain: the page). */
   chain?: Lite[];
   level?: number;
-  /** A dragged box (in the frame's pixels), the marks of what lies wholly inside it, and how many elements that is. */
+  /** A dragged box (in the frame's pixels), and how many elements that is. */
   area?: Rect;
+  /** The marks of what lies wholly inside a box, or of the marked parts an element with no mark of its own holds. */
   inside?: string[];
   count?: number;
   rev?: string;
@@ -73,7 +74,7 @@ const hitOf = (m: Record<string, unknown>): Hit => {
     chain: Array.isArray(m.chain) ? m.chain.slice(0, 20).flatMap((x) => liteOf(x) ?? []) : undefined,
     level: num(m.level) && m.level >= 0 ? Math.floor(m.level) : undefined,
     area: rectOf(m.area) ?? undefined,
-    inside: m.area ? marks(m.inside) : undefined,
+    inside: m.area || Array.isArray(m.inside) ? marks(m.inside) : undefined,
     count: num(m.count) && m.count >= 0 ? Math.min(Math.floor(m.count), 999) : undefined,   // (the app catches at most 200: a bigger number is not true, and is only drawn in words)
     rev: str(m.rev, 64),
     wrapped: m.wrapped === true,

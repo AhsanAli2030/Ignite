@@ -153,6 +153,60 @@ test.describe('the App view', () => {
     await expect.poll(() => sent.find((x) => x.url === '/projects/harbour/changes')?.body).toEqual({ prompt: 'Make the table rows taller' });
   });
 
+  test('comment mode: a container with no mark of its own says which marked parts it holds, picked or boxed (the request carries `inside`)', async ({ page, request }) => {
+    test.setTimeout(60_000);
+    const sent = posts(page);
+    await scenario(request, 'LIVE');
+    await open(page);
+    const at = async (css: string) => (await app(page).locator(css).first().boundingBox())!;
+    const note = page.getByRole('dialog', { name: /^Note \d on / });
+    const write = async (words: string, button: string) => {
+      await expect(note).toBeVisible();
+      await note.getByRole('textbox').fill(words);
+      await note.getByRole('button', { name: button }).click();
+    };
+    await page.getByRole('button', { name: 'Point at something' }).click();
+    const card = await at('.cols > section'), side = await at('.side');   // Today's grid is no piece of the plan; it holds Next up and the two side cards, which are
+    await page.mouse.click((card.x + card.width + side.x) / 2, card.y + 40);   // its gap, which is the grid and nothing in it
+    await write('Calmer', 'Add note');
+    await expect(note).not.toBeVisible();
+    await page.mouse.move(side.x - 6, side.y - 6);   // a box round the column of the two side cards, a wrapper with no mark
+    await page.mouse.down();
+    await page.mouse.move(side.x + side.width / 2, side.y + side.height / 2, { steps: 6 });
+    await page.mouse.move(side.x + side.width + 6, side.y + side.height + 6, { steps: 6 });
+    await page.mouse.up();
+    await write('Tidier', 'Send now');
+    await expect.poll(() => sent.some((x) => x.url === '/projects/harbour/changes')).toBe(true);
+    const body = sent.find((x) => x.url === '/projects/harbour/changes')!.body as { notes: { text: string; target: { marks?: string[]; inside?: string[]; area?: number[] } }[] };
+    expect(body.notes.map((n) => n.text)).toEqual(['Calmer', 'Tidier']);
+    expect(body.notes[0].target.marks ?? []).toEqual([]);
+    expect(body.notes[0].target.area).toBeUndefined();
+    expect(body.notes[0].target.inside).toEqual(['pages/today/content/1', 'pages/today/content/2', 'pages/today/content/3']);
+    expect(body.notes[1].target.area).toHaveLength(4);
+    expect(body.notes[1].target.inside).toEqual(['pages/today/content/2', 'pages/today/content/3']);
+  });
+
+  test('comment mode: a container reached from a pick by its crumb says what it holds too', async ({ page, request }) => {
+    test.setTimeout(60_000);
+    const sent = posts(page);
+    await scenario(request, 'LIVE');
+    await open(page);
+    const note = page.getByRole('dialog', { name: /^Note \d on / });
+    await page.getByRole('button', { name: 'Point at something' }).click();
+    const title = (await app(page).locator('.head .title b').boundingBox())!;
+    await page.mouse.click(title.x + 10, title.y + title.height / 2);
+    await expect(note).toBeVisible();
+    await note.locator('.s-point-note__crumb').nth(1).click();   // the heading's row (Today's title and its button): the way up from the text
+    await expect(page.getByRole('dialog', { name: /^Note 1 on Group/ })).toBeVisible();   // answered: the element is the row now, not the text
+    await note.getByRole('textbox').fill('Calmer');
+    await note.getByRole('button', { name: 'Send now' }).click();
+    await expect.poll(() => sent.some((x) => x.url === '/projects/harbour/changes')).toBe(true);
+    const body = sent.find((x) => x.url === '/projects/harbour/changes')!.body as { notes: { target: { marks?: string[]; inside?: string[]; element: { tag: string } } }[] };
+    expect(body.notes[0].target.marks ?? []).toEqual([]);
+    expect(body.notes[0].target.element.tag).toBe('div');
+    expect(body.notes[0].target.inside).toEqual(['pages/today/header/actions/0']);
+  });
+
   test('Follow Studio is a switch that is remembered; off, the preview stays where you are', async ({ page, request }) => {
     test.setTimeout(40_000);
     await scenario(request, 'LIVE');
