@@ -84,8 +84,13 @@ export function studioPoint(post: (type: string, fields?: Record<string, unknown
   const lite = (el: Element) => ({ tag: el.tagName.toLowerCase(), role: roleOf(el), name: nameOf(el), top: el.parentElement === document.body });
   /** The marks of the marked parts it is in, from the element outward (itself first, if it is one). */
   const marksOf = (el: Element) => { const out: string[] = []; for (let p: Element | null = el; p; p = p.parentElement) { const m = markOf(p); if (m && m !== out[out.length - 1]) out.push(m); } return out.slice(0, 24); };
-  /** The marks of the outermost marked elements under it (one whose mark is found is not looked into), in document order, at most 24 (the walk stops there): what a container holds. `keep`: counts only the marked elements it says yes to. */
-  const markedUnder = (el: Element, keep: (e: Element) => boolean = () => true) => {
+  /** An element is drawn on the page: a box with both a width and a height (a wrapper that is `display: contents` has its children's box instead), and not `visibility: hidden`. A menu kept in the page and hidden is not shown. */
+  const drawn = (e: Element) => {
+    const b = box(e), st = getComputedStyle(e);
+    return !!b && st.visibility !== 'hidden' && (st.display === 'contents' || (b[2] > b[0] && b[3] > b[1]));
+  };
+  /** The marks of the outermost marked elements under it (one whose mark is found is not looked into), in document order, at most 24 (the walk stops there): what a container holds. `keep`: counts only the marked elements it says yes to (a pick: the ones drawn; a box: the ones drawn and inside it). */
+  const markedUnder = (el: Element, keep: (e: Element) => boolean) => {
     const out: string[] = [];
     const walk = (p: Element) => { for (const c of p.children) { if (out.length >= 24) return; const m = markOf(c); if (!m) walk(c); else if (!out.includes(m) && keep(c)) out.push(m); } };
     walk(el);
@@ -134,7 +139,7 @@ export function studioPoint(post: (type: string, fields?: Record<string, unknown
   };
   const rev = () => document.querySelector('[data-studio-rev]')?.getAttribute('data-studio-rev') || undefined;
   const answer = (c: Cur | null, extra?: Record<string, unknown>, deep = false) => {
-    const el = c && !c.page && levelOf(c), d = el && describe(el), inside = deep && el && !markOf(el) ? markedUnder(el) : [];   // an element with no mark of its own says which marked parts it holds
+    const el = c && !c.page && levelOf(c), d = el && describe(el), inside = deep && el && !markOf(el) ? markedUnder(el, drawn) : [];   // an element with no mark of its own says which marked parts it holds (the ones shown)
     return { marks: el ? marksOf(el) : [], element: d && d.rect ? d : null, ...(el ? { path: pathOf(el) } : {}), ...(inside.length ? { inside } : {}), rev: rev(), ...(deep && c ? { chain: c.levels.map(lite), level: c.page ? c.levels.length : c.i } : {}), ...(deep && el && d && d.rect ? { clear: clearAbove(d.rect) } : {}), ...extra };
   };
   const view = (c: Cur | null) => { const s = c && !c.page && levelOf(c) ? scroller(levelOf(c)) : document.scrollingElement; return { w: innerWidth, h: innerHeight, scroll: [s ? s.scrollLeft : 0, s ? s.scrollTop : 0], theme: light() ? 'light' : 'dark' }; };
@@ -401,8 +406,8 @@ export function studioPoint(post: (type: string, fields?: Record<string, unknown
         let p: Element | null = c;
         while (p && !markOf(p)) p = p.parentElement;
         const b = p && p !== c ? box(p) : null;
-        if (p && (p === c || (b && wholly(b, r)))) marks.add(markOf(p)!);
-        if (!markOf(c)) markedUnder(c, (e) => { const k = box(e); return !!k && wholly(k, r) && getComputedStyle(e).visibility !== 'hidden'; }).forEach((m) => marks.add(m));   // a caught element with no mark of its own: the marked parts it holds are in the box too, when each one is shown and its own box is inside it (a menu kept hidden in the page is not what was boxed)
+        if (p && (p === c || (b && wholly(b, r))) && drawn(p)) marks.add(markOf(p)!);
+        if (!markOf(c)) markedUnder(c, (e) => { const k = box(e); return !!k && wholly(k, r) && drawn(e); }).forEach((m) => marks.add(m));   // a caught element with no mark of its own: the marked parts it holds are in the box too, when each one is shown and its own box is inside it (a menu kept hidden in the page is not what was boxed)
       }
       run();
       post('picked', { n, area: r, inside: [...marks].slice(0, 48), count: caught.length, ...(anchor ? { marks: marksOf(anchor), element: describe(anchor), path: pathOf(anchor) } : { marks: [], element: null }), rev: rev(), view: view(null) });
