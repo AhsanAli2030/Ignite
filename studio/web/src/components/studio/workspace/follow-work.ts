@@ -33,13 +33,15 @@ const APPEAR = 350, VANISH = 600;
 /** The name of the piece that was made stays on the line this long when none is named yet; and the line's words change once a second at most. */
 const HOLD = 600, DWELL = 1000;
 const FOLLOW_KEY = 'studio.workspace.follow-work';
+/** A focus this soon after a Tab or Shift+Tab is the person's hand; one a script moves after any other key (Esc closing a page zoomed into, a dialog giving the focus back) is not. */
+const TAB_MS = 200;
 const SCROLL_KEYS = new Set(['PageUp', 'PageDown', 'Home', 'End', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', ' ']);
 const narrow = () => matchMedia('(max-width: 760px)').matches;   // frame.css: the conversation and the panel are tabs
 
 /** A scroller that keeps its own place (the thread sticks to its end): it says only whether the person has left the end (`paused`: they are reading above it), which is what following waits for; it never glides. */
 export type Own = { paused: () => boolean };
 export type WorkOpts = {
-  /** The run (its job's id): another run starts following again. */
+  /** The run (its job's id): its lines, its counts and what is said are its own; a pause is not (it stays through the next run). */
   run: string;
   /** The piece in the run: begun and finished by it. */
   key: string;
@@ -80,6 +82,8 @@ type Lane = {
   since: number;
   /** The person's hand is on it (the same as a wheel): used by what scrolls it for them (`holdWork`). */
   hold: () => void;
+  /** When a Tab or Shift+Tab was last pressed. */
+  tabAt: number;
   /** The run whose line was last said in the status region (once for each run). */
   told: string;
   /** The character's trip that `followWork` sent it on (what the tick decided), to hand back to the caller. */
@@ -170,19 +174,20 @@ function lane(key: Element | string, sc: HTMLElement | null, tab: Tab | undefine
   const line = makeLine();
   line.setAttribute('data-cinder-top', '12');   // the character on it keeps 12 px from the window's top (place.ts `roomAt`)
   document.body.appendChild(line);
-  l = { sc, tab, run: p.run, over: false, own: p.own, built: [], glide: null, line, visible: false, shown: false, text: '', textAt: 0, said: null, out: false, since: 0, hold: () => {}, told: '', trip: null, idle: performance.now(), sent: null, stands: true, askedAt: 0, off: () => {} };
+  l = { sc, tab, run: p.run, over: false, own: p.own, built: [], glide: null, line, visible: false, shown: false, text: '', textAt: 0, said: null, out: false, since: 0, hold: () => {}, tabAt: 0, told: '', trip: null, idle: performance.now(), sent: null, stands: true, askedAt: 0, off: () => {} };
   const me = l;
   line.addEventListener('click', () => show(me));
   if (sc) {
     const hand = () => { me.glide?.stop(); me.glide = null; if (!me.over && !S.held.has(sc)) { S.held.add(sc); emit(); } };   // the person's hand: it stops at once and stays stopped, until they say so
     me.hold = hand;
     const key = (e: KeyboardEvent) => {
+      if (e.key === 'Tab') me.tabAt = performance.now();
       const t = e.target as Element | null;
       if (SCROLL_KEYS.has(e.key) && !e.metaKey && !e.ctrlKey && !e.altKey && t && sc.contains(t) && !t.closest?.(`${TEXT_FIELD}, select, [role="slider"], [role="listbox"], [role="menu"], [role="tablist"]`) && !(e.key === ' ' && t.closest?.('button, a, [role="button"]'))) hand();
     };
     // a press on the scroller itself (its blank, its scrollbar) is a hand: the browser's PageDown and Space go to the scroller last pressed, which is not a key aimed at anything inside it
     const bar = (e: MouseEvent) => { if (e.target === sc) hand(); };
-    const focus = (e: FocusEvent) => { const t = e.target as Element; if (t.matches?.(':focus-visible') && !t.matches?.(TEXT_FIELD)) hand(); };   // Tab to a piece out of view: the browser scrolls to it, and that is the person's (a field they type in is `blocked`, not a hand)
+    const focus = (e: FocusEvent) => { const t = e.target as Element; if (performance.now() - me.tabAt < TAB_MS && t.matches?.(':focus-visible') && !t.matches?.(TEXT_FIELD)) hand(); };   // Tab to a piece out of view: the browser scrolls to it, and that is the person's (a field they type in is `blocked`, not a hand; nor is a focus a script moves after another key)
     sc.addEventListener('wheel', hand, { passive: true });
     sc.addEventListener('touchmove', hand, { passive: true });
     sc.addEventListener('pointerdown', bar);
@@ -225,7 +230,7 @@ function glide(l: Lane, el: Element | null, asked = false) {
   }) };
 }
 
-/** Show: the work is brought into view and following is back (a phone's tab is opened). */
+/** Show: the person's pause is let go and the work is brought into view (with the switch off, that is one look: it does not turn it on). On a phone it opens the tab. */
 function show(l: Lane) {
   const kept = document.activeElement === l.line;   // pressed from the keyboard: the line goes inert, and the focus must be somewhere else by then
   if (l.tab) {
@@ -234,7 +239,7 @@ function show(l: Lane) {
     return;
   }
   const ps = piecesOf(l), at = l.own ? null : ps[ps.length - 1]?.el ?? l.built[0]?.el;   // a scroller that keeps its end (the conversation) is taken to its end, and keeps it again from there
-  if (kept) focusIn(at instanceof HTMLElement && at.matches('a[href], button, [tabindex]') ? at : l.sc);   // (before following is back: the focus moves the scroller's own, which pauses it)
+  if (kept) focusIn(at instanceof HTMLElement && at.matches('a[href], button, [tabindex]') ? at : l.sc);   // (before the pause is let go: a focus moved right after a Tab is read as a hand)
   if (l.sc && S.held.delete(l.sc)) emit();
   l.visible = l.shown = false; setLine(l.line, null);
   if (at || l.own) glide(l, at ?? null, true);   // asked for: it is not cut short by the pointing or the note that may be on (the line's Show works while aiming)
@@ -247,7 +252,7 @@ function focusIn(el: HTMLElement | null) {
   el.focus({ preventScroll: true });
 }
 
-/** The person's hand is on the scroller of `el` while Studio scrolls it for them (a page named in a step, a screen clicked on the map): following waits, as it does for a wheel. */
+/** The person's hand is on the scroller of `el` while Studio scrolls it for them (a page named in a step, a screen clicked on the map, a Tab to a piece while pointing): it is paused as a wheel pauses it, until Show or the switch. */
 export function holdWork(el: Element | null | undefined) {
   const sc = el && scrollerOf(el), l = sc && S.lanes.get(sc);
   if (l) l.hold();
@@ -261,13 +266,13 @@ function heldIn(pane: Element | null | undefined) {
   for (const sc of S.held) if (!sc.isConnected) S.held.delete(sc); else if (pane?.contains(sc)) held.push(sc);
   return held;
 }
-export type FollowState = 'on' | 'off' | 'paused';
+type FollowState = 'on' | 'off' | 'paused';
 /** What a pane's Follow switch reads: on, off, or paused (the switch is on and the person's hand has paused a scroller of this pane). */
-export const followState = (pane: Element | null | undefined): FollowState => (!switchedOn() ? 'off' : heldIn(pane).length ? 'paused' : 'on');
+const followState = (pane: Element | null | undefined): FollowState => (!switchedOn() ? 'off' : heldIn(pane).length ? 'paused' : 'on');
 export const useFollowState = (pane: () => Element | null | undefined): FollowState => useSyncExternalStore(subscribe, () => followState(pane()), () => 'on' as const);
-/** The switch pressed: on, it goes off; off, or paused by the person's hand in this pane, following is on again (the tick glides to the work). It is remembered per browser. */
-export function flipFollow(pane: Element | null | undefined) {
-  if (followState(pane) === 'on') {
+/** The switch pressed, as it read (`shown`): on, it goes off; off, or paused by the person's hand in this pane, following is on again (the tick glides to the work). It is remembered per browser. */
+export function flipFollow(pane: Element | null | undefined, shown: FollowState) {
+  if (shown === 'on') {
     S.on = false;
     for (const l of S.lanes.values()) if (l.glide && !l.glide.asked) { l.glide.stop(); l.glide = null; }   // (a glide Show asked for runs to its end)
   } else {

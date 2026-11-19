@@ -530,6 +530,7 @@ function makePointer(ui: Ui) {
   const editNote = (id: number) => {
     const n = s.notes.find((x) => x.id === id && !x.sent), a = s.app;
     if (!n || !a || P.current.on === false) return;
+    s.pickSeq++;   // what was asked of the app and is not answered yet is not wanted: this note is the one that opens
     if (s.draft?.text.trim()) addNote();   // another note's words are not thrown away by opening this one
     const t = n.target, e = t.element;
     openDraft({ marks: t.marks ?? [], element: e ? { tag: e.tag, role: e.role, name: e.name, text: e.text, rect: e.rect } : null, path: e?.path, area: t.area, inside: t.inside, rev: t.rev, view: t.view }, { edit: n });
@@ -834,7 +835,13 @@ function makePointer(ui: Ui) {
         return;
       }
       const next = all[at < 0 ? (d > 0 ? 0 : all.length - 1) : (to + all.length) % all.length];
-      if (next) { holdWork(next); next.scrollIntoView({ block: 'nearest', inline: 'nearest' }); setLit(next); }   // the person asked for it (Tab): following does not take the pane back once aiming ends
+      if (next) {
+        const was = next.getBoundingClientRect();
+        next.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+        const now = next.getBoundingClientRect();
+        if (was.top !== now.top || was.left !== now.left) holdWork(next);   // the person asked for it (Tab) and it moved the pane: following does not take it back once aiming ends (a piece already in view moves nothing, and pauses nothing)
+        setLit(next);
+      }
     };
     const onKey = (e: KeyboardEvent) => {
       if ((e.target as Element | null)?.closest?.('.s-point-note')) return;   // the note's own keys (note-popover.tsx)

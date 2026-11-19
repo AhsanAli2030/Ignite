@@ -1,6 +1,7 @@
 import type { APIRequestContext, Page } from '@playwright/test';
 import { test, expect, consoleErrors } from '../fixtures';
 import { CINDER, CINDER_HIT, CREATURE, CREATURE_HIT, DRAWN, bodyBox, delayChunks, eyesShow, isShown, shown } from '../creature-kit';
+import { ANSWER_PHYSIO, asking, scenario as briefScenario } from '../brief-view-kit';
 
 /**
  * Gather's swap (hooks/use-cinder.ts, hooks/character.ts, creature/): every page starts on Cinder, the 3D creature arrives in a chunk of its own
@@ -395,27 +396,58 @@ test.describe('a perch in a scroller', () => {
     expect(await map.evaluate((el) => el.scrollTop), 'the map moved to it').toBeGreaterThan(0);
   });
 
-  test('the switch pressed from a pause follows again, and the next run does not resume a pause by itself', async ({ page, request }) => {
+  test('a pause stays through the next run (a new job, a new run), and the switch pressed from it follows again', async ({ page, request }) => {
+    test.setTimeout(120_000);
     await page.setViewportSize({ width: 1440, height: 400 });
     expect((await request.post(`${MOCK}/_scenario`, { data: { slug: 'harbour', status: 'BUILDING', finished: true, onePlan: true, at: 45 } })).ok()).toBe(true);
     await page.goto('/p/harbour?view=build');
     await expect(making(page)).toHaveCount(1);
     await isShown(page, CREATURE, 30_000);
-    const map = page.locator('.s-fm');
+    const map = page.locator('.s-fm'), line = page.locator('.s-line[data-on]');
     await expect.poll(() => inView(page), { timeout: 10_000 }).toBe(true);
     await map.hover();
     await page.mouse.wheel(0, 1);   // paused by the person's hand
     await expect(followSwitch(page)).toHaveAttribute('aria-checked', 'false');
-    await map.evaluate((el) => { el.scrollTop = 0; });
-    await page.locator('.s-line[data-on]').waitFor();
-    // a new run starts (the mock's scenario again, on the same page): the pause is not undone by it
-    expect((await request.post(`${MOCK}/_scenario`, { data: { slug: 'harbour', status: 'BUILDING', finished: true, onePlan: true, at: 46 } })).ok()).toBe(true);
-    await page.waitForTimeout(3000);
-    expect(await map.evaluate((el) => el.scrollTop), 'a new piece does not take the map back').toBe(0);
-    await expect(followSwitch(page)).toHaveAttribute('aria-checked', 'false');
+    // the page the person is on is the first run's: Patients is in view. The map is scrolled to its end, where the first pages of the next run are out of view
+    const end = await map.evaluate((el) => { el.scrollTop = 1e5; return el.scrollTop; });
+    expect(end, 'the map scrolls').toBeGreaterThan(100);
+    // the build is stopped and made again: a new job with a new id (a `_scenario` posted again brings the same ids back, and the page goes on with the same run)
+    const was = ((await (await request.get(`${MOCK}/projects/harbour/jobs`)).json()) as { id: string; kind: string }[]).find((j) => j.kind === 'BUILD')!.id;
+    expect((await request.post(`${MOCK}/jobs/${was}/cancel`)).ok()).toBe(true);
+    const again = await request.post(`${MOCK}/jobs/${was}/retry`);
+    expect(again.status()).toBe(201);
+    expect(((await again.json()) as { id: string }).id, 'a new job').not.toBe(was);
+    // proof the new run is making its first page: the line names a page that is not Patients, above the map's view
+    await expect(line, 'the new run is under way and its piece is out of view').toContainText(/Building (?!Patients)\S/, { timeout: 30_000 });
+    await expect(line).toHaveAttribute('data-edge', 'above');
+    expect(await map.evaluate((el) => el.scrollTop), 'the new run does not take the map back').toBe(end);
+    await expect(followSwitch(page), 'and the pause is still the person’s').toHaveAttribute('aria-checked', 'false');
     await followSwitch(page).click();   // the switch: following is on again, and the map goes to the piece
     await expect(followSwitch(page)).toHaveAttribute('aria-checked', 'true');
     await expect.poll(() => inView(page), { message: 'the map glides to the piece', timeout: 10_000 }).toBe(true);
+  });
+
+  test('a pause stays through the next run on a lane that is still counting what the last run made out of view', async ({ page, request }) => {
+    test.setTimeout(150_000);
+    await page.setViewportSize({ width: 1440, height: 400 });
+    // the build plays live from 36 s into its run: Patients (33.5 s to 49 s) is being made, and is made a few seconds after the page is up
+    expect((await request.post(`${MOCK}/_scenario`, { data: { slug: 'harbour', status: 'BUILDING', finished: true, onePlan: true, play: true, from: 36 } })).ok()).toBe(true);
+    await page.goto('/p/harbour?view=build');
+    await expect(making(page)).toHaveAttribute('data-node', 'patients');
+    const map = page.locator('.s-fm'), line = page.locator('.s-line[data-on]');
+    await expect.poll(() => inView(page), { timeout: 10_000 }).toBe(true);
+    await map.hover();
+    await page.mouse.wheel(0, 1);   // paused by the person's hand
+    await expect(followSwitch(page)).toHaveAttribute('aria-checked', 'false');
+    await map.evaluate((el) => { el.scrollTop = 0; });   // Patients is below the fold
+    await expect(line, 'Patients is made while the person is not looking: the line counts it').toContainText('1 page built', { timeout: 30_000 });
+    // the build is stopped and made again while the line still counts: the lane is the same one, and the next run is told to it
+    const was = ((await (await request.get(`${MOCK}/projects/harbour/jobs`)).json()) as { id: string; kind: string }[]).find((j) => j.kind === 'BUILD')!.id;
+    expect((await request.post(`${MOCK}/jobs/${was}/cancel`)).ok()).toBe(true);
+    expect((await request.post(`${MOCK}/jobs/${was}/retry`)).status()).toBe(201);
+    await expect(making(page), 'the new run is making its first page').toHaveAttribute('data-node', 'today', { timeout: 30_000 });
+    expect(await map.evaluate((el) => el.scrollTop), 'the map stayed where it was (the wheel\'s own 1 px may still have been running)').toBeLessThanOrEqual(2);
+    await expect(followSwitch(page), 'and the pause is still the person’s').toHaveAttribute('aria-checked', 'false');
   });
 
   test('the switch off: the map does not move during the run, the line still says where the piece is, and the choice is remembered after a reload', async ({ page, request }) => {
@@ -432,7 +464,7 @@ test.describe('a perch in a scroller', () => {
     await map.evaluate((el) => { el.scrollTop = 0; });
     await expect(line, 'the line says where it is').toContainText('Building Patients');
     await page.reload();   // a whole run, from its start, with the switch off
-    await expect(making(page)).toHaveCount(1);
+    await expect(making(page)).toHaveCount(1, { timeout: 15_000 });
     await expect(followSwitch(page), 'remembered').toHaveAttribute('aria-checked', 'false');
     await expect(line).toContainText('Building Patients');
     await isShown(page, CREATURE, 30_000);
@@ -442,10 +474,15 @@ test.describe('a perch in a scroller', () => {
     await line.click();
     await expect.poll(() => inView(page), { message: 'Show glides to the piece', timeout: 10_000 }).toBe(true);
     await expect(followSwitch(page)).toHaveAttribute('aria-checked', 'false');
+    // and that was all it did: scrolled away again (once the glide has ended: it runs to its end whatever is done to the map), the line is back and the map stays where it is
+    await expect.poll(async () => { const was = await map.evaluate((el) => el.scrollTop); await page.waitForTimeout(250); return was === (await map.evaluate((el) => el.scrollTop)); }, { message: 'the glide has ended' }).toBe(true);
+    await map.evaluate((el) => { el.scrollTop = 0; });
+    await expect(line, 'the line says where the work is again').toContainText('Building Patients');
+    await page.waitForTimeout(1500);
+    expect(await map.evaluate((el) => el.scrollTop), 'Show was one look: nothing follows').toBe(0);
     // the switch on: following is back
     await followSwitch(page).click();
     await expect(followSwitch(page)).toHaveAttribute('aria-checked', 'true');
-    await map.evaluate((el) => { el.scrollTop = 0; });
     await expect.poll(() => inView(page), { message: 'it follows again', timeout: 10_000 }).toBe(true);
     expect(await page.evaluate((k) => localStorage.getItem(k), KEY)).toBe('1');
   });
@@ -468,10 +505,66 @@ test.describe('a perch in a scroller', () => {
     expect(stepped, 'a piece higher in the map was brought into view').not.toBe(before);
     await page.keyboard.press('Escape');   // aiming ends
     await expect(page.locator('html')).not.toHaveAttribute('data-aiming', '');
-    await page.waitForTimeout(2000);
+    await expect(followSwitch(page), 'following is paused').toHaveAttribute('aria-checked', 'false');
+    await page.waitForTimeout(1500);   // (the ticks that would glide back)
     expect(await map.evaluate((el) => el.scrollTop), 'the map is where the person put it').toBe(stepped);
-    await expect(followSwitch(page), 'and following is paused').toHaveAttribute('aria-checked', 'false');
   });
+
+  test('a focus a script moves after a key (Esc closing a page zoomed into) is not the person’s hand: following stays on; a Tab into the map is one', async ({ page, request }) => {
+    test.setTimeout(120_000);
+    await page.setViewportSize({ width: 1440, height: 500 });
+    expect((await request.post(`${MOCK}/_scenario`, { data: { slug: 'harbour', status: 'SPECCING', onePlan: true, play: true } })).ok()).toBe(true);
+    await page.goto('/p/harbour?view=plan');
+    await expect(page.locator('.s-plan-state[data-state="running"]')).toBeVisible();
+    await expect(page.locator('.s-plan-counts'), 'the run has made something: its pieces are being followed').toContainText(/[1-9]\d* kinds? of thing/);
+    await expect(followSwitch(page)).toHaveAttribute('aria-checked', 'true');
+    await page.locator('.s-fm [data-node="appointments"]').click();
+    await expect(page.locator('.s-pm')).toHaveAttribute('data-open', '');
+    await page.keyboard.press('Escape');   // the zoom closes, and its code gives the focus back to the page's piece in the map
+    await expect(page.locator('.s-pm')).toHaveCount(0);
+    expect(await page.evaluate(() => !!document.activeElement?.closest('.s-fm')), 'the focus went back into the map').toBe(true);
+    await page.waitForTimeout(1000);   // (the person's hand would show at once)
+    await expect(followSwitch(page), 'a focus after Esc is not a pause').toHaveAttribute('aria-checked', 'true');
+    // the same map: a Tab into it is the person's (the run may have ended by then: then there is nothing to pause, and the test says so)
+    await expect.poll(async () => { await page.keyboard.press('Tab'); return followSwitch(page).getAttribute('aria-checked'); }, { message: 'a Tab is a hand', timeout: 20_000, intervals: [300] }).toBe('false');
+  });
+
+  for (const head of ['plan', 'build', 'brief'] as const) {
+    test(`the ${head} head has the Follow switch: on, named "Follow the work", and "Paused" after the person's hand`, async ({ page, request }) => {
+      test.setTimeout(120_000);
+      await page.setViewportSize({ width: 1440, height: 500 });
+      const sw = followSwitch(page), headBar = page.locator('.k-briefpanel__head');
+      if (head === 'brief') {
+        await briefScenario(request, 'DRAFTING');
+        await asking(page, request, { answered: 7, patch: ANSWER_PHYSIO, hold: 600 });
+        await page.goto('/p/harbour?view=brief');
+        await expect(page.locator('.s-brief-doc [data-line="roles"]')).toBeVisible();
+      } else if (head === 'plan') {
+        expect((await request.post(`${MOCK}/_scenario`, { data: { slug: 'harbour', status: 'SPECCING', onePlan: true, play: true } })).ok()).toBe(true);
+        await page.goto('/p/harbour?view=plan');
+        await expect(page.locator('.s-plan-state[data-state="running"]')).toBeVisible();
+      } else {
+        expect((await request.post(`${MOCK}/_scenario`, { data: { slug: 'harbour', status: 'BUILDING', finished: true, onePlan: true, at: 45 } })).ok()).toBe(true);
+        await page.goto('/p/harbour?view=build');
+        await expect(making(page)).toHaveCount(1, { timeout: 15_000 });   // (the machine may be busy)
+      }
+      await expect(sw).toHaveAttribute('aria-checked', 'true');
+      await expect(headBar.getByText('Follow', { exact: true })).toBeVisible();
+      await expect(sw).toHaveAccessibleName('Follow the work');
+      if (head === 'brief') {
+        await page.keyboard.press('1');   // the answer: Studio writes a sentence, and the brief's body is where it is told (a wheel over it, as a hand does)
+        await expect.poll(async () => { await page.evaluate(() => document.querySelector('.s-brief-body')?.dispatchEvent(new WheelEvent('wheel', { deltaY: 1, bubbles: true }))); return sw.getAttribute('aria-checked'); }, { timeout: 20_000, intervals: [50] }).toBe('false');
+      } else {
+        await page.locator('.s-fm').hover();
+        // a pane follows from the first piece it is told (the hand is read from then on)
+        await expect.poll(async () => { await page.mouse.wheel(0, 1); return sw.getAttribute('aria-checked'); }, { timeout: 20_000, intervals: [250] }).toBe('false');
+      }
+      await expect(headBar.getByText('Paused', { exact: true })).toBeVisible();
+      await expect(sw).toHaveAccessibleName('Follow the work, paused');
+      await sw.click();
+      await expect(sw, 'one press from on').toHaveAttribute('aria-checked', 'true');
+    });
+  }
 });
 
 test.describe('Gather peeks', () => {
