@@ -153,6 +153,35 @@ test.describe('the App view', () => {
     await expect.poll(() => sent.find((x) => x.url === '/projects/harbour/changes')?.body).toEqual({ prompt: 'Make the table rows taller' });
   });
 
+  test.describe('the person’s marks inside the preview', () => {
+    test.use({ body: 'gather' });   // nothing stored is Gather's room; Cinder's is stored
+    // what the app draws for the aimed part: its outline's border and its shadows, as the app (inside the frame) computes them
+    const marks = (page: Page, character: 'gather' | 'cinder') => test.step(character, async () => {
+      await page.addInitScript((c) => { localStorage.setItem('theme', 'dark'); if (c === 'cinder') localStorage.setItem('studio-character', c); }, character);
+      await open(page);
+      await page.getByRole('button', { name: 'Point at something' }).click();
+      const title = (await app(page).locator('.head .title b').boundingBox())!;
+      await page.mouse.move(title.x + 10, title.y + title.height / 2);
+      const ring = app(page).locator('#__sx .__r[data-t=aim][data-on]');
+      await expect(ring).toHaveCount(1);
+      return ring.evaluate((e) => { const c = getComputedStyle(e); return { border: c.borderTopColor, shadow: c.boxShadow }; });
+    });
+
+    test('in Gather’s room the app draws the pointing outline in the room’s ink, with its hairline', async ({ page, request }) => {
+      await scenario(request, 'LIVE');
+      const ring = await marks(page, 'gather');
+      expect(ring.border).toBe('rgb(223, 229, 229)');
+      expect(ring.shadow).toContain('rgba(11, 12, 15, 0.85)');
+    });
+
+    test('in Cinder’s room it is Kiln’s blue as the app’s own theme has it (this app is light), with no edge', async ({ page, request }) => {
+      await scenario(request, 'LIVE');
+      const ring = await marks(page, 'cinder');
+      expect(ring.border).toBe('rgb(47, 111, 228)');   // #2f6fe4: not the #6aa1ff of Studio's dark, the app is light
+      expect(ring.shadow).toMatch(/^rgba\(0, 0, 0, 0\) /);   // a transparent hairline
+    });
+  });
+
   test('Follow Studio is a switch that is remembered; off, the preview stays where you are', async ({ page, request }) => {
     test.setTimeout(40_000);
     await scenario(request, 'LIVE');

@@ -12,6 +12,9 @@
  *   Studio → app  aim { x?, y? } | pick { x?, y? } | box { x, y, w, h } | step { dir, fresh? } | widen { dir } or { to } | track { marks, path, off? } | notes { list (a note with `hold: true` is not drawn: its pin's place is told, `noted.held`), work? } | scroll { x, y, dx, dy, fling? } | reveal { pad? } | clear { keep? }      (each answered one with `n`, which the answer repeats)
  *   app → Studio  over { n, marks, element, path?, chain?, level?, rev, clear?, wrapped?, outside? } | picked { n, marks, element, path?, chain?, level?, area?, inside?, count?, rev, view, clear? } | rect { rect, aimed, gone, clear? } | noted { gone, work?, held? } | key { key, at? }
  *
+ * Each message that makes the app draw a mark also carries `ring { mark, on, edge }`: the colours of the person's marks in Studio's room (ink and its hairline; the app draws its outlines and
+ * pins in them). Kiln's room has no hairline, and its blue follows the app's own theme, so it sends none and the app draws its own.
+ *
  * Everything the app says is data: it is read here into a `Hit` with every string capped, and anything else is dropped. A part's `rect` is in the
  * frame's own pixels. A Hit with no `element` is the page itself (nothing under the pointer is an element).
  */
@@ -55,6 +58,17 @@ export type FromAppMsg =
 
 const str = (v: unknown, max: number) => (typeof v === 'string' && v ? v.slice(0, max) : undefined);
 const num = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
+/** The messages that make the app draw a mark (the list is `handle`'s in studio-point.ts). */
+const POINTS = /^(aim|step|widen|pick|box|track|notes|clear|scroll|reveal)$/;
+/**
+ * The person's marks as this room has them, read when a message is sent (a palette or theme change reaches the app with the next one): ink and its hairline, which the app
+ * draws its outlines and pins in (docs/superpowers/specs/2026-11-18-character-palettes-design.md §1). Kiln's room has no hairline, and its blue follows the app's own
+ * theme (the app is light or dark, Studio is the other): it sends none, and the app draws its own.
+ */
+const ringNow = (): { ring?: { mark: string; on: string; edge: string } } => {
+  const c = getComputedStyle(document.documentElement), [mark, on, edge] = ['--focus', '--on-focus', '--focus-edge'].map((n) => c.getPropertyValue(n).trim());
+  return mark && on && edge && edge !== 'transparent' ? { ring: { mark, on, edge } } : {};
+};
 const rectOf = (v: unknown): Rect | null => (Array.isArray(v) && v.length === 4 && v.every(num) ? (v.slice(0, 4) as Rect) : null);
 const partOf = (v: unknown): Part | null => {
   const p = v as Record<string, unknown> | null, rect = p && rectOf(p.rect), tag = p && str(p.tag, 24);
@@ -130,7 +144,7 @@ export function useBridge(appUrl: string) {
   useEffect(() => () => retries.current.forEach(clearTimeout), []);
 
   const post = useCallback((msg: Record<string, unknown>) => {
-    frame.current?.contentWindow?.postMessage({ source: 'studio', ...msg }, origin || '*');
+    frame.current?.contentWindow?.postMessage({ source: 'studio', ...msg, ...(POINTS.test(String(msg.type)) ? ringNow() : {}) }, origin || '*');
   }, [origin]);
 
   /** The frame (re)loaded: introduce Studio, a few times, as the app may hydrate after its load event. */
