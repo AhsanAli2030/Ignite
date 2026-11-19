@@ -425,6 +425,7 @@ test.describe('the Brief view of a website', () => {
     await page.route(new RegExp(`/projects/${MARROW}/brief$`), (r) => { reads++; return r.continue(); });
     await page.route(new RegExp(`/projects/${MARROW}/brief/approve$`), (r) => r.fulfill({ status: 409, json: { message: 'The brief changed while you were approving it. Have a look, then approve again.' } }));
     await open(page, MARROW, '', '.s-brief-doc');
+    await expect(page.locator('.s-brief-doc [data-line]').first()).toBeVisible();   // the brief has been read: an invalidation that lands on a first read still on its way starts no second one
     const before = reads;
     const card = page.getByRole('group', { name: 'The brief is ready to plan' });
     await card.getByRole('button', { name: /Approve the brief/ }).click();
