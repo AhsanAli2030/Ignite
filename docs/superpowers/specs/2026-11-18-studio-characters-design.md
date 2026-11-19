@@ -180,6 +180,32 @@ Kept here so that whoever merges this with the live-creature branch knows what t
 - **Other files touched outside the creature's folder:** `components/studio/frame/account-menu.tsx` and
   `command-menu.tsx` (one row each).
 
+### Character palettes: the creature's code is edited
+
+Added 2026-11-20 from `2026-11-18-character-palettes-design.md`. This supersedes the first bullet above: the palettes work does edit the creature's folder (five files, listed below) and `hooks/use-cinder.ts` (more than the three places above).
+
+- **Edited by this work, in `studio/web/src/creature/`:**
+  - `body.ts`: the `Heat` type, `KILN_HEAT`, and `heat?` on `CreatureBody`.
+  - `index.ts`: exports `Heat` and `KILN_HEAT`.
+  - `floating.ts`: `HEAT` replaced by `rampOf`, and the ramp as a parameter of `heatCol`; `glowDisc(heat)`; the parts
+    passed to `floatingBody` carry `colours?: Heat` (named so, because the parts already have a `heat()` method), and
+    the body it returns carries it as `heat`.
+  - `bodies.ts`: `heat = KILN_HEAT` on each factory.
+  - `stage.ts`: `named(name, heat?)`, and glow, sparks and bounce from the body's `heat`.
+- **Outside that folder:**
+  - `hooks/use-cinder.ts`: the first body through `bodyOf`; the stand-in stays invisible and takes no pointer input in
+    a non-Kiln room (§3), and shows again on every path where Cinder is the character (load failed, WebGL lost,
+    Cinder chosen while the creature loads).
+  - `components/studio/characters/manner.ts`: `withManner` carries `heat`.
+  - `body-of.ts`: passes each character's `Heat`.
+
+  Every default is today's colour. If the other branch changed these files, keep theirs and put these back.
+- **Before landing:** dry-run a merge with `abdulrehman/2026-11-15-live-creature` and record the result. Done
+  2026-11-20 (`git merge-tree --write-tree`, which touches no working tree, from the palettes branch at `6a9a0aa5`):
+  clean, no conflicting path. That branch has three commits the studio branch lacks (`f58007ff`, `875daf26`,
+  `e0403cf0`: pointing at a container, one e2e wait, one spec); none touches `studio/web/src/creature/` or
+  `hooks/use-cinder.ts`. Run it again at landing, since either branch can move.
+
 ## Decided by the person (2026-11-18)
 
 - Manner only: each character moves and reacts its own way; the words stay the same for all.

@@ -291,7 +291,7 @@ Each one moves onto the tokens, or onto the ramp for canvases:
 - Screenshots of Home, the Build view and the characters page in both themes, in each of the four rooms, compared by
   eye against the approved comparison pages.
 
-## Merge notes: the creature's code (add to the characters doc's section when built)
+## Merge notes: the creature's code (copied into the characters doc's merge notes, 2026-11-20)
 
 - **Edited by this work, in `studio/web/src/creature/`:**
   - `body.ts`: the `Heat` type, `KILN_HEAT`, and `heat?` on `CreatureBody`.
@@ -309,8 +309,11 @@ Each one moves onto the tokens, or onto the ramp for canvases:
   - `body-of.ts`: passes each character's `Heat`.
 
   Every default is today's colour. If the other branch changed these files, keep theirs and put these back.
-- **Before landing:** dry-run a merge with `abdulrehman/2026-11-15-live-creature` (on 2026-11-18 it differed from
-  the studio branch only by a spec commit; its worktree has one untracked demo file) and record the result.
+- **Before landing:** dry-run a merge with `abdulrehman/2026-11-15-live-creature` and record the result. Done
+  2026-11-20 (`git merge-tree --write-tree`, which touches no working tree, from the palettes branch at `6a9a0aa5`):
+  clean, no conflicting path. That branch has three commits the studio branch lacks (`f58007ff`, `875daf26`,
+  `e0403cf0`: pointing at a container, one e2e wait, one spec); none touches `studio/web/src/creature/` or
+  `hooks/use-cinder.ts`. Run it again at landing, since either branch can move.
 
 ## Decided by the person (2026-11-18)
 
