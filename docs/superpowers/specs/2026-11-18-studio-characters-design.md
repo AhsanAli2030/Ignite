@@ -191,11 +191,15 @@ Added 2026-11-20 from `2026-11-18-character-palettes-design.md`. This supersedes
     passed to `floatingBody` carry `colours?: Heat` (named so, because the parts already have a `heat()` method), and
     the body it returns carries it as `heat`.
   - `bodies.ts`: `heat = KILN_HEAT` on each factory.
-  - `stage.ts`: `named(name, heat?)`, and glow, sparks and bounce from the body's `heat`.
+  - `stage.ts`: `named(name, heat?)`, and glow, sparks and bounce from the body's `heat`; one `PMREMGenerator` for the
+    stage's life (disposed in `dispose`) and the temporary room's geometries and materials disposed after each `fromScene`;
+    `setBody` does not rebuild the room while the context is lost (the restore does, from the body it finds).
 - **Outside that folder:**
   - `hooks/use-cinder.ts`: the first body through `bodyOf`; the stand-in stays invisible and takes no pointer input in
-    a non-Kiln room (§3), and shows again on every path where Cinder is the character (load failed, WebGL lost,
-    Cinder chosen while the creature loads).
+    a non-Kiln room (palettes spec §3), and shows again on every path where Cinder is the character (load failed, WebGL lost,
+    Cinder chosen while the creature loads). Its creature load is a local `load()`, also started when another tab
+    chooses another character while Cinder stands in (a page that mounted with Cinder chosen). `hooks/character.ts`:
+    `say` drops the stand-in's lines while `hold(true)` (set by `holdPlace`).
   - `components/studio/characters/manner.ts`: `withManner` carries `heat`.
   - `body-of.ts`: passes each character's `Heat`.
   - `components/studio/characters/lineup.ts`: imports `glowDisc` (`@/creature/floating`), and `KILN_HEAT` and `Heat`

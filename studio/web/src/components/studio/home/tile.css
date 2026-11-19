@@ -23,6 +23,8 @@ html:has(.s-plist[data-carrying]) { overflow-x: clip; }   /* a tile carried past
 /* ---------- the menu: a quiet button on hover and on focus; a held press that did not move opens it ---------- */
 .s-tile > .s-tile__menu { position: absolute; top: 8px; right: 8px; z-index: 4; opacity: 0; transition: opacity var(--dur-hover) ease; }
 .s-tile__menu > .s-tile__menubtn { background: var(--surface-raised); color: var(--text-secondary); box-shadow: inset 0 0 0 1px var(--line-strong), var(--shadow-control); }
+/* its focus ring falls over the tile's white page: the edge (the room's ink with a hairline of the opposite tone, as the person's marks have it) lies under the ring and just outside it. Kiln's edge is transparent */
+.s-tile__menu > .s-tile__menubtn:focus-visible { box-shadow: inset 0 0 0 1px var(--line-strong), var(--shadow-control), 0 0 0 5px var(--focus-edge); }
 @media (hover: hover) and (pointer: fine) {
   .s-tile:hover > .s-tile__menu { opacity: 1; }
   .s-tile__menu > .s-tile__menubtn:hover { background: var(--surface-hover); color: var(--ink); }

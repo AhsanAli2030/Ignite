@@ -36,11 +36,14 @@ export function createStage(first: CreatureBody, on: { lost(): void; restored():
   key.position.set(-3, 5, 6); rim.position.set(4, 3, -5); scene.add(hemi, key, rim);
 
   // what the glaze and the glass reflect: a dim room with a soft window, a cool edge behind and a bounce from below in the heat's colour
+  const pm = new THREE.PMREMGenerator(renderer);   // one for the stage's life: a heat change rebuilds the room, not the generator
   const env = (h: Heat) => {
     const s = new THREE.Scene(); s.add(new THREE.Mesh(new THREE.BoxGeometry(24, 24, 24), new THREE.MeshBasicMaterial({ color: 0x0b0b0d, side: THREE.BackSide })));
     const panel = (w: number, h: number, col: string, k: number, pos: [number, number, number]) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ color: new THREE.Color(col).multiplyScalar(k), side: THREE.DoubleSide })); m.position.set(...pos); m.lookAt(0, 0, 0); s.add(m); };
     panel(5, 3, '#ffffff', 3.2, [-6, 8, 3]); panel(3, 8, '#cfd6e6', 3, [8, 2, -3]); panel(6, 2, h.bounce, 1.2, [0, -7, 3]);
-    const pm = new THREE.PMREMGenerator(renderer), tex = pm.fromScene(s, .04).texture; pm.dispose(); return tex;
+    const tex = pm.fromScene(s, .04).texture;
+    s.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) { m.geometry.dispose(); (m.material as THREE.Material).dispose(); } });
+    return tex;
   };
   scene.environment = env(heatOf(first));
 
@@ -90,7 +93,7 @@ export function createStage(first: CreatureBody, on: { lost(): void; restored():
         glow.dispose(); glow = glowDisc(now);
         for (const m of [floor.material, halo.material]) { m.map = glow; m.needsUpdate = true; }
         (sparks.material as THREE.PointsMaterial).color.set(now.spark);
-        scene.environment?.dispose(); scene.environment = env(now);
+        if (!lost) { scene.environment?.dispose(); scene.environment = env(now); }   // (lost: the restore rebuilds it from the body it finds)
       }
       fit(); relight();
     },
@@ -120,7 +123,7 @@ export function createStage(first: CreatureBody, on: { lost(): void; restored():
       if (lost) return;   // a lost context took its resources with it: freeing them again only warns
       body.dispose();
       [SHADOW, glow].forEach((t) => t.dispose());
-      sparkGeo.dispose(); renderer.dispose(); renderer.forceContextLoss();
+      sparkGeo.dispose(); pm.dispose(); renderer.dispose(); renderer.forceContextLoss();
     },
   };
 }

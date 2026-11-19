@@ -77,8 +77,8 @@ The other characters' colours (shown the same way, 2026-11-20; the person took m
 
 How the creature gets its colour:
 1. **A small hook in the creature's code: chosen** ("go with your pick"). The bodies and the stage take the heat
-   ramp as a value instead of hard-coding it. About 25 lines in `floating.ts`, `stage.ts`, `bodies.ts` and `body.ts`,
-   recorded in the merge notes.
+   ramp as a value instead of hard-coding it. About 150 changed lines (102 added, 49 removed, as built) in `floating.ts`, `stage.ts`,
+   `bodies.ts`, `body.ts` and `index.ts`, recorded in the merge notes.
 2. The live-creature session adds the hook on its branch, and this work connects to it after a merge. This keeps the
    rule, but Clinker glows orange in a blue room until then.
 3. A CSS `hue-rotate` filter on the creature's canvas. It is approximate, and on the characters page one canvas holds
@@ -177,8 +177,9 @@ already keeps its ramp in TypeScript.
     or the stage falls back to Kiln.
 - **The characters lineup** (`lineup.ts`): each holder's halo glow and sparks use that body's `heat`. Today they
   share one `GLOW` texture and one spark colour; each body gets its own.
-  - Its copied "room" (the environment with a warm bounce panel) stays shared and warm. Exact per-body reflections
-    are not worth a second environment (my call).
+  - Its copied "room" (`room()` in `lineup.ts`: the environment with a warm bounce panel) stays shared and warm. Exact
+    per-body reflections are not worth a second environment (my call).
+  - Its floor glow follows the body's `heat` too: the halo and the floor glow are one `glowDisc(heat)` texture each.
 - **Home's glass** (`components/studio/home/glass.ts`, the `uC0..uC3` uniforms): the room's glass, so it takes the
   **page's** palette, `HEAT[palette].glass`. Read it when the glass is made, and again when `data-palette` changes.
   `glass.ts` already watches `data-theme` on `<html>` with a MutationObserver; add `data-palette` to its filter.
@@ -272,7 +273,7 @@ Each one moves onto the tokens, or onto the ramp for canvases:
   `255,90,0` or `255, 138, 31` left in `studio/web/src`, except in:
   - `kiln/kiln.css`'s Kiln token blocks;
   - `creature/body.ts`'s `KILN_HEAT`;
-  - `components/studio/characters/lineup.ts`'s reflected room (`env()`, the warm bounce panel `#ff8a4c`), which stays
+  - `components/studio/characters/lineup.ts`'s reflected room (`room()`, the warm bounce panel `#ff8a4c`), which stays
     warm for every body (My calls);
   - `public/kiln/bundle.js` (Cinder).
 - Playwright, mock mode, in a new `e2e/tests/palettes.spec.ts`, dark and light:
@@ -307,11 +308,15 @@ Each one moves onto the tokens, or onto the ramp for canvases:
     passed to `floatingBody` carry `colours?: Heat` (named so, because the parts already have a `heat()` method), and
     the body it returns carries it as `heat`.
   - `bodies.ts`: `heat = KILN_HEAT` on each factory.
-  - `stage.ts`: `named(name, heat?)`, and glow, sparks and bounce from the body's `heat`.
+  - `stage.ts`: `named(name, heat?)`, and glow, sparks and bounce from the body's `heat`; one `PMREMGenerator` for the
+    stage's life (disposed in `dispose`) and the temporary room's geometries and materials disposed after each `fromScene`;
+    `setBody` does not rebuild the room while the context is lost (the restore does, from the body it finds).
 - **Outside that folder:**
   - `hooks/use-cinder.ts`: the first body through `bodyOf`; the stand-in stays invisible and takes no pointer input in
-    a non-Kiln room (§3), and shows again on every path where Cinder is the character (load failed, WebGL lost,
-    Cinder chosen while the creature loads).
+    a non-Kiln room (palettes spec §3), and shows again on every path where Cinder is the character (load failed, WebGL lost,
+    Cinder chosen while the creature loads). Its creature load is a local `load()`, also started when another tab
+    chooses another character while Cinder stands in (a page that mounted with Cinder chosen). `hooks/character.ts`:
+    `say` drops the stand-in's lines while `hold(true)` (set by `holdPlace`).
   - `components/studio/characters/manner.ts`: `withManner` carries `heat`.
   - `body-of.ts`: passes each character's `Heat`.
   - `components/studio/characters/lineup.ts`: imports `glowDisc` (`@/creature/floating`), and `KILN_HEAT` and `Heat`
