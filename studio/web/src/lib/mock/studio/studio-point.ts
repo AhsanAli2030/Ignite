@@ -84,10 +84,10 @@ export function studioPoint(post: (type: string, fields?: Record<string, unknown
   const lite = (el: Element) => ({ tag: el.tagName.toLowerCase(), role: roleOf(el), name: nameOf(el), top: el.parentElement === document.body });
   /** The marks of the marked parts it is in, from the element outward (itself first, if it is one). */
   const marksOf = (el: Element) => { const out: string[] = []; for (let p: Element | null = el; p; p = p.parentElement) { const m = markOf(p); if (m && m !== out[out.length - 1]) out.push(m); } return out.slice(0, 24); };
-  /** The marks of the outermost marked elements under it (one whose mark is found is not looked into), in document order, at most 24: what a container holds. */
-  const markedUnder = (el: Element) => {
+  /** The marks of the outermost marked elements under it (one whose mark is found is not looked into), in document order, at most 24 (the walk stops there): what a container holds. `keep`: counts only the marked elements it says yes to. */
+  const markedUnder = (el: Element, keep: (e: Element) => boolean = () => true) => {
     const out: string[] = [];
-    const walk = (p: Element) => { for (const c of p.children) { const m = markOf(c); if (!m) walk(c); else if (!out.includes(m) && out.length < 24) out.push(m); } };
+    const walk = (p: Element) => { for (const c of p.children) { if (out.length >= 24) return; const m = markOf(c); if (!m) walk(c); else if (!out.includes(m) && keep(c)) out.push(m); } };
     walk(el);
     return out;
   };
@@ -370,7 +370,7 @@ export function studioPoint(post: (type: string, fields?: Record<string, unknown
   // ---- what Studio sends
   /** Whether `m` was one of pointing's, and if it was, does what it says. */
   const handle = (m: { type?: unknown; [k: string]: unknown }): boolean => {
-    if (!/^(aim|step|widen|pick|box|track|notes|clear|scroll|reveal)$/.test(String(m.type))) return false;
+    if (typeof m.type !== 'string' || !/^(aim|step|widen|pick|box|track|notes|clear|scroll|reveal)$/.test(m.type)) return false;
     const n = m.n;
     if (m.type === 'aim') {   // at a point, else where the pointer last was if it is still in this page (and "outside" if it is not)
       const p = finite(m.x) && finite(m.y) ? [m.x, m.y] : pointer();
@@ -402,7 +402,7 @@ export function studioPoint(post: (type: string, fields?: Record<string, unknown
         while (p && !markOf(p)) p = p.parentElement;
         const b = p && p !== c ? box(p) : null;
         if (p && (p === c || (b && wholly(b, r)))) marks.add(markOf(p)!);
-        if (!markOf(c)) markedUnder(c).forEach((m) => marks.add(m));   // a caught element with no mark of its own: the marked parts it holds are in the box too
+        if (!markOf(c)) markedUnder(c, (e) => { const k = box(e); return !!k && wholly(k, r) && getComputedStyle(e).visibility !== 'hidden'; }).forEach((m) => marks.add(m));   // a caught element with no mark of its own: the marked parts it holds are in the box too, when each one is shown and its own box is inside it (a menu kept hidden in the page is not what was boxed)
       }
       run();
       post('picked', { n, area: r, inside: [...marks].slice(0, 48), count: caught.length, ...(anchor ? { marks: marksOf(anchor), element: describe(anchor), path: pathOf(anchor) } : { marks: [], element: null }), rev: rev(), view: view(null) });
