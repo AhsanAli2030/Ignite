@@ -3,14 +3,21 @@
  * on the body. `floatingBody` turns those parts into a `CreatureBody`. A body that is built some other way does not use it.
  */
 import * as THREE from 'three';
-import type { BodyFrame, BodySize, CreatureBody } from './body';
+import { KILN_HEAT, type BodyFrame, type BodySize, type CreatureBody, type Heat } from './body';
 import { TAU, clamp } from './math';
 
-/** Kiln's ember ramp, cold to white-hot. */
-const HEAT = ['#5c2810', '#a8431a', '#e0631a', '#ff8a1f', '#ffb020', '#fff3d1'].map((c) => new THREE.Color(c));
-export const heatCol = (h: number, out: THREE.Color) => {
-  const x = clamp(h, 0, 1) * (HEAT.length - 1), i = Math.min(HEAT.length - 2, Math.floor(x));
-  return out.copy(HEAT[i]).lerp(HEAT[i + 1], x - i);
+/** A heat's ramp as colours, made once per `Heat` (`heatCol` runs every frame). */
+const ramps = new WeakMap<Heat, THREE.Color[]>();
+export const rampOf = (heat: Heat): THREE.Color[] => {
+  let r = ramps.get(heat);
+  if (!r) ramps.set(heat, r = heat.ramp.map((c) => new THREE.Color(c)));
+  return r;
+};
+const KILN_RAMP = rampOf(KILN_HEAT);
+/** The colour at `h` (0 cold to 1 white-hot) along the ramp, written into `out`. Kiln's ember ramp unless one is given. */
+export const heatCol = (h: number, out: THREE.Color, ramp: THREE.Color[] = KILN_RAMP) => {
+  const x = clamp(h, 0, 1) * (ramp.length - 1), i = Math.min(ramp.length - 2, Math.floor(x));
+  return out.copy(ramp[i]).lerp(ramp[i + 1], x - i);
 };
 export const css = (c: THREE.Color) => '#' + c.getHexString();
 
@@ -23,6 +30,12 @@ export const disc = (stops: [number, string][]) => {
   const g = c.getContext('2d')!, r = g.createRadialGradient(64, 64, 0, 64, 64, 64);
   stops.forEach(([o, col]) => r.addColorStop(o, col)); g.fillStyle = r; g.fillRect(0, 0, 128, 128);
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+};
+
+/** The glow of a heat: bright in the middle, fading to nothing at the edge. */
+export const glowDisc = (heat: Heat) => {
+  const rgba = (hex: string, a: number) => { const n = parseInt(hex.slice(1), 16); return `rgba(${n >> 16},${(n >> 8) & 255},${n & 255},${a})`; };   // read off the hex: THREE.Color would convert it to linear
+  return disc([[0, rgba(heat.glow[0], .9)], [.4, rgba(heat.glow[1], .32)], [1, rgba(heat.glow[1], 0)]]);
 };
 
 const FW = 256, FH = 176;
@@ -56,6 +69,8 @@ export interface FloatingParts {
   hands: [THREE.Object3D, THREE.Object3D];
   face: ReturnType<typeof makeFace>;
   size: BodySize;
+  /** The colours it was made in, handed on as the body's `heat` so the stage draws the glow in them. (Not `heat`: that is the method below.) */
+  colours?: Heat;
   /** Its own idle life: how far (in half-heights) and how fast (Hz) it bobs, how much of the squash shows, and whether the hands stretch toward what they reach for. */
   motion: { bob: number; hz: number; squash: number; stretch?: boolean };
   /** The material answers to the heat (and anything that is its own: a lid, pebbles). */
@@ -69,7 +84,7 @@ export function floatingBody(p: FloatingParts): CreatureBody {
   object.add(p.body, p.hands[0], p.hands[1]);
   const u = p.size.height / 2, w = p.size.width / 2;
   return {
-    object, size: p.size,
+    object, size: p.size, heat: p.colours,
     setLight: p.light,
     draw(f) {
       const t = f.time, bob = Math.sin(t * p.motion.hz * TAU) * p.motion.bob * u * (1 - .7 * f.breathe);
