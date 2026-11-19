@@ -25,6 +25,29 @@ const FITS: Record<string, string[]> = {
   relation: ['relation'],
 };
 
+/** The names an expression may start with anywhere (the generator's own roots, and the skeleton's `$me`). */
+const ROOTS = new Set(['now', 'today', 'note', 'settings', 'actor', 'me', 'item', 'user', 'principal']);
+
+/**
+ * Every `$name` the steps, data and preconditions of a move or an action use must be one the generator knows there: a
+ * root, `$row` on a record, `$input` with inputs, `$made` after `creates`, or an alias an earlier step names with `as`.
+ * Caught in the Brief, so the Spec never meets an "unknown $d" from its own compiled workflows.
+ */
+function unknownNames(parts: unknown[], allowed: Set<string>): string[] {
+  const aliases = new Set<string>();
+  const walk = (v: unknown, visit: (s: string) => void): void => {
+    if (typeof v === 'string') visit(v);
+    else if (Array.isArray(v)) v.forEach((x) => walk(x, visit));
+    else if (v && typeof v === 'object') for (const [k, x] of Object.entries(v)) { if (k === 'as' && typeof x === 'string') aliases.add(x); walk(x, visit); }
+  };
+  for (const p of parts) walk(p, () => {});
+  const out = new Set<string>();
+  for (const p of parts) walk(p, (s) => {
+    for (const m of s.matchAll(/(?:^|[{(\s,])\$([A-Za-z_][\w]*)/g)) if (!allowed.has(m[1]) && !ROOTS.has(m[1]) && !aliases.has(m[1])) out.add(m[1]);
+  });
+  return [...out];
+}
+
 export function checkSkeleton(b: Brief): SkeletonIssue[] {
   const out: SkeletonIssue[] = [];
   const bad = (where: string, message: string) => out.push({ where, message });
@@ -61,8 +84,10 @@ export function checkSkeleton(b: Brief): SkeletonIssue[] {
       if (how && how !== 'self') bad(at, `${r.profileOf} ${how === 'invite' ? 'is invited' : 'has an account from the start'}: only a role that signs up itself has a profile record (the generator can't invite people into a role with one). Drop profileOf, or let them sign up`);
     }
     if (typeof r.ref === 'string' && !fieldOf(r, r.ref)) bad(at, `ref "${r.ref}" isn't a field of ${r.label}`);
-    // ownedBy names the role whose people the rows belong to: the one its required link to a person's profile reaches
-    if (r.ownedBy && !r.profileOf) {
+    // ownedBy names whose rows they are. A staff role's never are (row ownership is for people outside the team): one
+    // named for rows that can't be without a customer's profile means that customer ("the owner" of a dog is its owner,
+    // not the shop's owner role)
+    if (r.ownedBy && !r.profileOf && b.roles.find((x) => x.key === r.ownedBy)?.staff) {
       const belongs = r.fields.filter((f) => f.required && f.relation && !f.relation.many).map((f) => ({ f, role: rec.get(f.relation!.to)?.profileOf })).filter((x) => !!x.role);
       if (belongs.length && !belongs.some((x) => x.role === r.ownedBy)) {
         bad(at, `ownedBy "${r.ownedBy}", but ${r.label} belongs to ${belongs.map((x) => `${x.role} (through "${x.f.key}")`).join(' or ')}: set ownedBy to that role`);
@@ -116,6 +141,8 @@ export function checkSkeleton(b: Brief): SkeletonIssue[] {
       const clash = stamp ? fieldOf(r, stamp) : undefined;
       if (clash && clash.type !== 'datetime') bad(at, `its stamp "${stamp}" is already a ${clash.type} field: name another (stamp) or stamp: false`);
       if (m.creates) creates(at, m.creates, m.roles, m.input);
+      const known = new Set(['row', ...(m.input?.length ? ['input'] : []), ...(m.creates ? ['made'] : [])]);
+      for (const n of unknownNames([m.creates?.data, m.does, m.pre], known)) bad(at, `uses "$${n}", which nothing defines here: name a step's result with "as" before using it ($row is the record, $input what is typed, $me the caller's profile)`);
       says(at, r, m.say);
       for (const st of m.does ?? []) madeWith(at, st, m.input);
       if (!m.after && !m.roles.length) bad(at, 'say who makes it (roles), or make it timed (after)');
@@ -135,6 +162,8 @@ export function checkSkeleton(b: Brief): SkeletonIssue[] {
     const lc = r ? b.lifecycles.find((l) => l.record === r.key) : undefined;
     for (const s of a.when ?? []) if (!lc?.states.some((x) => x.key === s)) bad(at, `when "${s}" isn't a state of ${r?.label ?? 'its record'}`);
     if (a.creates) creates(at, a.creates, a.roles, a.input);
+    const known = new Set([...(r ? ['row'] : []), ...(a.input?.length ? ['input'] : []), ...(a.creates ? ['made'] : [])]);
+    for (const n of unknownNames([a.creates?.data, a.does, a.pre], known)) bad(at, `uses "$${n}", which nothing defines here: name a step's result with "as" before using it (${r ? '$row is the record, ' : 'there is no $row: the action is on no record; '}$input what is typed, $me the caller's profile)`);
     if (r) says(at, r, a.say);
     for (const st of a.does ?? []) madeWith(at, st, a.input);
     if (!a.creates && !a.does?.length) bad(at, 'an action does something: creates, or does (steps)');

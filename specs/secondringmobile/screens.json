@@ -1,0 +1,1415 @@
+{
+  "pages": [
+    {
+      "id": "shop",
+      "surface": "entry",
+      "path": "/",
+      "title": "Shop",
+      "kind": "list",
+      "entity": "Phone",
+      "about": "Public catalogue of listed phones as photo cards with brand, condition and a from-price: filter by brand and condition, search by model, open one. Visitors can browse; ordering asks them to sign in or sign up.",
+      "lead": "Every phone we have in stock, new, refurbished or used",
+      "empty": "No phones are listed right now. Check back soon.",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "find-a-phone",
+            "title": "Find a phone",
+            "intent": "Visitors narrow the catalogue by brand and condition or search by model name.",
+            "shows": {
+              "entity": "Phone",
+              "fields": [
+                "name",
+                "brand.name",
+                "condition"
+              ],
+              "filter": "filter by brand and condition, search by model name"
+            }
+          },
+          {
+            "id": "phones",
+            "title": "Phones in the shop",
+            "intent": "Visitors browse listed phones as photo cards and open one to see its options.",
+            "shows": {
+              "entity": "Phone",
+              "fields": [
+                "photo",
+                "name",
+                "brand.name",
+                "condition",
+                "releaseYear"
+              ],
+              "filter": "only phones listed in the shop (active), by name"
+            },
+            "links": [
+              "shop-phone"
+            ]
+          },
+          {
+            "id": "order-prompt",
+            "title": "Ready to order?",
+            "intent": "Visitors are told they need an account to order and are led to sign in or sign up.",
+            "links": [
+              "sign-in",
+              "sign-up"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "shop-phone",
+      "surface": "entry",
+      "path": "/phones/[id]",
+      "title": "Phone",
+      "kind": "record",
+      "entity": "Phone",
+      "about": "One phone as a box sticker: photo, brand, condition, release year, description and its buyable options (storage, colour, price, stock). A sign-in prompt leads to ordering.",
+      "lead": "Pick a storage and colour, then order",
+      "map": {
+        "sections": [
+          {
+            "id": "phone-sticker",
+            "title": "The phone",
+            "intent": "Show the phone like a box sticker so a visitor can see what it is at a glance.",
+            "shows": {
+              "entity": "Phone",
+              "fields": [
+                "photo",
+                "name",
+                "brand.name",
+                "condition",
+                "releaseYear",
+                "description"
+              ],
+              "filter": "the phone being opened, only if listed in the shop"
+            },
+            "links": [
+              "shop"
+            ]
+          },
+          {
+            "id": "options",
+            "title": "Choose your option",
+            "intent": "Let the visitor compare storage and colour options with price and what is in stock.",
+            "shows": {
+              "entity": "PhoneVariant",
+              "fields": [
+                "storageGb",
+                "color",
+                "price",
+                "stock"
+              ],
+              "filter": "options of this phone, cheapest first"
+            },
+            "links": [
+              "sign-in",
+              "sign-up"
+            ]
+          },
+          {
+            "id": "sign-in-prompt",
+            "title": "Ready to order?",
+            "intent": "Ask the visitor to sign in or create an account before ordering.",
+            "links": [
+              "sign-in",
+              "sign-up"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sign-in",
+      "surface": "entry",
+      "path": "/sign-in",
+      "title": "Sign in",
+      "kind": "auth",
+      "about": "Email and password sign-in for the owner and customers, with a link to create a customer account.",
+      "map": {
+        "sections": [
+          {
+            "id": "sign-in-form",
+            "title": "Sign in",
+            "intent": "Owner or customer enters email and password to sign in and land on their home.",
+            "links": [
+              "sign-up",
+              "shop"
+            ]
+          },
+          {
+            "id": "new-customer",
+            "title": "New here?",
+            "intent": "Point first-time customers to create an account.",
+            "links": [
+              "sign-up"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sign-up",
+      "surface": "entry",
+      "path": "/sign-up",
+      "title": "Create your account",
+      "kind": "auth",
+      "about": "Customers register with name, email, password and optional phone and delivery address.",
+      "map": {
+        "sections": [
+          {
+            "id": "create-account",
+            "title": "Create your account",
+            "intent": "A new customer enters their name, email and password, plus an optional phone number and delivery address, to register.",
+            "shows": {
+              "entity": "CustomerProfile",
+              "fields": [
+                "fullName",
+                "email",
+                "phoneNumber",
+                "address"
+              ]
+            },
+            "links": [
+              "sign-in",
+              "shop"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "account-shop",
+      "surface": "account",
+      "path": "/account",
+      "title": "Shop",
+      "kind": "list",
+      "entity": "Phone",
+      "about": "The signed-in catalogue customers start from: phone cards with brand, condition and from-price, filter by brand and condition, search, open one to order.",
+      "lead": "Find your next phone",
+      "empty": "No phones are listed right now.",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "find-a-phone",
+            "title": "Find a phone",
+            "intent": "Customers narrow the catalogue by brand and condition or search by model name.",
+            "shows": {
+              "entity": "Phone",
+              "fields": [
+                "name",
+                "brand.name",
+                "condition"
+              ],
+              "filter": "filter by brand and condition, search by model name"
+            }
+          },
+          {
+            "id": "phones",
+            "title": "Phones in the shop",
+            "intent": "Customers browse listed phones as photo cards and open one to choose an option and order.",
+            "shows": {
+              "entity": "Phone",
+              "fields": [
+                "photo",
+                "name",
+                "brand.name",
+                "condition",
+                "releaseYear"
+              ],
+              "filter": "only phones listed in the shop (active), by name"
+            },
+            "links": [
+              "account-phone"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "account-phone",
+      "surface": "account",
+      "path": "/account/phones/[id]",
+      "title": "Phone",
+      "kind": "record",
+      "entity": "Phone",
+      "about": "Phone details with its options (storage, colour, price, stock) and a button to start an order for an option.",
+      "lead": "Choose an option and order it",
+      "map": {
+        "sections": [
+          {
+            "id": "phone-summary",
+            "title": "About this phone",
+            "intent": "See the phone's photo, brand, condition, release year and description before choosing an option.",
+            "shows": {
+              "entity": "Phone",
+              "fields": [
+                "photo",
+                "name",
+                "brand.name",
+                "condition",
+                "releaseYear",
+                "description"
+              ]
+            },
+            "links": [
+              "account-shop"
+            ]
+          },
+          {
+            "id": "phone-options",
+            "title": "Choose an option",
+            "intent": "Compare storage and colour options by price and stock, and start an order for the one you want.",
+            "shows": {
+              "entity": "PhoneVariant",
+              "fields": [
+                "storageGb",
+                "color",
+                "price",
+                "stock"
+              ],
+              "filter": "options of this phone, cheapest first"
+            },
+            "links": [
+              "account-checkout"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "account-checkout",
+      "surface": "account",
+      "path": "/account/checkout",
+      "title": "Place your order",
+      "kind": "form",
+      "entity": "Order",
+      "about": "Step-by-step order: choose the phone option and quantity, confirm the delivery address, review subtotal, delivery fee and total, then pay by card (recorded as a demo payment, not charged).",
+      "lead": "Review and pay for your phone",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "choose-option",
+            "title": "Choose your phone",
+            "intent": "Pick the phone option (storage and colour) and the quantity to order.",
+            "shows": {
+              "entity": "PhoneVariant",
+              "fields": [
+                "phone.name",
+                "phone.brand.name",
+                "phone.condition",
+                "storageGb",
+                "color",
+                "price",
+                "stock"
+              ],
+              "filter": "options of listed phones that are in stock"
+            },
+            "links": [
+              "account-shop",
+              "account-phone"
+            ]
+          },
+          {
+            "id": "delivery-address",
+            "title": "Delivery address",
+            "intent": "Confirm or change the address the order is shipped to.",
+            "shows": {
+              "entity": "Order",
+              "fields": [
+                "shipTo"
+              ],
+              "filter": "prefilled from the signed-in customer's profile address"
+            },
+            "links": [
+              "account-profile"
+            ]
+          },
+          {
+            "id": "review-total",
+            "title": "Review your order",
+            "intent": "Check the subtotal, delivery fee and total before paying.",
+            "shows": {
+              "entity": "Order",
+              "fields": [
+                "subtotal",
+                "shippingFee",
+                "total"
+              ],
+              "filter": "the order being built"
+            }
+          },
+          {
+            "id": "pay-by-card",
+            "title": "Pay by card",
+            "intent": "Pay by card; the payment is recorded as a demo payment and not charged, then the order is placed.",
+            "shows": {
+              "entity": "Order",
+              "fields": [
+                "paidAt",
+                "total"
+              ],
+              "filter": "the order being built"
+            },
+            "links": [
+              "account-orders",
+              "account-order"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "account-orders",
+      "surface": "account",
+      "path": "/account/orders",
+      "title": "My orders",
+      "kind": "list",
+      "entity": "Order",
+      "about": "The customer's own orders, newest first, with state, total and tracking; open one.",
+      "lead": "Every order you have placed and where it is now",
+      "empty": "You have not ordered yet. Browse the shop to find a phone.",
+      "map": {
+        "sections": [
+          {
+            "id": "my-orders",
+            "title": "Your orders",
+            "intent": "See your own orders, newest first, with state, total and tracking, and open one to follow it.",
+            "shows": {
+              "entity": "Order",
+              "fields": [
+                "reference",
+                "placedAt",
+                "total",
+                "trackingNumber",
+                "shippedAt",
+                "deliveredAt",
+                "cancelledAt"
+              ],
+              "filter": "the signed-in customer's own orders, newest first"
+            },
+            "links": [
+              "account-order"
+            ]
+          },
+          {
+            "id": "no-orders",
+            "title": "No orders yet",
+            "intent": "When the customer has not ordered, invite them to browse phones and start an order.",
+            "links": [
+              "account-shop"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "account-order",
+      "surface": "account",
+      "path": "/account/orders/[id]",
+      "title": "Order",
+      "kind": "record",
+      "entity": "Order",
+      "about": "One order as a receipt: lines, totals, delivery address, tracking number, progress, and a cancel button with a note while it is Placed or Confirmed.",
+      "lead": "Your receipt and delivery progress",
+      "map": {
+        "sections": [
+          {
+            "id": "receipt",
+            "title": "Your receipt",
+            "intent": "Read the order's reference, when it was placed and paid, delivery address, tracking and totals.",
+            "shows": {
+              "entity": "Order",
+              "fields": [
+                "reference",
+                "placedAt",
+                "paidAt",
+                "shipTo",
+                "subtotal",
+                "shippingFee",
+                "total",
+                "trackingNumber"
+              ],
+              "filter": "this order, only if it belongs to the signed-in customer"
+            }
+          },
+          {
+            "id": "order-lines",
+            "title": "What you ordered",
+            "intent": "Check each phone option bought, with quantity and price.",
+            "shows": {
+              "entity": "OrderLine",
+              "fields": [
+                "variant.phone.name",
+                "variant.storageGb",
+                "variant.color",
+                "quantity",
+                "unitPrice",
+                "lineTotal"
+              ],
+              "filter": "lines of this order"
+            }
+          },
+          {
+            "id": "progress",
+            "title": "Delivery progress",
+            "intent": "Follow the order from placed to confirmed, shipped and delivered, or see when it was cancelled.",
+            "shows": {
+              "entity": "Order",
+              "fields": [
+                "placedAt",
+                "confirmedAt",
+                "shippedAt",
+                "deliveredAt",
+                "cancelledAt",
+                "stateNote"
+              ],
+              "filter": "this order"
+            }
+          },
+          {
+            "id": "cancel-order",
+            "title": "Cancel this order",
+            "intent": "Cancel the order with a note, only while it is Placed or Confirmed.",
+            "actions": [
+              "cancel"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "account-profile",
+      "surface": "account",
+      "path": "/account/profile",
+      "title": "Your details",
+      "kind": "settings",
+      "entity": "CustomerProfile",
+      "about": "Edit name, phone number and delivery address; accountSettings for password, email, two-step sign-in and closing the account; sessions.",
+      "lead": "Your name, address and sign-in settings",
+      "components": [
+        "accountSettings",
+        "sessions"
+      ]
+    },
+    {
+      "id": "account-inbox",
+      "surface": "account",
+      "path": "/account/notifications",
+      "title": "Notifications",
+      "kind": "inbox",
+      "about": "Order updates: confirmed, shipped, delivered, cancelled, each opening its order."
+    },
+    {
+      "id": "today",
+      "surface": "desk",
+      "path": "/desk",
+      "title": "Today",
+      "roles": "OWNER",
+      "kind": "dashboard",
+      "about": "Written digest of the day: orders waiting to be confirmed and orders to ship with live counts, each linking to its order, then phones running low on stock with units left.",
+      "lead": "What needs doing in the shop today",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "to-confirm",
+            "title": "Orders waiting to be confirmed",
+            "intent": "See how many new orders need confirming and open each to confirm it.",
+            "shows": {
+              "entity": "Order",
+              "fields": [
+                "reference",
+                "customer.fullName",
+                "total",
+                "placedAt"
+              ],
+              "filter": "orders in Placed state, oldest first"
+            },
+            "actions": [
+              "confirm"
+            ],
+            "links": [
+              "desk-order",
+              "desk-orders"
+            ]
+          },
+          {
+            "id": "to-ship",
+            "title": "Orders to ship",
+            "intent": "See confirmed orders ready to dispatch and open each to add tracking and mark shipped.",
+            "shows": {
+              "entity": "Order",
+              "fields": [
+                "reference",
+                "customer.fullName",
+                "shipTo",
+                "total",
+                "confirmedAt"
+              ],
+              "filter": "orders in Confirmed state, oldest first"
+            },
+            "actions": [
+              "ship"
+            ],
+            "links": [
+              "desk-order",
+              "desk-orders"
+            ]
+          },
+          {
+            "id": "low-stock",
+            "title": "Phones running low on stock",
+            "intent": "Spot options running low and open one to restock.",
+            "shows": {
+              "entity": "PhoneVariant",
+              "fields": [
+                "phone.name",
+                "sku",
+                "storageGb",
+                "color",
+                "stock"
+              ],
+              "filter": "options with low stock, fewest units left first"
+            },
+            "links": [
+              "desk-variant",
+              "desk-variants"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "desk-orders",
+      "surface": "desk",
+      "path": "/desk/orders",
+      "title": "Orders",
+      "roles": "OWNER",
+      "kind": "list",
+      "entity": "Order",
+      "about": "Every order, newest first: filter by state, search by reference or customer, open one.",
+      "lead": "Every order, from placed to delivered",
+      "empty": "No orders yet. They appear here when customers check out."
+    },
+    {
+      "id": "desk-order",
+      "surface": "desk",
+      "path": "/desk/orders/[id]",
+      "title": "Order",
+      "roles": "OWNER",
+      "kind": "record",
+      "entity": "Order",
+      "about": "One order as a dispatch note: customer, address, lines, totals, tracking, history, and moves Confirm, Mark shipped (with tracking number), Mark delivered and Cancel.",
+      "lead": "Check the order and move it along"
+    },
+    {
+      "id": "desk-order-lines",
+      "surface": "desk",
+      "path": "/desk/order-lines",
+      "title": "Order lines",
+      "roles": "OWNER",
+      "kind": "list",
+      "entity": "OrderLine",
+      "about": "What was bought across all orders: phone option, quantity, unit price and line total, linking to the order.",
+      "lead": "Every phone option sold, line by line",
+      "empty": "Nothing has been ordered yet."
+    },
+    {
+      "id": "desk-phones",
+      "surface": "desk",
+      "path": "/desk/phones",
+      "title": "Phones",
+      "roles": "OWNER",
+      "kind": "list",
+      "entity": "Phone",
+      "about": "All phones with brand, condition and whether listed in the shop; search, filter and open one.",
+      "lead": "The phones you sell",
+      "empty": "No phones yet. Add your first phone."
+    },
+    {
+      "id": "desk-phone",
+      "surface": "desk",
+      "path": "/desk/phones/[id]",
+      "title": "Phone",
+      "roles": "OWNER",
+      "kind": "record",
+      "entity": "Phone",
+      "about": "Phone details with its options and their price and stock, with edit and add option.",
+      "lead": "Details and options for this phone"
+    },
+    {
+      "id": "desk-phone-new",
+      "surface": "desk",
+      "path": "/desk/phones/new",
+      "title": "New phone",
+      "roles": "OWNER",
+      "kind": "form",
+      "entity": "Phone",
+      "about": "Add a phone: model, brand, condition, photo, description, release year, listed in shop.",
+      "lead": "Add a phone to the catalogue"
+    },
+    {
+      "id": "desk-phone-edit",
+      "surface": "desk",
+      "path": "/desk/phones/[id]/edit",
+      "title": "Edit phone",
+      "roles": "OWNER",
+      "kind": "form",
+      "entity": "Phone",
+      "about": "Change a phone's details or unlist it from the shop.",
+      "lead": "Update this phone"
+    },
+    {
+      "id": "desk-variants",
+      "surface": "desk",
+      "path": "/desk/stock",
+      "title": "Stock and prices",
+      "roles": "OWNER",
+      "kind": "list",
+      "entity": "PhoneVariant",
+      "about": "Every storage and colour option with SKU, price and stock; low stock first, search by SKU.",
+      "lead": "Prices and units on the shelf",
+      "empty": "No options yet. Add one from a phone."
+    },
+    {
+      "id": "desk-variant",
+      "surface": "desk",
+      "path": "/desk/stock/[id]",
+      "title": "Phone option",
+      "roles": "OWNER",
+      "kind": "record",
+      "entity": "PhoneVariant",
+      "about": "One option: phone, SKU, storage, colour, price, stock and the order lines that bought it.",
+      "lead": "One option and where it has sold"
+    },
+    {
+      "id": "desk-variant-new",
+      "surface": "desk",
+      "path": "/desk/stock/new",
+      "title": "New option",
+      "roles": "OWNER",
+      "kind": "form",
+      "entity": "PhoneVariant",
+      "about": "Add a buyable option: phone, SKU, storage, colour, price and starting stock.",
+      "lead": "Add a storage and colour with price and stock"
+    },
+    {
+      "id": "desk-variant-edit",
+      "surface": "desk",
+      "path": "/desk/stock/[id]/edit",
+      "title": "Edit option",
+      "roles": "OWNER",
+      "kind": "form",
+      "entity": "PhoneVariant",
+      "about": "Change an option's price, stock, colour or storage.",
+      "lead": "Update price and stock"
+    },
+    {
+      "id": "desk-brands",
+      "surface": "desk",
+      "path": "/desk/brands",
+      "title": "Brands",
+      "roles": "OWNER",
+      "kind": "list",
+      "entity": "Brand",
+      "about": "Phone makers with logo and description; add, edit or open one.",
+      "lead": "The makers you stock",
+      "empty": "No brands yet. Add one before adding phones."
+    },
+    {
+      "id": "desk-brand",
+      "surface": "desk",
+      "path": "/desk/brands/[id]",
+      "title": "Brand",
+      "roles": "OWNER",
+      "kind": "record",
+      "entity": "Brand",
+      "about": "A brand with its logo, description and the phones under it.",
+      "lead": "This maker and its phones"
+    },
+    {
+      "id": "desk-brand-new",
+      "surface": "desk",
+      "path": "/desk/brands/new",
+      "title": "New brand",
+      "roles": "OWNER",
+      "kind": "form",
+      "entity": "Brand",
+      "about": "Add a brand: name, logo, about.",
+      "lead": "Add a phone maker"
+    },
+    {
+      "id": "desk-brand-edit",
+      "surface": "desk",
+      "path": "/desk/brands/[id]/edit",
+      "title": "Edit brand",
+      "roles": "OWNER",
+      "kind": "form",
+      "entity": "Brand",
+      "about": "Change a brand's name, logo or description.",
+      "lead": "Update this brand"
+    },
+    {
+      "id": "desk-customers",
+      "surface": "desk",
+      "path": "/desk/customers",
+      "title": "Customers",
+      "roles": "OWNER",
+      "kind": "list",
+      "entity": "CustomerProfile",
+      "about": "Everyone who has signed up, with email and phone; search and open one.",
+      "lead": "Everyone who has signed up",
+      "empty": "No customers yet."
+    },
+    {
+      "id": "desk-customer",
+      "surface": "desk",
+      "path": "/desk/customers/[id]",
+      "title": "Customer",
+      "roles": "OWNER",
+      "kind": "record",
+      "entity": "CustomerProfile",
+      "about": "A customer's contact details, address and their orders.",
+      "lead": "Contact details and order history"
+    },
+    {
+      "id": "desk-people",
+      "surface": "desk",
+      "path": "/desk/people",
+      "title": "People",
+      "roles": "OWNER",
+      "kind": "content",
+      "about": "Accounts and invitations: userAdmin to invite another owner, and review or close accounts.",
+      "lead": "Who can sign in to the shop",
+      "components": [
+        "userAdmin"
+      ],
+      "map": {
+        "sections": [
+          {
+            "id": "invite-owner",
+            "title": "Invite another owner",
+            "intent": "Send an invitation so another person can run the shop as an owner."
+          },
+          {
+            "id": "accounts",
+            "title": "Accounts",
+            "intent": "Review everyone with an account and close accounts that should no longer have access."
+          }
+        ]
+      }
+    },
+    {
+      "id": "desk-inbox",
+      "surface": "desk",
+      "path": "/desk/notifications",
+      "title": "Notifications",
+      "roles": "OWNER",
+      "kind": "inbox",
+      "about": "New orders placed by customers and order cancellations, each opening its order."
+    },
+    {
+      "id": "desk-settings",
+      "surface": "desk",
+      "path": "/desk/settings",
+      "title": "Your settings",
+      "roles": "OWNER",
+      "kind": "settings",
+      "about": "The owner's name, accountSettings for password, email and two-step sign-in, and sessions.",
+      "lead": "Your account and sign-in settings",
+      "components": [
+        "accountSettings",
+        "sessions"
+      ],
+      "map": {
+        "sections": [
+          {
+            "id": "your-details",
+            "title": "Your details",
+            "intent": "Change the name shown for the owner account."
+          },
+          {
+            "id": "sign-in-security",
+            "title": "Password, email and two-step sign-in",
+            "intent": "Change password and email and set up two-step sign-in."
+          },
+          {
+            "id": "sessions",
+            "title": "Where you're signed in",
+            "intent": "Review active sessions and sign out of any you don't recognise."
+          }
+        ]
+      }
+    },
+    {
+      "id": "desk-order-line",
+      "surface": "desk",
+      "path": "/desk/order-lines/[id]",
+      "title": "Order line",
+      "roles": "OWNER",
+      "kind": "record",
+      "entity": "OrderLine",
+      "about": "One order line: the order it belongs to, phone option, quantity, unit price and line total.",
+      "lead": "One phone option on one order"
+    },
+    {
+      "id": "account-messages",
+      "surface": "account",
+      "path": "/account/messages",
+      "title": "Messages",
+      "kind": "messages",
+      "about": "The customer's conversations with the shop about their orders.",
+      "lead": "Talk to the shop about an order"
+    },
+    {
+      "id": "desk-messages",
+      "surface": "desk",
+      "path": "/desk/messages",
+      "title": "Messages",
+      "roles": "OWNER",
+      "kind": "messages",
+      "about": "Conversations with customers about their orders.",
+      "lead": "Questions from customers about their orders"
+    }
+  ],
+  "surfaces": {
+    "entry": {
+      "layout": "storefront",
+      "access": "public",
+      "basePath": "/",
+      "home": "shop"
+    },
+    "account": {
+      "layout": "account",
+      "access": "CUSTOMER",
+      "basePath": "/account",
+      "home": "account-shop",
+      "menu": "account"
+    },
+    "desk": {
+      "layout": "console",
+      "access": "OWNER",
+      "basePath": "/desk",
+      "home": "today",
+      "menu": "desk"
+    }
+  },
+  "navbar": {
+    "account": {
+      "signedOut": [
+        {
+          "label": "Sign in",
+          "page": "sign-in",
+          "icon": "KeyRound"
+        },
+        {
+          "label": "Create account",
+          "page": "sign-up",
+          "icon": "Smartphone"
+        }
+      ],
+      "byRole": {
+        "OWNER": [
+          {
+            "label": "Shop settings",
+            "page": "desk-settings",
+            "icon": "Settings"
+          }
+        ],
+        "CUSTOMER": [
+          {
+            "label": "Your details",
+            "page": "account-profile",
+            "icon": "IdCard"
+          }
+        ]
+      }
+    }
+  },
+  "footer": {
+    "note": "© Handset Hub",
+    "about": "Every phone, boxed and on its way.",
+    "columns": [
+      {
+        "title": "Shop",
+        "links": [
+          {
+            "label": "All phones",
+            "page": "shop"
+          },
+          {
+            "label": "Sign in",
+            "page": "sign-in"
+          },
+          {
+            "label": "Create account",
+            "page": "sign-up"
+          }
+        ]
+      }
+    ]
+  },
+  "menus": {
+    "desk": [
+      {
+        "label": "Orders",
+        "items": [
+          {
+            "label": "Today",
+            "page": "today",
+            "icon": "Sun"
+          },
+          {
+            "label": "Orders",
+            "page": "desk-orders",
+            "icon": "PackageCheck",
+            "badge": {
+              "entity": "Order",
+              "states": [
+                "PLACED",
+                "CONFIRMED"
+              ]
+            }
+          },
+          {
+            "label": "Order lines",
+            "page": "desk-order-lines",
+            "icon": "ListOrdered"
+          },
+          {
+            "label": "Messages",
+            "page": "desk-messages",
+            "icon": "MessageCircle"
+          },
+          {
+            "label": "Notifications",
+            "page": "desk-inbox",
+            "icon": "Bell",
+            "badge": "unread"
+          }
+        ]
+      },
+      {
+        "label": "Catalogue",
+        "items": [
+          {
+            "label": "Phones",
+            "page": "desk-phones",
+            "icon": "Smartphone"
+          },
+          {
+            "label": "Stock and prices",
+            "page": "desk-variants",
+            "icon": "Boxes"
+          },
+          {
+            "label": "Brands",
+            "page": "desk-brands",
+            "icon": "Tag"
+          }
+        ]
+      },
+      {
+        "label": "People",
+        "items": [
+          {
+            "label": "Customers",
+            "page": "desk-customers",
+            "icon": "Users"
+          },
+          {
+            "label": "People",
+            "page": "desk-people",
+            "icon": "UserCog"
+          }
+        ]
+      }
+    ],
+    "account": [
+      {
+        "label": "My shop",
+        "items": [
+          {
+            "label": "Shop",
+            "page": "account-shop",
+            "icon": "Store"
+          },
+          {
+            "label": "My orders",
+            "page": "account-orders",
+            "icon": "Package"
+          },
+          {
+            "label": "Messages",
+            "page": "account-messages",
+            "icon": "MessageCircle"
+          },
+          {
+            "label": "Notifications",
+            "page": "account-inbox",
+            "icon": "Bell",
+            "badge": "unread"
+          }
+        ]
+      }
+    ]
+  },
+  "labels": {
+    "entities": {
+      "Brand": {
+        "name": "Brand",
+        "plural": "Brands",
+        "icon": "Tag"
+      },
+      "Phone": {
+        "name": "Phone",
+        "plural": "Phones",
+        "icon": "Smartphone"
+      },
+      "PhoneVariant": {
+        "name": "Phone option",
+        "plural": "Stock and prices",
+        "icon": "Boxes"
+      },
+      "CustomerProfile": {
+        "name": "Customer",
+        "plural": "Customers",
+        "icon": "User"
+      },
+      "Order": {
+        "name": "Order",
+        "plural": "Orders",
+        "icon": "PackageCheck"
+      },
+      "OrderLine": {
+        "name": "Order line",
+        "plural": "Order lines",
+        "icon": "ListOrdered"
+      }
+    },
+    "states": {
+      "orderFlow": {
+        "PLACED": {
+          "text": "Placed",
+          "tone": "info",
+          "customerText": "Order received",
+          "icon": "ShoppingBag"
+        },
+        "CONFIRMED": {
+          "text": "Confirmed",
+          "tone": "primary",
+          "customerText": "Confirmed by the shop",
+          "icon": "BadgeCheck"
+        },
+        "SHIPPED": {
+          "text": "Shipped",
+          "tone": "warning",
+          "customerText": "On its way",
+          "icon": "Truck"
+        },
+        "DELIVERED": {
+          "text": "Delivered",
+          "tone": "success",
+          "customerText": "Delivered",
+          "icon": "PackageOpen"
+        },
+        "CANCELLED": {
+          "text": "Cancelled",
+          "tone": "danger",
+          "customerText": "Cancelled",
+          "icon": "Ban"
+        }
+      }
+    },
+    "enums": {
+      "Phone.condition": {
+        "NEW": {
+          "text": "New",
+          "icon": "Sparkles"
+        },
+        "REFURBISHED": {
+          "text": "Refurbished",
+          "icon": "RefreshCw"
+        },
+        "USED": {
+          "text": "Used",
+          "icon": "Hand"
+        }
+      }
+    },
+    "fields": {
+      "PhoneVariant.storageGb": "Storage (GB)",
+      "Phone.active": "Listed in shop",
+      "Order.shipTo": "Deliver to",
+      "Order.shippingFee": "Delivery fee"
+    }
+  },
+  "auth": {
+    "signInPage": "sign-in",
+    "landing": {
+      "OWNER": "today",
+      "CUSTOMER": "account-shop"
+    },
+    "registerPage": "sign-up"
+  },
+  "entities": {
+    "Brand": {
+      "api": {
+        "list": "OWNER|CUSTOMER",
+        "detail": "OWNER|CUSTOMER",
+        "create": "OWNER",
+        "update": "OWNER",
+        "delete": "OWNER"
+      },
+      "ui": {
+        "list": [
+          "logo",
+          "name",
+          "description"
+        ],
+        "form": [
+          "name",
+          "logo",
+          "description"
+        ],
+        "search": [
+          "name"
+        ],
+        "public": [
+          "name",
+          "logo",
+          "description"
+        ],
+        "publicKey": "name"
+      },
+      "detail": {
+        "include": {
+          "phones": [
+            "name",
+            "condition",
+            "active"
+          ]
+        }
+      }
+    },
+    "Phone": {
+      "api": {
+        "list": "OWNER|CUSTOMER",
+        "detail": "OWNER|CUSTOMER",
+        "create": "OWNER",
+        "update": "OWNER",
+        "delete": "OWNER"
+      },
+      "ui": {
+        "list": [
+          "photo",
+          "name",
+          "brand",
+          "condition",
+          "releaseYear",
+          "active"
+        ],
+        "form": [
+          "name",
+          "brand",
+          "condition",
+          "photo",
+          "description",
+          "releaseYear",
+          "active"
+        ],
+        "search": [
+          "name",
+          "description"
+        ],
+        "public": [
+          "reference",
+          "name",
+          "brand",
+          "condition",
+          "photo",
+          "description",
+          "releaseYear",
+          "active"
+        ],
+        "publicKey": "reference",
+        "filters": {
+          "cond": {
+            "field": "condition",
+            "op": "in"
+          }
+        }
+      },
+      "publicWhere": {
+        "active": [
+          true
+        ]
+      },
+      "detail": {
+        "include": {
+          "variants": [
+            "sku",
+            "storageGb",
+            "color",
+            "price",
+            "stock"
+          ]
+        }
+      }
+    },
+    "PhoneVariant": {
+      "api": {
+        "list": "OWNER|CUSTOMER",
+        "detail": "OWNER|CUSTOMER",
+        "create": "OWNER",
+        "update": "OWNER",
+        "delete": "OWNER"
+      },
+      "ui": {
+        "list": [
+          "sku",
+          "phone",
+          "storageGb",
+          "color",
+          "price",
+          "stock"
+        ],
+        "form": [
+          "phone",
+          "sku",
+          "storageGb",
+          "color",
+          "price",
+          "stock"
+        ],
+        "search": [
+          "sku",
+          "color"
+        ],
+        "public": [
+          "phone",
+          "sku",
+          "storageGb",
+          "color",
+          "price",
+          "stock"
+        ],
+        "publicKey": "sku"
+      },
+      "detail": {
+        "include": {
+          "orderLines": [
+            "order",
+            "quantity",
+            "unitPrice",
+            "lineTotal"
+          ]
+        }
+      }
+    },
+    "CustomerProfile": {
+      "api": {
+        "list": "OWNER|CUSTOMER",
+        "detail": "OWNER|CUSTOMER",
+        "create": "OWNER",
+        "update": "OWNER|CUSTOMER",
+        "delete": "OWNER"
+      },
+      "ui": {
+        "list": [
+          "fullName",
+          "email",
+          "phoneNumber"
+        ],
+        "form": [
+          "user",
+          "fullName",
+          "email",
+          "phoneNumber",
+          "address"
+        ],
+        "search": [
+          "fullName",
+          "email"
+        ]
+      },
+      "detail": {
+        "include": {
+          "orders": [
+            "reference",
+            "state",
+            "total",
+            "placedAt"
+          ]
+        }
+      }
+    },
+    "Order": {
+      "api": {
+        "list": "OWNER|CUSTOMER",
+        "detail": "OWNER|CUSTOMER",
+        "create": "CUSTOMER",
+        "update": "OWNER",
+        "delete": "OWNER"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "customer",
+          "total",
+          "state",
+          "placedAt"
+        ],
+        "form": [
+          "customer",
+          "shipTo",
+          "shippingFee"
+        ],
+        "search": [
+          "reference",
+          "trackingNumber"
+        ],
+        "dateField": "placedAt"
+      },
+      "detail": {
+        "include": {
+          "lines": [
+            "variant",
+            "quantity",
+            "unitPrice",
+            "lineTotal"
+          ]
+        }
+      }
+    },
+    "OrderLine": {
+      "api": {
+        "list": "OWNER|CUSTOMER",
+        "detail": "OWNER|CUSTOMER",
+        "create": "CUSTOMER",
+        "update": "OWNER",
+        "delete": "OWNER"
+      },
+      "ui": {
+        "list": [
+          "order",
+          "variant",
+          "quantity",
+          "unitPrice",
+          "lineTotal"
+        ],
+        "form": [
+          "order",
+          "variant",
+          "quantity",
+          "unitPrice"
+        ],
+        "search": []
+      }
+    }
+  }
+}

@@ -1,0 +1,2108 @@
+{
+  "pages": [
+    {
+      "id": "our-repairs",
+      "surface": "entry",
+      "path": "/",
+      "title": "Our repairs",
+      "kind": "list",
+      "entity": "ServiceType",
+      "about": "Public price list of every repair on offer with usual time and labour price, plus a Sign up button for new customers and a Sign in link.",
+      "lead": "What we fix and what the labour costs.",
+      "empty": "No repairs are listed yet. Check back soon.",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "repair-price-list",
+            "title": "Our repairs and prices",
+            "intent": "Visitors read every repair on offer with its usual time and labour price.",
+            "shows": {
+              "entity": "ServiceType",
+              "fields": [
+                "name",
+                "description",
+                "estimatedMinutes",
+                "price"
+              ],
+              "filter": "only repairs currently offered (active), by name"
+            }
+          },
+          {
+            "id": "get-started",
+            "title": "Ready to book?",
+            "intent": "New customers sign up to book a repair; returning customers sign in.",
+            "links": [
+              "sign-up",
+              "sign-in"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sign-in",
+      "surface": "entry",
+      "path": "/sign-in",
+      "title": "Sign in",
+      "kind": "auth",
+      "about": "Email and password sign-in for customers, mechanics and the owner, with a link to create a customer account.",
+      "map": {
+        "sections": [
+          {
+            "id": "sign-in-form",
+            "title": "Sign in to Spoke Shop",
+            "intent": "Customers, mechanics and the owner enter their email and password to get to their own home.",
+            "links": [
+              "sign-up",
+              "our-repairs"
+            ]
+          },
+          {
+            "id": "new-customer",
+            "title": "New here?",
+            "intent": "Bike owners without an account are pointed to create a customer account.",
+            "links": [
+              "sign-up"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sign-up",
+      "surface": "entry",
+      "path": "/join",
+      "title": "Create your account",
+      "kind": "auth",
+      "about": "Customers register themselves with name, email, phone and password.",
+      "map": {
+        "sections": [
+          {
+            "id": "your-details",
+            "title": "Your details",
+            "intent": "A new customer fills in their name, email and phone to register.",
+            "shows": {
+              "entity": "CustomerProfile",
+              "fields": [
+                "fullName",
+                "email",
+                "phone"
+              ]
+            }
+          },
+          {
+            "id": "create-account",
+            "title": "Create your account",
+            "intent": "The customer sets a password and submits to create their customer account, then lands on their repairs.",
+            "links": [
+              "my-repairs",
+              "sign-in"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "my-repairs",
+      "surface": "account",
+      "path": "/account",
+      "title": "My repairs",
+      "roles": "CUSTOMER",
+      "kind": "list",
+      "entity": "RepairJob",
+      "about": "The customer's jobs as cards with bike, repair, drop-off day, a progress tracker from booked to collected, balance due, and a notice when extra work awaits approval. Button to book a repair.",
+      "lead": "Every bike you have booked in and where it is up to.",
+      "empty": "You have no repairs yet. Book one to get started.",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "extra-work-waiting",
+            "title": "Extra work waiting for your approval",
+            "intent": "Customer sees extra work proposed on their jobs that needs a decision and opens it to approve or decline.",
+            "shows": {
+              "entity": "ExtraWork",
+              "fields": [
+                "job.reference",
+                "description",
+                "amount"
+              ],
+              "filter": "this customer's extra work still proposed, awaiting approval, newest first"
+            },
+            "actions": [
+              "approve",
+              "decline"
+            ],
+            "links": [
+              "my-extra",
+              "my-extras"
+            ]
+          },
+          {
+            "id": "my-repair-jobs",
+            "title": "My repairs",
+            "intent": "Customer follows each repair as a card with its progress from booked to collected and the balance due, and opens one to see more.",
+            "shows": {
+              "entity": "RepairJob",
+              "fields": [
+                "reference",
+                "bike.make",
+                "bike.model",
+                "serviceType.name",
+                "dropOffDay.day",
+                "issueNotes",
+                "balance"
+              ],
+              "filter": "this customer's jobs, newest first, cancelled ones last"
+            },
+            "actions": [
+              "bookRepair"
+            ],
+            "links": [
+              "repair-track",
+              "book-repair"
+            ]
+          },
+          {
+            "id": "no-repairs-yet",
+            "title": "No repairs yet",
+            "intent": "When the customer has no jobs, invite them to book their first repair, adding a bike first if needed.",
+            "actions": [
+              "bookRepair"
+            ],
+            "links": [
+              "book-repair",
+              "bike-new"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "repair-track",
+      "surface": "account",
+      "path": "/account/repairs/[id]",
+      "title": "Repair",
+      "roles": "CUSTOMER",
+      "kind": "record",
+      "entity": "RepairJob",
+      "about": "One job: progress timeline, bike, repair, parts fitted, approved extras, total, paid and balance, photos, extra work with Approve and Decline buttons, and Cancel booking while still booked.",
+      "lead": "Follow this repair, approve extra work and see what you owe.",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "job-progress",
+            "title": "Where your bike is",
+            "intent": "See the job's reference, bike, repair, drop-off day and how far it has got from booked to collected; cancel while still booked.",
+            "shows": {
+              "entity": "RepairJob",
+              "fields": [
+                "reference",
+                "bike.make",
+                "bike.model",
+                "serviceType.name",
+                "dropOffDay.day",
+                "issueNotes",
+                "droppedOffAt",
+                "startedAt",
+                "readyAt",
+                "collectedAt",
+                "cancelledAt"
+              ],
+              "filter": "this job only, belonging to the signed-in customer"
+            },
+            "actions": [
+              "cancel"
+            ],
+            "links": [
+              "my-repairs",
+              "my-bike"
+            ]
+          },
+          {
+            "id": "extra-work-to-approve",
+            "title": "Extra work needing your approval",
+            "intent": "Read the extra work the workshop proposes and approve or decline it; only approved extras count towards the total.",
+            "shows": {
+              "entity": "ExtraWork",
+              "fields": [
+                "description",
+                "amount",
+                "approvedAmount",
+                "approvedAt",
+                "declinedAt"
+              ],
+              "filter": "extra work on this job, awaiting approval first, then decided"
+            },
+            "actions": [
+              "approve",
+              "decline"
+            ],
+            "links": [
+              "my-extra"
+            ]
+          },
+          {
+            "id": "parts-fitted",
+            "title": "Parts fitted",
+            "intent": "See which parts the mechanic has fitted and what they cost.",
+            "shows": {
+              "entity": "JobPart",
+              "fields": [
+                "part.name",
+                "quantity",
+                "unitPrice",
+                "lineTotal"
+              ],
+              "filter": "parts on this job"
+            }
+          },
+          {
+            "id": "cost-and-balance",
+            "title": "Cost and balance",
+            "intent": "See labour, parts, approved extras, the total, what has been paid and what is still owed.",
+            "shows": {
+              "entity": "RepairJob",
+              "fields": [
+                "labourPrice",
+                "partsTotal",
+                "extrasTotal",
+                "total",
+                "amountPaid",
+                "balance"
+              ],
+              "filter": "this job only"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "book-repair",
+      "surface": "account",
+      "path": "/account/book",
+      "title": "Book a repair",
+      "roles": "CUSTOMER",
+      "kind": "form",
+      "entity": "RepairJob",
+      "about": "Step-by-step booking using the Book a repair action: choose a bike (or add one), a repair with its price, an open drop-off day that is not full, and describe what is wrong.",
+      "lead": "Pick your bike, the repair and a drop-off day.",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "choose-bike",
+            "title": "Which bike is it for?",
+            "intent": "Pick one of your bikes, or add a new one if it isn't listed.",
+            "shows": {
+              "entity": "Bike",
+              "fields": [
+                "make",
+                "model",
+                "kind",
+                "colour"
+              ],
+              "filter": "the signed-in customer's bikes"
+            },
+            "links": [
+              "bike-new"
+            ]
+          },
+          {
+            "id": "choose-repair",
+            "title": "What needs doing?",
+            "intent": "Choose a repair and see its labour price and usual time before committing.",
+            "shows": {
+              "entity": "ServiceType",
+              "fields": [
+                "name",
+                "description",
+                "price",
+                "estimatedMinutes"
+              ],
+              "filter": "repair types currently offered (active), by name"
+            }
+          },
+          {
+            "id": "choose-day",
+            "title": "Pick a drop-off day",
+            "intent": "Choose an open drop-off day; days that have reached their daily limit can't be picked.",
+            "shows": {
+              "entity": "DropOffDay",
+              "fields": [
+                "day",
+                "capacity",
+                "booked"
+              ],
+              "filter": "upcoming open days that are not full, soonest first"
+            }
+          },
+          {
+            "id": "describe-issue",
+            "title": "Tell us what's wrong",
+            "intent": "Describe the problem, review the choices and book the repair.",
+            "shows": {
+              "entity": "RepairJob",
+              "fields": [
+                "issueNotes"
+              ]
+            },
+            "actions": [
+              "bookRepair"
+            ],
+            "links": [
+              "my-repairs"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "my-bikes",
+      "surface": "account",
+      "path": "/account/bikes",
+      "title": "My bikes",
+      "roles": "CUSTOMER",
+      "kind": "list",
+      "entity": "Bike",
+      "about": "The customer's bikes with make, model, type and colour; add a bike.",
+      "lead": "The bikes we have on file for you.",
+      "empty": "No bikes yet. Add one so you can book a repair."
+    },
+    {
+      "id": "bike-new",
+      "surface": "account",
+      "path": "/account/bikes/new",
+      "title": "Add a bike",
+      "roles": "CUSTOMER",
+      "kind": "form",
+      "entity": "Bike",
+      "about": "Form to add a bike: make, model, type, colour.",
+      "lead": "Tell us about your bike."
+    },
+    {
+      "id": "my-bike",
+      "surface": "account",
+      "path": "/account/bikes/[id]",
+      "title": "Bike",
+      "roles": "CUSTOMER",
+      "kind": "record",
+      "entity": "Bike",
+      "about": "One bike, edit its details and see its repair jobs.",
+      "lead": "Details and repair history for this bike."
+    },
+    {
+      "id": "my-extras",
+      "surface": "account",
+      "path": "/account/extra-work",
+      "title": "Extra work",
+      "roles": "CUSTOMER",
+      "kind": "list",
+      "entity": "ExtraWork",
+      "about": "Extra work proposed on the customer's jobs, awaiting approval or decided, with cost and state.",
+      "lead": "Extra work the mechanics have found that needs your say.",
+      "empty": "Nothing needs your approval."
+    },
+    {
+      "id": "my-extra",
+      "surface": "account",
+      "path": "/account/extra-work/[id]",
+      "title": "Extra work",
+      "roles": "CUSTOMER",
+      "kind": "record",
+      "entity": "ExtraWork",
+      "about": "One piece of extra work: what is needed, the cost, the job it belongs to, with Approve and Decline buttons while awaiting approval.",
+      "lead": "Read what is needed and decide.",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "extra-work-summary",
+            "title": "What the mechanic found",
+            "intent": "Read what extra work is needed and what it costs, and see whether it is still awaiting your approval.",
+            "shows": {
+              "entity": "ExtraWork",
+              "fields": [
+                "reference",
+                "description",
+                "amount",
+                "approvedAmount",
+                "approvedAt",
+                "declinedAt",
+                "job.reference"
+              ],
+              "filter": "this one piece of extra work, belonging to the signed-in customer"
+            }
+          },
+          {
+            "id": "decide",
+            "title": "Your decision",
+            "intent": "Approve or decline the extra work while it is awaiting approval; once decided the buttons go away.",
+            "actions": [
+              "approve",
+              "decline"
+            ]
+          },
+          {
+            "id": "its-job",
+            "title": "The repair job it belongs to",
+            "intent": "See which job and bike this extra work is on, and go to the job to follow progress.",
+            "shows": {
+              "entity": "RepairJob",
+              "fields": [
+                "reference",
+                "bike.make",
+                "bike.model",
+                "serviceType.name",
+                "dropOffDay.day",
+                "total",
+                "balance"
+              ],
+              "filter": "the job this extra work belongs to"
+            },
+            "links": [
+              "repair-track",
+              "my-extras"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "account-inbox",
+      "surface": "account",
+      "path": "/account/notifications",
+      "title": "Notifications",
+      "kind": "inbox",
+      "about": "Updates about the customer's bikes: checked in, work started, ready to collect, extra work to approve."
+    },
+    {
+      "id": "account-profile",
+      "surface": "account",
+      "path": "/account/profile",
+      "title": "Your details",
+      "kind": "settings",
+      "entity": "CustomerProfile",
+      "about": "Edit name and phone; account settings (password, email, two-step sign-in, closing the account) and sessions.",
+      "lead": "Your contact details and sign-in settings."
+    },
+    {
+      "id": "owner-today",
+      "surface": "workshop",
+      "path": "/workshop/today",
+      "title": "Workshop today",
+      "roles": "OWNER",
+      "kind": "dashboard",
+      "about": "Owner's morning view: today's drop-offs against the daily limit, jobs in progress, ready to collect with balance due, jobs without a mechanic, extra work awaiting approval, and today's takings.",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "todays-dropoffs",
+            "title": "Today's drop-offs",
+            "intent": "See how many bikes are booked today against the daily limit and drop off arrivals.",
+            "shows": {
+              "entity": "DropOffDay",
+              "fields": [
+                "day",
+                "capacity",
+                "booked"
+              ],
+              "filter": "today's drop-off day"
+            },
+            "links": [
+              "drop-off-days",
+              "drop-off-day"
+            ]
+          },
+          {
+            "id": "needs-mechanic",
+            "title": "Jobs without a mechanic",
+            "intent": "Find dropped-off or booked jobs with no mechanic and assign one so they can be started.",
+            "shows": {
+              "entity": "RepairJob",
+              "fields": [
+                "reference",
+                "bike.make",
+                "bike.model",
+                "serviceType.name",
+                "dropOffDay.day",
+                "customer.fullName"
+              ],
+              "filter": "jobs not cancelled or collected that have no mechanic, by drop-off day"
+            },
+            "actions": [
+              "assign",
+              "dropOff"
+            ],
+            "links": [
+              "job"
+            ]
+          },
+          {
+            "id": "in-progress",
+            "title": "In progress",
+            "intent": "Keep an eye on jobs being worked on in the workshop.",
+            "shows": {
+              "entity": "RepairJob",
+              "fields": [
+                "reference",
+                "bike.make",
+                "bike.model",
+                "serviceType.name",
+                "mechanic.fullName",
+                "startedAt"
+              ],
+              "filter": "jobs in progress, oldest started first"
+            },
+            "links": [
+              "job",
+              "job-board"
+            ]
+          },
+          {
+            "id": "ready-to-collect",
+            "title": "Ready to collect",
+            "intent": "See finished jobs with balance due, take payment and hand the bike back.",
+            "shows": {
+              "entity": "RepairJob",
+              "fields": [
+                "reference",
+                "customer.fullName",
+                "bike.make",
+                "bike.model",
+                "total",
+                "amountPaid",
+                "balance",
+                "readyAt"
+              ],
+              "filter": "jobs that are ready, longest waiting first"
+            },
+            "actions": [
+              "takePayment",
+              "collect"
+            ],
+            "links": [
+              "job"
+            ]
+          },
+          {
+            "id": "extra-awaiting",
+            "title": "Extra work awaiting approval",
+            "intent": "See proposed extra work still waiting for a customer decision, and approve or decline when asked by phone.",
+            "shows": {
+              "entity": "ExtraWork",
+              "fields": [
+                "reference",
+                "job.reference",
+                "customer.fullName",
+                "description",
+                "amount"
+              ],
+              "filter": "extra work proposed and not yet approved or declined, oldest first"
+            },
+            "actions": [
+              "approve",
+              "decline"
+            ],
+            "links": [
+              "extra-work-item",
+              "extra-work"
+            ]
+          },
+          {
+            "id": "todays-takings",
+            "title": "Today's takings",
+            "intent": "See what was taken today, split card and cash.",
+            "shows": {
+              "entity": "Payment",
+              "fields": [
+                "reference",
+                "job.reference",
+                "amount",
+                "method",
+                "takenAt"
+              ],
+              "filter": "payments taken today, newest first"
+            },
+            "links": [
+              "payments",
+              "reports"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "mechanic-day",
+      "surface": "workshop",
+      "path": "/workshop/my-day",
+      "title": "My day",
+      "roles": "MECHANIC",
+      "kind": "list",
+      "entity": "RepairJob",
+      "about": "The mechanic's assigned jobs grouped by stage, each with bike, repair, notes and parts used; buttons to start, add a part, propose extra work and mark done.",
+      "lead": "Jobs assigned to you, in the order to do them.",
+      "empty": "No jobs are assigned to you right now.",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "to-start",
+            "title": "Dropped off, ready to start",
+            "intent": "Mechanic sees bikes dropped off and assigned to them and starts the work.",
+            "shows": {
+              "entity": "RepairJob",
+              "fields": [
+                "reference",
+                "bike.make",
+                "bike.model",
+                "serviceType.name",
+                "dropOffDay.day",
+                "issueNotes"
+              ],
+              "filter": "jobs assigned to this mechanic in state Dropped off, by drop-off day"
+            },
+            "actions": [
+              "start"
+            ],
+            "links": [
+              "job"
+            ]
+          },
+          {
+            "id": "in-the-workshop",
+            "title": "In the workshop",
+            "intent": "Mechanic works the jobs in progress: adds parts used, proposes extra work and marks the repair done.",
+            "shows": {
+              "entity": "RepairJob",
+              "fields": [
+                "reference",
+                "bike.make",
+                "bike.model",
+                "serviceType.name",
+                "issueNotes",
+                "startedAt",
+                "partsTotal"
+              ],
+              "filter": "jobs assigned to this mechanic in state In progress, oldest started first"
+            },
+            "actions": [
+              "finish",
+              "proposeExtra"
+            ],
+            "links": [
+              "job",
+              "part-used-new"
+            ]
+          },
+          {
+            "id": "parts-on-my-jobs",
+            "title": "Parts used",
+            "intent": "Mechanic checks the parts already fitted on their jobs in progress.",
+            "shows": {
+              "entity": "JobPart",
+              "fields": [
+                "job.reference",
+                "part.name",
+                "quantity",
+                "unitPrice",
+                "lineTotal"
+              ],
+              "filter": "parts on jobs assigned to this mechanic that are In progress, newest first"
+            },
+            "links": [
+              "part-used-new",
+              "part-used",
+              "parts-used"
+            ]
+          },
+          {
+            "id": "coming-up-and-ready",
+            "title": "Coming up and ready",
+            "intent": "Mechanic sees booked jobs arriving soon and finished jobs waiting for collection.",
+            "shows": {
+              "entity": "RepairJob",
+              "fields": [
+                "reference",
+                "bike.make",
+                "bike.model",
+                "serviceType.name",
+                "dropOffDay.day",
+                "readyAt"
+              ],
+              "filter": "jobs assigned to this mechanic in state Booked or Ready to collect, by drop-off day"
+            },
+            "links": [
+              "job",
+              "job-board"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "job-board",
+      "surface": "workshop",
+      "path": "/workshop/board",
+      "title": "Workshop board",
+      "roles": "MECHANIC|OWNER",
+      "kind": "list",
+      "entity": "RepairJob",
+      "about": "Board with columns Booked, Dropped off, In progress, Ready to collect; cards show bike, repair and mechanic and open the job.",
+      "lead": "Every job in columns by stage.",
+      "empty": "No jobs in the workshop.",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "board",
+            "title": "Job board",
+            "intent": "Staff scan the workshop by stage in columns Booked, Dropped off, In progress and Ready to collect, and open a job from its card.",
+            "shows": {
+              "entity": "RepairJob",
+              "fields": [
+                "reference",
+                "bike.make",
+                "bike.model",
+                "serviceType.name",
+                "mechanic.fullName",
+                "dropOffDay.day"
+              ],
+              "filter": "jobs not collected or cancelled, in columns by state: Booked, Dropped off, In progress, Ready to collect; by drop-off day"
+            },
+            "actions": [
+              "dropOff",
+              "start",
+              "finish",
+              "collect"
+            ],
+            "links": [
+              "job"
+            ]
+          },
+          {
+            "id": "unassigned",
+            "title": "Waiting for a mechanic",
+            "intent": "Staff spot dropped-off or booked jobs with no mechanic so they can be assigned.",
+            "shows": {
+              "entity": "RepairJob",
+              "fields": [
+                "reference",
+                "bike.make",
+                "bike.model",
+                "serviceType.name",
+                "dropOffDay.day"
+              ],
+              "filter": "jobs with no mechanic that are Booked or Dropped off, by drop-off day"
+            },
+            "actions": [
+              "assign"
+            ],
+            "links": [
+              "job"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "jobs",
+      "surface": "workshop",
+      "path": "/workshop/jobs",
+      "title": "All repair jobs",
+      "roles": "OWNER",
+      "kind": "list",
+      "entity": "RepairJob",
+      "about": "Every job, newest first: filter by state and mechanic, search by number or customer, open one.",
+      "lead": "Every job with customer, bike, mechanic, total and balance.",
+      "empty": "No repair jobs yet. They appear when customers book."
+    },
+    {
+      "id": "job",
+      "surface": "workshop",
+      "path": "/workshop/jobs/[id]",
+      "title": "Repair job",
+      "roles": "MECHANIC|OWNER",
+      "kind": "record",
+      "entity": "RepairJob",
+      "about": "One job: stage buttons (drop off, start, mark done, handed back), Assign mechanic, parts used with add part, extra work with Propose, payments with Take payment, totals and balance, photos.",
+      "lead": "Everything about this job in one place.",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "job-summary",
+            "title": "Job",
+            "intent": "See which bike, repair, customer, drop-off day and mechanic this job is for, and where it stands, then move it along.",
+            "shows": {
+              "entity": "RepairJob",
+              "fields": [
+                "reference",
+                "customer.fullName",
+                "bike.reference",
+                "bike.make",
+                "bike.model",
+                "serviceType.name",
+                "dropOffDay.day",
+                "issueNotes",
+                "mechanic.fullName",
+                "droppedOffAt",
+                "startedAt",
+                "readyAt",
+                "collectedAt",
+                "cancelledAt"
+              ]
+            },
+            "actions": [
+              "repairJobFlow.dropOff",
+              "repairJobFlow.start",
+              "repairJobFlow.finish",
+              "repairJobFlow.collect",
+              "assign"
+            ],
+            "links": [
+              "jobs",
+              "job-board",
+              "staff-bike",
+              "customer"
+            ]
+          },
+          {
+            "id": "job-parts",
+            "title": "Parts used",
+            "intent": "Check the parts fitted on this job and add a part while the bike is in the workshop.",
+            "shows": {
+              "entity": "JobPart",
+              "fields": [
+                "part.name",
+                "part.sku",
+                "quantity",
+                "unitPrice",
+                "lineTotal"
+              ],
+              "filter": "parts on this job, oldest first"
+            },
+            "links": [
+              "part-used-new",
+              "part-used"
+            ]
+          },
+          {
+            "id": "job-extra-work",
+            "title": "Extra work",
+            "intent": "See extra work proposed on this job and whether the customer has approved it, and propose more.",
+            "shows": {
+              "entity": "ExtraWork",
+              "fields": [
+                "description",
+                "amount",
+                "approvedAmount",
+                "approvedAt",
+                "declinedAt"
+              ],
+              "filter": "extra work on this job, newest first"
+            },
+            "actions": [
+              "proposeExtra"
+            ],
+            "links": [
+              "extra-work-item"
+            ]
+          },
+          {
+            "id": "job-payments",
+            "title": "Payments and balance",
+            "intent": "Read the labour, parts, approved extras, total, paid and balance, and take a payment before the bike is handed back.",
+            "shows": {
+              "entity": "RepairJob",
+              "fields": [
+                "labourPrice",
+                "partsTotal",
+                "extrasTotal",
+                "total",
+                "amountPaid",
+                "balance"
+              ]
+            },
+            "actions": [
+              "takePayment"
+            ],
+            "links": [
+              "payments"
+            ]
+          },
+          {
+            "id": "job-payment-list",
+            "title": "Payments taken",
+            "intent": "See each payment taken on this job.",
+            "shows": {
+              "entity": "Payment",
+              "fields": [
+                "reference",
+                "amount",
+                "method",
+                "takenAt"
+              ],
+              "filter": "payments on this job, newest first"
+            },
+            "links": [
+              "payment"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "parts-used",
+      "surface": "workshop",
+      "path": "/workshop/parts-used",
+      "title": "Parts used",
+      "roles": "MECHANIC|OWNER",
+      "kind": "list",
+      "entity": "JobPart",
+      "about": "Parts fitted on jobs with job, quantity, unit price and line total.",
+      "lead": "Parts fitted across jobs.",
+      "empty": "No parts have been fitted yet."
+    },
+    {
+      "id": "part-used-new",
+      "surface": "workshop",
+      "path": "/workshop/parts-used/new",
+      "title": "Add part to a job",
+      "roles": "MECHANIC|OWNER",
+      "kind": "form",
+      "entity": "JobPart",
+      "about": "Pick the job, the part, quantity and unit price.",
+      "lead": "Record a part fitted on a job."
+    },
+    {
+      "id": "part-used",
+      "surface": "workshop",
+      "path": "/workshop/parts-used/[id]",
+      "title": "Part used",
+      "roles": "MECHANIC|OWNER",
+      "kind": "record",
+      "entity": "JobPart",
+      "about": "One part line: job, part, quantity, price; edit or remove.",
+      "lead": "A part fitted on a job."
+    },
+    {
+      "id": "parts",
+      "surface": "workshop",
+      "path": "/workshop/parts",
+      "title": "Parts",
+      "roles": "MECHANIC|OWNER",
+      "kind": "list",
+      "entity": "Part",
+      "about": "Parts with SKU, price and stock on hand; search and add.",
+      "lead": "The parts catalogue with prices and stock.",
+      "empty": "No parts in the catalogue. Add the first one."
+    },
+    {
+      "id": "part-new",
+      "surface": "workshop",
+      "path": "/workshop/parts/new",
+      "title": "New part",
+      "roles": "MECHANIC|OWNER",
+      "kind": "form",
+      "entity": "Part",
+      "about": "Name, SKU, price and stock.",
+      "lead": "Add a part to the catalogue."
+    },
+    {
+      "id": "part",
+      "surface": "workshop",
+      "path": "/workshop/parts/[id]",
+      "title": "Part",
+      "roles": "MECHANIC|OWNER",
+      "kind": "record",
+      "entity": "Part",
+      "about": "One part with its details, edit, and the jobs it was fitted on.",
+      "lead": "Price, stock and where it has been used."
+    },
+    {
+      "id": "repair-types",
+      "surface": "workshop",
+      "path": "/workshop/repairs",
+      "title": "Repairs and prices",
+      "roles": "OWNER",
+      "kind": "list",
+      "entity": "ServiceType",
+      "about": "Repair types with labour price, usual time and whether offered.",
+      "lead": "The repairs offered and the labour prices you set.",
+      "empty": "No repairs set up. Add the first so customers can book."
+    },
+    {
+      "id": "repair-type-new",
+      "surface": "workshop",
+      "path": "/workshop/repairs/new",
+      "title": "New repair",
+      "roles": "OWNER",
+      "kind": "form",
+      "entity": "ServiceType",
+      "about": "Name, description, labour price, usual time, offered.",
+      "lead": "Add a repair customers can book."
+    },
+    {
+      "id": "repair-type",
+      "surface": "workshop",
+      "path": "/workshop/repairs/[id]",
+      "title": "Repair",
+      "roles": "OWNER",
+      "kind": "record",
+      "entity": "ServiceType",
+      "about": "One repair type: edit price and whether offered.",
+      "lead": "Price and settings for this repair."
+    },
+    {
+      "id": "payments",
+      "surface": "workshop",
+      "path": "/workshop/payments",
+      "title": "Payments",
+      "roles": "OWNER",
+      "kind": "list",
+      "entity": "Payment",
+      "about": "Payments with job, amount, card or cash, and date.",
+      "lead": "Every payment taken.",
+      "empty": "No payments yet. Take one from a job that is ready to collect."
+    },
+    {
+      "id": "payment",
+      "surface": "workshop",
+      "path": "/workshop/payments/[id]",
+      "title": "Payment",
+      "roles": "OWNER",
+      "kind": "record",
+      "entity": "Payment",
+      "about": "Payment details and link to its job.",
+      "lead": "One payment and the job it settled."
+    },
+    {
+      "id": "drop-off-days",
+      "surface": "workshop",
+      "path": "/workshop/drop-off-days",
+      "title": "Drop-off days",
+      "roles": "OWNER|MECHANIC",
+      "kind": "list",
+      "entity": "DropOffDay",
+      "about": "Open days with bikes accepted and bikes booked.",
+      "lead": "Days we take bikes in and the daily limit.",
+      "empty": "No drop-off days are open. Open one so customers can book."
+    },
+    {
+      "id": "drop-off-day-new",
+      "surface": "workshop",
+      "path": "/workshop/drop-off-days/new",
+      "title": "Open a day",
+      "roles": "OWNER",
+      "kind": "form",
+      "entity": "DropOffDay",
+      "about": "Pick the date and how many bikes you will accept.",
+      "lead": "Open a day for drop-offs."
+    },
+    {
+      "id": "drop-off-day",
+      "surface": "workshop",
+      "path": "/workshop/drop-off-days/[id]",
+      "title": "Drop-off day",
+      "roles": "OWNER|MECHANIC",
+      "kind": "record",
+      "entity": "DropOffDay",
+      "about": "One day with its limit (owner may edit) and the jobs booked for it.",
+      "lead": "Who is booked in on this day."
+    },
+    {
+      "id": "customers",
+      "surface": "workshop",
+      "path": "/workshop/customers",
+      "title": "Customers",
+      "roles": "OWNER",
+      "kind": "list",
+      "entity": "CustomerProfile",
+      "about": "Customers with email and phone; search by name.",
+      "lead": "Everyone who has booked with us.",
+      "empty": "No customers yet."
+    },
+    {
+      "id": "customer",
+      "surface": "workshop",
+      "path": "/workshop/customers/[id]",
+      "title": "Customer",
+      "roles": "OWNER",
+      "kind": "record",
+      "entity": "CustomerProfile",
+      "about": "One customer with their bikes and jobs.",
+      "lead": "Contact details, bikes and repair history."
+    },
+    {
+      "id": "mechanics",
+      "surface": "workshop",
+      "path": "/workshop/mechanics",
+      "title": "Mechanics",
+      "roles": "OWNER",
+      "kind": "list",
+      "entity": "MechanicProfile",
+      "about": "Mechanic records jobs are assigned to.",
+      "lead": "The workshop's mechanics.",
+      "empty": "No mechanics added. Add one so jobs can be assigned."
+    },
+    {
+      "id": "mechanic-new",
+      "surface": "workshop",
+      "path": "/workshop/mechanics/new",
+      "title": "Add a mechanic",
+      "roles": "OWNER",
+      "kind": "form",
+      "entity": "MechanicProfile",
+      "about": "Name, email, phone.",
+      "lead": "Keep a record to assign jobs to."
+    },
+    {
+      "id": "mechanic",
+      "surface": "workshop",
+      "path": "/workshop/mechanics/[id]",
+      "title": "Mechanic",
+      "roles": "OWNER",
+      "kind": "record",
+      "entity": "MechanicProfile",
+      "about": "One mechanic and the jobs assigned to them.",
+      "lead": "Contact details and assigned jobs."
+    },
+    {
+      "id": "staff-bikes",
+      "surface": "workshop",
+      "path": "/workshop/bikes",
+      "title": "Bikes",
+      "roles": "OWNER|MECHANIC",
+      "kind": "list",
+      "entity": "Bike",
+      "about": "Bikes with owner, make, model and type; search.",
+      "lead": "Every bike on file.",
+      "empty": "No bikes on file yet."
+    },
+    {
+      "id": "staff-bike",
+      "surface": "workshop",
+      "path": "/workshop/bikes/[id]",
+      "title": "Bike",
+      "roles": "OWNER|MECHANIC",
+      "kind": "record",
+      "entity": "Bike",
+      "about": "One bike with owner and its jobs.",
+      "lead": "This bike and its repair history."
+    },
+    {
+      "id": "extra-work",
+      "surface": "workshop",
+      "path": "/workshop/extra-work",
+      "title": "Extra work",
+      "roles": "OWNER|MECHANIC",
+      "kind": "list",
+      "entity": "ExtraWork",
+      "about": "Extra work with job, customer, cost and state.",
+      "lead": "Extra work awaiting approval or decided.",
+      "empty": "No extra work proposed."
+    },
+    {
+      "id": "extra-work-item",
+      "surface": "workshop",
+      "path": "/workshop/extra-work/[id]",
+      "title": "Extra work",
+      "roles": "OWNER|MECHANIC",
+      "kind": "record",
+      "entity": "ExtraWork",
+      "about": "One piece of extra work with its job, cost and approval state.",
+      "lead": "What was found and what the customer decided."
+    },
+    {
+      "id": "reports",
+      "surface": "workshop",
+      "path": "/workshop/reports",
+      "title": "Takings and workload",
+      "roles": "OWNER",
+      "kind": "dashboard",
+      "about": "Takings per day, week and month split card and cash; jobs and revenue per repair type; jobs finished per mechanic.",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "takings",
+            "title": "Takings",
+            "intent": "Watch what the workshop has taken per day, week and month, split between card and cash.",
+            "shows": {
+              "entity": "Payment",
+              "fields": [
+                "takenAt",
+                "method",
+                "amount"
+              ],
+              "filter": "payments grouped by day, week and month, totalled by card and cash, latest period first"
+            },
+            "links": [
+              "payments"
+            ]
+          },
+          {
+            "id": "revenue-by-repair",
+            "title": "Jobs and revenue by repair type",
+            "intent": "See which repair types bring in the most jobs and money.",
+            "shows": {
+              "entity": "RepairJob",
+              "fields": [
+                "serviceType.name",
+                "reference",
+                "total"
+              ],
+              "filter": "jobs not cancelled, counted and totalled per repair type, highest revenue first"
+            },
+            "links": [
+              "repair-types",
+              "jobs"
+            ]
+          },
+          {
+            "id": "finished-by-mechanic",
+            "title": "Jobs finished per mechanic",
+            "intent": "See how many jobs each mechanic has finished.",
+            "shows": {
+              "entity": "RepairJob",
+              "fields": [
+                "mechanic.fullName",
+                "reference",
+                "readyAt"
+              ],
+              "filter": "jobs that are ready or collected, counted per mechanic, most finished first"
+            },
+            "links": [
+              "mechanics",
+              "jobs"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "staff-inbox",
+      "surface": "workshop",
+      "path": "/workshop/notifications",
+      "title": "Notifications",
+      "kind": "inbox",
+      "about": "New bookings, cancellations, approvals and assigned jobs."
+    },
+    {
+      "id": "staff-profile",
+      "surface": "workshop",
+      "path": "/workshop/profile",
+      "title": "Your settings",
+      "kind": "settings",
+      "about": "Account settings (password, email, two-step sign-in) and sessions.",
+      "lead": "Your sign-in and account settings.",
+      "map": {
+        "sections": [
+          {
+            "id": "account-details",
+            "title": "Your account",
+            "intent": "Check the name and email you sign in with and change your email or password.",
+            "shows": {
+              "entity": "MechanicProfile",
+              "fields": [
+                "fullName",
+                "email",
+                "phone"
+              ],
+              "filter": "the signed-in staff member's own record"
+            }
+          },
+          {
+            "id": "two-step-sign-in",
+            "title": "Two-step sign-in",
+            "intent": "Turn two-step sign-in on or off for your account."
+          },
+          {
+            "id": "sessions",
+            "title": "Where you're signed in",
+            "intent": "See the devices signed in to your account and sign out any you don't recognise."
+          }
+        ]
+      }
+    },
+    {
+      "id": "people",
+      "surface": "workshop",
+      "path": "/workshop/people",
+      "title": "People",
+      "roles": "OWNER",
+      "kind": "settings",
+      "about": "Manage accounts and invite mechanics.",
+      "lead": "Accounts and invitations for the workshop.",
+      "map": {
+        "sections": [
+          {
+            "id": "mechanic-accounts",
+            "title": "Mechanics",
+            "intent": "See the mechanics who have workshop accounts and open one to see their jobs.",
+            "shows": {
+              "entity": "MechanicProfile",
+              "fields": [
+                "fullName",
+                "email",
+                "phone"
+              ],
+              "filter": "all mechanics, by name"
+            },
+            "links": [
+              "mechanic",
+              "mechanics"
+            ]
+          },
+          {
+            "id": "invite-mechanic",
+            "title": "Invite a mechanic",
+            "intent": "Add a new mechanic by name and email so they can sign in to the workshop.",
+            "shows": {
+              "entity": "MechanicProfile",
+              "fields": [
+                "fullName",
+                "email",
+                "phone"
+              ]
+            },
+            "links": [
+              "mechanic-new"
+            ]
+          },
+          {
+            "id": "customer-accounts",
+            "title": "Customer accounts",
+            "intent": "Find a customer account and open it to review or manage it.",
+            "shows": {
+              "entity": "CustomerProfile",
+              "fields": [
+                "fullName",
+                "email",
+                "phone"
+              ],
+              "filter": "all customers, by name"
+            },
+            "links": [
+              "customers",
+              "customer"
+            ]
+          }
+        ]
+      }
+    }
+  ],
+  "surfaces": {
+    "entry": {
+      "layout": "storefront",
+      "access": "public",
+      "basePath": "/",
+      "home": "our-repairs"
+    },
+    "account": {
+      "layout": "account",
+      "access": "CUSTOMER",
+      "basePath": "/account",
+      "home": "my-repairs",
+      "menu": "account"
+    },
+    "workshop": {
+      "layout": "console",
+      "access": "MECHANIC|OWNER",
+      "basePath": "/workshop",
+      "home": "owner-today",
+      "menu": "workshop"
+    }
+  },
+  "navbar": {
+    "account": {
+      "signedOut": [
+        {
+          "label": "Sign in",
+          "page": "sign-in",
+          "icon": "KeyRound"
+        }
+      ],
+      "byRole": {
+        "CUSTOMER": [
+          {
+            "label": "Your details",
+            "page": "account-profile",
+            "icon": "Contact"
+          }
+        ],
+        "MECHANIC": [
+          {
+            "label": "Your settings",
+            "page": "staff-profile",
+            "icon": "Wrench"
+          }
+        ],
+        "OWNER": [
+          {
+            "label": "Your settings",
+            "page": "staff-profile",
+            "icon": "SlidersHorizontal"
+          }
+        ]
+      }
+    }
+  },
+  "footer": {
+    "note": "© Spoke Shop"
+  },
+  "menus": {
+    "account": [
+      {
+        "label": "Repairs",
+        "items": [
+          {
+            "label": "My repairs",
+            "page": "my-repairs",
+            "icon": "Wrench"
+          },
+          {
+            "label": "Book a repair",
+            "page": "book-repair",
+            "icon": "CalendarPlus"
+          },
+          {
+            "label": "Extra work",
+            "page": "my-extras",
+            "icon": "BadgePoundSterling",
+            "badge": {
+              "entity": "ExtraWork",
+              "states": [
+                "PROPOSED"
+              ]
+            }
+          },
+          {
+            "label": "My bikes",
+            "page": "my-bikes",
+            "icon": "Bike"
+          },
+          {
+            "label": "Updates",
+            "page": "account-inbox",
+            "icon": "Bell",
+            "badge": "unread"
+          }
+        ]
+      }
+    ],
+    "workshop": [
+      {
+        "label": "Today",
+        "items": [
+          {
+            "label": "Workshop today",
+            "page": "owner-today",
+            "icon": "Sunrise",
+            "roles": "OWNER"
+          },
+          {
+            "label": "My day",
+            "page": "mechanic-day",
+            "icon": "ClipboardList",
+            "roles": "MECHANIC"
+          },
+          {
+            "label": "Workshop board",
+            "page": "job-board",
+            "icon": "Kanban"
+          },
+          {
+            "label": "Updates",
+            "page": "staff-inbox",
+            "icon": "Bell",
+            "badge": "unread"
+          }
+        ]
+      },
+      {
+        "label": "Jobs",
+        "items": [
+          {
+            "label": "All repair jobs",
+            "page": "jobs",
+            "icon": "Wrench",
+            "roles": "OWNER"
+          },
+          {
+            "label": "Extra work",
+            "page": "extra-work",
+            "icon": "BadgePoundSterling",
+            "badge": {
+              "entity": "ExtraWork",
+              "states": [
+                "PROPOSED"
+              ]
+            }
+          },
+          {
+            "label": "Drop-off days",
+            "page": "drop-off-days",
+            "icon": "CalendarDays"
+          }
+        ]
+      },
+      {
+        "label": "Stock and prices",
+        "items": [
+          {
+            "label": "Parts",
+            "page": "parts",
+            "icon": "Package"
+          },
+          {
+            "label": "Repairs and prices",
+            "page": "repair-types",
+            "icon": "Tag",
+            "roles": "OWNER"
+          },
+          {
+            "label": "Payments",
+            "page": "payments",
+            "icon": "Banknote",
+            "roles": "OWNER"
+          },
+          {
+            "label": "Takings and workload",
+            "page": "reports",
+            "icon": "ChartColumn",
+            "roles": "OWNER"
+          }
+        ]
+      },
+      {
+        "label": "People",
+        "items": [
+          {
+            "label": "Customers",
+            "page": "customers",
+            "icon": "Users",
+            "roles": "OWNER"
+          },
+          {
+            "label": "Accounts",
+            "page": "people",
+            "icon": "UserCog",
+            "roles": "OWNER"
+          }
+        ]
+      }
+    ]
+  },
+  "labels": {
+    "entities": {
+      "CustomerProfile": {
+        "name": "Customer",
+        "plural": "Customers",
+        "icon": "User"
+      },
+      "MechanicProfile": {
+        "name": "Mechanic",
+        "plural": "Mechanics",
+        "icon": "HardHat"
+      },
+      "Bike": {
+        "name": "Bike",
+        "plural": "Bikes",
+        "icon": "Bike"
+      },
+      "ServiceType": {
+        "name": "Repair",
+        "plural": "Repairs",
+        "icon": "Tag"
+      },
+      "Part": {
+        "name": "Part",
+        "plural": "Parts",
+        "icon": "Package"
+      },
+      "RepairJob": {
+        "name": "Repair job",
+        "plural": "Repair jobs",
+        "icon": "Wrench"
+      },
+      "JobPart": {
+        "name": "Part used",
+        "plural": "Parts used",
+        "icon": "Cog"
+      },
+      "Payment": {
+        "name": "Payment",
+        "plural": "Payments",
+        "icon": "Banknote"
+      },
+      "DropOffDay": {
+        "name": "Drop-off day",
+        "plural": "Drop-off days",
+        "icon": "CalendarDays"
+      },
+      "ExtraWork": {
+        "name": "Extra work",
+        "plural": "Extra work",
+        "icon": "BadgePoundSterling"
+      }
+    },
+    "states": {
+      "repairJobFlow": {
+        "BOOKED": {
+          "text": "Booked",
+          "tone": "info",
+          "customerText": "Booked in",
+          "icon": "CalendarCheck"
+        },
+        "DROPPED_OFF": {
+          "text": "Dropped off",
+          "tone": "primary",
+          "customerText": "We have your bike",
+          "icon": "PackageCheck"
+        },
+        "IN_PROGRESS": {
+          "text": "In progress",
+          "tone": "warning",
+          "customerText": "Being repaired",
+          "icon": "Wrench"
+        },
+        "READY": {
+          "text": "Ready to collect",
+          "tone": "success",
+          "customerText": "Ready to collect",
+          "icon": "BadgeCheck"
+        },
+        "COLLECTED": {
+          "text": "Collected",
+          "tone": "muted",
+          "customerText": "Collected",
+          "icon": "HandHelping"
+        },
+        "CANCELLED": {
+          "text": "Cancelled",
+          "tone": "danger",
+          "customerText": "Cancelled",
+          "icon": "XCircle"
+        }
+      },
+      "extraWorkFlow": {
+        "PROPOSED": {
+          "text": "Awaiting approval",
+          "tone": "warning",
+          "icon": "Hourglass"
+        },
+        "APPROVED": {
+          "text": "Approved",
+          "tone": "success",
+          "icon": "Check"
+        },
+        "DECLINED": {
+          "text": "Declined",
+          "tone": "danger",
+          "icon": "X"
+        }
+      }
+    },
+    "enums": {
+      "Bike.kind": {
+        "ROAD": {
+          "text": "Road"
+        },
+        "MOUNTAIN": {
+          "text": "Mountain"
+        },
+        "HYBRID": {
+          "text": "Hybrid"
+        },
+        "ELECTRIC": {
+          "text": "Electric"
+        },
+        "KIDS": {
+          "text": "Kids"
+        },
+        "OTHER": {
+          "text": "Other"
+        }
+      },
+      "Payment.method": {
+        "CARD": {
+          "text": "Card",
+          "icon": "CreditCard"
+        },
+        "CASH": {
+          "text": "Cash",
+          "icon": "Banknote"
+        }
+      }
+    },
+    "fields": {
+      "RepairJob.dropOffDay": "Drop-off day",
+      "RepairJob.issueNotes": "What's wrong",
+      "ServiceType.price": "Labour price",
+      "ServiceType.estimatedMinutes": "Usual time (minutes)",
+      "ServiceType.active": "Offered",
+      "Part.unitPrice": "Price",
+      "Part.stockOnHand": "In stock"
+    }
+  },
+  "auth": {
+    "signInPage": "sign-in",
+    "landing": {
+      "CUSTOMER": "my-repairs",
+      "MECHANIC": "mechanic-day",
+      "OWNER": "owner-today"
+    },
+    "registerPage": "sign-up"
+  },
+  "entities": {
+    "CustomerProfile": {
+      "api": {
+        "list": "MECHANIC|OWNER|CUSTOMER",
+        "detail": "MECHANIC|OWNER|CUSTOMER",
+        "create": "MECHANIC|OWNER",
+        "update": "MECHANIC|OWNER|CUSTOMER",
+        "delete": "MECHANIC|OWNER"
+      },
+      "ui": {
+        "list": [
+          "fullName",
+          "email",
+          "phone"
+        ],
+        "form": [
+          "user",
+          "fullName",
+          "email",
+          "phone"
+        ],
+        "search": [
+          "fullName",
+          "email"
+        ]
+      },
+      "detail": {
+        "include": {
+          "bikes": [
+            "make",
+            "model",
+            "kind"
+          ],
+          "jobs": [
+            "reference",
+            "serviceType",
+            "total"
+          ]
+        }
+      }
+    },
+    "MechanicProfile": {
+      "api": {
+        "list": "MECHANIC|OWNER|CUSTOMER",
+        "detail": "MECHANIC|OWNER|CUSTOMER",
+        "create": "MECHANIC|OWNER",
+        "update": "MECHANIC|OWNER",
+        "delete": "MECHANIC|OWNER"
+      },
+      "ui": {
+        "list": [
+          "fullName",
+          "email",
+          "phone"
+        ],
+        "form": [
+          "fullName",
+          "email",
+          "phone"
+        ],
+        "search": [
+          "fullName",
+          "email"
+        ]
+      },
+      "detail": {
+        "include": {
+          "jobs": [
+            "reference",
+            "customer",
+            "bike"
+          ]
+        }
+      }
+    },
+    "Bike": {
+      "api": {
+        "list": "MECHANIC|OWNER|CUSTOMER",
+        "detail": "MECHANIC|OWNER|CUSTOMER",
+        "create": "CUSTOMER",
+        "update": "CUSTOMER",
+        "delete": "CUSTOMER"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "customer",
+          "make",
+          "model",
+          "kind",
+          "colour"
+        ],
+        "form": [
+          "make",
+          "model",
+          "kind",
+          "colour"
+        ],
+        "search": [
+          "make",
+          "model",
+          "reference"
+        ]
+      },
+      "detail": {
+        "include": {
+          "jobs": [
+            "reference",
+            "serviceType"
+          ]
+        }
+      }
+    },
+    "ServiceType": {
+      "api": {
+        "list": "MECHANIC|OWNER|CUSTOMER",
+        "detail": "MECHANIC|OWNER|CUSTOMER",
+        "create": "MECHANIC|OWNER",
+        "update": "MECHANIC|OWNER",
+        "delete": "MECHANIC|OWNER"
+      },
+      "ui": {
+        "list": [
+          "name",
+          "price",
+          "estimatedMinutes",
+          "active"
+        ],
+        "form": [
+          "name",
+          "description",
+          "price",
+          "estimatedMinutes",
+          "active"
+        ],
+        "search": [
+          "name"
+        ],
+        "public": [
+          "name",
+          "description",
+          "price",
+          "estimatedMinutes"
+        ]
+      },
+      "publicWhere": {
+        "active": [
+          true
+        ]
+      }
+    },
+    "Part": {
+      "api": {
+        "list": "MECHANIC|OWNER",
+        "detail": "MECHANIC|OWNER",
+        "create": "MECHANIC|OWNER",
+        "update": "MECHANIC|OWNER",
+        "delete": "MECHANIC|OWNER"
+      },
+      "ui": {
+        "list": [
+          "name",
+          "sku",
+          "unitPrice",
+          "stockOnHand"
+        ],
+        "form": [
+          "name",
+          "sku",
+          "unitPrice",
+          "stockOnHand"
+        ],
+        "search": [
+          "name",
+          "sku"
+        ]
+      },
+      "detail": {
+        "include": {
+          "uses": [
+            "job",
+            "quantity",
+            "lineTotal"
+          ]
+        }
+      }
+    },
+    "RepairJob": {
+      "api": {
+        "list": "MECHANIC|OWNER|CUSTOMER",
+        "detail": "MECHANIC|OWNER|CUSTOMER",
+        "update": "CUSTOMER",
+        "delete": "CUSTOMER"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "customer",
+          "bike",
+          "serviceType",
+          "dropOffDay",
+          "mechanic",
+          "total",
+          "balance"
+        ],
+        "form": [
+          "issueNotes"
+        ],
+        "search": [
+          "reference",
+          "issueNotes"
+        ]
+      },
+      "detail": {
+        "include": {
+          "parts": [
+            "part",
+            "quantity",
+            "unitPrice",
+            "lineTotal"
+          ],
+          "payments": [
+            "amount",
+            "method",
+            "takenAt"
+          ],
+          "extras": [
+            "description",
+            "amount",
+            "approvedAmount"
+          ]
+        }
+      }
+    },
+    "JobPart": {
+      "api": {
+        "list": "OWNER|MECHANIC",
+        "detail": "OWNER|MECHANIC",
+        "create": "OWNER|MECHANIC",
+        "update": "OWNER|MECHANIC",
+        "delete": "OWNER|MECHANIC"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "job",
+          "part",
+          "quantity",
+          "unitPrice",
+          "lineTotal"
+        ],
+        "form": [
+          "job",
+          "part",
+          "quantity",
+          "unitPrice"
+        ],
+        "search": [
+          "reference"
+        ]
+      }
+    },
+    "Payment": {
+      "api": {
+        "list": "OWNER",
+        "detail": "OWNER",
+        "create": "OWNER",
+        "update": "OWNER",
+        "delete": "OWNER"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "job",
+          "amount",
+          "method",
+          "takenAt"
+        ],
+        "form": [
+          "job",
+          "amount",
+          "method"
+        ],
+        "search": [
+          "reference"
+        ]
+      }
+    },
+    "DropOffDay": {
+      "api": {
+        "list": "OWNER|MECHANIC|CUSTOMER",
+        "detail": "OWNER|MECHANIC|CUSTOMER",
+        "create": "OWNER",
+        "update": "OWNER",
+        "delete": "OWNER"
+      },
+      "ui": {
+        "list": [
+          "day",
+          "capacity",
+          "booked"
+        ],
+        "form": [
+          "day",
+          "capacity"
+        ]
+      },
+      "detail": {
+        "include": {
+          "jobs": [
+            "reference",
+            "customer",
+            "bike"
+          ]
+        }
+      }
+    },
+    "ExtraWork": {
+      "api": {
+        "list": "MECHANIC|OWNER|CUSTOMER",
+        "detail": "MECHANIC|OWNER|CUSTOMER",
+        "create": "CUSTOMER",
+        "update": "CUSTOMER",
+        "delete": "CUSTOMER"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "job",
+          "customer",
+          "amount",
+          "approvedAmount"
+        ],
+        "form": [
+          "job",
+          "customer",
+          "description",
+          "amount"
+        ],
+        "search": [
+          "reference",
+          "description"
+        ]
+      }
+    }
+  }
+}

@@ -175,7 +175,7 @@ function Simplified({ job, slug }: { job: Job; slug: string }) {
  * build again from the start. A build that can't continue (a newer one came after it, the spec changed, nothing was
  * finished) says why and offers only the second.
  */
-function Stopped({ s, job, onRetry, onContinue, busy }: { s: BuildState; job: Job; onRetry: () => void; onContinue?: () => void; busy: boolean }) {
+export function Stopped({ s, job, onRetry, onContinue, busy }: { s: BuildState; job: Job; onRetry: () => void; onContinue?: () => void; busy: boolean }) {
   const [open, setOpen] = useState(false);
   const stop = s.done?.stop;
   const resume = job.resume;
@@ -393,6 +393,58 @@ const styleTile = (name: string): Sketch[] => [
   { k: 'grid', n: 3, c: [{ k: 'section', n: 3, tone: 'muted' }, { k: 'section', n: 3, tone: 'muted' }, { k: 'section', n: 3, tone: 'muted' }] },
 ];
 
+/* ---------- ready ---------- */
+
+/**
+ * The app is ready: its home page as it was photographed, how to open it, the demo sign-ins, the pages the build
+ * simplified, and the check of every page — on the Build page, and at the top of a one-run Build.
+ */
+export function ReadyCard({ s, job, project, slug }: { s: BuildState; job: Job; project?: Project; slug: string }) {
+  // the home page's picture, once it is this build's (an older one is still there on a rebuild)
+  const thumbAt = Number(/[?&]v=(\d+)/.exec(project?.thumb ?? '')?.[1] ?? 0);
+  const fresh = !!project?.thumb && !!job.startedAt && thumbAt > Date.parse(job.startedAt);
+  const webUrl = project?.preview?.webUrl ?? (job.webPort ? `http://localhost:${job.webPort}` : null);
+  const host = (webUrl ?? 'your-app').replace(/^https?:\/\//, '');
+  const home = s.pages.find((p) => p.shot && (p.path === '/' || p.path === '')) ?? s.pages.find((p) => p.shot);
+  const homePage = s.pages.find((p) => p.path === '/') ?? s.pages[0];
+  return (
+    <section className="studio-rise grid gap-6 rounded-xl border border-success/30 bg-success-soft/40 p-5 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)] lg:items-center">
+      {home?.shot ? (
+        <BrowserFrame url={`${host}${home.path ?? '/'}`} live>
+          {/* eslint-disable-next-line @next/next/no-img-element -- a session-cookie picture from the API */}
+          <img src={apiUrl(home.shot)} alt={`${project?.name ?? 'The app'}'s home page`} className="aspect-[16/10] w-full object-cover object-top" />
+        </BrowserFrame>
+      ) : fresh && project?.thumb ? (
+        <BrowserFrame url={`${host}/`} live>
+          {/* eslint-disable-next-line @next/next/no-img-element -- a session-cookie picture from the API */}
+          <img src={apiUrl(project.thumb)} alt={`${project.name}'s home page`} className="aspect-[16/10] w-full object-cover object-top" />
+        </BrowserFrame>
+      ) : homePage ? (
+        <BrowserFrame url={`${host}${homePage.path ?? '/'}`}><PageSketch sketch={homePage.sketch} design={s.design} /></BrowserFrame>
+      ) : null}
+      <div className="space-y-4">
+        <p className="text-[1rem] leading-relaxed text-foreground/85">{s.done?.summary}</p>
+        <div className="flex flex-wrap gap-3">
+          {webUrl && <a href={webUrl} target="_blank" rel="noreferrer" className="inline-flex h-10 items-center gap-1.5 rounded-md bg-primary px-4 text-sm text-primary-foreground hover:bg-primary-bright">Open your app <ArrowUpRight className="size-3.5" /></a>}
+          <Link href={`/p/${slug}/preview`} className="inline-flex h-10 items-center gap-1.5 rounded-md border border-border-strong px-4 text-sm hover:bg-muted">Preview in Studio</Link>
+        </div>
+        {!!project?.preview?.logins.length && (
+          <ul className="divide-y divide-border border-y border-border">
+            {project.preview.logins.slice(0, 4).map((l) => (
+              <li key={l.email} className="flex items-center justify-between gap-3 py-2 text-[0.8125rem]">
+                <span className="min-w-0 truncate"><span className="text-muted-foreground">{l.label}</span> · <span className="studio-num">{l.email}</span></span>
+                <span className="flex shrink-0 items-center gap-1"><span className="studio-num text-muted-foreground">{l.password}</span><CopyButton value={l.email} label={`Copy ${l.email}`} /></span>
+              </li>
+            ))}
+          </ul>
+        )}
+        <Simplified job={job} slug={slug} />
+        <PageCheck job={job} slug={slug} titles={new Map(s.pages.map((p) => [p.id, p.title]))} />
+      </div>
+    </section>
+  );
+}
+
 /* ---------- the stage ---------- */
 
 /** What a page writer is writing right now (live-only): the page's sketch so far, by page id. */
@@ -413,9 +465,6 @@ export function BuildStage({
   const shown = shownPage ? withDraft(shownPage) : null;
   const shownWriting = !!shown && !s.done && (shown.state === 'writing' || !!draftOf(shown) || (!shown.state && shown.id === s.current && s.stage === 'pages'));
   const totalTokens = s.usage?.tokens ? s.usage.tokens.input + s.usage.tokens.output + s.usage.tokens.cacheRead + s.usage.tokens.cacheWrite : 0;
-  // the home page's picture, once it is this build's (an older one is still there on a rebuild)
-  const thumbAt = Number(/[?&]v=(\d+)/.exec(project?.thumb ?? '')?.[1] ?? 0);
-  const fresh = !!project?.thumb && !!job.startedAt && thumbAt > Date.parse(job.startedAt);
   const live = !s.done;
   const webUrl = project?.preview?.webUrl ?? (job.webPort ? `http://localhost:${job.webPort}` : null);
   const host = (webUrl ?? 'your-app').replace(/^https?:\/\//, '');
@@ -425,8 +474,6 @@ export function BuildStage({
     for (const p of s.pages) out.set(p.surface ?? 'app', [...(out.get(p.surface ?? 'app') ?? []), p]);
     return [...out];
   }, [s.pages]);
-  const home = s.pages.find((p) => p.shot && (p.path === '/' || p.path === '')) ?? s.pages.find((p) => p.shot);
-  const homePage = s.pages.find((p) => p.path === '/') ?? s.pages[0];
   const [open, setOpen] = useState(false);
 
   return (
@@ -465,44 +512,7 @@ export function BuildStage({
         )}
       </header>
 
-      {s.stage === 'ready' && (
-        <section className="studio-rise grid gap-6 rounded-xl border border-success/30 bg-success-soft/40 p-5 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)] lg:items-center">
-          {home?.shot ? (
-            <BrowserFrame url={`${host}${home.path ?? '/'}`} live>
-              {/* eslint-disable-next-line @next/next/no-img-element -- a session-cookie picture from the API */}
-              <img src={apiUrl(home.shot)} alt={`${project?.name ?? 'The app'}'s home page`} className="aspect-[16/10] w-full object-cover object-top" />
-            </BrowserFrame>
-          ) : fresh && project?.thumb ? (
-            <BrowserFrame url={`${host}/`} live>
-              {/* eslint-disable-next-line @next/next/no-img-element -- a session-cookie picture from the API */}
-              <img src={apiUrl(project.thumb)} alt={`${project.name}'s home page`} className="aspect-[16/10] w-full object-cover object-top" />
-            </BrowserFrame>
-          ) : homePage ? (
-            <BrowserFrame url={`${host}${homePage.path ?? '/'}`}><PageSketch sketch={homePage.sketch} design={s.design} /></BrowserFrame>
-          ) : shown ? (
-            <BrowserFrame url={`${host}${shown.path ?? '/'}`}><PageSketch sketch={shown.sketch} design={s.design} /></BrowserFrame>
-          ) : null}
-          <div className="space-y-4">
-            <p className="text-[1rem] leading-relaxed text-foreground/85">{s.done?.summary}</p>
-            <div className="flex flex-wrap gap-3">
-              {webUrl && <a href={webUrl} target="_blank" rel="noreferrer" className="inline-flex h-10 items-center gap-1.5 rounded-md bg-primary px-4 text-sm text-primary-foreground hover:bg-primary-bright">Open your app <ArrowUpRight className="size-3.5" /></a>}
-              <Link href={`/p/${slug}/preview`} className="inline-flex h-10 items-center gap-1.5 rounded-md border border-border-strong px-4 text-sm hover:bg-muted">Preview in Studio</Link>
-            </div>
-            {!!project?.preview?.logins.length && (
-              <ul className="divide-y divide-border border-y border-border">
-                {project.preview.logins.slice(0, 4).map((l) => (
-                  <li key={l.email} className="flex items-center justify-between gap-3 py-2 text-[0.8125rem]">
-                    <span className="min-w-0 truncate"><span className="text-muted-foreground">{l.label}</span> · <span className="studio-num">{l.email}</span></span>
-                    <span className="flex shrink-0 items-center gap-1"><span className="studio-num text-muted-foreground">{l.password}</span><CopyButton value={l.email} label={`Copy ${l.email}`} /></span>
-                  </li>
-                ))}
-              </ul>
-            )}
-            <Simplified job={job} slug={slug} />
-            <PageCheck job={job} slug={slug} titles={new Map(s.pages.map((p) => [p.id, p.title]))} />
-          </div>
-        </section>
-      )}
+      {s.stage === 'ready' && <ReadyCard s={s} job={job} project={project} slug={slug} />}
 
       {s.stage === 'stopped' && <Stopped s={s} job={job} onRetry={onRetry} onContinue={onContinue} busy={retrying} />}
 

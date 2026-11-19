@@ -10,11 +10,17 @@ import { listening } from '../proc';
 import { ProjectsService } from '../projects.service';
 import { checkSiteUrl, hostOf } from '../site/source-url';
 import { SiteService } from '../site/site.service';
-import { APPROVE_AT, LOOK_REQUEST, SITE_APPROVE_AT, coverage, isBlocked, lint, lookKey, demoKey, siteBriefSchema, siteCoverage, siteLint, type JobEvent, type LiveEvent, type LiveJobEvent, type StoredJobEvent } from '../shared';
+import { APPROVE_AT, LOOK_REQUEST, SITE_APPROVE_AT, coverage, isBlocked, lint, lookKey, demoKey, siteBriefSchema, siteCoverage, siteLint, type Brief, type JobEvent, type LiveEvent, type LiveJobEvent, type StoredJobEvent } from '../shared';
 import { UsageService } from '../usage.service';
 import { resumeInfo, simplifiedOf } from './stop-reason';
 
 const iso = (d: Date | null | undefined) => (d ? d.toISOString() : null);
+
+/**
+ * A Brief built in one run from Approve: its skeleton compiles the data model at once, so the spec needs no review of its
+ * own and the Build follows it page by page. STUDIO_THROUGH=off brings back Approve spec for every app.
+ */
+const oneRun = (b: Brief) => b.skeleton === 1 && (process.env.STUDIO_THROUGH ?? 'on').toLowerCase() !== 'off';
 /**
  * The ports previews are given. Each Studio has its own run, moved by as much as its API's port is: a replica on
  * :23201 hands out 25100 and up, so two Studios on one machine never promise a site the same port.
@@ -146,7 +152,8 @@ export class JobsService {
 
   /** A web/API port pair: the project's own from earlier builds, else the first free pair in the pool. */
   private async ports(projectId: string) {
-    const own = await this.prisma.buildJob.findFirst({ where: { projectId, kind: { not: 'EXPLORE' } }, orderBy: { number: 'desc' } });
+    // a job that serves nothing (reading a site, preparing the Brief's look and demo data) holds no ports of its own
+    const own = await this.prisma.buildJob.findFirst({ where: { projectId, kind: { notIn: ['EXPLORE', 'LOOK'] } }, orderBy: { number: 'desc' } });
     if (own) {
       // a port held since a Spec job reserved it, before anything of this project has ever run on it, is someone else's
       // (another Studio on this machine can't see this pool): take another rather than fail the build that needs it
@@ -172,12 +179,13 @@ export class JobsService {
     return job;
   }
 
-  private async enqueue(projectId: string, briefVersion: number, kind: JobKind = 'BUILD', prompt?: string | null, ref?: string | null, pagePath?: string | null) {
+  /** `approved`: a Spec approved with its Brief (one run), approved as it is made — the worker never sees it unapproved. */
+  private async enqueue(projectId: string, briefVersion: number, kind: JobKind = 'BUILD', prompt?: string | null, ref?: string | null, pagePath?: string | null, approved = false) {
     // reading a site serves nothing: it takes no ports from the pool
     const ports = kind === 'EXPLORE' || kind === 'LOOK' ? { webPort: 0, apiPort: 0 } : await this.ports(projectId);
     const last = await this.prisma.buildJob.findFirst({ where: { projectId }, orderBy: { number: 'desc' }, select: { number: true } });
     return this.prisma.buildJob.create({
-      data: { billing: claudeAuth(), projectId, number: (last?.number ?? 0) + 1, briefVersion, kind, prompt: prompt ?? null, ref: ref ?? null, pagePath: pagePath ?? null, ...ports },
+      data: { billing: claudeAuth(), projectId, number: (last?.number ?? 0) + 1, briefVersion, kind, prompt: prompt ?? null, ref: ref ?? null, pagePath: pagePath ?? null, ...(approved ? { approvedAt: new Date() } : {}), ...ports },
     });
   }
 
@@ -263,10 +271,30 @@ export class JobsService {
       throw new BadRequestException(`An app called "${slug}" already exists in specs/ or gen-projects/. Rename the project to build it.`);
     }
     const brief = cur.approvedAt ? cur : await this.prisma.brief.update({ where: { id: cur.id }, data: { approvedAt: new Date() } });
-    // An approved brief goes to the Spec stage first: the data model and workflows, for the person to approve.
-    const job = await this.queue(p.id, brief.version, 'SPEC');
+    // An approved brief goes to the Spec stage. A Brief with its skeleton is one run to a working app: the spec is
+    // approved with it, and the Build follows the Spec page by page (worker.service). An older one waits for Approve spec.
+    const job = await this.queue(p.id, brief.version, 'SPEC', null, null, null, oneRun(data));
     await this.projects.touch(p.id);
     return { brief: this.projects.briefVersionView(brief), job: this.view(job, p.slug) };
+  }
+
+  /**
+   * The Build that follows a Spec approved with its Brief (one run): created running, beside it, on the same ports and
+   * Brief, linked by `ref`. The worker runs it at once, outside the queue (which would hold it behind its own Spec).
+   */
+  startCompanion(specId: string) {
+    const job = this.queueing.then(async () => {
+      const spec = await this.prisma.buildJob.findUniqueOrThrow({ where: { id: specId } });
+      const last = await this.prisma.buildJob.findFirst({ where: { projectId: spec.projectId }, orderBy: { number: 'desc' }, select: { number: true } });
+      return this.prisma.buildJob.create({
+        data: {
+          billing: claudeAuth(), projectId: spec.projectId, number: (last?.number ?? 0) + 1, briefVersion: spec.briefVersion, kind: 'BUILD',
+          ref: spec.id, status: 'RUNNING', startedAt: new Date(), webPort: spec.webPort, apiPort: spec.apiPort,
+        },
+      });
+    });
+    this.queueing = job.catch(() => undefined);
+    return job;
   }
 
   /**
@@ -372,7 +400,9 @@ export class JobsService {
     const brief = await this.prisma.brief.findFirst({ where: { projectId: j.projectId, approvedAt: { not: null } }, orderBy: { version: 'desc' } });
     if (!brief) throw new BadRequestException('Approve the brief before building');
     // Build again starts over: a BUILD's `ref` means "continue that one", which only Continue from here asks for
-    const job = await this.queue(j.projectId, brief.version, j.kind, j.prompt, j.kind === 'BUILD' ? null : j.ref, j.pagePath);
+    // a one-run Spec again is one run again: approved with its Brief, its Build following it
+    const again = j.kind === 'SPEC' && !j.prompt && oneRun(this.projects.briefData(brief));
+    const job = await this.queue(j.projectId, brief.version, j.kind, j.prompt, j.kind === 'BUILD' ? null : j.ref, j.pagePath, again);
     await this.projects.touch(j.projectId);
     return this.view(job, j.project.slug);
   }

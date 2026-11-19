@@ -6,6 +6,7 @@ import { ArrowRight, ChevronRight } from 'lucide-react';
 import { PHASES, SITE_BUILD_PHASES } from 'studio-shared';
 import { EmptyNote, Ghost, StatusMark, ago, duration, money } from '@/components/studio/primitives';
 import { useJobs, useProject } from '@/lib/studio/api';
+import { followsSpec } from '@/lib/studio/one-run';
 
 const phaseLabel = (k: string) => [...PHASES, ...SITE_BUILD_PHASES].find((p) => p.key === k)?.label ?? k;
 
@@ -33,7 +34,7 @@ export default function BuildHistoryPage({ params }: { params: Promise<{ slug: s
   return (
     <div className="space-y-8">
       {running && (
-        <Link href={`/p/${slug}/build/${running.id}`} className="group flex flex-wrap items-center justify-between gap-4 rounded-lg border border-primary/25 bg-primary-soft px-5 py-4 transition-colors hover:border-primary/45">
+        <Link href={followsSpec(running, all) ? `/p/${slug}/spec` : `/p/${slug}/build/${running.id}`} className="group flex flex-wrap items-center justify-between gap-4 rounded-lg border border-primary/25 bg-primary-soft px-5 py-4 transition-colors hover:border-primary/45">
           <div className="flex items-center gap-4">
             <StatusMark status="RUNNING" label="" />
             <div>

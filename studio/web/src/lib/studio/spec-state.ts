@@ -44,6 +44,8 @@ export type SpecState = {
   live: boolean;
   /** the data model was settled once (its lane done): the built-in tables join the diagram and stay */
   schemaSettled: boolean;
+  /** Agents of their own beside the lanes (the site map's mappers), in the order they appeared. */
+  agents: { id: string; label: string; model: string; state: LaneState; text?: string }[];
 };
 
 const LANES: LaneKey[] = ['schema', 'workflows', 'screens', 'look', 'seed', 'check'];
@@ -71,6 +73,7 @@ export function emptySpec(): SpecState {
     error: null,
     live: false,
     schemaSettled: false,
+    agents: [],
   };
 }
 
@@ -171,6 +174,13 @@ export function foldSpec(events: StoredJobEvent[]): SpecState {
         s.lanes[e.lane] = { state: e.state, text: e.text };
         if (e.lane === 'schema' && e.state === 'done') s.schemaSettled = true;
         break;
+      case 'build.agent': {
+        const a = { id: e.id, label: e.label, model: e.model, state: e.state, text: e.text };
+        const i = s.agents.findIndex((x) => x.id === e.id);
+        if (i < 0) s.agents.push(a);
+        else s.agents[i] = a;
+        break;
+      }
       case 'usage': s.usage = { turns: e.turns, costUsd: e.costUsd, pending: e.pending }; break;
       case 'error': s.error = e.message; break;
       case 'done':

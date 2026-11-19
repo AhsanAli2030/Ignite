@@ -1,0 +1,122 @@
+{
+  "rules": [
+    {"id": "R1", "text": "An order's total is its items total (the sum of its line totals) plus its delivery fee.", "kind": "computation", "mechanism": "capability", "why": "Brief rule; order.subtotal = sum of lines, order.total = subtotal + shippingFee."},
+    {"id": "R2", "text": "A line total is the line's unit price times its quantity.", "kind": "computation", "mechanism": "capability", "why": "orderLine.amount is computed from unitPrice and quantity."},
+    {"id": "R3", "text": "A line takes the product's price at the moment of ordering, so later price changes never alter past orders.", "kind": "computation", "mechanism": "workflow", "why": "The Buy this action copies the product price into the line's unit price, which is never recomputed."},
+    {"id": "R4", "text": "Every new order carries the flat delivery fee of 10.00 USD.", "kind": "computation", "mechanism": "workflow", "why": "The Buy this action sets the order's delivery fee to 1000 cents."},
+    {"id": "R5", "text": "A product that is no longer listed in the shop cannot be ordered.", "kind": "validation", "mechanism": "workflow", "why": "Buy this asserts the product is listed before creating anything."},
+    {"id": "R6", "text": "A product that is out of stock cannot be ordered.", "kind": "validation", "mechanism": "workflow", "why": "Buy this asserts stock is at least 1."},
+    {"id": "R7", "text": "A customer cannot order more of a product than the shop has in stock.", "kind": "validation", "mechanism": "workflow", "why": "A real shop cannot sell stock it doesn't have; Buy this checks quantity against stock."},
+    {"id": "R8", "text": "An order line's quantity must be at least 1.", "kind": "validation", "mechanism": "capability", "why": "Record check on orderLine.quantity and min 1 on the action input."},
+    {"id": "R9", "text": "An order needs a delivery address (Deliver to) before it can be placed.", "kind": "validation", "mechanism": "capability", "why": "shippingAddress is a required field and a required action input."},
+    {"id": "R10", "text": "Placing an order takes the ordered quantity off the product's stock.", "kind": "automation", "mechanism": "workflow", "why": "Without it the stock count is meaningless; a step in the Buy this action reduces stock."},
+    {"id": "R11", "text": "Cancelling an order puts its quantities back into the products' stock.", "kind": "automation", "mechanism": "workflow", "why": "Cancelled goods are still on the shelf; a hook on the cancel move restores stock."},
+    {"id": "R12", "text": "A product's stock and price can never be negative.", "kind": "validation", "mechanism": "capability", "why": "Record checks on product.stock and product.price."},
+    {"id": "R13", "text": "Every product has its own SKU; two products cannot share one.", "kind": "validation", "mechanism": "capability", "why": "sku is unique."},
+    {"id": "R14", "text": "Only the customer who placed an order can pay it, and only while it is Placed; payment is recorded in the app as a demo payment and the time it was paid is kept.", "kind": "permission", "mechanism": "workflow", "why": "The pay move is customer-only on their own order, from PLACED to PAID, stamping paidAt; no card is taken."},
+    {"id": "R15", "text": "An order can only be cancelled before it ships (while Placed or Paid).", "kind": "validation", "mechanism": "workflow", "why": "The cancel move runs only from PLACED and PAID."},
+    {"id": "R16", "text": "A customer can cancel only their own orders; the owner can cancel any order that has not shipped.", "kind": "permission", "mechanism": "workflow", "why": "Cancel move roles customer (own orders) and owner."},
+    {"id": "R17", "text": "Only the owner can mark an order shipped or delivered, and an order is delivered only after it has shipped.", "kind": "permission", "mechanism": "workflow", "why": "ship and deliver moves are owner-only; deliver runs only from SHIPPED."},
+    {"id": "R18", "text": "An order needs a tracking number before it can be marked shipped.", "kind": "validation", "mechanism": "workflow", "why": "The ship move requires trackingNumber."},
+    {"id": "R19", "text": "Customers see only their own orders, with their lines and conversation; the owner sees every order.", "kind": "permission", "mechanism": "capability", "why": "order is owned by the customer; lines are children of the order."},
+    {"id": "R20", "text": "Only the owner adds or edits products, categories, prices and stock; customers can only browse them.", "kind": "permission", "mechanism": "capability", "why": "Shared catalogue records are writable by the owner role only."},
+    {"id": "R21", "text": "Products that are not listed in the shop are hidden from customers browsing the shop.", "kind": "permission", "mechanism": "capability", "why": "The public shop shows only products with Listed in shop ticked."},
+    {"id": "R22", "text": "Every order gets its own GH- order number and the time it was placed.", "kind": "automation", "mechanism": "capability", "why": "Order ref is numbered with prefix GH- and placedAt defaults to now."},
+    {"id": "R23", "text": "The owner is told when an order is placed or paid; the customer is told when it is shipped or delivered; both are told when it is cancelled.", "kind": "automation", "mechanism": "workflow", "why": "In-app notifications on the Buy this action and on the pay, ship, deliver and cancel moves."},
+    {"id": "R24", "text": "Shoppers sign up themselves as customers and get a customer profile; owner accounts are only created by the owner.", "kind": "permission", "mechanism": "capability", "why": "Self sign-up for customer, created-only for owner; customerProfile is the customer's profile."},
+    {"id": "R25", "text": "Weekly sales count only orders that have been paid and not cancelled.", "kind": "computation", "mechanism": "capability", "why": "Sales by week report filters to PAID, SHIPPED and DELIVERED orders."},
+    {"id": "R26", "text": "The owner's Today page lists paid orders waiting to ship, oldest payment first.", "kind": "computation", "mechanism": "capability", "why": "Dashboard list of PAID orders sorted by paidAt ascending."},
+    {"id": "R27", "text": "A listed product with 5 or fewer in stock shows as low stock on the owner's Today page.", "kind": "computation", "mechanism": "capability", "why": "Dashboard filter stock <= 5 on listed products."},
+    {"id": "R28", "text": "Each customer email belongs to one customer only.", "kind": "validation", "mechanism": "capability", "why": "customerProfile.email is unique."}
+  ],
+  "calculations": [
+    {"id": "K1", "name": "Line total", "formula": "unitPrice * quantity", "examples": [
+      {"given": {"unitPrice": 21500, "quantity": 2}, "expect": 43000},
+      {"given": {"unitPrice": 2000, "quantity": 1}, "expect": 2000}
+    ]},
+    {"id": "K2", "name": "Items total (four lines)", "formula": "lineTotal1 + lineTotal2 + lineTotal3 + lineTotal4", "examples": [
+      {"given": {"lineTotal1": 24597, "lineTotal2": 12850, "lineTotal3": 51250, "lineTotal4": 49400}, "expect": 138097},
+      {"given": {"lineTotal1": 43000, "lineTotal2": 0, "lineTotal3": 0, "lineTotal4": 0}, "expect": 43000}
+    ]},
+    {"id": "K3", "name": "Order total", "formula": "subtotal + deliveryFee", "examples": [
+      {"given": {"subtotal": 43000, "deliveryFee": 1000}, "expect": 44000},
+      {"given": {"subtotal": 0, "deliveryFee": 1000}, "expect": 1000},
+      {"given": {"subtotal": 138097, "deliveryFee": 0}, "expect": 138097}
+    ]},
+    {"id": "K4", "name": "Buy this order total", "formula": "price * quantity + deliveryFee", "examples": [
+      {"given": {"price": 21500, "quantity": 2, "deliveryFee": 1000}, "expect": 44000},
+      {"given": {"price": 2000, "quantity": 1, "deliveryFee": 1000}, "expect": 3000}
+    ]},
+    {"id": "K5", "name": "Stock after ordering", "formula": "stock - quantity", "examples": [
+      {"given": {"stock": 40, "quantity": 2}, "expect": 38},
+      {"given": {"stock": 40, "quantity": 40}, "expect": 0}
+    ]},
+    {"id": "K6", "name": "Stock after cancelling", "formula": "stock + quantity", "examples": [
+      {"given": {"stock": 38, "quantity": 2}, "expect": 40},
+      {"given": {"stock": 0, "quantity": 1}, "expect": 1}
+    ]},
+    {"id": "K7", "name": "Week's sales", "formula": "allTotals - cancelledTotals - unpaidTotals", "examples": [
+      {"given": {"allTotals": 94900, "cancelledTotals": 30000, "unpaidTotals": 20900}, "expect": 44000},
+      {"given": {"allTotals": 44000, "cancelledTotals": 44000, "unpaidTotals": 0}, "expect": 0}
+    ]}
+  ],
+  "journeys": [
+    {
+      "id": "J1",
+      "role": "CUSTOMER",
+      "title": "Buy a laptop or phone",
+      "steps": ["Sign up as a customer", "Browse the shop by type, brand, condition and price", "Open a product to see its photo, specs, condition and price", "Press Buy this, choose a quantity and enter the delivery address", "See the order placed with its lines, delivery fee and total", "Press Pay now to record the payment"],
+      "cases": ["C1", "C2", "C3", "C4", "C5", "C6", "C7", "C8", "C20", "C21"]
+    },
+    {
+      "id": "J2",
+      "role": "CUSTOMER",
+      "title": "Follow or cancel my order",
+      "steps": ["Open My orders", "Open an order to see where it is", "Message the shop on the order", "Cancel the order if it has not shipped"],
+      "cases": ["C9", "C14", "C15"]
+    },
+    {
+      "id": "J3",
+      "role": "OWNER",
+      "title": "Ship and deliver orders",
+      "steps": ["Open Today to see paid orders waiting to ship", "Open an order", "Enter the tracking number", "Mark it as shipped", "Mark it as delivered when it arrives"],
+      "cases": ["C10", "C11", "C12", "C13", "C16", "C22"]
+    },
+    {
+      "id": "J4",
+      "role": "OWNER",
+      "title": "Keep the catalogue and stock",
+      "steps": ["Open Categories and add or edit a category", "Open Products and add a product with its SKU, type, brand, category, condition, price and stock", "Change prices and stock", "Untick Listed in shop to take a product off sale", "Check Today for low stock"],
+      "cases": ["C2", "C4", "C17", "C18", "C19", "C23"]
+    },
+    {"id": "J5", "role": "OWNER", "title": "Review weekly sales", "steps": ["Open the Sales by week report", "Read orders and revenue per week, best sellers and laptops vs phones"], "cases": [
+      "C24"
+    ]}
+  ],
+  "cases": [
+    {"id": "C1", "title": "Sofia buys two OnePlus 12 phones", "rules": ["R1", "R2", "R3", "R4", "R10", "R22", "R23"], "kind": "happy", "expect": "Signed in as Sofia Bennett, she buys 2 of OnePlus 12 256GB (PRO-1013, price 215.00, 40 in stock) to 39 Bridge Street. A new order with a GH- number and placed time is created in Placed, owned by Sofia, with one line: unit price 215.00, quantity 2, line total 430.00. Items total 430.00, delivery fee 10.00, total 440.00. OnePlus 12 stock is now 38. The owner gets the notification 'New order placed'."},
+    {"id": "C2", "title": "A later price change leaves the past order alone", "rules": ["R3", "R20"], "kind": "happy", "expect": "After C1 the owner changes OnePlus 12 256GB's price to 199.00. Sofia's earlier order still shows unit price 215.00, line total 430.00 and total 440.00. A new order for 1 OnePlus 12 has unit price 199.00 and total 209.00."},
+    {"id": "C3", "title": "An out-of-stock product cannot be bought", "rules": ["R6"], "kind": "refusal", "expect": "Sofia tries Buy this on Dell Inspiron 14 Everyday (PRO-1002, 0 in stock). She sees 'This product is out of stock.' and no order or line is created."},
+    {"id": "C4", "title": "An unlisted product is hidden and cannot be bought", "rules": ["R5", "R21"], "kind": "refusal", "expect": "The owner unticks Listed in shop on iPhone 14 128GB (PRO-1011). It no longer appears in the shop for customers, and a Buy this on it is refused with 'This product is no longer listed.'; no order is created and its stock stays 45."},
+    {"id": "C5", "title": "Cannot order more than is in stock", "rules": ["R7"], "kind": "refusal", "expect": "Sofia tries to buy 41 of OnePlus 12 256GB while 40 are in stock. The order is refused with a message that there aren't enough in stock; no order is created and stock stays 40. Buying exactly 40 is allowed and leaves stock at 0."},
+    {"id": "C6", "title": "Quantity zero is refused", "rules": ["R8"], "kind": "refusal", "expect": "Sofia tries to buy 0 of Acer Aspire 5 Student. It is refused with 'Quantity must be at least 1.' and no order is created; stock stays 78."},
+    {"id": "C7", "title": "An order without a delivery address is refused", "rules": ["R9"], "kind": "refusal", "expect": "Sofia tries Buy this on Acer Aspire 5 Student with Deliver to left blank. It is refused, asking for the delivery address; no order is created."},
+    {"id": "C8", "title": "Sofia pays her order", "rules": ["R14", "R23"], "kind": "happy", "expect": "Sofia presses Pay now on her Placed order from C1. The order moves to Paid, the time paid is recorded, no card details are asked for, the total stays 440.00, and the owner is notified 'Order GH-… has been paid'. Pay now is no longer offered on that order."},
+    {"id": "C9", "title": "Another customer cannot see, pay or cancel Sofia's order", "rules": ["R19", "R14", "R16"], "kind": "refusal", "expect": "Signed in as Oliver Fernandes, My orders lists only his own orders (to 36 Queens Road and 128 Garden Row), not Sofia's. Opening Sofia's order, paying it or cancelling it is refused and her order is unchanged."},
+    {"id": "C10", "title": "Shipping without a tracking number is refused", "rules": ["R18"], "kind": "refusal", "expect": "The owner tries Mark as shipped on Sofia's Paid order with no tracking number. It is refused, asking for the tracking number, and the order stays Paid."},
+    {"id": "C11", "title": "The owner ships Sofia's order", "rules": ["R17", "R18", "R23"], "kind": "happy", "expect": "The owner enters tracking number DH7730999999 and marks Sofia's Paid order as shipped. It moves to Shipped, the shipped time is recorded, and Sofia is notified 'Your order GH-… is on its way'."},
+    {"id": "C12", "title": "A customer cannot ship or deliver", "rules": ["R17"], "kind": "refusal", "expect": "Signed in as Sofia, she is not offered Mark as shipped or Mark as delivered on her Paid order, and an attempt to do either is refused; the order stays Paid."},
+    {"id": "C13", "title": "The owner marks the order delivered", "rules": ["R17", "R23"], "kind": "happy", "expect": "The owner marks Sofia's Shipped order as delivered. It moves to Delivered, the delivered time is recorded, no further moves are offered, and Sofia is notified 'Your order GH-… was delivered'. Mark as delivered is not offered on a Paid order that has not shipped."},
+    {"id": "C14", "title": "Sofia cancels an order before it ships", "rules": ["R15", "R16", "R11", "R23"], "kind": "happy", "expect": "Sofia places an order for 2 OnePlus 12 (stock 40 to 38) and then cancels it after confirming 'Cancel this order?'. The order moves to Cancelled, OnePlus 12 stock is back to 40, and both Sofia and the owner are notified 'Order GH-… was cancelled'."},
+    {"id": "C15", "title": "A shipped order cannot be cancelled", "rules": ["R15"], "kind": "refusal", "expect": "Sofia tries to cancel her Shipped order from C11. Cancel is not offered and an attempt is refused; the order stays Shipped and stock is unchanged."},
+    {"id": "C16", "title": "The owner cancels a paid order", "rules": ["R16", "R11"], "kind": "happy", "expect": "Sofia buys 1 Acer Aspire 5 Student (stock 78 to 77) and pays. The owner cancels the Paid order: it moves to Cancelled and Acer Aspire 5 Student stock is back to 78."},
+    {"id": "C17", "title": "A customer cannot change the catalogue", "rules": ["R20"], "kind": "refusal", "expect": "Signed in as Sofia, editing OnePlus 12's price or stock, adding a product or editing a category is refused; the price stays 215.00 and stock 40."},
+    {"id": "C18", "title": "Negative stock or price is refused", "rules": ["R12"], "kind": "refusal", "expect": "The owner sets Acer Aspire 5 Student's stock to -1 and is refused with 'Stock cannot be negative.'; sets its price to -1.00 and is refused with 'Price cannot be negative.'. Stock stays 78 and price 144.50. Stock 0 and price 0.00 are accepted."},
+    {"id": "C19", "title": "Duplicate SKU is refused", "rules": ["R13"], "kind": "refusal", "expect": "The owner adds a new product with SKU PRO-1013, which OnePlus 12 256GB already uses. It is refused and no product is created."},
+    {"id": "C20", "title": "A shopper signs up", "rules": ["R24"], "kind": "happy", "expect": "A new shopper signs up with their name and email. They become a customer with a customer profile and land on the Shop. Sign-up never offers the owner role."},
+    {"id": "C21", "title": "An email already in use is refused", "rules": ["R28"], "kind": "refusal", "expect": "A second customer profile with sofiabennett@gadgethaul.dev is refused; only one customer has that email."},
+    {"id": "C22", "title": "Today lists paid orders waiting to ship, oldest first", "rules": ["R26"], "kind": "happy", "expect": "With the demo data, the owner's Today page lists the four Paid orders in this order: Oliver Mensah to 148 Orchard Close (paid 60 days ago), Sofia Bennett to 31 Castle Hill (44 days ago), Oliver Mensah to 101 Elm Grove (37 days ago), Oliver Fernandes to 128 Garden Row (20 days ago). Placed, Shipped, Delivered and Cancelled orders are not in this list."},
+    {"id": "C23", "title": "Low stock is flagged at 5 or fewer", "rules": ["R27"], "kind": "edge", "expect": "The owner sets Acer Aspire 5 Student's stock to 5: it shows as low stock on Today. Set to 6, it no longer shows as low stock."},
+    {"id": "C24", "title": "Weekly sales count only paid, uncancelled orders", "rules": ["R25"], "kind": "edge", "expect": "In one week Sofia's order of 440.00 is paid, a 209.00 order stays Placed and unpaid, and a 300.00 order is paid then cancelled. Sales by week shows 1 order and revenue 440.00 for that week."}
+  ]
+}

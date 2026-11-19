@@ -1,0 +1,619 @@
+{
+  "rules": [
+    {
+      "id": "R1",
+      "text": "A pickup day must be after today; a customer cannot reserve for today or a day already gone.",
+      "kind": "validation",
+      "mechanism": "workflow",
+      "why": "Staff need time to prepare plants, and a past pickup day makes no sense."
+    },
+    {
+      "id": "R2",
+      "text": "Only the owner can change a plant's price.",
+      "kind": "permission",
+      "mechanism": "capability",
+      "why": "The owner sets prices; staff and customers must not."
+    },
+    {
+      "id": "R3",
+      "text": "When a plant is added to a reservation, its current price is copied onto the reservation line, so later price changes do not alter existing reservations.",
+      "kind": "automation",
+      "mechanism": "workflow",
+      "why": "A customer pays the price they were shown when they reserved."
+    },
+    {
+      "id": "R4",
+      "text": "A customer can only reserve a plant that is listed for reservation and has at least the quantity asked for in stock.",
+      "kind": "validation",
+      "mechanism": "workflow",
+      "why": "Customers must not reserve plants the nursery cannot hand over."
+    },
+    {
+      "id": "R5",
+      "text": "A reservation line total is the unit price times the quantity, and a reservation total is the sum of its line totals.",
+      "kind": "computation",
+      "mechanism": "capability",
+      "why": "The customer and staff need to know what will be paid at pickup."
+    },
+    {
+      "id": "R6",
+      "text": "A reservation needs at least one plant before it can be sent.",
+      "kind": "validation",
+      "mechanism": "workflow",
+      "why": "An empty reservation is nothing for staff to prepare."
+    },
+    {
+      "id": "R7",
+      "text": "A confirmed or ready reservation not collected two days after its pickup day is marked not collected automatically.",
+      "kind": "automation",
+      "mechanism": "workflow",
+      "why": "Uncollected reservations should not sit in the queue forever."
+    },
+    {
+      "id": "R8",
+      "text": "Customers see only their own reservations; staff and the owner see all reservations.",
+      "kind": "permission",
+      "mechanism": "capability",
+      "why": "Customers' reservations are private to them."
+    },
+    {
+      "id": "R9",
+      "text": "Takings are the totals of reservations marked collected, by day, week and month, split cash and card; cancelled, not-collected and open reservations do not count.",
+      "kind": "computation",
+      "mechanism": "capability",
+      "why": "The owner checks what was actually paid at pickup."
+    },
+    {
+      "id": "R10",
+      "text": "Customers can only pick a pickup day the owner has opened for collection.",
+      "kind": "validation",
+      "mechanism": "workflow",
+      "why": "Plants can only be collected when the nursery is open."
+    },
+    {
+      "id": "R11",
+      "text": "Only the owner opens and closes pickup days.",
+      "kind": "permission",
+      "mechanism": "capability",
+      "why": "Opening hours are the owner's decision."
+    },
+    {
+      "id": "R12",
+      "text": "Plants are taken out of available stock automatically as soon as a reservation is sent, and returned automatically if it is cancelled or not collected.",
+      "kind": "automation",
+      "mechanism": "unsupported",
+      "why": "Sending, cancelling or lapsing a reservation cannot step through each of its lines to change every plant's stock; per the brief, staff take reserved plants out of stock and put them back with Adjust stock instead (R13)."
+    },
+    {
+      "id": "R13",
+      "text": "Staff and the owner change a plant's stock only with Adjust stock, giving a change and a reason (delivery, sold in nursery, damaged or died, count correction); every change is logged as a stock movement with who made it and when.",
+      "kind": "automation",
+      "mechanism": "workflow",
+      "why": "The nursery needs to know why stock went up or down."
+    },
+    {
+      "id": "R14",
+      "text": "A plant's stock cannot go below zero.",
+      "kind": "validation",
+      "mechanism": "capability",
+      "why": "Negative stock means a counting mistake."
+    },
+    {
+      "id": "R15",
+      "text": "A reserved plant's quantity must be at least 1.",
+      "kind": "validation",
+      "mechanism": "capability",
+      "why": "A line for zero plants is meaningless."
+    },
+    {
+      "id": "R16",
+      "text": "Only staff and the owner confirm a requested reservation, mark it ready, mark it collected or mark it not collected, and only in that order; only the customer who owns a reservation can send it.",
+      "kind": "permission",
+      "mechanism": "workflow",
+      "why": "Staff work the queue; customers only send and cancel their own."
+    },
+    {
+      "id": "R17",
+      "text": "Payment is taken at pickup: marking a reservation collected requires recording whether it was paid by cash or card.",
+      "kind": "validation",
+      "mechanism": "workflow",
+      "why": "The owner needs takings split cash and card."
+    },
+    {
+      "id": "R18",
+      "text": "A reservation can be cancelled from basket, requested, confirmed or ready, by the customer who owns it or by staff or the owner, and a cancellation needs a note saying why.",
+      "kind": "validation",
+      "mechanism": "workflow",
+      "why": "Everyone should know why a reservation was dropped."
+    },
+    {
+      "id": "R19",
+      "text": "Plants can only be added to a reservation while it is still a basket, before it is sent.",
+      "kind": "validation",
+      "mechanism": "workflow",
+      "why": "Staff prepare what was sent; it must not change underneath them."
+    },
+    {
+      "id": "R20",
+      "text": "Staff and the owner get an in-app notification when a customer sends a reservation; the customer gets one when it is confirmed, ready, cancelled or marked not collected.",
+      "kind": "automation",
+      "mechanism": "workflow",
+      "why": "Everyone knows when a reservation needs their attention."
+    },
+    {
+      "id": "R21",
+      "text": "Customers sign up themselves; staff join only by the owner's invitation; only the owner invites and manages accounts.",
+      "kind": "permission",
+      "mechanism": "capability",
+      "why": "Only trusted people get staff access."
+    },
+    {
+      "id": "R22",
+      "text": "Collected, cancelled and not collected reservations are final and cannot be moved again.",
+      "kind": "validation",
+      "mechanism": "workflow",
+      "why": "Finished reservations and takings must not change afterwards."
+    },
+    {
+      "id": "R23",
+      "text": "Plant category names are unique, and each pickup date can be opened only once.",
+      "kind": "validation",
+      "mechanism": "capability",
+      "why": "Duplicates confuse customers and staff."
+    },
+    {
+      "id": "R24",
+      "text": "Only staff and the owner add or edit plants and categories; customers can only browse them.",
+      "kind": "permission",
+      "mechanism": "capability",
+      "why": "The catalogue is the nursery's to keep."
+    }
+  ],
+  "calculations": [
+    {
+      "id": "K1",
+      "name": "Reservation line total",
+      "formula": "unitPrice * quantity",
+      "examples": [
+        {
+          "given": {
+            "unitPrice": 450,
+            "quantity": 3
+          },
+          "expect": 1350
+        },
+        {
+          "given": {
+            "unitPrice": 899,
+            "quantity": 1
+          },
+          "expect": 899
+        }
+      ]
+    },
+    {
+      "id": "K2",
+      "name": "Reservation total",
+      "formula": "line1 + line2 + line3",
+      "examples": [
+        {
+          "given": {
+            "line1": 1350,
+            "line2": 899,
+            "line3": 0
+          },
+          "expect": 2249
+        },
+        {
+          "given": {
+            "line1": 899,
+            "line2": 0,
+            "line3": 0
+          },
+          "expect": 899
+        }
+      ]
+    },
+    {
+      "id": "K3",
+      "name": "Stock after adjustment",
+      "formula": "stockOnHand + change",
+      "examples": [
+        {
+          "given": {
+            "stockOnHand": 10,
+            "change": 24
+          },
+          "expect": 34
+        },
+        {
+          "given": {
+            "stockOnHand": 3,
+            "change": -3
+          },
+          "expect": 0
+        }
+      ]
+    },
+    {
+      "id": "K4",
+      "name": "Takings for a period",
+      "formula": "cashCollected + cardCollected",
+      "examples": [
+        {
+          "given": {
+            "cashCollected": 2249,
+            "cardCollected": 1500
+          },
+          "expect": 3749
+        },
+        {
+          "given": {
+            "cashCollected": 0,
+            "cardCollected": 0
+          },
+          "expect": 0
+        }
+      ]
+    }
+  ],
+  "journeys": [
+    {
+      "id": "J1",
+      "role": "CUSTOMER",
+      "title": "Reserve plants for a pickup day",
+      "steps": [
+        "Sign up and verify email",
+        "Browse Plants in stock by category",
+        "Choose Reserve plants and pick an open pickup day",
+        "Add plants and quantities to the basket",
+        "Check the total and send the reservation"
+      ],
+      "cases": [
+        "C1",
+        "C2",
+        "C3",
+        "C4",
+        "C5",
+        "C6",
+        "C7",
+        "C8",
+        "C23"
+      ]
+    },
+    {
+      "id": "J2",
+      "role": "CUSTOMER",
+      "title": "Follow or cancel my reservation",
+      "steps": [
+        "Open My reservations",
+        "See the status and total",
+        "Cancel with a reason if plans change"
+      ],
+      "cases": [
+        "C10",
+        "C14",
+        "C15",
+        "C22"
+      ]
+    },
+    {
+      "id": "J3",
+      "role": "STAFF",
+      "title": "Work the reservation queue",
+      "steps": [
+        "Open the Reservation queue",
+        "Confirm requested reservations",
+        "Pick the plants and mark the reservation ready",
+        "Take payment at the counter and mark it collected, cash or card"
+      ],
+      "cases": [
+        "C11",
+        "C12",
+        "C13",
+        "C16"
+      ]
+    },
+    {
+      "id": "J4",
+      "role": "STAFF",
+      "title": "Keep stock up to date",
+      "steps": [
+        "Open Stock",
+        "Choose a plant and Adjust stock with a change and reason",
+        "Check the stock history"
+      ],
+      "cases": [
+        "C17",
+        "C18",
+        "C24",
+        "C26"
+      ]
+    },
+    {
+      "id": "J5",
+      "role": "OWNER",
+      "title": "Set prices and pickup days",
+      "steps": [
+        "Open a plant and change its price",
+        "Open Pickup days and open or close a date",
+        "Keep categories tidy"
+      ],
+      "cases": [
+        "C8",
+        "C9",
+        "C20",
+        "C25"
+      ]
+    },
+    {
+      "id": "J6",
+      "role": "OWNER",
+      "title": "Check the takings",
+      "steps": [
+        "Open Today at the nursery",
+        "Read takings this week and month, cash and card"
+      ],
+      "cases": [
+        "C19"
+      ]
+    },
+    {
+      "id": "J7",
+      "role": "OWNER",
+      "title": "Bring staff on board",
+      "steps": [
+        "Invite a staff member",
+        "Staff accepts and lands on the Reservation queue"
+      ],
+      "cases": [
+        "C21"
+      ]
+    }
+  ],
+  "cases": [
+    {
+      "id": "C1",
+      "title": "Priya reserves herbs and a lavender for Saturday",
+      "rules": [
+        "R3",
+        "R5",
+        "R20"
+      ],
+      "kind": "happy",
+      "expect": "Saturday 21 Nov 2026 is open. Priya starts a reservation for that day, adds 3 Rosemary at 4.50 and 1 English lavender at 8.99. The lines show unit prices 4.50 and 8.99 and line totals 13.50 and 8.99; the reservation total is 22.49. She sends it: it is Requested, and Tomas and Margaret each get an in-app notification 'New reservation RSV-… for 21 Nov 2026'."
+    },
+    {
+      "id": "C2",
+      "title": "Pickup day the nursery has closed is refused",
+      "rules": [
+        "R10"
+      ],
+      "kind": "refusal",
+      "expect": "Margaret has set Sunday 22 Nov 2026 to not open for pickup. Priya tries to reserve for it and is refused with 'The nursery is not open for pickup that day.'; no reservation is created."
+    },
+    {
+      "id": "C3",
+      "title": "Pickup day of today is refused",
+      "rules": [
+        "R1"
+      ],
+      "kind": "refusal",
+      "expect": "Today is 19 Nov 2026. Priya tries to reserve for 19 Nov 2026 (or any earlier date) and is refused; no reservation is created. Reserving for 20 Nov 2026, if open, is accepted."
+    },
+    {
+      "id": "C4",
+      "title": "Unlisted plant cannot be reserved",
+      "rules": [
+        "R4"
+      ],
+      "kind": "refusal",
+      "expect": "Monstera is not listed for reservation. Priya tries to add 1 Monstera to her basket and is refused with 'That plant is not available to reserve.'; the basket is unchanged."
+    },
+    {
+      "id": "C5",
+      "title": "Cannot reserve more than is in stock",
+      "rules": [
+        "R4"
+      ],
+      "kind": "refusal",
+      "expect": "Olive tree has 2 in stock. Asking for 3 is refused with 'Not enough in stock.' and no line is added. Asking for exactly 2 is accepted and adds a line of 2."
+    },
+    {
+      "id": "C6",
+      "title": "Quantity of zero is refused",
+      "rules": [
+        "R15"
+      ],
+      "kind": "refusal",
+      "expect": "Priya tries to add 0 Thyme and is refused with 'Quantity must be at least 1.'; no line is added."
+    },
+    {
+      "id": "C7",
+      "title": "Empty basket cannot be sent",
+      "rules": [
+        "R6"
+      ],
+      "kind": "refusal",
+      "expect": "Priya starts a reservation and tries to send it with no plants; it is refused and stays a Basket. Nobody is notified."
+    },
+    {
+      "id": "C8",
+      "title": "Price change does not touch an existing reservation",
+      "rules": [
+        "R2",
+        "R3"
+      ],
+      "kind": "happy",
+      "expect": "After Priya's reservation from C1, Margaret changes Rosemary from 4.50 to 5.00. Priya's Rosemary line stays at 4.50 each, 13.50, and her total stays 22.49. A new reservation adding 3 Rosemary shows 5.00 each, line total 15.00."
+    },
+    {
+      "id": "C9",
+      "title": "Staff cannot change a price",
+      "rules": [
+        "R2"
+      ],
+      "kind": "refusal",
+      "expect": "Tomas tries to change English lavender's price from 8.99; he is refused and the price stays 8.99. He can still edit the plant's description."
+    },
+    {
+      "id": "C10",
+      "title": "Customers see only their own reservations",
+      "rules": [
+        "R8",
+        "R16"
+      ],
+      "kind": "refusal",
+      "expect": "Another customer sees none of Priya's reservations in My reservations, cannot open Priya's RSV-… record, and cannot send it. Tomas and Margaret see Priya's reservation in All reservations and on the queue."
+    },
+    {
+      "id": "C11",
+      "title": "Tomas prepares and hands over Priya's plants",
+      "rules": [
+        "R16",
+        "R17",
+        "R20"
+      ],
+      "kind": "happy",
+      "expect": "Tomas confirms Priya's requested reservation (Confirmed; Priya notified 'Your reservation RSV-… is confirmed for 21 Nov 2026'), marks it ready (Ready to collect; Priya notified 'Your plants RSV-… are ready to collect'), then marks it collected choosing Card. It is Collected, Paid by is Card, the collected time is recorded, and the total stays 22.49."
+    },
+    {
+      "id": "C12",
+      "title": "Collecting without saying how it was paid is refused",
+      "rules": [
+        "R17"
+      ],
+      "kind": "refusal",
+      "expect": "Tomas tries to mark a ready reservation collected without choosing cash or card; it is refused and the reservation stays Ready to collect."
+    },
+    {
+      "id": "C13",
+      "title": "Customer cannot confirm their own reservation",
+      "rules": [
+        "R16"
+      ],
+      "kind": "refusal",
+      "expect": "Priya tries to confirm, mark ready or mark collected her requested reservation; each is refused and it stays Requested. Tomas also cannot mark a Requested reservation ready before confirming it."
+    },
+    {
+      "id": "C14",
+      "title": "Priya cancels with a reason",
+      "rules": [
+        "R18",
+        "R20"
+      ],
+      "kind": "happy",
+      "expect": "Priya cancels her confirmed reservation with the note 'Away this weekend'. It is Cancelled, the note is kept, and Priya gets 'Reservation RSV-… was cancelled'. Tomas can likewise cancel another customer's requested reservation with a note."
+    },
+    {
+      "id": "C15",
+      "title": "Cancelling without a note is refused",
+      "rules": [
+        "R18"
+      ],
+      "kind": "refusal",
+      "expect": "Priya tries to cancel without giving a note; it is refused and the reservation keeps its state."
+    },
+    {
+      "id": "C16",
+      "title": "Uncollected reservation lapses two days after pickup",
+      "rules": [
+        "R7",
+        "R20"
+      ],
+      "kind": "edge",
+      "expect": "A Confirmed reservation for pickup on 21 Nov 2026 is still Confirmed on 22 Nov 2026. On 23 Nov 2026 it is marked Not collected automatically and the customer gets 'Reservation RSV-… was not collected and has been released'. A Collected reservation for the same day is unaffected."
+    },
+    {
+      "id": "C17",
+      "title": "Delivery of lavender is recorded",
+      "rules": [
+        "R13"
+      ],
+      "kind": "happy",
+      "expect": "English lavender has 10 in stock. Tomas adjusts stock by +24 with reason Delivery. Stock is now 34, and Stock history shows a STK-… movement of +24, Delivery, with Tomas and the time."
+    },
+    {
+      "id": "C18",
+      "title": "Stock cannot go below zero",
+      "rules": [
+        "R14"
+      ],
+      "kind": "refusal",
+      "expect": "Foxglove has 3 in stock. Tomas adjusts by -5 with reason Damaged or died and is refused with 'Stock cannot go below zero.'; stock stays 3 and no movement is logged. Adjusting by -3 is accepted and stock becomes 0."
+    },
+    {
+      "id": "C19",
+      "title": "Takings count only collected reservations",
+      "rules": [
+        "R9"
+      ],
+      "kind": "happy",
+      "expect": "This week: one reservation of 22.49 collected paid Cash, one of 15.00 collected paid Card, one of 30.00 Cancelled and one of 12.00 Ready to collect. Takings for the week are 37.49: cash 22.49, card 15.00."
+    },
+    {
+      "id": "C20",
+      "title": "Only the owner opens and closes pickup days",
+      "rules": [
+        "R11"
+      ],
+      "kind": "refusal",
+      "expect": "Margaret opens Saturday 28 Nov 2026 with hours '9:00–13:00' and later closes it. Tomas can see the pickup days but trying to add, edit or delete one is refused."
+    },
+    {
+      "id": "C21",
+      "title": "Owner invites staff; customers sign up themselves",
+      "rules": [
+        "R21"
+      ],
+      "kind": "refusal",
+      "expect": "Margaret invites a new staff member, who joins as Nursery staff and lands on the Reservation queue. Priya signs up herself as a customer and lands on Plants in stock. Tomas cannot invite anyone or manage accounts."
+    },
+    {
+      "id": "C22",
+      "title": "Finished reservations cannot be reopened",
+      "rules": [
+        "R22"
+      ],
+      "kind": "refusal",
+      "expect": "Priya's Collected reservation from C11 cannot be cancelled or moved by anyone; it stays Collected with Paid by Card and total 22.49. A Cancelled reservation cannot be confirmed."
+    },
+    {
+      "id": "C23",
+      "title": "Cannot add plants after sending",
+      "rules": [
+        "R19"
+      ],
+      "kind": "refusal",
+      "expect": "After Priya sends her reservation (Requested), trying to add 1 Thyme is refused; the reservation keeps its 2 lines and total 22.49."
+    },
+    {
+      "id": "C24",
+      "title": "Reserved plants are taken out of stock by hand",
+      "rules": [
+        "R12",
+        "R13"
+      ],
+      "kind": "edge",
+      "expect": "Rosemary has 20 in stock. Priya sends a reservation for 3 Rosemary; stock is not changed automatically and stays 20. Tomas adjusts Rosemary by -3 with reason Count correction and note 'RSV-… reserved'; stock is 17 and the movement is logged. If that reservation is later cancelled, Tomas adjusts +3 and stock is back to 20."
+    },
+    {
+      "id": "C25",
+      "title": "Duplicate category or pickup date is refused",
+      "rules": [
+        "R23"
+      ],
+      "kind": "refusal",
+      "expect": "A category named Herbs already exists; adding another Herbs is refused. Pickup day 21 Nov 2026 already exists; Margaret adding 21 Nov 2026 again is refused."
+    },
+    {
+      "id": "C26",
+      "title": "Customers cannot edit the catalogue",
+      "rules": [
+        "R24"
+      ],
+      "kind": "refusal",
+      "expect": "Priya can browse plants and categories but trying to add a plant, edit Rosemary, add a category or adjust stock is refused. Tomas can add a plant 'Sweet pea' in Climbers."
+    }
+  ]
+}

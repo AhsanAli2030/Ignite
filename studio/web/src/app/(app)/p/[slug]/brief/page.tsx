@@ -92,7 +92,7 @@ function AppBrief({ slug }: { slug: string }) {
         <div className="space-y-5">
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
             <VersionPicker view={view} onPick={setVersion} />
-            <p className="text-meta text-muted-foreground lg:hidden"><ApproveSentence s={state} slug={slug} /></p>
+            <p className="text-meta text-muted-foreground lg:hidden"><ApproveSentence s={state} slug={slug} oneRun={b.skeleton === 1} /></p>
             <p className="hidden text-meta text-muted-foreground lg:block">
               {!isLatest ? 'Read-only: an earlier version.' : view.approvedAt ? 'Approved. Editing starts a new version.' : 'The working draft. Edit any section; the interview keeps filling it too.'}
             </p>

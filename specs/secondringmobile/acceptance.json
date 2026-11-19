@@ -1,0 +1,117 @@
+{"actors": {}, "cases": [
+  {"id": "C25", "title": "An order needs a delivery address", "rules": ["R23"], "actors": {"c": {"register": true}}, "steps": [
+    {"get": "me/customer-profile", "as": "c", "save": "me"},
+    {"as": "c", "do": "create:Order", "with": {"customer": "$me.id"}, "expect": "refused"}
+  ]},
+  {"id": "C27", "title": "Customer cannot change the catalogue", "rules": ["R11"], "actors": {"c": {"register": true}}, "steps": [
+    {"as": "c", "do": "create:Brand", "with": {"name": "Nope {uid}"}, "expect": 403},
+    {
+      "as": "c",
+      "do": "create:Phone",
+      "with": {"name": "Nope {uid}", "brand": "ref:Brand:name=Apple", "condition": "NEW", "releaseYear": 2024},
+      "expect": 403
+    }
+  ]},
+  {"id": "C14", "title": "An order with no lines cannot be confirmed", "rules": ["R13"], "actors": {"c": {"register": true}, "o": {"role": "OWNER"}}, "steps": [
+    {"get": "me/customer-profile", "as": "c", "save": "cp"},
+    {"as": "c", "do": "create:Order", "with": {"customer": "$cp.id", "shipTo": "1 Test Street"}, "save": "ord"},
+    {"as": "o", "do": "orderFlow.confirm", "on": "$ord", "expect": "refused"},
+    {"read": "Order", "on": "$ord", "as": "o", "save": "s", "check": [{"path": "$s.state", "equals": "PLACED"}]}
+  ]},
+  {
+    "id": "C15",
+    "title": "Customer sees only her own orders",
+    "rules": ["R10"],
+    "actors": {"a": {"register": true}, "b": {"register": true}, "o": {"role": "OWNER"}},
+    "steps": [
+      {"get": "me/customer-profile", "as": "a", "save": "pa"},
+      {"get": "me/customer-profile", "as": "b", "save": "pb"},
+      {"as": "a", "do": "create:Order", "with": {"customer": "$pa.id", "shipTo": "1 Test Street"}, "save": "oa"},
+      {"as": "b", "do": "create:Order", "with": {"customer": "$pb.id", "shipTo": "2 Test Street"}, "save": "ob"},
+      {"list": "Order", "query": {}, "as": "a", "save": "rows", "check": [{"path": "$rows.total", "equals": 1}]},
+      {"list": "Order", "query": {}, "as": "o", "save": "all", "check": [{"path": "$all.total", "gte": 2}]}
+    ],
+    "browser": true
+  },
+  {"id": "C2", "title": "A visitor who is not signed in tries to order", "rules": ["R1"], "actors": {}, "steps": [
+    {"as": "anonymous", "do": "create:Order", "with": {"shipTo": "1 Test Street", "shippingFee": 0}, "expect": "refused"}
+  ]},
+  {
+    "id": "C3",
+    "title": "Order totals add up",
+    "rules": ["R2", "R3", "R4"],
+    "actors": {"s": {"register": true}},
+    "steps": [
+      {"get": "me/customer-profile", "as": "s", "save": "me"},
+      {"as": "s", "do": "create:Order", "with": {"customer": "$me.id", "shipTo": "1 Test Street", "shippingFee": 6500}, "save": "o"},
+      {
+        "as": "s",
+        "do": "create:OrderLine",
+        "with": {"order": "$o.id", "variant": "ref:PhoneVariant:sku=PHO-1003", "quantity": 8, "unitPrice": 2800},
+        "save": "l1"
+      },
+      {
+        "as": "s",
+        "do": "create:OrderLine",
+        "with": {"order": "$o.id", "variant": "ref:PhoneVariant:sku=PHO-1003", "quantity": 1, "unitPrice": 16450},
+        "save": "l2"
+      },
+      {"read": "OrderLine", "on": "$l1", "as": "s", "save": "r1", "check": [{"path": "$r1.lineTotal", "equals": 22400}]},
+      {"read": "OrderLine", "on": "$l2", "as": "s", "save": "r2", "check": [{"path": "$r2.lineTotal", "equals": 16450}]},
+      {"read": "Order", "on": "$o", "as": "s", "save": "or", "check": [
+        {"path": "$or.subtotal", "equals": 38850},
+        {"path": "$or.total", "equals": 45350}
+      ]}
+    ],
+    "browser": true
+  },
+  {"id": "C4", "title": "Ordering zero is refused", "rules": ["R8"], "actors": {"s": {"register": true}}, "steps": [
+    {"get": "me/customer-profile", "as": "s", "save": "me"},
+    {"as": "s", "do": "create:Order", "with": {"customer": "$me.id", "shipTo": "1 Test Street", "shippingFee": 0}, "save": "o"},
+    {"as": "s", "do": "create:OrderLine", "with": {"order": "$o.id", "variant": "ref:PhoneVariant:sku=PHO-1003", "quantity": 0}, "expect": "refused"}
+  ]},
+  {"id": "C7", "title": "Ordering more than is in stock is refused", "rules": ["R18"], "actors": {"s": {"register": true}}, "steps": [
+    {"get": "me/customer-profile", "as": "s", "save": "me"},
+    {"as": "s", "do": "create:Order", "with": {"customer": "$me.id", "shipTo": "1 Test Street", "shippingFee": 0}, "save": "o"},
+    {"as": "s", "do": "create:OrderLine", "with": {"order": "$o.id", "variant": "ref:PhoneVariant:sku=PHO-1013", "quantity": 13}, "expect": "refused"},
+    {"read": "PhoneVariant", "on": "ref:PhoneVariant:sku=PHO-1013", "as": "s", "save": "v", "check": [{"path": "$v.stock", "equals": 12}]}
+  ]},
+  {"id": "C18", "title": "Duplicates are refused", "rules": ["R22"], "actors": {"o": {"role": "OWNER"}}, "steps": [
+    {"as": "o", "do": "create:Brand", "with": {"name": "Apple"}, "expect": "refused"},
+    {
+      "as": "o",
+      "do": "create:PhoneVariant",
+      "with": {"phone": "ref:Phone:name=Moto G84", "sku": "PHO-1001", "color": "Black", "storageGb": 64, "price": 10000, "stock": 1},
+      "expect": "refused"
+    }
+  ]},
+  {"id": "C19", "title": "Unlisted phones are hidden", "rules": ["R21"], "actors": {"c": {"register": true}, "o": {"role": "OWNER"}}, "steps": [
+    {
+      "as": "o",
+      "do": "create:Phone",
+      "with": {"reference": "PH-{uid}", "name": "Nokia G42 {uid}", "brand": "ref:Brand:name=Apple", "releaseYear": 2023, "active": false},
+      "save": "ph"
+    },
+    {
+      "as": "o",
+      "do": "create:PhoneVariant",
+      "with": {"phone": "$ph.id", "sku": "SKU-{uid}", "color": "Black", "storageGb": 128, "price": 10000, "stock": 5},
+      "save": "pv"
+    },
+    {"read": "Phone", "on": "$ph", "as": "o", "save": "own", "check": [{"path": "$own.active", "equals": false}]},
+    {"get": "me/customer-profile", "as": "c", "save": "cp"},
+    {"as": "c", "do": "create:Order", "with": {"customer": "$cp.id", "shipTo": "1 Test Street"}, "save": "ord"},
+    {"as": "c", "do": "create:OrderLine", "with": {"order": "$ord.id", "variant": "$pv.id", "quantity": 1}, "expect": "refused"}
+  ]},
+  {
+    "id": "C22",
+    "title": "A shopper signs up",
+    "rules": ["R29"],
+    "actors": {"c": {"register": true}},
+    "steps": [
+      {"get": "me/customer-profile", "as": "c", "save": "cp"},
+      {"as": "c", "do": "create:Order", "with": {"customer": "$cp.id", "shipTo": "1 Test Street"}, "save": "ord", "check": [{"path": "$ord.state", "equals": "PLACED"}]}
+    ],
+    "browser": true
+  }
+]}

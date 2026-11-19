@@ -9,6 +9,7 @@ import type { Project } from '@/lib/mock/studio/schemas';
 import { SITE_APPROVE_AT, SITE_REVIEW_AT } from 'studio-shared';
 import { siteStatusLabel } from '../site/build';
 import { isWorking, useJobs, useProject } from '@/lib/studio/api';
+import { followsSpec, oneRunOf } from '@/lib/studio/one-run';
 import { cn } from '@/lib/utils';
 import { Display, EmptyNote, Eyebrow, Ghost, Meter, StatusMark, ago, money } from '../primitives';
 
@@ -43,8 +44,9 @@ function lockOf(p: Project, tab: TabKey): string | null {
     if (p.interview === 'asking') return 'Answer Studio’s questions first: the brief opens when they’re in.';
     return `Finish the interview first: the brief is ${p.coverage}% covered, and needs 85% with nothing blocking.`;
   }
-  if (tab === 'spec' && !p.briefApproved) return 'Approve the brief first: the spec is written from it.';
-  if (tab === 'build' && !p.specApproved) return p.briefApproved ? 'Approve the spec first: the build starts from it.' : 'Approve the brief, then the spec.';
+  // an app's Build tab is its run (the spec and the pages, from the Brief's Approve); History keeps every build
+  if (tab === 'spec' && !p.briefApproved) return 'Approve the brief first: the build starts from it.';
+  if (tab === 'build' && !p.specApproved) return p.briefApproved ? 'Approve the spec on the Build tab first: every build is kept here.' : 'Approve the brief first: every build is kept here.';
   if (tab === 'preview' && !p.preview) return 'Nothing is built yet: the preview opens once a build passes.';
   return null;
 }
@@ -58,17 +60,19 @@ function NextStep({ slug }: { slug: string }) {
   const builds = jobs?.filter((j) => j.kind === 'BUILD');
   const running = builds?.find((j) => j.status === 'RUNNING');
   const word = p.kind === 'SITE' ? 'plan' : 'spec';
+  // an app approved with its Brief is built in one run, watched on the Build tab
+  const oneRun = oneRunOf(jobs?.find((j) => j.kind === 'SPEC'), jobs).on;
   const link =
     p.status === 'EXPLORING' ? { href: `/p/${slug}`, label: 'Watch it explore' }
     : p.status === 'EXPLORE_FAILED' ? { href: `/p/${slug}`, label: 'See what stopped it' }
     : p.status === 'DRAFTING' ? (p.briefReady ? { href: `/p/${slug}/brief`, label: 'Review the brief' } : null)
     : p.status === 'READY' ? { href: `/p/${slug}/spec`, label: `Open the ${word}` }
-    : p.status === 'SPECCING' ? { href: `/p/${slug}/spec`, label: `Watch the ${word}` }
+    : p.status === 'SPECCING' ? { href: `/p/${slug}/spec`, label: oneRun ? 'Watch the build' : `Watch the ${word}` }
     : p.status === 'SPEC_READY' ? { href: `/p/${slug}/spec`, label: `Review the ${word}` }
     : p.status === 'SPEC_FAILED' ? { href: `/p/${slug}/spec`, label: `See what the ${word} needs` }
-    : p.status === 'BUILDING' && running ? { href: `/p/${slug}/build/${running.id}`, label: 'Watch the build' }
+    : p.status === 'BUILDING' && running ? { href: followsSpec(running, jobs) ? `/p/${slug}/spec` : `/p/${slug}/build/${running.id}`, label: 'Watch the build' }
     : p.status === 'LIVE' || p.status === 'STOPPED' ? { href: `/p/${slug}/preview`, label: 'Open the preview' }
-    : p.status === 'FAILED' && builds?.[0] ? { href: `/p/${slug}/build/${builds[0].id}`, label: 'See what failed' }
+    : p.status === 'FAILED' && builds?.[0] ? { href: followsSpec(builds[0], jobs) ? `/p/${slug}/spec` : `/p/${slug}/build/${builds[0].id}`, label: 'See what failed' }
     : null;
   // Nothing to suggest when the person is already where the link goes.
   if (!link || path === link.href || (link.href.includes('/build/') && path.startsWith(`/p/${slug}/build/`))) return null;
@@ -124,7 +128,8 @@ export function ProjectFrame({ slug, children }: { slug: string; children: React
             {TABS.map((t) => {
               const active = section === t.key;
               const lock = p ? lockOf(p, t.key) : null;
-              const label = t.key === 'spec' && p?.kind === 'SITE' ? 'Plan' : t.key === '' && p?.source ? 'Explore' : t.label;
+              // an app's Spec and Build are one run (its Build tab); every build stays in History
+              const label = t.key === 'spec' ? (p?.kind === 'SITE' ? 'Plan' : 'Build') : t.key === 'build' && p?.kind !== 'SITE' ? 'History' : t.key === '' && p?.source ? 'Explore' : t.label;
               if (lock && !active) {
                 return (
                   <li key={t.key}>

@@ -1,0 +1,285 @@
+{
+  "gaps": [
+    {
+      "need": "Test C5: Negative stock is refused",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C6: Negative price is refused",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C20: Phones running low show on Today",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C21: Owner sees what is waiting today",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C26: Owner sets a delivery fee",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C13: Owner takes an order from Placed to Delivered",
+      "why": "create:OrderLine needs \"unitPrice\" (a new OrderLine can't be made without it)",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C1: Sara orders two of a phone option",
+      "why": "create:OrderLine needs \"unitPrice\" (a new OrderLine can't be made without it)",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C16: Delivered and cancelled orders are final",
+      "why": "create:OrderLine needs \"unitPrice\" (a new OrderLine can't be made without it)",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C23: Customer cannot move an order on",
+      "why": "create:OrderLine needs \"unitPrice\" (a new OrderLine can't be made without it)",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C24: Owner cancels an order before shipping",
+      "why": "create:OrderLine needs \"unitPrice\" (a new OrderLine can't be made without it)",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C8: Ordering the last ones in stock",
+      "why": "create:OrderLine needs \"unitPrice\" (a new OrderLine can't be made without it)",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C9: Customer cancels her own order before it ships",
+      "why": "create:OrderLine needs \"unitPrice\" (a new OrderLine can't be made without it)",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C17: Price changes do not change a placed order",
+      "why": "create:OrderLine needs \"unitPrice\" (a new OrderLine can't be made without it)",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C10: Customer cannot cancel a shipped order",
+      "why": "create:OrderLine needs \"unitPrice\" (a new OrderLine can't be made without it)",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C11: Customer cannot cancel someone else's order",
+      "why": "create:OrderLine needs \"unitPrice\" (a new OrderLine can't be made without it)",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C12: Cancelling without a reason is refused",
+      "why": "create:OrderLine needs \"unitPrice\" (a new OrderLine can't be made without it)",
+      "closest": "Left out of the proof"
+    }
+  ],
+  "api": {
+    "passed": 14,
+    "failed": 7,
+    "results": [
+      {
+        "id": "G1",
+        "name": "anonymous reads expose only ui.public fields",
+        "ok": true,
+        "ms": 0
+      },
+      {
+        "id": "G2",
+        "name": "rows outside publicWhere are invisible anonymously",
+        "ok": true,
+        "ms": 0
+      },
+      {
+        "id": "G3",
+        "name": "list access follows api.list for every role",
+        "ok": true,
+        "ms": 1504
+      },
+      {
+        "id": "G4",
+        "name": "system-only actions have no HTTP route",
+        "ok": true,
+        "ms": 5
+      },
+      {
+        "id": "G5",
+        "name": "each workflow subject's state equals its last history entry",
+        "ok": true,
+        "ms": 60
+      },
+      {
+        "id": "G6",
+        "name": "a list matches a unique field exactly (what a page loading a record by it relies on)",
+        "ok": true,
+        "ms": 1
+      },
+      {
+        "id": "G7",
+        "name": "two new customers can't see each other's rows or anyone else's",
+        "ok": true,
+        "ms": 404
+      },
+      {
+        "id": "G8",
+        "name": "a new customer can't open or act on somebody else's record",
+        "ok": true,
+        "ms": 208
+      },
+      {
+        "id": "G9",
+        "name": "server-owned fields refuse writes from the API",
+        "ok": true,
+        "ms": 0
+      },
+      {
+        "id": "G10",
+        "name": "pressing the same action twice at once has at most one winner",
+        "ok": true,
+        "ms": 0
+      },
+      {
+        "id": "C25",
+        "name": "An order needs a delivery address",
+        "ok": true,
+        "ms": 202
+      },
+      {
+        "id": "C27",
+        "name": "Customer cannot change the catalogue",
+        "ok": true,
+        "ms": 212
+      },
+      {
+        "id": "C14",
+        "name": "An order with no lines cannot be confirmed",
+        "ok": false,
+        "ms": 200,
+        "error": "step 2 (create:Order): expected 2xx, got 400 {\"message\":\"shipTo: Invalid input: expected object, received string\",\"statusCode\":400,\"errors\":[{\"path\":[\"shipTo\"],\"message\":\"Invalid input: expected object, received string\"}]}"
+      },
+      {
+        "id": "C15",
+        "name": "Customer sees only her own orders",
+        "ok": false,
+        "ms": 419,
+        "error": "step 3 (create:Order): expected 2xx, got 400 {\"message\":\"shipTo: Invalid input: expected object, received string\",\"statusCode\":400,\"errors\":[{\"path\":[\"shipTo\"],\"message\":\"Invalid input: expected object, received string\"}]}"
+      },
+      {
+        "id": "C2",
+        "name": "A visitor who is not signed in tries to order",
+        "ok": true,
+        "ms": 1
+      },
+      {
+        "id": "C3",
+        "name": "Order totals add up",
+        "ok": false,
+        "ms": 202,
+        "error": "step 2 (create:Order): expected 2xx, got 400 {\"message\":\"shipTo: Invalid input: expected object, received string\",\"statusCode\":400,\"errors\":[{\"path\":[\"shipTo\"],\"message\":\"Invalid input: expected object, received string\"}]}"
+      },
+      {
+        "id": "C4",
+        "name": "Ordering zero is refused",
+        "ok": false,
+        "ms": 201,
+        "error": "step 2 (create:Order): expected 2xx, got 400 {\"message\":\"shipTo: Invalid input: expected object, received string\",\"statusCode\":400,\"errors\":[{\"path\":[\"shipTo\"],\"message\":\"Invalid input: expected object, received string\"}]}"
+      },
+      {
+        "id": "C7",
+        "name": "Ordering more than is in stock is refused",
+        "ok": false,
+        "ms": 196,
+        "error": "step 2 (create:Order): expected 2xx, got 400 {\"message\":\"shipTo: Invalid input: expected object, received string\",\"statusCode\":400,\"errors\":[{\"path\":[\"shipTo\"],\"message\":\"Invalid input: expected object, received string\"}]}"
+      },
+      {
+        "id": "C18",
+        "name": "Duplicates are refused",
+        "ok": true,
+        "ms": 25
+      },
+      {
+        "id": "C19",
+        "name": "Unlisted phones are hidden",
+        "ok": false,
+        "ms": 239,
+        "error": "step 5 (create:Order): expected 2xx, got 400 {\"message\":\"shipTo: Invalid input: expected object, received string\",\"statusCode\":400,\"errors\":[{\"path\":[\"shipTo\"],\"message\":\"Invalid input: expected object, received string\"}]}"
+      },
+      {
+        "id": "C22",
+        "name": "A shopper signs up",
+        "ok": false,
+        "ms": 200,
+        "error": "step 2 (create:Order): expected 2xx, got 400 {\"message\":\"shipTo: Invalid input: expected object, received string\",\"statusCode\":400,\"errors\":[{\"path\":[\"shipTo\"],\"message\":\"Invalid input: expected object, received string\"}]}"
+      }
+    ]
+  },
+  "at": "2026-11-19T14:55:39.079Z",
+  "unproven": [
+    {
+      "where": "workflows/C14",
+      "message": "The test \"An order with no lines cannot be confirmed\" failed: step 2 (create:Order): expected 2xx, got 400 {\"message\":\"shipTo: Invalid input: expected object, received string\",\"statusCode\":400,\"errors\":[{\"path\":[\"shipTo\"],\"message\":\"Invalid input: expected object, received string\"}]}"
+    },
+    {
+      "where": "workflows/C15",
+      "message": "The test \"Customer sees only her own orders\" failed: step 3 (create:Order): expected 2xx, got 400 {\"message\":\"shipTo: Invalid input: expected object, received string\",\"statusCode\":400,\"errors\":[{\"path\":[\"shipTo\"],\"message\":\"Invalid input: expected object, received string\"}]}"
+    },
+    {
+      "where": "workflows/C3",
+      "message": "The test \"Order totals add up\" failed: step 2 (create:Order): expected 2xx, got 400 {\"message\":\"shipTo: Invalid input: expected object, received string\",\"statusCode\":400,\"errors\":[{\"path\":[\"shipTo\"],\"message\":\"Invalid input: expected object, received string\"}]}"
+    },
+    {
+      "where": "workflows/C4",
+      "message": "The test \"Ordering zero is refused\" failed: step 2 (create:Order): expected 2xx, got 400 {\"message\":\"shipTo: Invalid input: expected object, received string\",\"statusCode\":400,\"errors\":[{\"path\":[\"shipTo\"],\"message\":\"Invalid input: expected object, received string\"}]}"
+    },
+    {
+      "where": "workflows/C7",
+      "message": "The test \"Ordering more than is in stock is refused\" failed: step 2 (create:Order): expected 2xx, got 400 {\"message\":\"shipTo: Invalid input: expected object, received string\",\"statusCode\":400,\"errors\":[{\"path\":[\"shipTo\"],\"message\":\"Invalid input: expected object, received string\"}]}"
+    },
+    {
+      "where": "workflows/C19",
+      "message": "The test \"Unlisted phones are hidden\" failed: step 5 (create:Order): expected 2xx, got 400 {\"message\":\"shipTo: Invalid input: expected object, received string\",\"statusCode\":400,\"errors\":[{\"path\":[\"shipTo\"],\"message\":\"Invalid input: expected object, received string\"}]}"
+    },
+    {
+      "where": "workflows/C22",
+      "message": "The test \"A shopper signs up\" failed: step 2 (create:Order): expected 2xx, got 400 {\"message\":\"shipTo: Invalid input: expected object, received string\",\"statusCode\":400,\"errors\":[{\"path\":[\"shipTo\"],\"message\":\"Invalid input: expected object, received string\"}]}"
+    }
+  ],
+  "tier": "complex",
+  "domain": null,
+  "browser": {
+    "app": "secondringmobile",
+    "database": "secondringmobile_proof_mwnoactpdd",
+    "passed": 0,
+    "failed": 3,
+    "results": [
+      {
+        "id": "C15",
+        "name": "Customer sees only her own orders",
+        "ok": false,
+        "ms": 1135,
+        "error": "step 3 (create:Order): expected 2xx, got 400 {\"message\":\"shipTo: Invalid input: expected object, received string\",\"statusCode\":400,\"errors\":[{\"path\":[\"shipTo\"],\"message\":\"Invalid input: expected object, received string\"}]}"
+      },
+      {
+        "id": "C3",
+        "name": "Order totals add up",
+        "ok": false,
+        "ms": 260,
+        "error": "step 2 (create:Order): expected 2xx, got 400 {\"message\":\"shipTo: Invalid input: expected object, received string\",\"statusCode\":400,\"errors\":[{\"path\":[\"shipTo\"],\"message\":\"Invalid input: expected object, received string\"}]}"
+      },
+      {
+        "id": "C22",
+        "name": "A shopper signs up",
+        "ok": false,
+        "ms": 224,
+        "error": "step 2 (create:Order): expected 2xx, got 400 {\"message\":\"shipTo: Invalid input: expected object, received string\",\"statusCode\":400,\"errors\":[{\"path\":[\"shipTo\"],\"message\":\"Invalid input: expected object, received string\"}]}"
+      }
+    ]
+  }
+}

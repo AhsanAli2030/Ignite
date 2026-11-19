@@ -363,14 +363,13 @@ export type BriefInput = z.infer<typeof moveInputSchema>;
 export type BriefLook = NonNullable<Brief['look']>;
 
 /**
- * What the look is designed from: the business and its words, the person's own design wishes, what outsiders see and
- * the elements its screens use. A stable short hash: the Brief's look is reused only while this is unchanged.
+ * What the look is made from: the business (its name and industry), what outsiders see, and the person's own design
+ * wishes. Not the screens, the components or the one-liner: the interview's answers change those, and the palette,
+ * fonts and direction don't depend on them (the element variants a screen needs are pinned from the draw when the
+ * manifest is written). A stable short hash: the Brief's look is reused while this is unchanged.
  */
 export function lookKey(b: Brief): string {
-  const parts = JSON.stringify([
-    b.app.name, b.app.oneLiner, b.app.publicSite ?? null, b.context.industry, b.design,
-    b.components.map((c) => [c.id, c.screen ?? null]), b.screens.map((s) => [s.key, s.kind]),
-  ]);
+  const parts = JSON.stringify([b.app.name, b.app.publicSite ?? null, b.context.industry, b.design]);
   let h = 0x811c9dc5;
   for (let i = 0; i < parts.length; i++) { h ^= parts.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; }
   return h.toString(36);

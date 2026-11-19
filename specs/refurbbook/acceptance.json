@@ -1,84 +1,33 @@
-{
-  "actors": {},
-  "cases": [
+{"actors": {}, "cases": [
+  {
+    "id": "C4",
+    "title": "Order total includes the delivery fee",
+    "rules": ["R3"],
+    "actors": {"s": {"role": "SHOP_TEAM"}},
+    "steps": [
+      {"read": "Order", "on": "seed-order-2", "as": "s", "save": "o", "check": [
+        {"path": "$o.price", "equals": 7900},
+        {"path": "$o.shippingFee", "equals": 13899},
+        {"path": "$o.total", "equals": 21799}
+      ]}
+    ],
+    "browser": true
+  },
+  {"id": "C21", "title": "A laptop needs its key details", "rules": ["R16"], "actors": {"m": {"role": "SHOP_TEAM"}}, "steps": [
     {
-      "id": "C4",
-      "title": "Order total includes the delivery fee",
-      "rules": [
-        "R3"
-      ],
-      "actors": {
-        "s": {
-          "role": "SHOP_TEAM"
-        }
-      },
-      "steps": [
-        {
-          "read": "Order",
-          "on": "seed-order-2",
-          "as": "s",
-          "save": "o",
-          "check": [
-            {
-              "path": "$o.price",
-              "equals": 7900
-            },
-            {
-              "path": "$o.shippingFee",
-              "equals": 13899
-            },
-            {
-              "path": "$o.total",
-              "equals": 21799
-            }
-          ]
-        }
-      ],
-      "browser": true
+      "as": "m",
+      "do": "create:Laptop",
+      "with": {"fields": {
+        "title": "No Grade {uid}",
+        "brand": "LENOVO",
+        "model": "T480",
+        "processor": "Intel Core i5-8350U",
+        "ramGb": 16,
+        "storageGb": 256,
+        "price": 24900
+      }},
+      "expect": "refused"
     },
-    {
-      "id": "C21",
-      "title": "A laptop needs its key details",
-      "rules": [
-        "R16"
-      ],
-      "actors": {
-        "m": {
-          "role": "SHOP_TEAM"
-        }
-      },
-      "steps": [
-        {
-          "as": "m",
-          "do": "create:Laptop",
-          "with": {
-            "fields": {
-              "title": "No Grade {uid}",
-              "brand": "LENOVO",
-              "model": "T480",
-              "processor": "Intel Core i5-8350U",
-              "ramGb": 16,
-              "storageGb": 256,
-              "price": 24900
-            }
-          },
-          "expect": "refused"
-        },
-        {
-          "list": "Laptop",
-          "query": {
-            "title": "No Grade {uid}"
-          },
-          "as": "m",
-          "save": "rows",
-          "check": [
-            {
-              "path": "$rows.total",
-              "equals": 0
-            }
-          ]
-        }
-      ]
-    }
-  ]
-}
+    {"list": "Laptop", "query": {"title": "No Grade {uid}"}, "as": "m", "save": "rows", "check": [{"path": "$rows.total", "equals": 0}]}
+  ]}
+]}

@@ -1,0 +1,1051 @@
+{
+  "actors": {},
+  "cases": [
+    {
+      "id": "C25",
+      "title": "Duplicate category or pickup date is refused",
+      "rules": [
+        "R23"
+      ],
+      "actors": {
+        "m": {
+          "role": "OWNER"
+        }
+      },
+      "steps": [
+        {
+          "as": "m",
+          "do": "create:Category",
+          "with": {
+            "name": "Herbs"
+          },
+          "expect": "refused"
+        },
+        {
+          "as": "m",
+          "do": "create:OpenDay",
+          "with": {
+            "date": "now+40d",
+            "isOpen": true,
+            "hours": "10:00 to 16:00"
+          },
+          "save": "day"
+        },
+        {
+          "as": "m",
+          "do": "create:OpenDay",
+          "with": {
+            "date": "now+40d",
+            "isOpen": true,
+            "hours": "10:00 to 16:00"
+          },
+          "expect": "refused"
+        }
+      ]
+    },
+    {
+      "id": "C26",
+      "title": "Customers cannot edit the catalogue",
+      "rules": [
+        "R24"
+      ],
+      "actors": {
+        "p": {
+          "register": true
+        },
+        "t": {
+          "role": "STAFF"
+        }
+      },
+      "steps": [
+        {
+          "as": "p",
+          "do": "create:Plant",
+          "with": {
+            "name": "Sweet pea {uid}",
+            "category": "ref:Category:name=Climbers",
+            "price": 500
+          },
+          "expect": 403
+        },
+        {
+          "as": "p",
+          "do": "create:Category",
+          "with": {
+            "name": "Customer category {uid}"
+          },
+          "expect": 403
+        },
+        {
+          "as": "t",
+          "do": "create:Plant",
+          "with": {
+            "name": "Sweet pea {uid}",
+            "category": "ref:Category:name=Climbers",
+            "price": 500
+          },
+          "save": "sp"
+        },
+        {
+          "as": "p",
+          "do": "adjustStock",
+          "on": "$sp",
+          "with": {
+            "change": 5,
+            "reason": "DELIVERY"
+          },
+          "expect": 403
+        }
+      ]
+    },
+    {
+      "id": "C7",
+      "title": "Empty basket cannot be sent",
+      "rules": [
+        "R6"
+      ],
+      "actors": {
+        "p": {
+          "register": true
+        }
+      },
+      "steps": [
+        {
+          "as": "p",
+          "do": "startReservation",
+          "with": {
+            "day": "ref:OpenDay:hours=10:00 to 16:00"
+          },
+          "save": "res"
+        },
+        {
+          "as": "p",
+          "do": "reservationFlow.submit",
+          "on": "$res",
+          "expect": "refused"
+        },
+        {
+          "read": "Reservation",
+          "on": "$res",
+          "as": "p",
+          "save": "after",
+          "check": [
+            {
+              "path": "$after.state",
+              "equals": "DRAFT"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "C13",
+      "title": "Customer cannot confirm their own reservation",
+      "rules": [
+        "R16"
+      ],
+      "actors": {
+        "c": {
+          "register": true
+        },
+        "t": {
+          "role": "STAFF"
+        }
+      },
+      "steps": [
+        {
+          "as": "c",
+          "do": "startReservation",
+          "with": {
+            "day": "seed-open-day-1"
+          },
+          "save": "r"
+        },
+        {
+          "as": "c",
+          "do": "addPlant",
+          "on": "$r",
+          "with": {
+            "plant": "ref:Plant:name=Rosemary",
+            "quantity": 1
+          }
+        },
+        {
+          "as": "c",
+          "do": "reservationFlow.submit",
+          "on": "$r"
+        },
+        {
+          "as": "c",
+          "do": "reservationFlow.confirm",
+          "on": "$r",
+          "expect": 403
+        },
+        {
+          "as": "c",
+          "do": "reservationFlow.markReady",
+          "on": "$r",
+          "expect": 403
+        },
+        {
+          "as": "c",
+          "do": "reservationFlow.collect",
+          "on": "$r",
+          "with": {
+            "paymentMethod": "CASH"
+          },
+          "expect": 403
+        },
+        {
+          "as": "t",
+          "do": "reservationFlow.markReady",
+          "on": "$r",
+          "expect": "refused"
+        },
+        {
+          "read": "Reservation",
+          "on": "$r",
+          "as": "c",
+          "save": "row",
+          "check": [
+            {
+              "path": "$row.state",
+              "equals": "REQUESTED"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "C14",
+      "title": "Priya cancels with a reason",
+      "rules": [
+        "R18",
+        "R20"
+      ],
+      "actors": {
+        "c": {
+          "register": true
+        },
+        "d": {
+          "register": true
+        },
+        "t": {
+          "role": "STAFF"
+        }
+      },
+      "steps": [
+        {
+          "as": "c",
+          "do": "startReservation",
+          "with": {
+            "day": "seed-open-day-1"
+          },
+          "save": "r"
+        },
+        {
+          "as": "c",
+          "do": "addPlant",
+          "on": "$r",
+          "with": {
+            "plant": "ref:Plant:name=Rosemary",
+            "quantity": 1
+          }
+        },
+        {
+          "as": "c",
+          "do": "reservationFlow.submit",
+          "on": "$r"
+        },
+        {
+          "as": "t",
+          "do": "reservationFlow.confirm",
+          "on": "$r"
+        },
+        {
+          "as": "c",
+          "do": "reservationFlow.cancel",
+          "on": "$r",
+          "with": {
+            "note": "Away this weekend"
+          }
+        },
+        {
+          "read": "Reservation",
+          "on": "$r",
+          "as": "c",
+          "save": "row",
+          "check": [
+            {
+              "path": "$row.state",
+              "equals": "CANCELLED"
+            },
+            {
+              "path": "$row.stateNote",
+              "equals": "Away this weekend"
+            }
+          ]
+        },
+        {
+          "as": "d",
+          "do": "startReservation",
+          "with": {
+            "day": "seed-open-day-1"
+          },
+          "save": "r2"
+        },
+        {
+          "as": "d",
+          "do": "addPlant",
+          "on": "$r2",
+          "with": {
+            "plant": "ref:Plant:name=Rosemary",
+            "quantity": 1
+          }
+        },
+        {
+          "as": "d",
+          "do": "reservationFlow.submit",
+          "on": "$r2"
+        },
+        {
+          "as": "t",
+          "do": "reservationFlow.cancel",
+          "on": "$r2",
+          "with": {
+            "note": "Plant sold out"
+          }
+        },
+        {
+          "read": "Reservation",
+          "on": "$r2",
+          "as": "t",
+          "save": "row2",
+          "check": [
+            {
+              "path": "$row2.state",
+              "equals": "CANCELLED"
+            },
+            {
+              "path": "$row2.stateNote",
+              "equals": "Plant sold out"
+            }
+          ]
+        }
+      ],
+      "browser": true
+    },
+    {
+      "id": "C15",
+      "title": "Cancelling without a note is refused",
+      "rules": [
+        "R18"
+      ],
+      "actors": {
+        "c": {
+          "register": true
+        },
+        "t": {
+          "role": "STAFF"
+        }
+      },
+      "steps": [
+        {
+          "as": "c",
+          "do": "startReservation",
+          "with": {
+            "day": "seed-open-day-1"
+          },
+          "save": "r"
+        },
+        {
+          "as": "c",
+          "do": "addPlant",
+          "on": "$r",
+          "with": {
+            "plant": "ref:Plant:name=Rosemary",
+            "quantity": 1
+          }
+        },
+        {
+          "as": "c",
+          "do": "reservationFlow.submit",
+          "on": "$r"
+        },
+        {
+          "as": "t",
+          "do": "reservationFlow.confirm",
+          "on": "$r"
+        },
+        {
+          "as": "c",
+          "do": "reservationFlow.cancel",
+          "on": "$r",
+          "with": {},
+          "expect": "refused"
+        },
+        {
+          "read": "Reservation",
+          "on": "$r",
+          "as": "c",
+          "save": "row",
+          "check": [
+            {
+              "path": "$row.state",
+              "equals": "CONFIRMED"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "C17",
+      "title": "Delivery of lavender is recorded",
+      "rules": [
+        "R13"
+      ],
+      "actors": {
+        "t": {
+          "role": "STAFF"
+        }
+      },
+      "steps": [
+        {
+          "as": "t",
+          "do": "adjustStock",
+          "on": "ref:Plant:name=English lavender",
+          "with": {
+            "change": 10,
+            "reason": "DELIVERY"
+          },
+          "save": "p0"
+        },
+        {
+          "as": "t",
+          "do": "adjustStock",
+          "on": "ref:Plant:name=English lavender",
+          "with": {
+            "change": 24,
+            "reason": "DELIVERY"
+          },
+          "save": "p"
+        },
+        {
+          "read": "Plant",
+          "on": "$p",
+          "as": "t",
+          "save": "after",
+          "check": [
+            {
+              "path": "$after.stockOnHand",
+              "equals": 34
+            }
+          ]
+        },
+        {
+          "list": "StockAdjustment",
+          "query": {
+            "plant": "$p.id",
+            "change": 24
+          },
+          "as": "t",
+          "save": "rows",
+          "check": [
+            {
+              "path": "$rows.total",
+              "equals": 1
+            },
+            {
+              "path": "$rows.data.0.reason",
+              "equals": "DELIVERY"
+            }
+          ]
+        }
+      ],
+      "browser": true
+    },
+    {
+      "id": "C18",
+      "title": "Stock cannot go below zero",
+      "rules": [
+        "R14"
+      ],
+      "actors": {
+        "t": {
+          "role": "STAFF"
+        }
+      },
+      "steps": [
+        {
+          "as": "t",
+          "do": "adjustStock",
+          "on": "ref:Plant:name=Fiddle leaf fig",
+          "with": {
+            "change": 3,
+            "reason": "DELIVERY"
+          },
+          "save": "p"
+        },
+        {
+          "as": "t",
+          "do": "adjustStock",
+          "on": "$p",
+          "with": {
+            "change": -5,
+            "reason": "DAMAGED_OR_DIED"
+          },
+          "expect": "refused"
+        },
+        {
+          "read": "Plant",
+          "on": "$p",
+          "as": "t",
+          "save": "mid",
+          "check": [
+            {
+              "path": "$mid.stockOnHand",
+              "equals": 3
+            }
+          ]
+        },
+        {
+          "as": "t",
+          "do": "adjustStock",
+          "on": "$p",
+          "with": {
+            "change": -3,
+            "reason": "DAMAGED_OR_DIED"
+          }
+        },
+        {
+          "read": "Plant",
+          "on": "$p",
+          "as": "t",
+          "save": "end",
+          "check": [
+            {
+              "path": "$end.stockOnHand",
+              "equals": 0
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "C22",
+      "title": "Finished reservations cannot be reopened",
+      "rules": [
+        "R22"
+      ],
+      "actors": {
+        "c": {
+          "register": true
+        },
+        "t": {
+          "role": "STAFF"
+        },
+        "o": {
+          "role": "OWNER"
+        }
+      },
+      "steps": [
+        {
+          "as": "c",
+          "do": "startReservation",
+          "with": {
+            "day": "seed-open-day-1"
+          },
+          "save": "r"
+        },
+        {
+          "as": "c",
+          "do": "addPlant",
+          "on": "$r",
+          "with": {
+            "plant": "ref:Plant:name=Rosemary",
+            "quantity": 1
+          }
+        },
+        {
+          "as": "c",
+          "do": "reservationFlow.submit",
+          "on": "$r"
+        },
+        {
+          "as": "t",
+          "do": "reservationFlow.confirm",
+          "on": "$r"
+        },
+        {
+          "as": "t",
+          "do": "reservationFlow.markReady",
+          "on": "$r"
+        },
+        {
+          "as": "t",
+          "do": "reservationFlow.collect",
+          "on": "$r",
+          "with": {
+            "paymentMethod": "CARD"
+          }
+        },
+        {
+          "as": "c",
+          "do": "reservationFlow.cancel",
+          "on": "$r",
+          "with": {
+            "note": "Changed my mind"
+          },
+          "expect": "refused"
+        },
+        {
+          "as": "o",
+          "do": "reservationFlow.cancel",
+          "on": "$r",
+          "with": {
+            "note": "Changed my mind"
+          },
+          "expect": "refused"
+        },
+        {
+          "read": "Reservation",
+          "on": "$r",
+          "as": "c",
+          "save": "row",
+          "check": [
+            {
+              "path": "$row.state",
+              "equals": "COLLECTED"
+            },
+            {
+              "path": "$row.paymentMethod",
+              "equals": "CARD"
+            },
+            {
+              "path": "$row.total",
+              "equals": 6099
+            }
+          ]
+        },
+        {
+          "as": "c",
+          "do": "startReservation",
+          "with": {
+            "day": "seed-open-day-1"
+          },
+          "save": "r2"
+        },
+        {
+          "as": "c",
+          "do": "addPlant",
+          "on": "$r2",
+          "with": {
+            "plant": "ref:Plant:name=Rosemary",
+            "quantity": 1
+          }
+        },
+        {
+          "as": "c",
+          "do": "reservationFlow.cancel",
+          "on": "$r2",
+          "with": {
+            "note": "Not needed"
+          }
+        },
+        {
+          "as": "t",
+          "do": "reservationFlow.confirm",
+          "on": "$r2",
+          "expect": "refused"
+        },
+        {
+          "read": "Reservation",
+          "on": "$r2",
+          "as": "c",
+          "save": "row2",
+          "check": [
+            {
+              "path": "$row2.state",
+              "equals": "CANCELLED"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "C23",
+      "title": "Cannot add plants after sending",
+      "rules": [
+        "R19"
+      ],
+      "actors": {
+        "c": {
+          "register": true
+        }
+      },
+      "steps": [
+        {
+          "as": "c",
+          "do": "startReservation",
+          "with": {
+            "day": "seed-open-day-1"
+          },
+          "save": "r"
+        },
+        {
+          "as": "c",
+          "do": "addPlant",
+          "on": "$r",
+          "with": {
+            "plant": "ref:Plant:name=Rosemary",
+            "quantity": 1
+          }
+        },
+        {
+          "as": "c",
+          "do": "addPlant",
+          "on": "$r",
+          "with": {
+            "plant": "ref:Plant:name=Hydrangea Annabelle",
+            "quantity": 1
+          }
+        },
+        {
+          "as": "c",
+          "do": "reservationFlow.submit",
+          "on": "$r"
+        },
+        {
+          "as": "c",
+          "do": "addPlant",
+          "on": "$r",
+          "with": {
+            "plant": "ref:Plant:name=Fiddle leaf fig",
+            "quantity": 1
+          },
+          "expect": "refused"
+        },
+        {
+          "read": "Reservation",
+          "on": "$r",
+          "as": "c",
+          "save": "row",
+          "check": [
+            {
+              "path": "$row.state",
+              "equals": "REQUESTED"
+            },
+            {
+              "path": "$row.total",
+              "equals": 13798
+            }
+          ]
+        },
+        {
+          "list": "ReservationLine",
+          "query": {
+            "reservation": "$r.id"
+          },
+          "as": "c",
+          "save": "lines",
+          "check": [
+            {
+              "path": "$lines.total",
+              "equals": 2
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "C24",
+      "title": "Reserved plants are taken out of stock by hand",
+      "rules": [
+        "R12",
+        "R13"
+      ],
+      "actors": {
+        "c": {
+          "register": true
+        },
+        "t": {
+          "role": "STAFF"
+        }
+      },
+      "steps": [
+        {
+          "as": "t",
+          "do": "adjustStock",
+          "on": "ref:Plant:name=Rosemary",
+          "with": {
+            "change": 20,
+            "reason": "DELIVERY"
+          },
+          "save": "p"
+        },
+        {
+          "read": "Plant",
+          "on": "$p",
+          "as": "t",
+          "save": "s0",
+          "check": [
+            {
+              "path": "$s0.stockOnHand",
+              "gte": 20
+            }
+          ]
+        },
+        {
+          "as": "c",
+          "do": "startReservation",
+          "with": {
+            "day": "seed-open-day-1"
+          },
+          "save": "r"
+        },
+        {
+          "as": "c",
+          "do": "addPlant",
+          "on": "$r",
+          "with": {
+            "plant": "ref:Plant:name=Rosemary",
+            "quantity": 3
+          }
+        },
+        {
+          "as": "c",
+          "do": "reservationFlow.submit",
+          "on": "$r"
+        },
+        {
+          "read": "Plant",
+          "on": "$p",
+          "as": "t",
+          "save": "s1",
+          "check": [
+            {
+              "path": "$s1.stockOnHand",
+              "equals": "$s0.stockOnHand"
+            }
+          ]
+        },
+        {
+          "as": "t",
+          "do": "adjustStock",
+          "on": "$p",
+          "with": {
+            "change": -3,
+            "reason": "COUNT_CORRECTION",
+            "note": "reserved"
+          }
+        },
+        {
+          "list": "StockAdjustment",
+          "query": {
+            "plant": "$p.id",
+            "change": -3
+          },
+          "as": "t",
+          "save": "rows",
+          "check": [
+            {
+              "path": "$rows.total",
+              "equals": 1
+            }
+          ]
+        },
+        {
+          "as": "c",
+          "do": "reservationFlow.cancel",
+          "on": "$r",
+          "with": {
+            "note": "Plans changed"
+          }
+        },
+        {
+          "as": "t",
+          "do": "adjustStock",
+          "on": "$p",
+          "with": {
+            "change": 3,
+            "reason": "COUNT_CORRECTION",
+            "note": "cancelled"
+          }
+        },
+        {
+          "read": "Plant",
+          "on": "$p",
+          "as": "t",
+          "save": "s2",
+          "check": [
+            {
+              "path": "$s2.stockOnHand",
+              "equals": "$s0.stockOnHand"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "C20",
+      "title": "Only the owner opens and closes pickup days",
+      "rules": [
+        "R11"
+      ],
+      "actors": {
+        "o": {
+          "role": "OWNER"
+        },
+        "s": {
+          "role": "STAFF"
+        }
+      },
+      "steps": [
+        {
+          "as": "o",
+          "do": "create:OpenDay",
+          "with": {
+            "date": "now+{n}d",
+            "isOpen": true,
+            "hours": "9:00–13:00"
+          },
+          "save": "day"
+        },
+        {
+          "read": "OpenDay",
+          "on": "$day",
+          "as": "s",
+          "save": "seen",
+          "check": [
+            {
+              "path": "$seen.hours",
+              "equals": "9:00–13:00"
+            }
+          ]
+        },
+        {
+          "as": "s",
+          "do": "create:OpenDay",
+          "with": {
+            "date": "now+{n}d",
+            "isOpen": true,
+            "hours": "10:00–12:00"
+          },
+          "expect": 403
+        }
+      ]
+    },
+    {
+      "id": "C2",
+      "title": "Pickup day the nursery has closed is refused",
+      "rules": [
+        "R10"
+      ],
+      "actors": {
+        "o": {
+          "role": "OWNER"
+        },
+        "p": {
+          "register": true
+        }
+      },
+      "steps": [
+        {
+          "as": "o",
+          "do": "create:OpenDay",
+          "with": {
+            "date": "now+{n}d",
+            "isOpen": false,
+            "hours": "Closed"
+          },
+          "save": "day"
+        },
+        {
+          "as": "p",
+          "do": "startReservation",
+          "with": {
+            "day": "$day.id"
+          },
+          "expect": "refused"
+        },
+        {
+          "list": "Reservation",
+          "query": {},
+          "as": "p",
+          "save": "rows",
+          "check": [
+            {
+              "path": "$rows.total",
+              "equals": 0
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "C3",
+      "title": "Pickup day of today is refused",
+      "rules": [
+        "R1"
+      ],
+      "actors": {
+        "o": {
+          "role": "OWNER"
+        },
+        "p": {
+          "register": true
+        }
+      },
+      "steps": [
+        {
+          "as": "o",
+          "do": "create:OpenDay",
+          "with": {
+            "date": "now+0d",
+            "isOpen": true,
+            "hours": "10:00 to 16:00"
+          },
+          "save": "today"
+        },
+        {
+          "as": "o",
+          "do": "create:OpenDay",
+          "with": {
+            "date": "now+{n}d",
+            "isOpen": true,
+            "hours": "10:00 to 16:00"
+          },
+          "save": "later"
+        },
+        {
+          "as": "p",
+          "do": "startReservation",
+          "with": {
+            "day": "$today.id"
+          },
+          "expect": "refused"
+        },
+        {
+          "list": "Reservation",
+          "query": {},
+          "as": "p",
+          "save": "rows",
+          "check": [
+            {
+              "path": "$rows.total",
+              "equals": 0
+            }
+          ]
+        },
+        {
+          "as": "p",
+          "do": "startReservation",
+          "with": {
+            "day": "$later.id"
+          },
+          "save": "res"
+        }
+      ]
+    }
+  ]
+}

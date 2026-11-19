@@ -1,0 +1,102 @@
+{
+  "kind": "procedures",
+  "procedures": [
+    {
+      "name": "startReservation",
+      "label": "Reserve plants",
+      "roles": "CUSTOMER",
+      "input": {
+        "day": {
+          "type": "ref",
+          "entity": "OpenDay",
+          "required": true,
+          "label": "Pickup day"
+        },
+        "note": {
+          "type": "text",
+          "label": "Note for the nursery"
+        }
+      },
+      "steps": [
+        {
+          "find": "OpenDay",
+          "id": "$input.day",
+          "as": "d"
+        },
+        {
+          "assert": {
+            "$d.isOpen": true
+          },
+          "message": "The nursery is not open for pickup that day."
+        },
+        {
+          "create": "Reservation",
+          "data": {
+            "note": "$input.note",
+            "customer": "$actor.customerProfile.id",
+            "pickupDate": "$d.date"
+          },
+          "as": "made"
+        }
+      ],
+      "returns": {
+        "id": "$made.id"
+      },
+      "ui": {
+        "successToast": "Now add the plants you want."
+      }
+    },
+    {
+      "name": "adjustStock",
+      "label": "Adjust stock",
+      "subject": "Plant",
+      "roles": "STAFF|OWNER",
+      "input": {
+        "change": {
+          "type": "int",
+          "required": true,
+          "label": "Change (+ or -)"
+        },
+        "reason": {
+          "type": "enum",
+          "values": [
+            "DELIVERY",
+            "SOLD_IN_NURSERY",
+            "DAMAGED_OR_DIED",
+            "COUNT_CORRECTION"
+          ],
+          "required": true,
+          "label": "Reason"
+        },
+        "note": {
+          "type": "string",
+          "label": "Note"
+        }
+      },
+      "steps": [
+        {
+          "set": {
+            "stockOnHand": {
+              "add": [
+                "$row.stockOnHand",
+                "$input.change"
+              ]
+            }
+          }
+        },
+        {
+          "create": "StockAdjustment",
+          "data": {
+            "note": "$input.note",
+            "plant": "$row.id",
+            "change": "$input.change",
+            "reason": "$input.reason"
+          }
+        }
+      ],
+      "ui": {
+        "successToast": "Stock updated."
+      }
+    }
+  ]
+}

@@ -1,0 +1,269 @@
+{
+  "gaps": [
+    {
+      "need": "Test C8: Price change does not touch an existing reservation",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C9: Staff cannot change a price",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C19: Takings count only collected reservations",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C21: Owner invites staff; customers sign up themselves",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C1: Priya reserves herbs and a lavender",
+      "why": "\"addPlant\" is a procedure: write it alone, as \"addPlant\"",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C6: Quantity of zero is refused",
+      "why": "\"addPlant\" is a procedure: write it alone, as \"addPlant\"",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C10: Customers see only their own reservations",
+      "why": "\"addPlant\" is a procedure: write it alone, as \"addPlant\"",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C11: Tomas prepares and hands over Priya's plants",
+      "why": "\"addPlant\" is a procedure: write it alone, as \"addPlant\"",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C12: Collecting without a payment method is refused",
+      "why": "\"addPlant\" is a procedure: write it alone, as \"addPlant\"",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C16: Uncollected reservation lapses two days after pickup",
+      "why": "\"addPlant\" is a procedure: write it alone, as \"addPlant\"",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C4: Unlisted plant cannot be reserved",
+      "why": "\"addPlant\" is a procedure: write it alone, as \"addPlant\"",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C5: Cannot reserve more than is in stock",
+      "why": "\"addPlant\" is a procedure: write it alone, as \"addPlant\"",
+      "closest": "Left out of the proof"
+    }
+  ],
+  "api": {
+    "passed": 14,
+    "failed": 10,
+    "results": [
+      {
+        "id": "G1",
+        "name": "anonymous reads expose only ui.public fields",
+        "ok": true,
+        "ms": 0
+      },
+      {
+        "id": "G2",
+        "name": "rows outside publicWhere are invisible anonymously",
+        "ok": true,
+        "ms": 0
+      },
+      {
+        "id": "G3",
+        "name": "list access follows api.list for every role",
+        "ok": true,
+        "ms": 1378
+      },
+      {
+        "id": "G4",
+        "name": "system-only actions have no HTTP route",
+        "ok": true,
+        "ms": 7
+      },
+      {
+        "id": "G5",
+        "name": "each workflow subject's state equals its last history entry",
+        "ok": true,
+        "ms": 77
+      },
+      {
+        "id": "G6",
+        "name": "a list matches a unique field exactly (what a page loading a record by it relies on)",
+        "ok": true,
+        "ms": 1
+      },
+      {
+        "id": "G7",
+        "name": "two new customers can't see each other's rows or anyone else's",
+        "ok": true,
+        "ms": 414
+      },
+      {
+        "id": "G8",
+        "name": "a new customer can't open or act on somebody else's record",
+        "ok": true,
+        "ms": 199
+      },
+      {
+        "id": "G9",
+        "name": "server-owned fields refuse writes from the API",
+        "ok": true,
+        "ms": 1
+      },
+      {
+        "id": "G10",
+        "name": "pressing the same action twice at once has at most one winner",
+        "ok": true,
+        "ms": 0
+      },
+      {
+        "id": "C25",
+        "name": "Duplicate category or pickup date is refused",
+        "ok": true,
+        "ms": 32
+      },
+      {
+        "id": "C26",
+        "name": "Customers cannot edit the catalogue",
+        "ok": false,
+        "ms": 245,
+        "error": "step 3 (create:Plant): expected 2xx, got 403 {\"message\":\"You can't change price\",\"statusCode\":403,\"errors\":[{\"path\":[\"price\"],\"message\":\"You can't change price\"}]}"
+      },
+      {
+        "id": "C7",
+        "name": "Empty basket cannot be sent",
+        "ok": true,
+        "ms": 246
+      },
+      {
+        "id": "C13",
+        "name": "Customer cannot confirm their own reservation",
+        "ok": false,
+        "ms": 239,
+        "error": "step 2 (addPlant): expected 2xx, got 409 {\"message\":\"That plant is not available to reserve.\",\"statusCode\":409}"
+      },
+      {
+        "id": "C14",
+        "name": "Priya cancels with a reason",
+        "ok": false,
+        "ms": 423,
+        "error": "step 2 (addPlant): expected 2xx, got 409 {\"message\":\"That plant is not available to reserve.\",\"statusCode\":409}"
+      },
+      {
+        "id": "C15",
+        "name": "Cancelling without a note is refused",
+        "ok": false,
+        "ms": 227,
+        "error": "step 2 (addPlant): expected 2xx, got 409 {\"message\":\"That plant is not available to reserve.\",\"statusCode\":409}"
+      },
+      {
+        "id": "C17",
+        "name": "Delivery of lavender is recorded",
+        "ok": false,
+        "ms": 50,
+        "error": "step 3 (GET /seedlingreserve/plants/undefined): expected 2xx, got 404 {\"message\":\"Plant not found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C18",
+        "name": "Stock cannot go below zero",
+        "ok": false,
+        "ms": 27,
+        "error": "step 3 (GET /seedlingreserve/plants/undefined): expected 2xx, got 404 {\"message\":\"Plant not found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C22",
+        "name": "Finished reservations cannot be reopened",
+        "ok": false,
+        "ms": 226,
+        "error": "step 2 (addPlant): expected 2xx, got 409 {\"message\":\"That plant is not available to reserve.\",\"statusCode\":409}"
+      },
+      {
+        "id": "C23",
+        "name": "Cannot add plants after sending",
+        "ok": false,
+        "ms": 227,
+        "error": "step 2 (addPlant): expected 2xx, got 409 {\"message\":\"That plant is not available to reserve.\",\"statusCode\":409}"
+      },
+      {
+        "id": "C24",
+        "name": "Reserved plants are taken out of stock by hand",
+        "ok": false,
+        "ms": 217,
+        "error": "step 2 (GET /seedlingreserve/plants/undefined): expected 2xx, got 404 {\"message\":\"Plant not found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C20",
+        "name": "Only the owner opens and closes pickup days",
+        "ok": true,
+        "ms": 13
+      },
+      {
+        "id": "C2",
+        "name": "Pickup day the nursery has closed is refused",
+        "ok": true,
+        "ms": 219
+      },
+      {
+        "id": "C3",
+        "name": "Pickup day of today is refused",
+        "ok": false,
+        "ms": 225,
+        "error": "step 3 (startReservation): expected refused, got 200 {\"ok\":true,\"id\":\"cmwngmab4003rhur9p66s67bk\"}"
+      }
+    ]
+  },
+  "at": "2026-11-19T11:21:21.181Z",
+  "unproven": [
+    {
+      "where": "workflows/C26",
+      "message": "The test \"Customers cannot edit the catalogue\" failed: step 3 (create:Plant): expected 2xx, got 403 {\"message\":\"You can't change price\",\"statusCode\":403,\"errors\":[{\"path\":[\"price\"],\"message\":\"You can't change price\"}]}"
+    },
+    {
+      "where": "workflows/C13",
+      "message": "The test \"Customer cannot confirm their own reservation\" failed: step 2 (addPlant): expected 2xx, got 409 {\"message\":\"That plant is not available to reserve.\",\"statusCode\":409}"
+    },
+    {
+      "where": "workflows/C14",
+      "message": "The test \"Priya cancels with a reason\" failed: step 2 (addPlant): expected 2xx, got 409 {\"message\":\"That plant is not available to reserve.\",\"statusCode\":409}"
+    },
+    {
+      "where": "workflows/C15",
+      "message": "The test \"Cancelling without a note is refused\" failed: step 2 (addPlant): expected 2xx, got 409 {\"message\":\"That plant is not available to reserve.\",\"statusCode\":409}"
+    },
+    {
+      "where": "workflows/C17",
+      "message": "The test \"Delivery of lavender is recorded\" failed: step 3 (GET /seedlingreserve/plants/undefined): expected 2xx, got 404 {\"message\":\"Plant not found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C18",
+      "message": "The test \"Stock cannot go below zero\" failed: step 3 (GET /seedlingreserve/plants/undefined): expected 2xx, got 404 {\"message\":\"Plant not found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C22",
+      "message": "The test \"Finished reservations cannot be reopened\" failed: step 2 (addPlant): expected 2xx, got 409 {\"message\":\"That plant is not available to reserve.\",\"statusCode\":409}"
+    },
+    {
+      "where": "workflows/C23",
+      "message": "The test \"Cannot add plants after sending\" failed: step 2 (addPlant): expected 2xx, got 409 {\"message\":\"That plant is not available to reserve.\",\"statusCode\":409}"
+    },
+    {
+      "where": "workflows/C24",
+      "message": "The test \"Reserved plants are taken out of stock by hand\" failed: step 2 (GET /seedlingreserve/plants/undefined): expected 2xx, got 404 {\"message\":\"Plant not found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C3",
+      "message": "The test \"Pickup day of today is refused\" failed: step 3 (startReservation): expected refused, got 200 {\"ok\":true,\"id\":\"cmwngmab4003rhur9p66s67bk\"}"
+    }
+  ],
+  "tier": "complex",
+  "domain": null
+}

@@ -29,6 +29,16 @@ const PlanPage = z.strictObject({
   empty: z.string().min(3).max(200).optional(),
   custom: z.boolean().optional(),
   components: z.array(z.string()).optional(),
+  map: z.strictObject({
+    sections: z.array(z.strictObject({
+      id: z.string().regex(/^[a-z][a-z0-9-]*$/),
+      title: z.string().min(1).max(80),
+      intent: z.string().min(3).max(240),
+      shows: z.strictObject({ entity: z.string().min(1), fields: z.array(z.string()).max(14).default([]), filter: z.string().max(160).optional() }).optional(),
+      actions: z.array(z.string()).max(8).optional(),
+      links: z.array(z.string()).max(8).optional(),
+    })).min(1).max(8),
+  }).optional(),
 });
 const EntityKeys = z.strictObject({ api: EntitySchema.shape.api, ui: EntitySchema.shape.ui, publicWhere: EntitySchema.shape.publicWhere, detail: EntitySchema.shape.detail }).partial();
 export const ScreensSchema = z.strictObject({
@@ -88,6 +98,8 @@ export function screensFromManifest(m: Manifest, prev: ScreensPlan | null): Scre
       kind: was?.kind ?? guessKind(p, fe.auth), ...(was?.entity ? { entity: was.entity } : {}),
       about: was?.about ?? `The ${title} page`,
       ...(was?.lead ? { lead: was.lead } : {}), ...(was?.empty ? { empty: was.empty } : {}), ...(was?.custom ? { custom: true } : {}), ...(was?.components?.length ? { components: was.components } : {}),
+      // its site map stays with the page (the Sitemap shows it after the build too)
+      ...(was?.map ? { map: was.map } : {}),
     };
   });
   const { demoAccounts: _drop, ...auth } = fe.auth as Record<string, unknown>;

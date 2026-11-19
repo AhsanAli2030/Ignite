@@ -1,0 +1,674 @@
+{
+  "version": 2,
+  "app": {
+    "name": "seedlingreserve",
+    "title": "Seedling Reserve",
+    "description": "Customers reserve plants from the nursery's live stock for a chosen pickup day; staff prepare and hand them over, and the owner sees prices and takings.",
+    "currency": "GBP",
+    "locale": "en-GB",
+    "timezone": "Europe/London",
+    "dev": {
+      "webPort": 5732,
+      "apiPort": 5733
+    }
+  },
+  "backend": {
+    "roles": [
+      {
+        "name": "OWNER",
+        "label": "Owner",
+        "staff": true,
+        "description": "Runs the nursery: sets plant prices, sees every reservation and the takings, invites the two staff."
+      },
+      {
+        "name": "STAFF",
+        "label": "Nursery staff",
+        "staff": true,
+        "description": "Confirms reservations, marks them ready and collected, and keeps stock up to date."
+      },
+      {
+        "name": "CUSTOMER",
+        "label": "Customer",
+        "staff": false,
+        "description": "Signs up, browses plants in stock and reserves them for a pickup day."
+      }
+    ],
+    "scopes": [
+      {
+        "role": "CUSTOMER",
+        "principal": "CustomerProfile",
+        "userField": "user",
+        "entities": [
+          {
+            "entity": "Reservation",
+            "via": "customer"
+          },
+          {
+            "entity": "ReservationLine",
+            "through": "reservation"
+          }
+        ]
+      }
+    ],
+    "entities": [
+      {
+        "model": "CustomerProfile",
+        "label": [
+          "fullName"
+        ],
+        "fields": {
+          "user": {
+            "relation": "User",
+            "onDelete": "Cascade",
+            "unique": true
+          },
+          "reference": "string!unique",
+          "fullName": "string",
+          "email": "email!unique",
+          "phone": "phone?"
+        },
+        "system": [
+          "reference"
+        ],
+        "numbering": {
+          "field": "reference",
+          "prefix": "CUS-",
+          "pad": 5,
+          "start": 1
+        },
+        "api": {
+          "list": "OWNER|STAFF|CUSTOMER",
+          "detail": "OWNER|STAFF|CUSTOMER",
+          "create": "OWNER|STAFF",
+          "update": "OWNER|STAFF|CUSTOMER",
+          "delete": "OWNER|STAFF"
+        }
+      },
+      {
+        "model": "Category",
+        "label": [
+          "name"
+        ],
+        "fields": {
+          "name": "string!unique",
+          "description": "text?",
+          "sortOrder": "int=0"
+        },
+        "api": {
+          "list": "OWNER|STAFF",
+          "detail": "OWNER|STAFF",
+          "create": "OWNER|STAFF",
+          "update": "OWNER|STAFF",
+          "delete": "OWNER|STAFF"
+        }
+      },
+      {
+        "model": "Plant",
+        "label": [
+          "name"
+        ],
+        "fields": {
+          "reference": "string!unique",
+          "name": "string",
+          "latinName": "string?",
+          "category": {
+            "relation": "Category",
+            "onDelete": "Restrict",
+            "inverse": "plants"
+          },
+          "description": "text?",
+          "photo": "image?",
+          "potSize": {
+            "values": [
+              "POT_9_CM",
+              "POT_1_L",
+              "POT_3_L",
+              "POT_5_L",
+              "POT_10_L_PLUS"
+            ],
+            "optional": true
+          },
+          "price": {
+            "type": "money",
+            "edit": "OWNER"
+          },
+          "stockOnHand": "int=0",
+          "listed": "boolean=true"
+        },
+        "system": [
+          "reference",
+          "stockOnHand"
+        ],
+        "numbering": {
+          "field": "reference",
+          "prefix": "PLT-",
+          "pad": 5,
+          "start": 1
+        },
+        "api": {
+          "list": "OWNER|STAFF|CUSTOMER",
+          "detail": "OWNER|STAFF|CUSTOMER",
+          "create": "OWNER|STAFF",
+          "update": "OWNER|STAFF",
+          "delete": "OWNER|STAFF"
+        },
+        "attachments": true,
+        "invariants": [
+          {
+            "test": {
+              "$row.stockOnHand": {
+                "gte": 0
+              }
+            },
+            "message": "Stock cannot go below zero."
+          }
+        ]
+      },
+      {
+        "model": "StockAdjustment",
+        "label": [
+          "reference"
+        ],
+        "fields": {
+          "reference": "string!unique",
+          "plant": {
+            "relation": "Plant",
+            "onDelete": "Restrict",
+            "inverse": "adjustments"
+          },
+          "change": "int",
+          "reason": {
+            "values": [
+              "DELIVERY",
+              "SOLD_IN_NURSERY",
+              "DAMAGED_OR_DIED",
+              "COUNT_CORRECTION",
+              "RESERVED",
+              "RELEASED"
+            ]
+          },
+          "note": "string?",
+          "at": "datetime=now"
+        },
+        "system": [
+          "reference",
+          "at"
+        ],
+        "numbering": {
+          "field": "reference",
+          "prefix": "STK-",
+          "pad": 5,
+          "start": 1
+        },
+        "api": {
+          "list": "OWNER|STAFF",
+          "detail": "OWNER|STAFF",
+          "create": "OWNER|STAFF",
+          "update": "OWNER|STAFF",
+          "delete": "OWNER|STAFF"
+        }
+      },
+      {
+        "model": "Reservation",
+        "label": [
+          "reference"
+        ],
+        "fields": {
+          "reference": "string!unique",
+          "customer": {
+            "relation": "CustomerProfile",
+            "onDelete": "Restrict",
+            "inverse": "reservations"
+          },
+          "pickupDate": "date",
+          "note": "text?",
+          "total": {
+            "sum": "lines.lineTotal"
+          },
+          "paymentMethod": {
+            "values": [
+              "CASH",
+              "CARD"
+            ],
+            "optional": true
+          },
+          "requestedAt": "datetime?",
+          "confirmedAt": "datetime?",
+          "readyAt": "datetime?",
+          "collectedAt": "datetime?",
+          "cancelledAt": "datetime?",
+          "lapsedAt": "datetime?",
+          "stateNote": "text?"
+        },
+        "system": [
+          "reference",
+          "paymentMethod",
+          "requestedAt",
+          "confirmedAt",
+          "readyAt",
+          "collectedAt",
+          "cancelledAt",
+          "lapsedAt",
+          "stateNote"
+        ],
+        "numbering": {
+          "field": "reference",
+          "prefix": "RSV-",
+          "pad": 5,
+          "start": 1
+        },
+        "api": {
+          "list": "OWNER|STAFF|CUSTOMER",
+          "detail": "OWNER|STAFF|CUSTOMER",
+          "update": "CUSTOMER",
+          "delete": "CUSTOMER"
+        }
+      },
+      {
+        "model": "ReservationLine",
+        "fields": {
+          "reservation": {
+            "relation": "Reservation",
+            "onDelete": "Cascade",
+            "inverse": "lines"
+          },
+          "plant": {
+            "relation": "Plant",
+            "onDelete": "Restrict",
+            "inverse": "reservedLines"
+          },
+          "quantity": "int=1",
+          "unitPrice": "money?",
+          "lineTotal": {
+            "computed": "$row.unitPrice * $row.quantity",
+            "type": "money"
+          }
+        },
+        "system": [
+          "unitPrice"
+        ],
+        "api": {
+          "list": "OWNER|STAFF",
+          "detail": "OWNER|STAFF",
+          "create": "OWNER|STAFF",
+          "update": "OWNER|STAFF",
+          "delete": "OWNER|STAFF"
+        },
+        "invariants": [
+          {
+            "test": {
+              "$row.quantity": {
+                "gte": 1
+              }
+            },
+            "message": "Quantity must be at least 1."
+          }
+        ]
+      },
+      {
+        "model": "OpenDay",
+        "label": [
+          "date"
+        ],
+        "fields": {
+          "date": "date!unique",
+          "isOpen": "boolean=true",
+          "hours": "string?"
+        },
+        "api": {
+          "list": "OWNER|STAFF|CUSTOMER",
+          "detail": "OWNER|STAFF|CUSTOMER",
+          "create": "OWNER",
+          "update": "OWNER",
+          "delete": "OWNER"
+        }
+      }
+    ],
+    "auth": {
+      "reset": true,
+      "verify": "CUSTOMER",
+      "invite": {
+        "by": "OWNER",
+        "roles": "STAFF|OWNER"
+      },
+      "twoFactor": true,
+      "magicLink": false,
+      "deleteAccount": true,
+      "admin": "OWNER"
+    }
+  },
+  "frontend": {
+    "theme": {
+      "preset": "violet-bloom",
+      "font": "nunito",
+      "mode": "light",
+      "radius": "lg"
+    },
+    "brand": {
+      "name": "Seedling Reserve",
+      "tagline": "Your plants, tagged and waiting",
+      "logoIcon": "Sprout"
+    },
+    "design": {
+      "colors": {
+        "background": "#F1F3E8",
+        "foreground": "#2A1B28",
+        "primary": "#7B2D6B",
+        "primaryForeground": "#FFFFFF",
+        "card": "#FBFCF6",
+        "muted": "#E3E8D6",
+        "mutedForeground": "#5A4F58",
+        "accent": "#3A6B35",
+        "border": "#C9D1B5",
+        "dark": {
+          "background": "#1B1620",
+          "foreground": "#F1EAF0",
+          "primary": "#E39BCB",
+          "primaryForeground": "#2A1022",
+          "card": "#261F2B",
+          "muted": "#322A38",
+          "mutedForeground": "#C9BCCB",
+          "accent": "#8FCB8A",
+          "border": "#4A3F50"
+        }
+      },
+      "typography": {
+        "heading": "urbanist",
+        "body": "nunito",
+        "headingWeight": 700,
+        "headingCase": "normal",
+        "headingTracking": "tight",
+        "labels": "normal"
+      },
+      "shape": {
+        "corners": "rounded",
+        "buttons": "rounded",
+        "shadows": "crisp",
+        "radius": "md"
+      },
+      "spacing": "airy",
+      "header": {
+        "layout": "classic",
+        "logo": "wordmark"
+      },
+      "footer": {
+        "tone": "light"
+      },
+      "sections": {
+        "align": "left"
+      },
+      "console": {
+        "nav": "sidebar",
+        "sidebar": "light"
+      },
+      "account": {
+        "nav": "tabs"
+      },
+      "styles": {
+        "ruledRow": "border-t border-border py-5 flex items-baseline justify-between gap-6",
+        "paperCard": "bg-card text-foreground border-2 border-foreground rounded-2xl p-6 md:p-8 shadow-[4px_4px_0_0_currentColor]",
+        "quietCard": "bg-muted text-foreground rounded-2xl p-6",
+        "leadLine": "text-title font-medium leading-snug text-foreground",
+        "bodyReading": "text-base leading-relaxed text-foreground",
+        "marginNote": "text-sm text-muted-foreground leading-relaxed",
+        "labelPlate": "text-xs uppercase tracking-wider text-muted-foreground",
+        "figureLine": "text-lg text-foreground border-b border-border pb-1",
+        "chapterBand": "bg-muted text-foreground py-20 md:py-28",
+        "darkChapter": "bg-foreground text-background py-20 md:py-28",
+        "ringButton": "bg-muted text-foreground rounded-lg ring-1 ring-border px-4 py-2",
+        "primaryAction": "bg-primary text-primary-foreground rounded-xl px-5 py-2.5 font-medium",
+        "softPanel": "bg-card border-2 border-foreground rounded-3xl p-8 md:p-12 shadow-[5px_5px_0_0_currentColor]",
+        "stakeTag": "bg-card text-foreground border-2 border-foreground rounded-t-2xl rounded-b-md px-4 py-3 shadow-[3px_3px_0_0_currentColor]"
+      },
+      "elements": {
+        "pageHeader": {
+          "variant": "standard",
+          "parts": {
+            "title": "font-medium tracking-tight text-foreground",
+            "lead": "text-muted-foreground leading-relaxed",
+            "eyebrow": "text-muted-foreground"
+          }
+        },
+        "card": {
+          "variant": "poster",
+          "parts": {
+            "root": "bg-card border-2 border-foreground rounded-2xl shadow-[4px_4px_0_0_currentColor]",
+            "title": "font-bold text-foreground",
+            "meta": "text-muted-foreground"
+          }
+        },
+        "status": {
+          "variant": "text"
+        },
+        "emptyState": {
+          "variant": "dashed"
+        },
+        "dataTable": {
+          "variant": "rows",
+          "parts": {
+            "row": "border-t border-border",
+            "head": "text-muted-foreground"
+          }
+        },
+        "tabs": {
+          "variant": "underline"
+        },
+        "calendar": {
+          "variant": "year",
+          "parts": {
+            "day": "text-foreground hover:bg-muted",
+            "header": "text-foreground font-bold",
+            "month": "bg-card border-2 border-foreground rounded-xl"
+          }
+        },
+        "gallery": {
+          "variant": "carousel",
+          "parts": {
+            "image": "rounded-2xl border-2 border-foreground",
+            "dots": "text-primary",
+            "caption": "text-muted-foreground"
+          }
+        },
+        "schedule": {
+          "variant": "grid"
+        },
+        "map": {
+          "variant": "full"
+        },
+        "filters": {
+          "variant": "rail",
+          "parts": {
+            "title": "font-bold text-foreground",
+            "chip": "rounded-full"
+          }
+        },
+        "thread": {
+          "variant": "lines"
+        },
+        "chart": {
+          "variant": "kpi",
+          "parts": {
+            "root": "bg-card border-2 border-foreground rounded-2xl",
+            "total": "font-bold text-primary",
+            "delta": "text-accent"
+          }
+        },
+        "figures": {
+          "variant": "ruled",
+          "parts": {
+            "value": "font-bold text-foreground",
+            "label": "text-muted-foreground"
+          }
+        },
+        "brand": {
+          "variant": "name",
+          "parts": {
+            "wordmark": "text-foreground font-medium"
+          }
+        },
+        "navLinks": {
+          "variant": "plain",
+          "parts": {
+            "link": "text-muted-foreground hover:text-foreground"
+          }
+        },
+        "accountMenu": {
+          "variant": "text",
+          "face": "circle",
+          "panel": "sheet",
+          "signedOut": "links"
+        },
+        "board": {
+          "variant": "lanes",
+          "parts": {
+            "column": "bg-muted rounded-2xl",
+            "card": "bg-card border-2 border-foreground rounded-xl shadow-[3px_3px_0_0_currentColor]",
+            "columnTitle": "font-bold text-foreground"
+          }
+        },
+        "gantt": {
+          "variant": "table",
+          "parts": {
+            "bar": "bg-primary",
+            "row": "border-b border-border"
+          }
+        },
+        "attachments": {
+          "variant": "inline",
+          "parts": {
+            "chip": "bg-muted text-foreground rounded-full",
+            "file": "text-foreground"
+          }
+        },
+        "notificationCenter": {
+          "variant": "split",
+          "parts": {
+            "item": "border-b border-border",
+            "unreadDot": "bg-primary",
+            "title": "font-bold text-foreground"
+          }
+        },
+        "sideBar": {
+          "variant": "rail",
+          "parts": {
+            "root": "bg-card text-foreground"
+          }
+        },
+        "tabBar": {
+          "variant": "floating",
+          "parts": {
+            "root": "bg-card text-foreground border-2 border-foreground"
+          }
+        }
+      },
+      "page": {
+        "wide": "mx-auto w-full max-w-6xl px-6 md:px-10 py-16 md:py-24",
+        "narrow": "mx-auto w-full max-w-2xl px-6 py-14 md:py-20"
+      },
+      "density": "spacious",
+      "emphasis": "tint"
+    },
+    "views": {
+      "potStake": [
+        {
+          "el": "drawing",
+          "viewBox": "0 0 96 96",
+          "shapes": [
+            {
+              "kind": "polygon",
+              "points": "41,58 55,58 48,92",
+              "fill": "muted",
+              "stroke": "foreground",
+              "strokeWidth": 3,
+              "round": true
+            },
+            {
+              "kind": "rect",
+              "x": 24,
+              "y": 6,
+              "width": 48,
+              "height": 54,
+              "rx": 12,
+              "fill": "card",
+              "stroke": "foreground",
+              "strokeWidth": 3
+            },
+            {
+              "kind": "circle",
+              "cx": 48,
+              "cy": 19,
+              "r": 4,
+              "fill": "background",
+              "stroke": "foreground",
+              "strokeWidth": 2.5
+            },
+            {
+              "kind": "line",
+              "x1": 33,
+              "y1": 36,
+              "x2": 63,
+              "y2": 36,
+              "stroke": "primary",
+              "strokeWidth": 3,
+              "round": true
+            },
+            {
+              "kind": "line",
+              "x1": 33,
+              "y1": 47,
+              "x2": 55,
+              "y2": 47,
+              "stroke": "muted",
+              "strokeWidth": 3,
+              "round": true
+            }
+          ]
+        }
+      ],
+      "seedRow": [
+        {
+          "el": "drawing",
+          "viewBox": "0 0 96 96",
+          "shapes": [
+            {
+              "kind": "line",
+              "x1": 8,
+              "y1": 70,
+              "x2": 88,
+              "y2": 70,
+              "stroke": "border",
+              "strokeWidth": 3,
+              "strokeDasharray": "2 8",
+              "round": true
+            },
+            {
+              "kind": "path",
+              "d": "M24 70 C24 58 24 52 24 46 M24 54 C16 54 14 48 14 42 C20 42 24 46 24 54",
+              "stroke": "foreground",
+              "strokeWidth": 3,
+              "fill": "none",
+              "round": true
+            },
+            {
+              "kind": "path",
+              "d": "M52 70 C52 56 52 46 52 36 M52 50 C42 50 38 42 38 32 C46 32 52 38 52 50 M52 44 C60 44 66 38 66 28 C58 28 52 34 52 44",
+              "stroke": "primary",
+              "strokeWidth": 3,
+              "fill": "none",
+              "round": true
+            },
+            {
+              "kind": "circle",
+              "cx": 78,
+              "cy": 62,
+              "r": 6,
+              "fill": "primary",
+              "opacity": 0.8
+            }
+          ]
+        }
+      ]
+    },
+    "console": false
+  }
+}

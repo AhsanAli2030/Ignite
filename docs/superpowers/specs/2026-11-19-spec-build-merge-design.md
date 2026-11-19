@@ -1,0 +1,138 @@
+# One run from Brief Approve to a working app: the Spec and the Build merged
+
+## Why
+Today, after the Brief is approved:
+1. the Spec stage plans every page in one call (the screens plan: a page list with one sentence each, plus the areas, menus and landing pages);
+2. it checks and tests, then **waits for the person to approve the spec**;
+3. a separate Build job starts and writes every page.
+
+Since the data model, workflows, look and demo data now come ready from the Brief, that gap is pure waiting. The user wants one run, as parallel as it can be:
+- the demo data is loaded at once;
+- the screens become a **site map**: a frame first, then each page mapped in detail;
+- **each page starts building the moment its map is done**;
+- there is no Build stage and no review gate (the user chose "No gate, one run"). The Brief is the review.
+
+## Decisions
+- **No gate.** Approve Brief → a working app in Preview. There is no Approve Spec step for a one-run Brief.
+- **One "Build" tab** (the user's choice). For an app, the project tabs read Interview · Brief · **Build** · **History** · Preview: the old Spec tab (route `/spec`) is the single run page, and the old Build tab (route `/build`) keeps every build as History. The routes are unchanged; websites keep Plan · Build.
+- **This path applies only to skeleton Briefs** (`skeleton: 1`), where the data model is fixed at the first second. Older Briefs keep today's Spec → Approve Spec → Build flow.
+- **Quality:**
+  - the same writers (Opus), fixers, checker, recipes, component round, resolve ladder, `app:check`, generator and type check, verify and QA as today;
+  - the site map is richer than today's one sentence a page, and it is checked against the data model;
+  - nothing is skipped to save time; only the waiting is removed.
+
+## The run
+
+```
+Approve Brief ─┬─ SPEC job (spec-run, --through)                    BUILD job (pages-run, --follow), started with it
+               │  0 s   data model + workflows compiled  ──manifest──▶ waits for: manifest (entities + look),
+               │  0 s   look from the Brief                              seeded people, the site map's frame
+               │  1 s   demo rows from the Brief → seed/ → app:data
+               │  ~60 s site map FRAME (screens agent: pages, areas,  ──frame──▶ header/footer writers start (one per area)
+               │        menus, landing; checked as today)
+               │  then  MAPPERS in parallel (one per area or group):  ──map_page──▶ each mapped page → a writer at once
+               │        map_page per page                                 (pool of up to 12 Opus writers)
+               │  beside: rule planner → tests → proofs (as today)
+               │  end   spec.done marker                              ──done──▶ (all pages written) wait for spec.done →
+               │                                                          reload manifest → assemble → app:check →
+               └──────────────────────────────────────────────────────── app:gen → typecheck → verify → Preview → QA
+```
+
+### 1. The site map (studio/shared/src/screens.ts, studio/builder/src/screens.ts, prompt/spec-screens.md)
+- **The frame** is today's `set_screens` plan, checked exactly as now (zod, `checkScreens` against the generator with a stub per page). Once it is accepted, the frame (page ids, paths, areas, menus, navbar, auth, entity keys) is **frozen**: `patch_screens` may no longer add, remove or move pages or change areas or menus, because writers are already linking to them.
+- **The map of a page** is `ScreenPage.map`, written by a new tool `map_page(id, map)`:
+  - `sections` (in order): each has a `title`, `shows` (the record and the fields shown), `actions` (workflow moves and procedures), `links` (page ids) and `note`;
+  - `lead` and `empty`.
+- **`map_page` is checked deterministically**, and refused with the reason otherwise:
+  - the page exists and isn't mapped yet;
+  - the records and fields exist in the compiled data model;
+  - the actions exist and the page's roles may make them;
+  - the links name pages in the frame that the page's roles may open.
+- **Mapping in parallel:** after the frame, the run starts several **mapper** sessions (Sonnet, the screens prompt plus the frame), each mapping one group of pages: the landing and home pages first, then the area. Each `map_page` is written to `screens.json` at once.
+
+### 2. Spec runner in `--through` mode (studio/builder/src/spec-run.ts)
+- **Order:**
+  1. the data model and workflows (as now), then `mergeNeeds` and `closeCreateBypasses` at once (they ran later before);
+  2. the look from the Brief;
+  3. **write the manifest immediately**, so the Build can start;
+  4. the seed from the Brief, then `app:data`.
+- **Screens:** frame, then mappers, as in §1. `screens.json` is written on every accepted change.
+- **Tests:** the planner, binder and proofs run beside, as today. Non-blocking findings are listed and never reopen the data model (as built).
+- **`finishScreens`** may not change the frame in this mode. It only reports.
+- **End:** it writes `specs/<slug>/.spec-done.json` with `{ ok, at }` and **never** runs `app:gen`. The live app and the final generation belong to the Build.
+
+### 3. Build runner in `--follow` mode (studio/builder/src/pages-run.ts)
+- **Start:** wait (polling) for the manifest with entities and `frontend.design`, for `seed/users.json`, and for `screens.json` with a frame.
+- **Writers:** a pool of up to **12** Opus writers (today: 8 groups of about 3 pages). The chrome writers start when the frame lands; **each page joins the queue when its map lands** (recipe pages are put straight away, as today). A writer takes the next queued page; home, dashboard and record pages at medium effort, the rest at low, as today. The writer's task carries the page's map.
+- **Everything after a page is written is unchanged:** checks, fixers and autofix.
+- **Live preview and generation wait for `.spec-done.json`.** The data side writes the same manifest and uses `gen-projects/<slug>` for `app:data` and the proofs, so the Build must not run `app:gen` before then. The pages still show as sketches while they are written.
+- **The end:**
+  1. wait for all pages to be mapped and written, and for `.spec-done.json` (ok, or the run fails with the spec's reason);
+  2. **reload the manifest and `screens.json` from disk** (the data side's final backend, entity keys and menus);
+  3. `repairDemoData`, the component round, `resolveAll`, then assemble, check, `app:gen`, type check: all as today.
+
+### 4. Worker and API (studio/api)
+- **Approve Brief:** for a skeleton Brief, queue the SPEC job, mark it approved (`approvedAt`, because the Brief's approval stands for it), and give it a `through` flag.
+- **The Build is started by the Spec, not by the queue.** When the SPEC job starts, the worker creates the BUILD job (same ports, same Brief version, `frozen`), claims it and runs it **directly**, bypassing the concurrency limit, so a limit of 1 can't deadlock.
+- **Failure and stop:**
+  - a SPEC run that fails cancels its BUILD;
+  - a BUILD that is stopped or fails stops its SPEC's remaining work (the tests);
+  - Stop on either page stops both.
+- **What stays as it is:** the BUILD's verify, Preview and QA are today's code. Project status reads BUILDING while the BUILD runs.
+
+### 5. Web
+- **Approve Brief** goes to the Build page.
+- **The Spec page:** for a through run, no Approve Spec button, with a line saying "Approved with the brief · the app is being built" that links to Build. Its lanes and diagrams are as today. The Screens view shows each page's map as it lands.
+- **The Build page:** as today, with pages appearing as "Mapped" before "Writing".
+
+## As built (2026-11-19)
+
+Where the build differs from the plan above, this section is what the code does.
+
+- **The two jobs.**
+  - Brief Approve queues a SPEC that is approved as it is created (`enqueue(..., approved)`), so the worker never sees it unapproved. This holds only for a skeleton Brief with `STUDIO_THROUGH` not `off`.
+  - When the worker starts that SPEC, it passes `--through` and creates the **companion BUILD** (`jobs.startCompanion`): status RUNNING, with `ref` = the SPEC's id, the same ports and the same Brief version.
+  - The worker runs the companion at once, outside the queue, as `pages-run --follow <spec job folder>`.
+  - `ref` on a BUILD used to mean "continue that build". `continueArgs` ignores a `ref` that points at a SPEC, so both meanings live side by side.
+- **The hand-over goes through files** in the SPEC's job folder, not the database:
+  - `sitemap.done`: written by spec-run once the mapping is over;
+  - `spec.end` (`{ ok, reason?, at }`): written by the worker as soon as the spec-run process exits, before any row is saved. It is written once and never overwritten.
+- **Ending together.**
+  - A SPEC that fails or is stopped stops its BUILD.
+  - A companion BUILD that fails or is stopped stops a SPEC that is still running.
+  - The run page's Stop cancels both.
+  - Build again re-runs the whole run when the data side didn't pass, and the Build alone when it did.
+- **A rebuild never starts from the last run's files.**
+  - A Build that follows its Spec counts a file in `specs/<slug>` (the manifest, `seed/users.json`, `screens.json`) only if it was written after the Spec's `brief.json`, which the worker writes before it spawns the Spec runner.
+  - Without this rule, Build again on a built app started writing at once from the old frame and maps while the new Spec was planning its own.
+- **Who gets a map.** The mappers map only the pages a writer designs. spec-run asks `recipeFor` itself, so recipe pages (inbox, conversations, profile settings, a staff console's plain list/form/record) are never mapped and never waited on.
+  - The mappers are `STUDIO_MAPPERS` (default 10, maximum 16) Sonnet sessions, with the pages spread evenly over them.
+  - Each mapper is a `build.agent` lane (`map-N`) on the SPEC job.
+- **The writers.**
+  - `followWriters` runs up to `STUDIO_WRITERS` (default 12) Opus writers at once.
+  - Every area's header and footer goes first. Then each page goes the moment its map lands, or from its one line once the mapping is over.
+  - Home, dashboard and record pages are written alone at medium effort; other pages two per writer, from the same area, at low effort.
+  - `joinSpec` waits for `spec.end`, reloads the manifest, seed and maps from disk, checks every piece again, and only then lets the live app and `app:gen` run.
+- **The web.**
+  - For apps, the tabs read Interview · Brief · **Build** (route `/spec`) · **History** (route `/build`) · Preview.
+  - A one-run SPEC (approved before it started, or with a companion) shows `RunStage`:
+    - the avatar with one sentence;
+    - one progress tile per part: Data model, Look, Demo data, Site map, Pages, Check & launch;
+    - the agents in three collapsible groups: Pages (the writers, checker, fixer), Site map (the planner and the `map-N` mappers), Data;
+    - the ready card or the stopped panel;
+    - one Stop for both jobs.
+  - Its first tab is the website-style **Sitemap** (`SitemapView`). Each area has its menu bar and a card per page, and each card shows the best that exists of the page: its screenshot, the writer's live sketch, its mapped sections, or a skeleton of its kind. A state badge reads Mapping / Mapped / Writing · Writer N / Checking / Fixing / Ready.
+  - An older two-step SPEC keeps its page, with Sitemap in place of Screens.
+  - The Brief's Approve button reads "Approve and build" for a one-run Brief.
+
+## Verification (in the running Studio)
+1. **Unit-level:**
+   - `map_page` refuses a missing field, a missing action, a link to an unknown page, and an action the page's roles can't make;
+   - in `--through` mode the manifest is written in the first seconds;
+   - `--follow` doesn't start writing before a frame exists.
+2. **End to end in Studio:**
+   - a new project, a real interview, the prep job, then Approve Brief;
+   - **measure:** the time to the first page writer starting, the time to the last page written, and the total time to Preview;
+   - **check:** no "Approve Spec" step; both jobs pass; Preview opens with the demo data; every page in the site map is built; QA runs.
+3. **Compare** with the old flow on the same Brief: the total time, the number of pages, and the checker and QA findings.
+4. **An old Brief** without a skeleton still goes Spec → Approve Spec → Build.

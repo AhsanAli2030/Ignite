@@ -1,0 +1,671 @@
+{
+  "rules": [
+    {
+      "id": "R1",
+      "text": "Only signed-in customers can place orders; visitors can browse phones and sign up.",
+      "kind": "permission",
+      "mechanism": "capability",
+      "why": "From the brief: the shop is open to look at, but an order needs a customer account."
+    },
+    {
+      "id": "R2",
+      "text": "An order line's total is its unit price times its quantity.",
+      "kind": "computation",
+      "mechanism": "capability",
+      "why": "Each line is priced on its own before the order adds them up."
+    },
+    {
+      "id": "R3",
+      "text": "An order's subtotal is the sum of its line totals.",
+      "kind": "computation",
+      "mechanism": "capability",
+      "why": "From the brief: the order total starts from the sum of its lines."
+    },
+    {
+      "id": "R4",
+      "text": "An order total is the sum of its lines plus the delivery fee.",
+      "kind": "computation",
+      "mechanism": "capability",
+      "why": "From the brief."
+    },
+    {
+      "id": "R5",
+      "text": "A customer can cancel only their own order, and only before it ships (while it is Placed or Confirmed).",
+      "kind": "permission",
+      "mechanism": "workflow",
+      "why": "From the brief. Once a phone is on its way it can't be cancelled."
+    },
+    {
+      "id": "R6",
+      "text": "Stock cannot be negative.",
+      "kind": "validation",
+      "mechanism": "capability",
+      "why": "From the brief. A shop can't hold fewer than zero phones."
+    },
+    {
+      "id": "R7",
+      "text": "Price cannot be negative.",
+      "kind": "validation",
+      "mechanism": "capability",
+      "why": "From the brief."
+    },
+    {
+      "id": "R8",
+      "text": "Quantity ordered is at least 1.",
+      "kind": "validation",
+      "mechanism": "capability",
+      "why": "From the brief. A line for zero phones means nothing."
+    },
+    {
+      "id": "R9",
+      "text": "An order is recorded as paid at the moment it is placed. This is a demo payment, and no money is actually taken.",
+      "kind": "automation",
+      "mechanism": "capability",
+      "why": "From the brief. The app only records that payment happened, so 'Paid' is set at the same time as 'Placed'."
+    },
+    {
+      "id": "R10",
+      "text": "The owner sees every order; a customer sees only their own orders.",
+      "kind": "permission",
+      "mechanism": "capability",
+      "why": "From the brief's Orders screen. One customer's purchases are private from another."
+    },
+    {
+      "id": "R11",
+      "text": "Only the owner can add or change brands, phones, phone options, prices and stock.",
+      "kind": "permission",
+      "mechanism": "capability",
+      "why": "The owner manages the catalogue. Customers only browse it."
+    },
+    {
+      "id": "R12",
+      "text": "Only the owner moves an order on: Placed to Confirmed (only if the order has at least one line), Confirmed to Shipped (with an optional tracking number), and Shipped to Delivered.",
+      "kind": "permission",
+      "mechanism": "workflow",
+      "why": "From the brief's order lifecycle."
+    },
+    {
+      "id": "R13",
+      "text": "Cancelling an order needs a written reason.",
+      "kind": "validation",
+      "mechanism": "workflow",
+      "why": "From the brief's lifecycle (cancel needs a note), so the other side knows why."
+    },
+    {
+      "id": "R14",
+      "text": "Delivered and Cancelled orders are final, and nothing more can be done to them.",
+      "kind": "validation",
+      "mechanism": "workflow",
+      "why": "From the brief's lifecycle."
+    },
+    {
+      "id": "R15",
+      "text": "The customer is told when their order is confirmed, shipped, delivered or cancelled.",
+      "kind": "automation",
+      "mechanism": "workflow",
+      "why": "From the brief's notifications."
+    },
+    {
+      "id": "R16",
+      "text": "The owner is told when a customer places an order.",
+      "kind": "automation",
+      "mechanism": "workflow",
+      "why": "From the brief's notifications."
+    },
+    {
+      "id": "R17",
+      "text": "An order line's unit price is the phone option's price at the moment the order is placed. Later price changes don't change orders already placed.",
+      "kind": "automation",
+      "mechanism": "workflow",
+      "why": "Any shop needs this: a customer pays the price they saw, and old orders keep their amounts."
+    },
+    {
+      "id": "R18",
+      "text": "Placing an order takes the ordered quantity out of each phone option's stock. An order for more than is in stock is refused, and cancelling an order puts its quantities back into stock.",
+      "kind": "automation",
+      "mechanism": "workflow",
+      "why": "Any shop needs this: the brief keeps stock in one place, and the shop must not sell phones it doesn't have."
+    },
+    {
+      "id": "R19",
+      "text": "Phones not marked 'Listed in shop' don't appear in the shop and can't be ordered.",
+      "kind": "validation",
+      "mechanism": "workflow",
+      "why": "The phone's 'Listed in shop' switch lets the owner take a model off sale without deleting it."
+    },
+    {
+      "id": "R20",
+      "text": "Brand names, SKUs and customer emails must each be unique.",
+      "kind": "validation",
+      "mechanism": "capability",
+      "why": "From the brief's fields. Duplicates would confuse stock and accounts."
+    },
+    {
+      "id": "R21",
+      "text": "A phone option counts as running low on stock when 5 or fewer units are left, and it is then listed on the owner's Today page.",
+      "kind": "computation",
+      "mechanism": "capability",
+      "why": "The brief's dashboard shows phones running low. The threshold is set at 5 units so it can be checked."
+    },
+    {
+      "id": "R22",
+      "text": "An order is stamped with the time it was placed.",
+      "kind": "automation",
+      "mechanism": "capability",
+      "why": "From the brief's 'Placed' field, set by the app."
+    },
+    {
+      "id": "R23",
+      "text": "Every order needs a delivery address.",
+      "kind": "validation",
+      "mechanism": "capability",
+      "why": "From the brief: 'Deliver to' is required, and phones can't ship without it."
+    },
+    {
+      "id": "R24",
+      "text": "A customer's order is always placed under their own customer account.",
+      "kind": "permission",
+      "mechanism": "capability",
+      "why": "Orders belong to the customer who places them, and a customer can't order on someone else's account."
+    },
+    {
+      "id": "R25",
+      "text": "The delivery fee starts at 0.00, and only the owner can change it.",
+      "kind": "permission",
+      "mechanism": "capability",
+      "why": "From the brief (delivery fee defaults to 0). Customers can't set their own fee."
+    },
+    {
+      "id": "R26",
+      "text": "The owner can cancel any order before it ships, giving a reason.",
+      "kind": "permission",
+      "mechanism": "workflow",
+      "why": "From the brief's lifecycle: the owner may also cancel from Placed or Confirmed."
+    },
+    {
+      "id": "R27",
+      "text": "Customers sign themselves up. Owner accounts are only created by an owner.",
+      "kind": "permission",
+      "mechanism": "capability",
+      "why": "From the brief's access settings."
+    }
+  ],
+  "calculations": [
+    {
+      "id": "K1",
+      "name": "Order line total",
+      "formula": "unitPrice * quantity",
+      "examples": [
+        {
+          "given": {
+            "unitPrice": 69900,
+            "quantity": 2
+          },
+          "expect": 139800
+        },
+        {
+          "given": {
+            "unitPrice": 49900,
+            "quantity": 1
+          },
+          "expect": 49900
+        }
+      ]
+    },
+    {
+      "id": "K2",
+      "name": "Order subtotal (two lines)",
+      "formula": "line1Total + line2Total",
+      "examples": [
+        {
+          "given": {
+            "line1Total": 69900,
+            "line2Total": 59800
+          },
+          "expect": 129700
+        },
+        {
+          "given": {
+            "line1Total": 139800,
+            "line2Total": 0
+          },
+          "expect": 139800
+        }
+      ]
+    },
+    {
+      "id": "K3",
+      "name": "Order total",
+      "formula": "subtotal + shippingFee",
+      "examples": [
+        {
+          "given": {
+            "subtotal": 129700,
+            "shippingFee": 999
+          },
+          "expect": 130699
+        },
+        {
+          "given": {
+            "subtotal": 139800,
+            "shippingFee": 0
+          },
+          "expect": 139800
+        }
+      ]
+    },
+    {
+      "id": "K4",
+      "name": "Stock after an order is placed",
+      "formula": "stock - quantity",
+      "examples": [
+        {
+          "given": {
+            "stock": 10,
+            "quantity": 2
+          },
+          "expect": 8
+        },
+        {
+          "given": {
+            "stock": 1,
+            "quantity": 1
+          },
+          "expect": 0
+        }
+      ]
+    },
+    {
+      "id": "K5",
+      "name": "Stock after an order is cancelled",
+      "formula": "stock + quantity",
+      "examples": [
+        {
+          "given": {
+            "stock": 8,
+            "quantity": 2
+          },
+          "expect": 10
+        },
+        {
+          "given": {
+            "stock": 0,
+            "quantity": 1
+          },
+          "expect": 1
+        }
+      ]
+    }
+  ],
+  "journeys": [
+    {
+      "id": "J1",
+      "role": "CUSTOMER",
+      "title": "Buy a phone",
+      "steps": [
+        "Browse the shop by brand and condition",
+        "Open a phone and choose a storage and colour option",
+        "Sign up or sign in",
+        "Set the quantity and delivery address",
+        "Place the order and see it recorded as paid"
+      ],
+      "cases": [
+        "C1",
+        "C2",
+        "C3",
+        "C4",
+        "C5",
+        "C6",
+        "C7",
+        "C23",
+        "C28",
+        "C29"
+      ]
+    },
+    {
+      "id": "J2",
+      "role": "CUSTOMER",
+      "title": "Follow or cancel my order",
+      "steps": [
+        "Open my orders",
+        "Open one order to see its lines, status and tracking",
+        "Cancel it with a reason if it hasn't shipped"
+      ],
+      "cases": [
+        "C15",
+        "C16",
+        "C17",
+        "C18",
+        "C19"
+      ]
+    },
+    {
+      "id": "J3",
+      "role": "OWNER",
+      "title": "Move an order through to delivery",
+      "steps": [
+        "See orders waiting on the Today page",
+        "Confirm the order",
+        "Mark it shipped with a tracking number",
+        "Mark it delivered"
+      ],
+      "cases": [
+        "C11",
+        "C12",
+        "C13",
+        "C14",
+        "C24",
+        "C25",
+        "C26"
+      ]
+    },
+    {
+      "id": "J4",
+      "role": "OWNER",
+      "title": "Keep the catalogue, prices and stock right",
+      "steps": [
+        "Add or edit brands and phones",
+        "Add storage and colour options with price and stock",
+        "Spot options running low on the Today page and restock them"
+      ],
+      "cases": [
+        "C8",
+        "C9",
+        "C10",
+        "C20",
+        "C21",
+        "C22",
+        "C27"
+      ]
+    }
+  ],
+  "cases": [
+    {
+      "id": "C1",
+      "title": "Sara places an order for two Pixel 8s",
+      "rules": [
+        "R1",
+        "R2",
+        "R3",
+        "R4",
+        "R9",
+        "R16",
+        "R17",
+        "R18",
+        "R22",
+        "R24",
+        "R25"
+      ],
+      "kind": "happy",
+      "expect": "Signed-in Sara orders 2 of the Pixel 8 128 GB Obsidian option (price 699.00, stock 10). The order is Placed under Sara's account with one line: unit price 699.00, line total 1,398.00. Subtotal is 1,398.00, delivery fee 0.00, total 1,398.00. 'Placed' and 'Paid' are both set to the time of placing. The option's stock is now 8, and the owner is told a new order was placed."
+    },
+    {
+      "id": "C2",
+      "title": "A visitor who isn't signed in can't place an order",
+      "rules": [
+        "R1"
+      ],
+      "kind": "refusal",
+      "expect": "A visitor can browse the shop and open a phone, but placing an order is refused and they are asked to sign in or sign up. No order is created and stock is unchanged."
+    },
+    {
+      "id": "C3",
+      "title": "An unlisted phone is hidden and can't be ordered",
+      "rules": [
+        "R19"
+      ],
+      "kind": "refusal",
+      "expect": "With the iPhone 13 set to not 'Listed in shop', it does not appear in the shop. An attempt to order one of its options is refused, and its stock is unchanged."
+    },
+    {
+      "id": "C4",
+      "title": "Order with two lines and a delivery fee",
+      "rules": [
+        "R2",
+        "R3",
+        "R4"
+      ],
+      "kind": "happy",
+      "expect": "Lines: 1 × 699.00 = 699.00 and 2 × 299.00 = 598.00. Subtotal 1,297.00. After the owner sets the delivery fee to 9.99, the total is 1,306.99."
+    },
+    {
+      "id": "C5",
+      "title": "Quantity of zero is refused",
+      "rules": [
+        "R8"
+      ],
+      "kind": "refusal",
+      "expect": "An order line with quantity 0 is refused with 'Quantity must be at least 1.' and nothing is saved."
+    },
+    {
+      "id": "C6",
+      "title": "Ordering more than is in stock is refused",
+      "rules": [
+        "R18"
+      ],
+      "kind": "refusal",
+      "expect": "With 3 in stock, an order for 4 is refused. No order is created and stock stays at 3."
+    },
+    {
+      "id": "C7",
+      "title": "Ordering the last unit in stock",
+      "rules": [
+        "R18"
+      ],
+      "kind": "edge",
+      "expect": "With 1 in stock, an order for 1 is accepted and stock becomes 0."
+    },
+    {
+      "id": "C8",
+      "title": "Negative stock is refused",
+      "rules": [
+        "R6",
+        "R11"
+      ],
+      "kind": "refusal",
+      "expect": "The owner setting an option's stock to -1 is refused with 'Stock cannot be negative.' The stock stays at its old value. Setting it to 0 is accepted."
+    },
+    {
+      "id": "C9",
+      "title": "Negative price is refused",
+      "rules": [
+        "R7",
+        "R11"
+      ],
+      "kind": "refusal",
+      "expect": "The owner setting an option's price to -1.00 is refused with 'Price cannot be negative.' The price stays at its old value."
+    },
+    {
+      "id": "C10",
+      "title": "A price of zero is allowed",
+      "rules": [
+        "R7"
+      ],
+      "kind": "edge",
+      "expect": "The owner setting an option's price to 0.00 is accepted, and a line of 1 of it totals 0.00."
+    },
+    {
+      "id": "C11",
+      "title": "Owner confirms an order",
+      "rules": [
+        "R12",
+        "R15"
+      ],
+      "kind": "happy",
+      "expect": "Imran confirms Sara's Placed order. It is now Confirmed, and Sara is told 'Your order ORD-… is confirmed'."
+    },
+    {
+      "id": "C12",
+      "title": "An order with no lines can't be confirmed",
+      "rules": [
+        "R12"
+      ],
+      "kind": "refusal",
+      "expect": "Confirming a Placed order that has no lines is refused, and the order stays Placed."
+    },
+    {
+      "id": "C13",
+      "title": "Owner ships an order with a tracking number",
+      "rules": [
+        "R12",
+        "R15"
+      ],
+      "kind": "happy",
+      "expect": "Imran marks a Confirmed order shipped with tracking number 1Z999AA10123456784. It is now Shipped, the tracking number shows on the order, and Sara is told 'Your order ORD-… is on its way'."
+    },
+    {
+      "id": "C14",
+      "title": "Owner marks an order delivered",
+      "rules": [
+        "R12",
+        "R14",
+        "R15"
+      ],
+      "kind": "happy",
+      "expect": "Imran marks a Shipped order delivered. It is now Delivered, Sara is told 'Your order ORD-… was delivered', and no further moves are offered."
+    },
+    {
+      "id": "C15",
+      "title": "Customer cancels her own order before it ships",
+      "rules": [
+        "R5",
+        "R13",
+        "R15",
+        "R18"
+      ],
+      "kind": "happy",
+      "expect": "Sara cancels her Placed order for 2 Pixel 8s, giving the reason 'Found a better deal'. The order is Cancelled with that reason, the option's stock goes from 8 back to 10, and Sara is told 'Order ORD-… was cancelled'."
+    },
+    {
+      "id": "C16",
+      "title": "Customer can't cancel a shipped order",
+      "rules": [
+        "R5"
+      ],
+      "kind": "refusal",
+      "expect": "Sara trying to cancel her Shipped order is refused. The order stays Shipped and stock is unchanged."
+    },
+    {
+      "id": "C17",
+      "title": "Customer can't cancel someone else's order",
+      "rules": [
+        "R5",
+        "R10"
+      ],
+      "kind": "refusal",
+      "expect": "Sara can't see or cancel another customer's order. The attempt is refused, and that order's status is unchanged."
+    },
+    {
+      "id": "C18",
+      "title": "Cancelling without a reason is refused",
+      "rules": [
+        "R13"
+      ],
+      "kind": "refusal",
+      "expect": "Cancelling a Placed order with an empty reason is refused, and the order stays Placed."
+    },
+    {
+      "id": "C19",
+      "title": "Each customer sees only their own orders",
+      "rules": [
+        "R10"
+      ],
+      "kind": "happy",
+      "expect": "Sara's Orders list shows only Sara's orders. Imran's Orders list shows every customer's orders."
+    },
+    {
+      "id": "C20",
+      "title": "Customer can't change the catalogue",
+      "rules": [
+        "R11"
+      ],
+      "kind": "refusal",
+      "expect": "Sara trying to add a brand, edit a phone, or change an option's price or stock is refused, and nothing changes."
+    },
+    {
+      "id": "C21",
+      "title": "Duplicate SKU, brand name or email is refused",
+      "rules": [
+        "R20"
+      ],
+      "kind": "refusal",
+      "expect": "Adding a second option with an SKU that already exists is refused, as is a second brand named 'Apple' or a second customer signing up with an email already in use. Nothing is saved."
+    },
+    {
+      "id": "C22",
+      "title": "Low stock shows on the Today page",
+      "rules": [
+        "R21"
+      ],
+      "kind": "edge",
+      "expect": "An option with 5 in stock is listed as running low on Imran's Today page. An option with 6 in stock is not."
+    },
+    {
+      "id": "C23",
+      "title": "An order without a delivery address is refused",
+      "rules": [
+        "R23"
+      ],
+      "kind": "refusal",
+      "expect": "Placing an order with no delivery address is refused. No order is created and stock is unchanged."
+    },
+    {
+      "id": "C24",
+      "title": "Only the owner sets the delivery fee",
+      "rules": [
+        "R25",
+        "R4"
+      ],
+      "kind": "refusal",
+      "expect": "Sara can't change the delivery fee on her order (it stays 0.00 and the total stays 1,398.00). When Imran sets it to 9.99, the total becomes 1,407.99."
+    },
+    {
+      "id": "C25",
+      "title": "A cancelled order is final",
+      "rules": [
+        "R14"
+      ],
+      "kind": "refusal",
+      "expect": "Confirming or shipping a Cancelled order is refused, and it stays Cancelled."
+    },
+    {
+      "id": "C26",
+      "title": "Owner cancels a confirmed order",
+      "rules": [
+        "R26",
+        "R13",
+        "R15",
+        "R18"
+      ],
+      "kind": "happy",
+      "expect": "Imran cancels a Confirmed order for 1 Galaxy S24 option with the reason 'Out of stock at supplier'. The order is Cancelled, that option's stock goes up by 1, and the customer is told 'Order ORD-… was cancelled'."
+    },
+    {
+      "id": "C27",
+      "title": "A price change doesn't touch placed orders",
+      "rules": [
+        "R17"
+      ],
+      "kind": "edge",
+      "expect": "After Sara's order with unit price 699.00 × 2 is placed, Imran changes the option's price to 649.00. Sara's order still shows unit price 699.00, line total 1,398.00 and total 1,398.00. A new order for the same option uses 649.00."
+    },
+    {
+      "id": "C28",
+      "title": "Customer can only order on their own account",
+      "rules": [
+        "R24"
+      ],
+      "kind": "refusal",
+      "expect": "Sara trying to place an order under another customer's account is refused. Orders she places always belong to Sara."
+    },
+    {
+      "id": "C29",
+      "title": "A customer signs up; owners can't",
+      "rules": [
+        "R27"
+      ],
+      "kind": "happy",
+      "expect": "A visitor signs up as a customer, gets a customer profile with their name and email, and lands on the Shop. Self sign-up never creates an owner account: only Imran can create one."
+    }
+  ]
+}

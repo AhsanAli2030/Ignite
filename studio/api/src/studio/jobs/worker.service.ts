@@ -7,7 +7,7 @@ import { BUILDER_ENTRY, CRAWL, PAGES_ENTRY, REPO, SPECS, SPEC_ENTRY, buildSkipEn
 import { PreviewService } from '../preview.service';
 import { killGroup, listening, spawnGroup, waitHttp, type Running } from '../proc';
 import { SettingsService, type Limits } from '../settings.service';
-import { LOOK_REQUEST, briefSchema, type Brief, type JobEvent, type LiveJobEvent, type ModelSpend, type PhaseKey, type StopKind, type TokenTotals } from '../shared';
+import { LOOK_REQUEST, briefSchema, demoKey, lookKey, type Brief, type JobEvent, type LiveJobEvent, type ModelSpend, type PhaseKey, type StopKind, type TokenTotals } from '../shared';
 import { SiteRun, SiteWorker } from '../site/site-worker';
 import { UsageService } from '../usage.service';
 import { JobsService } from './jobs.service';
@@ -36,6 +36,8 @@ class Run {
   readonly startedAt = Date.now();
   /** A change's answer to the person (its `reply` event). */
   reply = '';
+  /** A Build that follows its Spec (one run from Approve): the Spec job's folder, where its progress lands. */
+  follow: string | null = null;
   constructor(
     readonly id: string, readonly projectId: string, readonly slug: string, readonly brief: Brief, readonly webPort: number, readonly apiPort: number, readonly limits: Limits,
     readonly kind: 'SPEC' | 'BUILD' | 'CHANGE' | 'LOOK' = 'BUILD', readonly prompt: string | null = null,
@@ -208,9 +210,11 @@ export class WorkerService implements OnModuleInit, OnApplicationShutdown {
       writeFileSync(path.join(jobDir(run.id), 'brief.json'), JSON.stringify(run.brief, null, 2));
 
       // an approved spec with its look: the page writers, several at once, each page checked as it lands — or, continuing
-      // a stopped build (`ref`), only what it hadn't finished
-      const pages = this.writesPages(run);
-      await this.builder(run, 'build', undefined, pages ? PAGES_ENTRY : BUILDER_ENTRY, pages ? await this.continueArgs(run) : []);
+      // a stopped build (`ref`), only what it hadn't finished. Following its Spec (one run), the writers start while the
+      // Spec still works: each page the moment its map is ready
+      const pages = !!run.follow || this.writesPages(run);
+      const extra = pages ? [...(run.follow ? ['--follow', run.follow] : []), ...(await this.continueArgs(run))] : [];
+      await this.builder(run, 'build', undefined, pages ? PAGES_ENTRY : BUILDER_ENTRY, extra);
       await this.verify(run);
       // a complex app's main journeys are played through its screens after Ready, in the background check below
       // (they still run, and what they find is shown on the Build page; they no longer hold the app back)
@@ -228,6 +232,9 @@ export class WorkerService implements OnModuleInit, OnApplicationShutdown {
       await this.emit(run, { type: 'error', message, phase: run.phase });
       // why it stopped, honestly, and whether it can continue from here (what it accepted is kept in its job folder)
       const kind: StopKind = run.cancelled ? (run.stopKind ?? 'user') : e instanceof BuildStop ? e.kind : 'crash';
+      // a Build that follows its Spec (one run) ends the run: a Spec still at work stops with it (Build again starts both)
+      const spec = run.follow && run.ref ? this.runs.get(run.ref) : undefined;
+      if (spec instanceof Run && spec.current && !spec.cancelled) this.stop(spec, cancelled ? 'Cancelled by you' : `The pages stopped: ${message.slice(0, 200)}`, kind);
       const r = resumeInfo({ id: run.id, kind: 'BUILD', status: cancelled ? 'CANCELLED' : 'FAILED', startedAt: new Date(run.startedAt) }, run.slug, true);
       await this.emit(run, {
         type: 'done', ok: false, gaps: [],
@@ -274,18 +281,24 @@ export class WorkerService implements OnModuleInit, OnApplicationShutdown {
       const problem = claudeProblem();
       if (problem) throw new BuildStop(problem, 'Not started: Claude access isn’t set up.', 'setup');
       const dir = jobDir(run.id);
-      // a new spec takes the Brief's look: when it is still being designed, it is waited for, then read with the Brief
-      const brief = run.prompt ? run.brief : await this.briefWithLook(run);
+      // never waits: the Brief as it is now (with its look and demo rows when they are ready), and the job still making
+      // them, which the Spec follows lane by lane while everything else starts at once
+      const { brief, prep } = run.prompt ? { brief: run.brief, prep: null } : await this.briefAndPrep(run);
       writeFileSync(path.join(dir, 'brief.json'), JSON.stringify(brief, null, 2));
+      // approved with its Brief: one run — the Build follows this Spec from its first second, page by page
+      const oneRun = !run.prompt && !!(await this.prisma.buildJob.findUnique({ where: { id: run.id }, select: { approvedAt: true } }))?.approvedAt;
       const args = [
         SPEC_ENTRY, '--job', run.id, '--slug', run.slug, '--brief', path.join(dir, 'brief.json'), '--dir', dir,
         '--web-port', String(run.webPort), '--api-port', String(run.apiPort), '--max-cost', String(Math.max(1, run.limits.costUsd)),
+        ...(prep ? ['--prep', prep] : []),
+        ...(oneRun ? ['--through'] : []),
       ];
       if (run.prompt === LOOK_REQUEST) args.push('--mode', 'look');
       else if (run.prompt) {
         writeFileSync(path.join(dir, 'change.md'), run.prompt);
         args.push('--mode', 'edit', '--prompt', path.join(dir, 'change.md'));
       }
+      if (oneRun) await this.startCompanion(run, brief, dir);
       run.stderr = [];
       run.current = spawnGroup('bun', args, {
         cwd: REPO,
@@ -303,11 +316,20 @@ export class WorkerService implements OnModuleInit, OnApplicationShutdown {
         throw new BuildStop(code === 2 ? 'The spec still has problems after its fix rounds.' : `The spec run stopped unexpectedly (exit ${code})${tail ? `: ${tail}` : '.'}`,
           code === 2 ? 'Stopped: the checker still finds problems. Ask for a change, or build the spec again.' : undefined);
       }
-      await this.emit(run, { type: 'done', ok: true, summary: run.prompt ? 'The change is in the spec, checked and seeded.' : 'The data model and workflows are written, checked and seeded. Review them, then approve the spec to build the app.', gaps: [] });
+      // its Build goes on at once: what it waits for is on disk, not in the job's rows
+      this.endSpec(run, true);
+      await this.emit(run, {
+        type: 'done', ok: true, gaps: [],
+        summary: run.prompt ? 'The change is in the spec, checked and seeded.'
+          : oneRun ? 'The data model, workflows, look, demo data and site map are ready and checked; the pages are being built from them.'
+          : 'The data model and workflows are written, checked and seeded. Review them, then approve the spec to build the app.',
+      });
       await this.jobs.finish(run.id, 'PASSED');
     } catch (e) {
       const cancelled = run.cancelled && run.reason === 'Cancelled by you';
       const message = run.cancelled ? run.reason : e instanceof BuildStop ? e.message : `Studio hit an unexpected error: ${(e as Error).message}`;
+      // its Build stops at once, before the rows are written (a slow database never keeps it waiting)
+      this.endSpec(run, false, message);
       if (!(e instanceof BuildStop) && !run.cancelled) this.log.error((e as Error).stack ?? String(e));
       await this.emit(run, { type: 'error', message, phase: run.phase });
       await this.emit(run, { type: 'done', ok: false, summary: e instanceof BuildStop && e.summary ? e.summary : cancelled ? 'Cancelled before it finished.' : `Stopped during “${run.phase}”.`, gaps: [] });
@@ -319,17 +341,51 @@ export class WorkerService implements OnModuleInit, OnApplicationShutdown {
   }
 
   /**
-   * The Brief this spec is written from, with its look: a look job still running for the project is waited for (the
-   * Spec page says so), then the Brief is read again, since the look is saved into it when that job ends.
+   * The Build of a one-run Spec: created running (on the Spec's ports and Brief, `ref` = the Spec) and started at once,
+   * outside the queue, following the Spec's folder — its pages are written as their maps land, and the app is
+   * generated after the Spec ends. A Build that can't be made leaves the Spec as it is (it can still be approved).
    */
-  private async briefWithLook(run: Run): Promise<Brief> {
-    const pending = () => this.prisma.buildJob.findFirst({ where: { projectId: run.projectId, kind: 'LOOK', status: { in: ['QUEUED', 'RUNNING'] } } });
-    if (await pending()) {
-      await this.emit(run, { type: 'lane', lane: 'look', state: 'working', text: 'Finishing the look from your brief' });
-      for (let i = 0; i < 20 * 60 && (await pending()) && !run.cancelled; i++) await new Promise((r) => setTimeout(r, 1000));
+  private async startCompanion(spec: Run, brief: Brief, dir: string): Promise<void> {
+    try {
+      const row = await this.jobs.startCompanion(spec.id);
+      const b = new Run(row.id, spec.projectId, spec.slug, brief, row.webPort, row.apiPort, await this.settings.limits(), 'BUILD', null, true, spec.id, null);
+      b.follow = dir;
+      this.runs.set(row.id, b);
+      void this.execute(b).finally(() => this.runs.delete(row.id));
+      await this.emit(spec, { type: 'note', text: `Build #${row.number} follows this run: each page is written as soon as its map is ready` });
+    } catch (e) {
+      this.log.warn(`the build of ${spec.slug} couldn't start beside its spec: ${(e as Error).message}`);
     }
+  }
+
+  /**
+   * A one-run Spec has ended: its Build reads `spec.end` (it generates the app only after it), and one that failed or
+   * was stopped ends its Build too.
+   */
+  private endSpec(spec: Run, ok: boolean, reason?: string) {
+    const file = path.join(jobDir(spec.id), 'spec.end');
+    // said once: a row that fails to save after a passed Spec never turns it into a stopped one under its Build
+    if (existsSync(file)) return;
+    try {
+      writeFileSync(file, `${JSON.stringify({ ok, ...(reason ? { reason: reason.slice(0, 300) } : {}), at: new Date().toISOString() })}\n`);
+    } catch { /* the folder is gone */ }
+    if (ok) return;
+    const build = [...this.runs.values()].find((r) => r instanceof Run && r.kind === 'BUILD' && r.ref === spec.id);
+    if (build instanceof Run) this.stop(build, spec.cancelled && spec.reason === 'Cancelled by you' ? 'Cancelled by you' : `The data side stopped: ${(reason ?? 'see the spec').slice(0, 200)}`, spec.stopKind ?? 'unresolved');
+  }
+
+  /**
+   * The Brief this spec is written from, with its look and demo rows when they are ready, and the job still preparing
+   * them (a running LOOK job), which the Spec follows lane by lane instead of waiting for it.
+   */
+  private async briefAndPrep(run: Run): Promise<{ brief: Brief; prep: string | null }> {
     const row = await this.prisma.brief.findUnique({ where: { projectId_version: { projectId: run.projectId, version: (await this.prisma.buildJob.findUnique({ where: { id: run.id }, select: { briefVersion: true } }))!.briefVersion } } });
-    return row ? briefSchema.parse(row.data) : run.brief;
+    const brief = row ? briefSchema.parse(row.data) : run.brief;
+    const prep = await this.prisma.buildJob.findFirst({ where: { projectId: run.projectId, kind: 'LOOK', status: { in: ['QUEUED', 'RUNNING'] } } });
+    if (!prep) return { brief, prep: null };
+    // one that hasn't started does nothing the Spec can't do itself, at once
+    if (prep.status === 'QUEUED') { await this.cancel(prep.id); return { brief, prep: null }; }
+    return { brief, prep: jobDir(prep.id) };
   }
 
   /* ---------- a LOOK: the app's look, designed for its Brief before Approve ---------- */
@@ -367,7 +423,12 @@ export class WorkerService implements OnModuleInit, OnApplicationShutdown {
       const rows = await this.prisma.brief.findMany({ where: { projectId: run.projectId, version: { gte: (await this.prisma.buildJob.findUnique({ where: { id: run.id }, select: { briefVersion: true } }))!.briefVersion } } });
       for (const row of rows) {
         const data = row.data as Record<string, unknown> & { demo?: Record<string, unknown> };
-        await this.prisma.brief.update({ where: { id: row.id }, data: { data: { ...data, ...(look ? { look } : {}), ...(seed ? { demo: { ...(data.demo ?? {}), seed } } : {}) } as never } });
+        // only into a Brief they were made for: one that changed since (answers came in) gets its own from the next job
+        const parsed = briefSchema.parse(data);
+        const fitsLook = !!look && look.key === lookKey(parsed);
+        const fitsSeed = !!seed && seed.briefKey === demoKey(parsed);
+        if (!fitsLook && !fitsSeed) continue;
+        await this.prisma.brief.update({ where: { id: row.id }, data: { data: { ...data, ...(fitsLook ? { look } : {}), ...(fitsSeed ? { demo: { ...(data.demo ?? {}), seed } } : {}) } as never } });
       }
       const made = [look ? 'the look' : '', seed ? 'the demo data' : ''].filter(Boolean).join(' and ');
       await this.emit(run, { type: 'done', ok: true, summary: `${made.charAt(0).toUpperCase()}${made.slice(1)} ${look && seed ? 'are' : 'is'} ready in the brief.`, gaps: [] });
@@ -381,6 +442,10 @@ export class WorkerService implements OnModuleInit, OnApplicationShutdown {
     } finally {
       clearTimeout(deadline);
       this.usage.clearPending(run.id);
+      // a Spec following this job knows it is over, whatever it made
+      try { writeFileSync(path.join(jobDir(run.id), 'prep.end'), new Date().toISOString()); } catch { /* the folder is gone */ }
+      // the Brief may have changed while it worked (answers came in): what no longer fits is made again
+      void this.jobs.prepareLook({ id: run.projectId, slug: run.slug, kind: 'APP' }).catch((e) => this.log.warn(`brief prep for ${run.slug}: ${(e as Error).message}`));
     }
   }
 

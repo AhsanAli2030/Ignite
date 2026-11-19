@@ -229,9 +229,12 @@ export class ProjectsController {
     return saved;
   }
 
-  /** The interview is done: the look is designed for the Brief, so Approve finds it ready. */
+  /**
+   * After every interview run that leaves a Brief (questions on screen, or done): the look and the demo data are made for
+   * it now, while the person answers, so Approve finds them ready; what the answers change is made again afterwards.
+   */
   private async lookAfter(p: ProjectRow) {
-    if ((await this.projects.interviewState(p)) !== 'done') return;
+    if (!['asking', 'done'].includes((await this.projects.interviewState(p)) ?? '')) return;
     await this.jobs.prepareLook(p).catch((e) => this.log.warn(`look for ${p.slug}: ${(e as Error).message}`));
   }
 

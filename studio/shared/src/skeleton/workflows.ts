@@ -27,6 +27,17 @@ function inputOf(i: BriefInput): Record<string, unknown> {
   }
 }
 
+/**
+ * A move's or an action's own steps around the row it creates: what looks things up and checks them first (the create
+ * reads what they found — "the pickup day chosen, if it's open"), then the create, then whatever uses the created row
+ * (`$made`). As the person describing it means it, whichever order the keys were written in.
+ */
+function arranged(create: Record<string, unknown> | null, does: unknown[]): unknown[] {
+  if (!create) return does;
+  const usesMade = (s: unknown) => /"\$made\b/.test(JSON.stringify(s));
+  return [...does.filter((s) => !usesMade(s)), create, ...does.filter(usesMade)];
+}
+
 /** The alias of the last row a step list creates (`{ create, as }`): what the action gives back. */
 function madeBy(steps: unknown[] | undefined): string | undefined {
   const made = (steps ?? []).filter((x): x is { create: string; as: string } => !!x && typeof x === 'object' && typeof (x as { create?: unknown }).create === 'string' && typeof (x as { as?: unknown }).as === 'string');
@@ -131,8 +142,7 @@ export function compileWorkflows(b: Brief, entities: RawEntity[]): Record<string
       const set = { ...(stamp ? { [stamp]: '$now' } : {}), ...(m.needsNote ? { stateNote: '$note' } : {}) };
       const effects = [
         ...(Object.keys(set).length ? [{ set }] : []),
-        ...(m.creates ? [{ create: modelName(m.creates.record), data: withMe(m.creates.data, me) }] : []),
-        ...((m.does ?? []).map((s) => withMe(s, me))),
+        ...arranged(m.creates ? { create: modelName(m.creates.record), data: withMe(m.creates.data, me), as: 'made' } : null, (m.does ?? []).map((s) => withMe(s, me))),
         ...notifyOf(r, m.notify, titleOf(r, m.say, stateLabel.get(to) ?? m.label)),
       ];
       return {
@@ -171,8 +181,7 @@ export function compileWorkflows(b: Brief, entities: RawEntity[]): Record<string
     const pre = { ...(where.length ? { where } : {}), ...(exists.length ? { exists } : {}), ...((a.pre as Record<string, unknown> | undefined) ?? {}) };
     const made = a.creates ? recordOf(a.creates.record) : undefined;
     const steps = [
-      ...(a.creates ? [{ create: modelName(a.creates.record), data: withMe(a.creates.data, me), as: 'made' }] : []),
-      ...((a.does ?? []).map((s) => withMe(s, me))),
+      ...arranged(a.creates ? { create: modelName(a.creates.record), data: withMe(a.creates.data, me), as: 'made' } : null, (a.does ?? []).map((s) => withMe(s, me))),
       ...notifyOf(r ?? made, a.notify, withRef(r, a.say ?? a.label), r ? '$row' : '$made'),
     ];
     return {

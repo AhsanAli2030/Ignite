@@ -28,7 +28,7 @@ import { tool } from '@anthropic-ai/claude-agent-sdk';
 import { z } from 'zod';
 import {
   adminOf, adminRole, authOf, baseTables, briefSchema, deriveContract, demoKey, lookKey, manifestRole, mentionsAdmin, modelName, seedKey, workflowKey,
-  type AppAuth, type Brief, type BriefLook, type Contract, type DesignSource, type DesignTokens, type LaneKey, type LaneState, type RawEntity, type RawField, type RawRole, type RawWorkflow, type ScreensPlan,
+  type AppAuth, type Brief, type BriefLook, type Contract, type ScreenPage, type DesignSource, type DesignTokens, type LaneKey, type LaneState, type RawEntity, type RawField, type RawRole, type RawWorkflow, type ScreensPlan,
 } from 'studio-shared';
 import { BackendSchema, DesignSchema, EntitySchema, FrontendSchema, ViewNodeSchema, WorkflowFileSchema } from '../../../tools/modctl/src/app/schema.ts';
 import { codeProblems } from '../../../tools/modctl/src/app/code-modules.ts';
@@ -52,8 +52,10 @@ import { mergeScopes, ownedByOf, ownershipScopes, type RoleScope } from './owner
 import { behaviourExample, briefElements, dataPack, designPack, workflowPack } from './pack.ts';
 import { partialJson } from './partial-json.ts';
 import { contrastProblems, lookIssues, paletteOf, pinDrawnVariants, recentHueBands, takenLooks } from './distinct.ts';
-import { checkScreens, readScreens, screensAgent, screensTask, writeScreens, type ScreensCtx } from './screens.ts';
+import { checkScreens, planManifest, readScreens, screensAgent, screensTask, writeScreens, type ScreensCtx } from './screens.ts';
+import { recipeFor, type RecipeFlow } from './recipes.ts';
 import { compileBrief } from './skeleton-check.ts';
+import { mapSite } from './sitemap.ts';
 
 const MODEL = 'claude-sonnet-5-5'; // the user chose Sonnet 5.5 for the Spec stage: fast, structured work
 // the look is the most visible part of an app: Opus 5.5 designed it in the build, and still does, here —
@@ -75,7 +77,12 @@ const RESERVED_FIELDS = new Set(['id', 'state', 'createdAt', 'updatedAt', 'creat
 /* ---------- arguments ---------- */
 
 /** `look`: only a new look ("Try another look"); the data model, workflows, screens and demo data stay as they are. */
-type Args = { job: string; slug: string; brief: string; dir: string; webPort: number; apiPort: number; mode: 'build' | 'edit' | 'look' | 'prove' | 'prelook'; prompt?: string; maxCost: number; specRoot?: string };
+/**
+ * `through`: approved with the Brief (one run, no Approve Spec): a Build follows this run (pages-run --follow), so the
+ * manifest goes on disk as soon as it can, the site map's frame stays as it was once mapping starts, and every page's
+ * map lands in screens.json the moment it passes; `sitemap.done` in the job folder says the mapping is over.
+ */
+type Args = { job: string; slug: string; brief: string; dir: string; webPort: number; apiPort: number; mode: 'build' | 'edit' | 'look' | 'prove' | 'prelook'; prompt?: string; maxCost: number; specRoot?: string; prep?: string; through?: boolean };
 
 function fail(msg: string, code = 1): never {
   log(`✗ ${msg}`);
@@ -93,7 +100,7 @@ function parseArgs(argv: string[]): Args {
   const a: Args = {
     job: need('job'), slug: need('slug'), brief: need('brief'), dir: need('dir'),
     webPort: Number(need('web-port')), apiPort: Number(need('api-port')),
-    mode, prompt: get('prompt'), maxCost: Number(get('max-cost') ?? 8),
+    mode, prompt: get('prompt'), maxCost: Number(get('max-cost') ?? 8), prep: get('prep'), through: argv.includes('--through'),
   };
   if (!/^[a-z][a-z0-9]*$/.test(a.slug)) fail(`--slug must be one lowercase word (got ${a.slug})`);
   if (mode === 'edit' && !a.prompt) fail('--mode edit needs --prompt <file>');
@@ -672,9 +679,14 @@ function screensTools(a: Args, brief: Brief): AnyTool[] {
   return screensAgent(ROOT, screensCtx(a, brief), { onPlan: setScreens, start: spec.screens }).tools.filter((t) => ['set_screens', 'patch_screens'].includes((t as { name: string }).name));
 }
 
+/** A Build follows this run (--through): the slug whose screens.json it reads, written the moment the plan changes. */
+let throughSlug: string | null = null;
+
 function setScreens(plan: ScreensPlan) {
   spec.screens = plan;
   emit({ type: 'spec.screens', plan });
+  // the frame (and each page's map after it) reaches the Build at once, not at the next check round
+  if (throughSlug) writeScreens(ROOT, throughSlug, plan);
   lane('screens', 'working', `${plan.pages.length} pages · ${Object.keys(plan.surfaces).length} area${Object.keys(plan.surfaces).length === 1 ? '' : 's'}`);
 }
 
@@ -876,7 +888,7 @@ async function seed(a: Args, brief: Brief, final: boolean) {
   // the names and titles come from seed/names.json, which the namer fills for whatever is new
   // a demo administrator only when the brief has one
   // the demo rows the Brief already has, made for exactly this data model: loaded as they are
-  if (a.mode === 'build' && rowsFromBrief(a, brief, final)) return true;
+  if (a.mode === 'build' && (await rowsFromBrief(a, brief, final))) return true;
   const autoseed = () => cli(['app:autoseed', a.slug, '--json', `--volume=${brief.demo.volume}`, `--people=${peopleFile}`, `--admin=${spec.admin ? 'yes' : 'no'}`, `--spec=${specDir(a)}`]);
   // the Brief's own demo words first; the namer writes only what they leave out (a field still on the generic lists)
   namesFromBrief(a, brief);
@@ -898,6 +910,23 @@ async function seed(a: Args, brief: Brief, final: boolean) {
   return true;
 }
 
+/** The demo rows the job preparing the Brief made, once they landed (followed with --prep). */
+let prepRows: Brief['demo']['seed'] | null = null;
+
+/**
+ * A file the job still preparing the Brief writes (`--prep <its folder>`), as soon as it is there: null when that job
+ * ended without it, or after `ms`. The Spec never waits for the job, only for the one thing it follows this way.
+ */
+async function fromPrep(a: Args, file: string, ms = 8 * 60_000): Promise<unknown> {
+  if (!a.prep) return null;
+  const at = path.join(a.prep, file);
+  for (const end = Date.now() + ms; Date.now() < end && !abort.signal.aborted; await new Promise((r) => setTimeout(r, 1000))) {
+    if (existsSync(at)) return readJson(at);
+    if (existsSync(path.join(a.prep, 'prep.end'))) return existsSync(at) ? readJson(at) : null;
+  }
+  return null;
+}
+
 /** What the last seeding made (for the Brief's demo data). */
 let lastSeed: { counts: Record<string, number>; rows: number; people: number; logins: unknown[]; skipped: Record<string, string> } | null = null;
 
@@ -909,8 +938,13 @@ const currentSeedKey = (brief: Brief) =>
  * The Brief's demo rows (made when its interview finished), when they were made for this very data model: written to
  * seed/ and loaded as they are — no generator, no namer. False when there are none or the data model has changed since.
  */
-function rowsFromBrief(a: Args, brief: Brief, final: boolean): boolean {
-  const s = brief.demo.seed;
+async function rowsFromBrief(a: Args, brief: Brief, final: boolean): Promise<boolean> {
+  // the Brief's rows, or the ones the job still preparing the Brief is making (followed until they land, or it ends)
+  if (!brief.demo.seed && a.prep && !prepRows) {
+    lane('seed', 'working', 'Finishing the demo data from your brief');
+    prepRows = (await fromPrep(a, 'demo.out.json')) as Brief['demo']['seed'] | null;
+  }
+  const s = brief.demo.seed ?? prepRows ?? undefined;
   if (!s) return false;
   if (s.key !== currentSeedKey(brief)) { log('demo rows from the brief: the data model differs from the one they were made for — making them again'); return false; }
   const dir = path.join(specDir(a), 'seed');
@@ -1223,6 +1257,56 @@ async function proveLogic(a: Args, round: number): Promise<Issue[]> {
  * The screens plan against the final data model: checked again, and sent back to the agent that wrote it while
  * it has problems (at most SCREENS_ROUNDS). With no plan that checks, the build plans the screens first.
  */
+/**
+ * The site map, page by page: mappers in parallel (sitemap.ts), each map checked against the data model, the workflows
+ * and the frame, put into the plan and shown on the Screens tab the moment it passes.
+ */
+async function mapPages(a: Args) {
+  if (!spec.screens) {
+    markSitemap(a, { frame: false, mapped: 0, total: 0 });
+    return;
+  }
+  // the pages a writer designs are mapped; the ones the Build writes straight from the plan (recipes.ts: an inbox, the
+  // conversations, a profile's settings, a staff console's plain list, form and record) need no map. Asked of recipeFor
+  // itself, so the two never disagree (a customer's own list or record is a writer's, and gets its map)
+  const plan = spec.screens;
+  const base = planManifest(manifestOf(a, briefNow), plan, []);
+  const flows = [...spec.workflows.values()].filter((w) => w.kind === 'stateMachine' && w.subject && Array.isArray(w.states)) as unknown as RecipeFlow[];
+  const designed = (p: ScreenPage) => {
+    try {
+      return !recipeFor(p, { plan, manifest: base, flows, axes: {} });
+    } catch {
+      return true;
+    }
+  };
+  const total = plan.pages.filter(designed).length;
+  const started = Date.now();
+  lane('screens', 'working', `Mapping ${total} pages, several at once`);
+  emit({ type: 'note', text: `Site map: ${total} of ${plan.pages.length} pages designed by a writer, each mapped section by section, several mappers at once` });
+  const n = await mapSite({
+    brief: briefNow, plan: spec.screens, entities: [...spec.entities.values()], workflows: [...spec.workflows.values()],
+    onMap: (id, map) => {
+      if (!spec.screens) return;
+      setScreens({ ...spec.screens, pages: spec.screens.pages.map((p) => (p.id === id ? { ...p, map } : p)) });
+      writeScreens(ROOT, a.slug, spec.screens);
+    },
+    onProgress: (done, all) => lane('screens', 'working', `Mapping pages — ${done} of ${all} mapped`),
+    // each mapper on the Build page's agents: what it maps, then how many it mapped
+    onLane: (l) => emit({ type: 'build.agent', id: l.id, label: l.label, model: 'Sonnet 5.5', state: l.state, text: l.text }),
+    only: designed,
+  });
+  log(`site map: ${n} of ${total} pages mapped in ${Math.round((Date.now() - started) / 1000)} s`);
+  // one run: the frame never changes after this (finishScreens only reports), so the site map is done the moment it is mapped
+  lane('screens', a.through ? 'done' : 'working', `${n} of ${total} pages mapped`);
+  markSitemap(a, { frame: true, mapped: n, total });
+}
+
+/** The mapping is over (a Build following this run writes the pages still without a map from their one-line `about`). */
+function markSitemap(a: Args, at: { frame: boolean; mapped: number; total: number }) {
+  if (!a.through) return;
+  writeFileSync(path.join(a.dir, 'sitemap.done'), `${JSON.stringify({ ...at, at: new Date().toISOString() })}\n`);
+}
+
 async function finishScreens(a: Args, brief: Brief, agent: Agent | null) {
   if (!spec.screens) {
     lane('screens', 'failed', 'Planned when it builds');
@@ -1231,6 +1315,11 @@ async function finishScreens(a: Args, brief: Brief, agent: Agent | null) {
   for (let round = 0; ; round++) {
     const { problems } = checkScreens(spec.screens, screensCtx(a, brief));
     if (!problems.length) break;
+    // pages are being written from this plan (--through): it stays as it is, and the Build's own checks meet what's left
+    if (a.through) {
+      log(`screens: ${problems.length} problem(s) with the final data model, left to the build's checks: ${problems.slice(0, 3).join(' · ')}`);
+      break;
+    }
     if (!agent || round >= SCREENS_ROUNDS) {
       log(`screens: ${problems.length} problem(s) left: ${problems.slice(0, 3).join(' · ')}`);
       spec.screens = null;
@@ -1293,8 +1382,7 @@ async function prepareDemo(a: Args, brief: Brief): Promise<boolean> {
 }
 
 /** The Brief's look when it was made for the Brief as it is now and still checks; null otherwise (it is designed afresh). */
-function usableBriefLook(brief: Brief): BriefLook | null {
-  const l = brief.look;
+function usableBriefLook(brief: Brief, l: BriefLook | null | undefined = brief.look): BriefLook | null {
   if (!l) return null;
   if (l.key !== lookKey(brief)) { log('brief look: the brief changed since it was designed — designing it again'); return null; }
   const r = LookSchema.safeParse({ theme: l.theme, brand: l.brand, design: l.design });
@@ -1323,6 +1411,9 @@ function applyBriefLook(a: Args, l: BriefLook) {
 
 /** One of each tool by name: the schema and workflow sets both carry report_gap, and the SDK refuses a name twice. */
 const uniqueTools = (tools: AnyTool[]) => tools.filter((t, i) => tools.findIndex((x) => x.name === t.name) === i);
+
+/** The Brief this run is for (the mappers read its app, roles and rules). */
+let briefNow: Brief;
 
 /** The Spec ran from the Brief's skeleton (compiled), not from the schema and workflows agents. */
 let compiledPath = false;
@@ -1397,12 +1488,14 @@ async function main() {
   const a = parseArgs(process.argv.slice(2));
   // preparing a Brief writes nothing into specs/: its spec (look direction, data model, demo rows) lives in the job
   if (a.mode === 'prelook') a.specRoot = path.join(a.dir, 'spec');
+  if (a.through && a.mode === 'build') throughSlug = a.slug;
   setMaxCost(a.maxCost);
   const problem = authProblem();
   if (problem) fail(problem);
   let brief: Brief;
   try {
     brief = briefSchema.parse(JSON.parse(readFileSync(a.brief, 'utf8')));
+    briefNow = brief;
   } catch (e) {
     return fail(`the brief at ${a.brief} isn't a valid Brief: ${(e as Error).message.slice(0, 200)}`);
   }
@@ -1449,9 +1542,7 @@ async function main() {
   // it; only the look and the screens' navigation wait for it
   // the Brief's own look, designed when its interview finished: used as it is while it still fits the Brief
   const briefLook = a.mode === 'build' ? usableBriefLook(brief) : null;
-  const prepared = briefLook
-    ? Promise.resolve({ designLook: async () => applyBriefLook(a, briefLook), designSeed: briefLook.direction.seed as unknown as DesignSeed })
-    : (a.mode === 'build' || a.mode === 'prelook' ? matchAppLook(a.slug, brief) : Promise.resolve(null)).then((match) => {
+  const afresh = () => (a.mode === 'build' || a.mode === 'prelook' ? matchAppLook(a.slug, brief) : Promise.resolve(null)).then((match) => {
     const reuse = match?.chosen ?? null;
     if (match?.considered) log(`app design library: ${reuse ? `reusing ${reuse.look.id} (${reuse.score}/10): ${reuse.why}` : `nothing reached the bar (closest ${match.closest}/10, ${match.considered} considered)`}`);
     const drawn = drawSeed(
@@ -1505,7 +1596,27 @@ async function main() {
     };
     return { designLook, designSeed };
   });
-  const designLook = () => prepared.then((p) => p.designLook());
+  type Prepared = { designLook: () => Promise<unknown>; designSeed: DesignSeed };
+  // the look made for the Brief; else the one the job preparing the Brief is still making — its direction (what the
+  // screens plan from) lands in seconds, the look itself when its designer is done; else designed here, as before
+  const followPrep = async (): Promise<Prepared> => {
+    const drawn = (await fromPrep(a, path.join('spec', a.slug, 'look.json'), 3 * 60_000)) as { seed?: DesignSeed } | null;
+    if (!drawn?.seed) { log('look: the job preparing the brief drew no direction — designing it here'); return afresh(); }
+    return {
+      designSeed: drawn.seed,
+      designLook: async () => {
+        lane('look', 'working', 'Finishing the look from your brief');
+        const made = usableBriefLook(brief, (await fromPrep(a, 'look.out.json')) as BriefLook | null);
+        if (made) return applyBriefLook(a, made);
+        log('look: the job preparing the brief made none that fits — designing it here');
+        return (await afresh()).designLook();
+      },
+    };
+  };
+  const prepared: Promise<Prepared> = briefLook
+    ? Promise.resolve({ designLook: async () => applyBriefLook(a, briefLook), designSeed: briefLook.direction.seed as unknown as DesignSeed })
+    : a.mode === 'build' && a.prep ? followPrep() : afresh();
+  const designLook = (): Promise<void> => prepared.then(async (p) => { await p.designLook(); });
   // what an edit or a new look starts from, so the Spec page shows the spec as it is
   const snapshot = () => {
     const look = spec.look ? designTokens(ROOT, spec.look.design, spec.look.theme as { font?: string }) : null;
@@ -1673,6 +1784,16 @@ async function main() {
     // the screens: planned from the data model and the workflows, beside the demo data and the check
     mergeNeeds();
     closeCreateBypasses();
+    // a Build follows this run: the manifest is on disk the moment the data model and the look are, so its writers can
+    // start on the first mapped page (the check rounds write it again as before)
+    if (a.through) {
+      writeSpec(a, brief, true);
+      void lookRun.then(() => {
+        if (!spec.look) return;
+        writeSpec(a, brief, true);
+        log('through: the data model and the look are on disk for the Build');
+      });
+    }
     const agent = screensAgent(ROOT, screensCtx(a, brief), {
       onPlan: setScreens,
       onDraft: (pages) => sendDraft('screens', 'draft', pages, String(pages.length)),
@@ -1683,7 +1804,9 @@ async function main() {
     const { designSeed } = await prepared;
     screensRun = run(agent, screensTask(brief, spec.roles, [...spec.entities.values()], [...spec.workflows.values()], designSeed.navigation, lookOnly(a, brief).backend?.groups, designSeed.account, spec.admin), 'screens')
       .then(() => { if (!spec.screens) lane('screens', 'failed', `No plan yet${screensDone ? '' : ' (stopped early)'}`); })
-      .catch((e) => { log(`screens agent: ${(e as Error).message}`); });
+      // the frame passed: every page mapped section by section, several mappers at once
+      .then(() => mapPages(a))
+      .catch((e) => { log(`screens agent: ${(e as Error).message}`); markSitemap(a, { frame: !!spec.screens, mapped: 0, total: 0 }); });
   } else {
     readSpec(a);
     emit({ type: 'spec.base', erd: baseTables(spec.roles.map((r) => r.name), !!spec.admin) });

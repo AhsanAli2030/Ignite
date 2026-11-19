@@ -27,7 +27,27 @@ function asPage(v: unknown): ScreenPage | null {
   const [id, surface, path, title] = [text(p.id), text(p.surface), text(p.path), text(p.title)];
   if (!id || !surface || !path || !title) return null;
   const roles = Array.isArray(p.roles) ? p.roles.filter((x) => typeof x === 'string').join('|') : text(p.roles);
-  return { id, surface, path, title, ...(roles ? { roles } : {}), kind: (text(p.kind) ?? 'content') as ScreenPage['kind'], ...(text(p.entity) ? { entity: text(p.entity) } : {}), about: text(p.about) ?? '' };
+  // the page's site map, once its mapper set it (checked on the server: kept as it came)
+  const map = p.map && typeof p.map === 'object' && Array.isArray((p.map as { sections?: unknown }).sections) ? (p.map as ScreenPage['map']) : undefined;
+  return { id, surface, path, title, ...(roles ? { roles } : {}), kind: (text(p.kind) ?? 'content') as ScreenPage['kind'], ...(text(p.entity) ? { entity: text(p.entity) } : {}), about: text(p.about) ?? '', ...(p.custom === true ? { custom: true } : {}), ...(map ? { map } : {}) };
+}
+
+/** A page's sections, as its mapper decided them: what each shows and lets people do. */
+function MapList({ page }: { page: ScreenPage }) {
+  const sections = page.map?.sections ?? [];
+  if (!sections.length) return null;
+  return (
+    <ol className="mt-2 space-y-1 border-t border-border pt-2">
+      {sections.map((s, i) => (
+        <li key={s.id} className="text-[0.75rem] leading-snug">
+          <span className="studio-num mr-1.5 text-faint">{i + 1}</span>
+          <span className="text-foreground/90">{s.title}</span>
+          {s.shows ? <span className="text-muted-foreground"> · {s.shows.entity}{s.shows.fields.length ? ` (${s.shows.fields.slice(0, 4).join(', ')}${s.shows.fields.length > 4 ? '…' : ''})` : ''}</span> : null}
+          {s.actions?.length ? <span className="text-primary"> · {s.actions.length} action{s.actions.length === 1 ? '' : 's'}</span> : null}
+        </li>
+      ))}
+    </ol>
+  );
 }
 
 const KIND: Record<string, string> = {
@@ -90,6 +110,7 @@ export function ScreensView({ screens, draft, live, working }: {
                   </div>
                   <div className="studio-num mt-0.5 truncate text-[0.6875rem] text-faint">{p.path}{p.roles ? ` · ${roleWords(p.roles)}` : ''}</div>
                   {p.about && <p className="mt-1.5 line-clamp-2 text-meta leading-snug text-muted-foreground">{p.about}</p>}
+                  <MapList page={p} />
                 </li>
               ))}
             </ul>
