@@ -108,6 +108,9 @@ already keeps its ramp in TypeScript.
 - The nested selectors keep an inner `data-theme` element in the palette.
 - The tokens a palette sets (values in the UI Contract):
   - heat: `--ember`, `--amber`, `--spark`, `--ember-soft`, `--ember-text`, `--on-ember`, `--shadow-heat`;
+  - heat on the stage, which is dark in both themes: `--stage-ember-text` and `--stage-ember-soft` (**new Kiln tokens**;
+    Kiln's values are today's literals `#ffe2cc` and `rgba(48, 16, 4, .78)`). Home's first read sets its hot parts in them
+    (`forming.css`: the text of a hot chip or name, and the tint behind a hot chip or page picture);
   - the person's colour: `--focus`, `--on-focus`, `--focus-edge`. In every palette other than Kiln, `--focus`
     becomes ink (the room's `--text`), because the palette's colour now means heat. `--info` and `--ring` already follow `--focus` through `globals.css`. The person's marks
     are chalk: ink with a hairline of the opposite tone (`--focus-edge`), so they show on dark Studio and on the
@@ -245,6 +248,7 @@ Each one moves onto the tokens, or onto the ramp for canvases:
   - `glass.ts` (§3);
   - `lineup.ts` (§3);
   - `dev/creature/playground.css` (a dev page: `var(--ember)`);
+  - `components/studio/home/forming.css` (Home's first read: the hot text and tint, `--stage-ember-text` and `--stage-ember-soft`, §1);
   - any found later by the grep in §7.
 - Not changed: `public/kiln/bundle.js` (Cinder's pixel colours, §3), and generated apps' own colours (the page
   previews inside Plan and Build are the generated app's design, not Studio's).
@@ -279,6 +283,9 @@ Each one moves onto the tokens, or onto the ramp for canvases:
   - On a build in progress (`lumenweddings` mid-build), in Clinker's room, the live step, the page piece being made
     and the status dot compute to blue.
   - An inner `data-theme="dark"` log (Technical build panel) keeps the palette's `--ember`.
+  - No orange-family colour computes on any element (`color`, background, border, outline, shadow; the status colours are
+    exempt, so are the apps' previews and Cinder's pixels): on the build view mid-build in Clinker's room, and on Home's
+    first read in Gather's room while its parts land (hot chips and page pictures).
   - From the characters page, "Use Clinker" turns the room blue; "Use Cinder" turns it orange; "Use Gather" back to
     aqua.
   - A second page in the same context follows the change without a reload.
@@ -395,6 +402,8 @@ option B; Gather and Bisque on 2026-11-20. Kiln is today's tokens and is not rep
 | `--stage-ink` | `#f3f5f8` |
 | `--stage-text` | `#d3d7dd` |
 | `--stage-muted` | `#989ca4` |
+| `--stage-ember-text` | `#dce9fe` |
+| `--stage-ember-soft` | `rgba(9, 26, 53, .78)` |
 
 ### Clinker, light
 
@@ -438,6 +447,8 @@ option B; Gather and Bisque on 2026-11-20. Kiln is today's tokens and is not rep
 | `--stage-ink` | `#f3f5f8` |
 | `--stage-text` | `#d3d7dd` |
 | `--stage-muted` | `#989ca4` |
+| `--stage-ember-text` | `#dce9fe` |
+| `--stage-ember-soft` | `rgba(9, 26, 53, .78)` |
 
 ### Gather, dark
 
@@ -481,6 +492,8 @@ option B; Gather and Bisque on 2026-11-20. Kiln is today's tokens and is not rep
 | `--stage-ink` | `#f2f6f6` |
 | `--stage-text` | `#d0d9d8` |
 | `--stage-muted` | `#949e9e` |
+| `--stage-ember-text` | `#c8f2f1` |
+| `--stage-ember-soft` | `rgba(1, 32, 32, .78)` |
 
 ### Gather, light
 
@@ -524,6 +537,8 @@ option B; Gather and Bisque on 2026-11-20. Kiln is today's tokens and is not rep
 | `--stage-ink` | `#f2f6f6` |
 | `--stage-text` | `#d0d9d8` |
 | `--stage-muted` | `#949e9e` |
+| `--stage-ember-text` | `#c8f2f1` |
+| `--stage-ember-soft` | `rgba(1, 32, 32, .78)` |
 
 ### Bisque, dark
 
@@ -567,6 +582,8 @@ option B; Gather and Bisque on 2026-11-20. Kiln is today's tokens and is not rep
 | `--stage-ink` | `#f5f4f8` |
 | `--stage-text` | `#d7d6dd` |
 | `--stage-muted` | `#9c9ba3` |
+| `--stage-ember-text` | `#e8e5fe` |
+| `--stage-ember-soft` | `rgba(28, 23, 46, .78)` |
 
 ### Bisque, light
 
@@ -610,6 +627,8 @@ option B; Gather and Bisque on 2026-11-20. Kiln is today's tokens and is not rep
 | `--stage-ink` | `#f5f4f8` |
 | `--stage-text` | `#d7d6dd` |
 | `--stage-muted` | `#9c9ba3` |
+| `--stage-ember-text` | `#e8e5fe` |
+| `--stage-ember-soft` | `rgba(28, 23, 46, .78)` |
 
 ### Canvas heat (`Heat`)
 
