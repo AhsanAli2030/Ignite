@@ -1,0 +1,4 @@
+{"kind": "stateMachine", "name": "paymentFlow", "label": "Payment", "subject": "Payment", "initial": "HELD", "states": ["HELD", "RELEASED", "REFUNDED"], "final": ["RELEASED", "REFUNDED"], "transitions": [
+  {"action": "release", "label": "Release to walker", "from": ["HELD"], "to": "RELEASED", "roles": "ADMIN|system", "effects": [{"set": {"releasedAt": "$now", "paidAt": "$now"}}]},
+  {"action": "refund", "label": "Refund owner", "from": ["HELD"], "to": "REFUNDED", "roles": "ADMIN|system", "pre": {"requireNote": "Why is this refunded?"}, "effects": [{"set": {"refundedAt": "$now", "refundReason": "$note"}}], "ui": {"danger": true}}
+]}

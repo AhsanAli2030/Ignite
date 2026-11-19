@@ -1,0 +1,838 @@
+{
+  "version": 2,
+  "app": {
+    "name": "walkiesnearby",
+    "title": "WalkiesNearby",
+    "description": "Dog owners find local walkers, book walks for their dogs and review them afterwards.",
+    "currency": "USD",
+    "locale": "en-GB",
+    "timezone": "UTC",
+    "dev": {
+      "webPort": 5712,
+      "apiPort": 5713
+    }
+  },
+  "backend": {
+    "roles": [
+      {
+        "name": "DOG_OWNER",
+        "label": "Dog owner",
+        "staff": false,
+        "description": "Adds their dogs, searches for walkers, books and pays for walks, follows photo updates and reviews walks."
+      },
+      {
+        "name": "WALKER",
+        "label": "Dog walker",
+        "staff": false,
+        "description": "Keeps a profile with rates, area and insurance, accepts or declines requests, posts photos during walks and completes them."
+      }
+    ],
+    "scopes": [
+      {
+        "role": "DOG_OWNER",
+        "principal": "DogOwner",
+        "userField": "user",
+        "entities": [
+          {
+            "entity": "Dog",
+            "via": "owner"
+          },
+          {
+            "entity": "Booking",
+            "via": "owner"
+          },
+          {
+            "entity": "Payment",
+            "through": "booking"
+          },
+          {
+            "entity": "WalkUpdate",
+            "through": "booking"
+          },
+          {
+            "entity": "Review",
+            "through": "booking"
+          }
+        ]
+      },
+      {
+        "role": "WALKER",
+        "principal": "WalkerProfile",
+        "userField": "user",
+        "entities": [
+          {
+            "entity": "Booking",
+            "via": "walker"
+          },
+          {
+            "entity": "Review",
+            "via": "walker"
+          },
+          {
+            "entity": "Payment",
+            "through": "booking"
+          },
+          {
+            "entity": "WalkUpdate",
+            "through": "booking"
+          }
+        ]
+      }
+    ],
+    "entities": [
+      {
+        "model": "DogOwner",
+        "label": [
+          "fullName"
+        ],
+        "fields": {
+          "user": {
+            "relation": "User",
+            "onDelete": "Cascade",
+            "unique": true
+          },
+          "fullName": "string",
+          "email": "email!unique",
+          "phone": "phone?",
+          "address": "address?"
+        },
+        "api": {
+          "list": "ADMIN",
+          "detail": "ADMIN|DOG_OWNER",
+          "update": "ADMIN|DOG_OWNER"
+        }
+      },
+      {
+        "model": "Dog",
+        "label": [
+          "name"
+        ],
+        "fields": {
+          "owner": {
+            "relation": "DogOwner",
+            "onDelete": "Cascade",
+            "inverse": "dogs"
+          },
+          "name": "string",
+          "breed": "string?",
+          "size": {
+            "values": [
+              "SMALL",
+              "MEDIUM",
+              "LARGE"
+            ]
+          },
+          "photo": "image?",
+          "notes": "text?"
+        },
+        "api": {
+          "list": "DOG_OWNER|ADMIN",
+          "detail": "DOG_OWNER|WALKER|ADMIN",
+          "create": "DOG_OWNER",
+          "update": "DOG_OWNER",
+          "delete": "DOG_OWNER"
+        }
+      },
+      {
+        "model": "WalkerProfile",
+        "label": [
+          "displayName"
+        ],
+        "fields": {
+          "user": {
+            "relation": "User",
+            "onDelete": "Cascade",
+            "unique": true
+          },
+          "slug": "slug<-displayName",
+          "displayName": "string",
+          "photo": "image?",
+          "bio": "text",
+          "area": "string",
+          "ratePerWalk": "money",
+          "maxDogs": "int?",
+          "insuranceProvider": "string",
+          "insuranceExpiry": "date",
+          "insuranceDocument": "pdf",
+          "verified": "boolean=false",
+          "verifiedAt": "datetime?",
+          "approvedAt": "datetime?",
+          "decisionNote": "text?",
+          "ratingAverage": {
+            "avg": "reviews.stars"
+          },
+          "reviewCount": {
+            "count": "reviews"
+          },
+          "email": "email?",
+          "contactEmail": "email!unique"
+        },
+        "system": [
+          "verified",
+          "verifiedAt",
+          "approvedAt",
+          "decisionNote"
+        ],
+        "api": {
+          "list": "DOG_OWNER|WALKER|ADMIN",
+          "detail": "DOG_OWNER|WALKER|ADMIN",
+          "create": "WALKER",
+          "update": "WALKER|ADMIN"
+        },
+        "publicWhere": {
+          "state": [
+            "APPROVED"
+          ]
+        }
+      },
+      {
+        "model": "Booking",
+        "label": [
+          "reference"
+        ],
+        "fields": {
+          "reference": "string!unique",
+          "owner": {
+            "relation": "DogOwner",
+            "onDelete": "Restrict",
+            "inverse": "bookings"
+          },
+          "walker": {
+            "relation": "WalkerProfile",
+            "onDelete": "Restrict",
+            "inverse": "bookings"
+          },
+          "dog": {
+            "relation": "Dog",
+            "onDelete": "Restrict",
+            "inverse": "bookings"
+          },
+          "startsAt": "datetime",
+          "durationMinutes": "int=30",
+          "repeat": "recurrence?",
+          "series": {
+            "relation": "Booking",
+            "onDelete": "SetNull",
+            "optional": true,
+            "inverse": "occurrences"
+          },
+          "pickupNotes": "text?",
+          "price": "money?",
+          "stateNote": "text?",
+          "acceptedAt": "datetime?",
+          "completedAt": "datetime?",
+          "cancelledAt": "datetime?"
+        },
+        "system": [
+          "reference",
+          "price",
+          "series",
+          "stateNote",
+          "acceptedAt",
+          "completedAt",
+          "cancelledAt"
+        ],
+        "numbering": {
+          "field": "reference",
+          "prefix": "WK-",
+          "pad": 5,
+          "start": 1
+        },
+        "api": {
+          "list": "DOG_OWNER|WALKER|ADMIN",
+          "detail": "DOG_OWNER|WALKER|ADMIN",
+          "create": "ADMIN",
+          "update": "DOG_OWNER"
+        },
+        "invariants": [
+          {
+            "test": {
+              "$row.durationMinutes": {
+                "gte": 15
+              }
+            },
+            "message": "A walk is at least 15 minutes"
+          }
+        ],
+        "hooks": {
+          "afterWrite": [
+            {
+              "set": {
+                "price": "($row.walker.ratePerWalk * $row.durationMinutes) / 30"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "model": "Payment",
+        "label": [
+          "reference"
+        ],
+        "fields": {
+          "reference": "string!unique",
+          "booking": {
+            "relation": "Booking",
+            "onDelete": "Restrict",
+            "inverse": "payments"
+          },
+          "amount": "money",
+          "platformFee": "money?",
+          "walkerEarnings": "money?",
+          "paidAt": "datetime=now",
+          "paidOutAt": "datetime?",
+          "refundedAt": "datetime?"
+        },
+        "system": [
+          "reference",
+          "platformFee",
+          "walkerEarnings",
+          "paidAt",
+          "paidOutAt",
+          "refundedAt"
+        ],
+        "numbering": {
+          "field": "reference",
+          "prefix": "PAY-",
+          "pad": 5,
+          "start": 1
+        },
+        "api": {
+          "list": "ADMIN",
+          "detail": "ADMIN"
+        },
+        "hooks": {
+          "onCreate": [
+            {
+              "set": {
+                "platformFee": "($row.amount * 10) / 100"
+              }
+            },
+            {
+              "set": {
+                "walkerEarnings": "$row.amount - $row.platformFee"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "model": "WalkUpdate",
+        "label": [
+          "postedAt"
+        ],
+        "fields": {
+          "booking": {
+            "relation": "Booking",
+            "onDelete": "Cascade",
+            "inverse": "updates"
+          },
+          "photo": "image",
+          "message": "string?",
+          "postedAt": "datetime=now"
+        },
+        "system": [
+          "postedAt"
+        ],
+        "api": {
+          "list": "DOG_OWNER|WALKER|ADMIN",
+          "detail": "DOG_OWNER|WALKER|ADMIN",
+          "create": "WALKER"
+        }
+      },
+      {
+        "model": "Review",
+        "label": [
+          "stars"
+        ],
+        "fields": {
+          "booking": {
+            "relation": "Booking",
+            "onDelete": "Restrict",
+            "unique": true,
+            "inverse": "review"
+          },
+          "walker": {
+            "relation": "WalkerProfile",
+            "onDelete": "Cascade",
+            "optional": true,
+            "inverse": "reviews"
+          },
+          "stars": "int",
+          "comment": "text?"
+        },
+        "system": [
+          "walker"
+        ],
+        "api": {
+          "list": "DOG_OWNER|WALKER|ADMIN",
+          "detail": "DOG_OWNER|WALKER|ADMIN",
+          "create": "DOG_OWNER"
+        },
+        "invariants": [
+          {
+            "test": {
+              "$row.stars": {
+                "gte": 1,
+                "lte": 5
+              }
+            },
+            "message": "Reviews must be 1 to 5 stars"
+          }
+        ],
+        "hooks": {
+          "afterWrite": [
+            {
+              "set": {
+                "walker": "$row.booking.walker"
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "auth": {
+      "reset": true,
+      "verify": "DOG_OWNER|WALKER",
+      "invite": false,
+      "twoFactor": true,
+      "magicLink": false,
+      "deleteAccount": true,
+      "admin": "ADMIN"
+    }
+  },
+  "frontend": {
+    "theme": {
+      "preset": "modern-minimal",
+      "font": "instrument-sans",
+      "mode": "light",
+      "radius": "lg"
+    },
+    "brand": {
+      "name": "WalkiesNearby",
+      "tagline": "A trusted walker, a few streets away",
+      "logoIcon": "Dog"
+    },
+    "design": {
+      "colors": {
+        "background": "#F3F3F0",
+        "foreground": "#151515",
+        "primary": "#FFB21A",
+        "primaryForeground": "#151515",
+        "card": "#FFFFFF",
+        "muted": "#E6E5E0",
+        "mutedForeground": "#53514B",
+        "accent": "#8C5F00",
+        "border": "#C8C6BE",
+        "dark": {
+          "background": "#131313",
+          "foreground": "#F2F1EC",
+          "primary": "#FFB21A",
+          "primaryForeground": "#151515",
+          "card": "#1D1D1C",
+          "muted": "#272725",
+          "mutedForeground": "#ABA9A1",
+          "accent": "#FFC53D",
+          "border": "#3B3A37"
+        }
+      },
+      "typography": {
+        "heading": "bricolage",
+        "body": "instrument-sans",
+        "headingWeight": 700,
+        "headingCase": "normal",
+        "headingTracking": "tight",
+        "labels": "upper",
+        "scale": "large"
+      },
+      "shape": {
+        "corners": "rounded",
+        "buttons": "pill",
+        "shadows": "crisp",
+        "radius": "md"
+      },
+      "spacing": "airy",
+      "header": {
+        "layout": "classic",
+        "logo": "wordmark"
+      },
+      "console": {
+        "nav": "topbar",
+        "sidebar": "dark"
+      },
+      "styles": {
+        "stamped": "border-2 border-foreground shadow-[4px_4px_0_0_currentColor] text-foreground",
+        "dogTag": "@stamped rounded-2xl bg-card p-5 relative",
+        "tagHole": "absolute top-3 right-3 h-3 w-3 rounded-full border-2 border-foreground bg-background",
+        "leadLine": "border-l-[3px] border-dashed border-foreground pl-6 space-y-6",
+        "walkSlip": "@stamped rounded-xl bg-card p-4 flex items-start gap-4",
+        "walkTime": "font-mono tabular-nums text-sm font-semibold tracking-tight text-foreground",
+        "pawNote": "font-mono text-[11px] uppercase tracking-[0.14em] text-muted-foreground",
+        "rateFigure": "font-mono tabular-nums text-2xl font-bold text-foreground",
+        "collarBand": "bg-primary text-primary-foreground rounded-2xl px-6 py-8 sm:px-10 border-2 border-foreground",
+        "needsYouPin": "@stamped rounded-xl bg-primary/15 p-4 border-l-8 border-l-primary",
+        "walkerListing": "@dogTag flex flex-col gap-3 hover:-translate-y-0.5 transition-transform",
+        "verifiedMark": "inline-flex items-center gap-1 rounded-full bg-foreground text-background px-2.5 py-0.5 font-mono text-[11px] uppercase tracking-wider",
+        "kennelRow": "flex items-center gap-4 py-4 border-b-2 border-foreground/10 last:border-b-0",
+        "streetHeading": "font-heading text-display font-bold tracking-tight text-foreground leading-[0.95]",
+        "crumbBar": "bg-background text-foreground border-b-2 border-foreground",
+        "launchTile": "@stamped rounded-2xl bg-card p-6 hover:bg-primary/15",
+        "bookingBand": "bg-muted rounded-3xl p-6 sm:p-12",
+        "contactCard": "@stamped rounded-2xl bg-foreground text-background p-8"
+      },
+      "elements": {
+        "pageHeader": {
+          "variant": "split",
+          "parts": {
+            "title": "font-heading font-bold tracking-tight text-foreground",
+            "eyebrow": "font-mono text-xs uppercase tracking-[0.16em] text-accent",
+            "emphasis": "text-accent",
+            "lead": "text-muted-foreground text-lg"
+          }
+        },
+        "field": {
+          "variant": "stacked",
+          "parts": {
+            "label": "font-mono text-xs uppercase tracking-[0.12em] text-foreground",
+            "control": "border-2 border-foreground rounded-xl bg-card focus-visible:ring-accent",
+            "hint": "text-muted-foreground text-sm"
+          }
+        },
+        "card": {
+          "variant": "stacked",
+          "parts": {
+            "root": "@stamped rounded-2xl bg-card overflow-hidden",
+            "media": "border-b-2 border-foreground",
+            "title": "font-heading font-bold text-foreground",
+            "price": "font-mono tabular-nums font-bold text-foreground",
+            "meta": "font-mono text-xs uppercase tracking-wider text-muted-foreground"
+          }
+        },
+        "status": {
+          "variant": "pill",
+          "parts": {
+            "root": "font-mono text-[11px] uppercase tracking-wider border border-foreground/30"
+          }
+        },
+        "emptyState": {
+          "variant": "dashed",
+          "parts": {
+            "root": "border-2 border-dashed border-foreground/40 rounded-2xl bg-background",
+            "icon": "text-accent",
+            "title": "font-heading font-bold text-foreground",
+            "text": "text-muted-foreground"
+          }
+        },
+        "dataTable": {
+          "variant": "rows",
+          "parts": {
+            "root": "@stamped rounded-2xl bg-card",
+            "head": "font-mono text-[11px] uppercase tracking-[0.14em] text-muted-foreground bg-muted",
+            "row": "border-b border-border hover:bg-primary/10 data-[state=selected]:bg-primary/15",
+            "number": "font-mono tabular-nums",
+            "toolbar": "border-b-2 border-foreground"
+          }
+        },
+        "tabs": {
+          "variant": "vertical",
+          "parts": {
+            "tab": "font-mono text-xs uppercase tracking-wider text-muted-foreground data-[state=active]:bg-primary/15 data-[state=active]:text-foreground",
+            "count": "font-mono tabular-nums text-accent"
+          }
+        },
+        "calendar": {
+          "variant": "year",
+          "parts": {
+            "month": "@stamped rounded-xl bg-card p-3",
+            "header": "font-heading font-bold text-foreground",
+            "weekday": "font-mono text-[10px] uppercase text-muted-foreground",
+            "day": "font-mono tabular-nums text-xs data-[state=selected]:bg-primary/20 data-[state=selected]:text-accent",
+            "heat": "bg-primary"
+          }
+        },
+        "gallery": {
+          "variant": "single",
+          "parts": {
+            "tile": "@stamped rounded-2xl overflow-hidden bg-card",
+            "counter": "font-mono text-xs uppercase tracking-wider bg-foreground text-background",
+            "caption": "font-mono text-xs text-muted-foreground"
+          }
+        },
+        "schedule": {
+          "variant": "cards",
+          "parts": {
+            "column": "bg-muted rounded-2xl p-2",
+            "event": "@stamped rounded-xl bg-card",
+            "weekday": "font-mono text-xs uppercase tracking-[0.14em] text-foreground"
+          }
+        },
+        "filters": {
+          "variant": "rail",
+          "parts": {
+            "panel": "@stamped rounded-2xl bg-card p-5",
+            "title": "font-mono text-[11px] uppercase tracking-[0.14em] text-muted-foreground",
+            "chip": "border-2 border-foreground rounded-full data-[state=on]:bg-primary data-[state=on]:text-primary-foreground"
+          }
+        },
+        "chart": {
+          "variant": "bare",
+          "parts": {
+            "title": "font-mono text-[11px] uppercase tracking-[0.14em] text-muted-foreground",
+            "total": "font-mono tabular-nums font-bold text-foreground",
+            "bar": "fill-primary"
+          }
+        },
+        "timeline": {
+          "variant": "line",
+          "parts": {
+            "item": "@stamped rounded-xl bg-card",
+            "title": "font-heading font-bold text-foreground"
+          }
+        },
+        "brand": {
+          "variant": "inline",
+          "parts": {
+            "wordmark": "font-heading font-bold tracking-tight text-foreground",
+            "mark": "bg-primary text-primary-foreground border-2 border-foreground",
+            "tagline": "font-mono text-[11px] uppercase tracking-wider text-muted-foreground"
+          }
+        },
+        "navLinks": {
+          "variant": "list",
+          "parts": {
+            "link": "font-mono text-xs uppercase tracking-[0.14em] text-muted-foreground hover:text-foreground data-[state=active]:text-foreground data-[state=active]:bg-primary/15",
+            "badge": "bg-primary text-primary-foreground font-mono"
+          }
+        },
+        "accountMenu": {
+          "variant": "button",
+          "parts": {
+            "trigger": "border-2 border-foreground bg-card text-foreground font-mono text-xs uppercase tracking-wider",
+            "face": "bg-primary text-primary-foreground",
+            "who": "font-heading font-bold text-foreground"
+          },
+          "face": "circle",
+          "panel": "sheet",
+          "signedOut": "button"
+        },
+        "mobileNav": {
+          "variant": "sheet",
+          "parts": {
+            "panel": "bg-background text-foreground",
+            "link": "font-heading text-2xl font-bold text-foreground",
+            "badge": "bg-primary text-primary-foreground"
+          }
+        },
+        "chat": {
+          "variant": "stacked",
+          "parts": {
+            "conversation": "border-b-2 border-foreground/10 hover:bg-primary/10",
+            "unread": "bg-primary text-primary-foreground font-mono",
+            "sender": "font-mono text-xs uppercase tracking-wider text-accent",
+            "message": "text-foreground",
+            "composer": "border-t-2 border-foreground bg-card"
+          }
+        },
+        "board": {
+          "variant": "columns",
+          "parts": {
+            "column": "bg-muted rounded-2xl p-3",
+            "columnTitle": "font-mono text-xs uppercase tracking-[0.14em] text-foreground",
+            "count": "font-mono tabular-nums bg-foreground text-background",
+            "card": "@stamped rounded-xl bg-card",
+            "due": "font-mono tabular-nums text-xs text-muted-foreground"
+          }
+        },
+        "gantt": {
+          "variant": "roadmap",
+          "parts": {
+            "bar": "bg-primary border-2 border-foreground",
+            "barName": "font-mono text-xs uppercase tracking-wider text-foreground",
+            "milestone": "bg-foreground"
+          }
+        },
+        "notificationCenter": {
+          "variant": "feed",
+          "parts": {
+            "spine": "bg-foreground",
+            "dot": "bg-primary border-2 border-foreground",
+            "item": "@stamped rounded-xl bg-card",
+            "time": "font-mono tabular-nums text-xs text-muted-foreground",
+            "unreadDot": "bg-accent"
+          }
+        },
+        "headerBar": {
+          "variant": "sticky",
+          "parts": {
+            "root": "bg-background text-foreground border-b-2 border-foreground"
+          }
+        },
+        "sideBar": {
+          "variant": "open",
+          "parts": {
+            "panel": "bg-card text-foreground border-r-2 border-foreground",
+            "toggle": "text-foreground"
+          }
+        },
+        "recurrence": {
+          "variant": "sentence",
+          "parts": {
+            "summary": "font-heading font-bold text-foreground",
+            "date": "font-mono tabular-nums text-xs",
+            "day": "font-mono tabular-nums data-[state=selected]:bg-primary/20 data-[state=selected]:text-accent"
+          }
+        },
+        "breadcrumbs": {
+          "variant": "slash",
+          "parts": {
+            "link": "font-mono text-xs uppercase tracking-wider text-muted-foreground hover:text-foreground",
+            "current": "font-mono text-xs uppercase tracking-wider text-foreground"
+          }
+        },
+        "launcher": {
+          "variant": "tiles",
+          "parts": {
+            "tile": "@stamped rounded-2xl bg-card hover:bg-primary/15",
+            "iconBox": "bg-primary text-primary-foreground rounded-xl border-2 border-foreground",
+            "label": "font-heading font-bold text-foreground",
+            "count": "font-mono tabular-nums text-accent"
+          }
+        }
+      },
+      "page": {
+        "wide": "max-w-7xl mx-auto px-5 sm:px-8 py-10",
+        "narrow": "max-w-3xl mx-auto px-5 sm:px-8 py-10"
+      },
+      "customCss": "[data-el=\"board\"] [data-part=\"card\"][data-state=\"selected\"]{background:color-mix(in srgb, var(--ds-accent) 12%, transparent)}",
+      "density": "spacious",
+      "emphasis": "tint"
+    },
+    "views": {
+      "dogTag": [
+        {
+          "el": "drawing",
+          "viewBox": "0 0 96 96",
+          "shapes": [
+            {
+              "kind": "path",
+              "d": "M48 6 C 62 6 66 16 64 22",
+              "fill": "none",
+              "stroke": "foreground",
+              "strokeWidth": 4,
+              "round": true
+            },
+            {
+              "kind": "circle",
+              "cx": 48,
+              "cy": 56,
+              "r": 30,
+              "fill": "foreground"
+            },
+            {
+              "kind": "circle",
+              "cx": 44,
+              "cy": 52,
+              "r": 30,
+              "fill": "primary",
+              "stroke": "foreground",
+              "strokeWidth": 4
+            },
+            {
+              "kind": "circle",
+              "cx": 44,
+              "cy": 30,
+              "r": 4,
+              "fill": "background",
+              "stroke": "foreground",
+              "strokeWidth": 3
+            },
+            {
+              "kind": "ellipse",
+              "cx": 44,
+              "cy": 62,
+              "rx": 9,
+              "ry": 7,
+              "fill": "foreground"
+            },
+            {
+              "kind": "circle",
+              "cx": 32,
+              "cy": 50,
+              "r": 4,
+              "fill": "foreground"
+            },
+            {
+              "kind": "circle",
+              "cx": 40,
+              "cy": 44,
+              "r": 4,
+              "fill": "foreground"
+            },
+            {
+              "kind": "circle",
+              "cx": 49,
+              "cy": 44,
+              "r": 4,
+              "fill": "foreground"
+            },
+            {
+              "kind": "circle",
+              "cx": 57,
+              "cy": 50,
+              "r": 4,
+              "fill": "foreground"
+            }
+          ]
+        }
+      ],
+      "leadLine": [
+        {
+          "el": "drawing",
+          "viewBox": "0 0 96 96",
+          "shapes": [
+            {
+              "kind": "rect",
+              "x": 38,
+              "y": 4,
+              "width": 20,
+              "height": 12,
+              "rx": 4,
+              "fill": "primary",
+              "stroke": "foreground",
+              "strokeWidth": 3
+            },
+            {
+              "kind": "line",
+              "x1": 48,
+              "y1": 16,
+              "x2": 48,
+              "y2": 92,
+              "stroke": "foreground",
+              "strokeWidth": 3,
+              "strokeDasharray": "6 5"
+            },
+            {
+              "kind": "circle",
+              "cx": 48,
+              "cy": 40,
+              "r": 6,
+              "fill": "background",
+              "stroke": "foreground",
+              "strokeWidth": 3
+            },
+            {
+              "kind": "circle",
+              "cx": 48,
+              "cy": 70,
+              "r": 6,
+              "fill": "primary",
+              "stroke": "foreground",
+              "strokeWidth": 3
+            }
+          ]
+        }
+      ]
+    },
+    "console": false
+  }
+}

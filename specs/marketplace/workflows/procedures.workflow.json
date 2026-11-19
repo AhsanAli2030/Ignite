@@ -1,0 +1,88 @@
+{"kind": "procedures", "procedures": [
+  {
+    "name": "requestBooking",
+    "label": "Book a walk",
+    "roles": "DOG_OWNER",
+    "input": {"walker": {"type": "ref", "entity": "WalkerProfile", "required": true, "label": "Walker"}, "dog": {"type": "ref", "entity": "Dog", "required": true, "label": "Dog"}, "startsAt": {"type": "datetime", "required": true, "label": "Walk starts"}, "durationMinutes": {"type": "int", "required": true, "min": 30, "max": 90, "label": "Duration (30, 60 or 90 minutes)", "default": 60}, "pickupNotes": {"type": "text", "label": "Pickup notes"}, "card": {
+      "type": "card",
+      "label": "Card"
+    }},
+    "pre": {"where": [
+      {"test": {"$input.startsAt": {"gt": "$now"}}, "message": "A booking must start in the future."},
+      {"test": {"$input.durationMinutes": [30, 60, 90]}, "message": "Pick 30, 60 or 90 minutes."}
+    ]},
+    "steps": [
+      {"find": "WalkerProfile", "id": "$input.walker", "as": "w"},
+      {"assert": {"$w.state": "APPROVED"}, "message": "This walker is not available for bookings."},
+      {"find": "Dog", "id": "$input.dog", "as": "d"},
+      {"assert": {"$d.owner": "$actor.dogOwner.id"}, "message": "You can only book for your own dogs.", "status": 403},
+      {
+        "create": "Booking",
+        "data": {"owner": "$actor.dogOwner.id", "walker": "$input.walker", "dog": "$input.dog", "startsAt": "$input.startsAt", "endsAt": {"shift": ["$input.startsAt", {"minutes": "$input.durationMinutes"}]}, "durationMinutes": "$input.durationMinutes", "pickupNotes": "$input.pickupNotes", "price": {"mulDiv": ["$w.hourlyRate", "$input.durationMinutes", 60], "round": "halfUp"}},
+        "as": "b"
+      },
+      {"set": {"platformFee": {"mulDiv": ["$b.price", 15, 100], "round": "halfUp"}}, "on": "$b"},
+      {"set": {"walkerEarnings": {"sub": ["$b.price", "$b.platformFee"]}}, "on": "$b"},
+      {"charge": {
+        "amount": "$b.price",
+        "card": "$input.card",
+        "reference": "$b.id",
+        "onSuccess": [
+          {"create": "Payment", "data": {
+            "booking": "$b.id",
+            "amount": "$b.price",
+            "method": "CARD",
+            "cardLast4": "$charge.last4"
+          }}
+        ],
+        "onFailure": [{"assert": {"$charge.code": "OK"}, "message": "Payment was declined."}]
+      }},
+      {"notify": {"to": "$w.user", "title": "New walk request", "link": "walkerRequests", "kind": "bookings"}}
+    ],
+    "returns": {"bookingId": "$b.id", "message": "Walk requested."},
+    "implements": ["R2", "R3", "R4", "R5", "R6", "R7", "R19", "R23"]
+  },
+  {
+    "name": "leaveReview",
+    "label": "Leave a review",
+    "subject": "Booking",
+    "roles": "DOG_OWNER",
+    "when": ["COMPLETED"],
+    "input": {"rating": {"type": "int", "required": true, "min": 1, "max": 5, "label": "Rating"}, "comment": {"type": "text", "label": "Comment"}},
+    "pre": {"notExists": [
+      {"entity": "Review", "where": {"booking": "$row.id"}, "message": "This walk is already reviewed."}
+    ]},
+    "steps": [
+      {"assert": {"$row.owner": "$actor.dogOwner.id"}, "message": "Only the owner can review.", "status": 403},
+      {
+        "create": "Review",
+        "data": {"booking": "$row.id", "owner": "$row.owner", "walker": "$row.walker", "rating": "$input.rating", "comment": "$input.comment"},
+        "as": "r"
+      },
+      {"aggregate": {
+        "entity": "WalkerProfile",
+        "id": "$row.walker",
+        "set": {"reviewCount": {"fn": "count", "of": "Review", "via": "walker"}, "ratingAverage": {"fn": "avg", "of": "Review.rating", "via": "walker", "scale": 10}}
+      }}
+    ],
+    "returns": {"id": "$r.id", "message": "Thanks for your review."},
+    "implements": ["R8", "R9", "R10", "R26"]
+  },
+  {
+    "name": "addDog",
+    "label": "Add a dog",
+    "roles": "DOG_OWNER",
+    "input": {"name": {"type": "string", "required": true, "max": 80, "label": "Name"}, "breed": {"type": "string", "max": 80, "label": "Breed"}, "size": {"type": "enumOf", "of": "Dog.size", "required": true, "label": "Size"}, "age": {"type": "int", "min": 0, "max": 40, "label": "Age (years)"}, "notes": {"type": "text", "label": "Temperament and care notes"}},
+    "steps": [
+      {
+        "create": "Dog",
+        "data": {"owner": "$actor.dogOwner.id", "name": "$input.name", "breed": "$input.breed", "size": "$input.size", "age": "$input.age", "notes": "$input.notes"},
+        "as": "dg"
+      }
+    ],
+    "returns": {"id": "$dg.id", "message": "Dog added."}
+  },
+  {"name": "setMaxDogs", "label": "Set most dogs per walk", "subject": "WalkerProfile", "roles": "WALKER", "input": {"maxDogs": {"type": "int", "required": true, "min": 1, "max": 20, "label": "Most dogs per walk"}}, "pre": {"where": [{"test": {"$row.user": "$actor.id"}, "message": "You can only edit your own profile.", "status": 403}]}, "steps": [{"set": {"maxDogs": "$input.maxDogs"}}], "ui": {
+    "successToast": "Saved."
+  }}
+]}

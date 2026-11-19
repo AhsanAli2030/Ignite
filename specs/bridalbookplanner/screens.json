@@ -1,0 +1,700 @@
+{
+  "pages": [
+    {
+      "id": "sign-in",
+      "surface": "entry",
+      "path": "/",
+      "title": "Sign in",
+      "kind": "auth",
+      "about": "Sign-in for planners, coordinators and couples, with a link to sign up for couples."
+    },
+    {
+      "id": "sign-up",
+      "surface": "entry",
+      "path": "/join",
+      "title": "Create your account",
+      "kind": "auth",
+      "about": "Couples register with the email the studio holds for them so they see their own wedding."
+    },
+    {
+      "id": "wedding-calendar",
+      "surface": "studio",
+      "path": "/studio",
+      "title": "Wedding calendar",
+      "roles": "PLANNER|COORDINATOR",
+      "kind": "dashboard",
+      "about": "Month calendar of wedding bookings by wedding date (eventCalendar) with weddings within a week highlighted, a click opens the wedding, and a notification centre (notificationCenter) listing the one-week-before reminders.",
+      "custom": true,
+      "components": [
+        "eventCalendar",
+        "notificationCenter"
+      ]
+    },
+    {
+      "id": "weddings",
+      "surface": "studio",
+      "path": "/studio/weddings",
+      "title": "Weddings",
+      "roles": "PLANNER|COORDINATOR",
+      "kind": "list",
+      "entity": "Wedding",
+      "about": "Every wedding booking by date: filter by state, search by title or venue, open one.",
+      "lead": "Every wedding on the books and where it stands",
+      "empty": "No weddings yet. Enter the first booking."
+    },
+    {
+      "id": "wedding-new",
+      "surface": "studio",
+      "path": "/studio/weddings/new",
+      "title": "New wedding",
+      "roles": "PLANNER",
+      "kind": "form",
+      "entity": "Wedding",
+      "about": "Enter a booking: couple, date, venue, guests, vendors, price and deposit.",
+      "lead": "Book a wedding for a couple"
+    },
+    {
+      "id": "wedding",
+      "surface": "studio",
+      "path": "/studio/weddings/[id]",
+      "title": "Wedding",
+      "roles": "PLANNER|COORDINATOR",
+      "kind": "record",
+      "entity": "Wedding",
+      "about": "One wedding: couple, vendors, money, state moves (confirm, start planning, complete, cancel with a note), its setup tasks and fittings.",
+      "lead": "Everything about this wedding in one place"
+    },
+    {
+      "id": "wedding-edit",
+      "surface": "studio",
+      "path": "/studio/weddings/[id]/edit",
+      "title": "Edit wedding",
+      "roles": "PLANNER",
+      "kind": "form",
+      "entity": "Wedding",
+      "about": "Change booking details and record deposit and balance payments.",
+      "lead": "Update the booking and payments"
+    },
+    {
+      "id": "couples",
+      "surface": "studio",
+      "path": "/studio/couples",
+      "title": "Couples",
+      "roles": "PLANNER|COORDINATOR",
+      "kind": "list",
+      "entity": "Couple",
+      "about": "Couples with contact details; search by name or email.",
+      "lead": "The couples you plan for",
+      "empty": "No couples yet. Add one before booking a wedding."
+    },
+    {
+      "id": "couple-new",
+      "surface": "studio",
+      "path": "/studio/couples/new",
+      "title": "New couple",
+      "roles": "PLANNER",
+      "kind": "form",
+      "entity": "Couple",
+      "about": "Add a couple with bride, partner, email and phone.",
+      "lead": "Use the email they will sign up with"
+    },
+    {
+      "id": "couple",
+      "surface": "studio",
+      "path": "/studio/couples/[id]",
+      "title": "Couple",
+      "roles": "PLANNER|COORDINATOR",
+      "kind": "record",
+      "entity": "Couple",
+      "about": "One couple: contacts, notes and their weddings.",
+      "lead": "Contacts and weddings for this couple"
+    },
+    {
+      "id": "couple-edit",
+      "surface": "studio",
+      "path": "/studio/couples/[id]/edit",
+      "title": "Edit couple",
+      "roles": "PLANNER",
+      "kind": "form",
+      "entity": "Couple",
+      "about": "Correct a couple's details.",
+      "lead": "Update contact details"
+    },
+    {
+      "id": "setup-tasks",
+      "surface": "studio",
+      "path": "/studio/tasks",
+      "title": "Setup tasks",
+      "roles": "PLANNER|COORDINATOR",
+      "kind": "list",
+      "entity": "SetupTask",
+      "about": "Setup tasks across weddings by due date; filter by category, wedding and done; tick tasks off.",
+      "lead": "What still needs preparing, soonest first",
+      "empty": "No setup tasks. Add one for a wedding."
+    },
+    {
+      "id": "setup-task-new",
+      "surface": "studio",
+      "path": "/studio/tasks/new",
+      "title": "New setup task",
+      "roles": "PLANNER|COORDINATOR",
+      "kind": "form",
+      "entity": "SetupTask",
+      "about": "Add a setup task to a wedding with category, vendor and due date.",
+      "lead": "Add a bridal or day-of setup item"
+    },
+    {
+      "id": "setup-task",
+      "surface": "studio",
+      "path": "/studio/tasks/[id]",
+      "title": "Setup task",
+      "roles": "PLANNER|COORDINATOR",
+      "kind": "record",
+      "entity": "SetupTask",
+      "about": "One task with its wedding, vendor, due date and done state.",
+      "lead": "Task details"
+    },
+    {
+      "id": "setup-task-edit",
+      "surface": "studio",
+      "path": "/studio/tasks/[id]/edit",
+      "title": "Edit setup task",
+      "roles": "PLANNER|COORDINATOR",
+      "kind": "form",
+      "entity": "SetupTask",
+      "about": "Change a task or mark it done.",
+      "lead": "Update this task"
+    },
+    {
+      "id": "vendors",
+      "surface": "studio",
+      "path": "/studio/vendors",
+      "title": "Vendors",
+      "roles": "PLANNER|COORDINATOR",
+      "kind": "list",
+      "entity": "Vendor",
+      "about": "Suppliers by service with contacts; filter by service.",
+      "lead": "Florists, caterers, venues and more",
+      "empty": "No vendors yet. Add your first supplier."
+    },
+    {
+      "id": "vendor-new",
+      "surface": "studio",
+      "path": "/studio/vendors/new",
+      "title": "New vendor",
+      "roles": "PLANNER|COORDINATOR",
+      "kind": "form",
+      "entity": "Vendor",
+      "about": "Add a supplier.",
+      "lead": "Add a supplier you work with"
+    },
+    {
+      "id": "vendor",
+      "surface": "studio",
+      "path": "/studio/vendors/[id]",
+      "title": "Vendor",
+      "roles": "PLANNER|COORDINATOR",
+      "kind": "record",
+      "entity": "Vendor",
+      "about": "One vendor with contacts and notes, and a way to edit it.",
+      "lead": "Contact details and notes"
+    },
+    {
+      "id": "fittings",
+      "surface": "studio",
+      "path": "/studio/fittings",
+      "title": "Dress fittings",
+      "roles": "PLANNER|COORDINATOR",
+      "kind": "list",
+      "entity": "Fitting",
+      "about": "Upcoming fittings and appointments by time, with wedding and dress shop.",
+      "lead": "Every fitting and appointment coming up",
+      "empty": "No fittings booked. Add one for a wedding."
+    },
+    {
+      "id": "fitting-new",
+      "surface": "studio",
+      "path": "/studio/fittings/new",
+      "title": "New fitting",
+      "roles": "PLANNER|COORDINATOR",
+      "kind": "form",
+      "entity": "Fitting",
+      "about": "Book a fitting for a wedding.",
+      "lead": "Book a fitting or appointment"
+    },
+    {
+      "id": "fitting-edit",
+      "surface": "studio",
+      "path": "/studio/fittings/[id]/edit",
+      "title": "Edit fitting",
+      "roles": "PLANNER|COORDINATOR",
+      "kind": "form",
+      "entity": "Fitting",
+      "about": "Change a fitting's time, shop or notes.",
+      "lead": "Update this fitting"
+    },
+    {
+      "id": "studio-inbox",
+      "surface": "studio",
+      "path": "/studio/notifications",
+      "title": "Notifications",
+      "roles": "PLANNER|COORDINATOR",
+      "kind": "inbox",
+      "about": "Internal notifications, including the one-week-before wedding reminders.",
+      "lead": "Reminders and updates for you"
+    },
+    {
+      "id": "people",
+      "surface": "studio",
+      "path": "/studio/people",
+      "title": "People",
+      "roles": "PLANNER",
+      "kind": "settings",
+      "about": "Accounts and invitations: invite coordinators and manage who has access (userAdmin).",
+      "lead": "Who can sign in to the studio"
+    },
+    {
+      "id": "studio-settings",
+      "surface": "studio",
+      "path": "/studio/settings",
+      "title": "Your settings",
+      "roles": "PLANNER|COORDINATOR",
+      "kind": "settings",
+      "about": "Account settings (password, email, two-step sign-in, closing the account) and active sessions.",
+      "lead": "Your account and sign-ins"
+    },
+    {
+      "id": "my-wedding",
+      "surface": "mine",
+      "path": "/my",
+      "title": "My wedding",
+      "roles": "COUPLE",
+      "kind": "record",
+      "entity": "Wedding",
+      "about": "The couple's own wedding: date, venue, setup progress, upcoming fittings and balance due, read-only.",
+      "lead": "Your day, how ready it is and what is left to pay",
+      "custom": true
+    },
+    {
+      "id": "my-tasks",
+      "surface": "mine",
+      "path": "/my/tasks",
+      "title": "Setup progress",
+      "roles": "COUPLE",
+      "kind": "list",
+      "entity": "SetupTask",
+      "about": "The setup tasks for your wedding and which are done.",
+      "lead": "What has been prepared for your day",
+      "empty": "No setup tasks have been added yet."
+    },
+    {
+      "id": "my-fittings",
+      "surface": "mine",
+      "path": "/my/fittings",
+      "title": "Fittings",
+      "roles": "COUPLE",
+      "kind": "list",
+      "entity": "Fitting",
+      "about": "Your dress fittings and appointments.",
+      "lead": "Your fittings and appointments",
+      "empty": "No fittings are booked yet."
+    },
+    {
+      "id": "my-settings",
+      "surface": "mine",
+      "path": "/my/settings",
+      "title": "Your settings",
+      "roles": "COUPLE",
+      "kind": "settings",
+      "about": "Account settings (password, email, two-step sign-in, closing the account) and active sessions.",
+      "lead": "Your account and sign-ins"
+    }
+  ],
+  "surfaces": {
+    "entry": {
+      "layout": "storefront",
+      "access": "public",
+      "basePath": "/",
+      "home": "sign-in"
+    },
+    "studio": {
+      "layout": "console",
+      "access": "PLANNER|COORDINATOR",
+      "basePath": "/studio",
+      "home": "wedding-calendar",
+      "menu": "studio"
+    },
+    "mine": {
+      "layout": "account",
+      "access": "COUPLE",
+      "basePath": "/my",
+      "home": "my-wedding",
+      "menu": "mine"
+    }
+  },
+  "navbar": {
+    "notifications": {
+      "roles": "PLANNER|COORDINATOR",
+      "page": "studio-inbox"
+    },
+    "account": {
+      "signedOut": [
+        {
+          "label": "Sign in",
+          "page": "sign-in",
+          "icon": "KeyRound"
+        }
+      ],
+      "byRole": {
+        "PLANNER": [
+          {
+            "label": "Your settings",
+            "page": "studio-settings",
+            "icon": "SlidersHorizontal"
+          }
+        ],
+        "COORDINATOR": [
+          {
+            "label": "Your settings",
+            "page": "studio-settings",
+            "icon": "SlidersHorizontal"
+          }
+        ],
+        "COUPLE": [
+          {
+            "label": "Your settings",
+            "page": "my-settings",
+            "icon": "Heart"
+          }
+        ]
+      }
+    }
+  },
+  "footer": {
+    "note": "© BridalBook Planner"
+  },
+  "menus": {
+    "studio": [
+      {
+        "label": "Weddings",
+        "items": [
+          {
+            "label": "Calendar",
+            "page": "wedding-calendar",
+            "icon": "CalendarHeart"
+          },
+          {
+            "label": "Weddings",
+            "page": "weddings",
+            "icon": "Church",
+            "badge": {
+              "entity": "Wedding",
+              "states": [
+                "ENQUIRY"
+              ]
+            }
+          },
+          {
+            "label": "Couples",
+            "page": "couples",
+            "icon": "HeartHandshake"
+          }
+        ]
+      },
+      {
+        "label": "Preparation",
+        "items": [
+          {
+            "label": "Setup tasks",
+            "page": "setup-tasks",
+            "icon": "ListChecks"
+          },
+          {
+            "label": "Fittings",
+            "page": "fittings",
+            "icon": "Shirt"
+          },
+          {
+            "label": "Vendors",
+            "page": "vendors",
+            "icon": "Store"
+          }
+        ]
+      },
+      {
+        "label": "Studio",
+        "items": [
+          {
+            "label": "Reminders",
+            "page": "studio-inbox",
+            "icon": "BellRing",
+            "badge": "unread"
+          },
+          {
+            "label": "People",
+            "page": "people",
+            "icon": "Users",
+            "roles": "PLANNER"
+          }
+        ]
+      }
+    ],
+    "mine": [
+      {
+        "label": "My wedding",
+        "items": [
+          {
+            "label": "My wedding",
+            "page": "my-wedding",
+            "icon": "Heart"
+          },
+          {
+            "label": "Setup progress",
+            "page": "my-tasks",
+            "icon": "ListChecks"
+          },
+          {
+            "label": "Fittings",
+            "page": "my-fittings",
+            "icon": "Shirt"
+          }
+        ]
+      }
+    ]
+  },
+  "labels": {
+    "entities": {
+      "Couple": {
+        "name": "Couple",
+        "plural": "Couples",
+        "icon": "HeartHandshake"
+      },
+      "Vendor": {
+        "name": "Vendor",
+        "plural": "Vendors",
+        "icon": "Store"
+      },
+      "Wedding": {
+        "name": "Wedding",
+        "plural": "Weddings",
+        "icon": "Church"
+      },
+      "SetupTask": {
+        "name": "Setup task",
+        "plural": "Setup tasks",
+        "icon": "ListChecks"
+      },
+      "Fitting": {
+        "name": "Dress fitting",
+        "plural": "Dress fittings",
+        "icon": "Shirt"
+      }
+    },
+    "states": {
+      "weddingFlow": {
+        "ENQUIRY": {
+          "text": "Enquiry",
+          "tone": "info",
+          "icon": "MessageCircleQuestion"
+        },
+        "BOOKED": {
+          "text": "Booked",
+          "tone": "primary",
+          "icon": "CalendarCheck"
+        },
+        "PLANNING": {
+          "text": "Planning",
+          "tone": "warning",
+          "icon": "ClipboardList"
+        },
+        "COMPLETED": {
+          "text": "Completed",
+          "tone": "success",
+          "icon": "PartyPopper"
+        },
+        "CANCELLED": {
+          "text": "Cancelled",
+          "tone": "danger",
+          "icon": "CircleX"
+        }
+      }
+    }
+  },
+  "auth": {
+    "signInPage": "sign-in",
+    "landing": {
+      "PLANNER": "wedding-calendar",
+      "COORDINATOR": "setup-tasks",
+      "COUPLE": "my-wedding"
+    },
+    "registerPage": "sign-up"
+  },
+  "entities": {
+    "Couple": {
+      "api": {
+        "list": "PLANNER|COORDINATOR",
+        "detail": "COUPLE|PLANNER|COORDINATOR",
+        "create": "PLANNER",
+        "update": "PLANNER",
+        "delete": "PLANNER"
+      },
+      "ui": {
+        "list": [
+          "brideName",
+          "partnerName",
+          "email",
+          "phone"
+        ],
+        "form": [
+          "brideName",
+          "partnerName",
+          "email",
+          "phone",
+          "notes"
+        ],
+        "search": [
+          "brideName",
+          "partnerName",
+          "email"
+        ]
+      }
+    },
+    "Vendor": {
+      "api": {
+        "list": "PLANNER|COORDINATOR",
+        "detail": "PLANNER|COORDINATOR",
+        "create": "PLANNER|COORDINATOR",
+        "update": "PLANNER|COORDINATOR",
+        "delete": "PLANNER"
+      },
+      "ui": {
+        "list": [
+          "name",
+          "service",
+          "email",
+          "phone"
+        ],
+        "form": [
+          "name",
+          "service",
+          "email",
+          "phone",
+          "notes"
+        ],
+        "search": [
+          "name",
+          "email"
+        ],
+        "filters": {
+          "serviceIn": {
+            "field": "service",
+            "op": "in"
+          }
+        }
+      }
+    },
+    "Wedding": {
+      "api": {
+        "list": "COUPLE|PLANNER|COORDINATOR",
+        "detail": "COUPLE|PLANNER|COORDINATOR",
+        "create": "PLANNER",
+        "update": "PLANNER",
+        "delete": "PLANNER"
+      },
+      "ui": {
+        "list": [
+          "title",
+          "couple",
+          "weddingDate",
+          "venue",
+          "guestCount",
+          "state"
+        ],
+        "form": [
+          "title",
+          "couple",
+          "weddingDate",
+          "venue",
+          "guestCount",
+          "vendors",
+          "totalPrice",
+          "depositAmount",
+          "depositPaid",
+          "balancePaid"
+        ],
+        "search": [
+          "title",
+          "venue",
+          "reference"
+        ],
+        "dateField": "weddingDate"
+      }
+    },
+    "SetupTask": {
+      "api": {
+        "list": "COUPLE|PLANNER|COORDINATOR",
+        "detail": "COUPLE|PLANNER|COORDINATOR",
+        "create": "PLANNER|COORDINATOR",
+        "update": "PLANNER|COORDINATOR",
+        "delete": "PLANNER"
+      },
+      "ui": {
+        "list": [
+          "title",
+          "wedding",
+          "category",
+          "vendor",
+          "dueDate",
+          "done"
+        ],
+        "form": [
+          "title",
+          "wedding",
+          "category",
+          "vendor",
+          "dueDate",
+          "done"
+        ],
+        "search": [
+          "title"
+        ],
+        "dateField": "dueDate",
+        "filters": {
+          "categoryIn": {
+            "field": "category",
+            "op": "in"
+          },
+          "isDone": {
+            "field": "done",
+            "op": "eq"
+          }
+        }
+      }
+    },
+    "Fitting": {
+      "api": {
+        "list": "COUPLE|PLANNER|COORDINATOR",
+        "detail": "COUPLE|PLANNER|COORDINATOR",
+        "create": "PLANNER|COORDINATOR",
+        "update": "PLANNER|COORDINATOR",
+        "delete": "PLANNER"
+      },
+      "ui": {
+        "list": [
+          "wedding",
+          "kind",
+          "when",
+          "vendor"
+        ],
+        "form": [
+          "wedding",
+          "kind",
+          "when",
+          "vendor",
+          "notes"
+        ],
+        "dateField": "when"
+      }
+    }
+  }
+}

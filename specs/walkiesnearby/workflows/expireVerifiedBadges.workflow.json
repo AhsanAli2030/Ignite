@@ -1,0 +1,27 @@
+{
+  "kind": "schedule",
+  "name": "expireVerifiedBadges",
+  "every": "day at 01:00",
+  "steps": [
+    {
+      "forEach": {
+        "entity": "WalkerProfile",
+        "where": {
+          "verified": true,
+          "insuranceExpiry": {
+            "lt": "$now"
+          }
+        }
+      },
+      "as": "w",
+      "do": [
+        {
+          "set": {
+            "verified": false
+          },
+          "on": "$w"
+        }
+      ]
+    }
+  ]
+}

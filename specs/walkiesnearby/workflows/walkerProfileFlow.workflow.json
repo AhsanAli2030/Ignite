@@ -1,0 +1,209 @@
+{
+  "kind": "stateMachine",
+  "name": "walkerProfileFlow",
+  "subject": "WalkerProfile",
+  "initial": "PENDING",
+  "states": [
+    "PENDING",
+    "APPROVED",
+    "SUSPENDED",
+    "REJECTED"
+  ],
+  "final": [
+    "REJECTED"
+  ],
+  "transitions": [
+    {
+      "action": "approve",
+      "label": "Approve",
+      "from": [
+        "PENDING"
+      ],
+      "to": "APPROVED",
+      "roles": "ADMIN",
+      "effects": [
+        {
+          "set": {
+            "approvedAt": "$now"
+          }
+        },
+        {
+          "notify": {
+            "to": "$row.user",
+            "title": "Your walker profile was approved",
+            "kind": "approvals"
+          }
+        }
+      ]
+    },
+    {
+      "action": "reject",
+      "label": "Reject",
+      "from": [
+        "PENDING"
+      ],
+      "to": "REJECTED",
+      "roles": "ADMIN",
+      "pre": {
+        "requireNote": "Why is it rejected?"
+      },
+      "effects": [
+        {
+          "set": {
+            "decisionNote": "$note"
+          }
+        },
+        {
+          "notify": {
+            "to": "$row.user",
+            "title": "Your walker profile was rejected",
+            "body": "{$note}",
+            "kind": "approvals"
+          }
+        }
+      ],
+      "implements": [
+        "R20"
+      ]
+    },
+    {
+      "action": "suspend",
+      "label": "Suspend",
+      "from": [
+        "APPROVED"
+      ],
+      "to": "SUSPENDED",
+      "roles": "ADMIN",
+      "pre": {
+        "requireNote": "Why suspend?"
+      },
+      "effects": [
+        {
+          "set": {
+            "decisionNote": "$note"
+          }
+        }
+      ],
+      "implements": [
+        "R20",
+        "R25"
+      ]
+    },
+    {
+      "action": "reinstate",
+      "label": "Reinstate",
+      "from": [
+        "SUSPENDED"
+      ],
+      "to": "APPROVED",
+      "roles": "ADMIN"
+    }
+  ],
+  "procedures": [
+    {
+      "name": "setVerified",
+      "label": "Set verified badge",
+      "subject": "WalkerProfile",
+      "roles": "ADMIN",
+      "input": {
+        "verified": {
+          "type": "boolean",
+          "label": "Verified"
+        }
+      },
+      "pre": {
+        "where": [
+          {
+            "test": {
+              "any": [
+                {
+                  "$input.verified": false
+                },
+                {
+                  "$row.insuranceExpiry": {
+                    "gte": "$now"
+                  }
+                }
+              ]
+            },
+            "message": "Insurance has expired; the badge can't be granted."
+          }
+        ]
+      },
+      "steps": [
+        {
+          "set": {
+            "verified": "$input.verified",
+            "verifiedAt": {
+              "if": {
+                "$input.verified": true
+              },
+              "then": "$now",
+              "else": null
+            }
+          }
+        }
+      ],
+      "ui": {
+        "successToast": "Badge updated."
+      },
+      "implements": [
+        "R8"
+      ]
+    },
+    {
+      "name": "updateInsurance",
+      "label": "Update insurance",
+      "subject": "WalkerProfile",
+      "roles": "WALKER",
+      "input": {
+        "insuranceProvider": {
+          "type": "string",
+          "required": true,
+          "max": 120,
+          "label": "Insurance provider"
+        },
+        "insuranceExpiry": {
+          "type": "date",
+          "required": true,
+          "label": "Insurance valid until"
+        }
+      },
+      "pre": {
+        "where": [
+          {
+            "test": {
+              "$row.user": "$actor.id"
+            },
+            "message": "This is not your profile."
+          },
+          {
+            "test": {
+              "$input.insuranceExpiry": {
+                "gt": "$now"
+              }
+            },
+            "message": "Your insurance must still be valid."
+          }
+        ]
+      },
+      "steps": [
+        {
+          "set": {
+            "insuranceProvider": "$input.insuranceProvider",
+            "insuranceExpiry": "$input.insuranceExpiry",
+            "verified": false,
+            "verifiedAt": null
+          }
+        }
+      ],
+      "ui": {
+        "successToast": "Insurance updated. An admin will check it again before the badge returns."
+      },
+      "implements": [
+        "R10",
+        "R11"
+      ]
+    }
+  ]
+}

@@ -282,12 +282,21 @@ function checkSignupFills(model: AppModel, d: Diagnostics): void {
   }
 }
 
-/** The fields a procedure always gives a row when it makes one (`Booking.price`): a made row never lacks them. */
+/**
+ * The fields a row always has once it is made: what a procedure gives it when it makes one (`Booking.price`), and what
+ * the entity's own save rules set on the row itself when it is written (`Loan.dueOn` from its borrowed date). A made
+ * row never lacks them.
+ */
 export function createdWith(model: AppModel): Set<string> {
   const out = new Set<string>();
   for (const b of behaviours(model)) walk(b.steps, (s) => {
     if ('create' in s) for (const k of Object.keys(s.data)) out.add(`${s.create}.${k}`);
   });
+  for (const e of model.entities) {
+    for (const s of [...e.hooks.afterWrite, ...e.hooks.onCreate]) {
+      if ('set' in s && !('update' in s) && (!s.on || s.on === '$row')) for (const [k, v] of Object.entries(s.set)) if (v !== null) out.add(`${e.name}.${k}`);
+    }
+  }
   return out;
 }
 

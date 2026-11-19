@@ -1,0 +1,176 @@
+{
+  "kind": "stateMachine",
+  "name": "weddingFlow",
+  "label": "Wedding",
+  "subject": "Wedding",
+  "initial": "ENQUIRY",
+  "states": ["ENQUIRY", "BOOKED", "PLANNING", "COMPLETED", "CANCELLED"],
+  "final": ["COMPLETED", "CANCELLED"],
+  "transitions": [
+    {
+      "action": "confirmBooking",
+      "label": "Confirm booking",
+      "from": ["ENQUIRY"],
+      "to": "BOOKED",
+      "roles": "PLANNER",
+      "effects": [
+        {"set": {"confirmedAt": "$now"}},
+        {"notify": {"to": "$row.couple.user", "title": "Your wedding {title} is booked", "kind": "bookings"}}
+      ],
+      "implements": ["R7"]
+    },
+    {"action": "startPlanning", "label": "Start planning", "from": ["BOOKED"], "to": "PLANNING", "roles": "PLANNER|COORDINATOR", "effects": [{"notify": {"to": "$row.couple.user", "title": "Planning has started for {title}", "kind": "bookings"}}], "implements": [
+      "R7"
+    ]},
+    {"action": "complete", "label": "Mark completed", "from": ["PLANNING"], "to": "COMPLETED", "roles": "PLANNER", "effects": [{"set": {"completedAt": "$now"}}], "implements": ["R7", "R9"]},
+    {
+      "action": "cancel",
+      "label": "Cancel",
+      "from": ["ENQUIRY", "BOOKED", "PLANNING"],
+      "to": "CANCELLED",
+      "roles": "PLANNER",
+      "pre": {"requireNote": "Why is the wedding being cancelled?"},
+      "effects": [
+        {"set": {"cancelledAt": "$now", "cancelReason": "$note"}},
+        {"notify": {
+          "to": "$row.couple.user",
+          "title": "Your wedding {title} was cancelled",
+          "body": "{$note}",
+          "kind": "bookings"
+        }}
+      ],
+      "ui": {"confirm": "Cancel this wedding?", "danger": true},
+      "implements": ["R8", "R9"]
+    }
+  ],
+  "procedures": [
+    {
+      "name": "createWedding",
+      "label": "Book a wedding",
+      "roles": "PLANNER",
+      "input": {"title": {"type": "string", "required": true, "max": 200, "label": "Title"}, "couple": {"type": "ref", "entity": "Couple", "required": true, "label": "Couple"}, "weddingDate": {"type": "date", "required": true, "label": "Wedding date"}, "venue": {"type": "string", "max": 200, "label": "Venue"}, "guestCount": {"type": "int", "min": 0, "label": "Guests"}, "totalPrice": {"type": "money", "min": 0, "label": "Total price", "default": 0}, "depositAmount": {"type": "money", "min": 0, "label": "Deposit due", "default": 0}, "depositPaid": {"type": "money", "min": 0, "label": "Deposit paid", "default": 0}, "balancePaid": {"type": "money", "min": 0, "label": "Balance paid", "default": 0}},
+      "pre": {
+        "where": [
+          {"test": {"$input.depositAmount": {"lte": "$input.totalPrice"}}, "message": "The deposit due cannot be more than the total price."},
+          {
+            "test": {"$input.totalPrice": {"gte": {"add": ["$input.depositPaid", "$input.balancePaid"]}}},
+            "message": "Deposit paid plus balance paid cannot be more than the total price."
+          }
+        ],
+        "notExists": [
+          {
+            "entity": "Wedding",
+            "where": {"venueKey": {"lower": {"trim": "$input.venue"}}, "weddingDate": "$input.weddingDate", "state": {"ne": "CANCELLED"}},
+            "message": "Another wedding is already booked at this venue on that date."
+          }
+        ]
+      },
+      "steps": [
+        {
+          "create": "Wedding",
+          "data": {"title": "$input.title", "couple": "$input.couple", "weddingDate": "$input.weddingDate", "venue": "$input.venue", "venueKey": {"lower": {"trim": "$input.venue"}}, "guestCount": "$input.guestCount", "totalPrice": "$input.totalPrice", "depositAmount": "$input.depositAmount", "depositPaid": "$input.depositPaid", "balancePaid": "$input.balancePaid"},
+          "as": "w"
+        },
+        {"use": "refreshProgress"}
+      ],
+      "returns": {"id": "$w.id", "message": "Wedding created."},
+      "implements": ["R1", "R2", "R12", "R13"]
+    },
+    {
+      "name": "updateWeddingDetails",
+      "label": "Edit booking and payments",
+      "subject": "Wedding",
+      "roles": "PLANNER",
+      "when": ["ENQUIRY", "BOOKED", "PLANNING"],
+      "input": {"weddingDate": {"type": "date", "required": true, "label": "Wedding date"}, "venue": {"type": "string", "max": 200, "label": "Venue"}, "totalPrice": {"type": "money", "required": true, "min": 0, "label": "Total price"}, "depositAmount": {"type": "money", "required": true, "min": 0, "label": "Deposit due"}, "depositPaid": {"type": "money", "required": true, "min": 0, "label": "Deposit paid"}, "balancePaid": {"type": "money", "required": true, "min": 0, "label": "Balance paid"}},
+      "pre": {
+        "where": [
+          {"test": {"$input.depositAmount": {"lte": "$input.totalPrice"}}, "message": "The deposit due cannot be more than the total price."},
+          {
+            "test": {"$input.totalPrice": {"gte": {"add": ["$input.depositPaid", "$input.balancePaid"]}}},
+            "message": "Deposit paid plus balance paid cannot be more than the total price."
+          }
+        ],
+        "notExists": [
+          {
+            "entity": "Wedding",
+            "where": {"id": {"ne": "$row.id"}, "venueKey": {"lower": {"trim": "$input.venue"}}, "weddingDate": "$input.weddingDate", "state": {"ne": "CANCELLED"}},
+            "message": "Another wedding is already booked at this venue on that date."
+          }
+        ]
+      },
+      "steps": [
+        {"set": {
+          "weddingDate": "$input.weddingDate",
+          "venue": "$input.venue",
+          "venueKey": {"lower": {"trim": "$input.venue"}},
+          "totalPrice": "$input.totalPrice",
+          "depositAmount": "$input.depositAmount",
+          "depositPaid": "$input.depositPaid",
+          "balancePaid": "$input.balancePaid"
+        }}
+      ],
+      "ui": {"successToast": "Wedding updated."},
+      "implements": ["R2", "R12", "R13"]
+    },
+    {
+      "name": "addSetupTask",
+      "label": "Add setup task",
+      "roles": "PLANNER|COORDINATOR",
+      "input": {"wedding": {"type": "ref", "entity": "Wedding", "required": true, "label": "Wedding"}, "title": {"type": "string", "required": true, "max": 200, "label": "Task"}, "category": {"type": "enumOf", "of": "SetupTask.category", "label": "Category"}, "vendor": {"type": "ref", "entity": "Vendor", "label": "Vendor"}, "dueDate": {"type": "date", "label": "Due date"}},
+      "steps": [
+        {"find": "Wedding", "id": "$input.wedding", "as": "w"},
+        {
+          "assert": {"any": [{"$input.dueDate": {"isNull": true}}, {"$input.dueDate": {"lte": "$w.weddingDate"}}]},
+          "message": "The due date must be on or before the wedding date."
+        },
+        {
+          "create": "SetupTask",
+          "data": {"wedding": "$input.wedding", "title": "$input.title", "category": "$input.category", "vendor": "$input.vendor", "dueDate": "$input.dueDate"},
+          "as": "t"
+        },
+        {"use": "refreshProgress"}
+      ],
+      "returns": {"id": "$t.id", "message": "Task added."},
+      "implements": ["R15", "R16", "R17"]
+    },
+    {
+      "name": "markTaskDone",
+      "label": "Mark task done",
+      "roles": "PLANNER|COORDINATOR",
+      "input": {"task": {"type": "ref", "entity": "SetupTask", "required": true, "label": "Task"}},
+      "steps": [
+        {"find": "SetupTask", "id": "$input.task", "as": "t"},
+        {"find": "Wedding", "id": "$t.wedding", "as": "w"},
+        {"set": {"done": true, "doneAt": "$now"}, "on": "$t"},
+        {"use": "refreshProgress"}
+      ],
+      "returns": {"message": "Task marked done."},
+      "implements": ["R10", "R17"]
+    },
+    {
+      "name": "addFitting",
+      "label": "Add dress fitting",
+      "roles": "PLANNER|COORDINATOR",
+      "input": {"wedding": {"type": "ref", "entity": "Wedding", "required": true, "label": "Wedding"}, "kind": {"type": "enumOf", "of": "Fitting.kind", "required": true, "label": "Kind"}, "when": {"type": "datetime", "required": true, "label": "When"}, "vendor": {"type": "ref", "entity": "Vendor", "label": "Dress shop"}, "notes": {"type": "text", "label": "Notes"}},
+      "steps": [
+        {"find": "Wedding", "id": "$input.wedding", "as": "w"},
+        {"assert": {"$input.when": {"lt": {"shift": ["$w.weddingDate", {"days": 1}]}}}, "message": "The fitting must be on or before the wedding date."},
+        {
+          "create": "Fitting",
+          "data": {"wedding": "$input.wedding", "kind": "$input.kind", "when": "$input.when", "vendor": "$input.vendor", "notes": "$input.notes"},
+          "as": "f"
+        }
+      ],
+      "returns": {"id": "$f.id", "message": "Fitting added."},
+      "implements": ["R15", "R16"]
+    }
+  ],
+  "fragments": {"refreshProgress": [
+    {"aggregate": {
+      "entity": "Wedding",
+      "id": "$w.id",
+      "set": {"taskCount": {"fn": "count", "of": "SetupTask", "via": "wedding"}, "doneTaskCount": {"fn": "count", "of": "SetupTask", "via": "wedding", "where": {"done": true}}}
+    }}
+  ]}
+}

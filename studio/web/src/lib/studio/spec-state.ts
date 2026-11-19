@@ -42,6 +42,8 @@ export type SpecState = {
   error: string | null;
   /** True while events are still arriving. */
   live: boolean;
+  /** the data model was settled once (its lane done): the built-in tables join the diagram and stay */
+  schemaSettled: boolean;
 };
 
 const LANES: LaneKey[] = ['schema', 'workflows', 'screens', 'look', 'seed', 'check'];
@@ -68,6 +70,7 @@ export function emptySpec(): SpecState {
     done: null,
     error: null,
     live: false,
+    schemaSettled: false,
   };
 }
 
@@ -82,6 +85,7 @@ export function fromModel(m: NonNullable<SpecModelView>): SpecState {
   for (const w of m.workflows) { const k = workflowKey(w); s.workflows[k] = w; s.wfOrder.push(k); }
   s.seed = { counts: m.seed.counts, rows: m.seed.rows, users: m.seed.users, demo: m.seed.demo, skipped: {}, final: true };
   for (const l of LANES) s.lanes[l] = { state: 'done' };
+  s.schemaSettled = true;
   s.lanes.schema.text = `${m.entities.length} tables`;
   s.lanes.workflows.text = `${m.workflows.length} workflows`;
   s.lanes.seed.text = `${m.seed.rows} rows · ${m.seed.users} people`;
@@ -113,6 +117,8 @@ export function foldSpec(events: StoredJobEvent[]): SpecState {
         s.roles = e.roles;
         break;
       case 'spec.snapshot':
+        // a change or a new look starts from a data model that is already settled
+        s.schemaSettled = true;
         s.roles = e.roles;
         if (e.look) s.previousLook = e.look;
         if (e.look && !s.look) s.look = { design: e.look, direction: e.direction ?? '' };
@@ -161,7 +167,10 @@ export function foldSpec(events: StoredJobEvent[]): SpecState {
         s.touched.screens = at;
         break;
       case 'spec.direction': s.direction = { summary: e.summary, fromPerson: e.fromPerson, facets: e.facets, source: e.source }; break;
-      case 'lane': s.lanes[e.lane] = { state: e.state, text: e.text }; break;
+      case 'lane':
+        s.lanes[e.lane] = { state: e.state, text: e.text };
+        if (e.lane === 'schema' && e.state === 'done') s.schemaSettled = true;
+        break;
       case 'usage': s.usage = { turns: e.turns, costUsd: e.costUsd, pending: e.pending }; break;
       case 'error': s.error = e.message; break;
       case 'done':

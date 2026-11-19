@@ -451,7 +451,7 @@ export function WorkflowLive({ state, draft }: { state: SpecState; draft?: RawWo
   const issuesFor = (key: string) => state.issues.filter((i) => i.level === 'error' && issueWorkflow(i.where) === key).map((i) => i.message);
 
   if (!items.length) {
-    return <div className="grid h-[560px] place-items-center rounded-lg border border-dashed border-border text-sm text-muted-foreground">{state.live ? 'The workflows agent is reading the brief…' : 'No workflows in this spec.'}</div>;
+    return <div className="grid h-[560px] place-items-center rounded-lg border border-dashed border-border text-sm text-muted-foreground">{state.live ? (state.lanes.workflows.state === 'waiting' ? 'The workflows are written once the data model is checked.' : 'The workflows agent is reading the brief and the data model…') : 'No workflows in this spec.'}</div>;
   }
   return (
     <div className="grid gap-5 lg:grid-cols-[16rem_minmax(0,1fr)]">

@@ -1,0 +1,48 @@
+{
+  "kind": "stateMachine",
+  "name": "loanFlow",
+  "label": "Loan",
+  "subject": "Loan",
+  "initial": "ON_LOAN",
+  "states": ["ON_LOAN", "OVERDUE", "RETURNED"],
+  "final": ["RETURNED"],
+  "transitions": [
+    {
+      "action": "markOverdue",
+      "label": "Mark overdue",
+      "from": ["ON_LOAN"],
+      "to": "OVERDUE",
+      "roles": "LIBRARIAN|VOLUNTEER|system",
+      "effects": [
+        {"set": {"overdueNotifiedAt": "$now"}},
+        {"notify": {
+          "to": "$row.member.user",
+          "title": "Your loan is overdue",
+          "body": "Please return it to the desk.",
+          "link": "myLoans",
+          "kind": "loans"
+        }}
+      ],
+      "timeout": {"after": "P1D", "since": "dueOn"}
+    },
+    {"action": "returnBook", "label": "Return book", "from": ["ON_LOAN", "OVERDUE"], "to": "RETURNED", "roles": "LIBRARIAN|VOLUNTEER", "effects": [{"set": {"returnedOn": "$now"}}], "ui": {"successToast": "Book returned."}}
+  ],
+  "procedures": [
+    {
+      "name": "checkOut",
+      "label": "Check out a book",
+      "roles": "LIBRARIAN|VOLUNTEER",
+      "input": {"book": {"type": "ref", "entity": "Book", "required": true, "label": "Book"}, "member": {"type": "ref", "entity": "MemberProfile", "required": true, "label": "Member"}, "dueOn": {"type": "date", "label": "Due on"}, "notes": {"type": "text", "label": "Notes"}},
+      "steps": [
+        {"find": "Book", "id": "$input.book", "as": "b"},
+        {"assert": {"$b.availableCopies": {"gt": 0}}, "message": "No copies of this book are available."},
+        {
+          "create": "Loan",
+          "data": {"book": "$input.book", "member": "$input.member", "borrowedOn": "$now", "dueOn": {"coalesce": ["$input.dueOn", {"shift": ["$now", "P14D"]}]}, "notes": "$input.notes"},
+          "as": "loan"
+        }
+      ],
+      "returns": {"id": "$loan.id", "message": "Book checked out."}
+    }
+  ]
+}

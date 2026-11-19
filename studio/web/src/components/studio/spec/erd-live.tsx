@@ -1,10 +1,11 @@
 'use client';
 
 /**
- * The live ERD of the Spec stage. The sign-in tables are there from the start; the brief's records
- * wait as dashed ghosts; each table the schema agent commits rises in, its columns arriving one by
- * one and its relations drawing on. Layouts glide (ELK, model order kept) instead of jumping.
- * Click a table to see its fields; the checker's problems mark the tables they're about.
+ * The live ERD of the Spec stage. While the Spec runs it starts empty: each table the schema agent commits rises in,
+ * its columns arriving one by one and its relations drawing on, and the built-in tables (sign-in, roles) join once the
+ * data model is settled. Nothing is drawn before it exists. Layouts glide (ELK, model order kept) instead of jumping;
+ * a finished spec opens as it is, without replaying the arrival. Click a table to see its fields; the checker's
+ * problems mark the tables they're about.
  */
 import '@xyflow/react/dist/style.css';
 
@@ -36,6 +37,8 @@ type TableData = {
   dim: boolean;
   selected: boolean;
   detail: Detail;
+  /** rising in as it arrives (only while the Spec is running) */
+  enter: boolean;
 };
 type TableNode = Node<TableData, 'table'>;
 
@@ -60,14 +63,15 @@ function sizeOf(t: ErdTable, detail: Detail, ghost: boolean) {
 /* ---------- nodes and edges ---------- */
 
 const TableCard = memo(function TableCard({ data }: NodeProps<TableNode>) {
-  const { table: t, ghost, fresh, issues, dim, selected, detail } = data;
+  const { table: t, ghost, fresh, issues, dim, selected, detail, enter } = data;
   const base = t.layer === 'base';
   const cols = shown(t, detail, ghost);
   const hidden = t.columns.length - cols.length;
   return (
     <div
       className={cn(
-        'spec-node-in overflow-hidden rounded-lg border text-[12px] shadow-[var(--shadow-sm)] transition-[opacity,border-color,box-shadow] duration-300',
+        enter && 'spec-node-in',
+        'overflow-hidden rounded-lg border text-[12px] shadow-[var(--shadow-sm)] transition-[opacity,border-color,box-shadow] duration-300',
         ghost ? 'border-dashed border-border-strong bg-transparent opacity-55' : base ? 'border-border bg-muted/60' : 'border-border-strong bg-card',
         selected && 'border-primary ring-2 ring-primary/30',
         fresh && !ghost && 'spec-pulse',
@@ -88,7 +92,7 @@ const TableCard = memo(function TableCard({ data }: NodeProps<TableNode>) {
       </div>
       <ul className="py-1">
         {cols.map((c, i) => (
-          <li key={c.name} className={cn('flex items-center gap-2 px-3', !ghost && 'spec-row-in')} style={{ height: ROW, animationDelay: `${Math.min(i, 14) * 45}ms` }}>
+          <li key={c.name} className={cn('flex items-center gap-2 px-3', enter && !ghost && 'spec-row-in')} style={{ height: ROW, animationDelay: `${Math.min(i, 14) * 45}ms` }}>
             <span className="grid w-3 shrink-0 place-items-center text-faint">
               {c.pk ? <KeyRound className="size-3 text-warning" /> : c.fk ? <Link2 className="size-3 text-info" /> : null}
             </span>
@@ -137,6 +141,8 @@ function Canvas({ state, height, admin }: { state: SpecState; height: number; ad
   const [now, setNow] = useState(() => Date.now());
   const fitted = useRef(-1); // how many tables the view was last fitted to
   const lastFresh = useRef<string | null>(null);
+  const seen = useRef(0); // how many tables were on the canvas at the last layout
+  const wasLive = useRef(state.live);
 
   // the pulse fades on its own: re-render a few times after something changes
   useEffect(() => {
@@ -150,7 +156,10 @@ function Canvas({ state, height, admin }: { state: SpecState; height: number; ad
     const subjects = new Set([...Object.values(state.workflows), ...state.plan.machines].filter((w) => w.kind === 'stateMachine').map((w) => w.subject));
     const tables: { table: ErdTable; entity?: RawEntity; ghost: boolean }[] = [];
     const relations: ErdRelation[] = [];
-    if (showBase) {
+    // while the Spec runs, the built-in tables join once the data model is settled (they'd be the only thing on an
+    // empty canvas otherwise); a finished spec shows them at once
+    // (they stay once joined: a later fix round sets the data model lane working again)
+    if (showBase && (!state.live || state.schemaSettled)) {
       // the built-in tables this app really gets: Notification only when it sends or shows notifications, decided
       // from the spec as it is now (a notify step arrives after the first tables)
       const notifies = needsNotifications({ entities: Object.values(state.entities), workflows: Object.values(state.workflows), ui: [state.screens, state.ui], chat: state.chat });
@@ -164,12 +173,7 @@ function Canvas({ state, height, admin }: { state: SpecState; height: number; ad
       tables.push({ table, entity: e, ghost: false });
       relations.push(...r);
     }
-    for (const e of state.plan.entities) {
-      if (state.entities[e.model]) continue;
-      const { table, relations: r } = entityTable(e, subjects.has(e.model));
-      tables.push({ table, entity: e, ghost: true });
-      relations.push(...r);
-    }
+    // the brief's records not designed yet aren't drawn: a table appears when it exists (the count says how many are planned)
     const ids = new Set(tables.map((t) => t.table.id));
     return { tables, relations: relations.filter((r) => ids.has(r.from) && ids.has(r.to) && r.from !== r.to) };
   }, [state, showBase]);
@@ -236,7 +240,7 @@ function Canvas({ state, height, admin }: { state: SpecState; height: number; ad
         // a known size, so the diagram fits the view before the tables are measured
         width: size.width,
         height: size.height,
-        data: { table: t.table, entity: t.entity, ghost: t.ghost, fresh: freshKey(t.table.id), issues: issuesBy[t.table.id] ?? 0, dim: !!neighbours && !neighbours.has(t.table.id), selected: selected === t.table.id, detail },
+        data: { table: t.table, entity: t.entity, ghost: t.ghost, fresh: freshKey(t.table.id), issues: issuesBy[t.table.id] ?? 0, dim: !!neighbours && !neighbours.has(t.table.id), selected: selected === t.table.id, detail, enter: state.live },
         draggable: false,
       };
     }),
@@ -259,9 +263,12 @@ function Canvas({ state, height, admin }: { state: SpecState; height: number; ad
   // whenever the number of tables changes (the first fit may have seen only the sign-in tables)
   useEffect(() => {
     if (!nodes.length) return;
+    // several tables joining at once (the built-in ones) are framed together, not followed one by one
+    const joined = nodes.length - seen.current;
+    seen.current = nodes.length;
     const newest = [...state.order].reverse().find((m) => freshKey(m) && positions[m]);
     const node = newest ? doc.tables.find((t) => t.table.id === newest) : undefined;
-    if (follow && state.live && newest && node && newest !== lastFresh.current) {
+    if (follow && state.live && joined <= 1 && newest && node && newest !== lastFresh.current) {
       lastFresh.current = newest;
       const p = positions[newest];
       const size = sizeOf(node.table, detail, false);
@@ -275,6 +282,15 @@ function Canvas({ state, height, admin }: { state: SpecState; height: number; ad
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- follow the layout, not every render
   }, [positions]);
+
+  // the Spec finished: the whole diagram in view (the camera may have been following the last table)
+  useEffect(() => {
+    if (wasLive.current && !state.live && nodes.length) {
+      requestAnimationFrame(() => rf.fitView({ padding: { top: '64px', right: '32px', bottom: '32px', left: '32px' }, maxZoom: 1, duration: 450 }));
+    }
+    wasLive.current = state.live;
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only when the Spec stops being live
+  }, [state.live]);
 
   const pick = useCallback((_: unknown, n: Node) => setSelected((s) => (s === n.id ? null : n.id)), []);
   const sel = selected ? doc.tables.find((t) => t.table.id === selected) : null;
@@ -295,6 +311,13 @@ function Canvas({ state, height, admin }: { state: SpecState; height: number; ad
         proOptions={{ hideAttribution: true }}
       >
         <Background variant={BackgroundVariant.Dots} gap={22} size={1} color="var(--border)" />
+        {!doc.tables.length && (
+          <div className="pointer-events-none absolute inset-0 grid place-items-center">
+            <p className="studio-rise text-center text-sm text-muted-foreground">
+              {state.live ? 'The tables appear here as the data model is designed.' : 'No tables yet.'}
+            </p>
+          </div>
+        )}
         <Controls showInteractive={false} position="bottom-left" />
         <MiniMap pannable zoomable position="bottom-right" className="!bg-card" nodeColor={(n) => ((n.data as TableData).table.layer === 'base' ? 'var(--muted)' : (n.data as TableData).ghost ? 'transparent' : 'var(--primary)')} maskColor="color-mix(in oklab, var(--background) 70%, transparent)" />
       </ReactFlow>

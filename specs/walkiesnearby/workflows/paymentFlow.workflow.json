@@ -1,0 +1,63 @@
+{
+  "kind": "stateMachine",
+  "name": "paymentFlow",
+  "subject": "Payment",
+  "initial": "HELD",
+  "states": [
+    "HELD",
+    "PAID_OUT",
+    "REFUNDED"
+  ],
+  "final": [
+    "PAID_OUT",
+    "REFUNDED"
+  ],
+  "transitions": [
+    {
+      "action": "payOut",
+      "label": "Pay out to walker",
+      "from": [
+        "HELD"
+      ],
+      "to": "PAID_OUT",
+      "roles": "ADMIN|system",
+      "effects": [
+        {
+          "set": {
+            "paidOutAt": "$now"
+          }
+        },
+        {
+          "notify": {
+            "to": "$row.booking.walker.user",
+            "title": "Your payout for the walk is on its way",
+            "kind": "payments"
+          }
+        }
+      ]
+    },
+    {
+      "action": "refund",
+      "label": "Refund owner",
+      "from": [
+        "HELD"
+      ],
+      "to": "REFUNDED",
+      "roles": "ADMIN|system",
+      "effects": [
+        {
+          "set": {
+            "refundedAt": "$now"
+          }
+        },
+        {
+          "notify": {
+            "to": "$row.booking.owner.user",
+            "title": "Your payment was refunded",
+            "kind": "payments"
+          }
+        }
+      ]
+    }
+  ]
+}

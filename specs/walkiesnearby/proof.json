@@ -1,0 +1,313 @@
+{
+  "gaps": [
+    {
+      "need": "A repeating booking creates one booking per occurrence, and the walker accepts the whole series in one step.",
+      "why": "Steps cannot expand a recurrence rule into dated occurrences, and the procedure input has no recurrence type.",
+      "closest": "Each booking is single and is accepted, paid and cancelled on its own. The owner books each walk separately."
+    },
+    {
+      "need": "Walker posts a photo update that notifies the owner, from a procedure.",
+      "why": "Procedure inputs cannot carry an image file, so a step cannot fill the photo field.",
+      "closest": "Walkers add walk updates through the normal Walk update form; no automatic owner notification."
+    },
+    {
+      "need": "R10/R16/R17/R18/R28: certificate change removes the badge, repeating series expansion, and walk-photo notification",
+      "why": "Procedure inputs have no file or recurrence type and steps can't expand a recurrence; there is no hook I can add to profile edits.",
+      "closest": "A walker procedure changes insurance provider and expiry and removes the badge; certificate replacement is not covered. Bookings are single walks; walk updates use the plain form."
+    },
+    {
+      "need": "Test C13: Priya books Biscuit every Monday and Wednesday for two weeks",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C14: Repeat with no end",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C15: Tom posts a photo during an accepted walk",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C16: Walk updates outside the rules",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C29: Admin sign-in needs two-factor",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C30: Monthly earnings report",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    }
+  ],
+  "api": {
+    "passed": 9,
+    "failed": 29,
+    "results": [
+      {
+        "id": "G1",
+        "name": "anonymous reads expose only ui.public fields",
+        "ok": true,
+        "ms": 0
+      },
+      {
+        "id": "G2",
+        "name": "rows outside publicWhere are invisible anonymously",
+        "ok": true,
+        "ms": 0
+      },
+      {
+        "id": "G3",
+        "name": "list access follows api.list for every role",
+        "ok": false,
+        "ms": 1899,
+        "error": "register:walkerSignup: expected 2xx, got 400 {\"message\":\"insuranceDocument: that file can't be used here (upload it to this field first)\",\"statusCode\":400}"
+      },
+      {
+        "id": "G4",
+        "name": "system-only actions have no HTTP route",
+        "ok": true,
+        "ms": 25
+      },
+      {
+        "id": "G5",
+        "name": "each workflow subject's state equals its last history entry",
+        "ok": true,
+        "ms": 209
+      },
+      {
+        "id": "G6",
+        "name": "a list matches a unique field exactly (what a page loading a record by it relies on)",
+        "ok": true,
+        "ms": 51
+      },
+      {
+        "id": "G7",
+        "name": "two new customers can't see each other's rows or anyone else's",
+        "ok": false,
+        "ms": 285,
+        "error": "register:walkerSignup: expected 2xx, got 400 {\"message\":\"insuranceDocument: that file can't be used here (upload it to this field first)\",\"statusCode\":400}"
+      },
+      {
+        "id": "G8",
+        "name": "a new customer can't open or act on somebody else's record",
+        "ok": false,
+        "ms": 100,
+        "error": "a new DOG_OWNER opened someone else's Dog: 401"
+      },
+      {
+        "id": "G9",
+        "name": "server-owned fields refuse writes from the API",
+        "ok": true,
+        "ms": 24
+      },
+      {
+        "id": "G10",
+        "name": "pressing the same action twice at once has at most one winner",
+        "ok": true,
+        "ms": 143
+      },
+      {
+        "id": "C25",
+        "name": "Insurance expires",
+        "ok": false,
+        "ms": 98,
+        "error": "register:walkerSignup: expected 2xx, got 400 {\"message\":\"insuranceDocument: that file can't be used here (upload it to this field first)\",\"statusCode\":400}"
+      },
+      {
+        "id": "C1",
+        "name": "Priya books a one-hour walk for Biscuit with Tom",
+        "ok": false,
+        "ms": 18,
+        "error": "step 1 (bookWalk): expected 2xx, got 404 {\"message\":\"WalkerProfile not found\",\"statusCode\":404,\"errors\":[{\"path\":[\"walker\"],\"message\":\"WalkerProfile not found\"}]}"
+      },
+      {
+        "id": "C26",
+        "name": "Walker changes insurance details",
+        "ok": false,
+        "ms": 93,
+        "error": "register:walkerSignup: expected 2xx, got 400 {\"message\":\"insuranceDocument: that file can't be used here (upload it to this field first)\",\"statusCode\":400}"
+      },
+      {
+        "id": "C2",
+        "name": "Price for a 45-minute walk",
+        "ok": false,
+        "ms": 11,
+        "error": "step 1 (bookWalk): expected 2xx, got 404 {\"message\":\"WalkerProfile not found\",\"statusCode\":404,\"errors\":[{\"path\":[\"walker\"],\"message\":\"WalkerProfile not found\"}]}"
+      },
+      {
+        "id": "C27",
+        "name": "Profile with expired insurance is refused",
+        "ok": false,
+        "ms": 92,
+        "error": "register:walkerSignup: expected 2xx, got 400 {\"message\":\"insuranceDocument: that file can't be used here (upload it to this field first)\",\"statusCode\":400}"
+      },
+      {
+        "id": "C28",
+        "name": "People only see their own data",
+        "ok": false,
+        "ms": 183,
+        "error": "register:walkerSignup: expected 2xx, got 400 {\"message\":\"insuranceDocument: that file can't be used here (upload it to this field first)\",\"statusCode\":400}"
+      },
+      {
+        "id": "C3",
+        "name": "Walk too short or too long is refused",
+        "ok": false,
+        "ms": 26,
+        "error": "step 3 (bookWalk): expected 2xx, got 404 {\"message\":\"WalkerProfile not found\",\"statusCode\":404,\"errors\":[{\"path\":[\"walker\"],\"message\":\"WalkerProfile not found\"}]}"
+      },
+      {
+        "id": "C31",
+        "name": "Walker with no reviews",
+        "ok": false,
+        "ms": 95,
+        "error": "register:walkerSignup: expected 2xx, got 400 {\"message\":\"insuranceDocument: that file can't be used here (upload it to this field first)\",\"statusCode\":400}"
+      },
+      {
+        "id": "C4",
+        "name": "Owner tries to book someone else's dog",
+        "ok": true,
+        "ms": 12
+      },
+      {
+        "id": "C5",
+        "name": "Booking a walker who isn't approved",
+        "ok": false,
+        "ms": 94,
+        "error": "register:walkerSignup: expected 2xx, got 400 {\"message\":\"insuranceDocument: that file can't be used here (upload it to this field first)\",\"statusCode\":400}"
+      },
+      {
+        "id": "C6",
+        "name": "Booking a walk in the past",
+        "ok": true,
+        "ms": 11
+      },
+      {
+        "id": "C32",
+        "name": "Walker cancels an accepted walk",
+        "ok": false,
+        "ms": 91,
+        "error": "register:walkerSignup: expected 2xx, got 400 {\"message\":\"insuranceDocument: that file can't be used here (upload it to this field first)\",\"statusCode\":400}"
+      },
+      {
+        "id": "C7",
+        "name": "Tom accepts Priya's request",
+        "ok": false,
+        "ms": 14,
+        "error": "step 1 (bookWalk): expected 2xx, got 404 {\"message\":\"WalkerProfile not found\",\"statusCode\":404,\"errors\":[{\"path\":[\"walker\"],\"message\":\"WalkerProfile not found\"}]}"
+      },
+      {
+        "id": "C33",
+        "name": "Suspend and reinstate a walker",
+        "ok": false,
+        "ms": 96,
+        "error": "register:walkerSignup: expected 2xx, got 400 {\"message\":\"insuranceDocument: that file can't be used here (upload it to this field first)\",\"statusCode\":400}"
+      },
+      {
+        "id": "C17",
+        "name": "Priya reviews a completed walk",
+        "ok": false,
+        "ms": 26,
+        "error": "step 2 (bookWalk): expected 2xx, got 404 {\"message\":\"WalkerProfile not found\",\"statusCode\":404,\"errors\":[{\"path\":[\"walker\"],\"message\":\"WalkerProfile not found\"}]}"
+      },
+      {
+        "id": "C8",
+        "name": "Fee rounds to the nearest cent",
+        "ok": false,
+        "ms": 14,
+        "error": "step 1 (bookWalk): expected 2xx, got 404 {\"message\":\"WalkerProfile not found\",\"statusCode\":404,\"errors\":[{\"path\":[\"walker\"],\"message\":\"WalkerProfile not found\"}]}"
+      },
+      {
+        "id": "C34",
+        "name": "Admin views payments",
+        "ok": false,
+        "ms": 123,
+        "error": "register:walkerSignup: expected 2xx, got 400 {\"message\":\"insuranceDocument: that file can't be used here (upload it to this field first)\",\"statusCode\":400}"
+      },
+      {
+        "id": "C18",
+        "name": "Review not allowed",
+        "ok": false,
+        "ms": 198,
+        "error": "step 2 (bookWalk): expected 2xx, got 404 {\"message\":\"WalkerProfile not found\",\"statusCode\":404,\"errors\":[{\"path\":[\"walker\"],\"message\":\"WalkerProfile not found\"}]}"
+      },
+      {
+        "id": "C9",
+        "name": "Walk is marked done and paid out",
+        "ok": false,
+        "ms": 24,
+        "error": "step 1 (bookWalk): expected 2xx, got 404 {\"message\":\"WalkerProfile not found\",\"statusCode\":404,\"errors\":[{\"path\":[\"walker\"],\"message\":\"WalkerProfile not found\"}]}"
+      },
+      {
+        "id": "C10",
+        "name": "Owner cancels an accepted walk",
+        "ok": false,
+        "ms": 16,
+        "error": "step 1 (bookWalk): expected 2xx, got 404 {\"message\":\"WalkerProfile not found\",\"statusCode\":404,\"errors\":[{\"path\":[\"walker\"],\"message\":\"WalkerProfile not found\"}]}"
+      },
+      {
+        "id": "C19",
+        "name": "Stars out of range",
+        "ok": false,
+        "ms": 21,
+        "error": "step 2 (bookWalk): expected 2xx, got 404 {\"message\":\"WalkerProfile not found\",\"statusCode\":404,\"errors\":[{\"path\":[\"walker\"],\"message\":\"WalkerProfile not found\"}]}"
+      },
+      {
+        "id": "C20",
+        "name": "Another walker tries to accept Tom's request",
+        "ok": false,
+        "ms": 109,
+        "error": "register:walkerSignup: expected 2xx, got 400 {\"message\":\"insuranceDocument: that file can't be used here (upload it to this field first)\",\"statusCode\":400}"
+      },
+      {
+        "id": "C11",
+        "name": "Cancel or decline before acceptance",
+        "ok": false,
+        "ms": 14,
+        "error": "step 1 (bookWalk): expected 2xx, got 404 {\"message\":\"WalkerProfile not found\",\"statusCode\":404,\"errors\":[{\"path\":[\"walker\"],\"message\":\"WalkerProfile not found\"}]}"
+      },
+      {
+        "id": "C21",
+        "name": "Marking done before the walk starts",
+        "ok": false,
+        "ms": 18,
+        "error": "step 2 (bookWalk): expected 2xx, got 404 {\"message\":\"WalkerProfile not found\",\"statusCode\":404,\"errors\":[{\"path\":[\"walker\"],\"message\":\"WalkerProfile not found\"}]}"
+      },
+      {
+        "id": "C12",
+        "name": "Decline without a reason",
+        "ok": false,
+        "ms": 19,
+        "error": "step 1 (bookWalk): expected 2xx, got 404 {\"message\":\"WalkerProfile not found\",\"statusCode\":404,\"errors\":[{\"path\":[\"walker\"],\"message\":\"WalkerProfile not found\"}]}"
+      },
+      {
+        "id": "C22",
+        "name": "A new walker signs up",
+        "ok": false,
+        "ms": 100,
+        "error": "register:walkerSignup: expected 2xx, got 400 {\"message\":\"insuranceDocument: that file can't be used here (upload it to this field first)\",\"statusCode\":400}"
+      },
+      {
+        "id": "C23",
+        "name": "Dana approves and rejects walkers",
+        "ok": false,
+        "ms": 98,
+        "error": "register:walkerSignup: expected 2xx, got 400 {\"message\":\"insuranceDocument: that file can't be used here (upload it to this field first)\",\"statusCode\":400}"
+      },
+      {
+        "id": "C24",
+        "name": "Setting the verified badge",
+        "ok": false,
+        "ms": 100,
+        "error": "register:walkerSignup: expected 2xx, got 400 {\"message\":\"insuranceDocument: that file can't be used here (upload it to this field first)\",\"statusCode\":400}"
+      }
+    ]
+  },
+  "at": "2026-11-18T11:12:53.245Z"
+}

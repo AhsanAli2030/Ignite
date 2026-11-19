@@ -1,0 +1,424 @@
+{
+  "actors": {},
+  "cases": [
+    {
+      "id": "C6",
+      "title": "Plumber cannot assign, invoice, or cancel",
+      "rules": [
+        "R1"
+      ],
+      "actors": {
+        "p": {
+          "role": "PLUMBER"
+        }
+      },
+      "steps": [
+        {
+          "as": "p",
+          "do": "jobFlow.assign",
+          "on": "ref:Job:id=seed-job-1",
+          "with": {
+            "fields": {
+              "slotStart": "now+1d@09:00",
+              "slotEnd": "now+1d@10:30"
+            }
+          },
+          "expect": 403
+        },
+        {
+          "as": "p",
+          "do": "jobFlow.cancel",
+          "on": "ref:Job:id=seed-job-1",
+          "with": {
+            "note": "not allowed"
+          },
+          "expect": 403
+        },
+        {
+          "as": "p",
+          "do": "jobFlow.invoice",
+          "on": "ref:Job:id=seed-job-4",
+          "expect": 403
+        },
+        {
+          "read": "Job",
+          "on": "ref:Job:id=seed-job-4",
+          "as": "p",
+          "save": "j4",
+          "check": [
+            {
+              "path": "$j4.state",
+              "equals": "COMPLETED"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "C3",
+      "title": "Slot ending before it starts is refused",
+      "rules": [
+        "R5"
+      ],
+      "actors": {
+        "o": {
+          "role": "OFFICE"
+        }
+      },
+      "steps": [
+        {
+          "as": "o",
+          "do": "jobFlow.assign",
+          "on": "ref:Job:id=seed-job-1",
+          "with": {
+            "fields": {
+              "slotStart": "now+3d@14:00",
+              "slotEnd": "now+3d@13:00"
+            }
+          },
+          "expect": "refused"
+        },
+        {
+          "read": "Job",
+          "on": "ref:Job:id=seed-job-1",
+          "as": "o",
+          "save": "j",
+          "check": [
+            {
+              "path": "$j.state",
+              "equals": "NEW"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "C20",
+      "title": "Office cancels a job",
+      "rules": [
+        "R17",
+        "R20",
+        "R1"
+      ],
+      "actors": {
+        "o": {
+          "role": "OFFICE"
+        }
+      },
+      "steps": [
+        {
+          "list": "Job",
+          "query": {
+            "plumber": "ref:Plumber:name=Dave Rowley",
+            "state": "ASSIGNED"
+          },
+          "as": "o",
+          "save": "assigned"
+        },
+        {
+          "list": "Job",
+          "query": {
+            "state": "ON_SITE"
+          },
+          "as": "o",
+          "save": "onsite"
+        },
+        {
+          "as": "o",
+          "do": "jobFlow.cancel",
+          "on": "$assigned.data.0",
+          "with": {},
+          "expect": "refused"
+        },
+        {
+          "as": "o",
+          "do": "jobFlow.cancel",
+          "on": "$onsite.data.0",
+          "with": {
+            "note": "Customer fixed it themselves"
+          },
+          "expect": "refused"
+        },
+        {
+          "read": "Job",
+          "on": "$onsite.data.0",
+          "as": "o",
+          "save": "stillOn",
+          "check": [
+            {
+              "path": "$stillOn.state",
+              "equals": "ON_SITE"
+            }
+          ]
+        },
+        {
+          "as": "o",
+          "do": "jobFlow.cancel",
+          "on": "$assigned.data.0",
+          "with": {
+            "note": "Customer fixed it themselves"
+          },
+          "save": "done"
+        },
+        {
+          "read": "Job",
+          "on": "$assigned.data.0",
+          "as": "o",
+          "save": "row",
+          "check": [
+            {
+              "path": "$row.state",
+              "equals": "CANCELLED"
+            },
+            {
+              "path": "$row.cancelReason",
+              "equals": "Customer fixed it themselves"
+            }
+          ]
+        }
+      ],
+      "browser": true
+    },
+    {
+      "id": "C17",
+      "title": "Invoice refused for unfinished job",
+      "rules": [
+        "R14",
+        "R15"
+      ],
+      "actors": {
+        "o": {
+          "role": "OFFICE"
+        }
+      },
+      "steps": [
+        {
+          "list": "Job",
+          "query": {
+            "state": "ON_SITE"
+          },
+          "as": "o",
+          "save": "onsite"
+        },
+        {
+          "as": "o",
+          "do": "jobFlow.invoice",
+          "on": "$onsite.data.0",
+          "with": {},
+          "expect": "refused"
+        },
+        {
+          "read": "Job",
+          "on": "$onsite.data.0",
+          "as": "o",
+          "save": "row",
+          "check": [
+            {
+              "path": "$row.state",
+              "equals": "ON_SITE"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "C23",
+      "title": "Office sees every job",
+      "rules": [
+        "R2"
+      ],
+      "actors": {
+        "o": {
+          "role": "OFFICE"
+        }
+      },
+      "steps": [
+        {
+          "list": "Job",
+          "query": {},
+          "as": "o",
+          "save": "all",
+          "check": [
+            {
+              "path": "$all.total",
+              "gte": 4
+            }
+          ]
+        },
+        {
+          "list": "Job",
+          "query": {
+            "plumber": "ref:Plumber:name=Dave Rowley",
+            "urgency": "EMERGENCY"
+          },
+          "as": "o",
+          "save": "dave"
+        }
+      ],
+      "browser": true
+    },
+    {
+      "id": "C2",
+      "title": "Assigning without a time slot is refused",
+      "rules": [
+        "R4"
+      ],
+      "actors": {
+        "o": {
+          "role": "OFFICE"
+        }
+      },
+      "steps": [
+        {
+          "as": "o",
+          "do": "jobFlow.assign",
+          "on": "seed-job-1",
+          "with": {},
+          "expect": "refused"
+        },
+        {
+          "read": "Job",
+          "on": "seed-job-1",
+          "as": "o",
+          "save": "row",
+          "check": [
+            {
+              "path": "$row.state",
+              "equals": "NEW"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "C22",
+      "title": "Office reassigns a job",
+      "rules": [
+        "R1",
+        "R4",
+        "R20",
+        "R2"
+      ],
+      "actors": {
+        "o": {
+          "role": "OFFICE"
+        }
+      },
+      "steps": [
+        {
+          "as": "o",
+          "do": "jobFlow.reassign",
+          "on": "ref:Job:address=98 Mill Lane",
+          "with": {
+            "fields": {
+              "plumber": "ref:Plumber:name=Priya Nandra",
+              "slotStart": "now+{n}d@14:00",
+              "slotEnd": "now+{n}d@15:00"
+            }
+          },
+          "save": "job",
+          "check": [
+            {
+              "path": "$job.state",
+              "equals": "ASSIGNED"
+            }
+          ]
+        },
+        {
+          "read": "Job",
+          "on": "$job",
+          "as": "o",
+          "save": "row",
+          "check": [
+            {
+              "path": "$row.state",
+              "equals": "ASSIGNED"
+            },
+            {
+              "path": "$row.plumberId",
+              "equals": "ref:Plumber:name=Priya Nandra"
+            }
+          ]
+        }
+      ],
+      "browser": true
+    },
+    {
+      "id": "C8",
+      "title": "Plumber marks arrived",
+      "rules": [
+        "R3",
+        "R19"
+      ],
+      "actors": {
+        "d": {
+          "role": "PLUMBER"
+        }
+      },
+      "steps": [
+        {
+          "as": "d",
+          "do": "jobFlow.arrive",
+          "on": "ref:Job:id=seed-job-2",
+          "save": "job"
+        },
+        {
+          "read": "Job",
+          "on": "$job",
+          "as": "d",
+          "save": "row",
+          "check": [
+            {
+              "path": "$row.state",
+              "equals": "ON_SITE"
+            },
+            {
+              "path": "$row.arrivedAt",
+              "isNull": false
+            }
+          ]
+        }
+      ],
+      "browser": true
+    },
+    {
+      "id": "C11",
+      "title": "Plumber completes a job",
+      "rules": [
+        "R6",
+        "R19",
+        "R20"
+      ],
+      "actors": {
+        "d": {
+          "role": "PLUMBER"
+        }
+      },
+      "steps": [
+        {
+          "as": "d",
+          "do": "jobFlow.complete",
+          "on": "ref:Job:id=seed-job-3",
+          "save": "job"
+        },
+        {
+          "read": "Job",
+          "on": "$job",
+          "as": "d",
+          "save": "row",
+          "check": [
+            {
+              "path": "$row.state",
+              "equals": "COMPLETED"
+            },
+            {
+              "path": "$row.completedAt",
+              "isNull": false
+            }
+          ]
+        }
+      ],
+      "browser": true
+    }
+  ]
+}

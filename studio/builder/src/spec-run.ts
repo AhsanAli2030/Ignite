@@ -953,6 +953,29 @@ function repairSystemRequired(warnings: Issue[]): string[] {
   return fixed;
 }
 
+/**
+ * Wave 1's end: the data model checked on its own, before the workflows are written on it. Only what is the data
+ * model's alone goes back to its agent (record rules, access, computed fields, links); a field a workflow will add
+ * ("has no field …", a state) isn't missing yet, so it waits for the full check like everything else.
+ */
+const DATA_MODEL_ONLY = (i: Issue) =>
+  /#\/backend\/(entities|roles|scopes|auth)/.test(i.where) && !/has no field|\bstate\b|workflow|transition|unknown field/i.test(i.message);
+
+async function settleDataModel(a: Args, brief: Brief, agent: Agent): Promise<void> {
+  for (let round = 0; round < 2 && !abort.signal.aborted && !costStopped(); round++) {
+    lane('schema', 'working', round ? 'Checking the data model again' : 'Checking the data model on its own');
+    writeSpec(a, brief, false);
+    const r = await cli(['app:check', a.slug, '--scope=data', '--json']);
+    const j = lastJson(r.out) as { errors?: Issue[] } | null;
+    const mine = (j?.errors ?? []).map((x) => ({ ...x, level: 'error' as const })).filter(DATA_MODEL_ONLY);
+    if (!mine.length) return;
+    for (const i of mine) emit({ type: 'spec.issue', level: i.level, where: i.where, message: i.message });
+    log(`data model: ${mine.length} problem(s) of its own: ${mine.map((i) => i.message).join(' · ').slice(0, 400)}`);
+    lane('schema', 'working', `Fixing ${mine.length} problem${mine.length === 1 ? '' : 's'} before the workflows start`);
+    await run(agent, `The checker found these problems in your data model. Fix them with your tools — put the affected entities again, whole — then call done.\n\n${issueList(mine)}`, `schema-settle-${round}`);
+  }
+}
+
 async function check(a: Args, round: number, rewrite: () => void): Promise<Issue[]> {
   lane('check', 'working', round ? `Checking again (round ${round})` : 'Checking the data model and workflows');
   let r = await cli(['app:check', a.slug, '--scope=data', '--json', '--strict-behaviour']);
@@ -975,7 +998,7 @@ async function check(a: Args, round: number, rewrite: () => void): Promise<Issue
 }
 
 /** Prisma refusing `db push` because the change would lose rows already in the database. */
-const DATA_LOSS = /--accept-data-loss|There might be data loss/;
+const DATA_LOSS = /--accept-data-loss|There might be data loss|changes that cannot be executed|--force-reset/;
 
 /**
  * Studio's user approved this as a standing rule on 2026-11-02, after being told it clears the app's database (its
@@ -1377,27 +1400,30 @@ async function main() {
     };
     workflowsAgent.tools = [...workflowTools('workflows'), gatedDone(alertsLeft, () => (workflowsDone = true))];
 
+    // Three waves, so nothing is written against something that isn't there yet:
+    //   1. the data model, the look and the rules (each needs only the brief), side by side; the data model is checked
+    //      on its own and settled before anything is built on it
+    //   2. the workflows, from the finished data model (what they need from it is only ever added, before any demo
+    //      data exists)
+    //   3. the screens and the demo data, side by side, then the one check of everything
     emit({ type: 'phase', phase: 'design', label: 'Designing the data, workflows, screens and look' });
     lane('schema', 'working', 'Starting from the brief’s records');
-    lane('workflows', 'working', 'Starting from the brief’s lifecycles');
-    lane('screens', 'waiting', 'Starts when the data model and workflows are written');
-    lane('seed', 'waiting', 'Waits for the data model');
-    lane('check', 'waiting', 'Runs when both are done');
+    lane('workflows', 'waiting', 'Starts when the data model is checked');
+    lane('screens', 'waiting', 'Starts when the workflows are written');
+    lane('seed', 'waiting', 'Waits for the workflows');
+    lane('check', 'waiting', 'Runs when everything is written');
 
-    let preview: Promise<boolean> = Promise.resolve(true);
     lookRun = designLook();
-    const schemaRun = run(schemaAgent, `${briefText}\n\n${contractText}${notes ? `\n\n${notes}` : ''}${componentsForSchema(planned)}\n\nDesign the data model now: put the contract's entities, then the supporting ones, then call done.`, 'schema')
-      .then(() => {
-        lane('schema', 'done', `${spec.entities.size} tables${schemaDone ? '' : ' (stopped early)'}`);
-        // the data model alone is enough to seed a first draft while the workflows are still being written
-        writeSpec(a, brief, false);
-        preview = seed(a, brief, false);
-      });
-    const workflowsRun = run(workflowsAgent, `${briefText}\n\n${contractText}${notes ? `\n\n${notes}` : ''}\n\nWrite the workflow files now, then call done.`, 'workflows')
-      .then(() => lane('workflows', 'done', `${spec.workflows.size} workflow${spec.workflows.size === 1 ? '' : 's'}${workflowsDone ? '' : ' (stopped early)'}`));
-    await Promise.all([schemaRun, workflowsRun]);
+    await run(schemaAgent, `${briefText}\n\n${contractText}${notes ? `\n\n${notes}` : ''}${componentsForSchema(planned)}\n\nDesign the data model now: put the contract's entities, then the supporting ones, then call done.`, 'schema');
+    await settleDataModel(a, brief, schemaAgent);
+    lane('schema', 'done', `${spec.entities.size} tables${schemaDone ? '' : ' (stopped early)'}`);
 
-    // the screens: planned from the data model and the workflows, beside the check, the demo data and the look
+    lane('workflows', 'working', 'Starting from the finished data model');
+    const dataModel = `<data_model>\n${JSON.stringify(compactEntities())}\n</data_model>\nThe data model above is finished and checked: name its records and fields exactly as they are. Ask with need_field only for what a step must store that isn't there.`;
+    await run(workflowsAgent, `${briefText}\n\n${contractText}\n\n${dataModel}${notes ? `\n\n${notes}` : ''}\n\nWrite the workflow files now, then call done.`, 'workflows');
+    lane('workflows', 'done', `${spec.workflows.size} workflow${spec.workflows.size === 1 ? '' : 's'}${workflowsDone ? '' : ' (stopped early)'}`);
+
+    // the screens: planned from the data model and the workflows, beside the demo data and the check
     mergeNeeds();
     closeCreateBypasses();
     const agent = screensAgent(ROOT, screensCtx(a, brief), {
@@ -1411,7 +1437,6 @@ async function main() {
     screensRun = run(agent, screensTask(brief, spec.roles, [...spec.entities.values()], [...spec.workflows.values()], designSeed.navigation, lookOnly(a, brief).backend?.groups, designSeed.account, spec.admin), 'screens')
       .then(() => { if (!spec.screens) lane('screens', 'failed', `No plan yet${screensDone ? '' : ' (stopped early)'}`); })
       .catch((e) => { log(`screens agent: ${(e as Error).message}`); });
-    await preview;
   } else {
     readSpec(a);
     emit({ type: 'spec.base', erd: baseTables(spec.roles.map((r) => r.name), !!spec.admin) });
@@ -1434,6 +1459,9 @@ async function main() {
   emit({ type: 'phase', phase: 'check', label: 'Checking' });
   // what the last round left, to see whether a fix round changed anything
   let lastLeft = '';
+  // the last version that passed the checks and loaded (only unproven findings left): a fix round that breaks it is
+  // undone, never shipped and never a reason to fail a spec that already worked
+  let safe: { entities: typeof spec.entities; workflows: typeof spec.workflows; needs: typeof spec.needs; code: typeof spec.code; errors: Issue[]; round: number } | null = null;
   for (let round = 0; ; round++) {
     mergeNeeds();
     closeCreateBypasses();
@@ -1468,6 +1496,7 @@ async function main() {
       if (!errors.length) errors = await proveLogic(a, round);
     }
     if (!errors.length) break;
+    if (errors.every(nonBlocking)) safe = { entities: structuredClone(spec.entities), workflows: structuredClone(spec.workflows), needs: structuredClone(spec.needs), code: structuredClone(spec.code), errors, round };
     // a fix round that left exactly the same findings: another round is the same agents on the same findings (in the
     // measured runs it never changed a result), so when none of them blocks the app they're listed now, as they would
     // be after the last round
@@ -1481,6 +1510,31 @@ async function main() {
       writeProof(a, { unproven: errors.map((e) => ({ where: e.where, rule: e.rule, message: e.message })) });
       lane('check', 'done', `${errors.length} thing${errors.length === 1 ? '' : 's'} not proven: listed for you`);
       break;
+    }
+    if (round >= FIX_ROUNDS && safe) {
+      // the last fix round broke what had passed: back to that version, its unproven findings listed as usual
+      log(`fix round ${round} left ${errors.length} blocking problem(s) (${errors.map((e) => e.message).join(' · ').slice(0, 300)}): back to the version of round ${safe.round}`);
+      emit({ type: 'note', text: `The last fix round broke something that worked; the spec is back to the version that passed the checks` });
+      for (const key of spec.workflows.keys()) if (!safe.workflows.has(key)) emit({ type: 'spec.workflow', op: 'remove', key, by: 'workflows' });
+      for (const model of spec.entities.keys()) if (!safe.entities.has(model)) emit({ type: 'spec.entity', op: 'remove', model, by: 'merge' });
+      spec.entities = safe.entities;
+      spec.workflows = safe.workflows;
+      spec.needs = safe.needs;
+      spec.code = safe.code;
+      for (const [model, entity] of spec.entities) emit({ type: 'spec.entity', op: 'put', model, entity, by: 'merge' });
+      for (const [key, workflow] of spec.workflows) emit({ type: 'spec.workflow', op: 'put', key, workflow, by: 'workflows' });
+      writeSpec(a, brief, true);
+      await seed(a, brief, true);
+      const again = dropBrokenCases(a, await check(a, round + 1, () => writeSpec(a, brief, true)));
+      const loaded = again.length ? again : await loadData(a);
+      if (!loaded.length) {
+        const unproven = safe.errors;
+        log(`not proven: ${unproven.map((e) => e.message).join(' · ').slice(0, 600)}`);
+        writeProof(a, { unproven: unproven.map((e) => ({ where: e.where, rule: e.rule, message: e.message })) });
+        lane('check', 'done', `${unproven.length} thing${unproven.length === 1 ? '' : 's'} not proven: listed for you`);
+        break;
+      }
+      errors = loaded;
     }
     if (round >= FIX_ROUNDS) {
       lane('check', 'failed', `${errors.length} problem${errors.length === 1 ? '' : 's'} left after ${FIX_ROUNDS} fix rounds`);

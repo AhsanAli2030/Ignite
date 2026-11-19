@@ -1,0 +1,259 @@
+{
+  "gaps": [
+    {
+      "need": "Test C1: Office assigns a new job to a plumber",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C4: Overlapping slot warns but can go ahead; touching slot does not warn",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C5: Inactive plumber cannot be assigned",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C7: Plumber sees only his own jobs",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C9: Another plumber cannot work Dave's job",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C10: Completing without signature or hours is refused",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C12: Plumber logs parts from his van",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C13: Bad part or wrong-time part is refused",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C14: Office invoices a completed job",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C15: Invoice with no parts",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C16: Invoice rounds to the penny",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C18: Office records payment",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C19: Invoiced job is locked",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C21: Monthly revenue",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C24: Times are recorded, not typed",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C25: Jobs per plumber",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C26: Only office invites plumbers",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Make the check's list and find calls on Job succeed for the office and plumber test users.",
+      "why": "The 403 \"Not permitted\" comes from the entity's access rules (who may list or read Job) and the plumber's ownership scope. The data architect sets those, and the workflow tools can't change them. jobFlow doesn't affect who may list or read Job. C2 fails earlier, because its test target \"seed-job-1\" is not in a form the check accepts, which is also not a workflow setting.",
+      "closest": "jobFlow is unchanged. Its role checks (OFFICE for office moves, PLUMBER plus the assigned-plumber guard for arrive and complete) are right as they stand. Job needs list and detail access for OFFICE and PLUMBER, with PLUMBER limited to its own jobs through the plumber relation. Plumber and Customer need the same read access for OFFICE."
+    }
+  ],
+  "api": {
+    "passed": 11,
+    "failed": 8,
+    "results": [
+      {
+        "id": "G1",
+        "name": "anonymous reads expose only ui.public fields",
+        "ok": true,
+        "ms": 1
+      },
+      {
+        "id": "G2",
+        "name": "rows outside publicWhere are invisible anonymously",
+        "ok": true,
+        "ms": 0
+      },
+      {
+        "id": "G3",
+        "name": "list access follows api.list for every role",
+        "ok": true,
+        "ms": 1461
+      },
+      {
+        "id": "G4",
+        "name": "system-only actions have no HTTP route",
+        "ok": false,
+        "ms": 1,
+        "error": "list Job: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "G5",
+        "name": "each workflow subject's state equals its last history entry",
+        "ok": false,
+        "ms": 1,
+        "error": "list Job: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "G6",
+        "name": "a list matches a unique field exactly (what a page loading a record by it relies on)",
+        "ok": true,
+        "ms": 1
+      },
+      {
+        "id": "G7",
+        "name": "two new customers can't see each other's rows or anyone else's",
+        "ok": true,
+        "ms": 0
+      },
+      {
+        "id": "G8",
+        "name": "a new customer can't open or act on somebody else's record",
+        "ok": true,
+        "ms": 0
+      },
+      {
+        "id": "G9",
+        "name": "server-owned fields refuse writes from the API",
+        "ok": true,
+        "ms": 0
+      },
+      {
+        "id": "G10",
+        "name": "pressing the same action twice at once has at most one winner",
+        "ok": true,
+        "ms": 0
+      },
+      {
+        "id": "C6",
+        "name": "Plumber cannot assign, invoice, or cancel",
+        "ok": false,
+        "ms": 6,
+        "error": "find Job:id=seed-job-1: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C3",
+        "name": "Slot ending before it starts is refused",
+        "ok": false,
+        "ms": 3,
+        "error": "find Job:id=seed-job-1: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C20",
+        "name": "Office cancels a job",
+        "ok": true,
+        "ms": 73
+      },
+      {
+        "id": "C17",
+        "name": "Invoice refused for unfinished job",
+        "ok": true,
+        "ms": 13
+      },
+      {
+        "id": "C23",
+        "name": "Office sees every job",
+        "ok": true,
+        "ms": 13
+      },
+      {
+        "id": "C2",
+        "name": "Assigning without a time slot is refused",
+        "ok": false,
+        "ms": 2,
+        "error": "bad target \"seed-job-1\" (expected $alias or Entity:field=value)"
+      },
+      {
+        "id": "C22",
+        "name": "Office reassigns a job",
+        "ok": false,
+        "ms": 3,
+        "error": "find Plumber:name=Priya Nandra: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C8",
+        "name": "Plumber marks arrived",
+        "ok": false,
+        "ms": 4,
+        "error": "find Job:id=seed-job-2: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C11",
+        "name": "Plumber completes a job",
+        "ok": false,
+        "ms": 3,
+        "error": "find Job:id=seed-job-3: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      }
+    ]
+  },
+  "at": "2026-11-18T10:44:32.721Z",
+  "unproven": [
+    {
+      "where": "workflows/G4",
+      "message": "The test \"system-only actions have no HTTP route\" failed: list Job: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/G5",
+      "message": "The test \"each workflow subject's state equals its last history entry\" failed: list Job: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C6",
+      "message": "The test \"Plumber cannot assign, invoice, or cancel\" failed: find Job:id=seed-job-1: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C3",
+      "message": "The test \"Slot ending before it starts is refused\" failed: find Job:id=seed-job-1: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C2",
+      "message": "The test \"Assigning without a time slot is refused\" failed: bad target \"seed-job-1\" (expected $alias or Entity:field=value)"
+    },
+    {
+      "where": "workflows/C22",
+      "message": "The test \"Office reassigns a job\" failed: find Plumber:name=Priya Nandra: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C8",
+      "message": "The test \"Plumber marks arrived\" failed: find Job:id=seed-job-2: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C11",
+      "message": "The test \"Plumber completes a job\" failed: find Job:id=seed-job-3: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    }
+  ],
+  "tier": "complex",
+  "domain": "on-demand"
+}

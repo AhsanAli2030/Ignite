@@ -1,0 +1,16 @@
+{
+  "gaps": [
+    {"need": "Refuse accepting a walk that overlaps another accepted walk of the same walker, race-free.", "why": "Overlap of time ranges can't be a unique index or a counter. A check-then-write can be passed by two simultaneous accepts.", "closest": "Accept first takes an atomic claim on the walker's profile row, which serialises that walker's accepts, then checks for overlap."},
+    {"need": "Test C22: A rate change doesn't change existing bookings", "why": "No test could be written for it", "closest": "Not proven"},
+    {"need": "Test C24: A second walker profile is refused", "why": "No test could be written for it", "closest": "Not proven"},
+    {"need": "Test C25: A zero hourly rate is refused", "why": "No test could be written for it", "closest": "Not proven"},
+    {"need": "Test C26: Admin access is protected", "why": "No test could be written for it", "closest": "Not proven"},
+    {"need": "Test C28: Fees earned count completed walks only", "why": "No test could be written for it", "closest": "Not proven"}
+  ],
+  "unproven": [
+    {"where": "workflows/app", "message": "The API could not be run for testing: error: script \"build\" exited with code 1 ✗ Command failed with exit code 1: bun run build Loaded Prisma config from prisma.config.ts."}
+  ],
+  "at": "2026-11-18T10:49:18.268Z",
+  "tier": "complex",
+  "domain": null
+}

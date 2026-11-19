@@ -1,0 +1,942 @@
+{
+  "version": 2,
+  "app": {"name": "bridalbookplanner", "title": "BridalBook Planner", "description": "Wedding planners manage couples, wedding bookings and bridal setup tasks, with an internal reminder a week before each wedding.", "currency": "USD", "locale": "en-GB", "timezone": "UTC", "dev": {"webPort": 5718, "apiPort": 5719}},
+  "backend": {
+    "roles": [
+      {"name": "PLANNER", "label": "Planner", "staff": true, "description": "Runs the wedding business: enters bookings, manages couples, vendors and setup, invites coordinators and gets reminders before each wedding."},
+      {"name": "COORDINATOR", "label": "Coordinator", "staff": true, "description": "Helps the planner run weddings: works setup tasks, vendors and fittings."},
+      {"name": "COUPLE", "label": "Couple", "staff": false, "description": "A bride or partner who follows their own wedding, its setup progress and payments."}
+    ],
+    "scopes": [
+      {"role": "COUPLE", "principal": "Couple", "userField": "user", "entities": [
+        {"entity": "Wedding", "via": "couple"},
+        {"entity": "SetupTask", "through": "wedding"},
+        {"entity": "Fitting", "through": "wedding"}
+      ]}
+    ],
+    "entities": [
+      {
+        "model": "Couple",
+        "label": ["brideName", "partnerName"],
+        "fields": {"user": {"relation": "User", "onDelete": "Cascade", "optional": true, "unique": true}, "brideName": "string", "partnerName": "string?", "email": "email!unique", "phone": "phone?", "notes": "text?"},
+        "api": {"list": "PLANNER|COORDINATOR", "detail": "COUPLE|PLANNER|COORDINATOR", "create": "PLANNER", "update": "PLANNER", "delete": "PLANNER"},
+        "ui": {"list": ["brideName", "partnerName", "email", "phone"], "form": ["brideName", "partnerName", "email", "phone", "notes"], "search": ["brideName", "partnerName", "email"]}
+      },
+      {
+        "model": "Vendor",
+        "label": ["name"],
+        "fields": {
+          "name": "string!unique",
+          "service": {"values": [
+            "FLORIST",
+            "CATERER",
+            "PHOTOGRAPHER",
+            "VENUE",
+            "DRESS_SHOP",
+            "DECOR",
+            "MUSIC",
+            "OTHER"
+          ]},
+          "email": "email?",
+          "phone": "phone?",
+          "notes": "text?"
+        },
+        "api": {"list": "PLANNER|COORDINATOR", "detail": "PLANNER|COORDINATOR", "create": "PLANNER|COORDINATOR", "update": "PLANNER|COORDINATOR", "delete": "PLANNER"},
+        "ui": {"list": ["name", "service", "email", "phone"], "form": ["name", "service", "email", "phone", "notes"], "search": ["name", "email"], "filters": {"serviceIn": {"field": "service", "op": "in"}}}
+      },
+      {
+        "model": "Wedding",
+        "label": ["reference", "title"],
+        "fields": {
+          "reference": "string!unique?",
+          "title": "string",
+          "couple": {"relation": "Couple", "onDelete": "Restrict", "inverse": "weddings"},
+          "weddingDate": "date",
+          "venue": "string?",
+          "venueKey": "string?",
+          "guestCount": "int?",
+          "vendors": {"relation": "Vendor", "optional": true, "many": true},
+          "totalPrice": "money=0",
+          "depositAmount": "money=0",
+          "depositPaid": "money=0",
+          "balancePaid": "money=0",
+          "balanceDue": {"computed": "$row.totalPrice - $row.depositPaid - $row.balancePaid", "type": "money"},
+          "depositOutstanding": {"computed": "max(0, $row.depositAmount - $row.depositPaid)", "type": "money"},
+          "taskCount": {"count": "tasks"},
+          "doneTaskCount": {"count": "tasks", "where": {"done": true}},
+          "setupProgress": {"computed": "round($row.doneTaskCount * 100 / max($row.taskCount, 1))", "type": "int"},
+          "confirmedAt": "datetime?",
+          "completedAt": "datetime?",
+          "cancelledAt": "datetime?",
+          "cancelReason": "text?",
+          "reminderSentAt": "datetime?"
+        },
+        "system": ["reference", "venueKey", "confirmedAt", "completedAt", "cancelledAt", "reminderSentAt"],
+        "numbering": {"field": "reference", "prefix": "WED-", "pad": 4, "start": 1},
+        "unique": [["weddingDate", "venueKey"]],
+        "indexes": [["weddingDate"]],
+        "api": {"list": "COUPLE|PLANNER|COORDINATOR", "detail": "COUPLE|PLANNER|COORDINATOR", "create": "PLANNER", "update": "PLANNER", "delete": "PLANNER"},
+        "attachments": true,
+        "invariants": [
+          {"test": {"$row.balanceDue": {"gte": 0}}, "message": "Payments exceed the total price"},
+          {"test": {"$row.totalPrice": {"gte": 0}}, "message": "Total price can't be negative"},
+          {"test": {"$row.depositAmount": {"gte": 0}}, "message": "Deposit due can't be negative"},
+          {"test": {"$row.depositPaid": {"gte": 0}}, "message": "Deposit paid can't be negative"},
+          {"test": {"$row.balancePaid": {"gte": 0}}, "message": "Balance paid can't be negative"},
+          {"test": {"$row.depositAmount": {"lte": "$row.totalPrice"}}, "message": "The deposit can't be more than the total price"},
+          {
+            "test": {"any": [{"$row.guestCount": {"isNull": true}}, {"$row.guestCount": {"gte": 0}}]},
+            "message": "Guests can't be negative"
+          }
+        ],
+        "hooks": {"afterWrite": [{"set": {"venueKey": "$row.venue"}}]},
+        "ui": {
+          "list": ["title", "couple", "weddingDate", "venue", "guestCount", "state"],
+          "form": ["title", "couple", "weddingDate", "venue", "guestCount", "vendors", "totalPrice", "depositAmount", "depositPaid", "balancePaid"],
+          "search": ["title", "venue", "reference"],
+          "dateField": "weddingDate"
+        }
+      },
+      {
+        "model": "SetupTask",
+        "label": ["title"],
+        "fields": {
+          "title": "string",
+          "wedding": {"relation": "Wedding", "onDelete": "Restrict", "inverse": "tasks"},
+          "category": {
+            "values": ["DRESS", "VENUE", "FLOWERS", "DECOR", "CATERING", "PHOTOGRAPHY", "DAY_OF_SETUP", "OTHER"],
+            "optional": true
+          },
+          "vendor": {"relation": "Vendor", "onDelete": "SetNull", "optional": true},
+          "dueDate": "date?",
+          "done": "boolean=false",
+          "doneAt": "datetime?"
+        },
+        "system": ["doneAt"],
+        "api": {"list": "COUPLE|PLANNER|COORDINATOR", "detail": "COUPLE|PLANNER|COORDINATOR", "create": "PLANNER|COORDINATOR", "update": "PLANNER|COORDINATOR", "delete": "PLANNER"},
+        "invariants": [
+          {
+            "test": {"any": [
+              {"$row.dueDate": {"isNull": true}},
+              {"$row.dueDate": {"lte": "$row.wedding.weddingDate"}}
+            ]},
+            "message": "The due date can't be after the wedding date"
+          }
+        ],
+        "ui": {"list": ["title", "wedding", "category", "vendor", "dueDate", "done"], "form": ["title", "wedding", "category", "vendor", "dueDate", "done"], "search": ["title"], "dateField": "dueDate", "filters": {
+          "categoryIn": {"field": "category", "op": "in"},
+          "isDone": {"field": "done", "op": "eq"}
+        }}
+      },
+      {
+        "model": "Fitting",
+        "label": ["kind", "when"],
+        "fields": {
+          "wedding": {"relation": "Wedding", "onDelete": "Restrict", "inverse": "fittings"},
+          "kind": {"values": ["FIRST_FITTING", "ALTERATION", "FINAL_FITTING", "OTHER_APPOINTMENT"]},
+          "when": "datetime",
+          "vendor": {"relation": "Vendor", "onDelete": "SetNull", "optional": true},
+          "notes": "text?"
+        },
+        "api": {"list": "COUPLE|PLANNER|COORDINATOR", "detail": "COUPLE|PLANNER|COORDINATOR", "create": "PLANNER|COORDINATOR", "update": "PLANNER|COORDINATOR", "delete": "PLANNER"},
+        "invariants": [
+          {"test": {"$row.when": {"lte": "$row.wedding.weddingDate"}}, "message": "A fitting can't be after the wedding date"}
+        ],
+        "ui": {"list": ["wedding", "kind", "when", "vendor"], "form": ["wedding", "kind", "when", "vendor", "notes"], "dateField": "when"}
+      }
+    ],
+    "auth": {"reset": true, "verify": "COUPLE", "invite": {"by": "PLANNER", "roles": "COORDINATOR|PLANNER"}, "twoFactor": true, "magicLink": false, "deleteAccount": true, "admin": "PLANNER"}
+  },
+  "frontend": {
+    "theme": {"preset": "modern-minimal", "font": "raleway", "mode": "light", "radius": "sm"},
+    "brand": {"name": "BridalBook Planner", "tagline": "Every wedding, pressed in good time", "logoIcon": "Gem"},
+    "design": {
+      "colors": {"background": "#F9EEF1", "foreground": "#2A0E33", "primary": "#46185A", "primaryForeground": "#FBF3FF", "card": "#FFF9FA", "muted": "#F1E1E7", "mutedForeground": "#684A6E", "accent": "#D1245A", "border": "#E3CBD6", "dark": {
+        "background": "#1A0B1F",
+        "foreground": "#F5E8F2",
+        "primary": "#D8AAEE",
+        "primaryForeground": "#24082E",
+        "card": "#24112A",
+        "muted": "#311A37",
+        "mutedForeground": "#C8AECB",
+        "accent": "#FF7FA6",
+        "border": "#47294D"
+      }},
+      "typography": {"heading": "raleway", "body": "raleway", "headingWeight": 700, "headingCase": "upper", "headingTracking": "wide", "labels": "upper", "scale": "standard"},
+      "shape": {"corners": "square", "buttons": "square", "shadows": "crisp"},
+      "spacing": "airy",
+      "header": {"layout": "classic", "logo": "wordmark"},
+      "console": {"nav": "sidebar", "sidebar": "light"},
+      "styles": {"pressed": "border border-foreground bg-card shadow-[5px_5px_0_0] shadow-foreground", "invitationCard": "@pressed p-8 flex flex-col gap-4", "weddingDateNumeral": "font-light text-5xl tabular-nums tracking-tight text-foreground", "countdownTag": "inline-flex items-center gap-2 border border-accent px-2 py-0.5 text-[11px] uppercase tracking-[0.2em] text-accent", "withinWeekMark": "border-l-4 border-accent pl-4", "ribbonRule": "border-t border-border my-8", "runSheetRow": "flex items-baseline justify-between gap-6 border-b border-border py-4 last:border-b-0", "plannerSearch": "@pressed w-full px-6 py-5 text-lg", "recentBookingRow": "@runSheetRow hover:bg-muted px-2", "ledgerFigure": "tabular-nums font-semibold text-foreground", "ledgerLabel": "text-[11px] uppercase tracking-[0.2em] text-muted-foreground", "formSection": "grid gap-8 md:grid-cols-[16rem_1fr] border-t border-border pt-10", "formSectionAside": "flex flex-col gap-2 text-sm text-muted-foreground", "recordSideColumn": "@pressed p-6 flex flex-col gap-6", "titleBar": "border-b border-border bg-background", "chosenFill": "bg-foreground text-background"},
+      "elements": {
+        "pageHeader": {"variant": "split", "parts": {
+          "eyebrow": "text-accent tracking-[0.25em] text-[11px]",
+          "title": "font-bold tracking-[0.12em]",
+          "lead": "text-muted-foreground font-light",
+          "root": "border-b border-border pb-8"
+        }},
+        "field": {"variant": "stacked", "parts": {
+          "label": "text-[11px] uppercase tracking-[0.2em] text-muted-foreground",
+          "control": "border-foreground/40 bg-card",
+          "hint": "text-muted-foreground font-light"
+        }},
+        "card": {"variant": "overlay", "parts": {
+          "root": "border border-foreground shadow-[5px_5px_0_0] shadow-foreground",
+          "title": "font-bold tracking-[0.1em]",
+          "meta": "text-[11px] uppercase tracking-[0.2em]"
+        }},
+        "status": {"variant": "text", "parts": {"text": "text-[11px] uppercase tracking-[0.2em]"}},
+        "emptyState": {"variant": "dashed", "parts": {
+          "root": "border-border bg-card",
+          "icon": "text-accent",
+          "title": "tracking-[0.15em]",
+          "text": "text-muted-foreground font-light"
+        }},
+        "dataTable": {"variant": "cards", "parts": {
+          "card": "@pressed p-6",
+          "number": "tabular-nums font-semibold",
+          "toolbar": "border-b border-border pb-4",
+          "head": "text-muted-foreground text-[11px] tracking-[0.2em]"
+        }},
+        "tabs": {"variant": "segmented", "parts": {
+          "list": "border border-foreground bg-card",
+          "tab": "data-[state=active]:bg-foreground data-[state=active]:text-background tracking-[0.18em]"
+        }},
+        "calendar": {"variant": "agenda", "parts": {
+          "header": "border-b border-foreground pb-3 tracking-[0.2em] uppercase text-[11px]",
+          "row": "border-b border-border py-4",
+          "day": "tabular-nums font-light data-[state=selected]:bg-foreground data-[state=selected]:text-background",
+          "today": "border border-accent text-accent",
+          "booking": "border border-foreground bg-card shadow-[3px_3px_0_0] shadow-foreground"
+        }},
+        "gallery": {"variant": "mosaic", "parts": {
+          "tile": "border border-foreground",
+          "caption": "text-[11px] uppercase tracking-[0.2em]"
+        }},
+        "schedule": {"variant": "timeline", "parts": {
+          "laneHead": "text-[11px] uppercase tracking-[0.2em] text-muted-foreground",
+          "event": "border border-foreground bg-card shadow-[3px_3px_0_0] shadow-foreground",
+          "now": "bg-accent",
+          "toolbar": "border-b border-border"
+        }},
+        "map": {"variant": "split", "parts": {"pin": "bg-foreground text-background", "item": "border-b border-border"}},
+        "thread": {"variant": "cards", "parts": {
+          "bubble": "border border-foreground bg-card",
+          "time": "tabular-nums text-muted-foreground"
+        }},
+        "chart": {"variant": "split", "parts": {"bar": "fill-foreground", "title": "text-[11px] uppercase tracking-[0.2em]"}},
+        "brand": {"variant": "inline", "parts": {
+          "wordmark": "font-bold uppercase tracking-[0.25em] text-foreground",
+          "mark": "text-accent",
+          "tagline": "text-muted-foreground font-light"
+        }},
+        "navLinks": {"variant": "tabs", "parts": {
+          "link": "text-[11px] uppercase tracking-[0.22em] text-muted-foreground hover:text-foreground aria-[current=page]:text-foreground",
+          "badge": "bg-accent text-primary-foreground"
+        }},
+        "accountMenu": {
+          "variant": "face",
+          "parts": {"face": "bg-foreground text-background font-bold tracking-[0.1em] border border-foreground", "link": "text-2xl font-light tracking-[0.08em]", "item": "text-xl font-light", "who": "border-b border-border text-muted-foreground"},
+          "face": "square",
+          "panel": "sheet",
+          "signedOut": "button"
+        },
+        "mobileNav": {"variant": "sheet", "parts": {
+          "panel": "bg-background text-foreground",
+          "link": "text-2xl font-light tracking-[0.08em]",
+          "badge": "bg-accent text-primary-foreground"
+        }},
+        "chat": {"variant": "rail", "parts": {"bubble": "border border-border bg-card", "header": "border-b border-border"}},
+        "board": {"variant": "columns", "parts": {
+          "column": "bg-muted border border-border",
+          "columnTitle": "text-[11px] uppercase tracking-[0.22em]",
+          "count": "bg-foreground text-background tabular-nums",
+          "card": "bg-card border border-foreground shadow-[4px_4px_0_0] shadow-foreground"
+        }},
+        "gantt": {"variant": "roadmap", "parts": {
+          "bar": "bg-foreground",
+          "milestone": "bg-accent",
+          "group": "text-[11px] uppercase tracking-[0.2em]"
+        }},
+        "attachments": {"variant": "grid", "parts": {
+          "tile": "border border-foreground bg-card shadow-[3px_3px_0_0] shadow-foreground",
+          "name": "text-[11px] uppercase tracking-[0.15em]"
+        }},
+        "notificationCenter": {"variant": "cards", "parts": {
+          "item": "bg-card border border-foreground shadow-[4px_4px_0_0] shadow-foreground",
+          "kind": "text-[11px] uppercase tracking-[0.2em] text-accent",
+          "unreadDot": "bg-accent",
+          "time": "tabular-nums text-muted-foreground"
+        }},
+        "headerBar": {"variant": "sticky", "parts": {"root": "bg-background text-foreground border-b border-border"}},
+        "sideBar": {"variant": "open", "parts": {"panel": "bg-background text-foreground border-r border-border"}},
+        "tabBar": {"variant": "side", "parts": {
+          "root": "bg-background border-border",
+          "tab": "text-muted-foreground hover:text-foreground data-[state=active]:bg-foreground data-[state=active]:text-background",
+          "label": "text-[10px] uppercase tracking-[0.2em]",
+          "badge": "bg-accent text-primary-foreground"
+        }}
+      },
+      "page": {"wide": "max-w-7xl mx-auto px-6 md:px-12 py-12", "narrow": "max-w-3xl mx-auto px-6 md:px-10 py-12"},
+      "customCss": "[data-el=\"calendar\"] [data-part=\"day\"]{font-variant-numeric:tabular-nums;}",
+      "density": "spacious",
+      "emphasis": "ink"
+    },
+    "auth": {
+      "signInPage": "sign-in",
+      "landing": {"PLANNER": "wedding-calendar", "COORDINATOR": "setup-tasks", "COUPLE": "my-wedding"},
+      "registerPage": "sign-up"
+    },
+    "surfaces": {
+      "entry": {"layout": "storefront", "access": "public", "basePath": "/", "home": "sign-in", "chrome": {
+        "header": [
+          {"el": "headerBar", "variant": "static", "class": "@titleBar", "children": [
+            {"el": "div", "class": "max-w-3xl mx-auto px-6 h-14 flex items-center justify-between gap-6", "children": [
+              {"el": "brand", "variant": "name"},
+              {"el": "accountMenu", "variant": "face", "face": "square", "panel": "sheet", "signedOut": "button"}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "mt-16", "children": [
+            {"el": "div", "class": "max-w-3xl mx-auto px-6 pb-10 flex flex-col items-center gap-2 text-center", "children": [
+              {"el": "use", "view": "ribbonRule"},
+              {"el": "p", "class": "@ledgerLabel", "text": "Every wedding, pressed in good time"},
+              {"el": "p", "class": "text-xs font-light text-muted-foreground", "text": "Couples: join with the email address your planner has on file."}
+            ]}
+          ]}
+        ]
+      }},
+      "studio": {"layout": "console", "access": "PLANNER|COORDINATOR", "basePath": "/studio", "home": "wedding-calendar", "menu": "studio", "chrome": {
+        "frame": "tabbar",
+        "header": [
+          {"el": "tabBar", "variant": "side", "menu": "studio"},
+          {"el": "headerBar", "variant": "sticky", "class": "@titleBar", "children": [
+            {"el": "div", "class": "flex items-center justify-between gap-4 px-4 md:px-8 h-14", "children": [
+              {"el": "brand", "variant": "inline", "label": "Studio"},
+              {"el": "div", "class": "flex items-center gap-3", "children": [
+                {"el": "bell"},
+                {"el": "accountMenu", "variant": "face", "face": "square", "panel": "sheet", "signedOut": "button"}
+              ]}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "border-t border-border px-4 md:px-8 py-3", "children": [
+            {"el": "p", "class": "@ledgerLabel", "text": "BridalBook Planner · every wedding pressed in good time"}
+          ]}
+        ]
+      }},
+      "mine": {"layout": "account", "access": "COUPLE", "basePath": "/my", "home": "my-wedding", "menu": "mine", "chrome": {
+        "frame": "tabs",
+        "class": "bg-background",
+        "main": "min-h-[70vh]",
+        "header": [
+          {"el": "headerBar", "variant": "sticky", "class": "@titleBar", "children": [
+            {"el": "div", "class": "max-w-7xl mx-auto px-6 md:px-12 flex items-center justify-between gap-6 h-14", "children": [
+              {"el": "brand", "variant": "inline", "label": "Our wedding"},
+              {"el": "accountMenu", "variant": "face", "face": "square", "panel": "sheet", "side": "right", "signedOut": "button"}
+            ]},
+            {"el": "div", "class": "max-w-7xl mx-auto px-6 md:px-12", "children": [
+              {"el": "navLinks", "variant": "tabs", "menu": "mine", "phone": "scroll", "label": "Your wedding pages"}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "border-t border-border", "children": [
+            {"el": "div", "class": "max-w-7xl mx-auto px-6 md:px-12 py-4 flex items-center justify-between gap-4 @ledgerLabel", "children": [
+              {"el": "span", "text": "Kept by your planner · read only"},
+              {"el": "smallPrint", "variant": "inline"}
+            ]}
+          ]}
+        ]
+      }}
+    },
+    "navbar": {"notifications": {"roles": "PLANNER|COORDINATOR", "page": "studio-inbox"}, "account": {
+      "signedOut": [{"label": "Sign in", "page": "sign-in", "icon": "KeyRound"}],
+      "byRole": {"PLANNER": [{"label": "Your settings", "page": "studio-settings", "icon": "SlidersHorizontal"}], "COORDINATOR": [{"label": "Your settings", "page": "studio-settings", "icon": "SlidersHorizontal"}], "COUPLE": [
+        {"label": "Your settings", "page": "my-settings", "icon": "Heart"}
+      ]}
+    }},
+    "footer": {"note": "© BridalBook Planner"},
+    "menus": {
+      "studio": [
+        {"label": "Weddings", "items": [
+          {"label": "Calendar", "page": "wedding-calendar", "icon": "CalendarHeart"},
+          {"label": "Weddings", "page": "weddings", "icon": "Church", "badge": {"entity": "Wedding", "states": ["ENQUIRY"]}},
+          {"label": "Couples", "page": "couples", "icon": "HeartHandshake"}
+        ]},
+        {"label": "Preparation", "items": [
+          {"label": "Setup tasks", "page": "setup-tasks", "icon": "ListChecks"},
+          {"label": "Fittings", "page": "fittings", "icon": "Shirt"},
+          {"label": "Vendors", "page": "vendors", "icon": "Store"}
+        ]},
+        {"label": "Studio", "items": [
+          {"label": "Reminders", "page": "studio-inbox", "icon": "BellRing", "badge": "unread"},
+          {"label": "People", "page": "people", "icon": "Users", "roles": "PLANNER"}
+        ]}
+      ],
+      "mine": [
+        {"label": "My wedding", "items": [
+          {"label": "My wedding", "page": "my-wedding", "icon": "Heart"},
+          {"label": "Setup progress", "page": "my-tasks", "icon": "ListChecks"},
+          {"label": "Fittings", "page": "my-fittings", "icon": "Shirt"}
+        ]}
+      ]
+    },
+    "labels": {
+      "entities": {"Couple": {"name": "Couple", "plural": "Couples", "icon": "HeartHandshake"}, "Vendor": {"name": "Vendor", "plural": "Vendors", "icon": "Store"}, "Wedding": {"name": "Wedding", "plural": "Weddings", "icon": "Church"}, "SetupTask": {"name": "Setup task", "plural": "Setup tasks", "icon": "ListChecks"}, "Fitting": {"name": "Dress fitting", "plural": "Dress fittings", "icon": "Shirt"}},
+      "states": {"weddingFlow": {
+        "ENQUIRY": {"text": "Enquiry", "tone": "info", "icon": "MessageCircleQuestion"},
+        "BOOKED": {"text": "Booked", "tone": "primary", "icon": "CalendarCheck"},
+        "PLANNING": {"text": "Planning", "tone": "warning", "icon": "ClipboardList"},
+        "COMPLETED": {"text": "Completed", "tone": "success", "icon": "PartyPopper"},
+        "CANCELLED": {"text": "Cancelled", "tone": "danger", "icon": "CircleX"}
+      }}
+    },
+    "pages": [
+      {"id": "sign-in", "surface": "entry", "path": "/", "title": "Sign in", "layout": "auth", "view": [
+        {"el": "section", "class": "w-full max-w-md mx-auto px-6 py-16 flex flex-col gap-8", "children": [
+          {"el": "brand", "variant": "stacked"},
+          {"el": "div", "class": "flex flex-col gap-3", "children": [
+            {"el": "h1", "class": "text-title ds-display", "text": "The studio's book of weddings"},
+            {"el": "p", "class": "text-lede font-light text-muted-foreground", "text": "Bookings, setup and fittings for every wedding we plan, and a quiet reminder a week before each one."}
+          ]},
+          {"el": "div", "class": "@invitationCard", "children": [
+            {"el": "form", "action": {"auth": "signIn"}, "children": [
+              {"el": "field", "name": "email", "label": "Email address"},
+              {"el": "field", "name": "password", "label": "Password"},
+              {"el": "error"},
+              {"el": "button", "action": "submit", "class": "@chosenFill w-full px-5 py-3 text-sm uppercase tracking-[0.2em]", "text": "Open the book", "pendingText": "Opening…"}
+            ]}
+          ]},
+          {"el": "p", "class": "text-sm font-light text-muted-foreground", "children": [
+            "Getting married with us? ",
+            {"el": "a", "to": "sign-up", "class": "text-foreground underline underline-offset-4", "text": "Create your couple's account"}
+          ]}
+        ]}
+      ]},
+      {"id": "sign-up", "surface": "entry", "path": "/join", "title": "Create your account", "layout": "auth", "view": [
+        {"el": "section", "class": "w-full max-w-md mx-auto px-6 py-16 flex flex-col gap-8", "children": [
+          {"el": "brand", "variant": "stacked"},
+          {"el": "div", "class": "flex flex-col gap-3", "children": [
+            {"el": "h1", "class": "text-title ds-display", "text": "Follow your wedding"},
+            {"el": "p", "class": "text-lede font-light text-muted-foreground", "text": "Use the email address you gave your planner. Your account then opens on your own wedding: the date, setup progress, fittings and balance."}
+          ]},
+          {"el": "div", "class": "@invitationCard", "children": [{"el": "form", "action": {"auth": "register"}, "submit": "Create my account"}]},
+          {"el": "p", "class": "text-sm font-light text-muted-foreground", "children": [
+            "Already have an account? ",
+            {"el": "a", "to": "sign-in", "class": "text-foreground underline underline-offset-4", "text": "Sign in"}
+          ]}
+        ]}
+      ]},
+      {"id": "wedding-calendar", "surface": "studio", "path": "/studio", "title": "Wedding calendar", "roles": "PLANNER|COORDINATOR", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Wedding calendar", "lead": "Find any couple, wedding or vendor, and see what is pressing this week.", "actions": [{"label": "New wedding", "to": "wedding-new", "icon": "Plus"}]},
+        {"el": "commandPalette", "variant": "spotlight", "placeholder": "Search couples, weddings and vendors", "class": "@plannerSearch"},
+        {"el": "section", "class": "mt-12 flex flex-col gap-2", "children": [
+          {"el": "h2", "class": "@ledgerLabel", "text": "In their final week"},
+          {
+            "el": "each",
+            "tag": "div",
+            "class": "flex flex-col",
+            "source": {"entity": "Wedding", "filter": {"state": ["BOOKED", "PLANNING"]}, "range": {"days": 8}, "sort": "weddingDate:asc", "limit": 20},
+            "as": "w",
+            "live": 60,
+            "empty": [
+              {"el": "emptyState", "icon": "CalendarHeart", "title": "No weddings in the coming week", "text": "The calendar below shows what is booked further out.", "action": {"label": "All weddings", "to": "weddings"}}
+            ],
+            "children": [
+              {"el": "a", "class": "@runSheetRow @withinWeekMark hover:bg-muted", "to": {"page": "wedding", "params": {"id": "$w.id"}}, "children": [
+                {"el": "span", "class": "@weddingDateNumeral", "text": "{day:$w.weddingDate}"},
+                {"el": "span", "class": "flex flex-1 flex-col gap-1", "children": [
+                  {"el": "strong", "class": "text-lg", "text": "{$w.title}"},
+                  {"el": "small", "class": "text-muted-foreground", "text": "{weekday:$w.weddingDate} · {$w.venue} · {$w.couple}"}
+                ]},
+                {"el": "span", "class": "@countdownTag", "text": "Final week"}
+              ]}
+            ]
+          }
+        ]},
+        {"el": "div", "class": "@ribbonRule"},
+        {"el": "calendar", "variant": "grid", "source": {"entity": "Wedding", "limit": 100}, "date": "weddingDate"},
+        {"el": "div", "class": "@ribbonRule"},
+        {"el": "div", "class": "grid gap-12 lg:grid-cols-[1fr_1.4fr]", "children": [
+          {"el": "section", "class": "flex flex-col gap-2", "children": [
+            {"el": "h2", "class": "@ledgerLabel", "text": "Recently booked"},
+            {
+              "el": "each",
+              "tag": "div",
+              "class": "flex flex-col",
+              "source": {"entity": "Wedding", "sort": "createdAt:desc", "limit": 6},
+              "as": "r",
+              "empty": [
+                {"el": "emptyState", "icon": "Church", "title": "No bookings yet", "text": "Enter the first wedding to start the calendar.", "action": {"label": "New wedding", "to": "wedding-new"}}
+              ],
+              "children": [
+                {"el": "a", "class": "@recentBookingRow", "to": {"page": "wedding", "params": {"id": "$r.id"}}, "children": [
+                  {"el": "span", "class": "flex flex-col", "children": [
+                    {"el": "strong", "text": "{$r.title}"},
+                    {"el": "small", "class": "text-muted-foreground", "text": "{$r.couple}"}
+                  ]},
+                  {"el": "span", "class": "tabular-nums text-sm", "text": "{date:$r.weddingDate}"}
+                ]}
+              ]
+            }
+          ]},
+          {"el": "section", "class": "flex flex-col gap-2", "children": [
+            {"el": "h2", "class": "@ledgerLabel", "text": "Reminders"},
+            {"el": "notificationCenter", "title": "Week-before reminders", "limit": 6, "density": "compact"}
+          ]}
+        ]}
+      ]},
+      {"id": "weddings", "surface": "studio", "path": "/studio/weddings", "title": "Weddings", "roles": "PLANNER|COORDINATOR", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Every wedding on the books and where it stands", "actions": [{"label": "New wedding", "to": "wedding-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "cards",
+          "entity": "Wedding",
+          "titleField": "title",
+          "fields": ["couple", "weddingDate", "venue"],
+          "rowLink": {"page": "wedding"},
+          "sort": "weddingDate:desc"
+        }}
+      ]},
+      {"id": "wedding-new", "surface": "studio", "path": "/studio/weddings/new", "title": "New wedding", "roles": "PLANNER", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "weddings", "label": "Weddings"}, "lead": "Book a wedding for a couple"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Book a wedding for a couple"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Wedding",
+              "mode": "create",
+              "fields": ["title", "couple", "weddingDate", "venue", "guestCount", "vendors", "totalPrice", "depositAmount", "depositPaid", "balancePaid"],
+              "onSuccess": {"page": "weddings"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "wedding", "surface": "studio", "path": "/studio/weddings/[id]", "title": "Wedding", "roles": "PLANNER|COORDINATOR", "layout": "wide", "load": {"r": {"entity": "Wedding", "by": {"id": "$param.id"}}}, "view": [
+        {
+          "el": "pageHeader",
+          "back": {"to": "weddings", "label": "Weddings"},
+          "title": "{$page.r.reference}",
+          "lead": "Everything about this wedding in one place",
+          "actions": [
+            {"label": "Edit", "to": {"page": "wedding-edit", "params": {"id": "$page.r.id"}}, "icon": "Pencil", "variant": "outline"}
+          ],
+          "children": [{"el": "status", "value": "$page.r.state", "size": "md"}]
+        },
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_20rem]", "children": [
+          {"el": "div", "class": "grid min-w-0 content-start gap-10", "children": [{"el": "block", "block": {"type": "record", "record": "r"}}]},
+          {"el": "div", "class": "grid min-w-0 content-start gap-8", "children": [
+            {"el": "block", "block": {"type": "workflowActions", "record": "r", "workflow": "weddingFlow"}},
+            {"el": "attachments", "record": "$page.r"},
+            {"el": "block", "block": {"type": "timeline", "record": "r", "workflow": "weddingFlow", "title": "History"}}
+          ]}
+        ]}
+      ]},
+      {"id": "wedding-edit", "surface": "studio", "path": "/studio/weddings/[id]/edit", "title": "Edit wedding", "roles": "PLANNER", "layout": "wide", "load": {"r": {"entity": "Wedding", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "weddings", "label": "Weddings"}, "lead": "Update the booking and payments"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Update the booking and payments"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Wedding",
+              "mode": "edit",
+              "record": "r",
+              "fields": ["title", "couple", "weddingDate", "venue", "guestCount", "vendors", "totalPrice", "depositAmount", "depositPaid", "balancePaid"],
+              "onSuccess": {"page": "weddings"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "couples", "surface": "studio", "path": "/studio/couples", "title": "Couples", "roles": "PLANNER|COORDINATOR", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "The couples you plan for", "actions": [{"label": "New couple", "to": "couple-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "cards",
+          "entity": "Couple",
+          "titleField": "brideName",
+          "fields": ["partnerName", "email", "phone"],
+          "rowLink": {"page": "couple"}
+        }}
+      ]},
+      {"id": "couple-new", "surface": "studio", "path": "/studio/couples/new", "title": "New couple", "roles": "PLANNER", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "couples", "label": "Couples"}, "lead": "Use the email they will sign up with"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Use the email they will sign up with"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Couple",
+              "mode": "create",
+              "fields": ["brideName", "partnerName", "email", "phone", "notes"],
+              "onSuccess": {"page": "couples"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "couple", "surface": "studio", "path": "/studio/couples/[id]", "title": "Couple", "roles": "PLANNER|COORDINATOR", "layout": "wide", "load": {"r": {"entity": "Couple", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "couples", "label": "Couples"}, "title": "{$page.r.brideName}", "lead": "Contacts and weddings for this couple", "actions": [
+          {"label": "Edit", "to": {"page": "couple-edit", "params": {"id": "$page.r.id"}}, "icon": "Pencil", "variant": "outline"}
+        ]},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_20rem]", "children": [
+          {"el": "div", "class": "grid min-w-0 content-start gap-10", "children": [{"el": "block", "block": {"type": "record", "record": "r"}}]},
+          {"el": "div", "class": "grid min-w-0 content-start gap-8", "children": []}
+        ]}
+      ]},
+      {"id": "couple-edit", "surface": "studio", "path": "/studio/couples/[id]/edit", "title": "Edit couple", "roles": "PLANNER", "layout": "wide", "load": {"r": {"entity": "Couple", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "couples", "label": "Couples"}, "lead": "Update contact details"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Update contact details"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Couple",
+              "mode": "edit",
+              "record": "r",
+              "fields": ["brideName", "partnerName", "email", "phone", "notes"],
+              "onSuccess": {"page": "couples"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "setup-tasks", "surface": "studio", "path": "/studio/tasks", "title": "Setup tasks", "roles": "PLANNER|COORDINATOR", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "What still needs preparing, soonest first", "actions": [{"label": "New setup task", "to": "setup-task-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "cards",
+          "entity": "SetupTask",
+          "titleField": "title",
+          "fields": ["wedding", "category", "vendor"],
+          "rowLink": {"page": "setup-task"},
+          "sort": "dueDate:desc"
+        }}
+      ]},
+      {"id": "setup-task-new", "surface": "studio", "path": "/studio/tasks/new", "title": "New setup task", "roles": "PLANNER|COORDINATOR", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "setup-tasks", "label": "Setup tasks"}, "lead": "Add a bridal or day-of setup item"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Add a bridal or day-of setup item"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "SetupTask",
+              "mode": "create",
+              "fields": ["title", "wedding", "category", "vendor", "dueDate", "done"],
+              "onSuccess": {"page": "setup-tasks"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "setup-task", "surface": "studio", "path": "/studio/tasks/[id]", "title": "Setup task", "roles": "PLANNER|COORDINATOR", "layout": "wide", "load": {"r": {"entity": "SetupTask", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "setup-tasks", "label": "Setup tasks"}, "title": "{$page.r.title}", "lead": "Task details", "actions": [
+          {"label": "Edit", "to": {"page": "setup-task-edit", "params": {"id": "$page.r.id"}}, "icon": "Pencil", "variant": "outline"}
+        ]},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_20rem]", "children": [
+          {"el": "div", "class": "grid min-w-0 content-start gap-10", "children": [{"el": "block", "block": {"type": "record", "record": "r"}}]},
+          {"el": "div", "class": "grid min-w-0 content-start gap-8", "children": []}
+        ]}
+      ]},
+      {"id": "setup-task-edit", "surface": "studio", "path": "/studio/tasks/[id]/edit", "title": "Edit setup task", "roles": "PLANNER|COORDINATOR", "layout": "wide", "load": {"r": {"entity": "SetupTask", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "setup-tasks", "label": "Setup tasks"}, "lead": "Update this task"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Update this task"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "SetupTask",
+              "mode": "edit",
+              "record": "r",
+              "fields": ["title", "wedding", "category", "vendor", "dueDate", "done"],
+              "onSuccess": {"page": "setup-tasks"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "vendors", "surface": "studio", "path": "/studio/vendors", "title": "Vendors", "roles": "PLANNER|COORDINATOR", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Florists, caterers, venues and more", "actions": [{"label": "New vendor", "to": "vendor-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "cards",
+          "entity": "Vendor",
+          "titleField": "name",
+          "fields": ["service", "email", "phone"],
+          "rowLink": {"page": "vendor"}
+        }}
+      ]},
+      {"id": "vendor-new", "surface": "studio", "path": "/studio/vendors/new", "title": "New vendor", "roles": "PLANNER|COORDINATOR", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "vendors", "label": "Vendors"}, "lead": "Add a supplier you work with"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Add a supplier you work with"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Vendor",
+              "mode": "create",
+              "fields": ["name", "service", "email", "phone", "notes"],
+              "onSuccess": {"page": "vendors"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "vendor", "surface": "studio", "path": "/studio/vendors/[id]", "title": "Vendor", "roles": "PLANNER|COORDINATOR", "layout": "wide", "load": {"r": {"entity": "Vendor", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "vendors", "label": "Vendors"}, "title": "{$page.r.name}", "lead": "Contact details and notes"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_20rem]", "children": [
+          {"el": "div", "class": "grid min-w-0 content-start gap-10", "children": [{"el": "block", "block": {"type": "record", "record": "r"}}]},
+          {"el": "div", "class": "grid min-w-0 content-start gap-8", "children": []}
+        ]}
+      ]},
+      {"id": "fittings", "surface": "studio", "path": "/studio/fittings", "title": "Dress fittings", "roles": "PLANNER|COORDINATOR", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Every fitting and appointment coming up", "actions": [{"label": "New fitting", "to": "fitting-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "cards",
+          "entity": "Fitting",
+          "titleField": "kind",
+          "fields": ["wedding", "when", "vendor"],
+          "sort": "when:desc"
+        }}
+      ]},
+      {"id": "fitting-new", "surface": "studio", "path": "/studio/fittings/new", "title": "New fitting", "roles": "PLANNER|COORDINATOR", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "fittings", "label": "Dress fittings"}, "lead": "Book a fitting or appointment"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Book a fitting or appointment"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Fitting",
+              "mode": "create",
+              "fields": ["wedding", "kind", "when", "vendor", "notes"],
+              "onSuccess": {"page": "fittings"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "fitting-edit", "surface": "studio", "path": "/studio/fittings/[id]/edit", "title": "Edit fitting", "roles": "PLANNER|COORDINATOR", "layout": "wide", "load": {"r": {"entity": "Fitting", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "fittings", "label": "Dress fittings"}, "lead": "Update this fitting"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Update this fitting"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Fitting",
+              "mode": "edit",
+              "record": "r",
+              "fields": ["wedding", "kind", "when", "vendor", "notes"],
+              "onSuccess": {"page": "fittings"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "studio-inbox", "surface": "studio", "path": "/studio/notifications", "title": "Notifications", "roles": "PLANNER|COORDINATOR", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Reminders and updates for you"},
+        {"el": "notificationCenter", "limit": 30}
+      ]},
+      {"id": "people", "surface": "studio", "path": "/studio/people", "title": "People", "roles": "PLANNER", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "People", "lead": "Invite coordinators to the studio and decide who keeps access."},
+        {"el": "userAdmin", "variant": "table"}
+      ]},
+      {"id": "studio-settings", "surface": "studio", "path": "/studio/settings", "title": "Your settings", "roles": "PLANNER|COORDINATOR", "layout": "narrow", "view": [
+        {"el": "pageHeader", "title": "Your settings", "lead": "Your password, email, two-step sign-in and the devices you are signed in on."},
+        {"el": "accountSettings", "variant": "tabs"}
+      ]},
+      {"id": "my-wedding", "surface": "mine", "path": "/my", "title": "My wedding", "roles": "COUPLE", "layout": "wide", "view": [
+        {
+          "el": "each",
+          "source": {"entity": "Wedding", "sort": "weddingDate:asc", "limit": 1},
+          "as": "w",
+          "live": 30,
+          "empty": [
+            {"el": "emptyState", "icon": "Gem", "title": "Your wedding isn't linked yet", "text": "Your planner links your wedding to the email you joined with. If it doesn't appear within a day, write to them with the address you used."}
+          ],
+          "children": [
+            {"el": "div", "class": "grid gap-12 lg:grid-cols-[1fr_20rem]", "children": [
+              {"el": "article", "class": "flex flex-col gap-10", "children": [
+                {"el": "header", "class": "flex flex-col gap-4", "children": [
+                  {"el": "p", "class": "@ledgerLabel", "text": "{$w.couple}"},
+                  {"el": "h1", "class": "ds-display text-display", "text": "{$w.title}"},
+                  {"el": "p", "class": "@weddingDateNumeral", "text": "{weekday:$w.weddingDate} {date:$w.weddingDate}"},
+                  {"el": "p", "class": "text-lede font-light text-muted-foreground", "text": "{$w.venue} · {plural:$w.guestCount|# guest|# guests}"}
+                ]},
+                {"el": "use", "view": "ribbonRule"},
+                {"el": "section", "class": "flex flex-col gap-4", "children": [
+                  {"el": "div", "class": "flex items-baseline justify-between gap-4", "children": [
+                    {"el": "h2", "class": "ds-display text-title", "text": "Setup progress"},
+                    {"el": "a", "to": "my-tasks", "class": "@ledgerLabel underline underline-offset-4", "text": "Every task"}
+                  ]},
+                  {"el": "meter", "value": "$w.doneTaskCount", "max": "$w.taskCount", "label": "{$w.doneTaskCount} of {plural:$w.taskCount|# task|# tasks} done", "format": "hidden", "tone": "primary"},
+                  {
+                    "el": "each",
+                    "tag": "ul",
+                    "source": {"entity": "SetupTask", "filter": {"where": {"wedding": "$w.id", "done": false}}, "sort": "dueDate:asc", "limit": 4},
+                    "as": "t",
+                    "empty": [
+                      {"el": "p", "class": "text-muted-foreground font-light", "text": "Every setup task is done. Your planner will add any last ones here."}
+                    ],
+                    "children": [
+                      {"el": "li", "class": "@runSheetRow", "children": [
+                        {"el": "span", "class": "font-light", "text": "{$t.title}"},
+                        {"el": "span", "class": "@ledgerLabel", "text": "Due {date:$t.dueDate}"}
+                      ]}
+                    ]
+                  }
+                ]},
+                {"el": "section", "class": "flex flex-col gap-4 border-t border-border pt-8", "children": [
+                  {"el": "div", "class": "flex items-baseline justify-between gap-4", "children": [
+                    {"el": "h2", "class": "ds-display text-title", "text": "Coming fittings"},
+                    {"el": "a", "to": "my-fittings", "class": "@ledgerLabel underline underline-offset-4", "text": "All fittings"}
+                  ]},
+                  {
+                    "el": "each",
+                    "tag": "ul",
+                    "source": {"entity": "Fitting", "filter": {"where": {"wedding": "$w.id"}}, "sort": "when:asc", "limit": 3},
+                    "as": "f",
+                    "empty": [
+                      {"el": "p", "class": "text-muted-foreground font-light", "text": "No fittings booked yet. Your planner books them with the dress shop and they appear here."}
+                    ],
+                    "children": [
+                      {"el": "li", "class": "@runSheetRow", "children": [
+                        {"el": "span", "children": [
+                          {"el": "strong", "class": "font-semibold", "text": "{$f.kind}"},
+                          {"el": "span", "class": "text-muted-foreground font-light", "text": " · {$f.vendor}"}
+                        ]},
+                        {"el": "time", "class": "tabular-nums", "text": "{datetime:$f.when}"}
+                      ]}
+                    ]
+                  }
+                ]}
+              ]},
+              {"el": "aside", "children": [
+                {"el": "div", "class": "@recordSideColumn", "children": [
+                  {"el": "div", "class": "flex flex-col gap-2", "children": [
+                    {"el": "p", "class": "@ledgerLabel", "text": "Where things stand"},
+                    {"el": "div", "children": [{"el": "status", "value": "$w.state", "audience": "customer", "size": "lg"}]},
+                    {"el": "p", "class": "@countdownTag self-start", "text": "{relative:$w.weddingDate}"}
+                  ]},
+                  {"el": "div", "class": "flex flex-col", "children": [
+                    {"el": "div", "class": "@runSheetRow", "children": [
+                      {"el": "span", "class": "@ledgerLabel", "text": "Total"},
+                      {"el": "span", "class": "@ledgerFigure", "text": "{money:$w.totalPrice}"}
+                    ]},
+                    {"el": "div", "class": "@runSheetRow", "children": [
+                      {"el": "span", "class": "@ledgerLabel", "text": "Deposit paid"},
+                      {"el": "span", "class": "@ledgerFigure", "text": "{money:$w.depositPaid}"}
+                    ]},
+                    {"el": "div", "class": "@runSheetRow", "children": [
+                      {"el": "span", "class": "@ledgerLabel", "text": "Balance paid"},
+                      {"el": "span", "class": "@ledgerFigure", "text": "{money:$w.balancePaid}"}
+                    ]}
+                  ]},
+                  {"el": "div", "class": "@chosenFill p-4 flex items-baseline justify-between gap-4", "children": [
+                    {"el": "span", "class": "text-[11px] uppercase tracking-[0.2em]", "text": "Balance due"},
+                    {"el": "span", "class": "tabular-nums font-semibold text-2xl", "text": "{money:$w.balanceDue}"}
+                  ]},
+                  {"el": "p", "class": "text-sm font-light text-muted-foreground", "text": "Payments are recorded by your planner when they arrive."}
+                ]}
+              ]}
+            ]}
+          ]
+        }
+      ]},
+      {"id": "my-tasks", "surface": "mine", "path": "/my/tasks", "title": "Setup progress", "roles": "COUPLE", "layout": "narrow", "view": [
+        {"el": "pageHeader", "title": "Setup progress", "lead": "Everything your planner is preparing for the day, in the order it falls due."},
+        {"el": "tabs", "param": "show", "tabs": [
+          {"id": "open", "label": "Still to do", "count": {"entity": "SetupTask", "filter": {"where": {"done": false}}}, "children": [
+            {
+              "el": "each",
+              "tag": "ul",
+              "source": {"entity": "SetupTask", "filter": {"where": {"done": false}}, "sort": "dueDate:asc", "limit": 100},
+              "as": "t",
+              "live": 60,
+              "empty": [
+                {"el": "emptyState", "icon": "ListChecks", "title": "Nothing left to prepare", "text": "Every task is ticked off. Look at the Done tab to see what has been prepared."}
+              ],
+              "children": [
+                {"el": "li", "class": "@runSheetRow", "children": [
+                  {"el": "div", "class": "flex flex-col gap-1", "children": [
+                    {"el": "span", "class": "text-lg font-light", "text": "{$t.title}"},
+                    {"el": "span", "class": "@ledgerLabel", "text": "{$t.category} · {$t.vendor}"}
+                  ]},
+                  {"el": "time", "class": "tabular-nums font-light text-xl", "text": "{date:$t.dueDate}"}
+                ]}
+              ]
+            }
+          ]},
+          {"id": "done", "label": "Done", "count": {"entity": "SetupTask", "filter": {"where": {"done": true}}}, "children": [
+            {
+              "el": "each",
+              "tag": "ul",
+              "source": {"entity": "SetupTask", "filter": {"where": {"done": true}}, "sort": "dueDate:desc", "limit": 100},
+              "as": "t",
+              "empty": [
+                {"el": "emptyState", "icon": "ListChecks", "title": "Nothing ticked off yet", "text": "As your planner finishes each task it moves here."}
+              ],
+              "children": [
+                {"el": "li", "class": "@runSheetRow text-muted-foreground", "children": [
+                  {"el": "span", "class": "flex items-center gap-3 font-light", "children": [{"el": "icon", "icon": "Check"}, {"el": "s", "text": "{$t.title}"}]},
+                  {"el": "span", "class": "@ledgerLabel", "text": "{$t.category}"}
+                ]}
+              ]
+            }
+          ]}
+        ]}
+      ]},
+      {"id": "my-fittings", "surface": "mine", "path": "/my/fittings", "title": "Fittings", "roles": "COUPLE", "layout": "narrow", "view": [
+        {"el": "pageHeader", "title": "Fittings", "lead": "Your dress fittings and appointments, booked by your planner with the shop."},
+        {
+          "el": "each",
+          "tag": "ol",
+          "source": {"entity": "Fitting", "sort": "when:asc", "limit": 50},
+          "as": "f",
+          "live": 60,
+          "empty": [
+            {"el": "emptyState", "icon": "Shirt", "title": "No fittings booked yet", "text": "Your planner arranges fittings with the dress shop; each one appears here with its time."}
+          ],
+          "children": [
+            {"el": "li", "class": "grid gap-2 md:grid-cols-[12rem_1fr] border-b border-border py-6 last:border-b-0", "children": [
+              {"el": "div", "class": "flex flex-col", "children": [
+                {"el": "time", "class": "font-light text-3xl tabular-nums", "text": "{date:$f.when}"},
+                {"el": "span", "class": "@ledgerLabel", "text": "{weekday:$f.when} · {time:$f.when}"}
+              ]},
+              {"el": "div", "class": "flex flex-col gap-1", "children": [
+                {"el": "h2", "class": "ds-display text-lg", "text": "{$f.kind}"},
+                {"el": "p", "class": "text-muted-foreground font-light", "text": "{$f.vendor}"},
+                {"el": "p", "class": "text-sm font-light", "when": {"$f.notes": {"isNull": false}}, "text": "{$f.notes}"}
+              ]}
+            ]}
+          ]
+        }
+      ]},
+      {"id": "my-settings", "surface": "mine", "path": "/my/settings", "title": "Your settings", "roles": "COUPLE", "layout": "narrow", "view": [
+        {"el": "pageHeader", "title": "Your settings", "lead": "Your name, email and password, two-step sign-in and the devices you are signed in on."},
+        {"el": "accountSettings", "variant": "stacked", "sections": ["profile", "security", "devices", "data"]}
+      ]}
+    ],
+    "views": {
+      "pressedDate": [
+        {"el": "drawing", "viewBox": "0 0 96 96", "shapes": [
+          {"kind": "rect", "x": 14, "y": 14, "width": 72, "height": 72, "fill": "foreground"},
+          {"kind": "rect", "x": 8, "y": 8, "width": 72, "height": 72, "fill": "card", "stroke": "foreground", "strokeWidth": 2},
+          {"kind": "rect", "x": 16, "y": 16, "width": 56, "height": 56, "fill": "none", "stroke": "border", "strokeWidth": 1},
+          {"kind": "circle", "cx": 44, "cy": 44, "r": 14, "fill": "none", "stroke": "mark", "strokeWidth": 2},
+          {"kind": "path", "d": "M44 36 L50 44 L44 52 L38 44 Z", "fill": "mark"}
+        ]}
+      ],
+      "ribbonRule": [
+        {"el": "drawing", "viewBox": "0 0 96 16", "shapes": [
+          {"kind": "line", "x1": 0, "y1": 8, "x2": 40, "y2": 8, "stroke": "border", "strokeWidth": 1},
+          {"kind": "line", "x1": 56, "y1": 8, "x2": 96, "y2": 8, "stroke": "border", "strokeWidth": 1},
+          {"kind": "polygon", "points": "48,2 54,8 48,14 42,8", "fill": "none", "stroke": "foreground", "strokeWidth": 1.5},
+          {"kind": "circle", "cx": 48, "cy": 8, "r": 1.5, "fill": "mark"}
+        ]}
+      ]
+    },
+    "notFound": [
+      {"el": "section", "class": "max-w-xl mx-auto px-6 py-24 flex flex-col gap-6", "children": [
+        {"el": "p", "class": "@ledgerLabel", "text": "Not on the guest list"},
+        {"el": "h1", "class": "text-title ds-display", "text": "This page was never sent out"},
+        {"el": "p", "class": "text-lede text-muted-foreground font-light", "text": "The address may be mistyped, or the page has been taken down. Your weddings are a sign-in away."},
+        {"el": "div", "children": [
+          {"el": "a", "to": "sign-in", "class": "@pressed inline-flex px-5 py-3 text-sm uppercase tracking-[0.2em]", "text": "Go to sign in"}
+        ]}
+      ]}
+    ]
+  }
+}

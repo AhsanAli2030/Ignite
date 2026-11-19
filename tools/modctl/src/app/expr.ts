@@ -78,7 +78,8 @@ const CHARGE_FIELDS: Record<string, Ty> = {
   brand: SCALAR('string'),
   last4: SCALAR('string'),
   message: SCALAR('string'),
-  code: SCALAR('string'),
+  // why a card was declined: only ever one of these (runtime/api/platform/payments.ts), so a step can't wait for another
+  code: SCALAR('enum', { values: ['card_declined', 'insufficient_funds'] }),
 };
 
 /** `$q` after a `stay` quote step. */

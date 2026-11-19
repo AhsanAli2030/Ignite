@@ -62,11 +62,24 @@ async function signIn() {
   cookie = r.headers.getSetCookie().map((c) => c.split(';')[0]).join('; ');
 }
 async function api<T = any>(p: string, init: { method?: string; body?: unknown } = {}, retry = true): Promise<T> {
-  const r = await fetch(`${API}${p}`, { method: init.method ?? 'GET', headers: { 'content-type': 'application/json', cookie }, body: init.body === undefined ? undefined : JSON.stringify(init.body) });
-  if (r.status === 401 && retry) { await signIn(); return api(p, init, false); }
-  const t = await r.text();
-  if (!r.ok) throw new Error(`${init.method ?? 'GET'} ${p} → ${r.status} ${t.slice(0, 300)}`);
-  return (t ? JSON.parse(t) : null) as T;
+  const method = init.method ?? 'GET';
+  // a read that meets a busy server (a 5xx, a dropped connection) is asked again: it changes nothing. A write is
+  // never repeated, so nothing is approved or created twice
+  for (let attempt = 0; ; attempt++) {
+    const again = method === 'GET' && attempt < 3;
+    let r: Response;
+    try {
+      r = await fetch(`${API}${p}`, { method, headers: { 'content-type': 'application/json', cookie }, body: init.body === undefined ? undefined : JSON.stringify(init.body) });
+    } catch (e) {
+      if (again) { await sleep(3000 * (attempt + 1)); continue; }
+      throw e;
+    }
+    if (r.status === 401 && retry) { await signIn(); return api(p, init, false); }
+    const t = await r.text();
+    if (r.status >= 500 && again) { await sleep(3000 * (attempt + 1)); continue; }
+    if (!r.ok) throw new Error(`${method} ${p} → ${r.status} ${t.slice(0, 300)}`);
+    return (t ? JSON.parse(t) : null) as T;
+  }
 }
 async function until(jobId: string, label: string) {
   const t0 = Date.now();
