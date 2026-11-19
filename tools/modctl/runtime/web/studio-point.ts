@@ -20,7 +20,9 @@ export function studioPoint(post: (type: string, fields?: Record<string, unknown
   const life = new AbortController(), signal = life.signal;   // `stop` takes every listener away at once
   const MARKED = '[data-studio],[data-section]';
   const STOPS = `${MARKED},a[href],button,input,select,textarea,summary,[role=button],[role=menuitem],[role=option],[role=tab],[role=link],[role=checkbox],[role=switch],[tabindex]:not([tabindex="-1"])`;
-  const RING = { light: ['#2f6fe4', '#ffffff'], dark: ['#6aa1ff', '#0b1220'] };   // Kiln's focus blue, the only blue, and the colour of a number on it
+  const RING = { light: ['#2f6fe4', '#ffffff', 'transparent'], dark: ['#6aa1ff', '#0b1220', 'transparent'] };   // Kiln's focus blue, and the colour of a number on it, and no hairline
+  let ink: string[] | null = null;   // [mark, on it, hairline] as Studio's room has them, from its last message: none (Kiln's room, or a Studio that does not say) is RING, by this page's own theme
+  const colour = (v: unknown): v is string => typeof v === 'string' && v.length <= 64 && CSS.supports('color', v);
   const IMPLICIT: Record<string, string> = { a: 'link', button: 'button', input: 'textbox', textarea: 'textbox', select: 'combobox', nav: 'navigation', table: 'table', form: 'form', ul: 'list', ol: 'list', li: 'listitem', img: 'img', main: 'main', section: 'region', summary: 'button', h1: 'heading', h2: 'heading', h3: 'heading', h4: 'heading', h5: 'heading', h6: 'heading', tr: 'row', td: 'cell', th: 'columnheader', svg: 'icon' };
   const GIVE_UP = /^(SCRIPT|STYLE|LINK|META|TEMPLATE|NOSCRIPT|HEAD)$/;
   type Box = [number, number, number, number];
@@ -194,7 +196,7 @@ export function studioPoint(post: (type: string, fields?: Record<string, unknown
   const overlay = () => {
     if (dock) return dock;
     const css = sheet = document.createElement('style');
-    css.textContent = '#__sx{position:fixed;inset:0;z-index:2147483647;pointer-events:none;overflow:hidden}.__r{position:absolute;left:0;top:0;box-sizing:border-box;border:2px solid var(--sp);opacity:0;will-change:transform,opacity;transition:opacity .09s ease .09s}.__r[data-on]{opacity:1;transition:opacity .12s ease}.__r::before{content:"";position:absolute;inset:0;border-radius:inherit;background:var(--sp);opacity:0}.__r[data-t=aim]::before{opacity:.1}.__r[data-t=area]::before{opacity:.07}.__r[data-t=caught],.__r[data-t=pin]{border-width:1.5px}.__r[data-t=caught]{border-color:color-mix(in srgb,var(--sp) 50%,transparent)}.__r i{position:absolute;left:0;top:0;width:20px;height:20px;margin:-11px 0 0 -11px;border-radius:50%;background:var(--sp);color:var(--spt);box-shadow:0 0 0 2px var(--spt);font:600 11px/20px system-ui,sans-serif;font-style:normal;text-align:center}@media (prefers-reduced-motion:reduce){.__r,.__r[data-on]{transition:none}}';
+    css.textContent = '#__sx{position:fixed;inset:0;z-index:2147483647;pointer-events:none;overflow:hidden}.__r{position:absolute;left:0;top:0;box-sizing:border-box;border:2px solid var(--sp);box-shadow:0 0 0 1px var(--spe);opacity:0;will-change:transform,opacity;transition:opacity .09s ease .09s}.__r[data-on]{opacity:1;transition:opacity .12s ease}.__r::before{content:"";position:absolute;inset:0;border-radius:inherit;background:var(--sp);opacity:0}.__r[data-t=aim]::before{opacity:.1}.__r[data-t=area]::before{opacity:.07}.__r[data-t=caught],.__r[data-t=pin]{border-width:1.5px}.__r[data-t=caught]{border-color:color-mix(in srgb,var(--sp) 50%,transparent)}.__r i{position:absolute;left:0;top:0;width:20px;height:20px;margin:-11px 0 0 -11px;border-radius:50%;background:var(--sp);color:var(--spt);box-shadow:0 0 0 2px var(--spt);font:600 11px/20px system-ui,sans-serif;font-style:normal;text-align:center}@media (prefers-reduced-motion:reduce){.__r,.__r[data-on]{transition:none}}';
     dock = document.createElement('div'); dock.id = '__sx';
     document.head.append(css); document.body.append(dock);
     return dock;
@@ -304,7 +306,7 @@ export function studioPoint(post: (type: string, fields?: Record<string, unknown
       if (used.has(key)) continue;
       if (key === 'aim' || key === 'sel' || key === 'area') o.removeAttribute('data-on'); else { o.remove(); rings.delete(key); shown.delete(key); nums.delete(key); }
     }
-    if (dock && now - themeAt > 300) { const [c, t] = light() ? RING.light : RING.dark; themeAt = now; dock.style.setProperty('--sp', c); dock.style.setProperty('--spt', t); }
+    if (dock && now - themeAt > 300) { const [c, t, e] = ink ?? (light() ? RING.light : RING.dark); themeAt = now; dock.style.setProperty('--sp', c); dock.style.setProperty('--spt', t); dock.style.setProperty('--spe', e); }
     // what Studio is told: the aimed outline's box as the page moves; the pick's (and the room over it); which notes are not there, and the box of the one being worked on
     const sa = cur && wanted[0] ? wanted[0].map(Math.round).join() : 'none';
     if (sa !== sentAim) { sentAim = sa; if (cur && wanted[0]) post('rect', { rect: wanted[0], aimed: true, gone: false }); }
@@ -364,6 +366,8 @@ export function studioPoint(post: (type: string, fields?: Record<string, unknown
   /** Whether `m` was one of pointing's, and if it was, does what it says. */
   const handle = (m: { type?: unknown; [k: string]: unknown }): boolean => {
     if (!/^(aim|step|widen|pick|box|track|notes|clear|scroll|reveal)$/.test(String(m.type))) return false;
+    const r = m.ring as Record<string, unknown> | null | undefined;   // the colours of Studio's room, read as data: three colours, or none
+    ink = r && colour(r.mark) && colour(r.on) && colour(r.edge) ? [r.mark, r.on, r.edge] : null;   // (drawn within 300 ms: the next time the theme is read)
     const n = m.n;
     if (m.type === 'aim') {   // at a point, else where the pointer last was if it is still in this page (and "outside" if it is not)
       const p = finite(m.x) && finite(m.y) ? [m.x, m.y] : pointer();
