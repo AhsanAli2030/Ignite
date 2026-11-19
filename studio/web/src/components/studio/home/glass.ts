@@ -8,6 +8,9 @@
  * The canvas is its own, made in `host` and taken away with the plate, and its context is given back then: a browser keeps only so many, and takes the oldest
  * away when there are more (the character's would be next).
  */
+import { HEAT } from '@/lib/studio/heat';
+import type { Palette } from '@/lib/studio/palette';
+
 const M = 48;   // px of canvas around the plate, for its shadow
 const BEAD = 56, ROUND = 20;
 const SPOTS = 8, SPOT_HEAT = 0.85, SPOT_COOL = 0.8;   // a landing's bloom, and the seconds it takes to lose most of it
@@ -43,7 +46,7 @@ void main() {
 
 /** A colour as the shader counts in it (linear light). */
 const lin = (hex: string) => [1, 3, 5].map((i) => { const c = parseInt(hex.slice(i, i + 2), 16) / 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; });
-const COLOURS: Record<string, string> = { uGlass: '#17171b', uRim: '#aab4c8', uC0: '#5a1606', uC1: '#ff5a00', uC2: '#ffb020', uC3: '#fff3d1' };
+const COLOURS: Record<string, string> = { uGlass: '#17171b', uRim: '#aab4c8' };
 
 export type Glass = {
   /** The sheet is `w` by `h` (its own px) and drawn `s` times that: the plate goes to that size, on its spring, or at once (`jump`: the column is being resized, or motion is reduced). */
@@ -79,6 +82,13 @@ export function glass(host: HTMLElement, lost: () => void): Glass | null {
   gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
   const U = (n: string) => gl.getUniformLocation(prog, n);
   for (const [n, hex] of Object.entries(COLOURS)) gl.uniform3fv(U(n), lin(hex));
+  /** The ramp is the page's palette's (`<html data-palette>`: none is Kiln's); the program is in use before its uniforms are set. */
+  const paint = () => {
+    const room = (document.documentElement.dataset.palette ?? 'kiln') as Palette;
+    gl.useProgram(prog);
+    HEAT[room].glass.forEach((hex, i) => gl.uniform3fv(U(`uC${i}`), lin(hex)));
+  };
+  paint();
   const u = { plane: U('uPlane'), half: U('uHalf'), r: U('uR'), bevel: U('uBevel'), heat: U('uHeat'), aa: U('uAA'), d: U('uD'), shade: U('uShade'), spot: U('uSpot[0]'), t: U('uT') };
 
   const { spring, run } = window.Kiln.motion;
@@ -127,8 +137,9 @@ export function glass(host: HTMLElement, lost: () => void): Glass | null {
   };
   const onLost = () => { dead = true; stop?.(); stop = null; lost(); };
   canvas.addEventListener('webglcontextlost', onLost);
-  const relit = new MutationObserver(() => kick());   // the theme: the plate's shadow is not the same on a light page
-  relit.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+  // the theme (the plate's shadow is not the same on a light page) and the palette (its heat is the room's)
+  const relit = new MutationObserver(() => { paint(); kick(); });
+  relit.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'data-palette'] });
 
   return {
     fit(w, h, scale, jump) {
