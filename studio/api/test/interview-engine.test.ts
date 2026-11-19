@@ -388,6 +388,7 @@ describe('the interviewers’ tools on the Claude API', () => {
     expect(ask.required).toEqual(['question', 'dimension', 'suggestions']);
     expect(ask.properties.dimension.enum.length).toBeGreaterThan(3);
     expect(ask.properties.lead.type).toBe('array');
+    expect(Object.keys(ask.properties)).toEqual(expect.arrayContaining(['control', 'focus']));   // the control is in the schema, loose, and never required
   });
 
   test('a turn through the real tools: patches, then the question and its previews, and it ends when they are out', async () => {
@@ -405,6 +406,38 @@ describe('the interviewers’ tools on the Claude API', () => {
     expect(events.map((e) => e.type)).toEqual(['brief.patch', 'coverage', 'ask', 'effects']);
     expect(events[0]).toMatchObject({ note: 'Noted as a rule' });
     expect(events[2]).toMatchObject({ question: 'Who may cancel a booking?', lead: ['Noted.'], suggestions: ['Only staff', 'The guest too'], details: [null, 'Up to a day before'] });
+    expect('control' in events[2]).toBe(false);   // the model named none: the page guesses
+  });
+
+  test.each(['app', 'site'] as const)('the %s interviewer: a question with a multi and its focus, then a preview of every answer, ends the turn with both printed', async (kind) => {
+    const events: Record<string, unknown>[] = [];
+    const tools = make[kind]({ brief: briefs[kind]() as never, transcript: [], out: (e) => { events.push(e); }, log: () => undefined });
+    const append = (n: number) => (kind === 'app' ? { path: 'rules.-', value_json: JSON.stringify({ text: `Rule ${n}`, kind: 'validation' }) } : { path: 'content.faqs.-', value_json: JSON.stringify({ q: `Question ${n}?`, a: 'An answer.' }) });
+    const asking = { question: 'Which of these do you want?', dimension: kind === 'app' ? 'rules' : 'pages', suggestions: [{ label: 'Late jobs' }, { label: 'New bookings' }, { label: 'No shows' }], control: { kind: 'multi', on: [2, 0] }, focus: 'these' };
+    const { client } = stub([say(reply([{ tool: 'ask', input: asking }, { tool: 'preview_answers', input: { effects: [0, 1, 2].map((suggestion) => ({ suggestion, patches: [append(suggestion)] })) } }], 'tool_use'))]);
+    const res = await runClaudeApi(run({ tools: [tools.updateBrief, tools.ask, tools.previewAnswers], done: () => tools.asked && tools.previewed }), client);
+    expect(res).toMatchObject({ ok: true, turns: 1 });
+    expect(events.map((e) => e.type)).toEqual(['ask', 'effects']);
+    expect(events[0]).toMatchObject({ suggestions: ['Late jobs', 'New bookings', 'No shows'], control: { kind: 'multi', on: [0, 2] }, focus: 'these' });
+    expect((events[1].effects as unknown[][]).map((set) => set?.length)).toEqual([1, 1, 1]);
+  });
+
+  test.each(['app', 'site'] as const)('the %s interviewer: a control of the wrong shape passes the tool’s schema, is sent back once with its rule, and the same question again goes out with none', async (kind) => {
+    const events: Record<string, unknown>[] = [];
+    const tools = make[kind]({ brief: briefs[kind]() as never, transcript: [], out: (e) => { events.push(e); }, log: () => undefined });
+    const asking = { question: 'Who may cancel a booking?', dimension: kind === 'app' ? 'rules' : 'pages', suggestions: [{ label: 'Only staff' }, { label: 'The guest too' }], control: { kind: 'dial', at: 'high' } };
+    const { sent, client } = stub([
+      say(reply([{ tool: 'ask', input: asking }, { tool: 'preview_answers', input: { effects: [] } }], 'tool_use')),
+      say(reply([{ tool: 'ask', input: asking }, { tool: 'preview_answers', input: { effects: [] } }], 'tool_use')),
+    ]);
+    const res = await runClaudeApi(run({ tools: [tools.updateBrief, tools.ask, tools.previewAnswers], done: () => tools.asked && tools.previewed }), client);
+    expect(res).toMatchObject({ ok: true, turns: 2 });   // the schema did not refuse the reply: the handler answered the call
+    const answers = sent[1].messages.at(-1).content;
+    expect(answers[0]).toMatchObject({ tool_use_id: 'toolu_1', is_error: true });
+    expect(answers[0].content).toContain('The control\'s kind is one of choice, confirm, multi, scale, number, words.');
+    expect(answers[0].content).not.toContain('failed its input check');
+    expect(events.filter((e) => e.type === 'ask')).toEqual([expect.objectContaining({ suggestions: ['Only staff', 'The guest too'] })]);
+    expect('control' in events.find((e) => e.type === 'ask')!).toBe(false);
   });
 });
 

@@ -41,7 +41,17 @@ describe.each([
   test('its ask tool takes a label and what the question is about, both optional, and prints them with the question', () => {
     const text = builder(source);
     expect(text).toContain('label: z.string().optional(), about: z.string().optional()');
-    expect(text).toMatch(/out\(\{ type: 'ask', question: question\.trim\(\), lead, dimension, suggestions: [^}]*details: [^}]*label: label \?\? '', about: about \?\? '' \}\)/);
+    expect(text).toMatch(/out\(\{ type: 'ask', question: question\.trim\(\), lead, dimension, suggestions: [^}]*details: [^}]*label: label \?\? '', about: about \?\? '', \.\.\.\(sent \? \{ control: sent \} : \{\}\), \.\.\.\(focused \? \{ focus: focused \} : \{\}\) \}\)/);
+  });
+
+  test('its ask tool takes a control and a focus, both loose or optional: a control of the wrong shape must reach the handler, not fail the schema that refuses a whole reply', () => {
+    const text = builder(source);
+    expect(text).toContain('control: z.unknown().optional(), focus: z.string().optional()');
+    expect(text).not.toMatch(/control: z\.(object|union|discriminatedUnion)/);
+  });
+
+  test('its transcript keeps what a question of Studio’s offered, or `told` would never see it (the input schema strips what it does not name)', () => {
+    expect(builder(source)).toContain('suggestions: z.array(z.string()).nullish(), details: z.array(z.string().nullable()).nullish(), control: z.unknown().optional()');
   });
 });
 
@@ -85,7 +95,7 @@ describe.each([
 });
 
 /** The handlers, called as the model would: the same checks for both interviewers. */
-type Tools = { writing: (w: { path: string; name?: string }) => void; updateBrief: { handler: (a: never, x: unknown) => Promise<Reply> }; ask: { handler: (a: never, x: unknown) => Promise<Reply> }; previewAnswers: { handler: (a: never, x: unknown) => Promise<Reply> }; asked: boolean; recorded: number };
+type Tools = { writing: (w: { path: string; name?: string }) => void; updateBrief: { handler: (a: never, x: unknown) => Promise<Reply> }; ask: { handler: (a: never, x: unknown) => Promise<Reply> }; previewAnswers: { handler: (a: never, x: unknown) => Promise<Reply> }; asked: boolean; previewed: boolean; recorded: number };
 type Reply = { content: { text: string }[]; isError?: boolean };
 const say = (r: Reply) => r.content[0].text;
 /** Answers as `ask` takes them: a label each, no second line. */
@@ -93,15 +103,16 @@ const opts = (...labels: string[]) => labels.map((label) => ({ label }));
 const call = <A,>(t: { handler: (a: never, x: unknown) => Promise<Reply> }, args: A) => t.handler(args as never, {});
 
 describe.each([
-  ['the app interviewer', 'rules', () => emptyBrief(), (o: ToolsIn) => appTools(o) as unknown as Tools, { path: 'rules.-', value_json: JSON.stringify({ text: 'No double bookings', kind: 'validation' }) }],
-  ['the website interviewer', 'pages', () => emptySiteBrief(), (o: ToolsIn) => siteTools(o) as unknown as Tools, { path: 'site.audience', value_json: '"Locals"' }],
-] as const)('the tools of %s', (_, dimension, brief, make, patch) => {
+  ['the app interviewer', 'rules', () => emptyBrief(), (o: ToolsIn) => appTools(o) as unknown as Tools, { path: 'rules.-', value_json: JSON.stringify({ text: 'No double bookings', kind: 'validation' }) }, (n: number) => ({ path: 'rules.-', value_json: JSON.stringify({ text: `Rule ${n}`, kind: 'validation' }) }), { path: 'app.audience', value_json: '"Locals"' }],
+  ['the website interviewer', 'pages', () => emptySiteBrief(), (o: ToolsIn) => siteTools(o) as unknown as Tools, { path: 'site.audience', value_json: '"Locals"' }, (n: number) => ({ path: 'content.faqs.-', value_json: JSON.stringify({ q: `Question ${n}?`, a: 'An answer.' }) }), { path: 'site.audience', value_json: '"Locals"' }],
+] as const)('the tools of %s', (_, dimension, brief, make, patch, append, scalar) => {
   const setup = (transcript: ToolsIn['transcript'] = []) => {
     const events: Record<string, unknown>[] = [], logs: string[] = [];
     const tools = make({ brief: brief() as never, transcript, out: (e) => { events.push(e); }, log: (m) => { logs.push(m); } });
     return { tools, events, logs, ask: () => call(tools.ask, { question: 'Which one?', dimension, suggestions: opts('A', 'B', 'C') }) };
   };
-  const effect = (suggestion: number, p = patch) => ({ suggestion, patches: [p] });
+  const effect = (suggestion: number, p: { path: string; value_json: string } = patch) => ({ suggestion, patches: [p] });
+  const asks = (events: Record<string, unknown>[]) => events.filter((e) => e.type === 'ask');
 
   test('a suggestion the page leaves out does not move a preview onto another answer: the indexes are the model’s own list', async () => {
     const { tools, events } = setup();
@@ -169,6 +180,45 @@ describe.each([
     expect(logs).toHaveLength(2);
     expect(logs[0]).toMatch(/^preview: suggestion 1 dropped: .+/);
     expect(logs[1]).toBe('preview: suggestion 9 dropped: not one of the 3 suggestions (0 to 2)');
+  });
+
+  test('after a multi every answer needs a set, and each patch must stand alone: a call that misses one or sets a value is sent back once, and the second goes out as no effects', async () => {
+    const { tools, events, logs } = setup();
+    await call(tools.ask, { question: 'Which?', dimension, suggestions: opts('A', 'B', 'C'), control: { kind: 'multi', on: [0] } });
+    const missing = await call(tools.previewAnswers, { effects: [effect(0, append(0)), effect(2, append(2))] });
+    expect(missing.isError).toBe(true);
+    expect(say(missing)).toContain('Not yet right: suggestion 1');
+    expect(events.filter((e) => e.type === 'effects')).toEqual([]);
+    expect(tools.previewed).toBe(false);   // not over: the model may send them again
+    const sets = await call(tools.previewAnswers, { effects: [effect(0, append(0)), effect(1, scalar), effect(2, append(2))] });
+    expect(sets.isError).toBeUndefined();   // a turn always ends
+    expect(events.filter((e) => e.type === 'effects')).toEqual([{ type: 'effects', effects: [] }]);
+    expect(tools.previewed).toBe(true);
+    expect(logs.at(-1)).toBe('preview: a multi whose previews do not all stand alone (suggestions 1): none kept');
+    expect(say(await call(tools.previewAnswers, { effects: [] }))).toBe('The previews are already sent; stop here.');
+  });
+
+  test('a multi whose answers all stand alone is previewed whole at once, each in the place of its kept answer', async () => {
+    const { tools, events } = setup();
+    await call(tools.ask, { question: 'Which?', dimension, suggestions: opts('  ', 'A', 'B'), control: { kind: 'multi', on: [1, 2] } });
+    const r = await call(tools.previewAnswers, { effects: [effect(1, append(1)), effect(2, append(2))] });
+    expect(r.isError).toBeUndefined();
+    const shown = events.find((e) => e.type === 'effects')!.effects as unknown[][];
+    expect(shown).toHaveLength(2);
+    expect(shown.map((set) => set.length)).toEqual([1, 1]);
+  });
+
+  test('a number and a words question with no answers end with ask: nothing to preview, so the turn is over and a preview is refused', async () => {
+    const number = { kind: 'number', min: 15, max: 90, step: 5, value: 45, unit: 'minutes' };
+    for (const control of [number, undefined]) {
+      const { tools, events } = setup();
+      const r = await call(tools.ask, { question: 'How long?', dimension, suggestions: [], ...(control ? { control } : {}) });
+      expect(say(r)).toBe('ok — the turn is over; stop here.');
+      expect(asks(events)[0]).toMatchObject({ suggestions: [], details: [], control: control ?? { kind: 'words' } });
+      expect(tools.previewed).toBe(true);
+      expect(say(await call(tools.previewAnswers, { effects: [] }))).toBe('The previews are already sent; stop here.');
+      expect(events.filter((e) => e.type === 'effects')).toEqual([]);
+    }
   });
 
   test('an ask after an update_brief that was refused outright is sent back once, with what to do; the next ask goes through', async () => {
@@ -270,7 +320,7 @@ describe.each([
     const first = await call(tools.ask, long);
     expect(first.isError).toBe(true);
     expect(say(first)).toBe(overLimit({ question: long.question, suggestions: long.suggestions }));
-    expect(say(first)).toBe('The question is 30 words; ask it in at most 18.');
+    expect(say(first)).toBe('The question is 30 words; ask it in at most 14.');
     expect(events).toEqual([]);
     const second = await call(tools.ask, long);
     expect(second.isError).toBeUndefined();
@@ -332,6 +382,107 @@ describe.each([
     const L = ASK_LIMITS;
     for (const n of [L.leadLines, L.leadWords, L.questionWords, L.suggestionsMax, L.labelWords, L.detailWords]) expect(asking).toContain(String(n));
   });
+
+  /** The printed question, as `ask` prints it for a control: with it only when there is one. */
+  const control = (events: Record<string, unknown>[]) => asks(events)[0]?.control;
+
+  test('a multi may have 6 answers and keeps them whole, with the control that proposed some; a choice of 5 is still sent back', async () => {
+    const { tools, events } = setup();
+    const six = opts('A', 'B', 'C', 'D', 'E', 'F');
+    const r = await call(tools.ask, { question: 'Which?', dimension, suggestions: six, control: { kind: 'multi', on: [5, 0] } });
+    expect(r.isError).toBeUndefined();
+    expect(asks(events)[0]).toMatchObject({ suggestions: ['A', 'B', 'C', 'D', 'E', 'F'], control: { kind: 'multi', on: [0, 5] } });   // the control as the page reads it: `on` sorted
+    const other = setup();
+    expect(say(await call(other.tools.ask, { question: 'Which?', dimension, suggestions: opts('A', 'B', 'C', 'D', 'E'), control: { kind: 'choice' } }))).toBe('There are 5 answers; give at most 4.');
+  });
+
+  test('`on` and `at` are the model’s own indexes: they are moved to the answers that were kept, never off by one', async () => {
+    const dropped = opts('A', ' ', 'B', 'C');   // the second is blank and goes
+    const one = setup();
+    await call(one.tools.ask, { question: 'Which?', dimension, suggestions: dropped, control: { kind: 'multi', on: [0, 2] } });
+    expect(asks(one.events)[0]).toMatchObject({ suggestions: ['A', 'B', 'C'], control: { kind: 'multi', on: [0, 1] } });
+    const two = setup();
+    await call(two.tools.ask, { question: 'Which?', dimension, suggestions: dropped, control: { kind: 'multi', on: [3, 1, 0] } });   // an entry whose answer was dropped goes
+    expect(control(two.events)).toEqual({ kind: 'multi', on: [0, 2] });
+    const three = setup();
+    await call(three.tools.ask, { question: 'Which?', dimension, suggestions: dropped, control: { kind: 'scale', at: 3 } });
+    expect(control(three.events)).toEqual({ kind: 'scale', at: 2 });
+    const gone = setup();   // an `at` that was dropped is a fault, and a second time the control is dropped
+    const bad = { question: 'Which?', dimension, suggestions: dropped, control: { kind: 'scale', at: 1 } };
+    const first = await call(gone.tools.ask, bad);
+    expect(first.isError).toBe(true);
+    expect(say(first)).toContain('`at` is a stop that was left out');
+    await call(gone.tools.ask, bad);
+    expect(asks(gone.events)).toHaveLength(1);
+    expect('control' in asks(gone.events)[0]).toBe(false);
+    const stray = setup();   // an index that is not in the model's list at all is a fault (sent back), not a quiet drop
+    expect(say(await call(stray.tools.ask, { question: 'Which?', dimension, suggestions: opts('A', 'B'), control: { kind: 'multi', on: [0, 7] } }))).toContain('`on` lists the answers you propose');
+  });
+
+  test('a control that breaks a rule is sent back once, naming it, and nothing is printed; the same call again goes through with no control', async () => {
+    const { tools, events } = setup();
+    for (const bad of [{ kind: 'scale', at: 9 }, { kind: 'dial' }, 'multi', { kind: 'multi', on: 'all' }]) {
+      const t = setup();
+      const call3 = { question: 'Which?', dimension, suggestions: opts('A', 'B', 'C'), control: bad };
+      const first = await call(t.tools.ask, call3);
+      expect(first.isError).toBe(true);
+      expect(t.events).toEqual([]);
+      expect(t.tools.asked).toBe(false);
+      expect((await call(t.tools.ask, call3)).isError).toBeUndefined();
+      expect(asks(t.events)).toEqual([{ type: 'ask', question: 'Which?', lead: [], dimension, suggestions: ['A', 'B', 'C'], details: [null, null, null], label: '', about: '' }]);
+    }
+    const first = await call(tools.ask, { question: 'Which?', dimension, suggestions: opts('Yes', 'Decide for me'), control: { kind: 'confirm' } });   // 2 answers, but one is not an answer
+    expect(say(first)).toContain('A confirm has exactly 2 answers');
+    expect(events).toEqual([]);
+  });
+
+  test('a control sent twice with no answers left is `words`: the question still reaches the page and can be answered', async () => {
+    const { tools, events } = setup();
+    const bad = { question: 'How long?', dimension, suggestions: [], control: { kind: 'number', min: 90, max: 15, step: 5, value: 45, unit: 'minutes' } };
+    expect((await call(tools.ask, bad)).isError).toBe(true);
+    expect((await call(tools.ask, bad)).isError).toBeUndefined();
+    expect(asks(events)).toEqual([{ type: 'ask', question: 'How long?', lead: [], dimension, suggestions: [], details: [], label: '', about: '', control: { kind: 'words' } }]);
+  });
+
+  test('a faulty control sent a second time drops the answers the page could not draw: a multi of 6 becomes a choice of 4', async () => {
+    const { tools, events } = setup();
+    const bad = { question: 'Which?', dimension, suggestions: opts('A', 'B', 'C', 'D', 'E', 'F'), control: { kind: 'multi', on: [0, 9] } };
+    await call(tools.ask, bad);
+    await call(tools.ask, bad);
+    expect(asks(events)[0]).toMatchObject({ suggestions: ['A', 'B', 'C', 'D'] });
+    expect('control' in asks(events)[0]).toBe(false);
+  });
+
+  test('the answers are cut to what the kind takes: a number has none, a words has 3; and an absent control prints none, unless there are no answers', async () => {
+    const number = setup();
+    await call(number.tools.ask, { question: 'How long?', dimension, suggestions: opts('A', 'B'), control: { kind: 'number', min: 15, max: 90, step: 5, value: 45, unit: 'minutes' } });   // sent back for 2 answers
+    expect(number.events).toEqual([]);
+    await call(number.tools.ask, { question: 'How long?', dimension, suggestions: opts('A', 'B'), control: { kind: 'number', min: 15, max: 90, step: 5, value: 45, unit: 'minutes' } });
+    expect(asks(number.events)[0]).toMatchObject({ suggestions: [], control: { kind: 'number', unit: 'minutes' } });
+    const words = setup();
+    await call(words.tools.ask, { question: 'Say more?', dimension, suggestions: opts('A', 'B', 'C'), control: { kind: 'words' } });
+    expect(asks(words.events)[0]).toMatchObject({ suggestions: ['A', 'B', 'C'], control: { kind: 'words' } });
+    const none = setup();
+    await call(none.tools.ask, { question: 'Which?', dimension, suggestions: opts('A', 'B') });
+    expect('control' in asks(none.events)[0]).toBe(false);
+    expect('focus' in asks(none.events)[0]).toBe(false);
+  });
+
+  test('the focus is kept when it is 1 to 4 words that occur in the question, and is never sent back', async () => {
+    for (const [focus, kept] of [['one', 'one'], [' Which one ', 'Which one'], ['two', undefined], ['', undefined], ['a b c d e', undefined]] as const) {
+      const { tools, events } = setup();
+      const r = await call(tools.ask, { question: 'Which one?', dimension, suggestions: opts('A', 'B'), focus });
+      expect(r.isError).toBeUndefined();
+      expect(asks(events)[0].focus).toBe(kept);
+      expect('focus' in asks(events)[0]).toBe(kept !== undefined);
+    }
+  });
+
+  test('the ask tool tells the model the six kinds', () => {
+    const asking = (setup().tools.ask as unknown as { description: string }).description;
+    for (const kind of ['choice', 'confirm', 'multi', 'scale', 'number', 'words']) expect(asking).toContain(`"kind":"${kind}"`);
+    expect(asking).toContain('`focus`');
+  });
 });
 
 /**
@@ -390,13 +541,33 @@ describe.each([
     expect(context([], 'Yes')).toContain('<latest_answer>\nYes\n</latest_answer>');
   });
 
+  test('a question of Studio’s is followed by what it offered, on its own line: the answers with their second lines, and the ones proposed; a plain line has none', () => {
+    const said = context([
+      { role: 'STUDIO', text: 'Which alerts?', dimension: 'rules', suggestions: ['Late job', 'New booking', 'No show'], details: [null, 'Sent at once', null], control: { kind: 'multi', on: [0, 2] } },
+      { role: 'USER', text: 'Late job, No show' },
+      { role: 'STUDIO', text: 'How long is a session?', dimension: 'rules', suggestions: [], control: { kind: 'number', min: 15, max: 90, step: 5, value: 45, unit: 'minutes' } },
+      { role: 'USER', text: '45 minutes' },
+      { role: 'STUDIO', text: 'Track it per size?', dimension: 'rules', suggestions: ['Yes, per size', 'No, one total'] },   // from before controls: the page guesses a confirm
+      { role: 'USER', text: 'Yes, per size' },
+      { role: 'STUDIO', text: 'Tell me more?', dimension: 'rules', suggestions: [], control: { kind: 'words' } },
+      { role: 'USER', text: 'We open at 7' },
+      { role: 'STUDIO', text: 'Anything else?', dimension: 'rules' },
+    ], 'No');
+    expect(said).toContain('Studio [rules]: Which alerts?\nAnswers, any number (you proposed 1, 3): 1. Late job | 2. New booking (Sent at once) | 3. No show\nPerson: Late job, No show\n');
+    expect(said).toContain('Studio [rules]: How long is a session?\nAnswer: a number of minutes, 15 to 90 in steps of 5 (you proposed 45)\nPerson: 45 minutes\n');
+    expect(said).toContain('Studio [rules]: Track it per size?\nAnswers: 1. Yes, per size | 2. No, one total\nPerson: Yes, per size\n');
+    expect(said).toContain('Studio [rules]: Tell me more?\nAnswer: their own words\nPerson: We open at 7\n');
+    expect(said).toContain('Studio [rules]: Anything else?\n</transcript>');
+  });
+
   test('its prompt says one question per turn and the limits the tools hold', () => {
     const text = builder(prompt);
     const L = ASK_LIMITS;
     expect(text).toContain('One question per turn.');
     // the label's and the note's limits both read "8 words", so each is asked for with the thing it limits
-    for (const phrase of [`up to ${L.leadLines} short lines`, `each at most ${L.leadWords} words`, `one sentence of at most ${L.questionWords} words`, `${2} to ${L.suggestionsMax} answers`, `\`label\` of at most ${L.labelWords} words`, `at most ${L.detailWords} words`, `\`note\`: at most ${L.noteWords} words and ${NOTE_MAX} characters`]) expect(text).toContain(phrase);
+    for (const phrase of [`one short line of at most ${L.leadWords} words`, `one sentence of at most ${L.questionWords} words`, `${2} to ${L.suggestionsMax} answers`, `\`label\` of at most ${L.labelWords} words`, `at most ${L.detailWords} words`, `\`note\`: at most ${L.noteWords} words and ${NOTE_MAX} characters`]) expect(text).toContain(phrase);
     expect(text).not.toContain('at most two sentences');
+    expect(text).not.toMatch(/up to (3|three) short lines|at most 18 words/);
   });
 });
 
@@ -410,6 +581,19 @@ describe('a picked suggestion', () => {
     expect(said).toContain('<picked option="2">The person picked this suggestion; its effect is already in the brief (');
     expect(said).toContain('record only what it implies beyond that.</picked>');
     expect(said).toContain('then call ask with the next question, then preview_answers.');
+  });
+  test.each([
+    ['the app interviewer', (p: Parameters<typeof appContext>[4]) => appContext(emptyBrief(), 1, [], 'Late job, No show', p)],
+    ['the website interviewer', (p: Parameters<typeof siteContext>[4]) => siteContext(emptySiteBrief(), 1, [], 'Home, Work', p)],
+  ])('%s is told the options a multi picked (1-based), and that the person wants none of them for an empty pick', (_, text) => {
+    const several = text({ options: [0, 2], applied: [{ path: 'rules.-', value: { text: 'A', kind: 'validation' } }] });
+    expect(several).toContain('<picked options="1, 3">The person picked these suggestions; their effects are already in the brief (');
+    expect(several).toContain('record only what they imply beyond that.</picked>');
+    expect(several).not.toContain('<picked option=');
+    const none = text({ options: [], applied: [] });
+    expect(none).toContain('<picked options="">The person wants none of them');
+    expect(none).toContain('nothing was applied to the brief');
+    expect(none).toContain('then call ask with the next question, then preview_answers.');
   });
   test.each([
     ['the app interviewer', () => appContext(emptyBrief(), 1, [], 'A late fee')],
@@ -440,7 +624,7 @@ describe.each([
 
   test('a held question with the asked one’s label and subject is removed by its words before the question is sent, and the model is told; another stays', async () => {
     const { tools, events, left } = setup();
-    const r = await call(tools.ask, { question: 'Do bakers each get their own named jobs, or does any baker pick up the next one?', dimension, suggestions: opts('A', 'B'), label: 'Assigned or first come?', about: 'page:todaysChecklist' });
+    const r = await call(tools.ask, { question: 'Do bakers get named jobs, or does any baker pick up the next?', dimension, suggestions: opts('A', 'B'), label: 'Assigned or first come?', about: 'page:todaysChecklist' });
     expect(events.map((e) => e.type)).toEqual(['brief.patch', 'ask']);
     expect(events[0]).toEqual({ type: 'brief.patch', op: 'remove', path: 'openQuestions', match: held[0].text });
     expect(left()).toEqual([held[1]]);
@@ -471,7 +655,7 @@ test('the app prompt says the question asked now is not held', () => {
 describe('the app interviewer’s closing line', () => {
   const below = () => { const b = structuredClone(BRIEFS.tidemark); b.rules = []; return b; };   // coverage 83: the real run's
   const ready = () => structuredClone(BRIEFS.tidemark);                                          // coverage 93
-  const wrap = { question: 'Tidemark will track jobs and invoices. Is anything missing, or is it ready to review and approve?', dimension: 'purpose' as const, suggestions: opts('Review the brief', 'Add a photo option') };
+  const wrap = { question: 'Is anything missing, or is it ready to review and approve?', dimension: 'purpose' as const, suggestions: opts('Review the brief', 'Add a photo option') };
   const setup = (brief = below()) => {
     const events: Record<string, unknown>[] = [];
     return { events, tools: appTools({ brief, transcript: [], out: (e) => { events.push(e); }, log: () => undefined }) as unknown as Tools };
