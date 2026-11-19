@@ -1,0 +1,412 @@
+# Studio interview, v3: answers as controls, and a wait the character plays through
+
+Date: 2026-11-20. Status: design approved 2026-11-20; the UI prototype approved 2026-11-20 (the UI Contract is at the end). Branch: `abdulrehman/2026-11-20-interview-v3` (worktree
+`CodeCraftStarter-interview`, off the palettes branch `abdulrehman/2026-11-20-character-palettes`).
+Builds on `2026-11-12-interview-turn-design.md` (the turn's pieces, the wait's events, what the character says).
+
+Seen and liked by the person before this was written:
+- the mockup `studio/design/screens/interview-v3.html` (main checkout, untracked): the rail, the six controls, the wait;
+- the prototype page `/dev/interview` in this worktree (mock mode): the wait with Gather, Clinker, Bisque and Cinder.
+
+## Why
+
+The interview is the first thing a person does in Studio. Today a turn is all text: every earlier question and answer,
+a thought line, up to three lead lines, a 20px question, two to four text answers. A turn takes 8 to 21 s, and through
+it the page shows one changing line of words. The person's words (2026-11-20): "make the text less and add interactive
+animated live elements more", the characters "could have a role", and while the agent thinks "the UI feels boring if
+it takes too long so we should activate our characters animating and playful abilities accordingly".
+
+## Goals
+
+- The open question is the one large thing on the rail, and the words it is about are in the room's colour.
+- The answer is the control that fits the question, from a small library that can grow: pick one, yes or no,
+  pick several, a scale, a number, your own words.
+- What the person said stays in sight for the whole interview, as chips, not as a list of questions and answers.
+- The wait is the answer being used. It goes to the character; the character plays with it while Studio thinks, more
+  the longer it takes; it throws a spark at each piece Studio writes; each piece is listed in the rail as it lands.
+- Every character does this, each in its own manner and its own colour.
+- The interviewer chooses the control. An old question, or a control the page cannot read, still works.
+
+## Not in this work
+
+- Voice, a stop button for a turn, storing Studio's thoughts.
+- More kinds of control than the six (a date, an order to drag, a picture). The library is made so one more is small.
+- A change to the brief, the map or the approval card.
+- The palettes work itself (another branch). This work uses its tokens.
+
+## What would make it a failure
+
+- Motion that claims progress. A spark count is the number of thoughts Studio has had; nothing fills, counts down or cycles.
+- A control that hides what will be sent. The send button always says the answer in words.
+- Text coming back: captions under controls, labels over the question, a second line where one will do.
+- Play that gets in the way: a spark or the character over the answer controls, the composer's text, or a chip being read.
+- Motion on a keyboard pick. Keys 1 to N and ↵ answer at once.
+- A question the person cannot answer because the interviewer sent a control the page does not know.
+- An edit under `studio/web/src/creature/` that is not written down for the session that owns that code.
+
+## Constraints
+
+- One interviewer protocol, two engines (the Claude API, and Claude Code as the fallback), and two interviewers (apps
+  `builder/src/interviewer.ts`, websites `builder/src/site/interviewer.ts`). Both get the same change.
+- A picked answer is applied from the question's stored `effects` when the answer's text is the suggestion as written
+  (`api/src/studio/interview-ask.ts`, `applyPick`). That path stays the only way an answer is applied without a model call.
+- Kiln owns components (`studio/design/kiln/parts`, then `kiln:sync`). Screen files do not restyle `k-` classes
+  (`kiln-boundary.test.ts`).
+- The page's character is whichever body the person chose, behind one interface (`CinderApi`, `hooks/use-cinder.ts`).
+  A 3D body needs about 100px of air above what it stands on; Cinder needs 40.
+- Fluid-interface rules (the 2026-11-06 plan addendum): 1:1 drag that keeps the grab offset, the release speed handed to
+  the spring, a momentum-projected snap, no animation on keyboard actions, reduced motion as fades.
+- No tests per step (CLAUDE.md); UI checks in Playwright at the end of each task (the person's rule, 2026-11-05).
+
+## Approaches considered
+
+How far "less text" goes (the person chose on 2026-11-20):
+- A, the wait only. B, the wait and a slimmer turn. **C, B and answers as controls: chosen** ("go with C").
+
+How the interviewer sends a control (the person: "go with your pick", 2026-11-20):
+1. **One `ask` tool with a `control` field: chosen.** The answers list stays, so previews and picks keep working. An
+   unknown kind falls back. The smallest change to two interviewers and two engines.
+2. One tool per control. A tight schema each, but six or more tools in every turn's prompt, and the turn engine
+   (asked once, sent back once, then previews) would have to know each.
+3. The page guesses from the answers. No interviewer change, but it cannot know that several may be picked, or a
+   number's range. **Kept as the fallback** for a question with no control (`controlOf`, below).
+
+Where the play is drawn:
+- **The page's own elements over everything: chosen**, as `workspace/ember.ts` already does. No body's code knows of the
+  sparks, so all four characters play with one module (`thread/play.ts`, built in the prototype).
+- Inside each body's renderer. Truer hands, but four implementations in code another session owns.
+
+## The design
+
+### 1. The control (shared, `studio/shared/src/ask-control.ts`)
+
+```ts
+type AskControl =
+  | { kind: 'choice' }                    // 2–4 suggestions: pick one
+  | { kind: 'confirm' }                   // exactly 2 suggestions, the first is the yes
+  | { kind: 'multi'; on: number[] }       // 2–6 suggestions; `on`: the ones Studio proposes
+  | { kind: 'scale'; at: number }         // 3–5 suggestions in order, least to most; `at`: Studio's own pick
+  | { kind: 'number'; min: number; max: number; step: number; value: number; unit: string; marks?: { at: number; label: string }[] }
+  | { kind: 'words' };                    // 0–3 suggestions, each a whole answer to start from
+```
+
+- `number` has no suggestions. `(max − min) / step` is a whole number, at most 200. `value` is on a step. `unit` is
+  at most 3 words ("minutes", "orders a day"). At most 5 marks, each label at most 2 words.
+- `focus` (beside the control, optional): 1 to 4 words that occur in the question, drawn in the room's colour.
+- Limits that change (`interview-say.ts`): the lead is at most 1 line (was 3); the question at most 14 words (was 18);
+  a `multi` may have 6 suggestions. A proposal of several things (alerts, reports, the demo people) is a `multi` with
+  every proposed thing on, not lead lines.
+- `readAskControl(raw, suggestions)` returns a valid control or null. `controlOf(message)` is what the page draws: the
+  stored control when it is valid for the message's suggestions; else, for a message that has suggestions, a guess: two
+  that start "Yes" and "No" `confirm`, otherwise `choice`; else null (a plain line, as today).
+- `isQuestion(message)`: it has suggestions, or a stored control of kind `number` or `words`. This replaces every
+  "has suggestions" test that decides whether a question is open (below, "Settled after the builder check").
+- `answerText(control, suggestions, pick)` is the one place the words of an answer are made: the label (choice,
+  confirm, scale); the labels joined with ", ", or "None of these" (multi); `"<value> <unit>"` (number).
+- "Decide for me" stays a suggestion, last, on `choice` and `words` only. On the others Studio's own pick is already
+  showing (`on`, `at`, `value`), and Send takes it.
+
+### 2. The interviewer (app and website)
+
+- `ask` takes `control` and `focus`. A control that breaks a rule above is sent back once, naming the rule; a second
+  one is accepted as `choice` (or `words` with no suggestions). The line protocol's `ask` carries both.
+- The prompt gets "Choose the control": when each fits, one example each, and the rule that a proposal in a `multi` is
+  not in the Brief yet.
+- `preview_answers` is unchanged for `choice`, `confirm` and `scale`. For `multi`, each option's patches must stand
+  alone: an append (`path` ends in `.-`) or a removal by its words; the tool sends back anything else. `number` and
+  `words` have no previews: the next turn records the answer, as it does typed words today.
+
+### 3. The API
+
+- `Message` gains `control Json?` and `focus String?` (draft; final names in the API contract pass). `question.done`
+  carries `control` and `focus`.
+- The answer's `pick` becomes one of `{ message, option }`, `{ message, options: number[] }`, `{ message, value: number }`.
+  `applyPick` applies a `multi` pick as the picked options' effects, in the order of the options, in one write, when the
+  answer's text is `answerText` of that pick. Anything else is read as typed, as now. A `value` pick applies nothing.
+- The interviewer's transcript gets the answer's words, and for a pick what it was a pick of, as now.
+
+### 4. The rail (web)
+
+Top to bottom, bottom-anchored above the composer:
+
+| Piece | What it is |
+|---|---|
+| The idea | The person's first words, two lines, opens on a press |
+| Trail | One chip per answer: the answer's words (cut at one line), the question as its tooltip. The newest is hot while Studio reads it, then cools and keeps the number of pieces it became (live only, not stored). After the brief is approved the trail folds as answers fold today |
+| Lead | None or one line, 15/22 |
+| Question | 600 28/32, the focus words in `--ember-text` |
+| Control | By kind, below |
+| Send | For `multi`, `scale`, `number`: one 48px button in `--ember` that says the answer ("Send 2 people", "Choose notes", "45 minutes") |
+| Decide for me | A quiet row, on `choice` and `words` |
+| Composer | "Or answer in your own words"; for `words` it wears the heat edge and takes focus |
+
+Controls (new Kiln parts; a registry `kind → component` in `components/studio/thread/controls/`):
+- **Tiles** (`choice`, `confirm`, `multi`): 17/24 semibold label, optional 13/18 detail, a key number or a checkbox.
+  `confirm` is two tiles side by side. Hover or focus: `--ember-soft` fill and an ember edge. A pick: solid `--ember`.
+- **Dial** (`scale`, `number`): a card with a large read-out (the stop's label and detail, or the number in mono 52px
+  with its unit, typeable), one track with a 28px thumb, marks under it that are buttons, and for a number − and +.
+  The thumb follows the pointer 1:1 keeping the grab offset, is thrown with the release speed, and lands on the stop its
+  momentum reaches (`Kiln.motion.snap`); a press on the track springs it there; arrows, Home and End step with no animation.
+- **Starters** (`words`): up to three pills; a press sends that one.
+
+Keys, never while typing: 1–N pick (`choice`, `confirm`), toggle (`multi`) or set the stop (`scale`); ↵ sends
+(`multi`, `scale`, `number`).
+
+Previews: the map and the brief ghost what the answer would write. `choice` and `confirm`: the option under the
+pointer or focused, as today. `scale`: the stop the thumb is on. `multi`: every option that is on, plus the one under
+the pointer; a toggle shows or hides its ghost at once.
+
+Colour (told to the person, 2026-11-20): inside the open question the room's heat is also on what the person is about
+to hand over (hover, a checked tile, the thumb's ring, Send). The palettes doc's failure line "heat reads as selected"
+gets this one exception, written into it; everywhere else heat still means "being made".
+
+### 5. The wait
+
+What the rail shows from the moment an answer is sent:
+- the thought line (as the 2026-11-12 design: stage words, Studio's thought, the piece being written), at the left of a
+  block 112px tall, so the right of it is clear air over a dashed slot;
+- the slot: where the first piece will land, and what the character stands on;
+- a row for each piece a patch names (a screen, a kind of person, a record, a rule, a notice, a report; a page or a
+  section for a website), hot as it lands, then cool. A press opens it in the brief. Past four rows: "+N more".
+
+What the character does (`thread/play.ts`, as in the prototype):
+
+| Real event | The character |
+|---|---|
+| The answer is sent by pointer | A spark flies from the answer to it; it catches it and nods. By key: it simply has it |
+| The catch is over | It leaves the composer for the slot (only after the nod: a nod asked for mid-trip takes the trip's place) |
+| A thought arrives | One more spark in the air, three at most |
+| Time passes with nothing landing | In turn, then round again: a spark skips across the trail and each chip lights (2.6 s); a high toss it watches (5 s); the sparks stacked and balanced, swaying more (7.2 s); a trip to the map piece the question is about, a look, and back (10.4 s); from 16 s one of these every 3.6 s |
+| A piece is written | It throws a spark from where it is to that piece, which takes the heat edge; the row lands in the rail. A burst of pieces is thrown 350 ms apart |
+| Studio starts the next question | It goes home to the composer |
+| The question arrives | The sparks go. After more than 12 s they are let off first, with a glad hop |
+| 25 s | It says "Longer than usual, still going" (existing) |
+| The turn fails | The sparks fade, it goes home; the words are back in the composer (existing) |
+
+- Whenever it is in the air or in the person's hand, its sparks trail it. A spark near the pointer is batted away,
+  falls, bounces off the rail's edges and the composer, and is pulled back; a touched tower topples.
+- Each character has a manner (`MANNER`): how heavy its sparks are, how high and how soon it throws, how much a tower
+  sways, and the spark's shape (Cinder a square, Gather a drop, Clinker a shard, Bisque a dab). Colour is the room's heat.
+- A throw goes to the piece on the map when the map shows it, else to that piece's section in the brief, else to the
+  live dot of the tab or rail that hides it. A trip is made only where the character can show itself standing (`stands`).
+- A run this page did not start (the opening, another tab's turn) plays the same, without the catch. On the opening the
+  spark comes from the person's idea.
+- With a question open the character is at home on the composer (today it waits by the question's piece on the map),
+  and looks at the piece an answer is about while that answer is pointed at.
+- Reduced motion: no sparks, no trips. Mood, the heat edges, the rows and the lines it says carry it.
+- `views/brief-view.tsx` loses the hop onto each written piece and the wait by the question's piece; it keeps every
+  line the character says.
+
+## Module breakdown
+
+| Module | What changes |
+|---|---|
+| `studio/shared` | `ask-control.ts` (the type, the readers, `controlOf`, `answerText`); `interview-say.ts` limits; `events.ts` (`question.done`, the pick) |
+| `studio/builder` | `ask` and `preview_answers` in both interviewers; both prompts |
+| `studio/api` | `Message.control`, `Message.focus`; the answer DTO; `applyPick`; the transcript line |
+| Kiln (`studio/design/kiln/parts`) | Parts: ask (lead, question, focus), tiles, dial, send, starters, trail, made rows and slot. Their previews |
+| `studio/web` | `components/kiln/*` wrappers; `thread/controls/`; `thread/interview.tsx` (the render; the host's `ask`, `preview`, `Turn.picked` take the pick's three shapes); `thread/play.ts` and its styles; `views/brief-view.tsx` (the character) |
+| Mock | A fixture question of each kind; the mock interviewer sends controls; the slow scenario |
+| Design screens | `interview-v3.html` becomes the approved screen; SCREENS.md |
+
+Draft Prisma (`studio/api/prisma/schema/studio.prisma`):
+
+```prisma
+model Message {
+  // …
+  /// How the question is answered (studio-shared `AskControl`); null on a message from before controls: the page guesses (`controlOf`).
+  control Json?
+  /// The words of the question it is about, drawn in the room's colour.
+  focus   String?
+}
+```
+
+## Bad states
+
+| State | What happens |
+|---|---|
+| A control the page cannot read (old message, bad JSON, a kind from a newer server) | `controlOf` draws tiles or words; the answer is sent as typed words |
+| A typed number outside the range | Kept as typed and sent as words; nothing is applied |
+| `multi` with nothing on | Send reads "None of these" and sends that |
+| A second press while one is read | The control is locked on the first (existing queue) |
+| A pick whose effects no longer apply | Read as typed (existing); the ghost is taken back |
+| The stream drops mid-wait | The page follows the run (existing); the play goes on while Studio is reading |
+| A reload mid-wait | The run replays; thoughts in a burst add at most three sparks |
+| The map is folded, or a phone | Throws go to the live dot; no trip; the play stays in the conversation tab |
+| The person types during the wait | The play goes on at the slot, clear of the composer; nothing is said over typing (existing) |
+| The person picks the character up | Its sparks trail it; put down, it goes back to the slot |
+| No WebGL | Cinder takes the body's place (existing) and plays |
+
+## Checks
+
+- Playwright, mock: each control by pointer and by keys; the dial dragged, thrown and stepped; `multi` toggles with
+  their ghosts; an unknown control falls back; a legacy long question still reads.
+- Film of one real-length and one long wait for each character, dark and light, and one under reduced motion.
+- 390px wide: every control, and a wait.
+- One real interview on the generation model: every stored question has a valid control or draws by the fallback, and
+  at least three kinds were used.
+- `kiln-boundary.test.ts` passes.
+
+## Settled after the builder check
+
+A reviewer read this as a builder would (2026-11-20). Four gaps, each settled here as my call:
+
+- **The interviewer reads what it offered.** A transcript line for one of Studio's questions carries, after the lead
+  and the question, its control: the suggestions with their second lines, which were on (`multi`), Studio's own pick
+  (`scale`), or the range, the value and the unit (`number`). So words typed in place of a control ("yes, but not the
+  weekly one") can be read. `transcriptOf` (API) and `told` (both interviewers) change; the cost is a line per question.
+- **A `multi` pick is all or nothing.** `preview_answers` must give patches for every option of a `multi`; one that
+  cannot be predicted is sent back once, and if it is still missing the question keeps no effects at all. `applyPick`
+  applies a `multi` pick only when every picked option has its patches and the one write succeeds; otherwise nothing
+  is applied and the answer is read as typed, so the model records it. What the interviewer is told is
+  `picked: { option, applied }` for one option, as today, or `picked: { options, applied }` for a `multi` (revised in the
+  API contract below: the one-option shape is kept, so nothing that reads it changes). The page's check that the patches
+  it previewed are the ones arriving reads the picked options' effects joined in ascending order of option.
+- **What makes a message an open question** is `isQuestion` (§1), not "it has suggestions". A `number` question and a
+  `words` question with no starters are questions because their control is stored. A message with neither stays a plain
+  line. The fixed question the API says when the interviewer ends without one (`interview.service.ts`, `FALLBACK`) is
+  stored with `control: { kind: 'words' }`, so it is drawn as a question to answer in the composer. The tests on
+  `suggestions.length` and `options.length` in `thread/interview.tsx` and `thread/line.ts` become `isQuestion`.
+- **Kiln's Question is retired.** Only the interview and the Kiln gallery use it. The new parts take its place, and the
+  specs that read `.k-option` are rewritten in this work. `Answered` and `AnsweredFold` stay: they draw the answers once
+  the brief is approved, as today.
+
+## Calls made here (not yet the person's)
+
+- The six kinds, and their limits.
+- A proposal is a `multi`, so lead lines drop to one, and the question to 14 words.
+- "Decide for me" only on `choice` and `words`.
+- `multi` previews show every option that is on.
+- The piece count on a chip is live only.
+- With a question open the character is at home, not by the piece on the map.
+- The trick times (2.6, 5, 7.2, 10.4 s; then every 3.6 s from 16 s) and the manner numbers, as in the prototype.
+- The 3D bodies' hands do not move with the sparks in this work.
+
+## Order of work (after approval)
+
+Per the project pipeline: the UI prototype of the whole turn in the mock app (ui-prototyping), the person's approval
+and the UI Contract appended here, then the API contract and schema pass, then the plan.
+
+## UI Contract: the interview turn
+UI approved: 2026-11-20
+
+Approved by the person on the mock (`http://localhost:3272/interview-real.html`): "I like it a lot go". Committed as 0227b964.
+
+| Screen | Route | Key components |
+|--------|-------|----------------|
+| Brief view while Studio interviews (conversation rail, brief, map) | `/p/[slug]?view=brief` | `thread/interview.tsx` (`Interview`, `useInterviewHost`: `ask(text, pick?, from?)`, `preview { id, on }`, `Turn.made / sent / choosing / thoughts`, `pieces`), `thread/line.ts` (`lineOf`, `pieceOf`, `messagePick`, `optionPick`), `thread/controls/` (`AnswerControl`: the registry from a control's kind to its part), `components/kiln/ask.tsx` (`Ask`, `AskThink`, `Made`, `Trail`), `components/kiln/answer.tsx` (`Tiles`, `Starters`, `AnswerSend`, `AskDecide`), `components/kiln/dial.tsx` (`Dial`), `thread/play.ts` (`createPlay`, `throwSpark`, `MANNER`), `views/brief-view.tsx` (the character through a turn), `frame/workspace-frame.tsx` (the composer while a `words` question is open) |
+| The same view for a website | `/p/[slug]?view=brief` | The same parts; the mock's website interviewer sends `choice`, `words` and `multi` |
+| Controls gallery (mock mode) | `/dev/kiln#ask` | Every control kind, the trail, the thought line, the made rows |
+| The wait lab (mock mode) | `/dev/interview` | A scripted wait, to watch the play with each character |
+
+Kiln: the part `studio/design/kiln/parts/ask.css` (`.k-ask`, `.k-tiles`, `.k-tile`, `.k-dial`, `.k-answer-send`, `.k-starters`, `.k-trail`, `.k-made`). The page's own: `.s-spark` (`thread/play.css`).
+
+As approved, where it differs from the mockup:
+- The send button of a `multi` reads the answer's words ("The patient, The physio"), as every send button does.
+- A picked answer's first piece lands at once (its stored effects are saved when the turn starts), so the first spark follows the catch.
+- The thought is at the top of its block; the character's tag is said under it.
+- A `confirm` answer's chip reads the label ("Yes"); the question is its tooltip.
+
+### Data contracts
+
+The page reads a message with the mock's zod schema (`studio/web/src/lib/mock/studio/schemas.ts`), in mock and in real mode:
+
+```ts
+Message = { id, role: 'PERSON' | 'STUDIO', text, dimension, suggestions: string[], label?, about?, effects?, lead?, details?,
+            control?: unknown,          // studio-shared AskControl as the interviewer sent it; the page reads it with `controlOf`
+            focus?: string | null }     // the words of the question it is about
+```
+
+| What the screen does | Endpoint the real API must satisfy |
+|---|---|
+| Reads the conversation | `GET /projects/:slug/messages` → `Message[]`; a STUDIO message carries `control` and `focus` when it has them |
+| Sends an answer and reads the turn | `POST /projects/:slug/messages`, body `{ text: string, pick?: AnswerPick }`, a stream of `InterviewEvent`. `AnswerPick` is `{ message, option }`, `{ message, options: number[] }` or `{ message, value: number }` (indexes into the message's own `suggestions`). `question.done` carries `control` and `focus` |
+| Follows a run it did not start | `GET /projects/:slug/interview/events` → the same events, from the run's start |
+| Reads what an answer would do | `question.effects` (one patch list per suggestion); for a `multi`, every option has one or the question has none |
+| Reads the brief and the project | `GET /projects/:slug/brief`, `GET /projects/:slug` (unchanged) |
+
+What the page relies on, beyond the shapes:
+- A pick is applied without a model call only when the answer's `text` is `answerText(control, suggestions, pick)`; its patches come first in the stream, flagged `saved`.
+- A `multi` pick is applied whole or not at all, its options' effects in ascending order of option.
+- A `value` pick applies nothing: the turn records the number.
+- A STUDIO message with no suggestions is a question only when its stored control is `number` or `words`.
+
+## API contract and schema
+Decided 2026-11-20, from a map of the code as it stands (paths under `studio/`).
+
+### Schema (`api/prisma/schema/studio.prisma`, applied with `bun --cwd studio/api prisma:push`)
+
+```prisma
+model Message {
+  // …
+  /// How the question is answered (studio-shared `AskControl`), as the interviewer sent it and the API read it; null on a message from before controls.
+  control Json?
+  /// The words of the question it is about (1 to 4 words that occur in it); null for none.
+  focus   String?
+}
+```
+
+- No relation, index or other model changes. Websites use the same table.
+- The generated client is tracked (`api/src/generated/prisma`): run `prisma:generate` and commit it.
+- `api/src/prisma/schema-check.ts`: `ADDED_COLUMNS.Message` gains `control` and `focus` (its test counts 7, not 5).
+- A value is stored only when there is one (`undefined`, never `null` or `''`): the tests compare whole rows.
+- **Not applied to a database by this work without the person's word.** The real Studio shares its database.
+
+### Shared (`shared/src`)
+
+- `ask-control.ts` (exists) gains:
+  - `readPick(raw): AnswerPick | null`: `{ message, option }` (a whole number, 0 or more), `{ message, options }` (whole numbers, each once, sorted ascending on the way out; may be empty), `{ message, value }` (a finite number). Anything else is null: the answer is read as typed.
+  - `maxAnswers(kind)`: choice 4, confirm 2, multi 6, scale 5, words 3, number 0 (a "Decide for me" is one more on choice and words).
+  - `controlSaid(control, suggestions, details)`: one line for the interviewer's transcript: the answers with their second lines, and which were on (`multi`), Studio's own pick (`scale`), or the range, the value and the unit (`number`).
+- `interview-say.ts`: `ASK_LIMITS.leadLines` 3 → 1 and `questionWords` 18 → 14 are what the interviewer may now say. `readAskLead` keeps reading up to 3 stored lines (a new `STORED_LEAD_LINES = 3`), so a message from before this still shows its lead. `overLimit(piece, kind)` holds the answers to `maxAnswers(kind)`.
+- The API's own `AnswerPick` and `readPick` (`api/src/studio/interview-ask.ts`) go: the shared ones take their place.
+
+### The interviewer's tools (`builder/src/interviewer.ts`, `site/interviewer.ts`; one definition each, used by both engines)
+
+`ask` input gains `control: z.unknown().optional()` and `focus: z.string().optional()`. The control is loose in the schema on purpose: a call that fails its schema is refused whole by the engine, which would skip "sent back once, then accepted". `required` is unchanged.
+
+In `ask`, after today's checks:
+1. The kind is the control's `kind` when it is one of the six, else `choice`. The answers are kept as today, then cut to `maxAnswers(kind)`.
+2. `on` and `at` are given by the model as indexes into its own list (as `preview_answers` already is). They are moved to the places of the answers that were kept; an `on` entry whose answer was dropped goes, an `at` whose answer was dropped is a fault.
+3. `controlFault(control, kept labels)`: a fault is sent back once, naming the rule. A second faulty call is accepted with no control (the page guesses), or with `{ kind: 'words' }` when it has no answers.
+4. No control from the model: none is printed, except `{ kind: 'words' }` when the question has no answers.
+5. `focus` is kept when `readFocus` reads it; it is never sent back.
+
+The printed line: `{ type: 'ask', question, lead, dimension, suggestions, details, label, about, control?, focus? }` (the last two only when there is one).
+
+`preview_answers`: unchanged for `choice`, `confirm`, `scale`. After a `multi`, every kept option must have a set and each patch must stand alone (a `path` ending `.-`, or a removal by its words): otherwise it is sent back once; a second faulty call prints no effects at all. After a `number` or a `words` with no answers the prompt says not to call it.
+
+The transcript (`baseInput`, `told`): a line of Studio's carries `suggestions`, `details` and `control` when it has them, and `told` adds `controlSaid` under the question. `context(…, picked)` takes `{ option, applied }` (as today, `<picked option="2">`) or `{ options, applied }` (`<picked options="1, 3">`; empty: the person wants none of them).
+
+Both prompts (`builder/prompt/interviewer.md`, `prompt/site/interviewer.md`): a section "Choose the control" (when each fits, one example each); the limits (one lead line, 14 words, answers by kind); a proposal of several things is a `multi` with each on, not lead lines (the alerts and reports turn, the demo people, the website's pages); the wrap-up says it in one lead line; `preview_answers` for a `multi`, and none for a `number` or bare `words`.
+
+### The API (`api/src/studio`)
+
+| Endpoint | Change |
+|---|---|
+| `POST /projects/:slug/messages` body `{ text, pick? }` | `pick` is read with the shared `readPick` (three shapes). Still no DTO class; an empty `text` is still the only 400 |
+| `GET /projects/:slug/messages` | `messageView` adds `control` and `focus` when the row has them |
+| The turn's stream | `question.done` adds `control` and `focus` when the question has them |
+| `GET /projects/:slug/interview/events`, the 409 rule, `thinking` | Unchanged |
+
+- `Asked<D>` gains `control?: AskControl` and `focus?: string`. `askedOf` cuts the answers to `maxAnswers(kind)`, reads the control with `readAskControl` against the kept answers (a control that does not read is dropped; no answers and no control is `{ kind: 'words' }`), and reads the focus.
+- `sayAsked` stores them (`addMessage`) and emits them. The fixed question said when the interviewer ends without one (`FALLBACK`, app and website) is said with `control: { kind: 'words' }`.
+- `applyPick` returns `{ option, applied }`, `{ options, applied }` or null:
+  - `{ option }`: as today.
+  - `{ options }`: the question's control reads as `multi`; the answer's text is `answerText` of the pick; every picked option has its effects, else null. The sets are joined in ascending order of option and written in one write; a write that throws is null. Then the patches are emitted `saved`, and the question's effects are cleared. `options: []` writes nothing and returns `{ options: [], applied: [] }`.
+  - `{ value }`: null. The interviewer reads the words ("45 minutes") beside the question's control in its transcript.
+- `transcriptOf`: a row of Studio's adds `suggestions`, `details` and `control` when it has them. `detailOf` is unchanged (a `multi` answer has no second line; the question's line lists each option's).
+- `site-interview.service.ts`: the same changes in its twin of each.
+- A pick is not stored, as today: a retry sends it again, and one already applied is read as typed because the effects are gone.
+
+### The page
+
+Nothing in the UI moves. Real mode does not parse messages with zod, so `control` and `focus` already pass through, and `sendAnswer` already posts the shared pick.
+
+### Checks that change
+
+- `shared/test`: `interview-say.test.ts` (the new limits and the stored lead), a new `ask-control.test.ts` (the readers, `answerText`, `readPick`, `controlSaid`).
+- `api/test`: `interview-turn`, `interview-preview`, `interviewer-prompts`, `interview-engine`, `interview-edit`, `schema-check`, the harness: the control and the focus where a question is compared whole, a `multi` pick, the transcript line, the prompt's numbers.
+- `web/e2e`: `brief-view`, `interview-turn`, `site`, `motion` and the brief-view kit read the old Question part: rewritten against the new parts. `conversation.spec.ts` reads the Kiln gallery's `#question` specimen, which goes with the part.
+- One real interview on the generation model, on the person's word.
+
