@@ -3,6 +3,8 @@
 Clone this repo, open Claude Code, describe your product — and build it with a proven
 UI-first pipeline on a ready-to-run stack.
 
+**Studio** (the AI app and website generator, in `studio/`): see [studio/README.md](studio/README.md) for how it runs and how both generators work.
+
 **Stack:** Next.js (app router) + shadcn/ui + tanstack-query + zod · NestJS + Prisma + MySQL · bun workspaces.
 
 **Process:** everything is driven by [CLAUDE.md](CLAUDE.md) — PRD → brainstormed spec →

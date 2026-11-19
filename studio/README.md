@@ -1,0 +1,159 @@
+# Studio
+
+Studio turns a conversation into a **running app** or a **public website**. A person describes what they want, Studio interviews them, writes a Brief, they approve it, and AI agents plus deterministic generators build it. You watch it happen live.
+
+| | App generator | Website generator |
+|---|---|---|
+| Output | A full app: database, API, web, demo data (`gen-projects/<slug>`) | A public, animated, frontend-only site (`gen-sites/<slug>`) |
+| Project tabs | Interview · Brief · **Build** · History · Preview · Usage | Interview (or Explore) · Brief · **Plan** · Build · Preview · Usage |
+| Engine | `tools/modctl` app mode (`app:check`, `app:gen`, …) | `studio/sitekit` (a React kit), no database |
+
+## 1. Run it
+
+Prerequisites: [bun](https://bun.sh), Docker (MySQL), Claude access.
+
+```bash
+bun run setup:studio           # copies .env files (never overwrites), installs, generates Prisma
+bun --cwd studio/api prisma:push && bun --cwd studio/api prisma:seed   # after creating the studio_db database
+bun run dev:studio             # Studio web :3200 + Studio API :3201 (Swagger: :3201/apis/v1/docs)
+```
+
+- **Database:** `studio_db` on MySQL (`studio/api/.env` → `DATABASE_URL`). Schema: `studio/api/prisma/schema/*.prisma`; push with `bun --cwd studio/api prisma:push`, seed with `prisma:seed`.
+- **Sign in:** `admin@studio.dev` / `admin123` (seeded by `studio/api/prisma/seed.ts`).
+- **API env keys** (`studio/api/.env.example`): `DATABASE_URL`, `PORT`, `JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET`, `JWT_ACCESS_TTL`, `JWT_REFRESH_TTL`, `COOKIE_SECURE`, `STUDIO_CLAUDE_AUTH`, `ANTHROPIC_API_KEY`, `STUDIO_WEB_URL`. The web needs `NEXT_PUBLIC_API_URL=http://localhost:3201`.
+- **Claude access:** `STUDIO_CLAUDE_AUTH=subscription` uses the logged-in Claude plan (costs shown are API-equivalent estimates); `api-key` uses `ANTHROPIC_API_KEY`.
+
+## 2. The big picture
+
+```
+Studio web (Next.js :3200)  ──HTTP + live events──▶  Studio API (NestJS :3201, DB studio_db)
+  tabs: Interview/Brief/Build/                         projects · briefs · jobs · settings · preview
+        History/Preview/Usage                                          │ worker (jobs.service / worker.service)
+                                                                       ▼ spawns, one process per job
+                                                       studio/builder runners (bun + Claude Agent SDK)
+                                                         spec-run · pages-run · sitemap · site/*
+                                                                       │ writes
+            studio-data/jobs/<id>/   specs/<slug>   gen-projects/<slug>   site-specs/<slug>   gen-sites/<slug>
+```
+
+Everything long-running is a **job** (table `BuildJob`). Kinds: `SPEC` (data side of an app), `BUILD` (pages + generate + start), `CHANGE` (an edit from the Preview), `LOOK` (the look and demo data prepared for a Brief), `EXPLORE` (read a site from a URL). The worker runs jobs, streams their events to the page, and records cost.
+
+Folders: `studio/web` (UI) · `studio/api` (API, worker) · `studio/builder` (runners and agent prompts) · `studio/shared` (types, Brief, skeleton generators, coverage) · `studio/sitekit` (website kit) · `studio/design-library` (saved designs).
+
+## 3. The app generator, step by step
+
+### 3.1 Interview
+- **Create:** `POST /studio/projects` with one description (8–12,000 characters). A Sonnet call names the project (`studio/builder/src/namer.ts`, falling back to a name from the text); the slug is unique across the database and `specs/`, `gen-projects/`, `site-specs/`, `gen-sites/`. Brief v1 is created at once and the interview starts in the background.
+- **Interviewer:** `studio/builder/src/interviewer.ts` (Sonnet 5.5, run by `studio/api/src/studio/interview.service.ts`; prompt `studio/builder/prompt/interviewer.md`). Each round it updates the Brief (`update_brief`), asks up to 10 questions at once as a form (`ask_batch`), or finishes (`finish`).
+- **Guards:** `finish` is refused while coverage is under 85, anything blocks, the skeleton has problems, or the one-liner is still the raw request. A Sign-in question is always asked.
+- **On screen:** one tab per question with 2–4 options, an "Other" box and a note; a blank answer means "Studio decides". Answers go to `POST /:slug/answers` and the run repeats until the interview is done.
+- **States:** `reading`, `working`, `asking`, `done`, `legacy`, `stalled` (a failed run: "Try again").
+- The Brief opens when the interview is done (or coverage ≥ **85%**, `APPROVE_AT` in `studio/shared/src/coverage.ts`, with nothing blocking). Every run that ends asking or done also starts the look job (3.2).
+
+### 3.2 Brief — and the look, prepared before you approve
+The Brief is the contract (`studio/shared/src/brief.ts`): roles, records, lifecycles, rules, screens, components, notifications, reports, design, demo data. Coverage is scored over 11 weighted sections (purpose, roles, records, lifecycles, rules, screens, components, notifications, reports, design, demo) and recomputed on every read. Editing an approved Brief saves a new version; older versions are read-only. A Brief with `skeleton: 1` also carries a compact skeleton, from which two **deterministic generators** (`studio/shared/src/skeleton/*`) compile the real data model and workflows in under a second, with a checker.
+
+While the person reads the Brief, a background **LOOK job** (`jobs.prepareLook`, run by `spec-run --mode prelook`) prepares two things and saves them into the Brief:
+- **The look:** the design library judge rates saved designs; **7/10 or more** is reused and a tailor makes it the business's own, otherwise a new look is designed. The Brief's Design section shows it ("Ready for Approve"; "made for an earlier version" if the Brief changed since).
+- **Demo data:** the Brief's own people and named records are used as they are; the seed generator's word lists (`tools/modctl/src/app/autoseed-lists.ts`) fill everything else. **No AI** is used for demo rows.
+
+If the Brief changed after these were made, **Approve** starts the look job again first; the build never designs a look itself.
+
+### 3.3 Build tab — one run from Approve to a running app
+Approving a skeleton Brief starts **two jobs at once**, shown as one page:
+1. **SPEC** (`studio/builder/src/spec-run.ts --through`): data model and workflows (≈0.5 s) → look from the Brief → demo rows loaded into the database → **site map**: a frame of every page, area and menu, then up to **10 mappers** (`sitemap.ts`) describe each designed page section by section; beside it, rules, tests and proofs run.
+2. **BUILD** (`studio/builder/src/pages-run.ts --follow`, started by the worker, `startCompanion`): a **header/footer writer per area**, then up to **12 page writers** (Opus) — each page starts the moment its map lands. Routine pages (inbox, chat, settings, staff lists/forms/records) come from **recipes** (`recipes.ts`) with no model. Every page is checked at once; failures go to a **fixer**, then a fresh rewrite, then a simpler working page.
+3. **Handover:** the SPEC writes `sitemap.done` and `spec.end` into its job folder; the BUILD waits for `spec.end`, reloads everything from disk, checks all pieces, runs `app:check`, `app:gen`, a **compile check** of the generated code (a piece whose code fails is fixed or simplified, never fatal), starts the app, and checks every page as each demo account.
+
+The page shows six progress tiles (Data model, Look, Demo data, Site map, Pages, Check & launch), the agents in three groups (Pages, Site map, Data), a website-style **Sitemap** whose page cards fill in live, one **Stop** for both jobs, and at the end the ready card with demo sign-ins. If it stops: **Continue from here** keeps every page already written and checked; **Build again** starts over.
+
+Typical run: a 35-page app live in about **4 minutes** for about **$5** (API-equivalent).
+
+### 3.4 History, Preview, Usage
+- **History** lists every build (`/p/<slug>/build`).
+- **Preview** runs the app as a local process (no containers) and shows it at desktop, tablet or phone width, with the demo sign-ins. The **change chat** creates `CHANGE` jobs: one Sonnet session edits the page and the app regenerates while it runs; a failed change is rolled back; **Undo** restores the manifest saved before it. A change that needs the data model links back to the Build tab.
+- **Page check after Ready:** every page is opened as a visitor and as each demo account on desktop, phone and dark (`tools/modctl/test/app/crawl.ts`), listing console errors, failed requests, NaN text and access problems with a "Fix it" button; nothing is fixed automatically.
+- **Usage** shows cost and tokens per job and agent.
+
+### 3.5 Older Briefs
+A Brief without a skeleton (or with `STUDIO_THROUGH=off`) keeps the two-step flow: Spec → review → **Approve spec** → Build.
+
+## 4. The website generator, step by step
+Websites are separate from apps: no database, no sign-in; forms send email (in Preview they land in `gen-sites/<slug>/.outbox`, shown as the Preview's Inbox). Tabs: **Interview** (called **Explore** for a site from a URL) · Brief · **Plan** (the `/spec` route) · Build · Preview · Usage; each unlocks when the step before is done. Original design: `docs/superpowers/specs/2026-11-03-studio-websites-design.md`. Runners are in `studio/builder/src/site/`, the API in `studio/api/src/studio/site/`, shared types in `studio/shared/src/site/`.
+
+### 4.1 Two ways in
+- **Interview** (`site/interviewer.ts`, Sonnet): the same batched form interview as apps, at most **2 rounds / 10 questions**. It refuses to finish below **65%** coverage (`SITE_REVIEW_AT`).
+- **From a URL** (an `EXPLORE` job, `site/explore-run.ts`): you give a URL, an optional request, a depth (Quick 5 pages, Standard 12, Thorough 25) and tick that you own the site or have permission. It drives real Chrome behind a guard (`site/explore/guard.ts`), with agents for your request, what the site says, how it looks and its images. It writes a Brief; the interview is skipped. A site from a URL never uses kit blocks and its design is never saved to the library.
+
+### 4.2 One kit, chosen from the interview
+There are no style cards or depth pickers any more. The three heavy parts of the kit are **film** (cinematic), **depth** and **live 3D** (WebGL); they are chosen from the interview and stored in the Brief (`brief.experience`, `brief.kit`; logic in `studio/shared/src/site/kit-choice.ts`). If the person asked for a plain site, they get only what they asked for; otherwise Studio's choice plus what they asked for, minus what they ruled out. A person steers with answers, Brief edits (Motion, "what to avoid"), and uploads (clips up to 200 MB, `.glb` models up to 40 MB). After the Plan, an edit that would need a part the site wasn't planned with is refused. Kit docs: `studio/sitekit/KIT.md` always; `KIT-CINEMATIC.md`, `KIT-DEPTH.md`, `KIT-WEBGL.md` per part; `KIT-PREMIUM.md` when a site uses two or more. Spec: `docs/superpowers/specs/2026-11-19-studio-one-website-kit-design.md`.
+
+### 4.3 Brief
+Eight editable sections (the Motion section holds the kit summary and the uploaders). **Approve and plan the site** needs **80%** coverage (`SITE_APPROVE_AT`) and nothing blocking (`studio/shared/src/site/coverage.ts`). Editing after approval makes a new version.
+
+### 4.4 Plan (a `SPEC` job, `site/plan-run.ts`)
+1. **The design direction:** a saved design from the library rated by a Haiku judge (**7/10 or more** is reused and a Sonnet *tailor* makes it the business's own); otherwise an Opus *family inventor* makes a new one (up to 3 tries).
+2. **In parallel:** a Sonnet *content agent* writes the words; an Opus *art director* draws the look (the tailor replaces it when a design is reused).
+3. **A composer per page** (Opus) starts as soon as that page's words and the design language exist.
+4. Output in `site-specs/<slug>/` (`brief`, `plan`, `look`, `direction`, `composed`, `pieces/`). The page offers Sitemap / Words / Look / Forms views, **Ask for a change** (only pages whose words changed are recomposed), **Try another look**, and **Approve plan and build**.
+
+### 4.5 Build (a `BUILD` job, `site/build-run.ts`)
+`site/scaffold.ts` copies the kit into `gen-sites/<slug>` and the dev server starts at once, so the site fills in live. Up to **8 Opus writers** write sections; every one is checked (`checker.ts`, `inspector.ts`). The end runs `tsc`, `next build`, visits every page and sends every form at the same time; Sonnet fixers repair findings for the configured number of rounds, then one quality polish. Output: `gen-sites/<slug>`, plus `result.json` and `shots/` in the job folder.
+
+### 4.6 Design library
+Reusable designs live in `studio/design-library` (git-tracked). A match is code filters first (parts, imagery, reuse cap, not too close to the last two sites), then a shortlist of 12 rated by the judge; the bar is `STUDIO_DESIGN_MATCH_AT` (**7**; the library README's "8 for a seed" is out of date). A newly **invented** design is saved after a build that passes with no gaps (never a reused one, never a site from a URL). Commands: `designs:list` (designs and which aren't committed), `designs:match <slug>` (dry run), `designs:calibrate`, `designs:seed`, `designs:import-brands --from <dir>`, `designs:publish` (validate and commit only the library folder; never pushes — do not commit entries by hand), `designs:remove <id>`.
+
+### 4.7 Kit blocks and `kit:fit`
+A **kit block** is one of 15 ready-made sections (`studio/sitekit/src/kit/blocks`, catalog `studio/shared/src/site/blocks.ts`) a composer may choose instead of paying a writer. It is **off by default** (`STUDIO_KIT_BLOCKS=on` enables it; interview sites only), because the whole-site comparison missed its bar (`docs/superpowers/specs/2026-11-06-studio-kit-blocks-design.md`). **`bun run kit:fit`** (no model) draws the kit's charts, blocks and effects under every real look, in four tones, at 1280 and 390 px, still, with JavaScript off and with motion played, and checks colours, contrast (4.5:1), fonts, overflow and overlaps; it must first catch every planted misfit or it stops. The Build repeats those measurements on the real site, and a Haiku block judge sends any block scoring under 7 to a writer.
+
+### 4.8 Preview and changes
+The Preview shows the live site, a chat (with image attachments) and the Inbox. A change needs a passed build; a Sonnet *change agent* (`site/change-run.ts`) edits files, pages, config or the look, and cannot finish while `tsc` fails. Each change saves what it touched; a failed change is restored; **Undo** restores without AI.
+
+## 5. Where things are written
+| Path | What |
+|---|---|
+| `studio-data/jobs/<id>/` (git-ignored) | One job: `brief.json`, `spec.log`, `builder.log`, `look.log`, `spec.end` / `sitemap.done` (the Spec → Build handshake), `progress.json` (what Continue resumes from), `qa.json`, `proof*.json`, `shots/` |
+| `specs/<slug>/` (tracked) | An app's spec (manifest, workflows, screens, look, seed) |
+| `gen-projects/<slug>/` | The generated app |
+| `site-specs/<slug>/`, `gen-sites/<slug>/` | A website's plan and its generated site (git-ignored) |
+
+## 6. Configuration (environment flags)
+| Flag | Default | Effect |
+|---|---|---|
+| `STUDIO_CLAUDE_AUTH` | subscription | `subscription` uses the machine's `claude` login; `api-key` bills `ANTHROPIC_API_KEY` |
+| `STUDIO_THROUGH` | on | `off` brings back the separate "Approve spec" step (read by the API) |
+| `STUDIO_WRITERS` | 12 (1–16) | Page writers at once |
+| `STUDIO_MAPPERS` | 10 (1–16) | Site-map mappers at once |
+| `STUDIO_RECIPES` | on | `off` has writers write routine pages |
+| `STUDIO_FIX_SMALL` | on | Smaller fixer prompt |
+| `STUDIO_LIVE` | on | Live app and page photos while building |
+| `STUDIO_QUALITY` | on | Rendered quality checks and polish |
+| `STUDIO_KIT_BLOCKS` | off (exactly `on` enables) | Ready-made website sections |
+| `PIXABAY_API_KEY` / `PEXELS_API_KEY` | — | Stock video for film sites; without one, film uses the person's own clips or photo parallax |
+| `SKETCHFAB_API_TOKEN` / `MESHY_API_KEY` | — | Sources of 3D models for live-3D sites |
+| `STUDIO_DESIGN_LIBRARY` | on | Reuse and save website designs |
+| `STUDIO_DESIGN_MATCH_AT` | 7 | Rating needed to reuse a design |
+| `STUDIO_DESIGN_REUSE_CAP` | 2 | Max uses of one structure in the last 8 sites |
+| `STUDIO_DESIGN_BUILTINS` | off | Reuse the built-in families as they are |
+| `STUDIO_CHROME` | macOS Chrome | Browser for screenshots |
+| `STUDIO_EXPLORE_ALLOW` | empty | Test-only allowlist for the explore fixture; never set in a deployed environment |
+
+**Not every flag in `.env` reaches the builder.** The API starts builder processes with a small environment (`childEnv` in `studio/api/src/studio/proc.ts`). A Spec run gets only the Claude auth settings, so `STUDIO_MAPPERS` is ignored there; an app's pages run also gets `STUDIO_LIVE` and `STUDIO_QUALITY`, but not `STUDIO_WRITERS`, `STUDIO_RECIPES` or `STUDIO_FIX_SMALL` (those work when you run a builder script by hand). Site runs get the design-library, kit-blocks and quality flags. Check `proc.ts` and `paths.ts` before relying on one.
+
+Admin settings (`studio/api/src/studio/settings.service.ts`, ADMIN only): concurrency **1** (1–4 jobs at once), **$12** and **45 minutes** per job, 120 turns (single-session builder only), 3 gate rounds. Models are fixed in the runners: Opus 5.5 for page writers, Sonnet 5.5 for the interviewer, spec, mappers and changes.
+
+**Project statuses** (computed, `projects.service.ts`): ARCHIVED, BUILDING, SPECCING, SPEC_READY / SPEC_FAILED, LIVE, STOPPED (built but the app isn't answering), FAILED, READY (Brief approved), DRAFTING.
+
+## 7. Operating notes
+- **Ports:** each project keeps its own preview port pair, from 5100–5998 (web = even port, API = web+1), allocated in `studio/api/src/studio/jobs/jobs.service.ts`. Previews stop after 30 idle minutes.
+- Editing `studio/api` or `studio/shared` **restarts the dev API and kills running jobs**; check nothing is running first.
+- After merging a branch with new Prisma enum values, run `bun --cwd studio/api prisma:push`.
+- Switching branches whose Prisma enums differ (e.g. `JobKind` without `LOOK`) can stop the API at boot; back up and remove the rows that use the missing value, and restore them when you switch back.
+- A job stalls out after 12 minutes without output (usually a plan usage limit): use **Continue from here** later.
+- Several dev servers can exhaust memory; agents then stream for hours without finishing.
+
+## 8. Commands
+`app:check` (validate, write nothing) · `app:create` (generate a new project, push the database, seed) · `app:gen` (regenerate; `--seed` also loads demo data) · `app:data` (data side only) · `app:test` (API scenarios) · `app:fmt` (compact spec format) · `app:autoseed` (demo users and rows from the model, no AI) — all as `bun run app:<name> <slug>`; · `bun run designs:*` · `bun run kit:fit` · `bun tools/modctl/test/app/views-negative.ts` (view compiler tests) · `bun studio/builder/src/bench.ts <brief>` (one brief end to end, spends real usage) · `bun studio/builder/src/studio-e2e.ts` (20 simulated clients).
+
+## 9. Further reading
+`studio/builder/README.md` (runner internals) · `docs/app-spec/*.md` (app spec format and generator) · `studio/sitekit/KIT.md` · `studio/design-library/README.md` · `docs/superpowers/specs/2026-11-19-spec-build-merge-design.md` (one-run build) · `docs/superpowers/specs/2026-11-19-studio-one-website-kit-design.md` · other `docs/superpowers/specs/2026-1*-studio-*.md`.
