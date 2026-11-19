@@ -5,7 +5,6 @@ import { createReadStream, existsSync } from 'node:fs';
 import type { Project as ProjectRow } from '../prisma/client';
 import { CurrentUser, type AuthUser } from '../common/decorators/current-user.decorator';
 import { AssetsService, type AssetOwner } from './assets.service';
-import { readPick } from './interview-ask';
 import { interviewErrorEvent } from './interview-error';
 import { InterviewRuns, type RunKind } from './interview-runs';
 import { InterviewService } from './interview.service';
@@ -13,7 +12,7 @@ import { claudeProblem } from './paths';
 import { JobsService } from './jobs/jobs.service';
 import { PreviewService } from './preview.service';
 import { FIRST_QUESTION, ProjectsService, assertWritable } from './projects.service';
-import { BRIEF_READING, type InterviewEvent } from './shared';
+import { BRIEF_READING, readPick, type InterviewEvent } from './shared';
 import { SITE_FIRST_QUESTION, SiteInterviewService } from './site/site-interview.service';
 import { SiteService } from './site/site.service';
 import { SpecService } from './spec.service';
@@ -145,7 +144,7 @@ export class ProjectsController {
     return this.projects.messages(user, slug);
   }
 
-  /** One interview turn, streamed as server-sent InterviewEvents. The page closing does not cancel it: the question is still asked and saved, and a page that comes back follows it. `pick`: the answer is a suggestion of the question it replies to (see `applyPick`). */
+  /** One interview turn, streamed as server-sent InterviewEvents. The page closing does not cancel it: the question is still asked and saved, and a page that comes back follows it. `pick`: the answer is a suggestion of the question it replies to, several of a multi's, or a number (read by `readPick`; see `applyPick`). */
   @Post(':slug/messages')
   async answer(@CurrentUser() user: AuthUser, @Param('slug') slug: string, @Body() body: Record<string, unknown>, @Req() req: Request, @Res() res: Response) {
     const p = await this.projects.find(user, slug);

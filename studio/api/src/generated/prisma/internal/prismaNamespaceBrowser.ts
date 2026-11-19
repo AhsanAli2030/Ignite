@@ -154,6 +154,8 @@ export const MessageScalarFieldEnum = {
   effects: 'effects',
   lead: 'lead',
   details: 'details',
+  control: 'control',
+  focus: 'focus',
   createdAt: 'createdAt'
 } as const
 
@@ -347,7 +349,8 @@ export const MessageOrderByRelevanceFieldEnum = {
   text: 'text',
   dimension: 'dimension',
   label: 'label',
-  about: 'about'
+  about: 'about',
+  focus: 'focus'
 } as const
 
 export type MessageOrderByRelevanceFieldEnum = (typeof MessageOrderByRelevanceFieldEnum)[keyof typeof MessageOrderByRelevanceFieldEnum]

@@ -4,13 +4,13 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import type { Message as MessageRow, Project as ProjectRow } from '../prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
-import { applyPick, askedOf, detailOf, hookChain, noteOf, questionHooks, sayAsked, thoughtOf, transcriptOf, writingEvent, type Asked as AskedOf, type AnswerPick, type Hooks } from './interview-ask';
+import { applyPick, askedOf, detailOf, hookChain, noteOf, questionHooks, sayAsked, thoughtOf, transcriptOf, writingEvent, type Asked as AskedOf, type Hooks } from './interview-ask';
 import { InterviewError, saveTurn } from './interview-error';
 import { INTERVIEWER_ENTRY, REPO, claudeChildEnv, claudeProblem } from './paths';
 import { killGroup, spawnGroup } from './proc';
 import { FIRST_QUESTION, ProjectsService } from './projects.service';
 import { SettingsService } from './settings.service';
-import { DIMENSIONS, INTERVIEW_TURN_LIMIT_MS, coverage, patchOfEvent, stageOf, type BriefPatch, type DimensionKey, type InterviewEvent, type ModelSpend, type Target } from './shared';
+import { DIMENSIONS, INTERVIEW_TURN_LIMIT_MS, coverage, patchOfEvent, stageOf, type AnswerPick, type BriefPatch, type DimensionKey, type InterviewEvent, type ModelSpend, type Target } from './shared';
 import { resolvePiece, withSources } from './target';
 import { UsageService } from './usage.service';
 
@@ -126,7 +126,7 @@ export class InterviewService {
 
   /**
    * Runs one turn for the project's latest PERSON message; `emit` receives the stream. `pick`: the answer is a suggestion of the question
-   * it replies to; its stored effects are applied first when they still apply (see `applyPick`), and the interviewer is told.
+   * it replies to (or several of a multi's, or a number); its stored effects are applied first when they still apply (see `applyPick`), and the interviewer is told.
    *
    * The question is saved and sent the moment the interviewer asks it, while it is still writing the previews (item 5): the patches
    * so far are saved after the lead is streamed and just before the message is kept, then `question.done` is sent; the previews are stored and sent when they come.
@@ -170,7 +170,7 @@ export class InterviewService {
     if (got.failure) throw new InterviewError(got.failure);
     if (got.stderr.length) this.log.warn(`interviewer for ${project.slug} ended without a question: ${got.stderr.slice(-3).join(' | ')}`);
     const dimension = stageOf(latest).focus ?? coverage(latest).weakest ?? 'purpose';
-    return this.say(project, { question: FALLBACK[dimension], lead: [], dimension, suggestions: [], details: null, label: '', about: '' }, emit);
+    return this.say(project, { question: FALLBACK[dimension], lead: [], dimension, suggestions: [], details: null, label: '', about: '', control: { kind: 'words' } }, emit);
   }
 
   /** Streams Studio's lead, keeps the question with its pieces as a message and says it is done. */

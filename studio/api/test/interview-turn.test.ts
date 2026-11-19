@@ -101,8 +101,8 @@ describe('InterviewService.turn', () => {
     const w = world('APP', [msg('PERSON', 'Bookings for six clinics', 0)], emptyBrief());
     const { got, emit } = events();
     await w.svc().turn(w.project, emit);
-    expect(w.created).toEqual([{ role: 'STUDIO', text: FIRST_QUESTION.text, dimension: 'purpose', suggestions: [], label: null, about: null }]);
-    expect(got.at(-1)).toMatchObject({ type: 'question.done', dimension: 'purpose' });
+    expect(w.created).toEqual([{ role: 'STUDIO', text: FIRST_QUESTION.text, dimension: 'purpose', suggestions: [], label: null, about: null, control: { kind: 'words' } }]);   // no answers to pick: the composer is the control
+    expect(got.at(-1)).toMatchObject({ type: 'question.done', dimension: 'purpose', control: { kind: 'words' } });
   });
 
   test('a brief that will not take the patches fails the turn as unsaved: no question follows', async () => {
@@ -330,6 +330,104 @@ describe('what Studio says while it works, and the question in pieces', () => {
   });
 });
 
+describe('the control and the focus of a question', () => {
+  const six = ['The patient', 'The physio', 'The front desk', 'The manager', 'The cleaner', 'The auditor'];
+  const control = { kind: 'multi', on: [0, 2] };
+  const questionDone = (got: { type: string }[]) => got.at(-1) as Record<string, unknown>;
+
+  test('a control and a focus are kept with the question and sent in question.done; a multi keeps all six answers', async () => {
+    const w = world('APP', asked.slice(0, 3), emptyBrief());
+    run.lines = [{ ...ask, question: 'Who gets an alert?', suggestions: six, control, focus: ' an alert ' }];
+    const { got, emit } = events();
+    await w.svc().turn(w.project, emit);
+    expect(questionDone(got)).toEqual({ type: 'question.done', id: 'm99', dimension: 'rules', suggestions: six, label: '', about: '', text: 'Who gets an alert?', control, focus: 'an alert' });
+    expect(w.created).toEqual([{ role: 'STUDIO', text: 'Who gets an alert?', dimension: 'rules', suggestions: six, label: null, about: null, control, focus: 'an alert' }]);
+  });
+
+  test('a choice is cut at four answers and a scale at five, by the kind the control names', async () => {
+    const w = world('APP', asked.slice(0, 3), emptyBrief());
+    run.lines = [{ ...ask, suggestions: six, control: { kind: 'scale', at: 4 } }];
+    await w.svc().turn(w.project, events().emit);
+    expect(w.created[0].suggestions).toEqual(six.slice(0, 5));
+    expect(w.created[0].control).toEqual({ kind: 'scale', at: 4 });
+    const plain = world('APP', asked.slice(0, 3), emptyBrief());
+    run.lines = [{ ...ask, suggestions: six }];
+    await plain.svc().turn(plain.project, events().emit);
+    expect(plain.created[0].suggestions).toEqual(six.slice(0, 4));   // no control: a choice
+    expect(plain.created[0].control).toBeUndefined();
+  });
+
+  test('a control that does not read for the answers kept is left out, a focus that is not in the question too; the question is still asked', async () => {
+    const w = world('APP', asked.slice(0, 3), emptyBrief());
+    run.lines = [{ ...ask, suggestions: ['A', 'B'], control: { kind: 'multi', on: [5] }, focus: 'a word the question lacks' }];
+    const { got, emit } = events();
+    await w.svc().turn(w.project, emit);
+    expect(got.at(-1)).not.toHaveProperty('control');
+    expect(got.at(-1)).not.toHaveProperty('focus');
+    expect(w.created[0].control).toBeUndefined();   // present or absent: never null or ''
+    expect(w.created[0].focus).toBeUndefined();
+  });
+
+  test('a question with no answers is words, whether its control did not read or it had none; a number keeps its range', async () => {
+    const bare = world('APP', asked.slice(0, 3), emptyBrief());
+    run.lines = [{ ...ask, suggestions: [] }];
+    await bare.svc().turn(bare.project, events().emit);
+    expect(bare.created[0].control).toEqual({ kind: 'words' });
+    const bad = world('APP', asked.slice(0, 3), emptyBrief());
+    run.lines = [{ ...ask, suggestions: [], control: { kind: 'choice' } }];
+    await bad.svc().turn(bad.project, events().emit);
+    expect(bad.created[0].control).toEqual({ kind: 'words' });
+    const number = { kind: 'number', min: 15, max: 90, step: 5, value: 45, unit: 'minutes' };
+    const dial = world('APP', asked.slice(0, 3), emptyBrief());
+    run.lines = [{ ...ask, suggestions: ['not an answer of a number'], control: number }];
+    const { got, emit } = events();
+    await dial.svc().turn(dial.project, emit);
+    expect(dial.created[0]).toMatchObject({ suggestions: [], control: number });
+    expect(questionDone(got)).toMatchObject({ suggestions: [], control: number });
+  });
+
+  test('a website keeps them the same way', async () => {
+    const w = world('SITE', [msg('PERSON', 'A site for a bakery', 0)], emptySiteBrief());
+    const pages = ['About', 'Menu', 'Contact'];
+    run.lines = [{ type: 'ask', question: 'Which pages do people need?', dimension: 'pages', suggestions: pages, control: { kind: 'multi', on: [0, 2] }, focus: 'pages' }];
+    const { got, emit } = events();
+    await w.svc().turn(w.project, emit);
+    expect(questionDone(got)).toMatchObject({ suggestions: pages, control: { kind: 'multi', on: [0, 2] }, focus: 'pages' });
+    expect(w.created[0]).toMatchObject({ control: { kind: 'multi', on: [0, 2] }, focus: 'pages' });
+  });
+
+  test('the transcript row of a question carries what it offered: its answers, their second lines and its control', async () => {
+    const q = { ...msg('STUDIO', 'Who gets an alert?', 1, 'notifications'), suggestions: six.slice(0, 3), details: [null, 'On the schedule', null], control };
+    const w = world('APP', [msg('PERSON', 'Bookings for six clinics', 0), q, msg('PERSON', 'The patient, The front desk', 2)], emptyBrief());
+    await w.svc().turn(w.project, events().emit);
+    const transcript = (run.started[0].input as { transcript: unknown[] }).transcript;
+    expect(transcript[1]).toEqual({ role: 'STUDIO', text: 'Who gets an alert?', dimension: 'notifications', suggestions: six.slice(0, 3), details: [null, 'On the schedule', null], control });
+    expect(transcript[0]).toEqual({ role: 'PERSON', text: 'Bookings for six clinics', dimension: null });
+  });
+
+  test('a control that is stored but does not read for its answers is not told; a question of words and a number carry theirs with no answers', () => {
+    const rows = [
+      { ...msg('STUDIO', 'Who?', 0), suggestions: ['A', 'B'], control: { kind: 'multi', on: [9] } },
+      { ...msg('STUDIO', 'How long?', 1), control: { kind: 'number', min: 15, max: 90, step: 5, value: 45, unit: 'minutes' } },
+      { ...msg('STUDIO', 'Tell me.', 2), control: { kind: 'words' } },
+    ];
+    expect(transcriptOf(rows as never)).toEqual([
+      { role: 'STUDIO', text: 'Who?', dimension: 'rules', suggestions: ['A', 'B'] },
+      { role: 'STUDIO', text: 'How long?', dimension: 'rules', control: rows[1].control },
+      { role: 'STUDIO', text: 'Tell me.', dimension: 'rules', control: { kind: 'words' } },
+    ]);
+  });
+
+  test('the conversation serves a question’s control and focus when it has them, and neither when it has none', () => {
+    const projects = new ProjectsService({} as never, {} as never, {} as never, new InterviewRuns());
+    const row = { ...msg('STUDIO', 'Who gets an alert?', 1), suggestions: ['A', 'B'] };
+    expect(projects.messageView({ ...row, control, focus: 'an alert' } as never)).toMatchObject({ control, focus: 'an alert' });
+    const old = projects.messageView(row as never);
+    expect(old).not.toHaveProperty('control');
+    expect(old).not.toHaveProperty('focus');
+  });
+});
+
 describe('SiteInterviewService.turn', () => {
   const sitePatch = { type: 'brief.patch', path: 'site.audience', value: 'People nearby' };
   const siteAsk = { type: 'ask', question: 'Which pages do people need?', dimension: 'pages', suggestions: ['About and Contact'] };
@@ -424,6 +522,6 @@ describe('SiteInterviewService.turn', () => {
     reset();
     const bare = world('SITE', [msg('PERSON', 'A site for a bakery', 0)], emptySiteBrief());
     await bare.svc().turn(bare.project, events().emit);
-    expect(bare.created).toEqual([{ role: 'STUDIO', text: SITE_FIRST_QUESTION.text, dimension: 'purpose', suggestions: [], label: null, about: null }]);
+    expect(bare.created).toEqual([{ role: 'STUDIO', text: SITE_FIRST_QUESTION.text, dimension: 'purpose', suggestions: [], label: null, about: null, control: { kind: 'words' } }]);
   });
 });

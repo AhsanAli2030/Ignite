@@ -10,7 +10,7 @@ import { InterviewRuns } from './interview-runs';
 import { PictureCache } from './pictures';
 import { PreviewService, previewHost } from './preview.service';
 import { killGroup, spawnGroup } from './proc';
-import { DEPTHS, PROJECT_ARCHIVED, applyPatch, briefReady, briefSchema, coverage, emptyBrief, emptySiteBrief, lint, questionsLeft, readAskDetails, readAskLead, readEffects, readInterview, siteBriefSchema, siteCoverage, siteReady, type AnswerEffects, type Brief, type BriefPatch, type ModelSpend, type TilePicture } from './shared';
+import { DEPTHS, PROJECT_ARCHIVED, applyPatch, briefReady, briefSchema, coverage, emptyBrief, emptySiteBrief, lint, questionsLeft, readAskDetails, readAskLead, readEffects, readInterview, siteBriefSchema, siteCoverage, siteReady, type AnswerEffects, type AskControl, type Brief, type BriefPatch, type ModelSpend, type TilePicture } from './shared';
 import { UsageService } from './usage.service';
 
 /** Deep, quiet tones for a project's mark; picked from the slug so a project keeps its colour. */
@@ -330,6 +330,8 @@ export class ProjectsService implements OnModuleInit {
       label: m.label ?? null, about: m.about ?? null,
       /** The lines Studio said before the question and each suggestion's second line; null when there are none (or the stored value is not a list of them). */
       lead: readAskLead(m.lead), details: readAskDetails(m.details, suggestions.length),
+      /** How the question is answered and the words of it that it is about: there only when it has them (a message from before controls has no control). */
+      ...(m.control != null ? { control: m.control } : {}), ...(m.focus ? { focus: m.focus } : {}),
       /** What each suggestion would do to the brief (item 5), by index; null when the interviewer has written none (yet). */
       effects: effects?.some(Boolean) ? effects : null,
       createdAt: m.createdAt.toISOString(),
@@ -358,11 +360,12 @@ export class ProjectsService implements OnModuleInit {
     return this.addMessage(projectId, { role: 'PERSON', text });
   }
 
-  async addMessage(projectId: string, m: { role: 'STUDIO' | 'PERSON' | 'SYSTEM'; text: string; dimension?: string | null; suggestions?: string[]; label?: string; about?: string; lead?: string[]; details?: (string | null)[] | null }) {
+  async addMessage(projectId: string, m: { role: 'STUDIO' | 'PERSON' | 'SYSTEM'; text: string; dimension?: string | null; suggestions?: string[]; label?: string; about?: string; lead?: string[]; details?: (string | null)[] | null; control?: AskControl; focus?: string }) {
     const row = await this.prisma.message.create({
       data: {
         projectId, role: m.role, text: m.text, dimension: m.dimension ?? null, suggestions: (m.suggestions ?? []) as Prisma.InputJsonValue, label: m.label || null, about: m.about || null,
         lead: m.lead?.length ? (m.lead as Prisma.InputJsonValue) : undefined, details: m.details ? (m.details as Prisma.InputJsonValue) : undefined,
+        control: m.control ? (m.control as Prisma.InputJsonValue) : undefined, focus: m.focus || undefined,
       },
     });
     await this.touch(projectId);

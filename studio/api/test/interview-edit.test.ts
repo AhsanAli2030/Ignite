@@ -62,6 +62,15 @@ describe('InterviewService.edit', () => {
     expect(run.started[0].input.open).toBeNull();
   });
 
+  test('the conversation it reads tells what each question offered: the answers, their second lines and the control', async () => {
+    const control = { kind: 'multi', on: [0] };
+    const q = { ...msg('STUDIO', 'Who gets an alert?', 3), suggestions: ['The patient', 'The physio'], details: [null, 'On the schedule'], control };
+    const w = world('APP', [...asked.slice(0, 3), q], brief());
+    await w.svc().edit(w.project, 'x', events().emit);
+    expect((run.started[0].input.transcript as unknown[])[3]).toEqual({ role: 'STUDIO', text: 'Who gets an alert?', dimension: 'rules', suggestions: ['The patient', 'The physio'], details: [null, 'On the schedule'], control });
+    expect(run.started[0].input.open).toBe('Who gets an alert?');
+  });
+
   test('words that decide nothing: edit.done with 0 applied, nothing written', async () => {
     const w = world('APP', asked, brief());
     const { got, emit } = events();
