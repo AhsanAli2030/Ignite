@@ -1,0 +1,124 @@
+{
+  "rules": [
+    {"id": "R1", "text": "An order line's unit price is taken from today's catch price for that fish at the moment the line is added.", "kind": "computation", "mechanism": "workflow", "why": "Brief rule; the unit price is a system field set by a hook when the line is created."},
+    {"id": "R2", "text": "Once a line has its price, changing the catch price later does not change that line or its order's total.", "kind": "computation", "mechanism": "workflow", "why": "Customers pay the price they were shown; the price is copied onto the line, not looked up."},
+    {"id": "R3", "text": "Customers cannot order more of a fish than is left today.", "kind": "validation", "mechanism": "workflow", "why": "Brief rule; a hook checks the line quantity against the catch's quantity left before saving."},
+    {"id": "R4", "text": "Customers can only order from today's catch, not from an earlier day's.", "kind": "validation", "mechanism": "workflow", "why": "Fish is sold fresh on the day it is landed; old catch entries are records, not stock."},
+    {"id": "R5", "text": "An order line's quantity must be more than zero.", "kind": "validation", "mechanism": "capability", "why": "A record check on the order line."},
+    {"id": "R6", "text": "A delivery order must have a delivery address.", "kind": "validation", "mechanism": "workflow", "why": "Brief rule; checked when the order is saved with fulfilment set to delivery."},
+    {"id": "R7", "text": "A pickup order has no delivery fee, and only the owner or staff can set the delivery fee on a delivery order.", "kind": "permission", "mechanism": "workflow", "why": "The fee is the market's decision; customers cannot set their own."},
+    {"id": "R8", "text": "The wanted-by time must be later than the time the order is placed.", "kind": "validation", "mechanism": "workflow", "why": "An order cannot be wanted in the past."},
+    {"id": "R9", "text": "Customers see only their own orders.", "kind": "permission", "mechanism": "capability", "why": "Brief rule; orders are owned by the customer."},
+    {"id": "R10", "text": "Only the owner lists the day's catch and sets prices; staff and customers can see the catch but not add to it or change it.", "kind": "permission", "mechanism": "capability", "why": "Brief rule. The staff role description says staff can list the catch, but the brief's explicit rule gives this to the owner only, so the rule wins."},
+    {"id": "R11", "text": "Payment is taken when the customer collects or receives the order; nothing is charged online, and the order is marked paid only when it is handed over.", "kind": "validation", "mechanism": "workflow", "why": "Brief rule; the 'Hand over and take payment' move records it."},
+    {"id": "R12", "text": "Only the owner or staff can confirm an order, mark it ready, send it out for delivery or hand it over.", "kind": "permission", "mechanism": "workflow", "why": "Order lifecycle moves are limited to market roles."},
+    {"id": "R13", "text": "An order can only be confirmed if it has at least one line.", "kind": "validation", "mechanism": "workflow", "why": "The confirm move needs lines."},
+    {"id": "R14", "text": "Only delivery orders can be sent out for delivery; pickup orders go straight from ready to handed over.", "kind": "validation", "mechanism": "workflow", "why": "A pickup order never leaves the counter."},
+    {"id": "R15", "text": "A customer can cancel their own order only while it is still placed.", "kind": "permission", "mechanism": "workflow", "why": "Once the market has confirmed, fish is being prepared."},
+    {"id": "R16", "text": "When the owner or staff cancel an order they must write a reason.", "kind": "validation", "mechanism": "workflow", "why": "The cancel move needs a note so the customer is told why."},
+    {"id": "R17", "text": "When an order is cancelled its fish goes back to what is left of today's catch.", "kind": "computation", "mechanism": "workflow", "why": "Cancelled lines must not count as ordered, or fish is wasted."},
+    {"id": "R18", "text": "Order lines can only be added, changed or removed while the order is placed.", "kind": "validation", "mechanism": "workflow", "why": "After confirmation the market is preparing exactly what was confirmed."},
+    {"id": "R19", "text": "The quantity in for a day's catch cannot be negative.", "kind": "validation", "mechanism": "capability", "why": "A record check on today's catch."},
+    {"id": "R20", "text": "There is only one catch entry per fish per day.", "kind": "validation", "mechanism": "capability", "why": "Unique on fish and date, so quantity left is never split."},
+    {"id": "R21", "text": "A fish that is no longer sold cannot be put on the day's catch.", "kind": "validation", "mechanism": "workflow", "why": "Keeps retired fish off the counter."},
+    {"id": "R22", "text": "When a customer places an order, the owner and staff are notified.", "kind": "automation", "mechanism": "capability", "why": "Brief notification."},
+    {"id": "R23", "text": "The customer is notified when their order is confirmed, ready, out for delivery, or cancelled by the market.", "kind": "automation", "mechanism": "capability", "why": "Brief notification and lifecycle 'say' messages."},
+    {"id": "R24", "text": "A line total is quantity times unit price, the subtotal is the sum of line totals, and the order total is subtotal plus delivery fee.", "kind": "computation", "mechanism": "capability", "why": "Computed fields on order and order line."},
+    {"id": "R25", "text": "What is left of a fish today is the quantity in minus the quantity on orders that are not cancelled.", "kind": "computation", "mechanism": "capability", "why": "Computed field on today's catch."},
+    {"id": "R26", "text": "Only the owner can see the daily sales report.", "kind": "permission", "mechanism": "capability", "why": "Brief report roles."},
+    {"id": "R27", "text": "Daily takings count only orders handed over that day; cancelled and unfinished orders are not takings.", "kind": "computation", "mechanism": "capability", "why": "Money is only taken at handover."},
+    {"id": "R28", "text": "Customers sign up themselves; staff join only by the owner's invitation, and only the owner manages accounts.", "kind": "permission", "mechanism": "capability", "why": "Brief access settings."},
+    {"id": "R29", "text": "Category names and fish names must be unique.", "kind": "validation", "mechanism": "capability", "why": "Unique fields."},
+    {"id": "R30", "text": "A collected, delivered or cancelled order cannot be moved again.", "kind": "validation", "mechanism": "workflow", "why": "Completed and Cancelled are final states."}
+  ],
+  "calculations": [
+    {"id": "K1", "name": "Line total", "formula": "round(quantity * unitPrice)", "examples": [
+      {"given": {"quantity": 1.5, "unitPrice": 2400}, "expect": 3600},
+      {"given": {"quantity": 1, "unitPrice": 3500}, "expect": 3500},
+      {"given": {"quantity": 0.25, "unitPrice": 1990}, "expect": 498}
+    ]},
+    {"id": "K2", "name": "Order subtotal", "formula": "line1Total + line2Total", "examples": [
+      {"given": {"line1Total": 3600, "line2Total": 3500}, "expect": 7100},
+      {"given": {"line1Total": 3600, "line2Total": 0}, "expect": 3600}
+    ]},
+    {"id": "K3", "name": "Order total", "formula": "subtotal + deliveryFee", "examples": [
+      {"given": {"subtotal": 7100, "deliveryFee": 500}, "expect": 7600},
+      {"given": {"subtotal": 3600, "deliveryFee": 0}, "expect": 3600}
+    ]},
+    {"id": "K4", "name": "Quantity left today", "formula": "quantityIn - quantityOrdered", "examples": [
+      {"given": {"quantityIn": 20, "quantityOrdered": 3}, "expect": 17},
+      {"given": {"quantityIn": 10, "quantityOrdered": 10}, "expect": 0},
+      {"given": {"quantityIn": 10, "quantityOrdered": 6.5}, "expect": 3.5}
+    ]},
+    {"id": "K5", "name": "Daily takings", "formula": "completedOrder1Total + completedOrder2Total", "examples": [
+      {"given": {"completedOrder1Total": 3600, "completedOrder2Total": 7600}, "expect": 11200},
+      {"given": {"completedOrder1Total": 0, "completedOrder2Total": 0}, "expect": 0}
+    ]}
+  ],
+  "journeys": [
+    {
+      "id": "J1",
+      "role": "CUSTOMER",
+      "title": "Order fish for pickup",
+      "steps": ["Open today's catch", "Choose a fish and see its price and how much is left", "Enter a quantity", "Choose pickup and a wanted-by time", "Place the order", "Check it under My orders"],
+      "cases": ["C1", "C4", "C5", "C6", "C7", "C8", "C9", "C10"]
+    },
+    {
+      "id": "J2",
+      "role": "CUSTOMER",
+      "title": "Order fish for delivery",
+      "steps": ["Open today's catch", "Add fish to the order", "Choose delivery and give an address", "Place the order", "Wait for the market to confirm"],
+      "cases": ["C2", "C3", "C26"]
+    },
+    {"id": "J3", "role": "CUSTOMER", "title": "Cancel an order", "steps": ["Open My orders", "Open a placed order", "Cancel it and confirm"], "cases": ["C21", "C22"]},
+    {
+      "id": "J4",
+      "role": "OWNER",
+      "title": "List the morning's catch",
+      "steps": ["Open Daily catch", "Add each fish landed today with quantity and price", "Check Today's catch shows it with what is left"],
+      "cases": ["C12", "C13", "C14", "C15", "C11", "C9", "C29"]
+    },
+    {
+      "id": "J5",
+      "role": "STAFF",
+      "title": "Prepare and hand over orders",
+      "steps": ["Open the Orders board", "Confirm a placed order", "Mark it ready", "Send delivery orders out", "Hand over and take payment"],
+      "cases": ["C16", "C17", "C18", "C19", "C20", "C23", "C24", "C25"]
+    },
+    {"id": "J6", "role": "OWNER", "title": "Check the day's sales", "steps": ["Open Daily sales", "Read orders, takings and best-selling fish for the day"], "cases": ["C27"]},
+    {"id": "J7", "role": "OWNER", "title": "Bring a member of staff on", "steps": ["Invite the staff member by email", "They accept and sign in", "They land on the Orders board"], "cases": [
+      "C28"
+    ]}
+  ],
+  "cases": [
+    {"id": "C1", "title": "Priya orders sea bass for pickup", "rules": ["R1", "R24", "R25", "R7", "R22", "R11"], "kind": "happy", "expect": "Today's catch has Whole sea bass, 20 kg in at 24.00 per kg. Priya orders 1.5 kg for pickup wanted tomorrow at 17:00. The line's unit price is 24.00 and line total 36.00; subtotal 36.00, delivery fee 0.00, total 36.00. The order is Placed, nothing is charged, and sea bass shows 18.5 kg left. Marco and Tomás are notified of the new order."},
+    {"id": "C2", "title": "Priya orders for delivery with an address", "rules": ["R6", "R24", "R7"], "kind": "happy", "expect": "Priya orders 1.5 kg sea bass at 24.00 and 1 lobster at 35.00 each for delivery to her address. Subtotal is 71.00. Tomás sets the delivery fee to 5.00, and the total becomes 76.00."},
+    {"id": "C3", "title": "Delivery order without an address is refused", "rules": ["R6"], "kind": "refusal", "expect": "Priya chooses delivery and leaves the delivery address empty. The order is not saved and she is told a delivery order needs an address."},
+    {"id": "C4", "title": "Ordering exactly what is left is allowed", "rules": ["R3", "R25"], "kind": "edge", "expect": "Tiger prawns: 10 kg in, 6.5 kg already ordered, 3.5 kg left. Priya orders 3.5 kg; the line is saved and prawns show 0 kg left."},
+    {"id": "C5", "title": "Ordering more than is left is refused", "rules": ["R3"], "kind": "refusal", "expect": "Tiger prawns have 3.5 kg left. Priya asks for 4 kg; the line is not saved, she is told only 3.5 kg is left, and prawns still show 3.5 kg left."},
+    {"id": "C6", "title": "A zero quantity is refused", "rules": ["R5"], "kind": "refusal", "expect": "Priya enters 0 kg of sea bass; the line is not saved and she is told the quantity must be more than zero."},
+    {"id": "C7", "title": "Yesterday's catch cannot be ordered", "rules": ["R4"], "kind": "refusal", "expect": "Mackerel was listed yesterday with 5 kg left and is not on today's catch. Trying to add a line from yesterday's mackerel entry is refused, and yesterday's entry does not appear on Today's catch."},
+    {"id": "C8", "title": "A wanted-by time in the past is refused", "rules": ["R8"], "kind": "refusal", "expect": "Priya sets wanted by to an hour ago; the order is not placed and she is asked for a later time."},
+    {"id": "C9", "title": "Changing the price does not change existing lines", "rules": ["R2", "R1", "R10"], "kind": "edge", "expect": "Priya's line holds 1.5 kg sea bass at 24.00 (36.00). Marco changes today's sea bass price to 26.00. Priya's line stays 24.00 and her total stays 36.00; a new line of 1 kg added afterwards by another customer has unit price 26.00 and line total 26.00."},
+    {"id": "C10", "title": "Customers see only their own orders", "rules": ["R9"], "kind": "refusal", "expect": "Priya's My orders lists only her orders. Opening another customer's order by its link is refused."},
+    {"id": "C11", "title": "Staff and customers cannot list catch or set prices", "rules": ["R10"], "kind": "refusal", "expect": "Tomás tries to add a catch entry and to change sea bass's price; both are refused. Priya cannot open Daily catch or the Fish list to edit. Both can still view Today's catch."},
+    {"id": "C12", "title": "Marco lists the morning's catch", "rules": ["R10", "R25"], "kind": "happy", "expect": "Marco adds Whole sea bass for today: 20 kg in at 24.00 per kg. It gets a CTH- number, appears on Today's catch at 24.00 with 20 kg left."},
+    {"id": "C13", "title": "A second entry for the same fish and day is refused", "rules": ["R20"], "kind": "refusal", "expect": "Sea bass is already listed for today; Marco adding another sea bass entry for today is refused, and the first entry is unchanged."},
+    {"id": "C14", "title": "A negative quantity in is refused", "rules": ["R19"], "kind": "refusal", "expect": "Marco enters -2 kg of cod loin; the entry is not saved and he is told the quantity cannot be negative. 0 kg is accepted."},
+    {"id": "C15", "title": "A fish no longer sold cannot be listed", "rules": ["R21"], "kind": "refusal", "expect": "Dover sole is marked not still sold. Marco tries to add it to today's catch; it is refused."},
+    {"id": "C16", "title": "Tomás takes a pickup order through to handover", "rules": ["R12", "R23", "R11"], "kind": "happy", "expect": "Priya's 36.00 pickup order moves Placed → Confirmed → Ready → Collected. Priya is told 'Your order ORD-… is confirmed' and then '… is ready'. Handover records the order as paid at the counter; nothing was charged online before."},
+    {"id": "C17", "title": "A delivery order goes out and is delivered", "rules": ["R14", "R23", "R12"], "kind": "happy", "expect": "Priya's 76.00 delivery order moves Confirmed → Ready → Out for delivery → Delivered. She is told it is on its way when it is sent out."},
+    {"id": "C18", "title": "A pickup order cannot be sent out for delivery", "rules": ["R14"], "kind": "refusal", "expect": "A Ready pickup order offers no 'Send out for delivery'; attempting it is refused and the order stays Ready."},
+    {"id": "C19", "title": "An order with no lines cannot be confirmed", "rules": ["R13"], "kind": "refusal", "expect": "An order with no lines is Placed; Tomás tries to confirm it and is refused. It stays Placed."},
+    {"id": "C20", "title": "A customer cannot move their own order forward", "rules": ["R12"], "kind": "refusal", "expect": "Priya cannot confirm, mark ready or hand over her own order; the attempt is refused and the status is unchanged."},
+    {"id": "C21", "title": "Priya cancels a placed order and the fish goes back", "rules": ["R15", "R17"], "kind": "happy", "expect": "Sea bass has 20 kg in and Priya's placed order holds 1.5 kg, so 18.5 kg left. She cancels and confirms; the order is Cancelled and sea bass shows 20 kg left again."},
+    {"id": "C22", "title": "Priya cannot cancel a confirmed order", "rules": ["R15"], "kind": "refusal", "expect": "Priya's order is Confirmed; she is not offered cancel and an attempt is refused. It stays Confirmed."},
+    {"id": "C23", "title": "The market cancels with a reason", "rules": ["R16", "R23", "R17"], "kind": "refusal", "expect": "Tomás cancels a Confirmed order with no reason: refused, still Confirmed. With the reason 'Sea bass sold out' it becomes Cancelled, Priya is told 'Your order ORD-… was cancelled', and its 1.5 kg goes back to what is left."},
+    {"id": "C24", "title": "Lines are locked after confirmation", "rules": ["R18"], "kind": "refusal", "expect": "Priya's order is Confirmed with 1.5 kg sea bass. Changing it to 2 kg or adding prawns is refused; the subtotal stays 36.00."},
+    {"id": "C25", "title": "A finished order cannot be moved", "rules": ["R30"], "kind": "refusal", "expect": "A Collected order cannot be cancelled or moved again; a Cancelled order cannot be confirmed."},
+    {"id": "C26", "title": "A customer cannot set the delivery fee", "rules": ["R7"], "kind": "refusal", "expect": "Priya tries to set her delivery fee to 0.00 on a delivery order; it is refused. A pickup order always has a delivery fee of 0.00."},
+    {"id": "C27", "title": "Marco reads the day's sales", "rules": ["R26", "R27"], "kind": "happy", "expect": "On the day, a 36.00 order and a 76.00 order were handed over and a 71.00 order was cancelled. Daily sales shows 2 orders, takings 112.00, and Whole sea bass as best-selling at 3 kg. Tomás cannot open the report."},
+    {"id": "C28", "title": "Staff join only by invitation", "rules": ["R28"], "kind": "refusal", "expect": "Marco invites Tomás, who accepts and lands on the Orders board as staff. Someone signing up on their own becomes a customer and cannot choose to be staff; Tomás cannot invite or manage accounts."},
+    {"id": "C29", "title": "Duplicate names are refused", "rules": ["R29"], "kind": "refusal", "expect": "Adding a second category named 'Shellfish' or a second fish named 'Lobster' is refused."}
+  ]
+}

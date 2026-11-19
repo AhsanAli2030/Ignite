@@ -38,7 +38,7 @@ class Run {
   reply = '';
   constructor(
     readonly id: string, readonly projectId: string, readonly slug: string, readonly brief: Brief, readonly webPort: number, readonly apiPort: number, readonly limits: Limits,
-    readonly kind: 'SPEC' | 'BUILD' | 'CHANGE' = 'BUILD', readonly prompt: string | null = null,
+    readonly kind: 'SPEC' | 'BUILD' | 'CHANGE' | 'LOOK' = 'BUILD', readonly prompt: string | null = null,
     /** A build from an approved spec: the data model, workflows and seed stay as approved. */
     readonly frozen = false,
     /** A CHANGE that undoes another: that change's id. */
@@ -198,6 +198,7 @@ export class WorkerService implements OnModuleInit, OnApplicationShutdown {
 
   private async execute(run: Run) {
     if (run.kind === 'SPEC') return this.executeSpec(run);
+    if (run.kind === 'LOOK') return this.executeLook(run);
     if (run.kind === 'CHANGE') return this.executeChange(run);
     const deadline = setTimeout(() => this.stop(run, `Stopped at the ${run.limits.minutes}-minute limit`, 'time'), run.limits.minutes * 60_000);
     try {
@@ -273,7 +274,9 @@ export class WorkerService implements OnModuleInit, OnApplicationShutdown {
       const problem = claudeProblem();
       if (problem) throw new BuildStop(problem, 'Not started: Claude access isn’t set up.', 'setup');
       const dir = jobDir(run.id);
-      writeFileSync(path.join(dir, 'brief.json'), JSON.stringify(run.brief, null, 2));
+      // a new spec takes the Brief's look: when it is still being designed, it is waited for, then read with the Brief
+      const brief = run.prompt ? run.brief : await this.briefWithLook(run);
+      writeFileSync(path.join(dir, 'brief.json'), JSON.stringify(brief, null, 2));
       const args = [
         SPEC_ENTRY, '--job', run.id, '--slug', run.slug, '--brief', path.join(dir, 'brief.json'), '--dir', dir,
         '--web-port', String(run.webPort), '--api-port', String(run.apiPort), '--max-cost', String(Math.max(1, run.limits.costUsd)),
@@ -309,6 +312,67 @@ export class WorkerService implements OnModuleInit, OnApplicationShutdown {
       await this.emit(run, { type: 'error', message, phase: run.phase });
       await this.emit(run, { type: 'done', ok: false, summary: e instanceof BuildStop && e.summary ? e.summary : cancelled ? 'Cancelled before it finished.' : `Stopped during “${run.phase}”.`, gaps: [] });
       await this.jobs.finish(run.id, cancelled ? 'CANCELLED' : 'FAILED', message);
+    } finally {
+      clearTimeout(deadline);
+      this.usage.clearPending(run.id);
+    }
+  }
+
+  /**
+   * The Brief this spec is written from, with its look: a look job still running for the project is waited for (the
+   * Spec page says so), then the Brief is read again, since the look is saved into it when that job ends.
+   */
+  private async briefWithLook(run: Run): Promise<Brief> {
+    const pending = () => this.prisma.buildJob.findFirst({ where: { projectId: run.projectId, kind: 'LOOK', status: { in: ['QUEUED', 'RUNNING'] } } });
+    if (await pending()) {
+      await this.emit(run, { type: 'lane', lane: 'look', state: 'working', text: 'Finishing the look from your brief' });
+      for (let i = 0; i < 20 * 60 && (await pending()) && !run.cancelled; i++) await new Promise((r) => setTimeout(r, 1000));
+    }
+    const row = await this.prisma.brief.findUnique({ where: { projectId_version: { projectId: run.projectId, version: (await this.prisma.buildJob.findUnique({ where: { id: run.id }, select: { briefVersion: true } }))!.briefVersion } } });
+    return row ? briefSchema.parse(row.data) : run.brief;
+  }
+
+  /* ---------- a LOOK: the app's look, designed for its Brief before Approve ---------- */
+
+  private async executeLook(run: Run) {
+    const deadline = setTimeout(() => this.stop(run, `Stopped at the ${run.limits.minutes}-minute limit`, 'time'), run.limits.minutes * 60_000);
+    try {
+      const problem = claudeProblem();
+      if (problem) throw new BuildStop(problem, 'Not started: Claude access isn’t set up.', 'setup');
+      const dir = jobDir(run.id);
+      writeFileSync(path.join(dir, 'brief.json'), JSON.stringify(run.brief, null, 2));
+      run.stderr = [];
+      run.current = spawnGroup('bun', [
+        SPEC_ENTRY, '--job', run.id, '--slug', run.slug, '--brief', path.join(dir, 'brief.json'), '--dir', dir,
+        '--web-port', String(run.webPort), '--api-port', String(run.apiPort), '--max-cost', String(Math.max(1, run.limits.costUsd)), '--mode', 'prelook',
+      ], {
+        cwd: REPO,
+        log: path.join(dir, 'look.log'),
+        env: claudeChildEnv(),
+        onLine: (line) => void this.builderLine(run, line),
+        onErrLine: (line) => { run.stderr.push(line); if (run.stderr.length > 60) run.stderr.shift(); },
+      });
+      await this.prisma.buildJob.update({ where: { id: run.id }, data: { pid: run.current.child.pid ?? null } });
+      const code = await run.current.done;
+      run.current = undefined;
+      if (run.cancelled) throw new BuildStop(run.reason, undefined, run.stopKind ?? 'user');
+      const out = path.join(dir, 'look.out.json');
+      if (code !== 0 || !existsSync(out)) {
+        const tail = run.stderr.map((l) => l.replace(ANSI, '')).filter(Boolean).slice(-3).join(' · ');
+        throw new BuildStop(`The look couldn’t be designed (exit ${code})${tail ? `: ${tail}` : '.'}`, 'No look yet: the Spec stage will design it.');
+      }
+      const look = JSON.parse(readFileSync(out, 'utf8')) as unknown;
+      // into the Brief the look was made for (and the newest draft, when that is a later one with the same look-shaping parts)
+      const rows = await this.prisma.brief.findMany({ where: { projectId: run.projectId, version: { gte: (await this.prisma.buildJob.findUnique({ where: { id: run.id }, select: { briefVersion: true } }))!.briefVersion } } });
+      for (const row of rows) await this.prisma.brief.update({ where: { id: row.id }, data: { data: { ...(row.data as object), look } as never } });
+      await this.emit(run, { type: 'done', ok: true, summary: 'The look is ready in the brief.', gaps: [] });
+      await this.jobs.finish(run.id, 'PASSED');
+    } catch (e) {
+      const message = run.cancelled ? run.reason : e instanceof BuildStop ? e.message : `Studio hit an unexpected error: ${(e as Error).message}`;
+      if (!(e instanceof BuildStop) && !run.cancelled) this.log.error((e as Error).stack ?? String(e));
+      await this.emit(run, { type: 'error', message, phase: run.phase });
+      await this.emit(run, { type: 'done', ok: false, summary: e instanceof BuildStop && e.summary ? e.summary : 'No look yet: the Spec stage will design it.', gaps: [] });
+      await this.jobs.finish(run.id, run.cancelled && run.reason === 'Cancelled by you' ? 'CANCELLED' : 'FAILED', message);
     } finally {
       clearTimeout(deadline);
       this.usage.clearPending(run.id);

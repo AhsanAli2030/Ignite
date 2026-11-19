@@ -25,12 +25,13 @@ import { tool } from '@anthropic-ai/claude-agent-sdk';
 import { z } from 'zod';
 import {
   APPROVE_AT, DIMENSIONS, MAX_QUESTIONS, MAX_ROUNDS, applyPatch, briefSchema, componentLines, coverage, describePatch, interviewAnswerSchema,
-  interviewQuestionSchema, isBlocked, lint, unrecordedComponents, type Brief, type InterviewQuestion,
+  interviewQuestionSchema, isBlocked, lint, unrecordedComponents, type Brief, type InterviewQuestion, type LintItem,
 } from 'studio-shared';
 import { def, reply, run, type Agent } from './agent.ts';
 import { authProblem } from './auth.ts';
 import { supportedFonts } from './fonts.ts';
 import { partialJson } from './partial-json.ts';
+import { compileBrief } from './skeleton-check.ts';
 import { appIndustryNotes } from './site/industry.ts';
 
 const MODEL = 'claude-sonnet-5-5'; // fast runs: the user chose Sonnet 5.5 for speed
@@ -181,6 +182,10 @@ async function main() {
     }
   };
 
+  /** What the generator's own schemas refuse in the compiled skeleton (only once the Brief's own checks pass). */
+  const skeletonProblems = (items: LintItem[]) =>
+    brief.skeleton === 1 && !isBlocked(items) ? compileBrief(brief).problems.map((p) => `Data model: ${p}`) : [];
+
   /* ---------- tools ---------- */
 
   const updateBrief = tool(
@@ -207,7 +212,7 @@ async function main() {
       const items = lint(brief);
       const report = {
         applied, rejected, coverage: cov.total, byDimension: cov.byDimension,
-        blocking: items.filter((x) => x.level === 'blocking').map((x) => `${x.section}: ${x.message}`),
+        blocking: [...items.filter((x) => x.level === 'blocking').map((x) => `${x.section}: ${x.message}`), ...skeletonProblems(items)],
         advisory: items.filter((x) => x.level === 'advisory').map((x) => `${x.section}: ${x.message}`).slice(0, 8),
         ...(unrecordedComponents(brief).length ? { unrecordedComponents: unrecordedComponents(brief) } : {}),
       };
@@ -308,15 +313,23 @@ async function main() {
       }
       const cov = coverage(brief);
       const items = lint(brief);
+      const skel = skeletonProblems(items);
       const noSignIn = brief.roles.filter((r) => !brief.access.signUp.some((s) => s.role === r.key)).map((r) => r.label);
-      if ((cov.total < APPROVE_AT || isBlocked(items) || noSignIn.length) && finishRejected < 2) {
+      if ((cov.total < APPROVE_AT || isBlocked(items) || skel.length || noSignIn.length) && finishRejected < 2) {
         finishRejected++;
         const gaps = [
           ...(noSignIn.length ? [`sign-in: say how ${noSignIn.join(', ')} get${noSignIn.length === 1 ? 's' : ''} an account (access.signUp)`] : []),
           ...items.filter((x) => x.level === 'blocking').map((x) => `blocking — ${x.section}: ${x.message}`),
+          ...skel.map((x) => `blocking — ${x}`),
           ...DIMENSIONS.filter((d) => cov.byDimension[d.key] < 100).map((d) => `${d.label} ${cov.byDimension[d.key]}%`),
         ];
         return reply(`The Brief isn't buildable yet (coverage ${cov.total}%, needs ${APPROVE_AT}%): ${gaps.join('; ')}. Fill these with professional defaults via update_brief (an optional part the app doesn't need goes in notNeeded), then call finish again.`, true);
+      }
+      // a skeleton still wrong after the retries: switched off, so the Brief can be approved and Studio's designers
+      // write the data model and workflows from it as before
+      if (brief.skeleton === 1 && (skel.length || items.some((x) => x.level === 'blocking' && x.section === 'Data model'))) {
+        brief = applyPatch(brief, { path: 'skeleton', value: 0 });
+        out({ type: 'brief.patch', path: 'skeleton', value: 0 });
       }
       ended = 'finished';
       out({ type: 'finish', summary: summary.trim(), decided: decided.map((d) => d.trim()).filter(Boolean).slice(0, 6), coverage: cov.total });

@@ -6,6 +6,8 @@ export * from './events';
 export * from './patch';
 export * from './spec-graph';
 export * from './contract';
+// the Brief's skeleton and its two generators: the data model and the workflows, compiled (no agent)
+export * from './skeleton';
 export * from './page-sketch';
 export * from './design-tokens';
 export * from './screens';

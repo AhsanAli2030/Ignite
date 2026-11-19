@@ -81,8 +81,25 @@ export class Replayer {
     return `/${this.model.name}/${e.path}`;
   }
 
+  /**
+   * Who runs the business when no one is named: the admin, or, in an app whose accounts are looked after by a role of
+   * its own (an OWNER, a MANAGER: `backend.auth.admin` without ADMIN), a seeded person in that role who signs in with a
+   * password alone. The built-in ADMIN of such an app may do nothing but the test hooks, which keep using `admin`.
+   */
+  private managerSession?: Session;
+  async manager(): Promise<Session> {
+    const roles = this.model.auth?.admin ?? [];
+    if (!roles.length || roles.includes('ADMIN')) return this.admin;
+    if (this.managerSession) return this.managerSession;
+    const required = new Set(this.model.auth?.twoFactor.require ?? []);
+    const u = (this.model.seed.users?.users ?? []).find((x) => roles.includes(x.role) && !required.has(x.role));
+    if (!u) return this.admin;
+    this.managerSession = await this.session(u.email);
+    return this.managerSession;
+  }
+
   async session(email?: string): Promise<Session> {
-    if (!email) return this.admin;
+    if (!email) return this.manager();
     // someone who isn't signed in
     if (email === 'anonymous') return new Session(this.base);
     let s = this.sessions.get(email);
@@ -118,12 +135,15 @@ export class Replayer {
       const v = this.resolve(on);
       return typeof v === 'object' && v ? v.id : String(v);
     }
+    // a demo row named by its own id (the seed's ids are `seed-<entity>-<n>`)
+    if (/^seed-[a-z0-9]+(?:-[a-z0-9]+)*-\d+$/.test(on)) return on;
     const m = /^([A-Z][A-Za-z0-9]*):([a-zA-Z0-9]+)=(.+)$/.exec(on);
-    if (!m) throw new Error(`bad target "${on}" (expected $alias or Entity:field=value)`);
+    if (!m) throw new Error(`bad target "${on}" (expected $alias, Entity:field=value or a seed id)`);
     const [, entity, field, value] = m;
-    const page = ok(await this.admin.get(`${this.entityPath(entity)}?q=${encodeURIComponent(value)}&limit=50`), `find ${on}`);
+    const reader = await this.manager();
+    const page = ok(await reader.get(`${this.entityPath(entity)}?q=${encodeURIComponent(value)}&limit=50`), `find ${on}`);
     // a field the list's search doesn't cover is still found, by reading the rows
-    const row = page.data.find((r: any) => String(r[field]) === value) ?? ok(await this.admin.get(`${this.entityPath(entity)}?limit=100`), `find ${on}`).data.find((r: any) => String(r[field]) === value);
+    const row = page.data.find((r: any) => String(r[field]) === value) ?? ok(await reader.get(`${this.entityPath(entity)}?limit=100`), `find ${on}`).data.find((r: any) => String(r[field]) === value);
     if (!row) throw new Error(`${on} not found`);
     return row.id;
   }
@@ -164,6 +184,21 @@ export class Replayer {
     ok(await this.admin.post('/platform/test/clock', { offsetMs: this.offset }), 'move clock');
   }
 
+  /**
+   * A row's values as its API takes them: a link given by its name ("category": a saved row or an id, as a person writes
+   * it) goes in its id column (`categoryId`).
+   */
+  withLinks(entity: string, values: Record<string, any>): Record<string, any> {
+    const body = { ...values };
+    for (const f of this.model.entity.get(entity)?.fields ?? []) {
+      if (f.type !== 'relation' || f.many || !f.fk || f.fk === f.name || body[f.name] === undefined || body[f.fk] !== undefined) continue;
+      const v = body[f.name];
+      body[f.fk] = v && typeof v === 'object' ? v.id : v;
+      delete body[f.name];
+    }
+    return body;
+  }
+
   /** A step's values with its relative dates ("now+2d@10:00") made real, for the inputs that are dates. */
   withDates(s: ScenarioStep, values: Record<string, any>): Record<string, any> {
     const body = { ...values };
@@ -191,6 +226,11 @@ export class Replayer {
       const viaName = named !== undefined && this.model.registrations.length > 1 && this.model.registration?.name !== named;
       res = await fresh.post(`/${this.model.name}/account/register${viaName ? `/${kebab(named)}` : ''}`, body);
       if (res.status < 300) {
+        // a role that confirms its email gets no session at sign-up: the link is followed (a test hook), then they sign in
+        if ((res.body as { verify?: boolean } | undefined)?.verify) {
+          ok(await this.admin.post(`/platform/test/users/${encodeURIComponent(String(body.email))}`, { verified: true }), 'confirm the sign-up email');
+          await fresh.login(String(body.email), String(body.password));
+        }
         this.sessions.set(body.email, fresh);
         this.passwords.set(body.email, body.password);
       }
@@ -215,9 +255,9 @@ export class Replayer {
         ...(body.note ? { customerNote: body.note } : {}),
       });
     } else if (s.do.startsWith('create:')) {
-      res = await who.post(this.entityPath(s.do.slice(7)), body);
+      res = await who.post(this.entityPath(s.do.slice(7)), this.withLinks(s.do.slice(7), body));
     } else if (s.do.startsWith('update:')) {
-      res = await who.patch(`${this.entityPath(s.do.slice(7))}/${await this.target(s.on)}`, body);
+      res = await who.patch(`${this.entityPath(s.do.slice(7))}/${await this.target(s.on)}`, this.withLinks(s.do.slice(7), body));
     } else if (s.do.includes('.')) {
       const [wfName, action] = s.do.split('.');
       const wf = this.model.workflow.get(wfName);

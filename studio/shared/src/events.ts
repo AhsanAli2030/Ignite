@@ -75,7 +75,7 @@ export type SitePageState = 'planned' | 'writing' | 'checked' | 'fixing' | 'fail
 export type SiteSectionState = 'queued' | 'writing' | 'checking' | 'fixing' | 'ready' | 'failed';
 /** types: the code type-checks; bundle: the production build; pages: every page opens cleanly; forms: every form sends. */
 export type SiteGateKey = 'types' | 'bundle' | 'pages' | 'forms';
-export type JobKind = 'SPEC' | 'BUILD' | 'CHANGE' | 'EXPLORE';
+export type JobKind = 'SPEC' | 'BUILD' | 'CHANGE' | 'EXPLORE' | 'LOOK';
 /** A page of a site being explored. */
 export type SiteVisitState = 'visiting' | 'read' | 'skipped' | 'failed';
 /** What exploring found, as it lands in the page's tray. */

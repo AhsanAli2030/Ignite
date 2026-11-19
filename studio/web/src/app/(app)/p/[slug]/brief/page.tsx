@@ -7,6 +7,7 @@ import type { Brief } from 'studio-shared';
 import { ApprovePanel, ApproveSentence, LintPanel, SECTIONS, Toc, VersionPicker, approveState } from '@/components/studio/brief/chrome';
 import * as E from '@/components/studio/brief/editors';
 import { Section } from '@/components/studio/brief/section';
+import { SkeletonSection } from '@/components/studio/brief/skeleton';
 import * as V from '@/components/studio/brief/views';
 import { EmptyNote, Ghost } from '@/components/studio/primitives';
 import { useApproveBrief, useBrief, useJobs, usePatchBrief, useProject, useSpecModel } from '@/lib/studio/api';
@@ -92,12 +93,13 @@ function AppBrief({ slug }: { slug: string }) {
         <Section n={n('roles')} id="roles" title="Roles and sign-in" {...common} empty={!b.roles.length} aside={<span className="studio-num">{b.roles.length}</span>} view={<><V.RolesView b={b} /><V.AccessView b={b} /></>} edit={(d, set) => <><E.RolesEdit d={d} set={set} /><E.AccessEdit d={d} set={set} /></>} />
         <Section n={n('records')} id="records" title="Records" {...common} empty={!b.records.length} aside={<span className="studio-num">{b.records.length}</span>} view={<V.RecordsView b={b} />} edit={(d, set) => <E.RecordsEdit d={d} set={set} />} />
         <Section n={n('lifecycles')} id="lifecycles" title="Lifecycles" {...common} empty={!b.lifecycles.length} view={<V.LifecyclesView b={b} />} edit={(d, set) => <E.LifecyclesEdit d={d} set={set} />} />
+        <SkeletonSection b={b} />
         <Section n={n('rules')} id="rules" title="Rules" {...common} empty={!b.rules.length} aside={<span className="studio-num">{b.rules.length}</span>} view={<V.RulesView b={b} />} edit={(d, set) => <E.RulesEdit d={d} set={set} />} />
         <Section n={n('screens')} id="screens" title="Screens" {...common} empty={!b.screens.length} aside={<span className="studio-num">{b.screens.length}</span>} view={<V.ScreensView b={b} />} edit={(d, set) => <E.ScreensEdit d={d} set={set} />} />
         <Section n={n('components')} id="components" title="Components" {...common} empty={!b.components.length} aside={<span className="studio-num">{b.components.length}</span>} view={<V.ComponentsView b={b} />} edit={(d, set) => <E.ComponentsEdit d={d} set={set} />} />
         <Section n={n('notifications')} id="notifications" title="Notifications" {...common} empty={!b.notifications.length} view={<V.NotificationsView b={b} />} edit={(d, set) => <E.NotificationsEdit d={d} set={set} />} />
         <Section n={n('reports')} id="reports" title="Reports" {...common} empty={!b.reports.length} view={<V.ReportsView b={b} />} edit={(d, set) => <E.ReportsEdit d={d} set={set} />} />
-        <Section n={n('design')} id="design" title="Design" {...common} empty={!b.design.direction && !b.design.palette.accent} view={<V.DesignView b={b} look={look} />} edit={(d, set) => <E.DesignEdit d={d} set={set} />} />
+        <Section n={n('design')} id="design" title="Design" {...common} empty={!b.design.direction && !b.design.palette.accent} view={<V.DesignView b={b} look={look} designing={!!jobs?.some((j) => j.kind === 'LOOK' && (j.status === 'RUNNING' || j.status === 'QUEUED'))} />} edit={(d, set) => <E.DesignEdit d={d} set={set} />} />
         <Section n={n('demo')} id="demo" title="Demo data" {...common} empty={!b.demo.personas.length} view={<V.DemoView b={b} />} edit={(d, set) => <E.DemoEdit d={d} set={set} />} />
         {b.openQuestions.length > 0 && (
           <section className="space-y-3 border-t border-border pt-4">

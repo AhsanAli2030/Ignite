@@ -287,7 +287,7 @@ export function ReportsView({ b }: { b: Brief }) {
 }
 
 /** Before the Spec stage: what Studio will design, never empty boxes. */
-function PendingLook() {
+function PendingLook({ designing = false }: { designing?: boolean }) {
   return (
     <div className="space-y-6">
       <div className="grid grid-cols-3 gap-3">
@@ -297,7 +297,7 @@ function PendingLook() {
               <div className="build-shimmer absolute inset-0" style={{ animationDelay: `${i * 400}ms` }} />
             </div>
             <div className="mt-2 text-sm">{name}</div>
-            <div className="text-[0.6875rem] text-muted-foreground">Chosen with the spec</div>
+            <div className="text-[0.6875rem] text-muted-foreground">{designing ? 'Designing your look…' : 'Chosen with the spec'}</div>
           </div>
         ))}
       </div>
@@ -347,20 +347,27 @@ function PersonLook({ b }: { b: Brief }) {
 }
 
 /** `look`: the app's look as built now (from its manifest), once there is one. */
-export function DesignView({ b, look }: { b: Brief; look?: DesignTokens | null }) {
+/**
+ * `look`: the spec's look once there is a spec, else the one designed for this Brief when its interview finished.
+ * `designing`: that look is being made right now.
+ */
+export function DesignView({ b, look, designing = false }: { b: Brief; look?: DesignTokens | null; designing?: boolean }) {
   const d = b.design;
+  const own = !look && b.look ? (b.look.tokens as DesignTokens) : null;
+  const shown = look ?? own;
+  const source = b.look?.direction.source;
   return (
     <div className="space-y-8">
       {d.direction && <p className="studio-display max-w-[48ch] text-[1.25rem] leading-[1.4] text-pretty">{d.direction}</p>}
-      {look ? (
+      {shown ? (
         <LookView
-          look={look}
+          look={shown}
           appName={b.app.name}
-          caption={d.fromPerson ? 'Your look, as Studio designed it' : 'Designed by Studio in the Spec stage'}
-          note="Approved with the spec: every page of the app is built in it. Try another look on the Spec page, or describe the look you want with Edit."
+          caption={own ? (source?.kind === 'reused' ? 'A saved design, made this business’s own' : d.fromPerson ? 'Your look, as Studio designed it' : 'Designed by Studio for this brief') : d.fromPerson ? 'Your look, as Studio designed it' : 'Designed by Studio in the Spec stage'}
+          note={own ? `${source?.text ? `${source.text} ` : ''}Ready for Approve: the spec takes it as it is. Describe the look you want with Edit to have it made again.` : 'Approved with the spec: every page of the app is built in it. Try another look on the Spec page, or describe the look you want with Edit.'}
           fallback={{ density: d.density, corners: d.corners }}
         />
-      ) : d.fromPerson ? <PersonLook b={b} /> : <PendingLook />}
+      ) : d.fromPerson ? <PersonLook b={b} /> : <PendingLook designing={designing} />}
     </div>
   );
 }
@@ -378,6 +385,24 @@ export function DemoView({ b }: { b: Brief }) {
         ))}
       </div>
       <p className="text-meta text-muted-foreground">Volume: <span className="text-foreground">{b.demo.volume}</span> — about a month of believable activity.</p>
+      {b.demo.names && Object.keys(b.demo.names).length > 0 && (
+        <div className="space-y-3">
+          <Eyebrow>The demo records, in your words</Eyebrow>
+          <div className="grid gap-3 sm:grid-cols-2">
+            {Object.entries(b.demo.names).map(([record, fields]) => (
+              <article key={record} className="rounded-lg border border-border bg-card p-4">
+                <h3 className="text-sm font-medium">{b.records.find((r) => r.key === record)?.label ?? record}</h3>
+                {Object.entries(fields).map(([field, values]) => (
+                  <p key={field} className="mt-1.5 text-[0.875rem] leading-relaxed text-muted-foreground">
+                    <span className="text-foreground">{b.records.find((r) => r.key === record)?.fields.find((f) => f.key === field)?.label ?? field}:</span>{' '}
+                    {values.slice(0, 6).join(' · ')}{values.length > 6 ? ` · +${values.length - 6} more` : ''}
+                  </p>
+                ))}
+              </article>
+            ))}
+          </div>
+        </div>
+      )}
     </div>
   );
 }

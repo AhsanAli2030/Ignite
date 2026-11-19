@@ -66,7 +66,8 @@ export class TestKit {
    */
   async staff(): Promise<Session> {
     const ten = this.model.tenancy;
-    if (!ten) return this.admin;
+    // an app run by a role of its own (an OWNER): that person, not the built-in ADMIN who may do nothing here
+    if (!ten) return this.r.manager();
     const required = new Set(this.model.auth?.twoFactor.require ?? []);
     const users = (this.model.seed.users?.users ?? []).map((u) => ({ email: u.email, role: Object.values(u.workspaces ?? {})[0] })).filter((u) => u.role && !required.has(u.role));
     const pick = users.find((u) => ten.manage.includes(u.role!)) ?? users[0];

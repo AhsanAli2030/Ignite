@@ -1,0 +1,78 @@
+{"actors": {}, "cases": [
+  {
+    "id": "C17",
+    "title": "Customer self sign-up",
+    "rules": ["R20"],
+    "actors": {"c": {"register": "customerSignup"}},
+    "steps": [
+      {"get": "me/customer-profile", "as": "c", "save": "p", "check": [{"path": "$p.reference", "isNull": false}]}
+    ],
+    "browser": true
+  },
+  {
+    "id": "C22",
+    "title": "Owner cancels a placed order",
+    "rules": ["R6", "R7", "R18"],
+    "actors": {"o": {"role": "OWNER"}},
+    "steps": [
+      {"as": "o", "do": "orderFlow.cancel", "on": "ref:Order:id=seed-order-4", "with": {"note": "Out of prawns"}, "save": "x"},
+      {"read": "Order", "on": "ref:Order:id=seed-order-4", "as": "o", "save": "row", "check": [{"path": "$row.state", "equals": "CANCELLED"}]}
+    ],
+    "browser": true
+  },
+  {"id": "C6", "title": "Customer cannot cancel a ready order", "rules": ["R6"], "actors": {"c": {"role": "CUSTOMER"}, "o": {"role": "OWNER"}}, "steps": [
+    {"as": "c", "do": "orderFlow.cancel", "on": "seed-order-3", "with": {"note": "Changed my mind"}, "expect": "refused"},
+    {"read": "Order", "on": "seed-order-3", "as": "o", "save": "row", "check": [{"path": "$row.state", "equals": "READY"}]}
+  ]},
+  {"id": "C18", "title": "Empty order cannot be confirmed", "rules": ["R21"], "actors": {"o": {"role": "OWNER"}}, "steps": [
+    {"as": "o", "do": "orderFlow.confirm", "on": "ref:Order:id=seed-order-1", "expect": "refused"},
+    {"read": "Order", "on": "ref:Order:id=seed-order-1", "as": "o", "save": "row", "check": [{"path": "$row.state", "equals": "PLACED"}]}
+  ]},
+  {"id": "C19", "title": "Final orders cannot change", "rules": ["R22"], "actors": {"o": {"role": "OWNER"}}, "steps": [
+    {"as": "o", "do": "orderFlow.complete", "on": "ref:Order:id=seed-order-3"},
+    {"as": "o", "do": "orderFlow.cancel", "on": "ref:Order:id=seed-order-3", "with": {"note": "Too late"}, "expect": "refused"},
+    {"read": "Order", "on": "ref:Order:id=seed-order-3", "as": "o", "save": "row", "check": [{"path": "$row.state", "equals": "COMPLETED"}]}
+  ]},
+  {"id": "C7", "title": "Cancelling without a reason is refused", "rules": ["R7"], "actors": {"o": {"role": "OWNER"}}, "steps": [
+    {"as": "o", "do": "orderFlow.cancel", "on": "seed-order-1", "with": {"note": ""}, "expect": "refused"},
+    {"read": "Order", "on": "seed-order-1", "as": "o", "save": "row", "check": [{"path": "$row.state", "equals": "PLACED"}]}
+  ]},
+  {
+    "id": "C8",
+    "title": "Owner takes an order through to completion",
+    "rules": ["R8", "R17"],
+    "actors": {"o": {"role": "OWNER"}},
+    "steps": [
+      {"as": "o", "do": "orderFlow.confirm", "on": "seed-order-4", "with": {}},
+      {"as": "o", "do": "orderFlow.markReady", "on": "seed-order-4", "with": {}},
+      {"as": "o", "do": "orderFlow.complete", "on": "seed-order-4", "with": {}},
+      {"read": "Order", "on": "seed-order-4", "as": "o", "save": "row", "check": [{"path": "$row.state", "equals": "COMPLETED"}]}
+    ],
+    "browser": true
+  },
+  {"id": "C9", "title": "Customer cannot confirm their own order", "rules": ["R8"], "actors": {"c": {"role": "CUSTOMER"}, "o": {"role": "OWNER"}}, "steps": [
+    {"as": "c", "do": "orderFlow.confirm", "on": "seed-order-1", "with": {}, "expect": 403},
+    {"read": "Order", "on": "seed-order-1", "as": "o", "save": "row", "check": [{"path": "$row.state", "equals": "PLACED"}]}
+  ]},
+  {"id": "C11", "title": "Customers see only their own orders", "rules": ["R10"], "actors": {"c": {"register": true}, "o": {"role": "OWNER"}}, "steps": [
+    {"list": "Order", "query": {}, "as": "c", "save": "mine", "check": [{"path": "$mine.total", "equals": 0}]},
+    {"read": "Order", "on": "seed-order-1", "as": "c", "expect": 403},
+    {"list": "Order", "query": {}, "as": "o", "save": "all", "check": [{"path": "$all.total", "gte": 4}]}
+  ]},
+  {
+    "id": "C5",
+    "title": "Customer cancels a confirmed order",
+    "rules": ["R6", "R18"],
+    "actors": {"o": {"role": "OWNER"}, "e": {"role": "CUSTOMER"}},
+    "steps": [
+      {"as": "o", "do": "orderFlow.confirm", "on": "seed-order-1"},
+      {"as": "e", "do": "orderFlow.cancel", "on": "seed-order-1", "with": {"note": "Plans changed"}},
+      {"read": "Order", "on": "seed-order-1", "as": "o", "save": "row", "check": [
+        {"path": "$row.state", "equals": "CANCELLED"},
+        {"path": "$row.stateNote", "equals": "Plans changed"},
+        {"path": "$row.cancelledAt", "isNull": false}
+      ]}
+    ],
+    "browser": true
+  }
+]}

@@ -1,0 +1,987 @@
+{
+  "version": 2,
+  "app": {"name": "catchoftheday", "title": "Catch of the Day", "description": "A fish market app that shows each morning's fresh catch and lets customers order it for pickup or delivery.", "currency": "USD", "locale": "en-GB", "timezone": "UTC", "dev": {"webPort": 5722, "apiPort": 5723}},
+  "backend": {
+    "roles": [
+      {"name": "OWNER", "label": "Market owner", "staff": true, "description": "Runs the market: lists the daily catch, sets prices, prepares and hands over orders."},
+      {"name": "CUSTOMER", "label": "Customer", "staff": false, "description": "Browses today's catch and orders fish for pickup or delivery."},
+      {"name": "STAFF", "label": "Market staff", "staff": true, "description": "Works the counter: prepares, packs and hands over orders, and can list the day's catch."}
+    ],
+    "scopes": [
+      {"role": "CUSTOMER", "principal": "CustomerProfile", "userField": "user", "entities": [
+        {"entity": "Order", "via": "customer"},
+        {"entity": "OrderLine", "through": "order"}
+      ]}
+    ],
+    "entities": [
+      {
+        "model": "Category",
+        "label": ["name"],
+        "fields": {"name": "string!unique", "description": "string?", "sortOrder": "int=0"},
+        "api": {"list": "OWNER|STAFF", "detail": "OWNER|STAFF", "create": "OWNER|STAFF", "update": "OWNER|STAFF", "delete": "OWNER|STAFF"},
+        "ui": {"list": ["name", "description", "sortOrder"], "form": ["name", "description", "sortOrder"], "search": ["name"]},
+        "detail": {"include": {"products": ["name", "unit", "usualPrice", "active"]}}
+      },
+      {
+        "model": "Product",
+        "label": ["name"],
+        "fields": {"name": "string!unique", "category": {"relation": "Category", "onDelete": "Restrict", "inverse": "products"}, "photo": "image?", "description": "text?", "origin": "string?", "unit": {"values": ["KG", "PIECE"], "default": "KG"}, "usualPrice": "money", "active": "boolean=true"},
+        "api": {"list": "OWNER|STAFF|CUSTOMER", "detail": "OWNER|STAFF|CUSTOMER", "create": "OWNER|STAFF", "update": "OWNER|STAFF", "delete": "OWNER|STAFF"},
+        "attachments": true,
+        "ui": {
+          "list": ["name", "category", "unit", "usualPrice", "active"],
+          "form": ["name", "category", "photo", "description", "origin", "unit", "usualPrice", "active"],
+          "search": ["name", "origin"],
+          "public": ["name", "photo", "description", "origin", "unit", "active"],
+          "publicKey": "name"
+        },
+        "detail": {"include": {"stockDays": ["catchDate", "quantity", "price", "quantityLeft"]}}
+      },
+      {
+        "model": "DailyStock",
+        "label": ["reference"],
+        "fields": {"reference": "string!unique", "product": {"relation": "Product", "onDelete": "Restrict", "inverse": "stockDays"}, "catchDate": "date=now", "quantity": "decimal", "price": "money", "quantityOrdered": {"sum": "orderLines.quantity"}, "quantityLeft": {"computed": "$row.quantity - $row.quantityOrdered", "type": "decimal"}, "note": "string?"},
+        "system": ["reference"],
+        "numbering": {"field": "reference", "prefix": "CTH-", "pad": 5, "start": 1},
+        "unique": [["product", "catchDate"]],
+        "api": {"list": "OWNER|STAFF|CUSTOMER", "detail": "OWNER|STAFF|CUSTOMER", "create": "OWNER|STAFF", "update": "OWNER|STAFF", "delete": "OWNER|STAFF"},
+        "invariants": [{"test": {"$row.quantity": {"gte": 0}}, "message": "Quantity cannot be negative."}],
+        "ui": {"list": ["product", "catchDate", "quantity", "quantityOrdered", "quantityLeft", "price"], "form": ["product", "catchDate", "quantity", "price", "note"], "search": ["reference", "note"], "dateField": "catchDate", "public": ["product", "catchDate", "price", "quantityLeft", "note"], "publicKey": "reference"},
+        "detail": {"include": {"orderLines": ["order", "quantity", "lineTotal"]}}
+      },
+      {
+        "model": "CustomerProfile",
+        "label": ["fullName"],
+        "fields": {"user": {"relation": "User", "onDelete": "Cascade", "unique": true}, "reference": "string!unique", "fullName": "string", "email": "email!unique", "phone": "phone?", "address": "address?"},
+        "system": ["reference"],
+        "numbering": {"field": "reference", "prefix": "CUS-", "pad": 5, "start": 1},
+        "api": {"list": "OWNER|STAFF|CUSTOMER", "detail": "OWNER|STAFF|CUSTOMER", "create": "OWNER|STAFF", "update": "OWNER|STAFF|CUSTOMER", "delete": "OWNER|STAFF"},
+        "ui": {"list": ["reference", "fullName", "email", "phone"], "form": ["user", "fullName", "email", "phone", "address"], "search": ["fullName", "email", "phone"]},
+        "detail": {"include": {"orders": ["reference", "wantedAt", "fulfilment", "total"]}}
+      },
+      {
+        "model": "Order",
+        "label": ["reference"],
+        "fields": {"reference": "string!unique", "customer": {"relation": "CustomerProfile", "onDelete": "Restrict", "inverse": "orders"}, "fulfilment": {"values": ["PICKUP", "DELIVERY"], "default": "PICKUP"}, "wantedAt": "datetime", "deliveryAddress": "address?", "note": "text?", "subtotal": {"sum": "lines.lineTotal"}, "deliveryFee": "money=0", "total": {"computed": "$row.subtotal + $row.deliveryFee", "type": "money"}, "confirmedAt": "datetime?", "readyAt": "datetime?", "outForDeliveryAt": "datetime?", "completedAt": "datetime?", "cancelledAt": "datetime?", "stateNote": "text?"},
+        "system": ["reference", "confirmedAt", "readyAt", "outForDeliveryAt", "completedAt", "cancelledAt", "stateNote"],
+        "numbering": {"field": "reference", "prefix": "ORD-", "pad": 5, "start": 1},
+        "api": {"list": "OWNER|STAFF|CUSTOMER", "detail": "OWNER|STAFF|CUSTOMER", "create": "CUSTOMER", "update": "CUSTOMER", "delete": "CUSTOMER"},
+        "ui": {"list": ["reference", "customer", "wantedAt", "fulfilment", "total", "state"], "form": ["fulfilment", "wantedAt", "deliveryAddress", "note"], "search": ["reference", "note"], "dateField": "wantedAt"},
+        "detail": {"include": {"lines": ["stock", "quantity", "unitPrice", "lineTotal"]}}
+      },
+      {
+        "model": "OrderLine",
+        "fields": {"order": {"relation": "Order", "onDelete": "Cascade", "inverse": "lines"}, "stock": {"relation": "DailyStock", "onDelete": "Restrict", "inverse": "orderLines"}, "quantity": "decimal", "unitPrice": "money?", "lineTotal": {"computed": "$row.quantity * $row.unitPrice", "type": "money"}},
+        "system": ["unitPrice"],
+        "api": {"list": "OWNER|STAFF|CUSTOMER", "detail": "OWNER|STAFF|CUSTOMER", "create": "OWNER|STAFF|CUSTOMER", "update": "OWNER|STAFF", "delete": "OWNER|STAFF"},
+        "invariants": [{"test": {"$row.quantity": {"gt": 0}}, "message": "Quantity must be more than zero."}],
+        "ui": {"list": ["order", "stock", "quantity", "unitPrice", "lineTotal"], "form": ["order", "stock", "quantity"], "search": []}
+      }
+    ],
+    "auth": {"reset": true, "verify": "CUSTOMER", "invite": {"by": "OWNER", "roles": "STAFF|OWNER"}, "twoFactor": true, "magicLink": false, "deleteAccount": true, "admin": "OWNER"}
+  },
+  "frontend": {
+    "theme": {"font": "onest", "mode": "light", "preset": "graphite", "radius": "lg"},
+    "brand": {"name": "Catch of the Day", "tagline": "Landed this morning. Yours by noon.", "logoIcon": "Fish"},
+    "design": {
+      "page": {"wide": "max-w-7xl mx-auto px-6 py-12", "narrow": "max-w-xl mx-auto px-6 py-10"},
+      "shape": {"buttons": "rounded", "corners": "rounded", "shadows": "soft", "radius": "md"},
+      "colors": {
+        "card": "#F9FBFB",
+        "dark": {"card": "#182126", "muted": "#222D33", "accent": "#A8D030", "border": "#2F3C43", "primary": "#B8DB3C", "background": "#10171B", "foreground": "#E8EEF1", "mutedForeground": "#A9B6BD", "primaryForeground": "#10171B"},
+        "muted": "#DFE5E9",
+        "accent": "#5B7D00",
+        "border": "#CBD4DA",
+        "primary": "#46600A",
+        "background": "#EEF1F3",
+        "foreground": "#17222A",
+        "mutedForeground": "#4B5963",
+        "primaryForeground": "#FFFFFF"
+      },
+      "footer": {"tone": "light"},
+      "header": {"logo": "mark", "layout": "classic"},
+      "styles": {"fishTag": "bg-card border border-border rounded-2xl shadow-sm", "iceRule": "border-b border-border", "catchRow": "flex items-center justify-between gap-4 py-3 border-b border-border", "tideNote": "text-sm text-muted-foreground", "chalkLink": "text-primary font-medium underline underline-offset-4 hover:no-underline", "slateBand": "bg-muted text-foreground", "landedPill": "inline-flex items-center rounded-full bg-primary/10 text-primary text-xs font-semibold px-2.5 py-0.5", "overlayLink": "font-bold tracking-tight text-foreground hover:text-primary", "priceFigure": "font-bold tracking-tight text-primary tabular-nums", "slabHeading": "font-bold tracking-tight text-foreground", "bigBrandLine": "font-bold tracking-tight text-foreground/90 leading-none", "counterSheet": "bg-card border border-border rounded-2xl p-6", "washedChoice": "bg-primary/10 text-primary rounded-lg font-medium"},
+      "account": {"nav": "tabs"},
+      "console": {"nav": "sidebar", "sidebar": "light"},
+      "spacing": "comfortable",
+      "elements": {
+        "map": {
+          "parts": {"pin": "text-primary", "card": "bg-card shadow-md rounded-2xl", "item": "border-b border-border"},
+          "variant": "full"
+        },
+        "card": {
+          "parts": {"meta": "text-muted-foreground", "root": "bg-card border border-border rounded-2xl shadow-sm", "price": "font-bold text-primary tabular-nums", "title": "font-bold text-foreground"},
+          "variant": "horizontal"
+        },
+        "tabs": {"variant": "pills"},
+        "board": {
+          "parts": {"card": "bg-card border border-border rounded-xl", "count": "bg-primary/10 text-primary", "column": "border-b border-border", "columnTitle": "font-bold text-foreground"},
+          "variant": "list"
+        },
+        "brand": {"parts": {"wordmark": "font-bold tracking-tight text-foreground"}, "variant": "inline"},
+        "chart": {
+          "parts": {"root": "bg-card border border-border rounded-2xl shadow-sm", "title": "font-bold text-foreground", "total": "font-bold text-primary tabular-nums"},
+          "variant": "card"
+        },
+        "field": {
+          "parts": {"hint": "text-muted-foreground", "label": "font-medium text-foreground", "control": "border border-border bg-background rounded-md"},
+          "variant": "stacked"
+        },
+        "status": {"parts": {"root": "bg-primary-soft text-primary font-semibold text-xs"}, "variant": "pill"},
+        "tabBar": {"parts": {"tab": "font-medium text-muted-foreground"}, "variant": "side"},
+        "figures": {
+          "parts": {"label": "text-muted-foreground", "value": "font-bold tracking-tight text-foreground"},
+          "variant": "inline"
+        },
+        "filters": {"parts": {"chip": "rounded-full", "title": "font-bold text-foreground"}, "variant": "rail"},
+        "gallery": {
+          "parts": {"tile": "rounded-xl overflow-hidden", "caption": "text-sm text-muted-foreground"},
+          "variant": "grid"
+        },
+        "sideBar": {"parts": {"root": "text-foreground"}, "variant": "toggle"},
+        "calendar": {
+          "parts": {"day": "rounded-md", "heat": "bg-primary/20", "header": "font-bold text-foreground"},
+          "variant": "year"
+        },
+        "navLinks": {"parts": {"link": "font-medium text-foreground hover:text-primary"}, "variant": "list"},
+        "dataTable": {
+          "parts": {"row": "border-b border-border", "head": "text-muted-foreground uppercase", "root": "border border-border rounded-2xl bg-card", "number": "tabular-nums"},
+          "variant": "rows"
+        },
+        "headerBar": {"parts": {"root": "text-foreground"}, "variant": "static"},
+        "mobileNav": {"parts": {"link": "font-bold tracking-tight text-foreground hover:text-primary"}, "variant": "full"},
+        "pageHeader": {
+          "parts": {"lead": "text-muted-foreground", "title": "font-bold tracking-tight text-foreground"},
+          "variant": "standard"
+        },
+        "accountMenu": {"face": "circle", "panel": "dropdown", "variant": "icon", "signedOut": "menu"},
+        "footerLinks": {
+          "parts": {"line": "text-muted-foreground hover:text-foreground", "title": "font-semibold text-foreground"},
+          "variant": "columns"
+        },
+        "notificationCenter": {
+          "parts": {"item": "border-b border-border", "unreadDot": "bg-primary", "groupLabel": "text-muted-foreground uppercase tracking-wide"},
+          "variant": "list"
+        },
+        "gantt": {"variant": "lanes"},
+        "attachments": {"variant": "list"},
+        "schedule": {"variant": "agenda"}
+      },
+      "sections": {"align": "left"},
+      "typography": {"body": "onest", "scale": "large", "labels": "upper", "heading": "bitter", "headingCase": "normal", "headingWeight": 700, "headingTracking": "tight"},
+      "density": "comfortable",
+      "emphasis": "tint"
+    },
+    "auth": {"signInPage": "sign-in", "landing": {"OWNER": "order-board", "STAFF": "order-board", "CUSTOMER": "todays-catch"}, "registerPage": "sign-up"},
+    "surfaces": {
+      "entry": {"layout": "storefront", "access": "public", "basePath": "/", "home": "the-market", "chrome": {
+        "class": "bg-background text-foreground",
+        "header": [
+          {"el": "headerBar", "variant": "static", "children": [
+            {"el": "div", "class": "max-w-7xl mx-auto px-6 h-16 flex items-center justify-between gap-4", "children": [
+              {"el": "brand", "variant": "inline"},
+              {"el": "div", "class": "flex items-center gap-2", "children": [
+                {"el": "accountMenu", "variant": "icon", "icon": "Anchor", "panel": "dropdown", "signedOut": "menu"},
+                {
+                  "el": "mobileNav",
+                  "variant": "full",
+                  "show": "always",
+                  "side": "top",
+                  "label": "Menu",
+                  "account": false,
+                  "theme": true,
+                  "links": [
+                    {"label": "This morning's slate", "to": "the-market", "exact": true},
+                    {"label": "Order from today's catch", "to": "todays-catch", "roles": "CUSTOMER"},
+                    {"label": "Your orders", "to": "my-orders", "roles": "CUSTOMER"},
+                    {"label": "The counter", "to": "order-board", "roles": "OWNER|STAFF"},
+                    {"label": "Open an account", "to": "sign-up", "when": "signedOut"},
+                    {"label": "Sign in", "to": "sign-in", "when": "signedOut"}
+                  ],
+                  "parts": {"link": "text-title"},
+                  "notes": [{"label": "Pay at the counter or on delivery. Nothing is charged online."}]
+                }
+              ]}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "mt-16", "children": [
+            {"el": "div", "class": "max-w-7xl mx-auto px-6 flex justify-center", "children": [{"el": "use", "view": "fishLine"}]},
+            {"el": "div", "class": "max-w-7xl mx-auto px-6 pt-8 flex flex-wrap items-center justify-between gap-4", "children": [
+              {"el": "footerLinks", "variant": "inline", "columns": [
+                {"title": "The market", "lines": [
+                  {"label": "Today's slate", "to": "the-market"},
+                  {"label": "Sign in", "to": "sign-in", "when": "signedOut"},
+                  {"label": "Open an account", "to": "sign-up", "when": "signedOut"}
+                ]}
+              ]},
+              {"el": "smallPrint", "variant": "inline", "note": "Payment taken on collection or delivery."}
+            ]},
+            {"el": "div", "class": "overflow-hidden px-4 pt-6 pb-2", "children": [
+              {"el": "p", "class": "@bigBrandLine ds-display text-[17vw] whitespace-nowrap text-center", "text": "Catch of the Day"}
+            ]}
+          ]}
+        ]
+      }},
+      "shop": {"layout": "account", "access": "CUSTOMER", "basePath": "/my", "home": "todays-catch", "menu": "shop", "chrome": {
+        "frame": "tabbar",
+        "header": [
+          {"el": "tabBar", "variant": "side", "menu": "shop"},
+          {"el": "headerBar", "variant": "static", "children": [
+            {"el": "div", "class": "@iceRule flex items-center justify-between gap-4 px-6 py-3", "children": [
+              {"el": "brand", "variant": "inline", "home": "todays-catch"},
+              {"el": "div", "class": "flex items-center gap-3", "children": [
+                {"el": "bell"},
+                {"el": "accountMenu", "variant": "icon", "icon": "Anchor", "panel": "dropdown", "theme": true}
+              ]}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "@iceRule border-t px-6 py-3", "children": [
+            {"el": "p", "class": "@tideNote", "text": "Nothing is charged online: you pay at the counter or when the fish reaches your door."}
+          ]}
+        ]
+      }},
+      "desk": {"layout": "console", "access": "OWNER|STAFF", "basePath": "/desk", "home": "order-board", "menu": "desk", "chrome": {
+        "frame": "sidebar",
+        "main": "min-h-screen",
+        "header": [
+          {"el": "sideBar", "variant": "toggle", "label": "Market desk", "children": [
+            {"el": "div", "class": "px-3 pt-4 pb-6", "children": [{"el": "brand", "label": "Desk"}]},
+            {"el": "navLinks", "variant": "list", "menu": "desk", "label": "Desk menu", "class": "flex-1 px-2"},
+            {"el": "div", "class": "flex items-center gap-2 px-3 py-4 @iceRule border-t", "children": [
+              {"el": "accountMenu", "variant": "icon", "icon": "Anchor", "theme": true},
+              {"el": "themeToggle", "variant": "icon"}
+            ]}
+          ]},
+          {"el": "headerBar", "variant": "static", "class": "md:hidden", "children": [
+            {"el": "div", "class": "flex items-center justify-between px-4 py-3 @iceRule", "children": [
+              {"el": "brand"},
+              {"el": "mobileNav", "menu": "desk", "label": "Menu", "theme": true}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "px-6 py-3 @iceRule border-t border-b-0", "children": [
+            {"el": "p", "class": "@tideNote", "text": "Catch of the Day · counter desk · prices and quantities are today's, payment is taken at the counter or on delivery."}
+          ]}
+        ]
+      }}
+    },
+    "navbar": {"notifications": {"roles": "CUSTOMER", "page": "my-notifications"}, "account": {
+      "signedOut": [
+        {"label": "Sign in", "page": "sign-in", "icon": "Anchor"},
+        {"label": "Create account", "page": "sign-up", "icon": "Fish"}
+      ],
+      "byRole": {"CUSTOMER": [{"label": "Settings", "page": "my-settings", "icon": "KeyRound"}], "OWNER": [{"label": "Market settings", "page": "desk-settings", "icon": "KeyRound"}], "STAFF": [{"label": "Counter settings", "page": "desk-settings", "icon": "KeyRound"}]}
+    }},
+    "footer": {"note": "© Catch of the Day", "about": "Landed this morning. Yours by noon.", "columns": [
+      {"title": "The market", "links": [
+        {"label": "Today's catch", "page": "the-market"},
+        {"label": "Sign in", "page": "sign-in"}
+      ]}
+    ]},
+    "menus": {
+      "shop": [
+        {"label": "Order", "items": [
+          {"label": "Today's catch", "page": "todays-catch", "icon": "Fish"},
+          {"label": "My orders", "page": "my-orders", "icon": "ShoppingBasket"},
+          {"label": "Notifications", "page": "my-notifications", "icon": "Bell", "badge": "unread"},
+          {"label": "Your details", "page": "my-profile", "icon": "Shell"}
+        ]}
+      ],
+      "desk": [
+        {"label": "Counter", "items": [
+          {"label": "Orders board", "page": "order-board", "icon": "Kanban", "badge": {"entity": "Order", "states": ["PLACED"]}},
+          {"label": "All orders", "page": "orders", "icon": "ClipboardList"},
+          {"label": "Order lines", "page": "order-lines", "icon": "ListChecks"},
+          {"label": "Notifications", "page": "desk-notifications", "icon": "Bell", "badge": "unread"}
+        ]},
+        {"label": "The catch", "items": [
+          {"label": "Today's catch", "page": "catch-today", "icon": "Fish"},
+          {"label": "Daily catch", "page": "daily-catch", "icon": "CalendarDays"},
+          {"label": "List the catch", "page": "catch-new", "icon": "PlusCircle"}
+        ]},
+        {"label": "The range", "roles": "OWNER", "items": [
+          {"label": "Fish", "page": "products", "icon": "Shrimp", "roles": "OWNER"},
+          {"label": "Categories", "page": "categories", "icon": "Tags", "roles": "OWNER"}
+        ]},
+        {"label": "Business", "roles": "OWNER", "items": [
+          {"label": "Customers", "page": "customers", "icon": "Users", "roles": "OWNER"},
+          {"label": "Daily sales", "page": "sales", "icon": "TrendingUp", "roles": "OWNER"},
+          {"label": "People", "page": "people", "icon": "UserCog", "roles": "OWNER"}
+        ]}
+      ]
+    },
+    "labels": {
+      "entities": {"Category": {"name": "Category", "plural": "Categories", "icon": "Tags"}, "Product": {"name": "Fish", "plural": "Fish", "icon": "Fish"}, "DailyStock": {"name": "Catch", "plural": "Daily catch", "icon": "Anchor"}, "CustomerProfile": {"name": "Customer", "plural": "Customers", "icon": "Users"}, "Order": {"name": "Order", "plural": "Orders", "icon": "ShoppingBasket"}, "OrderLine": {"name": "Order line", "plural": "Order lines", "icon": "ListChecks"}},
+      "states": {"orderFlow": {
+        "PLACED": {"text": "Placed", "tone": "info", "customerText": "Order received", "icon": "Inbox"},
+        "CONFIRMED": {"text": "Confirmed", "tone": "primary", "customerText": "Confirmed", "icon": "BadgeCheck"},
+        "READY": {"text": "Ready", "tone": "success", "customerText": "Ready for you", "icon": "PackageCheck"},
+        "OUT_FOR_DELIVERY": {"text": "Out for delivery", "tone": "warning", "customerText": "On its way", "icon": "Truck"},
+        "COMPLETED": {"text": "Collected / delivered", "tone": "muted", "customerText": "Collected / delivered", "icon": "CheckCheck"},
+        "CANCELLED": {"text": "Cancelled", "tone": "danger", "customerText": "Cancelled", "icon": "Ban"}
+      }},
+      "enums": {"Order.fulfilment": {"PICKUP": {"text": "Pickup", "icon": "Store"}, "DELIVERY": {"text": "Delivery", "icon": "Truck"}}, "Product.unit": {
+        "KG": {"text": "per kg"},
+        "PIECE": {"text": "per piece"}
+      }}
+    },
+    "pages": [
+      {"id": "the-market", "surface": "entry", "path": "/", "title": "The market", "layout": "wide", "view": [
+        {"el": "section", "class": "grid grid-cols-1 md:grid-cols-12 gap-6 md:gap-4 items-start", "children": [
+          {"el": "div", "class": "md:col-span-7 md:row-start-1 md:pt-10 relative z-10", "children": [
+            {"el": "p", "class": "@landedPill", "text": "On the slate from 7am"},
+            {"el": "h1", "class": "@slabHeading text-display mt-4", "text": "Landed at six. Weighed, priced and on the ice by seven."}
+          ]},
+          {"el": "div", "class": "md:col-span-4 md:col-start-9 md:row-start-1 md:mt-24 @fishTag p-6 rotate-1 relative z-20", "children": [
+            {"el": "p", "class": "@tideNote", "text": "Fish on the slate this morning"},
+            {"el": "stat", "class": "@priceFigure text-display block", "source": {"entity": "DailyStock", "public": true, "range": {"days": 1}}},
+            {"el": "a", "href": "#slate", "class": "@chalkLink text-sm", "text": "See what's left"}
+          ]},
+          {"el": "div", "class": "md:col-span-3 md:col-start-2 md:row-start-2 md:-mt-6 flex justify-center -rotate-6", "children": [{"el": "use", "view": "fishTag"}]},
+          {"el": "div", "class": "md:col-span-6 md:col-start-5 md:row-start-2 md:-mt-10 @slateBand rounded-2xl p-8 relative z-10", "children": [
+            {"el": "p", "class": "text-lede", "text": "Marco buys at the quay before dawn. Whatever came in is written up here with today's price and how much is still on the ice — order it for the counter or have Tomás bring it round."}
+          ]},
+          {"el": "div", "class": "md:col-span-3 md:col-start-10 md:row-start-2 md:mt-10 @fishTag p-5 -rotate-2", "children": [
+            {"el": "p", "class": "@slabHeading text-title", "text": "Nothing charged online."},
+            {"el": "p", "class": "@tideNote mt-2", "text": "You pay at the counter when you collect, or when the delivery arrives."}
+          ]}
+        ]},
+        {"el": "section", "id": "slate", "class": "mt-24 grid grid-cols-1 lg:grid-cols-12 gap-10", "children": [
+          {"el": "div", "class": "lg:col-span-4", "children": [
+            {"el": "h2", "class": "@slabHeading text-title", "text": "Today's slate"},
+            {"el": "p", "class": "@tideNote mt-3", "text": "Prices are per kilo or per piece, set this morning. Quantities drop as orders come in."}
+          ]},
+          {"el": "div", "class": "lg:col-span-8", "children": [
+            {
+              "el": "each",
+              "source": {"entity": "DailyStock", "public": true, "range": {"days": 1}, "sort": "price:desc", "limit": 50},
+              "as": "s",
+              "live": 60,
+              "tag": "ul",
+              "children": [
+                {"el": "li", "class": "@catchRow py-5", "children": [
+                  {"el": "div", "class": "min-w-0", "children": [
+                    {"el": "p", "class": "@slabHeading text-xl", "text": "{$s.product}"},
+                    {"el": "p", "class": "@tideNote", "text": "Landed {date:$s.catchDate}", "when": {"$s.note": {"isNull": true}}},
+                    {"el": "p", "class": "@tideNote", "text": "Landed {date:$s.catchDate} · {$s.note}", "when": {"$s.note": {"isNull": false}}}
+                  ]},
+                  {"el": "div", "class": "text-right shrink-0", "children": [
+                    {"el": "p", "class": "@priceFigure text-2xl", "text": "{money:$s.price}"},
+                    {"el": "p", "class": "@tideNote tabular-nums", "text": "{decimal:$s.quantityLeft} left"}
+                  ]}
+                ]}
+              ],
+              "empty": [
+                {"el": "div", "class": "flex flex-col items-start gap-4 py-10", "children": [
+                  {"el": "use", "view": "fishTag"},
+                  {"el": "p", "class": "@slabHeading text-title", "text": "Nothing written up yet this morning."},
+                  {"el": "p", "class": "@tideNote", "text": "The catch goes on the slate by seven. Come back then, or open an account now so you're ready to order."}
+                ]}
+              ]
+            }
+          ]}
+        ]},
+        {"el": "band", "tone": "ink", "pad": "lg", "class": "mt-24 rounded-2xl", "label": "How ordering works", "children": [
+          {"el": "div", "class": "grid grid-cols-1 md:grid-cols-12 gap-8 px-6 md:px-10", "children": [
+            {"el": "h2", "class": "@slabHeading text-title md:col-span-5", "text": "Ordering takes an account, and nothing more."},
+            {"el": "div", "class": "md:col-span-7 flex flex-col gap-5", "children": [
+              {"el": "p", "class": "text-lede", "text": "Pick from what's on the slate, choose collection or delivery and the time you want it, and add a note — gut and scale, skin off, heads on. We confirm it, prepare it, and tell you when it's ready."},
+              {"el": "div", "class": "flex flex-wrap gap-6 items-center", "when": "signedOut", "children": [
+                {"el": "a", "to": "sign-up", "class": "@chalkLink text-lg", "text": "Open an account"},
+                {"el": "a", "to": {"page": "sign-in", "next": false}, "class": "@chalkLink text-lg", "text": "I already have one"}
+              ]},
+              {"el": "a", "to": "todays-catch", "roles": "CUSTOMER", "class": "@chalkLink text-lg", "text": "Order from today's catch"}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "sign-in", "surface": "entry", "path": "/sign-in", "title": "Sign in", "layout": "auth", "view": [
+        {"el": "div", "class": "min-h-screen grid grid-cols-1 md:grid-cols-2", "children": [
+          {"el": "div", "class": "@slateBand relative hidden md:grid grid-cols-3 grid-rows-4 gap-6 p-12 overflow-hidden", "children": [
+            {"el": "div", "class": "col-start-1 row-start-1 flex items-center justify-center -rotate-6", "children": [{"el": "use", "view": "fishTag"}]},
+            {"el": "div", "class": "col-start-3 row-start-1 flex items-end justify-center text-primary", "children": [{"el": "icon", "icon": "Anchor", "class": "size-14"}]},
+            {"el": "div", "class": "col-start-2 row-start-2 @fishTag flex items-center justify-center rotate-3", "children": [{"el": "icon", "icon": "Fish", "class": "size-16 text-primary"}]},
+            {"el": "div", "class": "col-start-1 row-start-3 flex items-center justify-center text-muted-foreground", "children": [{"el": "icon", "icon": "Shell", "class": "size-12"}]},
+            {"el": "div", "class": "col-start-3 row-start-3 @fishTag flex items-center justify-center -rotate-2", "children": [{"el": "icon", "icon": "Shrimp", "class": "size-12 text-primary"}]},
+            {"el": "div", "class": "col-span-2 col-start-1 row-start-4 flex items-center", "children": [{"el": "use", "view": "fishLine"}]},
+            {"el": "div", "class": "col-start-3 row-start-4 flex items-center justify-center text-muted-foreground", "children": [{"el": "icon", "icon": "Snowflake", "class": "size-10"}]},
+            {"el": "div", "class": "col-start-2 row-start-1 flex items-center justify-center text-muted-foreground", "children": [{"el": "icon", "icon": "Waves", "class": "size-10"}]}
+          ]},
+          {"el": "div", "class": "flex items-center justify-center px-6 py-16", "children": [
+            {"el": "div", "class": "w-full max-w-sm flex flex-col gap-6", "children": [
+              {"el": "brand", "variant": "inline"},
+              {"el": "div", "children": [
+                {"el": "h1", "class": "@slabHeading text-title", "text": "Back at the counter"},
+                {"el": "p", "class": "@tideNote mt-2", "text": "Customers, staff and the owner all sign in here."}
+              ]},
+              {"el": "form", "action": {"auth": "signIn"}, "children": [
+                {"el": "field", "name": "email", "label": "Email"},
+                {"el": "field", "name": "password", "label": "Password"},
+                {"el": "error"},
+                {"el": "button", "action": "submit", "class": "w-full", "text": "Sign in", "pendingText": "Signing in…"}
+              ]},
+              {"el": "p", "class": "@tideNote", "children": [
+                "New here? ",
+                {"el": "a", "to": "sign-up", "class": "@chalkLink", "text": "Open an account to order fish"}
+              ]},
+              {"el": "a", "to": "the-market", "class": "@tideNote hover:text-foreground", "text": "← Today's slate"}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "sign-up", "surface": "entry", "path": "/sign-up", "title": "Create an account", "layout": "auth", "view": [
+        {"el": "div", "class": "min-h-screen grid grid-cols-1 md:grid-cols-2", "children": [
+          {"el": "div", "class": "flex items-center justify-center px-6 py-16 md:order-1", "children": [
+            {"el": "div", "class": "w-full max-w-sm flex flex-col gap-6", "children": [
+              {"el": "brand", "variant": "inline"},
+              {"el": "div", "children": [
+                {"el": "h1", "class": "@slabHeading text-title", "text": "Open an account"},
+                {"el": "p", "class": "@tideNote mt-2", "text": "Your name, phone and address let us ring when your order is ready and bring it round if you ask for delivery."}
+              ]},
+              {"el": "form", "action": {"auth": "register"}, "submit": "Open my account"},
+              {"el": "p", "class": "@tideNote", "text": "Nothing is charged online. You pay when you collect, or when the delivery arrives."},
+              {"el": "p", "class": "@tideNote", "children": [
+                "Already have an account? ",
+                {"el": "a", "to": "sign-in", "class": "@chalkLink", "text": "Sign in"}
+              ]}
+            ]}
+          ]},
+          {"el": "div", "class": "@slateBand relative hidden md:grid md:order-2 grid-cols-3 grid-rows-4 gap-6 p-12 overflow-hidden", "children": [
+            {"el": "div", "class": "col-start-2 row-start-1 @fishTag flex items-center justify-center rotate-2", "children": [{"el": "icon", "icon": "Shell", "class": "size-14 text-primary"}]},
+            {"el": "div", "class": "col-start-1 row-start-2 flex items-center justify-center text-muted-foreground", "children": [{"el": "icon", "icon": "Sailboat", "class": "size-12"}]},
+            {"el": "div", "class": "col-start-3 row-start-2 flex items-center justify-center rotate-6", "children": [{"el": "use", "view": "fishTag"}]},
+            {"el": "div", "class": "col-span-2 col-start-1 row-start-3 flex items-center justify-center", "children": [{"el": "use", "view": "fishLine"}]},
+            {"el": "div", "class": "col-start-3 row-start-3 @fishTag flex items-center justify-center -rotate-3", "children": [{"el": "icon", "icon": "Fish", "class": "size-14 text-primary"}]},
+            {"el": "div", "class": "col-start-2 row-start-4 flex items-center justify-center text-muted-foreground", "children": [{"el": "icon", "icon": "Scale", "class": "size-10"}]}
+          ]}
+        ]}
+      ]},
+      {"id": "todays-catch", "surface": "shop", "path": "/my", "title": "Today's catch", "roles": "CUSTOMER", "layout": "wide", "view": [
+        {"el": "div", "class": "flex items-end justify-between gap-6", "children": [
+          {"el": "pageHeader", "eyebrow": "On the slate", "title": "Today's catch", "lead": "Landed this morning, priced per kilo or per piece, with what is left right now.", "actions": [{"label": "Start an order", "to": "place-order", "icon": "ShoppingBasket"}]},
+          {"el": "div", "class": "hidden md:block", "children": [{"el": "use", "view": "fishTag"}]}
+        ]},
+        {"el": "figures", "variant": "inline", "class": "mt-6", "items": [
+          {"label": "fish on the slate today", "entity": "DailyStock", "period": "today"},
+          {"label": "of your orders in hand", "entity": "Order", "state": ["PLACED", "CONFIRMED", "READY", "OUT_FOR_DELIVERY"], "to": "my-orders"},
+          {"label": "orders collected or delivered", "entity": "Order", "state": ["COMPLETED"]}
+        ]},
+        {"el": "div", "class": "mt-10 grid gap-10 lg:grid-cols-12", "children": [
+          {"el": "section", "class": "lg:col-span-8", "children": [
+            {"el": "h2", "class": "@slabHeading text-title", "text": "On ice this morning"},
+            {
+              "el": "each",
+              "source": {"entity": "DailyStock", "range": {"days": 1}, "sort": "price:asc", "limit": 50},
+              "as": "s",
+              "live": 30,
+              "tag": "ul",
+              "class": "mt-4",
+              "empty": [
+                {"el": "emptyState", "icon": "Anchor", "title": "Nothing on the slate yet", "text": "Marco lists the catch at about 6 each morning. Look again shortly, or check your orders meanwhile.", "action": {"label": "Your orders", "to": "my-orders"}, "variant": "dashed"}
+              ],
+              "children": [
+                {"el": "li", "class": "@catchRow py-5", "children": [
+                  {"el": "div", "class": "min-w-0", "children": [
+                    {"el": "p", "class": "@slabHeading text-xl", "text": "{$s.product}"},
+                    {"el": "p", "class": "@tideNote", "text": "Landed {date:$s.catchDate} · {decimal:$s.quantityLeft} left of {decimal:$s.quantity}"},
+                    {"el": "p", "class": "@tideNote", "when": {"$s.note": {"isNull": false}}, "text": "{$s.note}"}
+                  ]},
+                  {"el": "div", "class": "flex items-center gap-4", "children": [
+                    {"el": "span", "class": "@priceFigure text-xl", "text": "{money:$s.price}"},
+                    {"el": "a", "to": "place-order", "class": "@washedChoice px-3 py-1.5 text-sm", "text": "Order"}
+                  ]}
+                ]}
+              ]
+            }
+          ]},
+          {"el": "aside", "class": "lg:col-span-4 space-y-8", "children": [
+            {"el": "chart", "source": {"entity": "Order", "limit": 100}, "field": "count", "date": "wantedAt", "by": "week", "periods": 8, "title": "Your orders by week", "compare": true},
+            {"el": "section", "children": [
+              {"el": "h2", "class": "@slabHeading text-xl", "text": "On its way to you"},
+              {
+                "el": "each",
+                "source": {"entity": "Order", "filter": {"state": ["PLACED", "CONFIRMED", "READY", "OUT_FOR_DELIVERY"]}, "sort": "wantedAt:asc", "limit": 6},
+                "as": "o",
+                "live": 20,
+                "tag": "ul",
+                "class": "mt-3",
+                "empty": [
+                  {"el": "p", "class": "@tideNote", "text": "No open orders. Pick a fish from the slate to start one."}
+                ],
+                "children": [
+                  {"el": "li", "children": [
+                    {"el": "a", "to": {"page": "my-order", "params": {"id": "$o.id"}}, "class": "@catchRow", "children": [
+                      {"el": "span", "children": [
+                        {"el": "strong", "text": "{$o.reference}"},
+                        {"el": "br"},
+                        {"el": "small", "class": "@tideNote", "text": "{$o.fulfilment} · {datetime:$o.wantedAt}"}
+                      ]},
+                      {"el": "span", "class": "@priceFigure", "text": "{money:$o.total}"}
+                    ]},
+                    {"el": "div", "class": "pb-2", "children": [
+                      {"el": "status", "value": "$o.state", "audience": "customer", "variant": "text", "size": "sm"}
+                    ]}
+                  ]}
+                ]
+              }
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "place-order", "surface": "shop", "path": "/my/order/new", "title": "Place an order", "roles": "CUSTOMER", "layout": "narrow", "view": [
+        {"el": "use", "view": "fishTag"},
+        {"el": "pageHeader", "eyebrow": "New order", "title": "Place an order", "lead": "Say how and when you want it. Next you add the fish from today's catch."},
+        {
+          "el": "form",
+          "create": "Order",
+          "class": "mt-6",
+          "fields": [
+            {"name": "fulfilment", "label": "Pickup or delivery"},
+            {"name": "wantedAt", "label": "Wanted by", "hint": "We prepare it to be ready by this time."},
+            {"name": "deliveryAddress", "label": "Delivery address", "when": {"$form.fulfilment": "DELIVERY"}, "requiredWhen": {"$form.fulfilment": "DELIVERY"}},
+            {"name": "note", "label": "Anything for the counter", "placeholder": "Please gut and scale", "rows": 3}
+          ],
+          "submit": "Start the order",
+          "onDone": {"to": {"page": "my-order", "params": {"id": "$result.id"}}, "toast": "Order {$result.reference} started: now add your fish"}
+        },
+        {"el": "p", "class": "@tideNote mt-4", "text": "Nothing is charged online. You pay when you collect, or when it reaches you."}
+      ]},
+      {"id": "my-orders", "surface": "shop", "path": "/my/orders", "title": "My orders", "roles": "CUSTOMER", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "My orders", "lead": "Every order you've placed, newest first. Pay when you collect or when it's delivered.", "actions": [{"label": "Order from today's catch", "to": "place-order", "icon": "Fish"}]},
+        {
+          "el": "dataTable",
+          "source": {"entity": "Order", "sort": "wantedAt:desc"},
+          "as": "o",
+          "columns": [
+            {"label": "Order", "value": "{$o.reference}"},
+            {"label": "Wanted by", "value": "{datetime:$o.wantedAt}", "sort": "wantedAt"},
+            {"label": "Pickup or delivery", "value": "{$o.fulfilment}", "hide": "sm"},
+            {"label": "Total", "value": "{money:$o.total}", "align": "end"},
+            {"label": "Status", "status": "$o.state"}
+          ],
+          "to": {"page": "my-order", "params": {"id": "$o.id"}},
+          "filters": ["state", "fulfilment"],
+          "caption": "Your orders",
+          "empty": "No orders yet. Open today's catch and choose what you'd like."
+        }
+      ]},
+      {"id": "my-order", "surface": "shop", "path": "/my/orders/[id]", "title": "Order {$page.order.reference}", "roles": "CUSTOMER", "layout": "narrow", "load": {"order": {"entity": "Order", "by": {"id": "$param.id"}, "live": 10}}, "view": [
+        {"el": "a", "to": "my-orders", "class": "@chalkLink text-sm", "children": [{"el": "icon", "icon": "ArrowLeft"}, " All your orders"]},
+        {"el": "article", "class": "@counterSheet mt-6 space-y-6", "children": [
+          {"el": "div", "class": "flex items-start justify-between gap-4", "children": [
+            {"el": "div", "children": [
+              {"el": "p", "class": "@landedPill", "text": "Order {$page.order.reference}"},
+              {"el": "h1", "class": "@slabHeading text-title mt-2", "text": "{$page.order.fulfilment} by {datetime:$page.order.wantedAt}"}
+            ]},
+            {"el": "div", "children": [{"el": "status", "value": "$page.order.state", "audience": "customer"}]}
+          ]},
+          {"el": "dl", "class": "text-sm", "children": [
+            {"el": "div", "class": "@catchRow", "children": [
+              {"el": "dt", "class": "@tideNote", "text": "Pickup or delivery"},
+              {"el": "dd", "class": "font-medium", "text": "{$page.order.fulfilment}"}
+            ]},
+            {"el": "div", "class": "@catchRow", "children": [
+              {"el": "dt", "class": "@tideNote", "text": "Wanted by"},
+              {"el": "dd", "class": "font-medium", "text": "{datetime:$page.order.wantedAt}"}
+            ]},
+            {"el": "div", "class": "@catchRow", "when": {"$page.order.fulfilment": "DELIVERY"}, "children": [
+              {"el": "dt", "class": "@tideNote", "text": "Deliver to"},
+              {"el": "dd", "class": "font-medium text-right", "text": "{$page.order.deliveryAddress.line1}"}
+            ]},
+            {"el": "div", "class": "@catchRow", "when": {"$page.order.note": {"isNull": false}}, "children": [
+              {"el": "dt", "class": "@tideNote", "text": "Your note"},
+              {"el": "dd", "class": "font-medium text-right", "text": "{$page.order.note}"}
+            ]},
+            {"el": "div", "class": "@catchRow", "children": [
+              {"el": "dt", "class": "@tideNote", "text": "Delivery fee"},
+              {"el": "dd", "class": "tabular-nums", "text": "{money:$page.order.deliveryFee}"}
+            ]},
+            {"el": "div", "class": "flex items-baseline justify-between gap-4 pt-4", "children": [
+              {"el": "dt", "class": "font-semibold", "text": "Total, paid on handover"},
+              {"el": "dd", "class": "@priceFigure text-title", "text": "{money:$page.order.total}"}
+            ]}
+          ]},
+          {"el": "div", "class": "flex flex-wrap items-center gap-3 pt-2", "when": {"$page.order.state": "PLACED"}, "children": [
+            {"el": "button", "action": {"transition": "orderFlow.cancelByCustomer", "record": "$page.order"}, "text": "Cancel order", "pendingText": "Cancelling…"},
+            {"el": "p", "class": "@tideNote", "text": "You can cancel until the counter confirms it."}
+          ]}
+        ]},
+        {"el": "section", "class": "mt-10", "children": [
+          {"el": "h2", "class": "@slabHeading text-xl", "text": "The fish on this order"},
+          {
+            "el": "each",
+            "source": "$page.order.lines",
+            "as": "l",
+            "tag": "ul",
+            "class": "mt-3",
+            "empty": [
+              {"el": "emptyState", "icon": "Fish", "title": "No fish on this order yet", "text": "Add a fish from today's catch below.", "variant": "dashed"}
+            ],
+            "children": [
+              {"el": "li", "class": "@catchRow", "children": [
+                {"el": "div", "children": [
+                  {"el": "p", "class": "font-semibold", "text": "{$l.stock}"},
+                  {"el": "p", "class": "@tideNote", "text": "{decimal:$l.quantity} at {money:$l.unitPrice}"}
+                ]},
+                {"el": "span", "class": "@priceFigure", "text": "{money:$l.lineTotal}"}
+              ]}
+            ]
+          }
+        ]},
+        {"el": "section", "class": "mt-10", "when": {"$page.order.state": "PLACED"}, "children": [
+          {"el": "h2", "class": "@slabHeading text-xl", "text": "Add a fish"},
+          {"el": "p", "class": "@tideNote mt-1", "text": "Pick from today's catch and say how much. You can't take more than is left on the slate."},
+          {"el": "form", "create": "OrderLine", "class": "mt-4", "fields": ["order", "stock", "quantity"], "initial": {"order": "$page.order.id"}, "submit": "Add to order", "onDone": {"toast": "Added to your order"}}
+        ]},
+        {"el": "section", "class": "mt-10", "children": [
+          {"el": "h2", "class": "@slabHeading text-xl", "text": "What has happened"},
+          {"el": "block", "block": {
+            "type": "timeline",
+            "record": "order",
+            "workflow": "orderFlow",
+            "audience": "customer"
+          }}
+        ]}
+      ]},
+      {"id": "my-profile", "surface": "shop", "path": "/my/profile", "title": "Your details", "roles": "CUSTOMER", "layout": "narrow", "load": {"me": {"principal": "CustomerProfile"}}, "view": [
+        {"el": "use", "view": "fishTag"},
+        {"el": "pageHeader", "title": "Your details", "lead": "Who we hand your fish to, and where we bring it."},
+        {"el": "form", "edit": "$page.me", "fields": ["fullName", "phone", "address"], "submit": "Save my details", "onDone": {"toast": "Details saved"}},
+        {"el": "p", "class": "@tideNote mt-4", "text": "Your address fills in when you choose delivery on a new order."}
+      ]},
+      {"id": "my-notifications", "surface": "shop", "path": "/my/notifications", "title": "Notifications", "roles": "CUSTOMER", "layout": "wide", "view": [{"el": "pageHeader"}, {"el": "notificationCenter", "limit": 30}]},
+      {"id": "my-settings", "surface": "shop", "path": "/my/settings", "title": "Settings", "roles": "CUSTOMER", "layout": "narrow", "view": [
+        {"el": "pageHeader", "title": "Settings", "lead": "Your password, email, two-step sign-in and the devices you're signed in on."},
+        {"el": "accountSettings", "variant": "stacked"},
+        {"el": "h2", "class": "@slabHeading text-title mt-10 mb-4", "text": "Signed-in devices"},
+        {"el": "sessions"}
+      ]},
+      {"id": "order-board", "surface": "desk", "path": "/desk", "title": "Orders", "roles": "OWNER|STAFF", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "The counter", "title": "Orders on the ice", "lead": "Confirm what came in, pack it, hand it over. Oldest at the top of each stage.", "actions": [{"label": "Picking list", "to": "order-lines", "icon": "ListChecks", "variant": "outline"}], "children": [
+          {"el": "use", "view": "fishTag"}
+        ]},
+        {"el": "section", "class": "grid gap-8 lg:grid-cols-5 items-start pb-10 @iceRule", "children": [
+          {"el": "div", "class": "lg:col-span-2 flex flex-col gap-4", "children": [
+            {"el": "p", "class": "@tideNote", "text": "This morning so far"},
+            {"el": "figures", "variant": "lead", "items": [
+              {"label": "Orders waiting to confirm", "entity": "Order", "state": ["PLACED"], "to": "orders"},
+              {"label": "Being packed", "entity": "Order", "state": ["CONFIRMED"]},
+              {"label": "Ready or on the road", "entity": "Order", "state": ["READY", "OUT_FOR_DELIVERY"]},
+              {"label": "Fish landed today", "entity": "DailyStock", "metric": "total", "period": "today", "to": "catch-today"}
+            ]}
+          ]},
+          {"el": "div", "class": "lg:col-span-3", "children": [
+            {"el": "chart", "title": "Takings by day", "source": {"entity": "Order", "filter": {"state": ["COMPLETED"]}, "limit": 100}, "field": "total", "date": "wantedAt", "by": "day", "periods": 14, "format": "money", "mark": "area", "compare": true}
+          ]}
+        ]},
+        {"el": "section", "class": "pt-10", "children": [
+          {"el": "h2", "class": "@slabHeading text-title mb-1", "text": "Waiting on the counter"},
+          {"el": "p", "class": "@tideNote mb-6", "text": "Open a stage, then use Move to on a row. Cancelling asks for a note the customer will see."},
+          {"el": "board", "source": {"entity": "Order", "sort": "wantedAt:asc"}, "as": "o", "columns": ["PLACED", "CONFIRMED", "READY", "OUT_FOR_DELIVERY"], "title": "{$o.reference} · {$o.customer}", "subtitle": "Wanted by {datetime:$o.wantedAt}", "meta": "{$o.fulfilment} · {money:$o.total}", "due": "$o.wantedAt", "tag": "fulfilment", "to": {"page": "desk-order", "params": {"id": "$o.id"}}, "density": "compact", "live": 20}
+        ]}
+      ]},
+      {"id": "orders", "surface": "desk", "path": "/desk/orders", "title": "All orders", "roles": "OWNER|STAFF", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Every order, newest first"},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Order",
+          "search": true,
+          "sort": "wantedAt:desc",
+          "rowLink": {"page": "desk-order"},
+          "empty": "No orders yet. They appear here as customers place them.",
+          "facets": ["fulfilment"]
+        }}
+      ]},
+      {"id": "desk-order", "surface": "desk", "path": "/desk/orders/[id]", "title": "Order", "roles": "OWNER|STAFF", "layout": "wide", "load": {"r": {"entity": "Order", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "orders", "label": "All orders"}, "title": "{$page.r.reference}", "lead": "One order to prepare and hand over", "children": [{"el": "status", "value": "$page.r.state", "size": "md"}]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "block", "block": {"type": "workflowActions", "record": "r", "workflow": "orderFlow"}},
+          {"el": "block", "block": {"type": "record", "record": "r"}},
+          {"el": "block", "block": {
+            "type": "related",
+            "record": "r",
+            "include": "lines",
+            "columns": ["stock", "quantity", "unitPrice", "lineTotal"],
+            "title": "Lines"
+          }},
+          {"el": "block", "block": {"type": "timeline", "record": "r", "workflow": "orderFlow", "title": "History"}}
+        ]}
+      ]},
+      {"id": "catch-today", "surface": "desk", "path": "/desk/catch", "title": "Today's catch", "roles": "OWNER|STAFF", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "On the ice", "title": "Today's catch", "lead": "What landed this morning, what's been ordered and what's left to sell.", "actions": [
+          {"label": "Every catch day", "to": "daily-catch", "icon": "CalendarDays", "variant": "outline"}
+        ]},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[18rem_1fr] items-start", "children": [
+          {"el": "aside", "class": "flex flex-col gap-6 lg:sticky lg:top-6", "children": [
+            {"el": "div", "children": [
+              {"el": "h2", "class": "@slabHeading text-xl mb-1", "text": "Add to today"},
+              {"el": "p", "class": "@tideNote mb-4", "text": "Pick the fish, weigh it in, set today's price. Customers see it straight away."},
+              {"el": "form", "create": "DailyStock", "fields": ["product", "quantity", "price", {"name": "note", "placeholder": "e.g. day boat, Brixham"}], "submit": "Put it on the ice", "onDone": {
+                "toast": "Added {$result.product} to today's catch"
+              }}
+            ]},
+            {"el": "div", "class": "pt-6 @iceRule border-t border-b-0", "children": [
+              {"el": "figures", "variant": "inline", "items": [
+                {"label": "fish landed today", "entity": "DailyStock", "metric": "total", "period": "today"},
+                {"label": "orders to confirm", "entity": "Order", "state": ["PLACED"], "to": "order-board"}
+              ]}
+            ]}
+          ]},
+          {"el": "div", "children": [
+            {
+              "el": "dataTable",
+              "source": {"entity": "DailyStock", "range": {"days": 1}, "sort": "catchDate:desc", "limit": 100},
+              "as": "c",
+              "caption": "Today's catch",
+              "search": true,
+              "columns": [
+                {"label": "Fish", "value": "{$c.product}"},
+                {"label": "In", "value": "{decimal:$c.quantity}", "align": "end"},
+                {"label": "Ordered", "value": "{decimal:$c.quantityOrdered}", "align": "end", "hide": "sm"},
+                {"label": "Left", "value": "{decimal:$c.quantityLeft}", "align": "end"},
+                {"label": "Price today", "value": "{money:$c.price}", "align": "end"},
+                {"label": "Note", "value": "{$c.note}", "hide": "md"}
+              ],
+              "to": {"page": "catch-detail", "params": {"id": "$c.id"}},
+              "empty": "Nothing on the ice yet today. Add the first fish with the form beside this list."
+            }
+          ]}
+        ]}
+      ]},
+      {"id": "daily-catch", "surface": "desk", "path": "/desk/catch/history", "title": "Daily catch", "roles": "OWNER|STAFF", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Everything that came in, day by day", "actions": [{"label": "New daily stock", "to": "catch-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "DailyStock",
+          "search": true,
+          "sort": "catchDate:desc",
+          "rowLink": {"page": "catch-detail"},
+          "empty": "No catch has been listed yet."
+        }}
+      ]},
+      {"id": "catch-new", "surface": "desk", "path": "/desk/catch/new", "title": "List the catch", "roles": "OWNER|STAFF", "layout": "narrow", "view": [
+        {"el": "pageHeader", "back": {"to": "catch-today", "label": "Today's catch"}, "lead": "Add a fish to the day's catch with quantity and price"},
+        {"el": "block", "block": {
+          "type": "form",
+          "entity": "DailyStock",
+          "mode": "create",
+          "fields": ["product", "catchDate", "quantity", "price", "note"],
+          "onSuccess": {"page": "catch-today"}
+        }}
+      ]},
+      {"id": "catch-detail", "surface": "desk", "path": "/desk/catch/[id]", "title": "Catch", "roles": "OWNER|STAFF", "layout": "wide", "load": {"r": {"entity": "DailyStock", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "catch-today", "label": "Today's catch"}, "title": "{$page.r.reference}", "lead": "One fish on one day"},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "block", "block": {"type": "record", "record": "r"}},
+          {"el": "block", "block": {
+            "type": "related",
+            "record": "r",
+            "include": "orderLines",
+            "columns": ["order", "quantity", "lineTotal"],
+            "title": "Order lines"
+          }}
+        ]}
+      ]},
+      {"id": "order-lines", "surface": "desk", "path": "/desk/order-lines", "title": "Order lines", "roles": "OWNER|STAFF", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Every fish to pick across orders"},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "OrderLine",
+          "search": false,
+          "rowLink": {"page": "order-line"},
+          "empty": "No order lines yet."
+        }}
+      ]},
+      {"id": "order-line", "surface": "desk", "path": "/desk/order-lines/[id]", "title": "Order line", "roles": "OWNER|STAFF", "layout": "wide", "load": {"r": {"entity": "OrderLine", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "order-lines", "label": "Order lines"}, "title": "{$page.r.id}", "lead": "One fish on one order"},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [{"el": "block", "block": {"type": "record", "record": "r"}}]}
+      ]},
+      {"id": "products", "surface": "desk", "path": "/desk/fish", "title": "Fish", "roles": "OWNER", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "The range the market sells", "actions": [{"label": "New product", "to": "product-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Product",
+          "search": true,
+          "rowLink": {"page": "product-detail"},
+          "empty": "No fish in the range yet. Add the first one.",
+          "facets": ["unit"]
+        }}
+      ]},
+      {"id": "product-new", "surface": "desk", "path": "/desk/fish/new", "title": "Add a fish", "roles": "OWNER", "layout": "narrow", "view": [
+        {"el": "pageHeader", "back": {"to": "products", "label": "Fish"}, "lead": "Name, category, photo, unit and usual price"},
+        {"el": "block", "block": {
+          "type": "form",
+          "entity": "Product",
+          "mode": "create",
+          "fields": ["name", "category", "photo", "description", "origin", "unit", "usualPrice", "active"],
+          "onSuccess": {"page": "products"}
+        }}
+      ]},
+      {"id": "product-detail", "surface": "desk", "path": "/desk/fish/[id]", "title": "Fish", "roles": "OWNER", "layout": "wide", "load": {"r": {"entity": "Product", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "products", "label": "Fish"}, "title": "{$page.r.name}", "lead": "One fish and the days it was sold"},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "block", "block": {"type": "record", "record": "r"}},
+          {"el": "attachments", "record": "$page.r"},
+          {"el": "block", "block": {
+            "type": "related",
+            "record": "r",
+            "include": "stockDays",
+            "columns": ["catchDate", "quantity", "price", "quantityLeft"],
+            "title": "Stock days"
+          }}
+        ]}
+      ]},
+      {"id": "categories", "surface": "desk", "path": "/desk/categories", "title": "Categories", "roles": "OWNER", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Whole fish, fillets, shellfish and more", "actions": [{"label": "New category", "to": "category-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Category",
+          "search": true,
+          "empty": "No categories yet. Add one to group the range."
+        }}
+      ]},
+      {"id": "category-new", "surface": "desk", "path": "/desk/categories/new", "title": "Add a category", "roles": "OWNER", "layout": "narrow", "view": [
+        {"el": "pageHeader", "back": {"to": "categories", "label": "Categories"}, "lead": "Name, description and order"},
+        {"el": "block", "block": {
+          "type": "form",
+          "entity": "Category",
+          "mode": "create",
+          "fields": ["name", "description", "sortOrder"],
+          "onSuccess": {"page": "categories"}
+        }}
+      ]},
+      {"id": "customers", "surface": "desk", "path": "/desk/customers", "title": "Customers", "roles": "OWNER", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "People who have signed up"},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "CustomerProfile",
+          "search": true,
+          "rowLink": {"page": "customer-detail"},
+          "empty": "No customers have signed up yet."
+        }}
+      ]},
+      {"id": "customer-detail", "surface": "desk", "path": "/desk/customers/[id]", "title": "Customer", "roles": "OWNER", "layout": "wide", "load": {"r": {"entity": "CustomerProfile", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "customers", "label": "Customers"}, "title": "{$page.r.fullName}", "lead": "A customer and their orders"},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "block", "block": {"type": "record", "record": "r"}},
+          {"el": "block", "block": {
+            "type": "related",
+            "record": "r",
+            "include": "orders",
+            "columns": ["reference", "wantedAt", "fulfilment", "total"],
+            "title": "Orders"
+          }}
+        ]}
+      ]},
+      {"id": "sales", "surface": "desk", "path": "/desk/sales", "title": "Daily sales", "roles": "OWNER", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "Business", "title": "Daily sales", "lead": "Counted from orders handed over or delivered. Cancelled orders are left out."},
+        {"el": "section", "class": "max-w-3xl pb-10 @iceRule", "children": [
+          {"el": "div", "class": "text-lede leading-relaxed text-foreground", "children": [
+            "Over the last 30 days the counter handed over ",
+            {"el": "span", "class": "@priceFigure", "children": [
+              {"el": "stat", "source": {"entity": "Order", "filter": {"state": ["COMPLETED"]}, "period": "30d"}}
+            ]},
+            " orders, taking ",
+            {"el": "span", "class": "@priceFigure", "children": [
+              {"el": "stat", "source": {"entity": "Order", "filter": {"state": ["COMPLETED"]}, "period": "30d"}, "metric": "sum.total"}
+            ]},
+            ". Today so far: ",
+            {"el": "span", "class": "@priceFigure", "children": [
+              {"el": "stat", "source": {"entity": "Order", "filter": {"state": ["COMPLETED"]}, "period": "today"}}
+            ]},
+            " handed over, and ",
+            {"el": "span", "class": "@priceFigure", "children": [
+              {"el": "stat", "source": {
+                "entity": "Order",
+                "filter": {"state": ["PLACED", "CONFIRMED", "READY", "OUT_FOR_DELIVERY"]}
+              }}
+            ]},
+            " still to go."
+          ]}
+        ]},
+        {"el": "section", "class": "py-10 @iceRule", "children": [
+          {"el": "h2", "class": "@slabHeading text-title mb-6", "text": "Takings, day by day"},
+          {"el": "chart", "variant": "bare", "title": "Takings per day", "source": {"entity": "Order", "filter": {"state": ["COMPLETED"]}, "limit": 100}, "field": "total", "date": "wantedAt", "by": "day", "periods": 30, "format": "money", "mark": "area", "compare": true}
+        ]},
+        {"el": "section", "class": "py-10 grid gap-10 lg:grid-cols-2 items-start", "children": [
+          {"el": "div", "children": [
+            {"el": "h2", "class": "@slabHeading text-title mb-6", "text": "Orders per day"},
+            {"el": "chart", "variant": "bare", "title": "Orders handed over per day", "source": {"entity": "Order", "filter": {"state": ["COMPLETED"]}, "limit": 100}, "field": "count", "date": "wantedAt", "by": "day", "periods": 30, "mark": "column"}
+          ]},
+          {"el": "div", "children": [
+            {"el": "h2", "class": "@slabHeading text-title mb-2", "text": "Best sellers"},
+            {"el": "p", "class": "@tideNote mb-4", "text": "The catches most ordered, by quantity."},
+            {
+              "el": "each",
+              "tag": "ol",
+              "source": {"entity": "DailyStock", "sort": "quantityOrdered:desc", "limit": 8},
+              "as": "s",
+              "children": [
+                {"el": "li", "class": "@catchRow", "children": [
+                  {"el": "a", "class": "@overlayLink", "to": {"page": "catch-detail", "params": {"id": "$s.id"}}, "text": "{$s.product}"},
+                  {"el": "span", "class": "@tideNote", "text": "{date:$s.catchDate}"},
+                  {"el": "span", "class": "@priceFigure", "text": "{decimal:$s.quantityOrdered} ordered"}
+                ]}
+              ],
+              "empty": [
+                {"el": "emptyState", "icon": "Fish", "title": "Nothing sold yet", "text": "Best sellers appear once customers order from the day's catch.", "action": {"label": "List the catch", "to": "catch-new"}}
+              ]
+            }
+          ]}
+        ]}
+      ]},
+      {"id": "people", "surface": "desk", "path": "/desk/people", "title": "People", "roles": "OWNER", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "The counter team", "title": "People", "lead": "Invite staff to work the counter, change who does what, and pause an account when someone leaves."},
+        {"el": "userAdmin"}
+      ]},
+      {"id": "desk-notifications", "surface": "desk", "path": "/desk/notifications", "title": "Notifications", "roles": "OWNER|STAFF", "layout": "wide", "view": [{"el": "pageHeader"}, {"el": "notificationCenter", "limit": 30}]},
+      {"id": "desk-settings", "surface": "desk", "path": "/desk/settings", "title": "Settings", "roles": "OWNER|STAFF", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "Your account", "title": "Settings", "lead": "Your password, email, two-step sign-in and the devices you are signed in on."},
+        {"el": "accountSettings", "variant": "tabs"},
+        {"el": "section", "class": "mt-12 pt-8 @iceRule", "children": [
+          {"el": "h2", "class": "@slabHeading text-title mb-4", "text": "Signed-in devices"},
+          {"el": "sessions"}
+        ]}
+      ]}
+    ],
+    "views": {
+      "fishTag": [
+        {
+          "el": "drawing",
+          "shapes": [
+            {"d": "M30 12 H66 L74 22 V84 H22 V22 Z", "fill": "surface", "kind": "path", "round": true, "stroke": "border", "strokeWidth": 3},
+            {"r": 4, "cx": 48, "cy": 24, "fill": "background", "kind": "circle", "stroke": "border", "strokeWidth": 3},
+            {"d": "M48 20 C48 8 60 4 66 2", "fill": "none", "kind": "path", "round": true, "stroke": "primary", "strokeWidth": 3},
+            {"x1": 32, "x2": 64, "y1": 52, "y2": 52, "kind": "line", "round": true, "stroke": "primary", "strokeWidth": 3},
+            {"x1": 32, "x2": 52, "y1": 66, "y2": 66, "kind": "line", "round": true, "stroke": "muted", "strokeWidth": 3}
+          ],
+          "viewBox": "0 0 96 96"
+        }
+      ],
+      "fishLine": [
+        {
+          "el": "drawing",
+          "shapes": [
+            {"d": "M12 48 C28 28 52 28 68 48 C52 68 28 68 12 48 Z", "fill": "none", "kind": "path", "round": true, "stroke": "primary", "strokeWidth": 3},
+            {"d": "M68 48 L86 34 V62 Z", "fill": "none", "kind": "path", "round": true, "stroke": "border", "strokeWidth": 3},
+            {"r": 2.5, "cx": 28, "cy": 44, "fill": "primary", "kind": "circle"}
+          ],
+          "viewBox": "0 0 96 96"
+        }
+      ]
+    },
+    "notFound": [
+      {"el": "section", "class": "max-w-xl mx-auto px-6 py-24 flex flex-col items-start gap-6", "children": [
+        {"el": "use", "view": "fishTag"},
+        {"el": "h1", "class": "@slabHeading text-display", "text": "This one got away."},
+        {"el": "p", "class": "text-lede text-muted-foreground", "text": "There's no page at this address. The morning's catch is still on the slate."},
+        {"el": "a", "to": "the-market", "class": "@chalkLink", "text": "Back to today's slate"}
+      ]}
+    ]
+  }
+}

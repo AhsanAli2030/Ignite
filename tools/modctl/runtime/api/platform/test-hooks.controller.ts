@@ -93,12 +93,15 @@ export class TestHooksController {
   @Roles('ADMIN')
   @Post('users/:email')
   @HttpCode(200)
-  async setUser(@Param('email') email: string, @Body() body: { isActive?: boolean; role?: string }) {
+  async setUser(@Param('email') email: string, @Body() body: { isActive?: boolean; role?: string; verified?: boolean }) {
     this.guard();
     const data: Record<string, unknown> = {};
     if (typeof body?.isActive === 'boolean') data.isActive = body.isActive;
     if (typeof body?.role === 'string' && body.role) data.role = body.role;
     const u = await this.prisma.user.update({ where: { email }, data: data as never, select: { id: true, role: true, isActive: true } });
+    // a sign-up whose role confirms its email, confirmed as if the link had been followed (only apps with accounts keep it)
+    const accounts = (this.prisma as unknown as { appAccount?: { upsert(a: unknown): Promise<unknown> } }).appAccount;
+    if (body?.verified && accounts) await accounts.upsert({ where: { userId: u.id }, create: { userId: u.id, emailVerifiedAt: new Date() }, update: { emailVerifiedAt: new Date() } });
     this.sessions.forget(u.id);
     return u;
   }

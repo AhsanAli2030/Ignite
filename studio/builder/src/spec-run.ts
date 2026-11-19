@@ -27,8 +27,8 @@ import { fileURLToPath } from 'node:url';
 import { tool } from '@anthropic-ai/claude-agent-sdk';
 import { z } from 'zod';
 import {
-  adminOf, adminRole, authOf, baseTables, briefSchema, deriveContract, manifestRole, mentionsAdmin, workflowKey,
-  type AppAuth, type Brief, type Contract, type DesignSource, type DesignTokens, type LaneKey, type LaneState, type RawEntity, type RawField, type RawRole, type RawWorkflow, type ScreensPlan,
+  adminOf, adminRole, authOf, baseTables, briefSchema, deriveContract, lookKey, manifestRole, mentionsAdmin, modelName, workflowKey,
+  type AppAuth, type Brief, type BriefLook, type Contract, type DesignSource, type DesignTokens, type LaneKey, type LaneState, type RawEntity, type RawField, type RawRole, type RawWorkflow, type ScreensPlan,
 } from 'studio-shared';
 import { BackendSchema, DesignSchema, EntitySchema, FrontendSchema, ViewNodeSchema, WorkflowFileSchema } from '../../../tools/modctl/src/app/schema.ts';
 import { codeProblems } from '../../../tools/modctl/src/app/code-modules.ts';
@@ -53,6 +53,7 @@ import { behaviourExample, briefElements, dataPack, designPack, workflowPack } f
 import { partialJson } from './partial-json.ts';
 import { contrastProblems, lookIssues, paletteOf, pinDrawnVariants, recentHueBands, takenLooks } from './distinct.ts';
 import { checkScreens, readScreens, screensAgent, screensTask, writeScreens, type ScreensCtx } from './screens.ts';
+import { compileBrief } from './skeleton-check.ts';
 
 const MODEL = 'claude-sonnet-5-5'; // the user chose Sonnet 5.5 for the Spec stage: fast, structured work
 // the look is the most visible part of an app: Opus 5.5 designed it in the build, and still does, here —
@@ -74,7 +75,7 @@ const RESERVED_FIELDS = new Set(['id', 'state', 'createdAt', 'updatedAt', 'creat
 /* ---------- arguments ---------- */
 
 /** `look`: only a new look ("Try another look"); the data model, workflows, screens and demo data stay as they are. */
-type Args = { job: string; slug: string; brief: string; dir: string; webPort: number; apiPort: number; mode: 'build' | 'edit' | 'look' | 'prove'; prompt?: string; maxCost: number };
+type Args = { job: string; slug: string; brief: string; dir: string; webPort: number; apiPort: number; mode: 'build' | 'edit' | 'look' | 'prove' | 'prelook'; prompt?: string; maxCost: number };
 
 function fail(msg: string, code = 1): never {
   log(`✗ ${msg}`);
@@ -874,9 +875,11 @@ async function seed(a: Args, brief: Brief, final: boolean) {
   // the names and titles come from seed/names.json, which the namer fills for whatever is new
   // a demo administrator only when the brief has one
   const autoseed = () => cli(['app:autoseed', a.slug, '--json', `--volume=${brief.demo.volume}`, `--people=${peopleFile}`, `--admin=${spec.admin ? 'yes' : 'no'}`]);
+  // the Brief's own demo words: the seed generator uses them in order and fills the rest itself — no namer
+  const fromBrief = namesFromBrief(a, brief);
   let r = await autoseed();
   let j = lastJson(r.out);
-  if (r.code === 0 && j?.nameable && (await nameDemo(a, brief, people, j.nameable))) {
+  if (r.code === 0 && j?.nameable && !fromBrief && (await nameDemo(a, brief, people, j.nameable))) {
     lane('seed', 'working', final ? 'Seeding the final model' : 'Seeding a first draft');
     r = await autoseed();
     j = lastJson(r.out);
@@ -888,6 +891,26 @@ async function seed(a: Args, brief: Brief, final: boolean) {
   }
   emit({ type: 'spec.seed', counts: j.counts, rows: j.rows, users: j.users, demo: j.demo, skipped: j.skipped ?? {}, final });
   lane('seed', final ? 'done' : 'working', `${j.rows} rows · ${j.users} people`);
+  return true;
+}
+
+/**
+ * The Brief's demo words (`demo.names`, record → field → values) as the seed generator's names.json (model → field →
+ * values), over whatever an earlier run kept. False when the Brief has none (an older Brief: the namer writes them).
+ */
+function namesFromBrief(a: Args, brief: Brief): boolean {
+  const given = brief.demo.names;
+  if (!given || !Object.keys(given).length) return false;
+  const file = path.join(specDir(a), 'seed', 'names.json');
+  const names = ((readJson(file) as SeedNames | null) ?? {}) as SeedNames;
+  for (const [record, fields] of Object.entries(given)) {
+    const model = modelName(record);
+    if (!spec.entities.has(model)) continue;
+    names[model] = { ...(names[model] ?? {}), ...fields };
+  }
+  mkdirSync(path.dirname(file), { recursive: true });
+  writeFileSync(file, `${JSON.stringify(names, null, 2)}\n`);
+  log(`demo names from the brief: ${Object.keys(given).length} record(s)`);
   return true;
 }
 
@@ -1194,6 +1217,107 @@ async function finishScreens(a: Args, brief: Brief, agent: Agent | null) {
 
 /* ---------- main ---------- */
 
+/** The Brief's look when it was made for the Brief as it is now and still checks; null otherwise (it is designed afresh). */
+function usableBriefLook(brief: Brief): BriefLook | null {
+  const l = brief.look;
+  if (!l) return null;
+  if (l.key !== lookKey(brief)) { log('brief look: the brief changed since it was designed — designing it again'); return null; }
+  const r = LookSchema.safeParse({ theme: l.theme, brand: l.brand, design: l.design });
+  if (!r.success) { log(`brief look: doesn't check (${zodWhy(r.error)}) — designing it again`); return null; }
+  return l;
+}
+
+/** The Brief's look, put in place as the look agent would have left it: the spec's look, its art and its direction. */
+function applyBriefLook(a: Args, l: BriefLook) {
+  spec.look = { theme: l.theme, brand: l.brand, design: l.design } as Look;
+  const art = l.art ? ArtSchema.safeParse(l.art) : null;
+  if (art?.success) spec.art = art.data;
+  lookIds = l.direction.seedIds as SeedIds;
+  lookDone = true;
+  const d = l.direction;
+  mkdirSync(specDir(a), { recursive: true });
+  const was = (readJson(path.join(specDir(a), 'look.json')) as Record<string, unknown> | null) ?? {};
+  writeFileSync(path.join(specDir(a), 'look.json'), `${JSON.stringify({ ...was, v: 2, drawnAt: was.drawnAt ?? new Date().toISOString(), seed: d.seed, seedIds: d.seedIds, summary: d.summary, fromPerson: d.fromPerson, facets: d.facets, source: d.source, ...(d.library ? { library: d.library } : {}) }, null, 2)}\n`);
+  recordPalette(a, spec.look as z.infer<typeof LookSchema>);
+  emit({ type: 'spec.direction', summary: d.summary, fromPerson: d.fromPerson, facets: d.facets, source: d.source });
+  const tokens = designTokens(ROOT, l.design, l.theme as { font?: string });
+  emit({ type: 'spec.look', design: tokens, direction: d.summary, ...(spec.art ? { art: { idea: spec.art.idea, language: spec.art.language } } : {}) });
+  lane('look', 'done', `From your brief · ${d.source.kind === 'reused' ? 'a saved design' : 'new design'} · ${d.summary.split(' · ')[0]}`);
+  log(`look from the brief: ${d.source.kind} · ${d.summary}`);
+}
+
+/** One of each tool by name: the schema and workflow sets both carry report_gap, and the SDK refuses a name twice. */
+const uniqueTools = (tools: AnyTool[]) => tools.filter((t, i) => tools.findIndex((x) => x.name === t.name) === i);
+
+/** The Spec ran from the Brief's skeleton (compiled), not from the schema and workflows agents. */
+let compiledPath = false;
+
+/**
+ * The Brief's skeleton, compiled by the two generators into the data model and the workflows, held to the same checks
+ * every agent-written entity and file meets, and shown as it is put ("Preparing your schema…", well under a second).
+ * False — and nothing kept — when it can't be used: the agents design them as before.
+ */
+async function fromSkeleton(brief: Brief): Promise<boolean> {
+  const started = Date.now();
+  lane('schema', 'working', 'Preparing your schema from the brief');
+  lane('workflows', 'working', 'Preparing your workflows from the brief');
+  const { compiled, problems } = compileBrief(brief);
+  const refuse = (why: string[]) => {
+    log(`skeleton: not used (${why.slice(0, 4).join(' · ').slice(0, 500)}): the agents design the data model and workflows`);
+    emit({ type: 'note', text: 'The brief’s data model needs a designer: Studio designs it now' });
+    spec.entities.clear();
+    spec.workflows.clear();
+    spec.files.clear();
+    lane('schema', 'working', 'Starting from the brief’s records');
+    lane('workflows', 'waiting', 'Starts when the data model is checked');
+    return false;
+  };
+  if (!compiled || problems.length) return refuse(problems);
+  spec.roles = compiled.roles;
+  spec.chat = compiled.chat;
+  spec.shared = new Set(compiled.shared);
+  const why: string[] = [];
+  const entities: RawEntity[] = [];
+  for (const e of compiled.entities) {
+    const c = checkEntity(e);
+    if (c.ok) entities.push(c.entity);
+    else why.push(`${e.model}: ${c.why}`);
+  }
+  for (const e of entities) spec.entities.set(e.model, e);
+  const workflows: [string, RawWorkflow][] = [];
+  for (const [name, w] of Object.entries(compiled.workflows)) {
+    const c = checkWorkflow(w);
+    if (c.ok) workflows.push([name, c.workflow]);
+    else why.push(`${name}: ${c.why}`);
+  }
+  if (why.length) return refuse(why);
+  // shown as it is put: a short reveal, table by table, then file by file
+  const step = Math.min(60, Math.floor(600 / Math.max(1, entities.length + workflows.length)));
+  const pause = () => new Promise((r) => setTimeout(r, step));
+  for (const e of entities) {
+    emit({ type: 'spec.entity', op: 'put', model: e.model, entity: e, by: 'schema' });
+    lane('schema', 'working', `Preparing your schema — ${e.model}`);
+    await pause();
+  }
+  lane('schema', 'done', `${entities.length} tables · ready from your brief`);
+  for (const [name, w] of workflows) {
+    const key = workflowKey(w);
+    spec.workflows.set(key, w);
+    spec.files.set(key, `${name}.workflow.json`);
+    emit({ type: 'spec.workflow', op: 'put', key, workflow: w, by: 'workflows' });
+    lane('workflows', 'working', `Preparing your workflows — ${w.name ?? name}`);
+    await pause();
+  }
+  lane('workflows', 'done', `${workflows.length} workflow${workflows.length === 1 ? '' : 's'} · ready from your brief`);
+  schemaDone = true;
+  workflowsDone = true;
+  const missing = missingComponentFields(planned, spec.entities as never);
+  if (missing.length) log(`skeleton: components still without their fields: ${missing.join('; ')}`);
+  log(`skeleton: compiled ${entities.length} tables and ${workflows.length} workflow files in ${Date.now() - started} ms`);
+  emit({ type: 'note', text: `Data model and workflows compiled from the brief in ${((Date.now() - started) / 1000).toFixed(1)} s` });
+  return true;
+}
+
 async function main() {
   const a = parseArgs(process.argv.slice(2));
   setMaxCost(a.maxCost);
@@ -1246,7 +1370,11 @@ async function main() {
   // designing one. "Try another look" always gets a new one
   // the match is a judge call (9–24 s): it runs beside the data model, the workflows and the rules, which don't need
   // it; only the look and the screens' navigation wait for it
-  const prepared = (a.mode === 'build' ? matchAppLook(a.slug, brief) : Promise.resolve(null)).then((match) => {
+  // the Brief's own look, designed when its interview finished: used as it is while it still fits the Brief
+  const briefLook = a.mode === 'build' ? usableBriefLook(brief) : null;
+  const prepared = briefLook
+    ? Promise.resolve({ designLook: async () => applyBriefLook(a, briefLook), designSeed: briefLook.direction.seed as unknown as DesignSeed })
+    : (a.mode === 'build' || a.mode === 'prelook' ? matchAppLook(a.slug, brief) : Promise.resolve(null)).then((match) => {
     const reuse = match?.chosen ?? null;
     if (match?.considered) log(`app design library: ${reuse ? `reusing ${reuse.look.id} (${reuse.score}/10): ${reuse.why}` : `nothing reached the bar (closest ${match.closest}/10, ${match.considered} considered)`}`);
     const drawn = drawSeed(
@@ -1268,7 +1396,7 @@ async function main() {
       return agent;
     };
     const designLook = () => {
-      const source = designSource(match, a.mode === 'prove' ? 'build' : a.mode);
+      const source = designSource(match, a.mode === 'prove' || a.mode === 'prelook' ? 'build' : a.mode);
       writeDirection(a, designSeed, drawn.ids, dir, source, reuse ? { id: reuse.look.id, score: reuse.score } : undefined);
       emit({ type: 'spec.direction', ...dir, source });
       lane('look', 'working', reuse ? `Making a saved design its own — ${dir.summary.split(' · ')[0]}` : `Choosing the look — ${dir.summary.split(' · ')[0]}`);
@@ -1315,6 +1443,34 @@ async function main() {
   let plannerRun: Promise<void> = Promise.resolve();
   const rulesText = () => (spec.behaviours ? `\n\n<rules>\n${JSON.stringify({ rules: spec.behaviours.rules, calculations: spec.behaviours.calculations })}\n</rules>\nCarry out every rule that isn't marked unsupported.` : '');
   let screens: Agent | null = null;
+
+  // the look alone, when the interview finishes: stored in the Brief, so Approve finds it ready
+  if (a.mode === 'prelook') {
+    emit({ type: 'phase', phase: 'design', label: 'Choosing the look' });
+    await designLook();
+    if (!spec.look) {
+      emit({ type: 'error', message: 'The look agent stopped before setting a look', phase: 'design' });
+      process.exit(costStopped() ? 2 : 1);
+    }
+    const drawn = readJson(path.join(specDir(a), 'look.json')) as (BriefLook['direction'] & Record<string, unknown>) | null;
+    if (!drawn) fail('the look was set but its direction (look.json) is missing');
+    const out: BriefLook = {
+      key: lookKey(brief),
+      theme: spec.look.theme as Record<string, unknown>,
+      brand: spec.look.brand as Record<string, unknown> | undefined,
+      design: spec.look.design,
+      ...(spec.art ? { art: spec.art as unknown as Record<string, unknown> } : {}),
+      tokens: designTokens(ROOT, spec.look.design, spec.look.theme as { font?: string }),
+      direction: {
+        seed: drawn.seed, seedIds: drawn.seedIds, summary: drawn.summary, fromPerson: !!drawn.fromPerson, facets: drawn.facets ?? [],
+        source: drawn.source, ...(drawn.library ? { library: drawn.library } : {}),
+      },
+    };
+    writeFileSync(path.join(a.dir, 'look.out.json'), `${JSON.stringify(out, null, 2)}\n`);
+    log(`look for the brief: ${out.direction.source.kind} · ${out.direction.summary}`);
+    emit({ type: 'phase', phase: 'done', label: 'Done' });
+    process.exit(costStopped() ? 2 : 0);
+  }
 
   if (a.mode === 'look') {
     // "Try another look": the data model, workflows, screens and demo data stay as they are — and the Spec page,
@@ -1414,14 +1570,21 @@ async function main() {
     lane('check', 'waiting', 'Runs when everything is written');
 
     lookRun = designLook();
-    await run(schemaAgent, `${briefText}\n\n${contractText}${notes ? `\n\n${notes}` : ''}${componentsForSchema(planned)}\n\nDesign the data model now: put the contract's entities, then the supporting ones, then call done.`, 'schema');
-    await settleDataModel(a, brief, schemaAgent);
-    lane('schema', 'done', `${spec.entities.size} tables${schemaDone ? '' : ' (stopped early)'}`);
+    // the Brief's skeleton, compiled by the two generators: the data model and the workflows are ready at once, no agent
+    compiledPath = brief.skeleton === 1 && (await fromSkeleton(brief));
+    if (!compiledPath) {
+      await run(schemaAgent, `${briefText}\n\n${contractText}${notes ? `\n\n${notes}` : ''}${componentsForSchema(planned)}\n\nDesign the data model now: put the contract's entities, then the supporting ones, then call done.`, 'schema');
+      await settleDataModel(a, brief, schemaAgent);
+      lane('schema', 'done', `${spec.entities.size} tables${schemaDone ? '' : ' (stopped early)'}`);
 
-    lane('workflows', 'working', 'Starting from the finished data model');
-    const dataModel = `<data_model>\n${JSON.stringify(compactEntities())}\n</data_model>\nThe data model above is finished and checked: name its records and fields exactly as they are. Ask with need_field only for what a step must store that isn't there.`;
-    await run(workflowsAgent, `${briefText}\n\n${contractText}\n\n${dataModel}${notes ? `\n\n${notes}` : ''}\n\nWrite the workflow files now, then call done.`, 'workflows');
-    lane('workflows', 'done', `${spec.workflows.size} workflow${spec.workflows.size === 1 ? '' : 's'}${workflowsDone ? '' : ' (stopped early)'}`);
+      lane('workflows', 'working', 'Starting from the finished data model');
+      const dataModel = `<data_model>\n${JSON.stringify(compactEntities())}\n</data_model>\nThe data model above is finished and checked: name its records and fields exactly as they are. Ask with need_field only for what a step must store that isn't there.`;
+      await run(workflowsAgent, `${briefText}\n\n${contractText}\n\n${dataModel}${notes ? `\n\n${notes}` : ''}\n\nWrite the workflow files now, then call done.`, 'workflows');
+      lane('workflows', 'done', `${spec.workflows.size} workflow${spec.workflows.size === 1 ? '' : 's'}${workflowsDone ? '' : ' (stopped early)'}`);
+    } else {
+      // a fix the checker asks for later goes to the editor, which is shown the whole spec
+      editor.tools = uniqueTools([...schemaTools('editor'), ...workflowTools('editor'), doneTool(() => {})]);
+    }
 
     // the screens: planned from the data model and the workflows, beside the demo data and the check
     mergeNeeds();
@@ -1441,7 +1604,7 @@ async function main() {
     readSpec(a);
     emit({ type: 'spec.base', erd: baseTables(spec.roles.map((r) => r.name), !!spec.admin) });
     snapshot();
-    editor.tools = [...schemaTools('editor'), ...workflowTools('editor'), ...lookTools(a.slug, 'as approved'), ...screensTools(a, brief), doneTool(() => {})];
+    editor.tools = uniqueTools([...schemaTools('editor'), ...workflowTools('editor'), ...lookTools(a.slug, 'as approved'), ...screensTools(a, brief), doneTool(() => {})]);
     emit({ type: 'phase', phase: 'design', label: 'Making the change' });
     lane('schema', 'working', 'Reading your change');
     lane('workflows', 'working', 'Reading your change');
@@ -1496,6 +1659,14 @@ async function main() {
       if (!errors.length) errors = await proveLogic(a, round);
     }
     if (!errors.length) break;
+    // from the Brief's skeleton, the data model and workflows are the Brief's decisions: what the tests can't prove is
+    // listed for the person at once, never sent back to rework them (a round there only spent time and changed nothing)
+    if (compiledPath && errors.every(nonBlocking)) {
+      log(`not proven: ${errors.map((e) => e.message).join(' · ').slice(0, 600)}`);
+      writeProof(a, { unproven: errors.map((e) => ({ where: e.where, rule: e.rule, message: e.message })) });
+      lane('check', 'done', `${errors.length} thing${errors.length === 1 ? '' : 's'} not proven: listed for you`);
+      break;
+    }
     if (errors.every(nonBlocking)) safe = { entities: structuredClone(spec.entities), workflows: structuredClone(spec.workflows), needs: structuredClone(spec.needs), code: structuredClone(spec.code), errors, round };
     // a fix round that left exactly the same findings: another round is the same agents on the same findings (in the
     // measured runs it never changed a result), so when none of them blocks the app they're listed now, as they would
@@ -1542,7 +1713,11 @@ async function main() {
       process.exit(2);
     }
     const fixText = (xs: Issue[]) => `The checker (app:check) found these problems. Fix them with your tools — put the affected items again, whole — then call done.\n\n${issueList(xs)}${a.mode === 'build' ? rulesText() : ''}`;
-    if (a.mode === 'edit') {
+    if (compiledPath) {
+      lane('check', 'working', `Fixing ${errors.length} problem${errors.length === 1 ? '' : 's'} in the compiled spec`);
+      const current = `${briefText}\n\n<spec>\n${JSON.stringify({ roles: spec.roles, entities: [...spec.entities.values()], workflows: [...spec.workflows.values()] })}\n</spec>\n\nThis spec was compiled from the brief.`;
+      await run(editor, `${current}\n\n${fixText(errors)}`, `editor-fix-${round}`);
+    } else if (a.mode === 'edit') {
       lane('schema', 'working', 'Fixing what the checker found');
       await run(editor, fixText(errors), `editor-fix-${round}`);
       lane('schema', 'done', `${spec.entities.size} tables`);

@@ -168,7 +168,8 @@ export class ProjectsService implements OnModuleInit {
     const specs = jobs.filter((j) => j.kind === 'SPEC');
     const last = builds[0];
     const lastSpec = specs[0];
-    const newest = jobs[0];
+    // the look designed for the Brief says nothing about where the project is
+    const newest = jobs.find((j) => j.kind !== 'LOOK');
     const active = (j?: BuildJob) => !!j && (j.status === 'RUNNING' || j.status === 'QUEUED');
     const passed = builds.find((j) => j.status === 'PASSED');
     // Awake means the app answers on its port, not just that a build once passed.

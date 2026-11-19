@@ -61,7 +61,8 @@ export const JobKind = {
   SPEC: 'SPEC',
   BUILD: 'BUILD',
   CHANGE: 'CHANGE',
-  EXPLORE: 'EXPLORE'
+  EXPLORE: 'EXPLORE',
+  LOOK: 'LOOK'
 } as const
 
 export type JobKind = (typeof JobKind)[keyof typeof JobKind]
