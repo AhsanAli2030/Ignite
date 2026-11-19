@@ -385,9 +385,10 @@ describe('the interviewers’ tools on the Claude API', () => {
     expect(sent[0].tools.map((t: { name: string }) => t.name)).toEqual(['update_brief', 'ask', 'preview_answers']);
     for (const t of sent[0].tools) expect(t.input_schema.type).toBe('object');
     const ask = sent[0].tools[1].input_schema;
-    expect(ask.required).toEqual(['question', 'dimension', 'suggestions']);
+    expect(ask.required).toEqual(['question', 'dimension']);   // a number has no answers to send, so `suggestions` may be left out; nothing else is needed
     expect(ask.properties.dimension.enum.length).toBeGreaterThan(3);
-    expect(ask.properties.lead.type).toBe('array');
+    expect(JSON.stringify(ask.properties.lead)).toContain('"array"');   // an array, or null
+    expect(JSON.stringify(ask.properties.focus)).toContain('"null"');   // what may be left out may be null: a reply that sends one is not refused whole
     expect(Object.keys(ask.properties)).toEqual(expect.arrayContaining(['control', 'focus']));   // the control is in the schema, loose, and never required
   });
 
@@ -438,6 +439,16 @@ describe('the interviewers’ tools on the Claude API', () => {
     expect(answers[0].content).not.toContain('failed its input check');
     expect(events.filter((e) => e.type === 'ask')).toEqual([expect.objectContaining({ suggestions: ['Only staff', 'The guest too'] })]);
     expect('control' in events.find((e) => e.type === 'ask')!).toBe(false);
+  });
+
+  test.each(['app', 'site'] as const)('the %s interviewer: a number question with no `suggestions` and a null `focus`, `lead`, `label` and `about` is not refused whole: it goes out in one turn', async (kind) => {
+    const events: Record<string, unknown>[] = [];
+    const tools = make[kind]({ brief: briefs[kind]() as never, transcript: [], out: (e) => { events.push(e); }, log: () => undefined });
+    const asking = { lead: null, question: 'How long is a visit?', dimension: kind === 'app' ? 'rules' : 'pages', label: null, about: null, focus: null, control: { kind: 'number', min: 15, max: 90, step: 5, value: 45, unit: 'minutes' } };
+    const { client } = stub([say(reply([{ tool: 'ask', input: asking }], 'tool_use'))]);
+    const res = await runClaudeApi(run({ tools: [tools.updateBrief, tools.ask, tools.previewAnswers], done: () => tools.asked && tools.previewed }), client);
+    expect(res).toMatchObject({ ok: true, turns: 1 });   // refused whole, it would have been a second turn
+    expect(events).toEqual([{ type: 'ask', question: 'How long is a visit?', lead: [], dimension: asking.dimension, suggestions: [], details: [], label: '', about: '', control: expect.objectContaining({ kind: 'number' }) }]);
   });
 });
 

@@ -17,7 +17,7 @@ beforeEach(reset);
 
 const role = { key: 'desk', label: 'Front desk', description: 'Books patients in', staff: true };
 const patch = { type: 'brief.patch', path: 'roles.-', value: role };
-const ask = { type: 'ask', question: 'What must never happen?', dimension: 'rules', suggestions: ['A double booking', 'Decide for me', 'a', 'b', 'c'] };
+const ask = { type: 'ask', question: 'What must never happen?', dimension: 'rules', suggestions: ['A double booking', 'Decide for me', 'a', 'b', 'c', 'd'] };
 const usage = { type: 'usage', turns: 2, costUsd: 0.01, spend: [{ model: 'm', inputTokens: 1, outputTokens: 1 }] };
 
 describe('InterviewService.turn', () => {
@@ -41,8 +41,8 @@ describe('InterviewService.turn', () => {
     const { got, emit } = events();
     const msgOut = await w.svc().turn(w.project, emit);
     expect(got.map((e) => e.type)).toEqual(['brief.patch', 'coverage', 'question.done']);   // no lead: nothing is streamed
-    expect(got.at(-1)).toEqual({ type: 'question.done', id: 'm99', dimension: 'rules', suggestions: ['A double booking', 'Decide for me', 'a', 'b'], label: '', about: '', text: 'What must never happen?' });   // four at most
-    expect(w.created).toEqual([{ role: 'STUDIO', text: 'What must never happen?', dimension: 'rules', suggestions: ['A double booking', 'Decide for me', 'a', 'b'], label: null, about: null }]);
+    expect(got.at(-1)).toEqual({ type: 'question.done', id: 'm99', dimension: 'rules', suggestions: ['A double booking', 'Decide for me', 'a', 'b', 'c'], label: '', about: '', text: 'What must never happen?' });   // four answers at most, and a "Decide for me" one more
+    expect(w.created).toEqual([{ role: 'STUDIO', text: 'What must never happen?', dimension: 'rules', suggestions: ['A double booking', 'Decide for me', 'a', 'b', 'c'], label: null, about: null }]);
     expect(msgOut.id).toBe('m99');
     expect(briefSchema.parse(w.brief.data).roles).toEqual([role]);
     expect(w.brief.rev).toBe(1);   // one write

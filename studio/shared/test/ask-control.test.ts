@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { answerText, controlFault, controlOf, controlSaid, isQuestion, maxAnswers, readAskControl, readFocus, readPick, type AskControl } from '../src/ask-control';
+import { answerText, answersKept, controlFault, controlOf, controlSaid, isQuestion, maxAnswers, parseControl, readAskControl, readFocus, readPick, type AskControl } from '../src/ask-control';
 
 const abc = ['A', 'B', 'C'];
 const number: AskControl = { kind: 'number', min: 15, max: 90, step: 5, value: 45, unit: 'minutes' };
@@ -39,6 +39,46 @@ describe('a control and the answers it goes with', () => {
     expect(readAskControl({ ...number, unit: ' minutes ' }, [])).toEqual(number);
     expect(readAskControl({ kind: 'scale', at: 9 }, abc)).toBeNull();
     expect(readAskControl(undefined, abc)).toBeNull();
+  });
+});
+
+describe('"Decide for me" is counted one way', () => {
+  const decide = 'Decide for me';
+  test('a choice and a words take one more for it: the kind\'s most, plus one', () => {
+    expect(answersKept('choice', [...abc, 'D', decide])).toBe(5);
+    expect(answersKept('words', [...abc, decide])).toBe(4);
+    expect(answersKept('choice', [...abc, 'D'])).toBe(4);   // none among the labels: the most
+    expect(answersKept('choice', [...abc, 'D', ` ${decide.toUpperCase()} `])).toBe(5);   // however it is cased
+    for (const kind of ['confirm', 'multi', 'scale', 'number'] as const) expect(answersKept(kind, [decide])).toBe(maxAnswers(kind));   // the others have none
+  });
+  test('a choice of 4 and a words of 3 are valid with it', () => {
+    expect(controlFault({ kind: 'choice' }, ['A', 'B', 'C', 'D', decide])).toBeNull();
+    expect(controlFault({ kind: 'words' }, ['A', 'B', 'C', decide])).toBeNull();
+    expect(controlFault({ kind: 'choice' }, ['A', 'B', 'C', 'D', 'E', decide])).toBe('A choice has 2 to 4 answers; this has 5.');
+    expect(controlFault({ kind: 'words' }, ['A', 'B', 'C', 'D', decide])).toBe('Words has at most 3 answers to start from; this has 4.');
+  });
+  test('a confirm, a multi and a scale say why they have none, in words and not in a count', () => {
+    for (const [control, answers] of [[{ kind: 'confirm' }, ['Yes', 'No', decide]], [{ kind: 'multi', on: [] }, [...abc, decide]], [{ kind: 'scale', at: 1 }, [...abc, decide]], [{ kind: 'scale', at: 1 }, ['A', 'B', 'C', 'D', 'E', decide]]] as const) {
+      const fault = controlFault(control, [...answers]);
+      expect(fault).toBe(`A ${control.kind} has no "Decide for me": your own proposal is what it would pick, so leave it out.`);
+      expect(fault).not.toMatch(/\d/);
+    }
+  });
+});
+
+describe('a control sent as JSON text', () => {
+  test('text that holds JSON is the value it holds; anything that is not text is left alone', () => {
+    expect(parseControl('{"kind":"multi","on":[0,1]}')).toEqual({ value: { kind: 'multi', on: [0, 1] }, fault: null });
+    expect(parseControl({ kind: 'words' })).toEqual({ value: { kind: 'words' }, fault: null });
+    expect(parseControl(undefined)).toEqual({ value: undefined, fault: null });
+    expect(parseControl('"words"')).toEqual({ value: 'words', fault: null });   // JSON, though not a control: `controlFault` judges it
+  });
+  test('text that is not JSON is a fault that says so', () => {
+    for (const bad of ['multi', '{"kind":', '', "{kind: 'choice'}"]) {
+      const r = parseControl(bad);
+      expect(r.fault).toContain('not JSON');
+      expect(controlFault(r.value, abc)).toContain('kind is one of');   // and what is read of it is no control
+    }
   });
 });
 

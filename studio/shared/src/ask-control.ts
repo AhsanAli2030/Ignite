@@ -36,22 +36,37 @@ const num = (x: unknown): x is number => typeof x === 'number' && Number.isFinit
 const between = (n: number, lo: number, hi: number) => n >= lo && n <= hi;
 
 /**
+ * The control the model sent, as the value to read. The model's other JSON fields are text (`value_json`), so it may send the control as JSON text too: text that
+ * parses is the value it holds (`controlFault` then judges that); text that does not is a fault, in words for the model. Anything that is not text is the value as it is.
+ */
+export function parseControl(raw: unknown): { value: unknown; fault: string | null } {
+  if (typeof raw !== 'string') return { value: raw, fault: null };
+  try {
+    return { value: JSON.parse(raw), fault: null };
+  } catch {
+    return { value: null, fault: 'The control is text that is not JSON: send it as an object with a `kind`, such as {"kind":"choice"}.' };
+  }
+}
+
+/**
  * The first rule `raw` breaks as the control of a question with these suggestions, as a sentence the model can act on; null when it is a control and keeps
- * them all. `suggestions`: the question's, as sent (a "Decide for me" among them is not counted as an answer).
+ * them all. `suggestions`: the question's, as sent. A "Decide for me" among them is not counted as an answer; only a choice and a words take one (`answersKept`).
  */
 export function controlFault(raw: unknown, suggestions: string[]): string | null {
   const L = CONTROL_LIMITS, n = suggestions.filter((s) => !isDecide(s)).length, c = raw as Record<string, unknown> | null;
   if (!c || typeof c !== 'object' || !ASK_KINDS.includes(c.kind as AskKind)) return `The control's kind is one of ${ASK_KINDS.join(', ')}.`;
+  // on these three Studio's own proposal (the yes, `on`, `at`) is already showing, and Send takes it: a "Decide for me" has nothing left to decide
+  if (['confirm', 'multi', 'scale'].includes(c.kind as string) && suggestions.some(isDecide)) return `A ${c.kind} has no "Decide for me": your own proposal is what it would pick, so leave it out.`;
   switch (c.kind as AskKind) {
     case 'choice': return between(n, L.choiceMin, L.choiceMax) ? null : `A choice has ${L.choiceMin} to ${L.choiceMax} answers; this has ${n}.`;
-    case 'confirm': return n === 2 && suggestions.length === 2 ? null : 'A confirm has exactly 2 answers, the yes first, and no "Decide for me".';
+    case 'confirm': return n === 2 ? null : `A confirm has exactly 2 answers, the yes first; this has ${n}.`;
     case 'multi': {
-      if (!between(n, L.multiMin, L.multiMax) || n !== suggestions.length) return `A multi has ${L.multiMin} to ${L.multiMax} answers and no "Decide for me"; this has ${suggestions.length}.`;
+      if (!between(n, L.multiMin, L.multiMax)) return `A multi has ${L.multiMin} to ${L.multiMax} answers; this has ${n}.`;
       const on = c.on;
       return Array.isArray(on) && on.every((i) => whole(i) && between(i, 0, n - 1)) && new Set(on).size === on.length ? null : '`on` lists the answers you propose, each index once, from 0.';
     }
     case 'scale':
-      if (!between(n, L.scaleMin, L.scaleMax) || n !== suggestions.length) return `A scale has ${L.scaleMin} to ${L.scaleMax} stops in order and no "Decide for me"; this has ${suggestions.length}.`;
+      if (!between(n, L.scaleMin, L.scaleMax)) return `A scale has ${L.scaleMin} to ${L.scaleMax} stops in order; this has ${n}.`;
       return whole(c.at) && between(c.at, 0, n - 1) ? null : '`at` is the index of the stop you would pick, from 0.';
     case 'number': {
       if (suggestions.length) return 'A number has no answers: its range is the control.';
@@ -134,6 +149,14 @@ export function readPick(raw: unknown): AnswerPick | null {
 export function maxAnswers(kind: AskKind): number {
   const L = CONTROL_LIMITS;
   return { choice: L.choiceMax, confirm: 2, multi: L.multiMax, scale: L.scaleMax, words: L.wordsMax, number: 0 }[kind];
+}
+
+/**
+ * How many of these labels a question of this kind keeps: the kind's most, and one more when it is a choice or a words and a "Decide for me" is among the labels (the
+ * other kinds have none). The one count that the limit, the interviewer's cut and the API's cut all use, so a question is not valid in one and cut in another.
+ */
+export function answersKept(kind: AskKind, labels: string[]): number {
+  return maxAnswers(kind) + ((kind === 'choice' || kind === 'words') && labels.some(isDecide) ? 1 : 0);
 }
 
 /**

@@ -2,7 +2,7 @@ import type { Message as MessageRow } from '../prisma/client';
 import { Prisma } from '../prisma/client';
 import type { PrismaService } from '../prisma/prisma.service';
 import { saveTurn } from './interview-error';
-import { ASK_KINDS, ASK_LIMITS, NOTE_MAX, STORED_LEAD_LINES, answerText, cleanAsk, controlOf, maxAnswers, readAskControl, readAskDetails, readAskLead, readEffects, readFocus, sayable, thoughtSayable, type AnswerEffects, type AnswerPick, type AskControl, type AskKind, type BriefPatch, type InterviewEvent } from './shared';
+import { ASK_KINDS, ASK_LIMITS, NOTE_MAX, STORED_LEAD_LINES, answerText, answersKept, cleanAsk, controlOf, readAskControl, readAskDetails, readAskLead, readEffects, readFocus, sayable, thoughtSayable, type AnswerEffects, type AnswerPick, type AskControl, type AskKind, type BriefPatch, type InterviewEvent } from './shared';
 
 /** Streams the lead word by word, as the interview page shows Studio saying it. */
 export async function streamQuestion(emit: (e: InterviewEvent) => void, text: string) {
@@ -50,14 +50,16 @@ function fitLead(raw: unknown): unknown {
 }
 
 /**
- * The `ask` line's pieces, kept to what the page can show: as many suggestions as the control's kind keeps (a choice four, a multi six; none named is a choice), `details`
+ * The `ask` line's pieces, kept to what the page can show: as many suggestions as the control's kind keeps (a choice four, a multi six; none named is a choice; a choice
+ * and a words one more for a "Decide for me", see `answersKept`), `details`
  * one per suggestion, a lead of at most three lines. The control is read against the suggestions kept (`control` and `focus` are read as unknown: the interviewer
  * prints them only when it has them), and is left out when it does not read.
  */
 export function askedOf<D extends string>(e: Record<string, unknown>, question: string, dimension: D): Asked<D> {
   const given = (e.control as { kind?: unknown } | null | undefined)?.kind;
   const kind: AskKind = ASK_KINDS.includes(given as AskKind) ? (given as AskKind) : 'choice';
-  const suggestions = Array.isArray(e.suggestions) ? (e.suggestions as string[]).slice(0, maxAnswers(kind)) : [];
+  const listed = Array.isArray(e.suggestions) ? (e.suggestions as string[]) : [];
+  const suggestions = listed.slice(0, answersKept(kind, listed));
   const details = readAskDetails(Array.isArray(e.details) ? e.details.slice(0, suggestions.length) : e.details, suggestions.length);
   const control = readAskControl(e.control, suggestions) ?? (suggestions.length ? null : { kind: 'words' as const });
   const focus = readFocus(e.focus, question);
@@ -114,9 +116,13 @@ export type Picked = { option: number; applied: BriefPatch[] } | { options: numb
  * the answer replies to is the latest STUDIO message and `pick.message`, the answer's words are that message's suggestion as written (an option) or
  * `answerText` of the pick (a multi's options), its stored effects have a set for it (for a multi, for every option picked), and the brief takes that set
  * (`write`: a conflict, a refusal or a busy brief makes it not apply, which is no error). A multi's sets are joined in ascending order of option and written in one write: all
- * or nothing. Then the patches are emitted at once, flagged `saved` (the brief has them already), and the message's effects are cleared, so a retry of a turn that failed does not
- * apply them twice. "None of these" (`options: []`) is a pick that writes nothing; a `value` is one that applies nothing. Returns what was applied, or null: the answer is then read as typed, as it always was.
- * `rows`: the project's messages in order, the answer (the person's last message) last.
+ * or nothing.
+ *
+ * The order is what keeps a pick from applying twice: the message's effects are cleared first (the set is claimed), then the set is written, and only when the write has
+ * succeeded are the patches emitted, flagged `saved` (the brief has them already). So a failure at any step leaves the brief holding the set at most once: a clear that fails
+ * throws before anything is written; a write that fails puts the effects back (best effort: a failure to put them back is logged, and they stay cleared) and the answer is read
+ * as typed. "None of these" (`options: []`) is a pick that writes nothing; a `value` is one that applies nothing. Returns what was applied, or null: the answer is then read as
+ * typed, as it always was. `rows`: the project's messages in order, the answer (the person's last message) last.
  */
 export async function applyPick(
   db: Pick<PrismaService, 'message'>, rows: (Pick<MessageRow, 'id' | 'role' | 'text' | 'suggestions' | 'effects'> & { control?: unknown })[], pick: AnswerPick | null,
@@ -132,14 +138,19 @@ export async function applyPick(
   const sets = readEffects(question.effects, suggestions.length), chosen = ('options' in made ? made.options : [made.option]).map((i) => sets?.[i]);
   if (chosen.some((set) => !set)) return null;
   const picked: Picked = { ...made, applied: chosen.flat() as BriefPatch[] };
+  await db.message.update({ where: { id: question.id }, data: { effects: Prisma.DbNull } });   // claimed: from here a retry finds no effects to apply
   try {
     await write(picked.applied);
   } catch (e) {
     log((e as Error).message);
+    try {
+      await db.message.update({ where: { id: question.id }, data: { effects: question.effects as Prisma.InputJsonValue } });   // nothing was written: they are still the question's
+    } catch (back) {
+      log(`the effects of message ${question.id} could not be put back: ${(back as Error).message}`);
+    }
     return null;
   }
   for (const p of picked.applied) emit({ type: 'brief.patch', ...p, saved: true });   // the brief has them: a page that joins the run reads it so, and does not apply them again
-  await db.message.update({ where: { id: question.id }, data: { effects: Prisma.DbNull } });
   return picked;
 }
 

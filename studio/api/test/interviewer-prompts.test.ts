@@ -5,7 +5,7 @@ import { context as appContext, interviewTools as appTools } from '../../builder
 import { context as siteContext, interviewTools as siteTools } from '../../builder/src/site/interviewer';
 import { BRIEFS } from '../../web/src/lib/mock/studio/fixtures';
 import { SITES } from '../../web/src/lib/mock/studio/site/fixtures';
-import { APPROVE_AT, ASK_LIMITS, NOTE_MAX, briefReady, coverage, emptyBrief, emptySiteBrief, overLimit } from '../src/studio/shared';
+import { APPROVE_AT, ASK_KINDS, ASK_LIMITS, CONTROL_LIMITS, NOTE_MAX, briefReady, controlFault, coverage, emptyBrief, emptySiteBrief, overLimit, type AskKind } from '../src/studio/shared';
 
 type ToolsIn = Parameters<typeof appTools>[0];
 
@@ -40,13 +40,13 @@ describe.each([
 
   test('its ask tool takes a label and what the question is about, both optional, and prints them with the question', () => {
     const text = builder(source);
-    expect(text).toContain('label: z.string().optional(), about: z.string().optional()');
+    expect(text).toContain('label: z.string().nullish(), about: z.string().nullish()');
     expect(text).toMatch(/out\(\{ type: 'ask', question: question\.trim\(\), lead, dimension, suggestions: [^}]*details: [^}]*label: label \?\? '', about: about \?\? '', \.\.\.\(sent \? \{ control: sent \} : \{\}\), \.\.\.\(focused \? \{ focus: focused \} : \{\}\) \}\)/);
   });
 
   test('its ask tool takes a control and a focus, both loose or optional: a control of the wrong shape must reach the handler, not fail the schema that refuses a whole reply', () => {
     const text = builder(source);
-    expect(text).toContain('control: z.unknown().optional(), focus: z.string().optional()');
+    expect(text).toContain('control: z.unknown().optional(), focus: z.string().nullish()');
     expect(text).not.toMatch(/control: z\.(object|union|discriminatedUnion)/);
   });
 
@@ -65,6 +65,100 @@ test('the website prompt shows an open question as the object it is, in its one 
   const text = builder('prompt/site/interviewer.md');
   expect(text).toContain('{"text": "The address for the Visit page", "label": "The Visit address?", "about": "page:visit"}');
   expect(text).not.toContain('("The address for the Visit page")');
+});
+
+/**
+ * What the model is shown of the controls (the tool descriptions and the prompts) is held to the rules the tools enforce: a model copies an example, so an example that
+ * breaks a rule sends the model back, and a second copy turns the question into another kind. Every JSON control example in all four texts is read with `controlFault`.
+ */
+const controlExamples = (text: string) => [...text.matchAll(/\{\s*"kind"\s*:/g)].map((m) => {
+  let depth = 0, end = -1;
+  for (let i = m.index!; i < text.length && end < 0; i++) {
+    if (text[i] === '{') depth++;
+    else if (text[i] === '}' && --depth === 0) end = i;
+  }
+  return JSON.parse(text.slice(m.index!, end + 1)) as Record<string, unknown>;   // a broken example fails here
+});
+/** A list of answers as long as the example needs: the kind's own least, or enough for its `on` and `at`. */
+const answersFor = (c: Record<string, unknown>) => {
+  const need = c.kind === 'choice' ? 3 : c.kind === 'confirm' ? 2 : c.kind === 'multi' ? Math.max(2, ...(c.on as number[]).map((i) => i + 1)) : c.kind === 'scale' ? Math.max(3, (c.at as number) + 1) : 0;
+  return Array.from({ length: need }, (_, i) => `Answer ${i + 1}`);
+};
+const askText = (make: (o: ToolsIn) => unknown) => ((make({ brief: emptyBrief() as never, transcript: [], out: () => undefined, log: () => undefined }) as { ask: { description: string } }).ask.description);
+
+describe.each([
+  ['the app interviewer’s ask description', () => askText(appTools)],
+  ['the website interviewer’s ask description', () => askText(siteTools as never)],
+  ['the app prompt', () => builder('prompt/interviewer.md')],
+  ['the website prompt', () => builder('prompt/site/interviewer.md')],
+])('every control example in %s', (_, text) => {
+  test('keeps the rules of its own kind: each is a control, with answers to fit it', () => {
+    const found = controlExamples(text());
+    expect(new Set(found.map((c) => c.kind))).toEqual(new Set(ASK_KINDS));   // all six are shown, so the check has something to read
+    for (const c of found) expect(controlFault(c, answersFor(c)), JSON.stringify(c)).toBeNull();
+  });
+
+  test('has marks of at most the words a mark may have, whether inside a number or beside it', () => {
+    const marks = [...text().matchAll(/\{\s*"at"\s*:\s*(\d+)\s*,\s*"label"\s*:\s*"([^"]*)"\s*\}/g)];
+    expect(marks.length).toBeGreaterThan(0);
+    for (const [, at, label] of marks) {
+      expect(controlFault({ kind: 'number', min: 0, max: 200, step: 1, value: 0, unit: 'units', marks: [{ at: Number(at), label }] }, []), label).toBeNull();
+      expect(label.split(/\s+/).length).toBeLessThanOrEqual(CONTROL_LIMITS.markWords);
+    }
+  });
+});
+
+describe.each([
+  ['the app prompt', 'prompt/interviewer.md'],
+  ['the website prompt', 'prompt/site/interviewer.md'],
+])('%s teaches how to choose the control', (_, prompt) => {
+  const section = () => builder(prompt).split('\n## ').find((x) => x.startsWith('Choose the control'))!;
+
+  test('it checks the six kinds in an order, the first match winning, before any answer is written', () => {
+    const text = section();
+    expect(text).toContain('Decide it before you write the answers, in this order; the first that matches wins:');
+    const order = (['number', 'confirm', 'multi', 'scale', 'words', 'choice'] as AskKind[]).map((k, i) => new RegExp(`^${i + 1}\\. .*\`${k}\``, 'm'));
+    const at = order.map((re) => text.search(re));
+    expect(at.every((n) => n >= 0)).toBe(true);
+    expect(at).toEqual([...at].sort((a, b) => a - b));
+  });
+
+  test('it checks the lazy choice with the four plain sentences, and a choice is right only when none holds', () => {
+    const text = section();
+    for (const sentence of ['Answers that differ only by an amount are a `number`.', 'Answers that could all be true together are a `multi`.', 'Answers that run from less to more are a `scale`.', 'Answers that are "Yes…" and "No…" are a `confirm`.', 'A `choice` is right only when none of these is true.']) expect(text).toContain(sentence);
+  });
+
+  test('it shows each kind as a whole question with its answers, and says it is no quota', () => {
+    const text = section();
+    for (const kind of ASK_KINDS) expect(text).toMatch(new RegExp(`^- \`\\{"kind":"${kind}"[^\\n]*"[^\\n]*\\?"`, 'm'));   // the example, then a question in quotes
+    expect(text).toContain('three `choice` questions in a row is a sign to look again at the next question\'s shape');
+    expect(text).toContain('It is not a quota: a question takes the control that fits it.');
+  });
+});
+
+test('the app prompt names beside each kind of question the control it usually takes', () => {
+  const text = builder('prompt/interviewer.md');
+  const list = text.slice(text.indexOf('- Vary the kind of question'), text.indexOf('- **One question per turn.**'));
+  for (const line of ['confirm a proposal, `confirm`', 'choose between real options, `choice`', 'propose several things, `multi`', 'how firm or how often, `scale`', 'walk through a scenario, `words` or a `choice` of what happens next', 'quantify, `number`']) expect(list).toContain(line);
+});
+
+test('the website prompt gives one rule for a fact and one for a proposal, and every line agrees: a fact is `words` with one answer to start from, a proposal of several things is a `multi`', () => {
+  const text = builder('prompt/site/interviewer.md');
+  expect(text).not.toContain('a proposal in the lead');
+  expect(text).not.toContain('are a choice too');
+  expect(text).not.toContain('"Skip it"');
+  expect(text).toContain('it is a `words` question and its one answer to start from is "I\'ll add it in review"');
+  expect(text).toContain('A fact only the person has is always `words`.');
+  expect(text).toContain('a proposal to react to (the pages as a `multi`, each on)');
+  expect(text.split('\n').find((l) => l.startsWith('- `{"kind":"choice"}`'))).not.toContain('fact');   // a choice has 2 to 4 answers: a fact is never one
+  for (const prompt of [text, builder('prompt/interviewer.md')]) expect(prompt).not.toMatch(/proposal[^.\n]* in the lead/);
+});
+
+test('the app prompt’s wrap-up is a `words` question, with "Review the brief" and one or two likely additions as its answers to start from, never a `multi`', () => {
+  const text = builder('prompt/interviewer.md');
+  const wrap = text.slice(text.indexOf('## Wrapping up'), text.indexOf('## Two examples'));
+  expect(wrap).toContain('The control is `words`, never a `multi`: its answers to start from are "Review the brief" (exactly those words: the page opens the brief for it) and one or two likely additions');
+  expect(wrap).not.toContain('Suggestions: "Review the brief"');
 });
 
 /**
@@ -432,7 +526,7 @@ describe.each([
       expect(asks(t.events)).toEqual([{ type: 'ask', question: 'Which?', lead: [], dimension, suggestions: ['A', 'B', 'C'], details: [null, null, null], label: '', about: '' }]);
     }
     const first = await call(tools.ask, { question: 'Which?', dimension, suggestions: opts('Yes', 'Decide for me'), control: { kind: 'confirm' } });   // 2 answers, but one is not an answer
-    expect(say(first)).toContain('A confirm has exactly 2 answers');
+    expect(say(first)).toContain('A confirm has no "Decide for me": your own proposal is what it would pick, so leave it out.');
     expect(events).toEqual([]);
   });
 
@@ -476,6 +570,84 @@ describe.each([
       expect(asks(events)[0].focus).toBe(kept);
       expect('focus' in asks(events)[0]).toBe(kept !== undefined);
     }
+  });
+
+  test('a control sent as JSON text is read as the object it holds: its kind, its `on` and `at` moved to the kept answers, its numbers; a fault names the rule, not a missing kind', async () => {
+    const six = opts('A', 'B', 'C', 'D', 'E', 'F');
+    const one = setup();   // a multi of 6 read as a choice would be sent back for 6 answers
+    expect((await call(one.tools.ask, { question: 'Which?', dimension, suggestions: six, control: '{"kind":"multi","on":[5,0]}' })).isError).toBeUndefined();
+    expect(asks(one.events)[0]).toMatchObject({ suggestions: ['A', 'B', 'C', 'D', 'E', 'F'], control: { kind: 'multi', on: [0, 5] } });
+    const two = setup();
+    await call(two.tools.ask, { question: 'Which?', dimension, suggestions: opts('A', ' ', 'B', 'C'), control: '{"kind":"scale","at":3}' });
+    expect(control(two.events)).toEqual({ kind: 'scale', at: 2 });
+    const three = setup();
+    await call(three.tools.ask, { question: 'How long?', dimension, suggestions: [], control: '{"kind":"number","min":15,"max":90,"step":5,"value":45,"unit":"minutes","marks":[{"at":30,"label":"Half hour"}]}' });
+    expect(control(three.events)).toMatchObject({ kind: 'number', unit: 'minutes', marks: [{ at: 30, label: 'Half hour' }] });
+    const four = setup();
+    const first = await call(four.tools.ask, { question: 'Which?', dimension, suggestions: opts('A', 'B', 'C'), control: '{"kind":"scale","at":9}' });
+    expect(say(first)).toContain('`at` is the index of the stop you would pick');
+    expect(say(first)).not.toContain('kind is one of');
+  });
+
+  test('a control sent as text that is not JSON is sent back once, saying so, and the same call again goes through with no control', async () => {
+    for (const bad of ['multi', '{"kind":"multi"', "{kind: 'choice'}"]) {
+      const { tools, events } = setup();
+      const call3 = { question: 'Which?', dimension, suggestions: opts('A', 'B', 'C'), control: bad };
+      const first = await call(tools.ask, call3);
+      expect(first.isError).toBe(true);
+      expect(say(first)).toContain('not JSON');
+      expect(events).toEqual([]);
+      expect((await call(tools.ask, call3)).isError).toBeUndefined();
+      expect('control' in asks(events)[0]).toBe(false);
+    }
+  });
+
+  test('the ask tool asks for a control as an object, not as text', () => {
+    const asking = (setup().tools.ask as unknown as { description: string }).description;
+    expect(asking).toContain('an object with a `kind`');
+    expect(asking).not.toContain('as JSON');
+  });
+
+  test('a "Decide for me" is one more on a choice and a words, as the control counts it: nothing is sent back, and it keeps its place, its second line and its preview', async () => {
+    const decide = { label: 'Decide for me', detail: 'Studio picks one' };
+    const choice = setup();
+    const four = [{ label: 'A', detail: 'The first' }, { label: 'B' }, { label: 'C' }, { label: 'D' }, decide];
+    const r = await call(choice.tools.ask, { question: 'Which?', dimension, suggestions: four, control: { kind: 'choice' } });
+    expect(r.isError).toBeUndefined();
+    expect(asks(choice.events)[0]).toMatchObject({ suggestions: ['A', 'B', 'C', 'D', 'Decide for me'], details: ['The first', null, null, null, 'Studio picks one'], control: { kind: 'choice' } });
+    await call(choice.tools.previewAnswers, { effects: [{ suggestion: 4, patches: [patches[0]] }] });
+    expect((choice.events.find((e) => e.type === 'effects')?.effects as unknown[])[4]).not.toBeNull();   // its preview is kept
+    const words = setup();
+    expect((await call(words.tools.ask, { question: 'Say more?', dimension, suggestions: [...opts('A', 'B', 'C'), decide], control: { kind: 'words' } })).isError).toBeUndefined();
+    expect(asks(words.events)[0]).toMatchObject({ suggestions: ['A', 'B', 'C', 'Decide for me'], control: { kind: 'words' } });
+    const over = setup();   // one answer too many is still sent back, saying what is kept
+    expect(say(await call(over.tools.ask, { question: 'Which?', dimension, suggestions: [...opts('A', 'B', 'C', 'D', 'E'), decide], control: { kind: 'choice' } }))).toBe('There are 6 answers; give at most 4 and a "Decide for me".');
+  });
+
+  test('a confirm, a multi and a scale have no "Decide for me": sent back once, in words and not a count, and the second call drops the control, not the question', async () => {
+    for (const [kind, answers] of [[{ kind: 'confirm' }, opts('Yes', 'Decide for me')], [{ kind: 'multi', on: [0] }, opts('A', 'B', 'Decide for me')], [{ kind: 'scale', at: 0 }, opts('A', 'B', 'C', 'Decide for me')]] as const) {
+      const { tools, events } = setup();
+      const bad = { question: 'Which?', dimension, suggestions: answers, control: kind };
+      const first = await call(tools.ask, bad);
+      expect(say(first)).toContain(`A ${kind.kind} has no "Decide for me": your own proposal is what it would pick, so leave it out.`);
+      expect(events).toEqual([]);
+      expect((await call(tools.ask, bad)).isError).toBeUndefined();
+      expect('control' in asks(events)[0]).toBe(false);
+    }
+  });
+
+  test('what the model may leave out it may also send as null: the schema takes a number with no `suggestions`, and `lead`, `label`, `about`, `focus` and a `detail` as null', async () => {
+    const { tools, events } = setup();
+    const schema = (tools.ask as unknown as { schema: { safeParse: (x: unknown) => { success: boolean; data?: never } } }).schema;
+    const number = schema.safeParse({ question: 'How long?', dimension, control: { kind: 'number', min: 15, max: 90, step: 5, value: 45, unit: 'minutes' } });
+    expect(number.success).toBe(true);
+    await call(tools.ask, number.data);
+    expect(asks(events)[0]).toMatchObject({ suggestions: [], details: [], control: { kind: 'number' } });
+    const nulls = schema.safeParse({ lead: null, question: 'Which one?', dimension, suggestions: [{ label: 'A', detail: null }, { label: 'B' }], label: null, about: null, control: { kind: 'choice' }, focus: null });
+    expect(nulls.success).toBe(true);
+    const other = setup();
+    await call(other.tools.ask, nulls.data);
+    expect(asks(other.events)).toEqual([{ type: 'ask', question: 'Which one?', lead: [], dimension, suggestions: ['A', 'B'], details: [null, null], label: '', about: '', control: { kind: 'choice' } }]);
   });
 
   test('the ask tool tells the model the six kinds', () => {
@@ -719,6 +891,17 @@ describe('the app interviewer’s closing line', () => {
     for (let i = 0; i < 3; i++) await call(tools.ask, withAnswers);
     await call(tools.previewAnswers, { effects: [{ suggestion: 0, patches: [{ path: 'rules.-', value_json: JSON.stringify({ text: 'x', kind: 'validation' }) }] }] });
     expect(events.find((e) => e.type === 'effects')?.effects).toEqual([null]);
+  });
+
+  test('the wrap-up as the prompt asks for it, a `words` question with the chip and likely additions as its answers, passes every closing-line check', async () => {
+    const asking = { ...wrap, suggestions: opts('Review the brief', 'Add a photo option', 'Add a waiting list'), control: { kind: 'words' } };
+    const { tools, events } = setup(ready());
+    expect((await call(tools.ask, asking)).isError).toBeUndefined();   // 3 answers: words keeps 3, and no "Decide for me" to count
+    expect(events).toEqual([expect.objectContaining({ type: 'ask', suggestions: ['Review the brief', 'Add a photo option', 'Add a waiting list'], control: { kind: 'words' } })]);
+    const below3 = setup();   // below the line it is still a wrap-up, and still sent back
+    expect(say(await call(below3.tools.ask, asking))).toContain('The brief is not ready to review yet');
+    expect(below3.events).toEqual([]);
+    expect((await call(tools.previewAnswers, { effects: [{ suggestion: 1, patches: [{ path: 'rules.-', value_json: JSON.stringify({ text: 'x', kind: 'validation' }) }] }] })).isError).toBeUndefined();
   });
 
   test('a brief that can be approved wraps up as before, with the chip', async () => {

@@ -3,7 +3,7 @@
  * and each piece has a limit so the page reads like a person talking, not a form. These limits and readers are the one place that
  * decides it: the builder tells the model, the API checks what it sent, and the page keeps its line short with the same numbers.
  */
-import { maxAnswers, type AskKind } from './ask-control';
+import { answersKept, isDecide, maxAnswers, type AskKind } from './ask-control';
 
 export const ASK_LIMITS = { leadLines: 1, leadWords: 20, questionWords: 14, suggestionsMax: 4, labelWords: 8, detailWords: 16, noteWords: 8 } as const;
 /** How many lead lines a stored message may hold: a question from before the limit came down to one still shows what it said. */
@@ -66,14 +66,15 @@ const wordCount = (s: string) => s.split(/\s+/).filter(Boolean).length;
 
 /** The first limit a question breaks, as a sentence the model can act on ("The question is 31 words; ask it in at most 14."); `null` when it is within all of them. `kind`: the control it is answered with. */
 export function overLimit(piece: { lead?: string[]; question: string; suggestions: { label: string; detail?: string }[] }, kind?: AskKind): string | null {
-  const L = ASK_LIMITS, most = kind ? maxAnswers(kind) : L.suggestionsMax;   // a question's kind says how many answers it may have (a multi 6, a scale 5); with none it is a choice's 4
+  // a question's kind says how many answers it may have (a multi 6, a scale 5; with none it is a choice, 4), and a "Decide for me" is one more on a choice and a words (`answersKept`)
+  const L = ASK_LIMITS, labels = piece.suggestions.map((s) => s.label), most = answersKept(kind ?? 'choice', labels), plain = maxAnswers(kind ?? 'choice');
   const lead = piece.lead ?? [];
   if (lead.length > L.leadLines) return `The lead is ${lead.length} lines; say it in at most ${L.leadLines}.`;
   for (const [i, line] of lead.entries()) {
     if (wordCount(line) > L.leadWords) return `Lead line ${i + 1} is ${wordCount(line)} words; say it in at most ${L.leadWords}.`;
   }
   if (wordCount(piece.question) > L.questionWords) return `The question is ${wordCount(piece.question)} words; ask it in at most ${L.questionWords}.`;
-  if (piece.suggestions.length > most) return `There are ${piece.suggestions.length} answers; give at most ${most}.`;
+  if (labels.length > most) return `There are ${labels.length} answers; give at most ${plain}${most > plain ? ' and a "Decide for me"' : labels.some(isDecide) ? ', and no "Decide for me": this kind has none' : ''}.`;
   for (const [i, s] of piece.suggestions.entries()) {
     if (wordCount(s.label) > L.labelWords) return `Answer ${i + 1} is ${wordCount(s.label)} words; label it in at most ${L.labelWords}.`;
     if (s.detail && wordCount(s.detail) > L.detailWords) return `The detail of answer ${i + 1} is ${wordCount(s.detail)} words; say it in at most ${L.detailWords}.`;

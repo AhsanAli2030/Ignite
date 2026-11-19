@@ -76,11 +76,12 @@ export type ProjectView = {
   picture?: TilePicture | null;
 };
 
-/** The opening question when Claude can't write one: about the business, not the software. */
+/** The opening question when Claude can't write one: about the business, not the software. It is open-ended, so it is stored as `words`: the page draws the composer, with the answers to start from. */
 export const FIRST_QUESTION = {
   text: 'Tell me a little about the business behind this: who runs it, roughly how big is it, and how is this handled today?',
   dimension: 'purpose',
   suggestions: ['A small team, on spreadsheets and email today', 'A growing business, outgrowing our current tool', 'I’m building it for a client'],
+  control: { kind: 'words' as const },
 };
 
 @Injectable()

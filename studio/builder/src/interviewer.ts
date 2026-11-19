@@ -15,7 +15,8 @@
  * `note` is on the first patch of an update_brief that gave one: a few words saying what was written down. A question comes in pieces (`lead`:
  * short lines before it; `suggestions`: the labels of the answers, and `details` their second lines, null for none; `control`: how the person answers, one of the six
  * kinds of studio-shared `ask-control`, and `focus`: the words of the question it turns on, each only when there is one). The model gives `on` and `at` as indexes into its own
- * list of answers: they are moved to the answers that were kept. A control that breaks a rule is sent back once, then dropped (the page guesses; with no answers it is `words`).
+ * list of answers: they are moved to the answers that were kept (`answersKept`: the kind's most, and one more for a "Decide for me" on a choice or a words). A control comes as an
+ * object, or as JSON text of one (`parseControl`; text that is not JSON is a fault). A control that breaks a rule is sent back once, then dropped (the page guesses; with no answers it is `words`).
  * After `ask` the model calls preview_answers once: for each suggestion, the patches it would make if the person sent that suggestion as written
  * (checked here against the brief as it stands, so each is applied as written when the suggestion is picked): {type:'effects', effects: (BriefPatch[] | null)[]}.
  * After a `multi` every answer needs its set and each patch must stand alone (an append, or a removal by its words): sent back once, then {type:'effects', effects: []}.
@@ -35,7 +36,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
-import { APPROVE_AT, ASK_KINDS, ASK_LIMITS, CONTROL_LIMITS, DEPTH_QUESTIONS, DIMENSIONS, NOTE_MAX, applyPatch, briefReady, controlFault, controlOf, controlSaid, heldTwins, briefSchema, coverage, keepDepth, lint, maxAnswers, overLimit, previewEffects, questionsLeft, readAskControl, readFocus, readJsonField, sayable, stageOf, type AskControl, type AskKind, type Brief, type BriefPatch, type DimensionKey, type Resolved } from 'studio-shared';
+import { APPROVE_AT, ASK_KINDS, ASK_LIMITS, CONTROL_LIMITS, DEPTH_QUESTIONS, DIMENSIONS, NOTE_MAX, answersKept, applyPatch, briefReady, controlFault, controlOf, controlSaid, heldTwins, briefSchema, coverage, keepDepth, lint, maxAnswers, overLimit, parseControl, previewEffects, questionsLeft, readAskControl, readFocus, readJsonField, sayable, stageOf, type AskControl, type AskKind, type Brief, type BriefPatch, type DimensionKey, type Resolved } from 'studio-shared';
 import { authProblem } from './auth.ts';
 import { engineFor, engineTool, toolPatch } from './engine.ts';
 import { modelProblem } from './models.ts';
@@ -172,15 +173,17 @@ function editContext(brief: Brief, version: number, transcript: Line[], change: 
   ].filter(Boolean).join('\n\n');
 }
 
-/** The kind of control the model named: one of the six, else a choice (what the page draws when it cannot read a control). */
-const kindOf = (raw: unknown): AskKind => ASK_KINDS.find((k) => k === (raw as { kind?: unknown } | null)?.kind) ?? 'choice';
+/** The kind of control the model named (as an object, or as JSON text of one): one of the six, else a choice (what the page draws when it cannot read a control). */
+const kindOf = (raw: unknown): AskKind => ASK_KINDS.find((k) => k === (parseControl(raw).value as { kind?: unknown } | null)?.kind) ?? 'choice';
 
 /**
  * The control the model sent, read against the answers that were kept (`kept`: each with its index in the model's own list of `given` answers). The model gives `on` and
  * `at` as indexes into that list; they are moved to the places of the kept answers. An `on` entry whose answer was dropped goes; an `at` whose answer was dropped is a fault.
  * `fault`: the first rule it breaks, in words for the model; `control`: what the page gets when it breaks none.
  */
-function readControl(raw: unknown, given: number, kept: { t: string; i: number }[]): { control: AskControl | null; fault: string | null } {
+function readControl(sent: unknown, given: number, kept: { t: string; i: number }[]): { control: AskControl | null; fault: string | null } {
+  const { value: raw, fault: unreadable } = parseControl(sent);   // a control sent as JSON text is read as the object it holds; text that is no JSON is a fault
+  if (unreadable) return { control: null, fault: unreadable };
   const c = raw as { kind?: unknown; on?: unknown; at?: unknown } | null;
   // -1: the answer was dropped; NaN: not an index of the model's list (controlFault refuses it)
   const place = (i: unknown) => (typeof i === 'number' && Number.isInteger(i) && i >= 0 && i < given ? kept.findIndex((k) => k.i === i) : NaN);
@@ -269,10 +272,12 @@ export function interviewTools(o: { brief: Brief; transcript: Line[]; out: (e: R
 
   const ask = engineTool(
     'ask',
-    `Finish the turn: the one next question, written in pieces. \`lead\` (optional): ${ASK_LIMITS.leadLines} short line of at most ${ASK_LIMITS.leadWords} words, said before the question (what you just wrote down, the case, or what you propose). \`question\`: one sentence of at most ${ASK_LIMITS.questionWords} words, about one topic. The \`dimension\` it is about. \`control\`, always: how the person answers, as JSON with a \`kind\`: {"kind":"choice"} pick one of 2–${ASK_LIMITS.suggestionsMax} answers; {"kind":"confirm"} yes or no, exactly 2 answers, the yes first; {"kind":"multi","on":[0,2]} any of 2–${maxAnswers('multi')} answers, \`on\` the indexes (from 0) of the ones you propose; {"kind":"scale","at":1} ${CONTROL_LIMITS.scaleMin}–${maxAnswers('scale')} answers in order, least to most, \`at\` the index of the one you would pick; {"kind":"number","min":15,"max":90,"step":5,"value":45,"unit":"minutes"} a quantity, no answers, \`value\` on a step, \`unit\` at most ${CONTROL_LIMITS.unitWords} words, optionally "marks":[{"at":30,"label":"Half an hour"}] (at most ${CONTROL_LIMITS.marksMax}); {"kind":"words"} the person types, 0–${maxAnswers('words')} answers to start from. \`suggestions\`: the answers, ready to send, each a \`label\` of at most ${ASK_LIMITS.labelWords} words and, only when it helps, a \`detail\` (a second line of at most ${ASK_LIMITS.detailWords} words saying what the answer means). \`focus\` (optional): 1–${CONTROL_LIMITS.focusWords} words that occur in the question, the ones it turns on. Plain words, no preamble. Also its \`label\`: 2–5 words ending in "?", what the map says beside the screen it is about ("Who hears about changes?"), and what it is \`about\`: page:<screen key>, role:<role key> or rec:<record key> (leave it out when it is about none of them).`,
+    `Finish the turn: the one next question, written in pieces. \`lead\` (optional): ${ASK_LIMITS.leadLines} short line of at most ${ASK_LIMITS.leadWords} words, said before the question (what you just wrote down, the case, or what you propose). \`question\`: one sentence of at most ${ASK_LIMITS.questionWords} words, about one topic. The \`dimension\` it is about. \`control\`, always: how the person answers, an object with a \`kind\`: {"kind":"choice"} pick one of 2–${ASK_LIMITS.suggestionsMax} answers; {"kind":"confirm"} yes or no, exactly 2 answers, the yes first; {"kind":"multi","on":[0,2]} any of 2–${maxAnswers('multi')} answers, \`on\` the indexes (from 0) of the ones you propose; {"kind":"scale","at":1} ${CONTROL_LIMITS.scaleMin}–${maxAnswers('scale')} answers in order, least to most, \`at\` the index of the one you would pick; {"kind":"number","min":15,"max":90,"step":5,"value":45,"unit":"minutes","marks":[{"at":30,"label":"Half hour"}]} a quantity, no answers, \`value\` on a step, \`unit\` at most ${CONTROL_LIMITS.unitWords} words, \`marks\` optional (at most ${CONTROL_LIMITS.marksMax}, each label at most ${CONTROL_LIMITS.markWords} words); {"kind":"words"} the person types, 0–${maxAnswers('words')} answers to start from. A choice or words may also end with a "Decide for me", one more than its most. \`suggestions\`: the answers, ready to send, each a \`label\` of at most ${ASK_LIMITS.labelWords} words and, only when it helps, a \`detail\` (a second line of at most ${ASK_LIMITS.detailWords} words saying what the answer means). \`focus\` (optional): 1–${CONTROL_LIMITS.focusWords} words that occur in the question, the ones it turns on. Plain words, no preamble. Also its \`label\`: 2–5 words ending in "?", what the map says beside the screen it is about ("Who hears about changes?"), and what it is \`about\`: page:<screen key>, role:<role key> or rec:<record key> (leave it out when it is about none of them).`,
     // `control` is loose on purpose: a call that fails its schema is refused whole, which would skip "sent back once, then accepted"; the handler checks it (`readControl`).
-    { lead: z.array(z.string()).optional(), question: z.string(), dimension: z.enum(DIMENSION_KEYS), suggestions: z.array(z.object({ label: z.string(), detail: z.string().optional() })), label: z.string().optional(), about: z.string().optional(), control: z.unknown().optional(), focus: z.string().optional() },
-    async ({ lead: leadIn, question, dimension, suggestions, label, about, control, focus }) => {
+    // What a model may leave out it may also send as null: `suggestions` (a number has none), `lead`, `label`, `about`, `focus`, a `detail`. A call that fails its schema is refused whole.
+    { lead: z.array(z.string()).nullish(), question: z.string(), dimension: z.enum(DIMENSION_KEYS), suggestions: z.array(z.object({ label: z.string(), detail: z.string().nullish() })).nullish(), label: z.string().nullish(), about: z.string().nullish(), control: z.unknown().optional(), focus: z.string().nullish() },
+    async ({ lead: leadIn, question, dimension, suggestions: suggestionsIn, label: labelIn, about: aboutIn, control, focus }) => {
+      const suggestions = (suggestionsIn ?? []).map((s) => ({ label: s.label, ...(s.detail ? { detail: s.detail } : {}) })), label = labelIn ?? undefined, about = aboutIn ?? undefined;
       // The last update_brief changed nothing (every patch refused): the question closes the brief, so asked now it would leave what the answer told us unrecorded. Sent back
       // once, so the model corrects update_brief first; a second ask goes through whatever happened, because a turn always ends.
       if (!asked && updateRefused && !updateSentBack) {
@@ -304,14 +309,15 @@ export function interviewTools(o: { brief: Brief; transcript: Line[]; out: (e: R
       }
       // The answers that are kept (what the kind allows) and the control that goes with them. A control that breaks a rule is sent back once, naming it, before anything is
       // recorded; a second one is dropped (the page guesses), so a turn always ends. No control and no answers is `words`: the composer is the control.
-      let kept = suggestions.flatMap((s, i) => { const t = s.label.trim(); return t && (ready || t.toLowerCase() !== REVIEW_CHIP.toLowerCase()) ? [{ t, d: s.detail?.trim() || null, i }] : []; }).slice(0, maxAnswers(kind));
+      const listed = suggestions.flatMap((s, i) => { const t = s.label.trim(); return t && (ready || t.toLowerCase() !== REVIEW_CHIP.toLowerCase()) ? [{ t, d: s.detail?.trim() || null, i }] : []; });
+      let kept = listed.slice(0, answersKept(kind, listed.map((k) => k.t)));
       const read = control == null ? null : readControl(control, suggestions.length, kept);
       if (!asked && read?.fault && !controlRejected) {
         controlRejected = true;
         return { content: [{ type: 'text', text: `${read.fault} Call ask again with a control that keeps that rule.` }], isError: true };
       }
       let sent = read?.control ?? null;
-      if (read && !sent) kept = kept.slice(0, maxAnswers('choice'));   // dropped: the page draws a choice, which keeps what a choice keeps
+      if (read && !sent) kept = kept.slice(0, answersKept('choice', kept.map((k) => k.t)));   // dropped: the page draws a choice, which keeps what a choice keeps
       if (!sent && !kept.length) sent = { kind: 'words' };
       const took: string[] = [];
       if (!asked && question.trim()) {

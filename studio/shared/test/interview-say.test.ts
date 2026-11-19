@@ -113,5 +113,17 @@ describe('the answers a kind of question may have', () => {
     expect(overLimit(ask({ suggestions: six }), 'scale')).toBe('There are 6 answers; give at most 5.');
     expect(overLimit(ask({ suggestions: six.slice(0, 1) }), 'number')).toBe('There are 1 answers; give at most 0.');
   });
+
+  test('a "Decide for me" is one more on a choice and a words, as the control says: the limit counts it the way the control does', () => {
+    const labelled = (...labels: string[]) => labels.map((label) => ({ label }));
+    const four = ['a', 'b', 'c', 'd'];
+    expect(overLimit(ask({ suggestions: labelled(...four, 'Decide for me') }), 'choice')).toBeNull();
+    expect(overLimit(ask({ suggestions: labelled('a', 'b', 'c', 'Decide for me') }), 'words')).toBeNull();
+    expect(overLimit(ask({ suggestions: labelled(...four, 'Decide for me') }))).toBeNull();   // no kind is a choice
+    expect(overLimit(ask({ suggestions: labelled(...four, 'e', 'Decide for me') }), 'choice')).toBe('There are 6 answers; give at most 4 and a "Decide for me".');
+    expect(overLimit(ask({ suggestions: labelled(...four, 'Decide for me') }), 'multi')).toBeNull();   // a multi holds six; its own rule says it has no "Decide for me"
+    expect(overLimit(ask({ suggestions: labelled('a', 'b', 'c', 'd', 'e', 'Decide for me') }), 'scale')).toBe('There are 6 answers; give at most 5, and no "Decide for me": this kind has none.');   // a scale takes none
+    expect(overLimit(ask({ suggestions: labelled('Yes', 'No', 'Decide for me') }), 'confirm')).toBe('There are 3 answers; give at most 2, and no "Decide for me": this kind has none.');   // the model is not told to drop an answer
+  });
 });
 

@@ -214,7 +214,7 @@ describe('a picked suggestion', () => {
     expect(types(got)).not.toContain('brief.patch');
     expect(w.brief.rev).toBe(0);
     expect((run.started[0].input as { picked?: unknown }).picked).toBeUndefined();
-    expect(w.effects.m3).toBeUndefined();   // not cleared: the message's effects are untouched
+    expect(w.effects.m3).toEqual(stale);   // claimed, then put back as they were when the write was refused: the message's effects are what they were
   });
 
   test('a pick applies only the latest STUDIO message’s effects: the old run’s effects land on its own, older message and are never applied', async () => {
