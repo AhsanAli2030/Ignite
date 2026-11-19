@@ -446,6 +446,8 @@ test.describe('a perch in a scroller', () => {
     expect((await request.post(`${MOCK}/jobs/${was}/cancel`)).ok()).toBe(true);
     expect((await request.post(`${MOCK}/jobs/${was}/retry`)).status()).toBe(201);
     await expect(making(page), 'the new run is making its first page').toHaveAttribute('data-node', 'today', { timeout: 30_000 });
+    // a wrong glide starts on the tick that sees the new run and moves the map on the frames after it: the paused line naming Today is drawn by that same tick (a glide would be under way by now)
+    await expect(line, 'the line is the new run\'s, with its first page out of view').toContainText(/Building Today/, { timeout: 10_000 });
     expect(await map.evaluate((el) => el.scrollTop), 'the map stayed where it was (the wheel\'s own 1 px may still have been running)').toBeLessThanOrEqual(2);
     await expect(followSwitch(page), 'and the pause is still the person’s').toHaveAttribute('aria-checked', 'false');
   });
