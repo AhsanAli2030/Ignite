@@ -71,10 +71,36 @@ export interface BodySize {
   peek?: number;
 }
 
+/**
+ * The colours a body glows in, by role. `KILN_HEAT` is Kiln's orange: a body made without a `Heat` wears it. It lives here, not in `floating.ts`,
+ * because this file imports three.js only as types: Home's glass reads it without pulling three.js in.
+ */
+export interface Heat {
+  /** 6 stops, cold to white-hot. */
+  ramp: readonly string[];
+  /** The glow disc's centre and middle (its alphas are in code). */
+  glow: readonly [string, string];
+  /** The sparks. */
+  spark: string;
+  /** The warm panel under the body that the glaze and the glass reflect. */
+  bounce: string;
+  /** Gather's glass (and Home's): the four stops of its ramp, `uC0..uC3`. */
+  glass: readonly [string, string, string, string];
+}
+export const KILN_HEAT: Heat = {
+  ramp: ['#5c2810', '#a8431a', '#e0631a', '#ff8a1f', '#ffb020', '#fff3d1'],
+  glow: ['#ff8a1f', '#ff5a00'],
+  spark: '#ffa040',
+  bounce: '#ff8a4c',
+  glass: ['#5a1606', '#ff5a00', '#ffb020', '#fff3d1'],
+};
+
 export interface CreatureBody {
   /** What goes in the scene: the middle of the body at its origin, +y up, +z toward the viewer. */
   readonly object: Object3D;
   readonly size: BodySize;
+  /** The colours it glows in; the stage draws the glow, the sparks and the reflections in them (default: `KILN_HEAT`). */
+  readonly heat?: Heat;
   /** Draw one frame (move the object, repaint the face, set the heat). Called each frame it is on screen. */
   draw(frame: BodyFrame): void;
   /** The page is on the light theme (true) or the dark one. Optional: a body that reads on both ignores it. */

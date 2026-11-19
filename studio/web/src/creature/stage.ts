@@ -4,9 +4,9 @@
  * chunk, so three.js is not in the first load.
  */
 import * as THREE from 'three';
-import type { BodyFrame, CreatureBody, CreatureName } from './body';
+import { KILN_HEAT, type BodyFrame, type CreatureBody, type CreatureName, type Heat } from './body';
 import { BODIES } from './bodies';
-import { disc } from './floating';
+import { disc, glowDisc } from './floating';
 import { clamp, hash, reduced } from './math';
 import { BODY_PX, BOX } from './place';
 
@@ -18,7 +18,8 @@ const N_SPARK = 14;
 /** Where things are in the box, in CSS px from its top-left: the middle of the shadow on the perch's edge, the middle of the body, and px per world unit. `peek`: how many px from the top of the body its eyes are seen through. */
 export interface Layout { ground: number; bodyY: number; unit: number; bodyW: number; bodyH: number; peek: number }
 
-export const named = (name: CreatureName): CreatureBody => BODIES[name]();
+export const named = (name: CreatureName, heat?: Heat): CreatureBody => BODIES[name](heat);
+const heatOf = (b: CreatureBody): Heat => b.heat ?? KILN_HEAT;
 
 export function createStage(first: CreatureBody, on: { lost(): void; restored(): void }) {
   const canvas = document.createElement('canvas');
@@ -34,22 +35,22 @@ export function createStage(first: CreatureBody, on: { lost(): void; restored():
   const hemi = new THREE.HemisphereLight(0xdfe3ee, 0x55514c, .8), key = new THREE.DirectionalLight(0xfff4e6, 2.1), rim = new THREE.DirectionalLight(0xc8d4ff, 2.4);
   key.position.set(-3, 5, 6); rim.position.set(4, 3, -5); scene.add(hemi, key, rim);
 
-  // what the glaze and the glass reflect: a dim room with a soft window, a cool edge behind and a warm bounce from below
-  const env = () => {
+  // what the glaze and the glass reflect: a dim room with a soft window, a cool edge behind and a bounce from below in the heat's colour
+  const env = (h: Heat) => {
     const s = new THREE.Scene(); s.add(new THREE.Mesh(new THREE.BoxGeometry(24, 24, 24), new THREE.MeshBasicMaterial({ color: 0x0b0b0d, side: THREE.BackSide })));
     const panel = (w: number, h: number, col: string, k: number, pos: [number, number, number]) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ color: new THREE.Color(col).multiplyScalar(k), side: THREE.DoubleSide })); m.position.set(...pos); m.lookAt(0, 0, 0); s.add(m); };
-    panel(5, 3, '#ffffff', 3.2, [-6, 8, 3]); panel(3, 8, '#cfd6e6', 3, [8, 2, -3]); panel(6, 2, '#ff8a4c', 1.2, [0, -7, 3]);
+    panel(5, 3, '#ffffff', 3.2, [-6, 8, 3]); panel(3, 8, '#cfd6e6', 3, [8, 2, -3]); panel(6, 2, h.bounce, 1.2, [0, -7, 3]);
     const pm = new THREE.PMREMGenerator(renderer), tex = pm.fromScene(s, .04).texture; pm.dispose(); return tex;
   };
-  scene.environment = env();
+  scene.environment = env(heatOf(first));
 
   const SHADOW = disc([[0, 'rgba(0,0,0,.9)'], [.55, 'rgba(0,0,0,.35)'], [1, 'rgba(0,0,0,0)']]);
-  const GLOW = disc([[0, 'rgba(255,138,31,.9)'], [.4, 'rgba(255,90,0,.32)'], [1, 'rgba(255,90,0,0)']]);
+  let glow = glowDisc(heatOf(first));
   const flat = (tex: THREE.Texture) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, toneMapped: false })); m.rotation.x = -Math.PI / 2; scene.add(m); return m; };
-  const shadow = flat(SHADOW), floor = flat(GLOW);
-  const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: GLOW, transparent: true, depthWrite: false, toneMapped: false })); scene.add(halo);
+  const shadow = flat(SHADOW), floor = flat(glow);
+  const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: glow, transparent: true, depthWrite: false, toneMapped: false })); scene.add(halo);
   const sparkPos = new Float32Array(N_SPARK * 3), sparkGeo = new THREE.BufferGeometry(); sparkGeo.setAttribute('position', new THREE.BufferAttribute(sparkPos, 3));
-  const sparks = new THREE.Points(sparkGeo, new THREE.PointsMaterial({ color: 0xffa040, size: .075, transparent: true, depthWrite: false, toneMapped: false })); sparks.frustumCulled = false; scene.add(sparks);
+  const sparks = new THREE.Points(sparkGeo, new THREE.PointsMaterial({ color: heatOf(first).spark, size: .075, transparent: true, depthWrite: false, toneMapped: false })); sparks.frustumCulled = false; scene.add(sparks);
 
   let body = first, light = false, lost = false;
   const layout: Layout = { ground: 0, bodyY: 0, unit: 1, bodyW: 0, bodyH: BODY_PX, peek: BODY_PX };
@@ -75,14 +76,24 @@ export function createStage(first: CreatureBody, on: { lost(): void; restored():
   scene.add(body.object); fit(); relight();
 
   canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); lost = true; on.lost(); });
-  canvas.addEventListener('webglcontextrestored', () => { scene.environment = env(); lost = false; on.restored(); });
+  canvas.addEventListener('webglcontextrestored', () => { scene.environment = env(heatOf(body)); lost = false; on.restored(); });
 
   return {
     canvas, layout,
     get body() { return body; },
     get lost() { return lost; },
     /** Swaps the body in place: the same frame is drawn with the new body next. The old one is freed. */
-    setBody(next: CreatureBody) { scene.remove(body.object); body.dispose(); body = next; scene.add(body.object); fit(); relight(); },
+    setBody(next: CreatureBody) {
+      const was = heatOf(body), now = heatOf(next);
+      scene.remove(body.object); body.dispose(); body = next; scene.add(body.object);
+      if (now !== was) {   // another heat: its glow, its sparks and its bounce
+        glow.dispose(); glow = glowDisc(now);
+        for (const m of [floor.material, halo.material]) { m.map = glow; m.needsUpdate = true; }
+        (sparks.material as THREE.PointsMaterial).color.set(now.spark);
+        scene.environment?.dispose(); scene.environment = env(now);
+      }
+      fit(); relight();
+    },
     setLight(isLight: boolean) { if (isLight !== light) { light = isLight; relight(); } },
     /** `sunk`: it is behind its perch's edge, and the contact shadow is not drawn. */
     draw(f: BodyFrame, sunk = false) {
@@ -108,7 +119,7 @@ export function createStage(first: CreatureBody, on: { lost(): void; restored():
     dispose() {
       if (lost) return;   // a lost context took its resources with it: freeing them again only warns
       body.dispose();
-      [SHADOW, GLOW].forEach((t) => t.dispose());
+      [SHADOW, glow].forEach((t) => t.dispose());
       sparkGeo.dispose(); renderer.dispose(); renderer.forceContextLoss();
     },
   };

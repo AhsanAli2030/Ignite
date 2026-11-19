@@ -61,3 +61,42 @@ export async function delayChunks(page: Page, ms = 3000) {
   });
   return { held: () => held };
 }
+
+/**
+ * The colour a clip of the page is drawn in: of its pixels that are coloured (HSL saturation .3 or more, lightness .25 to .92: not the page's greys, its
+ * shadow or its white-hot), `n` is how many, and `share` the fraction in each hue family. The shot is decoded on a canvas of a page of its own (as film-kit.ts `luma` does).
+ */
+export async function hotHues(page: Page, clip: { x: number; y: number; width: number; height: number }) {
+  const shot = await page.screenshot({ clip });
+  const scratch = await page.context().newPage();
+  try {
+    await scratch.setContent('<canvas id="c"></canvas>');
+    return await scratch.evaluate(async (b64) => {
+      const img = new Image();
+      img.src = 'data:image/png;base64,' + b64;
+      await img.decode();
+      const c = document.getElementById('c') as HTMLCanvasElement;
+      c.width = img.naturalWidth; c.height = img.naturalHeight;
+      const g = c.getContext('2d', { willReadFrequently: true })!;
+      g.drawImage(img, 0, 0);
+      const px = g.getImageData(0, 0, c.width, c.height).data;
+      const count = { orange: 0, aqua: 0, blue: 0, violet: 0 };
+      let n = 0;
+      for (let i = 0; i < px.length; i += 4) {
+        const r = px[i] / 255, gr = px[i + 1] / 255, b = px[i + 2] / 255;
+        const hi = Math.max(r, gr, b), lo = Math.min(r, gr, b), l = (hi + lo) / 2, d = hi - lo;
+        if (d === 0 || d / (1 - Math.abs(2 * l - 1)) < .3 || l < .25 || l > .92) continue;
+        n++;
+        const h = 60 * (hi === r ? ((gr - b) / d + 6) % 6 : hi === gr ? (b - r) / d + 2 : (r - gr) / d + 4);
+        if (h < 60 || h >= 330) count.orange++;
+        else if (h >= 160 && h < 200) count.aqua++;
+        else if (h >= 200 && h < 235) count.blue++;
+        else if (h >= 235 && h < 300) count.violet++;
+      }
+      const share = (k: number) => (n ? k / n : 0);
+      return { n, share: { orange: share(count.orange), aqua: share(count.aqua), blue: share(count.blue), violet: share(count.violet) } };
+    }, shot.toString('base64'));
+  } finally {
+    await scratch.close();
+  }
+}
