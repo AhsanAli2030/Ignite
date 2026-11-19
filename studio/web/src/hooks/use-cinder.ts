@@ -2,6 +2,7 @@
 
 import { useLayoutEffect, useSyncExternalStore } from 'react';
 import type { CreatureLive } from '@/creature';
+import type { CreatureName } from '@/creature/body';
 import { onCharacter, readCharacter, type Character } from '@/lib/studio/character';
 import { makeCharacter } from './character';
 
@@ -62,6 +63,7 @@ const backToCinder = () => {
   const hidden = character.current().el.hidden;
   character.swap(cinder);
   cinder.el.hidden = hidden;
+  cinder.el.style.opacity = '';   // Cinder was holding a place hidden while the creature loaded (see `useCinder`): swap does nothing when Cinder is already the current body
   notify();
 };
 
@@ -81,14 +83,23 @@ export function useCinder(home: string, opts?: { only?: 'cinder' }): CinderApi |
     const c = character ??= makeCharacter(k);
     live = c.api;
     const skip = skipsCreature(only);
-    if (skip) c.swap(k);   // a page that wants Cinder takes it back from the creature
+    if (skip) { c.swap(k); k.el.style.opacity = ''; }   // a page that wants Cinder takes it back from the creature (and from a stand-in's hold: swap does nothing when Cinder is already current)
     c.api.homeSelector = home;
     c.current().el.hidden = false;
     if (!first && c.current() === k && !k.state().perch?.isConnected) void k.home();   // back from another page: its old perch is gone (a perch a view just gave it stays)
     notify();
     let off = false, raf = 0;
     if (!skip && !gaveUp && c.current() === k) {
-      import('@/creature').then(({ live: gather }) => gather({ home, onUnavailable: backToCinder })).then(async (made) => {
+      // Cinder holds the place while the creature loads, but not in view: this is another character's room, and an orange Cinder would flash in it. Opacity, not `hidden`: Cinder's loop shows a hidden layer again (hooks/character.ts).
+      // `swap` clears it when the creature takes over; where the creature cannot be drawn, Cinder shows (below, and `backToCinder`).
+      k.el.style.opacity = '0';
+      // the creature is made in the body of the character the person chose, from its first frame: it is not Gather first and dressed after
+      const start = readCharacter();
+      const first: CreatureName = start === 'cinder' ? 'gather' : start;   // (not Cinder here: `skip` is false)
+      Promise.all([import('@/creature'), import('@/components/studio/characters/body-of')]).then(([{ live: gather }, { bodyOf }]) => {
+        const make = bodyOf(first);
+        return gather({ home, creature: () => { wearing = first; return make(); }, onUnavailable: backToCinder });   // `wearing` when the body is made: a creature that is already there (or loading) keeps the body it has
+      }).then(async (made) => {
         creature = made;
         follow();
         made.el.hidden = true;
@@ -102,6 +113,7 @@ export function useCinder(home: string, opts?: { only?: 'cinder' }): CinderApi |
         raf = requestAnimationFrame(hand);
       }, (e: unknown) => {   // it could not be drawn: Cinder stays
         gaveUp = true;
+        k.el.style.opacity = '';   // and shows
         if ((e as Error | null)?.name !== 'CreatureUnavailable') console.warn('The creature failed to start; Cinder stays.', e);   // not "no WebGL": a bug
       });
     }
