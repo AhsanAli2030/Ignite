@@ -131,3 +131,40 @@ test("in another character's room Cinder never stands in", async ({ page, contex
   expect(await own.locator(CINDER).evaluate((el) => getComputedStyle(el).opacity)).toBe('1');
   expect(await shown(own, CREATURE)).toBe(false);
 });
+
+test("a page that mounted with Cinder takes the creature when another tab chooses another character", async ({ page, context }) => {
+  await page.addInitScript(() => localStorage.setItem('studio-character', 'cinder'));
+  await page.goto('/');
+  await isShown(page, CINDER);
+  expect(await shown(page, CREATURE)).toBe(false);
+  const other = await context.newPage();
+  await other.addInitScript((v) => localStorage.setItem('auth-storage', v), SIGNED_IN);
+  await other.goto('/');
+  await other.evaluate(() => localStorage.setItem('studio-character', 'gather'));
+  await expect.poll(() => palette(page)).toBe('gather');   // the room turns aqua...
+  await isShown(page, CREATURE, 30_000);   // ...and the creature takes the place, with no reload
+  expect(await shown(page, CINDER)).toBe(false);
+  // and back to Cinder, then to Gather again: the creature is made already, and is handed the place
+  await other.evaluate(() => localStorage.setItem('studio-character', 'cinder'));
+  await isShown(page, CINDER);
+  await other.evaluate(() => localStorage.setItem('studio-character', 'gather'));
+  await isShown(page, CREATURE, 30_000);
+  expect(await shown(page, CINDER)).toBe(false);
+});
+
+test("the stand-in does not speak while it holds the place for the creature", async ({ page }) => {
+  // every line said is kept: a tag of Kiln's (`k-cinder-says`) that was ever added to the page, whenever it was taken away again
+  await page.addInitScript(() => {
+    const w = window as unknown as { __says: string[] };
+    w.__says = [];
+    new MutationObserver((ms) => ms.forEach((m) => m.addedNodes.forEach((n) => { if (n instanceof HTMLElement && n.matches('[data-cinder-says]')) w.__says.push(n.textContent ?? ''); }))).observe(document, { childList: true, subtree: true });
+  });
+  const hold = await delayChunks(page, 4000);
+  await page.goto('/');
+  await expect.poll(() => hold.held(), { timeout: 20_000 }).toBeGreaterThan(0);
+  await expect(page.locator('.s-home-aside[data-news]')).toBeAttached({ timeout: 15_000 });   // Home has news to say: Gather says it 1.2 s after (home-aside.tsx)
+  await page.waitForTimeout(2500);
+  expect(await shown(page, CREATURE)).toBe(false);   // still the stand-in's time
+  expect(await page.evaluate(() => (window as unknown as { __says: string[] }).__says)).toEqual([]);
+  await isShown(page, CREATURE, 30_000);
+});

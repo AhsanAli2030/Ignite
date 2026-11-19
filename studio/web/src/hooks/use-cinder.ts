@@ -62,6 +62,7 @@ const follow = () => {
  */
 const holdPlace = (k: KilnCinderLive, held: boolean) => {
   k.el.style.opacity = held ? '0' : '';
+  character?.hold(held);
   const hit = k.el.querySelector<HTMLElement>('.k-cinder-live__hit');
   if (hit) hit.style.pointerEvents = held ? 'none' : 'auto';
 };
@@ -98,17 +99,19 @@ export function useCinder(home: string, opts?: { only?: 'cinder' }): CinderApi |
     c.current().el.hidden = false;
     if (!first && c.current() === k && !k.state().perch?.isConnected) void k.home();   // back from another page: its old perch is gone (a perch a view just gave it stays)
     notify();
-    let off = false, raf = 0;
-    if (!skip && !gaveUp && c.current() === k) {
+    let off = false, raf = 0, loading = false;
+    const load = () => {
+      if (loading) return;   // (a creature on its way, or one being handed the place, is not started again)
+      loading = true;
       // Cinder holds the place while the creature loads, but not in view: this is another character's room, and an orange Cinder would flash in it. Opacity, not `hidden`: Cinder's loop shows a hidden layer again (hooks/character.ts).
       // `swap` clears it when the creature takes over; where the creature cannot be drawn, Cinder shows (below, and `backToCinder`).
       holdPlace(k, true);
       // the creature is made in the body of the character the person chose, from its first frame: it is not Gather first and dressed after
       const start = readCharacter();
-      const first: CreatureName = start === 'cinder' ? 'gather' : start;   // (not Cinder here: `skip` is false)
+      const startBody: CreatureName = start === 'cinder' ? 'gather' : start;   // (not Cinder here: it is not loaded for Cinder)
       Promise.all([import('@/creature'), import('@/components/studio/characters/body-of')]).then(([{ live: gather }, { bodyOf }]) => {
-        const make = bodyOf(first);
-        return gather({ home, creature: () => { wearing = first; return make(); }, onUnavailable: backToCinder });   // `wearing` when the body is made: a creature that is already there (or loading) keeps the body it has
+        const make = bodyOf(startBody);
+        return gather({ home, creature: () => { wearing = startBody; return make(); }, onUnavailable: backToCinder });   // `wearing` when the body is made: a creature that is already there (or loading) keeps the body it has
       }).then(async (made) => {
         creature = made;
         follow();
@@ -116,20 +119,22 @@ export function useCinder(home: string, opts?: { only?: 'cinder' }): CinderApi |
         await dress(made).catch(() => {});   // (a body that cannot be made: it stays as it is)
         if (off) return;
         const hand = () => {   // it takes over when nothing has Cinder in its hand
-          if (gaveUp || readCharacter() === 'cinder') return;   // it was lost for good while Cinder was held: the dead creature is not swapped in; Cinder was chosen while it loaded: nor is it
+          if (gaveUp || readCharacter() === 'cinder') { loading = false; return; }   // it was lost for good while Cinder was held: the dead creature is not swapped in; Cinder was chosen while it loaded: nor is it
           if (c.current().state().pressed) { raf = requestAnimationFrame(hand); return; }
-          c.swap(made); notify();
+          c.swap(made); loading = false; notify();
         };
         raf = requestAnimationFrame(hand);
       }, (e: unknown) => {   // it could not be drawn: Cinder stays
-        gaveUp = true;
+        gaveUp = true; loading = false;
         holdPlace(k, false);   // and shows
         if ((e as Error | null)?.name !== 'CreatureUnavailable') console.warn('The creature failed to start; Cinder stays.', e);   // not "no WebGL": a bug
       });
-    }
+    };
+    if (!skip && !gaveUp && c.current() === k) load();
     // the person chose Cinder (on /characters in another tab) while this page shows the creature: it gives way to Cinder. (Another body: `follow`.)
+    // One who chose another while this page shows Cinder (it mounted with Cinder chosen): the creature loads, and takes Cinder's place.
     const chosen = onCharacter(() => {
-      if (readCharacter() !== 'cinder') return;
+      if (readCharacter() !== 'cinder') { if (only !== 'cinder' && !gaveUp && c.current() === k) load(); return; }
       if (c.current() !== k) c.swap(k);
       holdPlace(k, false);   // (Cinder is still the body while the creature loads: its place is held hidden, and now it is the one chosen)
       notify();

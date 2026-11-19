@@ -9,6 +9,7 @@ type Body = KilnCinderLive & { sit(el: Element, nearX?: number): void };
 
 export function makeCharacter(first: KilnCinderLive) {
   let cur = first;
+  let held = false;   // `first` is the stand-in of a creature that is loading in another character's room: unseen, so it says nothing (Kiln's `say` looks only at its layer, and a line is a tag outside it)
   let dropped: KilnCinderLive['onDrop'];   // what is asked when it is let go: the next body is given it too
   let cleared: [Element, (x: number) => number | undefined] | null = null;   // the room over a part of a framed app, as the page told it: the next body is told too
   let followed: Follow | null = null;   // the last follow the page gave it: the next body keeps it up
@@ -20,7 +21,7 @@ export function makeCharacter(first: KilnCinderLive) {
     mood: (m) => cur.mood(m),
     react: (k) => cur.react(k),
     attend: (el, ms) => cur.attend(el, ms),
-    say: (text, o) => cur.say(text, o),
+    say: (text, o) => { if (!(held && cur === first)) cur.say(text, o); },
     hush: () => cur.hush(),
     state: () => cur.state(),
     get dozeAfter() { return cur.dozeAfter; },
@@ -50,5 +51,5 @@ export function makeCharacter(first: KilnCinderLive) {
     cur.el.hidden = true; next.el.hidden = false;
     cur = next;
   }
-  return { api, swap, current: () => cur };
+  return { api, swap, current: () => cur, hold: (v: boolean) => { held = v; } };
 }
