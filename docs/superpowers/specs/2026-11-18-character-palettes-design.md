@@ -121,6 +121,16 @@ already keeps its ramp in TypeScript.
       outline, the frame and the pin get the edge as one extra `0 0 0 1px var(--focus-edge)` ring outside their
       `--focus` border.
     - The keyboard focus ring needs no edge: it is only ever drawn on Studio's own surfaces;
+    - **Inside an app preview** (final review, 2026-11-20). The app draws the person's pointing outline, area and pins
+      itself, so Studio tells it the room's colours: with each message that makes the app draw a mark (`aim`, `pick`,
+      `box`, `step`, `widen`, `track`, `notes`, `clear`, `scroll`, `reveal`) it sends `ring { mark, on, edge }`
+      (`--focus`, `--on-focus`, `--focus-edge`, read when the message is sent). The app draws its outlines and pins in
+      `mark`, the number in `on`, and a 1px hairline of `edge` outside each outline's border; it checks the three are
+      short colour strings (`CSS.supports('color', v)`) and uses its own blue otherwise. In Kiln's room Studio sends no
+      `ring` (the app's blue follows the app's own theme, so Cinder's room looks as today). Apps and websites generated
+      before this keep their blue until they are generated again. The bridge is `studio-point.ts`, in three identical
+      copies: `tools/modctl/runtime/web/`, `studio/sitekit/src/components/`, `studio/web/src/lib/mock/studio/`; Studio's
+      side is `components/studio/workspace/bridge.ts` (`POINTS`, `ringNow`, `post`);
   - the room: `--canvas`, the `--surface*` set, the `--line*` set, the `--text*` set, `--ink`, `--primary`,
     `--primary-hover`, `--on-primary`, `--tooltip`, `--on-tooltip`, and the `--stage*` neutrals.
 - Unchanged: success, warning, danger, the shadows other than heat, the `--usage-*` chart colours, and spacing, type
@@ -329,6 +339,14 @@ Each one moves onto the tokens, or onto the ramp for canvases:
   clean, no conflicting path. That branch has three commits the studio branch lacks (`f58007ff`, `875daf26`,
   `e0403cf0`: pointing at a container, one e2e wait, one spec); none touches `studio/web/src/creature/` or
   `hooks/use-cinder.ts`. Run it again at landing, since either branch can move.
+- **The preview bridge (final fix, 2026-11-20)** also meets the live-creature branch: its `f58007ff` edits the same
+  three `studio-point.ts` copies, `bridge.ts`, `app-view.spec.ts` and the golden plan hashes of the same 11 apps.
+  Checked with `git apply --check -3`: the three copies and `bridge.ts` apply cleanly (hunks far apart; keep the three
+  identical, `bridge-copies.test.ts` checks it). `app-view.spec.ts` conflicts textually (both insert before "Follow
+  Studio is a switch"): keep both. The 11 `tools/modctl/test/app/golden/plans/*.json` conflict on the one
+  `web/src/appkit/studio-point.ts` hash line: take neither side, recompute after the merge with
+  `bun test/app/plan-golden.ts --update --only=afterglow,atlas,booking,elements,ember,fluff,foundry,haven,norde,shopcart,volt`
+  from `tools/modctl` (without `--only` it also records files for every other spec in the tree).
 
 ## Decided by the person (2026-11-18)
 
