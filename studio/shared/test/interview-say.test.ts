@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import { ASK_LIMITS, lastSentence, overLimit, readAskDetails, readAskLead, sayable, thoughtSayable } from '../src/interview-say';
 
 const w = (n: number) => Array.from({ length: n }, () => 'word').join(' ');
-const ask = (over: Partial<Parameters<typeof overLimit>[0]> = {}) => ({ lead: ['One line.'], question: w(18), suggestions: [{ label: w(8), detail: w(16) }, { label: 'No' }], ...over });
+const ask = (over: Partial<Parameters<typeof overLimit>[0]> = {}) => ({ lead: ['One line.'], question: w(14), suggestions: [{ label: w(8), detail: w(16) }, { label: 'No' }], ...over });
 
 describe('what a thought or note may say', () => {
   test('words about the machinery, markup and code are not said', () => {
@@ -72,9 +72,10 @@ describe('the newest whole sentence', () => {
 });
 
 describe('the pieces of a question', () => {
-  test('a lead is 1 to 3 non-empty lines', () => {
+  test('a stored lead is 1 to 3 non-empty lines (a message from before the limit came down to one still shows its lead)', () => {
     for (const bad of ['x', [1], [], ['a', ''], ['a', 'b', 'c', 'd'], null]) expect(readAskLead(bad)).toBeNull();
     expect(readAskLead(['a', 'b'])).toEqual(['a', 'b']);
+    expect(readAskLead(['a', 'b', 'c'])).toEqual(['a', 'b', 'c']);
   });
   test('details are one entry per answer, a string or null, with at least one string', () => {
     expect(readAskDetails(['d', null], 2)).toEqual(['d', null]);
@@ -90,14 +91,27 @@ describe('the first limit a question breaks', () => {
     expect(overLimit(ask())).toBeNull();
     expect(overLimit({ question: 'Who signs?', suggestions: [] })).toBeNull();
     expect(overLimit(ask({ suggestions: ['a', 'b', 'c', 'd'].map((label) => ({ label })) }))).toBeNull();
-    expect(ASK_LIMITS.questionWords).toBe(18);
+    expect(ASK_LIMITS.questionWords).toBe(14);
+    expect(ASK_LIMITS.leadLines).toBe(1);
   });
   test('each one is named so the model can fix it', () => {
-    expect(overLimit(ask({ question: w(19) }))).toBe('The question is 19 words; ask it in at most 18.');
+    expect(overLimit(ask({ question: w(15) }))).toBe('The question is 15 words; ask it in at most 14.');
     expect(overLimit(ask({ suggestions: [{ label: w(9) }] }))).toBe('Answer 1 is 9 words; label it in at most 8.');
     expect(overLimit(ask({ suggestions: [{ label: 'a', detail: w(17) }] }))).toBe('The detail of answer 1 is 17 words; say it in at most 16.');
     expect(overLimit(ask({ suggestions: ['a', 'b', 'c', 'd', 'e'].map((label) => ({ label })) }))).toBe('There are 5 answers; give at most 4.');
-    expect(overLimit(ask({ lead: ['a', 'b', 'c', 'd'] }))).toBe('The lead is 4 lines; say it in at most 3.');
-    expect(overLimit(ask({ lead: ['a', w(21)] }))).toBe('Lead line 2 is 21 words; say it in at most 20.');
+    expect(overLimit(ask({ lead: ['a', 'b'] }))).toBe('The lead is 2 lines; say it in at most 1.');
+    expect(overLimit(ask({ lead: [w(21)] }))).toBe('Lead line 1 is 21 words; say it in at most 20.');
   });
 });
+
+describe('the answers a kind of question may have', () => {
+  const six = ['a', 'b', 'c', 'd', 'e', 'f'].map((label) => ({ label }));
+  test('a multi keeps 6 and a scale 5; a choice still keeps 4', () => {
+    expect(overLimit(ask({ suggestions: six }), 'multi')).toBeNull();
+    expect(overLimit(ask({ suggestions: six.slice(0, 5) }), 'scale')).toBeNull();
+    expect(overLimit(ask({ suggestions: six.slice(0, 5) }), 'choice')).toBe('There are 5 answers; give at most 4.');
+    expect(overLimit(ask({ suggestions: six }), 'scale')).toBe('There are 6 answers; give at most 5.');
+    expect(overLimit(ask({ suggestions: six.slice(0, 1) }), 'number')).toBe('There are 1 answers; give at most 0.');
+  });
+});
+

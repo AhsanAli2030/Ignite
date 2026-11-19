@@ -3,7 +3,11 @@
  * and each piece has a limit so the page reads like a person talking, not a form. These limits and readers are the one place that
  * decides it: the builder tells the model, the API checks what it sent, and the page keeps its line short with the same numbers.
  */
-export const ASK_LIMITS = { leadLines: 3, leadWords: 20, questionWords: 18, suggestionsMax: 4, labelWords: 8, detailWords: 16, noteWords: 8 } as const;
+import { maxAnswers, type AskKind } from './ask-control';
+
+export const ASK_LIMITS = { leadLines: 1, leadWords: 20, questionWords: 14, suggestionsMax: 4, labelWords: 8, detailWords: 16, noteWords: 8 } as const;
+/** How many lead lines a stored message may hold: a question from before the limit came down to one still shows what it said. */
+export const STORED_LEAD_LINES = 3;
 
 /** The longest thought shown ("Thought for 12s"), in characters. */
 export const THOUGHT_MAX = 120;
@@ -45,10 +49,10 @@ export function lastSentence(text: string): string {
 /** A non-empty string, trimmed; `undefined` for anything else. */
 const text = (x: unknown) => (typeof x === 'string' && x.trim() !== '' ? x.trim() : undefined);
 
-/** The lines said before a question: 1 to `ASK_LIMITS.leadLines` non-empty strings, else `null` (a question with no lead). */
+/** The lines said before a question, as stored or relayed: 1 to `STORED_LEAD_LINES` non-empty strings, else `null` (a question with no lead). What the interviewer may say now is `ASK_LIMITS.leadLines`, which `overLimit` holds it to. */
 export function readAskLead(raw: unknown): string[] | null {
   const lines = Array.isArray(raw) ? raw.map(text) : [];
-  return lines.length >= 1 && lines.length <= ASK_LIMITS.leadLines && lines.every((x) => x !== undefined) ? (lines as string[]) : null;
+  return lines.length >= 1 && lines.length <= STORED_LEAD_LINES && lines.every((x) => x !== undefined) ? (lines as string[]) : null;
 }
 
 /** The second line of each answer, by index: exactly `count` entries, each a non-empty string or `null`, at least one a string; else `null`. */
@@ -60,16 +64,16 @@ export function readAskDetails(raw: unknown, count: number): (string | null)[] |
 
 const wordCount = (s: string) => s.split(/\s+/).filter(Boolean).length;
 
-/** The first limit a question breaks, as a sentence the model can act on ("The question is 31 words; ask it in at most 18."); `null` when it is within all of them. */
-export function overLimit(piece: { lead?: string[]; question: string; suggestions: { label: string; detail?: string }[] }): string | null {
-  const L = ASK_LIMITS;
+/** The first limit a question breaks, as a sentence the model can act on ("The question is 31 words; ask it in at most 14."); `null` when it is within all of them. `kind`: the control it is answered with. */
+export function overLimit(piece: { lead?: string[]; question: string; suggestions: { label: string; detail?: string }[] }, kind?: AskKind): string | null {
+  const L = ASK_LIMITS, most = kind ? maxAnswers(kind) : L.suggestionsMax;   // a question's kind says how many answers it may have (a multi 6, a scale 5); with none it is a choice's 4
   const lead = piece.lead ?? [];
   if (lead.length > L.leadLines) return `The lead is ${lead.length} lines; say it in at most ${L.leadLines}.`;
   for (const [i, line] of lead.entries()) {
     if (wordCount(line) > L.leadWords) return `Lead line ${i + 1} is ${wordCount(line)} words; say it in at most ${L.leadWords}.`;
   }
   if (wordCount(piece.question) > L.questionWords) return `The question is ${wordCount(piece.question)} words; ask it in at most ${L.questionWords}.`;
-  if (piece.suggestions.length > L.suggestionsMax) return `There are ${piece.suggestions.length} answers; give at most ${L.suggestionsMax}.`;
+  if (piece.suggestions.length > most) return `There are ${piece.suggestions.length} answers; give at most ${most}.`;
   for (const [i, s] of piece.suggestions.entries()) {
     if (wordCount(s.label) > L.labelWords) return `Answer ${i + 1} is ${wordCount(s.label)} words; label it in at most ${L.labelWords}.`;
     if (s.detail && wordCount(s.detail) > L.detailWords) return `The detail of answer ${i + 1} is ${wordCount(s.detail)} words; say it in at most ${L.detailWords}.`;

@@ -114,6 +114,41 @@ export function answerText(control: AskControl, suggestions: string[], pick: Pic
   return control.kind !== 'multi' && control.kind !== 'number' && Number.isInteger(pick.option) && suggestions[pick.option] !== undefined ? suggestions[pick.option] : null;
 }
 
+/**
+ * A pick as a page sent it: an option (a whole number, 0 or more), several options (whole numbers, each once, sorted here; none is "None of these"), or a
+ * value (a finite number), beside the id of the message it answers. Anything else is null, and the answer is read as typed.
+ */
+export function readPick(raw: unknown): AnswerPick | null {
+  const p = raw as Record<string, unknown> | null;
+  if (!p || typeof p !== 'object' || typeof p.message !== 'string' || !p.message) return null;
+  const given = (['option', 'options', 'value'] as const).filter((k) => p[k] !== undefined);
+  if (given.length !== 1) return null;
+  if (given[0] === 'option') return whole(p.option) && p.option >= 0 ? { message: p.message, option: p.option } : null;
+  if (given[0] === 'value') return num(p.value) ? { message: p.message, value: p.value } : null;
+  const o = p.options;
+  return Array.isArray(o) && o.length <= CONTROL_LIMITS.multiMax && o.every((i) => whole(i) && i >= 0) && new Set(o).size === o.length
+    ? { message: p.message, options: [...(o as number[])].sort((x, y) => x - y) } : null;
+}
+
+/** The most answers a question of this kind keeps. */
+export function maxAnswers(kind: AskKind): number {
+  const L = CONTROL_LIMITS;
+  return { choice: L.choiceMax, confirm: 2, multi: L.multiMax, scale: L.scaleMax, words: L.wordsMax, number: 0 }[kind];
+}
+
+/**
+ * What a question offered, in one line, for the interviewer's own transcript: the answers with their second lines, and which were proposed (multi),
+ * Studio's own pick (scale), or the range, the value and the unit (number). With it, words a person typed in place of a control can be read.
+ */
+export function controlSaid(control: AskControl, suggestions: string[], details?: (string | null)[] | null): string {
+  if (control.kind === 'number') return `Answer: a number of ${control.unit}, ${control.min} to ${control.max} in steps of ${control.step} (you proposed ${control.value})`;
+  if (!suggestions.length) return 'Answer: their own words';
+  const list = suggestions.map((s, i) => `${i + 1}. ${s}${details?.[i] ? ` (${details[i]})` : ''}`).join(' | ');
+  if (control.kind === 'multi') return `Answers, any number (you proposed ${control.on.length ? control.on.map((i) => i + 1).join(', ') : 'none'}): ${list}`;
+  if (control.kind === 'scale') return `Answers, a scale from least to most (you proposed ${control.at + 1}): ${list}`;
+  return `Answers: ${list}`;
+}
+
 /** The words of the question it is about, when they are 1 to 4 words that occur in it; else null (the question is drawn plain). */
 export function readFocus(raw: unknown, question: string): string | null {
   if (typeof raw !== 'string') return null;
