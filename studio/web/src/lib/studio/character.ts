@@ -6,13 +6,10 @@
  * people expect it to follow them to another device.
  */
 import { useSyncExternalStore } from 'react';
+import { applyPalette, BODY_KEY, CHARACTER_KEY, CHARACTERS, DEFAULT_CHARACTER, PALETTE_OF, type Character } from './palette';
 
-export const CHARACTERS = ['gather', 'clinker', 'bisque', 'cinder'] as const;
-export type Character = (typeof CHARACTERS)[number];
-export const CHARACTER_KEY = 'studio-character';
-/** The older switch: `'cinder'` there kept the creature off every page, and still does until a character is chosen. */
-const BODY_KEY = 'studio-body';
-const DEFAULT: Character = 'gather';
+// the list, the keys and the default are palette.ts's (the page's head script reads them too); importers of this module keep these names
+export { CHARACTERS, CHARACTER_KEY, type Character };
 
 const isCharacter = (v: unknown): v is Character => (CHARACTERS as readonly unknown[]).includes(v);
 
@@ -21,8 +18,8 @@ export function readCharacter(): Character {
   try {
     const v = localStorage.getItem(CHARACTER_KEY);
     if (isCharacter(v)) return v;
-    return localStorage.getItem(BODY_KEY) === 'cinder' ? 'cinder' : DEFAULT;
-  } catch { return DEFAULT; }
+    return localStorage.getItem(BODY_KEY) === 'cinder' ? 'cinder' : DEFAULT_CHARACTER;
+  } catch { return DEFAULT_CHARACTER; }
 }
 
 const subs = new Set<() => void>();
@@ -40,8 +37,9 @@ export function chooseCharacter(name: Character): boolean {
     localStorage.setItem(CHARACTER_KEY, name);
     localStorage.removeItem(BODY_KEY);   // the choice is the one place it is said now
   } catch { return false; }
+  applyPalette(PALETTE_OF[name], true);   // before the subscribers: the page's own listener then finds the room already asked for, so the cross-fade's first picture is the old room
   subs.forEach((f) => f());
   return true;
 }
 
-export const useCharacter = (): Character => useSyncExternalStore(onCharacter, readCharacter, () => DEFAULT);
+export const useCharacter = (): Character => useSyncExternalStore(onCharacter, readCharacter, () => DEFAULT_CHARACTER);

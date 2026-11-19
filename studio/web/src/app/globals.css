@@ -138,6 +138,8 @@
     font-variant-numeric: tabular-nums;
   }
 }
+/* Choosing a character cross-fades the room (lib/studio/palette.ts `applyPalette`): Kiln's enter time and curve. */
+::view-transition-old(root), ::view-transition-new(root) { animation-duration: var(--dur-enter); animation-timing-function: var(--ease-out); }
 /* Reduced motion keeps the fades and drops the movement. Kiln's own CSS and each s- file say how (a transform becomes an opacity change),
    so nothing here turns every duration into 0.01ms: that made a fade a pop. A loop is the one thing it still cuts: nothing repeats (the
    wait's spinner turns once and stops, the heat is lit and does not breathe). */
