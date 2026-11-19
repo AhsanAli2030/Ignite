@@ -12,9 +12,9 @@
  * The page puts a real button over each place (the keyboard's and the reader's way in) and tells this file what the pointer does.
  */
 import * as THREE from 'three';
-import type { BodyFrame, CreatureBody, CreatureName } from '@/creature/body';
+import { KILN_HEAT, type BodyFrame, type CreatureBody, type CreatureName, type Heat } from '@/creature/body';
 import { createDriver, type DriveInput, type DriveMood } from '@/creature/drive';
-import { disc } from '@/creature/floating';
+import { disc, glowDisc } from '@/creature/floating';
 import { bodyOf } from './body-of';
 
 /** How far a body hovers over its shadow, in body heights; how far the eye is above the line it looks along, in radians (creature/stage.ts). */
@@ -56,20 +56,23 @@ export function createLineup(names: CreatureName[], on: { lost(): void }) {
   };
   scene.environment = room();
   const SHADOW = disc([[0, 'rgba(0,0,0,.9)'], [.55, 'rgba(0,0,0,.35)'], [1, 'rgba(0,0,0,0)']]);
-  const GLOW = disc([[0, 'rgba(255,138,31,.9)'], [.4, 'rgba(255,90,0,.32)'], [1, 'rgba(255,90,0,0)']]);
+  // one glow for each heat in the line (a character's own: its palette's colours), made when the first body that wears it is
+  const GLOWS = new Map<Heat, THREE.CanvasTexture>();
+  const glowOf = (heat: Heat) => { let t = GLOWS.get(heat); if (!t) GLOWS.set(heat, t = glowDisc(heat)); return t; };
   const flat = (tex: THREE.Texture) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, toneMapped: false })); m.rotation.x = -Math.PI / 2; scene.add(m); return m; };
 
   const cast = names.map((name, i) => {
     const body = bodyOf(name)() as CreatureBody & { drawn?: BodyFrame };
+    const heat = body.heat ?? KILN_HEAT, glow = glowOf(heat);
     const h = body.size.height, k = h / 2.2, mid = h / 2 + GAP * h, fit = TALL / h;
     const holder = new THREE.Group(); body.object.position.y = mid; holder.add(body.object); scene.add(holder);
-    const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: GLOW, transparent: true, depthWrite: false, toneMapped: false }));
+    const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: glow, transparent: true, depthWrite: false, toneMapped: false }));
     halo.position.set(0, mid, -1.2 * k); halo.scale.setScalar(5 * k); holder.add(halo);
     const sparkPos = new Float32Array(N_SPARK * 3), sparkGeo = new THREE.BufferGeometry(); sparkGeo.setAttribute('position', new THREE.BufferAttribute(sparkPos, 3));
-    const sparks = new THREE.Points(sparkGeo, new THREE.PointsMaterial({ color: 0xffa040, size: 3, sizeAttenuation: false, transparent: true, depthWrite: false, toneMapped: false })); sparks.frustumCulled = false; holder.add(sparks);
+    const sparks = new THREE.Points(sparkGeo, new THREE.PointsMaterial({ color: heat.spark, size: 3, sizeAttenuation: false, transparent: true, depthWrite: false, toneMapped: false })); sparks.frustumCulled = false; holder.add(sparks);
     const inp: DriveInput = { mood: 'idle', look: null, dir: 1, speaking: false, env: 0, point: null, vx: 0, vy: 0, hover: false, pressed: false, carried: false, burst: 0 };
     return {
-      name, body, h, k, mid, fit, holder, halo, sparks, sparkPos, sparkGeo, inp, drv: createDriver(), shadow: flat(SHADOW), floor: flat(GLOW),
+      name, body, h, k, mid, fit, holder, halo, sparks, sparkPos, sparkGeo, inp, drv: createDriver(), shadow: flat(SHADOW), floor: flat(glow),
       /** Where it stands: px from the canvas's left, and the line it stands on, px from the canvas's top; how far it is from there, px (x right, y up); how large it is drawn. */
       slot: 0, line: 0, pos: M.point({ damping: .82, response: .5 }), size: M.spring({ value: 1, response: .32, damping: .8 }),
       seen: performance.now() + i * 900, hopAt: 0, away: false, spin: 0, burst: 0, heat: 0, mood: 'idle' as DriveMood,
@@ -255,7 +258,7 @@ export function createLineup(names: CreatureName[], on: { lost(): void }) {
       dead = true; stop();
       canvas.removeEventListener('webglcontextlost', onLost);
       for (const c of cast) { c.body.dispose(); c.sparkGeo.dispose(); (c.sparks.material as THREE.Material).dispose(); c.halo.material.dispose(); for (const m of [c.shadow, c.floor]) { m.geometry.dispose(); (m.material as THREE.Material).dispose(); } }
-      SHADOW.dispose(); GLOW.dispose(); scene.environment?.dispose();
+      SHADOW.dispose(); for (const t of GLOWS.values()) t.dispose(); scene.environment?.dispose();
       if (!lost) { renderer.dispose(); renderer.forceContextLoss(); }
       canvas.remove();
     },
