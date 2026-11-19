@@ -14,7 +14,7 @@ import type { Object3D } from 'three';
 export type Vec3 = [number, number, number];
 
 /** What the hands are doing, by name: for a body that plays a clip rather than moving two hands to `BodyFrame.hands`. */
-export type HandPose = 'rest' | 'listen' | 'work' | 'talk' | 'point' | 'cheer' | 'help' | 'tuck' | 'dangle';
+export type HandPose = 'rest' | 'listen' | 'work' | 'talk' | 'point' | 'cheer' | 'help' | 'tuck' | 'dangle' | 'juggle';
 
 /** One frame of what the behaviour wants from the body. The same object is reused: read it in `draw`, do not keep it. */
 export interface BodyFrame {

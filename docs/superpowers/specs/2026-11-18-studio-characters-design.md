@@ -179,6 +179,21 @@ Kept here so that whoever merges this with the live-creature branch knows what t
   project's pattern does. No change to `playwright.config.ts`.
 - **Other files touched outside the creature's folder:** `components/studio/frame/account-menu.tsx` and
   `command-menu.tsx` (one row each).
+- **A hook added by the interview's wait (2026-11-20, `2026-11-20-interview-v3-design.md`, "Decided for the person" 4).**
+  While Studio thinks, the character juggles sparks the page draws (`components/studio/thread/play.ts`), and a body
+  with hands has to hold them up and say where they are. This is the second edit this side makes under
+  `studio/web/src/creature/` (the first is the palettes' heat value). Every touched place, all additions:
+  - `body.ts`: `HandPose` gains `'juggle'`.
+  - `drive.ts`: `HANDS.juggle` (both hands raised beside the head, one up as the other comes down); `DriveInput`
+    gains the optional `juggle?: boolean`; the pose line reads it after `carried` and `point` and before the mood's
+    own pose. It is optional, so `lineup.ts` needs nothing.
+  - `live.ts`: `BodyFrame` joins the type import; `lastFrame` is kept beside `inp` and set right after `drv.step`;
+    `CreatureLive` gains `juggle(on)`, which sets `inp.juggle` and answers where the two hands are on the page
+    (from the hit box, `L.unit`, `size` and the frame's `hands` and `lift`), or null.
+  - Outside the folder: `kiln/kiln.d.ts` (`juggle?` on `KilnCinderLive`) and `hooks/character.ts` (forwarded to
+    the current body, as `stands` is).
+  If the other branch has changed the pose line in `drive.ts` or the tick in `live.ts`, keep theirs and put these
+  additions back. Nothing here changes what the creature does when `juggle` is never called.
 
 ## Decided by the person (2026-11-18)
 

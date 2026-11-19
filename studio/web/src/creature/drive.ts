@@ -37,6 +37,8 @@ const HANDS: Record<HandPose, (t: number, e: number) => [Vec3, Vec3]> = {
   help:   (t) => [[-1.1, -.55, .27], [.86, .4 + .05 * Math.sin(t * 5), .64]],
   tuck:   () => [[-.73, -.72, .5], [.73, -.72, .5]],
   dangle: (t) => [[-1.05, -.62 + .06 * Math.sin(t * 3.1), .18], [1.05, -.62 + .06 * Math.sin(t * 3.1 + 1.2), .18]],
+  // raised beside its head and tossing, one hand up as the other comes down: what they toss is the page's to draw (`juggle` in live.ts)
+  juggle: (t) => [[-.98, .8 + .15 * Math.sin(t * 8.4), .3], [.98, .8 + .15 * Math.sin(t * 8.4 + Math.PI), .3]],
 };
 /** One hand reaches along (dx, dy) (y up); the other rests. */
 const pointAt = (t: number, dx: number, dy: number): [Vec3, Vec3] => {
@@ -65,6 +67,8 @@ export interface DriveInput {
   carried: boolean;
   /** White-hot from a `done` burst (0 when none): the heat jumps to it, then follows it down. */
   burst: number;
+  /** Its hands are up, tossing what the page draws between them. Carried, or pointing, comes first. */
+  juggle?: boolean;
 }
 
 /** Gravity of a hop, in half-body heights a second squared. */
@@ -154,7 +158,7 @@ export function createDriver() {
       frame.carried = inp.carried;
 
       // hands: they float where the pose puts them, a beat after the body
-      const pose: HandPose = inp.carried ? 'dangle' : inp.point ? 'point' : m.hands === 'rest' && inp.speaking ? 'talk' : m.hands;
+      const pose: HandPose = inp.carried ? 'dangle' : inp.point ? 'point' : inp.juggle ? 'juggle' : m.hands === 'rest' && inp.speaking ? 'talk' : m.hands;
       const [pl, pr] = inp.point && !inp.carried ? pointAt(t, inp.point[0], inp.point[1]) : HANDS[pose](t, inp.env);
       for (let i = 0; i < 3; i++) { s.hl[i] = damp(s.hl[i], pl[i], 11, dt); s.hr[i] = damp(s.hr[i], pr[i], 11, dt); }
       const w = size.width / 2;
