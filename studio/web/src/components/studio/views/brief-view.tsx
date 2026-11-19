@@ -351,7 +351,9 @@ export default function BriefView({ slug }: { slug: string; view: View }) {
     if (!t) return;
     if (!r) {
       const id = ++runId.current, own = !!t.you, c = cinderNow(), who = readCharacter();
-      const idea = !own && !t.from && !iv.thread.last ? document.querySelector('.s-thread .k-trail__first') : null;   // the opening: the spark comes from the person's idea
+      // the opening only (Studio has said nothing yet, so no answer is listed either): the spark comes from the person's idea. A turn this page joined later
+      // (a reload mid-turn, another tab's answer, a stream that dropped) also ends on the person's words, and plays with no catch
+      const idea = !own && !t.from && !iv.thread.last && iv.thread.answered.length === 0 ? document.querySelector('.s-thread .k-trail__first') : null;
       const from = own ? (t.sent ? [t.sent.x, t.sent.y] as [number, number] : null) : idea ? midOf(idea) : null;
       run.current = r = { id, you: t.you, thoughts: 0, made: 0, choosing: false, asked: false };
       shelf.current = null;
