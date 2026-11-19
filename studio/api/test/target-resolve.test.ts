@@ -96,7 +96,9 @@ describe('an app', () => {
 });
 
 describe('a website', () => {
-  const { brief, plan } = SITES.find((s) => s.slug === 'marrowgrain')!;
+  // a copy: what the resolver hands back is the brief's own page, and `toMatchObject` writes its matcher into what it is given, which would leave the shared fixture
+  // holding one for every test file that runs after this (the interviewer's clone of it then fails)
+  const marrow = SITES.find((s) => s.slug === 'marrowgrain')!, brief = structuredClone(marrow.brief), plan = structuredClone(marrow.plan);
   const site = (built = false, withPlan = true): Sources => ({ kind: 'SITE', slug: 'marrowgrain', brief, model: null, sitePlan: withPlan ? plan : null, manifest: null, jobs: built ? [{ id: 'b1', kind: 'BUILD', status: 'PASSED', phase: 'done', error: null }] : [] });
 
   test('node: the plan’s page by key, else the brief’s page', () => {
