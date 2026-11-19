@@ -136,3 +136,47 @@ Where the build differs from the plan above, this section is what the code does.
    - **check:** no "Approve Spec" step; both jobs pass; Preview opens with the demo data; every page in the site map is built; QA runs.
 3. **Compare** with the old flow on the same Brief: the total time, the number of pages, and the checker and QA findings.
 4. **An old Brief** without a skeleton still goes Spec → Approve Spec → Build.
+
+### Results (2026-11-19, test project `secondringmobile`, the `handsethub` Brief: 6 tables, 2 workflows, 35 pages)
+- **One run, from Build again to a running app: 4 min 2 s and $5.04** ($1.33 for the data side, $3.71 for the pages).
+  - Data model and workflows compiled in 0.5 s; demo data loaded and the check clean within seconds.
+  - The site map's frame landed at +79 s. The 12 pages that need a writer were mapped in **11 s** by 6 mappers at once; the other 23 were built from the plan.
+  - Writers started at +70 s, up to 12 at a time. All 35 pages were ready by about +180 s.
+  - The Spec passed at +221 s, its rule proofs having run beside the pages (14 of 21 proven; the other 7 listed, as built in an earlier round). The Build generated and started the app in the next 21 s.
+- **The checks:**
+  - 35 pages, every one with a view, and no unwritten placeholder;
+  - the app answers on its ports, the project is LIVE, and the background page check ran;
+  - there was no Approve Spec step.
+- **Stop.**
+  - Stopping only the Build, or only the Spec, ended both jobs within about 6 s, both "Cancelled by you", with no processes left.
+  - The page then shows the stopped panel, with Build again.
+- **Build again on a built app.**
+  - The companion waited for this run's new site map (about 60 s) instead of starting from the last one, and wrote the pages from it: 33 pages, 13 mapped.
+  - The final compile check then failed on Next's route types left by the previous version's dev server. With the fix below, the same app compiles clean.
+  - Continue from here kept all 33 pages and passed in 24 s, at no extra cost. The app is LIVE.
+- **Gate.** An approved Brief without a skeleton (`loanshelfstudio2`'s) made a SPEC with no `approvedAt` and no companion: the two-step flow.
+- **Found and fixed while verifying:**
+  - **Approve race.** The SPEC was approved in a second write, so the worker could pick it up unapproved. It is now approved as it is created.
+  - **A failed Build left its Spec running.** The first run's Build was stopped by the stall watchdog, and its Spec ran on alone for another 76 minutes. A Build that ends now stops its Spec.
+  - **Late hand-over.** `spec.end` was written only after the database rows, so a slow database delayed it. It is now written first, and only once.
+  - **Stale files on rebuild.** Build again on a built app started writing from the last run's site map. It now counts only files this run's Spec wrote (see As built).
+  - **Look jobs retrying in a loop.** A look job that failed queued another one at once, which looped while it kept failing (seen: 4 in 12 s). Only a look job that passed is re-prepared.
+  - **Stale route types.** `generator.typeCheck` compiled `.next/types` and `.next/dev/types`, which name the routes the last dev server saw. A rebuild with a new site map failed on pages that no longer exist. Those folders are now removed before the check, and the dev server writes them again when it starts.
+  - **The run page after a stop.**
+    - The jobs list leaves out `resume`, so the Build tab never offered Continue from here. It now reads the stopped Build's own view.
+    - After Continue or Build again, the Build tab kept showing the stopped companion. It now follows the run's newest Build, with that Build's own time and cost.
+- **Found afterwards (squadboard, Build #4): duplicate keys from the compiler, and a compile error that stopped the build.**
+  - **Cause.** The view compiler's `recordStart` wrote a record form's start as `{ <defaults or the record's values>, ...<initial> }`. A key in both was written twice, which TypeScript refuses (TS2783).
+  - **Fixed at the source.** `compile.ts` now writes one merged object, each key once, with `initial` winning. Two cases in `test/app/views-negative.ts` lock this in.
+  - **Never fatal again.** A compile error in a page's, header's or 404's generated code is logged as `compiler-drift`. The piece then goes to a fixer with the compiler's words and the generated code, and if it still doesn't compile, the simpler working version takes its place. Only errors no piece owns stop a build. The rule is `compileOwner` in `generator.ts`; `pages-run` calls it from `assembleAndGenerate`.
+  - **Result.** Squadboard continued (Build #6) and passed in 15 s at no cost. tasknest's `task-new` had the same bug and now compiles clean.
+- **The look always from the Brief; demo data without AI** (follow-up, same day).
+  - **Look.** The Spec no longer redesigns a look on its own. When the Brief's look or demo rows no longer fit at Approve, `jobs.approve` starts the Brief's own look job before the Spec (the same 7/10 judge, then a tailor, else a new look), and the Spec follows it with `--prep`.
+  - **No wasted judge.** A look job whose look still fits makes no judge call: `prepared` in `spec-run` is lazy for `--mode prelook`.
+  - **The Brief page.** It says when its look was "made for an earlier version of this brief", or that it is being updated.
+  - **Demo data.** The Brief's own people and named records are used as they are, and the seed generator's word lists give everything else. The AI namer no longer runs. Names whose links changed are dropped, so the generator's words take their place.
+  - **Rows in the Spec.** The Spec now loads the look job's fresh rows even when the Brief still carries older ones.
+  - **Verified.**
+    - A stale look and stale rows at Approve: the look job ran before the Spec (judge + tailor, no namer), and the Spec made no look or namer calls. Its Look lane read "From your brief".
+    - A look that still fits with stale rows: the look job passed in 1 s with 0 AI calls, and the Spec loaded its 37 rows.
+- **Environment note.** The first attempt never got past the agents: the machine was swapping hard (16 GB of RAM, 21 GB of swap in use, load average 83, with other sessions' dev servers running). Agents streamed for two hours without finishing. That was a resource problem, not the run's logic.

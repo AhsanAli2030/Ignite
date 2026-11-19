@@ -12,7 +12,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useMemo, useRef, useState, type ComponentType } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { ArrowRight, Check, ChevronDown, LayoutGrid, Palette, Rocket, ShieldCheck, Sprout, Table2, Workflow } from 'lucide-react';
+import { Check, ChevronDown, LayoutGrid, Palette, Rocket, ShieldCheck, Sprout, Table2, Workflow } from 'lucide-react';
 import { toast } from 'sonner';
 import type { LaneState, LiveEvent, StoredJobEvent } from 'studio-shared';
 import { AgentLanes, type AgentLane } from '@/components/studio/agent-lanes';
@@ -25,7 +25,7 @@ import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription,
   AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger,
 } from '@/components/ui/alert-dialog';
-import { keys, subscribeJob, useJobAction } from '@/lib/studio/api';
+import { keys, subscribeJob, useJob, useJobAction } from '@/lib/studio/api';
 import type { Job, Project } from '@/lib/mock/studio/schemas';
 import type { SpecState } from '@/lib/studio/spec-state';
 export { oneRunOf } from '@/lib/studio/one-run';
@@ -238,15 +238,19 @@ function nowOf(spec: SpecState, b: BuildState, name: string, ended: boolean, fai
 /* ---------- the run ---------- */
 
 export function RunStage({
-  slug, project, spec, build, newer, state, follow, admin,
+  slug, project, spec, build, state, follow, admin,
 }: {
-  slug: string; project?: Project; spec: Job; build?: Job; newer?: Job; state: SpecState; follow: { s: BuildState; drafts: PageDrafts }; admin: boolean;
+  /** `build`: the run's newest Build — its companion, or one that continued it or built it again */
+  slug: string; project?: Project; spec: Job; build?: Job; state: SpecState; follow: { s: BuildState; drafts: PageDrafts }; admin: boolean;
 }) {
   const router = useRouter();
   const qc = useQueryClient();
   const action = useJobAction(slug);
   const b = follow.s;
   const running = active(spec) || active(build);
+  // a stopped Build as its own view has it: whether it can continue from where it stopped (the jobs list leaves it out)
+  const stopped = useJob(build?.id ?? '', !!build && !running).data;
+  const buildJob = stopped?.id === build?.id ? stopped : build;
   useTick(running);
   const name = project?.name ?? 'Your app';
   // the data side ended without passing: the run is over, whatever the Build last said
@@ -255,8 +259,10 @@ export function RunStage({
   const parts = partsOf(state, b, ended && b.stage !== 'ready');
   const progress = b.stage === 'ready' ? 100 : Math.round(parts.reduce((n, p) => n + WEIGHT[p.key] * p.value, 0));
   const now = nowOf(state, b, name, ended && b.stage !== 'ready', specFailed);
-  const cost = (state.usage?.costUsd ?? 0) + (b.usage?.costUsd ?? 0);
-  const from = spec.startedAt ?? spec.createdAt;
+  // the companion counts from the Spec's start with the Spec's cost; a Build that came after it, from its own
+  const companion = !build || build.ref === spec.id;
+  const cost = (companion ? (state.usage?.costUsd ?? 0) : 0) + (b.usage?.costUsd ?? 0);
+  const from = companion ? (spec.startedAt ?? spec.createdAt) : (build!.startedAt ?? build!.createdAt);
   const to = running ? null : (build?.endedAt ?? spec.endedAt);
   const live = running;
 
@@ -319,11 +325,6 @@ export function RunStage({
             </p>
           </AgentStage>
           <div className="flex shrink-0 flex-wrap items-center gap-3">
-            {newer && (
-              <Link href={`/p/${slug}/build/${newer.id}`} className="inline-flex h-9 items-center gap-1.5 rounded-md border border-border-strong px-3.5 text-sm hover:bg-muted">
-                Build #{newer.number} {active(newer) ? 'is running' : 'is newer'} <ArrowRight className="size-3.5" />
-              </Link>
-            )}
             {running && (
               <AlertDialog>
                 <AlertDialogTrigger className="inline-flex h-9 items-center rounded-md border border-border-strong px-3.5 text-sm hover:bg-muted">Stop</AlertDialogTrigger>
@@ -347,7 +348,7 @@ export function RunStage({
 
       {b.stage === 'ready' && build && <ReadyCard s={b} job={build} project={project} slug={slug} />}
       {!running && b.stage !== 'ready' && (build && b.done ? (
-        <Stopped s={b} job={build} onRetry={again} onContinue={spec.status === 'PASSED' && build.resume?.ok ? resume : undefined} busy={action.isPending} />
+        <Stopped s={b} job={buildJob ?? build} onRetry={again} onContinue={spec.status === 'PASSED' && buildJob?.resume?.ok ? resume : undefined} busy={action.isPending} />
       ) : (
         <section className="studio-rise flex flex-wrap items-start justify-between gap-4 rounded-xl border border-danger/30 bg-danger-soft/40 px-5 py-4">
           <p className="max-w-2xl text-[0.9375rem] text-foreground/90">{state.error ?? spec.error ?? 'The build stopped before your app was ready.'}</p>

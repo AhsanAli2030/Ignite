@@ -271,6 +271,10 @@ export class JobsService {
       throw new BadRequestException(`An app called "${slug}" already exists in specs/ or gen-projects/. Rename the project to build it.`);
     }
     const brief = cur.approvedAt ? cur : await this.prisma.brief.update({ where: { id: cur.id }, data: { approvedAt: new Date() } });
+    // the look and the demo rows are the Brief's: when the Brief changed after they were made (or they never were), its
+    // own job makes them now, queued before the Spec, which follows it (worker.briefAndPrep) and never designs a look
+    // itself. Approve isn't held up by it: the data model, workflows and site map start at once; only the look waits
+    await this.prepareLook(p).catch(() => null);
     // An approved brief goes to the Spec stage. A Brief with its skeleton is one run to a working app: the spec is
     // approved with it, and the Build follows the Spec page by page (worker.service). An older one waits for Approve spec.
     const job = await this.queue(p.id, brief.version, 'SPEC', null, null, null, oneRun(data));
@@ -299,8 +303,9 @@ export class JobsService {
 
   /**
    * The look and the demo data for the Brief, side by side, as soon as the interview is done (the look: a saved design
-   * reused when it fits, else a new one; the demo rows: the seed generator, the Brief's names, the namer for the rest),
-   * kept in the Brief so Approve finds them ready. Nothing when both still fit the Brief, when one is
+   * reused when it rates 7/10 or more, else a new one; the demo rows: the Brief's own names, the seed generator's words
+   * for the rest, no model), kept in the Brief so Approve finds them ready — and made again at Approve when the Brief
+   * changed after them, so the Spec only follows them. Nothing when both still fit the Brief, when one is
    * already being made, or when something else is running; never into another app's spec folder.
    */
   async prepareLook(p: { id: string; slug: string; kind: string }) {

@@ -4,7 +4,7 @@
  * Read views of each Brief section: prose, hairline tables and small diagrams, never form chrome.
  */
 import { ArrowRight, Check } from 'lucide-react';
-import { COMPONENTS, publicSiteOf, RULE_KINDS, type Brief, type BriefField, type BriefLifecycle, type DesignTokens } from 'studio-shared';
+import { COMPONENTS, lookKey, publicSiteOf, RULE_KINDS, type Brief, type BriefField, type BriefLifecycle, type DesignTokens } from 'studio-shared';
 import { cn } from '@/lib/utils';
 import { Facts, LookView, Swatch } from '../look/look-view';
 import { Eyebrow } from '../primitives';
@@ -356,6 +356,20 @@ export function DesignView({ b, look, designing = false }: { b: Brief; look?: De
   const own = !look && b.look ? (b.look.tokens as DesignTokens) : null;
   const shown = look ?? own;
   const source = b.look?.direction.source;
+  // the Brief's look was made for an earlier version of it: the job already at it, or Approve, makes it again
+  const stale = !!own && !!b.look && b.look.key !== lookKey(b);
+  const caption = own
+    ? stale
+      ? designing ? 'Updating the look for your latest answers…' : 'Made for an earlier version of this brief'
+      : source?.kind === 'reused' ? 'A saved design, made this business’s own' : d.fromPerson ? 'Your look, as Studio designed it' : 'Designed by Studio for this brief'
+    : d.fromPerson ? 'Your look, as Studio designed it' : 'Designed by Studio in the Spec stage';
+  const note = own
+    ? stale
+      ? designing
+        ? 'Studio is making the look again in the background, from the brief as it is now. You can approve at any time: the build waits for it.'
+        : 'The brief changed after this look was made. Approving makes it again from the brief as it is now, before the build uses it.'
+      : `${source?.text ? `${source.text} ` : ''}Ready for Approve: the build takes it as it is. Describe the look you want with Edit to have it made again.`
+    : 'Approved: every page of the app is built in it. Try another look on the Build tab, or describe the look you want with Edit.';
   return (
     <div className="space-y-8">
       {d.direction && <p className="studio-display max-w-[48ch] text-[1.25rem] leading-[1.4] text-pretty">{d.direction}</p>}
@@ -363,8 +377,8 @@ export function DesignView({ b, look, designing = false }: { b: Brief; look?: De
         <LookView
           look={shown}
           appName={b.app.name}
-          caption={own ? (source?.kind === 'reused' ? 'A saved design, made this business’s own' : d.fromPerson ? 'Your look, as Studio designed it' : 'Designed by Studio for this brief') : d.fromPerson ? 'Your look, as Studio designed it' : 'Designed by Studio in the Spec stage'}
-          note={own ? `${source?.text ? `${source.text} ` : ''}Ready for Approve: the spec takes it as it is. Describe the look you want with Edit to have it made again.` : 'Approved with the spec: every page of the app is built in it. Try another look on the Spec page, or describe the look you want with Edit.'}
+          caption={caption}
+          note={note}
           fallback={{ density: d.density, corners: d.corners }}
         />
       ) : d.fromPerson ? <PersonLook b={b} /> : <PendingLook designing={designing} />}

@@ -45,7 +45,7 @@ import { PageShots } from './build-shots.ts';
 import { Checker, pointer, STUB, stubPage, type Manifest, type Owner, type Verdict } from './checker.ts';
 import { catalogCounts, compactEntities, compactWorkflows, readJson, roleWords, specOnDisk } from './context.ts';
 import { emit, log } from './events.ts';
-import { cli, typeCheck } from './generator.ts';
+import { cli, compileOwner, typeCheck } from './generator.ts';
 import { domainOf } from './behaviours.ts';
 import { designTokens, pageTitle } from './live-pages.ts';
 import { pagesPack, usableElements } from './pack.ts';
@@ -389,7 +389,15 @@ function keyOf(o: Owner): string | null {
 /** The stock palette and written-out colours: a page in them doesn't follow the app's look, its dark mode or its tones. */
 const RAW_COLOUR = /\b(?:bg|text|border|from|to|via|ring|fill|stroke|divide|outline|decoration|accent|caret|shadow)-(?:(?:slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)-\d{2,3}|\[#[0-9a-fA-F]{3,8}\])/;
 
+/**
+ * Pieces whose generated code the end-of-build type check refused (assembleAndGenerate): the compiler's words, held
+ * against the version that failed. A fixer's new version clears it (only the next compile can tell if it worked).
+ */
+const compileErrors = new Map<string, { json: string; errors: string[] }>();
+
 function rules(p: Piece): string[] {
+  const refused = compileErrors.get(p.key);
+  if (refused && refused.json === JSON.stringify(p.json ?? null)) return refused.errors;
   // only what this build wrote: a change to an older app isn't sent back for colours it already had
   if (!changing) {
     const hit = RAW_COLOUR.exec(JSON.stringify(p.json ?? null));
@@ -2787,6 +2795,37 @@ async function settle() {
   }
 }
 
+/** A type check's errors by the piece whose generated code each is in (compileOwner); what no piece owns stays loose. */
+function compileOwners(errors: string[]): { owned: Map<string, string[]>; loose: string[] } {
+  const owned = new Map<string, string[]>();
+  const loose: string[] = [];
+  for (const e of errors) {
+    const o = compileOwner(e);
+    const key = o ? pieceKey(o.kind, o.name) : null;
+    if (key && pieces.has(key)) owned.set(key, [...(owned.get(key) ?? []), e]);
+    else loose.push(e);
+  }
+  return { owned, loose };
+}
+
+/**
+ * A type error as its piece's fixer reads it: the piece, the compiler's words, and the code it generated there from the
+ * piece's JSON. That JSON passed every check, so what changes is how the part is written, not what it says.
+ */
+function compileMessage(a: Args, p: Piece, e: string): string {
+  const label = `${p.kind === 'page' ? 'pages' : p.kind}/${p.name}`;
+  const m = /^(\S+?)\((\d+),(\d+)\): error (TS\d+): (.*)$/.exec(e);
+  if (!m) return `${label}: the code Studio generated from it doesn't compile — ${e.slice(0, 300)}`;
+  const [, file, line, col, code, msg] = m;
+  let near = '';
+  try {
+    const text = readFileSync(path.join(ROOT, 'gen-projects', a.slug, file), 'utf8').split('\n')[Number(line) - 1] ?? '';
+    const at = Math.max(0, Number(col) - 1);
+    near = text.slice(Math.max(0, at - 140), at + 140).trim();
+  } catch { /* the file is gone */ }
+  return `${label}: the code Studio generated from it doesn't compile — ${msg} (${code})${near ? `, in: ${near}` : ''}. Its JSON passes the check: write that part another way (a different element or attribute that shows the same), so the code generated from it changes`;
+}
+
 /** The manifest on disk, formatted and checked by the real generator, then the app generated (no seed). */
 async function assembleAndGenerate(a: Args, round = 1): Promise<void> {
   const m = assemble();
@@ -2838,6 +2877,41 @@ async function assembleAndGenerate(a: Args, round = 1): Promise<void> {
   if (typed.errors.length) {
     for (const e of typed.errors.slice(0, 40)) log(`type error: ${e}`);
     emit({ type: 'gate', gate: 'check', ok: false, errors: typed.errors.length, warnings: 0, detail: typed.errors.slice(0, 3).join(' · ').slice(0, 300) });
+    // these pieces passed every check, so the compiler wrote their code wrong (a Studio bug, logged as compiler-drift to
+    // be fixed at its source). It doesn't stop the build: a fixer writes the part another way, and if that still doesn't
+    // compile, the simpler working version takes its place. Only errors no piece owns (the API, the kit) stop it.
+    const { owned, loose } = compileOwners(typed.errors);
+    if (owned.size && !loose.length && round < 3 && !abort.signal.aborted) {
+      for (const [key, errs] of owned) for (const e of errs) log(`compiler-drift ${key}: ${e}`);
+      const names = [...owned.keys()].map((k) => pieces.get(k)?.name ?? k).join(', ');
+      if (round === 1) {
+        for (const [key, errs] of owned) {
+          const p = pieces.get(key)!;
+          compileErrors.set(key, { json: JSON.stringify(p.json ?? null), errors: errs.map((e) => compileMessage(a, p, e)) });
+        }
+        emit({ type: 'note', text: `The code generated for ${names} didn't compile: a fixer is writing ${owned.size === 1 ? 'it' : 'them'} another way` });
+        const left = await resolveAll(a);
+        if (!left.length) return assembleAndGenerate(a, round + 1);
+        log(`compile: ${left.length} left after the fixers — ${left.slice(0, 2).join(' · ')}`);
+      } else {
+        for (const key of owned.keys()) {
+          const p = pieces.get(key);
+          if (p?.kind === 'page') {
+            const pg = pageOf(p.name);
+            if (pg) putFallbackPage(pg);
+          } else if (p?.kind === 'chrome') putFallbackChrome(p.name);
+          else if (p?.kind === 'notFound') {
+            pieces.delete(key);
+            dropped404 = true;
+            log(`ladder: dropped ${key} (its generated code doesn't compile)`);
+          }
+        }
+        emit({ type: 'note', text: `A simpler working version of ${names} is in place, so the app compiles` });
+        checkAll();
+        await settle();
+        return assembleAndGenerate(a, round + 1);
+      }
+    }
     fail(`The generated code doesn't compile (${typed.errors.length} error${typed.errors.length === 1 ? '' : 's'}): ${typed.errors[0].slice(0, 300)}`, 2, 'generator');
   }
   // the pages not photographed yet get their picture, then the browser closes

@@ -299,8 +299,8 @@ export const briefSchema = z.object({
      */
     names: z.record(key, z.record(key, z.array(z.string().min(1)).min(1))).optional(),
     /**
-     * The demo rows themselves, made when the interview finished (the seed generator, the Brief's names, the namer for
-     * any it lacked), for exactly the data model whose seedKey() is `key`: Approve loads them as they are.
+     * The demo rows themselves, made when the interview finished (the Brief's own names, the seed generator's words for
+     * everything else — no model), for exactly the data model whose seedKey() is `key`: Approve loads them as they are.
      */
     seed: z.object({
       key: z.string(),

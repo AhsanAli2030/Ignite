@@ -1,0 +1,34 @@
+{"kind": "stateMachine", "name": "selectionFlow", "label": "Selection lifecycle", "subject": "Selection", "initial": "PICKED", "states": ["PICKED", "ANNOUNCED", "CONFIRMED", "WITHDRAWN"], "final": ["CONFIRMED", "WITHDRAWN"], "transitions": [
+  {"action": "announce", "label": "Announce", "from": ["PICKED"], "to": "ANNOUNCED", "roles": "EXECUTIVE", "effects": [
+    {"set": {"announcedAt": "$now"}},
+    {"notify": {"to": {"roles": ["PLAYER"]}, "title": "You have been selected for a match", "kind": "selections"}}
+  ]},
+  {
+    "action": "confirm",
+    "label": "Confirm",
+    "from": ["ANNOUNCED"],
+    "to": "CONFIRMED",
+    "roles": "PLAYER",
+    "pre": {"where": [
+      {"test": {"$row.player.user": "$actor.id"}, "message": "Only the player on this selection can do this."}
+    ]},
+    "effects": [
+      {"set": {"confirmedAt": "$now"}},
+      {"notify": {"to": {"roles": ["EXECUTIVE"]}, "title": "A player confirmed their selection", "kind": "selections"}}
+    ]
+  },
+  {
+    "action": "withdraw",
+    "label": "Withdraw",
+    "from": ["ANNOUNCED", "CONFIRMED"],
+    "to": "WITHDRAWN",
+    "roles": "PLAYER",
+    "pre": {"requireNote": true, "where": [
+      {"test": {"$row.player.user": "$actor.id"}, "message": "Only the player on this selection can do this."}
+    ]},
+    "effects": [
+      {"set": {"withdrawnAt": "$now", "stateNote": "$note"}},
+      {"notify": {"to": {"roles": ["EXECUTIVE"]}, "title": "A player withdrew from a match", "kind": "selections"}}
+    ]
+  }
+]}

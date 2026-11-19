@@ -44,7 +44,7 @@ import { binderAgent, binderExample, binderTask, demoDataSummary, domainNotes, d
 import { Checker } from './checker.ts';
 import { compactWorkflows, readJson } from './context.ts';
 import { askedFrames, drawSeed, seedHistory, seedIdsOf, seedPrompt, seedSummary, type DesignSeed, type SeedIds } from './design-seed.ts';
-import { dropMislinked, knownNames, mergeNames, missingNames, namerAgent, namerTask, type Nameable, type SeedNames } from './demo-names.ts';
+import { dropMislinked, type Nameable, type SeedNames } from './demo-names.ts';
 import { emit, log } from './events.ts';
 import { cli, lastJson } from './generator.ts';
 import { designTokens } from './live-pages.ts';
@@ -885,17 +885,17 @@ async function seed(a: Args, brief: Brief, final: boolean) {
   const people = brief.demo.personas.map((p) => ({ role: manifestRole(p.role), name: p.name }));
   const peopleFile = path.join(a.dir, 'people.json');
   writeFileSync(peopleFile, JSON.stringify(people));
-  // the names and titles come from seed/names.json, which the namer fills for whatever is new
+  // the names and titles: the Brief's own demo words (seed/names.json), the generator's own lists for the rest
   // a demo administrator only when the brief has one
   // the demo rows the Brief already has, made for exactly this data model: loaded as they are
   if (a.mode === 'build' && (await rowsFromBrief(a, brief, final))) return true;
   const autoseed = () => cli(['app:autoseed', a.slug, '--json', `--volume=${brief.demo.volume}`, `--people=${peopleFile}`, `--admin=${spec.admin ? 'yes' : 'no'}`, `--spec=${specDir(a)}`]);
-  // the Brief's own demo words first; the namer writes only what they leave out (a field still on the generic lists)
+  // the Brief's own demo words first; whatever they leave out keeps the generator's own words (no model: fast and free)
   namesFromBrief(a, brief);
   let r = await autoseed();
   let j = lastJson(r.out);
-  if (r.code === 0 && j?.nameable && (await nameDemo(a, brief, people, j.nameable))) {
-    lane('seed', 'working', final ? 'Seeding the final model' : 'Seeding a first draft');
+  // names an earlier run kept that no longer fit their rows' links go, and the generator's words take their place
+  if (r.code === 0 && j?.nameable && dropStaleNames(a, j.nameable)) {
     r = await autoseed();
     j = lastJson(r.out);
   }
@@ -939,12 +939,14 @@ const currentSeedKey = (brief: Brief) =>
  * seed/ and loaded as they are — no generator, no namer. False when there are none or the data model has changed since.
  */
 async function rowsFromBrief(a: Args, brief: Brief, final: boolean): Promise<boolean> {
-  // the Brief's rows, or the ones the job still preparing the Brief is making (followed until they land, or it ends)
-  if (!brief.demo.seed && a.prep && !prepRows) {
+  // the Brief's rows when they fit this data model; else the ones the job preparing the Brief is making (followed until
+  // they land, or it ends) — also when the Brief has older rows, made before it changed
+  const fits = (x: Brief['demo']['seed'] | null | undefined) => !!x && x.key === currentSeedKey(brief);
+  if (!fits(brief.demo.seed) && a.prep && !prepRows) {
     lane('seed', 'working', 'Finishing the demo data from your brief');
     prepRows = (await fromPrep(a, 'demo.out.json')) as Brief['demo']['seed'] | null;
   }
-  const s = brief.demo.seed ?? prepRows ?? undefined;
+  const s = (fits(brief.demo.seed) ? brief.demo.seed : prepRows ?? brief.demo.seed) ?? undefined;
   if (!s) return false;
   if (s.key !== currentSeedKey(brief)) { log('demo rows from the brief: the data model differs from the one they were made for — making them again'); return false; }
   const dir = path.join(specDir(a), 'seed');
@@ -960,7 +962,7 @@ async function rowsFromBrief(a: Args, brief: Brief, final: boolean): Promise<boo
 
 /**
  * The Brief's demo words (`demo.names`, record → field → values) as the seed generator's names.json (model → field →
- * values), over whatever an earlier run kept. False when the Brief has none (an older Brief: the namer writes them).
+ * values), over whatever an earlier run kept. False when the Brief has none (an older Brief: the generator's words).
  */
 function namesFromBrief(a: Args, brief: Brief): boolean {
   const given = brief.demo.names;
@@ -979,30 +981,16 @@ function namesFromBrief(a: Args, brief: Brief): boolean {
 }
 
 /**
- * The demo rows' names and titles in the business's own words, for the fields that have none yet (one short call;
- * a failure costs only the words: the generator's own stay). Kept with the spec, so every reseed reads the same.
+ * Names in seed/names.json that no longer fit their rows' links (an earlier data model's) are dropped, so the generator's
+ * own words take their place when it runs again. True when any went. No model names demo rows: what the Brief names is
+ * used as it is, and the generator's lists give everything else.
  */
-async function nameDemo(a: Args, brief: Brief, people: { role: string; name: string }[], nameable: Nameable): Promise<boolean> {
+function dropStaleNames(a: Args, nameable: Nameable): boolean {
   const file = path.join(specDir(a), 'seed', 'names.json');
-  // names that no longer fit the rows' links go first (a seed with none of them is right; one with them, wrong)
   const kept = dropMislinked(nameable, (readJson(file) as SeedNames | null) ?? {});
-  if (kept.dropped.length) {
-    log(`namer: links changed, writing again: ${kept.dropped.join(', ')}`);
-    writeFileSync(file, `${JSON.stringify(kept.names, null, 2)}\n`);
-  }
-  const have = kept.names;
-  const ask = missingNames(nameable, have, people);
-  if (!Object.keys(ask).length || costStopped() || abort.signal.aborted) return kept.dropped.length > 0;
-  lane('seed', 'working', 'Naming the demo records in the business’s own words');
-  let got: SeedNames = {};
-  const known = knownNames(nameable, ask, have);
-  await run(namerAgent(MODEL, prompt('spec-names.md'), nameable, ask, have, (n) => { got = mergeNames(got, n); }), namerTask(`<brief>\n${JSON.stringify(brief)}\n</brief>`, ask, known), 'names')
-    .catch((e) => log(`namer: ${(e as Error).message}`));
-  const named = Object.values(got).reduce((n, fields) => n + Object.keys(fields).length, 0);
-  log(`namer: ${named} list${named === 1 ? '' : 's'} of names`);
-  if (!named) return false;
-  mkdirSync(path.dirname(file), { recursive: true });
-  writeFileSync(file, `${JSON.stringify(mergeNames(have, got), null, 2)}\n`);
+  if (!kept.dropped.length) return false;
+  log(`demo names: links changed, the generator's words instead: ${kept.dropped.join(', ')}`);
+  writeFileSync(file, `${JSON.stringify(kept.names, null, 2)}\n`);
   return true;
 }
 
@@ -1338,7 +1326,7 @@ async function finishScreens(a: Args, brief: Brief, agent: Agent | null) {
 
 /**
  * The demo rows for the Brief, as the Spec stage makes them (the data model compiled from the skeleton, the Brief's
- * names, the seed generator, the namer for whatever the names leave out), written to <jobDir>/demo.out.json with the
+ * own names, the seed generator's words for everything else), written to <jobDir>/demo.out.json with the
  * key of the data model they were made for. False for a Brief without a skeleton that compiles: the Spec makes them.
  */
 async function prepareDemo(a: Args, brief: Brief): Promise<boolean> {
@@ -1384,7 +1372,7 @@ async function prepareDemo(a: Args, brief: Brief): Promise<boolean> {
 /** The Brief's look when it was made for the Brief as it is now and still checks; null otherwise (it is designed afresh). */
 function usableBriefLook(brief: Brief, l: BriefLook | null | undefined = brief.look): BriefLook | null {
   if (!l) return null;
-  if (l.key !== lookKey(brief)) { log('brief look: the brief changed since it was designed — designing it again'); return null; }
+  if (l.key !== lookKey(brief)) { log('brief look: made for an earlier version of the brief — not used'); return null; }
   const r = LookSchema.safeParse({ theme: l.theme, brand: l.brand, design: l.design });
   if (!r.success) { log(`brief look: doesn't check (${zodWhy(r.error)}) — designing it again`); return null; }
   return l;
@@ -1613,10 +1601,14 @@ async function main() {
       },
     };
   };
-  const prepared: Promise<Prepared> = briefLook
+  const makePrepared = (): Promise<Prepared> => (briefLook
     ? Promise.resolve({ designLook: async () => applyBriefLook(a, briefLook), designSeed: briefLook.direction.seed as unknown as DesignSeed })
-    : a.mode === 'build' && a.prep ? followPrep() : afresh();
-  const designLook = (): Promise<void> => prepared.then(async (p) => { await p.designLook(); });
+    : a.mode === 'build' && a.prep ? followPrep() : afresh());
+  // a Spec starts it at once (the judge runs beside the data model); a job preparing a Brief only when its look must be
+  // made, so a Brief whose look still fits costs no judge call
+  let preparing: Promise<Prepared> | null = a.mode === 'prelook' ? null : makePrepared();
+  const prepared = () => (preparing ??= makePrepared());
+  const designLook = (): Promise<void> => prepared().then(async (p) => { await p.designLook(); });
   // what an edit or a new look starts from, so the Spec page shows the spec as it is
   const snapshot = () => {
     const look = spec.look ? designTokens(ROOT, spec.look.design, spec.look.theme as { font?: string }) : null;
@@ -1801,7 +1793,7 @@ async function main() {
     });
     screens = agent;
     lane('screens', 'working', 'Planning every page and the way around them');
-    const { designSeed } = await prepared;
+    const { designSeed } = await prepared();
     screensRun = run(agent, screensTask(brief, spec.roles, [...spec.entities.values()], [...spec.workflows.values()], designSeed.navigation, lookOnly(a, brief).backend?.groups, designSeed.account, spec.admin), 'screens')
       .then(() => { if (!spec.screens) lane('screens', 'failed', `No plan yet${screensDone ? '' : ' (stopped early)'}`); })
       // the frame passed: every page mapped section by section, several mappers at once

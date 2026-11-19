@@ -224,9 +224,10 @@ function SpecStage({ slug }: { slug: string }) {
   const events = stream.id === specId ? stream.events : NO_EVENTS;
   // approved with its Brief: the Spec and the Build that follows it, as one run on this page
   const run = oneRunOf(specJob, jobs);
-  const follow = useFollowingBuild(run.on ? run.build?.id : undefined, slug);
-  const companionRunning = !!run.build && (run.build.status === 'RUNNING' || run.build.status === 'QUEUED');
-  const newer = run.build ? jobs?.find((j) => j.kind === 'BUILD' && j.number > run.build!.number) : undefined;
+  // the run's newest Build: its companion, or one that continued it or built it again after it stopped (newest first)
+  const runBuild = run.build ? jobs?.find((j) => j.kind === 'BUILD' && j.number >= run.build!.number) : undefined;
+  const follow = useFollowingBuild(run.on ? runBuild?.id : undefined, slug);
+  const companionRunning = !!runBuild && (runBuild.status === 'RUNNING' || runBuild.status === 'QUEUED');
 
   // The latest Spec job's events, replayed from the start and then live; batched per frame.
   useEffect(() => {
@@ -316,7 +317,7 @@ function SpecStage({ slug }: { slug: string }) {
   return (
     <div className="space-y-6">
       {run.on && specJob ? (
-        <RunStage slug={slug} project={p} spec={specJob} build={run.build} newer={newer} state={state} follow={follow} admin={admin} />
+        <RunStage slug={slug} project={p} spec={specJob} build={runBuild} state={state} follow={follow} admin={admin} />
       ) : (
       <>
       <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">

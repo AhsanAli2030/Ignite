@@ -104,7 +104,8 @@ export const useMessages = (slug: string, live = false) =>
 export const useBrief = (slug: string, version?: number) =>
   useQuery({ queryKey: keys.brief(slug, version), queryFn: () => call<BriefView>(`/projects/${slug}/brief${version ? `?version=${version}` : ''}`) });
 export const useJobs = (slug: string) => useQuery({ queryKey: keys.jobs(slug), queryFn: () => call<Job[]>(`/projects/${slug}/jobs`), refetchInterval: 3000 });
-export const useJob = (id: string) => useQuery({ queryKey: keys.job(id), queryFn: () => call<Job>(`/jobs/${id}`), refetchInterval: (q) => (q.state.data?.status === 'RUNNING' || q.state.data?.status === 'QUEUED' ? 2000 : false) });
+/** One job with what only its own view has (a stopped build's `resume`). `enabled`: false while there is none to read. */
+export const useJob = (id: string, enabled = true) => useQuery({ queryKey: keys.job(id), queryFn: () => call<Job>(`/jobs/${id}`), enabled: enabled && !!id, refetchInterval: (q) => (q.state.data?.status === 'RUNNING' || q.state.data?.status === 'QUEUED' ? 2000 : false) });
 export const useSpec = (slug: string) => useQuery({ queryKey: keys.spec(slug), queryFn: () => call<SpecView>(`/projects/${slug}/spec`) });
 export const useSpecFile = (slug: string, path: string | null) =>
   useQuery({ queryKey: keys.specFile(slug, path ?? ''), queryFn: () => call<{ path: string; content: string }>(`/projects/${slug}/spec/file?path=${encodeURIComponent(path!)}`), enabled: !!path, staleTime: 60_000 });

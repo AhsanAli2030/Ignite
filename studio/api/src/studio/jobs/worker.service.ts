@@ -392,6 +392,8 @@ export class WorkerService implements OnModuleInit, OnApplicationShutdown {
 
   private async executeLook(run: Run) {
     const deadline = setTimeout(() => this.stop(run, `Stopped at the ${run.limits.minutes}-minute limit`, 'time'), run.limits.minutes * 60_000);
+    // only a look that was made is made again when the Brief changed under it: a failed one is the Spec's to design
+    let passed = false;
     try {
       const problem = claudeProblem();
       if (problem) throw new BuildStop(problem, 'Not started: Claude access isn’t set up.', 'setup');
@@ -433,6 +435,7 @@ export class WorkerService implements OnModuleInit, OnApplicationShutdown {
       const made = [look ? 'the look' : '', seed ? 'the demo data' : ''].filter(Boolean).join(' and ');
       await this.emit(run, { type: 'done', ok: true, summary: `${made.charAt(0).toUpperCase()}${made.slice(1)} ${look && seed ? 'are' : 'is'} ready in the brief.`, gaps: [] });
       await this.jobs.finish(run.id, 'PASSED');
+      passed = true;
     } catch (e) {
       const message = run.cancelled ? run.reason : e instanceof BuildStop ? e.message : `Studio hit an unexpected error: ${(e as Error).message}`;
       if (!(e instanceof BuildStop) && !run.cancelled) this.log.error((e as Error).stack ?? String(e));
@@ -444,8 +447,9 @@ export class WorkerService implements OnModuleInit, OnApplicationShutdown {
       this.usage.clearPending(run.id);
       // a Spec following this job knows it is over, whatever it made
       try { writeFileSync(path.join(jobDir(run.id), 'prep.end'), new Date().toISOString()); } catch { /* the folder is gone */ }
-      // the Brief may have changed while it worked (answers came in): what no longer fits is made again
-      void this.jobs.prepareLook({ id: run.projectId, slug: run.slug, kind: 'APP' }).catch((e) => this.log.warn(`brief prep for ${run.slug}: ${(e as Error).message}`));
+      // the Brief may have changed while it worked (answers came in): what no longer fits is made again — after a look
+      // that was made only, so one that keeps failing never queues itself again and again
+      if (passed) void this.jobs.prepareLook({ id: run.projectId, slug: run.slug, kind: 'APP' }).catch((e) => this.log.warn(`brief prep for ${run.slug}: ${(e as Error).message}`));
     }
   }
 
