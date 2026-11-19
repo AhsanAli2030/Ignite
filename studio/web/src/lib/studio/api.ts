@@ -15,7 +15,7 @@ import { outboxMessageSchema, siteBriefVersionSchema, siteViewSchema, type SiteB
 import { renewSession, signInHref } from '@/lib/services/session';
 import type { PageCloser } from './closer';
 import { NO_WORDS } from './failure';
-import { firstReadAnswerSchema, type FirstRead, type FirstReadAnswer, type FirstReadRequest } from 'studio-shared';
+import { firstReadAnswerSchema, readInterviewEvent, type FirstRead, type FirstReadAnswer, type FirstReadRequest } from 'studio-shared';
 
 export const MOCK = process.env.NEXT_PUBLIC_STUDIO_MOCK === '1';
 const API = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3201';
@@ -663,7 +663,7 @@ async function* streamed(path: string, text: string, signal?: AbortSignal, more:
     const body = await res.json().catch(() => ({}));
     throw new StudioError((body as { message?: string }).message ?? 'The interview could not continue', res.status);
   }
-  for await (const f of frames(res)) yield f as InterviewEvent;
+  for await (const f of frames(res)) { const e = readInterviewEvent(f); if (e) yield e; else console.warn('Studio skipped an interview event it could not read:', JSON.stringify(f)?.slice(0, 200)); }
 }
 
 /**
@@ -680,7 +680,7 @@ export const sendAnswer = (slug: string, text: string, opts: { signal?: AbortSig
 export async function* followInterview(slug: string, signal?: AbortSignal): AsyncGenerator<InterviewEvent> {
   const res = await authed(`${BASE}/projects/${slug}/interview/events`, { signal });
   if (!res.ok) throw new StudioError('Studio’s interview could not be followed', res.status);
-  for await (const f of frames(res)) yield f as InterviewEvent;
+  for await (const f of frames(res)) { const e = readInterviewEvent(f); if (e) yield e; else console.warn('Studio skipped an interview event it could not read:', JSON.stringify(f)?.slice(0, 200)); }
 }
 
 /**

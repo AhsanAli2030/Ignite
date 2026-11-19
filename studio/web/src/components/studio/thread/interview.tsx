@@ -124,6 +124,12 @@ export function useInterviewHost(slug: string, p: Project | undefined, giveBack:
   const away = thinking && !spent && !turn;
   const answering = !!p && composerMode(p) === 'answer';
   const open = !turn && !away && answering && thread.last?.control ? thread.last : null;
+  /**
+   * The conversation as it stands now, read from the cache: what a job goes by when it starts. A job that waited behind a turn starts the moment that turn's read
+   * returns, and the page has not drawn again by then (the cache tells React a tick later), so `thread` and `latest` still hold the question that was just answered:
+   * an answer sent against them would be read as an answer to that one.
+   */
+  const now = () => readThread(qc.getQueryData<Message[]>(keys.messages(slug)) ?? []);
   const latest = useRef({ last: thread.last, kind: p?.kind, waitTask, answered: thread.answered.at(-1)?.id });
   useEffect(() => { latest.current = { last: thread.last, kind: p?.kind, waitTask, answered: thread.answered.at(-1)?.id }; });
   const following = useRef(false);   // a run this page joined is being read, and has not asked its question yet
@@ -165,7 +171,7 @@ export function useInterviewHost(slug: string, p: Project | undefined, giveBack:
     const { you, pick, from } = start, own = !!you;
     // what a pick would write: its answers' patches, in the options' order; with an answer of it that has none the server applies nothing (all or nothing), so there is nothing to check against
     const on = optionsOf(pick, from ?? { at: [] }), wanted = from && on.length && on.every((i) => from.effects[i]) ? effectsOf(from, on) : [];
-    const forId = from?.id ?? latest.current.answered;   // the answer this turn reads, for the count of pieces it becomes
+    const forId = from?.id ?? now().answered.at(-1)?.id;   // the answer this turn reads, for the count of pieces it becomes (a run this page joined: the last one answered, as the conversation stands now)
     const t0 = Date.now();
     inRead.current = true;
     if (!own) following.current = true;
@@ -247,7 +253,7 @@ export function useInterviewHost(slug: string, p: Project | undefined, giveBack:
       toast.error(STUDIO_BUSY);
       return false;
     }
-    const from = latest.current.last, said = from?.control && pick ? pick : undefined;
+    const from = now().last, said = from?.control && pick ? pick : undefined;   // the question open now: this may have waited behind the turn that asked it
     const sure = from && said && answerText(from.control!, from.suggestions, said) === text ? said : undefined;
     return read(sendAnswer(slug, text, sure && from ? { pick: { message: from.id, ...sure } } : {}), { you: text, pick: sure, from, sent, task: 'Reading your answer' });
   };
@@ -273,7 +279,8 @@ export function useInterviewHost(slug: string, p: Project | undefined, giveBack:
       await drain(followInterview(slug, ctl.signal));
       return;
     }
-    await read(followInterview(slug, ctl.signal), { you: '', from: null, task: latest.current.waitTask });
+    const said = (qc.getQueryData<Message[]>(keys.messages(slug)) ?? []).some((m) => m.role === 'STUDIO');   // as the conversation stands now, just read above
+    await read(followInterview(slug, ctl.signal), { you: '', from: null, task: said ? 'Reading your answer' : 'Reading your idea' });
   };
   useEffect(() => {
     if (away && messages && !tried.current) void follow();
