@@ -307,6 +307,9 @@ Each one moves onto the tokens, or onto the ramp for canvases:
     Cinder chosen while the creature loads).
   - `components/studio/characters/manner.ts`: `withManner` carries `heat`.
   - `body-of.ts`: passes each character's `Heat`.
+  - `components/studio/characters/lineup.ts`: imports `glowDisc` (`@/creature/floating`), and `KILN_HEAT` and `Heat`
+    (`@/creature/body`). Each body's halo and floor glow are `glowDisc(body.heat ?? KILN_HEAT)`, one texture per heat
+    in a `GLOWS` map; its sparks take `heat.spark`. Its reflected room stays warm and unchanged.
 
   Every default is today's colour. If the other branch changed these files, keep theirs and put these back.
 - **Before landing:** dry-run a merge with `abdulrehman/2026-11-15-live-creature` and record the result. Done

@@ -158,18 +158,18 @@ Kept here so that whoever merges this with the live-creature branch knows what t
 - **No file in `studio/web/src/creature/` is edited by this work.** If a merge shows a conflict there, it is not from
   this branch.
 - **What this work imports from it** (a change to any of these on the other branch needs a look here):
-  - `body.ts`: the types `BodyFrame`, `CreatureBody`, `CreatureName`, `BodyFactory`, `Vec3`. `manner.ts` reads and
-    writes `BodyFrame` fields by name and builds a frame of its own: a field that is added, renamed or dropped there is
-    to be mirrored in `manner.ts` (`withManner`).
+  - `body.ts`: the types `BodyFrame`, `CreatureBody`, `CreatureName`, `BodyFactory`, `Vec3`, `Heat`, and the value
+    `KILN_HEAT`. `manner.ts` reads and writes `BodyFrame` fields by name and builds a frame of its own: a field that is
+    added, renamed or dropped there is to be mirrored in `manner.ts` (`withManner`).
   - `bodies.ts`: `BODIES` (in `body-of.ts`).
   - `drive.ts`: `createDriver`, `DriveInput`, `DriveMood`, and the driver's `poke`, `hop`, `startle`, `brace`, `land`,
     `flashHeat` and `step` (in `lineup.ts`). A new field of `DriveInput` has to be given in `lineup.ts`.
-  - `floating.ts`: `disc` (the shadow and the glow, in `lineup.ts`).
+  - `floating.ts`: `disc` (the shadow) and `glowDisc` (the glow, in `lineup.ts`).
   - `@/creature` (`index.ts`): the type `CreatureLive`, and its `creature()` to change body in place (in
     `hooks/use-cinder.ts`).
-- **What is copied, not imported:** the light and the room the bodies reflect, and how the shadow, the glow, the halo
-  and the sparks answer to heat. `lineup.ts` sets them up the way `creature/stage.ts` does (that file gives one small
-  canvas for one body and exports no parts). If that look changes there, bring it to `lineup.ts` (`room`, `relight`,
+- **What is copied, not imported:** the light and the room the bodies reflect, and how the floor glow, the halo
+  and the sparks answer to heat (the amounts are copied; the colours come from `body.heat`). `lineup.ts` sets them up
+  the way `creature/stage.ts` does (that file gives one small canvas for one body and exports no parts). If that look changes there, bring it to `lineup.ts` (`room`, `relight`,
   and the lines after `c.body.draw(f)`).
 - **The one shared file that is edited:** `studio/web/src/hooks/use-cinder.ts`. Three places: `skipsCreature` now asks
   `readCharacter()`; a new `dress()` and the two variables above it; in the effect, the creature is dressed before it
@@ -198,6 +198,9 @@ Added 2026-11-20 from `2026-11-18-character-palettes-design.md`. This supersedes
     Cinder chosen while the creature loads).
   - `components/studio/characters/manner.ts`: `withManner` carries `heat`.
   - `body-of.ts`: passes each character's `Heat`.
+  - `components/studio/characters/lineup.ts`: imports `glowDisc` (`@/creature/floating`), and `KILN_HEAT` and `Heat`
+    (`@/creature/body`). Each body's halo and floor glow are `glowDisc(body.heat ?? KILN_HEAT)`, one texture per heat
+    in a `GLOWS` map; its sparks take `heat.spark`. Its reflected room stays warm and unchanged.
 
   Every default is today's colour. If the other branch changed these files, keep theirs and put these back.
 - **Before landing:** dry-run a merge with `abdulrehman/2026-11-15-live-creature` and record the result. Done
