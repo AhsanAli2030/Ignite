@@ -410,3 +410,13 @@ Nothing in the UI moves. Real mode does not parse messages with zod, so `control
 - `web/e2e`: `brief-view`, `interview-turn`, `site`, `motion` and the brief-view kit read the old Question part: rewritten against the new parts. `conversation.spec.ts` reads the Kiln gallery's `#question` specimen, which goes with the part.
 - One real interview on the generation model, on the person's word.
 
+## Decided for the person
+On 2026-11-20, with the backend under way, the person wrote: "you will not stop until all the things asked are done. Decide for me if anything and note it. you will not cut corners and never be lazy and make the best possible implementation." Each call made on that word is here, newest last. All are theirs to overrule.
+
+1. **The plan was not held for a review.** It is `docs/superpowers/plans/2026-11-20-interview-v3.md`; work went straight on.
+2. **The real Studio's database is not touched.** The two new columns are applied to a throwaway database on this machine (Docker, `127.0.0.1:3418`), which also carries the one real interview. The real database gets them when the branch lands through the person's own update.
+3. **The one real interview runs through the Claude Code engine** (this machine's own sign-in, no key read), on the generation model at medium effort. It uses some of the subscription.
+4. **A 3D character's hands follow its sparks.** This overturns the call above ("the hands do not move with the sparks in this work"): it was a corner cut. It needs a small hook in the creature's code (`drive.ts`, `live.ts`), written into the characters doc's merge notes for the session that owns that code.
+5. **A yes-or-no answer's chip says what was agreed to** ("Yes · Today's patients, in order"), not a bare "Yes".
+6. **The bad states get end-to-end tests of their own** (`interview-states.spec.ts`), and the hands-on pass is read from frame sequences, not still pictures.
+

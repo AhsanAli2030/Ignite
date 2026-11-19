@@ -129,9 +129,39 @@ Per the spec's "The API":
 - [ ] The preview shows every control kind, the trail, the thought line and the made rows in dark and light, with the exact markup the React parts render (`web/src/components/kiln/ask.tsx`, `answer.tsx`, `dial.tsx`). The README lists each part's classes, states and `data-*` hooks, its keys, and its reduced-motion behaviour, as the other components' READMEs do.
 - [ ] Open the preview headless (the harness `design/kiln/tools/harness.mjs` if it runs here) and look at it. Commit.
 
+## Added 2026-11-20, on the person's word
+
+The person, while Tasks 2 to 6 ran: "you will not stop until all the things asked are done. Decide for me if anything and note it. you will not cut corners and never be lazy and make the best possible implementation." So nothing below waits for a review, and each call I make for them is written in the spec's section "Decided for the person".
+
+- One checkout allows one `next dev` (`.next/dev/lock`). End-to-end runs reuse the mock server on port 3272 (`E2E_PORT=3272`), one run at a time: Task 5 runs after Task 4, Task 9 after Task 5.
+- The schema is applied to a throwaway database only (Docker `interview-v3-mysql`, `127.0.0.1:3418`, removed at the end). The real Studio's database is not touched by this work; it gets the two columns when the branch lands through the person's own update.
+
+### Task 8: A 3D character's hands follow its sparks
+
+The spec left "the 3D bodies' hands do not move with the sparks" as a call of mine; held to "no corners cut", it is one. A small hook in the creature's code, written down for the session that owns it (as the palettes' heat hook was).
+
+**Files:** `web/src/creature/drive.ts`, `web/src/creature/live.ts`, `web/src/kiln/kiln.d.ts` (the optional method on `KilnCinderLive`), `web/src/hooks/character.ts` (forward it), `web/src/components/studio/thread/play.ts`, and the merge notes in `docs/superpowers/specs/2026-11-18-studio-characters-design.md` ("Merge notes: the creature's code").
+
+**Interfaces — Produces:** `juggle?(on: boolean): [[number, number], [number, number]] | null` on the character's interface: `on` raises its two hands into the juggling pose (a new `HandPose` `'juggle'`, the hands alternating a little, one beat apart) and returns where the two hands are on the page (viewport px, left then right); `false` lets them go. Cinder (flat, no hands) has none.
+
+- [ ] The pose and the input flag in `drive.ts`; the method in `live.ts`; forwarded by `hooks/character.ts`.
+- [ ] `play.ts`: while it has sparks in the air it asks for the pose, and a spark leaves from and lands in the hand the body says it has there (`hold` uses those points when the body gives them; else today's estimate).
+- [ ] Films of Gather, Clinker and Bisque juggling: each catch lands on a hand. The `creature` Playwright project still passes. The merge notes list the four touched places.
+
+### Task 9: The bad states of the new rail, as end-to-end tests
+
+**Files:** `web/e2e/tests/interview-states.spec.ts` (new).
+
+One test for each row of the spec's "Bad states" table that a browser can show against the mock: a control the page cannot read is drawn by the fallback and answers; a typed number outside the range is sent as words; a `multi` with nothing on sends "None of these"; a second press while one is read does nothing; a turn that fails (the mock's forced 500) gives the words back to the composer, fades the sparks and sends the character home; the stream dropping mid-wait is followed to the question; a reload mid-wait replays to the same hot chip and rows; a second tab follows the first tab's turn; the person typing during the wait is never covered and loses nothing; reduced motion shows no `.s-spark`; a phone (390px) shows every control with no sideways scroll. Each with the character on the page.
+
+### Task 10: The hands-on pass (the coordinator)
+
+- [ ] Frame sequences (10 frames a second) of one real-length and one long wait for each of the four characters, dark and light, and one under reduced motion, read frame by frame for: a spark or the character over an answer control, the composer's text or a chip being read; a spark that lands away from its piece; a hand that is not where a catch lands; a jump in the rail's height. Fix what is found, properly.
+- [ ] The real backend, end to end: the schema pushed to the throwaway database; the API of this branch started against it; the web in real mode; one whole interview in a browser on the generation model through the Claude Code engine (the machine's own sign-in; no key is read): every stored question has a valid control or draws by the fallback, at least three kinds are used, a `multi` pick and a number are answered, and the brief records them.
+
 ### Task 7: Landing checks (the coordinator, after Tasks 2 to 6)
 
 - [ ] `bun test` in `shared`; `bun test test/` in `api`; `bun run typecheck` in `builder`; `bunx tsc --noEmit -p .` in `api` and `web`; `eslint` on the changed folders in `web`.
 - [ ] One full `E2E_PORT=3274 bunx playwright test --project=desktop` in `web/e2e`; fix what this work broke.
 - [ ] One review of the whole branch by a fresh reviewer; fix what is Important, park what is Minor.
-- [ ] **On the person's word only:** apply the schema to a database (`bun --cwd studio/api prisma:push`) and run one real interview on the generation model: every stored question has a valid control or draws by the fallback, and at least three kinds were used.
+- [ ] The real run is Task 10. The real Studio's own database and server are the person's to update when the branch lands.
