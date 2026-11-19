@@ -13,6 +13,11 @@ Most apps now take two runners instead of one Builder session:
   - **Its agents:** a schema agent and a workflows agent (Sonnet 5.5) and a look agent (Opus 5.5) work in parallel.
     A **screens agent** (Sonnet 5.5, `src/screens.ts`) then plans every page and the way around them, into
     `specs/<slug>/screens.json`. It checks that plan with the generator, with a stub for each page.
+  - **From the Brief's skeleton:** a Brief with `skeleton: 1` (the interviewer writes it) skips the schema and
+    workflows agents. Two deterministic generators (`studio-shared` `skeleton/`, checked by `src/skeleton-check.ts`)
+    compile its data model and workflows in under a second, and only a fix round still uses an agent (the editor).
+    Try a Brief by hand with `bun studio/builder/src/skeleton-check.ts <brief.json> --write <slug> --check`. Design:
+    `docs/superpowers/specs/2026-11-19-brief-skeleton-generators-design.md`.
   - **What it finishes with:** the demo data is seeded and loaded into the app's database (`app:data`).
   - **Live drafts:** every agent's work streams to the Spec page as it is written. The drafts are live-only events
     (`spec.draft`, `spec.thinking`).

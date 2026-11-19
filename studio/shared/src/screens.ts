@@ -27,6 +27,17 @@ export type ScreenPage = {
   custom?: boolean;
   /** The Brief's UI components this page holds (catalogue ids: "signaturePad", "seatPicker" …): its writer places them. */
   components?: string[];
+  /** The page's site map, by its mapper: each section in order — what it is for, the record and fields it shows, the moves and actions it offers, the pages it leads to. */
+  map?: { sections: PageMapSection[] };
+};
+
+export type PageMapSection = {
+  id: string;
+  title: string;
+  intent: string;
+  shows?: { entity: string; fields: string[]; filter?: string };
+  actions?: string[];
+  links?: string[];
 };
 
 export type ScreensPlan = {

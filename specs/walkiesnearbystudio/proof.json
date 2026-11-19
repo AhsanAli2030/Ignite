@@ -1,0 +1,432 @@
+{
+  "gaps": [
+    {
+      "need": "A walker sends a photo during a walk through a procedure, only while the walk is in progress.",
+      "why": "Procedure inputs cannot carry an uploaded file, so a procedure can't fill the image field of a walk photo.",
+      "closest": "Walkers add photos as ordinary Walk photo records through the form. I removed the sendWalkPhoto procedure. The in-progress-only rule is not enforced by a workflow step."
+    },
+    {
+      "need": "Test C9: Walker sets most dogs per walk",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C22: Walk photos only during the walk",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C27: Walker tries to create a second profile",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C28: Zero hourly rate",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C29: Walker is told about a new request",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C31: Reviews are public",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C32: Tom checks his earnings",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C33: Admin sees marketplace activity",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    }
+  ],
+  "api": {
+    "passed": 14,
+    "failed": 21,
+    "results": [
+      {
+        "id": "G1",
+        "name": "anonymous reads expose only ui.public fields",
+        "ok": true,
+        "ms": 0
+      },
+      {
+        "id": "G2",
+        "name": "rows outside publicWhere are invisible anonymously",
+        "ok": true,
+        "ms": 1
+      },
+      {
+        "id": "G3",
+        "name": "list access follows api.list for every role",
+        "ok": false,
+        "ms": 2277,
+        "error": "OWNER GET owners: expected 403, got 401"
+      },
+      {
+        "id": "G4",
+        "name": "system-only actions have no HTTP route",
+        "ok": true,
+        "ms": 11
+      },
+      {
+        "id": "G5",
+        "name": "each workflow subject's state equals its last history entry",
+        "ok": true,
+        "ms": 155
+      },
+      {
+        "id": "G6",
+        "name": "a list matches a unique field exactly (what a page loading a record by it relies on)",
+        "ok": true,
+        "ms": 35
+      },
+      {
+        "id": "G7",
+        "name": "two new customers can't see each other's rows or anyone else's",
+        "ok": true,
+        "ms": 401
+      },
+      {
+        "id": "G8",
+        "name": "a new customer can't open or act on somebody else's record",
+        "ok": false,
+        "ms": 101,
+        "error": "a new OWNER opened someone else's Dog: 401"
+      },
+      {
+        "id": "G9",
+        "name": "server-owned fields refuse writes from the API",
+        "ok": true,
+        "ms": 51
+      },
+      {
+        "id": "G10",
+        "name": "pressing the same action twice at once has at most one winner",
+        "ok": true,
+        "ms": 154
+      },
+      {
+        "id": "C25",
+        "name": "Admin suspends and reinstates a walker",
+        "ok": false,
+        "ms": 115,
+        "error": "step 1 (GET me/walker-profile): expected 2xx, got 401 {\"message\":\"Unauthorized\",\"statusCode\":401}"
+      },
+      {
+        "id": "C26",
+        "name": "Rejecting without a note",
+        "ok": false,
+        "ms": 106,
+        "error": "step 1 (GET me/walker-profile): expected 2xx, got 401 {\"message\":\"Unauthorized\",\"statusCode\":401}"
+      },
+      {
+        "id": "C1",
+        "name": "Priya books a 60-minute walk for Biscuit",
+        "ok": false,
+        "ms": 61,
+        "error": "step 3 $p.total: expected 1, got 5"
+      },
+      {
+        "id": "C2",
+        "name": "Shortest and longest walks are priced by length",
+        "ok": true,
+        "ms": 81
+      },
+      {
+        "id": "C3",
+        "name": "Walker awaiting approval can't be booked",
+        "ok": true,
+        "ms": 15
+      },
+      {
+        "id": "C4",
+        "name": "Owner can't book with someone else's dog",
+        "ok": true,
+        "ms": 14
+      },
+      {
+        "id": "C5",
+        "name": "Owner can't open another owner's booking",
+        "ok": false,
+        "ms": 5,
+        "error": "bad target \"seed-booking-2\" (expected $alias or Entity:field=value)"
+      },
+      {
+        "id": "C7",
+        "name": "Tom tries to accept an overlapping walk",
+        "ok": false,
+        "ms": 105,
+        "error": "step 1 (GET me/walker-profile): expected 2xx, got 401 {\"message\":\"Unauthorized\",\"statusCode\":401}"
+      },
+      {
+        "id": "C8",
+        "name": "Back-to-back walks are allowed",
+        "ok": false,
+        "ms": 105,
+        "error": "step 1 (GET me/walker-profile): expected 2xx, got 401 {\"message\":\"Unauthorized\",\"statusCode\":401}"
+      },
+      {
+        "id": "C11",
+        "name": "Unsupported walk length",
+        "ok": true,
+        "ms": 14
+      },
+      {
+        "id": "C12",
+        "name": "Booking a walk in the past",
+        "ok": true,
+        "ms": 19
+      },
+      {
+        "id": "C13",
+        "name": "Reviewing a walk that isn't finished",
+        "ok": false,
+        "ms": 198,
+        "error": "step 1 (GET me/walker-profile): expected 2xx, got 401 {\"message\":\"Unauthorized\",\"statusCode\":401}"
+      },
+      {
+        "id": "C6",
+        "name": "Walker can't open another walker's booking",
+        "ok": false,
+        "ms": 104,
+        "error": "bad target \"seed-booking-2\" (expected $alias or Entity:field=value)"
+      },
+      {
+        "id": "C14",
+        "name": "Second review for the same walk",
+        "ok": false,
+        "ms": 104,
+        "error": "step 1 (GET me/walker-profile): expected 2xx, got 401 {\"message\":\"Unauthorized\",\"statusCode\":401}"
+      },
+      {
+        "id": "C15",
+        "name": "Rating out of range",
+        "ok": false,
+        "ms": 103,
+        "error": "step 1 (GET me/walker-profile): expected 2xx, got 401 {\"message\":\"Unauthorized\",\"statusCode\":401}"
+      },
+      {
+        "id": "C16",
+        "name": "Average rating updates after each review",
+        "ok": false,
+        "ms": 105,
+        "error": "step 1 (GET me/walker-profile): expected 2xx, got 401 {\"message\":\"Unauthorized\",\"statusCode\":401}"
+      },
+      {
+        "id": "C18",
+        "name": "Walker declines a request",
+        "ok": false,
+        "ms": 106,
+        "error": "step 1 (GET me/walker-profile): expected 2xx, got 401 {\"message\":\"Unauthorized\",\"statusCode\":401}"
+      },
+      {
+        "id": "C19",
+        "name": "Owner cancels an accepted walk",
+        "ok": false,
+        "ms": 108,
+        "error": "step 1 (GET me/walker-profile): expected 2xx, got 401 {\"message\":\"Unauthorized\",\"statusCode\":401}"
+      },
+      {
+        "id": "C20",
+        "name": "Cancelling a walk already under way",
+        "ok": false,
+        "ms": 102,
+        "error": "step 1 (GET me/walker-profile): expected 2xx, got 401 {\"message\":\"Unauthorized\",\"statusCode\":401}"
+      },
+      {
+        "id": "C21",
+        "name": "Cancelling or declining without a reason",
+        "ok": false,
+        "ms": 103,
+        "error": "step 1 (GET me/walker-profile): expected 2xx, got 401 {\"message\":\"Unauthorized\",\"statusCode\":401}"
+      },
+      {
+        "id": "C23",
+        "name": "Only the booked walker moves the booking",
+        "ok": false,
+        "ms": 203,
+        "error": "step 1 (GET me/walker-profile): expected 2xx, got 401 {\"message\":\"Unauthorized\",\"statusCode\":401}"
+      },
+      {
+        "id": "C24",
+        "name": "New walker gets approved",
+        "ok": false,
+        "ms": 102,
+        "error": "step 1 (GET me/walker-profile): expected 2xx, got 401 {\"message\":\"Unauthorized\",\"statusCode\":401}"
+      },
+      {
+        "id": "C17",
+        "name": "Finished walk pays the walker",
+        "ok": false,
+        "ms": 108,
+        "error": "step 1 (GET me/walker-profile): expected 2xx, got 401 {\"message\":\"Unauthorized\",\"statusCode\":401}"
+      },
+      {
+        "id": "C30",
+        "name": "Admin settles a dispute by hand",
+        "ok": false,
+        "ms": 172,
+        "error": "step 3 (GET me/walker-profile): expected 2xx, got 401 {\"message\":\"Unauthorized\",\"statusCode\":401}"
+      },
+      {
+        "id": "C10",
+        "name": "Owner can't set their own price",
+        "ok": true,
+        "ms": 89
+      }
+    ]
+  },
+  "at": "2026-11-18T11:32:26.691Z",
+  "unproven": [
+    {
+      "where": "workflows/G3",
+      "message": "The test \"list access follows api.list for every role\" failed: OWNER GET owners: expected 403, got 401"
+    },
+    {
+      "where": "workflows/G8",
+      "message": "The test \"a new customer can't open or act on somebody else's record\" failed: a new OWNER opened someone else's Dog: 401"
+    },
+    {
+      "where": "workflows/C25",
+      "message": "The test \"Admin suspends and reinstates a walker\" failed: step 1 (GET me/walker-profile): expected 2xx, got 401 {\"message\":\"Unauthorized\",\"statusCode\":401}"
+    },
+    {
+      "where": "workflows/C26",
+      "message": "The test \"Rejecting without a note\" failed: step 1 (GET me/walker-profile): expected 2xx, got 401 {\"message\":\"Unauthorized\",\"statusCode\":401}"
+    },
+    {
+      "where": "workflows/C1",
+      "message": "The test \"Priya books a 60-minute walk for Biscuit\" failed: step 3 $p.total: expected 1, got 5"
+    },
+    {
+      "where": "workflows/C5",
+      "message": "The test \"Owner can't open another owner's booking\" failed: bad target \"seed-booking-2\" (expected $alias or Entity:field=value)"
+    },
+    {
+      "where": "workflows/C7",
+      "message": "The test \"Tom tries to accept an overlapping walk\" failed: step 1 (GET me/walker-profile): expected 2xx, got 401 {\"message\":\"Unauthorized\",\"statusCode\":401}"
+    },
+    {
+      "where": "workflows/C8",
+      "message": "The test \"Back-to-back walks are allowed\" failed: step 1 (GET me/walker-profile): expected 2xx, got 401 {\"message\":\"Unauthorized\",\"statusCode\":401}"
+    },
+    {
+      "where": "workflows/C13",
+      "message": "The test \"Reviewing a walk that isn't finished\" failed: step 1 (GET me/walker-profile): expected 2xx, got 401 {\"message\":\"Unauthorized\",\"statusCode\":401}"
+    },
+    {
+      "where": "workflows/C6",
+      "message": "The test \"Walker can't open another walker's booking\" failed: bad target \"seed-booking-2\" (expected $alias or Entity:field=value)"
+    },
+    {
+      "where": "workflows/C14",
+      "message": "The test \"Second review for the same walk\" failed: step 1 (GET me/walker-profile): expected 2xx, got 401 {\"message\":\"Unauthorized\",\"statusCode\":401}"
+    },
+    {
+      "where": "workflows/C15",
+      "message": "The test \"Rating out of range\" failed: step 1 (GET me/walker-profile): expected 2xx, got 401 {\"message\":\"Unauthorized\",\"statusCode\":401}"
+    },
+    {
+      "where": "workflows/C16",
+      "message": "The test \"Average rating updates after each review\" failed: step 1 (GET me/walker-profile): expected 2xx, got 401 {\"message\":\"Unauthorized\",\"statusCode\":401}"
+    },
+    {
+      "where": "workflows/C18",
+      "message": "The test \"Walker declines a request\" failed: step 1 (GET me/walker-profile): expected 2xx, got 401 {\"message\":\"Unauthorized\",\"statusCode\":401}"
+    },
+    {
+      "where": "workflows/C19",
+      "message": "The test \"Owner cancels an accepted walk\" failed: step 1 (GET me/walker-profile): expected 2xx, got 401 {\"message\":\"Unauthorized\",\"statusCode\":401}"
+    },
+    {
+      "where": "workflows/C20",
+      "message": "The test \"Cancelling a walk already under way\" failed: step 1 (GET me/walker-profile): expected 2xx, got 401 {\"message\":\"Unauthorized\",\"statusCode\":401}"
+    },
+    {
+      "where": "workflows/C21",
+      "message": "The test \"Cancelling or declining without a reason\" failed: step 1 (GET me/walker-profile): expected 2xx, got 401 {\"message\":\"Unauthorized\",\"statusCode\":401}"
+    },
+    {
+      "where": "workflows/C23",
+      "message": "The test \"Only the booked walker moves the booking\" failed: step 1 (GET me/walker-profile): expected 2xx, got 401 {\"message\":\"Unauthorized\",\"statusCode\":401}"
+    },
+    {
+      "where": "workflows/C24",
+      "message": "The test \"New walker gets approved\" failed: step 1 (GET me/walker-profile): expected 2xx, got 401 {\"message\":\"Unauthorized\",\"statusCode\":401}"
+    },
+    {
+      "where": "workflows/C17",
+      "message": "The test \"Finished walk pays the walker\" failed: step 1 (GET me/walker-profile): expected 2xx, got 401 {\"message\":\"Unauthorized\",\"statusCode\":401}"
+    },
+    {
+      "where": "workflows/C30",
+      "message": "The test \"Admin settles a dispute by hand\" failed: step 3 (GET me/walker-profile): expected 2xx, got 401 {\"message\":\"Unauthorized\",\"statusCode\":401}"
+    }
+  ],
+  "tier": "complex",
+  "domain": null,
+  "browser": {
+    "app": "walkiesnearbystudio",
+    "database": "walkiesnearbystudio_proof_mwm1ntv9x1",
+    "passed": 0,
+    "failed": 7,
+    "results": [
+      {
+        "id": "C25",
+        "name": "Admin suspends and reinstates a walker",
+        "ok": false,
+        "ms": 640,
+        "error": "step 1 (GET me/walker-profile): expected 2xx, got 401 {\"message\":\"Unauthorized\",\"statusCode\":401}"
+      },
+      {
+        "id": "C1",
+        "name": "Priya books a 60-minute walk for Biscuit",
+        "ok": false,
+        "ms": 9488,
+        "error": "step 3 $p.total: expected 1, got 5"
+      },
+      {
+        "id": "C16",
+        "name": "Average rating updates after each review",
+        "ok": false,
+        "ms": 325,
+        "error": "step 1 (GET me/walker-profile): expected 2xx, got 401 {\"message\":\"Unauthorized\",\"statusCode\":401}"
+      },
+      {
+        "id": "C18",
+        "name": "Walker declines a request",
+        "ok": false,
+        "ms": 284,
+        "error": "step 1 (GET me/walker-profile): expected 2xx, got 401 {\"message\":\"Unauthorized\",\"statusCode\":401}"
+      },
+      {
+        "id": "C19",
+        "name": "Owner cancels an accepted walk",
+        "ok": false,
+        "ms": 493,
+        "error": "step 1 (GET me/walker-profile): expected 2xx, got 401 {\"message\":\"Unauthorized\",\"statusCode\":401}"
+      },
+      {
+        "id": "C24",
+        "name": "New walker gets approved",
+        "ok": false,
+        "ms": 538,
+        "error": "step 1 (GET me/walker-profile): expected 2xx, got 401 {\"message\":\"Unauthorized\",\"statusCode\":401}"
+      },
+      {
+        "id": "C17",
+        "name": "Finished walk pays the walker",
+        "ok": false,
+        "ms": 611,
+        "error": "step 1 (GET me/walker-profile): expected 2xx, got 401 {\"message\":\"Unauthorized\",\"statusCode\":401}"
+      }
+    ]
+  }
+}

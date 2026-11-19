@@ -1,0 +1,813 @@
+{
+  "pages": [
+    {
+      "id": "todays-catch",
+      "surface": "entry",
+      "path": "/",
+      "title": "Today's catch",
+      "kind": "home",
+      "about": "Public home: featured fresh fish from Product (featured and available), the market's opening hours and location, and a clear link to see the full catalogue and to sign in or sign up to order.",
+      "custom": true
+    },
+    {
+      "id": "fish-seafood",
+      "surface": "entry",
+      "path": "/fish",
+      "title": "Fish & seafood",
+      "kind": "list",
+      "entity": "Product",
+      "about": "Public catalogue of products grouped by category with photo, price per unit, origin, catch date and an available-today badge; filter by category and availability, search by name; a prompt to sign in to order.",
+      "custom": true
+    },
+    {
+      "id": "sign-in",
+      "surface": "entry",
+      "path": "/sign-in",
+      "title": "Sign in",
+      "kind": "auth",
+      "about": "Sign-in for customers and the owner, with a link to create a customer account."
+    },
+    {
+      "id": "sign-up",
+      "surface": "entry",
+      "path": "/sign-up",
+      "title": "Create your account",
+      "kind": "auth",
+      "about": "Customer self sign-up: full name, email, phone, delivery address and password; creates the customer profile."
+    },
+    {
+      "id": "account-catalogue",
+      "surface": "account",
+      "path": "/account/fish",
+      "title": "Fish & seafood",
+      "roles": "CUSTOMER",
+      "kind": "list",
+      "entity": "Product",
+      "about": "The customer's starting screen: today's catch by category with price and availability; products that are available can be added to a basket that leads to placing an order.",
+      "lead": "What came in fresh today, ready to order",
+      "empty": "Nothing is listed yet. Check back once the market has put out the morning's catch.",
+      "custom": true
+    },
+    {
+      "id": "account-product",
+      "surface": "account",
+      "path": "/account/fish/[id]",
+      "title": "Product",
+      "roles": "CUSTOMER",
+      "kind": "record",
+      "entity": "Product",
+      "about": "One product: photo, description, price and unit, origin, catch date and whether it is available today, with an action to add it to an order.",
+      "lead": "Everything about this catch"
+    },
+    {
+      "id": "place-order",
+      "surface": "account",
+      "path": "/account/order/new",
+      "title": "Place an order",
+      "roles": "CUSTOMER",
+      "kind": "form",
+      "entity": "Order",
+      "about": "Step-by-step order: choose available products and quantities, pick pickup or delivery, the wanted date and time, delivery address and notes for cleaning or filleting, review the total and place it.",
+      "lead": "Choose your fish, say when you want it and how",
+      "custom": true
+    },
+    {
+      "id": "my-orders",
+      "surface": "account",
+      "path": "/account/orders",
+      "title": "My orders",
+      "roles": "CUSTOMER",
+      "kind": "list",
+      "entity": "Order",
+      "about": "The customer's own orders with reference, wanted date, fulfilment, total and status; filter by status and open one.",
+      "lead": "Your orders and where each one stands",
+      "empty": "You have not ordered yet. Browse today's catch to place your first order."
+    },
+    {
+      "id": "my-order",
+      "surface": "account",
+      "path": "/account/orders/[id]",
+      "title": "Order",
+      "roles": "CUSTOMER",
+      "kind": "record",
+      "entity": "Order",
+      "about": "One of the customer's orders: status, fulfilment, wanted time, notes, its lines and total, and a Cancel action with a note while it is placed or confirmed.",
+      "lead": "Your order, line by line"
+    },
+    {
+      "id": "my-profile",
+      "surface": "account",
+      "path": "/account/profile",
+      "title": "Your details",
+      "roles": "CUSTOMER",
+      "kind": "settings",
+      "entity": "CustomerProfile",
+      "about": "The customer's contact and delivery details, plus account settings (password, email, two-step sign-in, closing the account) and signed-in sessions.",
+      "lead": "How we reach you and where we deliver"
+    },
+    {
+      "id": "account-notifications",
+      "surface": "account",
+      "path": "/account/notifications",
+      "title": "Notifications",
+      "roles": "CUSTOMER",
+      "kind": "inbox",
+      "about": "Messages about the customer's orders: confirmed, ready, cancelled.",
+      "lead": "Updates on your orders",
+      "empty": "No news yet. We will tell you when an order is confirmed or ready."
+    },
+    {
+      "id": "orders",
+      "surface": "desk",
+      "path": "/desk/orders",
+      "title": "Orders",
+      "roles": "OWNER",
+      "kind": "list",
+      "entity": "Order",
+      "about": "The owner's queue of incoming orders by status (placed, confirmed, ready) with customer, wanted time, pickup or delivery and total; confirm, mark ready or complete right from the row; search by reference or customer.",
+      "lead": "Orders to confirm, prepare and hand over",
+      "empty": "No orders waiting. New orders appear here the moment a customer places one.",
+      "custom": true
+    },
+    {
+      "id": "order-detail",
+      "surface": "desk",
+      "path": "/desk/orders/[id]",
+      "title": "Order",
+      "roles": "OWNER",
+      "kind": "record",
+      "entity": "Order",
+      "about": "One order: customer, fulfilment, wanted time, address, notes, its lines and total, the state history and the owner's moves (confirm, mark ready, complete, cancel with a note).",
+      "lead": "Everything needed to prepare this order"
+    },
+    {
+      "id": "today",
+      "surface": "desk",
+      "path": "/desk/today",
+      "title": "Today",
+      "roles": "OWNER",
+      "kind": "dashboard",
+      "about": "Today at a glance: orders wanted today, placed orders waiting for confirmation, ready orders waiting for handover, and today's sales total.",
+      "lead": "How the counter is doing today",
+      "custom": true
+    },
+    {
+      "id": "products",
+      "surface": "desk",
+      "path": "/desk/products",
+      "title": "Products",
+      "roles": "OWNER",
+      "kind": "list",
+      "entity": "Product",
+      "about": "All products with category, price, unit, catch date and an available-today switch; filter by category and availability, search by name.",
+      "lead": "The catalogue and what is out today",
+      "empty": "No products yet. Add the first fish to start the catalogue."
+    },
+    {
+      "id": "product-new",
+      "surface": "desk",
+      "path": "/desk/products/new",
+      "title": "New product",
+      "roles": "OWNER",
+      "kind": "form",
+      "entity": "Product",
+      "about": "Create a product: name, category, description, photo, price, unit, origin, catch date, availability and featured on the home page.",
+      "lead": "Add a fish or seafood item to the catalogue"
+    },
+    {
+      "id": "product-detail",
+      "surface": "desk",
+      "path": "/desk/products/[id]",
+      "title": "Product",
+      "roles": "OWNER",
+      "kind": "record",
+      "entity": "Product",
+      "about": "One product with all its details and the order lines it appears on; toggle availability, edit or delete.",
+      "lead": "Details and where this product has been ordered"
+    },
+    {
+      "id": "product-edit",
+      "surface": "desk",
+      "path": "/desk/products/[id]/edit",
+      "title": "Edit product",
+      "roles": "OWNER",
+      "kind": "form",
+      "entity": "Product",
+      "about": "Edit a product's details, price, catch date and availability.",
+      "lead": "Update the price, catch or availability"
+    },
+    {
+      "id": "categories",
+      "surface": "desk",
+      "path": "/desk/categories",
+      "title": "Categories",
+      "roles": "OWNER",
+      "kind": "list",
+      "entity": "Category",
+      "about": "Product categories in display order such as whole fish, fillets, shellfish.",
+      "lead": "How the catch is grouped",
+      "empty": "No categories yet. Add one before adding products."
+    },
+    {
+      "id": "category-new",
+      "surface": "desk",
+      "path": "/desk/categories/new",
+      "title": "New category",
+      "roles": "OWNER",
+      "kind": "form",
+      "entity": "Category",
+      "about": "Create a category with a name, description and display order.",
+      "lead": "Add a group for products"
+    },
+    {
+      "id": "category-detail",
+      "surface": "desk",
+      "path": "/desk/categories/[id]",
+      "title": "Category",
+      "roles": "OWNER",
+      "kind": "record",
+      "entity": "Category",
+      "about": "One category with its description, display order and the products in it; edit or delete.",
+      "lead": "The products grouped here"
+    },
+    {
+      "id": "customers",
+      "surface": "desk",
+      "path": "/desk/customers",
+      "title": "Customers",
+      "roles": "OWNER",
+      "kind": "list",
+      "entity": "CustomerProfile",
+      "about": "Registered customers with contact details; search by name, email or phone.",
+      "lead": "Who orders from the market",
+      "empty": "No customers yet. They appear when someone signs up."
+    },
+    {
+      "id": "customer-detail",
+      "surface": "desk",
+      "path": "/desk/customers/[id]",
+      "title": "Customer",
+      "roles": "OWNER",
+      "kind": "record",
+      "entity": "CustomerProfile",
+      "about": "One customer's contact and delivery details with their order history.",
+      "lead": "Contact details and past orders"
+    },
+    {
+      "id": "order-lines",
+      "surface": "desk",
+      "path": "/desk/order-lines",
+      "title": "Order lines",
+      "roles": "OWNER",
+      "kind": "list",
+      "entity": "OrderLine",
+      "about": "Every item ordered with order, product, quantity and line total; search by product, to prepare the day's catch.",
+      "lead": "What to pull from the ice for open orders",
+      "empty": "No items ordered yet."
+    },
+    {
+      "id": "order-line-detail",
+      "surface": "desk",
+      "path": "/desk/order-lines/[id]",
+      "title": "Order line",
+      "roles": "OWNER",
+      "kind": "record",
+      "entity": "OrderLine",
+      "about": "One ordered item: product, quantity, unit price at the time, line total and its order.",
+      "lead": "One item on an order"
+    },
+    {
+      "id": "sales-report",
+      "surface": "desk",
+      "path": "/desk/reports",
+      "title": "Daily sales",
+      "roles": "OWNER",
+      "kind": "dashboard",
+      "about": "Orders and revenue per day, and the best-selling products, from orders and their lines.",
+      "lead": "How sales are going day by day",
+      "custom": true
+    },
+    {
+      "id": "people",
+      "surface": "desk",
+      "path": "/desk/people",
+      "title": "People",
+      "roles": "OWNER",
+      "kind": "settings",
+      "about": "Accounts and invitations: invite staff, see who has an account, manage access.",
+      "lead": "Who can sign in to the market's app"
+    },
+    {
+      "id": "owner-settings",
+      "surface": "desk",
+      "path": "/desk/settings",
+      "title": "Your account",
+      "roles": "OWNER",
+      "kind": "settings",
+      "about": "The owner's account settings: password, email, two-step sign-in, closing the account, and signed-in sessions.",
+      "lead": "Your sign-in and security"
+    },
+    {
+      "id": "desk-notifications",
+      "surface": "desk",
+      "path": "/desk/notifications",
+      "title": "Notifications",
+      "roles": "OWNER",
+      "kind": "inbox",
+      "about": "Alerts when a customer places or cancels an order.",
+      "lead": "New and cancelled orders",
+      "empty": "All quiet. New orders will show up here."
+    }
+  ],
+  "surfaces": {
+    "entry": {
+      "layout": "storefront",
+      "access": "public",
+      "basePath": "/",
+      "home": "todays-catch"
+    },
+    "account": {
+      "layout": "account",
+      "access": "CUSTOMER",
+      "basePath": "/account",
+      "home": "account-catalogue",
+      "menu": "account"
+    },
+    "desk": {
+      "layout": "console",
+      "access": "OWNER",
+      "basePath": "/desk",
+      "home": "orders",
+      "menu": "desk"
+    }
+  },
+  "navbar": {
+    "account": {
+      "signedOut": [
+        {
+          "label": "Sign in",
+          "page": "sign-in",
+          "icon": "Fish"
+        }
+      ],
+      "byRole": {
+        "OWNER": [
+          {
+            "label": "Your account",
+            "page": "owner-settings",
+            "icon": "KeyRound"
+          },
+          {
+            "label": "People",
+            "page": "people",
+            "icon": "Users"
+          }
+        ],
+        "CUSTOMER": [
+          {
+            "label": "Your details",
+            "page": "my-profile",
+            "icon": "MapPin"
+          }
+        ]
+      }
+    }
+  },
+  "footer": {
+    "note": "© Daily Catch Market",
+    "about": "Fresh fish and seafood, landed daily.",
+    "columns": [
+      {
+        "title": "The market",
+        "links": [
+          {
+            "label": "Today's catch",
+            "page": "todays-catch"
+          },
+          {
+            "label": "Fish & seafood",
+            "page": "fish-seafood"
+          },
+          {
+            "label": "Sign in",
+            "page": "sign-in"
+          }
+        ]
+      }
+    ]
+  },
+  "menus": {
+    "desk": [
+      {
+        "label": "Counter",
+        "items": [
+          {
+            "label": "Orders",
+            "page": "orders",
+            "icon": "ClipboardList",
+            "badge": {
+              "entity": "Order",
+              "states": [
+                "PLACED"
+              ]
+            }
+          },
+          {
+            "label": "Today",
+            "page": "today",
+            "icon": "Sun"
+          },
+          {
+            "label": "Order lines",
+            "page": "order-lines",
+            "icon": "ListChecks"
+          },
+          {
+            "label": "Notifications",
+            "page": "desk-notifications",
+            "icon": "Bell",
+            "badge": "unread"
+          }
+        ]
+      },
+      {
+        "label": "Catalogue",
+        "items": [
+          {
+            "label": "Products",
+            "page": "products",
+            "icon": "Fish"
+          },
+          {
+            "label": "Categories",
+            "page": "categories",
+            "icon": "Layers"
+          }
+        ]
+      },
+      {
+        "label": "Customers & sales",
+        "items": [
+          {
+            "label": "Customers",
+            "page": "customers",
+            "icon": "Contact"
+          },
+          {
+            "label": "Daily sales",
+            "page": "sales-report",
+            "icon": "TrendingUp"
+          }
+        ]
+      }
+    ],
+    "account": [
+      {
+        "label": "Order",
+        "items": [
+          {
+            "label": "Fish & seafood",
+            "page": "account-catalogue",
+            "icon": "Fish"
+          },
+          {
+            "label": "Place an order",
+            "page": "place-order",
+            "icon": "ShoppingBasket"
+          },
+          {
+            "label": "My orders",
+            "page": "my-orders",
+            "icon": "Receipt"
+          },
+          {
+            "label": "Notifications",
+            "page": "account-notifications",
+            "icon": "Bell",
+            "badge": "unread"
+          }
+        ]
+      }
+    ]
+  },
+  "labels": {
+    "entities": {
+      "Category": {
+        "name": "Category",
+        "plural": "Categories",
+        "icon": "Layers"
+      },
+      "Product": {
+        "name": "Product",
+        "plural": "Products",
+        "icon": "Fish"
+      },
+      "CustomerProfile": {
+        "name": "Customer",
+        "plural": "Customers",
+        "icon": "Contact"
+      },
+      "Order": {
+        "name": "Order",
+        "plural": "Orders",
+        "icon": "Receipt"
+      },
+      "OrderLine": {
+        "name": "Order line",
+        "plural": "Order lines",
+        "icon": "ListChecks"
+      }
+    },
+    "states": {
+      "orderFlow": {
+        "PLACED": {
+          "text": "Placed",
+          "tone": "info",
+          "customerText": "We have your order",
+          "icon": "Inbox"
+        },
+        "CONFIRMED": {
+          "text": "Confirmed",
+          "tone": "primary",
+          "customerText": "Confirmed",
+          "icon": "BadgeCheck"
+        },
+        "READY": {
+          "text": "Ready",
+          "tone": "success",
+          "customerText": "Ready for you",
+          "icon": "PackageCheck"
+        },
+        "COMPLETED": {
+          "text": "Completed",
+          "tone": "muted",
+          "customerText": "Collected or delivered",
+          "icon": "CircleCheck"
+        },
+        "CANCELLED": {
+          "text": "Cancelled",
+          "tone": "danger",
+          "customerText": "Cancelled",
+          "icon": "Ban"
+        }
+      }
+    },
+    "enums": {
+      "Product.unit": {
+        "PER_KG": {
+          "text": "per kg"
+        },
+        "EACH": {
+          "text": "each"
+        },
+        "PER_DOZEN": {
+          "text": "per dozen"
+        }
+      },
+      "Order.fulfilment": {
+        "PICKUP": {
+          "text": "Pickup",
+          "icon": "Store"
+        },
+        "DELIVERY": {
+          "text": "Delivery",
+          "icon": "Truck"
+        }
+      }
+    },
+    "fields": {
+      "Product.available": "Available today",
+      "Product.featured": "Featured on home page",
+      "Product.catchDate": "Caught on",
+      "Product.unit": "Sold by",
+      "Order.requestedFor": "Wanted for",
+      "Order.fulfilment": "Pickup or delivery",
+      "Order.notes": "Notes (cleaning, filleting)",
+      "OrderLine.unitPrice": "Unit price"
+    },
+    "formats": {
+      "Product.photo": {
+        "image": {
+          "size": "sm",
+          "shape": "square"
+        }
+      },
+      "Order.customer": {
+        "avatar": true
+      }
+    }
+  },
+  "auth": {
+    "signInPage": "sign-in",
+    "landing": {
+      "OWNER": "orders",
+      "CUSTOMER": "account-catalogue"
+    },
+    "registerPage": "sign-up"
+  },
+  "entities": {
+    "Category": {
+      "api": {
+        "list": "OWNER",
+        "detail": "OWNER",
+        "create": "OWNER",
+        "update": "OWNER",
+        "delete": "OWNER"
+      },
+      "ui": {
+        "list": [
+          "name",
+          "description",
+          "sortOrder"
+        ],
+        "form": [
+          "name",
+          "description",
+          "sortOrder"
+        ],
+        "search": [
+          "name"
+        ],
+        "public": [
+          "name",
+          "description",
+          "sortOrder"
+        ]
+      },
+      "detail": {
+        "include": {
+          "products": [
+            "name",
+            "price",
+            "unit",
+            "available"
+          ]
+        }
+      }
+    },
+    "Product": {
+      "api": {
+        "list": "OWNER|CUSTOMER",
+        "detail": "OWNER|CUSTOMER",
+        "create": "OWNER",
+        "update": "OWNER",
+        "delete": "OWNER"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "name",
+          "category",
+          "price",
+          "unit",
+          "catchDate",
+          "available",
+          "featured"
+        ],
+        "form": [
+          "name",
+          "category",
+          "description",
+          "photo",
+          "price",
+          "unit",
+          "origin",
+          "catchDate",
+          "available",
+          "featured"
+        ],
+        "search": [
+          "name",
+          "origin"
+        ],
+        "public": [
+          "reference",
+          "name",
+          "category",
+          "description",
+          "photo",
+          "price",
+          "unit",
+          "origin",
+          "catchDate",
+          "available",
+          "featured"
+        ],
+        "publicKey": "reference"
+      },
+      "detail": {
+        "include": {
+          "orderLines": [
+            "order",
+            "quantity",
+            "unitPrice",
+            "lineTotal"
+          ]
+        }
+      }
+    },
+    "CustomerProfile": {
+      "api": {
+        "list": "OWNER|CUSTOMER",
+        "detail": "OWNER|CUSTOMER",
+        "create": "OWNER",
+        "update": "OWNER|CUSTOMER",
+        "delete": "OWNER"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "fullName",
+          "email",
+          "phone"
+        ],
+        "form": [
+          "user",
+          "fullName",
+          "email",
+          "phone",
+          "address"
+        ],
+        "search": [
+          "fullName",
+          "email",
+          "phone"
+        ]
+      },
+      "detail": {
+        "include": {
+          "orders": [
+            "reference",
+            "fulfilment",
+            "requestedFor",
+            "total"
+          ]
+        }
+      }
+    },
+    "Order": {
+      "api": {
+        "list": "OWNER|CUSTOMER",
+        "detail": "OWNER|CUSTOMER",
+        "create": "CUSTOMER",
+        "update": "CUSTOMER",
+        "delete": "CUSTOMER"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "customer",
+          "fulfilment",
+          "requestedFor",
+          "total"
+        ],
+        "form": [
+          "fulfilment",
+          "requestedFor",
+          "deliveryAddress",
+          "notes"
+        ],
+        "search": [
+          "reference",
+          "notes"
+        ],
+        "dateField": "requestedFor"
+      },
+      "detail": {
+        "include": {
+          "lines": [
+            "product",
+            "quantity",
+            "unitPrice",
+            "lineTotal"
+          ]
+        }
+      }
+    },
+    "OrderLine": {
+      "api": {
+        "list": "OWNER",
+        "detail": "OWNER",
+        "create": "OWNER",
+        "update": "OWNER",
+        "delete": "OWNER"
+      },
+      "ui": {
+        "list": [
+          "order",
+          "product",
+          "quantity",
+          "unitPrice",
+          "lineTotal"
+        ],
+        "form": [
+          "order",
+          "product",
+          "quantity",
+          "unitPrice"
+        ],
+        "search": []
+      }
+    }
+  }
+}

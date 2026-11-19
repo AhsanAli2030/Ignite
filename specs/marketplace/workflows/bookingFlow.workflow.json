@@ -1,0 +1,56 @@
+{"kind": "stateMachine", "name": "bookingFlow", "label": "Booking", "subject": "Booking", "initial": "REQUESTED", "states": ["REQUESTED", "ACCEPTED", "DECLINED", "COMPLETED", "CANCELLED"], "final": ["DECLINED", "COMPLETED", "CANCELLED"], "transitions": [
+  {
+    "action": "accept",
+    "label": "Accept",
+    "from": ["REQUESTED"],
+    "to": "ACCEPTED",
+    "roles": "WALKER",
+    "effects": [
+      {"update": "WalkerProfile", "where": {"id": "$row.walker"}, "set": {"lastAcceptedAt": "$now"}, "require": true, "message": "Could not reserve the walker's calendar."},
+      {
+        "find": "Booking",
+        "where": {"walker": "$row.walker", "state": ["ACCEPTED"], "id": {"ne": "$row.id"}, "startsAt": {"lt": "$row.endsAt"}, "endsAt": {"gt": "$row.startsAt"}},
+        "as": "clash",
+        "require": false
+      },
+      {"assert": {"$clash.id": {"isNull": true}}, "message": "This overlaps another walk you have accepted."},
+      {"set": {"respondedAt": "$now"}},
+      {"notify": {"to": "$row.owner.user", "title": "Your walk request was accepted", "kind": "bookings"}}
+    ],
+    "implements": ["R13", "R22", "R23"]
+  },
+  {
+    "action": "decline",
+    "label": "Decline",
+    "from": ["REQUESTED"],
+    "to": "DECLINED",
+    "roles": "WALKER",
+    "pre": {"requireNote": "Tell the owner why you can't take this walk"},
+    "effects": [
+      {"set": {"respondedAt": "$now", "declineReason": "$note"}},
+      {"notify": {
+        "to": "$row.owner.user",
+        "title": "Your walk request was declined",
+        "body": "{$note}",
+        "kind": "bookings"
+      }}
+    ],
+    "implements": ["R13", "R15", "R23"]
+  },
+  {
+    "action": "complete",
+    "label": "Mark walk done",
+    "from": ["ACCEPTED"],
+    "to": "COMPLETED",
+    "roles": "WALKER",
+    "pre": {"where": [
+      {"test": {"$row.startsAt": {"lte": "$now"}}, "message": "The walk can only be marked done once it has started."}
+    ]},
+    "effects": [
+      {"set": {"completedAt": "$now"}},
+      {"notify": {"to": "$row.owner.user", "title": "Your walk is complete. Leave a review!", "kind": "bookings"}}
+    ],
+    "implements": ["R13", "R18", "R23", "R24"]
+  },
+  {"action": "cancel", "label": "Cancel", "from": ["REQUESTED", "ACCEPTED"], "to": "CANCELLED", "roles": "DOG_OWNER|ADMIN", "pre": {"requireNote": "Why is it cancelled?"}, "effects": [{"set": {"cancelledAt": "$now", "cancelReason": "$note"}}], "ui": {"confirm": "Cancel this booking?", "danger": true}, "implements": ["R14", "R15"]}
+]}

@@ -1,0 +1,122 @@
+{
+  "rules": [
+    {"id": "R1", "text": "Only approved walkers appear in search, on the public 'Our walkers' page and in the owner's walker list; walkers awaiting approval or suspended are hidden.", "kind": "permission", "mechanism": "capability", "why": "Brief: only approved walkers appear in search. Handled by a row filter on walker profile status."},
+    {"id": "R2", "text": "A booking can only be made with a walker whose profile is approved.", "kind": "validation", "mechanism": "workflow", "why": "Brief: only approved walkers can receive bookings. A create hook checks the walker's status."},
+    {"id": "R3", "text": "The total price of a walk is the walker's hourly rate times the duration in hours, worked out by the app when the walk is requested; the owner does not type it.", "kind": "computation", "mechanism": "workflow", "why": "Brief rule. Needs the walker's rate from the linked profile, so a create hook sets it (K1)."},
+    {"id": "R4", "text": "The marketplace fee is 15% of the total price, rounded to the nearest cent.", "kind": "computation", "mechanism": "capability", "why": "Brief rule (K2)."},
+    {"id": "R5", "text": "The walker earns the total price minus the marketplace fee.", "kind": "computation", "mechanism": "capability", "why": "Brief rule (K3)."},
+    {"id": "R6", "text": "A walk must start in the future when it is requested.", "kind": "validation", "mechanism": "workflow", "why": "Brief rule. Compared with the current time on create."},
+    {"id": "R7", "text": "A dog owner can only book walks for their own dogs.", "kind": "permission", "mechanism": "workflow", "why": "Brief rule. A create hook checks the chosen dog belongs to the signed-in owner."},
+    {"id": "R8", "text": "Only the owner of a booking can review it, and only after the walk is completed.", "kind": "validation", "mechanism": "workflow", "why": "Brief rule. A create hook checks booking owner and status."},
+    {"id": "R9", "text": "A booking can be reviewed only once.", "kind": "validation", "mechanism": "capability", "why": "Brief rule. A unique constraint on the review's booking."},
+    {"id": "R10", "text": "A rating is a whole number from 1 to 5.", "kind": "validation", "mechanism": "capability", "why": "Brief rule. Field range validation."},
+    {"id": "R11", "text": "A dog owner sees and edits only their own dogs, their own bookings and the reviews they wrote.", "kind": "permission", "mechanism": "capability", "why": "Owner-scoped records; owners must not see each other's dogs or walks."},
+    {"id": "R12", "text": "A walker sees only the bookings made with them and can edit only their own profile.", "kind": "permission", "mechanism": "capability", "why": "Walkers must not see other walkers' work or change their listings."},
+    {"id": "R13", "text": "Only the walker a booking is with can accept or decline it (while it is requested) or mark it done (while it is accepted).", "kind": "permission", "mechanism": "workflow", "why": "Booking lifecycle moves are walker-only and limited to that booking's walker."},
+    {"id": "R14", "text": "The owner of a booking or an admin can cancel it, only while it is requested or accepted; walkers cannot cancel.", "kind": "permission", "mechanism": "workflow", "why": "Booking lifecycle: cancel is for dogOwner and admin from REQUESTED or ACCEPTED."},
+    {"id": "R15", "text": "Declining a request, cancelling a booking and suspending a walker each need a written reason.", "kind": "validation", "mechanism": "workflow", "why": "Lifecycle moves marked as needing a note."},
+    {"id": "R16", "text": "A new walker profile starts as awaiting approval, and only an admin can approve it.", "kind": "permission", "mechanism": "workflow", "why": "Walker profile lifecycle; the marketplace vets walkers."},
+    {"id": "R17", "text": "Suspension is final: a suspended walker is hidden from owners, can't receive new bookings and can't be approved again.", "kind": "validation", "mechanism": "workflow", "why": "SUSPENDED is a final state in the walker profile lifecycle."},
+    {"id": "R18", "text": "A walk can only be marked done once its start time has passed.", "kind": "validation", "mechanism": "workflow", "why": "A walk can't be finished before it has started; earnings depend on it."},
+    {"id": "R19", "text": "A booking keeps the price, fee and earnings worked out when it was requested, even if the walker later changes their rate.", "kind": "computation", "mechanism": "workflow", "why": "The owner agreed to that price; values are stored on the booking at create time, not recalculated."},
+    {"id": "R20", "text": "Each walker has exactly one walker profile.", "kind": "validation", "mechanism": "capability", "why": "One public listing per walker. Unique owner on walker profile."},
+    {"id": "R21", "text": "A walker's hourly rate must be more than zero.", "kind": "validation", "mechanism": "capability", "why": "A zero or negative rate would produce free or negative walks."},
+    {"id": "R22", "text": "A walker can't accept a request whose time overlaps another walk they have already accepted.", "kind": "validation", "mechanism": "workflow", "why": "A walker can't be in two places at once. Checked by a hook on the accept move using start time and duration."},
+    {"id": "R23", "text": "The app shows an in-app notification to the walker when a walk is requested, to the owner when their request is accepted or declined, to admins when a walker signs up and awaits approval, to the walker when their profile is approved, and to the owner when a walk is completed.", "kind": "automation", "mechanism": "workflow", "why": "Brief notifications, delivered inside the app only."},
+    {"id": "R24", "text": "A walker's earnings and the marketplace's fees earned count completed walks only; requested, accepted, declined and cancelled walks are not counted.", "kind": "computation", "mechanism": "capability", "why": "Money is only earned for walks that happened. Aggregates filtered by COMPLETED status."},
+    {"id": "R25", "text": "Admin accounts can't be self-registered; they are created by an admin, and admins must use two-factor sign-in.", "kind": "permission", "mechanism": "capability", "why": "Brief access settings: admin created, two-factor required for admin."},
+    {"id": "R26", "text": "A walker's rating is the average of their review ratings, shown to one decimal place, and appears on their profile with the reviews.", "kind": "computation", "mechanism": "capability", "why": "Owners search and choose by rating (K4)."}
+  ],
+  "calculations": [
+    {"id": "K1", "name": "Walk total price", "formula": "round(hourlyRate * durationMinutes / 60)", "examples": [
+      {"given": {"hourlyRate": 2000, "durationMinutes": 60}, "expect": 2000},
+      {"given": {"hourlyRate": 1850, "durationMinutes": 30}, "expect": 925},
+      {"given": {"hourlyRate": 2000, "durationMinutes": 90}, "expect": 3000}
+    ]},
+    {"id": "K2", "name": "Marketplace fee", "formula": "round(price * 15 / 100)", "examples": [
+      {"given": {"price": 2000}, "expect": 300},
+      {"given": {"price": 925}, "expect": 139},
+      {"given": {"price": 3000}, "expect": 450}
+    ]},
+    {"id": "K3", "name": "Walker earnings", "formula": "price - platformFee", "examples": [
+      {"given": {"price": 2000, "platformFee": 300}, "expect": 1700},
+      {"given": {"price": 925, "platformFee": 139}, "expect": 786},
+      {"given": {"price": 3000, "platformFee": 450}, "expect": 2550}
+    ]},
+    {"id": "K4", "name": "Walker average rating", "formula": "round(ratingTotal * 10 / reviewCount) / 10", "examples": [
+      {"given": {"ratingTotal": 48, "reviewCount": 10}, "expect": 4.8},
+      {"given": {"ratingTotal": 14, "reviewCount": 3}, "expect": 4.7},
+      {"given": {"ratingTotal": 5, "reviewCount": 1}, "expect": 5}
+    ]}
+  ],
+  "journeys": [
+    {
+      "id": "J1",
+      "role": "dogOwner",
+      "title": "Book a walk for my dog",
+      "steps": ["Add a dog to My dogs", "Search approved walkers by neighbourhood, rate and rating", "Open a walker's profile and press Book", "Choose the dog, start time and duration", "See the price worked out and send the request", "After the walk is done, leave a review"],
+      "cases": ["C1", "C2", "C3", "C4", "C5", "C6", "C13", "C14", "C15", "C16", "C23"]
+    },
+    {"id": "J2", "role": "dogOwner", "title": "Cancel a walk", "steps": ["Open My bookings", "Choose a requested or accepted walk", "Press Cancel and give a reason"], "cases": [
+      "C17",
+      "C18"
+    ]},
+    {
+      "id": "J3",
+      "role": "walker",
+      "title": "Get listed as a walker",
+      "steps": ["Sign up as a walker", "Fill in the profile with bio, neighbourhood and hourly rate", "Wait for the marketplace to approve the profile", "Appear in search once approved"],
+      "cases": ["C19", "C24", "C25"]
+    },
+    {
+      "id": "J4",
+      "role": "walker",
+      "title": "Handle requests and walks",
+      "steps": ["Open Requests and walks", "Accept or decline incoming requests", "Do the walk and mark it done", "See earnings from completed walks"],
+      "cases": ["C8", "C9", "C10", "C11", "C12", "C22", "C27"]
+    },
+    {"id": "J5", "role": "admin", "title": "Approve and suspend walkers", "steps": ["Open Walker approvals", "Review a pending profile", "Approve it, or suspend it with a reason"], "cases": [
+      "C19",
+      "C20",
+      "C21",
+      "C7"
+    ]},
+    {
+      "id": "J6",
+      "role": "admin",
+      "title": "Oversee the marketplace",
+      "steps": ["Sign in with two-factor", "Open the Marketplace overview", "Check pending approvals, bookings this week and fees earned"],
+      "cases": ["C26", "C28"]
+    }
+  ],
+  "cases": [
+    {"id": "C1", "title": "Maya books a 60-minute walk for Biscuit with Tom", "rules": ["R3", "R4", "R5", "R23"], "kind": "happy", "expect": "Tom's rate is 20.00 per hour. Maya books Biscuit for 60 minutes tomorrow at 12:00. The booking is Requested with total price 20.00, marketplace fee 3.00 and walker earnings 17.00, and Tom has an in-app notification about the new request."},
+    {"id": "C2", "title": "A 30-minute walk at 18.50 per hour", "rules": ["R3", "R4", "R5"], "kind": "happy", "expect": "With a rate of 18.50 per hour and 30 minutes, the price is 9.25, the fee is 1.39 (15% of 9.25 is 1.3875, rounded) and the walker earns 7.86."},
+    {"id": "C3", "title": "A 90-minute walk at 20.00 per hour", "rules": ["R3", "R4", "R5"], "kind": "happy", "expect": "The price is 30.00, the fee 4.50 and the walker earns 25.50. If the owner submits a different price, it is ignored and 30.00 is stored."},
+    {"id": "C4", "title": "A walk that starts in the past is refused", "rules": ["R6"], "kind": "refusal", "expect": "Maya tries to book a walk starting yesterday at 12:00. The request is refused with a message that the walk must start in the future, and no booking is saved."},
+    {"id": "C5", "title": "Booking someone else's dog is refused", "rules": ["R7"], "kind": "refusal", "expect": "Maya tries to book a walk for a dog belonging to another owner. The request is refused and no booking is saved."},
+    {"id": "C6", "title": "A walker awaiting approval can't be found or booked", "rules": ["R1", "R2"], "kind": "refusal", "expect": "A walker whose profile is awaiting approval doesn't appear in Find a walker or on the public Our walkers page, and an attempt to book them is refused with no booking saved."},
+    {"id": "C7", "title": "A suspended walker disappears and can't be booked", "rules": ["R1", "R2", "R17"], "kind": "refusal", "expect": "After Priya suspends a walker, they no longer appear in Find a walker or Our walkers, a new booking with them is refused, and approving them again is refused; the profile stays Suspended."},
+    {"id": "C8", "title": "Tom accepts Maya's request", "rules": ["R13", "R23"], "kind": "happy", "expect": "The booking moves from Requested to Accepted and Maya has an in-app notification that it was accepted."},
+    {"id": "C9", "title": "Another walker can't act on Tom's request", "rules": ["R13", "R12"], "kind": "refusal", "expect": "A different walker can't see Maya's request to Tom, and an attempt to accept, decline or mark it done is refused; the booking stays Requested."},
+    {"id": "C10", "title": "Tom declines a request, with a reason", "rules": ["R15", "R13", "R23"], "kind": "edge", "expect": "Declining without a reason is refused and the booking stays Requested. Declining with the reason 'Away that day' moves it to Declined, a final state, and Maya has an in-app notification that it was declined."},
+    {"id": "C11", "title": "Tom marks a walk done and earns", "rules": ["R18", "R24", "R23"], "kind": "happy", "expect": "After the 60-minute walk's start time has passed, Tom marks it done; the booking is Completed, Maya has an in-app notification, and Tom's earnings go up by 17.00."},
+    {"id": "C12", "title": "Marking a walk done before it starts is refused", "rules": ["R18", "R13"], "kind": "refusal", "expect": "Tom tries to mark done an accepted walk that starts tomorrow. It is refused and the booking stays Accepted. Marking done a walk that is still Requested is also refused."},
+    {"id": "C13", "title": "Maya reviews a completed walk", "rules": ["R8", "R10", "R26"], "kind": "happy", "expect": "Maya rates her completed walk with Tom 5 with a comment. The review shows on Tom's profile. Tom had 9 reviews totalling 43; he now has 10 totalling 48 and his rating shows 4.8."},
+    {"id": "C14", "title": "Reviewing the same walk twice is refused", "rules": ["R9"], "kind": "refusal", "expect": "Maya tries to leave a second review on the same booking. It is refused and Tom still has one review for that booking."},
+    {"id": "C15", "title": "Reviews only from the owner, only after completion", "rules": ["R8"], "kind": "refusal", "expect": "Maya can't review a walk that is only Accepted, and another owner can't review Maya's completed walk; both are refused and no review is saved."},
+    {"id": "C16", "title": "Ratings outside 1 to 5 are refused", "rules": ["R10"], "kind": "refusal", "expect": "Ratings of 0, 6 and 4.5 are each refused; ratings of 1 and 5 are accepted."},
+    {"id": "C17", "title": "Maya cancels an accepted walk", "rules": ["R14", "R15"], "kind": "edge", "expect": "Cancelling without a reason is refused and the booking stays Accepted. Cancelling with the reason 'Working from home' moves it to Cancelled, and it adds nothing to Tom's earnings or the fees earned."},
+    {"id": "C18", "title": "Walkers can't cancel, and finished walks can't be cancelled", "rules": ["R14"], "kind": "refusal", "expect": "Tom's attempt to cancel an accepted walk is refused. Maya's attempt to cancel a Completed walk is refused and it stays Completed. Priya, as admin, can cancel a Requested walk with a reason."},
+    {"id": "C19", "title": "A new walker signs up and is approved", "rules": ["R16", "R1", "R23"], "kind": "happy", "expect": "A new walker signs up and saves a profile; it is Awaiting approval, hidden from owners, and admins have an in-app notification. Priya approves it; it becomes Approved, appears in Find a walker and Our walkers, and the walker has an in-app notification."},
+    {"id": "C20", "title": "A walker can't approve their own profile", "rules": ["R16"], "kind": "refusal", "expect": "A walker whose profile is awaiting approval tries to approve it. It is refused and the profile stays Awaiting approval."},
+    {"id": "C21", "title": "Priya suspends a walker, with a reason", "rules": ["R15", "R17"], "kind": "edge", "expect": "Suspending without a reason is refused. Suspending with a reason moves the profile to Suspended, which is final."},
+    {"id": "C22", "title": "A rate change doesn't change existing bookings", "rules": ["R19"], "kind": "edge", "expect": "Maya's 60-minute booking was made at 20.00 per hour (price 20.00). Tom changes his rate to 25.00. That booking still shows price 20.00, fee 3.00, earnings 17.00. A new 60-minute booking shows price 25.00, fee 3.75, earnings 21.25."},
+    {"id": "C23", "title": "Owners and walkers see only their own records", "rules": ["R11", "R12"], "kind": "refusal", "expect": "Maya sees only her own dogs and bookings and can't open or edit another owner's dog or booking. Tom sees only bookings made with him and can't edit another walker's profile."},
+    {"id": "C24", "title": "A second walker profile is refused", "rules": ["R20"], "kind": "refusal", "expect": "Tom tries to create a second walker profile. It is refused and he still has one profile."},
+    {"id": "C25", "title": "A zero hourly rate is refused", "rules": ["R21"], "kind": "refusal", "expect": "Saving a walker profile with a rate of 0.00 is refused; a rate of 0.01 is accepted."},
+    {"id": "C26", "title": "Admin access is protected", "rules": ["R25"], "kind": "refusal", "expect": "There is no way to sign up as an admin from the sign-up page. Priya can't reach the Marketplace overview until she completes two-factor sign-in."},
+    {"id": "C27", "title": "Overlapping walks can't both be accepted", "rules": ["R22"], "kind": "refusal", "expect": "Tom has an accepted 60-minute walk tomorrow at 12:00. Accepting another request for tomorrow at 12:30 is refused and it stays Requested. Accepting one for tomorrow at 13:00 succeeds."},
+    {"id": "C28", "title": "Fees earned count completed walks only", "rules": ["R24", "R4"], "kind": "happy", "expect": "With one completed walk at 20.00 (fee 3.00), one completed walk at 9.25 (fee 1.39), one accepted walk at 30.00 and one cancelled walk at 20.00, the overview shows fees earned of 4.39, and the walkers' earnings from those walks total 24.86 (17.00 + 7.86)."}
+  ]
+}

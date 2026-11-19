@@ -1,0 +1,749 @@
+{
+  "pages": [
+    {
+      "id": "sign-in",
+      "surface": "entry",
+      "path": "/",
+      "title": "Sign in",
+      "kind": "auth",
+      "about": "Sign-in for office staff and invited plumbers; nothing else on the page, no sign-up."
+    },
+    {
+      "id": "job-board",
+      "surface": "office",
+      "path": "/office",
+      "title": "Job board",
+      "roles": "OFFICE",
+      "kind": "home",
+      "about": "Kanban board of every job by state (New, Assigned, On site, Completed, Invoiced, Paid), emergencies first in each column; cards show customer, urgency, plumber and slot; a prominent New job button opens the call-capture form; cards open the job.",
+      "custom": true,
+      "components": [
+        "kanban"
+      ]
+    },
+    {
+      "id": "jobs",
+      "surface": "office",
+      "path": "/office/jobs",
+      "title": "All jobs",
+      "roles": "OFFICE",
+      "kind": "list",
+      "entity": "Job",
+      "about": "Search and filter every job by state, urgency, plumber or customer; open one.",
+      "lead": "Every job the firm has taken, from first call to payment.",
+      "empty": "No jobs yet. Book the first one when a customer rings."
+    },
+    {
+      "id": "job-new",
+      "surface": "office",
+      "path": "/office/jobs/new",
+      "title": "New job",
+      "roles": "OFFICE",
+      "kind": "form",
+      "entity": "Job",
+      "about": "Form to book a job from a call: customer, job address, problem, urgency. Plumber and slot are assigned afterwards from the job.",
+      "lead": "Capture a phone call: who, where, what is wrong and how urgent."
+    },
+    {
+      "id": "job-detail",
+      "surface": "office",
+      "path": "/office/jobs/[id]",
+      "title": "Job",
+      "roles": "OFFICE",
+      "kind": "record",
+      "entity": "Job",
+      "about": "One job with customer, address, problem, assigned plumber and slot, hours, customer signature, its notes with photos in a gallery lightbox, parts used, and the office moves: assign or reassign (plumber, slot), create invoice, mark paid with method, cancel with a note.",
+      "lead": "Everything about this job and the moves you can make.",
+      "custom": true,
+      "components": [
+        "lightbox"
+      ]
+    },
+    {
+      "id": "schedule",
+      "surface": "office",
+      "path": "/office/schedule",
+      "title": "Schedule",
+      "roles": "OFFICE",
+      "kind": "content",
+      "about": "Resource schedule with each plumber's day in a row; shows booked slots and who is free, and lets the office assign a plumber and time slot to a job.",
+      "custom": true,
+      "components": [
+        "resourceSchedule"
+      ]
+    },
+    {
+      "id": "customers",
+      "surface": "office",
+      "path": "/office/customers",
+      "title": "Customers",
+      "roles": "OFFICE",
+      "kind": "list",
+      "entity": "Customer",
+      "about": "Customers with phone, email and address; search by name or phone; open one for their job history.",
+      "lead": "Households and businesses we work for.",
+      "empty": "No customers yet. Add one when a new caller rings."
+    },
+    {
+      "id": "customer-new",
+      "surface": "office",
+      "path": "/office/customers/new",
+      "title": "New customer",
+      "roles": "OFFICE",
+      "kind": "form",
+      "entity": "Customer",
+      "about": "Create a customer: name, phone, email, address, notes such as access codes or pets.",
+      "lead": "Add a customer with contact details and access notes."
+    },
+    {
+      "id": "customer-detail",
+      "surface": "office",
+      "path": "/office/customers/[id]",
+      "title": "Customer",
+      "roles": "OFFICE",
+      "kind": "record",
+      "entity": "Customer",
+      "about": "One customer with contact details, notes, edit, and their job history.",
+      "lead": "Contact details and every job we have done here."
+    },
+    {
+      "id": "plumbers",
+      "surface": "office",
+      "path": "/office/plumbers",
+      "title": "Plumbers",
+      "roles": "OFFICE",
+      "kind": "list",
+      "entity": "Plumber",
+      "about": "The plumbers with mobile, email and active status.",
+      "lead": "The team on the tools and whether they are working.",
+      "empty": "No plumbers yet. Add each plumber, then invite them to sign in."
+    },
+    {
+      "id": "plumber-new",
+      "surface": "office",
+      "path": "/office/plumbers/new",
+      "title": "New plumber",
+      "roles": "OFFICE",
+      "kind": "form",
+      "entity": "Plumber",
+      "about": "Create a plumber profile: name, mobile, email, active.",
+      "lead": "Add a plumber's working profile."
+    },
+    {
+      "id": "plumber-detail",
+      "surface": "office",
+      "path": "/office/plumbers/[id]",
+      "title": "Plumber",
+      "roles": "OFFICE",
+      "kind": "record",
+      "entity": "Plumber",
+      "about": "One plumber with contact details, active switch, edit, and their assigned jobs.",
+      "lead": "Contact details and the jobs assigned to this plumber."
+    },
+    {
+      "id": "job-notes",
+      "surface": "office",
+      "path": "/office/notes",
+      "title": "Job notes",
+      "roles": "OFFICE",
+      "kind": "list",
+      "entity": "JobNote",
+      "about": "Every note with its photo, job and time; search text; open the job.",
+      "lead": "Notes and photos from plumbers and the office, newest first.",
+      "empty": "No notes yet. They appear as jobs are worked."
+    },
+    {
+      "id": "job-note-new",
+      "surface": "office",
+      "path": "/office/notes/new",
+      "title": "Add a note",
+      "roles": "OFFICE",
+      "kind": "form",
+      "entity": "JobNote",
+      "about": "Form to add a note with an optional photo to a chosen job.",
+      "lead": "Add a note or photo to a job."
+    },
+    {
+      "id": "parts",
+      "surface": "office",
+      "path": "/office/parts",
+      "title": "Parts used",
+      "roles": "OFFICE",
+      "kind": "list",
+      "entity": "PartUsed",
+      "about": "Parts across all jobs with quantity, unit cost and charge to customer; filter by job.",
+      "lead": "Parts fitted on jobs, with cost and customer charge.",
+      "empty": "No parts recorded yet."
+    },
+    {
+      "id": "part-new",
+      "surface": "office",
+      "path": "/office/parts/new",
+      "title": "Add a part",
+      "roles": "OFFICE",
+      "kind": "form",
+      "entity": "PartUsed",
+      "about": "Form to record a part: job, description, quantity, unit cost.",
+      "lead": "Record a part fitted on a job."
+    },
+    {
+      "id": "invoices",
+      "surface": "office",
+      "path": "/office/invoices",
+      "title": "Invoices",
+      "roles": "OFFICE",
+      "kind": "list",
+      "entity": "Invoice",
+      "about": "Invoices with number, job, total, issued and paid dates; unpaid highlighted; filter by paid or unpaid; open one.",
+      "lead": "Bills issued, with unpaid ones first.",
+      "empty": "No invoices yet. Invoice a job once it is completed."
+    },
+    {
+      "id": "invoice-detail",
+      "surface": "office",
+      "path": "/office/invoices/[id]",
+      "title": "Invoice",
+      "roles": "OFFICE",
+      "kind": "record",
+      "entity": "Invoice",
+      "about": "One invoice: labour, parts, subtotal, VAT, total, emailed time, payment method and paid date, with the invoice PDF shown in a viewer.",
+      "lead": "The bill, its figures and payment.",
+      "custom": true,
+      "components": [
+        "pdfViewer"
+      ]
+    },
+    {
+      "id": "numbers",
+      "surface": "office",
+      "path": "/office/numbers",
+      "title": "Numbers",
+      "roles": "OFFICE",
+      "kind": "dashboard",
+      "about": "Monthly revenue (invoiced and paid totals by month) and jobs completed per plumber by month, as charts with figures.",
+      "custom": true
+    },
+    {
+      "id": "people",
+      "surface": "office",
+      "path": "/office/people",
+      "title": "People",
+      "roles": "OFFICE",
+      "kind": "settings",
+      "about": "People page (userAdmin): accounts and invitations — invite plumbers, manage who can sign in.",
+      "lead": "Sign-in accounts and invitations for office staff and plumbers."
+    },
+    {
+      "id": "office-inbox",
+      "surface": "office",
+      "path": "/office/inbox",
+      "title": "Inbox",
+      "roles": "OFFICE",
+      "kind": "inbox",
+      "about": "Notifications for the office, such as a plumber completing a job."
+    },
+    {
+      "id": "office-settings",
+      "surface": "office",
+      "path": "/office/settings",
+      "title": "Your settings",
+      "roles": "OFFICE",
+      "kind": "settings",
+      "about": "Account settings (accountSettings: password, email, two-step sign-in, closing the account) and sessions (active devices).",
+      "lead": "Your password, email, two-step sign-in and devices."
+    },
+    {
+      "id": "my-day",
+      "surface": "plumber",
+      "path": "/plumber",
+      "title": "My day",
+      "roles": "PLUMBER",
+      "kind": "list",
+      "entity": "Job",
+      "about": "Phone-first list of today's assigned jobs in time order: slot, address, urgency, customer; one-tap Mark arrived button on each; tap to open the job.",
+      "custom": true
+    },
+    {
+      "id": "my-job",
+      "surface": "plumber",
+      "path": "/plumber/jobs/[id]",
+      "title": "Job",
+      "roles": "PLUMBER",
+      "kind": "record",
+      "entity": "Job",
+      "about": "Phone-first job: customer phone and address, problem, Mark arrived, add notes and photos in a gallery lightbox, add parts used, record hours worked, customer signature on the signature pad, then Complete job.",
+      "lead": "Work this job: arrive, note, fit parts, sign off.",
+      "custom": true,
+      "components": [
+        "signaturePad",
+        "lightbox"
+      ]
+    },
+    {
+      "id": "my-jobs",
+      "surface": "plumber",
+      "path": "/plumber/jobs",
+      "title": "My jobs",
+      "roles": "PLUMBER",
+      "kind": "list",
+      "entity": "Job",
+      "about": "Your assigned jobs by state with date, address and urgency; open one.",
+      "lead": "All jobs assigned to you, past and coming.",
+      "empty": "Nothing assigned to you yet."
+    },
+    {
+      "id": "plumber-inbox",
+      "surface": "plumber",
+      "path": "/plumber/inbox",
+      "title": "Inbox",
+      "roles": "PLUMBER",
+      "kind": "inbox",
+      "about": "Notifications for the plumber, such as jobs assigned or reassigned to them."
+    },
+    {
+      "id": "plumber-settings",
+      "surface": "plumber",
+      "path": "/plumber/settings",
+      "title": "Your settings",
+      "roles": "PLUMBER",
+      "kind": "settings",
+      "about": "Account settings (accountSettings: password, email, two-step sign-in, closing the account) and sessions (active devices).",
+      "lead": "Your password, email, two-step sign-in and devices."
+    }
+  ],
+  "surfaces": {
+    "entry": {
+      "layout": "storefront",
+      "access": "public",
+      "basePath": "/",
+      "home": "sign-in"
+    },
+    "office": {
+      "layout": "console",
+      "access": "OFFICE",
+      "basePath": "/office",
+      "home": "job-board",
+      "menu": "office"
+    },
+    "plumber": {
+      "layout": "console",
+      "access": "PLUMBER",
+      "basePath": "/plumber",
+      "home": "my-day",
+      "menu": "plumber"
+    }
+  },
+  "navbar": {
+    "notifications": {
+      "roles": "OFFICE",
+      "page": "office-inbox"
+    },
+    "account": {
+      "signedOut": [
+        {
+          "label": "Sign in",
+          "page": "sign-in",
+          "icon": "KeyRound"
+        }
+      ],
+      "byRole": {
+        "OFFICE": [
+          {
+            "label": "Your settings",
+            "page": "office-settings",
+            "icon": "SlidersHorizontal"
+          },
+          {
+            "label": "Inbox",
+            "page": "office-inbox",
+            "icon": "Bell"
+          }
+        ],
+        "PLUMBER": [
+          {
+            "label": "Your settings",
+            "page": "plumber-settings",
+            "icon": "Wrench"
+          }
+        ]
+      }
+    }
+  },
+  "footer": {
+    "note": "© PipeLine Jobs, Leeds"
+  },
+  "menus": {
+    "office": [
+      {
+        "label": "Office",
+        "items": [
+          {
+            "label": "Job board",
+            "page": "job-board",
+            "icon": "KanbanSquare",
+            "badge": {
+              "entity": "Job",
+              "states": [
+                "NEW"
+              ]
+            }
+          },
+          {
+            "label": "All jobs",
+            "page": "jobs",
+            "icon": "ClipboardList"
+          },
+          {
+            "label": "Schedule",
+            "page": "schedule",
+            "icon": "CalendarClock"
+          },
+          {
+            "label": "Customers",
+            "page": "customers",
+            "icon": "Users"
+          },
+          {
+            "label": "Plumbers",
+            "page": "plumbers",
+            "icon": "HardHat"
+          },
+          {
+            "label": "Parts",
+            "page": "parts",
+            "icon": "Cog"
+          },
+          {
+            "label": "Invoices",
+            "page": "invoices",
+            "icon": "ReceiptPoundSterling",
+            "badge": {
+              "entity": "Job",
+              "states": [
+                "COMPLETED"
+              ]
+            }
+          },
+          {
+            "label": "Numbers",
+            "page": "numbers",
+            "icon": "ChartColumn"
+          },
+          {
+            "label": "People",
+            "page": "people",
+            "icon": "UserCog"
+          }
+        ]
+      }
+    ],
+    "plumber": [
+      {
+        "label": "My work",
+        "items": [
+          {
+            "label": "My day",
+            "page": "my-day",
+            "icon": "Sun"
+          },
+          {
+            "label": "My jobs",
+            "page": "my-jobs",
+            "icon": "ClipboardList"
+          },
+          {
+            "label": "Inbox",
+            "page": "plumber-inbox",
+            "icon": "Bell",
+            "badge": "unread"
+          }
+        ]
+      }
+    ]
+  },
+  "labels": {
+    "entities": {
+      "Customer": {
+        "name": "Customer",
+        "plural": "Customers",
+        "icon": "Users"
+      },
+      "Plumber": {
+        "name": "Plumber",
+        "plural": "Plumbers",
+        "icon": "HardHat"
+      },
+      "Job": {
+        "name": "Job",
+        "plural": "Jobs",
+        "icon": "Wrench"
+      },
+      "JobNote": {
+        "name": "Job note",
+        "plural": "Job notes",
+        "icon": "StickyNote"
+      },
+      "PartUsed": {
+        "name": "Part used",
+        "plural": "Parts used",
+        "icon": "Cog"
+      },
+      "Invoice": {
+        "name": "Invoice",
+        "plural": "Invoices",
+        "icon": "ReceiptPoundSterling"
+      }
+    },
+    "states": {
+      "jobFlow": {
+        "NEW": {
+          "text": "New",
+          "tone": "info",
+          "icon": "PhoneIncoming"
+        },
+        "ASSIGNED": {
+          "text": "Assigned",
+          "tone": "primary",
+          "icon": "UserCheck"
+        },
+        "ON_SITE": {
+          "text": "On site",
+          "tone": "warning",
+          "icon": "MapPin"
+        },
+        "COMPLETED": {
+          "text": "Completed",
+          "tone": "success",
+          "icon": "CheckCircle2"
+        },
+        "INVOICED": {
+          "text": "Invoiced",
+          "tone": "muted",
+          "icon": "FileText"
+        },
+        "PAID": {
+          "text": "Paid",
+          "tone": "success",
+          "icon": "BadgePoundSterling"
+        },
+        "CANCELLED": {
+          "text": "Cancelled",
+          "tone": "neutral",
+          "icon": "XCircle"
+        }
+      }
+    },
+    "enums": {
+      "Job.urgency": {
+        "EMERGENCY": {
+          "text": "Emergency",
+          "tone": "danger",
+          "icon": "Siren"
+        },
+        "URGENT": {
+          "text": "Urgent",
+          "tone": "warning",
+          "icon": "AlertTriangle"
+        },
+        "ROUTINE": {
+          "text": "Routine",
+          "tone": "neutral",
+          "icon": "Clock"
+        }
+      },
+      "Invoice.paymentMethod": {
+        "CARD": {
+          "text": "Card"
+        },
+        "BANK_TRANSFER": {
+          "text": "Bank transfer"
+        },
+        "CASH": {
+          "text": "Cash"
+        },
+        "CHEQUE": {
+          "text": "Cheque"
+        }
+      }
+    }
+  },
+  "auth": {
+    "signInPage": "sign-in",
+    "landing": {
+      "OFFICE": "job-board",
+      "PLUMBER": "my-day"
+    }
+  },
+  "entities": {
+    "Customer": {
+      "api": {
+        "list": "OFFICE",
+        "detail": "OFFICE",
+        "create": "OFFICE",
+        "update": "OFFICE"
+      },
+      "ui": {
+        "list": [
+          "name",
+          "phone",
+          "email",
+          "address"
+        ],
+        "form": [
+          "name",
+          "phone",
+          "email",
+          "address",
+          "notes"
+        ],
+        "search": [
+          "name",
+          "phone",
+          "email"
+        ]
+      }
+    },
+    "Plumber": {
+      "api": {
+        "list": "OFFICE|PLUMBER",
+        "detail": "OFFICE|PLUMBER",
+        "create": "OFFICE",
+        "update": "OFFICE"
+      },
+      "ui": {
+        "list": [
+          "name",
+          "phone",
+          "email",
+          "active"
+        ],
+        "form": [
+          "name",
+          "phone",
+          "email",
+          "active"
+        ],
+        "search": [
+          "name",
+          "email"
+        ]
+      }
+    },
+    "Job": {
+      "api": {
+        "list": "OFFICE|PLUMBER",
+        "detail": "OFFICE|PLUMBER",
+        "create": "OFFICE",
+        "update": "OFFICE|PLUMBER"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "customer",
+          "urgency",
+          "plumber",
+          "slotStart",
+          "state"
+        ],
+        "form": [
+          "customer",
+          "address",
+          "problem",
+          "urgency"
+        ],
+        "search": [
+          "reference",
+          "problem",
+          "address"
+        ],
+        "dateField": "slotStart"
+      },
+      "detail": {
+        "include": {
+          "notes": [
+            "text",
+            "photo",
+            "addedAt"
+          ],
+          "parts": [
+            "description",
+            "quantity",
+            "unitCost"
+          ]
+        }
+      }
+    },
+    "JobNote": {
+      "api": {
+        "list": "OFFICE|PLUMBER",
+        "detail": "OFFICE|PLUMBER",
+        "create": "OFFICE|PLUMBER",
+        "update": "OFFICE"
+      },
+      "ui": {
+        "list": [
+          "job",
+          "text",
+          "photo",
+          "addedAt"
+        ],
+        "form": [
+          "job",
+          "text",
+          "photo"
+        ],
+        "search": [
+          "text"
+        ],
+        "dateField": "addedAt"
+      }
+    },
+    "Invoice": {
+      "api": {
+        "list": "OFFICE",
+        "detail": "OFFICE",
+        "create": "OFFICE"
+      },
+      "ui": {
+        "list": [
+          "number",
+          "job",
+          "issuedOn",
+          "total",
+          "paidOn",
+          "paymentMethod"
+        ],
+        "search": [
+          "number"
+        ],
+        "dateField": "issuedOn"
+      }
+    },
+    "PartUsed": {
+      "api": {
+        "list": "OFFICE|PLUMBER",
+        "detail": "OFFICE|PLUMBER",
+        "create": "OFFICE|PLUMBER",
+        "update": "OFFICE|PLUMBER",
+        "delete": "OFFICE|PLUMBER"
+      },
+      "ui": {
+        "list": [
+          "job",
+          "description",
+          "quantity",
+          "unitCost"
+        ],
+        "form": [
+          "job",
+          "description",
+          "quantity",
+          "unitCost"
+        ],
+        "search": [
+          "description"
+        ]
+      }
+    }
+  }
+}

@@ -20,7 +20,7 @@
  * that answered); 2 = a piece still failing after its fixes, or the cost limit; 1 = a crash or bad input;
  * 3 = a change this runner can't make (no screens plan, or the app already fails the checker): the Builder makes it.
  */
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { tool } from '@anthropic-ai/claude-agent-sdk';
@@ -45,7 +45,7 @@ import { PageShots } from './build-shots.ts';
 import { Checker, pointer, STUB, stubPage, type Manifest, type Owner, type Verdict } from './checker.ts';
 import { catalogCounts, compactEntities, compactWorkflows, readJson, roleWords, specOnDisk } from './context.ts';
 import { emit, log } from './events.ts';
-import { cli, typeCheck } from './generator.ts';
+import { cli, compileOwner, typeCheck } from './generator.ts';
 import { domainOf } from './behaviours.ts';
 import { designTokens, pageTitle } from './live-pages.ts';
 import { pagesPack, usableElements } from './pack.ts';
@@ -85,6 +85,12 @@ type Args = {
   resumeManifest: boolean;
   /** A change: the path of the page the person is looking at; the conversation so far (a JSON file). */
   page?: string; history?: string;
+  /**
+   * One run from Approve (`--follow <the Spec job's folder>`): the Spec is still running beside this build. It starts once
+   * the data model, the look, the demo people and the site map's frame are on disk, writes each page the moment its map
+   * lands (sitemap.done: the mapping is over), and generates the app only after the Spec has ended (spec.end).
+   */
+  follow?: string;
 };
 
 function fail(message: string, code = 1, kind?: StopKind): never {
@@ -105,7 +111,7 @@ function parseArgs(argv: string[]): Args {
     job: need('job'), slug: need('slug'), brief: need('brief'), dir: need('dir'),
     webPort: Number(need('web-port')), apiPort: Number(need('api-port')), maxCost: Number(get('max-cost') ?? 12),
     mode: get('mode') === 'change' ? 'change' : 'build', feedback: get('feedback'), page: get('page'), history: get('history'),
-    resumeFrom: get('resume-from'), resumeManifest: argv.includes('--resume-manifest'),
+    resumeFrom: get('resume-from'), resumeManifest: argv.includes('--resume-manifest'), follow: get('follow'),
   };
   if (!/^[a-z][a-z0-9-]{1,40}$/.test(a.slug)) fail(`--slug must be lowercase letters, digits and dashes (got ${a.slug})`);
   if (a.mode === 'change' && !a.feedback) fail('--mode change needs --feedback <file> (the person\'s message)');
@@ -383,7 +389,15 @@ function keyOf(o: Owner): string | null {
 /** The stock palette and written-out colours: a page in them doesn't follow the app's look, its dark mode or its tones. */
 const RAW_COLOUR = /\b(?:bg|text|border|from|to|via|ring|fill|stroke|divide|outline|decoration|accent|caret|shadow)-(?:(?:slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)-\d{2,3}|\[#[0-9a-fA-F]{3,8}\])/;
 
+/**
+ * Pieces whose generated code the end-of-build type check refused (assembleAndGenerate): the compiler's words, held
+ * against the version that failed. A fixer's new version clears it (only the next compile can tell if it worked).
+ */
+const compileErrors = new Map<string, { json: string; errors: string[] }>();
+
 function rules(p: Piece): string[] {
+  const refused = compileErrors.get(p.key);
+  if (refused && refused.json === JSON.stringify(p.json ?? null)) return refused.errors;
   // only what this build wrote: a change to an older app isn't sent back for colours it already had
   if (!changing) {
     const hit = RAW_COLOUR.exec(JSON.stringify(p.json ?? null));
@@ -1174,6 +1188,7 @@ function putRecipes(spec: ReturnType<typeof specOnDisk>, look: LookFile): number
     if (pieces.has(key)) continue;
     const page = recipeFor(pg, { plan, manifest, flows, axes });
     if (!page) continue;
+    recipeTried.add(pg.id);
     const a = acceptPage(page, 'recipe', (id) => id === pg.id);
     if (!a.ok || a.piece.zod.length) {
       log(`recipe ${pg.id}: ${a.ok ? a.piece.zod[0] : a.why}`);
@@ -1474,7 +1489,11 @@ function areaName(s: string): string {
 }
 
 function writerTask(w: Writer): string {
-  const lines = w.pages.map((p, i) => `${i + 1}. \`${p.id}\` — ${p.title} · ${p.path}${p.roles ? ` · roles ${p.roles}` : ''} · ${p.kind}${p.entity ? ` of ${p.entity}` : ''} — ${p.about}${p.components?.length ? ` · holds: ${p.components.join(', ')}` : ''}`);
+  // each page with its site map (the Spec's mappers decided its sections): the writer implements it, top to bottom
+  const mapOf = (p: ScreenPage) => (p.map?.sections.length
+    ? `\n   Its sections, in order (the site map — build exactly these):\n${p.map.sections.map((x, j) => `   ${j + 1}. ${x.title} — ${x.intent}${x.shows ? ` · shows ${x.shows.entity}: ${x.shows.fields.join(', ')}${x.shows.filter ? ` (${x.shows.filter})` : ''}` : ''}${x.actions?.length ? ` · actions: ${x.actions.join(', ')}` : ''}${x.links?.length ? ` · leads to: ${x.links.join(', ')}` : ''}`).join('\n')}`
+    : '');
+  const lines = w.pages.map((p, i) => `${i + 1}. \`${p.id}\` — ${p.title} · ${p.path}${p.roles ? ` · roles ${p.roles}` : ''} · ${p.kind}${p.entity ? ` of ${p.entity}` : ''} — ${p.about}${p.components?.length ? ` · holds: ${p.components.join(', ')}` : ''}${mapOf(p)}`);
   // the person's components on these pages: each with the element that delivers it, and an example node
   const comps = componentsForPage([...new Set(w.pages.flatMap((p) => p.components ?? []))], planned);
   const area = plan.surfaces[w.surface];
@@ -2371,6 +2390,185 @@ async function change(a: Args) {
 
 /* ---------- main ---------- */
 
+/* ---------- one run from Approve: a build that follows its Spec ---------- */
+
+/** Writers at once in a build that follows its Spec (STUDIO_WRITERS, 1–16): each takes one or two pages as their maps land. */
+const FOLLOW_WRITERS = Math.min(16, Math.max(1, Number(process.env.STUDIO_WRITERS) || 12));
+const nap = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+
+/** What the Spec this build follows said when it ended (the worker writes it), or null while it still runs. */
+function specEnd(a: Args): { ok: boolean; reason?: string } | null {
+  return a.follow ? (readJson(path.join(a.follow, 'spec.end')) as { ok: boolean; reason?: string } | null) : null;
+}
+
+/**
+ * Following its Spec, a file in specs/<slug> counts only once this run's Spec has written it: a rebuild finds the last
+ * run's manifest, people and site map still there until the new Spec rewrites them. The worker writes the Spec's
+ * brief.json into its job folder as it starts, before the Spec runner is spawned: anything older is the last run's.
+ */
+let followSince = 0;
+function fresh(a: Args, file: string): boolean {
+  if (!a.follow) return existsSync(file);
+  try {
+    followSince ||= statSync(path.join(a.follow, 'brief.json')).mtimeMs;
+    return statSync(file).mtimeMs >= followSince;
+  } catch {
+    return false;
+  }
+}
+/** The site map's frame on disk — following its Spec, only the one this run's Spec wrote. */
+const screensNow = (a: Args) => (fresh(a, path.join(ROOT, 'specs', a.slug, 'screens.json')) ? readScreens(ROOT, a.slug) : null);
+
+/** The Spec's mappers are done (or the Spec ended): a page still without its map is written from its one line. */
+const mappingOver = (a: Args) => !a.follow || existsSync(path.join(a.follow, 'sitemap.done')) || existsSync(path.join(a.follow, 'spec.end'));
+
+/**
+ * What the writers start from, waited for: the data model and the look in the manifest, the demo people, and the site
+ * map's frame (a screens.json that passes its schema). A Spec that ends without a frame leaves the build to plan the
+ * screens itself (as for an older spec); one that stops ends this build too.
+ */
+async function waitForSpec(a: Args): Promise<void> {
+  const dir = path.join(ROOT, 'specs', a.slug);
+  emit({ type: 'activity', text: 'Starting as soon as the data model, the look and the site map are ready' });
+  let said = Date.now();
+  for (;;) {
+    if (abort.signal.aborted) throw new Error('Stopped');
+    const file = path.join(dir, `${a.slug}.manifest.json`);
+    const m = fresh(a, file) ? (readJson(file) as Manifest | null) : null;
+    const data = !!m?.backend?.entities?.length;
+    const look = !!m?.frontend?.design;
+    const people = fresh(a, path.join(dir, 'seed', 'users.json'));
+    const frame = !!screensNow(a);
+    if (data && look && people && frame) return;
+    const end = specEnd(a);
+    if (end && !end.ok) fail(`The data side stopped${end.reason ? `: ${end.reason}` : ''}`, 2, 'spec');
+    if (end && data && look) return;
+    if (end) fail('The data side ended without a data model and a look', 2, 'spec');
+    if (Date.now() - said > 20_000) {
+      said = Date.now();
+      emit({ type: 'activity', text: `Waiting for ${[!data && 'the data model', !look && 'the look', !people && 'the demo data', !frame && 'the site map'].filter(Boolean).join(', ')}` });
+    }
+    await nap(1000);
+  }
+}
+
+/** The site map's newest maps, put on the plan's pages (whose objects the writers hold); the frame itself stays as it is. */
+let frameDrift = false;
+function refreshMaps(a: Args): number {
+  const now = screensNow(a);
+  if (!now) return 0;
+  let n = 0;
+  for (const p of plan.pages) {
+    const q = now.pages.find((x) => x.id === p.id);
+    if (q?.map && JSON.stringify(q.map) !== JSON.stringify(p.map)) {
+      p.map = q.map;
+      n++;
+    }
+  }
+  if (!frameDrift && now.pages.some((x) => !pageOf(x.id))) {
+    frameDrift = true;
+    log('follow: the site map gained pages after the writers started — the build keeps the frame it started from');
+  }
+  return n;
+}
+
+/** Pages a recipe was tried for (putRecipes): one the check refused needs no map to be written, only a writer. */
+const recipeTried = new Set<string>();
+
+/**
+ * The writers of a build that follows its Spec: every area's header and footer at once, then each page the moment its
+ * map lands (or, once the mapping is over, the pages still without one, from their one line), up to FOLLOW_WRITERS at a
+ * time — a home, a dashboard or a record page alone at medium effort, other pages two of an area together at low. The
+ * first writer writes the prompt cache; the rest start once it streams. Returns how many writers it started.
+ */
+async function followWriters(a: Args, writerSystem: string): Promise<number> {
+  let made = 0;
+  const nextId = () => `w${++made}`;
+  const chrome: Writer[] = [];
+  for (const s of new Set(plan.pages.map((p) => p.surface))) {
+    if (!plan.surfaces[s] || pieces.has(pieceKey('chrome', s))) continue;
+    chrome.push({ id: nextId(), label: `${areaName(s)} header`, surface: s, pages: [], chrome: true, done: false, effort: 'medium' });
+  }
+  const handed = new Set<string>();
+  const nameOf = (p: ScreenPage) => p.title.replace(/\{[^}]*\}/g, '').replace(/\s+/g, ' ').trim() || p.id;
+  const take = (over: boolean): Writer | null => {
+    if (chrome.length) return chrome.shift()!;
+    const open = plan.pages.filter((p) => !handed.has(p.id) && !pieces.has(pieceKey('page', p.id)) && (!!p.map || over || recipeTried.has(p.id)));
+    if (!open.length) return null;
+    const first = open.find((p) => CAREFUL.has(p.kind)) ?? open[0];
+    const pages = [first];
+    if (!CAREFUL.has(first.kind)) {
+      const mate = open.find((p) => p !== first && p.surface === first.surface && !CAREFUL.has(p.kind));
+      if (mate) pages.push(mate);
+    }
+    for (const p of pages) handed.add(p.id);
+    return { id: nextId(), label: pages.map(nameOf).join(' · '), surface: first.surface, pages, chrome: false, done: false, effort: CAREFUL.has(first.kind) ? 'medium' : 'low' };
+  };
+  let warm: () => void = () => {};
+  const warmed = new Promise<void>((resolve) => { warm = resolve; setTimeout(resolve, 15_000); });
+  let lead = true;
+  const running = new Set<Promise<void>>();
+  let said = Date.now();
+  for (;;) {
+    if (abort.signal.aborted) break;
+    refreshMaps(a);
+    const over = mappingOver(a);
+    while (running.size < FOLLOW_WRITERS) {
+      const w = take(over);
+      if (!w) break;
+      lane(w.id, { label: w.label, model: 'Opus 5.5', state: 'waiting', text: w.chrome ? 'Header and footer' : `${w.pages.length} page${w.pages.length === 1 ? '' : 's'}` });
+      const first = lead;
+      lead = false;
+      const job: Promise<void> = (async () => {
+        if (!first) await warmed;
+        await write(w, writerSystem, first ? warm : undefined);
+      })().finally(() => { running.delete(job); });
+      running.add(job);
+    }
+    const left = plan.pages.filter((p) => !handed.has(p.id) && !pieces.has(pieceKey('page', p.id)));
+    if (over && !left.length && !chrome.length) {
+      await Promise.all([...running]);
+      break;
+    }
+    if (!running.size && Date.now() - said > 20_000) {
+      said = Date.now();
+      emit({ type: 'activity', text: `Waiting for the next page's map — ${plan.pages.filter((p) => p.map).length} mapped so far` });
+    }
+    await Promise.race([nap(1000), ...running]);
+  }
+  return made;
+}
+
+/**
+ * The end of a build that follows its Spec: waits until the Spec has ended (its checks and tests use the app's folder
+ * and database, so nothing is generated before), then takes what it finished with from disk — the data model, the
+ * workflows, the demo people, the last maps — checks every piece against them, and lets the live app start.
+ */
+async function joinSpec(a: Args): Promise<void> {
+  let said = 0;
+  while (!specEnd(a)) {
+    if (abort.signal.aborted) throw new Error('Stopped');
+    if (Date.now() - said > 20_000) {
+      said = Date.now();
+      emit({ type: 'activity', text: 'The pages are written — finishing the data checks before the app is generated' });
+    }
+    await nap(1000);
+  }
+  const end = specEnd(a)!;
+  if (!end.ok) fail(`The data side stopped${end.reason ? `: ${end.reason}` : ''}`, 2, 'spec');
+  const fresh = specOnDisk(ROOT, a.slug);
+  if (fresh.manifest?.backend?.entities?.length && fresh.manifest.frontend?.design) manifest = fresh.manifest;
+  seeded = fresh.users;
+  checker = new Checker(ROOT, a.slug, a.dir);
+  whole = new Checker(ROOT, a.slug, a.dir, { seed: true });
+  refreshMaps(a);
+  checkAll();
+  await settle();
+  appLive.on = (process.env.STUDIO_LIVE ?? 'on').toLowerCase() !== 'off';
+  scheduleAppLive();
+  log('follow: the spec has ended; the data model, workflows and demo people are taken from disk and every piece checked against them');
+}
+
 async function main() {
   const a = parseArgs(process.argv.slice(2));
   stopIn(a.dir);
@@ -2384,6 +2582,8 @@ async function main() {
     return fail(`the brief at ${a.brief} isn't a valid Brief: ${(e as Error).message.slice(0, 200)}`);
   }
   if (a.mode === 'change') return change(a);
+  // one run from Approve: the Spec is still at work, and this build starts the moment what it needs is on disk
+  if (a.follow) await waitForSpec(a);
   const spec = specOnDisk(ROOT, a.slug);
   manifest = spec.manifest;
   seeded = spec.users;
@@ -2412,8 +2612,8 @@ async function main() {
   const label = (k: string) => brief.roles.find((r) => r.key === k)?.label ?? k;
   emit({ type: 'build.plan', tables: manifest.backend.entities.length, workflows: Object.keys(spec.files).length, people: spec.users.length, screens: brief.screens.map((s) => ({ title: s.title, ...(s.roles.length ? { roles: s.roles.map(label).join(', ') } : {}) })) });
 
-  // the plan approved with the spec; a spec from before the screens agent gets one now
-  const found = readScreens(ROOT, a.slug);
+  // the plan approved with the spec; a spec from before the screens agent gets one now (following its Spec: this run's)
+  const found = a.follow ? screensNow(a) : readScreens(ROOT, a.slug);
   admin = adminOf(brief, manifest.backend, manifest.frontend, found, ...Object.values(spec.files));
   if (found) plan = withSignIn(adminAccess(found, manifest.backend.roles ?? [], admin), brief);
   else {
@@ -2445,11 +2645,13 @@ async function main() {
   // not discovered at the end
   whole = new Checker(ROOT, a.slug, a.dir, { seed: true });
   writerPrompt = writerSystem;
-  const pre = repairDemoData(ROOT, a.slug, whole, assemble(), log);
+  // (following a Spec, the demo data is still being loaded: it is repaired at the end, once the Spec has ended)
+  const pre = a.follow ? [] : repairDemoData(ROOT, a.slug, whole, assemble(), log);
   if (pre.length) emit({ type: 'note', text: `Repaired ${pre.length} thing${pre.length === 1 ? '' : 's'} in the demo data before writing` });
   // kept as it goes, so a stopped build can continue from here; a continued one starts from what it had
   progressAt = { dir: a.dir, job: a.job, slug: a.slug };
-  appLive.on = (process.env.STUDIO_LIVE ?? 'on').toLowerCase() !== 'off';
+  // following a Spec, the live app waits for its end (the Spec loads the database and runs its tests from the app's folder)
+  appLive.on = !a.follow && (process.env.STUDIO_LIVE ?? 'on').toLowerCase() !== 'off';
   appLive.args = a;
   const restored = a.resumeFrom ? restoreProgress(a) : 0;
   if (a.resumeFrom) {
@@ -2460,31 +2662,37 @@ async function main() {
   if (written) emit({ type: 'note', text: `${written} routine page${written === 1 ? '' : 's'} built straight from the plan` });
   // beside the writers, so it never delays the app: the look only goes in the library if the build ends clean
   savingLook = prepareAppLook(a.slug, brief).catch((e: Error) => { log(`app design library: ${e.message}`); return null; });
-  const todo: ScreensPlan = { ...plan, pages: plan.pages.filter((p) => !pieces.has(pieceKey('page', p.id))) };
-  const writers = groupsOf(todo);
-  // an area whose header and footer came back keeps them; one whose pages all came back but not its chrome gets a
-  // writer for just that
-  for (const w of writers) if (w.chrome && pieces.has(pieceKey('chrome', w.surface))) w.chrome = false;
-  for (const s of new Set(plan.pages.map((p) => p.surface))) {
-    if (pieces.has(pieceKey('chrome', s)) || writers.some((w) => w.surface === s && w.chrome)) continue;
-    if (!plan.surfaces[s]) continue;
-    writers.push({ id: `w${writers.length + 1}`, label: `${areaName(s)} header`, surface: s, pages: [], chrome: true, done: false, effort: 'medium' });
+  // following a Spec, each page goes to a writer the moment its map lands; otherwise the plan is split into groups
+  let writerCount = 0;
+  if (a.follow) writerCount = await followWriters(a, writerSystem);
+  else {
+    const todo: ScreensPlan = { ...plan, pages: plan.pages.filter((p) => !pieces.has(pieceKey('page', p.id))) };
+    const writers = groupsOf(todo);
+    // an area whose header and footer came back keeps them; one whose pages all came back but not its chrome gets a
+    // writer for just that
+    for (const w of writers) if (w.chrome && pieces.has(pieceKey('chrome', w.surface))) w.chrome = false;
+    for (const s of new Set(plan.pages.map((p) => p.surface))) {
+      if (pieces.has(pieceKey('chrome', s)) || writers.some((w) => w.surface === s && w.chrome)) continue;
+      if (!plan.surfaces[s]) continue;
+      writers.push({ id: `w${writers.length + 1}`, label: `${areaName(s)} header`, surface: s, pages: [], chrome: true, done: false, effort: 'medium' });
+    }
+    for (const w of writers) lane(w.id, { label: w.label, model: 'Opus 5.5', state: 'waiting', text: `${w.pages.length} page${w.pages.length === 1 ? '' : 's'}` });
+    // the first writer's request writes the prompt cache; the rest start once it streams, and read it
+    let warm: () => void = () => {};
+    const warmed = new Promise<void>((resolve) => { warm = resolve; setTimeout(resolve, 15_000); });
+    const queue = [...writers];
+    await Promise.all(Array.from({ length: Math.min(WRITERS, writers.length) }, async (_, slot) => {
+      if (slot > 0) await warmed;
+      for (let w = queue.shift(); w; w = queue.shift()) await write(w, writerSystem, slot === 0 ? warm : undefined);
+    }));
+    writerCount = writers.length;
   }
-  for (const w of writers) lane(w.id, { label: w.label, model: 'Opus 5.5', state: 'waiting', text: `${w.pages.length} page${w.pages.length === 1 ? '' : 's'}` });
-  // the first writer's request writes the prompt cache; the rest start once it streams, and read it
-  let warm: () => void = () => {};
-  const warmed = new Promise<void>((resolve) => { warm = resolve; setTimeout(resolve, 15_000); });
-  const queue = [...writers];
-  await Promise.all(Array.from({ length: Math.min(WRITERS, writers.length) }, async (_, slot) => {
-    if (slot > 0) await warmed;
-    for (let w = queue.shift(); w; w = queue.shift()) await write(w, writerSystem, slot === 0 ? warm : undefined);
-  }));
 
   // pages a writer left: up to two more writers for all of them
   for (let round = 0; round < 2 && !abort.signal.aborted; round++) {
     const left = plan.pages.filter((p) => !pieces.has(pieceKey('page', p.id)));
     if (!left.length) break;
-    const extra: Writer = { id: `w${writers.length + 1 + round}`, label: round ? 'The rest (again)' : 'The rest', surface: left[0].surface, pages: left, chrome: false, done: false, effort: 'medium' };
+    const extra: Writer = { id: `w${writerCount + 1 + round}`, label: round ? 'The rest (again)' : 'The rest', surface: left[0].surface, pages: left, chrome: false, done: false, effort: 'medium' };
     await write(extra, writerSystem);
     await settle();
   }
@@ -2492,8 +2700,10 @@ async function main() {
   // the cost limit or Stop: the build ends here (what it accepted is kept: it can continue from here)
   if (abort.signal.aborted) throw new Error(costStopped() ? `Stopped at the $${a.maxCost} cost limit` : 'Stopped');
   // every component the person asked for is on a page: what isn't goes back to a writer once, then is told as a gap
-  await componentRound(writerSystem, writers.length);
+  await componentRound(writerSystem, writerCount);
   if (abort.signal.aborted) throw new Error(costStopped() ? `Stopped at the $${a.maxCost} cost limit` : 'Stopped');
+  // following a Spec: the app is generated only after it has ended, from what it finished with
+  if (a.follow) await joinSpec(a);
 
   // the end: whatever is still wrong is resolved, not stopped on — the demo data repaired, a writer's addition the
   // check refuses backed out, a piece out of fixes rewritten fresh and then simplified
@@ -2585,6 +2795,37 @@ async function settle() {
   }
 }
 
+/** A type check's errors by the piece whose generated code each is in (compileOwner); what no piece owns stays loose. */
+function compileOwners(errors: string[]): { owned: Map<string, string[]>; loose: string[] } {
+  const owned = new Map<string, string[]>();
+  const loose: string[] = [];
+  for (const e of errors) {
+    const o = compileOwner(e);
+    const key = o ? pieceKey(o.kind, o.name) : null;
+    if (key && pieces.has(key)) owned.set(key, [...(owned.get(key) ?? []), e]);
+    else loose.push(e);
+  }
+  return { owned, loose };
+}
+
+/**
+ * A type error as its piece's fixer reads it: the piece, the compiler's words, and the code it generated there from the
+ * piece's JSON. That JSON passed every check, so what changes is how the part is written, not what it says.
+ */
+function compileMessage(a: Args, p: Piece, e: string): string {
+  const label = `${p.kind === 'page' ? 'pages' : p.kind}/${p.name}`;
+  const m = /^(\S+?)\((\d+),(\d+)\): error (TS\d+): (.*)$/.exec(e);
+  if (!m) return `${label}: the code Studio generated from it doesn't compile — ${e.slice(0, 300)}`;
+  const [, file, line, col, code, msg] = m;
+  let near = '';
+  try {
+    const text = readFileSync(path.join(ROOT, 'gen-projects', a.slug, file), 'utf8').split('\n')[Number(line) - 1] ?? '';
+    const at = Math.max(0, Number(col) - 1);
+    near = text.slice(Math.max(0, at - 140), at + 140).trim();
+  } catch { /* the file is gone */ }
+  return `${label}: the code Studio generated from it doesn't compile — ${msg} (${code})${near ? `, in: ${near}` : ''}. Its JSON passes the check: write that part another way (a different element or attribute that shows the same), so the code generated from it changes`;
+}
+
 /** The manifest on disk, formatted and checked by the real generator, then the app generated (no seed). */
 async function assembleAndGenerate(a: Args, round = 1): Promise<void> {
   const m = assemble();
@@ -2636,6 +2877,41 @@ async function assembleAndGenerate(a: Args, round = 1): Promise<void> {
   if (typed.errors.length) {
     for (const e of typed.errors.slice(0, 40)) log(`type error: ${e}`);
     emit({ type: 'gate', gate: 'check', ok: false, errors: typed.errors.length, warnings: 0, detail: typed.errors.slice(0, 3).join(' · ').slice(0, 300) });
+    // these pieces passed every check, so the compiler wrote their code wrong (a Studio bug, logged as compiler-drift to
+    // be fixed at its source). It doesn't stop the build: a fixer writes the part another way, and if that still doesn't
+    // compile, the simpler working version takes its place. Only errors no piece owns (the API, the kit) stop it.
+    const { owned, loose } = compileOwners(typed.errors);
+    if (owned.size && !loose.length && round < 3 && !abort.signal.aborted) {
+      for (const [key, errs] of owned) for (const e of errs) log(`compiler-drift ${key}: ${e}`);
+      const names = [...owned.keys()].map((k) => pieces.get(k)?.name ?? k).join(', ');
+      if (round === 1) {
+        for (const [key, errs] of owned) {
+          const p = pieces.get(key)!;
+          compileErrors.set(key, { json: JSON.stringify(p.json ?? null), errors: errs.map((e) => compileMessage(a, p, e)) });
+        }
+        emit({ type: 'note', text: `The code generated for ${names} didn't compile: a fixer is writing ${owned.size === 1 ? 'it' : 'them'} another way` });
+        const left = await resolveAll(a);
+        if (!left.length) return assembleAndGenerate(a, round + 1);
+        log(`compile: ${left.length} left after the fixers — ${left.slice(0, 2).join(' · ')}`);
+      } else {
+        for (const key of owned.keys()) {
+          const p = pieces.get(key);
+          if (p?.kind === 'page') {
+            const pg = pageOf(p.name);
+            if (pg) putFallbackPage(pg);
+          } else if (p?.kind === 'chrome') putFallbackChrome(p.name);
+          else if (p?.kind === 'notFound') {
+            pieces.delete(key);
+            dropped404 = true;
+            log(`ladder: dropped ${key} (its generated code doesn't compile)`);
+          }
+        }
+        emit({ type: 'note', text: `A simpler working version of ${names} is in place, so the app compiles` });
+        checkAll();
+        await settle();
+        return assembleAndGenerate(a, round + 1);
+      }
+    }
     fail(`The generated code doesn't compile (${typed.errors.length} error${typed.errors.length === 1 ? '' : 's'}): ${typed.errors[0].slice(0, 300)}`, 2, 'generator');
   }
   // the pages not photographed yet get their picture, then the browser closes

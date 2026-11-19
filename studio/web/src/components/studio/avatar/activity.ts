@@ -13,6 +13,10 @@ export function laneAvatar(key: string, state: LaneState): AvatarState | null {
   if (state !== 'working') return null;
   if (key === 'look' || key === 'eye') return 'designing';
   if (key === 'fixer') return 'fixing';
+  // an app's run: the checker, the demo data, and the site map's planner and mappers
+  if (key === 'check' || key === 'checker') return 'checking';
+  if (key === 'seed') return 'building';
+  if (key === 'screens' || key.startsWith('map-')) return 'exploring';
   if (key === 'reader' || key === 'request' || key === 'labeller') return 'reading';
   if (key.startsWith('compose')) return 'building';
   return 'writing';

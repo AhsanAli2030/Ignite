@@ -1,0 +1,451 @@
+{
+  "gaps": [
+    {
+      "need": "Test C23: Calendar highlights the coming week",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C24: Coordinator adds a vendor",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C28: Planner invites a coordinator",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C29: Only the planner invites",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    }
+  ],
+  "api": {
+    "passed": 8,
+    "failed": 27,
+    "results": [
+      {
+        "id": "G1",
+        "name": "anonymous reads expose only ui.public fields",
+        "ok": true,
+        "ms": 1
+      },
+      {
+        "id": "G2",
+        "name": "rows outside publicWhere are invisible anonymously",
+        "ok": true,
+        "ms": 0
+      },
+      {
+        "id": "G3",
+        "name": "list access follows api.list for every role",
+        "ok": false,
+        "ms": 1072,
+        "error": "PLANNER GET vendors: expected 403, got 404"
+      },
+      {
+        "id": "G4",
+        "name": "system-only actions have no HTTP route",
+        "ok": false,
+        "ms": 1,
+        "error": "list Wedding: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "G5",
+        "name": "each workflow subject's state equals its last history entry",
+        "ok": false,
+        "ms": 1,
+        "error": "list Wedding: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "G6",
+        "name": "a list matches a unique field exactly (what a page loading a record by it relies on)",
+        "ok": true,
+        "ms": 1
+      },
+      {
+        "id": "G7",
+        "name": "two new customers can't see each other's rows or anyone else's",
+        "ok": true,
+        "ms": 190
+      },
+      {
+        "id": "G8",
+        "name": "a new customer can't open or act on somebody else's record",
+        "ok": true,
+        "ms": 92
+      },
+      {
+        "id": "G9",
+        "name": "server-owned fields refuse writes from the API",
+        "ok": true,
+        "ms": 0
+      },
+      {
+        "id": "G10",
+        "name": "pressing the same action twice at once has at most one winner",
+        "ok": true,
+        "ms": 0
+      },
+      {
+        "id": "C25",
+        "name": "Couple sees their own wedding",
+        "ok": false,
+        "ms": 99,
+        "error": "step 5 $row.setupProgress: expected 0, got null"
+      },
+      {
+        "id": "C1",
+        "name": "Planner books a wedding and confirms it",
+        "ok": false,
+        "ms": 3,
+        "error": "find Couple:brideName=Sofia Marlowe: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C26",
+        "name": "Couple can't see others or edit",
+        "ok": false,
+        "ms": 97,
+        "error": "find Couple:email=leilatanaka@bridalbookplanner.dev: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C2",
+        "name": "Wedding without a date is refused",
+        "ok": false,
+        "ms": 2,
+        "error": "find Couple:brideName=Sofia Marlowe: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C27",
+        "name": "Couple with no matching email sees no wedding",
+        "ok": false,
+        "ms": 96,
+        "error": "step 1 (GET /bridalbookplanner/weddings?): expected 2xx, got 401 {\"message\":\"Unauthorized\",\"statusCode\":401}"
+      },
+      {
+        "id": "C3",
+        "name": "Wedding without a couple is refused",
+        "ok": true,
+        "ms": 6
+      },
+      {
+        "id": "C4",
+        "name": "Double booking a venue is refused",
+        "ok": false,
+        "ms": 3,
+        "error": "find Couple:brideName=Sofia Marlowe: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C13",
+        "name": "Cancelled weddings get no reminder",
+        "ok": false,
+        "ms": 3,
+        "error": "find Couple:email=sofiamarlowe@bridalbookplanner.dev: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C5",
+        "name": "Same venue another day, or another venue same day, is allowed",
+        "ok": false,
+        "ms": 2,
+        "error": "find Couple:brideName=Sofia Marlowe: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C14",
+        "name": "Cancelling needs a note",
+        "ok": false,
+        "ms": 2,
+        "error": "find Couple:email=sofiamarlowe@bridalbookplanner.dev: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C6",
+        "name": "A cancelled wedding frees the venue",
+        "ok": false,
+        "ms": 2,
+        "error": "find Couple:brideName=Sofia Marlowe: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C7",
+        "name": "Balance due follows payments",
+        "ok": false,
+        "ms": 3,
+        "error": "find Couple:brideName=Sofia Marlowe: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C15",
+        "name": "Finished weddings stay finished",
+        "ok": false,
+        "ms": 2,
+        "error": "find Couple:email=sofiamarlowe@bridalbookplanner.dev: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C8",
+        "name": "Paying more than the price is refused",
+        "ok": false,
+        "ms": 2,
+        "error": "find Couple:brideName=Sofia Marlowe: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C16",
+        "name": "Planner completes a wedding",
+        "ok": false,
+        "ms": 3,
+        "error": "find Couple:email=sofiamarlowe@bridalbookplanner.dev: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C9",
+        "name": "Negative money is refused",
+        "ok": false,
+        "ms": 3,
+        "error": "find Couple:brideName=Sofia Marlowe: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C17",
+        "name": "Coordinator starts planning and works tasks",
+        "ok": false,
+        "ms": 8,
+        "error": "find Couple:email=sofiamarlowe@bridalbookplanner.dev: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C10",
+        "name": "Deposit bigger than price is refused",
+        "ok": false,
+        "ms": 2,
+        "error": "find Couple:brideName=Sofia Marlowe: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C18",
+        "name": "Coordinator can't touch money or bookings",
+        "ok": false,
+        "ms": 4,
+        "error": "find Couple:email=sofiamarlowe@bridalbookplanner.dev: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C11",
+        "name": "Negative or fractional guest count is refused",
+        "ok": false,
+        "ms": 2,
+        "error": "find Couple:brideName=Sofia Marlowe: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C19",
+        "name": "Dates after the wedding are refused",
+        "ok": false,
+        "ms": 2,
+        "error": "find Couple:email=sofiamarlowe@bridalbookplanner.dev: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C12",
+        "name": "One-week reminder is sent once, a week before",
+        "ok": false,
+        "ms": 2,
+        "error": "find Couple:brideName=Sofia Marlowe: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C20",
+        "name": "Setup progress percentage",
+        "ok": false,
+        "ms": 2,
+        "error": "find Couple:email=sofiamarlowe@bridalbookplanner.dev: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C21",
+        "name": "Couple must exist before a wedding is booked for them",
+        "ok": false,
+        "ms": 96,
+        "error": "step 1 (GET me/couple): expected 2xx, got 401 {\"message\":\"Unauthorized\",\"statusCode\":401}"
+      },
+      {
+        "id": "C22",
+        "name": "Deposit outstanding",
+        "ok": false,
+        "ms": 3,
+        "error": "find Couple:email=sofiamarlowe@bridalbookplanner.dev: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      }
+    ]
+  },
+  "at": "2026-11-18T11:50:05.789Z",
+  "unproven": [
+    {
+      "where": "workflows/G3",
+      "message": "The test \"list access follows api.list for every role\" failed: PLANNER GET vendors: expected 403, got 404"
+    },
+    {
+      "where": "workflows/G4",
+      "message": "The test \"system-only actions have no HTTP route\" failed: list Wedding: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/G5",
+      "message": "The test \"each workflow subject's state equals its last history entry\" failed: list Wedding: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C25",
+      "message": "The test \"Couple sees their own wedding\" failed: step 5 $row.setupProgress: expected 0, got null"
+    },
+    {
+      "where": "workflows/C1",
+      "message": "The test \"Planner books a wedding and confirms it\" failed: find Couple:brideName=Sofia Marlowe: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C26",
+      "message": "The test \"Couple can't see others or edit\" failed: find Couple:email=leilatanaka@bridalbookplanner.dev: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C2",
+      "message": "The test \"Wedding without a date is refused\" failed: find Couple:brideName=Sofia Marlowe: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C27",
+      "message": "The test \"Couple with no matching email sees no wedding\" failed: step 1 (GET /bridalbookplanner/weddings?): expected 2xx, got 401 {\"message\":\"Unauthorized\",\"statusCode\":401}"
+    },
+    {
+      "where": "workflows/C4",
+      "message": "The test \"Double booking a venue is refused\" failed: find Couple:brideName=Sofia Marlowe: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C13",
+      "message": "The test \"Cancelled weddings get no reminder\" failed: find Couple:email=sofiamarlowe@bridalbookplanner.dev: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C5",
+      "message": "The test \"Same venue another day, or another venue same day, is allowed\" failed: find Couple:brideName=Sofia Marlowe: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C14",
+      "message": "The test \"Cancelling needs a note\" failed: find Couple:email=sofiamarlowe@bridalbookplanner.dev: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C6",
+      "message": "The test \"A cancelled wedding frees the venue\" failed: find Couple:brideName=Sofia Marlowe: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C7",
+      "message": "The test \"Balance due follows payments\" failed: find Couple:brideName=Sofia Marlowe: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C15",
+      "message": "The test \"Finished weddings stay finished\" failed: find Couple:email=sofiamarlowe@bridalbookplanner.dev: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C8",
+      "message": "The test \"Paying more than the price is refused\" failed: find Couple:brideName=Sofia Marlowe: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C16",
+      "message": "The test \"Planner completes a wedding\" failed: find Couple:email=sofiamarlowe@bridalbookplanner.dev: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C9",
+      "message": "The test \"Negative money is refused\" failed: find Couple:brideName=Sofia Marlowe: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C17",
+      "message": "The test \"Coordinator starts planning and works tasks\" failed: find Couple:email=sofiamarlowe@bridalbookplanner.dev: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C10",
+      "message": "The test \"Deposit bigger than price is refused\" failed: find Couple:brideName=Sofia Marlowe: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C18",
+      "message": "The test \"Coordinator can't touch money or bookings\" failed: find Couple:email=sofiamarlowe@bridalbookplanner.dev: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C11",
+      "message": "The test \"Negative or fractional guest count is refused\" failed: find Couple:brideName=Sofia Marlowe: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C19",
+      "message": "The test \"Dates after the wedding are refused\" failed: find Couple:email=sofiamarlowe@bridalbookplanner.dev: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C12",
+      "message": "The test \"One-week reminder is sent once, a week before\" failed: find Couple:brideName=Sofia Marlowe: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C20",
+      "message": "The test \"Setup progress percentage\" failed: find Couple:email=sofiamarlowe@bridalbookplanner.dev: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C21",
+      "message": "The test \"Couple must exist before a wedding is booked for them\" failed: step 1 (GET me/couple): expected 2xx, got 401 {\"message\":\"Unauthorized\",\"statusCode\":401}"
+    },
+    {
+      "where": "workflows/C22",
+      "message": "The test \"Deposit outstanding\" failed: find Couple:email=sofiamarlowe@bridalbookplanner.dev: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    }
+  ],
+  "tier": "complex",
+  "domain": null,
+  "browser": {
+    "app": "bridalbookplanner",
+    "database": "bridalbookplanner_proof_mwm324hj78",
+    "passed": 0,
+    "failed": 9,
+    "results": [
+      {
+        "id": "C25",
+        "name": "Couple sees their own wedding",
+        "ok": false,
+        "ms": 556,
+        "error": "no page offers \"createWedding\" to this person: the screens can't do what the API can"
+      },
+      {
+        "id": "C1",
+        "name": "Planner books a wedding and confirms it",
+        "ok": false,
+        "ms": 9,
+        "error": "find Couple:brideName=Sofia Marlowe: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C5",
+        "name": "Same venue another day, or another venue same day, is allowed",
+        "ok": false,
+        "ms": 7,
+        "error": "find Couple:brideName=Sofia Marlowe: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C7",
+        "name": "Balance due follows payments",
+        "ok": false,
+        "ms": 6,
+        "error": "find Couple:brideName=Sofia Marlowe: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C16",
+        "name": "Planner completes a wedding",
+        "ok": false,
+        "ms": 9,
+        "error": "find Couple:email=sofiamarlowe@bridalbookplanner.dev: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C17",
+        "name": "Coordinator starts planning and works tasks",
+        "ok": false,
+        "ms": 158,
+        "error": "find Couple:email=sofiamarlowe@bridalbookplanner.dev: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C12",
+        "name": "One-week reminder is sent once, a week before",
+        "ok": false,
+        "ms": 5,
+        "error": "find Couple:brideName=Sofia Marlowe: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C20",
+        "name": "Setup progress percentage",
+        "ok": false,
+        "ms": 4,
+        "error": "find Couple:email=sofiamarlowe@bridalbookplanner.dev: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C22",
+        "name": "Deposit outstanding",
+        "ok": false,
+        "ms": 6,
+        "error": "find Couple:email=sofiamarlowe@bridalbookplanner.dev: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      }
+    ]
+  }
+}

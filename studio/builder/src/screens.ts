@@ -166,6 +166,9 @@ export function entryProblems(plan: ScreensPlan, brief: Brief, roles: RawRole[])
   return out;
 }
 
+/** The account features' elements (tools/modctl views/widgets.ts) a plan names on its settings and People pages. */
+const ACCOUNT_ELEMENTS = new Set(['accountSettings', 'sessions', 'userAdmin']);
+
 function qualityProblems(plan: ScreensPlan, ctx: ScreensCtx, entities: RawEntity[], roles: RawRole[]): string[] {
   const out: string[] = [];
   // every component the person asked for is on a page; a page that places an element is a designed page
@@ -175,7 +178,9 @@ function qualityProblems(plan: ScreensPlan, ctx: ScreensCtx, entities: RawEntity
     const s = (COMPONENTS as Record<string, ComponentSpec>)[c.id];
     for (const p of at) if (s && s.via === 'element' && !p.custom) out.push(`page "${p.id}" holds ${c.id}, which needs its element placed: set "custom": true on it`);
   }
-  for (const p of plan.pages) for (const id of p.components ?? []) if (!(id in COMPONENTS) && !ctx.brief.components.some((c) => c.id === id)) out.push(`page "${p.id}": "${id}" is not one of the brief's components`);
+  // the app's own account elements (the settings page's accountSettings and sessions, the People page's userAdmin, as the
+  // screens prompt asks for them) are the platform's, not the brief's: placed by the writers, never refused here
+  for (const p of plan.pages) for (const id of p.components ?? []) if (!(id in COMPONENTS) && !ACCOUNT_ELEMENTS.has(id) && !ctx.brief.components.some((c) => c.id === id)) out.push(`page "${p.id}": "${id}" is not one of the brief's components`);
   // sign-in as the interview decided it: a sign-up page only for people who sign up themselves; the account pages are the app's own
   const signUp = ctx.brief.access?.signUp ?? [];
   if (signUp.length && !signUp.some((s) => s.how === 'self') && plan.auth.registerPage) out.push(`nobody signs up themselves in this app (the brief's sign-in): remove auth.registerPage and the "${plan.auth.registerPage}" page`);

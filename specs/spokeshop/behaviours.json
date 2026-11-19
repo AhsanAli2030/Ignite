@@ -1,0 +1,756 @@
+{
+  "rules": [
+    {
+      "id": "R1",
+      "text": "A customer sees only their own bikes, repair jobs and extra work.",
+      "kind": "permission",
+      "mechanism": "capability",
+      "why": "Customers must not see other people's bikes, jobs or bills."
+    },
+    {
+      "id": "R2",
+      "text": "Only the owner sets repair types, labour prices and the parts catalogue; mechanics can look up parts but not change them.",
+      "kind": "permission",
+      "mechanism": "capability",
+      "why": "Prices are the owner's decision."
+    },
+    {
+      "id": "R3",
+      "text": "The labour price on a job is copied from the repair type when it is booked, so later price changes don't alter existing jobs.",
+      "kind": "computation",
+      "mechanism": "workflow",
+      "why": "A customer pays the price they were quoted when they booked."
+    },
+    {
+      "id": "R4",
+      "text": "Job total = labour + the sum of parts used + approved extra work.",
+      "kind": "computation",
+      "mechanism": "capability",
+      "why": "The bill is worked out from the job, not typed in."
+    },
+    {
+      "id": "R5",
+      "text": "Balance due = job total minus the payments taken on the job.",
+      "kind": "computation",
+      "mechanism": "capability",
+      "why": "The owner needs to know what is still owed."
+    },
+    {
+      "id": "R6",
+      "text": "Parts can be added to a job only while the bike is in the workshop (dropped off or in progress).",
+      "kind": "validation",
+      "mechanism": "workflow",
+      "why": "Parts can't be fitted to a bike that isn't here or has already been finished."
+    },
+    {
+      "id": "R7",
+      "text": "A job can't be started until a mechanic is assigned.",
+      "kind": "validation",
+      "mechanism": "workflow",
+      "why": "Every repair in progress has someone responsible for it."
+    },
+    {
+      "id": "R8",
+      "text": "A bike can't be handed back until the balance is paid in full (balance due is zero or less).",
+      "kind": "validation",
+      "mechanism": "workflow",
+      "why": "The workshop doesn't release bikes that haven't been paid for."
+    },
+    {
+      "id": "R9",
+      "text": "Customers can cancel a booking only before the bike is dropped off.",
+      "kind": "permission",
+      "mechanism": "workflow",
+      "why": "Once the bike is in, work may already be planned or done."
+    },
+    {
+      "id": "R10",
+      "text": "Only the owner invites mechanics and manages accounts.",
+      "kind": "permission",
+      "mechanism": "capability",
+      "why": "Staff access is controlled by the owner."
+    },
+    {
+      "id": "R11",
+      "text": "Customers pick from drop-off days the owner opens; a day whose daily limit is reached can't be booked.",
+      "kind": "validation",
+      "mechanism": "workflow",
+      "why": "The workshop can only take so many bikes a day."
+    },
+    {
+      "id": "R12",
+      "text": "Extra work beyond the quoted repair only counts towards the job total once the customer approves it; proposed or declined extra work adds nothing.",
+      "kind": "computation",
+      "mechanism": "workflow",
+      "why": "Customers only pay for work they agreed to."
+    },
+    {
+      "id": "R13",
+      "text": "Extra work is approved or declined by the customer whose job it is; other customers can't decide on it.",
+      "kind": "permission",
+      "mechanism": "workflow",
+      "why": "Only the bike's owner can agree to extra cost."
+    },
+    {
+      "id": "R14",
+      "text": "Only repair types marked as offered can be booked.",
+      "kind": "validation",
+      "mechanism": "workflow",
+      "why": "The owner can withdraw a repair without deleting it."
+    },
+    {
+      "id": "R15",
+      "text": "A customer can book a repair only for one of their own bikes.",
+      "kind": "validation",
+      "mechanism": "workflow",
+      "why": "Bookings must be for the customer's own bike."
+    },
+    {
+      "id": "R16",
+      "text": "The unit price of a part used is taken from the parts catalogue when the part is added, so later catalogue price changes don't alter existing jobs.",
+      "kind": "computation",
+      "mechanism": "workflow",
+      "why": "A job's bill doesn't change after the fact."
+    },
+    {
+      "id": "R17",
+      "text": "The quantity of a part used must be at least 1.",
+      "kind": "validation",
+      "mechanism": "capability",
+      "why": "A part line with no parts makes no sense."
+    },
+    {
+      "id": "R18",
+      "text": "Only the owner takes payment, and only once the job is ready to collect.",
+      "kind": "permission",
+      "mechanism": "workflow",
+      "why": "Payment is taken at collection, by the owner."
+    },
+    {
+      "id": "R19",
+      "text": "A payment amount must be more than zero.",
+      "kind": "validation",
+      "mechanism": "capability",
+      "why": "Zero or negative payments would corrupt the balance and takings."
+    },
+    {
+      "id": "R20",
+      "text": "Extra work can be proposed by a mechanic or the owner only while the bike is in the workshop (dropped off or in progress).",
+      "kind": "permission",
+      "mechanism": "workflow",
+      "why": "Extra work is found while working on the bike."
+    },
+    {
+      "id": "R21",
+      "text": "Only the owner assigns a mechanic to a job, and only while it is booked, dropped off or in progress.",
+      "kind": "permission",
+      "mechanism": "workflow",
+      "why": "The owner plans the workshop's work."
+    },
+    {
+      "id": "R22",
+      "text": "Only the owner or a mechanic moves a job through dropped off, in progress, ready to collect and collected; customers can't.",
+      "kind": "permission",
+      "mechanism": "workflow",
+      "why": "Progress is recorded by the workshop."
+    },
+    {
+      "id": "R23",
+      "text": "People are told when things happen: the owner when a repair is booked, a booking is cancelled or extra work is approved or declined; the customer when the bike is checked in, work starts, the repair is done or extra work is proposed; the mechanic when a job is assigned to them.",
+      "kind": "automation",
+      "mechanism": "workflow",
+      "why": "Customers no longer need to call to ask how their bike is getting on."
+    },
+    {
+      "id": "R24",
+      "text": "A cancelled booking frees its place on the drop-off day.",
+      "kind": "computation",
+      "mechanism": "capability",
+      "why": "Otherwise cancelled bookings would block other customers."
+    },
+    {
+      "id": "R25",
+      "text": "Customers create their own account and verify their email; mechanics join only by the owner's invite.",
+      "kind": "permission",
+      "mechanism": "capability",
+      "why": "Anyone can be a customer, but staff are chosen by the owner."
+    },
+    {
+      "id": "R26",
+      "text": "Each date can be opened as a drop-off day only once, each repair type name is used only once, and each part SKU is used only once.",
+      "kind": "validation",
+      "mechanism": "capability",
+      "why": "Duplicates would split bookings and confuse prices."
+    },
+    {
+      "id": "R27",
+      "text": "Only the owner sees the payments list, the takings and the reports.",
+      "kind": "permission",
+      "mechanism": "capability",
+      "why": "Takings are the owner's business."
+    },
+    {
+      "id": "R28",
+      "text": "Only the owner opens drop-off days and sets each day's limit of bikes.",
+      "kind": "permission",
+      "mechanism": "capability",
+      "why": "The owner decides workshop capacity."
+    }
+  ],
+  "calculations": [
+    {
+      "id": "K1",
+      "name": "Part line total",
+      "formula": "quantity * unitPrice",
+      "examples": [
+        {
+          "given": {
+            "quantity": 2,
+            "unitPrice": 899
+          },
+          "expect": 1798
+        },
+        {
+          "given": {
+            "quantity": 1,
+            "unitPrice": 450
+          },
+          "expect": 450
+        }
+      ]
+    },
+    {
+      "id": "K2",
+      "name": "Job total (labour + sum of part line totals + approved extras)",
+      "formula": "labourPrice + partsTotal + extrasTotal",
+      "examples": [
+        {
+          "given": {
+            "labourPrice": 2500,
+            "partsTotal": 1798,
+            "extrasTotal": 0
+          },
+          "expect": 4298
+        },
+        {
+          "given": {
+            "labourPrice": 2500,
+            "partsTotal": 1798,
+            "extrasTotal": 1200
+          },
+          "expect": 5498
+        },
+        {
+          "given": {
+            "labourPrice": 2500,
+            "partsTotal": 0,
+            "extrasTotal": 0
+          },
+          "expect": 2500
+        }
+      ]
+    },
+    {
+      "id": "K3",
+      "name": "Balance due",
+      "formula": "total - amountPaid",
+      "examples": [
+        {
+          "given": {
+            "total": 5498,
+            "amountPaid": 3000
+          },
+          "expect": 2498
+        },
+        {
+          "given": {
+            "total": 5498,
+            "amountPaid": 5498
+          },
+          "expect": 0
+        },
+        {
+          "given": {
+            "total": 5498,
+            "amountPaid": 0
+          },
+          "expect": 5498
+        }
+      ]
+    },
+    {
+      "id": "K4",
+      "name": "Places left on a drop-off day",
+      "formula": "max(0, capacity - booked)",
+      "examples": [
+        {
+          "given": {
+            "capacity": 8,
+            "booked": 3
+          },
+          "expect": 5
+        },
+        {
+          "given": {
+            "capacity": 8,
+            "booked": 8
+          },
+          "expect": 0
+        }
+      ]
+    },
+    {
+      "id": "K5",
+      "name": "Takings for a period (card + cash)",
+      "formula": "cardTakings + cashTakings",
+      "examples": [
+        {
+          "given": {
+            "cardTakings": 12000,
+            "cashTakings": 3500
+          },
+          "expect": 15500
+        },
+        {
+          "given": {
+            "cardTakings": 0,
+            "cashTakings": 0
+          },
+          "expect": 0
+        }
+      ]
+    },
+    {
+      "id": "K6",
+      "name": "Revenue per repair type (labour + parts)",
+      "formula": "labourTotal + partsTotal",
+      "examples": [
+        {
+          "given": {
+            "labourTotal": 22500,
+            "partsTotal": 8990
+          },
+          "expect": 31490
+        },
+        {
+          "given": {
+            "labourTotal": 0,
+            "partsTotal": 0
+          },
+          "expect": 0
+        }
+      ]
+    },
+    {
+      "id": "K7",
+      "name": "Average minutes from start to ready per mechanic",
+      "formula": "round(totalMinutes / jobsFinished)",
+      "examples": [
+        {
+          "given": {
+            "totalMinutes": 600,
+            "jobsFinished": 4
+          },
+          "expect": 150
+        },
+        {
+          "given": {
+            "totalMinutes": 95,
+            "jobsFinished": 1
+          },
+          "expect": 95
+        },
+        {
+          "given": {
+            "totalMinutes": 100,
+            "jobsFinished": 3
+          },
+          "expect": 33
+        }
+      ]
+    }
+  ],
+  "journeys": [
+    {
+      "id": "J1",
+      "role": "CUSTOMER",
+      "title": "Book a repair and follow it to collection",
+      "steps": [
+        "Sign up and verify email",
+        "Add a bike",
+        "Book a repair: pick the bike, a repair and a drop-off day",
+        "Follow the job's progress on My repairs",
+        "Approve or decline any extra work",
+        "Pay and collect the bike"
+      ],
+      "cases": [
+        "C1",
+        "C2",
+        "C3",
+        "C4",
+        "C5",
+        "C6",
+        "C13",
+        "C14",
+        "C16",
+        "C21",
+        "C22",
+        "C23",
+        "C24"
+      ]
+    },
+    {
+      "id": "J2",
+      "role": "MECHANIC",
+      "title": "Work through my day",
+      "steps": [
+        "Open My day",
+        "Check a bike in",
+        "Start the repair",
+        "Add the parts used",
+        "Propose extra work if needed",
+        "Mark the job done"
+      ],
+      "cases": [
+        "C9",
+        "C10",
+        "C11",
+        "C12",
+        "C15",
+        "C17",
+        "C25"
+      ]
+    },
+    {
+      "id": "J3",
+      "role": "OWNER",
+      "title": "Run the workshop and watch the takings",
+      "steps": [
+        "Set repair types, prices and parts",
+        "Open drop-off days with a daily limit",
+        "Assign a mechanic to each job",
+        "Take payment when a bike is ready",
+        "Hand the bike back",
+        "Check takings and reports"
+      ],
+      "cases": [
+        "C7",
+        "C8",
+        "C18",
+        "C19",
+        "C20",
+        "C26",
+        "C27",
+        "C28",
+        "C29",
+        "C30",
+        "C31"
+      ]
+    }
+  ],
+  "cases": [
+    {
+      "id": "C1",
+      "title": "Priya books a brake adjustment",
+      "rules": [
+        "R3",
+        "R11",
+        "R14",
+        "R15",
+        "R23"
+      ],
+      "kind": "happy",
+      "expect": "Brake adjustment is offered at £25.00 labour; Saturday's drop-off day has a limit of 8 with 3 booked. Priya books it for her own hybrid. A job JOB-… is created in Booked for Priya, labour £25.00, total £25.00, balance due £25.00. Saturday now shows 4 booked, 4 places left. The owner is told 'New repair booked'."
+    },
+    {
+      "id": "C2",
+      "title": "Price change doesn't alter a booked job",
+      "rules": [
+        "R3"
+      ],
+      "kind": "happy",
+      "expect": "After Priya's booking, the owner changes Brake adjustment labour to £30.00. Priya's job still shows labour £25.00 and total £25.00. A new Brake adjustment booked by Tom afterwards shows labour £30.00."
+    },
+    {
+      "id": "C3",
+      "title": "Full day can't be booked",
+      "rules": [
+        "R11"
+      ],
+      "kind": "refusal",
+      "expect": "Saturday has a limit of 8 and 8 booked. Tom tries to book it and is refused with 'That day is full. Please pick another.' No job is created and Saturday still shows 8 booked."
+    },
+    {
+      "id": "C4",
+      "title": "Withdrawn repair can't be booked",
+      "rules": [
+        "R14"
+      ],
+      "kind": "refusal",
+      "expect": "The owner marks Headset service as not offered. Tom tries to book it and is refused with 'That repair isn't offered right now.' No job is created."
+    },
+    {
+      "id": "C5",
+      "title": "Can't book someone else's bike",
+      "rules": [
+        "R15"
+      ],
+      "kind": "refusal",
+      "expect": "Tom tries to book a repair choosing Priya's hybrid. The booking is refused and no job is created."
+    },
+    {
+      "id": "C6",
+      "title": "Customers see only their own things",
+      "rules": [
+        "R1"
+      ],
+      "kind": "refusal",
+      "expect": "Tom's My repairs and My bikes show only his own jobs and bikes; Priya's job and hybrid are not listed, and opening Priya's job directly is refused."
+    },
+    {
+      "id": "C7",
+      "title": "Only the owner sets prices",
+      "rules": [
+        "R2"
+      ],
+      "kind": "refusal",
+      "expect": "The owner changes the Inner tube 700c price to £6.50 and it is saved. Marco (mechanic) can see the parts list but trying to change a part's price or a repair type's labour price is refused; Tom can't add or edit repair types or parts at all."
+    },
+    {
+      "id": "C8",
+      "title": "Can't start without a mechanic",
+      "rules": [
+        "R7",
+        "R21",
+        "R23"
+      ],
+      "kind": "refusal",
+      "expect": "Priya's job is Dropped off with no mechanic. Trying to start it is refused and it stays Dropped off. The owner assigns Marco; Marco is told 'A job was assigned to you: JOB-…'. Starting now succeeds, the job is In progress, and Priya is told 'Work has started on your bike (JOB-…)'."
+    },
+    {
+      "id": "C9",
+      "title": "Mechanic adds parts used",
+      "rules": [
+        "R6",
+        "R16",
+        "R4"
+      ],
+      "kind": "happy",
+      "expect": "Brake pads (pair) are £8.99 in the catalogue. Marco adds 2 to Priya's in-progress job: unit price £8.99, line total £17.98. The job shows parts £17.98 and total £42.98 (labour £25.00 + parts £17.98). If the owner later changes the pads to £9.50, the job's line stays £8.99 and the total stays £42.98."
+    },
+    {
+      "id": "C10",
+      "title": "Parts can't be added outside the workshop",
+      "rules": [
+        "R6"
+      ],
+      "kind": "refusal",
+      "expect": "Adding a part to Tom's job while it is still Booked is refused, and adding a part to a job that is Ready to collect is refused. The totals of both jobs are unchanged."
+    },
+    {
+      "id": "C11",
+      "title": "Part quantity must be at least 1",
+      "rules": [
+        "R17"
+      ],
+      "kind": "refusal",
+      "expect": "Marco tries to add Brake cable with quantity 0 and is refused with 'Quantity must be at least 1.' No part line is added."
+    },
+    {
+      "id": "C12",
+      "title": "Mechanic checks a bike in",
+      "rules": [
+        "R22",
+        "R23"
+      ],
+      "kind": "happy",
+      "expect": "Marco marks Priya's Booked job as Bike dropped off. It moves to Dropped off and Priya is told 'We have your bike: JOB-… is checked in'."
+    },
+    {
+      "id": "C13",
+      "title": "Approved extra work adds to the bill",
+      "rules": [
+        "R12",
+        "R13",
+        "R20",
+        "R23"
+      ],
+      "kind": "happy",
+      "expect": "Priya's in-progress job totals £42.98. Marco proposes extra work 'Replace frayed brake cable' at £12.00; Priya is told 'Extra work needs your approval on JOB-…'. While it awaits approval the job total stays £42.98. Priya approves: approved amount £12.00, job total £54.98, balance due £54.98, and the owner is told 'Extra work approved on EXT-…'."
+    },
+    {
+      "id": "C14",
+      "title": "Declined extra work adds nothing",
+      "rules": [
+        "R12",
+        "R23"
+      ],
+      "kind": "edge",
+      "expect": "Marco proposes £15.00 extra work on Priya's job totalling £42.98. Priya declines it; it shows Declined, the job total stays £42.98, and the owner is told 'Extra work declined on EXT-…'."
+    },
+    {
+      "id": "C15",
+      "title": "Extra work only while the bike is in",
+      "rules": [
+        "R20"
+      ],
+      "kind": "refusal",
+      "expect": "Proposing extra work on Tom's job while it is Booked is refused, and on a job that is Ready to collect is refused. No extra work is created."
+    },
+    {
+      "id": "C16",
+      "title": "Another customer can't approve extra work",
+      "rules": [
+        "R13",
+        "R1"
+      ],
+      "kind": "refusal",
+      "expect": "Tom tries to approve the £12.00 extra work on Priya's job and is refused. It stays Awaiting approval and Priya's total is unchanged."
+    },
+    {
+      "id": "C17",
+      "title": "Mechanic marks the repair done",
+      "rules": [
+        "R22",
+        "R23"
+      ],
+      "kind": "happy",
+      "expect": "Marco marks Priya's in-progress job done. It moves to Ready to collect and Priya is told 'Your bike is ready to collect (JOB-…)'."
+    },
+    {
+      "id": "C18",
+      "title": "Paying in full lets the bike go home",
+      "rules": [
+        "R5",
+        "R8",
+        "R18"
+      ],
+      "kind": "happy",
+      "expect": "Priya's job is Ready with total £54.98 and nothing paid. The owner takes £54.98 by Card: a payment PAY-… is recorded, paid £54.98, balance due £0.00. Handing back then succeeds and the job is Collected."
+    },
+    {
+      "id": "C19",
+      "title": "Can't hand back with money owed",
+      "rules": [
+        "R5",
+        "R8"
+      ],
+      "kind": "refusal",
+      "expect": "Priya's job is Ready with total £54.98. The owner takes £30.00 in Cash: paid £30.00, balance due £24.98. Trying to hand the bike back is refused and the job stays Ready to collect."
+    },
+    {
+      "id": "C20",
+      "title": "Payment only by the owner, only when ready",
+      "rules": [
+        "R18",
+        "R27"
+      ],
+      "kind": "refusal",
+      "expect": "Taking payment on a job that is In progress is refused. Marco can't take payment on a Ready job and can't open the Payments list. No payment is recorded."
+    },
+    {
+      "id": "C21",
+      "title": "Customer cancels before drop-off",
+      "rules": [
+        "R9",
+        "R23",
+        "R24"
+      ],
+      "kind": "happy",
+      "expect": "Tom's Saturday booking is Booked; Saturday shows 4 booked of 8. Tom cancels it: the job is Cancelled, the owner is told 'Booking JOB-… was cancelled', and Saturday shows 3 booked, 5 places left."
+    },
+    {
+      "id": "C22",
+      "title": "Can't cancel once the bike is in",
+      "rules": [
+        "R9"
+      ],
+      "kind": "refusal",
+      "expect": "Priya tries to cancel her job after it is Dropped off and is refused. The job stays Dropped off."
+    },
+    {
+      "id": "C23",
+      "title": "Customers can't move their own job on",
+      "rules": [
+        "R22"
+      ],
+      "kind": "refusal",
+      "expect": "Priya tries to mark her own job as dropped off, started, done or handed back and each is refused; the job's stage is unchanged."
+    },
+    {
+      "id": "C24",
+      "title": "Customer signs up",
+      "rules": [
+        "R25"
+      ],
+      "kind": "happy",
+      "expect": "A new customer signs up with their email, verifies it, and lands on My repairs with no jobs. They can add a bike, which gets a BIKE-… number."
+    },
+    {
+      "id": "C25",
+      "title": "Mechanic sees their day",
+      "rules": [
+        "R21",
+        "R22"
+      ],
+      "kind": "happy",
+      "expect": "Dev opens My day and sees the jobs due in the workshop today, including the ones the owner assigned to him, and can mark them done."
+    },
+    {
+      "id": "C26",
+      "title": "Only the owner invites mechanics",
+      "rules": [
+        "R10",
+        "R25"
+      ],
+      "kind": "refusal",
+      "expect": "The owner invites Dev Patel as a mechanic and he can sign in as a mechanic. Marco tries to invite someone or manage accounts and is refused; there is no way for a customer to sign up as a mechanic."
+    },
+    {
+      "id": "C27",
+      "title": "Owner opens a drop-off day",
+      "rules": [
+        "R28",
+        "R26"
+      ],
+      "kind": "happy",
+      "expect": "The owner opens next Monday with a limit of 6 bikes; it shows 0 booked and 6 places left. Opening next Monday a second time is refused. Marco and Tom can't open or change drop-off days."
+    },
+    {
+      "id": "C28",
+      "title": "No duplicate repair types or SKUs",
+      "rules": [
+        "R26"
+      ],
+      "kind": "refusal",
+      "expect": "Adding a second repair type named 'Full service' is refused, and adding a part with an SKU already in the catalogue is refused."
+    },
+    {
+      "id": "C29",
+      "title": "Payment must be more than zero",
+      "rules": [
+        "R19"
+      ],
+      "kind": "refusal",
+      "expect": "The owner tries to take a £0.00 payment on a Ready job and is refused; no payment is recorded and the balance is unchanged."
+    },
+    {
+      "id": "C30",
+      "title": "Owner checks the takings",
+      "rules": [
+        "R27"
+      ],
+      "kind": "happy",
+      "expect": "On Friday £120.00 was taken by card and £35.00 in cash; the Takings report shows £155.00 for the day, split £120.00 card and £35.00 cash. Marco and customers can't open the report."
+    },
+    {
+      "id": "C31",
+      "title": "Owner checks mechanic workload",
+      "rules": [
+        "R27"
+      ],
+      "kind": "happy",
+      "expect": "Marco finished 4 jobs taking 600 minutes in total from start to ready; Mechanic workload shows 4 jobs finished and an average of 150 minutes (2h 30m)."
+    }
+  ]
+}

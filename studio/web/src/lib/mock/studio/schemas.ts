@@ -81,7 +81,7 @@ export const jobSchema = z.object({
   status: jobStatus,
   phase: z.string(),
   /** SPEC: the data model and workflows (the Spec page); BUILD: the app (the Build page); EXPLORE: reading a site from its URL. */
-  kind: z.enum(['SPEC', 'BUILD', 'CHANGE', 'EXPLORE']).default('BUILD'),
+  kind: z.enum(['SPEC', 'BUILD', 'CHANGE', 'EXPLORE', 'LOOK']).default('BUILD'),
   /** A Spec job that changed the spec, or a CHANGE: what the person asked for. */
   prompt: z.string().nullable().optional(),
   approvedAt: z.string().nullable().optional(),

@@ -1,0 +1,692 @@
+{
+  "rules": [
+    {
+      "id": "R1",
+      "text": "The deposit is 25% of the service price, rounded to the nearest cent, recorded as paid when the customer books; the booking is Confirmed once the deposit is paid.",
+      "kind": "computation",
+      "mechanism": "workflow",
+      "why": "The Book a groom action creates the booking and its Paid deposit together."
+    },
+    {
+      "id": "R2",
+      "text": "A booking keeps the service's price and length as they were when it was booked; changing a service's price later does not change existing bookings or deposits.",
+      "kind": "computation",
+      "mechanism": "workflow",
+      "why": "The Book a groom action copies price and length onto the booking."
+    },
+    {
+      "id": "R3",
+      "text": "A booking ends at its start time plus the service length.",
+      "kind": "computation",
+      "mechanism": "capability",
+      "why": "Computed end field (start shifted by length in minutes)."
+    },
+    {
+      "id": "R4",
+      "text": "A groomer cannot have two Confirmed or In progress bookings at overlapping times; a booking that starts exactly when another ends is allowed, and cancelled, no-show and completed bookings do not block a time.",
+      "kind": "validation",
+      "mechanism": "capability",
+      "why": "The no-overlap check on booking by groomer over Confirmed and In progress."
+    },
+    {
+      "id": "R5",
+      "text": "A customer can only book their own dogs.",
+      "kind": "permission",
+      "mechanism": "workflow",
+      "why": "Assert in the Book a groom action."
+    },
+    {
+      "id": "R6",
+      "text": "Only services marked as offered can be booked.",
+      "kind": "validation",
+      "mechanism": "workflow",
+      "why": "Assert in the Book a groom action."
+    },
+    {
+      "id": "R7",
+      "text": "Only groomers marked as taking bookings can be booked.",
+      "kind": "validation",
+      "mechanism": "workflow",
+      "why": "Assert in the Book a groom action."
+    },
+    {
+      "id": "R8",
+      "text": "A groom can only be booked for a time in the future.",
+      "kind": "validation",
+      "mechanism": "workflow",
+      "why": "A salon can't take a booking for a time that has passed; an assert on the start time in the Book a groom action."
+    },
+    {
+      "id": "R9",
+      "text": "A customer sees only their own dogs, bookings and deposits.",
+      "kind": "permission",
+      "mechanism": "capability",
+      "why": "Records owned by the customer are scoped to them."
+    },
+    {
+      "id": "R10",
+      "text": "A customer can only cancel their own bookings, only while Confirmed, and must give a reason.",
+      "kind": "permission",
+      "mechanism": "workflow",
+      "why": "Cancel move: from Confirmed, onlyBy customer, needs a note."
+    },
+    {
+      "id": "R11",
+      "text": "Only the owner adds, edits or removes services, prices and groomers.",
+      "kind": "permission",
+      "mechanism": "capability",
+      "why": "Record access on service and groomer."
+    },
+    {
+      "id": "R12",
+      "text": "Customers only see services that are offered.",
+      "kind": "permission",
+      "mechanism": "capability",
+      "why": "Customer-facing service lists filter on Offered."
+    },
+    {
+      "id": "R13",
+      "text": "A groomer only sees their own bookings; the owner sees every booking.",
+      "kind": "permission",
+      "mechanism": "capability",
+      "why": "Booking rows scoped to the signed-in groomer."
+    },
+    {
+      "id": "R14",
+      "text": "A groom is started only from Confirmed and finished only from In progress, by the groomer or the owner.",
+      "kind": "validation",
+      "mechanism": "workflow",
+      "why": "Booking state machine moves start and finish."
+    },
+    {
+      "id": "R15",
+      "text": "When a customer cancels 24 hours or more before the groom starts, the deposit is refunded automatically.",
+      "kind": "automation",
+      "mechanism": "workflow",
+      "why": "Cancel move hook refunds the Paid deposit when start is at least now plus one day."
+    },
+    {
+      "id": "R16",
+      "text": "When a customer cancels less than 24 hours before the groom, or the dog is marked a no-show, the deposit stays Paid for the owner to refund or keep.",
+      "kind": "automation",
+      "mechanism": "workflow",
+      "why": "Cancel hook only refunds 24h+ ahead; no-show move does nothing to the deposit."
+    },
+    {
+      "id": "R17",
+      "text": "Only the owner refunds or keeps a deposit, and only while it is Paid; a refunded or kept deposit cannot change again.",
+      "kind": "permission",
+      "mechanism": "workflow",
+      "why": "Payment state machine: refund and keep from Paid, owner only, both final."
+    },
+    {
+      "id": "R18",
+      "text": "Completed, Cancelled and No-show bookings are final and cannot be moved again.",
+      "kind": "validation",
+      "mechanism": "workflow",
+      "why": "Final states in the booking state machine."
+    },
+    {
+      "id": "R19",
+      "text": "Only the groomer or the owner can mark a dog as a no-show, and only while the booking is Confirmed.",
+      "kind": "permission",
+      "mechanism": "workflow",
+      "why": "No-show move from Confirmed, roles owner and groomer."
+    },
+    {
+      "id": "R20",
+      "text": "The customer is told when their dog's groom starts, when it is finished and ready for pick-up, and when a deposit is refunded; the owner is told when a customer cancels.",
+      "kind": "automation",
+      "mechanism": "capability",
+      "why": "In-app notifications on the moves."
+    },
+    {
+      "id": "R21",
+      "text": "Only the groomer or the owner adds the before and after photos of a groom.",
+      "kind": "permission",
+      "mechanism": "capability",
+      "why": "Field edit access on the photos."
+    },
+    {
+      "id": "R22",
+      "text": "Notes about a customer are seen only by the owner and groomers and edited only by the owner.",
+      "kind": "permission",
+      "mechanism": "capability",
+      "why": "Field see and edit access."
+    },
+    {
+      "id": "R23",
+      "text": "Deposit payments are only recorded by booking; nobody creates or edits a payment by hand.",
+      "kind": "permission",
+      "mechanism": "capability",
+      "why": "Payment record has no create or edit access; the action creates it."
+    },
+    {
+      "id": "R24",
+      "text": "Customers sign up themselves; groomers join only by the owner's invitation; only the owner manages accounts.",
+      "kind": "permission",
+      "mechanism": "capability",
+      "why": "Built-in accounts with invite."
+    },
+    {
+      "id": "R25",
+      "text": "A customer adds and edits only their own dogs, and each dog needs a name, breed and size.",
+      "kind": "permission",
+      "mechanism": "capability",
+      "why": "Dog owned by its customer, required fields."
+    },
+    {
+      "id": "R26",
+      "text": "Each service name and each groomer name is unique.",
+      "kind": "validation",
+      "mechanism": "capability",
+      "why": "Unique fields."
+    },
+    {
+      "id": "R27",
+      "text": "A service must have a price and a length in minutes.",
+      "kind": "validation",
+      "mechanism": "capability",
+      "why": "Required fields on service."
+    },
+    {
+      "id": "R28",
+      "text": "The salon week report shows bookings per groomer and per service, completed vs cancelled vs no-show, and deposits collected, refunded and held.",
+      "kind": "computation",
+      "mechanism": "capability",
+      "why": "Report/dashboard aggregates."
+    }
+  ],
+  "calculations": [
+    {
+      "id": "K1",
+      "name": "Deposit",
+      "formula": "round(price * 25 / 100)",
+      "examples": [
+        {
+          "given": {
+            "price": 6000
+          },
+          "expect": 1500
+        },
+        {
+          "given": {
+            "price": 3599
+          },
+          "expect": 900
+        },
+        {
+          "given": {
+            "price": 19600
+          },
+          "expect": 4900
+        },
+        {
+          "given": {
+            "price": 0
+          },
+          "expect": 0
+        }
+      ]
+    },
+    {
+      "id": "K2",
+      "name": "Booking end (minutes from midnight)",
+      "formula": "startMinute + durationMinutes",
+      "examples": [
+        {
+          "given": {
+            "startMinute": 600,
+            "durationMinutes": 90
+          },
+          "expect": 690
+        },
+        {
+          "given": {
+            "startMinute": 0,
+            "durationMinutes": 45
+          },
+          "expect": 45
+        }
+      ]
+    },
+    {
+      "id": "K3",
+      "name": "Deposits held",
+      "formula": "collected - refunded",
+      "examples": [
+        {
+          "given": {
+            "collected": 5800,
+            "refunded": 900
+          },
+          "expect": 4900
+        },
+        {
+          "given": {
+            "collected": 4900,
+            "refunded": 4900
+          },
+          "expect": 0
+        }
+      ]
+    }
+  ],
+  "journeys": [
+    {
+      "id": "J1",
+      "role": "CUSTOMER",
+      "title": "Book a groom",
+      "steps": [
+        "Sign up and add a dog",
+        "Open Book a groom",
+        "Pick a dog, an offered service and a groomer",
+        "Pick a free time",
+        "Pay the deposit shown beside the button",
+        "See the booking Confirmed in My bookings"
+      ],
+      "cases": [
+        "C1",
+        "C2",
+        "C3",
+        "C4",
+        "C5",
+        "C6",
+        "C7",
+        "C8",
+        "C9",
+        "C10",
+        "C28"
+      ]
+    },
+    {
+      "id": "J2",
+      "role": "CUSTOMER",
+      "title": "Cancel a booking",
+      "steps": [
+        "Open My bookings",
+        "Open the booking",
+        "Cancel with a reason",
+        "See whether the deposit was refunded"
+      ],
+      "cases": [
+        "C11",
+        "C12",
+        "C13",
+        "C14",
+        "C15",
+        "C16"
+      ]
+    },
+    {
+      "id": "J3",
+      "role": "CUSTOMER",
+      "title": "Look after my dogs",
+      "steps": [
+        "Open My dogs",
+        "Add a dog with breed, size, coat and care notes",
+        "Edit a dog"
+      ],
+      "cases": [
+        "C29",
+        "C26"
+      ]
+    },
+    {
+      "id": "J4",
+      "role": "GROOMER",
+      "title": "Run my day",
+      "steps": [
+        "Open My day",
+        "Read each dog's size, coat and care notes",
+        "Start a groom",
+        "Add before and after photos",
+        "Finish the groom",
+        "Mark a dog that did not come as a no-show"
+      ],
+      "cases": [
+        "C19",
+        "C20",
+        "C21",
+        "C22",
+        "C25"
+      ]
+    },
+    {
+      "id": "J5",
+      "role": "OWNER",
+      "title": "Set services, prices and groomers",
+      "steps": [
+        "Open Services and prices",
+        "Add or edit a service's price, length and whether it is offered",
+        "Open Groomers",
+        "Invite a groomer or stop them taking bookings"
+      ],
+      "cases": [
+        "C17",
+        "C18",
+        "C27",
+        "C30",
+        "C31"
+      ]
+    },
+    {
+      "id": "J6",
+      "role": "OWNER",
+      "title": "Oversee bookings and deposits",
+      "steps": [
+        "Open the calendar",
+        "Open a late-cancelled or no-show booking",
+        "Refund or keep the deposit",
+        "Check the salon week report"
+      ],
+      "cases": [
+        "C23",
+        "C24",
+        "C32"
+      ]
+    }
+  ],
+  "cases": [
+    {
+      "id": "C1",
+      "title": "Customer books a groom and pays the deposit",
+      "rules": [
+        "R1",
+        "R2",
+        "R3",
+        "R5"
+      ],
+      "kind": "happy",
+      "expect": "Jess books Puppy first groom ($35.99, 90 minutes) for her dog with an active groomer tomorrow at 10:00. The booking is Confirmed with price $35.99, length 90 minutes and end time 11:30; one deposit payment of $9.00 is recorded as Paid for Jess against that booking."
+    },
+    {
+      "id": "C2",
+      "title": "Deposit on a round price",
+      "rules": [
+        "R1"
+      ],
+      "kind": "happy",
+      "expect": "Booking Nail trim at $196.00 records a Paid deposit of $49.00 and the booking is Confirmed."
+    },
+    {
+      "id": "C3",
+      "title": "Overlapping time with the same groomer is refused",
+      "rules": [
+        "R4"
+      ],
+      "kind": "refusal",
+      "expect": "A groomer has a Confirmed booking 10:00–11:30. Another booking with that groomer at 11:00 is refused with 'That groomer is already booked at that time.'; no booking and no payment are created."
+    },
+    {
+      "id": "C4",
+      "title": "Back-to-back booking is allowed",
+      "rules": [
+        "R4"
+      ],
+      "kind": "edge",
+      "expect": "With the groomer booked 10:00–11:30, a booking starting at 11:30 is accepted and Confirmed. A booking with a different groomer at 10:00 is also accepted."
+    },
+    {
+      "id": "C5",
+      "title": "A cancelled booking frees its time",
+      "rules": [
+        "R4"
+      ],
+      "kind": "edge",
+      "expect": "After the 10:00–11:30 booking is Cancelled, a new booking with the same groomer at 10:00 is accepted and Confirmed."
+    },
+    {
+      "id": "C6",
+      "title": "Booking someone else's dog is refused",
+      "rules": [
+        "R5"
+      ],
+      "kind": "refusal",
+      "expect": "Jess tries to book a dog belonging to Samuel Owens and is refused with 'You can only book your own dogs.'; no booking or payment is created."
+    },
+    {
+      "id": "C7",
+      "title": "Booking a service that is not offered is refused",
+      "rules": [
+        "R6"
+      ],
+      "kind": "refusal",
+      "expect": "Booking a service marked not offered (Bath and brush) is refused with 'That service is not offered right now.'; no booking or payment is created."
+    },
+    {
+      "id": "C8",
+      "title": "Booking a groomer not taking bookings is refused",
+      "rules": [
+        "R7"
+      ],
+      "kind": "refusal",
+      "expect": "Booking a groomer whose Taking bookings is off is refused with 'That groomer is not taking bookings.'; no booking or payment is created."
+    },
+    {
+      "id": "C9",
+      "title": "Booking a time in the past is refused",
+      "rules": [
+        "R8"
+      ],
+      "kind": "refusal",
+      "expect": "Booking for yesterday at 10:00 is refused; no booking or payment is created."
+    },
+    {
+      "id": "C10",
+      "title": "Customer sees only their own things",
+      "rules": [
+        "R9"
+      ],
+      "kind": "refusal",
+      "expect": "Jess sees only her own dogs, bookings and deposits; opening another customer's booking or deposit is refused."
+    },
+    {
+      "id": "C11",
+      "title": "Early cancellation refunds the deposit automatically",
+      "rules": [
+        "R10",
+        "R15",
+        "R20"
+      ],
+      "kind": "happy",
+      "expect": "Jess cancels a Confirmed booking starting in 3 days with the reason 'Dog is unwell'. The booking is Cancelled, its $9.00 deposit becomes Refunded, the owner is notified of the cancellation and Jess is notified the deposit was refunded."
+    },
+    {
+      "id": "C12",
+      "title": "Cancelling exactly 24 hours ahead still refunds",
+      "rules": [
+        "R15"
+      ],
+      "kind": "edge",
+      "expect": "A booking starting exactly 24 hours from the moment of cancelling is Cancelled and its deposit becomes Refunded."
+    },
+    {
+      "id": "C13",
+      "title": "Late cancellation leaves the deposit for the owner",
+      "rules": [
+        "R16",
+        "R17"
+      ],
+      "kind": "edge",
+      "expect": "Jess cancels a booking starting in 23 hours. The booking is Cancelled and its deposit stays Paid; the owner can then refund it (Refunded, Jess notified) or keep it (Kept by salon)."
+    },
+    {
+      "id": "C14",
+      "title": "Cancelling without a reason is refused",
+      "rules": [
+        "R10"
+      ],
+      "kind": "refusal",
+      "expect": "Cancelling with an empty reason is refused; the booking stays Confirmed and the deposit stays Paid."
+    },
+    {
+      "id": "C15",
+      "title": "Cancelling another customer's booking is refused",
+      "rules": [
+        "R10"
+      ],
+      "kind": "refusal",
+      "expect": "Jess cannot cancel a booking that belongs to Grace Novak; it stays Confirmed."
+    },
+    {
+      "id": "C16",
+      "title": "A groom already started cannot be cancelled",
+      "rules": [
+        "R10",
+        "R18"
+      ],
+      "kind": "refusal",
+      "expect": "Cancelling an In progress or Completed booking is refused; its state and deposit do not change."
+    },
+    {
+      "id": "C17",
+      "title": "Price change does not touch existing bookings",
+      "rules": [
+        "R2",
+        "R11"
+      ],
+      "kind": "edge",
+      "expect": "The owner raises Nail trim from $196.00 to $210.00. An existing Nail trim booking keeps price $196.00 and deposit $49.00; a new Nail trim booking gets price $210.00 and deposit $52.50."
+    },
+    {
+      "id": "C18",
+      "title": "Customer cannot change services or groomers",
+      "rules": [
+        "R11",
+        "R12"
+      ],
+      "kind": "refusal",
+      "expect": "A customer or groomer cannot add, edit or remove a service or groomer. Customers see offered services only: Bath and brush (not offered) is not listed for them, Nail trim (offered) is."
+    },
+    {
+      "id": "C19",
+      "title": "Groomer sees only their own bookings",
+      "rules": [
+        "R13"
+      ],
+      "kind": "refusal",
+      "expect": "Sam sees only bookings assigned to him in My day and My upcoming bookings; opening another groomer's booking is refused. Maria the owner sees every booking."
+    },
+    {
+      "id": "C20",
+      "title": "Groomer starts and finishes a groom",
+      "rules": [
+        "R14",
+        "R20"
+      ],
+      "kind": "happy",
+      "expect": "Sam starts a Confirmed booking: it becomes In progress and the customer is told '{dog} has started their groom'. He finishes it: it becomes Completed and the customer is told '{dog} is ready for pick-up'. Finishing a booking that is still Confirmed is refused."
+    },
+    {
+      "id": "C21",
+      "title": "No-show leaves the deposit Paid",
+      "rules": [
+        "R16",
+        "R19"
+      ],
+      "kind": "happy",
+      "expect": "Sam marks a Confirmed booking as No-show; the booking is No-show and its deposit stays Paid. A customer cannot mark a no-show."
+    },
+    {
+      "id": "C22",
+      "title": "Groomer cannot refund or keep a deposit",
+      "rules": [
+        "R17"
+      ],
+      "kind": "refusal",
+      "expect": "Sam tries to refund or keep a Paid deposit and is refused; it stays Paid."
+    },
+    {
+      "id": "C23",
+      "title": "Owner keeps a no-show deposit",
+      "rules": [
+        "R17"
+      ],
+      "kind": "happy",
+      "expect": "Maria keeps the Paid deposit of a No-show booking; it becomes Kept by salon."
+    },
+    {
+      "id": "C24",
+      "title": "A settled deposit or finished booking cannot change",
+      "rules": [
+        "R17",
+        "R18"
+      ],
+      "kind": "refusal",
+      "expect": "Keeping a Refunded deposit or refunding a Kept one is refused. Starting a Cancelled, No-show or Completed booking is refused."
+    },
+    {
+      "id": "C25",
+      "title": "Only staff add groom photos",
+      "rules": [
+        "R21"
+      ],
+      "kind": "refusal",
+      "expect": "Sam adds before and after photos to his booking and both are saved; the customer can see them but cannot change them."
+    },
+    {
+      "id": "C26",
+      "title": "Customer notes are staff-only",
+      "rules": [
+        "R22"
+      ],
+      "kind": "refusal",
+      "expect": "Notes on Ava Mensah's customer record are visible to the owner and groomers but not to Ava; a groomer cannot edit them, the owner can."
+    },
+    {
+      "id": "C27",
+      "title": "Groomers join by invitation",
+      "rules": [
+        "R24"
+      ],
+      "kind": "happy",
+      "expect": "A dog owner signs up themselves as a customer; a groomer account exists only after Maria invites them; a customer or groomer cannot invite anyone."
+    },
+    {
+      "id": "C28",
+      "title": "Payments cannot be made by hand",
+      "rules": [
+        "R23"
+      ],
+      "kind": "refusal",
+      "expect": "A customer cannot create or edit a deposit payment directly; the only way a payment appears is by booking a groom."
+    },
+    {
+      "id": "C29",
+      "title": "Customer adds and edits own dogs",
+      "rules": [
+        "R25"
+      ],
+      "kind": "happy",
+      "expect": "Jess adds a dog named Rosie, Poodle, Medium; it appears in My dogs. Saving a dog without a breed or size is refused. She cannot edit another customer's dog."
+    },
+    {
+      "id": "C30",
+      "title": "Duplicate service name is refused",
+      "rules": [
+        "R26"
+      ],
+      "kind": "refusal",
+      "expect": "Adding a second service named 'Nail trim' is refused; adding a second groomer with an existing name is refused."
+    },
+    {
+      "id": "C31",
+      "title": "A service needs a price and length",
+      "rules": [
+        "R27"
+      ],
+      "kind": "refusal",
+      "expect": "Saving a service without a price is refused; a new service with no length entered gets 60 minutes."
+    },
+    {
+      "id": "C32",
+      "title": "Salon week report adds up",
+      "rules": [
+        "R28"
+      ],
+      "kind": "happy",
+      "expect": "In a week with a Nail trim booking (deposit $49.00, Completed) and a Puppy first groom booking (deposit $9.00, cancelled early and refunded), the report shows 2 bookings, 1 completed, 1 cancelled, 0 no-show, deposits collected $58.00, refunded $9.00, held $49.00."
+    }
+  ]
+}

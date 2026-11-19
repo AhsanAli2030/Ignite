@@ -1,0 +1,64 @@
+{
+  "kind": "registration",
+  "name": "walkerSignup",
+  "role": "WALKER",
+  "principal": "WalkerProfile",
+  "userField": "user",
+  "email": "contactEmail",
+  "password": {
+    "minLength": 8
+  },
+  "fields": {
+    "displayName": {
+      "required": true,
+      "max": 120,
+      "user": "firstName"
+    },
+    "bio": {
+      "required": true
+    },
+    "area": {
+      "required": true
+    },
+    "ratePerWalk": {
+      "required": true
+    },
+    "insuranceProvider": {
+      "required": true
+    },
+    "insuranceExpiry": {
+      "required": true
+    }
+  },
+  "after": [
+    {
+      "assert": {
+        "$principal.ratePerWalk": {
+          "gt": 0
+        }
+      },
+      "message": "The price per walk must be more than zero.",
+      "status": 400
+    },
+    {
+      "assert": {
+        "$principal.insuranceExpiry": {
+          "gt": "$now"
+        }
+      },
+      "message": "Your insurance must still be valid.",
+      "status": 400
+    },
+    {
+      "notify": {
+        "to": {
+          "roles": [
+            "ADMIN"
+          ]
+        },
+        "title": "New walker {$principal.displayName} awaits approval",
+        "kind": "approvals"
+      }
+    }
+  ]
+}

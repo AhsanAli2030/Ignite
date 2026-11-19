@@ -1,0 +1,1867 @@
+{
+  "actors": {
+    "admin": {
+      "role": "ADMIN"
+    }
+  },
+  "cases": [
+    {
+      "id": "C25",
+      "title": "Insurance expires",
+      "rules": [
+        "R9"
+      ],
+      "actors": {
+        "w": {
+          "register": "walkerSignup"
+        }
+      },
+      "steps": [
+        {
+          "get": "me/walker-profile",
+          "as": "w",
+          "save": "wp"
+        },
+        {
+          "as": "admin",
+          "do": "walkerProfileFlow.approve",
+          "on": "$wp"
+        },
+        {
+          "as": "w",
+          "do": "updateInsurance",
+          "on": "$wp",
+          "with": {
+            "insuranceProvider": "Pet Cover {uid}",
+            "insuranceExpiry": "now+1d"
+          }
+        },
+        {
+          "as": "admin",
+          "do": "setVerified",
+          "on": "$wp",
+          "with": {
+            "verified": true
+          }
+        },
+        {
+          "read": "WalkerProfile",
+          "on": "$wp",
+          "as": "admin",
+          "save": "before",
+          "check": [
+            {
+              "path": "$before.verified",
+              "equals": true
+            }
+          ]
+        },
+        {
+          "clock": "+2d"
+        },
+        {
+          "do": "timers"
+        },
+        {
+          "read": "WalkerProfile",
+          "on": "$wp",
+          "as": "admin",
+          "save": "after",
+          "check": [
+            {
+              "path": "$after.verified",
+              "equals": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "C1",
+      "title": "Priya books a one-hour walk for Biscuit with Tom",
+      "rules": [
+        "R3",
+        "R5",
+        "R6",
+        "R28"
+      ],
+      "actors": {
+        "o": {
+          "role": "DOG_OWNER"
+        }
+      },
+      "steps": [
+        {
+          "as": "o",
+          "do": "bookWalk",
+          "with": {
+            "walker": "ref:WalkerProfile:displayName=Tom Reyes",
+            "dog": "seed-dog-1",
+            "startsAt": "now+{n}d@09:00",
+            "durationMinutes": 60
+          },
+          "save": "b"
+        },
+        {
+          "read": "Booking",
+          "on": "$b",
+          "as": "o",
+          "save": "row",
+          "check": [
+            {
+              "path": "$row.state",
+              "equals": "REQUESTED"
+            },
+            {
+              "path": "$row.price",
+              "equals": 21200
+            },
+            {
+              "path": "$row.durationMinutes",
+              "equals": 60
+            }
+          ]
+        }
+      ],
+      "browser": true
+    },
+    {
+      "id": "C26",
+      "title": "Walker changes insurance details",
+      "rules": [
+        "R10"
+      ],
+      "actors": {
+        "w": {
+          "register": "walkerSignup"
+        }
+      },
+      "steps": [
+        {
+          "get": "me/walker-profile",
+          "as": "w",
+          "save": "wp"
+        },
+        {
+          "as": "admin",
+          "do": "walkerProfileFlow.approve",
+          "on": "$wp"
+        },
+        {
+          "as": "w",
+          "do": "updateInsurance",
+          "on": "$wp",
+          "with": {
+            "insuranceProvider": "Pet Cover {uid}",
+            "insuranceExpiry": "now+300d"
+          }
+        },
+        {
+          "as": "admin",
+          "do": "setVerified",
+          "on": "$wp",
+          "with": {
+            "verified": true
+          }
+        },
+        {
+          "read": "WalkerProfile",
+          "on": "$wp",
+          "as": "admin",
+          "save": "before",
+          "check": [
+            {
+              "path": "$before.verified",
+              "equals": true
+            }
+          ]
+        },
+        {
+          "as": "w",
+          "do": "updateInsurance",
+          "on": "$wp",
+          "with": {
+            "insuranceProvider": "New Cover {uid}",
+            "insuranceExpiry": "now+400d"
+          }
+        },
+        {
+          "read": "WalkerProfile",
+          "on": "$wp",
+          "as": "admin",
+          "save": "after",
+          "check": [
+            {
+              "path": "$after.verified",
+              "equals": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "C2",
+      "title": "Price for a 45-minute walk",
+      "rules": [
+        "R3"
+      ],
+      "actors": {
+        "o": {
+          "role": "DOG_OWNER"
+        }
+      },
+      "steps": [
+        {
+          "as": "o",
+          "do": "bookWalk",
+          "with": {
+            "walker": "ref:WalkerProfile:displayName=Tom Reyes",
+            "dog": "seed-dog-1",
+            "startsAt": "now+{n}d@09:00",
+            "durationMinutes": 45
+          },
+          "save": "b1"
+        },
+        {
+          "as": "o",
+          "do": "bookWalk",
+          "with": {
+            "walker": "ref:WalkerProfile:displayName=Tom Reyes",
+            "dog": "seed-dog-1",
+            "startsAt": "now+{n}d@14:00",
+            "durationMinutes": 15
+          },
+          "save": "b2"
+        },
+        {
+          "read": "Booking",
+          "on": "$b1",
+          "as": "o",
+          "save": "r1",
+          "check": [
+            {
+              "path": "$r1.price",
+              "equals": 15900
+            }
+          ]
+        },
+        {
+          "read": "Booking",
+          "on": "$b2",
+          "as": "o",
+          "save": "r2",
+          "check": [
+            {
+              "path": "$r2.price",
+              "equals": 5300
+            }
+          ]
+        }
+      ],
+      "browser": true
+    },
+    {
+      "id": "C27",
+      "title": "Profile with expired insurance is refused",
+      "rules": [
+        "R11"
+      ],
+      "actors": {
+        "w": {
+          "register": "walkerSignup"
+        }
+      },
+      "steps": [
+        {
+          "get": "me/walker-profile",
+          "as": "w",
+          "save": "wp"
+        },
+        {
+          "as": "w",
+          "do": "updateInsurance",
+          "on": "$wp",
+          "with": {
+            "insuranceProvider": "Old Cover {uid}",
+            "insuranceExpiry": "now-2d"
+          },
+          "expect": "refused"
+        }
+      ]
+    },
+    {
+      "id": "C28",
+      "title": "People only see their own data",
+      "rules": [
+        "R23"
+      ],
+      "actors": {
+        "o": {
+          "register": "dogOwnerSignup"
+        },
+        "w": {
+          "register": "walkerSignup"
+        }
+      },
+      "steps": [
+        {
+          "list": "Dog",
+          "query": {},
+          "as": "o",
+          "save": "dogs",
+          "check": [
+            {
+              "path": "$dogs.total",
+              "equals": 0
+            }
+          ]
+        },
+        {
+          "list": "Booking",
+          "query": {},
+          "as": "o",
+          "save": "bk",
+          "check": [
+            {
+              "path": "$bk.total",
+              "equals": 0
+            }
+          ]
+        },
+        {
+          "list": "Booking",
+          "query": {},
+          "as": "w",
+          "save": "wbk",
+          "check": [
+            {
+              "path": "$wbk.total",
+              "equals": 0
+            }
+          ]
+        },
+        {
+          "list": "Payment",
+          "query": {},
+          "as": "o",
+          "expect": 403
+        },
+        {
+          "list": "Payment",
+          "query": {},
+          "as": "w",
+          "expect": 403
+        }
+      ]
+    },
+    {
+      "id": "C3",
+      "title": "Walk too short or too long is refused",
+      "rules": [
+        "R4"
+      ],
+      "actors": {
+        "o": {
+          "role": "DOG_OWNER"
+        }
+      },
+      "steps": [
+        {
+          "as": "o",
+          "do": "bookWalk",
+          "with": {
+            "walker": "ref:WalkerProfile:displayName=Tom Reyes",
+            "dog": "seed-dog-1",
+            "startsAt": "now+{n}d@09:00",
+            "durationMinutes": 10
+          },
+          "expect": "refused"
+        },
+        {
+          "as": "o",
+          "do": "bookWalk",
+          "with": {
+            "walker": "ref:WalkerProfile:displayName=Tom Reyes",
+            "dog": "seed-dog-1",
+            "startsAt": "now+{n}d@09:00",
+            "durationMinutes": 135
+          },
+          "expect": "refused"
+        },
+        {
+          "as": "o",
+          "do": "bookWalk",
+          "with": {
+            "walker": "ref:WalkerProfile:displayName=Tom Reyes",
+            "dog": "seed-dog-1",
+            "startsAt": "now+{n}d@09:00",
+            "durationMinutes": 15
+          },
+          "save": "ok1"
+        },
+        {
+          "as": "o",
+          "do": "bookWalk",
+          "with": {
+            "walker": "ref:WalkerProfile:displayName=Tom Reyes",
+            "dog": "seed-dog-1",
+            "startsAt": "now+{n}d@15:00",
+            "durationMinutes": 120
+          },
+          "save": "ok2"
+        },
+        {
+          "read": "Booking",
+          "on": "$ok2",
+          "as": "o",
+          "save": "r2",
+          "check": [
+            {
+              "path": "$r2.price",
+              "equals": 42400
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "C31",
+      "title": "Walker with no reviews",
+      "rules": [
+        "R24"
+      ],
+      "actors": {
+        "w": {
+          "register": "walkerSignup"
+        }
+      },
+      "steps": [
+        {
+          "get": "me/walker-profile",
+          "as": "w",
+          "save": "wp"
+        },
+        {
+          "as": "admin",
+          "do": "walkerProfileFlow.approve",
+          "on": "$wp"
+        },
+        {
+          "read": "WalkerProfile",
+          "on": "$wp",
+          "as": "admin",
+          "save": "row",
+          "check": [
+            {
+              "path": "$row.reviewCount",
+              "equals": 0
+            },
+            {
+              "path": "$row.ratingAverage",
+              "equals": 0
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "C4",
+      "title": "Owner tries to book someone else's dog",
+      "rules": [
+        "R5"
+      ],
+      "actors": {
+        "o": {
+          "role": "DOG_OWNER"
+        }
+      },
+      "steps": [
+        {
+          "as": "o",
+          "do": "bookWalk",
+          "with": {
+            "walker": "ref:WalkerProfile:displayName=Tom Reyes",
+            "dog": "seed-dog-2",
+            "startsAt": "now+{n}d@09:00",
+            "durationMinutes": 30
+          },
+          "expect": "refused"
+        }
+      ]
+    },
+    {
+      "id": "C5",
+      "title": "Booking a walker who isn't approved",
+      "rules": [
+        "R6"
+      ],
+      "actors": {
+        "o": {
+          "role": "DOG_OWNER"
+        },
+        "w": {
+          "register": "walkerSignup"
+        }
+      },
+      "steps": [
+        {
+          "get": "me/walker-profile",
+          "as": "w",
+          "save": "wp",
+          "check": [
+            {
+              "path": "$wp.state",
+              "equals": "PENDING"
+            }
+          ]
+        },
+        {
+          "as": "o",
+          "do": "bookWalk",
+          "with": {
+            "walker": "$wp.id",
+            "dog": "seed-dog-1",
+            "startsAt": "now+{n}d@09:00",
+            "durationMinutes": 30
+          },
+          "expect": "refused"
+        }
+      ]
+    },
+    {
+      "id": "C6",
+      "title": "Booking a walk in the past",
+      "rules": [
+        "R21"
+      ],
+      "actors": {
+        "o": {
+          "role": "DOG_OWNER"
+        }
+      },
+      "steps": [
+        {
+          "as": "o",
+          "do": "bookWalk",
+          "with": {
+            "walker": "ref:WalkerProfile:displayName=Tom Reyes",
+            "dog": "seed-dog-1",
+            "startsAt": "now-1d",
+            "durationMinutes": 30
+          },
+          "expect": "refused"
+        }
+      ]
+    },
+    {
+      "id": "C32",
+      "title": "Walker cancels an accepted walk",
+      "rules": [
+        "R19",
+        "R15",
+        "R28"
+      ],
+      "actors": {
+        "o": {
+          "role": "DOG_OWNER"
+        },
+        "w": {
+          "register": "walkerSignup"
+        }
+      },
+      "steps": [
+        {
+          "get": "me/dog-owner",
+          "as": "o",
+          "save": "me"
+        },
+        {
+          "list": "Dog",
+          "query": {},
+          "as": "o",
+          "save": "dogs"
+        },
+        {
+          "get": "me/walker-profile",
+          "as": "w",
+          "save": "wp"
+        },
+        {
+          "as": "admin",
+          "do": "walkerProfileFlow.approve",
+          "on": "$wp"
+        },
+        {
+          "as": "o",
+          "do": "bookWalk",
+          "with": {
+            "walker": "$wp.id",
+            "dog": "$dogs.data.0.id",
+            "startsAt": "now+{n}d@10:00",
+            "durationMinutes": 30
+          },
+          "save": "b"
+        },
+        {
+          "as": "w",
+          "do": "bookingFlow.accept",
+          "on": "$b"
+        },
+        {
+          "as": "w",
+          "do": "bookingFlow.cancel",
+          "on": "$b",
+          "with": {
+            "note": "Unwell"
+          }
+        },
+        {
+          "read": "Booking",
+          "on": "$b",
+          "as": "o",
+          "save": "row",
+          "check": [
+            {
+              "path": "$row.state",
+              "equals": "CANCELLED"
+            }
+          ]
+        },
+        {
+          "list": "Payment",
+          "query": {
+            "booking": "$b.id"
+          },
+          "as": "admin",
+          "save": "pay",
+          "check": [
+            {
+              "path": "$pay.data.0.state",
+              "equals": "REFUNDED"
+            }
+          ]
+        }
+      ],
+      "browser": true
+    },
+    {
+      "id": "C7",
+      "title": "Tom accepts Priya's request",
+      "rules": [
+        "R12",
+        "R13",
+        "R28"
+      ],
+      "actors": {
+        "o": {
+          "role": "DOG_OWNER"
+        },
+        "w": {
+          "role": "WALKER"
+        }
+      },
+      "steps": [
+        {
+          "as": "o",
+          "do": "bookWalk",
+          "with": {
+            "walker": "ref:WalkerProfile:displayName=Tom Reyes",
+            "dog": "seed-dog-1",
+            "startsAt": "now+{n}d@09:00",
+            "durationMinutes": 60
+          },
+          "save": "b"
+        },
+        {
+          "as": "w",
+          "do": "bookingFlow.accept",
+          "on": "$b"
+        },
+        {
+          "read": "Booking",
+          "on": "$b",
+          "as": "o",
+          "save": "row",
+          "check": [
+            {
+              "path": "$row.state",
+              "equals": "ACCEPTED"
+            }
+          ]
+        },
+        {
+          "list": "Payment",
+          "query": {
+            "booking": "$b"
+          },
+          "as": "o",
+          "save": "p",
+          "check": [
+            {
+              "path": "$p.total",
+              "equals": 1
+            },
+            {
+              "path": "$p.data.0.state",
+              "equals": "HELD"
+            },
+            {
+              "path": "$p.data.0.amount",
+              "equals": 21200
+            },
+            {
+              "path": "$p.data.0.platformFee",
+              "equals": 2120
+            },
+            {
+              "path": "$p.data.0.walkerEarnings",
+              "equals": 19080
+            }
+          ]
+        }
+      ],
+      "browser": true
+    },
+    {
+      "id": "C33",
+      "title": "Suspend and reinstate a walker",
+      "rules": [
+        "R25",
+        "R20"
+      ],
+      "actors": {
+        "o": {
+          "role": "DOG_OWNER"
+        },
+        "w": {
+          "register": "walkerSignup"
+        }
+      },
+      "steps": [
+        {
+          "list": "Dog",
+          "query": {},
+          "as": "o",
+          "save": "dogs"
+        },
+        {
+          "get": "me/walker-profile",
+          "as": "w",
+          "save": "wp"
+        },
+        {
+          "as": "admin",
+          "do": "walkerProfileFlow.approve",
+          "on": "$wp"
+        },
+        {
+          "as": "admin",
+          "do": "walkerProfileFlow.suspend",
+          "on": "$wp",
+          "with": {},
+          "expect": "refused"
+        },
+        {
+          "as": "admin",
+          "do": "walkerProfileFlow.suspend",
+          "on": "$wp",
+          "with": {
+            "note": "Complaint"
+          }
+        },
+        {
+          "as": "o",
+          "do": "bookWalk",
+          "with": {
+            "walker": "$wp.id",
+            "dog": "$dogs.data.0.id",
+            "startsAt": "now+{n}d@10:00",
+            "durationMinutes": 30
+          },
+          "expect": "refused"
+        },
+        {
+          "as": "admin",
+          "do": "walkerProfileFlow.reinstate",
+          "on": "$wp"
+        },
+        {
+          "as": "o",
+          "do": "bookWalk",
+          "with": {
+            "walker": "$wp.id",
+            "dog": "$dogs.data.0.id",
+            "startsAt": "now+{n}d@10:00",
+            "durationMinutes": 30
+          },
+          "save": "b"
+        }
+      ]
+    },
+    {
+      "id": "C17",
+      "title": "Priya reviews a completed walk",
+      "rules": [
+        "R1",
+        "R2",
+        "R24"
+      ],
+      "actors": {
+        "o": {
+          "role": "DOG_OWNER"
+        },
+        "w": {
+          "role": "WALKER"
+        }
+      },
+      "steps": [
+        {
+          "get": "me/walker-profile",
+          "as": "w",
+          "save": "wp"
+        },
+        {
+          "as": "o",
+          "do": "bookWalk",
+          "with": {
+            "walker": "$wp.id",
+            "dog": "ref:Dog:name=Biscuit",
+            "startsAt": "now+{n}d@09:00",
+            "durationMinutes": 30
+          },
+          "save": "b"
+        },
+        {
+          "as": "w",
+          "do": "bookingFlow.accept",
+          "on": "$b"
+        },
+        {
+          "clock": "+30d"
+        },
+        {
+          "as": "w",
+          "do": "bookingFlow.complete",
+          "on": "$b"
+        },
+        {
+          "as": "o",
+          "do": "leaveReview",
+          "on": "$b",
+          "with": {
+            "stars": 5,
+            "comment": "Lovely walk"
+          }
+        },
+        {
+          "list": "Review",
+          "query": {
+            "booking": "$b.id"
+          },
+          "as": "o",
+          "save": "rv",
+          "check": [
+            {
+              "path": "$rv.total",
+              "equals": 1
+            },
+            {
+              "path": "$rv.data.0.stars",
+              "equals": 5
+            }
+          ]
+        },
+        {
+          "read": "WalkerProfile",
+          "on": "$wp",
+          "as": "o",
+          "save": "after",
+          "check": [
+            {
+              "path": "$after.reviewCount",
+              "gt": 0
+            },
+            {
+              "path": "$after.ratingAverage",
+              "gt": 0
+            }
+          ]
+        }
+      ],
+      "browser": true
+    },
+    {
+      "id": "C8",
+      "title": "Fee rounds to the nearest cent",
+      "rules": [
+        "R13",
+        "R3"
+      ],
+      "actors": {
+        "o": {
+          "role": "DOG_OWNER"
+        },
+        "w": {
+          "role": "WALKER"
+        }
+      },
+      "steps": [
+        {
+          "as": "o",
+          "do": "bookWalk",
+          "with": {
+            "walker": "ref:WalkerProfile:displayName=Tom Reyes",
+            "dog": "seed-dog-1",
+            "startsAt": "now+{n}d@09:00",
+            "durationMinutes": 20
+          },
+          "save": "b"
+        },
+        {
+          "read": "Booking",
+          "on": "$b",
+          "as": "o",
+          "save": "row",
+          "check": [
+            {
+              "path": "$row.price",
+              "equals": 7067
+            }
+          ]
+        },
+        {
+          "as": "w",
+          "do": "bookingFlow.accept",
+          "on": "$b"
+        },
+        {
+          "list": "Payment",
+          "query": {
+            "booking": "$b"
+          },
+          "as": "o",
+          "save": "p",
+          "check": [
+            {
+              "path": "$p.data.0.amount",
+              "equals": 7067
+            },
+            {
+              "path": "$p.data.0.platformFee",
+              "equals": 707
+            },
+            {
+              "path": "$p.data.0.walkerEarnings",
+              "equals": 6360
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "C34",
+      "title": "Admin views payments",
+      "rules": [
+        "R23",
+        "R13"
+      ],
+      "actors": {
+        "o": {
+          "role": "DOG_OWNER"
+        },
+        "w": {
+          "register": "walkerSignup"
+        }
+      },
+      "steps": [
+        {
+          "list": "Dog",
+          "query": {},
+          "as": "o",
+          "save": "dogs"
+        },
+        {
+          "get": "me/walker-profile",
+          "as": "w",
+          "save": "wp"
+        },
+        {
+          "as": "admin",
+          "do": "walkerProfileFlow.approve",
+          "on": "$wp"
+        },
+        {
+          "as": "o",
+          "do": "bookWalk",
+          "with": {
+            "walker": "$wp.id",
+            "dog": "$dogs.data.0.id",
+            "startsAt": "now+{n}d@10:00",
+            "durationMinutes": 30
+          },
+          "save": "b"
+        },
+        {
+          "as": "w",
+          "do": "bookingFlow.accept",
+          "on": "$b"
+        },
+        {
+          "list": "Payment",
+          "query": {
+            "booking": "$b.id"
+          },
+          "as": "admin",
+          "save": "pay",
+          "check": [
+            {
+              "path": "$pay.total",
+              "equals": 1
+            },
+            {
+              "path": "$pay.data.0.state",
+              "equals": "HELD"
+            },
+            {
+              "path": "$pay.data.0.amount",
+              "equals": "$b.price"
+            }
+          ]
+        }
+      ],
+      "browser": true
+    },
+    {
+      "id": "C18",
+      "title": "Review not allowed",
+      "rules": [
+        "R1"
+      ],
+      "actors": {
+        "o": {
+          "role": "DOG_OWNER"
+        },
+        "w": {
+          "role": "WALKER"
+        },
+        "x": {
+          "register": "dogOwnerSignup"
+        }
+      },
+      "steps": [
+        {
+          "get": "me/walker-profile",
+          "as": "w",
+          "save": "wp"
+        },
+        {
+          "as": "o",
+          "do": "bookWalk",
+          "with": {
+            "walker": "$wp.id",
+            "dog": "ref:Dog:name=Biscuit",
+            "startsAt": "now+{n}d@09:00",
+            "durationMinutes": 30
+          },
+          "save": "b1"
+        },
+        {
+          "as": "o",
+          "do": "bookWalk",
+          "with": {
+            "walker": "$wp.id",
+            "dog": "ref:Dog:name=Biscuit",
+            "startsAt": "now+{n}d@12:00",
+            "durationMinutes": 30
+          },
+          "save": "b2"
+        },
+        {
+          "as": "w",
+          "do": "bookingFlow.accept",
+          "on": "$b1"
+        },
+        {
+          "as": "w",
+          "do": "bookingFlow.accept",
+          "on": "$b2"
+        },
+        {
+          "as": "o",
+          "do": "leaveReview",
+          "on": "$b1",
+          "with": {
+            "stars": 5
+          },
+          "expect": 409
+        },
+        {
+          "clock": "+30d"
+        },
+        {
+          "as": "w",
+          "do": "bookingFlow.complete",
+          "on": "$b2"
+        },
+        {
+          "as": "x",
+          "do": "leaveReview",
+          "on": "$b2",
+          "with": {
+            "stars": 5
+          },
+          "expect": 403
+        },
+        {
+          "as": "o",
+          "do": "leaveReview",
+          "on": "$b2",
+          "with": {
+            "stars": 5
+          }
+        },
+        {
+          "as": "o",
+          "do": "leaveReview",
+          "on": "$b2",
+          "with": {
+            "stars": 4
+          },
+          "expect": 409
+        }
+      ]
+    },
+    {
+      "id": "C9",
+      "title": "Walk is marked done and paid out",
+      "rules": [
+        "R14"
+      ],
+      "actors": {
+        "o": {
+          "role": "DOG_OWNER"
+        },
+        "w": {
+          "role": "WALKER"
+        }
+      },
+      "steps": [
+        {
+          "as": "o",
+          "do": "bookWalk",
+          "with": {
+            "walker": "ref:WalkerProfile:displayName=Tom Reyes",
+            "dog": "seed-dog-1",
+            "startsAt": "now+{n}d@09:00",
+            "durationMinutes": 60
+          },
+          "save": "b"
+        },
+        {
+          "as": "w",
+          "do": "bookingFlow.accept",
+          "on": "$b"
+        },
+        {
+          "clock": "+60d"
+        },
+        {
+          "as": "w",
+          "do": "bookingFlow.complete",
+          "on": "$b"
+        },
+        {
+          "read": "Booking",
+          "on": "$b",
+          "as": "o",
+          "save": "row",
+          "check": [
+            {
+              "path": "$row.state",
+              "equals": "COMPLETED"
+            }
+          ]
+        },
+        {
+          "list": "Payment",
+          "query": {
+            "booking": "$b"
+          },
+          "as": "o",
+          "save": "p",
+          "check": [
+            {
+              "path": "$p.data.0.state",
+              "equals": "PAID_OUT"
+            },
+            {
+              "path": "$p.data.0.walkerEarnings",
+              "equals": 19080
+            }
+          ]
+        }
+      ],
+      "browser": true
+    },
+    {
+      "id": "C10",
+      "title": "Owner cancels an accepted walk",
+      "rules": [
+        "R15",
+        "R20",
+        "R28"
+      ],
+      "actors": {
+        "o": {
+          "role": "DOG_OWNER"
+        },
+        "w": {
+          "role": "WALKER"
+        }
+      },
+      "steps": [
+        {
+          "as": "o",
+          "do": "bookWalk",
+          "with": {
+            "walker": "ref:WalkerProfile:displayName=Tom Reyes",
+            "dog": "seed-dog-1",
+            "startsAt": "now+{n}d@09:00",
+            "durationMinutes": 60
+          },
+          "save": "b"
+        },
+        {
+          "as": "w",
+          "do": "bookingFlow.accept",
+          "on": "$b"
+        },
+        {
+          "as": "o",
+          "do": "bookingFlow.cancel",
+          "on": "$b",
+          "with": {
+            "note": "Plans changed"
+          }
+        },
+        {
+          "read": "Booking",
+          "on": "$b",
+          "as": "o",
+          "save": "row",
+          "check": [
+            {
+              "path": "$row.state",
+              "equals": "CANCELLED"
+            }
+          ]
+        },
+        {
+          "list": "Payment",
+          "query": {
+            "booking": "$b"
+          },
+          "as": "o",
+          "save": "p",
+          "check": [
+            {
+              "path": "$p.data.0.state",
+              "equals": "REFUNDED"
+            },
+            {
+              "path": "$p.data.0.amount",
+              "equals": 21200
+            }
+          ]
+        }
+      ],
+      "browser": true
+    },
+    {
+      "id": "C19",
+      "title": "Stars out of range",
+      "rules": [
+        "R2"
+      ],
+      "actors": {
+        "o": {
+          "role": "DOG_OWNER"
+        },
+        "w": {
+          "role": "WALKER"
+        }
+      },
+      "steps": [
+        {
+          "get": "me/walker-profile",
+          "as": "w",
+          "save": "wp"
+        },
+        {
+          "as": "o",
+          "do": "bookWalk",
+          "with": {
+            "walker": "$wp.id",
+            "dog": "ref:Dog:name=Biscuit",
+            "startsAt": "now+{n}d@09:00",
+            "durationMinutes": 30
+          },
+          "save": "b1"
+        },
+        {
+          "as": "o",
+          "do": "bookWalk",
+          "with": {
+            "walker": "$wp.id",
+            "dog": "ref:Dog:name=Biscuit",
+            "startsAt": "now+{n}d@12:00",
+            "durationMinutes": 30
+          },
+          "save": "b2"
+        },
+        {
+          "as": "w",
+          "do": "bookingFlow.accept",
+          "on": "$b1"
+        },
+        {
+          "as": "w",
+          "do": "bookingFlow.accept",
+          "on": "$b2"
+        },
+        {
+          "clock": "+30d"
+        },
+        {
+          "as": "w",
+          "do": "bookingFlow.complete",
+          "on": "$b1"
+        },
+        {
+          "as": "w",
+          "do": "bookingFlow.complete",
+          "on": "$b2"
+        },
+        {
+          "as": "o",
+          "do": "leaveReview",
+          "on": "$b1",
+          "with": {
+            "stars": 0
+          },
+          "expect": "refused"
+        },
+        {
+          "as": "o",
+          "do": "leaveReview",
+          "on": "$b1",
+          "with": {
+            "stars": 6
+          },
+          "expect": "refused"
+        },
+        {
+          "as": "o",
+          "do": "leaveReview",
+          "on": "$b1",
+          "with": {
+            "stars": 1
+          }
+        },
+        {
+          "as": "o",
+          "do": "leaveReview",
+          "on": "$b2",
+          "with": {
+            "stars": 5
+          }
+        }
+      ]
+    },
+    {
+      "id": "C20",
+      "title": "Another walker tries to accept Tom's request",
+      "rules": [
+        "R19"
+      ],
+      "actors": {
+        "o": {
+          "role": "DOG_OWNER"
+        },
+        "w": {
+          "role": "WALKER"
+        },
+        "w2": {
+          "register": "walkerSignup"
+        }
+      },
+      "steps": [
+        {
+          "get": "me/walker-profile",
+          "as": "w",
+          "save": "wp"
+        },
+        {
+          "as": "o",
+          "do": "bookWalk",
+          "with": {
+            "walker": "$wp.id",
+            "dog": "ref:Dog:name=Biscuit",
+            "startsAt": "now+{n}d@09:00",
+            "durationMinutes": 30
+          },
+          "save": "b"
+        },
+        {
+          "as": "w2",
+          "do": "bookingFlow.accept",
+          "on": "$b",
+          "expect": "refused"
+        },
+        {
+          "as": "o",
+          "do": "bookingFlow.accept",
+          "on": "$b",
+          "expect": 403
+        },
+        {
+          "as": "o",
+          "do": "bookingFlow.decline",
+          "on": "$b",
+          "with": {
+            "note": "no"
+          },
+          "expect": 403
+        },
+        {
+          "as": "o",
+          "do": "bookingFlow.complete",
+          "on": "$b",
+          "expect": 403
+        },
+        {
+          "read": "Booking",
+          "on": "$b",
+          "as": "o",
+          "save": "row",
+          "check": [
+            {
+              "path": "$row.state",
+              "equals": "REQUESTED"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "C11",
+      "title": "Cancel or decline before acceptance",
+      "rules": [
+        "R15",
+        "R20"
+      ],
+      "actors": {
+        "o": {
+          "role": "DOG_OWNER"
+        },
+        "w": {
+          "role": "WALKER"
+        }
+      },
+      "steps": [
+        {
+          "as": "o",
+          "do": "bookWalk",
+          "with": {
+            "walker": "ref:WalkerProfile:displayName=Tom Reyes",
+            "dog": "seed-dog-1",
+            "startsAt": "now+{n}d@09:00",
+            "durationMinutes": 30
+          },
+          "save": "b1"
+        },
+        {
+          "as": "o",
+          "do": "bookWalk",
+          "with": {
+            "walker": "ref:WalkerProfile:displayName=Tom Reyes",
+            "dog": "seed-dog-1",
+            "startsAt": "now+{n}d@14:00",
+            "durationMinutes": 30
+          },
+          "save": "b2"
+        },
+        {
+          "as": "o",
+          "do": "bookingFlow.cancel",
+          "on": "$b1",
+          "with": {
+            "note": "No longer needed"
+          }
+        },
+        {
+          "as": "w",
+          "do": "bookingFlow.decline",
+          "on": "$b2",
+          "with": {
+            "note": "Unavailable"
+          }
+        },
+        {
+          "read": "Booking",
+          "on": "$b1",
+          "as": "o",
+          "save": "r1",
+          "check": [
+            {
+              "path": "$r1.state",
+              "equals": "CANCELLED"
+            }
+          ]
+        },
+        {
+          "read": "Booking",
+          "on": "$b2",
+          "as": "o",
+          "save": "r2",
+          "check": [
+            {
+              "path": "$r2.state",
+              "equals": "DECLINED"
+            }
+          ]
+        },
+        {
+          "list": "Payment",
+          "query": {
+            "booking": "$b1"
+          },
+          "as": "o",
+          "save": "p1",
+          "check": [
+            {
+              "path": "$p1.total",
+              "equals": 0
+            }
+          ]
+        },
+        {
+          "list": "Payment",
+          "query": {
+            "booking": "$b2"
+          },
+          "as": "o",
+          "save": "p2",
+          "check": [
+            {
+              "path": "$p2.total",
+              "equals": 0
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "C21",
+      "title": "Marking done before the walk starts",
+      "rules": [
+        "R22"
+      ],
+      "actors": {
+        "o": {
+          "role": "DOG_OWNER"
+        },
+        "w": {
+          "role": "WALKER"
+        }
+      },
+      "steps": [
+        {
+          "get": "me/walker-profile",
+          "as": "w",
+          "save": "wp"
+        },
+        {
+          "as": "o",
+          "do": "bookWalk",
+          "with": {
+            "walker": "$wp.id",
+            "dog": "ref:Dog:name=Biscuit",
+            "startsAt": "now+{n}d@09:00",
+            "durationMinutes": 30
+          },
+          "save": "b"
+        },
+        {
+          "as": "w",
+          "do": "bookingFlow.accept",
+          "on": "$b"
+        },
+        {
+          "as": "w",
+          "do": "bookingFlow.complete",
+          "on": "$b",
+          "expect": "refused"
+        },
+        {
+          "read": "Booking",
+          "on": "$b",
+          "as": "o",
+          "save": "row",
+          "check": [
+            {
+              "path": "$row.state",
+              "equals": "ACCEPTED"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "C12",
+      "title": "Decline without a reason",
+      "rules": [
+        "R20"
+      ],
+      "actors": {
+        "o": {
+          "role": "DOG_OWNER"
+        },
+        "w": {
+          "role": "WALKER"
+        }
+      },
+      "steps": [
+        {
+          "as": "o",
+          "do": "bookWalk",
+          "with": {
+            "walker": "ref:WalkerProfile:displayName=Tom Reyes",
+            "dog": "seed-dog-1",
+            "startsAt": "now+{n}d@09:00",
+            "durationMinutes": 30
+          },
+          "save": "b"
+        },
+        {
+          "as": "w",
+          "do": "bookingFlow.decline",
+          "on": "$b",
+          "expect": "refused"
+        },
+        {
+          "as": "o",
+          "do": "bookingFlow.cancel",
+          "on": "$b",
+          "expect": "refused"
+        },
+        {
+          "read": "Booking",
+          "on": "$b",
+          "as": "o",
+          "save": "row",
+          "check": [
+            {
+              "path": "$row.state",
+              "equals": "REQUESTED"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "C22",
+      "title": "A new walker signs up",
+      "rules": [
+        "R7",
+        "R6",
+        "R28"
+      ],
+      "actors": {
+        "w": {
+          "register": "walkerSignup"
+        }
+      },
+      "steps": [
+        {
+          "get": "me/walker-profile",
+          "as": "w",
+          "save": "wp",
+          "check": [
+            {
+              "path": "$wp.state",
+              "equals": "PENDING"
+            }
+          ]
+        }
+      ],
+      "browser": true
+    },
+    {
+      "id": "C23",
+      "title": "Dana approves and rejects walkers",
+      "rules": [
+        "R6",
+        "R20",
+        "R28"
+      ],
+      "actors": {
+        "w": {
+          "register": "walkerSignup"
+        },
+        "w2": {
+          "register": "walkerSignup"
+        }
+      },
+      "steps": [
+        {
+          "get": "me/walker-profile",
+          "as": "w",
+          "save": "p1"
+        },
+        {
+          "get": "me/walker-profile",
+          "as": "w2",
+          "save": "p2"
+        },
+        {
+          "as": "admin",
+          "do": "walkerProfileFlow.approve",
+          "on": "$p1"
+        },
+        {
+          "read": "WalkerProfile",
+          "on": "$p1",
+          "as": "w",
+          "save": "r1",
+          "check": [
+            {
+              "path": "$r1.state",
+              "equals": "APPROVED"
+            }
+          ]
+        },
+        {
+          "as": "admin",
+          "do": "walkerProfileFlow.reject",
+          "on": "$p2",
+          "expect": "refused"
+        },
+        {
+          "as": "admin",
+          "do": "walkerProfileFlow.reject",
+          "on": "$p2",
+          "with": {
+            "note": "Insurance document unreadable"
+          }
+        },
+        {
+          "read": "WalkerProfile",
+          "on": "$p2",
+          "as": "w2",
+          "save": "r2",
+          "check": [
+            {
+              "path": "$r2.state",
+              "equals": "REJECTED"
+            }
+          ]
+        }
+      ],
+      "browser": true
+    },
+    {
+      "id": "C24",
+      "title": "Setting the verified badge",
+      "rules": [
+        "R8"
+      ],
+      "actors": {
+        "w": {
+          "register": "walkerSignup"
+        },
+        "w2": {
+          "register": "walkerSignup"
+        }
+      },
+      "steps": [
+        {
+          "get": "me/walker-profile",
+          "as": "w",
+          "save": "p1"
+        },
+        {
+          "get": "me/walker-profile",
+          "as": "w2",
+          "save": "p2"
+        },
+        {
+          "as": "admin",
+          "do": "walkerProfileFlow.approve",
+          "on": "$p1"
+        },
+        {
+          "as": "admin",
+          "do": "walkerProfileFlow.approve",
+          "on": "$p2"
+        },
+        {
+          "as": "w",
+          "do": "updateInsurance",
+          "on": "$p1",
+          "with": {
+            "insuranceProvider": "Paws Protect",
+            "insuranceExpiry": "now+200d"
+          }
+        },
+        {
+          "as": "w2",
+          "do": "updateInsurance",
+          "on": "$p2",
+          "with": {
+            "insuranceProvider": "Old Cover",
+            "insuranceExpiry": "now-10d"
+          }
+        },
+        {
+          "as": "w",
+          "do": "setVerified",
+          "on": "$p1",
+          "with": {
+            "verified": true
+          },
+          "expect": 403
+        },
+        {
+          "as": "admin",
+          "do": "setVerified",
+          "on": "$p1",
+          "with": {
+            "verified": true
+          }
+        },
+        {
+          "read": "WalkerProfile",
+          "on": "$p1",
+          "as": "w",
+          "save": "r1",
+          "check": [
+            {
+              "path": "$r1.verified",
+              "equals": true
+            }
+          ]
+        },
+        {
+          "as": "admin",
+          "do": "setVerified",
+          "on": "$p2",
+          "with": {
+            "verified": true
+          },
+          "expect": "refused"
+        }
+      ]
+    }
+  ]
+}

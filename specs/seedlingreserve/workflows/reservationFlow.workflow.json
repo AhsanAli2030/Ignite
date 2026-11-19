@@ -1,0 +1,316 @@
+{
+  "kind": "stateMachine",
+  "name": "reservationFlow",
+  "label": "Reservation lifecycle",
+  "subject": "Reservation",
+  "initial": "DRAFT",
+  "states": [
+    "DRAFT",
+    "REQUESTED",
+    "CONFIRMED",
+    "READY",
+    "COLLECTED",
+    "CANCELLED",
+    "LAPSED"
+  ],
+  "final": [
+    "COLLECTED",
+    "CANCELLED",
+    "LAPSED"
+  ],
+  "transitions": [
+    {
+      "action": "submit",
+      "label": "Send reservation",
+      "from": [
+        "DRAFT"
+      ],
+      "to": "REQUESTED",
+      "roles": "CUSTOMER",
+      "pre": {
+        "where": [
+          {
+            "test": {
+              "$row.customer.user": "$actor.id"
+            },
+            "message": "Only the customer on this reservation can do this."
+          }
+        ],
+        "exists": [
+          {
+            "entity": "ReservationLine",
+            "where": {
+              "reservation": "$row.id"
+            },
+            "message": "Add reserved plants first."
+          }
+        ]
+      },
+      "effects": [
+        {
+          "set": {
+            "requestedAt": "$now"
+          }
+        },
+        {
+          "notify": {
+            "to": {
+              "roles": [
+                "STAFF",
+                "OWNER"
+              ]
+            },
+            "title": "New reservation {reference} for {pickupDate}",
+            "kind": "reservations"
+          }
+        }
+      ]
+    },
+    {
+      "action": "confirm",
+      "label": "Confirm",
+      "from": [
+        "REQUESTED"
+      ],
+      "to": "CONFIRMED",
+      "roles": "STAFF|OWNER",
+      "effects": [
+        {
+          "set": {
+            "confirmedAt": "$now"
+          }
+        },
+        {
+          "notify": {
+            "to": {
+              "roles": [
+                "CUSTOMER"
+              ]
+            },
+            "title": "Your reservation {reference} is confirmed for {pickupDate}",
+            "kind": "reservations"
+          }
+        }
+      ]
+    },
+    {
+      "action": "markReady",
+      "label": "Mark ready",
+      "from": [
+        "CONFIRMED"
+      ],
+      "to": "READY",
+      "roles": "STAFF|OWNER",
+      "effects": [
+        {
+          "set": {
+            "readyAt": "$now"
+          }
+        },
+        {
+          "notify": {
+            "to": {
+              "roles": [
+                "CUSTOMER"
+              ]
+            },
+            "title": "Your plants {reference} are ready to collect",
+            "kind": "reservations"
+          }
+        }
+      ]
+    },
+    {
+      "action": "collect",
+      "label": "Mark collected",
+      "from": [
+        "READY"
+      ],
+      "to": "COLLECTED",
+      "roles": "STAFF|OWNER",
+      "input": {
+        "paymentMethod": {
+          "type": "enum",
+          "values": [
+            "CASH",
+            "CARD"
+          ],
+          "required": true,
+          "label": "Paid by"
+        }
+      },
+      "effects": [
+        {
+          "set": {
+            "collectedAt": "$now"
+          }
+        },
+        {
+          "set": {
+            "paymentMethod": "$input.paymentMethod"
+          }
+        }
+      ],
+      "ui": {
+        "confirm": "Mark this reservation as collected and paid?"
+      }
+    },
+    {
+      "action": "cancel",
+      "label": "Cancel",
+      "from": [
+        "DRAFT",
+        "REQUESTED",
+        "CONFIRMED",
+        "READY"
+      ],
+      "to": "CANCELLED",
+      "roles": "CUSTOMER|STAFF|OWNER",
+      "pre": {
+        "requireNote": true,
+        "where": [
+          {
+            "test": {
+              "any": [
+                {
+                  "$row.customer.user": "$actor.id"
+                },
+                {
+                  "$actor.role": {
+                    "in": [
+                      "STAFF",
+                      "OWNER"
+                    ]
+                  }
+                }
+              ]
+            },
+            "message": "Only the customer on this reservation can do this."
+          }
+        ]
+      },
+      "effects": [
+        {
+          "set": {
+            "cancelledAt": "$now",
+            "stateNote": "$note"
+          }
+        },
+        {
+          "notify": {
+            "to": {
+              "roles": [
+                "CUSTOMER"
+              ]
+            },
+            "title": "Reservation {reference} was cancelled",
+            "kind": "reservations"
+          }
+        }
+      ],
+      "ui": {
+        "confirm": "Cancel this reservation?",
+        "danger": true
+      }
+    },
+    {
+      "action": "lapse",
+      "label": "Mark not collected",
+      "from": [
+        "CONFIRMED",
+        "READY"
+      ],
+      "to": "LAPSED",
+      "roles": "system",
+      "effects": [
+        {
+          "set": {
+            "lapsedAt": "$now"
+          }
+        },
+        {
+          "notify": {
+            "to": {
+              "roles": [
+                "CUSTOMER"
+              ]
+            },
+            "title": "Reservation {reference} was not collected and has been released",
+            "kind": "reservations"
+          }
+        }
+      ],
+      "timeout": {
+        "after": "P2D",
+        "since": "pickupDate"
+      }
+    }
+  ],
+  "procedures": [
+    {
+      "name": "addPlant",
+      "label": "Add a plant",
+      "subject": "Reservation",
+      "roles": "CUSTOMER",
+      "when": [
+        "DRAFT"
+      ],
+      "input": {
+        "plant": {
+          "type": "ref",
+          "entity": "Plant",
+          "required": true,
+          "label": "Plant"
+        },
+        "quantity": {
+          "type": "int",
+          "required": true,
+          "label": "Quantity"
+        }
+      },
+      "pre": {
+        "where": [
+          {
+            "test": {
+              "$row.customer.user": "$actor.id"
+            },
+            "message": "Only the customer on this reservation can do this."
+          }
+        ]
+      },
+      "steps": [
+        {
+          "find": "Plant",
+          "id": "$input.plant",
+          "as": "p"
+        },
+        {
+          "assert": {
+            "$p.listed": true
+          },
+          "message": "That plant is not available to reserve."
+        },
+        {
+          "assert": {
+            "$p.stockOnHand": {
+              "gte": "$input.quantity"
+            }
+          },
+          "message": "Not enough in stock."
+        },
+        {
+          "create": "ReservationLine",
+          "data": {
+            "plant": "$p.id",
+            "quantity": "$input.quantity",
+            "unitPrice": "$p.price",
+            "reservation": "$row.id"
+          }
+        }
+      ],
+      "ui": {
+        "successToast": "Added to your reservation."
+      }
+    }
+  ]
+}

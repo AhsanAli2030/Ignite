@@ -1,0 +1,481 @@
+{"actors": {}, "cases": [
+  {
+    "id": "C25",
+    "title": "Couple sees their own wedding",
+    "rules": ["R6", "R3", "R17"],
+    "actors": {"p": {"role": "PLANNER"}, "c": {"role": "COUPLE"}},
+    "steps": [
+      {"get": "me/couple", "as": "c", "save": "me"},
+      {
+        "as": "p",
+        "do": "createWedding",
+        "with": {"title": "Case {uid} wedding", "couple": "$me.id", "weddingDate": "now+200d", "venue": "Rosewood Manor", "guestCount": 80, "totalPrice": 1200000, "depositAmount": 300000, "depositPaid": 300000, "balancePaid": 0},
+        "save": "w"
+      },
+      {"as": "p", "do": "addSetupTask", "with": {"wedding": "$w.id", "title": "Task {uid}"}, "save": "t"},
+      {"as": "p", "do": "addFitting", "with": {"wedding": "$w.id", "kind": "FIRST_FITTING", "when": "now+100d@10:00"}, "save": "f"},
+      {"read": "Wedding", "on": "$w", "as": "c", "save": "row", "check": [
+        {"path": "$row.venue", "equals": "Rosewood Manor"},
+        {"path": "$row.balanceDue", "equals": 900000},
+        {"path": "$row.taskCount", "equals": 1},
+        {"path": "$row.setupProgress", "equals": 0}
+      ]},
+      {"list": "Fitting", "query": {"wedding": "$w.id"}, "as": "c", "save": "fs", "check": [{"path": "$fs.total", "equals": 1}]}
+    ],
+    "browser": true
+  },
+  {
+    "id": "C1",
+    "title": "Planner books a wedding and confirms it",
+    "rules": ["R1", "R7", "R5"],
+    "actors": {"p": {"role": "PLANNER"}},
+    "steps": [
+      {
+        "as": "p",
+        "do": "createWedding",
+        "with": {"title": "Marlowe wedding {uid}", "couple": "ref:Couple:brideName=Sofia Marlowe", "weddingDate": "now+300d", "venue": "Rosewood Manor {uid}"},
+        "save": "w"
+      },
+      {"read": "Wedding", "on": "$w", "as": "p", "save": "r1", "check": [{"path": "$r1.state", "equals": "ENQUIRY"}]},
+      {"as": "p", "do": "weddingFlow.confirmBooking", "on": "$w"},
+      {"read": "Wedding", "on": "$w", "as": "p", "save": "r2", "check": [{"path": "$r2.state", "equals": "BOOKED"}]}
+    ],
+    "browser": true
+  },
+  {"id": "C26", "title": "Couple can't see others or edit", "rules": ["R6"], "actors": {"p": {"role": "PLANNER"}, "s": {"register": "coupleSignup"}}, "steps": [
+    {
+      "as": "p",
+      "do": "createWedding",
+      "with": {"title": "Other {uid}", "couple": "ref:Couple:email=leilatanaka@bridalbookplanner.dev", "weddingDate": "now+150d", "totalPrice": 500000},
+      "save": "w"
+    },
+    {"as": "p", "do": "addSetupTask", "with": {"wedding": "$w.id", "title": "Other task {uid}"}, "save": "t"},
+    {"read": "Wedding", "on": "$w", "as": "s", "expect": 403},
+    {"read": "SetupTask", "on": "$t", "as": "s", "expect": 403},
+    {
+      "as": "s",
+      "do": "updateWeddingDetails",
+      "on": "$w",
+      "with": {"weddingDate": "now+151d", "totalPrice": 1, "depositAmount": 0, "depositPaid": 0, "balancePaid": 0},
+      "expect": 403
+    },
+    {"as": "s", "do": "weddingFlow.cancel", "on": "$w", "with": {"note": "no"}, "expect": 403},
+    {"read": "Wedding", "on": "$w", "as": "p", "save": "after", "check": [
+      {"path": "$after.totalPrice", "equals": 500000},
+      {"path": "$after.state", "equals": "ENQUIRY"}
+    ]}
+  ]},
+  {"id": "C2", "title": "Wedding without a date is refused", "rules": ["R1"], "actors": {"p": {"role": "PLANNER"}}, "steps": [
+    {
+      "as": "p",
+      "do": "createWedding",
+      "with": {"title": "No date {uid}", "couple": "ref:Couple:brideName=Sofia Marlowe", "venue": "Rosewood Manor {uid}"},
+      "expect": 400
+    }
+  ]},
+  {"id": "C27", "title": "Couple with no matching email sees no wedding", "rules": ["R6"], "actors": {"s": {"register": "coupleSignup"}}, "steps": [
+    {"list": "Wedding", "query": {}, "as": "s", "save": "ws", "check": [{"path": "$ws.total", "equals": 0}]}
+  ]},
+  {"id": "C3", "title": "Wedding without a couple is refused", "rules": ["R1"], "actors": {"p": {"role": "PLANNER"}}, "steps": [
+    {
+      "as": "p",
+      "do": "createWedding",
+      "with": {"title": "No couple {uid}", "weddingDate": "now+300d", "venue": "Rosewood Manor {uid}"},
+      "expect": 400
+    }
+  ]},
+  {"id": "C4", "title": "Double booking a venue is refused", "rules": ["R2"], "actors": {"p": {"role": "PLANNER"}}, "steps": [
+    {
+      "as": "p",
+      "do": "createWedding",
+      "with": {"title": "First {uid}", "couple": "ref:Couple:brideName=Sofia Marlowe", "weddingDate": "now+310d", "venue": "Rosewood Manor {uid}"},
+      "save": "w"
+    },
+    {"as": "p", "do": "weddingFlow.confirmBooking", "on": "$w"},
+    {
+      "as": "p",
+      "do": "createWedding",
+      "with": {"title": "Second {uid}", "couple": "ref:Couple:brideName=Priya Nair", "weddingDate": "now+310d", "venue": "rosewood manor {uid} "},
+      "expect": "refused"
+    },
+    {"list": "Wedding", "query": {"title": "Second {uid}"}, "as": "p", "save": "rows", "check": [{"path": "$rows.total", "equals": 0}]}
+  ]},
+  {"id": "C13", "title": "Cancelled weddings get no reminder", "rules": ["R4"], "actors": {"p": {"role": "PLANNER"}}, "steps": [
+    {
+      "as": "p",
+      "do": "createWedding",
+      "with": {"title": "Reminder wedding {uid}", "couple": "ref:Couple:email=sofiamarlowe@bridalbookplanner.dev", "weddingDate": "now+8d"},
+      "save": "w"
+    },
+    {"as": "p", "do": "weddingFlow.confirmBooking", "on": "$w"},
+    {"as": "p", "do": "weddingFlow.cancel", "on": "$w", "with": {"note": "Couple changed plans"}},
+    {"clock": "+2d"},
+    {"do": "timers"},
+    {"read": "Wedding", "on": "$w", "as": "p", "save": "row", "check": [
+      {"path": "$row.state", "equals": "CANCELLED"},
+      {"path": "$row.reminderSentAt", "isNull": true}
+    ]}
+  ]},
+  {
+    "id": "C5",
+    "title": "Same venue another day, or another venue same day, is allowed",
+    "rules": ["R2"],
+    "actors": {"p": {"role": "PLANNER"}},
+    "steps": [
+      {
+        "as": "p",
+        "do": "createWedding",
+        "with": {"title": "A {uid}", "couple": "ref:Couple:brideName=Sofia Marlowe", "weddingDate": "now+320d", "venue": "Rosewood Manor {uid}"},
+        "save": "a"
+      },
+      {
+        "as": "p",
+        "do": "createWedding",
+        "with": {"title": "B {uid}", "couple": "ref:Couple:brideName=Priya Nair", "weddingDate": "now+321d", "venue": "Rosewood Manor {uid}"},
+        "save": "b"
+      },
+      {
+        "as": "p",
+        "do": "createWedding",
+        "with": {"title": "C {uid}", "couple": "ref:Couple:brideName=Hannah Clarke", "weddingDate": "now+320d", "venue": "Lakeside Barn {uid}"},
+        "save": "c"
+      }
+    ],
+    "browser": true
+  },
+  {"id": "C14", "title": "Cancelling needs a note", "rules": ["R8"], "actors": {"p": {"role": "PLANNER"}}, "steps": [
+    {
+      "as": "p",
+      "do": "createWedding",
+      "with": {"title": "Cancel wedding {uid}", "couple": "ref:Couple:email=sofiamarlowe@bridalbookplanner.dev", "weddingDate": "now+60d"},
+      "save": "w"
+    },
+    {"as": "p", "do": "weddingFlow.confirmBooking", "on": "$w"},
+    {"as": "p", "do": "weddingFlow.cancel", "on": "$w", "with": {"note": ""}, "expect": "refused"},
+    {"read": "Wedding", "on": "$w", "as": "p", "save": "mid", "check": [{"path": "$mid.state", "equals": "BOOKED"}]},
+    {"as": "p", "do": "weddingFlow.cancel", "on": "$w", "with": {"note": "Couple postponed indefinitely"}},
+    {"read": "Wedding", "on": "$w", "as": "p", "save": "after", "check": [
+      {"path": "$after.state", "equals": "CANCELLED"},
+      {"path": "$after.cancelReason", "equals": "Couple postponed indefinitely"}
+    ]}
+  ]},
+  {"id": "C6", "title": "A cancelled wedding frees the venue", "rules": ["R2"], "actors": {"p": {"role": "PLANNER"}}, "steps": [
+    {
+      "as": "p",
+      "do": "createWedding",
+      "with": {"title": "First {uid}", "couple": "ref:Couple:brideName=Sofia Marlowe", "weddingDate": "now+330d", "venue": "Rosewood Manor {uid}"},
+      "save": "w"
+    },
+    {"as": "p", "do": "weddingFlow.cancel", "on": "$w", "with": {"note": "Couple changed plans"}},
+    {
+      "as": "p",
+      "do": "createWedding",
+      "with": {"title": "Second {uid}", "couple": "ref:Couple:brideName=Priya Nair", "weddingDate": "now+330d", "venue": "Rosewood Manor {uid}"},
+      "save": "w2"
+    }
+  ]},
+  {
+    "id": "C7",
+    "title": "Balance due follows payments",
+    "rules": ["R3", "R5"],
+    "actors": {"p": {"role": "PLANNER"}},
+    "steps": [
+      {
+        "as": "p",
+        "do": "createWedding",
+        "with": {"title": "Money {uid}", "couple": "ref:Couple:brideName=Sofia Marlowe", "weddingDate": "now+340d", "venue": "Venue {uid}", "totalPrice": 1200000, "depositPaid": 300000},
+        "save": "w"
+      },
+      {"read": "Wedding", "on": "$w", "as": "p", "save": "r1", "check": [{"path": "$r1.balanceDue", "equals": 900000}]},
+      {"as": "p", "do": "updateWeddingDetails", "on": "$w", "with": {
+        "weddingDate": "now+340d",
+        "venue": "Venue {uid}",
+        "totalPrice": 1200000,
+        "depositAmount": 300000,
+        "depositPaid": 300000,
+        "balancePaid": 900000
+      }},
+      {"read": "Wedding", "on": "$w", "as": "p", "save": "r2", "check": [{"path": "$r2.balanceDue", "equals": 0}]}
+    ],
+    "browser": true
+  },
+  {"id": "C15", "title": "Finished weddings stay finished", "rules": ["R9", "R7"], "actors": {"p": {"role": "PLANNER"}}, "steps": [
+    {
+      "as": "p",
+      "do": "createWedding",
+      "with": {"title": "Finished wedding {uid}", "couple": "ref:Couple:email=sofiamarlowe@bridalbookplanner.dev", "weddingDate": "now+60d"},
+      "save": "w"
+    },
+    {"as": "p", "do": "weddingFlow.complete", "on": "$w", "expect": "refused"},
+    {"as": "p", "do": "weddingFlow.confirmBooking", "on": "$w"},
+    {"as": "p", "do": "weddingFlow.startPlanning", "on": "$w"},
+    {"as": "p", "do": "weddingFlow.complete", "on": "$w"},
+    {"as": "p", "do": "weddingFlow.cancel", "on": "$w", "with": {"note": "Too late"}, "expect": "refused"},
+    {"read": "Wedding", "on": "$w", "as": "p", "save": "r1", "check": [{"path": "$r1.state", "equals": "COMPLETED"}]},
+    {
+      "as": "p",
+      "do": "createWedding",
+      "with": {"title": "Cancelled wedding {uid}", "couple": "ref:Couple:email=sofiamarlowe@bridalbookplanner.dev", "weddingDate": "now+61d"},
+      "save": "w2"
+    },
+    {"as": "p", "do": "weddingFlow.cancel", "on": "$w2", "with": {"note": "Called off"}},
+    {"as": "p", "do": "weddingFlow.confirmBooking", "on": "$w2", "expect": "refused"},
+    {"read": "Wedding", "on": "$w2", "as": "p", "save": "r2", "check": [{"path": "$r2.state", "equals": "CANCELLED"}]}
+  ]},
+  {"id": "C8", "title": "Paying more than the price is refused", "rules": ["R12"], "actors": {"p": {"role": "PLANNER"}}, "steps": [
+    {
+      "as": "p",
+      "do": "createWedding",
+      "with": {"title": "Over {uid}", "couple": "ref:Couple:brideName=Sofia Marlowe", "weddingDate": "now+350d", "venue": "Venue {uid}", "totalPrice": 1200000, "depositPaid": 300000},
+      "save": "w"
+    },
+    {
+      "as": "p",
+      "do": "updateWeddingDetails",
+      "on": "$w",
+      "with": {"weddingDate": "now+350d", "venue": "Venue {uid}", "totalPrice": 1200000, "depositAmount": 300000, "depositPaid": 300000, "balancePaid": 1000000},
+      "expect": "refused"
+    },
+    {"read": "Wedding", "on": "$w", "as": "p", "save": "r", "check": [
+      {"path": "$r.balancePaid", "equals": 0},
+      {"path": "$r.balanceDue", "equals": 900000}
+    ]}
+  ]},
+  {
+    "id": "C16",
+    "title": "Planner completes a wedding",
+    "rules": ["R7"],
+    "actors": {"p": {"role": "PLANNER"}},
+    "steps": [
+      {
+        "as": "p",
+        "do": "createWedding",
+        "with": {"title": "Complete wedding {uid}", "couple": "ref:Couple:email=sofiamarlowe@bridalbookplanner.dev", "weddingDate": "now+60d"},
+        "save": "w"
+      },
+      {"as": "p", "do": "weddingFlow.confirmBooking", "on": "$w"},
+      {"as": "p", "do": "weddingFlow.startPlanning", "on": "$w"},
+      {"as": "p", "do": "weddingFlow.complete", "on": "$w"},
+      {"read": "Wedding", "on": "$w", "as": "p", "save": "row", "check": [{"path": "$row.state", "equals": "COMPLETED"}]}
+    ],
+    "browser": true
+  },
+  {"id": "C9", "title": "Negative money is refused", "rules": ["R11"], "actors": {"p": {"role": "PLANNER"}}, "steps": [
+    {
+      "as": "p",
+      "do": "createWedding",
+      "with": {"title": "Neg {uid}", "couple": "ref:Couple:brideName=Sofia Marlowe", "weddingDate": "now+360d", "venue": "Venue {uid}", "totalPrice": 1200000, "depositPaid": 300000},
+      "save": "w"
+    },
+    {
+      "as": "p",
+      "do": "updateWeddingDetails",
+      "on": "$w",
+      "with": {"weddingDate": "now+360d", "venue": "Venue {uid}", "totalPrice": 1200000, "depositAmount": 300000, "depositPaid": -10000, "balancePaid": 0},
+      "expect": "refused"
+    },
+    {"read": "Wedding", "on": "$w", "as": "p", "save": "r", "check": [{"path": "$r.depositPaid", "equals": 300000}]}
+  ]},
+  {
+    "id": "C17",
+    "title": "Coordinator starts planning and works tasks",
+    "rules": ["R7", "R10"],
+    "actors": {"p": {"role": "PLANNER"}, "j": {"role": "COORDINATOR"}},
+    "steps": [
+      {
+        "as": "p",
+        "do": "createWedding",
+        "with": {"title": "Coordinator wedding {uid}", "couple": "ref:Couple:email=sofiamarlowe@bridalbookplanner.dev", "weddingDate": "now+60d"},
+        "save": "w"
+      },
+      {"as": "p", "do": "weddingFlow.confirmBooking", "on": "$w"},
+      {"as": "j", "do": "weddingFlow.startPlanning", "on": "$w"},
+      {"as": "j", "do": "addSetupTask", "with": {"wedding": "$w.id", "title": "Arch flowers", "dueDate": "now+50d"}, "save": "t"},
+      {"read": "Wedding", "on": "$w", "as": "j", "save": "row", "check": [
+        {"path": "$row.state", "equals": "PLANNING"},
+        {"path": "$row.taskCount", "equals": 1}
+      ]},
+      {"read": "SetupTask", "on": "$t", "as": "j", "save": "trow", "check": [{"path": "$trow.title", "equals": "Arch flowers"}]}
+    ],
+    "browser": true
+  },
+  {"id": "C10", "title": "Deposit bigger than price is refused", "rules": ["R13"], "actors": {"p": {"role": "PLANNER"}}, "steps": [
+    {
+      "as": "p",
+      "do": "createWedding",
+      "with": {"title": "Dep {uid}", "couple": "ref:Couple:brideName=Sofia Marlowe", "weddingDate": "now+370d", "venue": "Venue {uid}", "totalPrice": 500000},
+      "save": "w"
+    },
+    {
+      "as": "p",
+      "do": "updateWeddingDetails",
+      "on": "$w",
+      "with": {"weddingDate": "now+370d", "venue": "Venue {uid}", "totalPrice": 500000, "depositAmount": 600000, "depositPaid": 0, "balancePaid": 0},
+      "expect": "refused"
+    },
+    {"as": "p", "do": "updateWeddingDetails", "on": "$w", "with": {
+      "weddingDate": "now+370d",
+      "venue": "Venue {uid}",
+      "totalPrice": 500000,
+      "depositAmount": 500000,
+      "depositPaid": 0,
+      "balancePaid": 0
+    }},
+    {"read": "Wedding", "on": "$w", "as": "p", "save": "r", "check": [{"path": "$r.depositAmount", "equals": 500000}]}
+  ]},
+  {"id": "C18", "title": "Coordinator can't touch money or bookings", "rules": ["R5", "R10"], "actors": {"p": {"role": "PLANNER"}, "j": {"role": "COORDINATOR"}}, "steps": [
+    {
+      "as": "j",
+      "do": "createWedding",
+      "with": {"title": "Jon wedding {uid}", "couple": "ref:Couple:email=sofiamarlowe@bridalbookplanner.dev", "weddingDate": "now+60d"},
+      "expect": 403
+    },
+    {
+      "as": "p",
+      "do": "createWedding",
+      "with": {"title": "Money wedding {uid}", "couple": "ref:Couple:email=sofiamarlowe@bridalbookplanner.dev", "weddingDate": "now+60d", "totalPrice": 1000000},
+      "save": "w"
+    },
+    {
+      "as": "j",
+      "do": "updateWeddingDetails",
+      "on": "$w",
+      "with": {"weddingDate": "now+60d", "totalPrice": 2000000, "depositAmount": 0, "depositPaid": 500000, "balancePaid": 0},
+      "expect": 403
+    },
+    {"as": "j", "do": "weddingFlow.confirmBooking", "on": "$w", "expect": 403},
+    {"as": "p", "do": "weddingFlow.confirmBooking", "on": "$w"},
+    {"as": "j", "do": "weddingFlow.complete", "on": "$w", "expect": 403},
+    {"as": "j", "do": "weddingFlow.cancel", "on": "$w", "with": {"note": "Nope"}, "expect": 403},
+    {"read": "Wedding", "on": "$w", "as": "p", "save": "row", "check": [
+      {"path": "$row.state", "equals": "BOOKED"},
+      {"path": "$row.totalPrice", "equals": 1000000},
+      {"path": "$row.depositPaid", "equals": 0}
+    ]}
+  ]},
+  {"id": "C11", "title": "Negative or fractional guest count is refused", "rules": ["R14"], "actors": {"p": {"role": "PLANNER"}}, "steps": [
+    {
+      "as": "p",
+      "do": "createWedding",
+      "with": {"title": "G1 {uid}", "couple": "ref:Couple:brideName=Sofia Marlowe", "weddingDate": "now+380d", "venue": "Venue A {uid}", "guestCount": -5},
+      "expect": "refused"
+    },
+    {
+      "as": "p",
+      "do": "createWedding",
+      "with": {"title": "G2 {uid}", "couple": "ref:Couple:brideName=Sofia Marlowe", "weddingDate": "now+380d", "venue": "Venue B {uid}", "guestCount": 120.5},
+      "expect": "refused"
+    },
+    {
+      "as": "p",
+      "do": "createWedding",
+      "with": {"title": "G3 {uid}", "couple": "ref:Couple:brideName=Sofia Marlowe", "weddingDate": "now+380d", "venue": "Venue C {uid}", "guestCount": 0},
+      "save": "g0"
+    },
+    {
+      "as": "p",
+      "do": "createWedding",
+      "with": {"title": "G4 {uid}", "couple": "ref:Couple:brideName=Sofia Marlowe", "weddingDate": "now+380d", "venue": "Venue D {uid}", "guestCount": 120},
+      "save": "g120"
+    }
+  ]},
+  {"id": "C19", "title": "Dates after the wedding are refused", "rules": ["R16", "R15"], "actors": {"p": {"role": "PLANNER"}}, "steps": [
+    {
+      "as": "p",
+      "do": "createWedding",
+      "with": {"title": "Dates wedding {uid}", "couple": "ref:Couple:email=sofiamarlowe@bridalbookplanner.dev", "weddingDate": "now+30d"},
+      "save": "w"
+    },
+    {"as": "p", "do": "addSetupTask", "with": {"wedding": "$w.id", "title": "Late task", "dueDate": "now+31d"}, "expect": "refused"},
+    {"as": "p", "do": "addFitting", "with": {"wedding": "$w.id", "kind": "FINAL_FITTING", "when": "now+32d@10:00"}, "expect": "refused"},
+    {"as": "p", "do": "addSetupTask", "with": {
+      "wedding": "$w.id",
+      "title": "Day-of task",
+      "category": "DAY_OF",
+      "dueDate": "now+30d"
+    }},
+    {"as": "p", "do": "addFitting", "with": {"wedding": "$w.id", "kind": "FINAL_FITTING", "when": "now+25d@14:00"}},
+    {"as": "p", "do": "addFitting", "with": {"kind": "FINAL_FITTING", "when": "now+25d@14:00"}, "expect": "refused"}
+  ]},
+  {
+    "id": "C12",
+    "title": "One-week reminder is sent once, a week before",
+    "rules": ["R4"],
+    "actors": {"p": {"role": "PLANNER"}},
+    "steps": [
+      {
+        "as": "p",
+        "do": "createWedding",
+        "with": {"title": "Reminder {uid}", "couple": "ref:Couple:brideName=Sofia Marlowe", "weddingDate": "now+60d", "venue": "Venue {uid}"},
+        "save": "w"
+      },
+      {"as": "p", "do": "weddingFlow.confirmBooking", "on": "$w"},
+      {"as": "p", "do": "weddingFlow.startPlanning", "on": "$w"},
+      {"clock": "+52d"},
+      {"do": "timers"},
+      {"read": "Wedding", "on": "$w", "as": "p", "save": "r0", "check": [{"path": "$r0.reminderSentAt", "isNull": true}]},
+      {"clock": "+1d"},
+      {"do": "timers"},
+      {"read": "Wedding", "on": "$w", "as": "p", "save": "r1", "check": [{"path": "$r1.reminderSentAt", "isNull": false}]},
+      {"do": "timers"},
+      {"read": "Wedding", "on": "$w", "as": "p", "save": "r2", "check": [{"path": "$r2.reminderSentAt", "equals": "$r1.reminderSentAt"}]}
+    ],
+    "browser": true
+  },
+  {
+    "id": "C20",
+    "title": "Setup progress percentage",
+    "rules": ["R17"],
+    "actors": {"p": {"role": "PLANNER"}},
+    "steps": [
+      {
+        "as": "p",
+        "do": "createWedding",
+        "with": {"title": "Progress wedding {uid}", "couple": "ref:Couple:email=sofiamarlowe@bridalbookplanner.dev", "weddingDate": "now+60d"},
+        "save": "w"
+      },
+      {"read": "Wedding", "on": "$w", "as": "p", "save": "row", "check": [
+        {"path": "$row.taskCount", "equals": 0},
+        {"path": "$row.setupProgress", "equals": 0}
+      ]}
+    ],
+    "browser": true
+  },
+  {"id": "C21", "title": "Couple must exist before a wedding is booked for them", "rules": ["R1", "R15"], "actors": {"c": {"register": true}, "p": {"role": "PLANNER"}}, "steps": [
+    {"get": "me/couple", "as": "c", "save": "cRow"},
+    {
+      "as": "p",
+      "do": "createWedding",
+      "with": {"title": "New couple wedding {uid}", "couple": "$cRow.id", "weddingDate": "now+60d"},
+      "save": "w"
+    },
+    {"read": "Wedding", "on": "$w", "as": "p", "save": "row", "check": [
+      {"path": "$row.state", "equals": "ENQUIRY"},
+      {"path": "$row.coupleId", "equals": "$cRow.id"}
+    ]}
+  ]},
+  {
+    "id": "C22",
+    "title": "Deposit outstanding",
+    "rules": ["R18"],
+    "actors": {"p": {"role": "PLANNER"}},
+    "steps": [
+      {
+        "as": "p",
+        "do": "createWedding",
+        "with": {"title": "Deposit wedding {uid}", "couple": "ref:Couple:email=sofiamarlowe@bridalbookplanner.dev", "weddingDate": "now+60d", "totalPrice": 1200000, "depositAmount": 300000, "depositPaid": 100000},
+        "save": "w"
+      },
+      {"read": "Wedding", "on": "$w", "as": "p", "save": "a", "check": [{"path": "$a.depositOutstanding", "equals": 200000}]},
+      {"as": "p", "do": "updateWeddingDetails", "on": "$w", "with": {
+        "weddingDate": "now+60d",
+        "totalPrice": 1200000,
+        "depositAmount": 300000,
+        "depositPaid": 300000,
+        "balancePaid": 0
+      }},
+      {"read": "Wedding", "on": "$w", "as": "p", "save": "b", "check": [{"path": "$b.depositOutstanding", "equals": 0}]}
+    ],
+    "browser": true
+  }
+]}

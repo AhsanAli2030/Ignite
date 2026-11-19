@@ -34,6 +34,8 @@ export function planApp(app: string, opts: { specDir?: string; designFrom?: stri
   if (opts.strictBehaviour) d.promoteBehaviour();
   // a mistake in the tests is reported with the rest, but only now: it says nothing about the app, so it must not change what is emitted
   checkAcceptance(model, d);
+  // the tests' own behaviour rules (a case moving a demo row every case shares) are held to the same strictness
+  if (opts.strictBehaviour) d.promoteBehaviour();
   const byPath = new Map<string, EmitFile>();
   for (const f of files) {
     if (byPath.has(f.path)) d.error(f.path, 'emitted twice');

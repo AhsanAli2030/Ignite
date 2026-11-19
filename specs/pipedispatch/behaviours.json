@@ -1,0 +1,708 @@
+{
+  "rules": [
+    {
+      "id": "R1",
+      "text": "Only the office can assign, reassign, invoice, mark paid or cancel a job.",
+      "kind": "permission",
+      "mechanism": "workflow",
+      "why": "Dispatch and money stay with the office; the job state machine only offers these moves to the office role."
+    },
+    {
+      "id": "R2",
+      "text": "A plumber sees and changes only the jobs assigned to them, and only those jobs' parts and photos; the office sees all jobs, parts and photos.",
+      "kind": "permission",
+      "mechanism": "capability",
+      "why": "Plumbers work from their phones and must not see or change other plumbers' work."
+    },
+    {
+      "id": "R3",
+      "text": "Only the plumber assigned to a job can mark it arrived or complete it.",
+      "kind": "permission",
+      "mechanism": "workflow",
+      "why": "The arrival time and the completion belong to the plumber who did the work."
+    },
+    {
+      "id": "R4",
+      "text": "A job cannot be assigned or reassigned without a plumber and a time slot (start and end).",
+      "kind": "validation",
+      "mechanism": "workflow",
+      "why": "An assigned job without a plumber or a slot can't appear on anyone's day."
+    },
+    {
+      "id": "R5",
+      "text": "A job's slot end must be after its slot start.",
+      "kind": "validation",
+      "mechanism": "workflow",
+      "why": "A slot that ends before it starts breaks the schedule and the overlap check."
+    },
+    {
+      "id": "R6",
+      "text": "A job cannot be completed without hours worked (more than 0 and no more than 24) and the customer's signature.",
+      "kind": "validation",
+      "mechanism": "workflow",
+      "why": "Hours drive the labour charge and the signature is the customer's proof the work was done."
+    },
+    {
+      "id": "R7",
+      "text": "When the office assigns or reassigns a job, warn them if its slot overlaps another Assigned or On site job of the same plumber (one slot starts before the other ends); slots that only touch end-to-start do not overlap, and the office can still go ahead after the warning.",
+      "kind": "validation",
+      "mechanism": "workflow",
+      "why": "Double-booking a plumber is usually a mistake, but sometimes intended (a quick job squeezed in), so it warns rather than blocks."
+    },
+    {
+      "id": "R8",
+      "text": "Only active plumbers can be assigned a job.",
+      "kind": "validation",
+      "mechanism": "workflow",
+      "why": "A plumber who has left or is off long-term must not be given work."
+    },
+    {
+      "id": "R9",
+      "text": "Every job gets a unique reference generated when it is created, in the form J-1042, counting up.",
+      "kind": "automation",
+      "mechanism": "capability",
+      "why": "The office and customers quote the reference on the phone."
+    },
+    {
+      "id": "R10",
+      "text": "Invoice labour = hours worked × £65, rounded to the penny.",
+      "kind": "computation",
+      "mechanism": "workflow",
+      "why": "The company's fixed hourly rate."
+    },
+    {
+      "id": "R11",
+      "text": "Parts at cost = sum of (quantity × unit cost) for the job's parts; parts charged = parts at cost × 1.20, rounded to the penny.",
+      "kind": "computation",
+      "mechanism": "workflow",
+      "why": "Parts are bought at cost and charged on with a 20% mark-up."
+    },
+    {
+      "id": "R12",
+      "text": "VAT = 20% of (labour + parts charged), rounded to the penny; total = labour + parts charged + VAT.",
+      "kind": "computation",
+      "mechanism": "workflow",
+      "why": "UK VAT at the standard rate on the whole bill."
+    },
+    {
+      "id": "R13",
+      "text": "Creating an invoice works out its hours, labour, parts at cost, parts charged, VAT and total from the job at that moment, sets issued on to today, gives it a unique invoice number counting up (e.g. INV-0001), and moves the job to Invoiced.",
+      "kind": "automation",
+      "mechanism": "workflow",
+      "why": "The office shouldn't type amounts; the invoice is calculated from what the plumber recorded."
+    },
+    {
+      "id": "R14",
+      "text": "A job has at most one invoice.",
+      "kind": "validation",
+      "mechanism": "workflow",
+      "why": "A job billed twice is a customer complaint."
+    },
+    {
+      "id": "R15",
+      "text": "An invoice can only be created for a Completed job.",
+      "kind": "validation",
+      "mechanism": "workflow",
+      "why": "Work not yet finished and signed for can't be billed."
+    },
+    {
+      "id": "R16",
+      "text": "Marking a job paid needs the payment date and method (Card, Bank transfer, Cash or Cheque), records them on the invoice and moves the job to Paid; payment is only recorded, never taken.",
+      "kind": "automation",
+      "mechanism": "workflow",
+      "why": "The office needs to know when and how each invoice was settled."
+    },
+    {
+      "id": "R17",
+      "text": "A job can only be cancelled while New or Assigned, and cancelling needs a note saying why.",
+      "kind": "validation",
+      "mechanism": "workflow",
+      "why": "Once a plumber is on site the work is chargeable; the note explains the cancellation later."
+    },
+    {
+      "id": "R18",
+      "text": "Once a job is Invoiced or Paid, its hours, parts, signature and invoice amounts cannot be changed.",
+      "kind": "validation",
+      "mechanism": "workflow",
+      "why": "The printed invoice must keep matching the job behind it."
+    },
+    {
+      "id": "R19",
+      "text": "Marking arrived records the arrival time and completing records the completion time automatically.",
+      "kind": "automation",
+      "mechanism": "workflow",
+      "why": "Times come from the moment the plumber taps the button, not from typing."
+    },
+    {
+      "id": "R20",
+      "text": "The plumber gets an in-app notification when a job is assigned or reassigned to them and when their assigned job is cancelled; the office gets one when a plumber completes a job.",
+      "kind": "automation",
+      "mechanism": "capability",
+      "why": "Plumbers learn of changes to their day and the office knows what is ready to invoice."
+    },
+    {
+      "id": "R21",
+      "text": "A part used must have a quantity more than 0 and a unit cost of £0.00 or more; its line cost is quantity × unit cost, rounded to the penny.",
+      "kind": "validation",
+      "mechanism": "workflow",
+      "why": "Negative or zero parts would distort the invoice."
+    },
+    {
+      "id": "R22",
+      "text": "A plumber can add notes, photos and parts only to their own job while it is On site; the office can add or correct them until the job is invoiced.",
+      "kind": "permission",
+      "mechanism": "workflow",
+      "why": "Site records are made on site; the office fixes mistakes before billing."
+    },
+    {
+      "id": "R23",
+      "text": "The monthly revenue report shows, for each month, the labour, parts charged, VAT and total of invoices issued that month, and the total of invoices paid that month (by paid on date).",
+      "kind": "computation",
+      "mechanism": "capability",
+      "why": "The owner watches what was billed and what came in each month."
+    },
+    {
+      "id": "R24",
+      "text": "The jobs per plumber report counts, per plumber per month, jobs completed in that month (now Completed, Invoiced or Paid); cancelled jobs are never counted.",
+      "kind": "computation",
+      "mechanism": "capability",
+      "why": "The owner compares plumbers' workload."
+    },
+    {
+      "id": "R25",
+      "text": "Only the office can invite plumbers and manage staff accounts.",
+      "kind": "permission",
+      "mechanism": "capability",
+      "why": "Plumbers must not grant themselves or others access."
+    },
+    {
+      "id": "R26",
+      "text": "A plumber's My day lists their Assigned and On site jobs whose slot starts today (London time), earliest slot first.",
+      "kind": "computation",
+      "mechanism": "capability",
+      "why": "The plumber's phone shows the day in the order they will drive it."
+    }
+  ],
+  "calculations": [
+    {
+      "id": "K1",
+      "name": "Part line cost",
+      "formula": "round(quantity * unitCost)",
+      "examples": [
+        {
+          "given": {
+            "quantity": 2,
+            "unitCost": 350
+          },
+          "expect": 700
+        },
+        {
+          "given": {
+            "quantity": 1,
+            "unitCost": 3800
+          },
+          "expect": 3800
+        },
+        {
+          "given": {
+            "quantity": 1.5,
+            "unitCost": 400
+          },
+          "expect": 600
+        }
+      ]
+    },
+    {
+      "id": "K2",
+      "name": "Invoice labour",
+      "formula": "round(hours * 6500)",
+      "examples": [
+        {
+          "given": {
+            "hours": 2
+          },
+          "expect": 13000
+        },
+        {
+          "given": {
+            "hours": 0.25
+          },
+          "expect": 1625
+        },
+        {
+          "given": {
+            "hours": 1.5
+          },
+          "expect": 9750
+        }
+      ]
+    },
+    {
+      "id": "K3",
+      "name": "Parts charged (+20%)",
+      "formula": "round(partsAtCost * 1.2)",
+      "examples": [
+        {
+          "given": {
+            "partsAtCost": 4500
+          },
+          "expect": 5400
+        },
+        {
+          "given": {
+            "partsAtCost": 0
+          },
+          "expect": 0
+        },
+        {
+          "given": {
+            "partsAtCost": 1999
+          },
+          "expect": 2399
+        }
+      ]
+    },
+    {
+      "id": "K4",
+      "name": "VAT (20%)",
+      "formula": "round((labour + partsCharged) * 0.2)",
+      "examples": [
+        {
+          "given": {
+            "labour": 13000,
+            "partsCharged": 5400
+          },
+          "expect": 3680
+        },
+        {
+          "given": {
+            "labour": 6500,
+            "partsCharged": 0
+          },
+          "expect": 1300
+        },
+        {
+          "given": {
+            "labour": 1625,
+            "partsCharged": 2399
+          },
+          "expect": 805
+        }
+      ]
+    },
+    {
+      "id": "K5",
+      "name": "Invoice total",
+      "formula": "labour + partsCharged + vat",
+      "examples": [
+        {
+          "given": {
+            "labour": 13000,
+            "partsCharged": 5400,
+            "vat": 3680
+          },
+          "expect": 22080
+        },
+        {
+          "given": {
+            "labour": 6500,
+            "partsCharged": 0,
+            "vat": 1300
+          },
+          "expect": 7800
+        }
+      ]
+    },
+    {
+      "id": "K6",
+      "name": "Invoice total from hours and parts at cost",
+      "formula": "round(hours * 6500) + round(partsAtCost * 1.2) + round((round(hours * 6500) + round(partsAtCost * 1.2)) * 0.2)",
+      "examples": [
+        {
+          "given": {
+            "hours": 2,
+            "partsAtCost": 4500
+          },
+          "expect": 22080
+        },
+        {
+          "given": {
+            "hours": 1,
+            "partsAtCost": 0
+          },
+          "expect": 7800
+        },
+        {
+          "given": {
+            "hours": 0.25,
+            "partsAtCost": 1999
+          },
+          "expect": 4829
+        }
+      ]
+    }
+  ],
+  "journeys": [
+    {
+      "id": "J1",
+      "role": "office",
+      "title": "Book a call-out and assign a plumber",
+      "steps": [
+        "Find the caller in Customers or add them",
+        "Create a job with the address, problem and urgency",
+        "Open the Dispatch board and place the job in a plumber's row at a time slot",
+        "Confirm the assignment, heeding any overlap warning"
+      ],
+      "cases": [
+        "C1",
+        "C2",
+        "C3",
+        "C4",
+        "C5",
+        "C6",
+        "C22",
+        "C23"
+      ]
+    },
+    {
+      "id": "J2",
+      "role": "plumber",
+      "title": "Work a job on the day",
+      "steps": [
+        "Open My day and pick the next job",
+        "Mark arrived",
+        "Add work notes, photos and parts used",
+        "Enter hours worked",
+        "Get the customer to sign",
+        "Complete the job"
+      ],
+      "cases": [
+        "C7",
+        "C8",
+        "C9",
+        "C10",
+        "C11",
+        "C12",
+        "C13",
+        "C24"
+      ]
+    },
+    {
+      "id": "J3",
+      "role": "office",
+      "title": "Invoice a completed job and record payment",
+      "steps": [
+        "Open a Completed job",
+        "Create the invoice",
+        "Print or save the invoice",
+        "When the customer pays, record the date and method"
+      ],
+      "cases": [
+        "C14",
+        "C15",
+        "C16",
+        "C17",
+        "C18",
+        "C19"
+      ]
+    },
+    {
+      "id": "J4",
+      "role": "office",
+      "title": "Cancel a job",
+      "steps": [
+        "Open the job",
+        "Cancel it with a note saying why"
+      ],
+      "cases": [
+        "C20"
+      ]
+    },
+    {
+      "id": "J5",
+      "role": "office",
+      "title": "Watch the numbers",
+      "steps": [
+        "Open Numbers",
+        "Read monthly revenue",
+        "Read completed jobs per plumber"
+      ],
+      "cases": [
+        "C21",
+        "C25"
+      ]
+    },
+    {
+      "id": "J6",
+      "role": "office",
+      "title": "Bring a new plumber on",
+      "steps": [
+        "Invite the plumber by email address",
+        "Fill in their profile and mark them active"
+      ],
+      "cases": [
+        "C26"
+      ]
+    }
+  ],
+  "cases": [
+    {
+      "id": "C1",
+      "title": "Office assigns a new job to a plumber",
+      "rules": [
+        "R1",
+        "R4",
+        "R9",
+        "R20"
+      ],
+      "kind": "happy",
+      "expect": "Hannah creates an Urgent boiler-leak job for a Headingley customer; it gets the next reference (e.g. J-1042) and is New. She assigns Dave Rowley 09:00–10:30 today; the job is Assigned, shows in Dave's row on the Dispatch board, and Dave has a notification about J-1042."
+    },
+    {
+      "id": "C2",
+      "title": "Assigning without a time slot is refused",
+      "rules": [
+        "R4"
+      ],
+      "kind": "refusal",
+      "expect": "Hannah picks Dave for a New job but leaves the slot empty; the assignment is refused, the job stays New with no plumber."
+    },
+    {
+      "id": "C3",
+      "title": "Slot ending before it starts is refused",
+      "rules": [
+        "R5"
+      ],
+      "kind": "refusal",
+      "expect": "Hannah sets a slot of 14:00 to 13:00; it is refused and the job is unchanged."
+    },
+    {
+      "id": "C4",
+      "title": "Overlapping slot warns but can go ahead; touching slot does not warn",
+      "rules": [
+        "R7"
+      ],
+      "kind": "edge",
+      "expect": "Dave already has an Assigned job 09:00–10:30. Assigning him another job 10:00–11:00 shows a warning naming the clashing job; when Hannah confirms, the job is Assigned anyway. Assigning a third job 10:30–11:30 shows no warning."
+    },
+    {
+      "id": "C5",
+      "title": "Inactive plumber cannot be assigned",
+      "rules": [
+        "R8"
+      ],
+      "kind": "refusal",
+      "expect": "A plumber marked not active cannot be chosen; trying to assign them is refused and the job stays New."
+    },
+    {
+      "id": "C6",
+      "title": "Plumber cannot assign, invoice, mark paid or cancel",
+      "rules": [
+        "R1"
+      ],
+      "kind": "refusal",
+      "expect": "Dave tries to assign a New job, cancel his Assigned job, invoice his Completed job and mark an Invoiced job paid; each is refused and every job keeps its status."
+    },
+    {
+      "id": "C7",
+      "title": "Plumber sees only his own jobs",
+      "rules": [
+        "R2",
+        "R26"
+      ],
+      "kind": "happy",
+      "expect": "Dave has four jobs today (09:00, 11:00, 13:30, 15:30) and another plumber has three. Dave's My day lists only his four, in time order 09:00, 11:00, 13:30, 15:30; a job of his slotted for tomorrow is not on it; opening another plumber's job is refused."
+    },
+    {
+      "id": "C8",
+      "title": "Plumber marks arrived",
+      "rules": [
+        "R3",
+        "R19"
+      ],
+      "kind": "happy",
+      "expect": "Dave taps Mark arrived on his Assigned job at 09:07; the job is On site and arrived at reads 09:07."
+    },
+    {
+      "id": "C9",
+      "title": "Another plumber cannot work Dave's job",
+      "rules": [
+        "R3",
+        "R2"
+      ],
+      "kind": "refusal",
+      "expect": "A different plumber tries to mark Dave's Assigned job arrived; it is refused and the job stays Assigned."
+    },
+    {
+      "id": "C10",
+      "title": "Completing without signature or hours is refused",
+      "rules": [
+        "R6"
+      ],
+      "kind": "refusal",
+      "expect": "Dave enters 2 hours but no signature and taps Complete: refused, still On site. With a signature but no hours (or 0 hours): refused, still On site."
+    },
+    {
+      "id": "C11",
+      "title": "Plumber completes a job",
+      "rules": [
+        "R6",
+        "R19",
+        "R20"
+      ],
+      "kind": "happy",
+      "expect": "Dave records 2 hours and the customer signs; he completes at 11:02. The job is Completed, completed at reads 11:02, and the office has a notification that the job is done."
+    },
+    {
+      "id": "C12",
+      "title": "Plumber logs parts from his van",
+      "rules": [
+        "R21",
+        "R22"
+      ],
+      "kind": "happy",
+      "expect": "On site, Dave adds 2 × compression fitting at £3.50 and 1 × pressure relief valve at £38.00; the lines are £7.00 and £38.00 and the job's parts at cost are £45.00."
+    },
+    {
+      "id": "C13",
+      "title": "Bad part or wrong-time part is refused",
+      "rules": [
+        "R21",
+        "R22"
+      ],
+      "kind": "refusal",
+      "expect": "A part with quantity 0 is refused; a part with a unit cost of -£1.00 is refused; Dave adding a part to his job that is still Assigned (not yet On site) is refused. Parts at cost stay £45.00."
+    },
+    {
+      "id": "C14",
+      "title": "Office invoices a completed job",
+      "rules": [
+        "R10",
+        "R11",
+        "R12",
+        "R13"
+      ],
+      "kind": "happy",
+      "expect": "For the job with 2 hours and £45.00 of parts, Hannah creates the invoice: number INV-0001 (next in sequence), issued on today, hours 2, labour £130.00, parts at cost £45.00, parts charged £54.00, VAT £36.80, total £220.80. The job is Invoiced."
+    },
+    {
+      "id": "C15",
+      "title": "Invoice with no parts",
+      "rules": [
+        "R10",
+        "R11",
+        "R12",
+        "R13"
+      ],
+      "kind": "edge",
+      "expect": "A Completed job with 1 hour and no parts invoices as labour £65.00, parts at cost £0.00, parts charged £0.00, VAT £13.00, total £78.00."
+    },
+    {
+      "id": "C16",
+      "title": "Invoice rounds to the penny",
+      "rules": [
+        "R10",
+        "R11",
+        "R12"
+      ],
+      "kind": "edge",
+      "expect": "A Completed job with 0.25 hours and parts at cost £19.99 invoices as labour £16.25, parts charged £23.99, VAT £8.05, total £48.29."
+    },
+    {
+      "id": "C17",
+      "title": "Invoice refused for unfinished or already-invoiced job",
+      "rules": [
+        "R14",
+        "R15"
+      ],
+      "kind": "refusal",
+      "expect": "Creating an invoice for an On site job is refused and it stays On site. Creating a second invoice for an Invoiced job is refused; it still has exactly one invoice."
+    },
+    {
+      "id": "C18",
+      "title": "Office records payment",
+      "rules": [
+        "R16"
+      ],
+      "kind": "happy",
+      "expect": "Hannah marks the £220.80 invoice paid on 18/11/2026 by Bank transfer; the invoice shows paid on 18/11/2026 and Bank transfer, and the job is Paid. Marking paid without a method or without a date is refused and the job stays Invoiced."
+    },
+    {
+      "id": "C19",
+      "title": "Invoiced job is locked",
+      "rules": [
+        "R18"
+      ],
+      "kind": "refusal",
+      "expect": "After invoicing, changing the job's hours from 2 to 3, adding or editing a part, or changing the invoice total is refused; the invoice still totals £220.80."
+    },
+    {
+      "id": "C20",
+      "title": "Office cancels a job",
+      "rules": [
+        "R17",
+        "R20",
+        "R1"
+      ],
+      "kind": "happy",
+      "expect": "Hannah cancels Dave's Assigned job with the note 'Customer fixed it themselves'; the job is Cancelled, the note is kept, and Dave has a notification. Cancelling without a note is refused; cancelling an On site job is refused and it stays On site."
+    },
+    {
+      "id": "C21",
+      "title": "Monthly revenue",
+      "rules": [
+        "R23"
+      ],
+      "kind": "happy",
+      "expect": "In November two invoices are issued, £220.80 (labour £130.00, parts £54.00, VAT £36.80) and £78.00 (labour £65.00, parts £0.00, VAT £13.00), and only the first is paid in November. November shows labour £195.00, parts charged £54.00, VAT £49.80, invoiced total £298.80, paid £220.80."
+    },
+    {
+      "id": "C22",
+      "title": "Office reassigns a job",
+      "rules": [
+        "R1",
+        "R4",
+        "R20",
+        "R2"
+      ],
+      "kind": "happy",
+      "expect": "Hannah reassigns an Assigned job from Dave to another plumber at 14:00–15:00; it stays Assigned, the new plumber is notified and sees it in My day, and it no longer appears for Dave."
+    },
+    {
+      "id": "C23",
+      "title": "Office sees every job",
+      "rules": [
+        "R2"
+      ],
+      "kind": "happy",
+      "expect": "Hannah's Jobs list shows every job of every plumber plus unassigned New ones, and filtering by plumber Dave and urgency Emergency shows only Dave's emergency jobs."
+    },
+    {
+      "id": "C24",
+      "title": "Times are recorded, not typed",
+      "rules": [
+        "R19"
+      ],
+      "kind": "edge",
+      "expect": "Arrived at and completed at are filled by the Mark arrived and Complete buttons; a plumber cannot type a different arrival time."
+    },
+    {
+      "id": "C25",
+      "title": "Jobs per plumber",
+      "rules": [
+        "R24"
+      ],
+      "kind": "happy",
+      "expect": "In November Dave completed three jobs, now one Completed, one Invoiced and one Paid, and had one job cancelled; the report shows Dave 3 for November."
+    },
+    {
+      "id": "C26",
+      "title": "Only office invites plumbers",
+      "rules": [
+        "R25"
+      ],
+      "kind": "refusal",
+      "expect": "Hannah invites a new plumber and they can sign in with the Plumber role; Dave trying to invite someone or change an account is refused."
+    }
+  ]
+}

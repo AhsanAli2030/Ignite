@@ -1,0 +1,134 @@
+{
+  "v": 1,
+  "id": "centred-arch-frame-dd46",
+  "status": "proven",
+  "origin": "055f5f446abf",
+  "createdAt": "2026-11-18",
+  "card": {
+    "summary": "A softly framed, fully centred site with arched photographs, place-card grids, and one calm 3D moment between quiet sections.",
+    "suits": "Personal-service businesses, studios and salons, event and ceremony services, and boutiques where warmth and presentation matter.",
+    "avoid": "Dense data-heavy products, news or editorial sites, technical tools, and brands that need a hard, left-aligned, high-energy voice.",
+    "mood": "Calm, warm, ceremonial and elegant",
+    "surface": "light",
+    "density": "sparse",
+    "aliases": [
+      "salon",
+      "studio",
+      "boutique",
+      "event services",
+      "wedding services",
+      "beauty services",
+      "personal services",
+      "celebration services"
+    ],
+    "experience": "webgl"
+  },
+  "fingerprint": {
+    "align": "centred",
+    "build": "framed-page",
+    "lists": "cards",
+    "pictures": "framed-shapes",
+    "opening": "split",
+    "ending": "form-first",
+    "header": "centred-mark",
+    "footer": "panels",
+    "labels": "none"
+  },
+  "family": {
+    "name": "Centred Arch Frame",
+    "idea": "One framed page where everything is centred, photographs sit in arched frames, and repeated items are laid out as matching place cards.",
+    "photos": "support",
+    "paper": false,
+    "structure": [
+      "The whole page sits inside a frame: the root wrapper in each page is `mx-2 my-2 md:mx-5 md:my-5 rounded-site border border-rule`, and Sections inside it never touch the screen edge. Frame corners are soft, 12–20px.",
+      "Every section is centred: `text-center`, headings in `mx-auto max-w-[22ch]`, body in `mx-auto max-w-xl`. No flush-left blocks.",
+      "Sections use `pad=\"lg\"` on `canvas` or `surface`, with `Container width=\"default\"`; one section per page may be `ink` for the 3D scene. Between sections a single centred `IdeaMark size=\"sm\"` with space around it.",
+      "Paired content sits mirrored: `grid gap-10 md:grid-cols-2 items-center`, the picture on one side and words centred on the other, alternating sides section to section.",
+      "Density is low: at most one heading, one sentence and one group of cards per section. No labels above headings.",
+      "At 390 px everything stacks to one centred column; arched pictures stay at `max-w-[18rem] mx-auto`."
+    ],
+    "headings": "Section headings `font-heading text-title font-normal italic` centred, h1 at `text-display`. Small text `text-sm text-muted` in sentence case; no eyebrows, no tracked caps.",
+    "lists": "Services and packages are place cards: `rounded-site bg-surface p-8 text-center border border-rule`, in `grid gap-5 md:grid-cols-3`, each with a small arched photo on top (`rounded-t-full`), a title in the heading face italic, one warm sentence. Testimonials are the same cards with the quote in `text-lede`. FAQs use `Accordion` in `max-w-2xl mx-auto`.",
+    "pictures": "Photographs always sit inside an arched frame: `Photo aspect=\"3/4\" className=\"rounded-t-full rounded-b-site overflow-hidden ring-1 ring-accent ring-offset-8 ring-offset-canvas\"`. Never full-bleed, never square tiles. Gallery uses `Lightbox` with the same arch on each thumbnail.",
+    "tones": [
+      "canvas",
+      "surface",
+      "ink",
+      "accent"
+    ],
+    "toneRule": "Mostly canvas and surface alternating; ink only for the one 3D scene section; accent only on buttons, rules and the ring of the arches, never a whole band.",
+    "scales": [
+      "editorial",
+      "calm"
+    ],
+    "radius": [
+      12,
+      20
+    ],
+    "buttons": [
+      "pill"
+    ],
+    "buttonRule": "One solid pill `LinkButton` per section, centred, no arrow; secondary links are `underline decoration-accent underline-offset-4` in the body face.",
+    "moves": [
+      "reveal",
+      "image-reveal",
+      "stagger",
+      "split-text",
+      "parallax"
+    ],
+    "fonts": [
+      [
+        "cormorant",
+        "jost"
+      ],
+      [
+        "prata",
+        "karla"
+      ]
+    ],
+    "colours": [
+      "The canvas and surface alternate as the quiet field, the ink is kept for the one 3D section, and the accent marks buttons and the rings of the arches, never a whole band."
+    ],
+    "heroes": [
+      "Split in the frame: `grid md:grid-cols-2 items-center min-h-[85svh]`, centred words on one side (SplitText h1 at `text-display` italic, one `text-lede` line, a pill to book) and on the other a `Scene3D preset=\"crystal\" intensity={0.6}` glowing behind an arched photo, calm and slow."
+    ],
+    "innerOpenings": [
+      "A short centred title at `text-display` italic with one `text-lede` sentence, beside a small arched photo in `md:grid-cols-2`; content follows directly."
+    ],
+    "closings": [
+      "The enquiry form itself, centred on a `surface` section: heading 'Get in touch', one warm line, then `SiteForm id=\"enquiry\"` in `mx-auto max-w-xl rounded-site bg-canvas p-8 border border-rule`."
+    ],
+    "headers": [
+      "Logo centred inside the frame's top, links split either side `hidden md:flex`, the booking link as the last item on the right in a small pill; on phones Logo centred and `MobileMenu` at right."
+    ],
+    "footers": [
+      "Three centred panels in `grid gap-4 md:grid-cols-3` inside the frame, each `rounded-site bg-surface p-6 text-center`: contact, opening times and links, socials and note; credits in `text-xs text-muted` below."
+    ],
+    "rhythms": [
+      "Calm and slow: a mirrored picture-and-words section, then a cards section, then quiet; the one 3D moment is flanked by plain canvas sections."
+    ],
+    "pageShape": "Home leads with the split opening, then services as three place cards, a mirrored picture-and-words section, a short gallery of arched photos, testimonials as cards, a SceneSection moment, then the enquiry form. No eyebrows.",
+    "example": "Surface section, `grid md:grid-cols-2 items-center gap-10`: on the left an `ImageReveal` inside a gold-ringed arch, on the right centred words with an italic `text-title` heading, one `text-lede` sentence and a pill button. At 390 px the arch sits above the words at `max-w-[18rem] mx-auto`."
+  },
+  "look": {
+    "language": "The site has one recurring drawn mark, `IdeaMark`, set at the head of every page and repeated wherever a section wants a device with no words. Everything is centred: section headings are `font-heading text-title font-normal italic mx-auto max-w-[22ch]`, the h1 is `text-display` italic, body sits in `mx-auto max-w-xl`, and small text is `text-sm text-muted` in sentence case, with no eyebrows and no tracked caps. Repeated things (services, packages, testimonials) are `PlaceCard`s in `grid gap-5 md:grid-cols-3`: on hover a card lifts by 2px and its arch ring warms to the accent, and buttons are one solid pill `LinkButton` per section, centred, no arrow, while secondary links are `underline decoration-accent underline-offset-4` and thicken on hover. Numerals sit in the heading face, italic and `font-normal`, with `text-mark` for a large figure such as a package count. Sections are `pad=\"lg\"`, alternating canvas and surface, separated by a centred `IdeaMark size=\"sm\"` and generous space. The one 3D moment is a `Scene3D preset=\"crystal\" intensity={0.6}` in warm light glowing behind an arched photo, or an `ink` section of deep tone where the accent shards glow and the words sit centred over the veiled side with `textAt`; it is always flanked by plain canvas sections so the page settles back into quiet. The site speaks quietly in one italic sentence beside an arch; at its strongest it lets a single `IdeaMark size=\"lg\"` crown an italic `text-display` line with nothing else nearby. A page's memorable moment may break one rule, such as a larger arch or an unpaired heading, but never the centring."
+  },
+  "chrome": {
+    "header": "Inside the top of the page frame, the wordmark Logo sits dead centre with the navigation links split evenly either side (`hidden md:flex`, body face, `text-muted hover:text-ink` with an accent underline on the active link), and the booking link as the last item on the right in a small solid pill. On phones the Logo stays centred with `MobileMenu` at the right. The `ScrollHeader` stays sticky without hiding, gaining `bg-canvas/90 backdrop-blur-md` once scrolled.",
+    "footer": "A small `IdeaMark` opens the footer, then three centred panels in `grid gap-4 md:grid-cols-3` inside the frame, each `rounded-site bg-surface p-6 text-center`: contact (email, phone, address as they exist), the footer columns' links, and socials with the footer note. Below them, centred in `text-xs text-muted`, every line of `credits` from `@/site/credits` and the site name; on phones the panels stack in one column."
+  },
+  "pieces": [
+    {
+      "file": "arch-frame.tsx",
+      "role": "device"
+    },
+    {
+      "file": "idea-mark.tsx",
+      "role": "idea"
+    },
+    {
+      "file": "place-card.tsx",
+      "role": "device"
+    }
+  ]
+}

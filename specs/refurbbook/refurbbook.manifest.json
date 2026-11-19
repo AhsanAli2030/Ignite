@@ -1,0 +1,1054 @@
+{
+  "version": 2,
+  "app": {"name": "refurbbook", "title": "RefurbBook", "description": "A catalogue and ordering app where buyers browse graded second-hand laptops, order one and follow it to delivery.", "currency": "GBP", "locale": "en-GB", "timezone": "Europe/London", "dev": {"webPort": 5726, "apiPort": 5727}},
+  "backend": {
+    "roles": [
+      {"name": "BUYER", "label": "Buyer", "staff": false, "description": "Browses laptops, orders one and follows the order to delivery."},
+      {"name": "SHOP_TEAM", "label": "Shop team", "staff": true, "description": "Lists laptops with their condition and price, packs and ships paid orders, and invites other staff."}
+    ],
+    "scopes": [
+      {"role": "BUYER", "principal": "BuyerProfile", "userField": "user", "entities": [{"entity": "Order", "via": "buyer"}]}
+    ],
+    "entities": [
+      {
+        "model": "BuyerProfile",
+        "label": ["fullName"],
+        "fields": {"user": {"relation": "User", "onDelete": "Cascade", "unique": true}, "reference": "string!unique", "fullName": "string", "email": "email!unique", "phone": "phone?", "address": "address?"},
+        "system": ["reference"],
+        "numbering": {"field": "reference", "prefix": "BUY-", "pad": 5, "start": 1},
+        "api": {"list": "SHOP_TEAM|BUYER", "detail": "SHOP_TEAM|BUYER", "create": "SHOP_TEAM", "update": "SHOP_TEAM|BUYER", "delete": "SHOP_TEAM"},
+        "ui": {"list": ["reference", "fullName", "email", "phone"], "form": ["user", "fullName", "email", "phone", "address"], "search": ["fullName", "email"]},
+        "detail": {"include": {"orders": ["reference", "laptop", "total", "state"]}}
+      },
+      {
+        "model": "Laptop",
+        "label": ["title"],
+        "fields": {
+          "reference": "string!unique",
+          "title": "string",
+          "brand": {"values": ["APPLE", "DELL", "HP", "LENOVO", "ASUS", "ACER", "MICROSOFT", "OTHER"]},
+          "model": "string",
+          "processor": "string",
+          "ramGb": "int",
+          "storageGb": "int",
+          "storageType": {"values": ["SSD", "HDD"], "default": "SSD"},
+          "screenInches": "decimal?",
+          "grade": {"values": ["A_LIKE_NEW", "B_GOOD", "C_WORN"]},
+          "batteryHealth": "percent?",
+          "warrantyMonths": "int=6",
+          "price": "money",
+          "description": "text?",
+          "listedAt": "datetime?",
+          "reservedAt": "datetime?",
+          "soldAt": "datetime?",
+          "withdrawnAt": "datetime?"
+        },
+        "system": ["reference", "listedAt", "reservedAt", "soldAt", "withdrawnAt"],
+        "numbering": {"field": "reference", "prefix": "LAP-", "pad": 5, "start": 1},
+        "api": {"list": "SHOP_TEAM|BUYER", "detail": "SHOP_TEAM|BUYER", "create": "SHOP_TEAM", "update": "SHOP_TEAM", "delete": "SHOP_TEAM"},
+        "attachments": true,
+        "invariants": [{"test": {"$row.price": {"gte": 1}}, "message": "Price must be above zero."}],
+        "ui": {
+          "list": ["reference", "title", "grade", "batteryHealth", "price", "state"],
+          "form": ["title", "brand", "model", "processor", "ramGb", "storageGb", "storageType", "screenInches", "grade", "batteryHealth", "warrantyMonths", "price", "description"],
+          "search": ["title", "model", "processor"],
+          "public": ["title", "brand", "model", "processor", "ramGb", "storageGb", "storageType", "screenInches", "grade", "batteryHealth", "warrantyMonths", "price", "description", "state"],
+          "filters": {"minPrice": {"field": "price", "op": "gte"}, "maxPrice": {"field": "price", "op": "lte"}, "minRam": {"field": "ramGb", "op": "gte"}, "brandIn": {"field": "brand", "op": "in"}, "gradeIn": {"field": "grade", "op": "in"}}
+        },
+        "publicWhere": {"state": ["LISTED"]},
+        "detail": {"include": {"orders": ["reference", "buyer", "state"]}}
+      },
+      {
+        "model": "Order",
+        "label": ["reference"],
+        "fields": {"reference": "string!unique", "buyer": {"relation": "BuyerProfile", "onDelete": "Restrict", "inverse": "orders"}, "laptop": {"relation": "Laptop", "onDelete": "Restrict", "inverse": "orders"}, "price": "money?", "shippingFee": "money=0", "total": {"computed": "$row.price + $row.shippingFee", "type": "money"}, "deliveryAddress": "text", "trackingNumber": "string?", "paidAt": "datetime?", "shippedAt": "datetime?", "deliveredAt": "datetime?", "cancelledAt": "datetime?"},
+        "system": ["reference", "price", "paidAt", "shippedAt", "deliveredAt", "cancelledAt"],
+        "numbering": {"field": "reference", "prefix": "ORD-", "pad": 5, "start": 1},
+        "api": {"list": "SHOP_TEAM|BUYER", "detail": "SHOP_TEAM|BUYER", "update": "SHOP_TEAM|BUYER", "delete": "BUYER"},
+        "ui": {"list": ["reference", "buyer", "laptop", "total", "trackingNumber", "state"], "form": ["deliveryAddress", "trackingNumber"], "search": ["reference", "trackingNumber"]}
+      }
+    ],
+    "auth": {"reset": true, "verify": "BUYER", "invite": {"by": "SHOP_TEAM", "roles": "SHOP_TEAM"}, "twoFactor": true, "magicLink": false, "deleteAccount": true, "admin": "SHOP_TEAM"}
+  },
+  "frontend": {
+    "theme": {"font": "dm-sans", "mode": "dark", "preset": "bold-tech", "radius": "lg"},
+    "brand": {"name": "RefurbBook", "tagline": "Graded laptops, tested and tagged", "logoIcon": "Laptop"},
+    "design": {
+      "page": {"wide": "max-w-[1600px] mx-auto px-4 md:px-12 lg:px-20 py-12 md:py-20", "narrow": "max-w-2xl mx-auto px-4 md:px-8 py-12 md:py-16"},
+      "shape": {"buttons": "pill", "corners": "rounded", "shadows": "crisp", "radius": "xl"},
+      "colors": {
+        "card": "#F0FFFD",
+        "dark": {"card": "#0A3230", "muted": "#0F3E3B", "accent": "#7DF0D6", "border": "#1D5651", "primary": "#2BC7A0", "background": "#05211F", "foreground": "#E8F6F1", "mutedForeground": "#A5C9C1", "primaryForeground": "#05211F"},
+        "muted": "#A6DEDA",
+        "accent": "#00747F",
+        "border": "#5FB0AF",
+        "primary": "#006D78",
+        "background": "#BFEDEA",
+        "foreground": "#01282B",
+        "mutedForeground": "#124A4D",
+        "primaryForeground": "#FFFFFF"
+      },
+      "footer": {"tone": "dark"},
+      "header": {"logo": "wordmark", "layout": "classic"},
+      "styles": {"specNote": "font-mono text-xs uppercase tracking-widest text-muted-foreground", "benchBand": "bg-muted text-foreground py-16 md:py-24 border-y-2 border-foreground", "gradeChip": "inline-flex items-center rounded-full bg-foreground text-background font-mono text-xs font-bold uppercase tracking-widest px-3 py-1", "testSheet": "bg-card text-foreground rounded-2xl border-2 border-foreground shadow-[5px_5px_0_0_currentColor] p-6 md:p-8", "accentBand": "bg-accent text-background py-16 md:py-24", "fieldPlate": "rounded-full border-2 border-foreground bg-card text-foreground px-4 py-2 font-mono focus:ring-2 focus:ring-accent", "serialCell": "font-mono text-sm tabular-nums text-muted-foreground", "bigSpecHead": "font-bold text-display tracking-tight text-foreground leading-[0.95]", "gradeTagGhost": "rounded-full border-2 border-foreground bg-card text-foreground px-5 py-3 font-bold uppercase tracking-wider shadow-[3px_3px_0_0_currentColor] transition active:translate-x-[2px] active:translate-y-[2px] active:shadow-none", "batteryReadout": "font-mono font-bold text-display text-primary leading-none", "gradeTagPrimary": "rounded-full bg-primary text-primary-foreground px-6 py-3 font-bold uppercase tracking-wider border-2 border-foreground shadow-[3px_3px_0_0_currentColor] transition active:translate-x-[2px] active:translate-y-[2px] active:shadow-none"},
+      "account": {"nav": "tabs"},
+      "console": {"nav": "sidebar", "sidebar": "dark"},
+      "spacing": "airy",
+      "elements": {
+        "map": {
+          "parts": {"pin": "bg-accent text-background border-2 border-foreground", "card": "bg-card border-2 border-foreground rounded-xl", "item": "bg-card border-2 border-foreground rounded-xl"},
+          "variant": "stacked"
+        },
+        "card": {
+          "parts": {"meta": "font-mono text-xs uppercase text-muted-foreground", "root": "@testSheet p-0 overflow-hidden", "price": "font-mono font-bold text-foreground", "title": "font-bold text-xl text-foreground"},
+          "variant": "overlay"
+        },
+        "board": {
+          "parts": {"card": "bg-card border-2 border-foreground rounded-xl shadow-[3px_3px_0_0_currentColor]", "lane": "bg-muted border-2 border-foreground rounded-2xl", "columnTitle": "font-mono uppercase tracking-widest font-bold"},
+          "variant": "lanes"
+        },
+        "brand": {"parts": {"wordmark": "font-bold tracking-tight text-foreground"}, "variant": "inline"},
+        "status": {
+          "parts": {"root": "bg-foreground text-background font-mono text-xs font-bold uppercase tracking-widest"},
+          "variant": "pill"
+        },
+        "figures": {
+          "parts": {"label": "font-mono text-xs uppercase tracking-widest text-muted-foreground", "value": "font-mono font-bold text-display text-foreground"},
+          "variant": "lead"
+        },
+        "gallery": {
+          "parts": {"tile": "rounded-2xl border-2 border-foreground overflow-hidden", "caption": "font-mono text-xs uppercase"},
+          "variant": "mosaic"
+        },
+        "sideBar": {"parts": {"root": "bg-background text-foreground border-border"}, "variant": "open"},
+        "navLinks": {
+          "parts": {"link": "text-sm font-bold uppercase tracking-wider text-foreground hover:text-accent"},
+          "variant": "underline"
+        },
+        "dataTable": {
+          "parts": {"row": "border-b-2 border-border", "head": "font-mono text-xs uppercase tracking-widest text-muted-foreground bg-muted", "number": "font-mono tabular-nums"},
+          "variant": "grid"
+        },
+        "headerBar": {"parts": {"root": "bg-background text-foreground"}, "variant": "sticky"},
+        "mobileNav": {"parts": {"link": "text-lg font-bold text-foreground"}, "variant": "sheet"},
+        "pageHeader": {
+          "parts": {"lead": "text-muted-foreground", "title": "font-bold text-title tracking-tight text-foreground", "eyebrow": "font-mono text-accent"},
+          "variant": "standard"
+        },
+        "accountMenu": {"face": "circle", "panel": "sheet", "variant": "button", "signedOut": "button"},
+        "notificationCenter": {
+          "parts": {"item": "bg-card border-2 border-foreground rounded-2xl shadow-[3px_3px_0_0_currentColor]", "unreadDot": "bg-accent", "groupLabel": "font-mono uppercase tracking-widest text-muted-foreground"},
+          "variant": "cards"
+        },
+        "gantt": {"variant": "table"},
+        "tabs": {"variant": "segmented"},
+        "chart": {"variant": "split"},
+        "attachments": {"variant": "grid"},
+        "calendar": {"variant": "split"},
+        "schedule": {"variant": "timeline"}
+      },
+      "sections": {"align": "left"},
+      "typography": {"body": "dm-sans", "labels": "upper", "heading": "chivo", "headingWeight": 700, "headingTracking": "tight"},
+      "density": "spacious",
+      "emphasis": "ink"
+    },
+    "auth": {"signInPage": "sign-in", "landing": {"BUYER": "buyer-catalog", "SHOP_TEAM": "order-queue"}, "registerPage": "sign-up"},
+    "surfaces": {
+      "entry": {"layout": "storefront", "access": "public", "basePath": "/", "home": "catalog", "chrome": {
+        "header": [
+          {"el": "headerBar", "variant": "sticky", "class": "border-b-2 border-foreground", "children": [
+            {"el": "div", "class": "max-w-[1600px] mx-auto flex items-center justify-between gap-6 px-4 md:px-12 lg:px-20 h-14", "children": [
+              {"el": "brand", "variant": "inline"},
+              {"el": "div", "class": "flex items-center gap-6", "children": [
+                {"el": "navLinks", "variant": "underline", "label": "Shop", "links": [
+                  {"label": "Laptops for sale", "to": "catalog", "icon": "Laptop", "exact": true},
+                  {"label": "Create account", "to": "sign-up", "icon": "UserPlus", "when": "signedOut"}
+                ]},
+                {"el": "accountMenu", "variant": "button", "face": "circle", "panel": "sheet", "signedOut": "button"}
+              ]}
+            ]}
+          ]},
+          {"el": "tabBar", "variant": "bottom", "class": "md:hidden", "links": [
+            {"label": "Laptops", "to": "catalog", "icon": "Laptop"},
+            {"label": "Join", "to": "sign-up", "icon": "UserPlus", "when": "signedOut"},
+            {"label": "Sign in", "to": "sign-in", "icon": "KeyRound", "when": "signedOut"}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "border-t-2 border-foreground", "children": [
+            {"el": "div", "class": "max-w-[1600px] mx-auto flex flex-wrap items-center gap-x-6 gap-y-3 px-4 md:px-12 lg:px-20 py-5", "children": [
+              {"el": "footerLinks", "variant": "inline", "class": "@specNote", "columns": [
+                {"title": "Links", "lines": [
+                  {"label": "Laptops for sale", "to": "catalog"},
+                  {"label": "Sign in", "to": "sign-in"},
+                  {"label": "Create account", "to": "sign-up"}
+                ]}
+              ]},
+              {"el": "div", "class": "flex items-center gap-3 md:ml-auto", "children": [
+                {"el": "smallPrint", "variant": "inline", "class": "@specNote"},
+                {"el": "brand", "variant": "mark"}
+              ]}
+            ]}
+          ]}
+        ]
+      }},
+      "account": {"layout": "account", "access": "BUYER", "basePath": "/account", "home": "buyer-catalog", "menu": "account", "chrome": {
+        "frame": "column",
+        "main": "max-w-3xl mx-auto w-full px-4 md:px-6",
+        "header": [
+          {"el": "headerBar", "variant": "sticky", "class": "border-b-2 border-foreground", "children": [
+            {"el": "div", "class": "max-w-3xl mx-auto px-4 md:px-6 py-3 flex flex-col items-center gap-3", "children": [
+              {"el": "div", "class": "w-full flex items-center justify-between gap-3", "children": [
+                {"el": "brand", "variant": "inline"},
+                {"el": "accountMenu", "variant": "button", "face": "circle", "panel": "sheet"}
+              ]},
+              {"el": "navLinks", "variant": "pill", "menu": "account", "phone": "scroll", "label": "Your shop", "class": "justify-center"}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "max-w-3xl mx-auto px-4 md:px-6 py-6 border-t-2 border-foreground flex items-center justify-center", "children": [
+            {"el": "p", "class": "@specNote", "text": "Every laptop bench-tested, graded and tagged before it ships"}
+          ]}
+        ]
+      }},
+      "desk": {"layout": "console", "access": "SHOP_TEAM", "basePath": "/desk", "home": "order-queue", "menu": "desk", "chrome": {
+        "frame": "tabs",
+        "header": [
+          {"el": "headerBar", "variant": "sticky", "class": "border-b-2 border-foreground", "children": [
+            {"el": "div", "class": "flex items-center justify-between gap-4 px-4 md:px-12 lg:px-20 py-3", "children": [
+              {"el": "div", "class": "flex items-center gap-3", "children": [
+                {"el": "brand", "variant": "inline", "label": "Desk"},
+                {"el": "span", "class": "@specNote hidden sm:inline", "text": "Bench · packing · stock"}
+              ]},
+              {"el": "div", "class": "flex items-center gap-2", "children": [{"el": "accountMenu", "variant": "button", "face": "circle", "panel": "sheet"}]}
+            ]},
+            {"el": "navLinks", "variant": "tabs", "menu": "desk", "phone": "scroll", "label": "Desk sections", "class": "px-4 md:px-12 lg:px-20"}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "border-t-2 border-foreground px-4 md:px-12 lg:px-20 py-3 flex flex-wrap items-center justify-between gap-3", "children": [
+            {"el": "smallPrint", "variant": "inline", "note": "Shop desk — every laptop tested, graded and tagged before it ships", "class": "@specNote"},
+            {"el": "themeToggle", "variant": "text"}
+          ]}
+        ]
+      }}
+    },
+    "navbar": {"account": {
+      "signedOut": [{"label": "Sign in", "page": "sign-in", "icon": "KeyRound"}],
+      "byRole": {
+        "BUYER": [
+          {"label": "Your details", "page": "profile", "icon": "IdCard"},
+          {"label": "Account settings", "page": "buyer-settings", "icon": "Settings"}
+        ],
+        "SHOP_TEAM": [{"label": "Account settings", "page": "desk-settings", "icon": "ShieldCheck"}]
+      }
+    }},
+    "footer": {"note": "© RefurbBook", "columns": [
+      {"title": "Shop", "links": [
+        {"label": "Laptops for sale", "page": "catalog"},
+        {"label": "Sign in", "page": "sign-in"},
+        {"label": "Create account", "page": "sign-up"}
+      ]}
+    ]},
+    "menus": {
+      "account": [
+        {"label": "Shop", "items": [
+          {"label": "Laptops", "page": "buyer-catalog", "icon": "Laptop"},
+          {"label": "My orders", "page": "my-orders", "icon": "PackageCheck"},
+          {"label": "Updates", "page": "buyer-notifications", "icon": "Bell", "badge": "unread"}
+        ]}
+      ],
+      "desk": [
+        {"label": "Orders", "items": [
+          {"label": "To handle", "page": "order-queue", "icon": "Truck", "badge": {"entity": "Order", "states": ["PAID"]}},
+          {"label": "Notifications", "page": "desk-notifications", "icon": "BellRing", "badge": "unread"}
+        ]},
+        {"label": "Stock", "items": [{"label": "Laptops", "page": "laptops-manage", "icon": "Laptop"}]},
+        {"label": "People", "items": [
+          {"label": "Buyers", "page": "buyers", "icon": "Users"},
+          {"label": "Shop team", "page": "people", "icon": "UserPlus"}
+        ]}
+      ]
+    },
+    "labels": {
+      "entities": {"BuyerProfile": {"name": "Buyer", "plural": "Buyers", "icon": "User"}, "Laptop": {"name": "Laptop", "plural": "Laptops", "icon": "Laptop"}, "Order": {"name": "Order", "plural": "Orders", "icon": "PackageCheck"}},
+      "states": {
+        "laptopFlow": {"DRAFT": {"text": "Draft", "tone": "muted", "icon": "PencilLine"}, "LISTED": {"text": "Listed", "tone": "success", "icon": "Tag"}, "RESERVED": {"text": "Reserved", "tone": "warning", "icon": "Lock"}, "SOLD": {"text": "Sold", "tone": "neutral", "icon": "BadgeCheck"}, "WITHDRAWN": {"text": "Withdrawn", "tone": "danger", "icon": "Ban"}},
+        "orderFlow": {"PLACED": {"text": "Placed", "tone": "info", "customerText": "Waiting for your payment", "icon": "ShoppingCart"}, "PAID": {"text": "Paid", "tone": "warning", "customerText": "Paid, being packed", "icon": "CreditCard"}, "SHIPPED": {"text": "Shipped", "tone": "primary", "customerText": "On its way", "icon": "Truck"}, "DELIVERED": {"text": "Delivered", "tone": "success", "customerText": "Delivered", "icon": "PackageCheck"}, "CANCELLED": {
+          "text": "Cancelled",
+          "tone": "danger",
+          "customerText": "Cancelled",
+          "icon": "XCircle"
+        }}
+      },
+      "enums": {"Laptop.grade": {
+        "A_LIKE_NEW": {"text": "A - like new"},
+        "B_GOOD": {"text": "B - good"},
+        "C_WORN": {"text": "C - worn"}
+      }},
+      "fields": {"Laptop.ramGb": "Memory (GB)", "Laptop.batteryHealth": "Battery health", "Laptop.warrantyMonths": "Warranty (months)", "Order.shippingFee": "Delivery fee"}
+    },
+    "pages": [
+      {
+        "id": "catalog",
+        "surface": "entry",
+        "path": "/",
+        "title": "Laptops for sale",
+        "layout": "wide",
+        "query": {"q": "string", "minPrice": "money", "maxPrice": "money", "gradeIn": {"of": "Laptop.grade", "multiple": true}, "brandIn": {"of": "Laptop.brand", "multiple": true}},
+        "view": [
+          {"el": "section", "class": "pb-16 md:pb-24 border-b-2 border-foreground", "children": [
+            {"el": "h1", "class": "@bigSpecHead max-w-5xl", "text": "Every laptop here was opened up, tested and graded on our bench before it got a price tag."},
+            {"el": "a", "href": "#on-the-bench", "class": "inline-block mt-10 text-lg font-bold underline underline-offset-8 decoration-2 hover:text-accent", "text": "See what's on the bench now ↓"}
+          ]},
+          {"el": "section", "id": "on-the-bench", "class": "grid gap-10 lg:grid-cols-12 py-16 md:py-24 border-b-2 border-foreground", "children": [
+            {"el": "div", "class": "lg:col-span-3", "children": [
+              {"el": "p", "class": "font-mono font-bold text-title text-accent", "text": "01"},
+              {"el": "h2", "class": "font-bold text-title tracking-tight mt-2", "text": "On the bench now"},
+              {"el": "p", "class": "text-muted-foreground mt-4", "text": "Each one is a single unit. Once someone orders it, it comes off this list."}
+            ]},
+            {"el": "div", "class": "lg:col-span-9 space-y-8", "children": [
+              {"el": "div", "class": "flex flex-wrap items-center gap-4", "children": [
+                {"el": "form", "action": {"query": "catalog"}, "initial": {"q": "$query.q"}, "class": "flex flex-1 min-w-[16rem] items-center gap-3", "children": [
+                  {"el": "input", "name": "q", "placeholder": "ThinkPad, M1, i7…", "class": "@fieldPlate flex-1"},
+                  {"el": "button", "action": "submit", "class": "@gradeTagGhost py-2", "text": "Search"}
+                ]},
+                {"el": "filters", "page": "catalog", "variant": "sheet", "count": {"entity": "Laptop", "public": true}, "sections": [
+                  {"kind": "range", "title": "Price", "min": "minPrice", "max": "maxPrice", "bounds": [0, 150000], "step": 1000, "histogram": {"entity": "Laptop", "public": true, "limit": 100}, "field": "price"},
+                  {"kind": "choice", "title": "Condition grade", "param": "gradeIn"},
+                  {"kind": "choice", "title": "Brand", "param": "brandIn"}
+                ]}
+              ]},
+              {
+                "el": "each",
+                "as": "l",
+                "class": "grid gap-6 sm:grid-cols-2 xl:grid-cols-3",
+                "source": {"entity": "Laptop", "public": true, "sort": "price:asc", "limit": 60, "query": {
+                  "q": "$query.q",
+                  "minPrice": "$query.minPrice",
+                  "maxPrice": "$query.maxPrice",
+                  "gradeIn": "$query.gradeIn",
+                  "brandIn": "$query.brandIn"
+                }},
+                "empty": [
+                  {"el": "emptyState", "variant": "dashed", "icon": "SearchX", "title": "Nothing on the bench matches that", "text": "Try a wider price range or fewer grades, or clear the search to see every laptop for sale.", "action": {"label": "Show every laptop", "to": "catalog"}}
+                ],
+                "children": [
+                  {"el": "card", "variant": "stacked", "title": "{$l.title}", "subtitle": "{$l.processor}", "meta": "{$l.ramGb} GB · {$l.storageGb} GB {$l.storageType} · {plural:$l.warrantyMonths|# month|# months} warranty", "price": "$l.price", "to": {"page": "laptop-public", "params": {"id": "$l.id"}}, "children": [
+                    {"el": "div", "class": "flex items-center justify-between gap-3", "children": [
+                      {"el": "span", "class": "@gradeChip", "text": "{$l.grade}"},
+                      {"el": "span", "class": "@serialCell", "text": "Battery {percent:$l.batteryHealth}"}
+                    ]}
+                  ]}
+                ]
+              }
+            ]}
+          ]},
+          {"el": "section", "class": "grid gap-10 lg:grid-cols-12 py-16 md:py-24 border-b-2 border-foreground", "children": [
+            {"el": "div", "class": "lg:col-span-3", "children": [
+              {"el": "p", "class": "font-mono font-bold text-title text-accent", "text": "02"},
+              {"el": "h2", "class": "font-bold text-title tracking-tight mt-2", "text": "What the grade means"}
+            ]},
+            {"el": "dl", "class": "lg:col-span-9 divide-y-2 divide-foreground border-y-2 border-foreground", "children": [
+              {"el": "div", "class": "grid md:grid-cols-4 gap-4 py-6", "children": [
+                {"el": "dt", "children": [{"el": "span", "class": "@gradeChip", "text": "A - like new"}]},
+                {"el": "dd", "class": "md:col-span-3 text-lede", "text": "No marks you'd notice at arm's length. Keyboard, screen and hinges as they left the factory."}
+              ]},
+              {"el": "div", "class": "grid md:grid-cols-4 gap-4 py-6", "children": [
+                {"el": "dt", "children": [{"el": "span", "class": "@gradeChip", "text": "B - good"}]},
+                {"el": "dd", "class": "md:col-span-3 text-lede", "text": "Light scuffs on the lid or base from normal use. Everything works; the screen is clean."}
+              ]},
+              {"el": "div", "class": "grid md:grid-cols-4 gap-4 py-6", "children": [
+                {"el": "dt", "children": [{"el": "span", "class": "@gradeChip", "text": "C - worn"}]},
+                {"el": "dd", "class": "md:col-span-3 text-lede", "text": "Visible wear, priced to match. Fully working, and the cheapest way into a good machine."}
+              ]},
+              {"el": "div", "class": "grid md:grid-cols-4 gap-4 py-6", "children": [
+                {"el": "dt", "class": "@specNote pt-1", "text": "Battery %"},
+                {"el": "dd", "class": "md:col-span-3 text-muted-foreground", "text": "Measured health against the battery's original capacity, printed on every listing so you know before you buy."}
+              ]}
+            ]}
+          ]},
+          {"el": "section", "class": "grid gap-10 lg:grid-cols-12 py-16 md:py-24", "children": [
+            {"el": "div", "class": "lg:col-span-3", "children": [
+              {"el": "p", "class": "font-mono font-bold text-title text-accent", "text": "03"},
+              {"el": "h2", "class": "font-bold text-title tracking-tight mt-2", "text": "From order to doorstep"}
+            ]},
+            {"el": "div", "class": "lg:col-span-9", "children": [
+              {"el": "ol", "class": "grid gap-px md:grid-cols-4 font-mono text-sm", "children": [
+                {"el": "li", "class": "border-l-2 border-foreground pl-4 py-2", "children": [
+                  {"el": "strong", "class": "block uppercase tracking-widest", "text": "Order"},
+                  {"el": "span", "class": "text-muted-foreground", "text": "It's reserved for you the moment you order."}
+                ]},
+                {"el": "li", "class": "border-l-2 border-foreground pl-4 py-2", "children": [
+                  {"el": "strong", "class": "block uppercase tracking-widest", "text": "Pay"},
+                  {"el": "span", "class": "text-muted-foreground", "text": "Pay from your order page."}
+                ]},
+                {"el": "li", "class": "border-l-2 border-foreground pl-4 py-2", "children": [
+                  {"el": "strong", "class": "block uppercase tracking-widest", "text": "Ship"},
+                  {"el": "span", "class": "text-muted-foreground", "text": "We pack it and send you the tracking number."}
+                ]},
+                {"el": "li", "class": "border-l-2 border-foreground pl-4 py-2", "children": [
+                  {"el": "strong", "class": "block uppercase tracking-widest", "text": "Delivered"},
+                  {"el": "span", "class": "text-muted-foreground", "text": "Changed your mind before it ships? Cancel and it goes back on sale."}
+                ]}
+              ]},
+              {"el": "a", "when": "signedOut", "to": "sign-up", "class": "inline-block mt-12 text-lg font-bold underline underline-offset-8 decoration-2 hover:text-accent", "text": "Create a buyer account →"}
+            ]}
+          ]}
+        ]
+      },
+      {"id": "laptop-public", "surface": "entry", "path": "/laptops/[id]", "title": "{$page.l.title}", "layout": "wide", "load": {"l": {"entity": "Laptop", "by": {"id": "$params.id"}, "source": "public"}}, "view": [
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-12", "children": [
+          {"el": "div", "class": "lg:col-span-8 space-y-12", "children": [
+            {"el": "pageHeader", "back": {"to": "catalog", "label": "All laptops"}, "eyebrow": "{$page.l.brand} · {$page.l.model}", "title": "{$page.l.title}", "lead": "{$page.l.processor}, {$page.l.ramGb} GB memory, {$page.l.storageGb} GB {$page.l.storageType}"},
+            {"el": "section", "class": "@testSheet", "children": [
+              {"el": "p", "class": "@specNote mb-6", "text": "Spec sheet"},
+              {"el": "facts", "variant": "tiles", "record": "$page.l", "fields": [
+                "brand",
+                "model",
+                "processor",
+                "ramGb",
+                "storageGb",
+                "storageType",
+                "screenInches"
+              ]}
+            ]},
+            {"el": "section", "when": {"$page.l.description": {"isNull": false}}, "children": [
+              {"el": "h2", "class": "font-bold text-title tracking-tight mb-4", "text": "Notes from the bench"},
+              {"el": "prose", "value": "{$page.l.description}", "variant": "article"}
+            ]}
+          ]},
+          {"el": "aside", "class": "lg:col-span-4", "children": [
+            {"el": "div", "class": "@testSheet lg:sticky lg:top-24 space-y-8", "children": [
+              {"el": "div", "class": "flex items-center gap-4", "children": [
+                {"el": "use", "view": "gradeStamp"},
+                {"el": "div", "children": [
+                  {"el": "p", "class": "@specNote", "text": "Condition grade"},
+                  {"el": "p", "class": "@gradeChip mt-2", "text": "{$page.l.grade}"}
+                ]}
+              ]},
+              {"el": "div", "class": "border-t-2 border-foreground pt-6", "children": [
+                {"el": "use", "view": "batteryGauge"},
+                {"el": "p", "class": "@specNote", "text": "Battery health"},
+                {"el": "p", "class": "@batteryReadout mt-2", "when": {"$page.l.batteryHealth": {"isNull": false}}, "text": "{percent:$page.l.batteryHealth}"},
+                {"el": "p", "class": "text-muted-foreground mt-2", "when": {"$page.l.batteryHealth": {"isNull": true}}, "text": "Not measured on this one."}
+              ]},
+              {"el": "dl", "class": "border-t-2 border-foreground pt-6 grid grid-cols-1 gap-4", "children": [
+                {"el": "div", "children": [
+                  {"el": "dt", "class": "@specNote", "text": "Warranty"},
+                  {"el": "dd", "class": "font-mono font-bold text-lg tabular-nums mt-1", "text": "{plural:$page.l.warrantyMonths|# month|# months}"}
+                ]}
+              ]},
+              {"el": "div", "class": "border-t-2 border-foreground pt-6", "children": [
+                {"el": "p", "class": "@specNote", "text": "Price"},
+                {"el": "p", "class": "font-mono font-bold text-display tabular-nums leading-none mt-2", "text": "{money:$page.l.price}"}
+              ]},
+              {"el": "div", "class": "space-y-3", "children": [
+                {"el": "a", "to": {"page": "buy-laptop", "params": {"id": "$page.l.id"}}, "class": "@gradeTagPrimary block text-center", "text": "Buy this laptop"},
+                {"el": "p", "class": "text-sm text-muted-foreground", "when": "signedOut", "text": "You'll sign in first. Ordering reserves it for you, so nobody else can buy it while you pay."},
+                {"el": "a", "when": "signedOut", "to": "sign-up", "class": "text-sm font-bold underline underline-offset-4", "text": "No account yet? Create one"}
+              ]}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "sign-in", "surface": "entry", "path": "/sign-in", "title": "Sign in", "layout": "auth", "view": [
+        {"el": "div", "class": "relative min-h-screen flex items-center justify-center md:justify-end px-4 md:px-16 py-16", "children": [
+          {"el": "img", "src": "unsplash:1517336714731-489689fd1ca8", "alt": "An open laptop on a workbench", "eager": true, "width": 1920, "class": "absolute inset-0 h-full w-full object-cover"},
+          {"el": "div", "class": "relative w-full max-w-md @testSheet", "children": [
+            {"el": "a", "to": "catalog", "class": "@specNote hover:text-accent", "text": "← RefurbBook"},
+            {"el": "h1", "class": "font-bold text-title tracking-tight mt-6", "text": "Back to the bench"},
+            {"el": "p", "class": "text-muted-foreground mt-2 mb-8", "text": "Follow your orders, or pick up where the shop left off."},
+            {"el": "form", "action": {"auth": "signIn"}, "submit": "Sign in"},
+            {"el": "p", "class": "mt-8 border-t-2 border-foreground pt-6 text-sm", "children": [
+              "Buying for the first time? ",
+              {"el": "a", "to": "sign-up", "class": "font-bold underline underline-offset-4", "text": "Create a buyer account"}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "sign-up", "surface": "entry", "path": "/sign-up", "title": "Create your account", "layout": "auth", "view": [
+        {"el": "div", "class": "relative min-h-screen flex items-center justify-center md:justify-start px-4 md:px-16 py-16", "children": [
+          {"el": "img", "src": "unsplash:1496181133206-80ce9b88a853", "alt": "A laptop on a desk, ready for a new owner", "eager": true, "width": 1920, "class": "absolute inset-0 h-full w-full object-cover"},
+          {"el": "div", "class": "relative w-full max-w-md @testSheet", "children": [
+            {"el": "a", "to": "catalog", "class": "@specNote hover:text-accent", "text": "← RefurbBook"},
+            {"el": "h1", "class": "font-bold text-title tracking-tight mt-6", "text": "Get a buyer account"},
+            {"el": "p", "class": "text-muted-foreground mt-2 mb-8", "text": "You need one to order a laptop and follow it to delivery."},
+            {"el": "form", "action": {"auth": "register"}, "submit": "Create account"},
+            {"el": "p", "class": "mt-8 border-t-2 border-foreground pt-6 text-sm", "children": [
+              "Already have one? ",
+              {"el": "a", "to": "sign-in", "class": "font-bold underline underline-offset-4", "text": "Sign in"}
+            ]}
+          ]}
+        ]}
+      ]},
+      {
+        "id": "buyer-catalog",
+        "surface": "account",
+        "path": "/account/laptops",
+        "title": "Laptops for sale",
+        "layout": "wide",
+        "query": {"q": "string", "brandIn": {"of": "Laptop.brand", "multiple": true}, "gradeIn": {"of": "Laptop.grade", "multiple": true}, "minPrice": "money", "maxPrice": "money", "minRam": "int"},
+        "view": [
+          {"el": "pageHeader", "eyebrow": "Off the bench", "title": "Laptops for sale"},
+          {"el": "section", "class": "flex flex-col gap-3 mb-10", "roles": "BUYER", "children": [
+            {"el": "p", "class": "@specNote", "children": [
+              {"el": "stat", "source": {"entity": "Order", "filter": {"state": ["PLACED"]}}},
+              " held for you, waiting for payment"
+            ]},
+            {
+              "el": "each",
+              "tag": "div",
+              "class": "flex flex-col gap-3",
+              "source": {"entity": "Order", "filter": {"state": ["PLACED"]}, "sort": "createdAt:asc", "limit": 10},
+              "as": "o",
+              "live": 30,
+              "children": [
+                {"el": "div", "class": "@testSheet p-4 md:p-5 flex flex-wrap items-center gap-4 justify-between", "children": [
+                  {"el": "a", "class": "flex flex-col min-w-0", "to": {"page": "my-order", "params": {"id": "$o.id"}}, "children": [
+                    {"el": "strong", "class": "font-bold text-lg", "text": "{$o.laptop}"},
+                    {"el": "span", "class": "@serialCell", "text": "{$o.reference} · placed {relative:$o.createdAt} · {money:$o.total}"}
+                  ]},
+                  {"el": "button", "class": "@gradeTagPrimary", "action": {"transition": "orderFlow.pay", "record": "$o"}, "text": "Pay now", "pendingText": "Paying…"}
+                ]}
+              ],
+              "empty": [
+                {"el": "p", "class": "text-muted-foreground", "text": "Nothing waiting on you. Pick a laptop below and it is held for you while you pay."}
+              ]
+            }
+          ]},
+          {"el": "div", "class": "flex flex-col md:flex-row gap-4 md:items-center mb-8", "children": [
+            {"el": "form", "class": "flex-1 flex gap-3", "action": {"query": "buyer-catalog"}, "initial": {"q": "$query.q"}, "children": [
+              {"el": "input", "name": "q", "class": "@fieldPlate flex-1", "placeholder": "Search a model or processor, e.g. ThinkPad or M1"},
+              {"el": "button", "class": "@gradeTagGhost", "action": "submit", "text": "Search"}
+            ]},
+            {"el": "filters", "page": "buyer-catalog", "variant": "sheet", "count": {"entity": "Laptop", "filter": {"state": ["LISTED"]}}, "sections": [
+              {"kind": "choice", "title": "Brand", "param": "brandIn"},
+              {"kind": "choice", "title": "Condition grade", "param": "gradeIn"},
+              {"kind": "range", "title": "Price", "min": "minPrice", "max": "maxPrice", "bounds": [0, 200000], "step": 2500},
+              {"kind": "counters", "title": "Memory", "params": [{"param": "minRam", "label": "At least (GB)"}]}
+            ]}
+          ]},
+          {"el": "p", "class": "@specNote mb-4", "children": [
+            {"el": "stat", "source": {"entity": "Laptop", "filter": {"state": ["LISTED"]}}},
+            " laptops on sale now"
+          ]},
+          {
+            "el": "each",
+            "tag": "div",
+            "class": "grid gap-8 sm:grid-cols-2 xl:grid-cols-3",
+            "source": {
+              "entity": "Laptop",
+              "filter": {"state": ["LISTED"]},
+              "query": {"q": "$query.q", "brandIn": "$query.brandIn", "gradeIn": "$query.gradeIn", "minPrice": "$query.minPrice", "maxPrice": "$query.maxPrice", "minRam": "$query.minRam"},
+              "sort": "listedAt:desc",
+              "limit": 60
+            },
+            "as": "p",
+            "children": [
+              {"el": "card", "variant": "stacked", "title": "{$p.title}", "subtitle": "{$p.processor} · {$p.ramGb} GB · {$p.storageGb} GB {$p.storageType}", "meta": "{plural:$p.warrantyMonths|# month|# months} warranty", "badge": "{$p.grade}", "price": "$p.price", "to": {"page": "buyer-laptop", "params": {"id": "$p.id"}}, "children": [
+                {"el": "div", "class": "flex items-center gap-3", "let": {"bat": {"round": ["$p.batteryHealth", 0]}}, "children": [
+                  {"el": "use", "view": "gradeStamp"},
+                  {"el": "meter", "when": {"$p.batteryHealth": {"isNull": false}}, "value": "$bat", "max": 100, "label": "Battery", "format": "percent", "size": "sm", "class": "flex-1"}
+                ]}
+              ]}
+            ],
+            "empty": [
+              {"el": "emptyState", "icon": "Laptop", "title": "No laptop matches that search", "text": "Try fewer filters or a wider price range.", "action": {"label": "Show every laptop", "to": "buyer-catalog"}, "variant": "dashed"}
+            ]
+          }
+        ]
+      },
+      {"id": "buyer-laptop", "surface": "account", "path": "/account/laptops/[id]", "title": "{$page.laptop.title}", "layout": "wide", "load": {"laptop": {"entity": "Laptop", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "buyer-catalog", "label": "All laptops"}, "eyebrow": "{$page.laptop.reference} · {$page.laptop.brand}", "title": "{$page.laptop.title}", "lead": "{$page.laptop.processor}, {$page.laptop.ramGb} GB memory, {$page.laptop.storageGb} GB {$page.laptop.storageType}"},
+        {"el": "div", "class": "grid gap-8 lg:grid-cols-[minmax(0,1fr)_340px] items-start", "children": [
+          {"el": "div", "class": "flex flex-col gap-10 min-w-0", "children": [
+            {"el": "attachments", "record": "$page.laptop", "title": "Bench photos", "readOnly": true, "accept": ["image"]},
+            {"el": "section", "class": "@testSheet", "children": [
+              {"el": "p", "class": "@specNote mb-4", "text": "Spec sheet"},
+              {"el": "facts", "record": "$page.laptop", "variant": "list", "fields": [
+                "brand",
+                "model",
+                "processor",
+                "ramGb",
+                "storageGb",
+                "storageType",
+                "screenInches"
+              ]}
+            ]},
+            {"el": "section", "class": "flex flex-col gap-3", "children": [
+              {"el": "h2", "class": "text-title font-bold tracking-tight", "text": "Condition notes"},
+              {"el": "prose", "record": "$page.laptop", "field": "description", "variant": "compact", "when": {"$page.laptop.description": {"isNull": false}}},
+              {"el": "p", "class": "text-muted-foreground", "when": {"$page.laptop.description": {"isNull": true}}, "text": "No marks worth mentioning beyond what the grade says."}
+            ]}
+          ]},
+          {"el": "aside", "class": "flex flex-col gap-6 lg:sticky lg:top-28", "children": [
+            {"el": "div", "class": "@testSheet flex flex-col gap-5", "children": [
+              {"el": "div", "class": "flex items-center gap-4", "children": [
+                {"el": "use", "view": "gradeStamp"},
+                {"el": "div", "class": "flex flex-col gap-2", "children": [
+                  {"el": "p", "class": "@specNote", "text": "Condition grade"},
+                  {"el": "span", "class": "@gradeChip", "text": "{$page.laptop.grade}"}
+                ]}
+              ]},
+              {"el": "hr", "class": "border-t-2 border-foreground"},
+              {"el": "div", "class": "flex flex-col gap-2", "children": [
+                {"el": "use", "view": "batteryGauge"},
+                {"el": "p", "class": "@specNote", "text": "Battery health"},
+                {"el": "p", "class": "@batteryReadout", "when": {"$page.laptop.batteryHealth": {"isNull": false}}, "text": "{percent:$page.laptop.batteryHealth}"},
+                {"el": "p", "class": "text-muted-foreground", "when": {"$page.laptop.batteryHealth": {"isNull": true}}, "text": "Not measured on this unit"}
+              ]},
+              {"el": "hr", "class": "border-t-2 border-foreground"},
+              {"el": "facts", "variant": "inline", "items": [
+                {"label": "Warranty", "value": "{plural:$page.laptop.warrantyMonths|# month|# months}", "icon": "ShieldCheck"}
+              ]},
+              {"el": "div", "class": "flex items-center justify-between gap-3", "children": [
+                {"el": "p", "class": "font-mono font-bold text-title tabular-nums", "text": "{money:$page.laptop.price}"},
+                {"el": "div", "children": [{"el": "status", "value": "$page.laptop.state", "size": "sm"}]}
+              ]},
+              {"el": "a", "class": "@gradeTagPrimary text-center", "when": {"$page.laptop.state": "LISTED"}, "to": {"page": "buy-laptop", "params": {"id": "$page.laptop.id"}}, "text": "Buy this laptop"},
+              {"el": "p", "class": "text-sm text-muted-foreground", "when": {"not": {"$page.laptop.state": "LISTED"}}, "text": "Someone has already ordered this one. Have a look at the other laptops on the bench."}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "buy-laptop", "surface": "account", "path": "/account/laptops/[id]/buy", "title": "Buy this laptop", "layout": "wide", "load": {"laptop": {"entity": "Laptop", "by": {"id": "$param.id"}}, "me": {"principal": "BuyerProfile"}}, "view": [
+        {
+          "el": "pageHeader",
+          "back": {"to": {"page": "buyer-laptop", "params": {"id": "$page.laptop.id"}}, "label": "Back to the laptop"},
+          "eyebrow": "{$page.laptop.reference}",
+          "title": "Buy the {$page.laptop.title}"
+        },
+        {"el": "div", "class": "grid gap-8 lg:grid-cols-[minmax(0,1fr)_320px] items-start", "children": [
+          {"el": "div", "class": "@testSheet flex flex-col gap-6", "children": [
+            {"el": "div", "class": "flex items-center gap-4 pb-5 border-b-2 border-foreground", "children": [
+              {"el": "use", "view": "gradeStamp"},
+              {"el": "div", "class": "flex-1 min-w-0", "children": [
+                {"el": "p", "class": "font-bold text-lg", "text": "{$page.laptop.title}"},
+                {"el": "p", "class": "@serialCell", "text": "{$page.laptop.grade} · {$page.laptop.processor}"}
+              ]},
+              {"el": "p", "class": "font-mono font-bold text-title tabular-nums", "text": "{money:$page.laptop.price}"}
+            ]},
+            {
+              "el": "form",
+              "action": {"procedure": "buyLaptop"},
+              "initial": {"laptop": "$page.laptop.id", "deliveryAddress": "$page.me.address"},
+              "fields": [
+                {"name": "deliveryAddress", "label": "Delivery address", "rows": 4, "hint": "House, street, town and postcode, as the courier should read it."}
+              ],
+              "submit": "Place the order",
+              "onDone": {"to": "my-orders"}
+            }
+          ]},
+          {"el": "aside", "class": "flex flex-col gap-4 lg:sticky lg:top-28", "children": [
+            {"el": "p", "class": "@specNote", "text": "What happens next"},
+            {"el": "ol", "class": "flex flex-col gap-4 border-l-2 border-foreground pl-5", "children": [
+              {"el": "li", "children": [
+                {"el": "strong", "text": "Held for you. "},
+                "The moment you place the order, nobody else can buy this laptop."
+              ]},
+              {"el": "li", "children": [
+                {"el": "strong", "text": "Pay next. "},
+                "Open the order from My orders and pay. You can cancel before then and it goes back on sale."
+              ]},
+              {"el": "li", "children": [
+                {"el": "strong", "text": "We pack and ship. "},
+                "You get a courier tracking number as soon as it leaves the bench."
+              ]}
+            ]},
+            {"el": "p", "class": "text-sm text-muted-foreground", "text": "Delivery fee, if any, shows on the order before you pay."}
+          ]}
+        ]}
+      ]},
+      {"id": "my-orders", "surface": "account", "path": "/account/orders", "title": "My orders", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "Your laptops", "title": "My orders", "lead": "Each order moves from placed to paid, shipped and delivered. Open one to pay or follow its parcel."},
+        {
+          "el": "dataTable",
+          "source": {"entity": "Order", "sort": "createdAt:desc"},
+          "as": "o",
+          "caption": "Your orders",
+          "columns": [
+            {"label": "Order", "value": "{$o.reference}"},
+            {"label": "Laptop", "value": "{$o.laptop}"},
+            {"label": "Total", "value": "{money:$o.total}", "align": "end"},
+            {"label": "Tracking", "value": "{$o.trackingNumber}", "hide": "md"},
+            {"label": "Status", "status": "$o.state"}
+          ],
+          "to": {"page": "my-order", "params": {"id": "$o.id"}},
+          "empty": "No orders yet. Pick a laptop from the catalogue and it will show up here."
+        },
+        {"el": "a", "to": "buyer-catalog", "class": "@gradeTagGhost inline-flex mt-8", "text": "Browse laptops"}
+      ]},
+      {"id": "my-order", "surface": "account", "path": "/account/orders/[id]", "title": "Order {$page.order.reference}", "layout": "wide", "load": {"order": {"entity": "Order", "by": {"id": "$param.id"}, "live": 15}}, "view": [
+        {"el": "pageHeader", "back": {"to": "my-orders", "label": "My orders"}, "eyebrow": "Order {$page.order.reference}", "title": "{$page.order.laptop}", "lead": "Follow it from payment to your door step by step."},
+        {"el": "div", "class": "grid gap-8 lg:grid-cols-[minmax(0,1fr)_340px] items-start", "children": [
+          {"el": "div", "class": "flex flex-col gap-10 min-w-0", "children": [
+            {"el": "section", "class": "@testSheet", "children": [
+              {"el": "block", "block": {
+                "type": "progress",
+                "record": "order",
+                "workflow": "orderFlow",
+                "path": ["PLACED", "PAID", "SHIPPED", "DELIVERED"]
+              }}
+            ]},
+            {"el": "section", "class": "flex flex-col gap-4", "children": [
+              {"el": "use", "view": "batteryGauge"},
+              {"el": "p", "class": "@specNote", "text": "Tracking"},
+              {"el": "p", "class": "font-mono font-bold text-title tabular-nums break-all", "when": {"$page.order.trackingNumber": {"isNull": false}}, "text": "{$page.order.trackingNumber}"},
+              {"el": "p", "class": "text-muted-foreground", "when": {"$page.order.trackingNumber": {"isNull": true}}, "text": "The courier number appears here once we pack your laptop."}
+            ]},
+            {"el": "section", "class": "flex flex-col gap-3", "children": [
+              {"el": "h2", "class": "text-title font-bold tracking-tight", "text": "Delivering to"},
+              {"el": "p", "class": "whitespace-pre-line text-lede", "text": "{$page.order.deliveryAddress}"}
+            ]},
+            {"el": "section", "class": "flex flex-col gap-3", "children": [
+              {"el": "h2", "class": "text-title font-bold tracking-tight", "text": "History"},
+              {"el": "block", "block": {
+                "type": "timeline",
+                "record": "order",
+                "workflow": "orderFlow",
+                "audience": "customer"
+              }}
+            ]}
+          ]},
+          {"el": "aside", "class": "flex flex-col gap-6 lg:sticky lg:top-28", "children": [
+            {"el": "div", "class": "@testSheet flex flex-col gap-5", "children": [
+              {"el": "div", "children": [
+                {"el": "status", "value": "$page.order.state", "audience": "customer", "size": "md"}
+              ]},
+              {"el": "facts", "variant": "list", "items": [
+                {"label": "Laptop", "value": "{money:$page.order.price}"},
+                {"label": "Delivery", "value": "{money:$page.order.shippingFee}"},
+                {"label": "Total", "value": "{money:$page.order.total}"}
+              ]},
+              {"el": "button", "class": "@gradeTagPrimary w-full", "action": {"transition": "orderFlow.pay", "record": "$page.order"}, "text": "Pay now", "pendingText": "Paying…"},
+              {"el": "button", "class": "@gradeTagPrimary w-full", "action": {"transition": "orderFlow.deliver", "record": "$page.order"}, "text": "It has arrived", "pendingText": "Saving…"},
+              {"el": "button", "class": "@gradeTagGhost w-full", "action": {"transition": "orderFlow.cancel", "record": "$page.order"}, "text": "Cancel order", "pendingText": "Cancelling…"},
+              {"el": "p", "class": "text-sm text-muted-foreground", "when": {"$page.order.state": "PLACED"}, "text": "The laptop is held for you until you pay or cancel."}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "profile", "surface": "account", "path": "/account/profile", "title": "Your details", "layout": "wide", "load": {"me": {"principal": "BuyerProfile"}}, "view": [
+        {"el": "pageHeader", "eyebrow": "Account {$page.me.reference}", "title": "Your details"},
+        {"el": "div", "class": "grid gap-10 md:grid-cols-[2fr_1fr]", "children": [
+          {"el": "div", "class": "@testSheet", "children": [
+            {"el": "form", "edit": "$page.me", "fields": ["fullName", "email", "phone", "address"], "columns": 2, "submit": "Save details", "onDone": {"toast": "Details saved"}}
+          ]},
+          {"el": "aside", "class": "space-y-3", "children": [
+            {"el": "p", "class": "@specNote", "text": "What this is for"},
+            {"el": "p", "text": "Your delivery address fills in when you buy a laptop, so you only type it once. You can still change it on each order."},
+            {"el": "p", "class": "text-muted-foreground", "text": "Password and sign-in live under Account settings."}
+          ]}
+        ]}
+      ]},
+      {"id": "buyer-notifications", "surface": "account", "path": "/account/notifications", "title": "Updates", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "News about your orders"},
+        {"el": "notificationCenter", "limit": 30}
+      ]},
+      {"id": "buyer-settings", "surface": "account", "path": "/account/settings", "title": "Account settings", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "Security", "title": "Account settings", "lead": "Password, email, two-step sign-in and the devices signed in to your account."},
+        {"el": "accountSettings", "variant": "tabs"}
+      ]},
+      {"id": "order-queue", "surface": "desk", "path": "/desk", "title": "Orders to handle", "roles": "SHOP_TEAM", "layout": "wide", "view": [
+        {"el": "header", "class": "grid gap-4 md:grid-cols-[auto_1fr] md:items-end border-b-2 border-foreground pb-6 mb-8", "children": [
+          {"el": "stat", "source": {"entity": "Order", "filter": {"state": ["PAID"]}}, "class": "@batteryReadout"},
+          {"el": "div", "children": [
+            {"el": "p", "class": "@specNote", "text": "Packing bench"},
+            {"el": "h1", "class": "text-title font-bold tracking-tight", "text": "paid orders to pack and ship, oldest first"}
+          ]}
+        ]},
+        {
+          "el": "each",
+          "tag": "ol",
+          "class": "flex flex-col gap-4",
+          "live": 20,
+          "source": {"entity": "Order", "filter": {"state": ["PAID"]}, "sort": "paidAt:asc", "limit": 50},
+          "as": "o",
+          "empty": [
+            {"el": "emptyState", "icon": "PackageCheck", "title": "Nothing waiting to ship", "text": "Every paid order is out the door. New ones land here the moment a buyer pays.", "action": {"label": "Check the stock", "to": "laptops-manage"}, "variant": "dashed"}
+          ],
+          "children": [
+            {"el": "li", "class": "@testSheet p-4 md:p-6 grid gap-4 md:grid-cols-[1fr_auto] md:items-center", "children": [
+              {"el": "div", "class": "flex flex-col gap-1", "children": [
+                {"el": "div", "class": "flex flex-wrap items-center gap-3", "children": [
+                  {"el": "a", "to": {"page": "order-detail", "params": {"id": "$o.id"}}, "class": "@serialCell hover:text-foreground", "text": "{$o.reference}"},
+                  {"el": "span", "class": "@specNote", "text": "Paid {relative:$o.paidAt}"}
+                ]},
+                {"el": "p", "class": "text-xl font-bold", "text": "{$o.laptop}"},
+                {"el": "p", "class": "text-muted-foreground", "text": "For {$o.buyer} · {money:$o.total}"},
+                {"el": "p", "class": "@serialCell", "when": {"$o.trackingNumber": {"isNull": false}}, "text": "Tracking {$o.trackingNumber}"},
+                {"el": "p", "class": "inline-flex w-fit items-center gap-2 rounded-full bg-accent text-background font-mono text-xs font-bold uppercase tracking-widest px-3 py-1", "when": {"$o.trackingNumber": {"isNull": true}}, "children": [{"el": "icon", "icon": "TriangleAlert"}, "No tracking number yet"]}
+              ]},
+              {"el": "div", "class": "flex flex-wrap items-center gap-3 md:justify-end", "children": [
+                {"el": "a", "when": {"$o.trackingNumber": {"isNull": true}}, "to": {"page": "order-tracking", "params": {"id": "$o.id"}}, "class": "@gradeTagGhost", "text": "Add tracking"},
+                {"el": "button", "when": {"$o.trackingNumber": {"isNull": false}}, "action": {"transition": "orderFlow.ship", "record": "$o"}, "class": "@gradeTagPrimary", "text": "Ship", "pendingText": "Shipping…"}
+              ]}
+            ]}
+          ]
+        },
+        {"el": "section", "class": "mt-16 md:mt-24 grid gap-6 lg:grid-cols-[1fr_3fr]", "children": [
+          {"el": "div", "children": [
+            {"el": "p", "class": "@specNote", "text": "02"},
+            {"el": "h2", "class": "text-xl font-bold tracking-tight", "text": "Every other order"},
+            {"el": "p", "class": "text-sm text-muted-foreground mt-2", "text": "Waiting for payment, on the road, or closed."}
+          ]},
+          {"el": "tabs", "param": "other", "tabs": [
+            {"id": "placed", "label": "Awaiting payment", "count": {"entity": "Order", "filter": {"state": ["PLACED"]}}, "children": [
+              {
+                "el": "dataTable",
+                "source": {"entity": "Order", "filter": {"state": ["PLACED"]}, "sort": "createdAt:asc"},
+                "as": "r",
+                "caption": "Awaiting payment",
+                "columns": [
+                  {"label": "Order", "value": "{$r.reference}"},
+                  {"label": "Laptop", "value": "{$r.laptop}"},
+                  {"label": "Buyer", "value": "{$r.buyer}", "hide": "md"},
+                  {"label": "Total", "value": "{money:$r.total}", "align": "end"}
+                ],
+                "to": {"page": "order-detail", "params": {"id": "$r.id"}},
+                "empty": "No orders are waiting for payment."
+              }
+            ]},
+            {"id": "shipped", "label": "On the road", "count": {"entity": "Order", "filter": {"state": ["SHIPPED"]}}, "children": [
+              {
+                "el": "dataTable",
+                "source": {"entity": "Order", "filter": {"state": ["SHIPPED"]}, "sort": "shippedAt:asc"},
+                "as": "r",
+                "caption": "On the road",
+                "columns": [
+                  {"label": "Order", "value": "{$r.reference}"},
+                  {"label": "Laptop", "value": "{$r.laptop}"},
+                  {"label": "Tracking", "value": "{$r.trackingNumber}"},
+                  {"label": "Shipped", "value": "{date:$r.shippedAt}", "hide": "md"}
+                ],
+                "to": {"page": "order-detail", "params": {"id": "$r.id"}},
+                "empty": "Nothing on the road right now."
+              }
+            ]},
+            {"id": "closed", "label": "Closed", "children": [
+              {
+                "el": "dataTable",
+                "source": {"entity": "Order", "filter": {"state": ["DELIVERED", "CANCELLED"]}, "sort": "createdAt:desc"},
+                "as": "r",
+                "caption": "Closed orders",
+                "columns": [
+                  {"label": "Order", "value": "{$r.reference}"},
+                  {"label": "Laptop", "value": "{$r.laptop}"},
+                  {"label": "Total", "value": "{money:$r.total}", "align": "end"},
+                  {"label": "State", "status": "$r.state"}
+                ],
+                "to": {"page": "order-detail", "params": {"id": "$r.id"}},
+                "search": true,
+                "pageSize": 25,
+                "empty": "No delivered or cancelled orders yet."
+              }
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "order-detail", "surface": "desk", "path": "/desk/orders/[id]", "title": "Order", "layout": "wide", "load": {"r": {"entity": "Order", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "order-queue", "label": "Orders to handle"}, "title": "{$page.r.reference}", "lead": "Everything needed to pack and ship this order", "children": [{"el": "status", "value": "$page.r.state", "size": "md"}]},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_20rem]", "children": [
+          {"el": "div", "class": "grid min-w-0 content-start gap-10", "children": [{"el": "block", "block": {"type": "record", "record": "r"}}]},
+          {"el": "div", "class": "grid min-w-0 content-start gap-8", "children": [
+            {"el": "block", "block": {"type": "workflowActions", "record": "r", "workflow": "orderFlow"}},
+            {"el": "block", "block": {"type": "timeline", "record": "r", "workflow": "orderFlow", "title": "History"}}
+          ]}
+        ]}
+      ]},
+      {"id": "order-tracking", "surface": "desk", "path": "/desk/orders/[id]/tracking", "title": "Add tracking · {$page.order.reference}", "roles": "SHOP_TEAM", "layout": "wide", "load": {"order": {"entity": "Order", "by": {"id": "$params.id"}}}, "view": [
+        {
+          "el": "pageHeader",
+          "back": {"to": {"page": "order-detail", "params": {"id": "$page.order.id"}}, "label": "Back to {$page.order.reference}"},
+          "eyebrow": "Order {$page.order.reference}",
+          "title": "Add tracking",
+          "lead": "{$page.order.laptop} for {$page.order.buyer}"
+        },
+        {"el": "div", "class": "grid gap-8 lg:grid-cols-[2fr_1fr] items-start", "children": [
+          {"el": "div", "class": "@testSheet", "children": [
+            {
+              "el": "form",
+              "edit": "$page.order",
+              "fields": [
+                {"name": "trackingNumber", "label": "Courier tracking number", "placeholder": "RM204518937GB", "hint": "As printed on the courier label."},
+                {"name": "deliveryAddress", "label": "Delivery address", "rows": 4, "hint": "Fix it only if the buyer asked for a change."}
+              ],
+              "submit": "Save tracking",
+              "onDone": {"to": {"page": "order-detail", "params": {"id": "$result.id"}}, "toast": "Tracking saved for {$result.reference}"}
+            }
+          ]},
+          {"el": "aside", "class": "flex flex-col gap-6 border-l-2 border-foreground pl-6", "children": [
+            {"el": "use", "view": "batteryGauge"},
+            {"el": "div", "children": [
+              {"el": "p", "class": "@specNote mb-2", "text": "What happens next"},
+              {"el": "p", "text": "Once the tracking number is saved, the order can be marked shipped from its page or the queue. The buyer is told their laptop is on its way."}
+            ]},
+            {"el": "div", "children": [
+              {"el": "p", "class": "@specNote mb-2", "text": "What is needed"},
+              {"el": "p", "text": "A tracking number. An order can't be shipped without one."}
+            ]},
+            {"el": "div", "class": "flex items-center gap-3", "children": [
+              {"el": "status", "value": "$page.order.state"},
+              {"el": "span", "class": "@serialCell", "text": "{money:$page.order.total}"}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "laptops-manage", "surface": "desk", "path": "/desk/laptops", "title": "Manage laptops", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "The whole stock, from draft to sold", "actions": [{"label": "New laptop", "to": "laptop-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Laptop",
+          "search": true,
+          "rowLink": {"page": "laptop-detail"},
+          "empty": "No laptops yet. Add the first one.",
+          "tabs": [
+            {"label": "All"},
+            {"label": "Draft", "state": ["DRAFT"]},
+            {"label": "Listed", "state": ["LISTED"]},
+            {"label": "Reserved", "state": ["RESERVED"]},
+            {"label": "Sold", "state": ["SOLD"]},
+            {"label": "Withdrawn", "state": ["WITHDRAWN"]}
+          ],
+          "facets": ["brand", "storageType"]
+        }}
+      ]},
+      {"id": "laptop-new", "surface": "desk", "path": "/desk/laptops/new", "title": "Add a laptop", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "laptops-manage", "label": "Manage laptops"}, "lead": "Enter what the bench test found"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Enter what the bench test found"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Laptop",
+              "mode": "create",
+              "fields": ["title", "brand", "model", "processor", "ramGb", "storageGb", "storageType", "screenInches", "grade", "batteryHealth", "warrantyMonths", "price", "description"],
+              "onSuccess": {"page": "laptops-manage"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "laptop-detail", "surface": "desk", "path": "/desk/laptops/[id]", "title": "Laptop", "layout": "wide", "load": {"r": {"entity": "Laptop", "by": {"id": "$param.id"}}}, "view": [
+        {
+          "el": "pageHeader",
+          "back": {"to": "laptops-manage", "label": "Manage laptops"},
+          "title": "{$page.r.title}",
+          "lead": "The full record and its orders",
+          "actions": [
+            {"label": "Edit", "to": {"page": "laptop-edit", "params": {"id": "$page.r.id"}}, "icon": "Pencil", "variant": "outline"}
+          ],
+          "children": [{"el": "status", "value": "$page.r.state", "size": "md"}]
+        },
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_20rem]", "children": [
+          {"el": "div", "class": "grid min-w-0 content-start gap-10", "children": [
+            {"el": "block", "block": {"type": "record", "record": "r"}},
+            {"el": "block", "block": {
+              "type": "related",
+              "record": "r",
+              "include": "orders",
+              "columns": ["reference", "buyer", "state"],
+              "title": "Orders"
+            }}
+          ]},
+          {"el": "div", "class": "grid min-w-0 content-start gap-8", "children": [
+            {"el": "block", "block": {"type": "workflowActions", "record": "r", "workflow": "laptopFlow"}},
+            {"el": "attachments", "record": "$page.r"},
+            {"el": "block", "block": {"type": "timeline", "record": "r", "workflow": "laptopFlow", "title": "History"}}
+          ]}
+        ]}
+      ]},
+      {"id": "laptop-edit", "surface": "desk", "path": "/desk/laptops/[id]/edit", "title": "Edit laptop", "layout": "wide", "load": {"r": {"entity": "Laptop", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "laptops-manage", "label": "Manage laptops"}, "lead": "Keep the listing accurate"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Keep the listing accurate"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Laptop",
+              "mode": "edit",
+              "record": "r",
+              "fields": ["title", "brand", "model", "processor", "ramGb", "storageGb", "storageType", "screenInches", "grade", "batteryHealth", "warrantyMonths", "price", "description"],
+              "onSuccess": {"page": "laptops-manage"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "buyers", "surface": "desk", "path": "/desk/buyers", "title": "Buyers", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Who has signed up"},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "BuyerProfile",
+          "search": true,
+          "rowLink": {"page": "buyer-detail"},
+          "empty": "No buyers have signed up yet."
+        }}
+      ]},
+      {"id": "buyer-detail", "surface": "desk", "path": "/desk/buyers/[id]", "title": "Buyer", "layout": "wide", "load": {"r": {"entity": "BuyerProfile", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "buyers", "label": "Buyers"}, "title": "{$page.r.fullName}", "lead": "Contact details and order history"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_20rem]", "children": [
+          {"el": "div", "class": "grid min-w-0 content-start gap-10", "children": [
+            {"el": "block", "block": {"type": "record", "record": "r"}},
+            {"el": "block", "block": {
+              "type": "related",
+              "record": "r",
+              "include": "orders",
+              "columns": ["reference", "laptop", "total", "state"],
+              "title": "Orders"
+            }}
+          ]},
+          {"el": "div", "class": "grid min-w-0 content-start gap-8", "children": []}
+        ]}
+      ]},
+      {"id": "people", "surface": "desk", "path": "/desk/people", "title": "People", "roles": "SHOP_TEAM", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "Shop team", "title": "Who has access", "lead": "Invite a colleague to the desk, change a role, or pause an account. Invitations go out by email with a link to choose a password."},
+        {"el": "userAdmin", "variant": "table"}
+      ]},
+      {"id": "desk-notifications", "surface": "desk", "path": "/desk/notifications", "title": "Notifications", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "What happened on the orders"},
+        {"el": "notificationCenter", "limit": 30}
+      ]},
+      {"id": "desk-settings", "surface": "desk", "path": "/desk/settings", "title": "Account settings", "roles": "SHOP_TEAM", "layout": "narrow", "view": [
+        {"el": "pageHeader", "eyebrow": "Your account", "title": "Account settings", "lead": "Your name, email, password, two-step sign-in and the devices signed in as you."},
+        {"el": "accountSettings", "variant": "tabs"}
+      ]}
+    ],
+    "views": {
+      "gradeStamp": [
+        {
+          "el": "drawing",
+          "shapes": [
+            {"r": 40, "cx": 48, "cy": 48, "fill": "none", "kind": "circle", "stroke": "foreground", "strokeWidth": 4},
+            {"r": 32, "cx": 48, "cy": 48, "fill": "none", "kind": "circle", "stroke": "mark", "strokeWidth": 2, "strokeDasharray": "3 4"},
+            {"d": "M32 50 L44 62 L66 34", "fill": "none", "kind": "path", "round": true, "stroke": "mark", "strokeWidth": 7}
+          ],
+          "viewBox": "0 0 96 96"
+        }
+      ],
+      "batteryGauge": [
+        {
+          "el": "drawing",
+          "shapes": [
+            {"x": 8, "y": 34, "rx": 8, "fill": "none", "kind": "rect", "width": 72, "height": 28, "stroke": "foreground", "strokeWidth": 4},
+            {"x": 82, "y": 42, "rx": 2, "fill": "foreground", "kind": "rect", "width": 6, "height": 12},
+            {"x": 14, "y": 40, "rx": 3, "fill": "mark", "kind": "rect", "width": 18, "height": 16},
+            {"x": 36, "y": 40, "rx": 3, "fill": "mark", "kind": "rect", "width": 18, "height": 16},
+            {"x": 58, "y": 40, "rx": 3, "fill": "none", "kind": "rect", "width": 16, "height": 16, "stroke": "border", "strokeWidth": 2}
+          ],
+          "viewBox": "0 0 96 96"
+        }
+      ]
+    },
+    "notFound": [
+      {"el": "section", "class": "max-w-[1600px] mx-auto px-4 md:px-12 lg:px-20 py-20 md:py-32", "children": [
+        {"el": "p", "class": "@specNote", "text": "Error 404 · no tag found"},
+        {"el": "h1", "class": "@bigSpecHead mt-4 max-w-4xl", "text": "This page never made it off the bench."},
+        {"el": "p", "class": "text-lede text-muted-foreground mt-6 max-w-xl", "text": "The laptop may have sold, or the link was mistyped. Everything still for sale is on the catalogue."},
+        {"el": "div", "class": "mt-10", "children": [
+          {"el": "a", "to": "catalog", "class": "@gradeTagPrimary inline-block", "text": "Back to the laptops"}
+        ]}
+      ]}
+    ]
+  }
+}

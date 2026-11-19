@@ -3,6 +3,7 @@
  */
 import type { Brief } from './brief';
 import { COMPONENTS, type ComponentSpec } from './components';
+import { checkSkeleton } from './skeleton/check';
 
 export type LintItem = { level: 'blocking' | 'advisory'; section: string; message: string };
 
@@ -89,6 +90,11 @@ export function lint(b: Brief): LintItem[] {
       if (b.roles.find((r) => r.key === s.role)?.staff) advise('Sign-in', `${label(s.role)} works there but signs up themselves: staff are usually invited`);
     }
     if (access.twoFactor === 'required' && !access.requireFor.length) advise('Sign-in', 'Two-step sign-in is required, but for nobody: name the roles');
+  }
+
+  // the skeleton the data model and workflows are compiled from: anything its generators can't take blocks Approve
+  if (b.skeleton === 1 && !out.some((i) => i.level === 'blocking')) {
+    for (const i of checkSkeleton(b)) block('Data model', `${i.where}: ${i.message}`);
   }
 
   return out;

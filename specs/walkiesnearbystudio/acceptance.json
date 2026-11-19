@@ -1,0 +1,447 @@
+{"actors": {"admin": {"role": "ADMIN"}}, "cases": [
+  {
+    "id": "C25",
+    "title": "Admin suspends and reinstates a walker",
+    "rules": ["R23", "R1"],
+    "actors": {"w": {"register": "walkerSignup"}, "admin": {"role": "ADMIN"}},
+    "steps": [
+      {"get": "me/walker-profile", "as": "w", "save": "wp"},
+      {"as": "admin", "do": "walkerProfileFlow.approve", "on": "$wp"},
+      {"read": "WalkerProfile", "on": "$wp", "as": "admin", "save": "r1", "check": [{"path": "$r1.state", "equals": "APPROVED"}]},
+      {"as": "admin", "do": "walkerProfileFlow.suspend", "on": "$wp", "with": {"note": "Complaint under review"}},
+      {"read": "WalkerProfile", "on": "$wp", "as": "admin", "save": "r2", "check": [{"path": "$r2.state", "equals": "SUSPENDED"}]},
+      {"as": "admin", "do": "walkerProfileFlow.approve", "on": "$wp"},
+      {"read": "WalkerProfile", "on": "$wp", "as": "admin", "save": "r3", "check": [{"path": "$r3.state", "equals": "APPROVED"}]}
+    ],
+    "browser": true
+  },
+  {"id": "C26", "title": "Rejecting without a note", "rules": ["R23"], "actors": {"w": {"register": "walkerSignup"}, "admin": {"role": "ADMIN"}}, "steps": [
+    {"get": "me/walker-profile", "as": "w", "save": "wp"},
+    {"as": "admin", "do": "walkerProfileFlow.reject", "on": "$wp", "expect": "refused"},
+    {"as": "admin", "do": "walkerProfileFlow.reject", "on": "$wp", "with": {"note": "Incomplete application"}},
+    {"read": "WalkerProfile", "on": "$wp", "as": "admin", "save": "r", "check": [{"path": "$r.state", "equals": "REJECTED"}]},
+    {"as": "admin", "do": "walkerProfileFlow.approve", "on": "$wp", "expect": "refused"}
+  ]},
+  {
+    "id": "C1",
+    "title": "Priya books a 60-minute walk for Biscuit",
+    "rules": ["R2", "R7", "R8", "R9", "R10", "R11", "R16"],
+    "actors": {"o": {"role": "OWNER"}},
+    "steps": [
+      {
+        "as": "o",
+        "do": "bookWalk",
+        "with": {"dog": "ref:Dog:name=Biscuit", "walker": "ref:WalkerProfile:displayName=Freya Romero", "startsAt": "now+{n}d@09:00", "durationMinutes": 60, "pickupAddress": "1 Test Street"},
+        "save": "b"
+      },
+      {"read": "Booking", "on": "$b", "as": "o", "save": "row", "check": [
+        {"path": "$row.state", "equals": "REQUESTED"},
+        {"path": "$row.price", "equals": 19300},
+        {"path": "$row.platformFee", "equals": 2895}
+      ]},
+      {"list": "Payment", "query": {"booking": "$b.id"}, "as": "o", "save": "p", "check": [
+        {"path": "$p.total", "equals": 1},
+        {"path": "$p.data.0.amount", "equals": 19300},
+        {"path": "$p.data.0.walkerPayout", "equals": 16405},
+        {"path": "$p.data.0.state", "equals": "HELD"},
+        {"path": "$p.data.0.paidAt", "isNull": false}
+      ]}
+    ],
+    "browser": true
+  },
+  {"id": "C2", "title": "Shortest and longest walks are priced by length", "rules": ["R7", "R8", "R10"], "actors": {"o": {"role": "OWNER"}}, "steps": [
+    {
+      "as": "o",
+      "do": "bookWalk",
+      "with": {"dog": "ref:Dog:name=Biscuit", "walker": "ref:WalkerProfile:displayName=Freya Romero", "startsAt": "now+{n}d@09:00", "durationMinutes": 30, "pickupAddress": "1 Test Street"},
+      "save": "a"
+    },
+    {
+      "as": "o",
+      "do": "bookWalk",
+      "with": {"dog": "ref:Dog:name=Biscuit", "walker": "ref:WalkerProfile:displayName=Freya Romero", "startsAt": "now+{n}d@14:00", "durationMinutes": 90, "pickupAddress": "1 Test Street"},
+      "save": "c"
+    },
+    {"read": "Booking", "on": "$a", "as": "o", "save": "ra", "check": [
+      {"path": "$ra.price", "equals": 9650},
+      {"path": "$ra.platformFee", "equals": 1448}
+    ]},
+    {"read": "Booking", "on": "$c", "as": "o", "save": "rc", "check": [
+      {"path": "$rc.price", "equals": 28950},
+      {"path": "$rc.platformFee", "equals": 4343}
+    ]}
+  ]},
+  {"id": "C3", "title": "Walker awaiting approval can't be booked", "rules": ["R1"], "actors": {"o": {"role": "OWNER"}}, "steps": [
+    {
+      "as": "o",
+      "do": "bookWalk",
+      "with": {"dog": "ref:Dog:name=Biscuit", "walker": "ref:WalkerProfile:displayName=Tom Reeves", "startsAt": "now+{n}d@09:00", "durationMinutes": 60, "pickupAddress": "1 Test Street"},
+      "expect": "refused"
+    }
+  ]},
+  {"id": "C4", "title": "Owner can't book with someone else's dog", "rules": ["R2"], "actors": {"o": {"role": "OWNER"}}, "steps": [
+    {
+      "as": "o",
+      "do": "bookWalk",
+      "with": {"dog": "seed-dog-11", "walker": "ref:WalkerProfile:displayName=Freya Romero", "startsAt": "now+{n}d@09:00", "durationMinutes": 60, "pickupAddress": "1 Test Street"},
+      "expect": "refused"
+    }
+  ]},
+  {"id": "C5", "title": "Owner can't open another owner's booking", "rules": ["R3"], "actors": {"o": {"role": "OWNER"}}, "steps": [{"read": "Booking", "on": "seed-booking-2", "as": "o", "expect": 403}]},
+  {"id": "C7", "title": "Tom tries to accept an overlapping walk", "rules": ["R5"], "actors": {"o": {"role": "OWNER"}, "w": {"register": "walkerSignup"}}, "steps": [
+    {"get": "me/walker-profile", "as": "w", "save": "wp"},
+    {"as": "admin", "do": "walkerProfileFlow.approve", "on": "$wp"},
+    {
+      "as": "o",
+      "do": "bookWalk",
+      "with": {"dog": "ref:Dog:name=Biscuit", "walker": "$wp.id", "startsAt": "now+{n}d@12:00", "durationMinutes": 60, "pickupAddress": "1 Test Street"},
+      "save": "b1"
+    },
+    {
+      "as": "o",
+      "do": "bookWalk",
+      "with": {"dog": "ref:Dog:name=Murphy", "walker": "$wp.id", "startsAt": "now+{n}d@12:30", "durationMinutes": 30, "pickupAddress": "1 Test Street"},
+      "save": "b2"
+    },
+    {"as": "w", "do": "bookingFlow.accept", "on": "$b1"},
+    {"as": "w", "do": "bookingFlow.accept", "on": "$b2", "expect": "refused"},
+    {"read": "Booking", "on": "$b2", "as": "o", "save": "r", "check": [{"path": "$r.state", "equals": "REQUESTED"}]}
+  ]},
+  {"id": "C8", "title": "Back-to-back walks are allowed", "rules": ["R5"], "actors": {"o": {"role": "OWNER"}, "w": {"register": "walkerSignup"}}, "steps": [
+    {"get": "me/walker-profile", "as": "w", "save": "wp"},
+    {"as": "admin", "do": "walkerProfileFlow.approve", "on": "$wp"},
+    {
+      "as": "o",
+      "do": "bookWalk",
+      "with": {"dog": "ref:Dog:name=Biscuit", "walker": "$wp.id", "startsAt": "now+{n}d@12:00", "durationMinutes": 60, "pickupAddress": "1 Test Street"},
+      "save": "b1"
+    },
+    {
+      "as": "o",
+      "do": "bookWalk",
+      "with": {"dog": "ref:Dog:name=Murphy", "walker": "$wp.id", "startsAt": "now+{n}d@13:00", "durationMinutes": 30, "pickupAddress": "1 Test Street"},
+      "save": "b2"
+    },
+    {"as": "w", "do": "bookingFlow.accept", "on": "$b1"},
+    {"as": "w", "do": "bookingFlow.accept", "on": "$b2"},
+    {"read": "Booking", "on": "$b2", "as": "o", "save": "r", "check": [{"path": "$r.state", "equals": "ACCEPTED"}]}
+  ]},
+  {"id": "C11", "title": "Unsupported walk length", "rules": ["R10"], "actors": {"o": {"role": "OWNER"}}, "steps": [
+    {
+      "as": "o",
+      "do": "bookWalk",
+      "with": {"dog": "ref:Dog:name=Biscuit", "walker": "ref:WalkerProfile:displayName=Freya Romero", "startsAt": "now+{n}d@09:00", "durationMinutes": 45, "pickupAddress": "1 Test Street"},
+      "expect": "refused"
+    }
+  ]},
+  {"id": "C12", "title": "Booking a walk in the past", "rules": ["R11"], "actors": {"o": {"role": "OWNER"}}, "steps": [
+    {
+      "as": "o",
+      "do": "bookWalk",
+      "with": {"dog": "ref:Dog:name=Biscuit", "walker": "ref:WalkerProfile:displayName=Freya Romero", "startsAt": "now-1h", "durationMinutes": 60, "pickupAddress": "1 Test Street"},
+      "expect": "refused"
+    }
+  ]},
+  {"id": "C13", "title": "Reviewing a walk that isn't finished", "rules": ["R12"], "actors": {"p": {"role": "OWNER"}, "w": {"register": "walkerSignup"}, "o2": {"register": true}}, "steps": [
+    {"get": "me/walker-profile", "as": "w", "save": "wp"},
+    {"as": "admin", "do": "walkerProfileFlow.approve", "on": "$wp"},
+    {
+      "as": "p",
+      "do": "bookWalk",
+      "with": {"dog": "ref:Dog:name=Biscuit", "walker": "$wp.id", "startsAt": "now+{n}d@09:00", "durationMinutes": 60, "pickupAddress": "1 Test Street"},
+      "save": "b1"
+    },
+    {"as": "w", "do": "bookingFlow.accept", "on": "$b1"},
+    {"as": "p", "do": "reviewWalk", "on": "$b1", "with": {"rating": 5}, "expect": "refused"},
+    {
+      "as": "p",
+      "do": "bookWalk",
+      "with": {"dog": "ref:Dog:name=Biscuit", "walker": "$wp.id", "startsAt": "now+{n}d@13:00", "durationMinutes": 60, "pickupAddress": "1 Test Street"},
+      "save": "b2"
+    },
+    {"as": "w", "do": "bookingFlow.accept", "on": "$b2"},
+    {"as": "w", "do": "bookingFlow.startWalk", "on": "$b2"},
+    {"as": "w", "do": "bookingFlow.completeWalk", "on": "$b2"},
+    {"as": "o2", "do": "reviewWalk", "on": "$b2", "with": {"rating": 5}, "expect": 403},
+    {"list": "Review", "query": {"walker": "$wp.id"}, "as": "admin", "save": "rv", "check": [{"path": "$rv.total", "equals": 0}]}
+  ]},
+  {"id": "C6", "title": "Walker can't open another walker's booking", "rules": ["R4"], "actors": {"w": {"register": "walkerSignup"}}, "steps": [{"read": "Booking", "on": "seed-booking-2", "as": "w", "expect": 403}]},
+  {"id": "C14", "title": "Second review for the same walk", "rules": ["R13"], "actors": {"p": {"role": "OWNER"}, "w": {"register": "walkerSignup"}}, "steps": [
+    {"get": "me/walker-profile", "as": "w", "save": "wp"},
+    {"as": "admin", "do": "walkerProfileFlow.approve", "on": "$wp"},
+    {
+      "as": "p",
+      "do": "bookWalk",
+      "with": {"dog": "ref:Dog:name=Biscuit", "walker": "$wp.id", "startsAt": "now+{n}d@09:00", "durationMinutes": 60, "pickupAddress": "1 Test Street"},
+      "save": "b"
+    },
+    {"as": "w", "do": "bookingFlow.accept", "on": "$b"},
+    {"as": "w", "do": "bookingFlow.startWalk", "on": "$b"},
+    {"as": "w", "do": "bookingFlow.completeWalk", "on": "$b"},
+    {"as": "p", "do": "reviewWalk", "on": "$b", "with": {"rating": 5}},
+    {"as": "p", "do": "reviewWalk", "on": "$b", "with": {"rating": 1}, "expect": "refused"},
+    {"read": "WalkerProfile", "on": "$wp", "as": "admin", "save": "after", "check": [
+      {"path": "$after.averageRating", "equals": 5},
+      {"path": "$after.reviewCount", "equals": 1}
+    ]}
+  ]},
+  {"id": "C15", "title": "Rating out of range", "rules": ["R14"], "actors": {"p": {"role": "OWNER"}, "w": {"register": "walkerSignup"}}, "steps": [
+    {"get": "me/walker-profile", "as": "w", "save": "wp"},
+    {"as": "admin", "do": "walkerProfileFlow.approve", "on": "$wp"},
+    {
+      "as": "p",
+      "do": "bookWalk",
+      "with": {"dog": "ref:Dog:name=Biscuit", "walker": "$wp.id", "startsAt": "now+{n}d@09:00", "durationMinutes": 60, "pickupAddress": "1 Test Street"},
+      "save": "b1"
+    },
+    {"as": "w", "do": "bookingFlow.accept", "on": "$b1"},
+    {"as": "w", "do": "bookingFlow.startWalk", "on": "$b1"},
+    {"as": "w", "do": "bookingFlow.completeWalk", "on": "$b1"},
+    {
+      "as": "p",
+      "do": "bookWalk",
+      "with": {"dog": "ref:Dog:name=Biscuit", "walker": "$wp.id", "startsAt": "now+{n}d@13:00", "durationMinutes": 60, "pickupAddress": "1 Test Street"},
+      "save": "b2"
+    },
+    {"as": "w", "do": "bookingFlow.accept", "on": "$b2"},
+    {"as": "w", "do": "bookingFlow.startWalk", "on": "$b2"},
+    {"as": "w", "do": "bookingFlow.completeWalk", "on": "$b2"},
+    {"as": "p", "do": "reviewWalk", "on": "$b1", "with": {"rating": 0}, "expect": "refused"},
+    {"as": "p", "do": "reviewWalk", "on": "$b1", "with": {"rating": 6}, "expect": "refused"},
+    {"as": "p", "do": "reviewWalk", "on": "$b1", "with": {"rating": 3.5}, "expect": "refused"},
+    {"as": "p", "do": "reviewWalk", "on": "$b1", "with": {"rating": 1}},
+    {"as": "p", "do": "reviewWalk", "on": "$b2", "with": {"rating": 5}}
+  ]},
+  {
+    "id": "C16",
+    "title": "Average rating updates after each review",
+    "rules": ["R15", "R12"],
+    "actors": {"p": {"role": "OWNER"}, "w": {"register": "walkerSignup"}},
+    "steps": [
+      {"get": "me/walker-profile", "as": "w", "save": "wp"},
+      {"as": "admin", "do": "walkerProfileFlow.approve", "on": "$wp"},
+      {
+        "as": "p",
+        "do": "bookWalk",
+        "with": {"dog": "ref:Dog:name=Biscuit", "walker": "$wp.id", "startsAt": "now+{n}d@08:00", "durationMinutes": 60, "pickupAddress": "1 Test Street"},
+        "save": "b1"
+      },
+      {"as": "w", "do": "bookingFlow.accept", "on": "$b1"},
+      {"as": "w", "do": "bookingFlow.startWalk", "on": "$b1"},
+      {"as": "w", "do": "bookingFlow.completeWalk", "on": "$b1"},
+      {
+        "as": "p",
+        "do": "bookWalk",
+        "with": {"dog": "ref:Dog:name=Biscuit", "walker": "$wp.id", "startsAt": "now+{n}d@11:00", "durationMinutes": 60, "pickupAddress": "1 Test Street"},
+        "save": "b2"
+      },
+      {"as": "w", "do": "bookingFlow.accept", "on": "$b2"},
+      {"as": "w", "do": "bookingFlow.startWalk", "on": "$b2"},
+      {"as": "w", "do": "bookingFlow.completeWalk", "on": "$b2"},
+      {
+        "as": "p",
+        "do": "bookWalk",
+        "with": {"dog": "ref:Dog:name=Biscuit", "walker": "$wp.id", "startsAt": "now+{n}d@14:00", "durationMinutes": 60, "pickupAddress": "1 Test Street"},
+        "save": "b3"
+      },
+      {"as": "w", "do": "bookingFlow.accept", "on": "$b3"},
+      {"as": "w", "do": "bookingFlow.startWalk", "on": "$b3"},
+      {"as": "w", "do": "bookingFlow.completeWalk", "on": "$b3"},
+      {"as": "p", "do": "reviewWalk", "on": "$b1", "with": {"rating": 5}},
+      {"read": "WalkerProfile", "on": "$wp", "as": "admin", "save": "r1", "check": [
+        {"path": "$r1.averageRating", "equals": 5},
+        {"path": "$r1.reviewCount", "equals": 1}
+      ]},
+      {"as": "p", "do": "reviewWalk", "on": "$b2", "with": {"rating": 4}},
+      {"read": "WalkerProfile", "on": "$wp", "as": "admin", "save": "r2", "check": [
+        {"path": "$r2.averageRating", "equals": 4.5},
+        {"path": "$r2.reviewCount", "equals": 2}
+      ]},
+      {"as": "p", "do": "reviewWalk", "on": "$b3", "with": {"rating": 5}},
+      {"read": "WalkerProfile", "on": "$wp", "as": "admin", "save": "r3", "check": [
+        {"path": "$r3.averageRating", "equals": 4.7},
+        {"path": "$r3.reviewCount", "equals": 3}
+      ]}
+    ],
+    "browser": true
+  },
+  {
+    "id": "C18",
+    "title": "Walker declines a request",
+    "rules": ["R18", "R22", "R26"],
+    "actors": {"p": {"role": "OWNER"}, "w": {"register": "walkerSignup"}},
+    "steps": [
+      {"get": "me/walker-profile", "as": "w", "save": "wp"},
+      {"as": "admin", "do": "walkerProfileFlow.approve", "on": "$wp"},
+      {
+        "as": "p",
+        "do": "bookWalk",
+        "with": {"dog": "ref:Dog:name=Biscuit", "walker": "$wp.id", "startsAt": "now+{n}d@09:00", "durationMinutes": 60, "pickupAddress": "1 Test Street"},
+        "save": "b"
+      },
+      {"as": "w", "do": "bookingFlow.decline", "on": "$b", "with": {"note": "Away that day"}},
+      {"read": "Booking", "on": "$b", "as": "p", "save": "row", "check": [
+        {"path": "$row.state", "equals": "DECLINED"},
+        {"path": "$row.declineReason", "equals": "Away that day"}
+      ]},
+      {"list": "Payment", "query": {"booking": "$b.id"}, "as": "admin", "save": "pay", "check": [
+        {"path": "$pay.data.0.state", "equals": "REFUNDED"},
+        {"path": "$pay.data.0.amount", "equals": "$row.price"}
+      ]}
+    ],
+    "browser": true
+  },
+  {
+    "id": "C19",
+    "title": "Owner cancels an accepted walk",
+    "rules": ["R18", "R22"],
+    "actors": {"p": {"role": "OWNER"}, "w": {"register": "walkerSignup"}},
+    "steps": [
+      {"get": "me/walker-profile", "as": "w", "save": "wp"},
+      {"as": "admin", "do": "walkerProfileFlow.approve", "on": "$wp"},
+      {
+        "as": "p",
+        "do": "bookWalk",
+        "with": {"dog": "ref:Dog:name=Biscuit", "walker": "$wp.id", "startsAt": "now+{n}d@09:00", "durationMinutes": 60, "pickupAddress": "1 Test Street"},
+        "save": "b"
+      },
+      {"as": "w", "do": "bookingFlow.accept", "on": "$b"},
+      {"as": "p", "do": "bookingFlow.cancel", "on": "$b", "with": {"note": "Plans changed"}},
+      {"read": "Booking", "on": "$b", "as": "p", "save": "row", "check": [
+        {"path": "$row.state", "equals": "CANCELLED"},
+        {"path": "$row.cancelReason", "equals": "Plans changed"}
+      ]},
+      {"list": "Payment", "query": {"booking": "$b.id"}, "as": "admin", "save": "pay", "check": [
+        {"path": "$pay.data.0.state", "equals": "REFUNDED"},
+        {"path": "$pay.data.0.amount", "equals": "$row.price"}
+      ]}
+    ],
+    "browser": true
+  },
+  {"id": "C20", "title": "Cancelling a walk already under way", "rules": ["R22"], "actors": {"p": {"role": "OWNER"}, "w": {"register": "walkerSignup"}}, "steps": [
+    {"get": "me/walker-profile", "as": "w", "save": "wp"},
+    {"as": "admin", "do": "walkerProfileFlow.approve", "on": "$wp"},
+    {
+      "as": "p",
+      "do": "bookWalk",
+      "with": {"dog": "ref:Dog:name=Biscuit", "walker": "$wp.id", "startsAt": "now+{n}d@09:00", "durationMinutes": 60, "pickupAddress": "1 Test Street"},
+      "save": "b"
+    },
+    {"as": "w", "do": "bookingFlow.accept", "on": "$b"},
+    {"as": "w", "do": "bookingFlow.startWalk", "on": "$b"},
+    {"as": "p", "do": "bookingFlow.cancel", "on": "$b", "with": {"note": "Changed my mind"}, "expect": "refused"},
+    {"read": "Booking", "on": "$b", "as": "p", "save": "row", "check": [{"path": "$row.state", "equals": "IN_PROGRESS"}]},
+    {"list": "Payment", "query": {"booking": "$b.id"}, "as": "admin", "save": "pay", "check": [{"path": "$pay.data.0.state", "equals": "HELD"}]}
+  ]},
+  {"id": "C21", "title": "Cancelling or declining without a reason", "rules": ["R22"], "actors": {"p": {"role": "OWNER"}, "w": {"register": "walkerSignup"}}, "steps": [
+    {"get": "me/walker-profile", "as": "w", "save": "wp"},
+    {"as": "admin", "do": "walkerProfileFlow.approve", "on": "$wp"},
+    {
+      "as": "p",
+      "do": "bookWalk",
+      "with": {"dog": "ref:Dog:name=Biscuit", "walker": "$wp.id", "startsAt": "now+{n}d@09:00", "durationMinutes": 60, "pickupAddress": "1 Test Street"},
+      "save": "b"
+    },
+    {"as": "p", "do": "bookingFlow.cancel", "on": "$b", "with": {"note": ""}, "expect": "refused"},
+    {"as": "w", "do": "bookingFlow.decline", "on": "$b", "with": {"note": ""}, "expect": "refused"},
+    {"read": "Booking", "on": "$b", "as": "p", "save": "row", "check": [{"path": "$row.state", "equals": "REQUESTED"}]}
+  ]},
+  {"id": "C23", "title": "Only the booked walker moves the booking", "rules": ["R21"], "actors": {"p": {"role": "OWNER"}, "w": {"register": "walkerSignup"}, "w2": {"register": "walkerSignup"}}, "steps": [
+    {"get": "me/walker-profile", "as": "w", "save": "wp"},
+    {"as": "admin", "do": "walkerProfileFlow.approve", "on": "$wp"},
+    {"get": "me/walker-profile", "as": "w2", "save": "wp2"},
+    {"as": "admin", "do": "walkerProfileFlow.approve", "on": "$wp2"},
+    {
+      "as": "p",
+      "do": "bookWalk",
+      "with": {"dog": "ref:Dog:name=Biscuit", "walker": "$wp.id", "startsAt": "now+{n}d@09:00", "durationMinutes": 60, "pickupAddress": "1 Test Street"},
+      "save": "b"
+    },
+    {"as": "w2", "do": "bookingFlow.accept", "on": "$b", "expect": "refused"},
+    {"as": "p", "do": "bookingFlow.accept", "on": "$b", "expect": "refused"},
+    {"as": "w", "do": "bookingFlow.accept", "on": "$b"},
+    {"as": "w", "do": "bookingFlow.completeWalk", "on": "$b", "expect": "refused"},
+    {"read": "Booking", "on": "$b", "as": "p", "save": "row", "check": [{"path": "$row.state", "equals": "ACCEPTED"}]}
+  ]},
+  {
+    "id": "C24",
+    "title": "New walker gets approved",
+    "rules": ["R23", "R1", "R26"],
+    "actors": {"p": {"role": "OWNER"}, "w": {"register": "walkerSignup"}},
+    "steps": [
+      {"get": "me/walker-profile", "as": "w", "save": "wp", "check": [{"path": "$wp.state", "equals": "PENDING"}]},
+      {"as": "w", "do": "walkerProfileFlow.approve", "on": "$wp", "expect": 403},
+      {"as": "admin", "do": "walkerProfileFlow.approve", "on": "$wp"},
+      {"read": "WalkerProfile", "on": "$wp", "as": "admin", "save": "row", "check": [{"path": "$row.state", "equals": "APPROVED"}]},
+      {"list": "WalkerProfile", "query": {"id": "$wp.id"}, "as": "p", "save": "found", "check": [{"path": "$found.total", "equals": 1}]}
+    ],
+    "browser": true
+  },
+  {
+    "id": "C17",
+    "title": "Finished walk pays the walker",
+    "rules": ["R17", "R21", "R26"],
+    "actors": {"p": {"role": "OWNER"}, "w": {"register": "walkerSignup"}},
+    "steps": [
+      {"get": "me/walker-profile", "as": "w", "save": "wp"},
+      {"as": "admin", "do": "walkerProfileFlow.approve", "on": "$wp"},
+      {
+        "as": "p",
+        "do": "bookWalk",
+        "with": {"dog": "ref:Dog:name=Biscuit", "walker": "$wp.id", "startsAt": "now+{n}d@09:00", "durationMinutes": 60, "pickupAddress": "1 Test Street"},
+        "save": "b"
+      },
+      {"as": "w", "do": "bookingFlow.accept", "on": "$b"},
+      {"as": "w", "do": "bookingFlow.startWalk", "on": "$b"},
+      {"as": "w", "do": "bookingFlow.completeWalk", "on": "$b"},
+      {"read": "Booking", "on": "$b", "as": "p", "save": "row", "check": [
+        {"path": "$row.state", "equals": "COMPLETED"},
+        {"path": "$row.price", "equals": "$wp.ratePerHour"}
+      ]},
+      {"list": "Payment", "query": {"booking": "$b.id"}, "as": "admin", "save": "pay", "check": [
+        {"path": "$pay.total", "equals": 1},
+        {"path": "$pay.data.0.state", "equals": "RELEASED"},
+        {"path": "$pay.data.0.amount", "equals": "$row.price"},
+        {"path": "$pay.data.0.walkerPayout", "gt": 0}
+      ]}
+    ],
+    "browser": true
+  },
+  {"id": "C30", "title": "Admin settles a dispute by hand", "rules": ["R19", "R29"], "actors": {"admin": {"role": "ADMIN"}, "o": {"role": "OWNER"}, "w": {"register": "walkerSignup"}}, "steps": [
+    {"get": "me/owner", "as": "o", "save": "or"},
+    {"list": "Dog", "query": {"limit": 1}, "as": "o", "save": "dogs"},
+    {"get": "me/walker-profile", "as": "w", "save": "wp"},
+    {"as": "admin", "do": "walkerProfileFlow.approve", "on": "$wp"},
+    {
+      "as": "o",
+      "do": "bookWalk",
+      "with": {"dog": "$dogs.data.0.id", "walker": "$wp.id", "startsAt": "now+{n}d@10:00", "durationMinutes": 60, "pickupAddress": "1 Test Street"},
+      "save": "b"
+    },
+    {"as": "w", "do": "bookingFlow.accept", "on": "$b"},
+    {"list": "Payment", "query": {"booking": "$b.id"}, "as": "admin", "save": "pays", "check": [
+      {"path": "$pays.total", "equals": 1},
+      {"path": "$pays.data.0.state", "equals": "HELD"}
+    ]},
+    {"as": "o", "do": "paymentFlow.release", "on": "$pays.data.0", "expect": 403},
+    {"as": "o", "do": "paymentFlow.refund", "on": "$pays.data.0", "with": {"note": "I want my money back"}, "expect": 403},
+    {"as": "w", "do": "paymentFlow.release", "on": "$pays.data.0", "expect": 403},
+    {"as": "w", "do": "paymentFlow.refund", "on": "$pays.data.0", "with": {"note": "refund"}, "expect": 403},
+    {"as": "admin", "do": "paymentFlow.refund", "on": "$pays.data.0", "with": {}, "expect": "refused"},
+    {"as": "admin", "do": "paymentFlow.refund", "on": "$pays.data.0", "with": {"note": "Dispute settled in the owner's favour"}},
+    {"read": "Payment", "on": "$pays.data.0", "as": "admin", "save": "pay", "check": [{"path": "$pay.state", "equals": "REFUNDED"}]},
+    {"as": "admin", "do": "paymentFlow.release", "on": "$pays.data.0", "expect": "refused"}
+  ]},
+  {"id": "C10", "title": "Owner can't set their own price", "rules": ["R7"], "actors": {"o": {"role": "OWNER"}}, "steps": [
+    {
+      "as": "o",
+      "do": "bookWalk",
+      "with": {"dog": "ref:Dog:name=Biscuit", "walker": "ref:WalkerProfile:displayName=Freya Romero", "startsAt": "now+{n}d@10:00", "durationMinutes": 60, "pickupAddress": "1 Test Street"},
+      "save": "b"
+    },
+    {"read": "Booking", "on": "$b", "as": "o", "save": "row", "check": [
+      {"path": "$row.price", "equals": 19300},
+      {"path": "$row.platformFee", "equals": 2895}
+    ]}
+  ]}
+]}

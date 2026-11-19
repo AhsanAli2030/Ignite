@@ -1,0 +1,1265 @@
+{
+  "pages": [
+    {
+      "id": "sign-in",
+      "surface": "entry",
+      "path": "/",
+      "title": "Sign in",
+      "kind": "auth",
+      "about": "Sign in to Seedling Reserve with email and password; customers can follow the link to create an account.",
+      "map": {
+        "sections": [
+          {
+            "id": "sign-in-form",
+            "title": "Sign in",
+            "intent": "A customer, staff member or the owner signs in with email and password and lands on their own home.",
+            "shows": {
+              "entity": "CustomerProfile",
+              "fields": [
+                "email"
+              ]
+            }
+          },
+          {
+            "id": "new-customer",
+            "title": "New to Seedling Reserve?",
+            "intent": "A customer without an account follows the link to create one.",
+            "links": [
+              "sign-up"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sign-up",
+      "surface": "entry",
+      "path": "/join",
+      "title": "Create your account",
+      "kind": "auth",
+      "about": "Customers sign up with name, email, phone and password to start reserving plants.",
+      "map": {
+        "sections": [
+          {
+            "id": "your-details",
+            "title": "Create your account",
+            "intent": "A new customer enters their name, email, phone and a password to register and start reserving plants.",
+            "shows": {
+              "entity": "CustomerProfile",
+              "fields": [
+                "fullName",
+                "email",
+                "phone"
+              ],
+              "filter": "the new customer's own sign-up form; password is entered alongside"
+            },
+            "links": [
+              "sign-in",
+              "plant-catalog"
+            ]
+          },
+          {
+            "id": "have-account",
+            "title": "Already have an account?",
+            "intent": "A returning customer goes to sign in instead of registering again.",
+            "links": [
+              "sign-in"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "plant-catalog",
+      "surface": "shop",
+      "path": "/shop",
+      "title": "Plants in stock",
+      "roles": "CUSTOMER",
+      "kind": "list",
+      "entity": "Plant",
+      "about": "Customer home: browse listed plants by category as photo cards with price and live stock, search by name, open a plant and start a reservation with Reserve plants.",
+      "lead": "Everything the nursery has right now, ready to reserve for a pickup day.",
+      "empty": "No plants are listed at the moment. Check back soon.",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "find-plants",
+            "title": "Find a plant",
+            "intent": "Search plants by name and narrow by category before browsing.",
+            "shows": {
+              "entity": "Category",
+              "fields": [
+                "name"
+              ],
+              "filter": "all categories in display order, as filter tabs"
+            },
+            "links": []
+          },
+          {
+            "id": "plants-in-stock",
+            "title": "Plants in stock",
+            "intent": "Browse listed plants as photo cards with price and live stock, and open one to see more.",
+            "shows": {
+              "entity": "Plant",
+              "fields": [
+                "photo",
+                "name",
+                "latinName",
+                "category.name",
+                "potSize",
+                "price",
+                "stockOnHand"
+              ],
+              "filter": "listed plants, matching the search and chosen category, by name"
+            },
+            "links": [
+              "plant"
+            ]
+          },
+          {
+            "id": "start-reserving",
+            "title": "Reserve plants",
+            "intent": "Start a reservation by choosing a pickup day, then add plants from the catalog.",
+            "actions": [
+              "startReservation"
+            ],
+            "links": [
+              "reserve",
+              "my-reservations"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "plant",
+      "surface": "shop",
+      "path": "/shop/plants/[id]",
+      "title": "Plant",
+      "roles": "CUSTOMER",
+      "kind": "record",
+      "entity": "Plant",
+      "about": "One plant with photo, latin name, description, pot size, price and stock; button to add it to a reservation basket.",
+      "lead": "Photo, description, pot size, price and how many are in stock."
+    },
+    {
+      "id": "reserve",
+      "surface": "shop",
+      "path": "/shop/reserve",
+      "title": "Reserve plants",
+      "roles": "CUSTOMER",
+      "kind": "form",
+      "entity": "Reservation",
+      "about": "Step-by-step: pick one of the days the nursery has opened (startReservation), add plants and quantities with the Add a plant action checking stock, review the total, then Send reservation.",
+      "lead": "Choose an open pickup day, add plants and send your reservation.",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "pickup-day",
+            "title": "Choose your pickup day",
+            "intent": "Pick one of the days the nursery has opened and add an optional note to begin the reservation.",
+            "shows": {
+              "entity": "OpenDay",
+              "fields": [
+                "date",
+                "hours"
+              ],
+              "filter": "open days after today, soonest first"
+            },
+            "actions": [
+              "startReservation"
+            ]
+          },
+          {
+            "id": "add-plants",
+            "title": "Add plants",
+            "intent": "Choose listed plants and quantities; stock is checked as each is added.",
+            "shows": {
+              "entity": "Plant",
+              "fields": [
+                "photo",
+                "name",
+                "price",
+                "stockOnHand"
+              ],
+              "filter": "listed plants with stock, by name"
+            },
+            "actions": [
+              "addPlant"
+            ],
+            "links": [
+              "plant-catalog",
+              "plant"
+            ]
+          },
+          {
+            "id": "your-basket",
+            "title": "Your reservation",
+            "intent": "Review the plants added, their quantities and the total before sending.",
+            "shows": {
+              "entity": "ReservationLine",
+              "fields": [
+                "plant.name",
+                "quantity",
+                "unitPrice",
+                "lineTotal",
+                "reservation.total"
+              ],
+              "filter": "lines of this reservation"
+            }
+          },
+          {
+            "id": "send",
+            "title": "Send reservation",
+            "intent": "Check the pickup day and total, then send the reservation to the nursery; at least one plant is needed. Payment is at pickup.",
+            "shows": {
+              "entity": "Reservation",
+              "fields": [
+                "pickupDate",
+                "note",
+                "total"
+              ],
+              "filter": "this draft reservation"
+            },
+            "actions": [
+              "submit",
+              "cancel"
+            ],
+            "links": [
+              "my-reservation",
+              "my-reservations"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "my-reservations",
+      "surface": "shop",
+      "path": "/shop/reservations",
+      "title": "My reservations",
+      "roles": "CUSTOMER",
+      "kind": "list",
+      "entity": "Reservation",
+      "about": "The customer's own reservations with pickup day, total and status, newest first.",
+      "lead": "Your reservations and where each one has got to.",
+      "empty": "You have not reserved anything yet. Browse the plants to start."
+    },
+    {
+      "id": "my-reservation",
+      "surface": "shop",
+      "path": "/shop/reservations/[id]",
+      "title": "Reservation",
+      "roles": "CUSTOMER",
+      "kind": "record",
+      "entity": "Reservation",
+      "about": "One of the customer's reservations with its plants, total, pickup day, progress through the stages, and Send reservation or Cancel buttons while allowed.",
+      "lead": "Your plants, total and pickup day."
+    },
+    {
+      "id": "customer-inbox",
+      "surface": "shop",
+      "path": "/shop/notifications",
+      "title": "Notifications",
+      "roles": "CUSTOMER",
+      "kind": "inbox",
+      "about": "Messages when a reservation is confirmed, ready to collect, cancelled or not collected."
+    },
+    {
+      "id": "customer-profile",
+      "surface": "shop",
+      "path": "/shop/profile",
+      "title": "Your details",
+      "roles": "CUSTOMER",
+      "kind": "settings",
+      "entity": "CustomerProfile",
+      "about": "Edit full name and phone; accountSettings (password, email, two-step sign-in, close account) and sessions.",
+      "lead": "Your name, phone and sign-in settings.",
+      "components": []
+    },
+    {
+      "id": "owner-dashboard",
+      "surface": "desk",
+      "path": "/desk/today",
+      "title": "Today at the nursery",
+      "roles": "OWNER",
+      "kind": "dashboard",
+      "about": "Owner home: reservations waiting for confirmation, reservations ready for collection today, and takings this week and this month from collected reservations.",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "waiting-for-confirmation",
+            "title": "Waiting for confirmation",
+            "intent": "See reservations customers have sent that nobody has confirmed yet, and confirm them or open one.",
+            "shows": {
+              "entity": "Reservation",
+              "fields": [
+                "reference",
+                "customer.fullName",
+                "pickupDate",
+                "total",
+                "requestedAt"
+              ],
+              "filter": "reservations in the Requested state, oldest request first"
+            },
+            "actions": [
+              "confirm"
+            ],
+            "links": [
+              "reservation",
+              "reservations"
+            ]
+          },
+          {
+            "id": "ready-today",
+            "title": "Ready for collection today",
+            "intent": "See reservations ready to hand over with a pickup day of today, and mark them collected when the customer arrives.",
+            "shows": {
+              "entity": "Reservation",
+              "fields": [
+                "reference",
+                "customer.fullName",
+                "pickupDate",
+                "total",
+                "readyAt"
+              ],
+              "filter": "reservations in the Ready state with pickup day today, by reference"
+            },
+            "actions": [
+              "collect"
+            ],
+            "links": [
+              "reservation",
+              "reservation-board"
+            ]
+          },
+          {
+            "id": "takings-summary",
+            "title": "Takings this week and this month",
+            "intent": "Read what the nursery has taken from collected reservations this week and this month.",
+            "shows": {
+              "entity": "Reservation",
+              "fields": [
+                "total",
+                "paymentMethod",
+                "collectedAt"
+              ],
+              "filter": "reservations in the Collected state, collected this week and this month"
+            },
+            "links": [
+              "takings"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "reservation-board",
+      "surface": "desk",
+      "path": "/desk/queue",
+      "title": "Reservation queue",
+      "roles": "OWNER|STAFF",
+      "kind": "home",
+      "about": "Kanban board of reservations in columns Requested, Confirmed and Ready with pickup days; staff confirm, mark ready and mark collected (choosing cash or card) from the cards.",
+      "custom": true,
+      "components": [
+        "kanban"
+      ],
+      "map": {
+        "sections": [
+          {
+            "id": "requested-column",
+            "title": "Requested",
+            "intent": "New reservations sent by customers; staff confirm them from the card.",
+            "shows": {
+              "entity": "Reservation",
+              "fields": [
+                "reference",
+                "customer.fullName",
+                "pickupDate",
+                "total",
+                "requestedAt"
+              ],
+              "filter": "reservations in the Requested state, by pickup day then request time"
+            },
+            "actions": [
+              "confirm",
+              "cancel"
+            ],
+            "links": [
+              "reservation"
+            ]
+          },
+          {
+            "id": "confirmed-column",
+            "title": "Confirmed",
+            "intent": "Confirmed reservations to gather and prepare; mark them ready once picked.",
+            "shows": {
+              "entity": "Reservation",
+              "fields": [
+                "reference",
+                "customer.fullName",
+                "pickupDate",
+                "total",
+                "confirmedAt"
+              ],
+              "filter": "reservations in the Confirmed state, by pickup day"
+            },
+            "actions": [
+              "markReady",
+              "cancel"
+            ],
+            "links": [
+              "reservation",
+              "picking"
+            ]
+          },
+          {
+            "id": "ready-column",
+            "title": "Ready",
+            "intent": "Reservations waiting for the customer; mark collected choosing cash or card.",
+            "shows": {
+              "entity": "Reservation",
+              "fields": [
+                "reference",
+                "customer.fullName",
+                "pickupDate",
+                "total",
+                "readyAt"
+              ],
+              "filter": "reservations in the Ready state, by pickup day"
+            },
+            "actions": [
+              "collect",
+              "cancel"
+            ],
+            "links": [
+              "reservation"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "reservations",
+      "surface": "desk",
+      "path": "/desk/reservations",
+      "title": "All reservations",
+      "roles": "OWNER|STAFF",
+      "kind": "list",
+      "entity": "Reservation",
+      "about": "Every reservation; search by customer or reference, filter by state and pickup day, open one.",
+      "lead": "Every reservation, newest first.",
+      "empty": "No reservations yet. They appear here once customers send them."
+    },
+    {
+      "id": "reservation",
+      "surface": "desk",
+      "path": "/desk/reservations/[id]",
+      "title": "Reservation",
+      "roles": "OWNER|STAFF",
+      "kind": "record",
+      "entity": "Reservation",
+      "about": "One reservation with customer, plants, total, pickup day, note, timeline and buttons Confirm, Mark ready, Mark collected, Mark not collected and Cancel.",
+      "lead": "The plants, total, pickup day and next step."
+    },
+    {
+      "id": "picking",
+      "surface": "desk",
+      "path": "/desk/picking",
+      "title": "Reserved plants",
+      "roles": "OWNER|STAFF",
+      "kind": "list",
+      "entity": "ReservationLine",
+      "about": "Reserved plant lines with plant, quantity, reservation and pickup day, to gather orders.",
+      "lead": "Plants reserved across reservations, for picking.",
+      "empty": "Nothing is reserved right now."
+    },
+    {
+      "id": "picking-line",
+      "surface": "desk",
+      "path": "/desk/picking/[id]",
+      "title": "Reserved plant",
+      "roles": "OWNER|STAFF",
+      "kind": "record",
+      "entity": "ReservationLine",
+      "about": "One reserved plant line: plant, quantity, unit price copied at reservation, line total and a link to the reservation.",
+      "lead": "One plant line and its reservation."
+    },
+    {
+      "id": "stock",
+      "surface": "desk",
+      "path": "/desk/stock",
+      "title": "Stock",
+      "roles": "OWNER|STAFF",
+      "kind": "list",
+      "entity": "Plant",
+      "about": "Every plant with stock count, price and listed state; filter by category; Adjust stock action on each row; add a plant.",
+      "lead": "Every plant with its stock count and price.",
+      "empty": "No plants yet. Add the first one."
+    },
+    {
+      "id": "plant-new",
+      "surface": "desk",
+      "path": "/desk/stock/new",
+      "title": "Add a plant",
+      "roles": "OWNER|STAFF",
+      "kind": "form",
+      "entity": "Plant",
+      "about": "Create a plant: name, latin name, category, description, photo, pot size, price and whether it is listed.",
+      "lead": "Add a plant to the nursery's range."
+    },
+    {
+      "id": "plant-detail",
+      "surface": "desk",
+      "path": "/desk/stock/[id]",
+      "title": "Plant",
+      "roles": "OWNER|STAFF",
+      "kind": "record",
+      "entity": "Plant",
+      "about": "One plant with photo, price (only the owner may edit), stock and stock history; Adjust stock button and edit.",
+      "lead": "Plant details, price, stock and its stock history."
+    },
+    {
+      "id": "stock-history",
+      "surface": "desk",
+      "path": "/desk/stock-history",
+      "title": "Stock history",
+      "roles": "OWNER|STAFF",
+      "kind": "list",
+      "entity": "StockAdjustment",
+      "about": "Log of every stock movement with plant, change, reason, note and time; filter by reason.",
+      "lead": "Every change to stock.",
+      "empty": "No stock changes yet."
+    },
+    {
+      "id": "stock-movement",
+      "surface": "desk",
+      "path": "/desk/stock-history/[id]",
+      "title": "Stock movement",
+      "roles": "OWNER|STAFF",
+      "kind": "record",
+      "entity": "StockAdjustment",
+      "about": "One stock movement: plant, change, reason, note and when.",
+      "lead": "One change to a plant's stock."
+    },
+    {
+      "id": "categories",
+      "surface": "desk",
+      "path": "/desk/categories",
+      "title": "Categories",
+      "roles": "OWNER|STAFF",
+      "kind": "list",
+      "entity": "Category",
+      "about": "Plant categories in display order with description; add and edit.",
+      "lead": "The groups plants are shown under.",
+      "empty": "No categories yet. Add herbs, shrubs and so on."
+    },
+    {
+      "id": "category-new",
+      "surface": "desk",
+      "path": "/desk/categories/new",
+      "title": "Add a category",
+      "roles": "OWNER|STAFF",
+      "kind": "form",
+      "entity": "Category",
+      "about": "Create a category with name, description and order.",
+      "lead": "A new group of plants."
+    },
+    {
+      "id": "customers",
+      "surface": "desk",
+      "path": "/desk/customers",
+      "title": "Customers",
+      "roles": "OWNER|STAFF",
+      "kind": "list",
+      "entity": "CustomerProfile",
+      "about": "Customers with reference, name, email and phone; search by name or email.",
+      "lead": "People who have signed up to reserve.",
+      "empty": "No customers have signed up yet."
+    },
+    {
+      "id": "customer",
+      "surface": "desk",
+      "path": "/desk/customers/[id]",
+      "title": "Customer",
+      "roles": "OWNER|STAFF",
+      "kind": "record",
+      "entity": "CustomerProfile",
+      "about": "One customer with contact details and a list of their reservations.",
+      "lead": "Contact details and their reservations."
+    },
+    {
+      "id": "pickup-days",
+      "surface": "desk",
+      "path": "/desk/pickup-days",
+      "title": "Pickup days",
+      "roles": "OWNER|STAFF",
+      "kind": "list",
+      "entity": "OpenDay",
+      "about": "Days open for collection with hours; the owner opens, closes and edits days.",
+      "lead": "The days customers can collect.",
+      "empty": "No pickup days are open. Open a day so customers can reserve."
+    },
+    {
+      "id": "pickup-day-new",
+      "surface": "desk",
+      "path": "/desk/pickup-days/new",
+      "title": "Open a pickup day",
+      "roles": "OWNER",
+      "kind": "form",
+      "entity": "OpenDay",
+      "about": "Owner creates a pickup day: date, open flag and collection hours.",
+      "lead": "Open a day for collection."
+    },
+    {
+      "id": "takings",
+      "surface": "desk",
+      "path": "/desk/takings",
+      "title": "Takings",
+      "roles": "OWNER",
+      "kind": "dashboard",
+      "about": "Totals of collected reservations by day, week and month split cash and card; reservations by state; most reserved plants; plants low in stock.",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "takings-by-period",
+            "title": "Takings",
+            "intent": "The owner reads what has been taken from collected reservations, by day, and sees how much came in by cash and by card.",
+            "shows": {
+              "entity": "Reservation",
+              "fields": [
+                "reference",
+                "collectedAt",
+                "paymentMethod",
+                "total",
+                "customer.fullName"
+              ],
+              "filter": "reservations in the Collected state, most recently collected first, grouped by day, week and month, split cash and card"
+            },
+            "links": [
+              "reservation"
+            ]
+          },
+          {
+            "id": "reservations-by-state",
+            "title": "Reservations by state",
+            "intent": "The owner sees how many reservations sit in each stage of the lifecycle, and opens the list to look closer.",
+            "shows": {
+              "entity": "Reservation",
+              "fields": [
+                "reference",
+                "customer.fullName",
+                "pickupDate",
+                "total"
+              ],
+              "filter": "all reservations counted by state: Requested, Confirmed, Ready, Collected, Cancelled, Lapsed"
+            },
+            "links": [
+              "reservations"
+            ]
+          },
+          {
+            "id": "most-reserved-plants",
+            "title": "Most reserved plants",
+            "intent": "The owner sees which plants customers reserve most, to know what to grow and stock.",
+            "shows": {
+              "entity": "ReservationLine",
+              "fields": [
+                "plant.name",
+                "quantity",
+                "lineTotal"
+              ],
+              "filter": "lines on sent reservations, totalled per plant, highest quantity first"
+            },
+            "links": [
+              "plant-detail"
+            ]
+          },
+          {
+            "id": "low-stock",
+            "title": "Plants low in stock",
+            "intent": "The owner spots listed plants running short and goes to restock them.",
+            "shows": {
+              "entity": "Plant",
+              "fields": [
+                "name",
+                "category.name",
+                "stockOnHand",
+                "price",
+                "listed"
+              ],
+              "filter": "listed plants with the lowest stock on hand, lowest first"
+            },
+            "actions": [
+              "adjustStock"
+            ],
+            "links": [
+              "plant-detail",
+              "stock"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "desk-inbox",
+      "surface": "desk",
+      "path": "/desk/notifications",
+      "title": "Notifications",
+      "roles": "OWNER|STAFF",
+      "kind": "inbox",
+      "about": "New reservations sent by customers and other alerts."
+    },
+    {
+      "id": "desk-profile",
+      "surface": "desk",
+      "path": "/desk/profile",
+      "title": "Your settings",
+      "roles": "OWNER|STAFF",
+      "kind": "settings",
+      "about": "accountSettings (password, email, two-step sign-in, close account) and sessions.",
+      "lead": "Your sign-in and account settings.",
+      "map": {
+        "sections": [
+          {
+            "id": "account-settings",
+            "title": "Your account",
+            "intent": "Staff or owner changes their password, email, two-step sign-in, or closes their account."
+          },
+          {
+            "id": "sessions",
+            "title": "Where you're signed in",
+            "intent": "See the devices and browsers signed in to this account and sign out any of them."
+          }
+        ]
+      }
+    },
+    {
+      "id": "people",
+      "surface": "desk",
+      "path": "/desk/people",
+      "title": "People",
+      "roles": "OWNER",
+      "kind": "settings",
+      "about": "userAdmin: the owner sees accounts and invites the nursery staff.",
+      "lead": "Staff accounts and invitations.",
+      "map": {
+        "sections": [
+          {
+            "id": "accounts",
+            "title": "Accounts",
+            "intent": "The owner sees everyone with an account at the nursery, staff and customers, and checks who has access.",
+            "shows": {
+              "entity": "CustomerProfile",
+              "fields": [
+                "reference",
+                "fullName",
+                "email",
+                "phone"
+              ],
+              "filter": "all customer accounts, by name"
+            },
+            "links": [
+              "customers",
+              "customer"
+            ]
+          },
+          {
+            "id": "invite-staff",
+            "title": "Invite nursery staff",
+            "intent": "The owner invites the two nursery staff by email so they can sign in to the desk."
+          }
+        ]
+      }
+    }
+  ],
+  "surfaces": {
+    "entry": {
+      "layout": "storefront",
+      "access": "public",
+      "basePath": "/",
+      "home": "sign-in"
+    },
+    "shop": {
+      "layout": "account",
+      "access": "CUSTOMER",
+      "basePath": "/shop",
+      "home": "plant-catalog",
+      "menu": "shop"
+    },
+    "desk": {
+      "layout": "console",
+      "access": "OWNER|STAFF",
+      "basePath": "/desk",
+      "home": "reservation-board",
+      "menu": "desk"
+    }
+  },
+  "navbar": {
+    "notifications": {
+      "roles": "CUSTOMER",
+      "page": "customer-inbox"
+    },
+    "account": {
+      "signedOut": [
+        {
+          "label": "Sign in",
+          "page": "sign-in",
+          "icon": "Sprout"
+        }
+      ],
+      "byRole": {
+        "OWNER": [
+          {
+            "label": "Your settings",
+            "page": "desk-profile",
+            "icon": "KeyRound"
+          }
+        ],
+        "STAFF": [
+          {
+            "label": "Your settings",
+            "page": "desk-profile",
+            "icon": "Settings"
+          }
+        ],
+        "CUSTOMER": [
+          {
+            "label": "Your details",
+            "page": "customer-profile",
+            "icon": "Flower2"
+          }
+        ]
+      }
+    }
+  },
+  "footer": {
+    "note": "© Seedling Reserve"
+  },
+  "menus": {
+    "shop": [
+      {
+        "label": "Reserve",
+        "items": [
+          {
+            "label": "Plants in stock",
+            "page": "plant-catalog",
+            "icon": "Leaf"
+          },
+          {
+            "label": "Reserve plants",
+            "page": "reserve",
+            "icon": "ShoppingBasket"
+          },
+          {
+            "label": "My reservations",
+            "page": "my-reservations",
+            "icon": "CalendarCheck"
+          },
+          {
+            "label": "Notifications",
+            "page": "customer-inbox",
+            "icon": "Bell",
+            "badge": "unread"
+          }
+        ]
+      }
+    ],
+    "desk": [
+      {
+        "label": "Today",
+        "items": [
+          {
+            "label": "Today at the nursery",
+            "page": "owner-dashboard",
+            "icon": "Sun",
+            "roles": "OWNER"
+          },
+          {
+            "label": "Reservation queue",
+            "page": "reservation-board",
+            "icon": "Columns3",
+            "badge": {
+              "entity": "Reservation",
+              "states": [
+                "REQUESTED"
+              ]
+            }
+          },
+          {
+            "label": "All reservations",
+            "page": "reservations",
+            "icon": "ClipboardList"
+          },
+          {
+            "label": "Reserved plants",
+            "page": "picking",
+            "icon": "PackageCheck"
+          },
+          {
+            "label": "Notifications",
+            "page": "desk-inbox",
+            "icon": "Bell",
+            "badge": "unread"
+          }
+        ]
+      },
+      {
+        "label": "Plants",
+        "items": [
+          {
+            "label": "Stock",
+            "page": "stock",
+            "icon": "Sprout"
+          },
+          {
+            "label": "Stock history",
+            "page": "stock-history",
+            "icon": "History"
+          },
+          {
+            "label": "Categories",
+            "page": "categories",
+            "icon": "Tags"
+          }
+        ]
+      },
+      {
+        "label": "Nursery",
+        "items": [
+          {
+            "label": "Pickup days",
+            "page": "pickup-days",
+            "icon": "CalendarDays"
+          },
+          {
+            "label": "Customers",
+            "page": "customers",
+            "icon": "Users"
+          },
+          {
+            "label": "Takings",
+            "page": "takings",
+            "icon": "PoundSterling",
+            "roles": "OWNER"
+          },
+          {
+            "label": "People",
+            "page": "people",
+            "icon": "UserCog",
+            "roles": "OWNER"
+          }
+        ]
+      }
+    ]
+  },
+  "labels": {
+    "entities": {
+      "CustomerProfile": {
+        "name": "Customer",
+        "plural": "Customers",
+        "icon": "Users"
+      },
+      "Category": {
+        "name": "Category",
+        "plural": "Categories",
+        "icon": "Tags"
+      },
+      "Plant": {
+        "name": "Plant",
+        "plural": "Plants",
+        "icon": "Sprout"
+      },
+      "StockAdjustment": {
+        "name": "Stock movement",
+        "plural": "Stock movements",
+        "icon": "History"
+      },
+      "Reservation": {
+        "name": "Reservation",
+        "plural": "Reservations",
+        "icon": "CalendarCheck"
+      },
+      "ReservationLine": {
+        "name": "Reserved plant",
+        "plural": "Reserved plants",
+        "icon": "PackageCheck"
+      },
+      "OpenDay": {
+        "name": "Pickup day",
+        "plural": "Pickup days",
+        "icon": "CalendarDays"
+      }
+    },
+    "states": {
+      "reservationFlow": {
+        "DRAFT": {
+          "text": "Basket",
+          "tone": "muted",
+          "icon": "ShoppingBasket"
+        },
+        "REQUESTED": {
+          "text": "Requested",
+          "tone": "info",
+          "icon": "Send"
+        },
+        "CONFIRMED": {
+          "text": "Confirmed",
+          "tone": "primary",
+          "icon": "BadgeCheck"
+        },
+        "READY": {
+          "text": "Ready to collect",
+          "tone": "success",
+          "icon": "PackageCheck"
+        },
+        "COLLECTED": {
+          "text": "Collected",
+          "tone": "success",
+          "icon": "CheckCheck"
+        },
+        "CANCELLED": {
+          "text": "Cancelled",
+          "tone": "danger",
+          "icon": "Ban"
+        },
+        "LAPSED": {
+          "text": "Not collected",
+          "tone": "warning",
+          "icon": "Clock"
+        }
+      }
+    }
+  },
+  "auth": {
+    "signInPage": "sign-in",
+    "landing": {
+      "OWNER": "owner-dashboard",
+      "STAFF": "reservation-board",
+      "CUSTOMER": "plant-catalog"
+    },
+    "registerPage": "sign-up"
+  },
+  "entities": {
+    "CustomerProfile": {
+      "api": {
+        "list": "OWNER|STAFF",
+        "detail": "OWNER|STAFF|CUSTOMER",
+        "create": "OWNER|STAFF",
+        "update": "OWNER|STAFF|CUSTOMER",
+        "delete": "OWNER|STAFF"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "fullName",
+          "email",
+          "phone"
+        ],
+        "form": [
+          "user",
+          "fullName",
+          "email",
+          "phone"
+        ],
+        "search": [
+          "fullName",
+          "email"
+        ]
+      },
+      "detail": {
+        "include": {
+          "reservations": [
+            "reference",
+            "pickupDate",
+            "total",
+            "state"
+          ]
+        }
+      }
+    },
+    "Category": {
+      "api": {
+        "list": "OWNER|STAFF|CUSTOMER",
+        "detail": "OWNER|STAFF|CUSTOMER",
+        "create": "OWNER|STAFF",
+        "update": "OWNER|STAFF",
+        "delete": "OWNER|STAFF"
+      },
+      "ui": {
+        "list": [
+          "name",
+          "description",
+          "sortOrder"
+        ],
+        "form": [
+          "name",
+          "description",
+          "sortOrder"
+        ],
+        "search": [
+          "name"
+        ]
+      }
+    },
+    "Plant": {
+      "api": {
+        "list": "OWNER|STAFF|CUSTOMER",
+        "detail": "OWNER|STAFF|CUSTOMER",
+        "create": "OWNER|STAFF",
+        "update": "OWNER|STAFF",
+        "delete": "OWNER|STAFF"
+      },
+      "ui": {
+        "list": [
+          "photo",
+          "name",
+          "category",
+          "potSize",
+          "price",
+          "stockOnHand",
+          "listed"
+        ],
+        "form": [
+          "name",
+          "latinName",
+          "category",
+          "description",
+          "photo",
+          "potSize",
+          "price",
+          "listed"
+        ],
+        "search": [
+          "name",
+          "latinName"
+        ]
+      },
+      "detail": {
+        "include": {
+          "adjustments": [
+            "change",
+            "reason",
+            "note",
+            "at"
+          ]
+        }
+      }
+    },
+    "StockAdjustment": {
+      "api": {
+        "list": "OWNER|STAFF",
+        "detail": "OWNER|STAFF",
+        "create": "OWNER|STAFF",
+        "update": "OWNER|STAFF",
+        "delete": "OWNER|STAFF"
+      },
+      "ui": {
+        "list": [
+          "at",
+          "plant",
+          "change",
+          "reason",
+          "note"
+        ],
+        "form": [
+          "plant",
+          "change",
+          "reason",
+          "note"
+        ],
+        "search": [
+          "note"
+        ],
+        "dateField": "at"
+      }
+    },
+    "Reservation": {
+      "api": {
+        "list": "OWNER|STAFF|CUSTOMER",
+        "detail": "OWNER|STAFF|CUSTOMER",
+        "update": "CUSTOMER",
+        "delete": "CUSTOMER"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "customer",
+          "pickupDate",
+          "total",
+          "state"
+        ],
+        "form": [
+          "pickupDate",
+          "note"
+        ],
+        "search": [
+          "reference"
+        ],
+        "dateField": "pickupDate"
+      },
+      "detail": {
+        "include": {
+          "lines": [
+            "plant",
+            "quantity",
+            "unitPrice",
+            "lineTotal"
+          ]
+        }
+      }
+    },
+    "ReservationLine": {
+      "api": {
+        "list": "OWNER|STAFF",
+        "detail": "OWNER|STAFF",
+        "create": "OWNER|STAFF",
+        "update": "OWNER|STAFF",
+        "delete": "OWNER|STAFF"
+      },
+      "ui": {
+        "list": [
+          "reservation",
+          "plant",
+          "quantity",
+          "unitPrice",
+          "lineTotal"
+        ],
+        "form": [
+          "reservation",
+          "plant",
+          "quantity"
+        ],
+        "search": []
+      }
+    },
+    "OpenDay": {
+      "api": {
+        "list": "OWNER|STAFF|CUSTOMER",
+        "detail": "OWNER|STAFF|CUSTOMER",
+        "create": "OWNER",
+        "update": "OWNER",
+        "delete": "OWNER"
+      },
+      "ui": {
+        "list": [
+          "date",
+          "isOpen",
+          "hours"
+        ],
+        "form": [
+          "date",
+          "isOpen",
+          "hours"
+        ],
+        "search": [],
+        "dateField": "date"
+      }
+    }
+  }
+}

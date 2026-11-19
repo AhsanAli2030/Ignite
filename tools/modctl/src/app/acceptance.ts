@@ -84,7 +84,19 @@ export function checkAcceptance(model: AppModel, d: Diagnostics): void {
       if (s.do === 'register' || s.do === 'timers' || s.do.startsWith('register:')) return;
       const entity = /^(create|update):(.+)$/.exec(s.do)?.[2];
       if (entity) {
-        if (!model.entity.has(entity)) d.error(`${where}/do`, `unknown entity "${entity}"${suggest(entity, model.entity.keys())}`);
+        const e = model.entity.get(entity);
+        if (!e) d.error(`${where}/do`, `unknown entity "${entity}"${suggest(entity, model.entity.keys())}`);
+        // a new row needs every value its form requires: what the server fills (a stamp, a number, a slug, the owner
+        // link of whoever makes it) aside
+        else if (s.do.startsWith('create:') && !isRefusal(s.expect)) {
+          const principals = new Set((model.scopes ?? []).map((x) => x.principal));
+          const missing = e.fields.filter((f) =>
+            !f.optional && f.default === undefined && !f.dynamicDefault && !f.system && !f.derived && !f.many &&
+            f.kind !== 'slug' && f.kind !== 'code' && f.type !== 'boolean' &&
+            !(f.type === 'relation' && (f.target === 'User' || principals.has(f.target ?? ''))) &&
+            s.with?.[f.name] === undefined && (f.fk === undefined || s.with?.[f.fk] === undefined));
+          if (missing.length) d.error(`${where}/with`, `${s.do} needs ${missing.map((f) => `"${f.name}"`).join(', ')} (a new ${entity} can't be made without ${missing.length === 1 ? 'it' : 'them'})`);
+        }
         return;
       }
       if (s.do.includes('.')) {
@@ -95,6 +107,11 @@ export function checkAcceptance(model: AppModel, d: Diagnostics): void {
         else if (!t && model.procedure.has(action)) d.error(`${where}/do`, `"${action}" is a procedure: write it alone, as "${action}"`);
         else if (!t) d.error(`${where}/do`, `${wf} has no action "${action}"${suggest(action, w.transition.keys())}`);
         else {
+          // a demo row is shared by every case, and the cases before this one move it too: its state is whatever they
+          // left, never what this case expects. A move acts on a row the case made itself
+          if (s.on && !s.on.startsWith('$')) {
+            d.behaviour(`${where}/on`, 'shared-demo-row', `${s.do} acts on ${s.on}, a demo row every case shares (others move it too, so its state isn't what this case expects): make the row in this case first ("do": "create:${w.subject}", "save": "<name>"; add what it needs the same way) and act on "$<name>"`);
+          }
           needs(s, t.input as Record<string, { required?: boolean }>, true, s.do, where);
           if (t.note === 'required' && s.with?.note === undefined && !isRefusal(s.expect)) d.error(`${where}/with`, `${s.do} needs a note: put "note" in "with"`);
         }

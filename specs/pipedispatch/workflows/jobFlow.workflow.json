@@ -1,0 +1,507 @@
+{
+  "kind": "stateMachine",
+  "name": "jobFlow",
+  "label": "Job",
+  "subject": "Job",
+  "initial": "NEW",
+  "states": [
+    "NEW",
+    "ASSIGNED",
+    "ON_SITE",
+    "COMPLETED",
+    "INVOICED",
+    "PAID",
+    "CANCELLED"
+  ],
+  "final": [
+    "PAID",
+    "CANCELLED"
+  ],
+  "transitions": [
+    {
+      "action": "assign",
+      "label": "Assign plumber",
+      "from": "NEW",
+      "to": "ASSIGNED",
+      "roles": "OFFICE",
+      "pre": {
+        "requireFields": [
+          "plumber",
+          "slotStart",
+          "slotEnd"
+        ],
+        "where": [
+          {
+            "test": {
+              "$row.slotEnd": {
+                "gt": "$row.slotStart"
+              }
+            },
+            "message": "The slot must end after it starts."
+          },
+          {
+            "test": {
+              "$row.plumber.active": true
+            },
+            "message": "That plumber is not active."
+          }
+        ]
+      },
+      "effects": [
+        {
+          "set": {
+            "assignedAt": "$now"
+          }
+        },
+        {
+          "find": "Job",
+          "where": {
+            "plumber": "$row.plumber",
+            "id": {
+              "ne": "$row.id"
+            },
+            "state": [
+              "ASSIGNED",
+              "ON_SITE"
+            ],
+            "slotStart": {
+              "lt": "$row.slotEnd"
+            },
+            "slotEnd": {
+              "gt": "$row.slotStart"
+            }
+          },
+          "as": "clash",
+          "require": false
+        },
+        {
+          "if": {
+            "$clash.id": {
+              "isNull": false
+            }
+          },
+          "then": [
+            {
+              "notify": {
+                "to": {
+                  "roles": [
+                    "OFFICE"
+                  ]
+                },
+                "title": "Overlap: {$clash.reference} clashes with {reference}",
+                "body": "The plumber has two jobs in overlapping slots.",
+                "kind": "warnings"
+              }
+            }
+          ]
+        },
+        {
+          "notify": {
+            "to": "$row.plumber.user",
+            "title": "New job {reference} assigned",
+            "body": "{address}",
+            "kind": "jobs"
+          }
+        }
+      ],
+      "implements": [
+        "R1",
+        "R4",
+        "R5",
+        "R7",
+        "R8",
+        "R20"
+      ]
+    },
+    {
+      "action": "reassign",
+      "label": "Reassign",
+      "from": "ASSIGNED",
+      "to": "ASSIGNED",
+      "roles": "OFFICE",
+      "pre": {
+        "requireFields": [
+          "plumber",
+          "slotStart",
+          "slotEnd"
+        ],
+        "where": [
+          {
+            "test": {
+              "$row.slotEnd": {
+                "gt": "$row.slotStart"
+              }
+            },
+            "message": "The slot must end after it starts."
+          },
+          {
+            "test": {
+              "$row.plumber.active": true
+            },
+            "message": "That plumber is not active."
+          }
+        ]
+      },
+      "effects": [
+        {
+          "set": {
+            "assignedAt": "$now"
+          }
+        },
+        {
+          "find": "Job",
+          "where": {
+            "plumber": "$row.plumber",
+            "id": {
+              "ne": "$row.id"
+            },
+            "state": [
+              "ASSIGNED",
+              "ON_SITE"
+            ],
+            "slotStart": {
+              "lt": "$row.slotEnd"
+            },
+            "slotEnd": {
+              "gt": "$row.slotStart"
+            }
+          },
+          "as": "clash",
+          "require": false
+        },
+        {
+          "if": {
+            "$clash.id": {
+              "isNull": false
+            }
+          },
+          "then": [
+            {
+              "notify": {
+                "to": {
+                  "roles": [
+                    "OFFICE"
+                  ]
+                },
+                "title": "Overlap: {$clash.reference} clashes with {reference}",
+                "body": "The plumber has two jobs in overlapping slots.",
+                "kind": "warnings"
+              }
+            }
+          ]
+        },
+        {
+          "notify": {
+            "to": "$row.plumber.user",
+            "title": "Job {reference} assigned to you",
+            "body": "{address}",
+            "kind": "jobs"
+          }
+        }
+      ],
+      "implements": [
+        "R1",
+        "R4",
+        "R5",
+        "R7",
+        "R8",
+        "R20"
+      ]
+    },
+    {
+      "action": "arrive",
+      "label": "Mark arrived",
+      "from": "ASSIGNED",
+      "to": "ON_SITE",
+      "roles": "PLUMBER",
+      "pre": {
+        "where": [
+          {
+            "test": {
+              "$row.plumber.user": "$actor.id"
+            },
+            "message": "Only the assigned plumber can do this."
+          }
+        ]
+      },
+      "effects": [
+        {
+          "set": {
+            "arrivedAt": "$now"
+          }
+        }
+      ],
+      "implements": [
+        "R3",
+        "R19"
+      ]
+    },
+    {
+      "action": "complete",
+      "label": "Complete job",
+      "from": "ON_SITE",
+      "to": "COMPLETED",
+      "roles": "PLUMBER",
+      "pre": {
+        "requireFields": [
+          "hoursWorked",
+          "customerSignature"
+        ],
+        "where": [
+          {
+            "test": {
+              "$row.plumber.user": "$actor.id"
+            },
+            "message": "Only the assigned plumber can do this."
+          },
+          {
+            "test": {
+              "$row.hoursWorked": {
+                "gt": 0,
+                "lte": 24
+              }
+            },
+            "message": "Hours worked must be more than 0 and at most 24."
+          }
+        ]
+      },
+      "effects": [
+        {
+          "set": {
+            "completedAt": "$now"
+          }
+        },
+        {
+          "notify": {
+            "to": {
+              "roles": [
+                "OFFICE"
+              ]
+            },
+            "title": "Job {reference} completed",
+            "body": "Ready to invoice.",
+            "kind": "jobs"
+          }
+        }
+      ],
+      "implements": [
+        "R3",
+        "R6",
+        "R19",
+        "R20"
+      ]
+    },
+    {
+      "action": "invoice",
+      "label": "Create invoice",
+      "from": "COMPLETED",
+      "to": "INVOICED",
+      "roles": "OFFICE",
+      "pre": {
+        "notExists": [
+          {
+            "entity": "Invoice",
+            "where": {
+              "job": "$row.id"
+            },
+            "message": "This job already has an invoice."
+          }
+        ]
+      },
+      "effects": [
+        {
+          "set": {
+            "invoicedAt": "$now"
+          }
+        },
+        {
+          "create": "Invoice",
+          "data": {
+            "job": "$row.id",
+            "hours": "$row.hoursWorked",
+            "labour": {
+              "round": [
+                {
+                  "mul": [
+                    "$row.hoursWorked",
+                    6500
+                  ]
+                },
+                0
+              ]
+            }
+          },
+          "as": "inv"
+        },
+        {
+          "each": "$row.parts",
+          "as": "p",
+          "do": [
+            {
+              "adjust": "Invoice",
+              "id": "$inv.id",
+              "field": "partsAtCost",
+              "by": {
+                "round": [
+                  {
+                    "mul": [
+                      "$p.quantity",
+                      "$p.unitCost"
+                    ]
+                  },
+                  0
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "find": "Invoice",
+          "id": "$inv.id",
+          "as": "i2"
+        },
+        {
+          "set": {
+            "partsCharged": {
+              "mulDiv": [
+                "$i2.partsAtCost",
+                120,
+                100
+              ],
+              "round": "halfUp"
+            }
+          },
+          "on": "$i2"
+        },
+        {
+          "set": {
+            "vat": {
+              "mulDiv": [
+                {
+                  "add": [
+                    "$i2.labour",
+                    "$i2.partsCharged"
+                  ]
+                },
+                20,
+                100
+              ],
+              "round": "halfUp"
+            }
+          },
+          "on": "$i2"
+        },
+        {
+          "set": {
+            "total": {
+              "add": [
+                "$i2.labour",
+                "$i2.partsCharged",
+                "$i2.vat"
+              ]
+            }
+          },
+          "on": "$i2"
+        }
+      ],
+      "implements": [
+        "R10",
+        "R11",
+        "R12",
+        "R13",
+        "R14",
+        "R15"
+      ]
+    },
+    {
+      "action": "markPaid",
+      "label": "Mark paid",
+      "from": "INVOICED",
+      "to": "PAID",
+      "roles": "OFFICE",
+      "input": {
+        "paidOn": {
+          "type": "date",
+          "required": true,
+          "label": "Paid on"
+        },
+        "paymentMethod": {
+          "type": "enumOf",
+          "of": "Invoice.paymentMethod",
+          "required": true,
+          "label": "Payment method"
+        }
+      },
+      "effects": [
+        {
+          "set": {
+            "paidAt": "$now"
+          }
+        },
+        {
+          "update": "Invoice",
+          "where": {
+            "job": "$row.id"
+          },
+          "set": {
+            "paidOn": "$input.paidOn",
+            "paymentMethod": "$input.paymentMethod"
+          },
+          "require": true,
+          "message": "No invoice found for this job."
+        }
+      ],
+      "implements": [
+        "R1",
+        "R16"
+      ]
+    },
+    {
+      "action": "cancel",
+      "label": "Cancel job",
+      "from": [
+        "NEW",
+        "ASSIGNED"
+      ],
+      "to": "CANCELLED",
+      "roles": "OFFICE",
+      "pre": {
+        "requireNote": "Why is the job cancelled?"
+      },
+      "effects": [
+        {
+          "set": {
+            "cancelledAt": "$now",
+            "cancelReason": "$note"
+          }
+        },
+        {
+          "if": {
+            "$row.plumber": {
+              "isNull": false
+            }
+          },
+          "then": [
+            {
+              "notify": {
+                "to": "$row.plumber.user",
+                "title": "Job {reference} was cancelled",
+                "body": "{$note}",
+                "kind": "jobs"
+              }
+            }
+          ]
+        }
+      ],
+      "ui": {
+        "confirm": "Cancel this job?",
+        "danger": true
+      },
+      "implements": [
+        "R1",
+        "R17",
+        "R20"
+      ]
+    }
+  ]
+}

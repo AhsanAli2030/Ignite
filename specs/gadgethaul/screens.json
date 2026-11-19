@@ -1,0 +1,902 @@
+{
+  "pages": [
+    {
+      "id": "shop",
+      "surface": "entry",
+      "path": "/",
+      "title": "Shop",
+      "kind": "list",
+      "entity": "Product",
+      "about": "Public catalogue of listed laptops and phones as photo cards with price and condition; filter by type, brand, category, condition and price, search by name; open one. Signed-out visitors are asked to sign in when they buy.",
+      "lead": "Laptops and phones, packed and shipped by hand",
+      "empty": "Nothing is on the shelf right now. Check back soon."
+    },
+    {
+      "id": "product",
+      "surface": "entry",
+      "path": "/products/[id]",
+      "title": "Product",
+      "kind": "record",
+      "entity": "Product",
+      "about": "One device: large photo, specs, condition, stock and price, with a Buy this button that sends signed-out visitors to sign in.",
+      "lead": "Everything you need to know before you buy",
+      "empty": "This product is not available.",
+      "custom": true
+    },
+    {
+      "id": "sign-in",
+      "surface": "entry",
+      "path": "/sign-in",
+      "title": "Sign in",
+      "kind": "auth",
+      "about": "Minimal sign-in: logo, one line about GadgetHaul, the form, and a link to create a customer account."
+    },
+    {
+      "id": "sign-up",
+      "surface": "entry",
+      "path": "/join",
+      "title": "Create account",
+      "kind": "auth",
+      "about": "Customer sign-up with full name, email and password, creating their customer profile."
+    },
+    {
+      "id": "account-shop",
+      "surface": "account",
+      "path": "/account/shop",
+      "title": "Shop",
+      "roles": "CUSTOMER",
+      "kind": "list",
+      "entity": "Product",
+      "about": "The customer's catalogue of listed laptops and phones: filter by type, brand, condition, category and price, search by name, open one to buy.",
+      "lead": "Browse laptops and phones",
+      "empty": "Nothing is listed right now. Check back soon."
+    },
+    {
+      "id": "account-product",
+      "surface": "account",
+      "path": "/account/shop/[id]",
+      "title": "Product",
+      "roles": "CUSTOMER",
+      "kind": "record",
+      "entity": "Product",
+      "about": "One device with photo, specs, condition, stock and price, and the Buy this action (quantity and delivery address) that places an order and leads to paying it.",
+      "lead": "Photo, specs and price",
+      "empty": "This product is not available.",
+      "custom": true
+    },
+    {
+      "id": "my-orders",
+      "surface": "account",
+      "path": "/account/orders",
+      "title": "My orders",
+      "roles": "CUSTOMER",
+      "kind": "list",
+      "entity": "Order",
+      "about": "The customer's own orders grouped by stage with reference, date, total and where each one is.",
+      "lead": "Where each of your orders is",
+      "empty": "You have not ordered anything yet. Browse the shop to place your first order."
+    },
+    {
+      "id": "my-order",
+      "surface": "account",
+      "path": "/account/orders/[id]",
+      "title": "Order",
+      "roles": "CUSTOMER",
+      "kind": "record",
+      "entity": "Order",
+      "about": "One order as a journey: Placed, Paid, Shipped, Delivered, with Pay now and Cancel on the right steps, lines, totals, delivery address, tracking number and the conversation with the shop.",
+      "lead": "Lines, totals, delivery and messages",
+      "empty": "Order not found.",
+      "custom": true
+    },
+    {
+      "id": "account-messages",
+      "surface": "account",
+      "path": "/account/messages",
+      "title": "Messages",
+      "roles": "CUSTOMER",
+      "kind": "messages",
+      "about": "The customer's conversations with the shop, one per order."
+    },
+    {
+      "id": "account-notifications",
+      "surface": "account",
+      "path": "/account/notifications",
+      "title": "Notifications",
+      "roles": "CUSTOMER",
+      "kind": "inbox",
+      "about": "Notifications as a timeline: orders shipped or delivered and cancelled orders, each linking to the order."
+    },
+    {
+      "id": "account-profile",
+      "surface": "account",
+      "path": "/account/profile",
+      "title": "Your details",
+      "roles": "CUSTOMER",
+      "kind": "form",
+      "entity": "CustomerProfile",
+      "about": "Edit your name, phone and delivery address.",
+      "lead": "Used to fill in delivery for you"
+    },
+    {
+      "id": "account-settings",
+      "surface": "account",
+      "path": "/account/settings",
+      "title": "Account settings",
+      "roles": "CUSTOMER",
+      "kind": "settings",
+      "about": "Password, email, two-step sign-in, closing the account, and signed-in devices.",
+      "lead": "Sign-in and security"
+    },
+    {
+      "id": "orders-board",
+      "surface": "desk",
+      "path": "/desk",
+      "title": "Orders",
+      "roles": "OWNER",
+      "kind": "list",
+      "entity": "Order",
+      "about": "Orders by stage as folded sections with compact rows: Placed, Paid, Shipped, Delivered; paid orders waiting to ship come first, oldest first, with Mark as shipped (needs tracking number) and Mark as delivered on the row.",
+      "lead": "Every order by stage",
+      "empty": "No orders yet. They appear here as customers place them.",
+      "custom": true
+    },
+    {
+      "id": "today",
+      "surface": "desk",
+      "path": "/desk/today",
+      "title": "Today",
+      "roles": "OWNER",
+      "kind": "dashboard",
+      "about": "A feed: paid orders waiting to ship pinned on top as parcel labels, then new orders, payments, deliveries and low stock since last visit, with one line of words on the week's sales.",
+      "lead": "What needs you now",
+      "custom": true
+    },
+    {
+      "id": "orders",
+      "surface": "desk",
+      "path": "/desk/orders",
+      "title": "All orders",
+      "roles": "OWNER",
+      "kind": "list",
+      "entity": "Order",
+      "about": "Every order, newest first: filter by state, search by reference, customer or tracking number, open one.",
+      "lead": "Every order the shop has taken",
+      "empty": "No orders yet. When a customer buys a device it lands here."
+    },
+    {
+      "id": "order-detail",
+      "surface": "desk",
+      "path": "/desk/orders/[id]",
+      "title": "Order",
+      "roles": "OWNER",
+      "kind": "record",
+      "entity": "Order",
+      "about": "One order as a journey with actions on each step: enter tracking number and ship, mark delivered, cancel before shipping; lines on a parcel label with totals, delivery address and the conversation with the customer.",
+      "lead": "Lines, delivery and conversation",
+      "empty": "Order not found.",
+      "custom": true
+    },
+    {
+      "id": "desk-messages",
+      "surface": "desk",
+      "path": "/desk/messages",
+      "title": "Messages",
+      "roles": "OWNER",
+      "kind": "messages",
+      "about": "Customers' conversations about their orders."
+    },
+    {
+      "id": "products",
+      "surface": "desk",
+      "path": "/desk/products",
+      "title": "Products",
+      "roles": "OWNER",
+      "kind": "list",
+      "entity": "Product",
+      "about": "The catalogue with SKU, price, stock and listed flag; low stock called out; filter by type, brand, category, condition; search by name or SKU.",
+      "lead": "Catalogue, prices and stock",
+      "empty": "No products yet. Add your first laptop or phone."
+    },
+    {
+      "id": "product-new",
+      "surface": "desk",
+      "path": "/desk/products/new",
+      "title": "New product",
+      "roles": "OWNER",
+      "kind": "form",
+      "entity": "Product",
+      "about": "Add a laptop or phone: name, SKU, type, brand, category, condition, price, stock, photo, specs and whether it is listed.",
+      "lead": "It appears in the shop once listed"
+    },
+    {
+      "id": "product-edit",
+      "surface": "desk",
+      "path": "/desk/products/[id]",
+      "title": "Edit",
+      "roles": "OWNER",
+      "kind": "form",
+      "entity": "Product",
+      "about": "Change price, stock, photo, specs or unlist a product; shows past orders of it.",
+      "lead": "Past orders keep the price they were bought at"
+    },
+    {
+      "id": "categories",
+      "surface": "desk",
+      "path": "/desk/categories",
+      "title": "Categories",
+      "roles": "OWNER",
+      "kind": "list",
+      "entity": "Category",
+      "about": "Product categories with description and how many products each holds.",
+      "lead": "Groups such as Gaming laptops or Android phones",
+      "empty": "No categories yet. Add one before adding products."
+    },
+    {
+      "id": "category-new",
+      "surface": "desk",
+      "path": "/desk/categories/new",
+      "title": "New category",
+      "roles": "OWNER",
+      "kind": "form",
+      "entity": "Category",
+      "about": "Create a category with name and description.",
+      "lead": "Shoppers use categories to browse"
+    },
+    {
+      "id": "category-edit",
+      "surface": "desk",
+      "path": "/desk/categories/[id]",
+      "title": "Edit",
+      "roles": "OWNER",
+      "kind": "form",
+      "entity": "Category",
+      "about": "Rename or describe a category and see its products.",
+      "lead": "Changes show in the shop straight away"
+    },
+    {
+      "id": "customers",
+      "surface": "desk",
+      "path": "/desk/customers",
+      "title": "Customers",
+      "roles": "OWNER",
+      "kind": "list",
+      "entity": "CustomerProfile",
+      "about": "Everyone who has signed up with email, phone and number of orders; search by name or email.",
+      "lead": "Everyone who has signed up",
+      "empty": "No customers yet. They appear when someone signs up."
+    },
+    {
+      "id": "customer-detail",
+      "surface": "desk",
+      "path": "/desk/customers/[id]",
+      "title": "Customer",
+      "roles": "OWNER",
+      "kind": "record",
+      "entity": "CustomerProfile",
+      "about": "One customer's details, delivery address and all their orders.",
+      "lead": "Details and order history",
+      "empty": "Customer not found."
+    },
+    {
+      "id": "order-lines",
+      "surface": "desk",
+      "path": "/desk/order-lines",
+      "title": "Order lines",
+      "roles": "OWNER",
+      "kind": "list",
+      "entity": "OrderLine",
+      "about": "Every product sold: order, product, quantity, unit price and line total; search by product or order.",
+      "lead": "Every product sold, by order",
+      "empty": "Nothing sold yet."
+    },
+    {
+      "id": "order-line-detail",
+      "surface": "desk",
+      "path": "/desk/order-lines/[id]",
+      "title": "Order line",
+      "roles": "OWNER",
+      "kind": "record",
+      "entity": "OrderLine",
+      "about": "One line with its product, quantity, price taken at ordering and a link to its order.",
+      "lead": "What was bought and at what price",
+      "empty": "Line not found."
+    },
+    {
+      "id": "reports",
+      "surface": "desk",
+      "path": "/desk/reports",
+      "title": "Sales by week",
+      "roles": "OWNER",
+      "kind": "dashboard",
+      "about": "Orders and revenue per week, best-selling products, and laptops versus phones, as simple captioned charts.",
+      "lead": "How the shop is selling",
+      "custom": true
+    },
+    {
+      "id": "desk-notifications",
+      "surface": "desk",
+      "path": "/desk/notifications",
+      "title": "Notifications",
+      "roles": "OWNER",
+      "kind": "inbox",
+      "about": "Timeline of new orders and payments, each linking to the order."
+    },
+    {
+      "id": "people",
+      "surface": "desk",
+      "path": "/desk/people",
+      "title": "People",
+      "roles": "OWNER",
+      "kind": "list",
+      "about": "Accounts and invitations: see who has an account, invite staff, and close accounts.",
+      "lead": "Who can sign in",
+      "empty": "No accounts yet."
+    },
+    {
+      "id": "desk-settings",
+      "surface": "desk",
+      "path": "/desk/settings",
+      "title": "Your settings",
+      "roles": "OWNER",
+      "kind": "settings",
+      "about": "Password, email, two-step sign-in and signed-in devices.",
+      "lead": "Sign-in and security"
+    }
+  ],
+  "surfaces": {
+    "entry": {
+      "layout": "storefront",
+      "access": "public",
+      "basePath": "/",
+      "home": "shop"
+    },
+    "account": {
+      "layout": "account",
+      "access": "CUSTOMER",
+      "basePath": "/account",
+      "home": "account-shop",
+      "menu": "account"
+    },
+    "desk": {
+      "layout": "console",
+      "access": "OWNER",
+      "basePath": "/desk",
+      "home": "orders-board",
+      "menu": "desk"
+    }
+  },
+  "navbar": {
+    "notifications": {
+      "roles": "OWNER|CUSTOMER",
+      "page": "account-notifications"
+    },
+    "account": {
+      "signedOut": [
+        {
+          "label": "Sign in",
+          "page": "sign-in",
+          "icon": "KeyRound"
+        },
+        {
+          "label": "Join GadgetHaul",
+          "page": "sign-up",
+          "icon": "PackagePlus"
+        }
+      ],
+      "byRole": {
+        "OWNER": [
+          {
+            "label": "Shop settings",
+            "page": "desk-settings",
+            "icon": "Settings2"
+          },
+          {
+            "label": "View the shop",
+            "page": "shop",
+            "icon": "Store"
+          }
+        ],
+        "CUSTOMER": [
+          {
+            "label": "Your details",
+            "page": "account-profile",
+            "icon": "IdCard"
+          },
+          {
+            "label": "Account settings",
+            "page": "account-settings",
+            "icon": "ShieldCheck"
+          }
+        ]
+      }
+    }
+  },
+  "footer": {
+    "note": "© GadgetHaul",
+    "about": "Laptops and phones, packed and shipped by hand from our warehouse.",
+    "columns": [
+      {
+        "title": "Shop",
+        "links": [
+          {
+            "label": "All devices",
+            "page": "shop"
+          }
+        ]
+      },
+      {
+        "title": "Account",
+        "links": [
+          {
+            "label": "Sign in",
+            "page": "sign-in"
+          },
+          {
+            "label": "Join",
+            "page": "sign-up"
+          }
+        ]
+      }
+    ]
+  },
+  "menus": {
+    "account": [
+      {
+        "label": "Your shopping",
+        "items": [
+          {
+            "label": "Shop",
+            "page": "account-shop",
+            "icon": "Smartphone"
+          },
+          {
+            "label": "My orders",
+            "page": "my-orders",
+            "icon": "PackageOpen"
+          },
+          {
+            "label": "Messages",
+            "page": "account-messages",
+            "icon": "MessagesSquare"
+          },
+          {
+            "label": "Notifications",
+            "page": "account-notifications",
+            "icon": "Bell",
+            "badge": "unread"
+          }
+        ]
+      }
+    ],
+    "desk": [
+      {
+        "label": "Orders",
+        "items": [
+          {
+            "label": "Orders board",
+            "page": "orders-board",
+            "icon": "Kanban",
+            "badge": {
+              "entity": "Order",
+              "states": [
+                "PAID"
+              ]
+            }
+          },
+          {
+            "label": "Today",
+            "page": "today",
+            "icon": "Truck"
+          },
+          {
+            "label": "All orders",
+            "page": "orders",
+            "icon": "ClipboardList"
+          },
+          {
+            "label": "Messages",
+            "page": "desk-messages",
+            "icon": "MessagesSquare"
+          },
+          {
+            "label": "Notifications",
+            "page": "desk-notifications",
+            "icon": "Bell",
+            "badge": "unread"
+          }
+        ]
+      },
+      {
+        "label": "Catalogue",
+        "items": [
+          {
+            "label": "Products",
+            "page": "products",
+            "icon": "Laptop"
+          },
+          {
+            "label": "Categories",
+            "page": "categories",
+            "icon": "Tags"
+          },
+          {
+            "label": "Order lines",
+            "page": "order-lines",
+            "icon": "ListOrdered"
+          }
+        ]
+      },
+      {
+        "label": "Shop",
+        "items": [
+          {
+            "label": "Customers",
+            "page": "customers",
+            "icon": "Users"
+          },
+          {
+            "label": "Sales by week",
+            "page": "reports",
+            "icon": "ChartColumn"
+          },
+          {
+            "label": "People",
+            "page": "people",
+            "icon": "UserCog"
+          }
+        ]
+      }
+    ]
+  },
+  "labels": {
+    "entities": {
+      "Category": {
+        "name": "Category",
+        "plural": "Categories",
+        "icon": "Tags"
+      },
+      "Product": {
+        "name": "Product",
+        "plural": "Products",
+        "icon": "Laptop"
+      },
+      "CustomerProfile": {
+        "name": "Customer",
+        "plural": "Customers",
+        "icon": "Users"
+      },
+      "Order": {
+        "name": "Order",
+        "plural": "Orders",
+        "icon": "PackageOpen"
+      },
+      "OrderLine": {
+        "name": "Order line",
+        "plural": "Order lines",
+        "icon": "ListOrdered"
+      }
+    },
+    "states": {
+      "orderFlow": {
+        "PLACED": {
+          "text": "Placed",
+          "tone": "info",
+          "customerText": "Waiting for payment",
+          "icon": "ShoppingBag"
+        },
+        "PAID": {
+          "text": "Paid",
+          "tone": "warning",
+          "customerText": "Paid, being packed",
+          "icon": "BadgeCheck"
+        },
+        "SHIPPED": {
+          "text": "Shipped",
+          "tone": "primary",
+          "customerText": "On its way",
+          "icon": "Truck"
+        },
+        "DELIVERED": {
+          "text": "Delivered",
+          "tone": "success",
+          "customerText": "Delivered",
+          "icon": "PackageCheck"
+        },
+        "CANCELLED": {
+          "text": "Cancelled",
+          "tone": "danger",
+          "customerText": "Cancelled",
+          "icon": "Ban"
+        }
+      }
+    },
+    "enums": {
+      "Product.kind": {
+        "LAPTOP": {
+          "text": "Laptop",
+          "icon": "Laptop"
+        },
+        "PHONE": {
+          "text": "Phone",
+          "icon": "Smartphone"
+        }
+      },
+      "Product.condition": {
+        "NEW": {
+          "text": "New"
+        },
+        "REFURBISHED": {
+          "text": "Refurbished"
+        },
+        "USED": {
+          "text": "Used"
+        }
+      }
+    },
+    "bands": {
+      "Product.stock": [
+        {
+          "lt": 1,
+          "text": "Out of stock",
+          "tone": "danger"
+        },
+        {
+          "lt": 6,
+          "text": "Low stock",
+          "tone": "warning"
+        },
+        {
+          "text": "In stock",
+          "tone": "success"
+        }
+      ]
+    },
+    "fields": {
+      "Product.stock": "In stock",
+      "Product.active": "Listed in shop",
+      "Order.shippingFee": "Delivery fee",
+      "Order.shippingAddress": "Deliver to"
+    },
+    "formats": {
+      "Product.photo": {
+        "image": {
+          "size": "sm",
+          "shape": "square"
+        }
+      }
+    }
+  },
+  "auth": {
+    "signInPage": "sign-in",
+    "landing": {
+      "OWNER": "orders-board",
+      "CUSTOMER": "account-shop"
+    },
+    "registerPage": "sign-up"
+  },
+  "entities": {
+    "Category": {
+      "api": {
+        "list": "OWNER|CUSTOMER",
+        "detail": "OWNER|CUSTOMER",
+        "create": "OWNER",
+        "update": "OWNER",
+        "delete": "OWNER"
+      },
+      "ui": {
+        "list": [
+          "name",
+          "slug",
+          "description"
+        ],
+        "form": [
+          "name",
+          "description"
+        ],
+        "search": [
+          "name"
+        ],
+        "public": [
+          "name",
+          "slug",
+          "description"
+        ],
+        "publicKey": "slug"
+      },
+      "detail": {
+        "include": {
+          "products": [
+            "name",
+            "sku",
+            "price",
+            "stock"
+          ]
+        }
+      }
+    },
+    "Product": {
+      "api": {
+        "list": "OWNER|CUSTOMER",
+        "detail": "OWNER|CUSTOMER",
+        "create": "OWNER",
+        "update": "OWNER",
+        "delete": "OWNER"
+      },
+      "ui": {
+        "list": [
+          "photo",
+          "name",
+          "sku",
+          "kind",
+          "brand",
+          "category",
+          "condition",
+          "price",
+          "stock",
+          "active"
+        ],
+        "form": [
+          "name",
+          "sku",
+          "kind",
+          "brand",
+          "category",
+          "condition",
+          "price",
+          "stock",
+          "photo",
+          "specs",
+          "active"
+        ],
+        "search": [
+          "name",
+          "sku",
+          "brand"
+        ],
+        "public": [
+          "name",
+          "sku",
+          "kind",
+          "brand",
+          "category",
+          "condition",
+          "price",
+          "stock",
+          "photo",
+          "specs"
+        ],
+        "publicKey": "sku",
+        "filters": {
+          "brand": {
+            "field": "brand",
+            "op": "in"
+          },
+          "minPrice": {
+            "field": "price",
+            "op": "gte"
+          },
+          "maxPrice": {
+            "field": "price",
+            "op": "lte"
+          }
+        }
+      },
+      "publicWhere": {
+        "active": [
+          true
+        ]
+      },
+      "detail": {
+        "include": {
+          "orderLines": [
+            "order",
+            "quantity",
+            "unitPrice",
+            "amount"
+          ]
+        }
+      }
+    },
+    "CustomerProfile": {
+      "api": {
+        "list": "OWNER|CUSTOMER",
+        "detail": "OWNER|CUSTOMER",
+        "create": "OWNER",
+        "update": "OWNER|CUSTOMER",
+        "delete": "OWNER"
+      },
+      "ui": {
+        "list": [
+          "fullName",
+          "email",
+          "phone"
+        ],
+        "form": [
+          "fullName",
+          "email",
+          "phone",
+          "address",
+          "user"
+        ],
+        "search": [
+          "fullName",
+          "email"
+        ]
+      },
+      "detail": {
+        "include": {
+          "orders": [
+            "reference",
+            "placedAt",
+            "total",
+            "state"
+          ]
+        }
+      }
+    },
+    "Order": {
+      "api": {
+        "list": "OWNER|CUSTOMER",
+        "detail": "OWNER|CUSTOMER",
+        "update": "OWNER|CUSTOMER",
+        "delete": "OWNER"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "customer",
+          "placedAt",
+          "total",
+          "state",
+          "trackingNumber"
+        ],
+        "form": [
+          "trackingNumber",
+          "shippingAddress"
+        ],
+        "search": [
+          "reference",
+          "trackingNumber"
+        ],
+        "dateField": "placedAt"
+      },
+      "detail": {
+        "include": {
+          "lines": [
+            "product",
+            "quantity",
+            "unitPrice",
+            "amount"
+          ]
+        }
+      }
+    },
+    "OrderLine": {
+      "api": {
+        "list": "OWNER|CUSTOMER",
+        "detail": "OWNER|CUSTOMER",
+        "create": "OWNER",
+        "update": "OWNER",
+        "delete": "OWNER"
+      },
+      "ui": {
+        "list": [
+          "order",
+          "product",
+          "quantity",
+          "unitPrice",
+          "amount"
+        ],
+        "form": [
+          "order",
+          "product",
+          "quantity"
+        ],
+        "search": [
+          "product"
+        ]
+      }
+    }
+  }
+}

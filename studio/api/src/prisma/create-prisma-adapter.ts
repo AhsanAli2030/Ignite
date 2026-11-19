@@ -19,5 +19,9 @@ export function createPrismaAdapter() {
     // fetch it (ER_CANNOT_RETRIEVE_RSA_KEY otherwise). Fine for a local/trusted DB —
     // prefer TLS, or a pre-fetched `cachingRsaPublicKey`, over an untrusted network.
     allowPublicKeyRetrieval: true,
+    // several Specs and Builds at once each write a stream of events while pages poll their status: the driver's
+    // default 10 connections ran out ("pool timeout" 500s). MySQL allows 151 by default.
+    connectionLimit: 30,
+    acquireTimeout: 30_000,
   });
 }

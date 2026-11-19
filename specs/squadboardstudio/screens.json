@@ -1,0 +1,1558 @@
+{
+  "pages": [
+    {
+      "id": "sign-in",
+      "surface": "entry",
+      "path": "/",
+      "title": "Sign in",
+      "kind": "auth",
+      "about": "Sign in to SquadBoard with email and password; players can find the join link.",
+      "map": {
+        "sections": [
+          {
+            "id": "sign-in-form",
+            "title": "Sign in to SquadBoard",
+            "intent": "Enter email and password to sign in; executives land on fixtures and players on their selection."
+          },
+          {
+            "id": "join-link",
+            "title": "New to the club?",
+            "intent": "Players without an account find the link to join and wait for the executive's approval.",
+            "links": [
+              "sign-up"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sign-up",
+      "surface": "entry",
+      "path": "/join",
+      "title": "Join the club",
+      "kind": "auth",
+      "about": "Players register themselves with name, email and phone; they wait for the executive's approval.",
+      "map": {
+        "sections": [
+          {
+            "id": "join-form",
+            "title": "Join the club",
+            "intent": "A new player enters their name, email and phone to register and then waits for approval.",
+            "shows": {
+              "entity": "PlayerProfile",
+              "fields": [
+                "fullName",
+                "email",
+                "phone"
+              ]
+            },
+            "links": [
+              "sign-in"
+            ]
+          },
+          {
+            "id": "what-happens-next",
+            "title": "What happens next",
+            "intent": "Tells the player the executive must approve their membership before they appear in squads.",
+            "links": [
+              "sign-in"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "fixtures",
+      "surface": "desk",
+      "path": "/desk/fixtures",
+      "title": "Fixtures",
+      "roles": "EXECUTIVE",
+      "kind": "list",
+      "entity": "Fixture",
+      "about": "Upcoming and past matches, newest first: filter by team, state and match type, search by opponent, open one.",
+      "lead": "Every match the club plays, upcoming and past",
+      "empty": "No fixtures yet. Add the first match of the season.",
+      "map": {
+        "sections": [
+          {
+            "id": "fixture-filters",
+            "title": "Find a match",
+            "intent": "Narrow the list by team, state and match type, or search by opponent.",
+            "links": [
+              "fixture-new"
+            ]
+          },
+          {
+            "id": "fixture-list",
+            "title": "Fixtures",
+            "intent": "Browse upcoming and past matches, newest first, and open one.",
+            "shows": {
+              "entity": "Fixture",
+              "fields": [
+                "reference",
+                "team.name",
+                "opponent",
+                "startsAt",
+                "venue",
+                "matchType",
+                "result"
+              ],
+              "filter": "all fixtures, newest start first, narrowed by the chosen team, state, match type and opponent search"
+            },
+            "actions": [],
+            "links": [
+              "fixture-detail",
+              "fixture-new"
+            ]
+          },
+          {
+            "id": "no-fixtures",
+            "title": "No fixtures yet",
+            "intent": "When nothing matches, the executive clears the filters or creates the first fixture.",
+            "links": [
+              "fixture-new"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "fixture-new",
+      "surface": "desk",
+      "path": "/desk/fixtures/new",
+      "title": "New fixture",
+      "roles": "EXECUTIVE",
+      "kind": "form",
+      "entity": "Fixture",
+      "about": "Create a fixture: team, opponent, start, venue and match type.",
+      "lead": "Add a match to the calendar"
+    },
+    {
+      "id": "fixture-detail",
+      "surface": "desk",
+      "path": "/desk/fixtures/[id]",
+      "title": "v",
+      "roles": "EXECUTIVE",
+      "kind": "record",
+      "entity": "Fixture",
+      "about": "One match with who is available, the picked squad and each selection's state, the match stats entered, and the moves announce squad, record result and cancel (with a note).",
+      "lead": "One match, from availability to result",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "match-summary",
+            "title": "Match",
+            "intent": "See the match details and its state, and move it on: announce the squad, record the result or cancel with a note.",
+            "shows": {
+              "entity": "Fixture",
+              "fields": [
+                "reference",
+                "team.name",
+                "opponent",
+                "startsAt",
+                "venue",
+                "matchType",
+                "result",
+                "resultNote",
+                "squadAnnouncedAt",
+                "playedAt",
+                "cancelledAt",
+                "stateNote"
+              ],
+              "filter": "this fixture"
+            },
+            "actions": [
+              "fixtureFlow.announceSquad",
+              "fixtureFlow.recordResult",
+              "fixtureFlow.cancel"
+            ],
+            "links": [
+              "fixtures"
+            ]
+          },
+          {
+            "id": "availability",
+            "title": "Who is available",
+            "intent": "See each player's answer for this match before picking the squad.",
+            "shows": {
+              "entity": "Availability",
+              "fields": [
+                "player.fullName",
+                "response",
+                "note"
+              ],
+              "filter": "this fixture's availability answers, by player name"
+            },
+            "links": [
+              "availability-list",
+              "player-detail"
+            ]
+          },
+          {
+            "id": "squad",
+            "title": "Picked squad",
+            "intent": "Review the picked players with match role and selection state, and add more picks.",
+            "shows": {
+              "entity": "Selection",
+              "fields": [
+                "player.fullName",
+                "matchRole",
+                "battingOrder",
+                "note",
+                "announcedAt",
+                "confirmedAt",
+                "withdrawnAt",
+                "stateNote"
+              ],
+              "filter": "this fixture's selections, by batting order"
+            },
+            "actions": [
+              "selectionFlow.announce"
+            ],
+            "links": [
+              "selection-new",
+              "selection-board",
+              "player-detail"
+            ]
+          },
+          {
+            "id": "match-stats",
+            "title": "Match stats",
+            "intent": "See the batting, bowling and fielding stats entered for this match and add more.",
+            "shows": {
+              "entity": "Performance",
+              "fields": [
+                "player.fullName",
+                "runs",
+                "ballsFaced",
+                "fours",
+                "sixes",
+                "howOut",
+                "oversBowled",
+                "maidens",
+                "runsConceded",
+                "wickets",
+                "catches",
+                "stumpings",
+                "runOuts"
+              ],
+              "filter": "this fixture's performances, by player name"
+            },
+            "links": [
+              "stats-new",
+              "stats"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "selection-board",
+      "surface": "desk",
+      "path": "/desk/selection",
+      "title": "Squad selection",
+      "roles": "EXECUTIVE",
+      "kind": "list",
+      "entity": "Selection",
+      "about": "A board of selections by state (picked, announced, confirmed, withdrawn) with bulk select to announce many picked players at once; links to add a pick.",
+      "lead": "Pick squads, announce them and see who confirmed",
+      "custom": true,
+      "components": [
+        "bulkSelect"
+      ],
+      "map": {
+        "sections": [
+          {
+            "id": "board-filters",
+            "title": "Find selections",
+            "intent": "Narrow the board to one fixture, state or player before working through picks.",
+            "shows": {
+              "entity": "Selection",
+              "fields": [
+                "fixture.reference",
+                "fixture.opponent",
+                "player.fullName",
+                "matchRole"
+              ],
+              "filter": "filterable by fixture, state (picked, announced, confirmed, withdrawn), match role and searchable by player name"
+            },
+            "links": [
+              "selection-new"
+            ]
+          },
+          {
+            "id": "selections-by-state",
+            "title": "Selections by state",
+            "intent": "See every selection grouped as picked, announced, confirmed or withdrawn, and tick picked players to announce many at once.",
+            "shows": {
+              "entity": "Selection",
+              "fields": [
+                "fixture.opponent",
+                "fixture.startsAt",
+                "player.fullName",
+                "matchRole",
+                "battingOrder",
+                "note",
+                "announcedAt",
+                "confirmedAt",
+                "withdrawnAt",
+                "stateNote"
+              ],
+              "filter": "all selections grouped by state, upcoming fixtures first"
+            },
+            "actions": [
+              "announce"
+            ],
+            "links": [
+              "fixture-detail",
+              "player-detail",
+              "selection-new"
+            ]
+          },
+          {
+            "id": "empty-board",
+            "title": "No picks yet",
+            "intent": "When there are no selections, prompt the executive to pick a first player for a fixture.",
+            "links": [
+              "selection-new",
+              "fixtures"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "selection-new",
+      "surface": "desk",
+      "path": "/desk/selection/new",
+      "title": "Pick a player",
+      "roles": "EXECUTIVE",
+      "kind": "form",
+      "entity": "Selection",
+      "about": "Pick an approved player for a fixture with match role, batting order and a note to the player.",
+      "lead": "Add a player to a fixture's squad"
+    },
+    {
+      "id": "availability-list",
+      "surface": "desk",
+      "path": "/desk/availability",
+      "title": "Availability",
+      "roles": "EXECUTIVE",
+      "kind": "list",
+      "entity": "Availability",
+      "about": "Players' answers per fixture: filter by fixture and response, search by player.",
+      "lead": "Who can play each fixture",
+      "empty": "No one has given availability yet. It appears as players answer."
+    },
+    {
+      "id": "players",
+      "surface": "desk",
+      "path": "/desk/players",
+      "title": "Players",
+      "roles": "EXECUTIVE",
+      "kind": "list",
+      "entity": "PlayerProfile",
+      "about": "The club's players with team, playing role and career totals; approve new sign-ups awaiting approval, filter by team and state.",
+      "lead": "Every player with team, role and career totals",
+      "empty": "No players yet. Players appear when they sign up or you add them."
+    },
+    {
+      "id": "player-new",
+      "surface": "desk",
+      "path": "/desk/players/new",
+      "title": "Add a player",
+      "roles": "EXECUTIVE",
+      "kind": "form",
+      "entity": "PlayerProfile",
+      "about": "Create a player profile with contact details, team, role and styles.",
+      "lead": "Add a player's details"
+    },
+    {
+      "id": "player-detail",
+      "surface": "desk",
+      "path": "/desk/players/[id]",
+      "title": "Player",
+      "roles": "EXECUTIVE",
+      "kind": "record",
+      "entity": "PlayerProfile",
+      "about": "One player's details and career totals, with approve, deactivate and reactivate, plus their availability, selections and match stats.",
+      "lead": "Details, career stats and selections"
+    },
+    {
+      "id": "stats",
+      "surface": "desk",
+      "path": "/desk/stats",
+      "title": "Match stats",
+      "roles": "EXECUTIVE",
+      "kind": "list",
+      "entity": "Performance",
+      "about": "Every player's stats per match: filter by fixture and player.",
+      "lead": "Batting, bowling and fielding per player per match",
+      "empty": "No scorecards yet. Enter stats after a match."
+    },
+    {
+      "id": "stats-new",
+      "surface": "desk",
+      "path": "/desk/stats/new",
+      "title": "Enter match stats",
+      "roles": "EXECUTIVE",
+      "kind": "form",
+      "entity": "Performance",
+      "about": "Enter batting, bowling and fielding for one player in one fixture.",
+      "lead": "Record one player's match"
+    },
+    {
+      "id": "leaderboard",
+      "surface": "desk",
+      "path": "/desk/leaderboard",
+      "title": "Leaderboard",
+      "roles": "EXECUTIVE",
+      "kind": "dashboard",
+      "about": "Ranked top run scorers, wicket takers and fielders from the players' career totals.",
+      "lead": "Top performers this season",
+      "custom": true,
+      "components": [
+        "leaderboard"
+      ],
+      "map": {
+        "sections": [
+          {
+            "id": "top-run-scorers",
+            "title": "Top run scorers",
+            "intent": "Rank active players by career runs to see who leads the batting.",
+            "shows": {
+              "entity": "PlayerProfile",
+              "fields": [
+                "fullName",
+                "team.name",
+                "matchesPlayed",
+                "totalRuns"
+              ],
+              "filter": "active players ranked by total runs, highest first, top 10"
+            },
+            "links": [
+              "player-detail"
+            ]
+          },
+          {
+            "id": "top-wicket-takers",
+            "title": "Top wicket takers",
+            "intent": "Rank active players by career wickets to see who leads the bowling.",
+            "shows": {
+              "entity": "PlayerProfile",
+              "fields": [
+                "fullName",
+                "team.name",
+                "matchesPlayed",
+                "totalWickets"
+              ],
+              "filter": "active players ranked by total wickets, highest first, top 10"
+            },
+            "links": [
+              "player-detail"
+            ]
+          },
+          {
+            "id": "top-fielders",
+            "title": "Top fielders",
+            "intent": "Rank active players by career catches to see who leads the fielding.",
+            "shows": {
+              "entity": "PlayerProfile",
+              "fields": [
+                "fullName",
+                "team.name",
+                "matchesPlayed",
+                "totalCatches"
+              ],
+              "filter": "active players ranked by total catches, highest first, top 10"
+            },
+            "links": [
+              "player-detail"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "teams",
+      "surface": "desk",
+      "path": "/desk/teams",
+      "title": "Teams",
+      "roles": "EXECUTIVE",
+      "kind": "list",
+      "entity": "Team",
+      "about": "All teams with grade and home ground; open one.",
+      "lead": "The sides the club fields",
+      "empty": "No teams yet. Add 1st XI to begin."
+    },
+    {
+      "id": "team-new",
+      "surface": "desk",
+      "path": "/desk/teams/new",
+      "title": "New team",
+      "roles": "EXECUTIVE",
+      "kind": "form",
+      "entity": "Team",
+      "about": "Create a team with name, grade and home ground.",
+      "lead": "Add a side"
+    },
+    {
+      "id": "team-detail",
+      "surface": "desk",
+      "path": "/desk/teams/[id]",
+      "title": "Team",
+      "roles": "EXECUTIVE",
+      "kind": "record",
+      "entity": "Team",
+      "about": "One team with its players and fixtures.",
+      "lead": "A side and its players"
+    },
+    {
+      "id": "people",
+      "surface": "desk",
+      "path": "/desk/people",
+      "title": "People",
+      "roles": "EXECUTIVE",
+      "kind": "settings",
+      "about": "Executive accounts and players' sign-in accounts, and invitations to new committee members.",
+      "lead": "Accounts and invitations",
+      "components": [
+        "userAdmin"
+      ],
+      "map": {
+        "sections": [
+          {
+            "id": "executive-accounts",
+            "title": "Executive accounts",
+            "intent": "See the committee members who have desk access and manage their accounts.",
+            "links": [
+              "desk-settings"
+            ]
+          },
+          {
+            "id": "invite-committee",
+            "title": "Invite a committee member",
+            "intent": "Send an invitation to a new committee member to join the executive."
+          },
+          {
+            "id": "player-accounts",
+            "title": "Players' sign-in accounts",
+            "intent": "Review players' sign-in accounts and open the player's record.",
+            "shows": {
+              "entity": "PlayerProfile",
+              "fields": [
+                "fullName",
+                "email",
+                "team.name",
+                "activeAt",
+                "inactiveAt"
+              ],
+              "filter": "all players, newest sign-ups first"
+            },
+            "links": [
+              "player-detail",
+              "players"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "desk-inbox",
+      "surface": "desk",
+      "path": "/desk/inbox",
+      "title": "Inbox",
+      "roles": "EXECUTIVE",
+      "kind": "inbox",
+      "about": "Notifications: new sign-ups awaiting approval, availability given, confirmations and withdrawals."
+    },
+    {
+      "id": "desk-settings",
+      "surface": "desk",
+      "path": "/desk/settings",
+      "title": "Your settings",
+      "roles": "EXECUTIVE",
+      "kind": "settings",
+      "about": "Password, email, two-step sign-in, closing the account, and signed-in devices.",
+      "lead": "Your sign-in and security",
+      "components": [
+        "accountSettings",
+        "sessions"
+      ],
+      "map": {
+        "sections": [
+          {
+            "id": "account-details",
+            "title": "Your account",
+            "intent": "Change the email and password used to sign in to the executive desk."
+          },
+          {
+            "id": "two-step-sign-in",
+            "title": "Two-step sign-in",
+            "intent": "Turn two-step sign-in on or off to protect the account."
+          },
+          {
+            "id": "signed-in-devices",
+            "title": "Signed-in devices",
+            "intent": "See where the account is signed in and sign out devices you do not recognise."
+          },
+          {
+            "id": "close-account",
+            "title": "Close account",
+            "intent": "Close the executive account after confirming."
+          }
+        ]
+      }
+    },
+    {
+      "id": "my-selection",
+      "surface": "club",
+      "path": "/club",
+      "title": "My selection",
+      "roles": "PLAYER",
+      "kind": "list",
+      "entity": "Selection",
+      "about": "The player's own selections with confirm and withdraw (with a note) buttons, plus upcoming fixtures with a button to give availability.",
+      "lead": "The matches you've been picked for",
+      "empty": "You haven't been picked yet. Give availability for upcoming fixtures.",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "my-selections",
+            "title": "My selections",
+            "intent": "See the matches you have been picked for and confirm or withdraw (with a note) once announced.",
+            "shows": {
+              "entity": "Selection",
+              "fields": [
+                "fixture.opponent",
+                "fixture.startsAt",
+                "fixture.venue",
+                "fixture.matchType",
+                "matchRole",
+                "battingOrder",
+                "note",
+                "announcedAt",
+                "confirmedAt",
+                "withdrawnAt"
+              ],
+              "filter": "this player's own selections that have been announced, soonest match first"
+            },
+            "actions": [
+              "confirm",
+              "withdraw"
+            ],
+            "links": [
+              "club-fixture"
+            ]
+          },
+          {
+            "id": "upcoming-fixtures",
+            "title": "Upcoming fixtures",
+            "intent": "See upcoming matches and give availability for each one.",
+            "shows": {
+              "entity": "Fixture",
+              "fields": [
+                "team.name",
+                "opponent",
+                "startsAt",
+                "venue",
+                "matchType"
+              ],
+              "filter": "upcoming scheduled fixtures, soonest first"
+            },
+            "actions": [
+              "setAvailability"
+            ],
+            "links": [
+              "club-fixture",
+              "club-fixtures",
+              "my-availability"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "club-fixtures",
+      "surface": "club",
+      "path": "/club/fixtures",
+      "title": "Fixtures",
+      "roles": "PLAYER",
+      "kind": "list",
+      "entity": "Fixture",
+      "about": "Matches the club plays; open one to give availability.",
+      "lead": "Upcoming and past matches",
+      "empty": "No fixtures have been scheduled yet."
+    },
+    {
+      "id": "club-fixture",
+      "surface": "club",
+      "path": "/club/fixtures/[id]",
+      "title": "v",
+      "roles": "PLAYER",
+      "kind": "record",
+      "entity": "Fixture",
+      "about": "One match with its details and result, a Give availability action (available, unavailable, maybe, with a note) while it is scheduled, and the player's own selection.",
+      "lead": "One match and your answer",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "match-details",
+            "title": "Match details",
+            "intent": "Read the match: team, opponent, start, venue, type and result.",
+            "shows": {
+              "entity": "Fixture",
+              "fields": [
+                "reference",
+                "team.name",
+                "opponent",
+                "startsAt",
+                "venue",
+                "matchType",
+                "result",
+                "resultNote",
+                "stateNote"
+              ],
+              "filter": "this fixture"
+            },
+            "links": [
+              "club-fixtures"
+            ]
+          },
+          {
+            "id": "give-availability",
+            "title": "Your availability",
+            "intent": "Tell the executive if you are available, unavailable or maybe, with a note, while the match is scheduled.",
+            "shows": {
+              "entity": "Availability",
+              "fields": [
+                "response",
+                "note"
+              ],
+              "filter": "this player's own answer for this fixture"
+            },
+            "actions": [
+              "setAvailability"
+            ],
+            "links": [
+              "my-availability"
+            ]
+          },
+          {
+            "id": "my-selection-here",
+            "title": "Your selection",
+            "intent": "See whether you are picked for this match, your role, and confirm or withdraw with a note.",
+            "shows": {
+              "entity": "Selection",
+              "fields": [
+                "matchRole",
+                "battingOrder",
+                "note",
+                "announcedAt",
+                "confirmedAt",
+                "withdrawnAt"
+              ],
+              "filter": "this player's own selection for this fixture, if announced"
+            },
+            "actions": [
+              "confirm",
+              "withdraw"
+            ],
+            "links": [
+              "my-selection"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "my-availability",
+      "surface": "club",
+      "path": "/club/availability",
+      "title": "My availability",
+      "roles": "PLAYER",
+      "kind": "list",
+      "entity": "Availability",
+      "about": "The player's own availability answers; change an answer.",
+      "lead": "Your answers for each fixture",
+      "empty": "You haven't answered for any fixture yet."
+    },
+    {
+      "id": "club-players",
+      "surface": "club",
+      "path": "/club/players",
+      "title": "Players",
+      "roles": "PLAYER",
+      "kind": "list",
+      "entity": "PlayerProfile",
+      "about": "Active players with team, role and career totals.",
+      "lead": "Your teammates and their career totals",
+      "empty": "No active players to show yet."
+    },
+    {
+      "id": "club-player",
+      "surface": "club",
+      "path": "/club/players/[id]",
+      "title": "Player",
+      "roles": "PLAYER",
+      "kind": "record",
+      "entity": "PlayerProfile",
+      "about": "One player's team, role and career totals with their match stats.",
+      "lead": "A teammate's career"
+    },
+    {
+      "id": "my-profile",
+      "surface": "club",
+      "path": "/club/profile",
+      "title": "My profile",
+      "roles": "PLAYER",
+      "kind": "record",
+      "entity": "PlayerProfile",
+      "about": "The player's own details (editable) with their career totals and match stats.",
+      "lead": "Your details and career stats",
+      "map": {
+        "sections": [
+          {
+            "id": "my-details",
+            "title": "My details",
+            "intent": "Read and edit your own contact details, team, playing role and styles.",
+            "shows": {
+              "entity": "PlayerProfile",
+              "fields": [
+                "photo",
+                "fullName",
+                "email",
+                "phone",
+                "dateOfBirth",
+                "team.name",
+                "playingRole",
+                "battingStyle",
+                "bowlingStyle"
+              ],
+              "filter": "the signed-in player's own profile"
+            }
+          },
+          {
+            "id": "career-totals",
+            "title": "Career totals",
+            "intent": "See your matches, runs, wickets and catches, totalled from your match stats.",
+            "shows": {
+              "entity": "PlayerProfile",
+              "fields": [
+                "matchesPlayed",
+                "totalRuns",
+                "totalWickets",
+                "totalCatches"
+              ],
+              "filter": "the signed-in player's own profile"
+            }
+          },
+          {
+            "id": "my-match-stats",
+            "title": "My match stats",
+            "intent": "Review your batting, bowling and fielding in each match.",
+            "shows": {
+              "entity": "Performance",
+              "fields": [
+                "fixture.opponent",
+                "fixture.startsAt",
+                "runs",
+                "ballsFaced",
+                "fours",
+                "sixes",
+                "howOut",
+                "oversBowled",
+                "maidens",
+                "runsConceded",
+                "wickets",
+                "catches",
+                "stumpings",
+                "runOuts"
+              ],
+              "filter": "this player's performances, newest match first"
+            },
+            "links": [
+              "club-fixture"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "club-stats",
+      "surface": "club",
+      "path": "/club/stats",
+      "title": "Match stats",
+      "roles": "PLAYER",
+      "kind": "list",
+      "entity": "Performance",
+      "about": "Match stats per player per match, searchable by player.",
+      "lead": "Batting, bowling and fielding by match",
+      "empty": "No scorecards have been entered yet."
+    },
+    {
+      "id": "club-leaderboard",
+      "surface": "club",
+      "path": "/club/leaderboard",
+      "title": "Leaderboard",
+      "roles": "PLAYER",
+      "kind": "dashboard",
+      "about": "Ranked top run scorers, wicket takers and fielders from career totals.",
+      "lead": "Top performers this season",
+      "custom": true,
+      "components": [
+        "leaderboard"
+      ],
+      "map": {
+        "sections": [
+          {
+            "id": "top-run-scorers",
+            "title": "Top run scorers",
+            "intent": "See which active players have scored the most runs across their career.",
+            "shows": {
+              "entity": "PlayerProfile",
+              "fields": [
+                "fullName",
+                "team.name",
+                "playingRole",
+                "matchesPlayed",
+                "totalRuns"
+              ],
+              "filter": "active players, ranked by total runs, highest first"
+            },
+            "links": [
+              "club-player"
+            ]
+          },
+          {
+            "id": "top-wicket-takers",
+            "title": "Top wicket takers",
+            "intent": "See which active players have taken the most wickets across their career.",
+            "shows": {
+              "entity": "PlayerProfile",
+              "fields": [
+                "fullName",
+                "team.name",
+                "bowlingStyle",
+                "matchesPlayed",
+                "totalWickets"
+              ],
+              "filter": "active players, ranked by total wickets, highest first"
+            },
+            "links": [
+              "club-player"
+            ]
+          },
+          {
+            "id": "top-fielders",
+            "title": "Top fielders",
+            "intent": "See which active players have taken the most catches across their career.",
+            "shows": {
+              "entity": "PlayerProfile",
+              "fields": [
+                "fullName",
+                "team.name",
+                "matchesPlayed",
+                "totalCatches"
+              ],
+              "filter": "active players, ranked by total catches, highest first"
+            },
+            "links": [
+              "club-player"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "club-teams",
+      "surface": "club",
+      "path": "/club/teams",
+      "title": "Teams",
+      "roles": "PLAYER",
+      "kind": "list",
+      "entity": "Team",
+      "about": "The club's teams with grade and home ground.",
+      "lead": "The club's sides",
+      "empty": "No teams yet."
+    },
+    {
+      "id": "club-inbox",
+      "surface": "club",
+      "path": "/club/inbox",
+      "title": "Inbox",
+      "roles": "PLAYER",
+      "kind": "inbox",
+      "about": "Notifications: approval of your membership and selections announced for you."
+    },
+    {
+      "id": "club-settings",
+      "surface": "club",
+      "path": "/club/settings",
+      "title": "Your settings",
+      "roles": "PLAYER",
+      "kind": "settings",
+      "about": "Password, email, two-step sign-in, closing the account, and signed-in devices.",
+      "lead": "Your sign-in and security",
+      "components": [
+        "accountSettings",
+        "sessions"
+      ],
+      "map": {
+        "sections": [
+          {
+            "id": "sign-in-details",
+            "title": "Your email and password",
+            "intent": "Change the email you sign in with and set a new password."
+          },
+          {
+            "id": "two-step-sign-in",
+            "title": "Two-step sign-in",
+            "intent": "Turn two-step sign-in on or off for extra protection of your account."
+          },
+          {
+            "id": "signed-in-devices",
+            "title": "Signed-in devices",
+            "intent": "See where you are signed in and sign out devices you don't recognise."
+          },
+          {
+            "id": "close-account",
+            "title": "Close your account",
+            "intent": "Close your account after confirming; this removes your access to the club app."
+          }
+        ]
+      }
+    }
+  ],
+  "surfaces": {
+    "entry": {
+      "layout": "storefront",
+      "access": "public",
+      "basePath": "/",
+      "home": "sign-in"
+    },
+    "desk": {
+      "layout": "console",
+      "access": "EXECUTIVE",
+      "basePath": "/desk",
+      "home": "fixtures",
+      "menu": "desk"
+    },
+    "club": {
+      "layout": "console",
+      "access": "PLAYER",
+      "basePath": "/club",
+      "home": "my-selection",
+      "menu": "club"
+    }
+  },
+  "navbar": {
+    "notifications": {
+      "roles": "EXECUTIVE",
+      "page": "desk-inbox"
+    },
+    "account": {
+      "signedOut": [
+        {
+          "label": "Sign in",
+          "page": "sign-in",
+          "icon": "Ticket"
+        },
+        {
+          "label": "Join the club",
+          "page": "sign-up",
+          "icon": "Shirt"
+        }
+      ],
+      "byRole": {
+        "EXECUTIVE": [
+          {
+            "label": "Your settings",
+            "page": "desk-settings",
+            "icon": "KeyRound"
+          }
+        ],
+        "PLAYER": [
+          {
+            "label": "Your settings",
+            "page": "club-settings",
+            "icon": "KeyRound"
+          }
+        ]
+      }
+    }
+  },
+  "footer": {
+    "note": "© SquadBoard"
+  },
+  "menus": {
+    "desk": [
+      {
+        "label": "Matches",
+        "items": [
+          {
+            "label": "Fixtures",
+            "page": "fixtures",
+            "icon": "CalendarDays"
+          },
+          {
+            "label": "Squad selection",
+            "page": "selection-board",
+            "icon": "ClipboardList",
+            "badge": {
+              "entity": "Selection",
+              "states": [
+                "PICKED"
+              ]
+            }
+          },
+          {
+            "label": "Availability",
+            "page": "availability-list",
+            "icon": "CircleHelp"
+          },
+          {
+            "label": "Match stats",
+            "page": "stats",
+            "icon": "ChartNoAxesColumn"
+          },
+          {
+            "label": "Leaderboard",
+            "page": "leaderboard",
+            "icon": "Trophy"
+          }
+        ]
+      },
+      {
+        "label": "Club",
+        "items": [
+          {
+            "label": "Players",
+            "page": "players",
+            "icon": "Users",
+            "badge": {
+              "entity": "PlayerProfile",
+              "states": [
+                "PENDING"
+              ]
+            }
+          },
+          {
+            "label": "Teams",
+            "page": "teams",
+            "icon": "Shield"
+          },
+          {
+            "label": "People",
+            "page": "people",
+            "icon": "UserCog"
+          },
+          {
+            "label": "Inbox",
+            "page": "desk-inbox",
+            "icon": "Bell",
+            "badge": "unread"
+          }
+        ]
+      }
+    ],
+    "club": [
+      {
+        "label": "My cricket",
+        "items": [
+          {
+            "label": "My selection",
+            "page": "my-selection",
+            "icon": "BadgeCheck"
+          },
+          {
+            "label": "Fixtures",
+            "page": "club-fixtures",
+            "icon": "CalendarDays"
+          },
+          {
+            "label": "My availability",
+            "page": "my-availability",
+            "icon": "CircleHelp"
+          },
+          {
+            "label": "My profile",
+            "page": "my-profile",
+            "icon": "IdCard"
+          }
+        ]
+      },
+      {
+        "label": "The club",
+        "items": [
+          {
+            "label": "Players",
+            "page": "club-players",
+            "icon": "Users"
+          },
+          {
+            "label": "Match stats",
+            "page": "club-stats",
+            "icon": "ChartNoAxesColumn"
+          },
+          {
+            "label": "Leaderboard",
+            "page": "club-leaderboard",
+            "icon": "Trophy"
+          },
+          {
+            "label": "Teams",
+            "page": "club-teams",
+            "icon": "Shield"
+          },
+          {
+            "label": "Inbox",
+            "page": "club-inbox",
+            "icon": "Bell",
+            "badge": "unread"
+          }
+        ]
+      }
+    ]
+  },
+  "labels": {
+    "entities": {
+      "Team": {
+        "name": "Team",
+        "plural": "Teams",
+        "icon": "Shield"
+      },
+      "PlayerProfile": {
+        "name": "Player",
+        "plural": "Players",
+        "icon": "Users"
+      },
+      "Fixture": {
+        "name": "Fixture",
+        "plural": "Fixtures",
+        "icon": "CalendarDays"
+      },
+      "Availability": {
+        "name": "Availability",
+        "plural": "Availability",
+        "icon": "CircleHelp"
+      },
+      "Selection": {
+        "name": "Selection",
+        "plural": "Selections",
+        "icon": "ClipboardList"
+      },
+      "Performance": {
+        "name": "Match stats",
+        "plural": "Match stats",
+        "icon": "ChartNoAxesColumn"
+      }
+    },
+    "states": {
+      "fixtureFlow": {
+        "SCHEDULED": {
+          "text": "Scheduled",
+          "tone": "info",
+          "icon": "Calendar"
+        },
+        "SQUAD_ANNOUNCED": {
+          "text": "Squad announced",
+          "tone": "primary",
+          "icon": "Megaphone"
+        },
+        "PLAYED": {
+          "text": "Played",
+          "tone": "success",
+          "icon": "CircleCheck"
+        },
+        "CANCELLED": {
+          "text": "Cancelled",
+          "tone": "danger",
+          "icon": "Ban"
+        }
+      },
+      "selectionFlow": {
+        "PICKED": {
+          "text": "Picked",
+          "tone": "neutral",
+          "icon": "UserCheck"
+        },
+        "ANNOUNCED": {
+          "text": "Announced",
+          "tone": "info",
+          "icon": "Megaphone"
+        },
+        "CONFIRMED": {
+          "text": "Confirmed",
+          "tone": "success",
+          "icon": "CircleCheck"
+        },
+        "WITHDRAWN": {
+          "text": "Withdrawn",
+          "tone": "danger",
+          "icon": "UserMinus"
+        }
+      },
+      "playerProfileFlow": {
+        "PENDING": {
+          "text": "Awaiting approval",
+          "tone": "warning",
+          "icon": "Hourglass"
+        },
+        "ACTIVE": {
+          "text": "Active",
+          "tone": "success",
+          "icon": "CircleCheck"
+        },
+        "INACTIVE": {
+          "text": "Inactive",
+          "tone": "muted",
+          "icon": "CirclePause"
+        }
+      }
+    }
+  },
+  "auth": {
+    "signInPage": "sign-in",
+    "landing": {
+      "EXECUTIVE": "fixtures",
+      "PLAYER": "my-selection"
+    },
+    "registerPage": "sign-up"
+  },
+  "entities": {
+    "Team": {
+      "api": {
+        "list": "EXECUTIVE|PLAYER",
+        "detail": "EXECUTIVE|PLAYER",
+        "create": "EXECUTIVE",
+        "update": "EXECUTIVE",
+        "delete": "EXECUTIVE"
+      },
+      "ui": {
+        "list": [
+          "name",
+          "grade",
+          "homeGround"
+        ],
+        "form": [
+          "name",
+          "grade",
+          "homeGround"
+        ],
+        "search": [
+          "name"
+        ]
+      },
+      "detail": {
+        "include": {
+          "players": [
+            "fullName",
+            "playingRole"
+          ],
+          "fixtures": [
+            "opponent",
+            "startsAt",
+            "state"
+          ]
+        }
+      }
+    },
+    "PlayerProfile": {
+      "api": {
+        "list": "EXECUTIVE|PLAYER",
+        "detail": "EXECUTIVE|PLAYER",
+        "create": "EXECUTIVE",
+        "update": "EXECUTIVE|PLAYER",
+        "delete": "EXECUTIVE"
+      },
+      "ui": {
+        "list": [
+          "fullName",
+          "team",
+          "playingRole",
+          "state"
+        ],
+        "form": [
+          "user",
+          "fullName",
+          "email",
+          "phone",
+          "dateOfBirth",
+          "photo",
+          "team",
+          "playingRole",
+          "battingStyle",
+          "bowlingStyle"
+        ],
+        "search": [
+          "fullName",
+          "email"
+        ]
+      },
+      "detail": {
+        "include": {
+          "performances": [
+            "fixture",
+            "runs",
+            "wickets",
+            "catches"
+          ],
+          "selections": [
+            "fixture",
+            "matchRole",
+            "state"
+          ],
+          "availabilities": [
+            "fixture",
+            "response"
+          ]
+        }
+      }
+    },
+    "Fixture": {
+      "api": {
+        "list": "EXECUTIVE|PLAYER",
+        "detail": "EXECUTIVE|PLAYER",
+        "create": "EXECUTIVE",
+        "update": "EXECUTIVE",
+        "delete": "EXECUTIVE"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "team",
+          "opponent",
+          "startsAt",
+          "venue",
+          "matchType",
+          "state"
+        ],
+        "form": [
+          "team",
+          "opponent",
+          "startsAt",
+          "venue",
+          "matchType"
+        ],
+        "search": [
+          "opponent",
+          "venue"
+        ],
+        "dateField": "startsAt"
+      },
+      "detail": {
+        "include": {
+          "availabilities": [
+            "player",
+            "response",
+            "note"
+          ],
+          "selections": [
+            "player",
+            "matchRole",
+            "battingOrder",
+            "state"
+          ],
+          "performances": [
+            "player",
+            "runs",
+            "wickets",
+            "catches"
+          ]
+        }
+      }
+    },
+    "Availability": {
+      "api": {
+        "list": "EXECUTIVE|PLAYER",
+        "detail": "EXECUTIVE|PLAYER",
+        "create": "PLAYER",
+        "update": "PLAYER",
+        "delete": "PLAYER"
+      },
+      "ui": {
+        "list": [
+          "fixture",
+          "player",
+          "response",
+          "note"
+        ],
+        "form": [
+          "fixture",
+          "response",
+          "note"
+        ],
+        "search": [
+          "note"
+        ]
+      }
+    },
+    "Selection": {
+      "api": {
+        "list": "EXECUTIVE|PLAYER",
+        "detail": "EXECUTIVE|PLAYER",
+        "create": "EXECUTIVE",
+        "update": "EXECUTIVE",
+        "delete": "EXECUTIVE"
+      },
+      "ui": {
+        "list": [
+          "fixture",
+          "player",
+          "matchRole",
+          "battingOrder",
+          "state"
+        ],
+        "form": [
+          "fixture",
+          "player",
+          "matchRole",
+          "battingOrder",
+          "note"
+        ],
+        "search": [
+          "note"
+        ]
+      }
+    },
+    "Performance": {
+      "api": {
+        "list": "EXECUTIVE|PLAYER",
+        "detail": "EXECUTIVE|PLAYER",
+        "create": "EXECUTIVE",
+        "update": "EXECUTIVE",
+        "delete": "EXECUTIVE"
+      },
+      "ui": {
+        "list": [
+          "fixture",
+          "player",
+          "runs",
+          "wickets",
+          "catches"
+        ],
+        "form": [
+          "fixture",
+          "player",
+          "runs",
+          "ballsFaced",
+          "fours",
+          "sixes",
+          "howOut",
+          "oversBowled",
+          "maidens",
+          "runsConceded",
+          "wickets",
+          "catches",
+          "stumpings",
+          "runOuts"
+        ],
+        "search": []
+      }
+    }
+  }
+}

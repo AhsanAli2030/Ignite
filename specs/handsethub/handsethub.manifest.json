@@ -1,0 +1,591 @@
+{
+  "version": 2,
+  "app": {
+    "name": "handsethub",
+    "title": "Handset Hub",
+    "description": "An online shop where customers browse and order mobile phones, and the owner manages the catalogue, stock and deliveries.",
+    "currency": "USD",
+    "locale": "en-GB",
+    "timezone": "UTC",
+    "dev": {
+      "webPort": 5734,
+      "apiPort": 5735
+    }
+  },
+  "backend": {
+    "roles": [
+      {
+        "name": "OWNER",
+        "label": "Shop owner",
+        "staff": true,
+        "description": "Runs the shop: manages phones, prices, stock and moves orders through to delivery."
+      },
+      {
+        "name": "CUSTOMER",
+        "label": "Customer",
+        "staff": false,
+        "description": "Browses phones, signs up, places orders and follows their delivery."
+      }
+    ],
+    "scopes": [
+      {
+        "role": "CUSTOMER",
+        "principal": "CustomerProfile",
+        "userField": "user",
+        "entities": [
+          {
+            "entity": "Order",
+            "via": "customer"
+          },
+          {
+            "entity": "OrderLine",
+            "through": "order"
+          }
+        ]
+      }
+    ],
+    "entities": [
+      {
+        "model": "Brand",
+        "label": [
+          "name"
+        ],
+        "fields": {
+          "name": "string!unique",
+          "logo": "image?",
+          "description": "text?"
+        },
+        "api": {
+          "list": "OWNER",
+          "detail": "OWNER",
+          "create": "OWNER",
+          "update": "OWNER",
+          "delete": "OWNER"
+        }
+      },
+      {
+        "model": "Phone",
+        "label": [
+          "name"
+        ],
+        "fields": {
+          "reference": "string!unique",
+          "name": "string",
+          "brand": {
+            "relation": "Brand",
+            "onDelete": "Restrict",
+            "inverse": "phones"
+          },
+          "condition": {
+            "values": [
+              "NEW",
+              "REFURBISHED",
+              "USED"
+            ],
+            "default": "NEW"
+          },
+          "photo": "image?",
+          "description": "text?",
+          "releaseYear": "int?",
+          "active": "boolean=true"
+        },
+        "system": [
+          "reference"
+        ],
+        "numbering": {
+          "field": "reference",
+          "prefix": "PH-",
+          "pad": 5,
+          "start": 1
+        },
+        "api": {
+          "list": "OWNER|CUSTOMER",
+          "detail": "OWNER|CUSTOMER",
+          "create": "OWNER",
+          "update": "OWNER",
+          "delete": "OWNER"
+        },
+        "attachments": true
+      },
+      {
+        "model": "PhoneVariant",
+        "label": [
+          "sku"
+        ],
+        "fields": {
+          "phone": {
+            "relation": "Phone",
+            "onDelete": "Cascade",
+            "inverse": "variants"
+          },
+          "sku": "string!unique",
+          "storageGb": "int=128",
+          "color": "string",
+          "price": "money",
+          "stock": "int=0"
+        },
+        "api": {
+          "list": "OWNER",
+          "detail": "OWNER",
+          "create": "OWNER",
+          "update": "OWNER",
+          "delete": "OWNER"
+        },
+        "invariants": [
+          {
+            "test": {
+              "$row.stock": {
+                "gte": 0
+              }
+            },
+            "message": "Stock cannot be negative."
+          },
+          {
+            "test": {
+              "$row.price": {
+                "gte": 0
+              }
+            },
+            "message": "Price cannot be negative."
+          }
+        ]
+      },
+      {
+        "model": "CustomerProfile",
+        "label": [
+          "fullName"
+        ],
+        "fields": {
+          "user": {
+            "relation": "User",
+            "onDelete": "Cascade",
+            "unique": true
+          },
+          "fullName": "string",
+          "email": "email!unique",
+          "phoneNumber": "phone?",
+          "address": "address?"
+        },
+        "api": {
+          "list": "OWNER|CUSTOMER",
+          "detail": "OWNER|CUSTOMER",
+          "create": "OWNER",
+          "update": "OWNER|CUSTOMER",
+          "delete": "OWNER"
+        }
+      },
+      {
+        "model": "Order",
+        "label": [
+          "reference"
+        ],
+        "fields": {
+          "reference": "string!unique",
+          "customer": {
+            "relation": "CustomerProfile",
+            "onDelete": "Restrict",
+            "inverse": "orders"
+          },
+          "shipTo": "address",
+          "subtotal": {
+            "sum": "lines.lineTotal"
+          },
+          "shippingFee": "money=0",
+          "total": {
+            "computed": "$row.subtotal + $row.shippingFee",
+            "type": "money"
+          },
+          "trackingNumber": "string?",
+          "placedAt": "datetime=now",
+          "paidAt": "datetime=now",
+          "confirmedAt": "datetime?",
+          "shippedAt": "datetime?",
+          "deliveredAt": "datetime?",
+          "cancelledAt": "datetime?",
+          "stateNote": "text?"
+        },
+        "system": [
+          "reference",
+          "placedAt",
+          "paidAt",
+          "confirmedAt",
+          "shippedAt",
+          "deliveredAt",
+          "cancelledAt",
+          "stateNote"
+        ],
+        "numbering": {
+          "field": "reference",
+          "prefix": "ORD-",
+          "pad": 5,
+          "start": 1
+        },
+        "api": {
+          "list": "OWNER|CUSTOMER",
+          "detail": "OWNER|CUSTOMER",
+          "create": "CUSTOMER",
+          "update": "CUSTOMER",
+          "delete": "CUSTOMER"
+        }
+      },
+      {
+        "model": "OrderLine",
+        "fields": {
+          "order": {
+            "relation": "Order",
+            "onDelete": "Cascade",
+            "inverse": "lines"
+          },
+          "variant": {
+            "relation": "PhoneVariant",
+            "onDelete": "Restrict",
+            "inverse": "orderLines"
+          },
+          "quantity": "int=1",
+          "unitPrice": "money",
+          "lineTotal": {
+            "computed": "$row.unitPrice * $row.quantity",
+            "type": "money"
+          }
+        },
+        "api": {
+          "list": "OWNER",
+          "detail": "OWNER",
+          "create": "OWNER",
+          "update": "OWNER",
+          "delete": "OWNER"
+        },
+        "invariants": [
+          {
+            "test": {
+              "$row.quantity": {
+                "gte": 1
+              }
+            },
+            "message": "Quantity must be at least 1."
+          }
+        ]
+      }
+    ],
+    "chat": {
+      "records": [
+        {
+          "entity": "Order",
+          "members": [
+            "$row.customer.user"
+          ]
+        }
+      ]
+    },
+    "auth": {
+      "reset": true,
+      "verify": "CUSTOMER",
+      "invite": {
+        "by": "OWNER",
+        "roles": "OWNER"
+      },
+      "twoFactor": true,
+      "magicLink": false,
+      "deleteAccount": true,
+      "admin": "OWNER"
+    }
+  },
+  "frontend": {
+    "theme": {
+      "font": "onest",
+      "mode": "light",
+      "preset": "bold-tech",
+      "radius": "lg"
+    },
+    "brand": {
+      "name": "Handset Hub",
+      "tagline": "Every phone, boxed and on its way",
+      "logoIcon": "Smartphone"
+    },
+    "design": {
+      "page": {
+        "wide": "max-w-[1440px] mx-auto px-6 md:px-10 py-12 md:py-20",
+        "narrow": "max-w-2xl mx-auto px-6 py-12 md:py-16"
+      },
+      "shape": {
+        "buttons": "pill",
+        "corners": "rounded",
+        "shadows": "deep",
+        "radius": "xl"
+      },
+      "colors": {
+        "card": "#F7F1FE",
+        "dark": {
+          "card": "#211642",
+          "muted": "#2D1F58",
+          "accent": "#C0A4FF",
+          "border": "#43307A",
+          "primary": "#B79BFF",
+          "background": "#170F2E",
+          "foreground": "#ECEAFF",
+          "mutedForeground": "#B8B3E6",
+          "primaryForeground": "#14112E"
+        },
+        "muted": "#DCCBF4",
+        "accent": "#8A2FD6",
+        "border": "#C9B2EC",
+        "primary": "#55189F",
+        "background": "#EBE0FA",
+        "foreground": "#1F1040",
+        "mutedForeground": "#4D3380",
+        "primaryForeground": "#FFFFFF"
+      },
+      "footer": {
+        "tone": "light"
+      },
+      "header": {
+        "logo": "wordmark",
+        "layout": "classic"
+      },
+      "styles": {
+        "darkBand": "bg-foreground text-background rounded-3xl p-8 md:p-16",
+        "frostBar": "bg-muted/80 backdrop-blur border-b border-border",
+        "softCard": "rounded-3xl bg-card border border-border p-6",
+        "lightBand": "bg-muted rounded-3xl p-8 md:p-16",
+        "photoTile": "relative overflow-hidden rounded-3xl bg-muted aspect-[4/3]",
+        "priceLine": "text-foreground font-medium tracking-tight",
+        "shortLede": "text-lede text-muted-foreground max-w-xl",
+        "pillAction": "inline-flex items-center rounded-full bg-primary text-primary-foreground px-6 py-2.5 font-medium",
+        "outlinePill": "inline-flex items-center rounded-full border-2 border-border text-foreground px-6 py-2.5 font-medium",
+        "scrimCaption": "absolute inset-x-0 bottom-0 p-6 text-background bg-gradient-to-t from-foreground/60 to-transparent",
+        "productFigure": "flex flex-col gap-3"
+      },
+      "account": {
+        "nav": "tabs"
+      },
+      "console": {
+        "nav": "sidebar",
+        "sidebar": "light"
+      },
+      "spacing": "airy",
+      "elements": {
+        "map": {
+          "parts": {
+            "pin": "bg-primary text-primary-foreground",
+            "item": "rounded-2xl bg-card"
+          },
+          "variant": "inset"
+        },
+        "card": {
+          "parts": {
+            "root": "rounded-3xl overflow-hidden bg-card border border-border",
+            "title": "font-medium text-foreground"
+          },
+          "variant": "overlay"
+        },
+        "tabs": {
+          "parts": {
+            "tab": "text-foreground"
+          },
+          "variant": "segmented"
+        },
+        "board": {
+          "parts": {
+            "card": "rounded-2xl bg-card text-foreground",
+            "column": "rounded-3xl bg-muted"
+          },
+          "variant": "list"
+        },
+        "brand": {
+          "parts": {
+            "wordmark": "text-foreground font-medium"
+          },
+          "variant": "name"
+        },
+        "chart": {
+          "parts": {
+            "bar": "fill-primary",
+            "header": "font-heading text-foreground"
+          },
+          "variant": "split"
+        },
+        "status": {
+          "parts": {
+            "root": "font-medium"
+          },
+          "variant": "pill"
+        },
+        "figures": {
+          "parts": {
+            "label": "text-muted-foreground",
+            "value": "font-medium tracking-tight text-foreground"
+          },
+          "variant": "lead"
+        },
+        "gallery": {
+          "parts": {
+            "tile": "rounded-3xl overflow-hidden",
+            "image": "rounded-3xl"
+          },
+          "variant": "mosaic"
+        },
+        "calendar": {
+          "parts": {
+            "day": "rounded-2xl text-foreground",
+            "header": "font-heading text-foreground"
+          },
+          "variant": "grid"
+        },
+        "navLinks": {
+          "parts": {
+            "link": "text-foreground font-medium"
+          },
+          "variant": "underline"
+        },
+        "dataTable": {
+          "parts": {
+            "row": "border-border",
+            "head": "text-muted-foreground",
+            "root": "bg-card"
+          },
+          "variant": "rows"
+        },
+        "emptyState": {
+          "parts": {
+            "root": "rounded-3xl bg-muted text-muted-foreground",
+            "title": "text-foreground font-medium"
+          },
+          "variant": "card"
+        },
+        "pageHeader": {
+          "parts": {
+            "lead": "text-muted-foreground",
+            "title": "text-title font-medium tracking-tight text-foreground"
+          },
+          "variant": "standard"
+        },
+        "accountMenu": {
+          "face": "square",
+          "panel": "sheet",
+          "variant": "face",
+          "signedOut": "button"
+        },
+        "notificationCenter": {
+          "parts": {
+            "item": "rounded-3xl bg-card",
+            "groupLabel": "text-muted-foreground uppercase"
+          },
+          "variant": "cards"
+        },
+        "chat": {
+          "variant": "rail"
+        },
+        "gantt": {
+          "variant": "lanes"
+        },
+        "attachments": {
+          "variant": "grid"
+        },
+        "schedule": {
+          "variant": "timeline"
+        }
+      },
+      "sections": {
+        "align": "left"
+      },
+      "typography": {
+        "body": "onest",
+        "heading": "alfa-slab",
+        "headingWeight": 400,
+        "headingTracking": "normal"
+      },
+      "density": "spacious",
+      "emphasis": "primary"
+    },
+    "views": {
+      "handsetMark": [
+        {
+          "el": "drawing",
+          "shapes": [
+            {
+              "x": 26,
+              "y": 8,
+              "rx": 10,
+              "fill": "none",
+              "kind": "rect",
+              "round": true,
+              "width": 44,
+              "height": 80,
+              "stroke": "current",
+              "strokeWidth": 4
+            },
+            {
+              "r": 4,
+              "cx": 48,
+              "cy": 22,
+              "fill": "primary",
+              "kind": "circle",
+              "stroke": "none"
+            },
+            {
+              "x1": 42,
+              "x2": 54,
+              "y1": 78,
+              "y2": 78,
+              "kind": "line",
+              "round": true,
+              "stroke": "current",
+              "strokeWidth": 4
+            }
+          ],
+          "viewBox": "0 0 96 96"
+        }
+      ],
+      "boxSticker": [
+        {
+          "el": "drawing",
+          "shapes": [
+            {
+              "x": 8,
+              "y": 24,
+              "rx": 10,
+              "fill": "none",
+              "kind": "rect",
+              "round": true,
+              "width": 80,
+              "height": 48,
+              "stroke": "current",
+              "strokeWidth": 4
+            },
+            {
+              "r": 6,
+              "cx": 26,
+              "cy": 42,
+              "fill": "primary",
+              "kind": "circle",
+              "stroke": "none"
+            },
+            {
+              "x1": 40,
+              "x2": 76,
+              "y1": 42,
+              "y2": 42,
+              "kind": "line",
+              "round": true,
+              "stroke": "current",
+              "strokeWidth": 4
+            },
+            {
+              "x1": 22,
+              "x2": 76,
+              "y1": 58,
+              "y2": 58,
+              "kind": "line",
+              "round": true,
+              "stroke": "current",
+              "strokeWidth": 4,
+              "strokeDasharray": "2 6"
+            }
+          ],
+          "viewBox": "0 0 96 96"
+        }
+      ]
+    },
+    "console": false
+  }
+}

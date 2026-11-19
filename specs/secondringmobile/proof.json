@@ -1,0 +1,334 @@
+{
+  "gaps": [
+    {
+      "need": "Test C3: Nobody can sign up as shop owner",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C5: Owner sets a delivery fee on a two-line order",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C6: Customer can't change the delivery fee",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C10: Price change doesn't touch existing orders",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C26: Today shows waiting orders and low stock",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C27: Owner invites and deactivates accounts",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C28: Password reset, two-factor and closing an account",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C29: Messages on an order stay between customer and shop",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C14: Customer cancels their own order before it ships",
+      "why": "create:OrderLine needs \"unitPrice\" (a new OrderLine can't be made without it)",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C15: A shipped order can't be cancelled",
+      "why": "create:OrderLine needs \"unitPrice\" (a new OrderLine can't be made without it)",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C4: Customer places an order for two phones",
+      "why": "create:OrderLine needs \"unitPrice\" (a new OrderLine can't be made without it)",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C8: Ordering more than is in stock is refused",
+      "why": "create:OrderLine needs \"unitPrice\" (a new OrderLine can't be made without it)",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C18: Lines are locked once the order is confirmed",
+      "why": "create:OrderLine needs \"unitPrice\" (a new OrderLine can't be made without it)",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C21: Signing up with an email already in use is refused",
+      "why": "unknown action \"customerSignup\"",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C11: Owner takes an order through to delivery",
+      "why": "create:OrderLine needs \"unitPrice\" (a new OrderLine can't be made without it)",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C12: Customer can't confirm or ship their own order",
+      "why": "create:OrderLine needs \"unitPrice\" (a new OrderLine can't be made without it)",
+      "closest": "Left out of the proof"
+    }
+  ],
+  "api": {
+    "passed": 17,
+    "failed": 10,
+    "results": [
+      {
+        "id": "G1",
+        "name": "anonymous reads expose only ui.public fields",
+        "ok": true,
+        "ms": 0
+      },
+      {
+        "id": "G2",
+        "name": "rows outside publicWhere are invisible anonymously",
+        "ok": true,
+        "ms": 0
+      },
+      {
+        "id": "G3",
+        "name": "list access follows api.list for every role",
+        "ok": true,
+        "ms": 1358
+      },
+      {
+        "id": "G4",
+        "name": "system-only actions have no HTTP route",
+        "ok": true,
+        "ms": 4
+      },
+      {
+        "id": "G5",
+        "name": "each workflow subject's state equals its last history entry",
+        "ok": true,
+        "ms": 57
+      },
+      {
+        "id": "G6",
+        "name": "a list matches a unique field exactly (what a page loading a record by it relies on)",
+        "ok": true,
+        "ms": 0
+      },
+      {
+        "id": "G7",
+        "name": "two new customers can't see each other's rows or anyone else's",
+        "ok": true,
+        "ms": 402
+      },
+      {
+        "id": "G8",
+        "name": "a new customer can't open or act on somebody else's record",
+        "ok": true,
+        "ms": 196
+      },
+      {
+        "id": "G9",
+        "name": "server-owned fields refuse writes from the API",
+        "ok": true,
+        "ms": 0
+      },
+      {
+        "id": "G10",
+        "name": "pressing the same action twice at once has at most one winner",
+        "ok": true,
+        "ms": 1
+      },
+      {
+        "id": "C25",
+        "name": "Customer sees only their own orders",
+        "ok": false,
+        "ms": 204,
+        "error": "step 2 (create:Order): expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C30",
+        "name": "A delivered order stays final",
+        "ok": false,
+        "ms": 216,
+        "error": "step 2 (create:Order): expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C31",
+        "name": "A phone without a brand is refused",
+        "ok": true,
+        "ms": 5
+      },
+      {
+        "id": "C13",
+        "name": "An empty order can't be confirmed",
+        "ok": false,
+        "ms": 203,
+        "error": "step 2 (create:Order): expected 2xx, got 400 {\"message\":\"shipTo: Invalid input: expected object, received string\",\"statusCode\":400,\"errors\":[{\"path\":[\"shipTo\"],\"message\":\"Invalid input: expected object, received string\"}]}"
+      },
+      {
+        "id": "C32",
+        "name": "An order can't skip confirming",
+        "ok": false,
+        "ms": 194,
+        "error": "step 2 (create:Order): expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C33",
+        "name": "Order total with one line and no delivery fee",
+        "ok": false,
+        "ms": 274,
+        "error": "step 4 (create:Order): expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C1",
+        "name": "A visitor browses but must sign in to order",
+        "ok": false,
+        "ms": 1,
+        "error": "step 1 (GET /secondringmobile/phones?): expected 2xx, got 401 {\"message\":\"Unauthorized\",\"statusCode\":401}"
+      },
+      {
+        "id": "C2",
+        "name": "A shopper signs up as a customer",
+        "ok": true,
+        "ms": 204
+      },
+      {
+        "id": "C16",
+        "name": "Customer can't cancel someone else's order",
+        "ok": false,
+        "ms": 394,
+        "error": "step 2 (create:Order): expected 2xx, got 400 {\"message\":\"shipTo: Invalid input: expected object, received string\",\"statusCode\":400,\"errors\":[{\"path\":[\"shipTo\"],\"message\":\"Invalid input: expected object, received string\"}]}"
+      },
+      {
+        "id": "C7",
+        "name": "Ordering zero is refused",
+        "ok": false,
+        "ms": 223,
+        "error": "step 4 (create:Order): expected 2xx, got 400 {\"message\":\"shipTo: Invalid input: expected object, received string\",\"statusCode\":400,\"errors\":[{\"path\":[\"shipTo\"],\"message\":\"Invalid input: expected object, received string\"}]}"
+      },
+      {
+        "id": "C17",
+        "name": "Cancelling without a reason is refused",
+        "ok": false,
+        "ms": 197,
+        "error": "step 2 (create:Order): expected 2xx, got 400 {\"message\":\"shipTo: Invalid input: expected object, received string\",\"statusCode\":400,\"errors\":[{\"path\":[\"shipTo\"],\"message\":\"Invalid input: expected object, received string\"}]}"
+      },
+      {
+        "id": "C19",
+        "name": "Duplicate brand name is refused",
+        "ok": true,
+        "ms": 14
+      },
+      {
+        "id": "C9",
+        "name": "Unlisted phone can't be bought",
+        "ok": false,
+        "ms": 227,
+        "error": "step 4 (create:Order): expected 2xx, got 400 {\"message\":\"shipTo: Invalid input: expected object, received string\",\"statusCode\":400,\"errors\":[{\"path\":[\"shipTo\"],\"message\":\"Invalid input: expected object, received string\"}]}"
+      },
+      {
+        "id": "C20",
+        "name": "Duplicate SKU is refused",
+        "ok": true,
+        "ms": 50
+      },
+      {
+        "id": "C22",
+        "name": "Negative stock or price is refused",
+        "ok": true,
+        "ms": 49
+      },
+      {
+        "id": "C23",
+        "name": "Customer can't edit the catalogue",
+        "ok": true,
+        "ms": 206
+      },
+      {
+        "id": "C24",
+        "name": "Owner adds a phone with an option",
+        "ok": true,
+        "ms": 38
+      }
+    ]
+  },
+  "at": "2026-11-19T15:39:39.454Z",
+  "unproven": [
+    {
+      "where": "workflows/C25",
+      "message": "The test \"Customer sees only their own orders\" failed: step 2 (create:Order): expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C30",
+      "message": "The test \"A delivered order stays final\" failed: step 2 (create:Order): expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C13",
+      "message": "The test \"An empty order can't be confirmed\" failed: step 2 (create:Order): expected 2xx, got 400 {\"message\":\"shipTo: Invalid input: expected object, received string\",\"statusCode\":400,\"errors\":[{\"path\":[\"shipTo\"],\"message\":\"Invalid input: expected object, received string\"}]}"
+    },
+    {
+      "where": "workflows/C32",
+      "message": "The test \"An order can't skip confirming\" failed: step 2 (create:Order): expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C33",
+      "message": "The test \"Order total with one line and no delivery fee\" failed: step 4 (create:Order): expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C1",
+      "message": "The test \"A visitor browses but must sign in to order\" failed: step 1 (GET /secondringmobile/phones?): expected 2xx, got 401 {\"message\":\"Unauthorized\",\"statusCode\":401}"
+    },
+    {
+      "where": "workflows/C16",
+      "message": "The test \"Customer can't cancel someone else's order\" failed: step 2 (create:Order): expected 2xx, got 400 {\"message\":\"shipTo: Invalid input: expected object, received string\",\"statusCode\":400,\"errors\":[{\"path\":[\"shipTo\"],\"message\":\"Invalid input: expected object, received string\"}]}"
+    },
+    {
+      "where": "workflows/C7",
+      "message": "The test \"Ordering zero is refused\" failed: step 4 (create:Order): expected 2xx, got 400 {\"message\":\"shipTo: Invalid input: expected object, received string\",\"statusCode\":400,\"errors\":[{\"path\":[\"shipTo\"],\"message\":\"Invalid input: expected object, received string\"}]}"
+    },
+    {
+      "where": "workflows/C17",
+      "message": "The test \"Cancelling without a reason is refused\" failed: step 2 (create:Order): expected 2xx, got 400 {\"message\":\"shipTo: Invalid input: expected object, received string\",\"statusCode\":400,\"errors\":[{\"path\":[\"shipTo\"],\"message\":\"Invalid input: expected object, received string\"}]}"
+    },
+    {
+      "where": "workflows/C9",
+      "message": "The test \"Unlisted phone can't be bought\" failed: step 4 (create:Order): expected 2xx, got 400 {\"message\":\"shipTo: Invalid input: expected object, received string\",\"statusCode\":400,\"errors\":[{\"path\":[\"shipTo\"],\"message\":\"Invalid input: expected object, received string\"}]}"
+    }
+  ],
+  "tier": "complex",
+  "domain": null,
+  "browser": {
+    "app": "secondringmobile",
+    "database": "secondringmobile_proof_mwnpy983xv",
+    "passed": 2,
+    "failed": 1,
+    "results": [
+      {
+        "id": "C25",
+        "name": "Customer sees only their own orders",
+        "ok": false,
+        "ms": 791,
+        "error": "step 2 (create:Order): expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C2",
+        "name": "A shopper signs up as a customer",
+        "ok": true,
+        "ms": 268
+      },
+      {
+        "id": "C24",
+        "name": "Owner adds a phone with an option",
+        "ok": true,
+        "ms": 86
+      }
+    ]
+  }
+}

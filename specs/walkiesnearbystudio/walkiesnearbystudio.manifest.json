@@ -1,0 +1,1763 @@
+{
+  "version": 2,
+  "app": {"name": "walkiesnearbystudio", "title": "WalkiesNearby", "description": "Dog owners find trusted local walkers, book walks, pay in the app and review the walk afterwards.", "currency": "USD", "locale": "en-GB", "timezone": "UTC", "dev": {"webPort": 5716, "apiPort": 5717}},
+  "backend": {
+    "roles": [
+      {"name": "OWNER", "label": "Dog owner", "staff": false, "description": "Keeps their dogs' details, finds walkers, books and pays for walks, and reviews them afterwards."},
+      {"name": "WALKER", "label": "Dog walker", "staff": false, "description": "Keeps a public profile with a rate and area, accepts or declines walk requests, and carries out walks."}
+    ],
+    "scopes": [
+      {"role": "OWNER", "principal": "Owner", "userField": "user", "entities": [
+        {"entity": "Dog", "via": "owner"},
+        {"entity": "Booking", "via": "owner"},
+        {"entity": "Payment", "through": "booking"},
+        {"entity": "WalkPhoto", "through": "booking"}
+      ]},
+      {"role": "WALKER", "principal": "WalkerProfile", "userField": "user", "entities": [
+        {"entity": "Booking", "via": "walker"},
+        {"entity": "Payment", "through": "booking"},
+        {"entity": "WalkPhoto", "through": "booking"}
+      ]}
+    ],
+    "entities": [
+      {
+        "model": "Owner",
+        "label": ["fullName"],
+        "fields": {"user": {"relation": "User", "onDelete": "Cascade", "unique": true}, "fullName": "string", "email": "email!unique", "phone": "phone?", "address": "string?"},
+        "api": {"list": "ADMIN", "detail": "ADMIN|OWNER", "update": "ADMIN|OWNER"},
+        "ui": {"list": ["fullName", "email", "phone"], "form": ["fullName", "phone", "address"], "search": ["fullName", "email"]}
+      },
+      {
+        "model": "WalkerProfile",
+        "label": ["displayName"],
+        "fields": {"user": {"relation": "User", "onDelete": "Cascade", "unique": true}, "slug": "slug<-displayName", "displayName": "string", "photo": "image?", "bio": "text", "neighbourhood": "string", "serviceArea": "area?", "ratePerHour": "money", "maxDogs": "int=1", "phone": "phone?", "averageRating": {"avg": "reviews.rating"}, "reviewCount": {"count": "reviews"}, "decisionNote": "text?", "approvedAt": "datetime?", "suspendedAt": "datetime?", "email": "email!unique"},
+        "system": ["approvedAt", "suspendedAt", "decisionNote"],
+        "api": {"list": "OWNER|WALKER|ADMIN", "detail": "OWNER|WALKER|ADMIN", "update": "WALKER|ADMIN"},
+        "publicWhere": {"state": ["APPROVED"]},
+        "invariants": [{"test": {"$row.maxDogs": {"gte": 1}}, "message": "A walker must take at least one dog"}],
+        "ui": {"list": ["photo", "displayName", "neighbourhood", "ratePerHour", "maxDogs", "state"], "form": ["displayName", "photo", "bio", "neighbourhood", "serviceArea", "ratePerHour", "maxDogs", "phone"], "search": ["displayName", "neighbourhood"], "public": ["slug", "displayName", "photo", "bio", "neighbourhood", "serviceArea", "ratePerHour", "maxDogs"], "publicKey": "slug", "filters": {
+          "maxRate": {"field": "ratePerHour", "op": "lte"},
+          "neighbourhood": {"field": "neighbourhood", "op": "eq"}
+        }}
+      },
+      {
+        "model": "Dog",
+        "label": ["name"],
+        "fields": {"owner": {"relation": "Owner", "onDelete": "Cascade", "inverse": "dogs"}, "name": "string", "breed": "string?", "size": {"values": ["SMALL", "MEDIUM", "LARGE"]}, "age": "int?", "photo": "image?", "careNotes": "text?"},
+        "api": {"list": "OWNER|WALKER|ADMIN", "detail": "OWNER|WALKER|ADMIN", "create": "OWNER", "update": "OWNER", "delete": "OWNER"},
+        "ui": {"list": ["photo", "name", "breed", "size", "age"], "form": ["name", "breed", "size", "age", "photo", "careNotes"], "search": ["name", "breed"]}
+      },
+      {
+        "model": "Booking",
+        "label": ["reference"],
+        "fields": {"reference": "string!unique?", "owner": {"relation": "Owner", "onDelete": "Restrict", "inverse": "bookings"}, "dog": {"relation": "Dog", "onDelete": "Restrict", "inverse": "bookings"}, "walker": {"relation": "WalkerProfile", "onDelete": "Restrict", "inverse": "bookings"}, "startsAt": "datetime", "durationMinutes": "int=60", "endsAt": "datetime?", "pickupAddress": "string", "notes": "text?", "price": "money?", "platformFee": "money?", "cancelReason": "text?", "declineReason": "text?", "acceptedAt": "datetime?", "startedAt": "datetime?", "completedAt": "datetime?", "cancelledAt": "datetime?"},
+        "system": ["reference", "endsAt", "price", "platformFee", "acceptedAt", "startedAt", "completedAt", "cancelledAt"],
+        "numbering": {"field": "reference", "prefix": "WLK-", "pad": 5, "start": 1},
+        "api": {"list": "OWNER|WALKER|ADMIN", "detail": "OWNER|WALKER|ADMIN", "create": "ADMIN", "update": "ADMIN"},
+        "invariants": [
+          {"test": {"$row.durationMinutes": {"in": [30, 60, 90]}}, "message": "A walk lasts 30, 60 or 90 minutes"}
+        ],
+        "hooks": {"afterWrite": [
+          {"set": {
+            "endsAt": {"shift": ["$row.startsAt", {"minutes": "$row.durationMinutes"}]},
+            "price": "($row.walker.ratePerHour * $row.durationMinutes) / 60"
+          }},
+          {"set": {"platformFee": "($row.price * 15) / 100"}}
+        ]},
+        "ui": {"list": ["reference", "dog", "walker", "startsAt", "durationMinutes", "price", "state"], "form": ["dog", "walker", "startsAt", "durationMinutes", "pickupAddress", "notes"], "search": ["reference", "pickupAddress"], "dateField": "startsAt"}
+      },
+      {
+        "model": "Review",
+        "label": ["booking"],
+        "fields": {
+          "booking": {"relation": "Booking", "onDelete": "Restrict", "unique": true, "inverse": "review"},
+          "owner": {"relation": "Owner", "onDelete": "Restrict", "inverse": "reviews"},
+          "walker": {"relation": "WalkerProfile", "onDelete": "Restrict", "inverse": "reviews"},
+          "rating": "int",
+          "comment": "text?"
+        },
+        "api": {"list": "OWNER|WALKER|ADMIN", "detail": "OWNER|WALKER|ADMIN", "create": "OWNER", "update": "OWNER", "delete": "ADMIN"},
+        "invariants": [
+          {"test": {"all": [{"$row.rating": {"gte": 1}}, {"$row.rating": {"lte": 5}}]}, "message": "Rating is 1 to 5 stars"},
+          {"on": ["create"], "test": {"$row.booking.state": "COMPLETED"}, "message": "Only a completed walk can be reviewed"}
+        ],
+        "ui": {"list": ["walker", "owner", "rating", "comment", "createdAt"], "form": ["booking", "owner", "walker", "rating", "comment"], "search": ["comment"], "public": ["walker", "rating", "comment"]}
+      },
+      {
+        "model": "Payment",
+        "label": ["booking"],
+        "fields": {
+          "booking": {"relation": "Booking", "onDelete": "Restrict", "unique": true, "inverse": "payment"},
+          "amount": "money?",
+          "walkerPayout": "money?",
+          "paidAt": "datetime?",
+          "releasedAt": "datetime?",
+          "refundedAt": "datetime?",
+          "refundReason": "text?"
+        },
+        "system": ["amount", "walkerPayout", "paidAt", "releasedAt", "refundedAt", "refundReason"],
+        "api": {"list": "OWNER|WALKER|ADMIN", "detail": "OWNER|WALKER|ADMIN", "create": "ADMIN"},
+        "hooks": {"afterWrite": [
+          {"set": {"amount": "$row.booking.price", "walkerPayout": "$row.booking.price - $row.booking.platformFee"}}
+        ]},
+        "ui": {"list": ["booking", "amount", "walkerPayout", "paidAt", "state"], "form": ["booking"], "search": []}
+      },
+      {
+        "model": "WalkPhoto",
+        "label": ["caption"],
+        "fields": {"booking": {"relation": "Booking", "onDelete": "Cascade", "inverse": "photos"}, "photo": "image", "caption": "string?", "takenAt": "datetime=now"},
+        "system": ["takenAt"],
+        "api": {"list": "OWNER|WALKER|ADMIN", "detail": "OWNER|WALKER|ADMIN", "create": "WALKER", "delete": "WALKER|ADMIN"},
+        "invariants": [
+          {"on": ["create"], "test": {"$row.booking.state": "IN_PROGRESS"}, "message": "Photos can only be added while the walk is in progress"}
+        ],
+        "ui": {"list": ["photo", "booking", "caption", "takenAt"], "form": ["booking", "photo", "caption"], "search": ["caption"], "dateField": "takenAt"}
+      }
+    ],
+    "chat": {"records": [{"entity": "Booking", "members": ["$row.owner.user", "$row.walker.user"], "staff": "ADMIN"}]},
+    "auth": {"reset": true, "verify": "OWNER|WALKER", "invite": {"by": "ADMIN", "roles": "ADMIN"}, "twoFactor": true, "magicLink": true, "deleteAccount": true, "admin": "ADMIN"}
+  },
+  "frontend": {
+    "theme": {"preset": "nature", "font": "albert-sans", "mode": "light", "radius": "lg"},
+    "brand": {"name": "WalkiesNearby", "tagline": "Trusted local walkers, a lead away", "logoIcon": "Dog"},
+    "design": {
+      "colors": {"background": "#EAF3F5", "foreground": "#102A2B", "primary": "#B82434", "primaryForeground": "#FFFFFF", "card": "#FFFFFF", "muted": "#DAE8EB", "mutedForeground": "#47605F", "accent": "#A82234", "border": "#BFD3D8", "dark": {
+        "background": "#0F1A1B",
+        "foreground": "#EDF3EF",
+        "primary": "#FF7355",
+        "primaryForeground": "#1B0B06",
+        "card": "#172627",
+        "muted": "#1F3233",
+        "mutedForeground": "#A9BFBB",
+        "accent": "#FF8467",
+        "border": "#2D4545"
+      }},
+      "typography": {"heading": "fredoka", "body": "albert-sans", "headingWeight": 600, "headingCase": "normal", "headingTracking": "normal", "labels": "normal"},
+      "shape": {"corners": "rounded", "buttons": "rounded", "shadows": "none", "radius": "md"},
+      "spacing": "comfortable",
+      "header": {"layout": "centered", "logo": "wordmark"},
+      "footer": {"tone": "light"},
+      "sections": {"align": "left"},
+      "console": {"nav": "sidebar", "sidebar": "light"},
+      "account": {"nav": "tabs"},
+      "styles": {"softPlate": "bg-card border border-border rounded-xl shadow-sm p-6", "tintBand": "bg-muted/50 border-y border-border", "figureLine": "text-4xl font-bold tracking-tight text-foreground", "labelPlate": "text-xs font-medium text-muted-foreground", "ruledRow": "flex items-center justify-between gap-4 py-3 border-b border-border", "primaryAction": "bg-primary text-primary-foreground rounded-xl px-4 py-3 font-medium", "quietAction": "bg-muted text-foreground rounded-xl px-4 py-3 font-medium", "outlineAction": "border border-primary text-primary rounded-xl px-4 py-3 font-medium", "goodTag": "bg-muted text-foreground rounded-md px-2 py-0.5 text-xs font-medium", "mutedTag": "bg-muted text-muted-foreground rounded-lg px-2 py-0.5 text-xs", "sectionLead": "text-3xl sm:text-4xl font-bold tracking-tight text-foreground max-w-2xl", "fieldGroup": "grid gap-6 py-6 border-b border-border md:grid-cols-[14rem_1fr]"},
+      "elements": {
+        "pageHeader": {"variant": "standard", "parts": {
+          "title": "font-bold tracking-tight text-foreground",
+          "lead": "text-muted-foreground"
+        }},
+        "card": {"variant": "poster", "parts": {
+          "root": "bg-card border border-border rounded-xl",
+          "title": "font-semibold text-foreground"
+        }},
+        "status": {"variant": "pill", "parts": {"root": "rounded-md text-xs font-medium"}},
+        "dataTable": {"variant": "grid", "parts": {
+          "head": "text-muted-foreground text-xs font-medium bg-muted",
+          "row": "border-b border-border",
+          "cell": "border border-border"
+        }},
+        "tabs": {"variant": "underline", "parts": {"tab": "font-medium", "list": "border-b border-border"}},
+        "calendar": {"variant": "split", "parts": {"day": "rounded-lg text-foreground", "header": "font-semibold text-foreground"}},
+        "gallery": {"variant": "carousel", "parts": {
+          "tile": "rounded-xl border border-border",
+          "caption": "text-sm text-muted-foreground"
+        }},
+        "schedule": {"variant": "grid", "parts": {
+          "event": "bg-primary text-primary-foreground rounded-lg",
+          "cell": "border border-border"
+        }},
+        "map": {"variant": "stacked", "parts": {
+          "pin": "bg-primary text-primary-foreground",
+          "item": "border border-border bg-card rounded-xl"
+        }},
+        "chart": {"variant": "kpi", "parts": {"total": "font-semibold text-foreground", "delta": "text-primary"}},
+        "figures": {"variant": "lead", "parts": {
+          "value": "font-bold tracking-tight text-foreground",
+          "label": "text-muted-foreground text-sm"
+        }},
+        "brand": {"variant": "name", "parts": {"wordmark": "font-bold tracking-tight text-foreground"}},
+        "navLinks": {"variant": "plain", "parts": {"link": "text-sm font-medium text-muted-foreground hover:text-foreground"}},
+        "accountMenu": {"variant": "text", "face": "circle", "panel": "sheet", "signedOut": "links"},
+        "chat": {"variant": "split", "parts": {"bubble": "rounded-2xl", "conversation": "border-b border-border"}},
+        "board": {"variant": "list", "parts": {
+          "column": "bg-muted/50 rounded-xl border border-border",
+          "card": "bg-card border border-border rounded-lg"
+        }},
+        "gantt": {"variant": "lanes", "parts": {
+          "bar": "bg-primary text-primary-foreground rounded-lg",
+          "lane": "border-b border-border"
+        }},
+        "notificationCenter": {"variant": "split", "parts": {
+          "item": "border-b border-border",
+          "unreadDot": "bg-primary",
+          "detail": "bg-card border border-border rounded-xl"
+        }}
+      },
+      "page": {"wide": "max-w-7xl mx-auto px-5 sm:px-8 py-10", "narrow": "max-w-2xl mx-auto px-5 sm:px-8 py-10"},
+      "density": "comfortable",
+      "emphasis": "primary"
+    },
+    "auth": {
+      "signInPage": "sign-in",
+      "landing": {"OWNER": "owner-bookings", "WALKER": "walker-requests", "ADMIN": "admin-walkers"},
+      "registerPage": "join"
+    },
+    "surfaces": {
+      "entry": {"layout": "storefront", "access": "public", "basePath": "/", "home": "find-walkers", "chrome": {
+        "header": [
+          {"el": "headerBar", "variant": "static", "class": "border-b border-border bg-background", "children": [
+            {"el": "div", "class": "mx-auto flex max-w-7xl items-center gap-6 px-5 py-3 sm:px-8", "children": [
+              {"el": "div", "class": "flex flex-1 items-center", "children": [{"el": "brand"}]},
+              {"el": "navLinks", "class": "text-sm", "label": "Site", "links": [
+                {"label": "Find a walker", "to": "find-walkers", "exact": true},
+                {"label": "Walk dogs for us", "to": "join-walker"},
+                {"label": "Join as an owner", "to": "join", "when": "signedOut"}
+              ]},
+              {"el": "div", "class": "flex flex-1 items-center justify-end gap-3", "children": [
+                {"el": "a", "when": "signedOut", "to": "sign-in", "class": "text-sm font-medium text-foreground underline-offset-4 hover:underline", "text": "Sign in"},
+                {"el": "mobileNav", "show": "always", "side": "right", "label": "Menu", "account": true, "theme": true, "notes": [{"label": "Every walker is approved by our team before they appear here."}]}
+              ]}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "use", "view": "leadLine"},
+          {"el": "footer", "class": "mx-auto grid max-w-7xl gap-8 px-5 py-10 text-xs sm:px-8 md:grid-cols-[1fr_3fr]", "children": [
+            {"el": "div", "class": "space-y-2", "children": [
+              {"el": "brand", "variant": "name"},
+              {"el": "p", "class": "text-muted-foreground", "text": "Local dog walkers, approved one by one, booked and paid for in one place."}
+            ]},
+            {"el": "div", "class": "space-y-6", "children": [
+              {"el": "footerLinks", "variant": "columns", "class": "text-xs", "columns": [
+                {"title": "Finding a walker", "lines": [
+                  {"label": "Find a walker", "to": "find-walkers"},
+                  {"label": "Sign in to book", "to": "sign-in", "when": "signedOut"},
+                  {"label": "Your bookings", "to": "owner-bookings", "roles": "OWNER"}
+                ]},
+                {"title": "Owners", "lines": [
+                  {"label": "Join as a dog owner", "to": "join", "when": "signedOut"},
+                  {"label": "Your dogs", "to": "owner-dogs", "roles": "OWNER"},
+                  {"label": "Walk photos", "to": "owner-walk-photos", "roles": "OWNER"}
+                ]},
+                {"title": "Walkers", "lines": [
+                  {"label": "Join as a walker", "to": "join-walker", "when": "signedOut"},
+                  {"label": "Walk requests", "to": "walker-requests", "roles": "WALKER"},
+                  {"label": "Your listing", "to": "walker-profile", "roles": "WALKER"}
+                ]},
+                {"title": "Account", "lines": [
+                  {"label": "Sign in", "to": "sign-in", "when": "signedOut"},
+                  {"label": "Your settings", "to": "owner-profile", "roles": "OWNER"},
+                  {"label": "Your settings", "to": "walker-settings", "roles": "WALKER"}
+                ]}
+              ]},
+              {"el": "smallPrint", "variant": "inline", "class": "text-muted-foreground"}
+            ]}
+          ]}
+        ]
+      }},
+      "owner": {"layout": "account", "access": "OWNER", "basePath": "/owner", "home": "owner-bookings", "menu": "owner", "chrome": {
+        "frame": "dock",
+        "class": "bg-background",
+        "main": "pb-28",
+        "header": [
+          {"el": "headerBar", "variant": "static", "class": "border-b border-border bg-background", "children": [
+            {"el": "div", "class": "max-w-7xl mx-auto px-5 sm:px-8 h-14 flex items-center gap-4", "children": [
+              {"el": "brand", "variant": "name"},
+              {"el": "breadcrumbs", "variant": "slash", "class": "hidden sm:flex flex-1 min-w-0 text-sm text-muted-foreground"},
+              {"el": "div", "class": "ml-auto flex items-center gap-2", "children": [{"el": "themeToggle", "variant": "icon"}]}
+            ]}
+          ]},
+          {"el": "tabBar", "variant": "floating", "menu": "owner"}
+        ],
+        "footer": [
+          {"el": "footer", "class": "border-t border-border", "children": [
+            {"el": "div", "class": "max-w-7xl mx-auto px-5 sm:px-8 py-3 flex items-center justify-between gap-4 text-xs text-muted-foreground", "children": [
+              {"el": "p", "text": "Every walk is paid into a hold and released to your walker once it's finished."},
+              {"el": "smallPrint", "variant": "inline"}
+            ]}
+          ]}
+        ]
+      }},
+      "walker": {"layout": "console", "access": "WALKER", "basePath": "/walker", "home": "walker-requests", "menu": "walker", "chrome": {
+        "frame": "dock",
+        "class": "bg-background",
+        "main": "pb-28",
+        "header": [
+          {"el": "headerBar", "variant": "static", "class": "border-b border-border", "children": [
+            {"el": "div", "class": "max-w-7xl mx-auto px-5 sm:px-8 h-12 flex items-center gap-4", "children": [
+              {"el": "brand", "variant": "name", "label": "Walker"},
+              {"el": "span", "class": "h-4 w-px bg-border"},
+              {"el": "breadcrumbs", "variant": "slash", "class": "min-w-0 flex-1 truncate text-sm"},
+              {"el": "themeToggle", "variant": "icon"}
+            ]}
+          ]},
+          {"el": "tabBar", "variant": "floating", "menu": "walker"}
+        ],
+        "footer": [
+          {"el": "footer", "class": "border-t border-border", "children": [
+            {"el": "div", "class": "max-w-7xl mx-auto px-5 sm:px-8 py-3 flex items-center justify-between gap-4 text-xs text-muted-foreground", "children": [
+              {"el": "span", "text": "Walker desk · requests are answered from Requests, payouts appear once a walk is finished"},
+              {"el": "smallPrint", "variant": "inline"}
+            ]}
+          ]}
+        ]
+      }},
+      "admin": {"layout": "console", "access": "ADMIN", "basePath": "/admin", "home": "admin-walkers", "menu": "admin", "chrome": {
+        "frame": "dock",
+        "class": "bg-background",
+        "main": "pb-28",
+        "header": [
+          {"el": "headerBar", "variant": "sticky", "class": "bg-background border-b border-border", "children": [
+            {"el": "div", "class": "max-w-7xl mx-auto px-5 sm:px-8 h-12 flex items-center gap-4", "children": [
+              {"el": "brand", "variant": "name", "label": "Admin"},
+              {"el": "span", "class": "h-4 w-px bg-border hidden sm:block"},
+              {"el": "breadcrumbs", "variant": "slash", "class": "hidden sm:flex min-w-0 flex-1 text-sm"},
+              {"el": "div", "class": "ml-auto flex items-center gap-2", "children": [{"el": "themeToggle", "variant": "icon"}]}
+            ]}
+          ]},
+          {"el": "tabBar", "variant": "floating", "menu": "admin"}
+        ],
+        "footer": [
+          {"el": "div", "class": "max-w-7xl mx-auto px-5 sm:px-8 py-3 text-xs text-muted-foreground border-t border-border", "children": ["WalkiesNearby marketplace desk · walkers go live only once approved here"]}
+        ]
+      }}
+    },
+    "navbar": {"account": {
+      "signedOut": [{"label": "Sign in", "page": "sign-in", "icon": "PawPrint"}],
+      "byRole": {"OWNER": [{"label": "Find a walker", "page": "find-walkers", "icon": "Search"}], "WALKER": [{"label": "Your listing", "page": "walker-profile", "icon": "BadgeCheck"}], "ADMIN": [{"label": "Public search", "page": "find-walkers", "icon": "Search"}]}
+    }},
+    "footer": {"note": "© WalkiesNearby", "about": "Trusted local dog walkers, booked in minutes.", "columns": [
+      {"title": "Explore", "links": [
+        {"label": "Find a walker", "page": "find-walkers"},
+        {"label": "Sign in", "page": "sign-in"},
+        {"label": "Become a walker", "page": "join-walker"}
+      ]}
+    ]},
+    "menus": {
+      "owner": [
+        {"label": "Walks", "items": [
+          {"label": "My bookings", "page": "owner-bookings", "icon": "CalendarCheck"},
+          {"label": "My dogs", "page": "owner-dogs", "icon": "Dog"},
+          {"label": "Walk photos", "page": "owner-walk-photos", "icon": "Images"},
+          {"label": "Reviews", "page": "owner-reviews", "icon": "Star"},
+          {"label": "Payments", "page": "owner-payments", "icon": "Wallet"},
+          {"label": "Messages", "page": "owner-messages", "icon": "MessageCircle"},
+          {"label": "Updates", "page": "owner-notifications", "icon": "Bell", "badge": "unread"},
+          {"label": "Me", "page": "owner-profile", "icon": "CircleUser"}
+        ]}
+      ],
+      "walker": [
+        {"label": "Work", "items": [
+          {"label": "Requests", "page": "walker-requests", "icon": "Inbox", "badge": {"entity": "Booking", "states": ["REQUESTED"]}},
+          {"label": "All walks", "page": "walker-bookings", "icon": "Footprints"},
+          {"label": "Photos", "page": "walker-photos", "icon": "Camera"},
+          {"label": "Reviews", "page": "walker-reviews", "icon": "Star"},
+          {"label": "Payments", "page": "walker-payments", "icon": "Wallet"},
+          {"label": "Earnings", "page": "walker-earnings", "icon": "TrendingUp"},
+          {"label": "Messages", "page": "walker-messages", "icon": "MessageCircle"},
+          {"label": "Updates", "page": "walker-notifications", "icon": "Bell", "badge": "unread"},
+          {"label": "Me", "page": "walker-settings", "icon": "CircleUser"}
+        ]}
+      ],
+      "admin": [
+        {"label": "Marketplace", "items": [
+          {"label": "Walkers", "page": "admin-walkers", "icon": "UserCheck", "badge": {"entity": "WalkerProfile", "states": ["PENDING"]}},
+          {"label": "Bookings", "page": "admin-bookings", "icon": "CalendarDays"},
+          {"label": "Payments", "page": "admin-payments", "icon": "Landmark"},
+          {"label": "Reviews", "page": "admin-reviews", "icon": "Star"},
+          {"label": "Photos", "page": "admin-photos", "icon": "Images"},
+          {"label": "Owners", "page": "admin-owners", "icon": "Users"},
+          {"label": "Activity", "page": "admin-activity", "icon": "ChartLine"},
+          {"label": "People", "page": "admin-people", "icon": "ShieldUser"},
+          {"label": "Messages", "page": "admin-messages", "icon": "MessageCircle"},
+          {"label": "Updates", "page": "admin-notifications", "icon": "Bell", "badge": "unread"},
+          {"label": "Me", "page": "admin-settings", "icon": "CircleUser"}
+        ]}
+      ]
+    },
+    "labels": {
+      "entities": {"Owner": {"name": "Owner", "plural": "Owners", "icon": "User"}, "WalkerProfile": {"name": "Walker", "plural": "Walkers", "icon": "Footprints"}, "Dog": {"name": "Dog", "plural": "Dogs", "icon": "Dog"}, "Booking": {"name": "Booking", "plural": "Bookings", "icon": "CalendarCheck"}, "Review": {"name": "Review", "plural": "Reviews", "icon": "Star"}, "Payment": {"name": "Payment", "plural": "Payments", "icon": "Wallet"}, "WalkPhoto": {"name": "Walk photo", "plural": "Walk photos", "icon": "Camera"}},
+      "states": {
+        "walkerProfileFlow": {"PENDING": {"text": "Awaiting approval", "tone": "warning", "icon": "Hourglass"}, "APPROVED": {"text": "Live", "tone": "success", "icon": "BadgeCheck"}, "SUSPENDED": {"text": "Suspended", "tone": "danger", "icon": "Ban"}, "REJECTED": {"text": "Rejected", "tone": "muted", "icon": "XCircle"}},
+        "bookingFlow": {"REQUESTED": {"text": "Requested", "tone": "info", "icon": "Send"}, "ACCEPTED": {"text": "Accepted", "tone": "primary", "icon": "CalendarCheck"}, "DECLINED": {"text": "Declined", "tone": "muted", "icon": "XCircle"}, "IN_PROGRESS": {"text": "Walk in progress", "tone": "warning", "icon": "Footprints"}, "COMPLETED": {"text": "Completed", "tone": "success", "icon": "CircleCheck"}, "CANCELLED": {"text": "Cancelled", "tone": "danger", "icon": "Ban"}},
+        "paymentFlow": {"HELD": {"text": "Held", "tone": "info", "icon": "Lock"}, "RELEASED": {"text": "Paid to walker", "tone": "success", "icon": "HandCoins"}, "REFUNDED": {"text": "Refunded", "tone": "neutral", "icon": "Undo2"}}
+      },
+      "enums": {"Dog.size": {"SMALL": {"text": "Small"}, "MEDIUM": {"text": "Medium"}, "LARGE": {"text": "Large"}}},
+      "fields": {"WalkerProfile.ratePerHour": "Rate per hour", "WalkerProfile.maxDogs": "Most dogs per walk", "Booking.durationMinutes": "Length (minutes)", "Booking.platformFee": "Marketplace fee", "Payment.walkerPayout": "Walker payout"}
+    },
+    "pages": [
+      {"id": "find-walkers", "surface": "entry", "path": "/", "title": "Find a walker", "layout": "wide", "query": {"q": "string", "neighbourhood": "string", "maxRate": "money"}, "view": [
+        {"el": "section", "class": "grid gap-8 lg:grid-cols-[3fr_2fr] lg:items-end", "children": [
+          {"el": "div", "children": [
+            {"el": "h1", "class": "text-display font-bold tracking-tight text-foreground", "text": "Find a walker who lives round the corner"},
+            {"el": "p", "class": "text-lede mt-4 max-w-xl text-muted-foreground", "text": "Every walker here was checked and approved by our team before going live. Look by neighbourhood or price, read what owners wrote, then book and pay in the app."}
+          ]},
+          {"el": "p", "when": "signedOut", "class": "text-sm text-muted-foreground lg:text-right", "children": [
+            "Already have a dog on file? ",
+            {"el": "a", "to": "sign-in", "class": "font-medium text-foreground underline underline-offset-4", "text": "Sign in to book"}
+          ]}
+        ]},
+        {"el": "form", "action": {"query": "find-walkers"}, "initial": {"q": "$query.q", "neighbourhood": "$query.neighbourhood", "maxRate": "$query.maxRate"}, "class": "mt-10 grid gap-4 border-y border-border py-5 md:grid-cols-[2fr_2fr_1fr_auto] md:items-end", "children": [
+          {"el": "input", "name": "q", "label": "Walker's name", "placeholder": "e.g. Tom"},
+          {"el": "combobox", "name": "neighbourhood", "source": {"entity": "WalkerProfile", "public": true, "limit": 100}, "field": "neighbourhood", "icon": "MapPin", "placeholder": "Any neighbourhood"},
+          {"el": "input", "name": "maxRate", "label": "Most per hour", "placeholder": "25"},
+          {"el": "button", "action": "submit", "class": "@primaryAction", "text": "Show walkers"}
+        ]},
+        {
+          "el": "each",
+          "class": "mt-8 grid gap-6 sm:grid-cols-2 lg:grid-cols-4",
+          "source": {
+            "entity": "WalkerProfile",
+            "public": true,
+            "query": {"q": "$query.q", "neighbourhood": "$query.neighbourhood", "maxRate": "$query.maxRate"},
+            "sort": "displayName:asc",
+            "limit": 48
+          },
+          "as": "w",
+          "empty": [
+            {"el": "emptyState", "icon": "Search", "title": "No walker matches that search", "text": "Try another neighbourhood or a higher hourly price.", "action": {"label": "Clear the search", "to": "find-walkers"}, "variant": "dashed"}
+          ],
+          "children": [
+            {"el": "card", "image": "$w.photo.url", "title": "{$w.displayName}", "subtitle": "{$w.neighbourhood}", "meta": "Up to {plural:$w.maxDogs|# dog|# dogs} a walk", "price": "$w.ratePerHour", "priceNote": "hour", "ratio": "portrait", "to": {"page": "walker-public", "params": {"slug": "$w.slug"}}}
+          ]
+        },
+        {"el": "band", "tone": "surface", "pad": "lg", "class": "mt-16", "children": [
+          {"el": "div", "class": "grid gap-8 md:grid-cols-[1fr_2fr]", "children": [
+            {"el": "h2", "class": "@sectionLead", "text": "How a walk is booked"},
+            {"el": "ol", "class": "space-y-4 text-foreground", "children": [
+              {"el": "li", "class": "@ruledRow", "children": [
+                {"el": "span", "text": "You pick a dog, a walker, a start time and a 30, 60 or 90 minute walk."}
+              ]},
+              {"el": "li", "class": "@ruledRow", "children": [
+                {"el": "span", "text": "You pay when you book. The money is held until the walk is finished, and refunded if the walker declines or the walk is cancelled."}
+              ]},
+              {"el": "li", "class": "@ruledRow", "children": [
+                {"el": "span", "text": "The walker can send photos while they are out, and afterwards you give the walk a star rating."}
+              ]}
+            ]}
+          ]}
+        ]},
+        {"el": "section", "class": "mt-16 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between", "children": [
+          {"el": "p", "class": "text-lede text-foreground", "text": "Walk dogs in your own neighbourhood and set your own hourly rate."},
+          {"el": "a", "to": "join-walker", "class": "@outlineAction", "text": "Apply as a walker"}
+        ]}
+      ]},
+      {"id": "walker-public", "surface": "entry", "path": "/walkers/[slug]", "title": "{$page.w.displayName}", "layout": "wide", "load": {"w": {"entity": "WalkerProfile", "by": {"slug": "$param.slug"}, "source": "public"}}, "view": [
+        {"el": "a", "to": "find-walkers", "class": "inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground", "children": [{"el": "icon", "icon": "ArrowLeft"}, "All walkers"]},
+        {"el": "div", "class": "mt-6 grid gap-10 lg:grid-cols-[2fr_3fr]", "children": [
+          {"el": "div", "class": "space-y-6", "children": [
+            {"el": "img", "when": {"$page.w.photo": {"isNull": false}}, "src": "{$page.w.photo.url}", "alt": "{$page.w.displayName}", "width": 560, "eager": true, "class": "aspect-[4/5] w-full rounded-xl object-cover"},
+            {"el": "div", "when": {"$page.w.photo": {"isNull": true}}, "class": "flex aspect-[4/5] w-full items-center justify-center rounded-xl bg-muted", "children": [{"el": "avatar", "name": "{$page.w.displayName}", "size": "xl"}]},
+            {"el": "div", "class": "@softPlate space-y-4", "children": [
+              {"el": "p", "class": "@labelPlate", "text": "Rate per hour"},
+              {"el": "p", "class": "@figureLine", "text": "{money:$page.w.ratePerHour}"},
+              {"el": "p", "class": "text-sm text-muted-foreground", "text": "A 30-minute walk is half this, a 90-minute walk one and a half times it. Our 15% fee is part of the price you see when you book."},
+              {"el": "a", "roles": "OWNER", "to": "booking-new", "class": "@primaryAction flex w-full justify-center", "text": "Book this walker"},
+              {"el": "a", "when": "signedOut", "to": "booking-new", "class": "@primaryAction flex w-full justify-center", "text": "Book this walker"},
+              {"el": "p", "when": "signedOut", "class": "text-xs text-muted-foreground", "text": "You will be asked to sign in or join as an owner first."}
+            ]}
+          ]},
+          {"el": "div", "class": "space-y-8", "children": [
+            {"el": "div", "class": "flex items-start gap-4", "children": [
+              {"el": "use", "view": "collarTag"},
+              {"el": "div", "children": [
+                {"el": "h1", "class": "text-display font-bold tracking-tight text-foreground", "text": "{$page.w.displayName}"},
+                {"el": "p", "class": "text-lede mt-2 text-muted-foreground", "text": "Walks dogs around {$page.w.neighbourhood}"},
+                {"el": "div", "class": "mt-3 flex items-center gap-2 text-sm text-muted-foreground", "children": [
+                  {"el": "icon", "icon": "Star"},
+                  {"el": "stat", "source": {"entity": "Review", "public": true, "filter": {"where": {"walker": "$page.w"}}}},
+                  {"el": "span", "text": "reviews"}
+                ]}
+              ]}
+            ]},
+            {"el": "facts", "variant": "inline", "record": "$page.w", "fields": ["neighbourhood", "ratePerHour", "maxDogs"]},
+            {"el": "section", "children": [
+              {"el": "h2", "class": "text-title font-bold text-foreground", "text": "About {$page.w.displayName}"},
+              {"el": "prose", "class": "mt-3", "value": "{$page.w.bio}", "variant": "article"}
+            ]},
+            {"el": "section", "class": "border-t border-border pt-8", "children": [
+              {"el": "h2", "class": "text-title font-bold text-foreground", "text": "What owners said after the walk"},
+              {
+                "el": "each",
+                "tag": "ul",
+                "class": "mt-4",
+                "source": {"entity": "Review", "public": true, "filter": {"where": {"walker": "$page.w"}}, "limit": 30},
+                "as": "r",
+                "empty": [
+                  {"el": "emptyState", "icon": "Star", "title": "No reviews yet", "text": "Owners review a walk once it is finished. Book a first walk and yours could be the first here.", "variant": "dashed"}
+                ],
+                "children": [
+                  {"el": "li", "class": "border-b border-border py-4", "children": [
+                    {"el": "rating", "value": "$r.rating", "size": "sm"},
+                    {"el": "p", "when": {"$r.comment": {"isNull": false}}, "class": "mt-2 text-foreground", "text": "{$r.comment}"}
+                  ]}
+                ]
+              }
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "sign-in", "surface": "entry", "path": "/sign-in", "title": "Sign in", "layout": "auth", "view": [
+        {"el": "div", "class": "relative flex min-h-screen items-center justify-center px-5 py-12", "children": [
+          {"el": "img", "src": "unsplash:1548199973-03cce0bbc87b", "alt": "Two dogs running along a path on a walk", "eager": true, "width": 1920, "class": "absolute inset-0 h-full w-full object-cover"},
+          {"el": "div", "class": "@softPlate relative w-full max-w-md space-y-6 p-8", "children": [
+            {"el": "div", "class": "flex items-center gap-3", "children": [{"el": "use", "view": "collarTag"}, {"el": "brand", "variant": "name"}]},
+            {"el": "div", "children": [
+              {"el": "h1", "class": "text-title font-bold text-foreground", "text": "Welcome back"},
+              {"el": "p", "class": "mt-1 text-sm text-muted-foreground", "text": "Owners see their walks and dogs; walkers see the requests waiting for an answer."}
+            ]},
+            {"el": "form", "action": {"auth": "signIn"}},
+            {"el": "div", "class": "space-y-2 border-t border-border pt-4 text-sm", "children": [
+              {"el": "p", "class": "text-muted-foreground", "children": [
+                "New with a dog? ",
+                {"el": "a", "to": "join", "class": "font-medium text-foreground underline underline-offset-4", "text": "Join as an owner"}
+              ]},
+              {"el": "p", "class": "text-muted-foreground", "children": [
+                "Want to walk dogs near you? ",
+                {"el": "a", "to": "join-walker", "class": "font-medium text-foreground underline underline-offset-4", "text": "Apply as a walker"}
+              ]}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "join", "surface": "entry", "path": "/join", "title": "Join as a dog owner", "layout": "auth", "view": [
+        {"el": "div", "class": "mx-auto grid min-h-screen max-w-5xl gap-10 px-5 py-12 sm:px-8 lg:grid-cols-[3fr_2fr] lg:items-center", "children": [
+          {"el": "div", "class": "space-y-6", "children": [
+            {"el": "a", "to": "find-walkers", "class": "inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground", "children": [{"el": "icon", "icon": "ArrowLeft"}, "Back to the walkers"]},
+            {"el": "h1", "class": "text-display font-bold tracking-tight text-foreground", "text": "Join as a dog owner"},
+            {"el": "div", "class": "@softPlate", "children": [
+              {"el": "form", "action": {"auth": "register", "registration": "ownerSignup"}, "submit": "Create my account"}
+            ]},
+            {"el": "p", "class": "text-sm text-muted-foreground", "children": [
+              "Already joined? ",
+              {"el": "a", "to": "sign-in", "class": "font-medium text-foreground underline underline-offset-4", "text": "Sign in"}
+            ]}
+          ]},
+          {"el": "aside", "class": "space-y-4 border-l border-border pl-6 text-sm", "children": [
+            {"el": "use", "view": "collarTag"},
+            {"el": "h2", "class": "font-bold text-foreground", "text": "What happens next"},
+            {"el": "p", "class": "text-muted-foreground", "text": "We send a link to confirm your email address."},
+            {"el": "p", "class": "text-muted-foreground", "text": "Add your dog with its size and any care notes, such as lead behaviour or medication."},
+            {"el": "p", "class": "text-muted-foreground", "text": "Then pick a walker and a time. You pay when you book, and the money is held until the walk is done."}
+          ]}
+        ]}
+      ]},
+      {"id": "join-walker", "surface": "entry", "path": "/join/walker", "title": "Join as a walker", "layout": "auth", "view": [
+        {"el": "div", "class": "mx-auto grid min-h-screen max-w-5xl gap-10 px-5 py-12 sm:px-8 lg:grid-cols-[3fr_2fr] lg:items-start", "children": [
+          {"el": "div", "class": "space-y-6", "children": [
+            {"el": "a", "to": "find-walkers", "class": "inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground", "children": [{"el": "icon", "icon": "ArrowLeft"}, "Back to the walkers"]},
+            {"el": "h1", "class": "text-display font-bold tracking-tight text-foreground", "text": "Apply to walk dogs near you"},
+            {"el": "div", "class": "@softPlate", "children": [
+              {"el": "form", "action": {"auth": "register", "registration": "walkerSignup"}, "columns": 2, "submit": "Send my application"}
+            ]},
+            {"el": "p", "class": "text-sm text-muted-foreground", "children": [
+              "Already applied? ",
+              {"el": "a", "to": "sign-in", "class": "font-medium text-foreground underline underline-offset-4", "text": "Sign in"}
+            ]}
+          ]},
+          {"el": "aside", "class": "space-y-4 border-l border-border pl-6 text-sm lg:mt-24", "children": [
+            {"el": "use", "view": "collarTag"},
+            {"el": "h2", "class": "font-bold text-foreground", "text": "Before you go live"},
+            {"el": "p", "class": "text-muted-foreground", "text": "Your profile starts as awaiting approval. Our team reads it and approves it before owners can find you or send requests."},
+            {"el": "p", "class": "text-muted-foreground", "text": "You set your own hourly rate and the most dogs you will take on one walk."},
+            {"el": "p", "class": "text-muted-foreground", "text": "For each walk you are paid the price less our 15% fee, once the walk is finished."}
+          ]}
+        ]}
+      ]},
+      {"id": "owner-bookings", "surface": "owner", "path": "/owner/bookings", "title": "My bookings", "roles": "OWNER", "layout": "wide", "view": [
+        {"el": "div", "class": "grid gap-8 lg:grid-cols-[1fr_19rem] items-start", "children": [
+          {"el": "section", "class": "grid gap-4", "children": [
+            {"el": "div", "class": "flex items-center gap-3", "children": [
+              {"el": "use", "view": "collarTag"},
+              {"el": "h1", "class": "text-title font-bold", "text": "Updates on your walks"}
+            ]},
+            {"el": "notificationCenter", "title": "Who answered, what finished, what was sent", "limit": 15, "group": "none"}
+          ]},
+          {"el": "aside", "class": "grid gap-5 lg:border-l lg:border-border lg:pl-6", "children": [
+            {"el": "a", "class": "@primaryAction flex items-center justify-center gap-2", "to": "booking-new", "children": [{"el": "icon", "icon": "CalendarPlus"}, "Book a walk"]},
+            {"el": "div", "class": "grid gap-1", "children": [
+              {"el": "span", "class": "@labelPlate", "text": "Next walk"},
+              {
+                "el": "each",
+                "source": {"entity": "Booking", "filter": {"state": ["ACCEPTED", "IN_PROGRESS", "REQUESTED"]}, "sort": "startsAt:asc", "limit": 1},
+                "live": 30,
+                "as": "n",
+                "children": [
+                  {"el": "div", "class": "grid gap-2 py-2", "children": [
+                    {"el": "a", "class": "text-lede font-bold underline", "to": {"page": "owner-booking", "params": {"id": "$n.id"}}, "text": "{$n.dog} with {$n.walker}"},
+                    {"el": "p", "class": "text-sm text-muted-foreground", "text": "{weekday:$n.startsAt} {datetime:$n.startsAt} · {$n.durationMinutes} min"},
+                    {"el": "div", "children": [{"el": "status", "value": "$n.state", "audience": "customer", "size": "sm"}]}
+                  ]}
+                ],
+                "empty": [
+                  {"el": "p", "class": "text-sm text-muted-foreground", "text": "Nothing booked yet. Book a walk to send your first request."}
+                ]
+              }
+            ]},
+            {"el": "a", "class": "@quietAction flex items-center gap-2", "to": "owner-messages", "children": [{"el": "icon", "icon": "MessageCircle"}, "Messages with your walkers"]}
+          ]}
+        ]},
+        {"el": "use", "view": "leadLine"},
+        {"el": "tabs", "param": "tab", "class": "pt-4", "tabs": [
+          {"id": "upcoming", "label": "Coming up", "icon": "CalendarClock", "count": {"entity": "Booking", "filter": {"state": ["REQUESTED", "ACCEPTED", "IN_PROGRESS"]}}, "children": [
+            {
+              "el": "dataTable",
+              "source": {"entity": "Booking", "filter": {"state": ["REQUESTED", "ACCEPTED", "IN_PROGRESS"]}, "sort": "startsAt:asc", "limit": 100},
+              "as": "b",
+              "columns": [
+                {"label": "Dog", "value": "{$b.dog}"},
+                {"label": "Walker", "value": "{$b.walker}"},
+                {"label": "When", "value": "{weekday:$b.startsAt} {datetime:$b.startsAt}", "sort": "startsAt"},
+                {"label": "Length", "value": "{$b.durationMinutes} min", "hide": "sm"},
+                {"label": "Price", "value": "{money:$b.price}", "align": "end", "hide": "md"},
+                {"label": "Status", "status": "$b.state"}
+              ],
+              "to": {"page": "owner-booking", "params": {"id": "$b.id"}},
+              "filters": ["state"],
+              "empty": "No walks coming up. Book a walk and your walker will answer here.",
+              "caption": "Walks coming up"
+            }
+          ]},
+          {"id": "past", "label": "Past", "icon": "History", "children": [
+            {
+              "el": "dataTable",
+              "source": {"entity": "Booking", "filter": {"state": ["COMPLETED", "DECLINED", "CANCELLED"]}, "sort": "startsAt:desc", "limit": 100},
+              "as": "b",
+              "columns": [
+                {"label": "Dog", "value": "{$b.dog}"},
+                {"label": "Walker", "value": "{$b.walker}"},
+                {"label": "When", "value": "{date:$b.startsAt}", "sort": "startsAt"},
+                {"label": "Price", "value": "{money:$b.price}", "align": "end", "hide": "sm"},
+                {"label": "Status", "status": "$b.state"}
+              ],
+              "to": {"page": "owner-booking", "params": {"id": "$b.id"}},
+              "filters": ["state"],
+              "pageSize": 25,
+              "empty": "No past walks yet. Finished, declined and cancelled walks will be kept here.",
+              "caption": "Past walks"
+            }
+          ]}
+        ]}
+      ]},
+      {"id": "booking-new", "surface": "owner", "path": "/owner/bookings/new", "title": "Book a walk", "roles": "OWNER", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "owner-bookings", "label": "My bookings"}, "title": "Book a walk", "lead": "Four short steps: your dog, a walker, the time and place, then confirm."},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[1fr_20rem]", "children": [
+          {"el": "wizard", "initial": {"durationMinutes": 60}, "header": [{"el": "steps", "variant": "numbered"}], "onDone": {"to": {"page": "owner-booking", "params": {"id": "$result.id"}}}, "steps": [
+            {"id": "dog", "title": "Your dog", "children": [
+              {"el": "h2", "class": "font-bold pb-3", "text": "Who's going for a walk?"},
+              {"el": "choice", "name": "dog", "as": "d", "source": {"entity": "Dog", "sort": "name:asc"}, "option": {
+                "class": "@softPlate flex items-center gap-4 cursor-pointer aria-checked:border-primary aria-checked:bg-muted",
+                "children": [
+                  {"el": "avatar", "name": "{$d.name}", "size": "md"},
+                  {"el": "span", "class": "grid", "children": [
+                    {"el": "strong", "text": "{$d.name}"},
+                    {"el": "small", "class": "text-muted-foreground", "text": "{$d.breed} · {$d.size}"}
+                  ]}
+                ]
+              }},
+              {"el": "p", "class": "@labelPlate pt-3", "children": [
+                "Not listed? ",
+                {"el": "a", "class": "underline", "to": "owner-dog-new", "text": "Add a dog first"}
+              ]},
+              {"el": "button", "class": "@primaryAction mt-6", "action": "submit", "text": "Continue"}
+            ]},
+            {"id": "walker", "title": "Walker", "children": [
+              {"el": "h2", "class": "font-bold pb-3", "text": "Choose a walker"},
+              {"el": "choice", "name": "walker", "as": "w", "source": {"entity": "WalkerProfile", "filter": {"state": ["APPROVED"]}, "sort": "displayName:asc", "limit": 50}, "option": {
+                "class": "@softPlate flex items-center gap-4 cursor-pointer aria-checked:border-primary aria-checked:bg-muted",
+                "children": [
+                  {"el": "avatar", "name": "{$w.displayName}", "size": "md"},
+                  {"el": "span", "class": "grid flex-1", "children": [
+                    {"el": "strong", "text": "{$w.displayName}"},
+                    {"el": "small", "class": "text-muted-foreground", "text": "{$w.neighbourhood} · up to {plural:$w.maxDogs|# dog|# dogs}"}
+                  ]},
+                  {"el": "span", "class": "font-bold", "text": "{money:$w.ratePerHour} an hour"}
+                ]
+              }},
+              {"el": "div", "class": "flex gap-3 mt-6", "children": [
+                {"el": "button", "class": "@quietAction", "action": "back", "text": "Back"},
+                {"el": "button", "class": "@primaryAction", "action": "submit", "text": "Continue"}
+              ]}
+            ]},
+            {"id": "when", "title": "Time and place", "children": [
+              {"el": "div", "class": "grid gap-5", "children": [
+                {"el": "field", "name": "startsAt", "label": "Walk starts"},
+                {"el": "field", "name": "durationMinutes", "label": "Length in minutes", "hint": "30, 60 or 90 minutes."},
+                {"el": "field", "name": "pickupAddress", "label": "Pick-up address", "autoComplete": "street-address"},
+                {"el": "field", "name": "notes", "label": "Notes for the walker", "rows": 3, "hint": "Gate codes, where the lead hangs, anything new today."}
+              ]},
+              {"el": "div", "class": "flex gap-3 mt-6", "children": [
+                {"el": "button", "class": "@quietAction", "action": "back", "text": "Back"},
+                {"el": "button", "class": "@primaryAction", "action": "submit", "text": "Continue"}
+              ]}
+            ]},
+            {"id": "confirm", "title": "Confirm", "run": {"procedure": "bookWalk"}, "children": [
+              {"el": "h2", "class": "font-bold pb-2", "text": "Check and confirm"},
+              {"el": "p", "class": "text-muted-foreground pb-4", "text": "Starting {datetime:$form.startsAt}, {$form.durationMinutes} minutes, picked up at {$form.pickupAddress}."},
+              {"el": "p", "class": "@softPlate text-sm", "text": "The price is your walker's hourly rate times the length of the walk, and it includes the 15% marketplace fee. Confirming records a demo payment that is held, not charged to a card."},
+              {"el": "error"},
+              {"el": "div", "class": "flex gap-3 mt-6", "children": [
+                {"el": "button", "class": "@quietAction", "action": "back", "text": "Back"},
+                {"el": "button", "class": "@primaryAction", "action": "submit", "text": "Request this walk", "pendingText": "Sending request…"}
+              ]}
+            ]}
+          ]},
+          {"el": "aside", "class": "grid gap-4 content-start lg:border-l lg:border-border lg:pl-8", "children": [
+            {"el": "use", "view": "collarTag"},
+            {"el": "h2", "class": "font-bold", "text": "What happens next"},
+            {"el": "ol", "class": "grid gap-3 text-sm text-muted-foreground list-decimal pl-4", "children": [
+              {"el": "li", "text": "Your walker gets the request and accepts or declines it."},
+              {"el": "li", "text": "The payment is held while you wait. If they decline, or you cancel, it's refunded."},
+              {"el": "li", "text": "On the day they can send you photos mid-walk."},
+              {"el": "li", "text": "Once the walk is finished the money goes to your walker and you can leave a review."}
+            ]},
+            {"el": "div", "class": "@tintBand px-4 py-3 rounded-xl text-sm", "children": [
+              {"el": "p", "class": "font-medium", "text": "Price"},
+              {"el": "p", "class": "text-muted-foreground", "text": "Hourly rate × length. The 15% marketplace fee comes out of that price, not on top."}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "owner-booking", "surface": "owner", "path": "/owner/bookings/[id]", "title": "Walk {$page.b.reference}", "roles": "OWNER", "layout": "wide", "load": {"b": {"entity": "Booking", "by": {"id": "$param.id"}, "live": 20}}, "view": [
+        {"el": "pageHeader", "back": {"to": "owner-bookings", "label": "My bookings"}, "title": "{$page.b.dog}'s walk with {$page.b.walker}", "lead": "{weekday:$page.b.startsAt} {date:$page.b.startsAt}, {time:$page.b.startsAt}"},
+        {"el": "div", "class": "grid gap-8 lg:grid-cols-[1fr_22rem]", "children": [
+          {"el": "div", "class": "grid gap-8", "children": [
+            {"el": "section", "class": "@softPlate grid gap-6 sm:grid-cols-[auto_1fr] items-start", "children": [
+              {"el": "div", "class": "flex flex-col items-center gap-2", "children": [
+                {"el": "use", "view": "collarTag"},
+                {"el": "p", "class": "text-title font-bold text-foreground", "text": "{$page.b.dog}"},
+                {"el": "div", "children": [{"el": "status", "value": "$page.b.state", "audience": "customer"}]}
+              ]},
+              {"el": "div", "class": "grid gap-1", "children": [
+                {"el": "div", "class": "@ruledRow", "children": [
+                  {"el": "span", "class": "@labelPlate", "text": "Walker"},
+                  {"el": "span", "class": "font-medium", "text": "{$page.b.walker}"}
+                ]},
+                {"el": "div", "class": "@ruledRow", "children": [
+                  {"el": "span", "class": "@labelPlate", "text": "Starts"},
+                  {"el": "span", "text": "{datetime:$page.b.startsAt}"}
+                ]},
+                {"el": "div", "class": "@ruledRow", "children": [
+                  {"el": "span", "class": "@labelPlate", "text": "Length"},
+                  {"el": "span", "text": "{$page.b.durationMinutes} minutes"}
+                ]},
+                {"el": "div", "class": "@ruledRow", "children": [
+                  {"el": "span", "class": "@labelPlate", "text": "Pick-up"},
+                  {"el": "span", "class": "text-right", "text": "{$page.b.pickupAddress}"}
+                ]},
+                {"el": "div", "class": "@ruledRow", "children": [
+                  {"el": "span", "class": "@labelPlate", "text": "Price"},
+                  {"el": "span", "class": "text-xl font-bold", "text": "{money:$page.b.price}"}
+                ]},
+                {"el": "div", "class": "flex items-center justify-between gap-4 py-3", "children": [
+                  {"el": "span", "class": "@labelPlate", "text": "Of which marketplace fee"},
+                  {"el": "span", "class": "text-muted-foreground", "text": "{money:$page.b.platformFee}"}
+                ]}
+              ]}
+            ]},
+            {"el": "div", "class": "flex flex-wrap gap-3", "children": [
+              {"el": "a", "when": {"$page.b.state": "COMPLETED"}, "class": "@primaryAction", "to": {"page": "owner-review-new", "params": {"id": "$page.b.id"}}, "children": [{"el": "icon", "icon": "Star"}, " Review this walk"]},
+              {"el": "button", "class": "@quietAction", "action": {"transition": "bookingFlow.cancel", "record": "$page.b"}, "text": "Cancel this walk", "pendingText": "Cancelling…"},
+              {"el": "a", "class": "@outlineAction", "to": "owner-messages", "children": [{"el": "icon", "icon": "MessageCircle"}, " Message your walker"]}
+            ]},
+            {"el": "p", "when": {"$page.b.notes": {"isNull": false}}, "class": "text-lede text-muted-foreground border-l-2 border-primary pl-4", "text": "Your notes: “{$page.b.notes}”"},
+            {"el": "p", "when": {"$page.b.state": "CANCELLED"}, "class": "@labelPlate", "text": "Cancelled: {$page.b.cancelReason}"},
+            {"el": "p", "when": {"$page.b.state": "DECLINED"}, "class": "@labelPlate", "text": "Declined: {$page.b.declineReason}"},
+            {"el": "section", "class": "grid gap-4", "children": [
+              {"el": "h2", "class": "text-title font-bold", "text": "Photos from the walk"},
+              {
+                "el": "each",
+                "tag": "div",
+                "class": "grid grid-cols-2 sm:grid-cols-3 gap-3",
+                "source": {"entity": "WalkPhoto", "filter": {"where": {"booking": "$page.b.id"}}, "sort": "takenAt:asc", "limit": 50},
+                "live": 30,
+                "as": "ph",
+                "children": [
+                  {"el": "figure", "class": "grid gap-1", "children": [
+                    {"el": "img", "src": "{$ph.photo.url}", "alt": "{$ph.caption}", "width": 320, "class": "aspect-square w-full object-cover rounded-xl"},
+                    {"el": "figcaption", "class": "@labelPlate", "text": "{time:$ph.takenAt} · {$ph.caption}"}
+                  ]}
+                ],
+                "empty": [
+                  {"el": "emptyState", "variant": "dashed", "icon": "Camera", "title": "No photos yet", "text": "Your walker can send photos while the walk is in progress. They'll appear here and in Walk photos."}
+                ]
+              }
+            ]}
+          ]},
+          {"el": "aside", "class": "grid gap-6 content-start", "children": [
+            {"el": "section", "class": "@softPlate grid gap-3", "children": [
+              {"el": "h2", "class": "font-bold", "text": "Payment"},
+              {
+                "el": "each",
+                "source": {"entity": "Payment", "filter": {"where": {"booking": "$page.b.id"}}, "limit": 1},
+                "as": "pay",
+                "children": [
+                  {"el": "div", "class": "grid gap-2", "children": [
+                    {"el": "p", "class": "@figureLine", "text": "{money:$pay.amount}"},
+                    {"el": "div", "children": [{"el": "status", "value": "$pay.state", "audience": "customer"}]},
+                    {"el": "p", "class": "@labelPlate", "text": "Held until the walk is finished, refunded if it's declined or cancelled."}
+                  ]}
+                ],
+                "empty": [{"el": "p", "class": "@labelPlate", "text": "No payment recorded for this walk."}]
+              }
+            ]},
+            {"el": "section", "class": "grid gap-3", "children": [
+              {"el": "h2", "class": "font-bold", "text": "What's happened"},
+              {"el": "block", "block": {
+                "type": "timeline",
+                "record": "b",
+                "workflow": "bookingFlow",
+                "audience": "customer"
+              }}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "owner-review-new", "surface": "owner", "path": "/owner/bookings/[id]/review", "title": "Review this walk", "roles": "OWNER", "layout": "wide", "load": {"b": {"entity": "Booking", "by": {"id": "$param.id"}}}, "view": [
+        {
+          "el": "pageHeader",
+          "back": {"to": {"page": "owner-booking", "params": {"id": "$page.b.id"}}, "label": "Back to the walk"},
+          "title": "How was {$page.b.dog}'s walk?",
+          "lead": "Walk with {$page.b.walker} on {date:$page.b.startsAt}"
+        },
+        {"el": "div", "class": "grid gap-8 md:grid-cols-[1fr_18rem]", "children": [
+          {"el": "form", "class": "@softPlate grid gap-5", "action": {"procedure": "reviewWalk", "record": "$page.b"}, "onDone": {"to": "owner-reviews", "toast": "Thanks — your review is posted"}, "children": [
+            {"el": "rating", "name": "rating", "size": "lg", "labels": ["Poor", "Not great", "Fine", "Good", "Brilliant"]},
+            {"el": "field", "name": "comment", "label": "Anything to add?", "rows": 5, "hint": "Other owners read this on the walker's profile."},
+            {"el": "error"},
+            {"el": "button", "action": "submit", "class": "@primaryAction", "text": "Post review", "pendingText": "Posting…"}
+          ]},
+          {"el": "aside", "class": "@tintBand rounded-xl p-5 grid gap-3 h-fit", "children": [
+            {"el": "use", "view": "collarTag"},
+            {"el": "h2", "class": "font-semibold", "text": "What happens next"},
+            {"el": "p", "class": "text-sm text-muted-foreground", "text": "Your stars go into the walker's average rating straight away. You can review each walk once."}
+          ]}
+        ]}
+      ]},
+      {"id": "owner-dogs", "surface": "owner", "path": "/owner/dogs", "title": "My dogs", "roles": "OWNER", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "My dogs", "lead": "Walkers read these care notes before every walk.", "actions": [{"label": "Add a dog", "to": "owner-dog-new", "icon": "Plus"}]},
+        {
+          "el": "dataTable",
+          "source": {"entity": "Dog", "sort": "name:asc"},
+          "as": "d",
+          "columns": [
+            {"label": "Name", "value": "{$d.name}", "sort": "name"},
+            {"label": "Breed", "value": "{$d.breed}"},
+            {"label": "Size", "value": "{$d.size}"},
+            {"label": "Age", "value": "{$d.age}", "align": "end", "hide": "sm"}
+          ],
+          "to": {"page": "owner-dog", "params": {"id": "$d.id"}},
+          "search": true,
+          "filters": ["size"],
+          "empty": "No dogs yet. Add your dog so you can book a walk.",
+          "caption": "Your dogs"
+        }
+      ]},
+      {"id": "owner-dog-new", "surface": "owner", "path": "/owner/dogs/new", "title": "Add a dog", "roles": "OWNER", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Add a dog", "back": {"to": "owner-dogs", "label": "My dogs"}},
+        {"el": "div", "class": "grid gap-10 md:grid-cols-[1fr_18rem]", "children": [
+          {
+            "el": "form",
+            "create": "Dog",
+            "columns": 2,
+            "fields": [
+              "name",
+              "breed",
+              "size",
+              "age",
+              "photo",
+              {"name": "careNotes", "wide": true, "rows": 5, "hint": "Temperament, medication, lead behaviour, allergies."}
+            ],
+            "submit": "Add dog",
+            "onDone": {"to": {"page": "owner-dog", "params": {"id": "$result.id"}}, "toast": "{$result.name} is added"}
+          },
+          {"el": "aside", "class": "@softPlate", "children": [
+            {"el": "use", "view": "collarTag"},
+            {"el": "h2", "class": "text-lg font-semibold mt-3", "text": "What happens next"},
+            {"el": "p", "class": "text-sm text-muted-foreground mt-2", "text": "Once added, you can pick this dog when you book a walk. Walkers you book see the care notes before they arrive."},
+            {"el": "p", "class": "@labelPlate mt-4", "text": "Only the name and size are needed."}
+          ]}
+        ]}
+      ]},
+      {"id": "owner-dog", "surface": "owner", "path": "/owner/dogs/[id]", "title": "{$page.d.name}", "roles": "OWNER", "layout": "wide", "load": {"d": {"entity": "Dog", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "owner-dogs", "label": "My dogs"}, "title": "{$page.d.name}", "lead": "{$page.d.breed}", "children": [
+          {"el": "rowActions", "record": "$page.d", "variant": "inline", "edit": true, "delete": true}
+        ]},
+        {"el": "div", "class": "grid gap-8 lg:grid-cols-[20rem_1fr]", "children": [
+          {"el": "div", "class": "grid gap-4 content-start", "children": [
+            {"el": "fileInput", "record": "$page.d", "field": "photo", "variant": "dropzone", "crop": 1, "label": "Photo"},
+            {"el": "facts", "record": "$page.d", "fields": ["size", "age", "breed"], "variant": "list"}
+          ]},
+          {"el": "div", "class": "grid gap-8 content-start", "children": [
+            {"el": "section", "class": "@softPlate grid gap-3", "children": [
+              {"el": "div", "class": "flex items-center gap-3", "children": [
+                {"el": "use", "view": "collarTag"},
+                {"el": "h2", "class": "text-title font-bold", "text": "Care notes"}
+              ]},
+              {"el": "p", "class": "@labelPlate", "text": "Every walker who takes {$page.d.name} out reads this first: temperament, medication, lead behaviour, allergies."},
+              {"el": "prose", "when": {"$page.d.careNotes": {"isNull": false}}, "value": "{$page.d.careNotes}", "variant": "compact"},
+              {"el": "p", "when": {"$page.d.careNotes": {"isNull": true}}, "class": "text-muted-foreground", "text": "No care notes yet. Use Edit above to add them before the next walk."}
+            ]},
+            {"el": "section", "class": "grid gap-3", "children": [
+              {"el": "div", "class": "flex items-center justify-between gap-4", "children": [
+                {"el": "h2", "class": "font-bold", "text": "{$page.d.name}'s walks"},
+                {"el": "a", "class": "@outlineAction", "to": "booking-new", "text": "Book a walk"}
+              ]},
+              {
+                "el": "dataTable",
+                "source": {"entity": "Booking", "filter": {"where": {"dog": "$page.d.id"}}, "sort": "startsAt:desc", "limit": 50},
+                "as": "w",
+                "columns": [
+                  {"label": "When", "value": "{datetime:$w.startsAt}"},
+                  {"label": "Walker", "value": "{$w.walker}"},
+                  {"label": "Length", "value": "{$w.durationMinutes} min", "hide": "sm"},
+                  {"label": "Status", "status": "$w.state"}
+                ],
+                "to": {"page": "owner-booking", "params": {"id": "$w.id"}},
+                "empty": "No walks booked for {$page.d.name} yet. Book one to get started.",
+                "caption": "Walks"
+              }
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "owner-reviews", "surface": "owner", "path": "/owner/reviews", "title": "Reviews", "roles": "OWNER", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Your reviews", "lead": "What you said about each walk."},
+        {
+          "el": "each",
+          "tag": "div",
+          "class": "border-t border-border",
+          "source": {"entity": "Review", "sort": "createdAt:desc", "limit": 50},
+          "as": "r",
+          "empty": [
+            {"el": "emptyState", "icon": "Star", "title": "No reviews yet", "text": "Once a walk is finished you can rate it from its booking.", "action": {"label": "See my bookings", "to": "owner-bookings"}}
+          ],
+          "children": [
+            {"el": "div", "class": "@ruledRow items-start", "children": [
+              {"el": "div", "children": [
+                {"el": "p", "class": "font-semibold", "text": "{$r.walker}"},
+                {"el": "p", "class": "text-sm text-muted-foreground", "text": "{$r.comment}"},
+                {"el": "p", "class": "@labelPlate mt-1", "text": "{date:$r.createdAt}"}
+              ]},
+              {"el": "div", "class": "flex items-center gap-3", "children": [
+                {"el": "rating", "value": "$r.rating"},
+                {"el": "dialog", "title": "Edit your rating", "trigger": ["Edit"], "children": [
+                  {"el": "form", "edit": "$r", "fields": ["rating", "comment"], "submit": "Save"}
+                ]}
+              ]}
+            ]}
+          ]
+        }
+      ]},
+      {"id": "owner-payments", "surface": "owner", "path": "/owner/payments", "title": "Payments", "roles": "OWNER", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Payments", "lead": "Money is held until the walk is finished, then paid to the walker. Declined or cancelled walks are refunded."},
+        {
+          "el": "dataTable",
+          "source": {"entity": "Payment", "sort": "createdAt:desc"},
+          "as": "p",
+          "columns": [
+            {"label": "Booking", "value": "{$p.booking}"},
+            {"label": "Amount", "value": "{money:$p.amount}", "align": "end", "total": "sum:amount"},
+            {"label": "Paid out", "value": "{date:$p.paidAt}", "hide": "sm"},
+            {"label": "State", "status": "$p.state"}
+          ],
+          "to": {"page": "owner-booking", "params": {"id": "$p.booking.id"}},
+          "filters": ["state"],
+          "empty": "No payments yet. Book a walk and its payment shows here.",
+          "caption": "Your payments"
+        }
+      ]},
+      {"id": "owner-walk-photos", "surface": "owner", "path": "/owner/photos", "title": "Walk photos", "roles": "OWNER", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Walk photos", "lead": "Photos your walkers sent while out with your dogs. Tap one to see it full size."},
+        {
+          "el": "each",
+          "tag": "div",
+          "class": "grid gap-6 sm:grid-cols-2 lg:grid-cols-3",
+          "source": {"entity": "WalkPhoto", "sort": "takenAt:desc", "limit": 60},
+          "as": "w",
+          "empty": [
+            {"el": "emptyState", "icon": "Camera", "title": "No photos yet", "text": "Walkers can send photos during a walk. Book one to get the first.", "action": {"label": "Book a walk", "to": "booking-new"}}
+          ],
+          "children": [
+            {"el": "figure", "children": [
+              {"el": "gallery", "variant": "single", "cover": "$w.photo.url", "alt": "{$w.caption}"},
+              {"el": "figcaption", "class": "mt-2", "children": [
+                {"el": "p", "class": "text-sm", "text": "{$w.caption}"},
+                {"el": "p", "class": "@labelPlate", "text": "{$w.booking} · {datetime:$w.takenAt}"}
+              ]}
+            ]}
+          ]
+        }
+      ]},
+      {"id": "owner-notifications", "surface": "owner", "path": "/owner/updates", "title": "Updates", "layout": "wide", "view": [{"el": "pageHeader"}, {"el": "notificationCenter", "limit": 30}]},
+      {"id": "owner-profile", "surface": "owner", "path": "/owner/me", "title": "Me", "roles": "OWNER", "layout": "narrow", "load": {"me": {"principal": "Owner"}}, "view": [
+        {"el": "pageHeader", "lead": "Your details and sign-in settings"},
+        {"el": "block", "block": {
+          "type": "form",
+          "entity": "Owner",
+          "mode": "edit",
+          "record": "me",
+          "fields": ["fullName", "phone", "address"]
+        }}
+      ]},
+      {"id": "walker-requests", "surface": "walker", "path": "/walker/requests", "title": "Walk requests", "roles": "WALKER", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Walk requests", "lead": "Owners who have asked for a walk, the walks you have said yes to, and the one you are out on."},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[1fr_22rem]", "children": [
+          {"el": "section", "class": "min-w-0", "children": [
+            {"el": "div", "class": "flex items-end gap-4 pb-6 border-b border-border", "children": [
+              {"el": "stat", "source": {"entity": "Booking", "filter": {"state": ["REQUESTED"]}}, "class": "text-6xl font-bold leading-none text-accent"},
+              {"el": "p", "class": "text-lg text-foreground pb-1", "text": "waiting for your answer. Accept to hold the time, or decline with a short reason for the owner."}
+            ]},
+            {
+              "el": "board",
+              "variant": "list",
+              "source": {"entity": "Booking", "filter": {"state": ["REQUESTED", "ACCEPTED", "IN_PROGRESS"]}, "sort": "startsAt:asc"},
+              "columns": ["REQUESTED", "ACCEPTED", "IN_PROGRESS"],
+              "as": "b",
+              "title": "{$b.dog}",
+              "subtitle": "{datetime:$b.startsAt} · {$b.durationMinutes} min",
+              "meta": "{$b.pickupAddress}",
+              "to": {"page": "walker-booking", "params": {"id": "$b.id"}},
+              "live": 20,
+              "density": "compact",
+              "class": "mt-6"
+            }
+          ]},
+          {"el": "aside", "class": "min-w-0", "children": [
+            {"el": "h2", "class": "text-title font-semibold mb-3", "text": "What changed"},
+            {"el": "notificationCenter", "variant": "list", "title": "Latest updates", "limit": 8, "chips": false, "tabs": false, "density": "compact"}
+          ]}
+        ]}
+      ]},
+      {"id": "walker-bookings", "surface": "walker", "path": "/walker/walks", "title": "All walks", "roles": "WALKER", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Every walk you've been asked to do"},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Booking",
+          "search": true,
+          "sort": "startsAt:desc",
+          "rowLink": {"page": "walker-booking"},
+          "empty": "No walk requests yet. Complete your profile so owners can find you.",
+          "tabs": [
+            {"label": "All"},
+            {"label": "Requested", "state": ["REQUESTED"]},
+            {"label": "Accepted", "state": ["ACCEPTED"]},
+            {"label": "Declined", "state": ["DECLINED"]},
+            {"label": "Walk in progress", "state": ["IN_PROGRESS"]},
+            {"label": "Completed", "state": ["COMPLETED"]},
+            {"label": "Cancelled", "state": ["CANCELLED"]}
+          ]
+        }}
+      ]},
+      {
+        "id": "walker-booking",
+        "surface": "walker",
+        "path": "/walker/walks/[id]",
+        "title": "Walk {$page.b.reference}",
+        "roles": "WALKER",
+        "layout": "wide",
+        "load": {"b": {"entity": "Booking", "by": {"id": "$param.id"}, "live": 15}, "dog": {"entity": "Dog", "by": {"id": "$page.b.dog"}}},
+        "view": [
+          {"el": "a", "to": "walker-bookings", "class": "inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground mb-6", "children": [{"el": "icon", "icon": "ArrowLeft"}, "All walks"]},
+          {"el": "div", "class": "grid gap-10 lg:grid-cols-[1fr_22rem]", "children": [
+            {"el": "div", "class": "min-w-0 space-y-8", "children": [
+              {"el": "article", "class": "@softPlate", "children": [
+                {"el": "div", "class": "flex items-center gap-5", "children": [
+                  {"el": "use", "view": "collarTag"},
+                  {"el": "div", "class": "min-w-0 flex-1", "children": [
+                    {"el": "p", "class": "@labelPlate", "text": "Walk {$page.b.reference}"},
+                    {"el": "h1", "class": "text-display font-bold tracking-tight", "text": "{$page.b.dog}"},
+                    {"el": "p", "class": "text-muted-foreground", "text": "{$page.dog.breed}"}
+                  ]},
+                  {"el": "div", "children": [{"el": "status", "value": "$page.b.state", "size": "lg"}]}
+                ]},
+                {"el": "div", "class": "mt-6 border-t border-dashed border-border pt-4", "children": [
+                  {"el": "div", "class": "@ruledRow", "children": [
+                    {"el": "span", "class": "@labelPlate", "text": "Starts"},
+                    {"el": "span", "class": "font-medium", "text": "{datetime:$page.b.startsAt}"}
+                  ]},
+                  {"el": "div", "class": "@ruledRow", "children": [
+                    {"el": "span", "class": "@labelPlate", "text": "Length"},
+                    {"el": "span", "class": "font-medium", "text": "{$page.b.durationMinutes} minutes"}
+                  ]},
+                  {"el": "div", "class": "@ruledRow", "children": [
+                    {"el": "span", "class": "@labelPlate", "text": "Pick-up"},
+                    {"el": "span", "class": "font-medium text-right", "text": "{$page.b.pickupAddress}"}
+                  ]},
+                  {"el": "div", "class": "@ruledRow", "children": [
+                    {"el": "span", "class": "@labelPlate", "text": "Price"},
+                    {"el": "span", "class": "font-medium", "text": "{money:$page.b.price}"}
+                  ]},
+                  {"el": "div", "class": "@ruledRow border-b-0", "children": [
+                    {"el": "span", "class": "@labelPlate", "text": "Marketplace fee"},
+                    {"el": "span", "class": "text-muted-foreground", "text": "{money:$page.b.platformFee}"}
+                  ]}
+                ]}
+              ]},
+              {"el": "div", "class": "flex flex-wrap gap-3", "children": [
+                {"el": "button", "class": "@primaryAction", "action": {"transition": "bookingFlow.accept", "record": "$page.b"}, "text": "Accept this walk", "pendingText": "Accepting…"},
+                {"el": "button", "class": "@primaryAction", "action": {"transition": "bookingFlow.startWalk", "record": "$page.b"}, "text": "Start walk", "pendingText": "Starting…"},
+                {"el": "button", "class": "@primaryAction", "action": {"transition": "bookingFlow.completeWalk", "record": "$page.b"}, "text": "Finish walk", "pendingText": "Finishing…"},
+                {"el": "button", "class": "@quietAction", "action": {"transition": "bookingFlow.decline", "record": "$page.b"}, "text": "Decline"},
+                {"el": "button", "class": "@quietAction", "action": {"transition": "bookingFlow.cancel", "record": "$page.b"}, "text": "Cancel walk"}
+              ]},
+              {"el": "section", "class": "grid gap-6 md:grid-cols-2", "children": [
+                {"el": "div", "children": [
+                  {"el": "h2", "class": "text-lg font-semibold mb-2", "text": "Care notes for {$page.dog.name}"},
+                  {"el": "p", "class": "text-foreground whitespace-pre-line", "when": {"$page.dog.careNotes": {"isNull": false}}, "text": "{$page.dog.careNotes}"},
+                  {"el": "p", "class": "text-muted-foreground", "when": {"$page.dog.careNotes": {"isNull": true}}, "text": "The owner hasn't added care notes. Ask them in a message before the walk if you're unsure."}
+                ]},
+                {"el": "div", "children": [
+                  {"el": "h2", "class": "text-lg font-semibold mb-2", "text": "From the owner"},
+                  {"el": "p", "class": "text-foreground whitespace-pre-line", "when": {"$page.b.notes": {"isNull": false}}, "text": "“{$page.b.notes}”"},
+                  {"el": "p", "class": "text-muted-foreground", "when": {"$page.b.notes": {"isNull": true}}, "text": "No notes left with this booking."},
+                  {"el": "p", "class": "mt-3 text-sm text-muted-foreground", "when": {"$page.b.declineReason": {"isNull": false}}, "text": "Declined: {$page.b.declineReason}"},
+                  {"el": "p", "class": "mt-3 text-sm text-muted-foreground", "when": {"$page.b.cancelReason": {"isNull": false}}, "text": "Cancelled: {$page.b.cancelReason}"}
+                ]}
+              ]},
+              {"el": "section", "class": "@tintBand -mx-5 sm:mx-0 px-5 py-6 sm:rounded-xl", "children": [
+                {"el": "div", "class": "flex items-center justify-between gap-4 mb-4", "children": [
+                  {"el": "h2", "class": "text-lg font-semibold", "text": "Photos sent on this walk"},
+                  {"el": "a", "class": "@outlineAction", "when": {"$page.b.state": "IN_PROGRESS"}, "to": {"page": "walker-photo-new", "params": {"id": "$page.b.id"}}, "children": [{"el": "icon", "icon": "Camera"}, " Send a photo"]}
+                ]},
+                {
+                  "el": "each",
+                  "source": {"entity": "WalkPhoto", "filter": {"where": {"booking": "$page.b.id"}}, "sort": "takenAt:asc", "limit": 30},
+                  "as": "p",
+                  "tag": "ul",
+                  "class": "grid grid-cols-2 sm:grid-cols-3 gap-3",
+                  "children": [
+                    {"el": "li", "children": [
+                      {"el": "figure", "children": [
+                        {"el": "img", "src": "{$p.photo.url}", "alt": "{$p.caption}", "width": 320, "class": "aspect-square w-full rounded-lg object-cover"},
+                        {"el": "figcaption", "class": "mt-1 text-xs text-muted-foreground", "text": "{time:$p.takenAt} · {$p.caption}"}
+                      ]}
+                    ]}
+                  ],
+                  "empty": [
+                    {"el": "p", "class": "text-sm text-muted-foreground", "text": "No photos yet. Once the walk has started, send the owner a photo or two from the route."}
+                  ]
+                }
+              ]}
+            ]},
+            {"el": "aside", "class": "min-w-0", "children": [
+              {"el": "h2", "class": "text-lg font-semibold mb-3", "text": "What's happened"},
+              {"el": "block", "block": {"type": "timeline", "record": "b", "workflow": "bookingFlow"}}
+            ]}
+          ]}
+        ]
+      },
+      {"id": "walker-photo-new", "surface": "walker", "path": "/walker/walks/[id]/photo", "title": "Send a photo", "roles": "WALKER", "layout": "wide", "load": {"b": {"entity": "Booking", "by": {"id": "$param.id"}}}, "view": [
+        {
+          "el": "pageHeader",
+          "back": {"to": {"page": "walker-booking", "params": {"id": "$page.b.id"}}, "label": "Back to the walk"},
+          "title": "Send a photo",
+          "lead": "{$page.b.dog} · walk {$page.b.reference}"
+        },
+        {"el": "div", "class": "grid gap-8 md:grid-cols-[1fr_18rem]", "children": [
+          {"el": "div", "class": "@softPlate", "children": [
+            {"el": "div", "when": {"$page.b.state": "IN_PROGRESS"}, "children": [
+              {"el": "form", "create": "WalkPhoto", "fields": ["booking", "photo", "caption"], "initial": {"booking": "$page.b"}, "submit": "Send to the owner", "onDone": {
+                "to": {"page": "walker-booking", "params": {"id": "$page.b.id"}},
+                "toast": "Photo sent"
+              }}
+            ]},
+            {"el": "emptyState", "when": {"not": {"$page.b.state": "IN_PROGRESS"}}, "icon": "Camera", "title": "Photos can be sent only during the walk", "text": "Start the walk first, then come back here to send a photo.", "action": {
+              "label": "Open the walk",
+              "to": {"page": "walker-booking", "params": {"id": "$page.b.id"}}
+            }}
+          ]},
+          {"el": "aside", "class": "@tintBand p-5 rounded-xl", "children": [
+            {"el": "use", "view": "collarTag"},
+            {"el": "h2", "class": "font-semibold mt-3", "text": "What happens next"},
+            {"el": "p", "class": "text-sm text-muted-foreground mt-2", "text": "The owner gets an update with your photo straight away. A short caption helps — where you are, how the dog is doing."}
+          ]}
+        ]}
+      ]},
+      {"id": "walker-profile", "surface": "walker", "path": "/walker/profile", "title": "My profile", "roles": "WALKER", "layout": "wide", "load": {"me": {"principal": "WalkerProfile", "live": 30}}, "view": [
+        {"el": "pageHeader", "title": "My profile", "lead": "This is the listing owners see when they search for a walker.", "actions": [
+          {"label": "See it as owners do", "to": {"page": "walker-public", "params": {"slug": "$page.me.slug"}}, "icon": "ExternalLink", "variant": "outline"}
+        ]},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[22rem_1fr]", "children": [
+          {"el": "aside", "class": "min-w-0 space-y-6", "children": [
+            {"el": "article", "class": "@softPlate", "children": [
+              {"el": "div", "class": "flex items-start justify-between gap-4", "children": [
+                {"el": "use", "view": "collarTag"},
+                {"el": "div", "children": [{"el": "status", "value": "$page.me.state"}]}
+              ]},
+              {"el": "div", "class": "mt-4", "children": [
+                {"el": "fileInput", "record": "$page.me", "field": "photo", "variant": "avatar", "crop": 1, "round": true, "label": "Your photo"}
+              ]},
+              {"el": "h2", "class": "mt-4 text-title font-bold tracking-tight", "text": "{$page.me.displayName}"},
+              {"el": "p", "class": "text-muted-foreground", "text": "{$page.me.neighbourhood}"},
+              {"el": "div", "class": "mt-4 border-t border-dashed border-border pt-2", "children": [
+                {"el": "div", "class": "@ruledRow", "children": [
+                  {"el": "span", "class": "@labelPlate", "text": "Rate per hour"},
+                  {"el": "span", "class": "font-semibold", "text": "{money:$page.me.ratePerHour}"}
+                ]},
+                {"el": "div", "class": "@ruledRow", "children": [
+                  {"el": "span", "class": "@labelPlate", "text": "Most dogs per walk"},
+                  {"el": "span", "class": "font-semibold", "text": "{$page.me.maxDogs}"}
+                ]},
+                {"el": "div", "class": "@ruledRow border-b-0", "children": [
+                  {"el": "span", "class": "@labelPlate", "text": "Phone"},
+                  {"el": "span", "class": "font-semibold", "text": "{$page.me.phone}"}
+                ]}
+              ]}
+            ]},
+            {"el": "div", "class": "rounded-xl border border-border p-4 text-sm", "when": {"$page.me.state": "PENDING"}, "children": [
+              {"el": "p", "class": "font-medium", "text": "Waiting for the marketplace team to approve you."},
+              {"el": "p", "class": "text-muted-foreground mt-1", "text": "You won't appear in search or get requests until then. A complete bio and a clear photo help."}
+            ]},
+            {"el": "div", "class": "rounded-xl border border-border p-4 text-sm", "when": {"$page.me.state": ["SUSPENDED", "REJECTED"]}, "children": [
+              {"el": "p", "class": "font-medium", "text": "Your listing isn't live."},
+              {"el": "p", "class": "text-muted-foreground mt-1", "when": {"$page.me.decisionNote": {"isNull": false}}, "text": "{$page.me.decisionNote}"}
+            ]}
+          ]},
+          {"el": "section", "class": "min-w-0", "children": [
+            {"el": "h2", "class": "text-lg font-semibold", "text": "Edit your listing"},
+            {"el": "p", "class": "text-sm text-muted-foreground mb-4", "text": "Changes show on your public profile as soon as you save."},
+            {
+              "el": "form",
+              "edit": "$page.me",
+              "columns": 2,
+              "fields": [
+                "displayName",
+                "neighbourhood",
+                "ratePerHour",
+                "maxDogs",
+                "phone",
+                {"name": "bio", "rows": 6, "wide": true, "hint": "Your experience, the routes you like and how you handle nervous dogs."},
+                {"name": "serviceArea", "wide": true, "hint": "Draw the streets you're happy to collect from."}
+              ],
+              "submit": "Save listing",
+              "onDone": {"toast": "Listing saved"}
+            }
+          ]}
+        ]}
+      ]},
+      {"id": "walker-reviews", "surface": "walker", "path": "/walker/reviews", "title": "Reviews", "roles": "WALKER", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Reviews", "lead": "What owners said after your walks."},
+        {
+          "el": "each",
+          "tag": "ol",
+          "source": {"entity": "Review", "sort": "createdAt:desc", "limit": 100},
+          "as": "r",
+          "empty": [
+            {"el": "emptyState", "icon": "Star", "title": "No reviews yet", "text": "Owners can review a walk once you finish it. Finish your next walk to earn your first.", "action": {"label": "See your requests", "to": "walker-requests"}}
+          ],
+          "children": [
+            {"el": "li", "class": "@ruledRow items-start", "children": [
+              {"el": "div", "children": [
+                {"el": "rating", "value": "$r.rating", "size": "sm"},
+                {"el": "p", "class": "mt-1", "text": "{$r.comment}"},
+                {"el": "p", "class": "@labelPlate mt-1", "text": "{$r.owner} · {date:$r.createdAt}"}
+              ]}
+            ]}
+          ]
+        }
+      ]},
+      {"id": "walker-payments", "surface": "walker", "path": "/walker/payments", "title": "Payments", "roles": "WALKER", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Held, paid out and refunded money for your walks"},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Payment",
+          "search": false,
+          "empty": "No payments yet. One is held for each booking.",
+          "tabs": [
+            {"label": "All"},
+            {"label": "Held", "state": ["HELD"]},
+            {"label": "Paid to walker", "state": ["RELEASED"]},
+            {"label": "Refunded", "state": ["REFUNDED"]}
+          ]
+        }}
+      ]},
+      {"id": "walker-photos", "surface": "walker", "path": "/walker/photos", "title": "Walk photos", "roles": "WALKER", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Walk photos", "lead": "Every photo you sent mid-walk. Click one to see it large."},
+        {
+          "el": "each",
+          "class": "grid gap-5 sm:grid-cols-2 lg:grid-cols-3",
+          "source": {"entity": "WalkPhoto", "sort": "takenAt:desc", "limit": 60},
+          "as": "w",
+          "empty": [
+            {"el": "emptyState", "icon": "Camera", "title": "No photos sent yet", "text": "During a walk in progress, open it and use Send a photo.", "action": {"label": "Open your walks", "to": "walker-bookings"}}
+          ],
+          "children": [
+            {"el": "figure", "class": "@softPlate p-3", "children": [
+              {"el": "gallery", "cover": "{$w.photo.url}", "variant": "single", "alt": "{$w.caption}"},
+              {"el": "figcaption", "class": "mt-2 text-sm", "text": "{$w.caption}"},
+              {"el": "p", "class": "@labelPlate", "text": "{$w.booking} · {datetime:$w.takenAt}"}
+            ]}
+          ]
+        }
+      ]},
+      {"id": "walker-earnings", "surface": "walker", "path": "/walker/earnings", "title": "My earnings", "roles": "WALKER", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "My earnings", "lead": "What you've walked and what's been paid to you. Payments are held until a walk is finished, then released."},
+        {"el": "figures", "variant": "ruled", "items": [
+          {"label": "Paid to you, last 30 days", "entity": "Payment", "state": ["RELEASED"], "metric": "sum.walkerPayout", "period": "30d", "format": "money", "compare": true},
+          {"label": "Walks finished, last 30 days", "entity": "Booking", "state": ["COMPLETED"], "period": "30d", "compare": true, "to": "walker-bookings"},
+          {"label": "Held for walks to come", "entity": "Payment", "state": ["HELD"], "metric": "sum.walkerPayout", "format": "money", "to": "walker-payments"},
+          {"label": "Walks booked ahead", "entity": "Booking", "state": ["ACCEPTED"], "to": "walker-requests"}
+        ]},
+        {"el": "div", "class": "mt-10 grid gap-10 lg:grid-cols-[2fr_1fr]", "children": [
+          {"el": "section", "class": "min-w-0", "children": [
+            {"el": "chart", "variant": "bare", "mark": "column", "source": {"entity": "Payment", "filter": {"state": ["RELEASED"]}, "limit": 100}, "field": "walkerPayout", "date": "releasedAt", "by": "month", "periods": 12, "format": "money", "title": "Payouts by month", "compare": true}
+          ]},
+          {"el": "section", "class": "min-w-0", "children": [
+            {"el": "chart", "variant": "bare", "mark": "line", "source": {"entity": "Booking", "filter": {"state": ["COMPLETED"]}, "limit": 100}, "field": "count", "date": "startsAt", "by": "month", "periods": 6, "title": "Walks finished by month"}
+          ]}
+        ]},
+        {"el": "section", "class": "mt-12", "children": [
+          {"el": "h2", "class": "text-lg font-semibold mb-3", "text": "Latest payouts"},
+          {
+            "el": "dataTable",
+            "source": {"entity": "Payment", "filter": {"state": ["RELEASED"]}, "sort": "releasedAt:desc", "limit": 10},
+            "as": "p",
+            "columns": [
+              {"label": "Booking", "value": "{$p.booking}"},
+              {"label": "Paid", "value": "{date:$p.releasedAt}", "hide": "sm"},
+              {"label": "Walk price", "value": "{money:$p.amount}", "align": "end", "hide": "sm"},
+              {"label": "Your payout", "value": "{money:$p.walkerPayout}", "align": "end"}
+            ],
+            "empty": "Nothing paid out yet. Your first payout appears here once you finish a walk."
+          }
+        ]}
+      ]},
+      {"id": "walker-notifications", "surface": "walker", "path": "/walker/updates", "title": "Updates", "layout": "wide", "view": [{"el": "pageHeader"}, {"el": "notificationCenter", "limit": 30}]},
+      {"id": "walker-settings", "surface": "walker", "path": "/walker/me", "title": "Me", "roles": "WALKER", "layout": "narrow", "view": [
+        {"el": "pageHeader", "title": "Me", "lead": "Your account, password and the devices you're signed in on.", "actions": [{"label": "Your listing", "to": "walker-profile", "variant": "outline"}]},
+        {"el": "accountSettings", "variant": "stacked", "sections": ["profile", "security", "preferences", "data"]},
+        {"el": "h2", "class": "font-semibold mt-10 mb-3", "text": "Signed-in devices"},
+        {"el": "sessions"},
+        {"el": "div", "class": "mt-10", "children": [
+          {"el": "button", "action": "signOut", "class": "@quietAction", "text": "Sign out"}
+        ]}
+      ]},
+      {"id": "admin-walkers", "surface": "admin", "path": "/admin/walkers", "title": "Walkers", "roles": "ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Walkers", "lead": "What changed since you last looked, who asked to join, and every walker on the marketplace."},
+        {"el": "notificationCenter", "title": "What changed", "limit": 20, "chips": false},
+        {"el": "div", "class": "grid gap-10 mt-12 lg:grid-cols-[20rem_1fr]", "children": [
+          {"el": "section", "class": "grid gap-3 content-start", "children": [
+            {"el": "p", "class": "text-6xl font-bold text-primary leading-none", "children": [
+              {"el": "stat", "source": {"entity": "WalkerProfile", "filter": {"state": ["PENDING"]}}}
+            ]},
+            {"el": "h2", "class": "text-lg font-bold", "text": "applications to decide"},
+            {
+              "el": "each",
+              "tag": "ul",
+              "class": "grid border-t border-border",
+              "live": 15,
+              "source": {"entity": "WalkerProfile", "filter": {"state": ["PENDING"]}, "sort": "createdAt:asc", "limit": 30},
+              "as": "w",
+              "empty": [
+                {"el": "p", "class": "text-sm text-muted-foreground py-3", "text": "No one is waiting. New applications land here the moment a walker signs up."}
+              ],
+              "children": [
+                {"el": "li", "children": [
+                  {"el": "a", "class": "@ruledRow bg-primary/5 px-3 hover:bg-primary/10", "to": {"page": "admin-walker", "params": {"id": "$w.id"}}, "children": [
+                    {"el": "span", "class": "grid gap-0.5 min-w-0", "children": [
+                      {"el": "strong", "text": "{$w.displayName}"},
+                      {"el": "small", "class": "text-muted-foreground", "text": "{$w.neighbourhood} · applied {relative:$w.createdAt}"}
+                    ]},
+                    {"el": "span", "class": "shrink-0 text-sm font-medium text-primary", "text": "Decide"}
+                  ]}
+                ]}
+              ]
+            },
+            {"el": "a", "class": "text-sm font-medium text-primary mt-2", "to": "admin-messages", "text": "Open messages with owners and walkers"}
+          ]},
+          {"el": "section", "class": "grid gap-3 content-start min-w-0", "children": [
+            {"el": "h2", "class": "text-lg font-bold", "text": "Every walker"},
+            {
+              "el": "dataTable",
+              "variant": "grid",
+              "source": {"entity": "WalkerProfile", "sort": "createdAt:desc"},
+              "as": "w",
+              "columns": [
+                {"label": "Name", "value": "{$w.displayName}", "sort": "displayName"},
+                {"label": "Neighbourhood", "value": "{$w.neighbourhood}", "sort": "neighbourhood"},
+                {"label": "Rate", "value": "{money:$w.ratePerHour}", "align": "end", "sort": "ratePerHour", "hide": "sm"},
+                {"label": "Dogs", "value": "{$w.maxDogs}", "align": "end", "hide": "md"},
+                {"label": "Status", "status": "$w.state"}
+              ],
+              "to": {"page": "admin-walker", "params": {"id": "$w.id"}},
+              "search": true,
+              "filters": ["state"],
+              "pageSize": 25,
+              "empty": "No walkers match. Clear the search or the status filter.",
+              "caption": "Walkers"
+            }
+          ]}
+        ]}
+      ]},
+      {"id": "admin-walker", "surface": "admin", "path": "/admin/walkers/[id]", "title": "{$page.w.displayName}", "roles": "ADMIN", "layout": "wide", "load": {"w": {"entity": "WalkerProfile", "by": {"id": "$param.id"}, "live": 10}}, "view": [
+        {"el": "pageHeader", "back": {"to": "admin-walkers", "label": "All walkers"}, "title": "{$page.w.displayName}", "lead": "{$page.w.neighbourhood} · {money:$page.w.ratePerHour} an hour", "children": [
+          {"el": "div", "children": [{"el": "status", "value": "$page.w.state", "size": "lg"}]}
+        ]},
+        {"el": "div", "class": "grid gap-8 lg:grid-cols-[1fr_20rem]", "children": [
+          {"el": "div", "class": "grid gap-8 content-start", "children": [
+            {"el": "section", "class": "@softPlate grid gap-6 sm:grid-cols-[9rem_1fr]", "children": [
+              {"el": "avatar", "name": "{$page.w.displayName}", "src": "$page.w.photo.url", "size": "xl", "variant": "rounded"},
+              {"el": "div", "class": "grid gap-4", "children": [
+                {"el": "div", "class": "flex items-center gap-3", "children": [
+                  {"el": "use", "view": "collarTag"},
+                  {"el": "h2", "class": "text-title font-bold", "text": "{$page.w.displayName}"}
+                ]},
+                {"el": "prose", "record": "$page.w", "field": "bio", "variant": "compact", "clamp": 6},
+                {"el": "facts", "variant": "inline", "record": "$page.w", "fields": ["neighbourhood", "ratePerHour", "maxDogs", "phone", "email", "approvedAt"]}
+              ]}
+            ]},
+            {"el": "section", "when": {"$page.w.state": ["PENDING", "SUSPENDED", "APPROVED"]}, "class": "@tintBand rounded-xl px-6 py-5 grid gap-3", "children": [
+              {"el": "p", "class": "font-medium", "when": {"$page.w.state": "PENDING"}, "text": "{$page.w.displayName} is waiting to go live. Read the profile, then approve or reject with a reason they will see."},
+              {"el": "p", "class": "font-medium", "when": {"$page.w.state": "SUSPENDED"}, "text": "This walker is hidden from search and can't take requests. Approve to put them back live."},
+              {"el": "p", "class": "font-medium", "when": {"$page.w.state": "APPROVED"}, "text": "Live in search. Suspend with a note if something needs looking into."},
+              {"el": "div", "class": "flex flex-wrap gap-3", "children": [
+                {"el": "button", "class": "@primaryAction", "action": {"transition": "walkerProfileFlow.approve", "record": "$page.w"}, "text": "Approve", "pendingText": "Approving…"},
+                {"el": "button", "class": "@outlineAction", "action": {"transition": "walkerProfileFlow.reject", "record": "$page.w"}, "text": "Reject with a reason", "pendingText": "Rejecting…"},
+                {"el": "button", "class": "@quietAction", "action": {"transition": "walkerProfileFlow.suspend", "record": "$page.w"}, "text": "Suspend", "pendingText": "Suspending…"}
+              ]}
+            ]},
+            {"el": "p", "when": {"$page.w.decisionNote": {"isNull": false}}, "class": "text-sm text-muted-foreground", "text": "Last decision note: “{$page.w.decisionNote}”"},
+            {"el": "section", "class": "grid gap-3", "children": [
+              {"el": "h2", "class": "text-xl font-bold", "text": "Their walks"},
+              {
+                "el": "dataTable",
+                "source": {"entity": "Booking", "filter": {"where": {"walker": "$page.w.id"}}, "sort": "startsAt:desc", "limit": 50},
+                "as": "b",
+                "columns": [
+                  {"label": "Ref", "value": "{$b.reference}"},
+                  {"label": "Dog", "value": "{$b.dog}"},
+                  {"label": "Starts", "value": "{datetime:$b.startsAt}", "sort": "startsAt"},
+                  {"label": "Price", "value": "{money:$b.price}", "align": "end", "hide": "sm"},
+                  {"label": "Status", "status": "$b.state"}
+                ],
+                "to": {"page": "admin-booking", "params": {"id": "$b.id"}},
+                "empty": "No walks booked with this walker yet.",
+                "caption": "Walks with this walker"
+              }
+            ]},
+            {"el": "section", "class": "grid gap-3", "children": [
+              {"el": "h2", "class": "text-xl font-bold", "text": "What owners said"},
+              {
+                "el": "each",
+                "tag": "ul",
+                "class": "grid",
+                "source": {"entity": "Review", "filter": {"where": {"walker": "$page.w.id"}}, "sort": "createdAt:desc", "limit": 30},
+                "as": "r",
+                "empty": [
+                  {"el": "emptyState", "icon": "Star", "title": "No reviews yet", "text": "Reviews arrive once owners rate a finished walk.", "variant": "dashed"}
+                ],
+                "children": [
+                  {"el": "li", "class": "@ruledRow items-start", "children": [
+                    {"el": "div", "class": "grid gap-1", "children": [
+                      {"el": "p", "class": "font-medium", "text": "{$r.owner}"},
+                      {"el": "p", "class": "text-sm text-muted-foreground", "text": "{$r.comment}"}
+                    ]},
+                    {"el": "div", "class": "shrink-0 grid justify-items-end gap-1", "children": [
+                      {"el": "rating", "value": "$r.rating", "size": "sm"},
+                      {"el": "time", "class": "@labelPlate", "text": "{date:$r.createdAt}"}
+                    ]}
+                  ]}
+                ]
+              }
+            ]}
+          ]},
+          {"el": "aside", "class": "grid gap-4 content-start", "children": [
+            {"el": "h2", "class": "text-sm font-semibold text-muted-foreground", "text": "History"},
+            {"el": "block", "block": {"type": "timeline", "record": "w", "workflow": "walkerProfileFlow"}}
+          ]}
+        ]}
+      ]},
+      {"id": "admin-bookings", "surface": "admin", "path": "/admin/bookings", "title": "All bookings", "roles": "ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Every booking on the marketplace"},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Booking",
+          "search": true,
+          "sort": "startsAt:desc",
+          "rowLink": {"page": "admin-booking"},
+          "empty": "No bookings yet.",
+          "tabs": [
+            {"label": "All"},
+            {"label": "Requested", "state": ["REQUESTED"]},
+            {"label": "Accepted", "state": ["ACCEPTED"]},
+            {"label": "Declined", "state": ["DECLINED"]},
+            {"label": "Walk in progress", "state": ["IN_PROGRESS"]},
+            {"label": "Completed", "state": ["COMPLETED"]},
+            {"label": "Cancelled", "state": ["CANCELLED"]}
+          ]
+        }}
+      ]},
+      {"id": "admin-booking", "surface": "admin", "path": "/admin/bookings/[id]", "title": "Booking {$page.b.reference}", "roles": "ADMIN", "layout": "wide", "load": {"b": {"entity": "Booking", "by": {"id": "$param.id"}, "live": 10}}, "view": [
+        {"el": "pageHeader", "back": {"to": "admin-bookings", "label": "All bookings"}, "title": "Booking {$page.b.reference}", "lead": "{datetime:$page.b.startsAt} · {$page.b.durationMinutes} minutes"},
+        {"el": "div", "class": "grid gap-8 lg:grid-cols-[1fr_20rem]", "children": [
+          {"el": "div", "class": "grid gap-8 content-start", "children": [
+            {"el": "article", "class": "@softPlate grid gap-0 p-0 overflow-hidden sm:grid-cols-[14rem_1fr]", "children": [
+              {"el": "div", "class": "bg-muted/60 p-6 grid content-center justify-items-center gap-3 text-center border-b sm:border-b-0 sm:border-r border-dashed border-border", "children": [
+                {"el": "use", "view": "collarTag"},
+                {"el": "p", "class": "@labelPlate", "text": "Dog"},
+                {"el": "p", "class": "text-title font-bold", "text": "{$page.b.dog}"},
+                {"el": "div", "children": [{"el": "status", "value": "$page.b.state"}]}
+              ]},
+              {"el": "div", "class": "p-6 grid gap-1", "children": [
+                {"el": "div", "class": "@ruledRow", "children": [
+                  {"el": "span", "class": "@labelPlate", "text": "Walker"},
+                  {"el": "a", "class": "font-medium underline-offset-4 hover:underline", "to": {"page": "admin-walker", "params": {"id": "$page.b.walker.id"}}, "text": "{$page.b.walker}"}
+                ]},
+                {"el": "div", "class": "@ruledRow", "children": [
+                  {"el": "span", "class": "@labelPlate", "text": "Owner"},
+                  {"el": "span", "class": "font-medium", "text": "{$page.b.owner}"}
+                ]},
+                {"el": "div", "class": "@ruledRow", "children": [
+                  {"el": "span", "class": "@labelPlate", "text": "Walk starts"},
+                  {"el": "span", "class": "font-medium", "text": "{datetime:$page.b.startsAt}"}
+                ]},
+                {"el": "div", "class": "@ruledRow", "children": [
+                  {"el": "span", "class": "@labelPlate", "text": "Length"},
+                  {"el": "span", "class": "font-medium", "text": "{$page.b.durationMinutes} minutes"}
+                ]},
+                {"el": "div", "class": "@ruledRow", "children": [
+                  {"el": "span", "class": "@labelPlate", "text": "Pick-up"},
+                  {"el": "span", "class": "font-medium text-right", "text": "{$page.b.pickupAddress}"}
+                ]},
+                {"el": "div", "class": "@ruledRow", "children": [
+                  {"el": "span", "class": "@labelPlate", "text": "Price"},
+                  {"el": "span", "class": "font-medium", "text": "{money:$page.b.price}"}
+                ]},
+                {"el": "div", "class": "flex items-center justify-between gap-4 py-3", "children": [
+                  {"el": "span", "class": "@labelPlate", "text": "Marketplace fee"},
+                  {"el": "span", "class": "font-medium", "text": "{money:$page.b.platformFee}"}
+                ]}
+              ]}
+            ]},
+            {"el": "div", "class": "flex flex-wrap items-center gap-3", "children": [
+              {"el": "button", "class": "@outlineAction", "action": {"transition": "bookingFlow.cancel", "record": "$page.b"}, "text": "Cancel with a note", "pendingText": "Cancelling…"},
+              {"el": "p", "when": {"$page.b.state": ["REQUESTED", "ACCEPTED"]}, "class": "text-sm text-muted-foreground", "text": "Cancelling refunds the owner's held payment."}
+            ]},
+            {"el": "p", "when": {"$page.b.notes": {"isNull": false}}, "class": "@tintBand rounded-xl px-5 py-4 text-sm", "text": "Owner's notes: “{$page.b.notes}”"},
+            {"el": "p", "when": {"$page.b.cancelReason": {"isNull": false}}, "class": "text-sm text-muted-foreground", "text": "Cancelled because: {$page.b.cancelReason}"},
+            {"el": "p", "when": {"$page.b.declineReason": {"isNull": false}}, "class": "text-sm text-muted-foreground", "text": "Declined because: {$page.b.declineReason}"},
+            {"el": "section", "class": "grid gap-3", "children": [
+              {"el": "h2", "class": "text-xl font-bold", "text": "Photos from the walk"},
+              {
+                "el": "each",
+                "class": "grid grid-cols-2 sm:grid-cols-3 gap-3",
+                "source": {"entity": "WalkPhoto", "filter": {"where": {"booking": "$page.b.id"}}, "sort": "takenAt:asc", "limit": 30},
+                "as": "p",
+                "empty": [
+                  {"el": "emptyState", "icon": "Camera", "title": "No photos sent", "text": "The walker can send photos while the walk is in progress.", "variant": "dashed"}
+                ],
+                "children": [
+                  {"el": "figure", "class": "grid gap-1", "children": [
+                    {"el": "img", "class": "aspect-square w-full object-cover rounded-lg", "src": "{$p.photo.url}", "alt": "{$p.caption}", "width": 320},
+                    {"el": "figcaption", "class": "@labelPlate", "text": "{time:$p.takenAt} · {$p.caption}"}
+                  ]}
+                ]
+              }
+            ]}
+          ]},
+          {"el": "aside", "class": "grid gap-6 content-start", "children": [
+            {"el": "section", "class": "grid gap-2", "children": [
+              {"el": "h2", "class": "text-sm font-semibold text-muted-foreground", "text": "Payment"},
+              {"el": "each", "source": {"entity": "Payment", "filter": {"where": {"booking": "$page.b.id"}}, "limit": 1}, "as": "pay", "empty": [{"el": "p", "class": "text-sm text-muted-foreground", "text": "No payment recorded for this booking."}], "children": [
+                {"el": "a", "class": "@softPlate p-4 grid gap-2 hover:border-primary", "to": {"page": "admin-payment", "params": {"id": "$pay.id"}}, "children": [
+                  {"el": "span", "class": "text-2xl font-bold", "text": "{money:$pay.amount}"},
+                  {"el": "span", "class": "text-sm text-muted-foreground", "text": "Walker payout {money:$pay.walkerPayout}"},
+                  {"el": "span", "class": "text-sm font-medium text-primary", "text": "{$pay.state} — open payment"}
+                ]}
+              ]}
+            ]},
+            {"el": "section", "class": "grid gap-2", "children": [
+              {"el": "h2", "class": "text-sm font-semibold text-muted-foreground", "text": "History"},
+              {"el": "block", "block": {"type": "timeline", "record": "b", "workflow": "bookingFlow"}}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "admin-payments", "surface": "admin", "path": "/admin/payments", "title": "Payments", "roles": "ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Money held, paid to walkers and refunded"},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Payment",
+          "search": false,
+          "rowLink": {"page": "admin-payment"},
+          "empty": "No payments yet.",
+          "tabs": [
+            {"label": "All"},
+            {"label": "Held", "state": ["HELD"]},
+            {"label": "Paid to walker", "state": ["RELEASED"]},
+            {"label": "Refunded", "state": ["REFUNDED"]}
+          ]
+        }}
+      ]},
+      {"id": "admin-payment", "surface": "admin", "path": "/admin/payments/[id]", "title": "Payment", "roles": "ADMIN", "layout": "narrow", "load": {"pay": {"entity": "Payment", "by": {"id": "$param.id"}, "live": 10}}, "view": [
+        {"el": "pageHeader", "back": {"to": "admin-payments", "label": "All payments"}, "title": "Payment for {$page.pay.booking}", "children": [
+          {"el": "div", "children": [{"el": "status", "value": "$page.pay.state", "size": "lg"}]}
+        ]},
+        {"el": "article", "class": "@softPlate grid gap-6", "children": [
+          {"el": "div", "class": "flex items-start justify-between gap-4", "children": [
+            {"el": "div", "class": "grid gap-1", "children": [
+              {"el": "p", "class": "@labelPlate", "text": "Owner paid"},
+              {"el": "p", "class": "@figureLine text-display", "text": "{money:$page.pay.amount}"}
+            ]},
+            {"el": "use", "view": "collarTag"}
+          ]},
+          {"el": "div", "class": "grid", "children": [
+            {"el": "div", "class": "@ruledRow", "children": [
+              {"el": "span", "class": "@labelPlate", "text": "Walker payout"},
+              {"el": "span", "class": "font-medium", "text": "{money:$page.pay.walkerPayout}"}
+            ]},
+            {"el": "div", "class": "@ruledRow", "children": [
+              {"el": "span", "class": "@labelPlate", "text": "Booking"},
+              {"el": "a", "class": "font-medium underline-offset-4 hover:underline", "to": {"page": "admin-booking", "params": {"id": "$page.pay.booking.id"}}, "text": "{$page.pay.booking}"}
+            ]},
+            {"el": "div", "class": "@ruledRow", "children": [
+              {"el": "span", "class": "@labelPlate", "text": "Taken"},
+              {"el": "span", "class": "font-medium", "text": "{datetime:$page.pay.createdAt}"}
+            ]},
+            {"el": "div", "class": "@ruledRow", "when": {"$page.pay.releasedAt": {"isNull": false}}, "children": [
+              {"el": "span", "class": "@labelPlate", "text": "Paid to walker"},
+              {"el": "span", "class": "font-medium", "text": "{datetime:$page.pay.releasedAt}"}
+            ]},
+            {"el": "div", "class": "@ruledRow", "when": {"$page.pay.refundedAt": {"isNull": false}}, "children": [
+              {"el": "span", "class": "@labelPlate", "text": "Refunded"},
+              {"el": "span", "class": "font-medium", "text": "{datetime:$page.pay.refundedAt}"}
+            ]}
+          ]},
+          {"el": "p", "when": {"$page.pay.refundReason": {"isNull": false}}, "class": "text-sm text-muted-foreground", "text": "Refund reason: {$page.pay.refundReason}"}
+        ]},
+        {"el": "section", "when": {"$page.pay.state": "HELD"}, "class": "grid gap-3 mt-6", "children": [
+          {"el": "p", "class": "text-sm", "text": "The money is held. It goes to the walker on its own when the walk is finished, or back to the owner if the booking is declined or cancelled. Settle it by hand only when a dispute needs it."},
+          {"el": "div", "class": "flex flex-wrap gap-3", "children": [
+            {"el": "button", "class": "@primaryAction", "action": {"transition": "paymentFlow.release", "record": "$page.pay"}, "text": "Release to walker", "pendingText": "Releasing…"},
+            {"el": "button", "class": "@outlineAction", "action": {"transition": "paymentFlow.refund", "record": "$page.pay"}, "text": "Refund owner", "pendingText": "Refunding…"}
+          ]}
+        ]},
+        {"el": "section", "class": "grid gap-2 mt-8", "children": [
+          {"el": "h2", "class": "text-sm font-semibold text-muted-foreground", "text": "History"},
+          {"el": "block", "block": {"type": "timeline", "record": "pay", "workflow": "paymentFlow"}}
+        ]}
+      ]},
+      {"id": "admin-reviews", "surface": "admin", "path": "/admin/reviews", "title": "Reviews", "roles": "ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Reviews", "lead": "What owners said after each walk. Remove one that breaks the rules."},
+        {"el": "use", "view": "leadLine"},
+        {
+          "el": "each",
+          "tag": "ol",
+          "class": "mt-6",
+          "source": {"entity": "Review", "sort": "createdAt:desc", "limit": 100},
+          "as": "r",
+          "empty": [
+            {"el": "emptyState", "icon": "Star", "title": "No reviews yet", "text": "Reviews appear here once owners rate their completed walks."}
+          ],
+          "children": [
+            {"el": "li", "class": "@ruledRow", "children": [
+              {"el": "div", "class": "grid gap-1", "children": [
+                {"el": "p", "class": "font-medium", "text": "{$r.walker} · from {$r.owner}"},
+                {"el": "rating", "value": "$r.rating", "size": "sm"},
+                {"el": "p", "class": "text-sm text-muted-foreground", "text": "{$r.comment}"},
+                {"el": "p", "class": "@labelPlate", "text": "{date:$r.createdAt}"}
+              ]},
+              {"el": "rowActions", "record": "$r", "delete": true}
+            ]}
+          ]
+        }
+      ]},
+      {"id": "admin-photos", "surface": "admin", "path": "/admin/photos", "title": "Walk photos", "roles": "ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Walk photos", "lead": "Every photo walkers sent during walks. Open one to see it large, or remove it."},
+        {
+          "el": "each",
+          "class": "mt-6 grid gap-6 sm:grid-cols-2 lg:grid-cols-3",
+          "source": {"entity": "WalkPhoto", "sort": "takenAt:desc", "limit": 60},
+          "as": "w",
+          "empty": [
+            {"el": "emptyState", "icon": "Camera", "title": "No walk photos yet", "text": "Photos appear here when walkers send them during a walk."}
+          ],
+          "children": [
+            {"el": "figure", "class": "@softPlate p-3", "children": [
+              {"el": "gallery", "cover": "{$w.photo.url}", "variant": "single", "alt": "{$w.caption}"},
+              {"el": "figcaption", "class": "mt-3 flex items-start justify-between gap-2", "children": [
+                {"el": "div", "children": [
+                  {"el": "p", "class": "font-medium", "text": "{$w.caption}"},
+                  {"el": "p", "class": "@labelPlate", "text": "Booking {$w.booking} · {datetime:$w.takenAt}"}
+                ]},
+                {"el": "rowActions", "record": "$w", "delete": true}
+              ]}
+            ]}
+          ]
+        }
+      ]},
+      {"id": "admin-owners", "surface": "admin", "path": "/admin/owners", "title": "Owners", "roles": "ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Everyone who books walks"},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Owner",
+          "search": true,
+          "empty": "No owners have signed up yet."
+        }}
+      ]},
+      {"id": "admin-activity", "surface": "admin", "path": "/admin/activity", "title": "Marketplace activity", "roles": "ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Marketplace activity", "lead": "How walks, cancellations and fees are moving."},
+        {"el": "figures", "variant": "ruled", "items": [
+          {"label": "Walks booked, last 7 days", "entity": "Booking", "period": "7d", "compare": true, "to": "admin-bookings"},
+          {"label": "Completed, last 30 days", "entity": "Booking", "state": ["COMPLETED"], "period": "30d", "compare": true},
+          {"label": "Cancelled, last 30 days", "entity": "Booking", "state": ["CANCELLED"], "period": "30d", "compare": true},
+          {"label": "Fees earned, last 30 days", "entity": "Booking", "state": ["COMPLETED"], "metric": "sum.platformFee", "period": "30d", "format": "money", "compare": true}
+        ]},
+        {"el": "div", "class": "grid gap-8 mt-10 lg:grid-cols-[2fr_1fr]", "children": [
+          {"el": "div", "class": "grid gap-8 content-start", "children": [
+            {"el": "chart", "variant": "card", "source": {"entity": "Booking", "limit": 100}, "field": "count", "date": "startsAt", "by": "week", "periods": 12, "mark": "column", "title": "Bookings per week", "compare": true},
+            {"el": "chart", "variant": "card", "source": {"entity": "Booking", "filter": {"state": ["COMPLETED"]}, "limit": 100}, "field": "platformFee", "date": "startsAt", "by": "month", "periods": 6, "mark": "area", "format": "money", "title": "Marketplace fees earned"}
+          ]},
+          {"el": "div", "class": "grid gap-8 content-start", "children": [
+            {"el": "chart", "variant": "bare", "type": "donut", "source": {"entity": "Booking", "limit": 100}, "group": "state", "field": "count", "title": "Completed against cancelled"},
+            {"el": "section", "class": "@tintBand rounded-xl p-5 grid gap-3", "children": [
+              {"el": "h2", "class": "font-bold", "text": "Reviews per walker"},
+              {"el": "chart", "variant": "bare", "type": "bars", "source": {"entity": "Review", "limit": 100}, "group": "walker", "field": "count", "title": "Reviews per walker"},
+              {"el": "a", "class": "text-sm font-medium text-primary", "to": "admin-reviews", "text": "Read the reviews"}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "admin-people", "surface": "admin", "path": "/admin/people", "title": "People", "roles": "ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "People", "lead": "Every account on WalkiesNearby. Invite an admin, change a role, pause or close an account."},
+        {"el": "userAdmin"}
+      ]},
+      {"id": "admin-notifications", "surface": "admin", "path": "/admin/updates", "title": "Updates", "layout": "wide", "view": [{"el": "pageHeader"}, {"el": "notificationCenter", "limit": 30}]},
+      {"id": "admin-settings", "surface": "admin", "path": "/admin/me", "title": "Me", "roles": "ADMIN", "layout": "narrow", "view": [
+        {"el": "pageHeader", "title": "Me", "lead": "Your profile, password and two-step sign-in. Admin accounts must keep two-step sign-in on."},
+        {"el": "accountSettings", "variant": "stacked", "sections": ["profile", "security", "preferences", "activity"]},
+        {"el": "h2", "class": "mt-10 text-xl font-bold", "text": "Signed-in devices"},
+        {"el": "sessions"},
+        {"el": "button", "action": "signOut", "class": "@quietAction mt-8", "text": "Sign out"}
+      ]},
+      {"id": "owner-messages", "surface": "owner", "path": "/owner/messages", "title": "Messages", "layout": "wide", "view": [{"el": "pageHeader"}, {"el": "chat", "height": "h-[40rem]"}]},
+      {"id": "walker-messages", "surface": "walker", "path": "/walker/messages", "title": "Messages", "layout": "wide", "view": [{"el": "pageHeader"}, {"el": "chat", "height": "h-[40rem]"}]},
+      {"id": "admin-messages", "surface": "admin", "path": "/admin/messages", "title": "Messages", "layout": "wide", "view": [{"el": "pageHeader"}, {"el": "chat", "height": "h-[40rem]"}]}
+    ],
+    "views": {
+      "collarTag": [
+        {"el": "drawing", "viewBox": "0 0 96 96", "shapes": [
+          {"kind": "circle", "cx": 48, "cy": 14, "r": 8, "fill": "none", "stroke": "foreground", "strokeWidth": 3},
+          {"kind": "circle", "cx": 48, "cy": 58, "r": 32, "fill": "primary"},
+          {"kind": "circle", "cx": 48, "cy": 58, "r": 25, "fill": "none", "stroke": "primary-foreground", "strokeWidth": 2, "strokeDasharray": "3 4"},
+          {"kind": "circle", "cx": 48, "cy": 42, "r": 4, "fill": "primary-foreground"}
+        ]}
+      ],
+      "leadLine": [
+        {"el": "drawing", "viewBox": "0 0 96 96", "shapes": [
+          {"kind": "path", "d": "M6 60 Q24 20 42 56 T78 40", "fill": "none", "stroke": "primary", "strokeWidth": 3, "round": true},
+          {"kind": "circle", "cx": 84, "cy": 40, "r": 7, "fill": "none", "stroke": "foreground", "strokeWidth": 3}
+        ]}
+      ]
+    },
+    "notFound": [
+      {"el": "section", "class": "mx-auto max-w-2xl px-5 py-24 sm:px-8", "children": [
+        {"el": "use", "view": "collarTag"},
+        {"el": "h1", "class": "text-title mt-6 font-bold text-foreground", "text": "This lead goes nowhere"},
+        {"el": "p", "class": "text-lede mt-3 text-muted-foreground", "text": "The page you followed has moved or never existed. The walkers are still where they were."},
+        {"el": "a", "to": "find-walkers", "class": "@primaryAction mt-8 inline-flex", "text": "Back to the walkers"}
+      ]}
+    ]
+  }
+}

@@ -185,14 +185,18 @@ const setBy = (t: TransitionModel): [string, unknown][] => allSteps(t.effects).f
 const stampedBy = (t: TransitionModel): string[] => setBy(t).filter(([, v]) => v === '$now').map(([k]) => k);
 const filledOnTheWayTo = (wf: WorkflowModel, state: string): string[] => [...new Set(movesTo(wf, state).flatMap((t) => setBy(t).map(([k]) => k)))];
 
-/** A row's dates agree with its state: what the moves that led there stamp is filled in, oldest first, and what they never reached stays empty. */
-function stampRow(row: Row, wf: WorkflowModel, e: EntityModel, r: Rand): void {
+/**
+ * A row's dates agree with its state: what the moves that led there stamp is filled in, oldest first, and what they
+ * never reached stays empty — except what every row has from the moment it is made (`made`: a loan's due date, set
+ * when it is lent and pushed back by a renewal).
+ */
+function stampRow(row: Row, wf: WorkflowModel, e: EntityModel, r: Rand, made?: Set<string>): void {
   const stamped = [...new Set(movesTo(wf, String(row.state)).flatMap(stampedBy))].filter((k) => e.field.get(k)?.type === 'datetime');
   let days = r.int(stamped.length + 2, 60);
   for (const k of stamped) row[k] = `now-${days--}d@${clock(r)}`;
   // what a move fills in is empty where that move has not happened (a booking still waiting has no driver yet)
   const reached = new Set(filledOnTheWayTo(wf, String(row.state)));
-  for (const k of new Set(wf.transitions.flatMap((t) => setBy(t).map(([f]) => f)))) if (!reached.has(k) && e.field.get(k)?.optional) delete row[k];
+  for (const k of new Set(wf.transitions.flatMap((t) => setBy(t).map(([f]) => f)))) if (!reached.has(k) && !made?.has(`${e.name}.${k}`) && e.field.get(k)?.optional) delete row[k];
 }
 
 /** A city's worth of spread around a point: a few kilometres, in stored whole numbers (degrees × 1,000,000). */
@@ -642,7 +646,7 @@ export function autoseed(model: AppModel, opts: AutoseedOpts = {}): AutoseedResu
       if (loops || clash() >= 0) continue;
       groups.forEach((g, gi) => { const k = groupKey(g, row, e); if (k !== null) taken[gi].add(k); });
       if (states.length) row.state = states[rows.length % states.length];
-      if (states.length && wf) stampRow(row, wf, e, stamps);
+      if (states.length && wf) stampRow(row, wf, e, stamps, always);
       orderDates(row, e);
       if (!key) row.id = `seed-${slugify(words(e.name))}-${rows.length + 1}`;
       else if (row[key] === undefined) row[key] = unique(e.field.get(key)!, `${slugify(Label)}-${rows.length + 1}`, i);

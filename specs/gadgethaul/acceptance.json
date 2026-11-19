@@ -1,0 +1,179 @@
+{"actors": {}, "cases": [
+  {
+    "id": "C1",
+    "title": "Sofia buys two OnePlus 12 phones",
+    "rules": ["R1", "R2", "R3", "R4", "R10", "R22", "R23"],
+    "actors": {"s": {"register": true}},
+    "steps": [
+      {"as": "s", "do": "orderThis", "on": "ref:Product:sku=PRO-1013", "with": {"quantity": 2, "shippingAddress": "39 Bridge Street"}, "save": "o"},
+      {"read": "Order", "on": "$o", "as": "s", "save": "row", "check": [
+        {"path": "$row.state", "equals": "PLACED"},
+        {"path": "$row.subtotal", "equals": 43000},
+        {"path": "$row.shippingFee", "equals": 1000},
+        {"path": "$row.total", "equals": 44000},
+        {"path": "$row.shippingAddress", "equals": "39 Bridge Street"},
+        {"path": "$row.placedAt", "isNull": false},
+        {"path": "$row.reference", "isNull": false}
+      ]},
+      {"list": "OrderLine", "query": {"order": "$o.id"}, "as": "s", "save": "lines", "check": [
+        {"path": "$lines.total", "equals": 1},
+        {"path": "$lines.data.0.quantity", "equals": 2},
+        {"path": "$lines.data.0.unitPrice", "equals": 21500},
+        {"path": "$lines.data.0.amount", "equals": 43000}
+      ]}
+    ],
+    "browser": true
+  },
+  {"id": "C3", "title": "An out-of-stock product cannot be bought", "rules": ["R6"], "actors": {"s": {"register": true}}, "steps": [
+    {"as": "s", "do": "orderThis", "on": "ref:Product:sku=PRO-1002", "with": {"quantity": 1, "shippingAddress": "39 Bridge Street"}, "expect": 409}
+  ]},
+  {"id": "C5", "title": "Cannot order more than is in stock", "rules": ["R7"], "actors": {"s": {"register": true}}, "steps": [
+    {"as": "s", "do": "orderThis", "on": "ref:Product:sku=PRO-1013", "with": {"quantity": 41, "shippingAddress": "39 Bridge Street"}, "expect": 409}
+  ]},
+  {"id": "C6", "title": "Quantity zero is refused", "rules": ["R8"], "actors": {"s": {"register": true}}, "steps": [
+    {"as": "s", "do": "orderThis", "on": "ref:Product:name=Acer Aspire 5 Student", "with": {"quantity": 0, "shippingAddress": "39 Bridge Street"}, "expect": "refused"}
+  ]},
+  {
+    "id": "C13",
+    "title": "The owner marks the order delivered",
+    "rules": ["R17", "R23"],
+    "actors": {"c": {"register": true}, "o": {"role": "OWNER"}},
+    "steps": [
+      {"as": "c", "do": "orderThis", "on": "ref:Product:sku=PRO-1001", "with": {"quantity": 1, "shippingAddress": "1 Test Street {uid}"}, "save": "ord"},
+      {"as": "c", "do": "orderThis", "on": "ref:Product:sku=PRO-1001", "with": {"quantity": 1, "shippingAddress": "2 Test Street {uid}"}, "save": "paidOnly"},
+      {"as": "c", "do": "orderFlow.pay", "on": "$ord"},
+      {"as": "c", "do": "orderFlow.pay", "on": "$paidOnly"},
+      {"as": "o", "do": "orderFlow.deliver", "on": "$paidOnly", "expect": "refused"},
+      {"as": "o", "do": "orderFlow.ship", "on": "$ord", "with": {"fields": {"trackingNumber": "TRK{uid}"}}},
+      {"as": "o", "do": "orderFlow.deliver", "on": "$ord"},
+      {"read": "Order", "on": "$ord", "as": "o", "save": "row", "check": [
+        {"path": "$row.state", "equals": "DELIVERED"},
+        {"path": "$row.deliveredAt", "isNull": false}
+      ]},
+      {"as": "o", "do": "orderFlow.cancel", "on": "$ord", "expect": "refused"}
+    ],
+    "browser": true
+  },
+  {"id": "C7", "title": "An order without a delivery address is refused", "rules": ["R9"], "actors": {"s": {"register": true}}, "steps": [
+    {"as": "s", "do": "orderThis", "on": "ref:Product:name=Acer Aspire 5 Student", "with": {"quantity": 1, "shippingAddress": ""}, "expect": "refused"}
+  ]},
+  {
+    "id": "C14",
+    "title": "A customer cancels an order before it ships",
+    "rules": ["R15", "R16", "R11", "R23"],
+    "actors": {"c": {"register": true}},
+    "steps": [
+      {"read": "Product", "on": "ref:Product:sku=PRO-1001", "as": "c", "save": "before"},
+      {"as": "c", "do": "orderThis", "on": "ref:Product:sku=PRO-1001", "with": {"quantity": 2, "shippingAddress": "1 Test Street {uid}"}, "save": "ord"},
+      {"read": "Product", "on": "ref:Product:sku=PRO-1001", "as": "c", "save": "mid", "check": [{"path": "$mid.stock", "equals": 31}]},
+      {"as": "c", "do": "orderFlow.cancel", "on": "$ord"},
+      {"read": "Order", "on": "$ord", "as": "c", "save": "row", "check": [{"path": "$row.state", "equals": "CANCELLED"}]},
+      {"read": "Product", "on": "ref:Product:sku=PRO-1001", "as": "c", "save": "after", "check": [{"path": "$after.stock", "equals": "$before.stock"}]}
+    ],
+    "browser": true
+  },
+  {
+    "id": "C8",
+    "title": "Sofia pays her order",
+    "rules": ["R14", "R23"],
+    "actors": {"s": {"register": true}},
+    "steps": [
+      {"as": "s", "do": "orderThis", "on": "ref:Product:sku=PRO-1013", "with": {"quantity": 1, "shippingAddress": "39 Bridge Street"}, "save": "o"},
+      {"as": "s", "do": "orderFlow.pay", "on": "$o"},
+      {"read": "Order", "on": "$o", "as": "s", "save": "row", "check": [
+        {"path": "$row.state", "equals": "PAID"},
+        {"path": "$row.paidAt", "isNull": false},
+        {"path": "$row.total", "equals": 22500}
+      ]}
+    ],
+    "browser": true
+  },
+  {"id": "C9", "title": "Another customer cannot see, pay or cancel Sofia's order", "rules": ["R19", "R14", "R16"], "actors": {"s": {"register": true}, "o": {"register": true}}, "steps": [
+    {"as": "s", "do": "orderThis", "on": "ref:Product:sku=PRO-1013", "with": {"quantity": 1, "shippingAddress": "39 Bridge Street"}, "save": "ord"},
+    {"read": "Order", "on": "$ord", "as": "o", "expect": 403},
+    {"as": "o", "do": "orderFlow.pay", "on": "$ord", "expect": 403},
+    {"as": "o", "do": "orderFlow.cancel", "on": "$ord", "expect": 403},
+    {"read": "Order", "on": "$ord", "as": "s", "save": "row", "check": [{"path": "$row.state", "equals": "PLACED"}]}
+  ]},
+  {"id": "C15", "title": "A shipped order cannot be cancelled", "rules": ["R15"], "actors": {"c": {"register": true}, "o": {"role": "OWNER"}}, "steps": [
+    {"as": "c", "do": "orderThis", "on": "ref:Product:sku=PRO-1001", "with": {"quantity": 1, "shippingAddress": "1 Test Street {uid}"}, "save": "ord"},
+    {"as": "c", "do": "orderFlow.pay", "on": "$ord"},
+    {"as": "o", "do": "orderFlow.ship", "on": "$ord", "with": {"fields": {"trackingNumber": "TRK{uid}"}}},
+    {"read": "Product", "on": "ref:Product:sku=PRO-1001", "as": "c", "save": "before"},
+    {"as": "c", "do": "orderFlow.cancel", "on": "$ord", "expect": "refused"},
+    {"read": "Order", "on": "$ord", "as": "c", "save": "row", "check": [{"path": "$row.state", "equals": "SHIPPED"}]},
+    {"read": "Product", "on": "ref:Product:sku=PRO-1001", "as": "c", "save": "after", "check": [{"path": "$after.stock", "equals": "$before.stock"}]}
+  ]},
+  {"id": "C10", "title": "Shipping without a tracking number is refused", "rules": ["R18"], "actors": {"s": {"register": true}, "w": {"role": "OWNER"}}, "steps": [
+    {"as": "s", "do": "orderThis", "on": "ref:Product:sku=PRO-1013", "with": {"quantity": 1, "shippingAddress": "39 Bridge Street"}, "save": "o"},
+    {"as": "s", "do": "orderFlow.pay", "on": "$o"},
+    {"as": "w", "do": "orderFlow.ship", "on": "$o", "expect": 409},
+    {"read": "Order", "on": "$o", "as": "w", "save": "row", "check": [{"path": "$row.state", "equals": "PAID"}]}
+  ]},
+  {
+    "id": "C16",
+    "title": "The owner cancels a paid order",
+    "rules": ["R16", "R11"],
+    "actors": {"c": {"register": true}, "o": {"role": "OWNER"}},
+    "steps": [
+      {"read": "Product", "on": "ref:Product:sku=PRO-1001", "as": "c", "save": "before"},
+      {"as": "c", "do": "orderThis", "on": "ref:Product:sku=PRO-1001", "with": {"quantity": 1, "shippingAddress": "1 Test Street {uid}"}, "save": "ord"},
+      {"read": "Product", "on": "ref:Product:sku=PRO-1001", "as": "c", "save": "mid", "check": [{"path": "$mid.stock", "equals": 32}]},
+      {"as": "c", "do": "orderFlow.pay", "on": "$ord"},
+      {"as": "o", "do": "orderFlow.cancel", "on": "$ord"},
+      {"read": "Order", "on": "$ord", "as": "o", "save": "row", "check": [{"path": "$row.state", "equals": "CANCELLED"}]},
+      {"read": "Product", "on": "ref:Product:sku=PRO-1001", "as": "c", "save": "after", "check": [{"path": "$after.stock", "equals": "$before.stock"}]}
+    ],
+    "browser": true
+  },
+  {
+    "id": "C11",
+    "title": "The owner ships Sofia's order",
+    "rules": ["R17", "R18", "R23"],
+    "actors": {"s": {"register": true}, "w": {"role": "OWNER"}},
+    "steps": [
+      {"as": "s", "do": "orderThis", "on": "ref:Product:sku=PRO-1013", "with": {"quantity": 1, "shippingAddress": "39 Bridge Street"}, "save": "o"},
+      {"as": "s", "do": "orderFlow.pay", "on": "$o"},
+      {"as": "w", "do": "orderFlow.ship", "on": "$o", "with": {"fields": {"trackingNumber": "DH7730999999"}}},
+      {"read": "Order", "on": "$o", "as": "w", "save": "row", "check": [
+        {"path": "$row.state", "equals": "SHIPPED"},
+        {"path": "$row.trackingNumber", "equals": "DH7730999999"},
+        {"path": "$row.shippedAt", "isNull": false}
+      ]}
+    ],
+    "browser": true
+  },
+  {
+    "id": "C20",
+    "title": "A shopper signs up",
+    "rules": ["R24"],
+    "actors": {"c": {"register": true}},
+    "steps": [{"get": "me/customer-profile", "as": "c", "save": "p", "check": [{"path": "$p.id", "isNull": false}]}],
+    "browser": true
+  },
+  {"id": "C21", "title": "An email already in use is refused", "rules": ["R28"], "actors": {"o": {"role": "OWNER"}}, "steps": [
+    {
+      "as": "o",
+      "do": "create:CustomerProfile",
+      "with": {"fields": {"fullName": "Duplicate {uid}", "email": "sofiabennett@gadgethaul.dev"}},
+      "expect": "refused"
+    },
+    {"list": "CustomerProfile", "query": {"email": "sofiabennett@gadgethaul.dev"}, "as": "o", "save": "rows", "check": [{"path": "$rows.total", "equals": 1}]}
+  ]},
+  {"id": "C12", "title": "A customer cannot ship or deliver", "rules": ["R17"], "actors": {"s": {"register": true}}, "steps": [
+    {"as": "s", "do": "orderThis", "on": "ref:Product:sku=PRO-1013", "with": {"quantity": 1, "shippingAddress": "39 Bridge Street"}, "save": "o"},
+    {"as": "s", "do": "orderFlow.pay", "on": "$o"},
+    {"as": "s", "do": "orderFlow.ship", "on": "$o", "with": {"fields": {"trackingNumber": "DH7730888888"}}, "expect": 403},
+    {"as": "s", "do": "orderFlow.deliver", "on": "$o", "expect": 403},
+    {"read": "Order", "on": "$o", "as": "s", "save": "row", "check": [{"path": "$row.state", "equals": "PAID"}]}
+  ]},
+  {"id": "C19", "title": "Duplicate SKU is refused", "rules": ["R13"], "actors": {"o": {"role": "OWNER"}}, "steps": [
+    {
+      "as": "o",
+      "do": "create:Product",
+      "with": {"name": "Duplicate SKU Phone {uid}", "sku": "PRO-1013", "kind": "PHONE", "brand": "Test", "category": "ref:Category:name=Android phones", "price": 10000, "stock": 5},
+      "expect": "refused"
+    },
+    {"list": "Product", "query": {"sku": "PRO-1013"}, "as": "o", "save": "rows", "check": [{"path": "$rows.total", "equals": 1}]}
+  ]}
+]}

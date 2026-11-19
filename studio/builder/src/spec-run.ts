@@ -27,8 +27,8 @@ import { fileURLToPath } from 'node:url';
 import { tool } from '@anthropic-ai/claude-agent-sdk';
 import { z } from 'zod';
 import {
-  adminOf, adminRole, authOf, baseTables, briefSchema, deriveContract, manifestRole, mentionsAdmin, workflowKey,
-  type AppAuth, type Brief, type Contract, type DesignSource, type DesignTokens, type LaneKey, type LaneState, type RawEntity, type RawField, type RawRole, type RawWorkflow, type ScreensPlan,
+  adminOf, adminRole, authOf, baseTables, briefSchema, deriveContract, demoKey, lookKey, manifestRole, mentionsAdmin, modelName, seedKey, workflowKey,
+  type AppAuth, type Brief, type BriefLook, type Contract, type ScreenPage, type DesignSource, type DesignTokens, type LaneKey, type LaneState, type RawEntity, type RawField, type RawRole, type RawWorkflow, type ScreensPlan,
 } from 'studio-shared';
 import { BackendSchema, DesignSchema, EntitySchema, FrontendSchema, ViewNodeSchema, WorkflowFileSchema } from '../../../tools/modctl/src/app/schema.ts';
 import { codeProblems } from '../../../tools/modctl/src/app/code-modules.ts';
@@ -44,7 +44,7 @@ import { binderAgent, binderExample, binderTask, demoDataSummary, domainNotes, d
 import { Checker } from './checker.ts';
 import { compactWorkflows, readJson } from './context.ts';
 import { askedFrames, drawSeed, seedHistory, seedIdsOf, seedPrompt, seedSummary, type DesignSeed, type SeedIds } from './design-seed.ts';
-import { dropMislinked, knownNames, mergeNames, missingNames, namerAgent, namerTask, type Nameable, type SeedNames } from './demo-names.ts';
+import { dropMislinked, type Nameable, type SeedNames } from './demo-names.ts';
 import { emit, log } from './events.ts';
 import { cli, lastJson } from './generator.ts';
 import { designTokens } from './live-pages.ts';
@@ -52,7 +52,10 @@ import { mergeScopes, ownedByOf, ownershipScopes, type RoleScope } from './owner
 import { behaviourExample, briefElements, dataPack, designPack, workflowPack } from './pack.ts';
 import { partialJson } from './partial-json.ts';
 import { contrastProblems, lookIssues, paletteOf, pinDrawnVariants, recentHueBands, takenLooks } from './distinct.ts';
-import { checkScreens, readScreens, screensAgent, screensTask, writeScreens, type ScreensCtx } from './screens.ts';
+import { checkScreens, planManifest, readScreens, screensAgent, screensTask, writeScreens, type ScreensCtx } from './screens.ts';
+import { recipeFor, type RecipeFlow } from './recipes.ts';
+import { compileBrief } from './skeleton-check.ts';
+import { mapSite } from './sitemap.ts';
 
 const MODEL = 'claude-sonnet-5-5'; // the user chose Sonnet 5.5 for the Spec stage: fast, structured work
 // the look is the most visible part of an app: Opus 5.5 designed it in the build, and still does, here —
@@ -74,7 +77,12 @@ const RESERVED_FIELDS = new Set(['id', 'state', 'createdAt', 'updatedAt', 'creat
 /* ---------- arguments ---------- */
 
 /** `look`: only a new look ("Try another look"); the data model, workflows, screens and demo data stay as they are. */
-type Args = { job: string; slug: string; brief: string; dir: string; webPort: number; apiPort: number; mode: 'build' | 'edit' | 'look' | 'prove'; prompt?: string; maxCost: number };
+/**
+ * `through`: approved with the Brief (one run, no Approve Spec): a Build follows this run (pages-run --follow), so the
+ * manifest goes on disk as soon as it can, the site map's frame stays as it was once mapping starts, and every page's
+ * map lands in screens.json the moment it passes; `sitemap.done` in the job folder says the mapping is over.
+ */
+type Args = { job: string; slug: string; brief: string; dir: string; webPort: number; apiPort: number; mode: 'build' | 'edit' | 'look' | 'prove' | 'prelook'; prompt?: string; maxCost: number; specRoot?: string; prep?: string; through?: boolean };
 
 function fail(msg: string, code = 1): never {
   log(`✗ ${msg}`);
@@ -92,7 +100,7 @@ function parseArgs(argv: string[]): Args {
   const a: Args = {
     job: need('job'), slug: need('slug'), brief: need('brief'), dir: need('dir'),
     webPort: Number(need('web-port')), apiPort: Number(need('api-port')),
-    mode, prompt: get('prompt'), maxCost: Number(get('max-cost') ?? 8),
+    mode, prompt: get('prompt'), maxCost: Number(get('max-cost') ?? 8), prep: get('prep'), through: argv.includes('--through'),
   };
   if (!/^[a-z][a-z0-9]*$/.test(a.slug)) fail(`--slug must be one lowercase word (got ${a.slug})`);
   if (mode === 'edit' && !a.prompt) fail('--mode edit needs --prompt <file>');
@@ -671,16 +679,22 @@ function screensTools(a: Args, brief: Brief): AnyTool[] {
   return screensAgent(ROOT, screensCtx(a, brief), { onPlan: setScreens, start: spec.screens }).tools.filter((t) => ['set_screens', 'patch_screens'].includes((t as { name: string }).name));
 }
 
+/** A Build follows this run (--through): the slug whose screens.json it reads, written the moment the plan changes. */
+let throughSlug: string | null = null;
+
 function setScreens(plan: ScreensPlan) {
   spec.screens = plan;
   emit({ type: 'spec.screens', plan });
+  // the frame (and each page's map after it) reaches the Build at once, not at the next check round
+  if (throughSlug) writeScreens(ROOT, throughSlug, plan);
   lane('screens', 'working', `${plan.pages.length} pages · ${Object.keys(plan.surfaces).length} area${Object.keys(plan.surfaces).length === 1 ? '' : 's'}`);
 }
 
 /* ---------- files ---------- */
 
+/** The app's spec folder: specs/<slug>, or (preparing a Brief before Approve) one in the job's own folder. */
 function specDir(a: Args) {
-  return path.join(ROOT, 'specs', a.slug);
+  return path.join(a.specRoot ?? path.join(ROOT, 'specs'), a.slug);
 }
 
 /** Reads what is on disk (edit mode and older projects): roles, entities, workflow files, the look, the screens. */
@@ -871,13 +885,17 @@ async function seed(a: Args, brief: Brief, final: boolean) {
   const people = brief.demo.personas.map((p) => ({ role: manifestRole(p.role), name: p.name }));
   const peopleFile = path.join(a.dir, 'people.json');
   writeFileSync(peopleFile, JSON.stringify(people));
-  // the names and titles come from seed/names.json, which the namer fills for whatever is new
+  // the names and titles: the Brief's own demo words (seed/names.json), the generator's own lists for the rest
   // a demo administrator only when the brief has one
-  const autoseed = () => cli(['app:autoseed', a.slug, '--json', `--volume=${brief.demo.volume}`, `--people=${peopleFile}`, `--admin=${spec.admin ? 'yes' : 'no'}`]);
+  // the demo rows the Brief already has, made for exactly this data model: loaded as they are
+  if (a.mode === 'build' && (await rowsFromBrief(a, brief, final))) return true;
+  const autoseed = () => cli(['app:autoseed', a.slug, '--json', `--volume=${brief.demo.volume}`, `--people=${peopleFile}`, `--admin=${spec.admin ? 'yes' : 'no'}`, `--spec=${specDir(a)}`]);
+  // the Brief's own demo words first; whatever they leave out keeps the generator's own words (no model: fast and free)
+  namesFromBrief(a, brief);
   let r = await autoseed();
   let j = lastJson(r.out);
-  if (r.code === 0 && j?.nameable && (await nameDemo(a, brief, people, j.nameable))) {
-    lane('seed', 'working', final ? 'Seeding the final model' : 'Seeding a first draft');
+  // names an earlier run kept that no longer fit their rows' links go, and the generator's words take their place
+  if (r.code === 0 && j?.nameable && dropStaleNames(a, j.nameable)) {
     r = await autoseed();
     j = lastJson(r.out);
   }
@@ -888,34 +906,91 @@ async function seed(a: Args, brief: Brief, final: boolean) {
   }
   emit({ type: 'spec.seed', counts: j.counts, rows: j.rows, users: j.users, demo: j.demo, skipped: j.skipped ?? {}, final });
   lane('seed', final ? 'done' : 'working', `${j.rows} rows · ${j.users} people`);
+  lastSeed = { counts: j.counts ?? {}, rows: j.rows ?? 0, people: j.users ?? 0, logins: j.demo ?? [], skipped: j.skipped ?? {} };
+  return true;
+}
+
+/** The demo rows the job preparing the Brief made, once they landed (followed with --prep). */
+let prepRows: Brief['demo']['seed'] | null = null;
+
+/**
+ * A file the job still preparing the Brief writes (`--prep <its folder>`), as soon as it is there: null when that job
+ * ended without it, or after `ms`. The Spec never waits for the job, only for the one thing it follows this way.
+ */
+async function fromPrep(a: Args, file: string, ms = 8 * 60_000): Promise<unknown> {
+  if (!a.prep) return null;
+  const at = path.join(a.prep, file);
+  for (const end = Date.now() + ms; Date.now() < end && !abort.signal.aborted; await new Promise((r) => setTimeout(r, 1000))) {
+    if (existsSync(at)) return readJson(at);
+    if (existsSync(path.join(a.prep, 'prep.end'))) return existsSync(at) ? readJson(at) : null;
+  }
+  return null;
+}
+
+/** What the last seeding made (for the Brief's demo data). */
+let lastSeed: { counts: Record<string, number>; rows: number; people: number; logins: unknown[]; skipped: Record<string, string> } | null = null;
+
+/** The key of the demo data for the spec as it is now (the Brief's rows fit only this). */
+const currentSeedKey = (brief: Brief) =>
+  seedKey({ entities: [...spec.entities.values()], workflows: [...spec.workflows.values()], roles: spec.roles, admin: !!spec.admin }, brief.demo);
+
+/**
+ * The Brief's demo rows (made when its interview finished), when they were made for this very data model: written to
+ * seed/ and loaded as they are — no generator, no namer. False when there are none or the data model has changed since.
+ */
+async function rowsFromBrief(a: Args, brief: Brief, final: boolean): Promise<boolean> {
+  // the Brief's rows when they fit this data model; else the ones the job preparing the Brief is making (followed until
+  // they land, or it ends) — also when the Brief has older rows, made before it changed
+  const fits = (x: Brief['demo']['seed'] | null | undefined) => !!x && x.key === currentSeedKey(brief);
+  if (!fits(brief.demo.seed) && a.prep && !prepRows) {
+    lane('seed', 'working', 'Finishing the demo data from your brief');
+    prepRows = (await fromPrep(a, 'demo.out.json')) as Brief['demo']['seed'] | null;
+  }
+  const s = (fits(brief.demo.seed) ? brief.demo.seed : prepRows ?? brief.demo.seed) ?? undefined;
+  if (!s) return false;
+  if (s.key !== currentSeedKey(brief)) { log('demo rows from the brief: the data model differs from the one they were made for — making them again'); return false; }
+  const dir = path.join(specDir(a), 'seed');
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(path.join(dir, 'catalog.json'), `${JSON.stringify(s.catalog, null, 2)}\n`);
+  writeFileSync(path.join(dir, 'users.json'), `${JSON.stringify(s.users, null, 2)}\n`);
+  if (Object.keys(s.names).length) writeFileSync(path.join(dir, 'names.json'), `${JSON.stringify(s.names, null, 2)}\n`);
+  emit({ type: 'spec.seed', counts: s.counts, rows: s.rows, users: s.people, demo: s.logins, skipped: s.skipped, final });
+  lane('seed', final ? 'done' : 'working', `${s.rows} rows · ${s.people} people · from your brief`);
+  log(`demo rows from the brief: ${s.rows} rows, ${s.people} people`);
   return true;
 }
 
 /**
- * The demo rows' names and titles in the business's own words, for the fields that have none yet (one short call;
- * a failure costs only the words: the generator's own stay). Kept with the spec, so every reseed reads the same.
+ * The Brief's demo words (`demo.names`, record → field → values) as the seed generator's names.json (model → field →
+ * values), over whatever an earlier run kept. False when the Brief has none (an older Brief: the generator's words).
  */
-async function nameDemo(a: Args, brief: Brief, people: { role: string; name: string }[], nameable: Nameable): Promise<boolean> {
+function namesFromBrief(a: Args, brief: Brief): boolean {
+  const given = brief.demo.names;
+  if (!given || !Object.keys(given).length) return false;
   const file = path.join(specDir(a), 'seed', 'names.json');
-  // names that no longer fit the rows' links go first (a seed with none of them is right; one with them, wrong)
-  const kept = dropMislinked(nameable, (readJson(file) as SeedNames | null) ?? {});
-  if (kept.dropped.length) {
-    log(`namer: links changed, writing again: ${kept.dropped.join(', ')}`);
-    writeFileSync(file, `${JSON.stringify(kept.names, null, 2)}\n`);
+  const names = ((readJson(file) as SeedNames | null) ?? {}) as SeedNames;
+  for (const [record, fields] of Object.entries(given)) {
+    const model = modelName(record);
+    if (!spec.entities.has(model)) continue;
+    names[model] = { ...(names[model] ?? {}), ...fields };
   }
-  const have = kept.names;
-  const ask = missingNames(nameable, have, people);
-  if (!Object.keys(ask).length || costStopped() || abort.signal.aborted) return kept.dropped.length > 0;
-  lane('seed', 'working', 'Naming the demo records in the business’s own words');
-  let got: SeedNames = {};
-  const known = knownNames(nameable, ask, have);
-  await run(namerAgent(MODEL, prompt('spec-names.md'), nameable, ask, have, (n) => { got = mergeNames(got, n); }), namerTask(`<brief>\n${JSON.stringify(brief)}\n</brief>`, ask, known), 'names')
-    .catch((e) => log(`namer: ${(e as Error).message}`));
-  const named = Object.values(got).reduce((n, fields) => n + Object.keys(fields).length, 0);
-  log(`namer: ${named} list${named === 1 ? '' : 's'} of names`);
-  if (!named) return false;
   mkdirSync(path.dirname(file), { recursive: true });
-  writeFileSync(file, `${JSON.stringify(mergeNames(have, got), null, 2)}\n`);
+  writeFileSync(file, `${JSON.stringify(names, null, 2)}\n`);
+  log(`demo names from the brief: ${Object.keys(given).length} record(s)`);
+  return true;
+}
+
+/**
+ * Names in seed/names.json that no longer fit their rows' links (an earlier data model's) are dropped, so the generator's
+ * own words take their place when it runs again. True when any went. No model names demo rows: what the Brief names is
+ * used as it is, and the generator's lists give everything else.
+ */
+function dropStaleNames(a: Args, nameable: Nameable): boolean {
+  const file = path.join(specDir(a), 'seed', 'names.json');
+  const kept = dropMislinked(nameable, (readJson(file) as SeedNames | null) ?? {});
+  if (!kept.dropped.length) return false;
+  log(`demo names: links changed, the generator's words instead: ${kept.dropped.join(', ')}`);
+  writeFileSync(file, `${JSON.stringify(kept.names, null, 2)}\n`);
   return true;
 }
 
@@ -953,6 +1028,29 @@ function repairSystemRequired(warnings: Issue[]): string[] {
   return fixed;
 }
 
+/**
+ * Wave 1's end: the data model checked on its own, before the workflows are written on it. Only what is the data
+ * model's alone goes back to its agent (record rules, access, computed fields, links); a field a workflow will add
+ * ("has no field …", a state) isn't missing yet, so it waits for the full check like everything else.
+ */
+const DATA_MODEL_ONLY = (i: Issue) =>
+  /#\/backend\/(entities|roles|scopes|auth)/.test(i.where) && !/has no field|\bstate\b|workflow|transition|unknown field/i.test(i.message);
+
+async function settleDataModel(a: Args, brief: Brief, agent: Agent): Promise<void> {
+  for (let round = 0; round < 2 && !abort.signal.aborted && !costStopped(); round++) {
+    lane('schema', 'working', round ? 'Checking the data model again' : 'Checking the data model on its own');
+    writeSpec(a, brief, false);
+    const r = await cli(['app:check', a.slug, '--scope=data', '--json']);
+    const j = lastJson(r.out) as { errors?: Issue[] } | null;
+    const mine = (j?.errors ?? []).map((x) => ({ ...x, level: 'error' as const })).filter(DATA_MODEL_ONLY);
+    if (!mine.length) return;
+    for (const i of mine) emit({ type: 'spec.issue', level: i.level, where: i.where, message: i.message });
+    log(`data model: ${mine.length} problem(s) of its own: ${mine.map((i) => i.message).join(' · ').slice(0, 400)}`);
+    lane('schema', 'working', `Fixing ${mine.length} problem${mine.length === 1 ? '' : 's'} before the workflows start`);
+    await run(agent, `The checker found these problems in your data model. Fix them with your tools — put the affected entities again, whole — then call done.\n\n${issueList(mine)}`, `schema-settle-${round}`);
+  }
+}
+
 async function check(a: Args, round: number, rewrite: () => void): Promise<Issue[]> {
   lane('check', 'working', round ? `Checking again (round ${round})` : 'Checking the data model and workflows');
   let r = await cli(['app:check', a.slug, '--scope=data', '--json', '--strict-behaviour']);
@@ -975,7 +1073,7 @@ async function check(a: Args, round: number, rewrite: () => void): Promise<Issue
 }
 
 /** Prisma refusing `db push` because the change would lose rows already in the database. */
-const DATA_LOSS = /--accept-data-loss|There might be data loss/;
+const DATA_LOSS = /--accept-data-loss|There might be data loss|changes that cannot be executed|--force-reset/;
 
 /**
  * Studio's user approved this as a standing rule on 2026-11-02, after being told it clears the app's database (its
@@ -1147,6 +1245,56 @@ async function proveLogic(a: Args, round: number): Promise<Issue[]> {
  * The screens plan against the final data model: checked again, and sent back to the agent that wrote it while
  * it has problems (at most SCREENS_ROUNDS). With no plan that checks, the build plans the screens first.
  */
+/**
+ * The site map, page by page: mappers in parallel (sitemap.ts), each map checked against the data model, the workflows
+ * and the frame, put into the plan and shown on the Screens tab the moment it passes.
+ */
+async function mapPages(a: Args) {
+  if (!spec.screens) {
+    markSitemap(a, { frame: false, mapped: 0, total: 0 });
+    return;
+  }
+  // the pages a writer designs are mapped; the ones the Build writes straight from the plan (recipes.ts: an inbox, the
+  // conversations, a profile's settings, a staff console's plain list, form and record) need no map. Asked of recipeFor
+  // itself, so the two never disagree (a customer's own list or record is a writer's, and gets its map)
+  const plan = spec.screens;
+  const base = planManifest(manifestOf(a, briefNow), plan, []);
+  const flows = [...spec.workflows.values()].filter((w) => w.kind === 'stateMachine' && w.subject && Array.isArray(w.states)) as unknown as RecipeFlow[];
+  const designed = (p: ScreenPage) => {
+    try {
+      return !recipeFor(p, { plan, manifest: base, flows, axes: {} });
+    } catch {
+      return true;
+    }
+  };
+  const total = plan.pages.filter(designed).length;
+  const started = Date.now();
+  lane('screens', 'working', `Mapping ${total} pages, several at once`);
+  emit({ type: 'note', text: `Site map: ${total} of ${plan.pages.length} pages designed by a writer, each mapped section by section, several mappers at once` });
+  const n = await mapSite({
+    brief: briefNow, plan: spec.screens, entities: [...spec.entities.values()], workflows: [...spec.workflows.values()],
+    onMap: (id, map) => {
+      if (!spec.screens) return;
+      setScreens({ ...spec.screens, pages: spec.screens.pages.map((p) => (p.id === id ? { ...p, map } : p)) });
+      writeScreens(ROOT, a.slug, spec.screens);
+    },
+    onProgress: (done, all) => lane('screens', 'working', `Mapping pages — ${done} of ${all} mapped`),
+    // each mapper on the Build page's agents: what it maps, then how many it mapped
+    onLane: (l) => emit({ type: 'build.agent', id: l.id, label: l.label, model: 'Sonnet 5.5', state: l.state, text: l.text }),
+    only: designed,
+  });
+  log(`site map: ${n} of ${total} pages mapped in ${Math.round((Date.now() - started) / 1000)} s`);
+  // one run: the frame never changes after this (finishScreens only reports), so the site map is done the moment it is mapped
+  lane('screens', a.through ? 'done' : 'working', `${n} of ${total} pages mapped`);
+  markSitemap(a, { frame: true, mapped: n, total });
+}
+
+/** The mapping is over (a Build following this run writes the pages still without a map from their one-line `about`). */
+function markSitemap(a: Args, at: { frame: boolean; mapped: number; total: number }) {
+  if (!a.through) return;
+  writeFileSync(path.join(a.dir, 'sitemap.done'), `${JSON.stringify({ ...at, at: new Date().toISOString() })}\n`);
+}
+
 async function finishScreens(a: Args, brief: Brief, agent: Agent | null) {
   if (!spec.screens) {
     lane('screens', 'failed', 'Planned when it builds');
@@ -1155,6 +1303,11 @@ async function finishScreens(a: Args, brief: Brief, agent: Agent | null) {
   for (let round = 0; ; round++) {
     const { problems } = checkScreens(spec.screens, screensCtx(a, brief));
     if (!problems.length) break;
+    // pages are being written from this plan (--through): it stays as it is, and the Build's own checks meet what's left
+    if (a.through) {
+      log(`screens: ${problems.length} problem(s) with the final data model, left to the build's checks: ${problems.slice(0, 3).join(' · ')}`);
+      break;
+    }
     if (!agent || round >= SCREENS_ROUNDS) {
       log(`screens: ${problems.length} problem(s) left: ${problems.slice(0, 3).join(' · ')}`);
       spec.screens = null;
@@ -1171,21 +1324,173 @@ async function finishScreens(a: Args, brief: Brief, agent: Agent | null) {
 
 /* ---------- main ---------- */
 
+/**
+ * The demo rows for the Brief, as the Spec stage makes them (the data model compiled from the skeleton, the Brief's
+ * own names, the seed generator's words for everything else), written to <jobDir>/demo.out.json with the
+ * key of the data model they were made for. False for a Brief without a skeleton that compiles: the Spec makes them.
+ */
+async function prepareDemo(a: Args, brief: Brief): Promise<boolean> {
+  if (brief.skeleton !== 1) { log('demo data: the brief has no skeleton — made with the spec'); return false; }
+  if (brief.demo.seed && brief.demo.seed.briefKey === demoKey(brief)) { log('demo data: the brief\'s rows still fit'); return true; }
+  const { compiled, problems } = compileBrief(brief);
+  if (!compiled || problems.length) { log(`demo data: the skeleton doesn't compile (${problems.slice(0, 2).join(' · ')}) — made with the spec`); return false; }
+  const contract = deriveContract(brief);
+  spec.contract = contract;
+  spec.roles = compiled.roles;
+  spec.chat = compiled.chat;
+  spec.shared = new Set(compiled.shared);
+  for (const e of compiled.entities) {
+    const c = checkEntity(e);
+    if (!c.ok) { log(`demo data: ${e.model}: ${c.why} — made with the spec`); return false; }
+    spec.entities.set(e.model, c.entity);
+  }
+  for (const [name, w] of Object.entries(compiled.workflows)) {
+    const c = checkWorkflow(w);
+    if (!c.ok) { log(`demo data: ${name}: ${c.why} — made with the spec`); return false; }
+    spec.workflows.set(workflowKey(c.workflow), c.workflow);
+    spec.files.set(workflowKey(c.workflow), `${name}.workflow.json`);
+  }
+  // exactly what the Spec stage does before it seeds, so the key matches there
+  mergeNeeds();
+  closeCreateBypasses();
+  writeSpec(a, brief, true);
+  if (!(await seed(a, brief, true)) || !lastSeed) return false;
+  const dir = path.join(specDir(a), 'seed');
+  const out = {
+    key: currentSeedKey(brief),
+    briefKey: demoKey(brief),
+    catalog: readJson(path.join(dir, 'catalog.json')) ?? {},
+    users: readJson(path.join(dir, 'users.json')) ?? {},
+    names: readJson(path.join(dir, 'names.json')) ?? {},
+    ...lastSeed,
+  };
+  writeFileSync(path.join(a.dir, 'demo.out.json'), `${JSON.stringify(out, null, 2)}\n`);
+  log(`demo data for the brief: ${lastSeed.rows} rows, ${lastSeed.people} people`);
+  return true;
+}
+
+/** The Brief's look when it was made for the Brief as it is now and still checks; null otherwise (it is designed afresh). */
+function usableBriefLook(brief: Brief, l: BriefLook | null | undefined = brief.look): BriefLook | null {
+  if (!l) return null;
+  if (l.key !== lookKey(brief)) { log('brief look: made for an earlier version of the brief — not used'); return null; }
+  const r = LookSchema.safeParse({ theme: l.theme, brand: l.brand, design: l.design });
+  if (!r.success) { log(`brief look: doesn't check (${zodWhy(r.error)}) — designing it again`); return null; }
+  return l;
+}
+
+/** The Brief's look, put in place as the look agent would have left it: the spec's look, its art and its direction. */
+function applyBriefLook(a: Args, l: BriefLook) {
+  spec.look = { theme: l.theme, brand: l.brand, design: l.design } as Look;
+  const art = l.art ? ArtSchema.safeParse(l.art) : null;
+  if (art?.success) spec.art = art.data;
+  lookIds = l.direction.seedIds as SeedIds;
+  lookDone = true;
+  const d = l.direction;
+  mkdirSync(specDir(a), { recursive: true });
+  const was = (readJson(path.join(specDir(a), 'look.json')) as Record<string, unknown> | null) ?? {};
+  writeFileSync(path.join(specDir(a), 'look.json'), `${JSON.stringify({ ...was, v: 2, drawnAt: was.drawnAt ?? new Date().toISOString(), seed: d.seed, seedIds: d.seedIds, summary: d.summary, fromPerson: d.fromPerson, facets: d.facets, source: d.source, ...(d.library ? { library: d.library } : {}) }, null, 2)}\n`);
+  recordPalette(a, spec.look as z.infer<typeof LookSchema>);
+  emit({ type: 'spec.direction', summary: d.summary, fromPerson: d.fromPerson, facets: d.facets, source: d.source });
+  const tokens = designTokens(ROOT, l.design, l.theme as { font?: string });
+  emit({ type: 'spec.look', design: tokens, direction: d.summary, ...(spec.art ? { art: { idea: spec.art.idea, language: spec.art.language } } : {}) });
+  lane('look', 'done', `From your brief · ${d.source.kind === 'reused' ? 'a saved design' : 'new design'} · ${d.summary.split(' · ')[0]}`);
+  log(`look from the brief: ${d.source.kind} · ${d.summary}`);
+}
+
+/** One of each tool by name: the schema and workflow sets both carry report_gap, and the SDK refuses a name twice. */
+const uniqueTools = (tools: AnyTool[]) => tools.filter((t, i) => tools.findIndex((x) => x.name === t.name) === i);
+
+/** The Brief this run is for (the mappers read its app, roles and rules). */
+let briefNow: Brief;
+
+/** The Spec ran from the Brief's skeleton (compiled), not from the schema and workflows agents. */
+let compiledPath = false;
+
+/**
+ * The Brief's skeleton, compiled by the two generators into the data model and the workflows, held to the same checks
+ * every agent-written entity and file meets, and shown as it is put ("Preparing your schema…", well under a second).
+ * False — and nothing kept — when it can't be used: the agents design them as before.
+ */
+async function fromSkeleton(brief: Brief): Promise<boolean> {
+  const started = Date.now();
+  lane('schema', 'working', 'Preparing your schema from the brief');
+  lane('workflows', 'working', 'Preparing your workflows from the brief');
+  const { compiled, problems } = compileBrief(brief);
+  const refuse = (why: string[]) => {
+    log(`skeleton: not used (${why.slice(0, 4).join(' · ').slice(0, 500)}): the agents design the data model and workflows`);
+    emit({ type: 'note', text: 'The brief’s data model needs a designer: Studio designs it now' });
+    spec.entities.clear();
+    spec.workflows.clear();
+    spec.files.clear();
+    lane('schema', 'working', 'Starting from the brief’s records');
+    lane('workflows', 'waiting', 'Starts when the data model is checked');
+    return false;
+  };
+  if (!compiled || problems.length) return refuse(problems);
+  spec.roles = compiled.roles;
+  spec.chat = compiled.chat;
+  spec.shared = new Set(compiled.shared);
+  const why: string[] = [];
+  const entities: RawEntity[] = [];
+  for (const e of compiled.entities) {
+    const c = checkEntity(e);
+    if (c.ok) entities.push(c.entity);
+    else why.push(`${e.model}: ${c.why}`);
+  }
+  for (const e of entities) spec.entities.set(e.model, e);
+  const workflows: [string, RawWorkflow][] = [];
+  for (const [name, w] of Object.entries(compiled.workflows)) {
+    const c = checkWorkflow(w);
+    if (c.ok) workflows.push([name, c.workflow]);
+    else why.push(`${name}: ${c.why}`);
+  }
+  if (why.length) return refuse(why);
+  // shown as it is put: a short reveal, table by table, then file by file
+  const step = Math.min(60, Math.floor(600 / Math.max(1, entities.length + workflows.length)));
+  const pause = () => new Promise((r) => setTimeout(r, step));
+  for (const e of entities) {
+    emit({ type: 'spec.entity', op: 'put', model: e.model, entity: e, by: 'schema' });
+    lane('schema', 'working', `Preparing your schema — ${e.model}`);
+    await pause();
+  }
+  lane('schema', 'done', `${entities.length} tables · ready from your brief`);
+  for (const [name, w] of workflows) {
+    const key = workflowKey(w);
+    spec.workflows.set(key, w);
+    spec.files.set(key, `${name}.workflow.json`);
+    emit({ type: 'spec.workflow', op: 'put', key, workflow: w, by: 'workflows' });
+    lane('workflows', 'working', `Preparing your workflows — ${w.name ?? name}`);
+    await pause();
+  }
+  lane('workflows', 'done', `${workflows.length} workflow${workflows.length === 1 ? '' : 's'} · ready from your brief`);
+  schemaDone = true;
+  workflowsDone = true;
+  const missing = missingComponentFields(planned, spec.entities as never);
+  if (missing.length) log(`skeleton: components still without their fields: ${missing.join('; ')}`);
+  log(`skeleton: compiled ${entities.length} tables and ${workflows.length} workflow files in ${Date.now() - started} ms`);
+  emit({ type: 'note', text: `Data model and workflows compiled from the brief in ${((Date.now() - started) / 1000).toFixed(1)} s` });
+  return true;
+}
+
 async function main() {
   const a = parseArgs(process.argv.slice(2));
+  // preparing a Brief writes nothing into specs/: its spec (look direction, data model, demo rows) lives in the job
+  if (a.mode === 'prelook') a.specRoot = path.join(a.dir, 'spec');
+  if (a.through && a.mode === 'build') throughSlug = a.slug;
   setMaxCost(a.maxCost);
   const problem = authProblem();
   if (problem) fail(problem);
   let brief: Brief;
   try {
     brief = briefSchema.parse(JSON.parse(readFileSync(a.brief, 'utf8')));
+    briefNow = brief;
   } catch (e) {
     return fail(`the brief at ${a.brief} isn't a valid Brief: ${(e as Error).message.slice(0, 200)}`);
   }
   mkdirSync(a.dir, { recursive: true });
   emit({ type: 'phase', phase: 'plan', label: 'Reading the brief' });
   // who ADMIN is: the brief's administrator; an older app whose spec already gives ADMIN something keeps it
-  if (a.mode === 'build') spec.admin = adminRole(brief);
+  if (a.mode === 'build' || a.mode === 'prelook') spec.admin = adminRole(brief);
   else {
     const wfDir = path.join(specDir(a), 'workflows');
     const workflows = existsSync(wfDir) ? readdirSync(wfDir).filter((f) => f.endsWith('.json')).map((f) => readJson(path.join(wfDir, f))) : [];
@@ -1194,7 +1499,7 @@ async function main() {
   }
   log(`administrator: ${spec.admin ? spec.admin.label : 'none (roles from the brief only)'}`);
   // sign-in and accounts, as the interview decided them (an edit keeps what the spec already has)
-  spec.auth = a.mode === 'build' ? authOf(brief) : undefined;
+  spec.auth = a.mode === 'build' || a.mode === 'prelook' ? authOf(brief) : undefined;
   if (spec.auth) log(`accounts: ${JSON.stringify(spec.auth)}`);
 
   const domain = domainOf(brief);
@@ -1223,7 +1528,9 @@ async function main() {
   // designing one. "Try another look" always gets a new one
   // the match is a judge call (9–24 s): it runs beside the data model, the workflows and the rules, which don't need
   // it; only the look and the screens' navigation wait for it
-  const prepared = (a.mode === 'build' ? matchAppLook(a.slug, brief) : Promise.resolve(null)).then((match) => {
+  // the Brief's own look, designed when its interview finished: used as it is while it still fits the Brief
+  const briefLook = a.mode === 'build' ? usableBriefLook(brief) : null;
+  const afresh = () => (a.mode === 'build' || a.mode === 'prelook' ? matchAppLook(a.slug, brief) : Promise.resolve(null)).then((match) => {
     const reuse = match?.chosen ?? null;
     if (match?.considered) log(`app design library: ${reuse ? `reusing ${reuse.look.id} (${reuse.score}/10): ${reuse.why}` : `nothing reached the bar (closest ${match.closest}/10, ${match.considered} considered)`}`);
     const drawn = drawSeed(
@@ -1245,7 +1552,7 @@ async function main() {
       return agent;
     };
     const designLook = () => {
-      const source = designSource(match, a.mode === 'prove' ? 'build' : a.mode);
+      const source = designSource(match, a.mode === 'prove' || a.mode === 'prelook' ? 'build' : a.mode);
       writeDirection(a, designSeed, drawn.ids, dir, source, reuse ? { id: reuse.look.id, score: reuse.score } : undefined);
       emit({ type: 'spec.direction', ...dir, source });
       lane('look', 'working', reuse ? `Making a saved design its own — ${dir.summary.split(' · ')[0]}` : `Choosing the look — ${dir.summary.split(' · ')[0]}`);
@@ -1277,7 +1584,31 @@ async function main() {
     };
     return { designLook, designSeed };
   });
-  const designLook = () => prepared.then((p) => p.designLook());
+  type Prepared = { designLook: () => Promise<unknown>; designSeed: DesignSeed };
+  // the look made for the Brief; else the one the job preparing the Brief is still making — its direction (what the
+  // screens plan from) lands in seconds, the look itself when its designer is done; else designed here, as before
+  const followPrep = async (): Promise<Prepared> => {
+    const drawn = (await fromPrep(a, path.join('spec', a.slug, 'look.json'), 3 * 60_000)) as { seed?: DesignSeed } | null;
+    if (!drawn?.seed) { log('look: the job preparing the brief drew no direction — designing it here'); return afresh(); }
+    return {
+      designSeed: drawn.seed,
+      designLook: async () => {
+        lane('look', 'working', 'Finishing the look from your brief');
+        const made = usableBriefLook(brief, (await fromPrep(a, 'look.out.json')) as BriefLook | null);
+        if (made) return applyBriefLook(a, made);
+        log('look: the job preparing the brief made none that fits — designing it here');
+        return (await afresh()).designLook();
+      },
+    };
+  };
+  const makePrepared = (): Promise<Prepared> => (briefLook
+    ? Promise.resolve({ designLook: async () => applyBriefLook(a, briefLook), designSeed: briefLook.direction.seed as unknown as DesignSeed })
+    : a.mode === 'build' && a.prep ? followPrep() : afresh());
+  // a Spec starts it at once (the judge runs beside the data model); a job preparing a Brief only when its look must be
+  // made, so a Brief whose look still fits costs no judge call
+  let preparing: Promise<Prepared> | null = a.mode === 'prelook' ? null : makePrepared();
+  const prepared = () => (preparing ??= makePrepared());
+  const designLook = (): Promise<void> => prepared().then(async (p) => { await p.designLook(); });
   // what an edit or a new look starts from, so the Spec page shows the spec as it is
   const snapshot = () => {
     const look = spec.look ? designTokens(ROOT, spec.look.design, spec.look.theme as { font?: string }) : null;
@@ -1292,6 +1623,41 @@ async function main() {
   let plannerRun: Promise<void> = Promise.resolve();
   const rulesText = () => (spec.behaviours ? `\n\n<rules>\n${JSON.stringify({ rules: spec.behaviours.rules, calculations: spec.behaviours.calculations })}\n</rules>\nCarry out every rule that isn't marked unsupported.` : '');
   let screens: Agent | null = null;
+
+  // when the interview finishes: the look and the demo data, side by side, each into the Brief, so Approve finds them
+  // ready. Each is made only when the Brief hasn't one that still fits it
+  if (a.mode === 'prelook') {
+    emit({ type: 'phase', phase: 'design', label: 'Preparing the look and the demo data' });
+    const lookPart = async (): Promise<boolean> => {
+      if (brief.look && brief.look.key === lookKey(brief)) { log('look: the brief\'s look still fits'); return true; }
+      await designLook();
+      if (!spec.look) { log('look: the look agent stopped before setting a look'); return false; }
+      const drawn = readJson(path.join(specDir(a), 'look.json')) as (BriefLook['direction'] & Record<string, unknown>) | null;
+      if (!drawn) { log('look: set, but its direction (look.json) is missing'); return false; }
+      const out: BriefLook = {
+        key: lookKey(brief),
+        theme: spec.look.theme as Record<string, unknown>,
+        brand: spec.look.brand as Record<string, unknown> | undefined,
+        design: spec.look.design,
+        ...(spec.art ? { art: spec.art as unknown as Record<string, unknown> } : {}),
+        tokens: designTokens(ROOT, spec.look.design, spec.look.theme as { font?: string }),
+        direction: {
+          seed: drawn.seed, seedIds: drawn.seedIds, summary: drawn.summary, fromPerson: !!drawn.fromPerson, facets: drawn.facets ?? [],
+          source: drawn.source, ...(drawn.library ? { library: drawn.library } : {}),
+        },
+      };
+      writeFileSync(path.join(a.dir, 'look.out.json'), `${JSON.stringify(out, null, 2)}\n`);
+      log(`look for the brief: ${out.direction.source.kind} · ${out.direction.summary}`);
+      return true;
+    };
+    const [lookOk, demoOk] = await Promise.all([
+      lookPart().catch((e) => { log(`look: ${(e as Error).message}`); return false; }),
+      prepareDemo(a, brief).catch((e) => { log(`demo data: ${(e as Error).message}`); return false; }),
+    ]);
+    log(`brief prepared: look ${lookOk ? 'ready' : 'not made'} · demo data ${demoOk ? 'ready' : 'not made'}`);
+    emit({ type: 'phase', phase: 'done', label: 'Done' });
+    process.exit(lookOk || demoOk ? 0 : costStopped() ? 2 : 1);
+  }
 
   if (a.mode === 'look') {
     // "Try another look": the data model, workflows, screens and demo data stay as they are — and the Spec page,
@@ -1377,29 +1743,49 @@ async function main() {
     };
     workflowsAgent.tools = [...workflowTools('workflows'), gatedDone(alertsLeft, () => (workflowsDone = true))];
 
+    // Three waves, so nothing is written against something that isn't there yet:
+    //   1. the data model, the look and the rules (each needs only the brief), side by side; the data model is checked
+    //      on its own and settled before anything is built on it
+    //   2. the workflows, from the finished data model (what they need from it is only ever added, before any demo
+    //      data exists)
+    //   3. the screens and the demo data, side by side, then the one check of everything
     emit({ type: 'phase', phase: 'design', label: 'Designing the data, workflows, screens and look' });
     lane('schema', 'working', 'Starting from the brief’s records');
-    lane('workflows', 'working', 'Starting from the brief’s lifecycles');
-    lane('screens', 'waiting', 'Starts when the data model and workflows are written');
-    lane('seed', 'waiting', 'Waits for the data model');
-    lane('check', 'waiting', 'Runs when both are done');
+    lane('workflows', 'waiting', 'Starts when the data model is checked');
+    lane('screens', 'waiting', 'Starts when the workflows are written');
+    lane('seed', 'waiting', 'Waits for the workflows');
+    lane('check', 'waiting', 'Runs when everything is written');
 
-    let preview: Promise<boolean> = Promise.resolve(true);
     lookRun = designLook();
-    const schemaRun = run(schemaAgent, `${briefText}\n\n${contractText}${notes ? `\n\n${notes}` : ''}${componentsForSchema(planned)}\n\nDesign the data model now: put the contract's entities, then the supporting ones, then call done.`, 'schema')
-      .then(() => {
-        lane('schema', 'done', `${spec.entities.size} tables${schemaDone ? '' : ' (stopped early)'}`);
-        // the data model alone is enough to seed a first draft while the workflows are still being written
-        writeSpec(a, brief, false);
-        preview = seed(a, brief, false);
-      });
-    const workflowsRun = run(workflowsAgent, `${briefText}\n\n${contractText}${notes ? `\n\n${notes}` : ''}\n\nWrite the workflow files now, then call done.`, 'workflows')
-      .then(() => lane('workflows', 'done', `${spec.workflows.size} workflow${spec.workflows.size === 1 ? '' : 's'}${workflowsDone ? '' : ' (stopped early)'}`));
-    await Promise.all([schemaRun, workflowsRun]);
+    // the Brief's skeleton, compiled by the two generators: the data model and the workflows are ready at once, no agent
+    compiledPath = brief.skeleton === 1 && (await fromSkeleton(brief));
+    if (!compiledPath) {
+      await run(schemaAgent, `${briefText}\n\n${contractText}${notes ? `\n\n${notes}` : ''}${componentsForSchema(planned)}\n\nDesign the data model now: put the contract's entities, then the supporting ones, then call done.`, 'schema');
+      await settleDataModel(a, brief, schemaAgent);
+      lane('schema', 'done', `${spec.entities.size} tables${schemaDone ? '' : ' (stopped early)'}`);
 
-    // the screens: planned from the data model and the workflows, beside the check, the demo data and the look
+      lane('workflows', 'working', 'Starting from the finished data model');
+      const dataModel = `<data_model>\n${JSON.stringify(compactEntities())}\n</data_model>\nThe data model above is finished and checked: name its records and fields exactly as they are. Ask with need_field only for what a step must store that isn't there.`;
+      await run(workflowsAgent, `${briefText}\n\n${contractText}\n\n${dataModel}${notes ? `\n\n${notes}` : ''}\n\nWrite the workflow files now, then call done.`, 'workflows');
+      lane('workflows', 'done', `${spec.workflows.size} workflow${spec.workflows.size === 1 ? '' : 's'}${workflowsDone ? '' : ' (stopped early)'}`);
+    } else {
+      // a fix the checker asks for later goes to the editor, which is shown the whole spec
+      editor.tools = uniqueTools([...schemaTools('editor'), ...workflowTools('editor'), doneTool(() => {})]);
+    }
+
+    // the screens: planned from the data model and the workflows, beside the demo data and the check
     mergeNeeds();
     closeCreateBypasses();
+    // a Build follows this run: the manifest is on disk the moment the data model and the look are, so its writers can
+    // start on the first mapped page (the check rounds write it again as before)
+    if (a.through) {
+      writeSpec(a, brief, true);
+      void lookRun.then(() => {
+        if (!spec.look) return;
+        writeSpec(a, brief, true);
+        log('through: the data model and the look are on disk for the Build');
+      });
+    }
     const agent = screensAgent(ROOT, screensCtx(a, brief), {
       onPlan: setScreens,
       onDraft: (pages) => sendDraft('screens', 'draft', pages, String(pages.length)),
@@ -1407,16 +1793,17 @@ async function main() {
     });
     screens = agent;
     lane('screens', 'working', 'Planning every page and the way around them');
-    const { designSeed } = await prepared;
+    const { designSeed } = await prepared();
     screensRun = run(agent, screensTask(brief, spec.roles, [...spec.entities.values()], [...spec.workflows.values()], designSeed.navigation, lookOnly(a, brief).backend?.groups, designSeed.account, spec.admin), 'screens')
       .then(() => { if (!spec.screens) lane('screens', 'failed', `No plan yet${screensDone ? '' : ' (stopped early)'}`); })
-      .catch((e) => { log(`screens agent: ${(e as Error).message}`); });
-    await preview;
+      // the frame passed: every page mapped section by section, several mappers at once
+      .then(() => mapPages(a))
+      .catch((e) => { log(`screens agent: ${(e as Error).message}`); markSitemap(a, { frame: !!spec.screens, mapped: 0, total: 0 }); });
   } else {
     readSpec(a);
     emit({ type: 'spec.base', erd: baseTables(spec.roles.map((r) => r.name), !!spec.admin) });
     snapshot();
-    editor.tools = [...schemaTools('editor'), ...workflowTools('editor'), ...lookTools(a.slug, 'as approved'), ...screensTools(a, brief), doneTool(() => {})];
+    editor.tools = uniqueTools([...schemaTools('editor'), ...workflowTools('editor'), ...lookTools(a.slug, 'as approved'), ...screensTools(a, brief), doneTool(() => {})]);
     emit({ type: 'phase', phase: 'design', label: 'Making the change' });
     lane('schema', 'working', 'Reading your change');
     lane('workflows', 'working', 'Reading your change');
@@ -1434,6 +1821,9 @@ async function main() {
   emit({ type: 'phase', phase: 'check', label: 'Checking' });
   // what the last round left, to see whether a fix round changed anything
   let lastLeft = '';
+  // the last version that passed the checks and loaded (only unproven findings left): a fix round that breaks it is
+  // undone, never shipped and never a reason to fail a spec that already worked
+  let safe: { entities: typeof spec.entities; workflows: typeof spec.workflows; needs: typeof spec.needs; code: typeof spec.code; errors: Issue[]; round: number } | null = null;
   for (let round = 0; ; round++) {
     mergeNeeds();
     closeCreateBypasses();
@@ -1468,6 +1858,15 @@ async function main() {
       if (!errors.length) errors = await proveLogic(a, round);
     }
     if (!errors.length) break;
+    // from the Brief's skeleton, the data model and workflows are the Brief's decisions: what the tests can't prove is
+    // listed for the person at once, never sent back to rework them (a round there only spent time and changed nothing)
+    if (compiledPath && errors.every(nonBlocking)) {
+      log(`not proven: ${errors.map((e) => e.message).join(' · ').slice(0, 600)}`);
+      writeProof(a, { unproven: errors.map((e) => ({ where: e.where, rule: e.rule, message: e.message })) });
+      lane('check', 'done', `${errors.length} thing${errors.length === 1 ? '' : 's'} not proven: listed for you`);
+      break;
+    }
+    if (errors.every(nonBlocking)) safe = { entities: structuredClone(spec.entities), workflows: structuredClone(spec.workflows), needs: structuredClone(spec.needs), code: structuredClone(spec.code), errors, round };
     // a fix round that left exactly the same findings: another round is the same agents on the same findings (in the
     // measured runs it never changed a result), so when none of them blocks the app they're listed now, as they would
     // be after the last round
@@ -1482,13 +1881,42 @@ async function main() {
       lane('check', 'done', `${errors.length} thing${errors.length === 1 ? '' : 's'} not proven: listed for you`);
       break;
     }
+    if (round >= FIX_ROUNDS && safe) {
+      // the last fix round broke what had passed: back to that version, its unproven findings listed as usual
+      log(`fix round ${round} left ${errors.length} blocking problem(s) (${errors.map((e) => e.message).join(' · ').slice(0, 300)}): back to the version of round ${safe.round}`);
+      emit({ type: 'note', text: `The last fix round broke something that worked; the spec is back to the version that passed the checks` });
+      for (const key of spec.workflows.keys()) if (!safe.workflows.has(key)) emit({ type: 'spec.workflow', op: 'remove', key, by: 'workflows' });
+      for (const model of spec.entities.keys()) if (!safe.entities.has(model)) emit({ type: 'spec.entity', op: 'remove', model, by: 'merge' });
+      spec.entities = safe.entities;
+      spec.workflows = safe.workflows;
+      spec.needs = safe.needs;
+      spec.code = safe.code;
+      for (const [model, entity] of spec.entities) emit({ type: 'spec.entity', op: 'put', model, entity, by: 'merge' });
+      for (const [key, workflow] of spec.workflows) emit({ type: 'spec.workflow', op: 'put', key, workflow, by: 'workflows' });
+      writeSpec(a, brief, true);
+      await seed(a, brief, true);
+      const again = dropBrokenCases(a, await check(a, round + 1, () => writeSpec(a, brief, true)));
+      const loaded = again.length ? again : await loadData(a);
+      if (!loaded.length) {
+        const unproven = safe.errors;
+        log(`not proven: ${unproven.map((e) => e.message).join(' · ').slice(0, 600)}`);
+        writeProof(a, { unproven: unproven.map((e) => ({ where: e.where, rule: e.rule, message: e.message })) });
+        lane('check', 'done', `${unproven.length} thing${unproven.length === 1 ? '' : 's'} not proven: listed for you`);
+        break;
+      }
+      errors = loaded;
+    }
     if (round >= FIX_ROUNDS) {
       lane('check', 'failed', `${errors.length} problem${errors.length === 1 ? '' : 's'} left after ${FIX_ROUNDS} fix rounds`);
       emit({ type: 'error', message: `The spec still has ${errors.length} problem${errors.length === 1 ? '' : 's'} after ${FIX_ROUNDS} fix rounds: ${errors.slice(0, 2).map((e) => e.message).join(' · ').slice(0, 300)}`, phase: 'check' });
       process.exit(2);
     }
     const fixText = (xs: Issue[]) => `The checker (app:check) found these problems. Fix them with your tools — put the affected items again, whole — then call done.\n\n${issueList(xs)}${a.mode === 'build' ? rulesText() : ''}`;
-    if (a.mode === 'edit') {
+    if (compiledPath) {
+      lane('check', 'working', `Fixing ${errors.length} problem${errors.length === 1 ? '' : 's'} in the compiled spec`);
+      const current = `${briefText}\n\n<spec>\n${JSON.stringify({ roles: spec.roles, entities: [...spec.entities.values()], workflows: [...spec.workflows.values()] })}\n</spec>\n\nThis spec was compiled from the brief.`;
+      await run(editor, `${current}\n\n${fixText(errors)}`, `editor-fix-${round}`);
+    } else if (a.mode === 'edit') {
       lane('schema', 'working', 'Fixing what the checker found');
       await run(editor, fixText(errors), `editor-fix-${round}`);
       lane('schema', 'done', `${spec.entities.size} tables`);

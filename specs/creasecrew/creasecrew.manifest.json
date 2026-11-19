@@ -1,0 +1,2122 @@
+{
+  "version": 2,
+  "app": {"name": "creasecrew", "title": "Crease Crew", "description": "A cricket club hub for fixtures, player availability, squad selection and match performances, with a different view for each kind of member.", "currency": "GBP", "locale": "en-GB", "timezone": "Europe/London", "dev": {"webPort": 5752, "apiPort": 5753}},
+  "backend": {
+    "roles": [
+      {"name": "CAPTAIN", "label": "Captain", "staff": true, "description": "Runs the club's fixtures, names the squad for each match and records how players performed."},
+      {"name": "PLAYER", "label": "Player", "staff": false, "description": "Sees upcoming matches, says whether they are available, and checks their selection and stats."},
+      {"name": "SCORER", "label": "Scorer", "staff": true, "description": "Starts a match and records every ball as it is bowled, plus the final scorecards."},
+      {"name": "COACH", "label": "Coach", "staff": true, "description": "Follows squads, availability and player form to advise the captain; read-only."}
+    ],
+    "scopes": [
+      {"role": "PLAYER", "principal": "PlayerProfile", "userField": "user", "entities": [{"entity": "Availability", "via": "player"}]}
+    ],
+    "entities": [
+      {
+        "model": "PlayerProfile",
+        "label": ["displayName"],
+        "fields": {
+          "user": {"relation": "User", "onDelete": "Cascade", "unique": true},
+          "displayName": "string",
+          "email": "email!unique",
+          "phone": "phone?",
+          "playingRole": {"values": ["BATTER", "BOWLER", "ALL_ROUNDER", "WICKETKEEPER"], "default": "BATTER"},
+          "battingStyle": {"values": ["RIGHT_HANDED", "LEFT_HANDED"], "optional": true},
+          "bowlingStyle": {
+            "values": ["RIGHT_ARM_FAST", "RIGHT_ARM_MEDIUM", "RIGHT_ARM_SPIN", "LEFT_ARM_FAST", "LEFT_ARM_MEDIUM", "LEFT_ARM_SPIN", "DOES_NOT_BOWL"],
+            "optional": true
+          },
+          "totalRuns": {"sum": "performances.runs"},
+          "totalWickets": {"sum": "performances.wickets"},
+          "matchesPlayed": {"count": "performances"}
+        },
+        "api": {"list": "CAPTAIN|PLAYER|SCORER|COACH", "detail": "CAPTAIN|PLAYER|SCORER|COACH", "create": "CAPTAIN", "update": "CAPTAIN|PLAYER", "delete": "CAPTAIN"},
+        "ui": {"list": ["displayName", "playingRole", "battingStyle", "bowlingStyle", "matchesPlayed", "totalRuns", "totalWickets"], "form": ["user", "displayName", "email", "phone", "playingRole", "battingStyle", "bowlingStyle"], "search": [
+          "displayName",
+          "email"
+        ]},
+        "detail": {"include": {
+          "performances": ["match", "runs", "wickets", "catches"],
+          "availabilities": ["match", "answer"],
+          "selections": ["match", "place", "battingOrder"]
+        }}
+      },
+      {
+        "model": "Match",
+        "label": ["reference"],
+        "fields": {
+          "reference": "string!unique",
+          "opponent": "string",
+          "venue": "string",
+          "startsAt": "datetime",
+          "format": {"values": ["T20", "OVERS_40", "OVERS_50", "FRIENDLY", "TWO_DAY"], "default": "T20"},
+          "homeAway": {"values": ["HOME", "AWAY"], "default": "HOME"},
+          "result": {"values": ["WON", "LOST", "DRAWN", "TIED", "NO_RESULT"], "optional": true},
+          "report": "text?",
+          "squadNamedAt": "datetime?",
+          "liveAt": "datetime?",
+          "completedAt": "datetime?",
+          "cancelledAt": "datetime?",
+          "stateNote": "text?"
+        },
+        "system": ["reference", "squadNamedAt", "liveAt", "completedAt", "cancelledAt", "stateNote"],
+        "numbering": {"field": "reference", "prefix": "MAT-", "pad": 5, "start": 1},
+        "api": {"list": "CAPTAIN|PLAYER|SCORER|COACH", "detail": "CAPTAIN|PLAYER|SCORER|COACH", "create": "CAPTAIN", "update": "CAPTAIN", "delete": "CAPTAIN"},
+        "ui": {
+          "list": ["reference", "opponent", "startsAt", "venue", "format", "homeAway", "state", "result"],
+          "form": ["opponent", "venue", "startsAt", "format", "homeAway", "result", "report"],
+          "search": ["opponent", "venue"],
+          "dateField": "startsAt"
+        },
+        "detail": {"include": {
+          "availabilities": ["player", "answer", "note"],
+          "selections": ["player", "place", "battingOrder", "captaincy"],
+          "performances": ["player", "runs", "wickets", "catches"]
+        }}
+      },
+      {
+        "model": "Availability",
+        "label": ["reference"],
+        "fields": {
+          "reference": "string!unique",
+          "match": {"relation": "Match", "onDelete": "Cascade", "inverse": "availabilities"},
+          "player": {"relation": "PlayerProfile", "onDelete": "Restrict", "inverse": "availabilities"},
+          "answer": {"values": ["AVAILABLE", "MAYBE", "UNAVAILABLE"], "default": "AVAILABLE"},
+          "note": "string?"
+        },
+        "system": ["reference"],
+        "numbering": {"field": "reference", "prefix": "AVL-", "pad": 5, "start": 1},
+        "unique": [["match", "player"]],
+        "api": {"list": "CAPTAIN|PLAYER|SCORER|COACH", "detail": "CAPTAIN|PLAYER|SCORER|COACH", "create": "PLAYER", "update": "PLAYER", "delete": "PLAYER"},
+        "ui": {"list": ["match", "player", "answer", "note"], "form": ["match", "player", "answer", "note"], "search": ["note"]}
+      },
+      {
+        "model": "Selection",
+        "label": ["reference"],
+        "fields": {"reference": "string!unique", "match": {"relation": "Match", "onDelete": "Cascade", "inverse": "selections"}, "player": {"relation": "PlayerProfile", "onDelete": "Restrict", "inverse": "selections"}, "place": {"values": ["PLAYING_XI", "RESERVE"], "default": "PLAYING_XI"}, "battingOrder": "int?", "captaincy": {"values": ["CAPTAIN", "VICE_CAPTAIN", "WICKETKEEPER"], "optional": true}},
+        "system": ["reference"],
+        "numbering": {"field": "reference", "prefix": "SEL-", "pad": 5, "start": 1},
+        "unique": [["match", "player"]],
+        "api": {"list": "CAPTAIN|PLAYER|SCORER|COACH", "detail": "CAPTAIN|PLAYER|SCORER|COACH", "create": "CAPTAIN", "update": "CAPTAIN", "delete": "CAPTAIN"},
+        "invariants": [
+          {"test": {"$row.battingOrder": {"gte": 1, "lte": 11}}, "message": "Batting order runs from 1 to 11."}
+        ],
+        "ui": {"list": ["match", "player", "place", "battingOrder", "captaincy"], "form": ["match", "player", "place", "battingOrder", "captaincy"]}
+      },
+      {
+        "model": "Performance",
+        "label": ["reference"],
+        "fields": {"reference": "string!unique", "match": {"relation": "Match", "onDelete": "Cascade", "inverse": "performances"}, "player": {"relation": "PlayerProfile", "onDelete": "Restrict", "inverse": "performances"}, "runs": "int=0", "ballsFaced": "int=0", "wickets": "int=0", "oversBowled": "decimal=0", "runsConceded": "int=0", "catches": "int=0"},
+        "system": ["reference"],
+        "numbering": {"field": "reference", "prefix": "PRF-", "pad": 5, "start": 1},
+        "unique": [["match", "player"]],
+        "api": {"list": "CAPTAIN|PLAYER|SCORER|COACH", "detail": "CAPTAIN|PLAYER|SCORER|COACH", "create": "CAPTAIN|SCORER", "update": "CAPTAIN|SCORER", "delete": "CAPTAIN|SCORER"},
+        "ui": {"list": ["match", "player", "runs", "ballsFaced", "wickets", "oversBowled", "runsConceded", "catches"], "form": [
+          "match",
+          "player",
+          "runs",
+          "ballsFaced",
+          "wickets",
+          "oversBowled",
+          "runsConceded",
+          "catches"
+        ]}
+      },
+      {
+        "model": "Ball",
+        "label": ["reference"],
+        "fields": {
+          "reference": "string!unique",
+          "match": {"relation": "Match", "onDelete": "Cascade", "inverse": "balls"},
+          "innings": "int=1",
+          "overNumber": "int",
+          "ballInOver": "int",
+          "batter": {"relation": "PlayerProfile", "onDelete": "SetNull", "optional": true, "inverse": "ballsFaced"},
+          "bowler": {"relation": "PlayerProfile", "onDelete": "SetNull", "optional": true, "inverse": "ballsBowled"},
+          "runsOffBat": "int=0",
+          "extras": "int=0",
+          "extraType": {"values": ["WIDE", "NO_BALL", "BYE", "LEG_BYE"], "optional": true},
+          "totalRuns": {"computed": "$row.runsOffBat + $row.extras", "type": "int"},
+          "wicket": "boolean=false",
+          "dismissal": {"values": ["BOWLED", "CAUGHT", "LBW", "RUN_OUT", "STUMPED", "OTHER"], "optional": true},
+          "commentary": "string?"
+        },
+        "system": ["reference"],
+        "numbering": {"field": "reference", "prefix": "BAL-", "pad": 5, "start": 1},
+        "unique": [["match", "innings", "overNumber", "ballInOver"]],
+        "api": {"list": "CAPTAIN|PLAYER|SCORER|COACH", "detail": "CAPTAIN|PLAYER|SCORER|COACH", "create": "SCORER|CAPTAIN", "update": "SCORER|CAPTAIN", "delete": "SCORER|CAPTAIN"},
+        "ui": {
+          "list": ["match", "innings", "overNumber", "ballInOver", "batter", "bowler", "runsOffBat", "extras", "totalRuns", "wicket"],
+          "form": ["match", "innings", "overNumber", "ballInOver", "batter", "bowler", "runsOffBat", "extras", "extraType", "wicket", "dismissal", "commentary"],
+          "search": ["commentary"]
+        }
+      }
+    ],
+    "auth": {"reset": true, "verify": "PLAYER", "invite": {"by": "CAPTAIN", "roles": "SCORER|COACH|CAPTAIN"}, "twoFactor": true, "magicLink": false, "deleteAccount": true, "admin": "CAPTAIN"}
+  },
+  "frontend": {
+    "theme": {"font": "fredoka", "mode": "light", "preset": "violet-bloom", "radius": "lg"},
+    "brand": {"name": "Crease Crew", "tagline": "Fixtures, availability and the Saturday XI", "logoIcon": "Volleyball"},
+    "design": {
+      "page": {"wide": "max-w-7xl mx-auto px-4 sm:px-6 py-6", "narrow": "max-w-3xl mx-auto px-4 sm:px-6 py-6"},
+      "shape": {"buttons": "pill", "corners": "rounded", "shadows": "soft", "radius": "xl"},
+      "colors": {
+        "card": "#FFFFFF",
+        "dark": {"card": "#17201D", "muted": "#1F2926", "accent": "#2FD3B2", "border": "#2A3531", "primary": "#E8EEEA", "background": "#0F1513", "foreground": "#E8EEEA", "mutedForeground": "#9AA8A2", "primaryForeground": "#0F1513"},
+        "muted": "#ECEEE8",
+        "accent": "#00957C",
+        "border": "#DADED6",
+        "primary": "#16201D",
+        "background": "#F6F7F2",
+        "foreground": "#16201D",
+        "mutedForeground": "#56615C",
+        "primaryForeground": "#F6F7F2"
+      },
+      "header": {"logo": "wordmark", "layout": "classic"},
+      "styles": {"ballDot": "inline-flex h-6 w-6 items-center justify-center rounded-full border-2 border-foreground/70 text-xs font-semibold tabular-nums", "formBand": "bg-muted py-10", "stepCard": "rounded-2xl bg-card p-4 shadow-[0_6px_20px_-12px_rgb(0_0_0/0.25)]", "overStrip": "flex items-center gap-1.5", "pinnedTag": "text-xs font-semibold text-accent", "scoreUnit": "text-xs font-medium text-muted-foreground", "answerChip": "ds-shape inline-flex items-center gap-1.5 rounded-full border border-border px-3 py-1 text-sm font-medium data-[state=on]:bg-foreground data-[state=on]:text-background", "creaseRule": "border-b-2 border-foreground/80", "fixtureRow": "flex items-center gap-4 rounded-2xl bg-card px-4 py-3 shadow-[0_6px_20px_-12px_rgb(0_0_0/0.25)] hover:bg-muted transition-colors", "scorerNote": "text-sm text-muted-foreground", "scoreFigure": "font-heading text-3xl font-bold tabular-nums leading-none text-foreground", "searchCrease": "rounded-full bg-card px-6 py-4 text-lg shadow-[0_10px_30px_-14px_rgb(0_0_0/0.3)] ring-1 ring-border focus-within:ring-2 focus-within:ring-accent", "timelineSpine": "relative border-l-2 border-dashed border-foreground/30 pl-6", "inningsHeading": "font-heading text-2xl font-bold tracking-tight text-foreground", "squadSheetCard": "rounded-3xl bg-card p-5 shadow-[0_12px_32px_-18px_rgb(0_0_0/0.3)]"},
+      "console": {"nav": "topbar", "sidebar": "light"},
+      "spacing": "compact",
+      "elements": {
+        "card": {
+          "parts": {"meta": "text-sm text-muted-foreground", "root": "rounded-2xl bg-card shadow-[0_8px_24px_-14px_rgb(0_0_0/0.28)]", "title": "font-heading font-bold"},
+          "variant": "horizontal"
+        },
+        "tabs": {
+          "parts": {"tab": "font-medium text-muted-foreground data-[state=active]:text-foreground", "count": "tabular-nums text-accent"},
+          "variant": "underline"
+        },
+        "board": {
+          "parts": {"card": "rounded-xl bg-card shadow-[0_6px_18px_-12px_rgb(0_0_0/0.3)]", "count": "tabular-nums text-accent font-semibold", "column": "rounded-2xl bg-muted", "columnTitle": "font-heading font-bold"},
+          "variant": "list"
+        },
+        "brand": {"parts": {"mark": "text-accent", "wordmark": "font-heading font-bold text-foreground"}, "variant": "inline"},
+        "chart": {
+          "parts": {"area": "fill-accent/20 stroke-accent", "title": "text-sm text-muted-foreground", "total": "font-heading font-bold tabular-nums"},
+          "variant": "kpi"
+        },
+        "field": {
+          "parts": {"hint": "text-xs text-muted-foreground", "label": "text-sm font-semibold text-foreground", "control": "rounded-xl bg-background"},
+          "variant": "stacked"
+        },
+        "status": {"parts": {"text": "text-sm font-medium"}, "variant": "dot"},
+        "filters": {
+          "parts": {"chip": "ds-shape rounded-full data-[state=on]:bg-foreground data-[state=on]:text-background", "title": "text-sm font-semibold"},
+          "variant": "rail"
+        },
+        "sideBar": {"parts": {"panel": "bg-card text-foreground"}, "variant": "toggle"},
+        "calendar": {
+          "parts": {"day": "rounded-xl data-[state=selected]:bg-foreground data-[state=selected]:text-background", "dot": "bg-accent", "row": "border-b border-border", "header": "font-heading font-bold text-foreground"},
+          "variant": "agenda"
+        },
+        "navLinks": {
+          "parts": {"link": "text-sm font-medium text-muted-foreground hover:text-foreground data-[state=active]:text-foreground", "badge": "bg-accent text-background"},
+          "variant": "underline"
+        },
+        "dataTable": {
+          "parts": {"row": "hover:bg-muted", "head": "text-xs font-medium text-muted-foreground", "number": "tabular-nums font-semibold"},
+          "variant": "rows"
+        },
+        "headerBar": {"parts": {"root": "bg-background text-foreground border-b border-border"}, "variant": "sticky"},
+        "mobileNav": {
+          "parts": {"link": "font-medium text-foreground", "badge": "bg-accent text-background", "panel": "bg-card text-foreground"},
+          "variant": "sheet"
+        },
+        "emptyState": {
+          "parts": {"root": "border-foreground/25", "text": "text-muted-foreground", "title": "font-heading font-bold"},
+          "variant": "dashed"
+        },
+        "pageHeader": {
+          "parts": {"lead": "text-muted-foreground", "title": "font-heading font-bold tracking-tight", "eyebrow": "text-sm font-medium text-accent"},
+          "variant": "split"
+        },
+        "accountMenu": {
+          "face": "rounded",
+          "panel": "sheet",
+          "parts": {"face": "bg-foreground text-background font-semibold", "label": "text-sm text-muted-foreground", "panel": "bg-card text-foreground"},
+          "variant": "face",
+          "signedOut": "links"
+        },
+        "notificationCenter": {
+          "parts": {"item": "rounded-xl hover:bg-muted data-[state=selected]:bg-foreground data-[state=selected]:text-background", "time": "text-xs text-muted-foreground tabular-nums", "itemTitle": "font-semibold", "unreadDot": "bg-accent"},
+          "variant": "split"
+        },
+        "gantt": {"variant": "lanes"},
+        "schedule": {"variant": "cards"}
+      },
+      "customCss": "",
+      "typography": {"body": "fredoka", "scale": "standard", "labels": "normal", "heading": "baloo", "headingCase": "normal", "headingWeight": 700, "headingTracking": "tight"},
+      "density": "compact",
+      "emphasis": "ink"
+    },
+    "auth": {
+      "signInPage": "sign-in",
+      "landing": {"CAPTAIN": "captain-dashboard", "PLAYER": "player-home", "SCORER": "live-scoring", "COACH": "coach-home"},
+      "registerPage": "join"
+    },
+    "surfaces": {
+      "entry": {"layout": "storefront", "access": "public", "basePath": "/", "home": "sign-in", "chrome": {
+        "class": "min-h-screen flex flex-col bg-background text-foreground",
+        "main": "flex-1",
+        "header": [
+          {"el": "headerBar", "variant": "static", "children": [
+            {"el": "div", "class": "mx-auto grid max-w-7xl grid-cols-3 items-center gap-4 px-4 py-4 sm:px-6", "children": [
+              {"el": "div", "class": "flex items-center", "children": [
+                {"el": "navLinks", "variant": "underline", "phone": "show", "label": "Club", "links": [{"label": "Fixtures this season", "to": "sign-in", "exact": true}]}
+              ]},
+              {"el": "div", "class": "flex justify-center", "children": [{"el": "brand", "variant": "inline"}]},
+              {"el": "div", "class": "flex items-center justify-end gap-3", "children": [
+                {"el": "accountMenu", "variant": "face", "face": "rounded", "panel": "sheet", "signedOut": "links"}
+              ]}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "mt-16 bg-primary text-primary-foreground", "children": [
+            {"el": "div", "class": "mx-auto grid max-w-7xl gap-12 px-4 py-16 sm:px-6 md:grid-cols-2 md:py-24", "children": [
+              {"el": "div", "class": "flex flex-col gap-4", "children": [
+                {"el": "p", "class": "font-heading text-title font-bold leading-tight", "text": "One scorebook for the whole club."},
+                {"el": "p", "class": "max-w-md text-primary-foreground/75", "text": "Crease Crew keeps the fixture list, who can play, the Saturday XI and every ball the scorer logs from the boundary."}
+              ]},
+              {"el": "div", "class": "flex flex-col gap-8 md:items-end", "children": [
+                {"el": "footerLinks", "variant": "columns", "columns": [
+                  {"title": "Members", "lines": [
+                    {"label": "Sign in", "to": "sign-in"},
+                    {"label": "Join as a player", "to": "join"}
+                  ]},
+                  {"title": "Scorers and coaches", "lines": [{"label": "Ask your captain for an invitation"}]}
+                ]},
+                {"el": "smallPrint", "variant": "stacked", "class": "text-primary-foreground/60"}
+              ]}
+            ]}
+          ]}
+        ]
+      }},
+      "captain": {"layout": "console", "access": "CAPTAIN", "basePath": "/captain", "home": "captain-dashboard", "menu": "captain", "chrome": {
+        "frame": "drawer",
+        "header": [
+          {"el": "headerBar", "variant": "sticky", "children": [
+            {"el": "div", "class": "mx-auto flex h-14 max-w-7xl items-center gap-3 px-4 sm:px-6 @creaseRule", "children": [
+              {"el": "mobileNav", "show": "always", "menu": "captain", "label": "Club menu", "side": "left", "icon": "Menu", "notes": [{"label": "Captain's book: fixtures, replies and the Saturday XI"}]},
+              {"el": "brand", "variant": "inline", "label": "Captain"},
+              {"el": "div", "class": "ml-auto flex items-center gap-2", "children": [
+                {"el": "accountMenu", "variant": "face", "face": "rounded", "panel": "sheet", "side": "right", "theme": true}
+              ]}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "mx-auto flex max-w-7xl items-center justify-between gap-4 px-4 py-4 sm:px-6 @scorerNote", "children": [
+            {"el": "smallPrint", "variant": "inline"},
+            {"el": "themeToggle", "variant": "text"}
+          ]}
+        ]
+      }},
+      "player": {"layout": "account", "access": "PLAYER", "basePath": "/me", "home": "player-home", "menu": "player", "chrome": {
+        "frame": "drawer",
+        "header": [
+          {"el": "headerBar", "variant": "sticky", "children": [
+            {"el": "div", "class": "mx-auto flex h-14 max-w-7xl items-center gap-3 px-4 sm:px-6", "children": [
+              {"el": "mobileNav", "show": "always", "menu": "player", "label": "My club", "side": "left", "theme": true, "notes": [{"label": "Answer availability by Thursday so the XI can be named."}]},
+              {"el": "brand", "variant": "inline"},
+              {"el": "div", "class": "ml-auto flex items-center gap-2", "children": [
+                {"el": "accountMenu", "variant": "face", "face": "rounded", "panel": "sheet", "side": "right"}
+              ]}
+            ]},
+            {"el": "div", "class": "@creaseRule mx-auto max-w-7xl"}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "mt-10 border-t border-border", "children": [
+            {"el": "div", "class": "mx-auto flex max-w-7xl items-center justify-between gap-4 px-4 py-3 sm:px-6", "children": [
+              {"el": "p", "class": "@scorerNote", "text": "Crease Crew · your fixtures, answers and season figures"},
+              {"el": "smallPrint", "variant": "inline"}
+            ]}
+          ]}
+        ]
+      }},
+      "scorer": {"layout": "console", "access": "SCORER", "basePath": "/scoring", "home": "live-scoring", "menu": "scorer", "chrome": {
+        "frame": "topbar",
+        "header": [
+          {"el": "headerBar", "variant": "sticky", "children": [
+            {"el": "div", "class": "mx-auto flex h-14 max-w-7xl items-center gap-4 px-4 sm:px-6", "children": [
+              {"el": "mobileNav", "menu": "scorer", "label": "Scoring"},
+              {"el": "brand", "label": "Scorebox"},
+              {"el": "navLinks", "menu": "scorer", "variant": "underline", "label": "Scoring", "class": "ml-4 flex-1"},
+              {"el": "div", "class": "ml-auto flex items-center gap-2", "children": [
+                {"el": "themeToggle"},
+                {"el": "accountMenu", "variant": "face", "face": "rounded", "panel": "sheet"}
+              ]}
+            ]},
+            {"el": "div", "class": "@creaseRule mx-auto max-w-7xl"}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "border-t border-border", "children": [
+            {"el": "div", "class": "mx-auto flex max-w-7xl items-center gap-3 px-4 py-3 text-sm text-muted-foreground sm:px-6", "children": [
+              {"el": "use", "view": "overStrip"},
+              {"el": "span", "text": "Every ball counts. Score from the boundary, correct it later."},
+              {"el": "smallPrint", "class": "ml-auto"}
+            ]}
+          ]}
+        ]
+      }},
+      "coach": {"layout": "console", "access": "COACH", "basePath": "/coach", "home": "coach-home", "menu": "coach", "chrome": {
+        "frame": "topbar",
+        "header": [
+          {"el": "headerBar", "variant": "sticky", "children": [
+            {"el": "div", "class": "mx-auto flex max-w-7xl items-center gap-6 px-4 sm:px-6 h-16", "children": [
+              {"el": "mobileNav", "menu": "coach", "label": "Coaching"},
+              {"el": "brand", "label": "Coach"},
+              {"el": "navLinks", "menu": "coach", "variant": "underline", "label": "Coaching", "class": "flex-1 min-w-0"},
+              {"el": "div", "class": "ml-auto flex items-center gap-3", "children": [
+                {"el": "accountMenu", "variant": "face", "face": "rounded", "panel": "sheet", "label": "Coach"}
+              ]}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "border-t border-border", "children": [
+            {"el": "div", "class": "mx-auto flex max-w-7xl items-center justify-between gap-4 px-4 sm:px-6 py-3 text-sm text-muted-foreground", "children": [
+              {"el": "p", "text": "Read-only view: squads, availability and form for the captain's call."},
+              {"el": "themeToggle", "variant": "text"}
+            ]}
+          ]}
+        ]
+      }}
+    },
+    "navbar": {"account": {
+      "signedOut": [
+        {"label": "Sign in", "page": "sign-in", "icon": "Volleyball"},
+        {"label": "Join the club", "page": "join", "icon": "Shirt"}
+      ],
+      "byRole": {
+        "CAPTAIN": [{"label": "Account settings", "page": "captain-settings", "icon": "ShieldCheck"}],
+        "PLAYER": [
+          {"label": "Your player profile", "page": "player-profile", "icon": "IdCard"},
+          {"label": "Account settings", "page": "player-settings", "icon": "ShieldCheck"}
+        ],
+        "SCORER": [{"label": "Account settings", "page": "scorer-settings", "icon": "ShieldCheck"}],
+        "COACH": [{"label": "Account settings", "page": "coach-settings", "icon": "ShieldCheck"}]
+      }
+    }},
+    "footer": {"note": "© Crease Crew", "about": "Fixtures, availability and the Saturday XI."},
+    "menus": {
+      "captain": [
+        {"label": "Club", "items": [
+          {"label": "Overview", "page": "captain-dashboard", "icon": "LayoutGrid"},
+          {"label": "Fixtures", "page": "captain-matches", "icon": "CalendarDays", "badge": {"entity": "Match", "states": ["SCHEDULED"]}},
+          {"label": "Availability", "page": "captain-availability", "icon": "CircleCheck"},
+          {"label": "Squads", "page": "captain-selections", "icon": "Users"},
+          {"label": "Players", "page": "captain-players", "icon": "Shirt"},
+          {"label": "Scorecards", "page": "captain-scorecards", "icon": "ClipboardList"},
+          {"label": "Ball by ball", "page": "captain-balls", "icon": "Circle"},
+          {"label": "People", "page": "captain-people", "icon": "UserCog"}
+        ]}
+      ],
+      "player": [
+        {"label": "My club", "items": [
+          {"label": "My matches", "page": "player-home", "icon": "Home"},
+          {"label": "Fixtures", "page": "player-matches", "icon": "CalendarDays"},
+          {"label": "My availability", "page": "player-availability", "icon": "CircleCheck"},
+          {"label": "Squads", "page": "player-squads", "icon": "Users"},
+          {"label": "Scorecards", "page": "player-stats", "icon": "ClipboardList"},
+          {"label": "Players", "page": "player-players", "icon": "Shirt"},
+          {"label": "Ball by ball", "page": "player-balls", "icon": "Circle"},
+          {"label": "Notifications", "page": "player-inbox", "icon": "Bell", "badge": "unread"}
+        ]}
+      ],
+      "scorer": [
+        {"label": "Scoring", "items": [
+          {"label": "Live scoring", "page": "live-scoring", "icon": "Radio", "badge": {"entity": "Match", "states": ["LIVE"]}},
+          {"label": "Fixtures", "page": "scorer-matches", "icon": "CalendarDays"},
+          {"label": "Ball by ball", "page": "scorer-balls", "icon": "Circle"},
+          {"label": "Scorecards", "page": "scorer-scorecards", "icon": "ClipboardList"},
+          {"label": "Players", "page": "scorer-players", "icon": "Shirt"}
+        ]}
+      ],
+      "coach": [
+        {"label": "Coaching", "items": [
+          {"label": "Coach view", "page": "coach-home", "icon": "Binoculars"},
+          {"label": "Fixtures", "page": "coach-matches", "icon": "CalendarDays"},
+          {"label": "Availability", "page": "coach-availability", "icon": "CircleCheck"},
+          {"label": "Squads", "page": "coach-squads", "icon": "Users"},
+          {"label": "Players", "page": "coach-players", "icon": "Shirt"},
+          {"label": "Scorecards", "page": "coach-scorecards", "icon": "ClipboardList"},
+          {"label": "Ball by ball", "page": "coach-balls", "icon": "Circle"}
+        ]}
+      ]
+    },
+    "labels": {
+      "entities": {"PlayerProfile": {"name": "Player", "plural": "Players", "icon": "Shirt"}, "Match": {"name": "Match", "plural": "Fixtures", "icon": "CalendarDays"}, "Availability": {"name": "Availability", "plural": "Availability", "icon": "CircleCheck"}, "Selection": {"name": "Pick", "plural": "Squads", "icon": "Users"}, "Performance": {"name": "Scorecard line", "plural": "Scorecards", "icon": "ClipboardList"}, "Ball": {"name": "Ball", "plural": "Balls", "icon": "Circle"}},
+      "states": {"matchFlow": {
+        "SCHEDULED": {"text": "Scheduled", "tone": "muted", "icon": "CalendarClock"},
+        "SQUAD_NAMED": {"text": "Squad named", "tone": "info", "icon": "Users"},
+        "LIVE": {"text": "Live", "tone": "success", "icon": "Radio"},
+        "COMPLETED": {"text": "Completed", "tone": "neutral", "icon": "CircleCheck"},
+        "CANCELLED": {"text": "Cancelled", "tone": "danger", "icon": "Ban"}
+      }},
+      "enums": {
+        "Availability.answer": {"AVAILABLE": {"text": "Available", "icon": "Check"}, "MAYBE": {"text": "Maybe", "icon": "CircleHelp"}, "UNAVAILABLE": {"text": "Unavailable", "icon": "X"}},
+        "Match.format": {"T20": {"text": "T20"}, "OVERS_40": {"text": "40 overs"}, "OVERS_50": {"text": "50 overs"}, "FRIENDLY": {"text": "Friendly"}, "TWO_DAY": {"text": "Two-day"}}
+      }
+    },
+    "pages": [
+      {"id": "sign-in", "surface": "entry", "path": "/", "title": "Sign in", "layout": "auth", "view": [
+        {"el": "main", "class": "min-h-screen bg-background flex items-center justify-center px-6 py-12", "children": [
+          {"el": "div", "class": "w-full max-w-xl", "children": [
+            {"el": "section", "class": "mb-10", "children": [
+              {"el": "use", "view": "stumpsMark"},
+              {"el": "h1", "class": "text-display font-heading font-bold tracking-tight text-foreground mt-4", "text": "Saturday's XI starts here."},
+              {"el": "div", "class": "@creaseRule w-16 mt-4"},
+              {"el": "p", "class": "text-lede text-muted-foreground mt-4", "text": "Say if you can play, see who's picked, and keep every run on the book."}
+            ]},
+            {"el": "section", "class": "@squadSheetCard", "children": [
+              {"el": "h2", "class": "@inningsHeading mb-4", "text": "Sign in"},
+              {"el": "form", "action": {"auth": "signIn"}, "children": [
+                {"el": "field", "name": "email", "label": "Club email"},
+                {"el": "field", "name": "password", "label": "Password"},
+                {"el": "error"},
+                {"el": "button", "action": "submit", "class": "mt-4 w-full rounded-full bg-primary text-primary-foreground px-6 py-3 font-semibold", "text": "Walk out to the crease", "pendingText": "Signing in…"}
+              ]}
+            ]},
+            {"el": "section", "class": "mt-8 flex flex-wrap items-baseline gap-2", "children": [
+              {"el": "h2", "class": "text-base font-semibold text-foreground", "text": "New to the club?"},
+              {"el": "p", "class": "@scorerNote", "children": [
+                "Players can make their own account. ",
+                {"el": "a", "to": "join", "class": "font-semibold text-foreground underline underline-offset-4", "text": "Join the club"}
+              ]}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "join", "surface": "entry", "path": "/join", "title": "Join the club", "layout": "auth", "view": [
+        {"el": "main", "class": "mx-auto flex min-h-screen max-w-xl flex-col justify-center gap-8 px-6 py-12", "children": [
+          {"el": "div", "class": "flex items-end gap-4", "children": [
+            {"el": "use", "view": "stumpsMark"},
+            {"el": "h1", "class": "text-display font-heading font-bold tracking-tight", "text": "Get your name on the team sheet."}
+          ]},
+          {"el": "div", "class": "@creaseRule w-16"},
+          {"el": "p", "class": "text-lede text-muted-foreground", "text": "Make your player profile, then tell the captain which Saturdays you can play."},
+          {"el": "div", "class": "@squadSheetCard", "children": [
+            {"el": "form", "action": {"auth": "register"}, "submit": "Join the club", "onDone": {"to": "player-home"}}
+          ]},
+          {"el": "p", "class": "@scorerNote", "children": [
+            "Already a member? ",
+            {"el": "a", "to": "sign-in", "class": "font-semibold text-foreground underline", "text": "Sign in"}
+          ]}
+        ]}
+      ]},
+      {"id": "captain-dashboard", "surface": "captain", "path": "/captain", "title": "Club overview", "roles": "CAPTAIN", "layout": "wide", "view": [
+        {"el": "section", "class": "flex flex-col gap-3 pb-6", "children": [
+          {"el": "h1", "class": "font-heading text-title font-bold tracking-tight text-foreground self-start pb-1 @creaseRule", "text": "Club overview"},
+          {"el": "commandPalette", "variant": "spotlight", "placeholder": "Find a fixture, an opponent or a player…", "class": "@searchCrease w-full"},
+          {"el": "div", "class": "flex flex-wrap gap-4 text-sm", "children": [
+            {"el": "a", "to": "captain-matches", "class": "font-medium text-muted-foreground hover:text-foreground", "children": [
+              {"el": "icon", "icon": "CalendarDays", "class": "mr-1 inline h-4 w-4"},
+              "All fixtures"
+            ]},
+            {"el": "a", "to": "captain-players", "class": "font-medium text-muted-foreground hover:text-foreground", "children": [{"el": "icon", "icon": "Shirt", "class": "mr-1 inline h-4 w-4"}, "All players"]}
+          ]}
+        ]},
+        {"el": "section", "class": "grid gap-6 pb-8 lg:grid-cols-[2fr_1fr] lg:items-stretch", "label": "Next fixture", "children": [
+          {
+            "el": "each",
+            "as": "m",
+            "source": {"entity": "Match", "filter": {"state": ["SCHEDULED", "SQUAD_NAMED", "LIVE"]}, "range": {"days": 120}, "sort": "startsAt:asc", "limit": 1},
+            "live": 30,
+            "empty": [
+              {"el": "div", "class": "@squadSheetCard flex flex-col items-start gap-3", "children": [
+                {"el": "use", "view": "stumpsMark"},
+                {"el": "p", "class": "font-heading text-xl font-bold", "text": "No fixtures on the card yet."},
+                {"el": "p", "class": "@scorerNote", "text": "Add the next match and players can start saying whether they can play."},
+                {"el": "a", "to": "captain-match-new", "class": "font-semibold text-foreground underline underline-offset-4", "text": "Add a fixture"}
+              ]}
+            ],
+            "children": [
+              {"el": "article", "class": "@squadSheetCard flex h-full flex-col justify-between gap-6", "children": [
+                {"el": "div", "class": "flex flex-col gap-2", "children": [
+                  {"el": "p", "class": "@pinnedTag", "text": "Next fixture · {weekday:$m.startsAt} {date:$m.startsAt}, {time:$m.startsAt}"},
+                  {"el": "h2", "class": "font-heading text-display font-bold tracking-tight leading-none", "children": [
+                    {"el": "a", "to": {"page": "captain-match", "params": {"id": "$m.id"}}, "class": "hover:underline underline-offset-8", "text": "v {$m.opponent}"}
+                  ]},
+                  {"el": "p", "class": "text-muted-foreground", "text": "{$m.venue} · {$m.homeAway} · {$m.format}"},
+                  {"el": "div", "children": [{"el": "status", "value": "$m.state"}]}
+                ]},
+                {"el": "div", "class": "flex flex-wrap items-center justify-between gap-4", "children": [
+                  {"el": "div", "class": "flex items-center gap-3", "children": [
+                    {"el": "use", "view": "overStrip"},
+                    {"el": "p", "class": "flex items-baseline gap-1", "children": [
+                      {"el": "span", "class": "@scoreFigure", "children": [
+                        {"el": "stat", "source": {"entity": "Availability", "filter": {"where": {"match": "$m.id"}}}}
+                      ]},
+                      {"el": "span", "class": "@scoreUnit", "text": "replies in"}
+                    ]}
+                  ]},
+                  {"el": "div", "class": "flex flex-wrap gap-2", "children": [
+                    {"el": "a", "when": {"$m.state": "SCHEDULED"}, "to": {"page": "captain-squad", "params": {"id": "$m.id"}}, "class": "ds-shape rounded-full bg-primary px-5 py-2 text-sm font-semibold text-primary-foreground", "text": "Pick the squad"},
+                    {"el": "button", "when": {"$m.state": "SCHEDULED"}, "action": {"transition": "matchFlow.nameSquad", "record": "$m"}, "class": "ds-shape rounded-full border border-border px-5 py-2 text-sm font-semibold", "text": "Publish squad", "pendingText": "Publishing…"},
+                    {"el": "a", "to": {"page": "captain-match", "params": {"id": "$m.id"}}, "class": "ds-shape rounded-full border border-border px-5 py-2 text-sm font-semibold", "text": "Open match"}
+                  ]}
+                ]}
+              ]}
+            ]
+          },
+          {"el": "aside", "class": "flex flex-col justify-center gap-2 rounded-3xl bg-muted p-5", "children": [
+            {"el": "p", "class": "@scorerNote", "text": "The season so far"},
+            {"el": "figures", "variant": "lead", "items": [
+              {"label": "Fixtures on the card", "entity": "Match", "state": ["SCHEDULED", "SQUAD_NAMED"], "to": "captain-matches"},
+              {"label": "Live now", "entity": "Match", "state": ["LIVE"]},
+              {"label": "Played", "entity": "Match", "state": ["COMPLETED"]}
+            ]}
+          ]}
+        ]},
+        {"el": "div", "class": "grid gap-8 lg:grid-cols-[3fr_2fr]", "children": [
+          {"el": "section", "class": "flex flex-col gap-3", "children": [
+            {"el": "div", "class": "flex items-end justify-between gap-4", "children": [
+              {"el": "h2", "class": "@inningsHeading", "text": "Matches by state"},
+              {"el": "div", "class": "flex gap-4 text-sm", "children": [
+                {"el": "a", "to": "captain-matches", "class": "font-medium text-muted-foreground hover:text-foreground", "text": "All fixtures"},
+                {"el": "a", "to": "captain-match-new", "class": "font-semibold text-foreground", "children": [{"el": "icon", "icon": "Plus", "class": "mr-1 inline h-4 w-4"}, "New fixture"]}
+              ]}
+            ]},
+            {
+              "el": "board",
+              "source": {"entity": "Match", "filter": {"state": ["SCHEDULED", "SQUAD_NAMED", "LIVE"]}, "sort": "startsAt:asc"},
+              "columns": ["SCHEDULED", "SQUAD_NAMED", "LIVE"],
+              "as": "b",
+              "title": "v {$b.opponent}",
+              "subtitle": "{date:$b.startsAt} · {$b.venue}",
+              "meta": "{$b.format} · {$b.homeAway}",
+              "to": {"page": "captain-match", "params": {"id": "$b.id"}},
+              "add": "captain-match-new",
+              "live": 30
+            }
+          ]},
+          {"el": "aside", "class": "flex flex-col gap-8", "children": [
+            {"el": "section", "class": "flex flex-col gap-3", "children": [
+              {"el": "h2", "class": "@inningsHeading", "text": "Still needing a squad"},
+              {
+                "el": "each",
+                "tag": "div",
+                "class": "flex flex-col gap-2",
+                "as": "s",
+                "source": {"entity": "Match", "filter": {"state": ["SCHEDULED"]}, "range": {"days": 120}, "sort": "startsAt:asc", "limit": 8},
+                "live": 30,
+                "empty": [
+                  {"el": "emptyState", "icon": "Users", "title": "Every upcoming squad is named", "text": "New fixtures will show here until you publish their squad.", "action": {"label": "Add a fixture", "to": "captain-match-new"}}
+                ],
+                "children": [
+                  {"el": "div", "class": "@fixtureRow", "children": [
+                    {"el": "time", "class": "w-16 shrink-0 text-sm font-semibold tabular-nums", "text": "{date:$s.startsAt}"},
+                    {"el": "div", "class": "min-w-0 flex-1", "children": [
+                      {"el": "a", "to": {"page": "captain-match", "params": {"id": "$s.id"}}, "class": "font-heading font-bold hover:underline", "text": "v {$s.opponent}"},
+                      {"el": "p", "class": "@scorerNote truncate", "text": "{$s.venue}"}
+                    ]},
+                    {"el": "a", "to": {"page": "captain-squad", "params": {"id": "$s.id"}}, "class": "ds-shape shrink-0 rounded-full bg-foreground px-4 py-1.5 text-sm font-semibold text-background", "text": "Pick squad"}
+                  ]}
+                ]
+              }
+            ]},
+            {"el": "section", "class": "flex flex-col gap-3", "children": [
+              {
+                "el": "each",
+                "as": "n",
+                "source": {"entity": "Match", "filter": {"state": ["SCHEDULED", "SQUAD_NAMED", "LIVE"]}, "range": {"days": 120}, "sort": "startsAt:asc", "limit": 1},
+                "empty": [
+                  {"el": "h2", "class": "@inningsHeading", "text": "Yet to reply"},
+                  {"el": "p", "class": "@scorerNote", "text": "Once a fixture is on the card, players who haven't answered show here."}
+                ],
+                "children": [
+                  {"el": "div", "class": "flex items-end justify-between gap-4", "children": [
+                    {"el": "h2", "class": "@inningsHeading", "text": "Yet to reply"},
+                    {"el": "a", "to": "captain-availability", "class": "text-sm font-medium text-muted-foreground hover:text-foreground", "text": "All availability"}
+                  ]},
+                  {
+                    "el": "each",
+                    "tag": "div",
+                    "class": "flex flex-col gap-2",
+                    "as": "p",
+                    "source": {"entity": "PlayerProfile", "sort": "displayName:asc", "limit": 60},
+                    "empty": [
+                      {"el": "emptyState", "icon": "Shirt", "title": "No players yet", "text": "Players appear here once they join the club."}
+                    ],
+                    "children": [
+                      {
+                        "el": "each",
+                        "as": "a",
+                        "source": {"entity": "Availability", "filter": {"where": {"match": "$n.id", "player": "$p.id"}}, "limit": 1},
+                        "empty": [
+                          {"el": "div", "class": "@fixtureRow", "children": [
+                            {"el": "avatar", "name": "{$p.displayName}", "size": "sm", "variant": "rounded"},
+                            {"el": "div", "class": "min-w-0 flex-1", "children": [
+                              {"el": "a", "to": {"page": "captain-player", "params": {"id": "$p.id"}}, "class": "font-heading font-bold hover:underline", "text": "{$p.displayName}"},
+                              {"el": "p", "class": "@scorerNote truncate", "text": "{$p.playingRole} · {$p.email}"}
+                            ]},
+                            {"el": "a", "when": {"$p.phone": {"isNull": false}}, "href": "tel:{$p.phone}", "class": "shrink-0 text-sm font-medium tabular-nums text-muted-foreground hover:text-foreground", "text": "{$p.phone}"}
+                          ]}
+                        ],
+                        "children": [{"el": "span", "class": "sr-only", "text": "{$p.displayName} has replied"}]
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "captain-matches", "surface": "captain", "path": "/captain/matches", "title": "Fixtures", "roles": "CAPTAIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Every fixture, past and to come.", "actions": [{"label": "New match", "to": "captain-match-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Match",
+          "search": true,
+          "sort": "startsAt:desc",
+          "rowLink": {"page": "captain-match"},
+          "empty": "No fixtures yet. Add the first match to start collecting availability.",
+          "facets": ["format", "homeAway"]
+        }}
+      ]},
+      {"id": "captain-match-new", "surface": "captain", "path": "/captain/matches/new", "title": "New fixture", "roles": "CAPTAIN", "layout": "narrow", "view": [
+        {"el": "band", "tone": "surface", "pad": "sm", "width": "narrow", "class": "rounded-xl", "children": [
+          {"el": "pageHeader", "back": {"to": "captain-matches", "label": "Fixtures"}, "lead": "Set up a match and players can start saying if they're available."},
+          {"el": "block", "block": {
+            "type": "form",
+            "entity": "Match",
+            "mode": "create",
+            "fields": ["opponent", "venue", "startsAt", "format", "homeAway", "result", "report"],
+            "onSuccess": {"page": "captain-matches"}
+          }}
+        ]}
+      ]},
+      {"id": "captain-match", "surface": "captain", "path": "/captain/matches/[id]", "title": "{$page.m.opponent} · {$page.m.reference}", "roles": "CAPTAIN", "layout": "wide", "load": {"m": {"entity": "Match", "by": {"id": "$param.id"}, "live": 10}}, "view": [
+        {
+          "el": "pageHeader",
+          "back": {"to": "captain-matches", "label": "All fixtures"},
+          "eyebrow": "{$page.m.reference} · {$page.m.format} · {$page.m.homeAway}",
+          "title": "v {$page.m.opponent}",
+          "lead": "{$page.m.venue} · {weekday:$page.m.startsAt} {date:$page.m.startsAt}, {time:$page.m.startsAt}",
+          "actions": [
+            {"label": "Edit fixture", "to": {"page": "captain-match-edit", "params": {"id": "$page.m.id"}}, "icon": "Pencil", "variant": "outline"}
+          ],
+          "children": [{"el": "div", "children": [{"el": "status", "value": "$page.m.state", "size": "lg"}]}]
+        },
+        {"el": "div", "class": "@creaseRule w-24 mb-8"},
+        {"el": "div", "class": "grid gap-8 lg:grid-cols-12", "children": [
+          {"el": "section", "class": "lg:col-span-7", "label": "Match history", "children": [
+            {"el": "h2", "class": "@inningsHeading mb-5", "text": "Match history"},
+            {"el": "ol", "class": "@timelineSpine space-y-5", "children": [
+              {"el": "li", "class": "@stepCard", "children": [
+                {"el": "div", "class": "flex items-center justify-between gap-3", "children": [
+                  {"el": "strong", "class": "font-heading text-lg", "text": "Scheduled"},
+                  {"el": "time", "class": "@scorerNote", "text": "Starts {datetime:$page.m.startsAt}"}
+                ]},
+                {"el": "p", "class": "@scorerNote mt-1", "text": "{$page.m.format} at {$page.m.venue}, {$page.m.homeAway}."},
+                {"el": "div", "class": "mt-3 flex flex-wrap gap-2", "when": {"$page.m.state": ["SCHEDULED", "SQUAD_NAMED"]}, "children": [
+                  {"el": "button", "class": "text-sm font-medium text-muted-foreground underline underline-offset-4 hover:text-foreground", "action": {"transition": "matchFlow.cancel", "record": "$page.m"}, "text": "Cancel match", "pendingText": "Cancelling…"}
+                ]}
+              ]},
+              {"el": "li", "class": "@stepCard", "children": [
+                {"el": "div", "class": "flex items-center justify-between gap-3", "children": [
+                  {"el": "strong", "class": "font-heading text-lg", "text": "Availability in"},
+                  {"el": "use", "view": "overStrip"}
+                ]},
+                {"el": "p", "class": "mt-2 flex items-baseline gap-2", "children": [
+                  {"el": "span", "class": "@scoreFigure", "children": [
+                    {"el": "stat", "source": {"entity": "Availability", "filter": {"where": {"match": "$page.m"}}}}
+                  ]},
+                  {"el": "span", "class": "@scoreUnit", "text": "replies so far, of which"},
+                  {"el": "span", "class": "font-semibold text-accent tabular-nums", "children": [
+                    {"el": "stat", "source": {
+                      "entity": "Availability",
+                      "filter": {"where": {"match": "$page.m", "answer": "AVAILABLE"}}
+                    }}
+                  ]},
+                  {"el": "span", "class": "@scoreUnit", "text": "available"}
+                ]}
+              ]},
+              {"el": "li", "class": "@stepCard", "children": [
+                {"el": "div", "class": "flex items-center justify-between gap-3", "children": [
+                  {"el": "strong", "class": "font-heading text-lg", "text": "Squad named"},
+                  {"el": "time", "class": "@scorerNote", "when": {"$page.m.squadNamedAt": {"isNull": false}}, "text": "{datetime:$page.m.squadNamedAt}"}
+                ]},
+                {"el": "p", "class": "@scorerNote mt-1", "when": {"$page.m.state": "SCHEDULED"}, "text": "Pick the XI and reserves, then publish: every player is told the squad is out."},
+                {"el": "div", "class": "mt-3 flex flex-wrap items-center gap-3", "children": [
+                  {"el": "a", "class": "text-sm font-medium underline underline-offset-4", "when": {"$page.m.state": ["SCHEDULED", "SQUAD_NAMED"]}, "to": {"page": "captain-squad", "params": {"id": "$page.m.id"}}, "text": "Pick the squad"},
+                  {"el": "button", "action": {"transition": "matchFlow.nameSquad", "record": "$page.m"}, "text": "Publish squad", "pendingText": "Publishing…"}
+                ]}
+              ]},
+              {"el": "li", "class": "@stepCard", "children": [
+                {"el": "div", "class": "flex items-center justify-between gap-3", "children": [
+                  {"el": "strong", "class": "font-heading text-lg", "text": "Live"},
+                  {"el": "time", "class": "@scorerNote", "when": {"$page.m.liveAt": {"isNull": false}}, "text": "Started {datetime:$page.m.liveAt}"}
+                ]},
+                {"el": "p", "class": "@pinnedTag mt-1", "when": {"$page.m.state": "LIVE"}, "text": "Being scored now"},
+                {"el": "div", "class": "mt-3 flex flex-wrap items-center gap-3", "children": [
+                  {"el": "button", "action": {"transition": "matchFlow.startMatch", "record": "$page.m"}, "text": "Start scoring", "pendingText": "Starting…"},
+                  {"el": "a", "class": "text-sm font-medium underline underline-offset-4", "when": {"$page.m.state": ["LIVE", "COMPLETED"]}, "to": "captain-balls", "text": "Ball by ball"}
+                ]}
+              ]},
+              {"el": "li", "class": "@stepCard", "when": {"not": {"$page.m.state": "CANCELLED"}}, "children": [
+                {"el": "div", "class": "flex items-center justify-between gap-3", "children": [
+                  {"el": "strong", "class": "font-heading text-lg", "text": "Completed"},
+                  {"el": "time", "class": "@scorerNote", "when": {"$page.m.completedAt": {"isNull": false}}, "text": "{datetime:$page.m.completedAt}"}
+                ]},
+                {"el": "p", "class": "@scorerNote mt-1", "when": {"all": [{"$page.m.state": "LIVE"}, {"$page.m.result": {"isNull": true}}]}, "text": "Record the result on the fixture first, then complete the match."},
+                {"el": "div", "class": "mt-3 flex flex-wrap items-center gap-3", "children": [
+                  {"el": "a", "class": "text-sm font-medium underline underline-offset-4", "when": {"$page.m.state": "LIVE"}, "to": {"page": "captain-match-edit", "params": {"id": "$page.m.id"}}, "text": "Record the result"},
+                  {"el": "button", "action": {"transition": "matchFlow.complete", "record": "$page.m"}, "text": "Complete match", "pendingText": "Completing…"}
+                ]}
+              ]},
+              {"el": "li", "class": "@stepCard", "when": {"$page.m.state": "CANCELLED"}, "children": [
+                {"el": "div", "class": "flex items-center justify-between gap-3", "children": [
+                  {"el": "strong", "class": "font-heading text-lg", "text": "Cancelled"},
+                  {"el": "time", "class": "@scorerNote", "when": {"$page.m.cancelledAt": {"isNull": false}}, "text": "{datetime:$page.m.cancelledAt}"}
+                ]},
+                {"el": "p", "class": "mt-1 text-sm", "when": {"$page.m.stateNote": {"isNull": false}}, "text": "“{$page.m.stateNote}”"}
+              ]}
+            ]}
+          ]},
+          {"el": "aside", "class": "lg:col-span-5", "label": "Availability replies", "children": [
+            {"el": "div", "class": "@squadSheetCard", "children": [
+              {"el": "div", "class": "flex items-baseline justify-between gap-3 mb-3", "children": [
+                {"el": "h2", "class": "font-heading text-xl font-bold", "text": "Availability replies"},
+                {"el": "a", "class": "text-sm text-muted-foreground hover:text-foreground", "to": "captain-availability", "text": "All answers"}
+              ]},
+              {
+                "el": "each",
+                "tag": "ul",
+                "class": "divide-y divide-border",
+                "source": {"entity": "Availability", "filter": {"where": {"match": "$page.m"}}, "sort": "answer:asc", "limit": 50},
+                "as": "a",
+                "live": 20,
+                "empty": [
+                  {"el": "emptyState", "icon": "CircleCheck", "title": "No replies yet", "text": "Players answer from their own match page. Give them a nudge in the group chat."}
+                ],
+                "children": [
+                  {"el": "li", "class": "flex items-start justify-between gap-3 py-2.5", "children": [
+                    {"el": "div", "children": [
+                      {"el": "a", "class": "font-medium hover:underline", "to": {"page": "captain-player", "params": {"id": "$a.player.id"}}, "text": "{$a.player.displayName}"},
+                      {"el": "p", "class": "@scorerNote", "when": {"$a.note": {"isNull": false}}, "text": "{$a.note}"}
+                    ]},
+                    {"el": "span", "class": "@answerChip shrink-0", "classIf": [{"when": {"$a.answer": "AVAILABLE"}, "class": "border-accent text-accent"}], "text": "{$a.answer}"}
+                  ]}
+                ]
+              }
+            ]}
+          ]}
+        ]},
+        {"el": "section", "class": "mt-12 grid gap-6 lg:grid-cols-12", "label": "Playing XI and reserves", "children": [
+          {"el": "div", "class": "lg:col-span-4", "children": [
+            {"el": "h2", "class": "@inningsHeading", "text": "Playing XI"},
+            {"el": "p", "class": "@scorerNote mt-2", "text": "In batting order, with reserves after."},
+            {"el": "div", "class": "mt-4 flex flex-col gap-2", "children": [
+              {"el": "a", "class": "text-sm font-medium underline underline-offset-4", "when": {"$page.m.state": ["SCHEDULED", "SQUAD_NAMED"]}, "to": {"page": "captain-squad", "params": {"id": "$page.m.id"}}, "text": "Change the squad"},
+              {"el": "a", "class": "text-sm text-muted-foreground hover:text-foreground", "to": "captain-selections", "text": "Every squad"}
+            ]}
+          ]},
+          {"el": "div", "class": "lg:col-span-8 @squadSheetCard", "children": [
+            {
+              "el": "each",
+              "tag": "ol",
+              "class": "space-y-1",
+              "source": {"entity": "Selection", "filter": {"where": {"match": "$page.m", "place": "PLAYING_XI"}}, "sort": "battingOrder:asc", "limit": 20},
+              "as": "s",
+              "empty": [
+                {"el": "emptyState", "icon": "Users", "title": "No one picked yet", "text": "Open the squad sheet to choose the XI from who is available.", "action": {
+                  "label": "Pick the squad",
+                  "to": {"page": "captain-squad", "params": {"id": "$page.m.id"}}
+                }}
+              ],
+              "children": [
+                {"el": "li", "class": "flex items-center gap-4 rounded-xl px-2 py-2 hover:bg-muted", "children": [
+                  {"el": "span", "class": "@ballDot", "text": "{$s.battingOrder}"},
+                  {"el": "a", "class": "font-heading text-lg font-bold hover:underline", "to": {"page": "captain-player", "params": {"id": "$s.player.id"}}, "text": "{$s.player.displayName}"},
+                  {"el": "span", "class": "@pinnedTag ml-auto", "when": {"$s.captaincy": {"isNull": false}}, "text": "{$s.captaincy}"}
+                ]}
+              ]
+            },
+            {"el": "h3", "class": "mt-5 mb-2 border-t border-border pt-4 text-sm font-semibold text-muted-foreground", "text": "Reserves"},
+            {
+              "el": "each",
+              "tag": "ul",
+              "class": "flex flex-wrap gap-2",
+              "source": {"entity": "Selection", "filter": {"where": {"match": "$page.m", "place": "RESERVE"}}, "sort": "battingOrder:asc", "limit": 20},
+              "as": "r",
+              "empty": [{"el": "p", "class": "@scorerNote", "text": "No reserves named."}],
+              "children": [
+                {"el": "li", "class": "@answerChip", "children": [
+                  {"el": "a", "to": {"page": "captain-player", "params": {"id": "$r.player.id"}}, "text": "{$r.player.displayName}"}
+                ]}
+              ]
+            }
+          ]}
+        ]},
+        {"el": "section", "class": "mt-12", "label": "Scorecards", "children": [
+          {"el": "div", "class": "mb-4 flex flex-wrap items-end justify-between gap-3", "children": [
+            {"el": "h2", "class": "@inningsHeading", "text": "Scorecards"},
+            {"el": "div", "class": "flex gap-4 text-sm", "children": [
+              {"el": "a", "class": "font-medium underline underline-offset-4", "to": "captain-scorecard-new", "text": "Add a scorecard line"},
+              {"el": "a", "class": "text-muted-foreground hover:text-foreground", "to": "captain-scorecards", "text": "All scorecards"},
+              {"el": "a", "class": "text-muted-foreground hover:text-foreground", "to": "captain-balls", "text": "Ball by ball"}
+            ]}
+          ]},
+          {
+            "el": "dataTable",
+            "source": {"entity": "Performance", "filter": {"where": {"match": "$page.m"}}, "limit": 30},
+            "as": "p",
+            "caption": "Scorecards for this match",
+            "columns": [
+              {"label": "Player", "value": "{$p.player.displayName}"},
+              {"label": "Runs", "value": "{$p.runs}", "align": "end"},
+              {"label": "Balls", "value": "{$p.ballsFaced}", "align": "end", "hide": "sm"},
+              {"label": "Wickets", "value": "{$p.wickets}", "align": "end"},
+              {"label": "Overs", "value": "{decimal:$p.oversBowled}", "align": "end", "hide": "sm"},
+              {"label": "Conceded", "value": "{$p.runsConceded}", "align": "end", "hide": "md"},
+              {"label": "Catches", "value": "{$p.catches}", "align": "end"}
+            ],
+            "empty": "No scorecard lines yet. Add each player's figures once the match is played."
+          }
+        ]},
+        {"el": "band", "tone": "surface", "pad": "md", "class": "mt-12 rounded-3xl", "label": "Result and report", "children": [
+          {"el": "div", "class": "grid gap-6 md:grid-cols-12", "children": [
+            {"el": "div", "class": "md:col-span-4", "children": [
+              {"el": "p", "class": "@scoreUnit", "text": "Result"},
+              {"el": "p", "class": "@scoreFigure mt-2", "when": {"$page.m.result": {"isNull": false}}, "text": "{$page.m.result}"},
+              {"el": "p", "class": "@scorerNote mt-2", "when": {"$page.m.result": {"isNull": true}}, "text": "Not recorded yet."},
+              {"el": "a", "class": "mt-4 inline-block text-sm font-medium underline underline-offset-4", "to": {"page": "captain-match-edit", "params": {"id": "$page.m.id"}}, "text": "Edit result and report"}
+            ]},
+            {"el": "div", "class": "md:col-span-8", "children": [
+              {"el": "h2", "class": "font-heading text-xl font-bold mb-2", "text": "Match report"},
+              {"el": "prose", "when": {"$page.m.report": {"isNull": false}}, "value": "{$page.m.report}", "clamp": 8, "variant": "compact"},
+              {"el": "p", "class": "@scorerNote", "when": {"$page.m.report": {"isNull": true}}, "text": "No report written. A few lines on the day help the club remember it."}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "captain-match-edit", "surface": "captain", "path": "/captain/matches/[id]/edit", "title": "Edit fixture", "roles": "CAPTAIN", "layout": "narrow", "load": {"r": {"entity": "Match", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "band", "tone": "surface", "pad": "sm", "width": "narrow", "class": "rounded-xl", "children": [
+          {"el": "pageHeader", "back": {"to": "captain-matches", "label": "Fixtures"}, "lead": "Change the details, result or report of this match."},
+          {"el": "block", "block": {
+            "type": "form",
+            "entity": "Match",
+            "mode": "edit",
+            "record": "r",
+            "fields": ["opponent", "venue", "startsAt", "format", "homeAway", "result", "report"],
+            "onSuccess": {"page": "captain-matches"}
+          }}
+        ]}
+      ]},
+      {"id": "captain-squad", "surface": "captain", "path": "/captain/matches/[id]/squad", "title": "Pick the squad", "roles": "CAPTAIN", "layout": "wide", "load": {"m": {"entity": "Match", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": {"page": "captain-match", "params": {"id": "$page.m.id"}}, "label": "Back to the match"}, "eyebrow": "Squad for {$page.m.opponent}", "title": "Pick the squad", "lead": "{$page.m.venue} · {datetime:$page.m.startsAt} · {$page.m.format} · {$page.m.homeAway}", "children": [
+          {"el": "div", "children": [{"el": "status", "value": "$page.m.state"}]}
+        ]},
+        {"el": "div", "class": "@creaseRule w-16 mb-6"},
+        {"el": "div", "class": "grid gap-6 lg:grid-cols-12", "children": [
+          {"el": "section", "class": "lg:col-span-5 space-y-3", "children": [
+            {"el": "h2", "class": "@inningsHeading", "text": "Players and their answers"},
+            {"el": "p", "class": "@scorerNote", "children": [
+              "Replies for this match. Players with no reply aren't listed here: see ",
+              {"el": "a", "to": "captain-availability", "class": "underline", "text": "all availability"},
+              "."
+            ]},
+            {
+              "el": "each",
+              "tag": "div",
+              "class": "space-y-2",
+              "source": {"entity": "Availability", "filter": {"where": {"match": "$page.m.id"}}, "sort": "answer:asc", "limit": 60},
+              "as": "a",
+              "live": 20,
+              "empty": [
+                {"el": "emptyState", "icon": "CircleCheck", "title": "No replies yet", "text": "Players haven't answered for this match. You can still pick from the club list below."}
+              ],
+              "children": [
+                {"el": "div", "class": "@fixtureRow", "children": [
+                  {"el": "div", "class": "flex-1 min-w-0", "children": [
+                    {"el": "a", "to": {"page": "captain-player", "params": {"id": "$a.player"}}, "class": "font-heading font-bold", "text": "{$a.player}"},
+                    {"el": "p", "class": "@scorerNote", "when": {"$a.note": {"isNull": false}}, "text": "{$a.note}"}
+                  ]},
+                  {"el": "span", "class": "@answerChip", "text": "{$a.answer}"}
+                ]}
+              ]
+            }
+          ]},
+          {"el": "section", "class": "lg:col-span-7 space-y-6", "children": [
+            {"el": "div", "class": "@squadSheetCard", "children": [
+              {"el": "h2", "class": "@inningsHeading mb-3", "text": "Add a pick"},
+              {"el": "form", "create": "Selection", "columns": 2, "initial": {"match": "$page.m.id"}, "fields": ["match", "player", "place", {"name": "battingOrder", "hint": "1 to 11, Playing XI only"}, "captaincy"], "submit": "Add to squad", "onDone": {
+                "toast": "Added to the squad"
+              }}
+            ]},
+            {"el": "div", "class": "space-y-3", "children": [
+              {"el": "h2", "class": "@inningsHeading", "text": "Picked squad"},
+              {
+                "el": "dataTable",
+                "source": {"entity": "Selection", "filter": {"where": {"match": "$page.m.id"}}, "sort": "battingOrder:asc", "limit": 30},
+                "as": "s",
+                "caption": "Picked squad",
+                "columns": [
+                  {"label": "Bat", "value": "{$s.battingOrder}", "align": "end", "edit": "battingOrder"},
+                  {"label": "Player", "value": "{$s.player}"},
+                  {"label": "Place", "value": "{$s.place}", "edit": "place"},
+                  {"label": "Duty", "value": "{$s.captaincy}", "edit": "captaincy"}
+                ],
+                "rowActions": ["delete"],
+                "empty": "No one picked yet. Add players with the form above."
+              }
+            ]},
+            {"el": "div", "class": "@stepCard flex flex-wrap items-center justify-between gap-3", "when": {"$page.m.state": "SCHEDULED"}, "children": [
+              {"el": "div", "children": [
+                {"el": "p", "class": "font-heading font-bold", "text": "Publish squad"},
+                {"el": "p", "class": "@scorerNote", "text": "Needs at least one pick. Every player is told the squad is named."}
+              ]},
+              {"el": "button", "action": {"transition": "matchFlow.nameSquad", "record": "$page.m"}, "text": "Publish squad", "pendingText": "Publishing…", "unavailable": "disable", "onDone": {"to": {"page": "captain-match", "params": {"id": "$page.m.id"}}}}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "captain-availability", "surface": "captain", "path": "/captain/availability", "title": "Availability", "roles": "CAPTAIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Who has said they can play, who maybe, who can't."},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Availability",
+          "search": true,
+          "empty": "Nobody has replied yet. Replies appear here as players answer.",
+          "facets": ["answer"]
+        }}
+      ]},
+      {"id": "captain-selections", "surface": "captain", "path": "/captain/squads", "title": "Squads", "roles": "CAPTAIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "The squad for every match."},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Selection",
+          "search": false,
+          "empty": "No squads picked yet. Open a fixture and pick the squad.",
+          "facets": ["place", "captaincy"]
+        }}
+      ]},
+      {"id": "captain-players", "surface": "captain", "path": "/captain/players", "title": "Players", "roles": "CAPTAIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Everyone in the club and their season so far."},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "PlayerProfile",
+          "search": true,
+          "rowLink": {"page": "captain-player"},
+          "empty": "No players yet. Players join themselves from the sign-in page.",
+          "facets": ["playingRole", "battingStyle"]
+        }}
+      ]},
+      {"id": "captain-player", "surface": "captain", "path": "/captain/players/[id]", "title": "Player", "roles": "CAPTAIN", "layout": "wide", "load": {"r": {"entity": "PlayerProfile", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "captain-players", "label": "Players"}, "title": "{$page.r.displayName}", "lead": "A player's profile, form and history."},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "block", "block": {"type": "record", "record": "r"}},
+          {"el": "block", "block": {
+            "type": "related",
+            "record": "r",
+            "include": "performances",
+            "columns": ["match", "runs", "wickets", "catches"],
+            "title": "Performances"
+          }},
+          {"el": "block", "block": {
+            "type": "related",
+            "record": "r",
+            "include": "availabilities",
+            "columns": ["match", "answer"],
+            "title": "Availabilities"
+          }},
+          {"el": "block", "block": {
+            "type": "related",
+            "record": "r",
+            "include": "selections",
+            "columns": ["match", "place", "battingOrder"],
+            "title": "Selections"
+          }}
+        ]}
+      ]},
+      {"id": "captain-scorecards", "surface": "captain", "path": "/captain/scorecards", "title": "Scorecards", "roles": "CAPTAIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "How every player did, match by match.", "actions": [{"label": "New performance", "to": "captain-scorecard-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Performance",
+          "search": false,
+          "empty": "No scorecards yet. Add them once a match is played."
+        }}
+      ]},
+      {"id": "captain-scorecard-new", "surface": "captain", "path": "/captain/scorecards/new", "title": "Add scorecard line", "roles": "CAPTAIN", "layout": "narrow", "view": [
+        {"el": "band", "tone": "surface", "pad": "sm", "width": "narrow", "class": "rounded-xl", "children": [
+          {"el": "pageHeader", "back": {"to": "captain-scorecards", "label": "Scorecards"}, "lead": "Enter how one player did in one match."},
+          {"el": "block", "block": {
+            "type": "form",
+            "entity": "Performance",
+            "mode": "create",
+            "fields": ["match", "player", "runs", "ballsFaced", "wickets", "oversBowled", "runsConceded", "catches"],
+            "onSuccess": {"page": "captain-scorecards"}
+          }}
+        ]}
+      ]},
+      {"id": "captain-balls", "surface": "captain", "path": "/captain/balls", "title": "Ball by ball", "roles": "CAPTAIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Each delivery, in the order it was bowled."},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Ball",
+          "search": true,
+          "empty": "No balls scored yet. They appear once the scorer starts a match.",
+          "facets": ["extraType", "dismissal"]
+        }}
+      ]},
+      {"id": "captain-people", "surface": "captain", "path": "/captain/people", "title": "People", "roles": "CAPTAIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "Club accounts", "title": "People", "lead": "Invite a scorer or coach by email, and see who has joined the club."},
+        {"el": "section", "class": "grid gap-8 lg:grid-cols-12", "children": [
+          {"el": "div", "class": "lg:col-span-4", "children": [
+            {"el": "h2", "class": "@inningsHeading @creaseRule pb-2 mb-3", "text": "Invite a scorer or coach"},
+            {"el": "p", "class": "@scorerNote", "text": "They get an emailed link to choose a password. Players join on their own from the sign-up page."}
+          ]},
+          {"el": "div", "class": "lg:col-span-8 @squadSheetCard", "children": [{"el": "userAdmin", "variant": "table"}]}
+        ]},
+        {"el": "section", "class": "mt-10 grid gap-8 lg:grid-cols-12", "children": [
+          {"el": "div", "class": "lg:col-span-4", "children": [
+            {"el": "h2", "class": "@inningsHeading @creaseRule pb-2 mb-3", "text": "Who has joined"},
+            {"el": "p", "class": "@scorerNote", "text": "Every club player with a profile, by name."},
+            {"el": "a", "class": "@pinnedTag", "to": "captain-players", "text": "Open the full players list"}
+          ]},
+          {"el": "div", "class": "lg:col-span-8", "children": [
+            {
+              "el": "dataTable",
+              "source": {"entity": "PlayerProfile", "sort": "displayName:asc"},
+              "as": "p",
+              "columns": [
+                {"label": "Name", "value": "{$p.displayName}", "sort": "displayName"},
+                {"label": "Email", "value": "{$p.email}", "hide": "sm"},
+                {"label": "Phone", "value": "{$p.phone}", "hide": "md"},
+                {"label": "Playing role", "value": "{$p.playingRole}"}
+              ],
+              "to": {"page": "captain-player", "params": {"id": "$p.id"}},
+              "search": true,
+              "empty": "No players have joined yet. Share the sign-up page so they can join."
+            }
+          ]}
+        ]}
+      ]},
+      {"id": "captain-settings", "surface": "captain", "path": "/captain/settings", "title": "Account settings", "roles": "CAPTAIN", "layout": "narrow", "view": [
+        {"el": "pageHeader", "title": "Account settings", "lead": "Your sign-in, two-step protection and the devices on the club captain's account."},
+        {"el": "div", "class": "@creaseRule w-16 mb-6"},
+        {"el": "accountSettings", "variant": "stacked", "sections": ["profile", "security"]},
+        {"el": "section", "class": "mt-8", "children": [
+          {"el": "h2", "class": "@inningsHeading mb-3", "text": "Signed-in devices"},
+          {"el": "p", "class": "@scorerNote mb-4", "text": "Sign out any phone or laptop you don't recognise."},
+          {"el": "sessions", "variant": "list"}
+        ]},
+        {"el": "section", "class": "mt-8", "children": [{"el": "accountSettings", "variant": "stacked", "sections": ["data"]}]}
+      ]},
+      {"id": "player-home", "surface": "player", "path": "/me", "title": "My matches", "roles": "PLAYER", "layout": "wide", "load": {"me": {"principal": "PlayerProfile"}}, "view": [
+        {"el": "header", "class": "mb-8", "children": [
+          {"el": "h1", "class": "font-heading text-title font-bold tracking-tight inline-block pb-1 @creaseRule", "text": "Morning, {$user.firstName}."},
+          {"el": "p", "class": "mt-2 @scorerNote", "text": "Your fixtures, your replies and your season so far."}
+        ]},
+        {"el": "section", "class": "grid gap-4 md:grid-cols-[10rem_1fr] py-6", "children": [
+          {"el": "div", "children": [
+            {"el": "p", "class": "@scoreUnit", "text": "01"},
+            {"el": "h2", "class": "font-heading text-lg font-bold", "text": "Find a match or player"}
+          ]},
+          {"el": "div", "class": "space-y-3", "children": [
+            {"el": "commandPalette", "variant": "spotlight", "placeholder": "Search Riverside CC, Oakfield Park, Malik Khan…", "class": "@searchCrease w-full"},
+            {"el": "p", "class": "@scorerNote", "children": [
+              "Or browse ",
+              {"el": "a", "to": "player-matches", "class": "underline font-medium text-foreground", "text": "every fixture"},
+              " and ",
+              {"el": "a", "to": "player-players", "class": "underline font-medium text-foreground", "text": "the club's players"},
+              "."
+            ]}
+          ]}
+        ]},
+        {"el": "section", "class": "grid gap-4 md:grid-cols-[10rem_1fr] py-6", "children": [
+          {"el": "div", "class": "space-y-2", "children": [
+            {"el": "p", "class": "@scoreUnit", "text": "02"},
+            {"el": "h2", "class": "font-heading text-lg font-bold", "text": "Waiting for your answer"},
+            {"el": "use", "view": "overStrip"}
+          ]},
+          {
+            "el": "each",
+            "tag": "div",
+            "class": "space-y-3",
+            "source": {"entity": "Match", "filter": {"state": ["SCHEDULED", "SQUAD_NAMED"]}, "range": {"days": 60}, "sort": "startsAt:asc", "limit": 10},
+            "as": "m",
+            "empty": [
+              {"el": "emptyState", "icon": "CalendarDays", "title": "No fixtures in the next two months", "text": "When the captain adds one, it lands here for your reply.", "action": {"label": "See all fixtures", "to": "player-matches"}}
+            ],
+            "children": [
+              {"el": "div", "class": "@stepCard flex flex-col gap-3 md:flex-row md:items-center md:justify-between", "children": [
+                {"el": "a", "to": {"page": "player-match", "params": {"id": "$m.id"}}, "class": "flex items-center gap-4 min-w-0", "children": [
+                  {"el": "span", "class": "block w-14 shrink-0 text-center", "children": [
+                    {"el": "span", "class": "block font-heading text-2xl font-bold tabular-nums leading-none", "text": "{day:$m.startsAt}"},
+                    {"el": "span", "class": "block @scoreUnit", "text": "{month:$m.startsAt}"}
+                  ]},
+                  {"el": "span", "class": "min-w-0", "children": [
+                    {"el": "strong", "class": "block font-heading text-lg font-bold truncate", "text": "{$m.opponent}"},
+                    {"el": "span", "class": "block @scorerNote", "text": "{$m.venue} · {$m.homeAway} · {$m.format} · {time:$m.startsAt}"}
+                  ]}
+                ]},
+                {
+                  "el": "each",
+                  "source": {"entity": "Availability", "filter": {"where": {"match": "$m.id"}}, "limit": 1},
+                  "as": "a",
+                  "empty": [
+                    {"el": "form", "create": "Availability", "initial": {"match": "$m"}, "fields": ["match", {"name": "answer", "type": "pills", "label": "Can you play?"}], "submit": "Send reply", "onDone": {"toast": "Reply sent for {$m.opponent}"}}
+                  ],
+                  "children": [
+                    {"el": "div", "class": "flex items-center gap-3", "children": [
+                      {"el": "span", "class": "@answerChip bg-foreground text-background", "text": "{$a.answer}"},
+                      {"el": "a", "to": {"page": "player-answer", "params": {"id": "$m.id"}}, "class": "text-sm underline text-muted-foreground", "text": "Change"}
+                    ]}
+                  ]
+                }
+              ]}
+            ]
+          }
+        ]},
+        {"el": "section", "class": "grid gap-4 md:grid-cols-[10rem_1fr] py-6", "children": [
+          {"el": "div", "children": [
+            {"el": "p", "class": "@scoreUnit", "text": "03"},
+            {"el": "h2", "class": "font-heading text-lg font-bold", "text": "My selections"},
+            {"el": "a", "to": "player-squads", "class": "text-sm underline text-muted-foreground", "text": "All squads"}
+          ]},
+          {
+            "el": "each",
+            "tag": "ul",
+            "class": "divide-y divide-border",
+            "source": {"entity": "Selection", "filter": {"where": {"player": "$page.me.id"}}, "sort": "createdAt:desc", "limit": 6},
+            "as": "s",
+            "empty": [
+              {"el": "li", "children": [
+                {"el": "p", "class": "@scorerNote py-3", "text": "You haven't been picked yet. Reply to the fixtures above so the captain knows you're free."}
+              ]}
+            ],
+            "children": [
+              {"el": "li", "children": [
+                {"el": "a", "to": {"page": "player-match", "params": {"id": "$s.match.id"}}, "class": "flex items-center justify-between gap-4 py-3 hover:bg-muted rounded-xl px-2", "children": [
+                  {"el": "span", "class": "font-medium", "text": "{$s.match}"},
+                  {"el": "span", "class": "flex items-center gap-3 text-sm", "children": [
+                    {"el": "span", "class": "@pinnedTag", "text": "{$s.place}"},
+                    {"el": "span", "class": "@ballDot", "when": {"$s.battingOrder": {"isNull": false}}, "text": "{$s.battingOrder}"},
+                    {"el": "span", "class": "text-muted-foreground", "when": {"$s.captaincy": {"isNull": false}}, "text": "{$s.captaincy}"}
+                  ]}
+                ]}
+              ]}
+            ]
+          }
+        ]},
+        {"el": "band", "tone": "surface", "pad": "md", "children": [
+          {"el": "section", "class": "grid gap-4 md:grid-cols-[10rem_1fr]", "children": [
+            {"el": "div", "children": [
+              {"el": "p", "class": "@scoreUnit", "text": "04"},
+              {"el": "h2", "class": "font-heading text-lg font-bold", "text": "My season"}
+            ]},
+            {"el": "div", "children": [
+              {"el": "dl", "class": "flex flex-wrap items-end gap-x-12 gap-y-6", "children": [
+                {"el": "div", "children": [
+                  {"el": "dt", "class": "@scoreUnit", "text": "Runs"},
+                  {"el": "dd", "class": "font-heading text-display font-bold tabular-nums leading-none", "text": "{number:$page.me.totalRuns}"}
+                ]},
+                {"el": "div", "children": [
+                  {"el": "dt", "class": "@scoreUnit", "text": "Wickets"},
+                  {"el": "dd", "class": "font-heading text-display font-bold tabular-nums leading-none", "text": "{number:$page.me.totalWickets}"}
+                ]},
+                {"el": "div", "children": [
+                  {"el": "dt", "class": "@scoreUnit", "text": "Matches"},
+                  {"el": "dd", "class": "@scoreFigure", "text": "{number:$page.me.matchesPlayed}"}
+                ]}
+              ]},
+              {"el": "p", "class": "mt-4 @scorerNote", "children": [
+                {"el": "a", "to": "player-stats", "class": "underline", "text": "Match-by-match scorecards"},
+                " · ",
+                {"el": "a", "to": "player-profile", "class": "underline", "text": "Edit your playing role and styles"}
+              ]}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "player-matches", "surface": "player", "path": "/me/matches", "title": "Fixtures", "roles": "PLAYER", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Fixtures", "lead": "Every match this season. Open one to see the squad or tell the captain if you can play."},
+        {"el": "div", "class": "@creaseRule w-16 mb-6"},
+        {
+          "el": "dataTable",
+          "caption": "All matches",
+          "source": {"entity": "Match", "sort": "startsAt:desc"},
+          "as": "m",
+          "search": true,
+          "filters": ["state", "homeAway"],
+          "columns": [
+            {"label": "Date", "value": "{date:$m.startsAt}", "sort": "startsAt"},
+            {"label": "Opponent", "value": "{$m.opponent}"},
+            {"label": "Venue", "value": "{$m.venue}", "hide": "md"},
+            {"label": "Home or away", "value": "{$m.homeAway}", "hide": "sm"},
+            {"label": "Format", "value": "{$m.format}", "hide": "md"},
+            {"label": "Result", "value": "{$m.result}"},
+            {"label": "State", "status": "$m.state"}
+          ],
+          "to": {"page": "player-match", "params": {"id": "$m.id"}},
+          "pageSize": 25,
+          "empty": "No fixtures match these filters. Clear them to see the whole season."
+        }
+      ]},
+      {"id": "player-match", "surface": "player", "path": "/me/matches/[id]", "title": "{$page.m.opponent}", "roles": "PLAYER", "layout": "wide", "load": {"m": {"entity": "Match", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "player-matches", "label": "All fixtures"}, "eyebrow": "{$page.m.reference} · {$page.m.format}", "title": "v {$page.m.opponent}", "lead": "{$page.m.venue} · {$page.m.homeAway} · {weekday:$page.m.startsAt} {datetime:$page.m.startsAt}", "children": [
+          {"el": "div", "children": [{"el": "status", "value": "$page.m.state", "audience": "customer", "size": "md"}]}
+        ]},
+        {"el": "div", "class": "@creaseRule w-24 mb-6"},
+        {"el": "div", "class": "grid gap-8 lg:grid-cols-12", "children": [
+          {"el": "div", "class": "lg:col-span-8 @timelineSpine space-y-8", "children": [
+            {"el": "section", "class": "relative", "children": [
+              {"el": "span", "class": "absolute -left-[33px] top-4 @ballDot bg-background"},
+              {"el": "div", "class": "@stepCard flex flex-wrap items-center justify-between gap-4", "children": [
+                {"el": "div", "children": [
+                  {"el": "h2", "class": "@inningsHeading", "text": "Your answer"},
+                  {
+                    "el": "each",
+                    "source": {"entity": "Availability", "filter": {"where": {"match": "$page.m"}}, "limit": 1},
+                    "as": "a",
+                    "children": [
+                      {"el": "p", "class": "mt-2 font-heading text-xl font-bold", "text": "{$a.answer}"},
+                      {"el": "p", "class": "@scorerNote", "when": {"$a.note": {"isNull": false}}, "text": "“{$a.note}”"}
+                    ],
+                    "empty": [
+                      {"el": "p", "class": "@scorerNote mt-1", "text": "You haven't told the captain whether you can play yet."}
+                    ]
+                  }
+                ]},
+                {"el": "a", "when": {"$page.m.state": ["SCHEDULED", "SQUAD_NAMED"]}, "to": {"page": "player-answer", "params": {"id": "$page.m.id"}}, "class": "ds-shape inline-flex items-center gap-2 rounded-full bg-foreground px-5 py-2 text-sm font-semibold text-background", "children": [{"el": "icon", "icon": "CircleCheck"}, "Give or change my answer"]}
+              ]}
+            ]},
+            {"el": "section", "class": "relative", "children": [
+              {"el": "span", "class": "absolute -left-[33px] top-4 @ballDot bg-background"},
+              {"el": "div", "class": "@squadSheetCard", "children": [
+                {"el": "div", "class": "flex items-baseline justify-between gap-3", "children": [
+                  {"el": "h2", "class": "@inningsHeading", "text": "The squad"},
+                  {"el": "span", "class": "@pinnedTag", "when": {"$page.m.squadNamedAt": {"isNull": false}}, "text": "Named {date:$page.m.squadNamedAt}"}
+                ]},
+                {"el": "p", "class": "@scorerNote mt-1", "when": {"$page.m.state": "SCHEDULED"}, "text": "The captain hasn't published the squad yet. You'll get a notification when it's named."},
+                {"el": "h3", "class": "mt-4 text-sm font-semibold", "text": "Playing XI"},
+                {
+                  "el": "each",
+                  "tag": "ol",
+                  "class": "mt-2 divide-y divide-border",
+                  "source": {"entity": "Selection", "filter": {"where": {"match": "$page.m", "place": "PLAYING_XI"}}, "sort": "battingOrder:asc", "limit": 20},
+                  "as": "s",
+                  "children": [
+                    {"el": "li", "class": "flex items-center gap-3 py-2", "children": [
+                      {"el": "span", "class": "@ballDot", "text": "{$s.battingOrder}"},
+                      {"el": "span", "class": "font-medium", "text": "{$s.player}"},
+                      {"el": "span", "class": "@pinnedTag ml-auto", "when": {"$s.captaincy": {"isNull": false}}, "text": "{$s.captaincy}"}
+                    ]}
+                  ],
+                  "empty": [{"el": "p", "class": "@scorerNote", "text": "No one picked yet."}]
+                },
+                {"el": "h3", "class": "mt-5 text-sm font-semibold", "text": "Reserves"},
+                {"el": "each", "tag": "ul", "class": "mt-2 flex flex-wrap gap-2", "source": {"entity": "Selection", "filter": {"where": {"match": "$page.m", "place": "RESERVE"}}, "limit": 20}, "as": "r", "children": [{"el": "li", "class": "@answerChip", "text": "{$r.player}"}], "empty": [
+                  {"el": "p", "class": "@scorerNote", "text": "No reserves named."}
+                ]}
+              ]}
+            ]},
+            {"el": "section", "class": "relative", "children": [
+              {"el": "span", "class": "absolute -left-[33px] top-4 @ballDot bg-background"},
+              {"el": "div", "class": "@stepCard", "children": [
+                {"el": "h2", "class": "@inningsHeading mb-3", "text": "Scorecards"},
+                {"el": "dataTable", "when": {"$page.m.state": "COMPLETED"}, "source": {"entity": "Performance", "filter": {"where": {"match": "$page.m"}}, "sort": "runs:desc", "limit": 30}, "as": "p", "caption": "Scorecards v {$page.m.opponent}", "empty": "No scorecard lines entered for this match yet.", "columns": [
+                  {"label": "Player", "value": "{$p.player}"},
+                  {"label": "Runs", "value": "{$p.runs}", "align": "end"},
+                  {"label": "Balls", "value": "{$p.ballsFaced}", "align": "end", "hide": "sm"},
+                  {"label": "Wkts", "value": "{$p.wickets}", "align": "end"},
+                  {"label": "Overs", "value": "{decimal:$p.oversBowled}", "align": "end", "hide": "sm"},
+                  {"label": "Conceded", "value": "{$p.runsConceded}", "align": "end", "hide": "md"},
+                  {"label": "Catches", "value": "{$p.catches}", "align": "end"}
+                ]},
+                {"el": "p", "class": "@scorerNote", "when": {"$page.m.state": ["SCHEDULED", "SQUAD_NAMED", "LIVE"]}, "text": "Runs, wickets and catches appear here once the match is completed."},
+                {"el": "p", "class": "@scorerNote", "when": {"$page.m.state": "CANCELLED"}, "text": "This match was cancelled, so there are no scorecards."}
+              ]}
+            ]},
+            {"el": "section", "class": "relative", "when": {"$page.m.state": "COMPLETED"}, "children": [
+              {"el": "span", "class": "absolute -left-[33px] top-4 @ballDot bg-foreground"},
+              {"el": "div", "class": "@stepCard", "children": [
+                {"el": "h2", "class": "@inningsHeading mb-2", "text": "Match report"},
+                {"el": "prose", "when": {"$page.m.report": {"isNull": false}}, "value": "{$page.m.report}", "variant": "compact"},
+                {"el": "p", "class": "@scorerNote", "when": {"$page.m.report": {"isNull": true}}, "text": "The captain hasn't written the report yet."}
+              ]}
+            ]}
+          ]},
+          {"el": "aside", "class": "lg:col-span-4 space-y-4", "children": [
+            {"el": "div", "class": "@squadSheetCard", "children": [
+              {"el": "p", "class": "@scoreUnit", "text": "Result"},
+              {"el": "p", "class": "@scoreFigure mt-1", "when": {"$page.m.result": {"isNull": false}}, "text": "{$page.m.result}"},
+              {"el": "p", "class": "@scorerNote mt-1", "when": {"$page.m.result": {"isNull": true}}, "text": "Not played yet"},
+              {"el": "div", "class": "mt-4", "children": [{"el": "use", "view": "overStrip"}]}
+            ]},
+            {"el": "facts", "record": "$page.m", "fields": ["startsAt", "venue", "format", "homeAway"]},
+            {"el": "p", "class": "@scorerNote", "when": {"$page.m.state": "CANCELLED"}, "text": "Cancelled: {$page.m.stateNote}"}
+          ]}
+        ]}
+      ]},
+      {"id": "player-answer", "surface": "player", "path": "/me/matches/[id]/answer", "title": "Can you play?", "roles": "PLAYER", "layout": "narrow", "load": {"m": {"entity": "Match", "by": {"id": "$param.id"}}}, "view": [
+        {
+          "el": "pageHeader",
+          "back": {"to": {"page": "player-match", "params": {"id": "$page.m.id"}}, "label": "Back to the match"},
+          "title": "Can you play?",
+          "lead": "Your answer goes straight to the captain before the squad is picked."
+        },
+        {"el": "section", "class": "@stepCard mt-2", "children": [
+          {"el": "p", "class": "@scorerNote", "text": "{$page.m.homeAway} · {$page.m.format}"},
+          {"el": "h2", "class": "@inningsHeading", "text": "v {$page.m.opponent}"},
+          {"el": "p", "class": "@creaseRule pb-2 w-fit", "text": "{$page.m.venue} · {datetime:$page.m.startsAt}"}
+        ]},
+        {"el": "band", "tone": "surface", "pad": "md", "class": "@formBand mt-6 rounded-3xl", "children": [
+          {"el": "div", "class": "@squadSheetCard", "children": [
+            {"el": "h2", "class": "font-heading text-xl font-bold mb-3", "text": "Are you available?"},
+            {
+              "el": "each",
+              "source": {"entity": "Availability", "filter": {"where": {"match": "$page.m.id"}}, "limit": 1},
+              "as": "a",
+              "empty": [
+                {
+                  "el": "form",
+                  "create": "Availability",
+                  "initial": {"match": "$page.m.id"},
+                  "fields": [
+                    "match",
+                    {"name": "answer", "type": "pills", "label": "Your answer"},
+                    {"name": "note", "label": "Note for the captain", "placeholder": "Can only play after 2pm…"}
+                  ],
+                  "submit": "Send my answer",
+                  "onDone": {"to": {"page": "player-match", "params": {"id": "$page.m.id"}}, "toast": "Answer sent to the captain"}
+                }
+              ],
+              "children": [
+                {"el": "p", "class": "@scorerNote mb-3", "text": "You answered {$a.answer}. Change it below and save."},
+                {
+                  "el": "form",
+                  "edit": "$a",
+                  "fields": [
+                    {"name": "answer", "type": "pills", "label": "Your answer"},
+                    {"name": "note", "label": "Note for the captain"}
+                  ],
+                  "submit": "Update my answer",
+                  "onDone": {"to": {"page": "player-match", "params": {"id": "$page.m.id"}}, "toast": "Answer updated"}
+                }
+              ]
+            }
+          ]}
+        ]},
+        {"el": "a", "to": "player-availability", "class": "@scorerNote mt-4 inline-block underline", "text": "See all my answers"}
+      ]},
+      {"id": "player-availability", "surface": "player", "path": "/me/availability", "title": "My availability", "roles": "PLAYER", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "My availability", "lead": "Your answer for each match. Change one if your weekend changes, or withdraw it."},
+        {"el": "section", "class": "mt-6", "children": [
+          {"el": "h2", "class": "@inningsHeading @creaseRule inline-block pb-1", "text": "My answers"},
+          {
+            "el": "each",
+            "tag": "div",
+            "class": "mt-4 flex flex-col gap-3",
+            "source": {"entity": "Availability", "sort": "createdAt:desc", "limit": 50},
+            "as": "a",
+            "live": 30,
+            "children": [
+              {"el": "div", "class": "@fixtureRow", "children": [
+                {"el": "a", "class": "flex-1 min-w-0", "to": {"page": "player-match", "params": {"id": "$a.match.id"}}, "children": [
+                  {"el": "span", "class": "block font-heading font-bold", "text": "{$a.match}"},
+                  {"el": "span", "class": "@scorerNote block", "text": "{$a.note}"}
+                ]},
+                {"el": "span", "class": "@answerChip", "text": "{$a.answer}"},
+                {"el": "a", "class": "text-sm font-medium underline", "to": {"page": "player-answer", "params": {"id": "$a.match.id"}}, "text": "Change"},
+                {"el": "rowActions", "record": "$a", "delete": true}
+              ]}
+            ],
+            "empty": [
+              {"el": "emptyState", "icon": "CircleCheck", "title": "You haven't answered for any match yet", "text": "Pick a fixture below and tell the captain if you can play.", "action": {"label": "See fixtures", "to": "player-matches"}}
+            ]
+          }
+        ]},
+        {"el": "band", "tone": "surface", "pad": "md", "children": [
+          {"el": "h2", "class": "@inningsHeading", "text": "Still to answer"},
+          {"el": "p", "class": "@scorerNote mt-1", "text": "Coming fixtures. Open one and say whether you can play."},
+          {
+            "el": "each",
+            "tag": "div",
+            "class": "mt-4 flex flex-col gap-3",
+            "source": {"entity": "Match", "filter": {"state": ["SCHEDULED", "SQUAD_NAMED"]}, "range": {"days": 60}, "sort": "startsAt:asc", "limit": 20},
+            "as": "m",
+            "children": [
+              {"el": "a", "class": "@fixtureRow", "to": {"page": "player-answer", "params": {"id": "$m.id"}}, "children": [
+                {"el": "time", "class": "text-sm font-semibold tabular-nums w-24", "text": "{date:$m.startsAt}"},
+                {"el": "span", "class": "flex-1 font-heading font-bold", "text": "{$m.opponent}"},
+                {"el": "span", "class": "@scorerNote", "text": "{$m.venue} · {$m.homeAway}"},
+                {"el": "span", "class": "@pinnedTag", "text": "Answer"}
+              ]}
+            ],
+            "empty": [
+              {"el": "emptyState", "icon": "CalendarDays", "title": "No fixtures coming up", "text": "When the captain adds a match it will appear here.", "action": {"label": "All fixtures", "to": "player-matches"}}
+            ]
+          }
+        ]}
+      ]},
+      {"id": "player-squads", "surface": "player", "path": "/me/squads", "title": "Squads", "roles": "PLAYER", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Squads", "lead": "Who the captain has picked for each match, in batting order.", "actions": [
+          {"label": "Club players", "to": "player-players", "icon": "Shirt", "variant": "outline"}
+        ]},
+        {"el": "div", "class": "@creaseRule w-16 mb-6"},
+        {
+          "el": "dataTable",
+          "caption": "Squads",
+          "source": {"entity": "Selection", "sort": "battingOrder:asc"},
+          "as": "s",
+          "filters": ["place"],
+          "columns": [
+            {"label": "Match", "value": "{$s.match}"},
+            {"label": "Player", "value": "{$s.player}"},
+            {"label": "Place", "value": "{$s.place}"},
+            {"label": "Bats", "value": "{$s.battingOrder}", "align": "end"},
+            {"label": "Duty", "value": "{$s.captaincy}", "hide": "sm"}
+          ],
+          "to": {"page": "player-match", "params": {"id": "$s.match.id"}},
+          "pageSize": 25,
+          "empty": "No squads named yet. Check back once the captain publishes the XI."
+        }
+      ]},
+      {"id": "player-stats", "surface": "player", "path": "/me/scorecards", "title": "Scorecards", "layout": "wide", "query": {"match": "string"}, "view": [
+        {"el": "pageHeader", "title": "Scorecards", "lead": "Runs, wickets and catches for every player, match by match."},
+        {"el": "div", "class": "grid gap-6 md:grid-cols-[14rem_1fr]", "children": [
+          {"el": "aside", "class": "flex flex-col gap-2", "children": [
+            {"el": "h2", "class": "text-sm font-semibold", "text": "Pick a match"},
+            {"el": "a", "to": "player-stats", "exact": true, "class": "@answerChip", "text": "Every match"},
+            {"el": "each", "tag": "div", "class": "flex flex-col gap-2", "source": {"entity": "Match", "filter": {"state": ["LIVE", "COMPLETED"]}, "sort": "startsAt:desc", "limit": 30}, "as": "m", "children": [
+              {"el": "a", "to": {"page": "player-stats", "query": {"match": "$m.id"}}, "class": "@answerChip", "classIf": [{"when": {"$query.match": "$m.id"}, "class": "bg-foreground text-background"}], "text": "{$m.opponent} · {date:$m.startsAt}"}
+            ]},
+            {"el": "a", "to": "player-matches", "class": "@scorerNote underline", "text": "All fixtures"}
+          ]},
+          {"el": "section", "children": [
+            {
+              "el": "dataTable",
+              "when": {"$query.match": {"isNull": true}},
+              "source": {"entity": "Performance", "sort": "createdAt:desc", "limit": 100},
+              "as": "p",
+              "caption": "Scorecards",
+              "columns": [
+                {"label": "Match", "value": "{$p.match.reference}"},
+                {"label": "Player", "value": "{$p.player.displayName}"},
+                {"label": "Runs", "value": "{$p.runs}", "align": "end"},
+                {"label": "Balls", "value": "{$p.ballsFaced}", "align": "end", "hide": "sm"},
+                {"label": "Wickets", "value": "{$p.wickets}", "align": "end"},
+                {"label": "Overs", "value": "{$p.oversBowled}", "align": "end", "hide": "md"},
+                {"label": "Conceded", "value": "{$p.runsConceded}", "align": "end", "hide": "md"},
+                {"label": "Catches", "value": "{$p.catches}", "align": "end"}
+              ],
+              "to": {"page": "player-match", "params": {"id": "$p.match.id"}},
+              "empty": "No scorecards yet: they appear once a match has been played and scored. Check the fixtures for what's coming up."
+            },
+            {
+              "el": "dataTable",
+              "when": {"$query.match": {"isNull": false}},
+              "source": {"entity": "Performance", "filter": {"where": {"match": "$query.match"}}, "sort": "runs:desc", "limit": 100},
+              "as": "p",
+              "caption": "Scorecards",
+              "columns": [
+                {"label": "Player", "value": "{$p.player.displayName}"},
+                {"label": "Runs", "value": "{$p.runs}", "align": "end"},
+                {"label": "Balls", "value": "{$p.ballsFaced}", "align": "end", "hide": "sm"},
+                {"label": "Wickets", "value": "{$p.wickets}", "align": "end"},
+                {"label": "Overs", "value": "{$p.oversBowled}", "align": "end", "hide": "md"},
+                {"label": "Conceded", "value": "{$p.runsConceded}", "align": "end", "hide": "md"},
+                {"label": "Catches", "value": "{$p.catches}", "align": "end"}
+              ],
+              "to": {"page": "player-match", "params": {"id": "$p.match.id"}},
+              "empty": "No scorecard lines for this match yet. Pick another match, or see every match."
+            }
+          ]}
+        ]}
+      ]},
+      {"id": "player-players", "surface": "player", "path": "/me/players", "title": "Players", "roles": "PLAYER", "layout": "wide", "query": {"q": "string"}, "view": [
+        {"el": "pageHeader", "title": "Players", "lead": "Everyone in the club, with what they have scored and taken this season."},
+        {"el": "form", "action": {"query": "player-players"}, "initial": {"q": "$query.q"}, "class": "@searchCrease flex items-center gap-3 mb-6", "children": [
+          {"el": "icon", "icon": "Search"},
+          {"el": "input", "name": "q", "placeholder": "Find a player by name", "class": "flex-1 bg-transparent outline-none"},
+          {"el": "button", "action": "submit", "text": "Search"}
+        ]},
+        {
+          "el": "dataTable",
+          "source": {"entity": "PlayerProfile", "sort": "displayName:asc", "query": {"q": "$query.q"}},
+          "as": "p",
+          "caption": "Club players",
+          "columns": [
+            {"label": "Player", "value": "{$p.displayName}", "sort": "displayName"},
+            {"label": "Role", "value": "{$p.playingRole}"},
+            {"label": "Batting", "value": "{$p.battingStyle}", "hide": "md"},
+            {"label": "Bowling", "value": "{$p.bowlingStyle}", "hide": "md"},
+            {"label": "Matches", "value": "{$p.matchesPlayed}", "align": "end"},
+            {"label": "Runs", "value": "{$p.totalRuns}", "align": "end"},
+            {"label": "Wickets", "value": "{$p.totalWickets}", "align": "end"}
+          ],
+          "empty": "No player matches that name. Clear the search to see the whole club."
+        }
+      ]},
+      {"id": "player-balls", "surface": "player", "path": "/me/balls", "title": "Ball by ball", "layout": "wide", "query": {"match": "string", "innings": "int"}, "view": [
+        {"el": "pageHeader", "title": "Ball by ball", "lead": "Every delivery of a match, in the order it was bowled."},
+        {"el": "div", "class": "grid gap-6 md:grid-cols-[18rem_1fr]", "children": [
+          {"el": "aside", "class": "@stepCard h-fit", "children": [
+            {"el": "h2", "class": "font-heading text-lg font-bold mb-3", "text": "Pick a match"},
+            {"el": "each", "tag": "div", "class": "flex flex-col", "source": {"entity": "Match", "sort": "startsAt:desc", "limit": 30}, "as": "m", "children": [
+              {"el": "a", "to": {"page": "player-balls", "query": {"match": "$m.id"}}, "class": "@fixtureRow mb-2 text-sm", "classIf": [{"when": {"$query.match": "$m.id"}, "class": "bg-foreground text-background"}], "children": [
+                {"el": "span", "text": "{date:$m.startsAt}"},
+                {"el": "strong", "text": "{$m.opponent}"}
+              ]}
+            ]},
+            {"el": "a", "to": "player-matches", "class": "@scorerNote mt-4 block underline", "text": "Browse all fixtures"}
+          ]},
+          {"el": "section", "children": [
+            {"el": "h2", "class": "@inningsHeading @creaseRule pb-2 mb-4", "text": "Deliveries"},
+            {"el": "emptyState", "when": {"$query.match": {"isNull": true}}, "title": "Choose a match", "text": "Pick a fixture on the left to follow it ball by ball.", "action": {"label": "See fixtures", "to": "player-matches"}},
+            {
+              "el": "each",
+              "when": {"$query.match": {"isNull": false}},
+              "tag": "ol",
+              "class": "space-y-2",
+              "live": 15,
+              "source": {"entity": "Ball", "filter": {"where": {"match": "$query.match"}}, "sort": "overNumber:asc", "limit": 100},
+              "as": "b",
+              "empty": [
+                {"el": "div", "class": "text-center", "children": [
+                  {"el": "use", "view": "stumpsMark"},
+                  {"el": "emptyState", "title": "No deliveries yet", "text": "Balls appear here once the scorer starts this match.", "action": {"label": "Back to fixtures", "to": "player-matches"}}
+                ]}
+              ],
+              "children": [
+                {"el": "li", "class": "@fixtureRow", "children": [
+                  {"el": "span", "class": "@ballDot", "text": "{$b.totalRuns}"},
+                  {"el": "div", "class": "flex-1", "children": [
+                    {"el": "p", "class": "font-semibold", "text": "Inns {$b.innings} · Over {$b.overNumber}.{$b.ballInOver} — {$b.bowler.displayName} to {$b.batter.displayName}"},
+                    {"el": "p", "class": "@scorerNote", "text": "{$b.runsOffBat} off the bat · {$b.extras} extras {$b.extraType}"},
+                    {"el": "p", "class": "@scorerNote", "when": {"$b.commentary": {"isNull": false}}, "text": "{$b.commentary}"}
+                  ]},
+                  {"el": "strong", "class": "text-accent", "when": {"$b.wicket": true}, "text": "Wicket · {$b.dismissal}"},
+                  {"el": "a", "to": {"page": "player-match", "params": {"id": "$query.match"}}, "class": "@scorerNote underline", "text": "Match"}
+                ]}
+              ]
+            }
+          ]}
+        ]}
+      ]},
+      {"id": "player-profile", "surface": "player", "path": "/me/profile", "title": "Your profile", "roles": "PLAYER", "layout": "narrow", "load": {"me": {"principal": "PlayerProfile"}}, "view": [
+        {"el": "pageHeader", "title": "Your profile", "lead": "How the captain sees you when picking the side."},
+        {"el": "div", "class": "@formBand rounded-3xl px-4", "children": [
+          {"el": "div", "class": "@squadSheetCard max-w-xl mx-auto", "children": [
+            {
+              "el": "form",
+              "edit": "$page.me",
+              "fields": [
+                {"name": "displayName", "label": "Name", "hint": "About me: the name on the team sheet."},
+                {"name": "phone", "hint": "So the captain can reach you on match day."},
+                {"name": "playingRole", "label": "Playing role", "hint": "How I play: used for squad selection."},
+                "battingStyle",
+                "bowlingStyle"
+              ],
+              "submit": "Save profile",
+              "onDone": {"to": "player-home", "toast": "Profile saved"}
+            }
+          ]}
+        ]},
+        {"el": "p", "class": "@scorerNote mt-6 text-center", "children": [
+          "Password and email live in ",
+          {"el": "a", "to": "player-settings", "class": "underline", "text": "account settings"},
+          "."
+        ]}
+      ]},
+      {"id": "player-inbox", "surface": "player", "path": "/me/notifications", "title": "Notifications", "roles": "PLAYER", "layout": "wide", "view": [{"el": "pageHeader"}, {"el": "notificationCenter", "limit": 30}]},
+      {"id": "player-settings", "surface": "player", "path": "/me/settings", "title": "Account settings", "roles": "PLAYER", "layout": "narrow", "view": [
+        {"el": "pageHeader", "title": "Account settings", "lead": "Your sign-in, your devices and your account."},
+        {"el": "section", "class": "mt-6", "children": [
+          {"el": "h2", "class": "@inningsHeading @creaseRule inline-block pb-1", "text": "Password, email and two-step sign-in"},
+          {"el": "accountSettings", "variant": "stacked", "sections": ["profile", "security"], "class": "mt-4"}
+        ]},
+        {"el": "band", "tone": "surface", "pad": "md", "children": [
+          {"el": "h2", "class": "@inningsHeading", "text": "Signed-in devices"},
+          {"el": "sessions", "class": "mt-4"},
+          {"el": "accountSettings", "variant": "stacked", "sections": ["data"], "class": "mt-6"}
+        ]}
+      ]},
+      {"id": "live-scoring", "surface": "scorer", "path": "/scoring", "title": "Live scoring", "roles": "SCORER", "layout": "wide", "view": [
+        {"el": "div", "class": "@creaseRule pb-3 mb-4 flex flex-wrap items-end justify-between gap-4", "children": [
+          {"el": "h1", "class": "text-title font-heading font-bold tracking-tight", "text": "Live scoring"},
+          {"el": "div", "class": "flex items-baseline gap-2", "children": [
+            {"el": "stat", "class": "@scoreFigure", "source": {"entity": "Match", "filter": {"state": ["LIVE"]}}},
+            {"el": "span", "class": "@scoreUnit", "text": "matches live now"}
+          ]}
+        ]},
+        {"el": "commandPalette", "variant": "spotlight", "placeholder": "Find a match, a player or a ball…", "class": "@searchCrease w-full"},
+        {"el": "each", "source": {"entity": "Match", "filter": {"state": ["LIVE"]}, "sort": "startsAt:desc", "limit": 1}, "as": "lm", "live": 10, "children": [
+          {"el": "section", "class": "mt-8 grid gap-6 lg:grid-cols-5", "children": [
+            {"el": "div", "class": "lg:col-span-3 @formBand rounded-3xl px-4", "children": [
+              {"el": "div", "class": "@squadSheetCard", "children": [
+                {"el": "h2", "class": "@inningsHeading mb-1", "text": "Record a ball"},
+                {"el": "p", "class": "@scorerNote mb-4", "text": "Against {$lm.opponent}. Pick bowler and batter from the club's players."},
+                {"el": "form", "create": "Ball", "columns": 2, "initial": {"match": "$lm"}, "submit": "Record ball", "onDone": {"toast": "Ball recorded"}, "fields": [
+                  "match",
+                  "innings",
+                  "overNumber",
+                  "ballInOver",
+                  "batter",
+                  "bowler",
+                  "runsOffBat",
+                  "extras",
+                  "extraType",
+                  "wicket",
+                  {"name": "dismissal", "when": {"$form.wicket": true}},
+                  {"name": "commentary", "wide": true}
+                ]}
+              ]}
+            ]},
+            {"el": "div", "class": "lg:col-span-2 flex flex-col gap-6", "children": [
+              {"el": "div", "class": "@stepCard", "children": [
+                {"el": "h2", "class": "@inningsHeading mb-3", "text": "This over and the score"},
+                {"el": "div", "class": "flex items-baseline gap-2 mb-4", "children": [
+                  {"el": "stat", "class": "@scoreFigure", "source": {"entity": "Ball", "filter": {"where": {"match": "$lm"}}}, "metric": "sum.totalRuns"},
+                  {"el": "span", "class": "@scoreUnit", "text": "runs so far"}
+                ]},
+                {"el": "each", "tag": "div", "class": "@overStrip", "source": {"entity": "Ball", "filter": {"where": {"match": "$lm"}}, "sort": "createdAt:desc", "limit": 6}, "as": "b", "live": 10, "empty": [{"el": "p", "class": "@scorerNote", "text": "No balls yet. Record the first delivery."}], "children": [
+                  {"el": "span", "class": "@ballDot", "classIf": [{"when": {"$b.wicket": true}, "class": "bg-foreground text-background"}], "text": "{$b.totalRuns}"}
+                ]},
+                {"el": "a", "class": "@pinnedTag mt-4 inline-block", "to": "scorer-balls", "text": "Every ball of the match"}
+              ]},
+              {"el": "div", "class": "@stepCard", "children": [
+                {"el": "h2", "class": "@inningsHeading mb-1", "text": "Complete the match"},
+                {"el": "p", "class": "@scorerNote mb-3", "text": "Set the result first, then complete it."},
+                {"el": "form", "edit": "$lm", "fields": ["result"], "submit": "Save result"},
+                {"el": "div", "class": "mt-3 flex flex-wrap gap-3 items-center", "children": [
+                  {"el": "button", "action": {"transition": "matchFlow.complete", "record": "$lm"}, "text": "Complete match", "pendingText": "Completing…"},
+                  {"el": "a", "class": "@scorerNote underline", "to": "scorer-scorecard-new", "text": "Add scorecard lines"}
+                ]}
+              ]}
+            ]}
+          ]}
+        ]},
+        {"el": "section", "class": "mt-10", "children": [
+          {"el": "h2", "class": "@inningsHeading mb-3", "text": "Matches to score"},
+          {
+            "el": "each",
+            "tag": "div",
+            "class": "flex flex-col gap-3",
+            "source": {"entity": "Match", "filter": {"state": ["SQUAD_NAMED", "LIVE"]}, "sort": "startsAt:asc", "limit": 10},
+            "as": "m",
+            "live": 20,
+            "empty": [
+              {"el": "emptyState", "icon": "Radio", "title": "Nothing to score yet", "text": "A match shows here once the captain publishes its squad.", "action": {"label": "See all fixtures", "to": "scorer-matches"}}
+            ],
+            "children": [
+              {"el": "div", "class": "@fixtureRow", "children": [
+                {"el": "time", "class": "w-24 text-sm text-muted-foreground tabular-nums", "text": "{date:$m.startsAt}"},
+                {"el": "a", "class": "flex-1", "to": {"page": "scorer-match", "params": {"id": "$m.id"}}, "children": [
+                  {"el": "strong", "class": "font-heading text-lg", "text": "{$m.opponent}"},
+                  {"el": "span", "class": "@scorerNote block", "text": "{$m.reference} · {$m.venue} · {$m.format}"}
+                ]},
+                {"el": "div", "children": [{"el": "status", "value": "$m.state"}]},
+                {"el": "button", "action": {"transition": "matchFlow.startMatch", "record": "$m"}, "text": "Start scoring", "pendingText": "Starting…"}
+              ]}
+            ]
+          }
+        ]}
+      ]},
+      {"id": "scorer-matches", "surface": "scorer", "path": "/scoring/matches", "title": "Fixtures", "roles": "SCORER", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Every fixture and where it stands."},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Match",
+          "search": true,
+          "sort": "startsAt:desc",
+          "rowLink": {"page": "scorer-match"},
+          "empty": "No fixtures yet.",
+          "facets": ["format", "homeAway"]
+        }}
+      ]},
+      {"id": "scorer-match", "surface": "scorer", "path": "/scoring/matches/[id]", "title": "Match", "roles": "SCORER", "layout": "wide", "load": {"r": {"entity": "Match", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "scorer-matches", "label": "Fixtures"}, "title": "{$page.r.reference}", "lead": "The match, its squad and its scoring.", "children": [{"el": "status", "value": "$page.r.state", "size": "md"}]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "block", "block": {"type": "workflowActions", "record": "r", "workflow": "matchFlow"}},
+          {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]", "children": [
+            {"el": "div", "class": "grid min-w-0 content-start gap-10", "children": [
+              {"el": "block", "block": {"type": "timeline", "record": "r", "workflow": "matchFlow", "title": "History"}},
+              {"el": "block", "block": {
+                "type": "related",
+                "record": "r",
+                "include": "availabilities",
+                "columns": ["player", "answer", "note"],
+                "title": "Availabilities"
+              }},
+              {"el": "block", "block": {
+                "type": "related",
+                "record": "r",
+                "include": "selections",
+                "columns": ["player", "place", "battingOrder", "captaincy"],
+                "title": "Selections"
+              }},
+              {"el": "block", "block": {
+                "type": "related",
+                "record": "r",
+                "include": "performances",
+                "columns": ["player", "runs", "wickets", "catches"],
+                "title": "Performances"
+              }}
+            ]},
+            {"el": "div", "class": "grid min-w-0 content-start gap-8", "children": [{"el": "block", "block": {"type": "record", "record": "r"}}]}
+          ]}
+        ]}
+      ]},
+      {"id": "scorer-balls", "surface": "scorer", "path": "/scoring/balls", "title": "Ball by ball", "roles": "SCORER", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Every delivery you've scored, in order.", "actions": [{"label": "New ball", "to": "live-scoring", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Ball",
+          "search": true,
+          "empty": "No balls yet. Start scoring a live match.",
+          "facets": ["extraType", "dismissal"]
+        }}
+      ]},
+      {"id": "scorer-scorecards", "surface": "scorer", "path": "/scoring/scorecards", "title": "Scorecards", "roles": "SCORER", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "The final figures for each player in each match.", "actions": [{"label": "New performance", "to": "scorer-scorecard-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Performance",
+          "search": false,
+          "empty": "No scorecards yet. Add them after a match."
+        }}
+      ]},
+      {"id": "scorer-scorecard-new", "surface": "scorer", "path": "/scoring/scorecards/new", "title": "Add scorecard line", "roles": "SCORER", "layout": "narrow", "view": [
+        {"el": "band", "tone": "surface", "pad": "sm", "width": "narrow", "class": "rounded-xl", "children": [
+          {"el": "pageHeader", "back": {"to": "scorer-scorecards", "label": "Scorecards"}, "lead": "Enter one player's final figures."},
+          {"el": "block", "block": {
+            "type": "form",
+            "entity": "Performance",
+            "mode": "create",
+            "fields": ["match", "player", "runs", "ballsFaced", "wickets", "oversBowled", "runsConceded", "catches"],
+            "onSuccess": {"page": "scorer-scorecards"}
+          }}
+        ]}
+      ]},
+      {"id": "scorer-players", "surface": "scorer", "path": "/scoring/players", "title": "Players", "roles": "SCORER", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "The club's players."},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "PlayerProfile",
+          "search": true,
+          "empty": "No players yet.",
+          "facets": ["playingRole", "battingStyle"]
+        }}
+      ]},
+      {"id": "scorer-settings", "surface": "scorer", "path": "/scoring/settings", "title": "Account settings", "roles": "SCORER", "layout": "narrow", "view": [
+        {"el": "pageHeader", "title": "Account settings", "lead": "Your sign-in details for the scorebook."},
+        {"el": "section", "class": "mt-6", "children": [
+          {"el": "h2", "class": "@inningsHeading @creaseRule pb-1 mb-4", "text": "Password, email and two-step sign-in"},
+          {"el": "accountSettings", "variant": "stacked", "sections": ["profile", "security"]}
+        ]},
+        {"el": "section", "class": "mt-10", "children": [
+          {"el": "h2", "class": "@inningsHeading @creaseRule pb-1 mb-4", "text": "Signed-in devices"},
+          {"el": "p", "class": "@scorerNote mb-3", "text": "Sign out a laptop or phone you left at the ground."},
+          {"el": "sessions", "variant": "list"},
+          {"el": "accountSettings", "variant": "stacked", "sections": ["data"], "class": "mt-6"}
+        ]}
+      ]},
+      {"id": "coach-home", "surface": "coach", "path": "/coach", "title": "Coach view", "roles": "COACH", "layout": "wide", "view": [
+        {"el": "commandPalette", "variant": "spotlight", "placeholder": "Find a match, a player or a scorecard…", "class": "@searchCrease w-full mb-6"},
+        {"el": "div", "class": "grid gap-6 lg:grid-cols-12 items-end mb-8", "children": [
+          {"el": "div", "class": "lg:col-span-5 @creaseRule pb-2", "children": [{"el": "h1", "class": "@inningsHeading text-title", "text": "Coach view"}]},
+          {"el": "figures", "variant": "lead", "class": "lg:col-span-7", "items": [
+            {"label": "fixtures still waiting for a squad", "entity": "Match", "state": ["SCHEDULED"], "to": "coach-matches"},
+            {"label": "squads named", "entity": "Match", "state": ["SQUAD_NAMED"], "to": "coach-squads"},
+            {"label": "matches live now", "entity": "Match", "state": ["LIVE"]}
+          ]}
+        ]},
+        {"el": "section", "class": "mb-8", "children": [
+          {"el": "h2", "class": "font-heading text-xl font-bold mb-3", "text": "Upcoming matches"},
+          {
+            "el": "each",
+            "tag": "ul",
+            "class": "grid gap-3",
+            "source": {"entity": "Match", "filter": {"state": ["SCHEDULED", "SQUAD_NAMED", "LIVE"]}, "sort": "startsAt:asc", "limit": 6},
+            "as": "m",
+            "live": 60,
+            "empty": [
+              {"el": "div", "class": "flex flex-col items-center gap-3 py-6", "children": [
+                {"el": "use", "view": "stumpsMark"},
+                {"el": "emptyState", "title": "No fixtures coming up", "text": "Once the captain adds the next match it shows here with its squad and replies.", "action": {"label": "See past fixtures", "to": "coach-matches"}}
+              ]}
+            ],
+            "children": [
+              {"el": "li", "children": [
+                {"el": "a", "to": {"page": "coach-match", "params": {"id": "$m.id"}}, "class": "@fixtureRow", "children": [
+                  {"el": "time", "class": "w-20 shrink-0 text-sm font-semibold tabular-nums", "text": "{date:$m.startsAt}"},
+                  {"el": "span", "class": "flex-1 min-w-0", "children": [
+                    {"el": "strong", "class": "font-heading text-lg font-bold block truncate", "text": "{$m.opponent}"},
+                    {"el": "small", "class": "@scorerNote", "text": "{$m.venue} · {$m.format} · {time:$m.startsAt}"}
+                  ]},
+                  {"el": "span", "class": "hidden sm:inline-flex items-center gap-2", "children": [
+                    {"el": "use", "view": "overStrip"},
+                    {"el": "span", "class": "@scoreUnit", "children": [
+                      {"el": "stat", "source": {"entity": "Availability", "filter": {"where": {"match": "$m.id"}}}},
+                      " replied"
+                    ]}
+                  ]},
+                  {"el": "span", "class": "w-28 text-right text-sm", "children": [
+                    {"el": "strong", "class": "@pinnedTag", "when": {"$m.state": ["SQUAD_NAMED", "LIVE"]}, "text": "Squad named"},
+                    {"el": "span", "class": "text-muted-foreground", "when": {"$m.state": "SCHEDULED"}, "text": "No squad yet"}
+                  ]}
+                ]}
+              ]}
+            ]
+          },
+          {"el": "a", "to": "coach-matches", "class": "mt-3 inline-block text-sm font-medium underline underline-offset-4", "text": "All fixtures"}
+        ]},
+        {"el": "p", "class": "text-lede font-heading font-bold max-w-3xl mb-6", "text": "Before the squad goes up: who's a maybe, who's out, and who's been scoring."},
+        {"el": "band", "tone": "surface", "pad": "md", "children": [
+          {"el": "div", "class": "grid gap-8 lg:grid-cols-12", "children": [
+            {"el": "aside", "class": "lg:col-span-5", "children": [
+              {"el": "h2", "class": "font-heading text-xl font-bold mb-3", "text": "Availability gaps"},
+              {"el": "tabs", "param": "gap", "tabs": [
+                {"id": "maybe", "label": "Maybe", "count": {"entity": "Availability", "filter": {"where": {"answer": "MAYBE"}}}, "children": [
+                  {
+                    "el": "each",
+                    "tag": "ul",
+                    "class": "grid gap-2 pt-3",
+                    "source": {"entity": "Availability", "filter": {"where": {"answer": "MAYBE"}}, "limit": 10},
+                    "as": "a",
+                    "empty": [
+                      {"el": "p", "class": "@scorerNote py-4", "text": "No maybes right now. Check the squads to see who's been picked."}
+                    ],
+                    "children": [
+                      {"el": "li", "class": "@stepCard flex items-start justify-between gap-3", "children": [
+                        {"el": "div", "class": "min-w-0", "children": [
+                          {"el": "p", "class": "font-semibold", "text": "{$a.player}"},
+                          {"el": "p", "class": "@scorerNote truncate", "text": "v {$a.match}"},
+                          {"el": "p", "class": "text-sm italic text-muted-foreground", "when": {"$a.note": {"isNull": false}}, "text": "“{$a.note}”"}
+                        ]},
+                        {"el": "span", "class": "@answerChip shrink-0", "text": "Maybe"}
+                      ]}
+                    ]
+                  }
+                ]},
+                {"id": "out", "label": "Unavailable", "count": {"entity": "Availability", "filter": {"where": {"answer": "UNAVAILABLE"}}}, "children": [
+                  {
+                    "el": "each",
+                    "tag": "ul",
+                    "class": "grid gap-2 pt-3",
+                    "source": {"entity": "Availability", "filter": {"where": {"answer": "UNAVAILABLE"}}, "limit": 10},
+                    "as": "a",
+                    "empty": [
+                      {"el": "p", "class": "@scorerNote py-4", "text": "Nobody has ruled themselves out. See the squads for who's picked."}
+                    ],
+                    "children": [
+                      {"el": "li", "class": "@stepCard flex items-start justify-between gap-3", "children": [
+                        {"el": "div", "class": "min-w-0", "children": [
+                          {"el": "p", "class": "font-semibold", "text": "{$a.player}"},
+                          {"el": "p", "class": "@scorerNote truncate", "text": "v {$a.match}"},
+                          {"el": "p", "class": "text-sm italic text-muted-foreground", "when": {"$a.note": {"isNull": false}}, "text": "“{$a.note}”"}
+                        ]},
+                        {"el": "span", "class": "@answerChip shrink-0", "text": "Unavailable"}
+                      ]}
+                    ]
+                  }
+                ]}
+              ]},
+              {"el": "div", "class": "mt-4 flex gap-4 text-sm font-medium", "children": [
+                {"el": "a", "to": "coach-availability", "class": "underline underline-offset-4", "text": "All answers"},
+                {"el": "a", "to": "coach-squads", "class": "underline underline-offset-4", "text": "Named squads"}
+              ]}
+            ]},
+            {"el": "section", "class": "lg:col-span-7", "children": [
+              {"el": "h2", "class": "font-heading text-xl font-bold mb-3", "text": "Player form"},
+              {"el": "dataTable", "source": {"entity": "Performance", "limit": 12}, "as": "p", "caption": "Latest scorecard lines", "empty": "No scorecards yet. Lines appear once a match has been scored.", "to": {"page": "coach-player", "params": {"id": "$p.player.id"}}, "columns": [
+                {"label": "Player", "value": "{$p.player}"},
+                {"label": "Match", "value": "v {$p.match}", "hide": "sm"},
+                {"label": "Runs", "value": "{$p.runs}", "align": "end", "sort": "runs"},
+                {"label": "Balls", "value": "{$p.ballsFaced}", "align": "end", "hide": "md"},
+                {"label": "Wkts", "value": "{$p.wickets}", "align": "end", "sort": "wickets"},
+                {"label": "Ct", "value": "{$p.catches}", "align": "end", "hide": "sm"}
+              ]},
+              {"el": "div", "class": "mt-4 flex gap-4 text-sm font-medium", "children": [
+                {"el": "a", "to": "coach-scorecards", "class": "underline underline-offset-4", "text": "All scorecards"},
+                {"el": "a", "to": "coach-players", "class": "underline underline-offset-4", "text": "Season totals"}
+              ]}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "coach-matches", "surface": "coach", "path": "/coach/matches", "title": "Fixtures", "roles": "COACH", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Every fixture and result."},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Match",
+          "search": true,
+          "sort": "startsAt:desc",
+          "rowLink": {"page": "coach-match"},
+          "empty": "No fixtures yet.",
+          "facets": ["format", "homeAway"]
+        }}
+      ]},
+      {"id": "coach-match", "surface": "coach", "path": "/coach/matches/[id]", "title": "Match", "roles": "COACH", "layout": "wide", "load": {"r": {"entity": "Match", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "coach-matches", "label": "Fixtures"}, "title": "{$page.r.reference}", "lead": "Squad, replies and result for this match.", "children": [{"el": "status", "value": "$page.r.state", "size": "md"}]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "block", "block": {"type": "workflowActions", "record": "r", "workflow": "matchFlow"}},
+          {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]", "children": [
+            {"el": "div", "class": "grid min-w-0 content-start gap-10", "children": [
+              {"el": "block", "block": {"type": "timeline", "record": "r", "workflow": "matchFlow", "title": "History"}},
+              {"el": "block", "block": {
+                "type": "related",
+                "record": "r",
+                "include": "availabilities",
+                "columns": ["player", "answer", "note"],
+                "title": "Availabilities"
+              }},
+              {"el": "block", "block": {
+                "type": "related",
+                "record": "r",
+                "include": "selections",
+                "columns": ["player", "place", "battingOrder", "captaincy"],
+                "title": "Selections"
+              }},
+              {"el": "block", "block": {
+                "type": "related",
+                "record": "r",
+                "include": "performances",
+                "columns": ["player", "runs", "wickets", "catches"],
+                "title": "Performances"
+              }}
+            ]},
+            {"el": "div", "class": "grid min-w-0 content-start gap-8", "children": [{"el": "block", "block": {"type": "record", "record": "r"}}]}
+          ]}
+        ]}
+      ]},
+      {"id": "coach-availability", "surface": "coach", "path": "/coach/availability", "title": "Availability", "roles": "COACH", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Who can play which match."},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Availability",
+          "search": true,
+          "empty": "No replies yet.",
+          "facets": ["answer"]
+        }}
+      ]},
+      {"id": "coach-squads", "surface": "coach", "path": "/coach/squads", "title": "Squads", "roles": "COACH", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "The squad for every match."},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Selection",
+          "search": false,
+          "empty": "No squads named yet.",
+          "facets": ["place", "captaincy"]
+        }}
+      ]},
+      {"id": "coach-players", "surface": "coach", "path": "/coach/players", "title": "Players", "roles": "COACH", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Every player and their season totals."},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "PlayerProfile",
+          "search": true,
+          "rowLink": {"page": "coach-player"},
+          "empty": "No players yet.",
+          "facets": ["playingRole", "battingStyle"]
+        }}
+      ]},
+      {"id": "coach-player", "surface": "coach", "path": "/coach/players/[id]", "title": "Player", "roles": "COACH", "layout": "wide", "load": {"r": {"entity": "PlayerProfile", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "coach-players", "label": "Players"}, "title": "{$page.r.displayName}", "lead": "A player's form over the season."},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "block", "block": {"type": "record", "record": "r"}},
+          {"el": "block", "block": {
+            "type": "related",
+            "record": "r",
+            "include": "performances",
+            "columns": ["match", "runs", "wickets", "catches"],
+            "title": "Performances"
+          }},
+          {"el": "block", "block": {
+            "type": "related",
+            "record": "r",
+            "include": "availabilities",
+            "columns": ["match", "answer"],
+            "title": "Availabilities"
+          }},
+          {"el": "block", "block": {
+            "type": "related",
+            "record": "r",
+            "include": "selections",
+            "columns": ["match", "place", "battingOrder"],
+            "title": "Selections"
+          }}
+        ]}
+      ]},
+      {"id": "coach-scorecards", "surface": "coach", "path": "/coach/scorecards", "title": "Scorecards", "roles": "COACH", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "How every player did, match by match."},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Performance",
+          "search": false,
+          "empty": "No scorecards yet."
+        }}
+      ]},
+      {"id": "coach-balls", "surface": "coach", "path": "/coach/balls", "title": "Ball by ball", "roles": "COACH", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Each delivery, in order."},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Ball",
+          "search": true,
+          "empty": "No balls scored yet.",
+          "facets": ["extraType", "dismissal"]
+        }}
+      ]},
+      {"id": "coach-settings", "surface": "coach", "path": "/coach/settings", "title": "Account settings", "roles": "COACH", "layout": "narrow", "view": [
+        {"el": "pageHeader", "title": "Account settings", "lead": "Your sign-in, two-step sign-in, the devices you use at nets, and closing the account."},
+        {"el": "div", "class": "@creaseRule w-16 mb-6"},
+        {"el": "accountSettings", "variant": "stacked", "sections": ["profile", "security"]},
+        {"el": "section", "class": "mt-10", "children": [
+          {"el": "h2", "class": "@inningsHeading mb-3", "text": "Signed-in devices"},
+          {"el": "p", "class": "@scorerNote mb-4", "text": "Sign out any phone or laptop you don't recognise."},
+          {"el": "sessions", "variant": "list"}
+        ]},
+        {"el": "section", "class": "mt-10", "children": [
+          {"el": "h2", "class": "@inningsHeading mb-3", "text": "Close account"},
+          {"el": "accountSettings", "variant": "stacked", "sections": ["data"]}
+        ]}
+      ]}
+    ],
+    "views": {
+      "overStrip": [
+        {
+          "el": "drawing",
+          "shapes": [
+            {"r": 5, "cx": 8, "cy": 12, "fill": "foreground", "kind": "circle"},
+            {"r": 5, "cx": 24, "cy": 12, "fill": "foreground", "kind": "circle"},
+            {"r": 5, "cx": 40, "cy": 12, "fill": "foreground", "kind": "circle"},
+            {"r": 5, "cx": 56, "cy": 12, "fill": "mark", "kind": "circle"},
+            {"r": 5, "cx": 72, "cy": 12, "fill": "none", "kind": "circle", "stroke": "foreground", "strokeWidth": 2},
+            {"r": 5, "cx": 88, "cy": 12, "fill": "none", "kind": "circle", "stroke": "foreground", "strokeWidth": 2}
+          ],
+          "viewBox": "0 0 96 24"
+        }
+      ],
+      "stumpsMark": [
+        {
+          "el": "drawing",
+          "shapes": [
+            {"x1": 10, "x2": 86, "y1": 82, "y2": 82, "kind": "line", "round": true, "stroke": "foreground", "strokeWidth": 5},
+            {"x1": 34, "x2": 34, "y1": 30, "y2": 80, "kind": "line", "round": true, "stroke": "foreground", "strokeWidth": 6},
+            {"x1": 48, "x2": 48, "y1": 30, "y2": 80, "kind": "line", "round": true, "stroke": "foreground", "strokeWidth": 6},
+            {"x1": 62, "x2": 62, "y1": 30, "y2": 80, "kind": "line", "round": true, "stroke": "foreground", "strokeWidth": 6},
+            {"x1": 30, "x2": 47, "y1": 24, "y2": 24, "kind": "line", "round": true, "stroke": "mark", "strokeWidth": 5},
+            {"x1": 49, "x2": 66, "y1": 24, "y2": 24, "kind": "line", "round": true, "stroke": "mark", "strokeWidth": 5}
+          ],
+          "viewBox": "0 0 96 96"
+        }
+      ]
+    },
+    "notFound": [
+      {"el": "section", "class": "mx-auto flex max-w-xl flex-col items-center gap-6 px-4 py-24 text-center", "children": [
+        {"el": "use", "view": "stumpsMark"},
+        {"el": "h1", "class": "font-heading text-display font-bold tracking-tight", "text": "Clean bowled."},
+        {"el": "p", "class": "@creaseRule pb-4 text-lede text-muted-foreground", "text": "That page isn't in the scorebook. It may have moved, or the link was mistyped."},
+        {"el": "a", "to": "sign-in", "class": "ds-shape rounded-full bg-foreground px-5 py-2.5 font-semibold text-background", "text": "Back to the crease"}
+      ]}
+    ]
+  }
+}

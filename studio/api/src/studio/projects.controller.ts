@@ -75,6 +75,8 @@ export class ProjectsController {
   private async openInterview(p: ProjectRow) {
     try {
       await this.interview.run(p);
+      // an app's look and demo data are made while the person reads its Brief (a website's look is made in its Plan)
+      if (p.kind !== 'SITE') await this.lookAfter(p);
     } catch (e) {
       // the page shows the stalled interview with the reason and a Try again
       this.log.warn(`the interview for ${p.slug} stalled: ${(e as Error).message}`);
@@ -123,7 +125,7 @@ export class ProjectsController {
   }
 
   /**
-   * The answers to an app interview's round, all at once. Studio records them in the background and either asks one
+   * The answers to an interview's round (an app's or a website's), all at once. Studio records them in the background and either asks one
    * more round or finishes; the page follows it live at :slug/interview/events (closing the page doesn't stop it).
    */
   @Post(':slug/answers')
@@ -137,6 +139,7 @@ export class ProjectsController {
     await this.projects.addAnswers(p.id, parsed.data);
     this.projects.thinking.add(p.slug);
     void this.interview.run(p)
+      .then(() => (p.kind !== 'SITE' ? this.lookAfter(p) : undefined))
       .catch((e) => this.log.warn(`the interview for ${p.slug} stalled after the answers: ${(e as Error).message}`))
       .finally(() => this.projects.thinking.delete(p.slug));
     return this.projects.get(user, slug);
@@ -171,7 +174,19 @@ export class ProjectsController {
   async patchBrief(@CurrentUser() user: AuthUser, @Param('slug') slug: string, @Body() body: Record<string, unknown>) {
     const p = await this.projects.find(user, slug);
     if (p.kind === 'SITE') return this.sites.patchBrief(p, body ?? {});
-    return this.projects.patchBrief(user, slug, body ?? {});
+    const saved = await this.projects.patchBrief(user, slug, body ?? {});
+    // an edit that changes what the look is made from gets the look made again (an unchanged one is kept)
+    if (await this.projects.interviewState(p) === 'done') void this.jobs.prepareLook(p).catch((e) => this.log.warn(`look for ${p.slug}: ${(e as Error).message}`));
+    return saved;
+  }
+
+  /**
+   * After every interview run that leaves a Brief (questions on screen, or done): the look and the demo data are made for
+   * it now, while the person answers, so Approve finds them ready; what the answers change is made again afterwards.
+   */
+  private async lookAfter(p: ProjectRow) {
+    if (!['asking', 'done'].includes((await this.projects.interviewState(p)) ?? '')) return;
+    await this.jobs.prepareLook(p).catch((e) => this.log.warn(`look for ${p.slug}: ${(e as Error).message}`));
   }
 
   /* ---------- websites ---------- */

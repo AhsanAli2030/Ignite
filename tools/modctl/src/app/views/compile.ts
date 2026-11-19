@@ -170,6 +170,8 @@ const pascal = (s: string) => s.replace(/(^|[-_ ])([a-z0-9])/g, (_, __, c: strin
 const indent = (lines: string[], n = 1) => lines.map((l) => (l ? `${'  '.repeat(n)}${l}` : l));
 const identOk = (s: string) => /^[A-Za-z_$][A-Za-z0-9_$]*$/.test(s);
 const prop = (k: string) => (identOk(k) ? k : q(k));
+/** A JS object literal from its keys and values, each key once (a Map can't hold one twice); undefined when empty. */
+const objectOf = (parts: Map<string, string>) => (parts.size ? `{ ${[...parts].map(([k, js]) => `${prop(k)}: ${js}`).join(', ')} }` : undefined);
 
 /** What compiling one widget learns along the way (for its cross-prop checks). */
 interface WidgetCtx {
@@ -3001,17 +3003,21 @@ class Compiler {
 
   /**
    * A record form's starting values: an edit starts from the record's own, a new record from its fields' defaults
-   * (a priority that starts at Medium); `initial` may set others.
+   * (a priority that starts at Medium); the form's `initial` (`given`, from initialParts) sets others and wins over
+   * both. Written as one object with each key once: `{ ...own, ...initial }` wrote a key twice whenever `initial`
+   * set a field with a default (or any field of an edit), which TypeScript refuses (TS2783).
    */
-  recordStart(e: EntityModel, inputs: Map<string, InputInfo>, rec: string | undefined, initial?: string): string | undefined {
-    const own = rec
-      ? [...inputs.keys()].map((k) => `${prop(k)}: ${rec}?.${k}`)
-      : [...inputs.keys()].flatMap((k) => {
-          const d = e.field.get(k)?.default;
-          return d === undefined ? [] : [`${prop(k)}: ${JSON.stringify(d)}`];
-        });
-    if (!own.length) return initial;
-    return initial ? `{ ${own.join(', ')}, ...${initial} }` : `{ ${own.join(', ')} }`;
+  recordStart(e: EntityModel, inputs: Map<string, InputInfo>, rec: string | undefined, given: Map<string, string>): string | undefined {
+    const start = new Map<string, string>();
+    for (const k of inputs.keys()) {
+      if (rec) start.set(k, `${rec}?.${k}`);
+      else {
+        const d = e.field.get(k)?.default;
+        if (d !== undefined) start.set(k, JSON.stringify(d));
+      }
+    }
+    for (const [k, js] of given) start.set(k, js);
+    return objectOf(start);
   }
 
   /** V2: a form that makes a record (`create: "Task"`) or changes one (`edit: "$page.task"`), drawn by the kit. */
@@ -3040,8 +3046,8 @@ class Compiler {
     const entityLabel = this.model.frontend.labels?.entities?.[e.name]?.name ?? humanize(e.name);
     const submitDefault = mode === 'create' ? textFor('form.create', text, { entity: entityLabel, brand }, this.model.locale) : textFor('form.saveChanges', text, { brand }, this.model.locale);
     const kids = auto ? this.autoFields(f, n, inputs, undefined, submitDefault, form, inner, where, rec) : this.content(f, n, inner, where);
-    const initial = this.initialObj(f, n.initial, inputs, scope, `${where}/initial`, form);
-    const start = this.recordStart(e, inputs, rec, initial);
+    const given = this.initialParts(f, n.initial, inputs, scope, `${where}/initial`, form);
+    const start = this.recordStart(e, inputs, rec, given);
     if (mode === 'create') {
       for (const m of [...inputs.values()].filter((i) => i.required && !form.bound.some((b) => b.name === i.name))) this.d.error(where, `the form never asks for "${m.name}" (${m.label}), which a new ${e.name} needs`);
     }
@@ -3174,8 +3180,8 @@ class Compiler {
       }
       return this.children(f, st.children, inner, `${w}/children`);
     });
-    const initial = this.initialObj(f, n.initial, inputs, scope, `${where}/initial`, form);
-    const start = target ? this.recordStart(target.e, inputs, target.rec, initial) : initial;
+    const given = this.initialParts(f, n.initial, inputs, scope, `${where}/initial`, form);
+    const start = target ? this.recordStart(target.e, inputs, target.rec, given) : objectOf(given);
     // coverage: each run's required inputs are asked for at or before its step
     n.steps.forEach((st, i) => {
       const a = acts[i];
@@ -3334,6 +3340,11 @@ class Compiler {
    * its own page, the page's current query. Each counts as bound (asked for). Returns a JS object, or undefined.
    */
   initialObj(f: ViewFile, initial: Initial | undefined, inputs: Map<string, InputInfo>, scope: Scope, where: string, form: FormCtx, ownQuery?: PageSpec): string | undefined {
+    return objectOf(this.initialParts(f, initial, inputs, scope, where, form, ownQuery));
+  }
+
+  /** The starting values themselves, by input (see initialObj): a record form merges them with its own (recordStart). */
+  initialParts(f: ViewFile, initial: Initial | undefined, inputs: Map<string, InputInfo>, scope: Scope, where: string, form: FormCtx, ownQuery?: PageSpec): Map<string, string> {
     const parts = new Map<string, string>();
     if (ownQuery) {
       for (const name of inputs.keys()) {
@@ -3357,7 +3368,7 @@ class Compiler {
       parts.set(k, js);
     }
     for (const k of parts.keys()) form.bound.push({ name: k, step: -1 });
-    return parts.size ? `{ ${[...parts].map(([k, js]) => `${prop(k)}: ${js}`).join(', ')} }` : undefined;
+    return parts;
   }
 
   input(f: ViewFile, n: Extract<ViewNode, { el: 'input' }>, scope: Scope, where: string): string[] {

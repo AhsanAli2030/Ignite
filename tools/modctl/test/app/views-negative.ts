@@ -863,6 +863,20 @@ const valid: Clean[] = [
     file: 'web/src/app-gen/views/pages/home.tsx',
     expect: /^(?=[\s\S]*import \{ ElMeter \} from '@\/appkit\/el-meter';)(?=[\s\S]*import \{ ElAccordion \} from '@\/appkit\/el-accordion';)(?=[\s\S]*<ElMeter v=\{v\} value=\{7\} max=\{10\} label=\{"Spots"\} variant="segmented" parts=\{\{"fill":"bg-primary"\}\} \/>)(?=[\s\S]*icon: LockIcon)/,
   },
+  // A record form's start is one object, each key once: `{ ...own, ...initial }` wrote a key twice when `initial` set a
+  // field with a default (or any field of an edit), which TypeScript refuses (TS2783) — a whole Studio build stopped on it
+  {
+    name: "a new record's form: its `initial` replaces a field's default in one object, each key once",
+    mutate: (d) => add(d, 'desk-classes', { el: 'form', create: 'ClassType', initial: { intensity: 'HIGH' } }),
+    file: 'web/src/app-gen/views/pages/desk-classes.tsx',
+    expect: /initial: \{(?![^}]*\.\.\.)(?![^}]*\bintensity:[^}]*\bintensity:)[^}]*\bintensity: "HIGH"[^}]*\bminutes: 45[^}]*\}/,
+  },
+  {
+    name: "an edit form: its `initial` replaces the record's own value in one object, each key once",
+    mutate: (d) => add(d, 'desk-member', { el: 'form', edit: '$page.member', initial: { firstName: 'Sam' } }),
+    file: 'web/src/app-gen/views/pages/desk-member.tsx',
+    expect: /initial: \{(?![^}]*\.\.\.)(?![^}]*\bfirstName:[^}]*\bfirstName:)[^}]*\bfirstName: "Sam"[^}]*\}/,
+  },
   {
     name: 'a search form fills its page\'s typed query, and a list reads it (empty params left out)',
     mutate: (d) => {

@@ -79,7 +79,7 @@ export class SiteWorker {
   async begin(next: BuildJob & { project: ProjectRow }, limits: Limits) {
     const row = await this.prisma.brief.findUnique({ where: { projectId_version: { projectId: next.projectId, version: next.briefVersion } } });
     const brief = row ? this.sites.briefData(row, next.project.slug) : emptySiteBrief();
-    return new SiteRun(next.id, next.projectId, next.project.slug, brief, next.webPort, limits, next.kind, next.number, next.prompt, next.ref, next.pagePath);
+    return new SiteRun(next.id, next.projectId, next.project.slug, brief, next.webPort, limits, next.kind as Exclude<typeof next.kind, 'LOOK'>, next.number, next.prompt, next.ref, next.pagePath);
   }
 
   execute(run: SiteRun) {

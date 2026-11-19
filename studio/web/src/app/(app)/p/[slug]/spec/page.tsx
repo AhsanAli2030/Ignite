@@ -20,10 +20,11 @@ import { Dots, EmptyNote, Ghost, Kbd, ago, duration, money } from '@/components/
 import { ErdLive } from '@/components/studio/spec/erd-live';
 import { SeedView } from '@/components/studio/spec/seed-view';
 import { SpecFiles } from '@/components/studio/spec/spec-files';
-import { ScreensView } from '@/components/studio/spec/screens-view';
+import { SitemapView } from '@/components/studio/spec/sitemap-view';
 import { SpecLook } from '@/components/studio/spec/spec-look';
 import { WorkflowLive } from '@/components/studio/spec/workflow-live';
 import { SitePlanPage } from '@/components/studio/site/plan';
+import { RunStage, oneRunOf, useFollowingBuild } from '@/components/studio/run/run-stage';
 import { keys, subscribeJob, useApproveSpec, useEditSpec, useJobAction, useJobs, useProject, useSpecModel, useTryLook } from '@/lib/studio/api';
 import { emptySpec, foldSpec, fromModel, issueModel, issueWorkflow, type SpecState } from '@/lib/studio/spec-state';
 import { useAuthStore } from '@/lib/stores';
@@ -32,12 +33,14 @@ import { cn } from '@/lib/utils';
 const VIEWS = [
   { key: 'schema', label: 'Schema', icon: Table2 },
   { key: 'workflows', label: 'Workflows', icon: Workflow },
-  { key: 'screens', label: 'Screens', icon: LayoutGrid },
+  { key: 'sitemap', label: 'Sitemap', icon: LayoutGrid },
   { key: 'look', label: 'Look', icon: Palette },
   { key: 'data', label: 'Demo data', icon: Sprout },
   { key: 'files', label: 'Files', icon: Database },
 ] as const;
 type View = (typeof VIEWS)[number]['key'];
+/** A one-run Build leads with its site map: the pages are where the work is. */
+const RUN_VIEWS = [VIEWS[2], VIEWS[0], VIEWS[1], VIEWS[3], VIEWS[4], VIEWS[5]];
 const NO_EVENTS: StoredJobEvent[] = [];
 
 const LANES: { key: LaneKey; label: string; who: string; icon: typeof Table2 }[] = [
@@ -50,12 +53,12 @@ const LANES: { key: LaneKey; label: string; who: string; icon: typeof Table2 }[]
 ];
 
 /** The tab of the lane at work now, in the order the agents hand over: data model, workflows, screens, look. */
-const FOLLOW: [LaneKey, View][] = [['schema', 'schema'], ['workflows', 'workflows'], ['screens', 'screens'], ['look', 'look'], ['seed', 'data']];
+const FOLLOW: [LaneKey, View][] = [['schema', 'schema'], ['workflows', 'workflows'], ['screens', 'sitemap'], ['look', 'look'], ['seed', 'data']];
 const following = (state: SpecState): View | null => FOLLOW.find(([l]) => state.lanes[l].state === 'working')?.[1] ?? null;
 /** The tab of what changed last in this run (none touched: the schema). */
 function lastTouched(state: SpecState): View {
   const [key] = Object.entries(state.touched).reduce<[string, number]>((a, b) => (b[1] > a[1] ? b : a), ['', 0]);
-  return key === 'look' ? 'look' : key === 'screens' ? 'screens' : key.startsWith('workflow:') ? 'workflows' : 'schema';
+  return key === 'look' ? 'look' : key === 'screens' ? 'sitemap' : key.startsWith('workflow:') ? 'workflows' : 'schema';
 }
 
 /** What each agent is writing right now (live-only events): a workflow, the plan's pages, the look, its reasoning. */
@@ -115,17 +118,19 @@ function place(state: SpecState, i: SpecState['issues'][number]): string {
  * agents are on it"); if a run ended with problems, what to do next. The checker's own words and its
  * notes (warnings) are for admins only, collapsed, with places named in words.
  */
-function Issues({ state, admin }: { state: SpecState; admin: boolean }) {
+function Issues({ state, admin, passed = false }: { state: SpecState; admin: boolean; passed?: boolean }) {
   const [open, setOpen] = useState(false);
   const errors = state.issues.filter((i) => i.level === 'error');
   const notes = state.issues.filter((i) => i.level === 'warning');
   if (!errors.length && !(admin && notes.length)) return null;
   const shown = admin ? (errors.length ? errors : notes) : [];
   return (
-    <section aria-label="What the checker found" className={cn('rounded-lg border px-4 py-3', errors.length ? (state.live ? 'border-primary/30 bg-primary/[0.04]' : 'border-danger/30 bg-danger/[0.04]') : 'border-border bg-card')}>
+    <section aria-label="What the checker found" className={cn('rounded-lg border px-4 py-3', errors.length ? (state.live ? 'border-primary/30 bg-primary/[0.04]' : passed ? 'border-warning/40 bg-warning-soft/40' : 'border-danger/30 bg-danger/[0.04]') : 'border-border bg-card')}>
       <div className="flex flex-wrap items-center gap-2 text-sm">
         {errors.length > 0 && state.live && <><Dots className="text-primary" /><span className="text-foreground">The checker found {errors.length} thing{errors.length === 1 ? '' : 's'} to fix</span><span className="text-muted-foreground">· the agents are on it</span></>}
-        {errors.length > 0 && !state.live && <><AlertTriangle className="size-4 text-danger" /><span className="text-foreground">{errors.length} thing{errors.length === 1 ? '' : 's'} still need{errors.length === 1 ? 's' : ''} fixing</span><span className="text-muted-foreground">· run it again, or ask for a change below</span></>}
+        {errors.length > 0 && !state.live && !passed && <><AlertTriangle className="size-4 text-danger" /><span className="text-foreground">{errors.length} thing{errors.length === 1 ? '' : 's'} still need{errors.length === 1 ? 's' : ''} fixing</span><span className="text-muted-foreground">· run it again, or ask for a change below</span></>}
+        {/* a spec that passed with findings: rules its tests couldn't prove against the API, listed (they never hold the app back) */}
+        {errors.length > 0 && !state.live && passed && <><AlertTriangle className="size-4 text-warning" /><span className="text-foreground">{errors.length} rule{errors.length === 1 ? '' : 's'} not proven against the API</span><span className="text-muted-foreground">· listed for you; ask for a change below if one matters</span></>}
         {!errors.length && <span className="text-muted-foreground">Technical notes from the checker <span className="studio-num">({notes.length})</span> · admins only</span>}
         {admin && shown.length > 0 && (
           <button type="button" onClick={() => setOpen((v) => !v)} className="ml-auto text-meta text-muted-foreground underline underline-offset-4 hover:text-foreground">{open ? 'Hide details' : 'Details'}</button>
@@ -217,6 +222,12 @@ function SpecStage({ slug }: { slug: string }) {
   const buffer = useRef<StoredJobEvent[]>([]);
   const specId = specJob?.id;
   const events = stream.id === specId ? stream.events : NO_EVENTS;
+  // approved with its Brief: the Spec and the Build that follows it, as one run on this page
+  const run = oneRunOf(specJob, jobs);
+  // the run's newest Build: its companion, or one that continued it or built it again after it stopped (newest first)
+  const runBuild = run.build ? jobs?.find((j) => j.kind === 'BUILD' && j.number >= run.build!.number) : undefined;
+  const follow = useFollowingBuild(run.on ? runBuild?.id : undefined, slug);
+  const companionRunning = !!runBuild && (runBuild.status === 'RUNNING' || runBuild.status === 'QUEUED');
 
   // The latest Spec job's events, replayed from the start and then live; batched per frame.
   useEffect(() => {
@@ -264,13 +275,13 @@ function SpecStage({ slug }: { slug: string }) {
   const live = drafts.id === specId ? drafts.d : NO_DRAFTS;
   const picked = pick.id === specId ? pick.view : null;
   // the tab follows the agent at work; when none is, it stays on what changed last
-  const view: View = picked ?? (state ? (state.live ? following(state) : null) ?? lastTouched(state) : 'schema');
+  const view: View = picked ?? (run.on ? 'sitemap' : state ? (state.live ? following(state) : null) ?? lastTouched(state) : 'schema');
 
   if (isLoading || (!state && model.isLoading)) {
     return <div className="space-y-4"><div className="grid gap-2.5 xl:grid-cols-4">{[0, 1, 2, 3].map((i) => <Ghost key={i} className="h-16" />)}</div><Ghost className="h-[620px] w-full" /></div>;
   }
   if (!state) {
-    return <EmptyNote title="No spec yet." action={<Link href={`/p/${slug}/brief`} className="text-sm underline underline-offset-4">Review the brief</Link>}>Approving the brief starts the Spec stage: the data model and workflows, designed in parallel and checked, for you to review here.</EmptyNote>;
+    return <EmptyNote title="Nothing built yet." action={<Link href={`/p/${slug}/brief`} className="text-sm underline underline-offset-4">Review the brief</Link>}>Approving the brief starts the build: the data model, workflows, look and demo data from your brief, then the site map and every page, written side by side — all watched here.</EmptyNote>;
   }
 
   const tables = state.order.length;
@@ -286,8 +297,29 @@ function SpecStage({ slug }: { slug: string }) {
     }
   };
 
+  const mapping = state.agents.some((a) => a.id.startsWith('map-') && a.state === 'working');
+  const sitemap = (
+    <SitemapView
+      screens={state.screens}
+      draft={live.screens}
+      live={state.live || companionRunning}
+      working={state.live && state.lanes.screens.state === 'working' && !state.screens}
+      mapping={mapping}
+      pages={run.on ? follow.s.pages : undefined}
+      drafts={run.on ? follow.drafts : undefined}
+      design={follow.s.design ?? state.look?.design ?? null}
+      roleLabels={Object.fromEntries(state.roles.map((r) => [r.name, r.label ?? r.name]))}
+    />
+  );
+  const views = run.on ? RUN_VIEWS : VIEWS;
+  const busy = running || companionRunning;
+
   return (
     <div className="space-y-6">
+      {run.on && specJob ? (
+        <RunStage slug={slug} project={p} spec={specJob} build={runBuild} state={state} follow={follow} admin={admin} />
+      ) : (
+      <>
       <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
         <div className="min-w-0 space-y-1">
           <h2 className="studio-display text-[1.5rem] leading-tight">
@@ -329,20 +361,25 @@ function SpecStage({ slug }: { slug: string }) {
         className="2xl:grid-cols-6"
       />
       {state.error && !running && !passed && <p className="rounded-lg border border-danger/30 bg-danger/[0.04] px-4 py-3 text-sm text-foreground">{state.error}</p>}
-      <Issues state={state} admin={admin} />
+      </>
+      )}
+      <Issues state={state} admin={admin} passed={passed} />
 
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div role="tablist" aria-label="Spec view" className="inline-flex rounded-md border border-border-strong p-0.5">
-          {VIEWS.map(({ key, label, icon: Icon }) => (
-            <button key={key} role="tab" type="button" aria-selected={view === key} onClick={() => setPick({ id: specId, view: key })} className={cn('inline-flex h-8 items-center gap-1.5 rounded-[4px] px-3 text-sm transition-colors', view === key ? 'bg-foreground text-background' : 'text-muted-foreground hover:text-foreground')}>
+        <div role="tablist" aria-label="Spec view" className="inline-flex max-w-full overflow-x-auto rounded-md border border-border-strong p-0.5">
+          {views.map(({ key, label, icon: Icon }) => (
+            <button key={key} role="tab" type="button" aria-selected={view === key} onClick={() => setPick({ id: specId, view: key })} className={cn('inline-flex h-8 shrink-0 items-center gap-1.5 rounded-[4px] px-3 text-sm transition-colors', view === key ? 'bg-foreground text-background' : 'text-muted-foreground hover:text-foreground')}>
               <Icon className="size-3.5" /> {label}
               {key === 'schema' && <span className="studio-num text-[0.6875rem] opacity-70">{tables}</span>}
               {key === 'workflows' && <span className="studio-num text-[0.6875rem] opacity-70">{flows}</span>}
-              {key === 'screens' && !!state.screens && <span className="studio-num text-[0.6875rem] opacity-70">{state.screens.pages.length}</span>}
+              {key === 'sitemap' && !!state.screens && <span className="studio-num text-[0.6875rem] opacity-70">{state.screens.pages.length}</span>}
             </button>
           ))}
         </div>
-        {state.live && (picked
+        {run.on ? (picked && picked !== 'sitemap' && busy
+          ? <button type="button" onClick={() => setPick({ id: specId, view: null })} className="inline-flex h-8 items-center gap-1.5 rounded-md border border-primary/50 bg-primary/10 px-2.5 text-sm text-foreground"><Crosshair className="size-3.5" /> Back to the pages</button>
+          : null)
+        : state.live && (picked
           ? <button type="button" onClick={() => setPick({ id: specId, view: null })} className="inline-flex h-8 items-center gap-1.5 rounded-md border border-primary/50 bg-primary/10 px-2.5 text-sm text-foreground"><Crosshair className="size-3.5" /> Follow live</button>
           : <span className="flex items-center gap-2 text-meta text-muted-foreground"><Dots className="text-primary" /> Following the agent at work</span>)}
       </div>
@@ -354,14 +391,14 @@ function SpecStage({ slug }: { slug: string }) {
         </>
       )}
       {view === 'workflows' && <WorkflowLive state={state} draft={live.workflow} />}
-      {view === 'screens' && <ScreensView screens={state.screens} draft={live.screens} live={state.live} working={state.live && state.lanes.screens.state === 'working'} />}
+      {view === 'sitemap' && sitemap}
       {view === 'look' && (
         <SpecLook
           source={model.data?.designSource}
           shared={model.data?.sharedLibrary}
           state={state}
           appName={p?.name ?? ''}
-          busy={running || !state.order.length}
+          busy={busy || !state.order.length}
           asking={tryLook.isPending}
           onAnother={() => tryLook.mutate(undefined, { onError: (e) => toast.error(e instanceof Error ? e.message : 'Another look couldn’t start') })}
           draft={live.look}
@@ -372,7 +409,7 @@ function SpecStage({ slug }: { slug: string }) {
       {view === 'data' && <SeedView state={state} sample={running ? undefined : model.data?.seed.sample} />}
       {view === 'files' && <SpecFiles slug={slug} />}
 
-      <ChangeBox slug={slug} initial={ask ?? undefined} disabled={running || !state.order.length} why={running ? 'Wait for the current run to finish…' : 'There is nothing to change yet.'} />
+      <ChangeBox slug={slug} initial={ask ?? undefined} disabled={busy || !state.order.length} why={busy ? 'Wait for the current run to finish…' : 'There is nothing to change yet.'} />
     </div>
   );
 }

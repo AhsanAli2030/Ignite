@@ -1,0 +1,153 @@
+{
+  "kind": "stateMachine",
+  "name": "bookingFlow",
+  "label": "Booking",
+  "subject": "Booking",
+  "initial": "REQUESTED",
+  "states": ["REQUESTED", "ACCEPTED", "DECLINED", "IN_PROGRESS", "COMPLETED", "CANCELLED"],
+  "final": ["DECLINED", "COMPLETED", "CANCELLED"],
+  "transitions": [
+    {"action": "accept", "label": "Accept", "from": ["REQUESTED"], "to": "ACCEPTED", "roles": "WALKER", "effects": [
+      {"update": "WalkerProfile", "where": {"id": "$row.walker"}, "set": {"maxDogs": "$row.walker.maxDogs"}, "require": true, "message": "Walker not found."},
+      {
+        "find": "Booking",
+        "where": {"walker": "$row.walker", "state": ["ACCEPTED", "IN_PROGRESS"], "startsAt": {"lt": "$row.endsAt"}, "endsAt": {"gt": "$row.startsAt"}, "id": {"ne": "$row.id"}},
+        "as": "clash",
+        "require": false
+      },
+      {"assert": {"$clash.id": {"isNull": true}}, "message": "This overlaps another accepted booking of yours."},
+      {"set": {"acceptedAt": "$now"}},
+      {"notify": {
+        "to": "$row.owner.user",
+        "title": "Your walk on {datetime:startsAt} was accepted",
+        "kind": "bookings"
+      }}
+    ]},
+    {"action": "decline", "label": "Decline", "from": ["REQUESTED"], "to": "DECLINED", "roles": "WALKER", "pre": {"requireNote": "Why are you declining?"}, "effects": [
+      {"set": {"declineReason": "$note"}},
+      {"use": "refundPayment", "with": {"why": "Booking declined"}},
+      {"notify": {
+        "to": "$row.owner.user",
+        "title": "Your walk request was declined",
+        "body": "{$note}",
+        "kind": "bookings"
+      }}
+    ]},
+    {"action": "startWalk", "label": "Start walk", "from": ["ACCEPTED"], "to": "IN_PROGRESS", "roles": "WALKER", "effects": [{"set": {"startedAt": "$now"}}]},
+    {"action": "completeWalk", "label": "Finish walk", "from": ["IN_PROGRESS"], "to": "COMPLETED", "roles": "WALKER", "effects": [
+      {"set": {"completedAt": "$now"}},
+      {"find": "Payment", "where": {"booking": "$row.id"}, "as": "pay", "require": false},
+      {"if": {"$pay.id": {"isNull": false}}, "then": [
+        {"transition": {"workflow": "paymentFlow", "action": "release", "target": "$pay.id", "when": ["HELD"]}}
+      ]},
+      {"notify": {
+        "to": "$row.owner.user",
+        "title": "Your walk is finished — please leave a review",
+        "kind": "bookings"
+      }}
+    ]},
+    {
+      "action": "cancel",
+      "label": "Cancel",
+      "from": ["REQUESTED", "ACCEPTED"],
+      "to": "CANCELLED",
+      "roles": "OWNER|WALKER|ADMIN",
+      "pre": {"requireNote": "Why is this cancelled?"},
+      "effects": [
+        {"set": {"cancelReason": "$note", "cancelledAt": "$now"}},
+        {"use": "refundPayment", "with": {"why": "Booking cancelled"}},
+        {"notify": {
+          "to": "$row.owner.user",
+          "title": "Your walk on {datetime:startsAt} was cancelled",
+          "body": "{$note}",
+          "kind": "bookings"
+        }},
+        {"notify": {
+          "to": "$row.walker.user",
+          "title": "A walk on {datetime:startsAt} was cancelled",
+          "body": "{$note}",
+          "kind": "bookings"
+        }}
+      ],
+      "ui": {"confirm": "Cancel this booking?", "danger": true}
+    }
+  ],
+  "procedures": [
+    {
+      "name": "bookWalk",
+      "label": "Book a walk",
+      "roles": "OWNER",
+      "input": {
+        "dog": {"type": "ref", "entity": "Dog", "where": {"owner": "$actor.owner.id"}, "required": true, "label": "Dog"},
+        "walker": {"type": "ref", "entity": "WalkerProfile", "where": {"state": ["APPROVED"]}, "required": true, "label": "Walker"},
+        "startsAt": {"type": "datetime", "required": true, "label": "Walk starts"},
+        "durationMinutes": {"type": "int", "required": true, "min": 30, "max": 90, "label": "Length (30, 60 or 90 minutes)", "default": 60},
+        "pickupAddress": {"type": "string", "required": true, "label": "Pick-up address"},
+        "notes": {"type": "text", "label": "Notes for the walker"}
+      },
+      "steps": [
+        {"assert": {"$input.durationMinutes": [30, 60, 90]}, "message": "A walk is 30, 60 or 90 minutes.", "status": 400},
+        {"find": "Dog", "id": "$input.dog", "as": "d"},
+        {"assert": {"$d.owner": "$actor.owner.id"}, "message": "You can only book with your own dogs."},
+        {"find": "WalkerProfile", "id": "$input.walker", "as": "w"},
+        {"assert": {"$w.state": "APPROVED"}, "message": "That walker is not available for bookings."},
+        {"assert": {"$w.maxDogs": {"gte": 1}}, "message": "That walker cannot take dogs right now."},
+        {"assert": {"$input.startsAt": {"gt": "$now"}}, "message": "Pick a time in the future."},
+        {
+          "create": "Booking",
+          "data": {"owner": "$actor.owner.id", "dog": "$input.dog", "walker": "$input.walker", "startsAt": "$input.startsAt", "durationMinutes": "$input.durationMinutes", "endsAt": {"shift": ["$input.startsAt", {"minutes": "$input.durationMinutes"}]}, "pickupAddress": "$input.pickupAddress", "notes": "$input.notes", "price": {"mulDiv": ["$w.ratePerHour", "$input.durationMinutes", 60], "round": "halfUp"}, "platformFee": {
+            "mulDiv": [{"mulDiv": ["$w.ratePerHour", "$input.durationMinutes", 60], "round": "halfUp"}, 15, 100],
+            "round": "halfUp"
+          }},
+          "as": "b"
+        },
+        {
+          "create": "Payment",
+          "data": {"booking": "$b.id", "amount": "$b.price", "walkerPayout": {"sub": ["$b.price", "$b.platformFee"]}, "paidAt": "$now"},
+          "as": "p"
+        },
+        {"notify": {"to": "$w.user", "title": "New walk request for {date:$input.startsAt}", "kind": "bookings"}}
+      ],
+      "returns": {"id": "$b.id", "message": "Walk requested. Payment is held until the walk is done."}
+    },
+    {
+      "name": "reviewWalk",
+      "label": "Review this walk",
+      "subject": "Booking",
+      "roles": "OWNER",
+      "when": ["COMPLETED"],
+      "input": {"rating": {"type": "int", "required": true, "min": 1, "max": 5, "label": "Rating (1-5)"}, "comment": {"type": "text", "label": "Comment"}},
+      "pre": {"notExists": [
+        {"entity": "Review", "where": {"booking": "$row.id"}, "message": "This walk has already been reviewed."}
+      ]},
+      "steps": [
+        {
+          "create": "Review",
+          "data": {"booking": "$row.id", "owner": "$row.owner", "walker": "$row.walker", "rating": "$input.rating", "comment": "$input.comment"},
+          "as": "r"
+        },
+        {"aggregate": {
+          "entity": "WalkerProfile",
+          "id": "$row.walker",
+          "set": {"averageRating": {"fn": "avg", "of": "Review.rating", "via": "walker", "scale": 10}, "reviewCount": {"fn": "count", "of": "Review", "via": "walker"}}
+        }}
+      ],
+      "returns": {"id": "$r.id", "message": "Thanks for your review."}
+    }
+  ],
+  "fragments": {"refundPayment": {
+    "params": {"why": {"doc": "refund note"}},
+    "steps": [
+      {"find": "Payment", "where": {"booking": "$row.id"}, "as": "pay", "require": false},
+      {"if": {"$pay.id": {"isNull": false}}, "then": [
+        {"transition": {
+          "workflow": "paymentFlow",
+          "action": "refund",
+          "target": "$pay.id",
+          "when": ["HELD"],
+          "note": "{@why}"
+        }}
+      ]}
+    ]
+  }}
+}

@@ -1,0 +1,8 @@
+{"kind": "stateMachine", "name": "playerProfileFlow", "label": "Player lifecycle", "subject": "PlayerProfile", "initial": "PENDING", "states": ["PENDING", "ACTIVE", "INACTIVE"], "final": [], "transitions": [
+  {"action": "approve", "label": "Approve", "from": ["PENDING"], "to": "ACTIVE", "roles": "EXECUTIVE", "effects": [
+    {"set": {"activeAt": "$now"}},
+    {"notify": {"to": {"roles": ["PLAYER"]}, "title": "Your club membership was approved", "kind": "playerProfiles"}}
+  ]},
+  {"action": "deactivate", "label": "Deactivate", "from": ["ACTIVE"], "to": "INACTIVE", "roles": "EXECUTIVE", "effects": [{"set": {"inactiveAt": "$now"}}]},
+  {"action": "reactivate", "label": "Reactivate", "from": ["INACTIVE"], "to": "ACTIVE", "roles": "EXECUTIVE", "effects": [{"set": {"activeAt": "$now"}}]}
+]}

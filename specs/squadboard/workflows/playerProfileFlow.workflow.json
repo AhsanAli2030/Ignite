@@ -1,0 +1,7 @@
+{"kind": "stateMachine", "name": "playerProfileFlow", "label": "Player lifecycle", "subject": "PlayerProfile", "initial": "PENDING", "states": ["PENDING", "APPROVED", "REJECTED"], "final": ["REJECTED"], "transitions": [
+  {"action": "approve", "label": "Approve", "from": ["PENDING"], "to": "APPROVED", "roles": "EXECUTIVE", "effects": [
+    {"set": {"approvedAt": "$now"}},
+    {"notify": {"to": {"roles": ["PLAYER"]}, "title": "Your club account is approved", "kind": "playerProfiles"}}
+  ]},
+  {"action": "reject", "label": "Reject", "from": ["PENDING"], "to": "REJECTED", "roles": "EXECUTIVE", "effects": [{"set": {"rejectedAt": "$now"}}], "ui": {"confirm": "Reject this player?"}}
+]}

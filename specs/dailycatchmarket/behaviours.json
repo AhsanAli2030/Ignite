@@ -1,0 +1,111 @@
+{
+  "rules": [
+    {"id": "R1", "text": "An order's total is the sum of its line totals.", "kind": "computation", "mechanism": "capability", "why": "Brief rule; the order total is a system field computed as the sum of lines.lineTotal."},
+    {"id": "R2", "text": "Each order line's total is its quantity times its unit price, rounded to the nearest cent.", "kind": "computation", "mechanism": "capability", "why": "Brief rule; quantity is a decimal (e.g. 1.5 kg) so the result is rounded to whole cents."},
+    {"id": "R3", "text": "Only products marked available today can be added to an order.", "kind": "validation", "mechanism": "workflow", "why": "Brief rule; checked when an order line is saved."},
+    {"id": "R4", "text": "An order line's quantity must be more than zero.", "kind": "validation", "mechanism": "capability", "why": "Brief rule; record check 'Quantity must be more than zero.'"},
+    {"id": "R5", "text": "A product's price cannot be negative; a price of zero is allowed.", "kind": "validation", "mechanism": "capability", "why": "Brief rule; record check 'Price cannot be negative.'"},
+    {"id": "R6", "text": "A customer can cancel their own order only while it is Placed or Confirmed; once it is Ready or later they cannot cancel it. The owner can also cancel an order while it is Placed or Confirmed.", "kind": "permission", "mechanism": "workflow", "why": "Brief rule and the order lifecycle: the cancel move runs only from Placed or Confirmed."},
+    {"id": "R7", "text": "Cancelling an order needs a note giving the reason.", "kind": "validation", "mechanism": "workflow", "why": "The cancel move requires a note."},
+    {"id": "R8", "text": "Only the owner moves an order on: Placed to Confirmed, Confirmed to Ready, Ready to Completed, in that order.", "kind": "permission", "mechanism": "workflow", "why": "Order lifecycle; confirm, mark ready and complete belong to the owner only."},
+    {"id": "R9", "text": "Only the owner adds, edits or removes categories and products, including prices, featured flag and what is available today.", "kind": "permission", "mechanism": "capability", "why": "Brief rule; customers only view the catalogue."},
+    {"id": "R10", "text": "Customers see only their own orders and order lines; the owner sees every order.", "kind": "permission", "mechanism": "capability", "why": "Brief rule; orders are owned by the customer."},
+    {"id": "R11", "text": "Each category name must be unique.", "kind": "validation", "mechanism": "capability", "why": "Category name is a unique field."},
+    {"id": "R12", "text": "When a line is added, its unit price is copied from the product's current price; later price changes do not change lines already on an order.", "kind": "automation", "mechanism": "workflow", "why": "Unit price is 'price of the product when the line was added'; customers must not set their own price."},
+    {"id": "R13", "text": "A delivery order must have a delivery address; a pickup order does not need one.", "kind": "validation", "mechanism": "workflow", "why": "The market cannot deliver without an address."},
+    {"id": "R14", "text": "The time an order is wanted for cannot be in the past when the order is placed.", "kind": "validation", "mechanism": "workflow", "why": "Fresh fish orders are prepared ahead; a past time cannot be fulfilled."},
+    {"id": "R15", "text": "A new order starts as Placed.", "kind": "automation", "mechanism": "workflow", "why": "Initial state of the order lifecycle."},
+    {"id": "R16", "text": "When a customer places an order, the owner gets an in-app notification.", "kind": "automation", "mechanism": "workflow", "why": "Brief notification so the owner can confirm it."},
+    {"id": "R17", "text": "When an order is confirmed or marked ready, the customer gets an in-app notification ('Your order ORD-… is confirmed' / 'is ready').", "kind": "automation", "mechanism": "workflow", "why": "Lifecycle moves notify the customer."},
+    {"id": "R18", "text": "When an order is cancelled, the customer and the owner get an in-app notification.", "kind": "automation", "mechanism": "workflow", "why": "Brief notifications and the cancel move."},
+    {"id": "R19", "text": "Lines can be added, changed or removed only while the order is Placed.", "kind": "validation", "mechanism": "workflow", "why": "Once the owner has confirmed an order the catch is set aside; changes would make the confirmation meaningless."},
+    {"id": "R20", "text": "Anyone can sign up as a customer, which creates their customer profile; owner accounts are only created or invited by an owner.", "kind": "permission", "mechanism": "capability", "why": "Access settings: customers self sign-up, owners are created."},
+    {"id": "R21", "text": "An order with no lines cannot be confirmed.", "kind": "validation", "mechanism": "workflow", "why": "There is nothing to prepare for an empty order."},
+    {"id": "R22", "text": "Completed and Cancelled orders are final: they cannot be moved, cancelled or have lines changed.", "kind": "validation", "mechanism": "workflow", "why": "Final states of the order lifecycle."},
+    {"id": "R23", "text": "Daily sales count the orders placed that day that are not cancelled, and their revenue is the sum of those orders' totals.", "kind": "computation", "mechanism": "capability", "why": "Daily sales report for the owner; cancelled orders bring in no money."},
+    {"id": "R24", "text": "The public home page features only products marked featured and available today; the catalogue shows every product with its price and whether it is available today.", "kind": "automation", "mechanism": "capability", "why": "Public pages show today's catch."},
+    {"id": "R25", "text": "A customer can view and edit only their own customer profile; the owner can see all customers.", "kind": "permission", "mechanism": "capability", "why": "Profile belongs to the customer; owner needs contact details."}
+  ],
+  "calculations": [
+    {"id": "K1", "name": "Order line total", "formula": "round(quantity * unitPrice)", "examples": [
+      {"given": {"quantity": 1.5, "unitPrice": 2400}, "expect": 3600},
+      {"given": {"quantity": 0.75, "unitPrice": 1999}, "expect": 1499},
+      {"given": {"quantity": 1, "unitPrice": 0}, "expect": 0}
+    ]},
+    {"id": "K2", "name": "Order total (sum of line totals, shown for up to three lines)", "formula": "line1Total + line2Total + line3Total", "examples": [
+      {"given": {"line1Total": 3600, "line2Total": 1500, "line3Total": 0}, "expect": 5100},
+      {"given": {"line1Total": 2000, "line2Total": 0, "line3Total": 0}, "expect": 2000},
+      {"given": {"line1Total": 3600, "line2Total": 1500, "line3Total": 1499}, "expect": 6599}
+    ]},
+    {"id": "K3", "name": "Daily revenue", "formula": "placedOrdersTotal - cancelledOrdersTotal", "examples": [
+      {"given": {"placedOrdersTotal": 10100, "cancelledOrdersTotal": 3000}, "expect": 7100},
+      {"given": {"placedOrdersTotal": 0, "cancelledOrdersTotal": 0}, "expect": 0},
+      {"given": {"placedOrdersTotal": 3000, "cancelledOrdersTotal": 3000}, "expect": 0}
+    ]},
+    {"id": "K4", "name": "Daily order count", "formula": "ordersPlaced - ordersCancelled", "examples": [
+      {"given": {"ordersPlaced": 3, "ordersCancelled": 1}, "expect": 2},
+      {"given": {"ordersPlaced": 0, "ordersCancelled": 0}, "expect": 0}
+    ]}
+  ],
+  "journeys": [
+    {"id": "J1", "role": "customer", "title": "Sign up", "steps": ["Open the site", "Sign up with name, email and password", "Verify email", "Land on the catalogue"], "cases": [
+      "C17"
+    ]},
+    {
+      "id": "J2",
+      "role": "customer",
+      "title": "Order fish for pickup or delivery",
+      "steps": ["Browse today's catch", "Start an order and choose pickup or delivery", "Pick the wanted-for time", "Add available products with quantities", "Add cleaning or filleting notes", "Place the order"],
+      "cases": ["C1", "C2", "C3", "C13", "C14", "C15", "C21"]
+    },
+    {"id": "J3", "role": "customer", "title": "Track or cancel my order", "steps": ["Open My orders", "See each order's status and total", "Cancel an order with a reason if it is not yet ready"], "cases": [
+      "C5",
+      "C6",
+      "C7",
+      "C11",
+      "C24"
+    ]},
+    {
+      "id": "J4",
+      "role": "owner",
+      "title": "Handle incoming orders",
+      "steps": ["Open the Orders queue", "Check the lines and notes", "Confirm the order", "Prepare and mark it ready", "Hand over and complete it"],
+      "cases": ["C8", "C9", "C16", "C18", "C19", "C22"]
+    },
+    {
+      "id": "J5",
+      "role": "owner",
+      "title": "Update today's catch",
+      "steps": ["Open Products", "Set prices and catch details", "Mark products available today or not", "Feature the best of the catch on the home page", "Manage categories"],
+      "cases": ["C4", "C10", "C12", "C20", "C23"]
+    },
+    {"id": "J6", "role": "owner", "title": "Check daily sales", "steps": ["Open the Daily sales report", "Read orders and revenue per day"], "cases": ["C25"]}
+  ],
+  "cases": [
+    {"id": "C1", "title": "Elena places a pickup order", "rules": ["R1", "R2", "R12", "R15", "R16"], "kind": "happy", "expect": "Elena orders 1.5 per-kg Sea bass priced 24.00 and 1 per-dozen Prawns priced 15.00 for Saturday pickup. The lines have unit prices 24.00 and 15.00 and line totals 36.00 and 15.00; the order total is 51.00; the order is Placed with an ORD- reference; the owner has a notification about the new order."},
+    {"id": "C2", "title": "Unavailable product cannot be ordered", "rules": ["R3"], "kind": "refusal", "expect": "Turbot is marked not available today; Elena's attempt to add it to her order is refused and the order total is unchanged."},
+    {"id": "C3", "title": "Zero quantity is refused", "rules": ["R4"], "kind": "refusal", "expect": "Adding Sea bass with quantity 0 is refused with 'Quantity must be more than zero.' and no line is saved."},
+    {"id": "C4", "title": "Negative price is refused", "rules": ["R5"], "kind": "refusal", "expect": "Marco sets Mackerel's price to -1.00; it is refused with 'Price cannot be negative.' and the price stays as it was. Setting it to 0.00 is accepted."},
+    {"id": "C5", "title": "Customer cancels a confirmed order", "rules": ["R6", "R18"], "kind": "happy", "expect": "Elena cancels her Confirmed order with the note 'Plans changed'; the order is Cancelled, the note is recorded, and both Elena and the owner have a cancellation notification."},
+    {"id": "C6", "title": "Customer cannot cancel a ready order", "rules": ["R6"], "kind": "refusal", "expect": "Elena's order is Ready; she has no cancel option and an attempt to cancel is refused; the order stays Ready."},
+    {"id": "C7", "title": "Cancelling without a reason is refused", "rules": ["R7"], "kind": "refusal", "expect": "Cancelling a Placed order with an empty note is refused; the order stays Placed."},
+    {"id": "C8", "title": "Owner takes an order through to completion", "rules": ["R8", "R17"], "kind": "happy", "expect": "Marco confirms Elena's Placed order (Elena is notified 'Your order ORD-… is confirmed'), marks it ready (Elena is notified 'Your order ORD-… is ready'), then completes it; the order ends Completed with total 51.00 unchanged."},
+    {"id": "C9", "title": "Customer cannot confirm their own order", "rules": ["R8"], "kind": "refusal", "expect": "Elena tries to confirm her Placed order; it is refused and the order stays Placed."},
+    {"id": "C10", "title": "Customer cannot edit the catalogue", "rules": ["R9"], "kind": "refusal", "expect": "Elena tries to change Sea bass's price to 10.00 and to mark Turbot available; both are refused and the product stays as it was."},
+    {"id": "C11", "title": "Customers see only their own orders", "rules": ["R10"], "kind": "refusal", "expect": "Elena's My orders lists only her orders; opening another customer's order is refused. Marco sees both customers' orders in the Orders queue."},
+    {"id": "C12", "title": "Duplicate category name is refused", "rules": ["R11"], "kind": "refusal", "expect": "With a category 'Shellfish' already present, creating another category named 'Shellfish' is refused."},
+    {"id": "C13", "title": "Later price change doesn't touch existing lines", "rules": ["R12"], "kind": "edge", "expect": "After Elena's order has Sea bass at 24.00 for 1.5 kg (36.00), Marco changes Sea bass to 26.00; Elena's line still shows unit price 24.00, line total 36.00 and order total 51.00. A new line added afterwards uses 26.00."},
+    {"id": "C14", "title": "Delivery needs an address", "rules": ["R13"], "kind": "refusal", "expect": "Placing an order with 'Delivery' and no delivery address is refused; the same order with 'Pickup' and no address is accepted."},
+    {"id": "C15", "title": "Wanted-for time in the past is refused", "rules": ["R14"], "kind": "refusal", "expect": "Placing an order wanted for yesterday is refused; an order wanted for tomorrow is accepted."},
+    {"id": "C16", "title": "Lines cannot change after confirmation", "rules": ["R19"], "kind": "refusal", "expect": "On a Confirmed order, adding a line or changing a quantity is refused; the total stays 51.00."},
+    {"id": "C17", "title": "Customer self sign-up", "rules": ["R20"], "kind": "happy", "expect": "A new visitor signs up and gets a customer account with a CUS- customer profile holding their name and email; there is no way to sign up as an owner."},
+    {"id": "C18", "title": "Empty order cannot be confirmed", "rules": ["R21"], "kind": "refusal", "expect": "Marco tries to confirm a Placed order with no lines; it is refused and the order stays Placed."},
+    {"id": "C19", "title": "Final orders cannot change", "rules": ["R22"], "kind": "refusal", "expect": "A Completed order cannot be cancelled, moved or have lines added; a Cancelled order cannot be confirmed. Both keep their state."},
+    {"id": "C20", "title": "Home page shows featured fish available today", "rules": ["R24"], "kind": "happy", "expect": "Sea bass is featured and available, Turbot is featured but not available; the home page shows Sea bass and not Turbot. The catalogue lists both with prices, Turbot marked not available."},
+    {"id": "C21", "title": "Line priced in cents with a part quantity", "rules": ["R2"], "kind": "edge", "expect": "Adding 0.75 kg of a product priced 19.99 gives a line total of 14.99."},
+    {"id": "C22", "title": "Owner cancels a placed order", "rules": ["R6", "R7", "R18"], "kind": "happy", "expect": "Marco cancels a Placed order with the note 'Out of prawns'; the order is Cancelled and the customer is notified."},
+    {"id": "C23", "title": "Owner marks a product unavailable", "rules": ["R3", "R9"], "kind": "happy", "expect": "Marco switches Prawns off 'Available today'; the catalogue shows Prawns as not available and new attempts to add Prawns to an order are refused. Lines already on orders keep their Prawns."},
+    {"id": "C24", "title": "Customer edits only their own profile", "rules": ["R25"], "kind": "refusal", "expect": "Elena updates her phone number on her own profile and it saves; opening or editing another customer's profile is refused. Marco can see both customers."},
+    {"id": "C25", "title": "Daily sales leave out cancelled orders", "rules": ["R23"], "kind": "happy", "expect": "On one day three orders are placed totalling 51.00, 20.00 and 30.00, and the 30.00 one is cancelled; the Daily sales report shows 2 orders and revenue 71.00 for that day. A day with no orders shows 0 orders and 0.00."}
+  ]
+}

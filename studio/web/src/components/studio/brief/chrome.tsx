@@ -139,25 +139,31 @@ export function approveState(view: BriefView, isLatest: boolean, jobs: Job[] | u
   return { kind: 'ready' };
 }
 
-function Sentence({ s, slug }: { s: ApproveState; slug: string }) {
+/** `oneRun`: a Brief with its data model's skeleton is built in one run from Approve (no spec to approve in between). */
+function Sentence({ s, slug, oneRun = false }: { s: ApproveState; slug: string; oneRun?: boolean }) {
   switch (s.kind) {
     case 'old': return <>An earlier version, read-only. The working brief is v{s.latest}.</>;
     case 'approved': return s.job
-      ? <>Approved {ago(s.at)}; its <Link className="text-foreground underline underline-offset-4" href={`/p/${slug}/spec`}>spec</Link> is written from it. Edits start a new version.</>
+      ? oneRun
+        ? <>Approved {ago(s.at)}; the app is <Link className="text-foreground underline underline-offset-4" href={`/p/${slug}/spec`}>built</Link> from it. Edits start a new version.</>
+        : <>Approved {ago(s.at)}; its <Link className="text-foreground underline underline-offset-4" href={`/p/${slug}/spec`}>spec</Link> is written from it. Edits start a new version.</>
       : <>Approved {ago(s.at)}. Edits start a new version.</>;
     case 'blocked': return <>Resolve {s.count} blocking item{s.count === 1 ? '' : 's'} first.</>;
     case 'short': return <>{s.need} more points of coverage before it can be built. Keep the interview going, or fill sections in here.</>;
-    case 'ready': return <>Approving freezes this version. Studio then designs the data model and workflows for you to check, before anything is built.</>;
+    case 'ready': return oneRun
+      ? <>Approving freezes this version and builds the app in one run: the data model, workflows, look and demo data from this brief, then the site map and every page, written side by side.</>
+      : <>Approving freezes this version. Studio then designs the data model and workflows for you to check, before anything is built.</>;
   }
 }
 
 export function ApprovePanel({ view, slug, state, onApprove, pending, compact = false }: { view: BriefView; slug: string; state: ApproveState; onApprove: () => void; pending: boolean; compact?: boolean }) {
   const cov = view.detail.total;
+  const oneRun = view.data.skeleton === 1;
   const button =
     state.kind === 'approved' ? (
       state.job ? (
         <Link href={`/p/${slug}/spec`} className="inline-flex h-9 items-center justify-center gap-1.5 rounded-md border border-border-strong px-3.5 text-sm hover:bg-muted">
-          Open the spec <ArrowRight className="size-3.5" />
+          {oneRun ? 'Open the build' : 'Open the spec'} <ArrowRight className="size-3.5" />
         </Link>
       ) : null
     ) : state.kind === 'old' ? null : (
@@ -167,7 +173,7 @@ export function ApprovePanel({ view, slug, state, onApprove, pending, compact = 
         disabled={state.kind !== 'ready' || pending}
         className="inline-flex h-9 items-center justify-center gap-1.5 rounded-md bg-primary px-3.5 text-sm text-primary-foreground transition-[opacity,background-color] hover:bg-primary-bright disabled:opacity-30"
       >
-        {pending ? 'Approving…' : 'Approve and write the spec'}
+        {pending ? 'Approving…' : oneRun ? 'Approve and build' : 'Approve and write the spec'}
       </button>
     );
 
@@ -189,7 +195,7 @@ export function ApprovePanel({ view, slug, state, onApprove, pending, compact = 
         <Meter value={cov} tone={cov >= APPROVE_AT ? 'ok' : 'ink'} label="Brief coverage" />
         <div className="mt-1.5 flex justify-between text-[0.6875rem] text-faint"><span>0</span><span className="studio-num">{APPROVE_AT} to build</span></div>
       </div>
-      <p className="text-meta leading-relaxed text-muted-foreground"><Sentence s={state} slug={slug} /></p>
+      <p className="text-meta leading-relaxed text-muted-foreground"><Sentence s={state} slug={slug} oneRun={oneRun} /></p>
       {button && <div className="[&>*]:w-full">{button}</div>}
     </div>
   );

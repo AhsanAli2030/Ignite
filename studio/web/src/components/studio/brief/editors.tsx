@@ -368,5 +368,19 @@ export function normaliseKeys(b: Brief): Brief {
   out.screens.forEach((s) => { s.key = fix(s.key, s.title, /^screen\d+$/); s.roles = s.roles.map(role); });
   out.reports.forEach((r) => { r.roles = r.roles.map(role); });
   out.demo.personas.forEach((p) => { p.role = role(p.role); });
+  // the skeleton's references follow a renamed role or record
+  const roles = (ks?: string[]) => ks?.map(role);
+  out.records.forEach((r) => {
+    if (r.profileOf) r.profileOf = role(r.profileOf);
+    if (r.access) r.access = { see: roles(r.access.see), create: roles(r.access.create), edit: roles(r.access.edit), delete: roles(r.access.delete) };
+    r.fields.forEach((f) => { if (f.see) f.see = roles(f.see); if (f.edit) f.edit = roles(f.edit); });
+  });
+  out.lifecycles.forEach((l) => l.moves.forEach((m) => { if (m.creates) m.creates.record = rec(m.creates.record); if (m.notify) m.notify = m.notify.map(role); }));
+  out.actions.forEach((a) => {
+    a.roles = a.roles.map(role);
+    if (a.notify) a.notify = a.notify.map(role);
+    if (a.record) a.record = rec(a.record);
+    if (a.creates) a.creates.record = rec(a.creates.record);
+  });
   return out;
 }

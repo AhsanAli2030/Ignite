@@ -12,7 +12,18 @@ export const FIELD_TYPES = [
   'email', 'phone', 'url', 'image', 'relation',
   // the richer kinds: each gets its own control in forms and its own display (a pad, an editor, a player)
   'richText', 'signature', 'file', 'video', 'audio', 'pdf', 'color', 'tags', 'code', 'area', 'form', 'recurrence',
+  // the skeleton's precise kinds (a brief with `skeleton: 1`): each maps to one generator field type
+  'decimal', 'percent', 'time', 'duration', 'address', 'geo', 'markdown', 'slug', 'json',
 ] as const;
+
+/**
+ * The skeleton (a Brief with `skeleton: 1`): the decisions a data architect and a workflow designer make, written in
+ * the Brief in a compact form that two deterministic generators (skeleton/schema.ts, skeleton/workflows.ts) expand into
+ * the real manifest entities and workflow files. Every key is optional, so an older Brief stays valid.
+ */
+const roleKeys = z.array(key);
+/** Raw generator JSON (a step list, a predicate): checked by the generator's own schemas after expansion. */
+const raw = z.unknown();
 
 export const fieldSchema = z.object({
   key,
@@ -20,8 +31,21 @@ export const fieldSchema = z.object({
   type: z.enum(FIELD_TYPES),
   required: z.boolean().default(false),
   options: z.array(z.string()).optional(),
-  relation: z.object({ to: key, many: z.boolean().default(false) }).optional(),
+  /** `parent`: a part of the record it points at (deleted with it); `inverse`: the list's name on the other side */
+  relation: z.object({ to: key, many: z.boolean().default(false), parent: z.boolean().optional(), inverse: key.optional() }).optional(),
   notes: z.string().optional(),
+  // skeleton
+  unique: z.boolean().optional(),
+  default: z.union([z.string(), z.number(), z.boolean()]).optional(),
+  /** the server sets it (a total, a stamp, a decision): never on a form */
+  system: z.boolean().optional(),
+  /** worked out by the server: "{firstName} {lastName}", "$row.subtotal + $row.fee", "sum:lines.amount", "count:reviews", "avg:reviews.rating" */
+  compute: z.string().min(1).optional(),
+  /** a slug's source field */
+  from: key.optional(),
+  onDelete: z.enum(['Cascade', 'Restrict', 'SetNull']).optional(),
+  see: roleKeys.optional(),
+  edit: roleKeys.optional(),
 });
 
 export const recordSchema = z.object({
@@ -30,6 +54,31 @@ export const recordSchema = z.object({
   description: z.string().default(''),
   fields: z.array(fieldSchema).default([]),
   ownedBy: key.optional(),
+  // skeleton
+  /** the profile of the people in this role: linked one-to-one to their sign-in account */
+  profileOf: key.optional(),
+  /** how a row is named aloud: a unique field of its own, or a business number ({ number: "ORD-" }) */
+  ref: z.union([key, z.object({ number: z.string().min(1).max(8), per: z.literal('year').optional() })]).optional(),
+  /** photos and documents on each row */
+  files: z.boolean().optional(),
+  /** other signed-in people are meant to see the rows (a community's posts), not only the person they belong to */
+  shared: z.boolean().optional(),
+  /** each row has its own conversation for the people on it */
+  chat: z.boolean().optional(),
+  /** people put the rows in their own order (a board) */
+  rank: z.boolean().optional(),
+  audit: z.union([z.boolean(), z.literal('log')]).optional(),
+  unique: z.array(z.array(key).min(2)).optional(),
+  /** rules a row always keeps: `test` is a generator predicate over $row */
+  checks: z.array(z.object({ test: raw, message: z.string().min(1), on: z.array(z.enum(['create', 'update', 'edit'])).optional() })).optional(),
+  /** nobody double-booked: rows with the same `by` may not overlap between `start` and `end` (in these states) */
+  noOverlap: z.object({ by: key, start: key, end: key, states: z.array(z.string()).optional(), message: z.string().optional() }).optional(),
+  /** rows that are no business of a role at all: role key → a generator predicate over the row ({ "state": ["APPROVED"] }) */
+  rows: z.record(key, raw).optional(),
+  /** who may see, add, change and remove rows (role keys); left out: worked out from the screens, moves and owner */
+  access: z.object({ see: roleKeys.optional(), create: roleKeys.optional(), edit: roleKeys.optional(), delete: roleKeys.optional() }).optional(),
+  /** generator entity keys beyond the skeleton (hooks, indexes, detail), merged in as written */
+  extra: z.record(z.string(), raw).optional(),
 });
 
 export const roleSchema = z.object({
@@ -51,7 +100,67 @@ export const lifecycleSchema = z.object({
     roles: z.array(key).default([]),
     needsNote: z.boolean().optional(),
     guard: z.string().optional(),
+    // skeleton
+    /** only the person on this relation (or one of these) may make the move: "walker" → $row.walker.user */
+    onlyBy: z.union([key, z.array(key).min(1)]).optional(),
+    /** fields that must be set first */
+    requires: z.array(key).optional(),
+    /** child lists that must not be empty first ("lines": an order with no lines can't be confirmed) */
+    needs: z.array(key).optional(),
+    /** what the person types to make the move (stored by `does` or `creates`) */
+    input: z.array(z.lazy(() => moveInputSchema)).optional(),
+    /** who hears about it: role keys, or relation fields of the record (the person on it) */
+    notify: z.array(z.string().min(1)).optional(),
+    /** the notification's title; {field} placeholders read the row */
+    say: z.string().optional(),
+    /** a move that happens by itself: an ISO duration after `since` (a date field, else when the row was made) */
+    after: z.string().regex(/^P/).optional(),
+    since: key.optional(),
+    /** the time it happened is stamped in `<state>At`: false for none, or a field name */
+    stamp: z.union([z.literal(false), key]).optional(),
+    /** a row it creates: { record, data } where data values are generator expressions ($row.x, $input.x, $me) */
+    creates: z.object({ record: key, data: z.record(z.string(), raw) }).optional(),
+    /** generator steps after everything above (the escape hatch) */
+    does: z.array(raw).optional(),
+    /** generator preconditions merged into `pre` */
+    pre: z.record(z.string(), raw).optional(),
+    confirm: z.string().optional(),
+    danger: z.boolean().optional(),
   })).default([]),
+});
+
+/** A value typed to make a move or run an action. */
+export const moveInputSchema = z.object({
+  key,
+  label: z.string().min(1),
+  type: z.enum(['text', 'longText', 'number', 'money', 'date', 'datetime', 'boolean', 'enum', 'relation']),
+  required: z.boolean().default(false),
+  options: z.array(z.string()).optional(),
+  /** for a relation: the record to pick from */
+  to: key.optional(),
+  min: z.number().optional(),
+  max: z.number().optional(),
+});
+
+/** An action that isn't a move between states (book a walk, leave a review): becomes a workflow procedure. */
+export const actionSchema = z.object({
+  key,
+  label: z.string().min(1),
+  /** the record it is done on (a button there), or none (a form of its own) */
+  record: key.optional(),
+  roles: z.array(key).min(1),
+  /** the record's states in which it is offered */
+  when: z.array(z.string()).optional(),
+  input: z.array(moveInputSchema).optional(),
+  onlyBy: z.union([key, z.array(key).min(1)]).optional(),
+  needs: z.array(key).optional(),
+  creates: z.object({ record: key, data: z.record(z.string(), raw) }).optional(),
+  does: z.array(raw).optional(),
+  pre: z.record(z.string(), raw).optional(),
+  notify: z.array(z.string().min(1)).optional(),
+  say: z.string().optional(),
+  /** the message shown after it runs */
+  done: z.string().optional(),
 });
 
 /**
@@ -183,10 +292,62 @@ export const briefSchema = z.object({
   demo: z.object({
     personas: z.array(z.object({ name: z.string().min(1), role: key, story: z.string().default('') })).default([]),
     volume: z.enum(['small', 'medium', 'large']).default('medium'),
+    /**
+     * The demo rows' words, in the business's own language: record key → field key → values, used in order (a row's
+     * name or title and a couple of other short text fields). Everything else is generated; a list left out is filled
+     * with the seed generator's own words. Written with the skeleton, so no agent names the demo data after Approve.
+     */
+    names: z.record(key, z.record(key, z.array(z.string().min(1)).min(1))).optional(),
+    /**
+     * The demo rows themselves, made when the interview finished (the Brief's own names, the seed generator's words for
+     * everything else — no model), for exactly the data model whose seedKey() is `key`: Approve loads them as they are.
+     */
+    seed: z.object({
+      key: z.string(),
+      /** demoKey() of the Brief the rows were made from */
+      briefKey: z.string().default(''),
+      catalog: z.record(z.string(), raw),
+      users: z.record(z.string(), raw),
+      names: z.record(z.string(), raw).default({}),
+      counts: z.record(z.string(), z.number()).default({}),
+      rows: z.number().default(0),
+      people: z.number().default(0),
+      logins: z.array(z.object({ email: z.string(), password: z.string(), role: z.string(), firstName: z.string().default(''), lastName: z.string().default('') })).default([]),
+      skipped: z.record(z.string(), z.string()).default({}),
+    }).optional(),
   }),
   openQuestions: z.array(z.string()).default([]),
   /** Parts the interview decided this app doesn't need (no alerts, no reports): complete, not missing. */
   notNeeded: z.array(z.enum(OPTIONAL_PARTS)).default([]),
+  // skeleton
+  actions: z.array(actionSchema).default([]),
+  /** people messaging each other: `direct` pairs of roles (or true: everyone with everyone), `groups` the roles that make group chats */
+  chat: z.object({ direct: z.union([z.boolean(), z.array(z.tuple([key, key]))]).optional(), groups: roleKeys.optional(), calls: z.boolean().optional() }).optional(),
+  /**
+   * The app's look, designed when the interview finished (a saved design reused when it fits 7/10 or better, else a new
+   * one), so Approve doesn't wait for it: the manifest's theme, brand and design, the art, the direction it was drawn
+   * from, and the tokens the Brief page draws. `key` is lookKey() of the Brief it was made for: a Brief whose look-shaping
+   * parts changed since gets a new one.
+   */
+  look: z.object({
+    key: z.string(),
+    theme: z.record(z.string(), raw),
+    brand: z.record(z.string(), raw).optional(),
+    design: z.record(z.string(), raw),
+    art: z.record(z.string(), raw).optional(),
+    tokens: raw,
+    direction: z.object({
+      seed: z.record(z.string(), z.string()),
+      seedIds: z.record(z.string(), z.string()),
+      summary: z.string(),
+      fromPerson: z.boolean().default(false),
+      facets: z.array(z.object({ key: z.string(), text: z.string() })).default([]),
+      source: z.object({ kind: z.enum(['reused', 'new']), text: z.string() }),
+      library: z.object({ id: z.string(), score: z.number() }).optional(),
+    }),
+  }).optional(),
+  /** 1: the records, lifecycles and actions are a full skeleton, and Approve compiles them (no Spec agents); 0: off */
+  skeleton: z.union([z.literal(0), z.literal(1)]).optional(),
 });
 
 export type Brief = z.infer<typeof briefSchema>;
@@ -196,6 +357,23 @@ export type BriefRole = z.infer<typeof roleSchema>;
 export type BriefLifecycle = z.infer<typeof lifecycleSchema>;
 export type BriefContext = z.infer<typeof contextSchema>;
 export type BriefComponent = z.infer<typeof componentSchema>;
+export type BriefMove = BriefLifecycle['moves'][number];
+export type BriefAction = z.infer<typeof actionSchema>;
+export type BriefInput = z.infer<typeof moveInputSchema>;
+export type BriefLook = NonNullable<Brief['look']>;
+
+/**
+ * What the look is made from: the business (its name and industry), what outsiders see, and the person's own design
+ * wishes. Not the screens, the components or the one-liner: the interview's answers change those, and the palette,
+ * fonts and direction don't depend on them (the element variants a screen needs are pinned from the draw when the
+ * manifest is written). A stable short hash: the Brief's look is reused while this is unchanged.
+ */
+export function lookKey(b: Brief): string {
+  const parts = JSON.stringify([b.app.name, b.app.publicSite ?? null, b.context.industry, b.design]);
+  let h = 0x811c9dc5;
+  for (let i = 0; i < parts.length; i++) { h ^= parts.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; }
+  return h.toString(36);
+}
 
 export function emptyBrief(): Brief {
   return briefSchema.parse({ app: {}, design: {}, demo: {} });
