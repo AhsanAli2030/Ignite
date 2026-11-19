@@ -3,14 +3,14 @@
  * It records the answer against the dimension that was asked, then asks about the weakest one in the current
  * stage, so the prototype behaves like the real loop.
  */
-import { applySitePatch, siteCoverage, siteStageOf, type AnswerEffects, type BriefPatch, type SetPatch, type SiteBrief, type SiteDimensionKey } from 'studio-shared';
+import { applySitePatch, siteCoverage, siteStageOf, type AnswerEffects, type AskControl, type BriefPatch, type SetPatch, type SiteBrief, type SiteDimensionKey } from 'studio-shared';
 import { siteThings } from '@/lib/studio/brief/site-sentences';
 import { linker } from '@/lib/studio/brief/sentences';
 import { asksQuestion, openQuestionPatch, removalOf, takeOut } from '../interviewer';
 import { effectsOf } from '../previews';
 
-/** `label` and `about`: what the map says of the question and what it is about (a mention ref), as the interviewer's `ask` tool gives them. */
-type Turn = { patches: SetPatch[]; question: string; dimension: SiteDimensionKey; suggestions: string[]; label: string; about: string };
+/** `label` and `about`: what the map says of the question and what it is about (a mention ref), as the interviewer's `ask` tool gives them; `control` and `focus`: how it is answered and the words of it that it is about. */
+type Turn = { patches: SetPatch[]; question: string; dimension: SiteDimensionKey; suggestions: string[]; label: string; about: string; control?: AskControl; focus?: string };
 const auto = (a: string) => /decide for me|you choose|propose|skip/i.test(a);
 const camel = (s: string) => s.trim().toLowerCase().replace(/[^a-z0-9]+(.)/g, (_, c: string) => c.toUpperCase()).replace(/[^a-zA-Z0-9]/g, '').replace(/^[^a-z]+/, '') || 'page';
 const kebab = (s: string) => s.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
@@ -49,15 +49,15 @@ function patchesFor(b: SiteBrief, dim: SiteDimensionKey, a: string): SetPatch[] 
   }
 }
 
-const QUESTIONS: Record<SiteDimensionKey, [question: string, suggestions: string[], label: string]> = {
-  purpose: ['What is the one thing a visitor should do before they leave — get in touch, book, visit or buy?', ['Get in touch', 'Book a visit', 'Decide for me'], 'The one thing to do?'],
-  audience: ['Who arrives on the site, and what are they hoping to find in the first ten seconds?', ['Locals looking for us', 'People who were recommended us', 'Decide for me'], 'Who arrives?'],
-  pages: ['Besides the home page, which pages do people need — about, services, work, prices, contact?', ['About, Services and Contact', 'Work and Contact', 'Decide for me'], 'Which other pages?'],
-  content: ['What do you offer, in your own words — the three things people come to you for?', ['I’ll list them', 'Decide for me'], 'What do you offer?'],
-  voice: ['How should it sound when it talks to people: warm and plain, formal and precise, or playful?', ['Warm and plain', 'Formal and precise', 'Playful'], 'How should it sound?'],
-  contact: ['When someone fills in the form, which email address should it go to?', ['Decide for me'], 'Where do forms go?'],
-  look: ['Do you have a logo or photographs to upload, or a look in mind — colours, a site you admire, a mood?', ['I’ll upload my logo', 'Studio designs an original look'], 'A look in mind?'],
-  motion: ['How should the site move: calm and still like a book, gently lively, or bold and playful when you touch it?', ['Calm, slow reveals', 'Gently lively', 'Bold and playful'], 'How should it move?'],
+const QUESTIONS: Record<SiteDimensionKey, [question: string, suggestions: string[], label: string, control: AskControl, focus: string]> = {
+  purpose: ['What is the one thing a visitor should do before they leave — get in touch, book, visit or buy?', ['Get in touch', 'Book a visit', 'Decide for me'], 'The one thing to do?', { kind: 'choice' }, 'one thing'],
+  audience: ['Who arrives on the site, and what are they hoping to find in the first ten seconds?', ['Locals looking for us', 'People who were recommended us', 'Decide for me'], 'Who arrives?', { kind: 'words' }, 'first ten seconds'],
+  pages: ['Besides the home page, which pages do people need — about, services, work, prices, contact?', ['About', 'Services', 'Work', 'Contact'], 'Which other pages?', { kind: 'multi', on: [0, 1, 3] }, 'which pages'],
+  content: ['What do you offer, in your own words — the three things people come to you for?', ['I’ll list them', 'Decide for me'], 'What do you offer?', { kind: 'words' }, 'your own words'],
+  voice: ['How should it sound when it talks to people: warm and plain, formal and precise, or playful?', ['Warm and plain', 'Formal and precise', 'Playful'], 'How should it sound?', { kind: 'choice' }, 'sound'],
+  contact: ['When someone fills in the form, which email address should it go to?', ['Decide for me'], 'Where do forms go?', { kind: 'words' }, 'email address'],
+  look: ['Do you have a logo or photographs to upload, or a look in mind — colours, a site you admire, a mood?', ['I’ll upload my logo', 'Studio designs an original look'], 'A look in mind?', { kind: 'choice' }, 'a look in mind'],
+  motion: ['How should the site move: calm and still like a book, gently lively, or bold and playful when you touch it?', ['Calm, slow reveals', 'Gently lively', 'Bold and playful'], 'How should it move?', { kind: 'choice' }, 'the site move'],
 };
 
 /** The page a topic's question is about: the one that carries it (contact: the page that says so), the home page for the rest that name no page. */
@@ -78,13 +78,19 @@ export function siteEditPatches(b: SiteBrief, text: string): BriefPatch[] {
   return [asksQuestion(words) ? openQuestionPatch(linker(siteThings(b)), words) : { path: 'motion.ideas.-', value: words }];
 }
 
-/** What each suggestion of the question about `dim` would do to the brief (the interviewer's `preview_answers`). */
-export const siteEffectsFor = (b: SiteBrief, dim: SiteDimensionKey, suggestions: string[]): AnswerEffects => effectsOf(b, suggestions, (s) => patchesFor(b, dim, s), applySitePatch);
+/**
+ * What each suggestion of the question about `dim` would do to the brief (the interviewer's `preview_answers`). The pages question is a multi: each page's patches stand alone,
+ * so the home page, which any answer to it adds when the brief has none, is not one of them (a pick of two pages would add it twice).
+ */
+export const siteEffectsFor = (b: SiteBrief, dim: SiteDimensionKey, suggestions: string[]): AnswerEffects =>
+  effectsOf(b, suggestions, (s) => patchesFor(b, dim, s).filter((p) => dim !== 'pages' || (p.value as { key?: string } | null)?.key !== 'home'), applySitePatch);
 
 /** `forced`: the patches are these and not what the answer makes (a picked suggestion's effects are already in `b`, so `[]`). */
 export function siteInterviewTurn(b: SiteBrief, asked: SiteDimensionKey | null, answer: string, apply: (b: SiteBrief, p: SetPatch) => SiteBrief, forced?: SetPatch[]): Turn {
   const dim = asked ?? 'purpose';
-  const patches = forced ?? patchesFor(b, dim, answer);
+  // a picked suggestion's effects are in `b` already; the pages' do not carry the home page (each stands alone), so the interviewer writes it itself
+  const home = forced?.length === 0 && dim === 'pages' && b.pages.length > 0 && !b.pages.some((p) => p.path === '/');
+  const patches = home ? patchesFor(b, dim, '') : forced ?? patchesFor(b, dim, answer);
   let next = b;
   for (const p of patches) { try { next = apply(next, p); } catch { /* the mock keeps going */ } }
   const cov = siteCoverage(next);
@@ -92,6 +98,6 @@ export function siteInterviewTurn(b: SiteBrief, asked: SiteDimensionKey | null, 
   if (!stage.focus) {
     return { patches, label: '', about: '', dimension: 'pages', question: `That covers it: ${next.pages.length} pages, ${next.contact.forms.length} form${next.contact.forms.length === 1 ? '' : 's'}, and the look comes next. Anything missing before you review the brief?`, suggestions: ['Review the brief', 'Add a page'] };
   }
-  const [question, suggestions, label] = QUESTIONS[stage.focus];
-  return { patches, dimension: stage.focus, question, suggestions, label, about: pageOf(next, stage.focus) };
+  const [question, suggestions, label, control, focus] = QUESTIONS[stage.focus];
+  return { patches, dimension: stage.focus, question, suggestions, label, about: pageOf(next, stage.focus), control, focus };
 }

@@ -10,8 +10,9 @@
  */
 import { useSearchParams } from 'next/navigation';
 import { Suspense, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import type { MapData, MapNode, MapStage } from 'studio-shared';
+import type { MapData, MapNode, MapStage, PickOf } from 'studio-shared';
 import { Answered, AnsweredFold } from '@/components/kiln/answered';
+import { Ask, AskThink, Made, Trail } from '@/components/kiln/ask';
 import { ApprovalCard, type ApprovalKind } from '@/components/kiln/approval';
 import { ChangeCard, type ChangeState } from '@/components/kiln/change-card';
 import { Composer } from '@/components/kiln/composer';
@@ -27,6 +28,8 @@ import { BriefDoc, refsIn } from '@/components/studio/brief/brief-doc';
 import { FlowMap } from '@/components/studio/map/flow-map';
 import { FlowMapEngine } from '@/components/studio/map/flowmap';
 import { useSiteFonts } from '@/lib/studio/site-fonts';
+import { lineOf } from '@/components/studio/thread/line';
+import { AnswerControl } from '@/components/studio/thread/controls';
 import { Thread } from '@/components/studio/thread/thread';
 import type { Dictation } from '@/components/studio/voice/use-dictation';
 import { useCinder } from '@/hooks/use-cinder';
@@ -243,6 +246,60 @@ function QuestionSection() {
         <Spec label="Collapsed"><Answered q={ASK} a="Ask them to rebook" onClick={noop} /></Spec>
         <Spec label="Folded"><AnsweredFold items={FOLD} onOpen={(_, it) => setShows(it.shows ?? 'none')} /></Spec>
         <p className={prose}>Shows: <Log name="shows">{shows}</Log></p>
+      </Col>
+    </Section>
+  );
+}
+
+/* ---------------------------------------------------------------- ask: the open question and its control, the trail, the wait's rows */
+
+const ASKS = [
+  { id: 'choice', label: 'Choice', text: 'When a patient misses an appointment, what should happen?', focus: 'misses an appointment', control: { kind: 'choice' } as unknown, suggestions: ['Ask them to rebook', 'Charge a £20 fee', 'Flag them after two'], details: ['They get open times that week', 'Added to their next invoice', null] },
+  { id: 'confirm', label: 'Confirm', lead: ['I’d start physios on My day: today’s patients, in order.'], text: 'Is that the right first screen?', focus: 'right first screen', control: { kind: 'confirm' } as unknown, suggestions: ['Yes', 'No'], details: ['Today’s patients, in order', 'Ask me what instead'] },
+  { id: 'multi', label: 'Multi', text: 'Who should hear when an appointment changes?', focus: 'changes', control: { kind: 'multi', on: [0, 2] } as unknown, suggestions: ['The patient', 'Front desk', 'The physio', 'Operations manager'], details: ['By text', null, 'In the app', null] },
+  { id: 'scale', label: 'Scale', text: 'How much can the front desk change on an invoice?', focus: 'change on an invoice', control: { kind: 'scale', at: 1 } as unknown, suggestions: ['Nothing', 'Notes', 'Discounts', 'Anything'], details: ['Only the manager changes an invoice', 'They add a note, never the amount', 'Up to 10% off, with a reason', 'Every change is kept in a log'] },
+  { id: 'number', label: 'Number', text: 'How long is a first appointment?', focus: 'first appointment', control: { kind: 'number', min: 15, max: 90, step: 5, value: 45, unit: 'minutes', marks: [{ at: 15, label: '15' }, { at: 30, label: 'Short' }, { at: 45, label: 'Usual' }, { at: 60, label: 'Long' }, { at: 90, label: '90' }] } as unknown, suggestions: [], details: [] },
+  { id: 'words', label: 'Words', text: 'What should the booking page say first?', focus: 'say first', control: { kind: 'words' } as unknown, suggestions: ['Book a physio in two minutes', 'Find a time near you'], details: [null, null] },
+  { id: 'unknown', label: 'A control the page cannot read', text: 'Which clinic opens first?', focus: null, control: { kind: 'dial-from-the-future' } as unknown, suggestions: ['Leeds', 'York'], details: [null, null] },
+].map((a) => ({ ...a, line: lineOf({ id: a.id, text: a.text, lead: a.lead ?? [], suggestions: a.suggestions, details: a.details, control: a.control, focus: a.focus }) }));
+
+function AskDemo({ ask }: { ask: (typeof ASKS)[number] }) {
+  const [run, setRun] = useState(0);
+  const [sent, setSent] = useState<{ text: string; pick: PickOf | null } | null>(null);
+  const [pointed, setPointed] = useState<number[] | null>(null);
+  return (
+    <Spec label={ask.label} data-specimen={`ask-${ask.id}`}>
+      <Ask lead={ask.line.lead} question={ask.line.text} focus={ask.line.focus} enter={run > 0}>
+        <AnswerControl key={run} line={ask.line} locked={!!sent} sent={sent?.pick ?? null} enter={run > 0} onPreview={setPointed} onAnswer={(a) => setSent({ text: a.text, pick: a.pick })} />
+      </Ask>
+      <p className={prose}>Sent: <Log name={`${ask.id}-sent`}>{sent ? sent.text : '—'}</Log> · Pointed at: <Log name={`${ask.id}-pointed`}>{pointed ? pointed.map((i) => i + 1).join(',') : 'none'}</Log></p>
+      <div className="k-spec__row"><button type="button" className="k-btn k-btn--ghost k-btn--sm" onClick={() => { setSent(null); setPointed(null); setRun((n) => n + 1); }}><span className="k-btn__label">Ask again</span></button></div>
+    </Spec>
+  );
+}
+
+const TRAIL = [
+  { q: 'What does it need to keep track of?', a: 'Patients, appointments, clinics, invoices', n: 4 },
+  { q: 'How does an appointment go from booked to done?', a: 'Booked, checked in, seen', n: 2 },
+  { q: 'What must never happen?', a: 'A physio booked twice', n: 1 },
+  { q: 'How long is a first appointment?', a: '45 minutes', hot: true },
+];
+const MADE = [{ key: 'a', name: 'Missed → rebook text', kind: 'Rule', cool: true }, { key: 'b', name: 'Text to the patient', kind: 'Message', cool: false }];
+
+function AskSection() {
+  const [opened, setOpened] = useState('none');
+  return (
+    <Section id="ask" title="Answer controls">
+      <Col>{ASKS.slice(0, 3).map((a) => <AskDemo key={a.id} ask={a} />)}</Col>
+      <Col>{ASKS.slice(3, 6).map((a) => <AskDemo key={a.id} ask={a} />)}</Col>
+      <Col>
+        <AskDemo ask={ASKS[6]} />
+        <Spec label="Trail" data-specimen="ask-trail"><Trail first="Bookings for our six physio clinics. Front desk, physios, an ops manager, and patients booking online, with a text for every change." items={TRAIL} onOpen={(i) => setOpened(TRAIL[i].a)} /></Spec>
+        <p className={prose}>Opened: <Log name="ask-opened">{opened}</Log></p>
+      </Col>
+      <Col>
+        <Spec label="The wait, writing" data-specimen="ask-made"><Ask lead={[]} question="" focus={null}><AskThink task="Adding the Invoices screen" /><Made rows={MADE} more={2} /></Ask></Spec>
+        <Spec label="The wait, nothing written yet" data-specimen="ask-slot"><Ask lead={[]} question="" focus={null}><AskThink task="Reading your answer" /><Made rows={[]} /></Ask></Spec>
       </Col>
     </Section>
   );
@@ -641,6 +698,7 @@ export function KilnGallery() {
       <ComposerSection />
       <MessagesSection />
       <QuestionSection />
+      <AskSection />
       <ApprovalSection />
       <StepsSection />
       <ErrorSection />

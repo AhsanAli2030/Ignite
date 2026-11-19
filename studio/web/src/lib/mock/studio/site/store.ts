@@ -132,6 +132,15 @@ function jobView(j: JobRow): Job {
 }
 
 export const isSite = (slug: string) => sdb().rows.some((r) => r.slug === slug);
+/** For tests: a website made since the seed goes away, with its brief, messages and jobs, as if it had never been made (the seed's own stay). */
+export function forgetSite(slug: string): boolean {
+  const s = sdb(), i = s.rows.findIndex((r) => r.slug === slug && Date.parse(r.createdAt) > s.seededAt);
+  if (i < 0) return false;
+  s.rows.splice(i, 1);
+  for (const m of [s.messages, s.briefs, s.plans, s.looks, s.outbox, s.assets, s.assetSeq]) delete (m as Record<string, unknown>)[slug];
+  s.jobs = s.jobs.filter((j) => j.slug !== slug);
+  return true;
+}
 export const siteJobsFor = (slug: string) => sdb().jobs.filter((j) => j.slug === slug).sort((a, b) => b.number - a.number).map(jobView);
 export const siteJob = (id: string) => sdb().jobs.find((j) => j.id === id);
 export const siteJobView = (id: string) => { const j = siteJob(id); return j ? jobView(j) : null; };
@@ -266,7 +275,7 @@ export function createSite(line: string, depth?: string): Project {
   s.plans[slug] = null; s.looks[slug] = null;
   s.messages[slug] = [
     { id: `msg_${slug}_0`, role: 'PERSON', text: line.trim(), dimension: null, suggestions: [], label: null, about: null, effects: null, createdAt: iso(now) },
-    { id: `msg_${slug}_1`, role: 'STUDIO', text: 'Who is the site for first — the people you want to hear from — and what is the one thing they should do on it?', dimension: 'purpose', suggestions: ['Get in touch about a project', 'Book a visit', 'Buy something', 'Decide for me'], label: null, about: null, effects: null, createdAt: iso(now + 800) },
+    { id: `msg_${slug}_1`, role: 'STUDIO', text: 'Who is the site for first — the people you want to hear from — and what is the one thing they should do on it?', dimension: 'purpose', suggestions: ['Get in touch about a project', 'Book a visit', 'Buy something', 'Decide for me'], label: null, about: null, effects: null, control: { kind: 'choice' }, focus: 'one thing', createdAt: iso(now + 800) },
   ];
   return siteProjectView(s.rows[s.rows.length - 1]);
 }

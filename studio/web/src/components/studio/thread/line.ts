@@ -1,15 +1,17 @@
-import { readEffects, type AnswerEffects, type BriefPatch } from 'studio-shared';
+import { DECIDE, controlOf, isDecide, isQuestion, readEffects, readFocus, type AnswerEffects, type AskControl, type BriefPatch, type PickOf } from 'studio-shared';
 import type { AnsweredItem } from '@/components/kiln/answered';
 import type { Message } from '@/lib/mock/studio/schemas';
 
 /**
- * Something Studio said: a question when it has answers to pick. `label` and `about`: what the map says of it and what it is about (a mention ref), '' for none.
+ * Something Studio said: a question when it has a control (`control`: answers to pick, a range, or the person's own words). `label` and `about`: what the map says of it and what it is about (a mention ref), '' for none.
  * `effects` and `at` go with `options`, one entry each: what the option would do to the brief (null: nothing to show) and which of the message's suggestions it is
  * (-1 for the "Decide for me" the page adds), which is how the server names a pick. `preface`: what Studio said just before the question, in a line of its
  * own ("I set the look to clinical but warm."), '' for none.
  */
 export type Line = {
   id: string;
+  /** The message's own suggestions, as stored (`at` indexes into them; `options` is what the page lists of them). */
+  suggestions: string[];
   /** The question sentence, at title size; '' when what Studio said is too long for a title and has no question of its own to lift out (it is all in `lead`). */
   text: string;
   /** Everything Studio said, as it was stored: what the map knows the question by. */
@@ -24,10 +26,13 @@ export type Line = {
   lead: string[];
   /** Each option's second line (what the answer means), null for none; one entry per option. */
   details: (string | null)[];
+  /** How it is answered (studio-shared `AskControl`); null: not a question, a plain line. */
+  control: AskControl | null;
+  /** The words of the question it is about, drawn in the room's colour; null for none. */
+  focus: string | null;
 };
 
-const DECIDE = 'Decide for me';
-export const isDecide = (option: string) => option.toLowerCase() === DECIDE.toLowerCase();
+export { isDecide };
 /** The old interview page's link to the brief page, not an answer: the brief is beside the conversation now. */
 const NOT_ANSWERS = new Set(['Review the brief']);
 /**
@@ -49,15 +54,44 @@ function pieces(text: string, lead: string[] | null | undefined): { text: string
   return parts.length > 1 && last.endsWith('?') && count(last) >= 3 && count(last) <= TITLE_WORDS ? { text: last, lead: [parts.slice(0, -1).join(' ')] } : { text: '', lead: [text] };
 }
 
-export const lineOf = (m: Pick<Message, 'id' | 'text' | 'suggestions'> & { label?: string | null; about?: string | null; effects?: unknown; lead?: string[] | null; details?: (string | null)[] | null }): Line => {
+export const lineOf = (m: Pick<Message, 'id' | 'text' | 'suggestions'> & { label?: string | null; about?: string | null; effects?: unknown; lead?: string[] | null; details?: (string | null)[] | null; control?: unknown; focus?: string | null }): Line => {
   const fx = readEffects(m.effects, m.suggestions.length);   // a stored value that does not read is no preview, not a broken thread
   const at = m.suggestions.flatMap((s, i) => (NOT_ANSWERS.has(s) ? [] : [i]));
   const options = at.map((i) => m.suggestions[i]), effects = at.map((i) => fx?.[i] ?? null), details = at.map((i) => m.details?.[i] ?? null);
-  if (options.length && !options.some(isDecide)) { options.push(DECIDE); effects.push(null); at.push(-1); details.push(null); }
-  // only a question has a title: a line with nothing to pick is read as it was said
-  const q = options.length ? pieces(m.text, m.lead) : { text: m.text, lead: m.lead ?? [] };
-  return { id: m.id, text: q.text, said: m.text, options, label: m.label ?? '', about: m.about ?? '', effects, at, preface: '', lead: q.lead, details };
+  // a message whose only suggestions are not answers (the old "Review the brief") is a line, not a question: unless its control needs none
+  let control = controlOf({ control: m.control, suggestions: m.suggestions });
+  if (!at.length && control?.kind !== 'number' && control?.kind !== 'words') control = null;
+  // "Decide for me" is offered where Studio's own pick is not already showing: on a choice, and on words
+  if ((control?.kind === 'choice' || control?.kind === 'words') && !options.some(isDecide)) { options.push(DECIDE); effects.push(null); at.push(-1); details.push(null); }
+  // only a question has a title: a line with nothing to answer is read as it was said
+  const q = control ? pieces(m.text, m.lead) : { text: m.text, lead: m.lead ?? [] };
+  return { id: m.id, suggestions: m.suggestions, text: q.text, said: m.text, options, label: m.label ?? '', about: m.about ?? '', effects, at, preface: '', lead: q.lead, details, control, focus: control ? readFocus(m.focus, q.text) : null };
 };
+
+/** A pick as a control makes it (indexes into `line.options`, what the page lists) in the message's own suggestions (`line.at`); undefined for one that is not an answer of the message ("Decide for me"), which is sent as the words it is. */
+export function messagePick(pick: PickOf, line: Pick<Line, 'at'>): PickOf | undefined {
+  if ('value' in pick) return pick;
+  const own = ('option' in pick ? [pick.option] : pick.options).map((i) => line.at[i] ?? -1);
+  if (own.some((i) => i < 0)) return undefined;
+  return 'option' in pick ? { option: own[0] } : { options: own };
+}
+
+/** The other way: a pick by the message's own suggestions, as a control draws it (indexes into `line.options`); null when one is not listed. */
+export function optionPick(pick: PickOf, line: Pick<Line, 'at'>): PickOf | null {
+  if ('value' in pick) return pick;
+  const on = ('option' in pick ? [pick.option] : pick.options).map((i) => line.at.indexOf(i));
+  if (on.some((i) => i < 0)) return null;
+  return 'option' in pick ? { option: on[0] } : { options: on };
+}
+
+/** The places in `line.options` of the answers a pick (by the message's own suggestions) is of, ascending; none for a value or a pick that is not listed. */
+export function optionsOf(pick: PickOf | undefined, line: Pick<Line, 'at'>): number[] {
+  const o = pick && optionPick(pick, line);
+  return (o && ('option' in o ? [o.option] : 'options' in o ? o.options : []) || []).slice().sort((a, b) => a - b);
+}
+
+/** What the answers at `on` (places in `line.options`) would do to the brief, joined in the options' order. */
+export const effectsOf = (line: Pick<Line, 'effects'>, on: number[]): BriefPatch[] => on.slice().sort((a, b) => a - b).flatMap((i) => line.effects[i] ?? []);
 
 /** A question in a few words, for the list of what was answered: its title, else what the map calls it, else what was said. */
 export const shortOf = (l: Line) => l.text || l.label || l.lead.join(' ');
@@ -80,6 +114,34 @@ export function taskOf(patch: BriefPatch): string {
   }
 }
 
+/** A piece of the brief that a patch writes: what a person calls it (`kind`: "Screen", "Rule"; `name`: "My day") and the mention ref of what it lands on (`page:today`, `role:physio`, `rec:invoice`) when it has one. */
+export type Piece = { kind: string; name: string; about: string | null };
+
+const named = (x: unknown) => (typeof x === 'string' && x.trim() ? x.trim() : null);
+const humanKey = (key: unknown) => { const k = named(key); return k ? (k.replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/^./, (c) => c.toUpperCase())) : null; };
+/**
+ * The piece a patch writes into the brief, or null when it writes none (a removal, a change to the look, the app's name, a field of a piece): a screen, a kind of person, a
+ * record, a rule, a notice, a report, a journey; a page or a section of a website. Only a piece set whole counts (its collection, appended to or at a place), as `taskOf` names it.
+ */
+export function pieceOf(patch: BriefPatch): Piece | null {
+  if (patch.op === 'remove') return null;
+  const v = (patch.value ?? {}) as Record<string, unknown>, key = (k: unknown, ns: string) => (named(k) ? `${ns}:${named(k)}` : null);
+  const piece = (kind: string, name: unknown, about: string | null = null): Piece => ({ kind, name: named(name) ?? `New ${kind.toLowerCase()}`, about });
+  const at = patch.path.match(/^([a-z]+)\.(-|\d+)$/)?.[1], sec = patch.path.match(/^pages\.\d+\.sections\.(-|\d+)$/);
+  if (sec) return typeof patch.value === 'string' ? piece('Section', patch.value) : null;
+  switch (at) {
+    case 'screens': return piece('Screen', v.title, key(v.key, 'page'));
+    case 'pages': return piece('Page', v.title, key(v.key, 'page'));
+    case 'roles': return piece('Person', v.label, key(v.key, 'role'));
+    case 'records': return piece('Record', v.label, key(v.key, 'rec'));
+    case 'rules': return piece('Rule', v.text);
+    case 'notifications': return piece('Notice', v.when);
+    case 'reports': return piece('Report', v.title);
+    case 'lifecycles': return piece('Journey', humanKey(v.record));
+    default: return null;
+  }
+}
+
 /**
  * What the thread says while Studio is writing the piece `w` (an `interview.writing` event, which comes before the patch it is about): "Choosing the next question"
  * for the question, else what `taskOf` says of a patch with that path and name. The name goes in as both title and label, as `taskOf` reads whichever its path calls for.
@@ -92,14 +154,14 @@ export function writingTask(w: { path: string; name?: string; remove?: boolean }
 /** The transcript as the thread shows it: the idea, each question with its answer, and what Studio said last if unanswered. */
 export function readThread(messages: Message[]) {
   const first = messages[0]?.role === 'PERSON' ? messages[0].text : null;
-  const answered: AnsweredItem[] = [];
+  const answered: (AnsweredItem & { id: string })[] = [];
   let last: Message | null = null, preface = '';
   const rest = messages.slice(first === null ? 0 : 1);
   for (const [i, m] of rest.entries()) {
     const next = rest[i + 1];
-    if (m.role === 'STUDIO' && !m.suggestions.length && next?.role === 'STUDIO' && next.suggestions.length) preface = m.text;   // a line of Studio's that leads into the question after it
+    if (m.role === 'STUDIO' && !isQuestion(m) && next?.role === 'STUDIO' && isQuestion(next)) preface = m.text;   // a line of Studio's that leads into the question after it
     else if (m.role === 'STUDIO') last = m;
-    else if (m.role === 'PERSON') { answered.push({ q: last ? shortOf(lineOf(last)) : '', a: m.text }); last = null; preface = ''; }
+    else if (m.role === 'PERSON') { answered.push({ id: last?.id ?? '', q: last ? shortOf(lineOf(last)) : '', a: m.text }); last = null; preface = ''; }
   }
   return { first, answered, last: last && { ...lineOf(last), preface } };
 }

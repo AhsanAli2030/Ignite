@@ -2,19 +2,21 @@
  * What the app and the website mocks share about a question's previews (item 5): a fixture transcript as messages, the effects of a question's
  * suggestions, and keeping them on a message.
  */
-import type { AnswerEffects, BriefPatch } from 'studio-shared';
+import type { AnswerEffects, AskControl, BriefPatch } from 'studio-shared';
 import type { Message } from './schemas';
 
 /**
  * A fixture's line: who said it, the words, and for a question its dimension and suggestions; `ask`: what the map says of the question (its label) and what it
- * is about (a mention ref), as the interviewer's `ask` tool gives them, and `effects`: what each suggestion would do to the brief, as `preview_answers` gives them.
+ * is about (a mention ref), as the interviewer's `ask` tool gives them, and `effects`: what each suggestion would do to the brief, as `preview_answers` gives them;
+ * `control` and `focus`: how it is answered and the words of it that it is about; `lead` and `details`: its pieces. A line with none of them is a question from before controls.
  */
-export type Line = [role: 'STUDIO' | 'PERSON', text: string, dimension?: string, suggestions?: string[], ask?: { label: string; about: string; effects?: AnswerEffects }];
+export type Line = [role: 'STUDIO' | 'PERSON', text: string, dimension?: string, suggestions?: string[], ask?: { label: string; about: string; effects?: AnswerEffects; control?: AskControl; focus?: string; lead?: string[]; details?: (string | null)[] }];
 
 /** A fixture transcript as a project's messages; `at` is when each was said (ms). */
 export const messagesOf = (slug: string, lines: Line[], at: (i: number, all: Line[]) => number): Message[] =>
   lines.map(([role, text, dimension, suggestions, ask], i, all) => ({
     id: `msg_${slug}_${i}`, role, text, dimension: dimension ?? null, suggestions: suggestions ?? [], label: ask?.label ?? null, about: ask?.about ?? null, effects: ask?.effects ?? null, createdAt: new Date(at(i, all)).toISOString(),
+    ...(ask?.control ? { control: ask.control } : {}), ...(ask?.focus ? { focus: ask.focus } : {}), ...(ask?.lead ? { lead: ask.lead } : {}), ...(ask?.details ? { details: ask.details } : {}),
   }));
 
 /** What the closing line offers instead of answers: the brief is ready and the page opens it. */

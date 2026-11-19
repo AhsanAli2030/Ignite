@@ -74,6 +74,10 @@ export const messageSchema = z.object({
   lead: z.array(z.string()).nullish(),
   /** Each suggestion's second line, by index: what the answer means, null for none. */
   details: z.array(z.string().nullable()).nullish(),
+  /** How the question is answered (studio-shared `AskControl`), as the interviewer sent it; absent on a message from before controls. Not parsed here: the page reads it with `controlOf`, so one it cannot read is the page's guess, not a broken thread. */
+  control: z.unknown().optional(),
+  /** The words of the question it is about (drawn in the room's colour); absent for none. */
+  focus: z.string().nullish(),
   createdAt: z.string(),
 });
 

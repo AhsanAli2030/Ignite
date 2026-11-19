@@ -3,15 +3,19 @@
 /**
  * The Brief view (interview-v2.html): the brief written in place beside the flow map, in one split (key `brief`) whose panes
  * widen or fold into rails; on phones one at a time (Brief · Map). What a change touched heats up: a screen on the map fires
- * and cools, a sentence Studio wrote is tinted. While Studio interviews, Cinder works on the screen being written, nods, then
- * waits by the screen the open question is about (or at home). The two are linked both ways (interview-v2-screen.js `light`,
+ * and cools, a sentence Studio wrote is tinted. The two are linked both ways (interview-v2-screen.js `light`,
  * `lightRef`, `hold`): a sentence or a mention lights what it names on the map, a screen lights the sentences that name it, and a
  * click on a screen opens its first sentence and keeps both lit until a click elsewhere or Esc.
+ *
+ * The page's character (any of them) plays through a turn (interview-v3 §5, thread/play.ts): it catches the answer, plays with a spark for each thought while
+ * Studio thinks, throws one at each piece Studio writes (`turn.made`: the piece takes its heat edge as the spark lands), goes home when Studio starts the
+ * next question, and lets its sparks go when the question comes. With a question open it is at home, on the composer, and looks at the piece an answer is
+ * about while that answer is pointed at. It never hops onto a piece Studio wrote.
  *
  * Pointing at an answer of the open question (or focusing it) previews it (interview-v2's `syncPreview`): the brief with the answer's stored patches applied
  * (`iv.ghost`) is drawn as the map, what it adds, changes or takes out in the state `ghost` (dashed), and as dashed sentences in the document whenever the
  * document is in view: the map can only show what it draws (screens and the journey), the sentences say the rest. What is real keeps its place (`holdPlaces`).
- * Heat, Cinder and motion read the real brief only: a preview never fires a screen, never moves Cinder and never animates.
+ * Heat and motion read the real brief only: a preview never fires a screen and never animates; the character only looks.
  */
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { type AskedQuestion, type MapData, holdPlaces, nodeOfRef, questionNotes } from 'studio-shared';
@@ -22,8 +26,11 @@ import { BriefDoc, refsIn } from '@/components/studio/brief/brief-doc';
 import { useWorkspace } from '@/components/studio/frame/workspace-frame';
 import { FlowMap } from '@/components/studio/map/flow-map';
 import type { FlowMapEngine } from '@/components/studio/map/flowmap';
-import { useInterview, type Line } from '@/components/studio/thread/interview';
-import { LIVE_HIT, type CinderApi } from '@/hooks/use-cinder';
+import { useInterview, type Line, type Made } from '@/components/studio/thread/interview';
+import { createPlay, midOf, throwSpark, type Play } from '@/components/studio/thread/play';
+import { clipOf, scrollersOf } from '@/creature/place';
+import { LIVE_HIT, cinderNow, type CinderApi } from '@/hooks/use-cinder';
+import { readCharacter } from '@/lib/studio/character';
 import { hush, say } from '@/components/studio/cinder-says';
 import { followWork, holdWork, workDone, workOver } from '@/components/studio/workspace/follow-work';
 import { useSplits } from '@/hooks/use-split';
@@ -33,14 +40,29 @@ import { docModel, type AnyBrief } from '@/lib/studio/brief/doc-model';
 import { askMatch, briefBase } from '@/lib/studio/brief/map-notes';
 import { useRead } from '@/lib/studio/reads';
 import { readOnly, type View } from '@/lib/studio/views';
+import '@/components/studio/thread/play.css';
 import './brief-view.css';
 
 const SPLIT_AT = 820;   // a narrower panel (a ~1100px window) opens with the map folded, the first time
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const shown = (el: Element | null | undefined): el is Element => !!el && el.getClientRects().length > 0;
-const typing = () => !!document.querySelector<HTMLTextAreaElement>('.k-composer__input')?.value.trim();
+const narrow = () => matchMedia('(max-width: 760px)').matches;   // frame.css: the conversation and the panel are tabs
+const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+/** Something the person can see: drawn, and inside what clips it. */
+const inView = (el: Element | null | undefined): el is Element => {
+  if (!shown(el)) return false;
+  const r = el.getBoundingClientRect(), c = clipOf(scrollersOf(el));
+  return r.right > c.l + 4 && r.left < c.r - 4 && r.bottom > c.t + 4 && r.top < c.b - 4;
+};
+/** Where a spark lands on `el`: its middle, kept inside what clips it (a piece scrolled out of its pane is pointed at from the pane's edge). */
+const spotOf = (el: Element): [number, number] => {
+  const [x, y] = midOf(el), c = clipOf(scrollersOf(el));
+  return [Math.min(Math.max(x, c.l), c.r), Math.min(Math.max(y, c.t), c.b)];
+};
 /** How long a turn usually takes at most: past it Cinder says so. */
 const SLOW_MS = 25_000;
+/** A burst of pieces is thrown at this far apart. */
+const THROW_MS = 350;
 /** What Cinder says of the pieces an answer touched on the map: how many are new, else how many changed. */
 const wrote = (n: number, fresh: number, site: boolean) => {
   const thing = site ? 'page' : 'screen';
@@ -140,6 +162,37 @@ function nodeAbout(q: Line | null, b: AnyBrief, d: MapData, site: boolean): stri
   return q ? nodeOfRef(d, q.about) ?? nodeOfRef(d, askMatch(b, site, d)(q.text)) : null;
 }
 
+/** The groups of the brief's sentences a piece Studio wrote lands in, by the first word of its path. */
+const GROUP_OF: Record<string, string[]> = {
+  screens: ['screens'], reports: ['screens'], pages: ['pages'], roles: ['people'], records: ['people'], rules: ['how'], lifecycles: ['how'], openQuestions: ['how'],
+  notifications: ['messages'], design: ['look'], app: ['people'], site: ['visitors'], contact: ['contact'], images: ['look'],
+};
+
+/** Where in the brief a piece Studio wrote is told: the sentence that names what it is about, else the last sentence of its group. */
+function briefPlace(m: Made, site: boolean): Element | null {
+  const doc = document.querySelector('.s-brief-doc');
+  if (!doc) return null;
+  const at = m.about?.indexOf(':') ?? -1;
+  const named = at > 0 && m.about!.startsWith('page:') ? sentencesOf(m.about!.slice(at + 1), site)[0] : m.about ? doc.querySelector(`.k-mention[data-ref="${CSS.escape(m.about)}"]`) : null;
+  if (named) return named;
+  for (const g of GROUP_OF[m.path.split('.')[0]] ?? []) {
+    const ps = doc.querySelectorAll(`[data-group="${g}"] .k-briefpiece`);
+    if (ps.length) return ps[ps.length - 1];
+  }
+  return null;
+}
+
+/** The live dot of what hides a pane: its rail, its tab in the panel's head, or the frame's tab on a phone. Where none shows a dot (it comes with the heat), the tab itself. */
+function dotOf(pane: 'Brief' | 'Map'): Element | null {
+  const root = document.querySelector('.s-brief-panel');
+  const bar = [...(root?.querySelectorAll('.s-brief-seg .k-seg__item') ?? [])].find((b) => b.textContent?.trim() === pane);
+  for (const it of [root?.querySelector(`.k-rail[aria-label="${pane}"]`), bar, document.querySelector('.s-tabs .k-seg__item:not([aria-pressed="true"])')]) {
+    const dot = it?.querySelector('.k-live') ?? it?.querySelector('.k-rail__icon') ?? it;
+    if (shown(dot)) return dot;
+  }
+  return null;
+}
+
 export default function BriefView({ slug }: { slug: string; view: View }) {
   const { project: p, cinder } = useWorkspace();
   const site = p?.kind === 'SITE';   // a website's brief is written the same way, over its own sentences and its pages
@@ -173,9 +226,8 @@ export default function BriefView({ slug }: { slug: string; view: View }) {
   const nodeStates = useMemo(() => (shownMap && ghostIds?.size ? Object.fromEntries(shownMap.nodes.map((n) => [n.id, ghostIds.has(n.id) ? 'ghost' as const : 'planned' as const])) : 'planned' as const), [shownMap, ghostIds]);
   const map = useRef<FlowMapEngine>(null);
   const [tab, setTab] = useState<'brief' | 'map'>('brief');
-  const gen = useRef(0);       // a newer trip for Cinder makes the older one stop where it is
-  const cycling = useRef(false);
-  const previewing = shownMap !== data;   // the board is drawn for a preview: Cinder keeps to where it is
+  const gen = useRef(0);       // which firing a screen's heat belongs to: a screen fired again since stays hot
+  const previewing = shownMap !== data;   // the board is drawn for a preview: the character keeps to where it is
   const busy = iv.reading;   // Studio is reading an answer (this page's own, or a run it follows), or writing the opening question
   const turn = useRef(0);   // which turn Studio is writing in: following the work comes back with each (follow-work.ts)
   useLayoutEffect(() => {   // before what a turn writes is drawn
@@ -188,58 +240,149 @@ export default function BriefView({ slug }: { slug: string; view: View }) {
   useEffect(() => { latest.current = { open: iv.open, brief, data, answering: iv.answering, site, previewing, busy, note }; });
 
   /**
-   * Where Cinder waits (interview-v2's `waitBy`): the open question's note, else the screen the question is about, each only when Cinder can
-   * sit on it clear of the map's words and inside the visible map (`perchFree`); else nowhere, and Cinder is at home.
+   * The map piece a trip goes to: the screen the question was about, only when the character can stand on it clear of the map's words and inside the visible map
+   * (`perchFree`). A phone has no trip, and a folded map has no piece.
    */
-  const aim = (): Element | null => {
-    const { open, brief: b, data: d, site: isSite } = latest.current, m = map.current;
-    if (!open || !b || !d || !m) return null;
-    const free = (id: string | null) => { const el = id ? m.node(id) : null; return el && shown(el) && perchFree(el, m.root) ? el : null; };
-    return free(d.notes?.some((n) => n.id === 'q-open') ? 'note:q-open' : null) ?? free(nodeAbout(open, b, d, isSite));
+  const aimAt = (q: Line | null): Element | null => {
+    const { brief: b, data: d, site: isSite } = latest.current, m = map.current;
+    if (!q || !b || !d || !m || narrow()) return null;
+    const id = nodeAbout(q, b, d, isSite), el = id ? m.node(id) : null;
+    return el && shown(el) && perchFree(el, m.root) ? el : null;
   };
   const noteSaid = useRef('');   // the note Cinder has said this turn: once, at the piece or where it is
-  const sat = useRef<Element | null | undefined>(undefined);   // what Cinder was last sent to wait by (null: home); undefined before the first time
+  const word = useRef<{ n: number; fresh: number } | null>(null);   // what the page says of the screens a change touched, said where the first of them takes its heat
+  const fresh = useRef(new Set<string>());   // the screens a change added: "New screen", not "Updated"
 
-  /** Cinder waits beside what `aim` finds, listening; with none, or the person typing, at home. */
-  const waitBy = () => {
+  /** With a question open, the character is at home, on the composer, listening; with none, at home. While Studio reads, the play has it. */
+  const rest = () => {
     const { open, answering, busy } = latest.current;
-    if (!cinder || !answering || cycling.current || busy) return;   // while Studio reads an answer it works where it is: it is not waiting
-    ++gen.current;
-    const el = aim();
-    sat.current = el;
+    if (!cinder || !answering || busy) return;
     cinder.mood(open ? 'listening' : 'idle');
-    if (el && !typing()) void cinder.work(el, { mood: 'listening' });
-    else if (!atHome(cinder)) void cinder.home();
+    if (!atHome(cinder)) void cinder.home();
   };
 
-  /** Screens a change touched: the ember edge for a beat, Cinder working on the first, then the slow cool, a nod, and back to waiting. */
-  const fire = async (ids: string[], fresh = 0) => {
+  /** Screens a change touched: the ember edge for a beat (as a spark lands on one, or at once when none is thrown), what the page says of it, then the slow cool. */
+  const fire = async (ids: string[]) => {
     const m = map.current;
     if (!m) return;
-    const g = ++gen.current, el = m.node(ids[0]), follows = latest.current.answering, lead = !!cinder && follows;   // (the view follows the work with no character too)
+    const g = ++gen.current, el = m.node(ids[0]), follows = latest.current.answering;
     ids.forEach((id) => { m.state(id, 'firing'); heat.current.set(id, g); });
     setHotIds(new Set(heat.current.keys()));
-    cycling.current = lead;
-    if (lead) cinder!.mood('working');
-    const run = `brief:${turn.current}`;
-    const landed = follows && shown(el) ? await followWork(el, { run, key: ids[0], say: 'Writing the brief' }) : false;
-    // at the piece, what the answer did to it: in Studio's own words when it gave some and they have not been said yet this turn (they may not describe the next piece), else the plain fact the page has
-    if (landed && g === gen.current) {
-      const { note: n, site: isSite } = latest.current, first = !!n && noteSaid.current !== n;
+    const run = `brief:${turn.current}`, there = follows && shown(el);   // (the view follows the work with no character too)
+    if (there) {
+      void followWork(el, { run, key: ids[0], say: 'Writing the brief', quiet: true });   // told, not sent to: the character plays, it does not hop onto a piece
+      // what the answer did to it: in Studio's own words when it gave some and they have not been said yet this turn (they may not describe the next piece), else the plain fact the page has
+      const { note: n, site: isSite } = latest.current, first = !!n && noteSaid.current !== n, w = word.current;
+      word.current = null;
       if (first) noteSaid.current = n;
-      say(first ? n : wrote(ids.length, fresh, isSite));
+      say(first ? n : wrote(w?.n ?? ids.length, w?.fresh ?? ids.filter((id) => fresh.current.has(id)).length, isSite));
     }
-    await sleep(landed ? 700 : 1100);
+    ids.forEach((id) => fresh.current.delete(id));
+    await sleep(there ? 700 : 1100);
     if (follows) workDone(run, ids[0], latest.current.site ? 'page' : 'screen', 'written');
     for (const [id, k] of heat.current) if (k === g) { map.current?.state(id, 'planned'); heat.current.delete(id); }   // a screen fired again since stays hot
     setHotIds(new Set(heat.current.keys()));
-    if (!lead || g !== gen.current) return;   // Cinder has gone somewhere newer
-    cinder!.mood(latest.current.busy ? 'working' : latest.current.open ? 'listening' : 'idle');   // it wrote one piece; while Studio is still reading, it is still at work
-    await cinder!.react('nod');
-    if (g !== gen.current) return;
-    cycling.current = false;
-    waitBy();
   };
+
+  /* ---- the character plays through a turn (thread/play.ts; interview-v3 §5) ---- */
+  const play = useRef<Play | null>(null);
+  const run = useRef<{ id: number; you: string; thoughts: number; made: number; choosing: boolean; asked: boolean } | null>(null);   // the turn the play is for, and how much of it has been played
+  const runId = useRef(0);   // a newer turn (or leaving) makes what an older one left to do land at once
+  const caught = useRef<Promise<void>>(Promise.resolve());   // the answer is in its hands and its nod is over: only then does it leave the composer, and the thoughts' sparks join
+  const caughtAll = useRef(true);
+  const thrown = useRef<Promise<void>>(Promise.resolve());   // the queue of throws: a burst is thrown THROW_MS apart
+  const owed = useRef(new Map<string, number>());   // a screen's heat edge comes as a spark lands on it: how many are yet to
+  const shelf = useRef<Element | null>(null);   // the slot it stands on while Studio thinks
+  const leave = () => { ++runId.current; };
+  useLayoutEffect(() => {
+    const p = play.current = createPlay({
+      cinder: cinderNow, who: readCharacter,
+      rail: () => document.querySelector('.s-thread'), floor: () => document.querySelector('.k-composer'),
+      chips: () => [...document.querySelectorAll('.s-thread .k-trail__chip:not([data-hot])')],
+    });
+    return () => { leave(); run.current = null; p.dispose(); play.current = null; };
+  }, []);
+
+  /** A spark has landed on a screen (or none was thrown): it takes its heat edge. */
+  const land = (node: string | null) => {
+    if (!node) return;
+    const n = (owed.current.get(node) ?? 1) - 1;
+    if (n > 0) owed.current.set(node, n); else owed.current.delete(node);
+    void fire([node]);
+  };
+  /** Where a piece Studio wrote is shown: the map piece when the map shows it, else its sentence in the brief, else the live dot of what hides it. */
+  const targetOf = (m: Made): Element | null => {
+    const { data: d, site: isSite } = latest.current, node = d ? nodeOfRef(d, m.about) : null, onMap = node ? map.current?.node(node) : null;
+    if (inView(onMap)) return onMap;
+    const inDoc = briefPlace(m, isSite);
+    if (inView(inDoc)) return inDoc;
+    return dotOf(onMap ? 'Map' : 'Brief') ?? dotOf(onMap ? 'Brief' : 'Map');
+  };
+  /** One spark leaves where it is for the piece `m`, in its turn in the queue; `node`: the screen that takes the heat. */
+  const throwAt = (p: Play, id: number, m: Made, node: string | null) => {
+    const have = caught.current;   // it throws once it has the answer: the first spark thrown is likely the one it was given
+    thrown.current = thrown.current.then(() => have).then(async () => {
+      const to = runId.current === id && !reduced() && shown(document.querySelector('.s-thread')) ? targetOf(m) : null;
+      if (!to) { land(node); return; }
+      cinderNow()?.attend(to, 1500);
+      let at = spotOf(to);
+      throwSpark(p.take(), () => (at = to.isConnected ? spotOf(to) : at), () => land(node), readCharacter());
+      await sleep(THROW_MS);
+    }).catch(() => {});
+  };
+  /** It leaves the composer for the slot, once it has the answer (and while Studio is not yet choosing the next question). */
+  const shelve = () => {
+    const el = document.querySelector('.s-thread .k-made');
+    if (!el || el === shelf.current || !caughtAll.current || run.current?.choosing) return;
+    shelf.current = el;
+    play.current?.shelf(el);
+  };
+
+  // the turn under way, played: before the data effect below, which asks whether a screen is owed a spark
+  useLayoutEffect(() => {
+    const p = play.current, t = iv.turn;
+    let r = run.current;
+    if (!p) return;
+    // a turn that is over or replaced: one that never asked its question failed: the sparks fade and it goes home
+    if (r && (!t || t.made.length < r.made || t.thoughts < r.thoughts || (r.asked && !t.asked) || (r.choosing && !t.choosing) || t.you !== r.you)) {
+      if (!r.asked) { ++runId.current; p.end(false); p.home(); }
+      run.current = r = null;
+    }
+    if (!t) return;
+    if (!r) {
+      const id = ++runId.current, own = !!t.you, c = cinderNow(), who = readCharacter();
+      const idea = !own && !t.from && !iv.thread.last ? document.querySelector('.s-thread .k-trail__first') : null;   // the opening: the spark comes from the person's idea
+      const from = own ? (t.sent ? [t.sent.x, t.sent.y] as [number, number] : null) : idea ? midOf(idea) : null;
+      run.current = r = { id, you: t.you, thoughts: 0, made: 0, choosing: false, asked: false };
+      shelf.current = null;
+      p.start(() => aimAt(t.from));
+      caughtAll.current = false;
+      // the answer goes to the character (a pick by key throws nothing: frequent actions do not animate); it has it once its nod is over. A run this page did not start has no catch
+      caught.current = own || idea ? new Promise<void>((done) => {
+        const give = () => { if (runId.current === id) p.add(); void Promise.race([c ? c.react('nod') : Promise.resolve(true), sleep(1500)]).then(() => done()); };
+        if (from && c) throwSpark(from, () => { const s = c.state(); return [s.x, s.y - 22]; }, give, who); else give();
+      }) : Promise.resolve();
+      void caught.current.then(() => { if (runId.current !== id) return; caughtAll.current = true; requestAnimationFrame(shelve); });
+    }
+    const id = r.id;
+    for (let i = r.thoughts; i < t.thoughts; i++) void caught.current.then(() => { if (runId.current === id) p.add(); });   // a thought: one more spark in the air
+    for (let i = r.made; i < t.made.length; i++) {
+      const node = data ? nodeOfRef(data, t.made[i].about) : null;
+      if (node) owed.current.set(node, (owed.current.get(node) ?? 0) + 1);
+      throwAt(p, id, t.made[i], node);
+    }
+    if (t.choosing && !r.choosing) p.home();   // the writing is over: it goes home to the composer
+    if (t.asked && !r.asked) {   // the question is here: the sparks go (after the last throws), a long wait ends with them let off
+      void thrown.current.then(() => {
+        if (runId.current !== id) return;
+        p.home();
+        if (!p.end(true)) void cinderNow()?.react('nod');
+      });
+    }
+    run.current = { id, you: t.you, thoughts: t.thoughts, made: t.made.length, choosing: t.choosing, asked: !!t.asked };
+    shelve();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the play reads the turn as it changes; the rest is read through refs and what the render holds
+  }, [iv.turn]);
 
   /* ---- linked both ways: what one side names, the other lights. Lighting adds classes only: it never moves the caret or scrolls ---- */
   const docLit = useRef<Element[]>([]);
@@ -332,23 +475,27 @@ export default function BriefView({ slug }: { slug: string; view: View }) {
     const before = was.current;
     was.current = now;
     const touched = before ? [...now].filter(([id, n]) => before.get(id) !== n).map(([id]) => id) : [];
-    if (touched.length) void fire(touched, touched.filter((id) => !before!.has(id)).length);
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- fire reads refs
+    if (!touched.length) return;
+    const added = touched.filter((id) => !before!.has(id));
+    added.forEach((id) => fresh.current.add(id));
+    word.current = { n: touched.length, fresh: added.length };
+    const at_once = touched.filter((id) => !owed.current.has(id));   // a screen a spark is on its way to takes its heat as it lands
+    if (at_once.length) void fire(at_once);
   }, [data]);
 
-  // Studio is reading an answer: it works; when it asked the next question without touching the map, it waits by that question
+  // Studio is reading an answer: it works (the play has it); with a question open it is at home, listening
   useEffect(() => {
     if (!cinder) return;
     if (busy) cinder.mood('working');   // the opening question too: its mood says what Studio is doing
-    else if (iv.answering && !cycling.current) waitBy();
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- waitBy reads refs
+    else if (iv.answering) rest();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- rest reads refs
   }, [cinder, busy, iv.open?.id]);
 
-  // each thought of Studio's lands in the thread, just above home: from there Cinder looks up at it
+  // each thought of Studio's lands in the thread: from home, or from the slot, Cinder looks at it
   const thinks = iv.turn?.thought;
   useEffect(() => {
-    const line = thinks ? document.querySelector('.s-thread .k-msg__think[data-state="live"]') : null;
-    if (cinder && line && atHome(cinder)) cinder.attend(line, 1400);
+    const line = thinks ? document.querySelector('.s-thread .k-msg__think[data-state="live"], .s-thread .k-ask__think') : null;
+    if (cinder && line && (atHome(cinder) || cinder.state().perch?.matches('.k-made'))) cinder.attend(line, 1400);
   }, [cinder, thinks]);
 
   /* ---- what Cinder says (cinder-says.tsx): what the person may want to know about the screen, live from Studio when it says so, else a fact the page has ---- */
@@ -394,20 +541,16 @@ export default function BriefView({ slug }: { slug: string; view: View }) {
     return () => document.removeEventListener('click', onClick);
   }, []);
 
-  // a beat after the page settles, Cinder goes to sit by the question; typing brings it home; a pane that folds or opens moves it
+  // a beat after the page settles (and with each view that comes back to it), the character is at home
   useEffect(() => {
     if (!cinder) return;
-    const trips = gen, t = window.setTimeout(waitBy, 900);
-    const onInput = (e: Event) => { if ((e.target as Element).matches('.k-composer__input') && typing() && !cycling.current && !atHome(cinder)) { ++trips.current; void cinder.home(); } };
-    const onPanes = () => requestAnimationFrame(() => { if (!cycling.current) waitBy(); });
-    document.addEventListener('input', onInput);
-    document.addEventListener('studio:panes', onPanes);
-    return () => { clearTimeout(t); ++trips.current; cycling.current = false; document.removeEventListener('input', onInput); document.removeEventListener('studio:panes', onPanes); };
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- waitBy reads refs
+    const t = window.setTimeout(rest, 900);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- rest reads refs
   }, [cinder]);
 
-  // The engine draws the board again for a preview, and its pieces are new elements: Cinder is set on the new copy of the piece it sat on, where it is, with no hop
-  // (it never moves for a preview). The same when the preview ends.
+  // The engine draws the board again for a preview, and its pieces are new elements: a character on a trip is set on the new copy of the piece it stands on, where it is,
+  // with no hop (it never moves for a preview). The same when the preview ends.
   const wasPreviewing = useRef(false);
   useLayoutEffect(() => {
     const was = wasPreviewing.current;
@@ -418,23 +561,15 @@ export default function BriefView({ slug }: { slug: string; view: View }) {
     if (copy) cinder.sit(copy);
   }, [shownMap, previewing, cinder]);
 
-  // the check holds while the map is as it was. A fold or an open fires `studio:panes` (above); nothing fires for the map pane scrolling or being resized,
-  // which can bring the note in or push it out, so these two are heard here, and Cinder is sent again only when `aim` has changed its mind
-  const hasMap = !!data?.nodes.length;
+  // an answer being pointed at: the character, at home, looks at the piece it is about (the first the preview adds, changes or takes out) for as long as it is
+  const lookAt = ghostIds ? [...ghostIds][0] : undefined;
   useEffect(() => {
-    const root = map.current?.root;
-    if (!cinder || !root) return;
-    let frame = 0;
-    const recheck = () => {
-      cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(() => { if (sat.current !== undefined && !cycling.current && !latest.current.previewing && latest.current.answering && aim() !== sat.current) waitBy(); });
-    };
-    const ro = new ResizeObserver(recheck);
-    ro.observe(root);
-    root.addEventListener('scroll', recheck, { passive: true });
-    return () => { cancelAnimationFrame(frame); ro.disconnect(); root.removeEventListener('scroll', recheck); };
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- aim and waitBy read refs
-  }, [cinder, hasMap]);
+    if (!cinder || !lookAt || busy) return;
+    const look = () => { const el = map.current?.node(lookAt); if (el && shown(el)) cinder.attend(el, 1200); };
+    look();
+    const t = window.setInterval(look, 1000);
+    return () => clearInterval(t);
+  }, [cinder, lookAt, busy]);
 
   if (!p || !brief || !data) {
     return (
@@ -465,7 +600,7 @@ export default function BriefView({ slug }: { slug: string; view: View }) {
         <h2 className="k-sr">Brief</h2>
         <Seg label="Show" size="sm" className="s-brief-seg">
           <SegItem pressed={tab === 'brief'} live={writing && tab !== 'brief'} onClick={() => setTab('brief')}>Brief</SegItem>
-          <SegItem pressed={tab === 'map'} live={hot && tab !== 'map'} onClick={() => { setTab('map'); requestAnimationFrame(waitBy); }}>Map</SegItem>
+          <SegItem pressed={tab === 'map'} live={hot && tab !== 'map'} onClick={() => setTab('map')}>Map</SegItem>
         </Seg>
         <div className="s-brief-state">
           <Left n={view?.approvedAt || ready ? null : view?.left ?? null} />

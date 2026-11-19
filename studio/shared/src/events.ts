@@ -5,6 +5,7 @@
 import type { DimensionKey } from './coverage';
 import type { Sketch } from './page-sketch';
 import type { AnswerEffects, BriefPatch } from './patch';
+import type { AskControl } from './ask-control';
 import type { PageState, ScreensPlan } from './screens';
 import type { ErdDoc, RawEntity, RawRole, RawWorkflow } from './spec-graph';
 import type { SiteLook } from './site/look';
@@ -338,7 +339,8 @@ export type InterviewEvent =
    * `text`, `lead` and `details`: the question as its pieces (the question sentence; the short lines said before it, which `question.delta` streamed; and each
    * suggestion's second line, null for none). Without them the question is the words `question.delta` streamed, as before.
    */
-  | { type: 'question.done'; id: string; dimension: DimensionKey; suggestions: string[]; label?: string; about?: string; text?: string; lead?: string[]; details?: (string | null)[] }
+  /** `control` and `focus`: how the question is answered and the words of it that it is about (ask-control.ts); without a control the page guesses one (`controlOf`). */
+  | { type: 'question.done'; id: string; dimension: DimensionKey; suggestions: string[]; label?: string; about?: string; text?: string; lead?: string[]; details?: (string | null)[]; control?: AskControl; focus?: string }
   /** What Studio is thinking while it reads an answer, in its own words: live, never stored. */
   | { type: 'interview.thinking'; text: string }
   /**

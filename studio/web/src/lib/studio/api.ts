@@ -8,7 +8,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { z } from 'zod';
-import type { AssetView, Brief, BriefPatch, Coverage, DesignTokens, InterviewEvent, InterviewPatch, LintItem, LiveEvent, RawEntity, RawRole, RawWorkflow, ScreensPlan, SiteBrief, SiteCoverage, SpecCurrent, SpecVersion, Note, StoredJobEvent, Target } from 'studio-shared';
+import type { AnswerPick, AssetView, Brief, BriefPatch, Coverage, DesignTokens, InterviewEvent, InterviewPatch, LintItem, LiveEvent, RawEntity, RawRole, RawWorkflow, ScreensPlan, SiteBrief, SiteCoverage, SpecCurrent, SpecVersion, Note, StoredJobEvent, Target } from 'studio-shared';
 import { containerSchema, settingsSchema } from '@/lib/mock/studio/schemas';
 import type { BriefVersion, Job, Message, Project, Settings, SpecNode } from '@/lib/mock/studio/schemas';
 import { outboxMessageSchema, siteBriefVersionSchema, siteViewSchema, type SiteBriefVersion, type SiteView } from '@/lib/mock/studio/site/schemas';
@@ -667,10 +667,10 @@ async function* streamed(path: string, text: string, signal?: AbortSignal, more:
 }
 
 /**
- * Sends an answer and yields the interview's streamed events. `pick`: the answer is the suggestion `option` of the question `message`, so the
- * server applies the effects it stored for it, when they still apply; without it, or when they do not, the words are read as typed.
+ * Sends an answer and yields the interview's streamed events. `pick`: what the answer picked of the question `message` (an `option`, several `options`, or a
+ * `value`: studio-shared `AnswerPick`), so the server applies the effects it stored for it, when they still apply; without it, or when they do not, the words are read as typed.
  */
-export const sendAnswer = (slug: string, text: string, opts: { signal?: AbortSignal; pick?: { message: string; option: number } } = {}) =>
+export const sendAnswer = (slug: string, text: string, opts: { signal?: AbortSignal; pick?: AnswerPick } = {}) =>
   streamed(`/projects/${slug}/messages`, text, opts.signal, opts.pick ? { pick: opts.pick } : {});
 
 /**

@@ -4,7 +4,7 @@ import { isSite, latest as latestSite, siteMessages } from '@/lib/mock/studio/si
 import { STUDIO_BUSY } from '@/lib/studio/failure';
 import { paceOf, type Pace } from '@/lib/mock/studio/real-shape';
 import { begin, live } from '@/lib/mock/studio/runs';
-import { Abandoned, app, picked, play, site, type Kind } from '@/lib/mock/studio/turns';
+import { Abandoned, app, picked, play, readPick, site, type Kind } from '@/lib/mock/studio/turns';
 
 type Ctx = { params: Promise<{ slug: string }> };
 
@@ -19,13 +19,14 @@ export const GET = mockRoute(async (_: Request, { params }: Ctx) => {
  * is under way, as the API refuses it. The turn's script is turns.ts `play`.
  */
 async function turn<B>(k: Kind<B>, slug: string, req: Request, pace?: Pace) {
-  const { text: said, pick } = (await req.json().catch(() => ({}))) as { text?: string; pick?: unknown };
+  const { text: said, pick: raw } = (await req.json().catch(() => ({}))) as { text?: string; pick?: unknown };
   const text = said?.trim();
   if (!text) return bad('Write an answer first');
   if (live(slug)) return conflict(STUDIO_BUSY);
   const asked = [...k.messages()].reverse().find((m) => m.role === 'STUDIO');
+  const pick = readPick(raw);   // an option, several options or a value; anything else is read as typed
   const chosen = picked(k, asked, text, pick);
-  const next = k.turn(chosen ? chosen.reduce(k.apply, k.brief()) : k.brief(), asked?.dimension ?? null, text, k.closing(asked), chosen ? [] : undefined);
+  const next = k.turn(chosen ? chosen.reduce(k.apply, k.brief()) : k.brief(), asked, text, k.closing(asked), chosen ? [] : undefined, pick);
   const run = begin(slug, 'turn');   // nothing below can fail before the stream that ends it
   k.add({ role: 'PERSON', text, dimension: null, suggestions: [], label: null, about: null });
   return sse(async (send) => {
