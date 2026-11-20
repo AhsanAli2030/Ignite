@@ -111,8 +111,19 @@ export function createPlay(deps: PlayDeps) {
   };
   /** At home: the highest a held spark's middle may be, so all of it is under where the rail's words end (read once a frame). */
   let roof = -Infinity;
-  /** Where the rail's words end over its home: the next question's answers will reach down to here. */
-  const ceiling = () => deps.rail()?.lastElementChild?.getBoundingClientRect().bottom ?? -Infinity;
+  /**
+   * Where the rail's words end over its home: the next question's answers will reach down to here. The lowest edge of anything the rail draws: what it holds
+   * only for assistive technology (`.k-sr`) or does not draw at all has no place in it, wherever it sits in the rail.
+   */
+  const ceiling = () => {
+    let low = -Infinity;
+    for (const el of deps.rail()?.children ?? []) {
+      if (el.matches('.k-sr, [hidden]')) continue;
+      const r = el.getBoundingClientRect();
+      if (r.height > 2 && r.width > 2) low = Math.max(low, r.bottom);
+    }
+    return low;
+  };
   const nod = () => { if (t - nodAt > .9) { nodAt = t; void deps.cinder()?.react('nod'); } };
   const free = (b: Spark) => b.state === 'hold' || b.state === 'air';
   const spring = (b: Spark, response: number, damping: number) => { b.p = M()!.point({ x: b.x, y: b.y, tx: b.x, ty: b.y, response, damping }); b.p.x.velocity = b.vx || 0; b.p.y.velocity = b.vy || 0; };
