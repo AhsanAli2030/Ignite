@@ -33,6 +33,12 @@ export type EngineTool = { name: string; description: string; schema: z.ZodObjec
 export const jsonText = z.preprocess((v) => (v === undefined || typeof v === 'string' ? v : JSON.stringify(v)), z.string());
 
 /**
+ * A list of short lines (`lead`). Where the limit is one line the model often writes the line itself, not a list of one: it is read as that list, so a slip of the shape
+ * is not a question refused and a model turn spent sending it again (seen in two turns of five). The schema the model is sent still says a list.
+ */
+export const lineList = z.preprocess((v) => (typeof v === 'string' ? [v] : v), z.array(z.string()));
+
+/**
  * One patch as `update_brief` and `preview_answers` take it. The model sometimes names the field `value` and writes the value itself there (never JSON text): that is
  * read as `value_json`, so a slip of the name is not a patch refused and a whole reply sent again. The schema the model is sent still says `value_json`.
  */
@@ -209,6 +215,16 @@ function refusals(calls: { id: string; name: string; input: unknown }[], tools: 
   }) : []);
 }
 
+/**
+ * The prompts name the tools bare (`update_brief`), and Claude Code knows them only as it registers them, `mcp__<server>__<tool>` (the server below is `studio`): a call by the bare name is answered "No such tool available"
+ * and the model sends it again, a whole model turn spent (seen in three turns of five). So the system prompt says the names, once.
+ */
+export const toolNames = (tools: { name: string }[]) =>
+  `\n\n## Tool names\nIn this session your tools are registered with a prefix: ${tools.map((t) => `\`${t.name}\` is \`mcp__studio__${t.name}\``).join(', ')}. Always call a tool by its prefixed name: the bare name does not exist here.`;
+
+/** The words of a tool result as the SDK hands it back: text, or blocks of text. */
+const resultText = (c: unknown): string => (typeof c === 'string' ? c : Array.isArray(c) ? c.map((b) => (b && typeof b === 'object' && typeof (b as { text?: unknown }).text === 'string' ? (b as { text: string }).text : '')).join(' ') : '');
+
 /** What the person is told when Claude Code has no account to use. */
 const NOT_SIGNED_IN = 'Claude Code isn’t signed in on this machine. Run `claude` in a terminal and /login with your Claude account, then try again.';
 
@@ -222,7 +238,7 @@ export async function runClaudeCode(r: EngineRun): Promise<EngineResult> {
     model: model('INTERVIEW'),
     cwd: process.cwd(),
     settingSources: [], // no CLAUDE.md, no project settings: the interviewer's rules are its own
-    systemPrompt: r.system,
+    systemPrompt: r.system + toolNames(r.tools),
     tools: [], // no built-in tools at all: only the ones below
     mcpServers: { studio: createSdkMcpServer({ name: 'studio', version: '1.0.0', tools: r.tools.map((t) => tool(t.name, t.description, t.schema.shape, t.handler as never)) }) },
     allowedTools: r.tools.map((t) => `mcp__studio__${t.name}`),
@@ -247,6 +263,12 @@ export async function runClaudeCode(r: EngineRun): Promise<EngineResult> {
         watch.feed(e);
         if (e.type === 'content_block_start' && e.content_block.type === 'thinking') thinking = '';
         else if (e.type === 'content_block_delta' && e.delta.type === 'thinking_delta') relay((thinking += e.delta.thinking));
+      } else if (m.type === 'user' && m.parent_tool_use_id === null) {
+        // A call sent back (a tool that does not exist, input that fails its schema, a rule of the tool's own) is a model turn spent sending it again: said on stderr,
+        // which is where a slow turn is looked into. A turn with none of these is four model turns.
+        for (const b of (Array.isArray(m.message.content) ? m.message.content : []) as { type: string; is_error?: boolean; content?: unknown }[]) {
+          if (b.type === 'tool_result' && b.is_error) process.stderr.write(`[engine] a call was sent back: ${resultText(b.content).replace(/\s+/g, ' ').slice(0, 240)}\n`);
+        }
       } else if (m.type === 'result') {
         const ok = m.subtype === 'success';
         result = { ok, turns: m.num_turns, spend: spendOf(m.modelUsage), costUsd: m.total_cost_usd, ...(ok ? {} : { stopped: m.subtype === 'error_max_turns' ? 'turns' as const : 'error' as const }) };
