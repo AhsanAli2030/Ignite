@@ -961,7 +961,7 @@ test.describe('the interview turn', () => {
     });
 
     test('words: starters are whole answers (a press sends that one as a pick), the composer takes focus and sends what is written with no pick, and number keys written there stay words', async ({ page, request }) => {
-      let id = await at(page, request, 5);
+      const id = await at(page, request, 5);
       await expect(page.locator('.k-starter')).toHaveText(['Book a physio in two minutes', 'Find a time near you']);
       await expect(decide(page)).toContainText('Decide for me');
       await expect(input(page)).toBeFocused();   // the question wants the person's words
