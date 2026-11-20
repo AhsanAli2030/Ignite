@@ -4,7 +4,7 @@
  * and being picked up; what it is drawn as is a `CreatureBody` it never looks inside. three.js is in its own chunk (`./stage`),
  * loaded by the dynamic import below, so none of it is in the first load.
  */
-import type { BodyFactory, CreatureName } from './body';
+import type { BodyFactory, BodyFrame, CreatureName } from './body';
 import { createDriver, type DriveInput, type DriveMood } from './drive';
 import { clamp, reduced } from './math';
 import { BOX, CONTROL, TEXT_FIELD, clipOf, roomAt, scrollersOf, seatFor, seen, setClearance, type Box, type Foot } from './place';
@@ -46,6 +46,12 @@ export interface CreatureLive extends KilnCinderLive {
   onDrop?: (x: number, y: number) => Element | null;
   /** Whether it can show itself standing on `el`: its eyes show over its edge at its smallest size (else it only peeks, and the page keeps it at home). */
   stands(el: Element): boolean;
+  /**
+   * `true`: its two hands go up into the juggling pose (unless it is carried or pointing), and it answers where they are on the page now (viewport px, left hand then
+   * right), so what the page draws between them leaves from a hand and lands in one. `false`: they go back to what its mood does with them. Null when it has no place to
+   * say (off, hidden, not yet drawn).
+   */
+  juggle(on: boolean): [[number, number], [number, number]] | null;
   /** The clear room above `el`'s edge, at x, when the page knows what is over it and the character cannot (a part of a framed app): `undefined` at an x it knows nothing about; null takes it back. */
   clearance(el: Element, give: ((x: number) => number | undefined) | null): void;
   /** Already sitting on `el`, no hop: on the spot of its edge nearest `nearX` (viewport px; where it came from) where all of it fits, else the one with the most room (it sits lower by what it lacks, behind the edge, and never over text or a control). */
@@ -127,6 +133,8 @@ function build(o: LiveOptions, mod: typeof import('./stage'), stage: Stage, hook
   let lookOut: [number, number] = [0, 0], poseOut = 'rest', clip = '', carryVel: [number, number] = [0, 0];
   const tracker = M.tracker(100), hang = M.spring({ value: 0, response: .25 }), sink = M.spring({ value: 0, response: .3 });   // sink: how far it sits lower than its perch's edge, behind it
   const inp: DriveInput = { mood: 'idle', look: null, dir: 1, speaking: false, env: 0, point: null, vx: 0, vy: 0, hover: false, pressed: false, carried: false, burst: 0 };
+  /** The frame it was last drawn from: where its hands are (`juggle`). */
+  let lastFrame: BodyFrame | null = null;
 
   /** The first home that can be seen, else the first (as Kiln's Cinder does): a folded pane's composer is still in the page, laid out to nothing, and the rail's foot is home then. */
   const homeEl = () => { const all = [...document.querySelectorAll(api.homeSelector)]; return all.find((e) => seen(e)) ?? all[0] ?? null; };
@@ -414,6 +422,7 @@ function build(o: LiveOptions, mod: typeof import('./stage'), stage: Stage, hook
       const since = now - doneAt;
       inp.burst = since < 3000 ? clamp(1 - (since - 900) / 1700, 0, 1) : 0;
       const f = drv.step(ddt, now / 1000, inp, stage.body.size);
+      lastFrame = f;
       f.lift = Math.min(f.lift, Math.max(0, room) / b.unit);   // a hop never lifts it above its room
       f.pitch -= Math.max(0, f.pitch) * clamp(sink.value / 12, 0, 1);   // sunk, the face does not tip down behind the edge (eased in over the first px of sinking)
       lookOut = [quant(f.look[0]), quant(-f.look[1])]; poseOut = f.pose;
@@ -589,6 +598,17 @@ function build(o: LiveOptions, mod: typeof import('./stage'), stage: Stage, hook
       });
     },
     attend(el, ms = 2400) { attendEl = el; attendUntil = performance.now() + ms; wake(); },
+    juggle(on) {
+      if (!!inp.juggle !== on) { inp.juggle = on; wake(); }
+      const f = lastFrame;
+      if (!on || !f || !seat || layer.hidden) return null;
+      // the hit box is the body's own, in the page: its top is the body's top at rest, so its middle is half a body under it (the box is cut short when it sits low)
+      const r = hit.getBoundingClientRect(), u = L.unit * size.value;
+      if (r.width < 4) return null;
+      const cx = r.left + r.width / 2, cy = r.top + (4 + L.bodyH / 2) * size.value;
+      const at = (h: readonly number[]): [number, number] => [cx + h[0] * u, cy - (h[1] + f.lift) * u];
+      return [at(f.hands[0]), at(f.hands[1])];
+    },
     say: (text, opts) => { says.say(text, opts); wake(); },
     hush() { endSpeech(false); says.hush(); },
     state: () => ({

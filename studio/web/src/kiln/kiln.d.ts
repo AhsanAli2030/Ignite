@@ -38,6 +38,8 @@ interface KilnCinderLive {
   clearance?(el: Element, give: ((x: number) => number | undefined) | null): void;
   /** The creature's: whether it can show itself standing on `el` (its eyes show over the edge at its smallest size). */
   stands?(el: Element): boolean;
+  /** The creature's: `true` raises its two hands to juggle and answers where they are on the page (viewport px, left then right), or null when it cannot say; `false` lets them go. Cinder has no hands. */
+  juggle?(on: boolean): [[number, number], [number, number]] | null;
 }
 
 /** A spring on one axis. Units: px, seconds, px/s. */

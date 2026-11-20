@@ -93,6 +93,14 @@ describe('GET messages: the label and what it is about', () => {
     expect(out.map((m) => [m.id, m.label, m.about])).toEqual([['m1', 'Who hears about changes?', 'rec:appointment'], ['m2', null, null], ['m3', null, null]]);
   });
 
+  test('the previews of a question are shown as it holds them, and what a pick that was applied left in their place is no previews', async () => {
+    const set = [{ path: 'rules.-', value: { text: 'No double bookings', kind: 'validation' } }];
+    const view = (effects: unknown) => projects.messageView({ ...rows[0], effects, createdAt: now } as never);
+    expect(view([set]).effects).toEqual([set]);
+    for (const left of [{ option: 0, applied: set }, { options: [0], applied: set }]) expect(view(left).effects).toBeNull();
+    expect(view(null).effects).toBeNull();
+  });
+
   test('a question is made with them, and without them (empty is null, not an empty string)', async () => {
     const made: unknown[] = [];
     const p = new ProjectsService({ message: { create: async (a: { data: unknown }) => { made.push(a.data); return {}; } }, project: { update: async () => ({}) } } as never, {} as never, {} as never, new InterviewRuns());

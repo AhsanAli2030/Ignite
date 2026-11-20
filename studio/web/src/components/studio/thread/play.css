@@ -1,0 +1,14 @@
+/* The sparks a character plays with while Studio thinks, and throws at what Studio writes (thread/play.ts). The page's own, drawn over everything; the
+   colour is the room's heat, the shape is the character's. Transform and opacity only (set by the script). */
+.s-spark { position: fixed; left: 0; top: 0; z-index: 70; width: var(--d); height: var(--d); margin: calc(var(--d) / -2) 0 0 calc(var(--d) / -2); border-radius: 1px; background: var(--amber); pointer-events: none; will-change: transform, opacity; }
+.s-spark--head { background: var(--spark); box-shadow: 0 0 0 2px var(--ember), 0 0 14px 3px var(--ember); }
+/* Gather: a drop of molten glass */
+.s-spark[data-shape="drop"] { border-radius: 50%; }
+.s-spark--head[data-shape="drop"] { background: radial-gradient(circle at 34% 30%, #fff 0 16%, var(--spark) 42%, var(--amber) 100%); box-shadow: 0 0 0 1.5px var(--ember), 0 0 14px 3px var(--ember); }
+/* Clinker: a cleaved shard (the look is on a turned child, so the script's transform stays the element's own) */
+.s-spark[data-shape="shard"] { background: none; box-shadow: none; }
+.s-spark[data-shape="shard"]::before { content: ""; position: absolute; inset: 0; border-radius: 1px; background: var(--amber); transform: rotate(45deg) skew(10deg, 10deg) scale(.86); }
+.s-spark--head[data-shape="shard"]::before { background: linear-gradient(135deg, var(--spark) 0 46%, var(--amber) 46%); box-shadow: 0 0 0 1.5px var(--ember), 0 0 12px 2px var(--ember); }
+/* Bisque: a soft dab of glaze */
+.s-spark[data-shape="dab"] { border-radius: 46% 54% 58% 42% / 56% 44% 56% 44%; }
+.s-spark--head[data-shape="dab"] { background: var(--spark); box-shadow: 0 0 0 2px var(--ember), 0 0 18px 4px var(--ember); }

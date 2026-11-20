@@ -93,6 +93,10 @@ const PANELS: Record<View, ComponentType<{ slug: string; view: View }>> = {
 
 const SWAP_KEY = 'studio-swapped';
 const CINDER_HOME = '.k-composer, .s-body > .k-rail .k-rail__foot';
+/** The placeholder while a question that is answered in words is open: the composer is the control. */
+const WORDS_HERE = 'Write it here';
+/** The placeholder while Studio reads (an answer, or the idea before its first question): what is written now is read with the question that comes next. */
+const READS_NEXT = 'Add more. Studio reads it next';
 const PLACEHOLDER: Record<ComposerMode, string> = {
   answer: 'Or answer in your own words',
   'edit-plan': 'Ask for a change to the plan',
@@ -146,6 +150,16 @@ export function WorkspaceFrame({ slug }: { slug: string }) {
   const { restore: restoreWords } = words;
   const giveBack = useCallback((text: string, target?: Target, notes?: Note[]) => { if (text) restoreWords(text); if (target || notes?.length) giveTarget.current(target, notes); }, [restoreWords]);   // words handed back go in front of what has been typed since: they never replace it; what they pointed at comes back with them, and every note
   const interview = useInterviewHost(slug, p, giveBack);
+  // a question that is answered in words is open (the id of it): the composer wears the room's heat (`data-ask`) and takes the cursor when it arrives, never from another field being typed in
+  const open = interview.open, wordsAsked = open?.control?.kind === 'words' ? open.id : null;
+  const wordsSeen = useRef<string | null | undefined>(undefined);
+  useEffect(() => {
+    const before = wordsSeen.current;
+    wordsSeen.current = wordsAsked;
+    if (!wordsAsked || before === undefined || before === wordsAsked) return;   // the first look at the page is not a question that arrived
+    const at = document.activeElement;
+    if (!at || at === document.body || at === composer.current || !at.closest('input, textarea, select, [contenteditable]')) focusComposer();
+  }, [wordsAsked, focusComposer]);
   const replace = useCallback((set: Record<string, string | null>) => {
     const q = new URLSearchParams(search.toString());
     for (const [k, v] of Object.entries(set)) { if (v === null) q.delete(k); else q.set(k, v); }
@@ -352,9 +366,9 @@ export function WorkspaceFrame({ slug }: { slug: string }) {
           a={{
             className: 's-convo', label: 'Conversation', children: <>
               <StaleNotice thing={threadStale.thing} read={threadStale.read} />
-              <Thread><Interview project={p} setView={setView} />{planThread}{buildThread}{changeThread}{held.map((h) => <YouMsg key={h.key} text={h.text} />)}</Thread>
-              <div className="s-composer" data-cinder-scope>
-                <Composer inputRef={composer} mode={mode} value={draft} onChange={setDraft} onSend={send} onStop={stop} chip={chip} point={mode !== 'none' ? { aiming: pointing.aiming, onToggle: pointing.aiming ? pointing.stop : pointing.start } : undefined} notesSend={mode === 'change' || mode === 'wake'} notes={mode !== 'none' ? pointing.notes.map((x) => ({ ...x, onOpen: () => pointing.note.edit(x.id), onRemove: () => pointing.note.remove(x.id) })) : undefined} images={takes ? attach.chips : undefined} attach={offersImages ? { accept: IMAGE_TYPES, onFiles: attach.add } : undefined} choices={interview.open?.options.length} approve={approving} placeholder={pointing.aiming ? 'Click what you mean, or drag a box' : mode === 'answer' && interview.turn?.you ? 'Add more. Studio reads it next' : mode === 'answer' && !interview.open && !interview.reading ? PLACEHOLDER.change : PLACEHOLDER[mode]} />
+              <Thread turn={!!interview.open || interview.reading}><Interview project={p} setView={setView} onShow={() => setTab('panel')} />{planThread}{buildThread}{changeThread}{held.map((h) => <YouMsg key={h.key} text={h.text} />)}</Thread>
+              <div className="s-composer" data-cinder-scope data-ask={wordsAsked ? '' : undefined}>
+                <Composer inputRef={composer} mode={mode} value={draft} onChange={setDraft} onSend={send} onStop={stop} chip={chip} point={mode !== 'none' ? { aiming: pointing.aiming, onToggle: pointing.aiming ? pointing.stop : pointing.start } : undefined} notesSend={mode === 'change' || mode === 'wake'} notes={mode !== 'none' ? pointing.notes.map((x) => ({ ...x, onOpen: () => pointing.note.edit(x.id), onRemove: () => pointing.note.remove(x.id) })) : undefined} images={takes ? attach.chips : undefined} attach={offersImages ? { accept: IMAGE_TYPES, onFiles: attach.add } : undefined} choices={open && open.control?.kind !== 'words' && open.control?.kind !== 'number' ? open.options.length : undefined} approve={approving} placeholder={pointing.aiming ? 'Click what you mean, or drag a box' : mode === 'answer' && wordsAsked ? WORDS_HERE : mode === 'answer' && (interview.turn?.you || (interview.reading && !interview.open)) ? READS_NEXT : mode === 'answer' && !interview.open && !interview.reading ? PLACEHOLDER.change : PLACEHOLDER[mode]} />
               </div>
             </>,
           }}

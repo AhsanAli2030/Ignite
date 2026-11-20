@@ -14,7 +14,7 @@ export const EDITS = /\/api\/mock\/studio\/projects\/harbour\/brief\/edits$/;
 export const scenario = async (request: APIRequestContext, status: string, finished = true) => expect((await request.post(`${MOCK}/_scenario`, { data: { slug: 'harbour', status, finished } })).ok()).toBe(true);
 
 export type Effects = (Patch[] | null)[];
-export type Msg = { id: string; role: 'STUDIO' | 'PERSON'; text: string; dimension: string | null; suggestions: string[]; label: string | null; about: string | null; effects?: unknown };
+export type Msg = { id: string; role: 'STUDIO' | 'PERSON'; text: string; dimension: string | null; suggestions: string[]; label: string | null; about: string | null; effects?: unknown; control?: unknown; focus?: string | null; lead?: string[]; details?: (string | null)[] };
 export type Screen = { key: string; title: string; roles: string[]; purpose: string; kind: string };
 export type BriefData = { roles: { key: string; label: string; description: string; staff: boolean }[]; rules: { text: string }[]; screens: Screen[]; notifications: { when: string }[] };
 export type Patch = { op?: 'remove'; path: string; value?: unknown; match?: string };
@@ -128,7 +128,7 @@ export async function asking(page: Page, request: APIRequestContext, o: Asking) 
     const frames = [
       ...(o.patch ? [{ type: 'brief.patch', ...o.patch }] : []),
       ...next.text.split(/(?<= )/).map((w) => ({ type: 'question.delta', text: w })),
-      { type: 'question.done', id: next.id, dimension: next.dimension, suggestions: next.suggestions, label: next.label ?? '', about: next.about ?? '' },
+      { type: 'question.done', id: next.id, dimension: next.dimension, suggestions: next.suggestions, label: next.label ?? '', about: next.about ?? '', ...(next.control ? { control: next.control } : {}), ...(next.focus ? { focus: next.focus } : {}) },
       ...(o.then ? [{ type: 'question.effects', id: next.id, effects: o.then }] : []),
     ];
     await route.fulfill({ status: 200, contentType: 'text/event-stream', body: frames.map((f) => `data: ${JSON.stringify(f)}\n\n`).join('') });

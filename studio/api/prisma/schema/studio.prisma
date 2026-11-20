@@ -119,6 +119,10 @@ model Message {
   lead        Json?
   /// Each suggestion's second line, by index (a list of strings and nulls, the shape of `effects`); null when none has one.
   details     Json?
+  /// How the question is answered (studio-shared `AskControl`), as the interviewer sent it and the API read it; null on a message from before controls.
+  control     Json?
+  /// The words of the question it is about (1 to 4 words that occur in it); null for none.
+  focus       String?
   createdAt   DateTime    @default(now())
 
   @@index([projectId, createdAt])

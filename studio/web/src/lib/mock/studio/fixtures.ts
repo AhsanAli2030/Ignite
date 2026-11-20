@@ -3,6 +3,7 @@
  * Tidemark is the real generated app in specs/tidemark (its spec is read from disk, its preview is :4700).
  */
 import { briefSchema, type Brief, type BriefField } from 'studio-shared';
+import { firstQuestion } from './interview-script';
 import type { Line } from './previews';
 
 type FieldInput = [key: string, label: string, type: BriefField['type'], required?: boolean, extra?: Partial<BriefField>];
@@ -251,8 +252,8 @@ export const TRANSCRIPTS: Record<string, Line[]> = {
 /**
  * Harbour Clinics as interview-v2 leaves it after its sixth answer: what the first six answers decided (the brief without what the last three add: the
  * rebook rule, My day, the texts), two questions the brief holds open (dashed notes on the map), and the seventh question asked, "When a patient misses an
- * appointment, what should happen?", with what each answer would do to the brief. The seed of a DRAFTING Harbour (`setScenario`); `finished` is the whole of
- * it, the closing line and all.
+ * appointment, what should happen?", a choice with what each answer would do to the brief; it is the first of six questions, one of each kind of control (interview-script.ts).
+ * The seed of a DRAFTING Harbour (`setScenario`); `finished` is the whole of it, the closing line and all.
  */
 export function harbourMid(): { brief: Brief; transcript: Line[] } {
   const brief = structuredClone(BRIEFS.harbour);
@@ -265,14 +266,8 @@ export function harbourMid(): { brief: Brief; transcript: Line[] } {
     { text: 'Who should hear when an appointment is moved or cancelled, and how?', label: 'Who hears about changes?', about: 'page:appointments' },
     { text: 'What should a physio see first each morning?', label: 'Their first screen?', about: 'page:patients' },
   ];
-  const screen = (key: string) => brief.screens.findIndex((x) => x.key === key);
-  const rule = (text: string, kind: 'computation' | 'automation' | 'validation') => ({ path: 'rules.-', value: { text, kind } });
-  // each answer writes its rule and says on the screen it touches what it now shows: that screen is previewed on the map
-  const fee = [rule('A missed appointment adds £20 to the patient’s next invoice', 'computation'), { path: `screens.${screen('invoices')}.purpose`, value: 'What each visit cost, any missed-visit fee and how it was paid, open ones first' }];
-  const rebook = [rule('A missed appointment texts the patient open times that week', 'automation'), { path: `screens.${screen('today')}.purpose`, value: 'The day’s appointments, by clinic, and who missed one: who is next, who is waiting, who is still to pay' }];
-  const flag = [rule('Two missed appointments in a row flag the patient', 'validation'), { path: `screens.${screen('patients')}.purpose`, value: 'Find and add patients, flagged after two misses; one patient’s visits and invoices' }];
-  // interview-v2 says what it did with the sixth answer, then asks the seventh question
+  // interview-v2 says what it did with the sixth answer, then asks the seventh question: the first of interview-v3's six (interview-script.ts), with what each answer would do
   const recap: Line = ['STUDIO', 'I set the look to clinical but warm.'];
-  const transcript = [...TRANSCRIPTS.harbour.slice(0, 13), recap, ...TRANSCRIPTS.harbour.slice(13, 14).map((l): Line => [l[0], l[1], l[2], l[3], { ...l[4]!, effects: [fee, rebook, flag, rebook] }])];
+  const transcript = [...TRANSCRIPTS.harbour.slice(0, 13), recap, firstQuestion(brief)];
   return { brief, transcript };
 }

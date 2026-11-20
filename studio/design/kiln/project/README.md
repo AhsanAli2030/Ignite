@@ -162,7 +162,7 @@ Studio's web app ports these components to React with Tailwind and shadcn, keepi
 - **Foundations:** colour, type, spacing, radii, shadows, motion, icons (Icon), Cinder.
 - **Actions:** Button, IconButton, Segmented, Kbd.
 - **Inputs:** TextField, Switch, Checkbox (with radio).
-- **Conversation:** Composer, Question, StudioMessage, StepList, ApprovalCard, ChangeCard, ErrorCard, Toast, Notice.
+- **Conversation:** Composer, Ask, Answered, StudioMessage, StepList, ApprovalCard, ChangeCard, ErrorCard, Toast, Notice.
 - **Brief:** BriefPanel, BriefSection, BriefPiece, Mention, RoleChip, RecordCard, Lifecycle, Coverage, LintNote. The brief is a document you write in, never a form: no Save buttons, and @ names the people, pages and records it is about.
 - **Stage:** StageFrame, StagePiece, StageLinks, StageCounter, PageSketch, DeviceFrame, BuildReplay.
 - **Navigation and overlays:** TopBar, Panes, Menu, ProjectSwitcher, CommandMenu, Dialog (with the phone sheet), VersionsPopover, Tooltip.

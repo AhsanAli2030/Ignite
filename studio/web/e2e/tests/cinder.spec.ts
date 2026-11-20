@@ -29,6 +29,19 @@ async function room(page: Page, sit = 'A', perches = ROOM) {
   await expect(page.locator('.k-hstart .k-composer')).toBeVisible();
   await expect.poll(() => page.evaluate(() => window.Kiln.cinder.live().state().shown)).toBe(true);
   await arena(page, perches, { sit, home: '#A' });          // home is in the room: the composer under the stage is not a perch it can fly to
+  // Home is only the floor under the stage, but it is still there and still running, and the character knows nothing of the stage that covers it:
+  // - Home's own perches (its composer, its tiles) are places it can land. Which of them are near decides where a body let go in the air comes down, so a toss
+  //   straight up from A came down on B when Home was laid out anew. They are not part of the room: here they are not perches.
+  // - When a project needs the person, a second after Home opens it has the character look at that tile and say a line (home-aside.tsx): a line of Home's among
+  //   the ones a test said. A look at something outside the room is dropped, and so is Home's own line.
+  // Home's data and layout are as they always are.
+  await page.evaluate(() => {
+    const c = window.Kiln.cinder.live(), stage = document.getElementById('arena')!;
+    document.querySelectorAll('[data-cinder-perch]').forEach((el) => { if (!stage.contains(el)) el.removeAttribute('data-cinder-perch'); });
+    const attend = c.attend.bind(c), say = c.say.bind(c);
+    c.attend = (el, ms) => { if (stage.contains(el)) attend(el, ms); };
+    c.say = (text, o) => { if (!o?.once?.startsWith('since:')) say(text, o); };
+  });
 }
 const perchOf = (page: Page) => page.evaluate(() => (window.Kiln.cinder.live().state().perch as HTMLElement | null)?.id ?? null);
 /** Where each flight ended: the first frame at rest after the air. */

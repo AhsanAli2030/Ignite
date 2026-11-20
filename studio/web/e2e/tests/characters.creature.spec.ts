@@ -25,7 +25,7 @@ const ready = async (page: Page) => {
 };
 const open = async (page: Page) => { await page.goto('/characters'); await ready(page); };
 const middle = async (page: Page, name: string) => { const b = (await place(page, name).boundingBox())!; return { x: b.x + b.width / 2, y: b.y + b.height * .5 }; };
-const use = (page: Page, name: string) => page.getByRole('button', { name: `Use ${name}` });
+const chooser = (page: Page, name: string) => page.getByRole('button', { name: `Use ${name}` });
 const chosen = (page: Page) => page.evaluate(() => localStorage.getItem('studio-character'));
 
 test.describe('the characters', () => {
@@ -37,7 +37,7 @@ test.describe('the characters', () => {
     await expect(place(page, 'gather')).toHaveAttribute('aria-current', 'true');
     await expect(page.locator('.s-chars__whoname')).toContainText('Gather');
     await expect(page.locator('.s-chars__inuse')).toHaveText('In use');
-    await expect(use(page, 'Gather')).toHaveCount(0);   // it is in use: nothing to press
+    await expect(chooser(page, 'Gather')).toHaveCount(0);   // it is in use: nothing to press
     await expect(page.locator('.s-chars__back')).toHaveText('Gather');   // its name, very large, behind them
     // its manner, measured: the same four for each
     await expect(page.locator('.s-chars__meter > dt')).toHaveText(['Bounce', 'Pace', 'Heat', 'Weight']);
@@ -68,7 +68,7 @@ test.describe('the characters', () => {
     await expect(page.locator('.s-chars__wholine')).toContainText('Heavy, slow and steady');
     await expect(page.locator('.s-chars__back')).toHaveText('Clinker');
     expect(await page.locator('.s-chars__meter > dd').evaluateAll((els) => els.map((e) => e.getAttribute('aria-label')))).toEqual(['1 of 6', '2 of 6', '6 of 6', '6 of 6']);
-    await expect(use(page, 'Clinker')).toBeVisible();
+    await expect(chooser(page, 'Clinker')).toBeVisible();
     // Clinker flares when it is poked, and keeps its heat for a while
     const cold = (await state(page, 'clinker')).heat;
     await page.mouse.click(c.x, c.y);
@@ -119,19 +119,19 @@ test.describe('the characters', () => {
     await open(page);
     const c = await middle(page, 'clinker');
     await page.mouse.move(c.x, c.y, { steps: 4 });
-    await use(page, 'Clinker').click();
+    await chooser(page, 'Clinker').click();
     expect(await chosen(page)).toBe('clinker');
     await expect(place(page, 'clinker')).toHaveAttribute('aria-current', 'true');
     await expect(place(page, 'gather')).not.toHaveAttribute('aria-current', 'true');
     await expect(page.locator('.s-chars__inuse')).toHaveText('In use');
-    await expect(use(page, 'Clinker')).toHaveCount(0);
+    await expect(chooser(page, 'Clinker')).toHaveCount(0);
     await page.goto('/');
     await isShown(page, CREATURE);
     await expect.poll(() => page.locator('.k-creature').getAttribute('data-peek'), { timeout: 10_000 }).not.toBe(gather);   // another body stands there (its eyes are at another height)
     // Cinder: the 2D one, as before
     await open(page);
     await place(page, 'cinder').hover();
-    await use(page, 'Cinder').click();
+    await chooser(page, 'Cinder').click();
     expect(await chosen(page)).toBe('cinder');
     await page.goto('/');
     await isShown(page, CINDER);
@@ -139,7 +139,7 @@ test.describe('the characters', () => {
     // and back to Gather
     await open(page);
     await place(page, 'gather').hover();
-    await use(page, 'Gather').click();
+    await chooser(page, 'Gather').click();
     await page.goto('/');
     await isShown(page, CREATURE);
     await expect.poll(() => page.locator('.k-creature').getAttribute('data-peek'), { timeout: 10_000 }).toBe(gather);
@@ -158,7 +158,7 @@ test.describe('the characters', () => {
       await ready(page);
       const c = await middle(page, name.toLowerCase());
       await page.mouse.move(c.x, c.y, { steps: 4 });
-      await use(page, name).click();
+      await chooser(page, name).click();
       expect(await chosen(page)).toBe(name.toLowerCase());
       await page.goBack();
       await expect(page.getByRole('textbox', { name: 'Describe what to build' })).toBeVisible();
@@ -235,7 +235,7 @@ test.describe('the characters', () => {
     await expect.poll(async () => Math.abs((await state(page, 'gather')).x - home.x)).toBeLessThan(1);   // back at once: no walk
     const c = await middle(page, 'clinker');
     await page.mouse.move(c.x, c.y, { steps: 4 });
-    await use(page, 'Clinker').click();
+    await chooser(page, 'Clinker').click();
     expect(await chosen(page)).toBe('clinker');
     await ctx.close();
   });
@@ -255,8 +255,10 @@ test.describe('the characters', () => {
     await open(page);
     const tops = await page.locator('.s-chars__place').evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().top)));
     expect(tops[0]).toBe(tops[1]); expect(tops[2]).toBe(tops[3]); expect(tops[2]).toBeGreaterThan(tops[0]);
-    const c = await state(page, 'clinker'), b = await state(page, 'bisque'), g = await state(page, 'gather');
-    expect(b.y - c.y).toBeGreaterThan(150);   // Bisque stands on the second row's line
+    // Bisque stands on the second row's line. Waited for: the places are in two rows as soon as the page is laid out, and the bodies come to their lines a moment
+    // after (about a second: they are still for an instant where the line was first drawn, which is when `ready` is satisfied)
+    await expect.poll(async () => (await state(page, 'bisque')).y - (await state(page, 'clinker')).y, { timeout: 10_000 }).toBeGreaterThan(150);
+    const g = await state(page, 'gather');
     expect(g.h).toBeGreaterThan(90);
     expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(false);
   });

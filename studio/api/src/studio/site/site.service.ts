@@ -107,10 +107,7 @@ export class SiteService {
       }
       return { next, json: { ...next, assets: [] } as unknown as Prisma.InputJsonValue, coverage: siteCoverage(next).total };
     });
-    await this.prisma.project.update({
-      where: { id: project.id },
-      data: { name: next.site.name?.trim() || project.name, oneLiner: next.site.oneLiner?.trim() || project.oneLiner },
-    });
+    await this.projects.copyNames(project, { name: next.site.name?.trim() || project.name, oneLiner: next.site.oneLiner?.trim() || project.oneLiner });   // a copy that fails does not fail the write
     return row;
   }
 

@@ -5,7 +5,7 @@
 export const ADDED_COLUMNS: Record<string, string[]> = {
   Brief: ['rev'],
   BuildJob: ['assets'],
-  Message: ['label', 'about', 'effects'],
+  Message: ['label', 'about', 'effects', 'control', 'focus'],
 };
 
 /** The database has not had `prisma:push` since the schema gained columns (or never had it). */

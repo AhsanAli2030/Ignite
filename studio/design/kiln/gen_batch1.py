@@ -427,7 +427,7 @@ The tick draws in from the left over `dur-base` (a clip-path reveal); the radio 
 The label sits to the right and the whole row is the target. A hint under the label only when it changes the choice ("About 20 of each").
 
 ## When to use which
-Checkboxes apply on Save; for a setting that applies at once, use a Switch. Radios in rows for two to five exclusive options; for answers a person compares, a Question.
+Checkboxes apply on Save; for a setting that applies at once, use a Switch. Radios in rows for two to five exclusive options; for answers a person compares, the tiles of an Ask.
 
 ## Accessibility
 Real inputs inside a `<label>`; radios share a `name` inside `role="radiogroup"` with an `aria-label`.
@@ -527,72 +527,34 @@ The placeholder says what to do now, in the person's words; never "Type a messag
 ```
 ''')
 
-# ---------------------------------------------------------------- Question
-def opt(i, t, d, pressed=False, extra=''):
-    return f'<button class="k-option{extra}" aria-pressed="{str(pressed).lower()}" data-i="{i}"><span class="k-kbd k-kbd--hint">{i}</span><span><span class="k-option__title">{t}</span><span class="k-option__desc">{d}</span></span>{I("check", "k-option__tick")}</button>'
-OPTS = [('Charge a no-show fee', "I'll add it to their next invoice."),
-        ('Ask them to rebook', "I'll send them open times."),
-        ('Flag them after two missed appointments in a row', 'The front desk sees it when they next book.'),
-        ('Decide for me', "I'll pick what most clinics do.")]
-BOOK = [('Online', "I'll add a booking page."), ('By phone', 'The front desk books them in.'), ('Decide for me', "I'll pick what most clinics do.")]
+# ---------------------------------------------------------------- Answered
 Q = 'When a patient misses an appointment, what should happen?'
-q_body = f'''    <div class="k-spec__col">
-{grp('Asking', f"""<div class="k-question" data-demo>
-        <div class="k-question__meta"><span>Rules</span><span>·</span><span class="k-num">6 of about 10</span></div>
-        <h2 class="k-question__title">{Q}</h2>
-        <div class="k-options">{''.join(opt(i + 1, t, d) for i, (t, d) in enumerate(OPTS))}</div>
-        <div class="k-question__foot"><button class="k-btn k-btn--ghost k-btn--sm"><span class="k-btn__label">Skip for now</span></button></div>
-      </div>""")}
-{grp('Hover, focus', f"""<div class="k-options">{opt(1, *BOOK[0], extra=' is-hover')}{opt(2, *BOOK[1], extra=' is-focus')}</div>""")}
-{grp('Answered', f"""<div class="k-options" data-locked>{''.join(opt(i + 1, t, d, pressed=(i == 0)) for i, (t, d) in enumerate(BOOK))}</div>""")}
+a_body = f'''    <div class="k-spec__col">
 {grp('Collapsed', f"""<button class="k-answered">{I('check', 'k-i--sm')}<span><span class="k-answered__q" data-tip="{Q}">{Q}</span><span class="k-answered__a">Ask them to rebook</span></span></button>""")}
     </div>'''
-q_script = '''document.querySelectorAll('.k-question[data-demo]').forEach(function (q) {
-  var list = q.querySelector('.k-options');
-  function pick(b) {
-    if (list.hasAttribute('data-locked')) return;
-    b.setAttribute('aria-pressed', 'true'); list.setAttribute('data-locked', '');
-    setTimeout(function () { list.removeAttribute('data-locked'); b.setAttribute('aria-pressed', 'false'); }, 1800);
-  }
-  list.addEventListener('click', function (e) { var b = e.target.closest('.k-option'); if (b) pick(b); });
-});
-document.addEventListener('keydown', function (e) {
-  if (!/^[1-4]$/.test(e.key) || /TEXTAREA|INPUT/.test(document.activeElement.tagName)) return;
-  var q = document.querySelector('.k-question[data-demo]'); q.querySelectorAll('.k-option')[+e.key - 1].click();
-});'''
-write('Question', spec('<!-- @dsCard group="Conversation" height=QUESTION_H subtitle="One question, tappable answers, keys 1–4 · answered, then collapsed" -->', q_body, q_script), '''
-# Question
+write('Answered', spec('<!-- @dsCard group="Conversation" height=ANSWERED_H subtitle="An answered question, folded to one line you can reopen" -->', a_body), '''
+# Answered
 
-A question asks one thing about the person's business and offers two to five answers they can tap, with typing always available in the composer below.
+An answered question folded to one line: the question, and the answer under it. The interview's open question, and the control that answers it, are the Ask part; this is what stays once the brief is approved and the answers are put away.
 
 ## Anatomy
-- **Meta line:** the part of the brief it fills and a count ("Rules · 6 of about 10"), 12/16 at 500 in `text-muted`.
-- **The question:** 20/26 at 500 in `ink`, about the business, never the stack ("Who will use it?", not "Which auth provider?").
-- **Answers:** a title and one line that says what the answer will change ("I'll add it to their next invoice."). Long answers wrap; nothing truncates. The last is usually "Decide for me".
-- **Skip for now:** a small ghost button, only when the question is optional.
+- **The question:** on one line in `text-muted`, truncated, with the full text in the tooltip (`k-answered__q`).
+- **The answer:** below it, in `text` (`k-answered__a`).
+- **A check** at the start (`k-i--sm`).
+- With something to open (the answer, to change it) it is a button; with nothing to open it is plain text.
+
+## Variants
+- `k-answered--full` on the `k-answered` line: the question is shown whole, up to two lines, and cut after the second (not after one). For a question that has no short form of its own.
+- A fold: several answered lines under one disclosure ("3 answers", `k-msg__done`) that opens to the lines.
 
 ## States
-- **Hover:** `surface-hover` with a `line-strong` edge (`dur-hover`).
-- **Pressed:** scales to 0.985 (press feedback); wide targets need a smaller press.
+- **Hover** (a pointer): `surface-hover`.
+- **Pressed:** scales to 0.985 (press feedback). Reduced motion does not scale.
 - **Focus:** the 2px `focus` ring at a 2px offset.
-- **Answered:** the choice takes a 1.5px `ink` edge and a check; the others step back to 45% opacity while Studio writes it into the brief.
-- **Collapsed:** the question leaves (fade and 4px rise, `dur-exit`) and a `k-answered` line takes its place: the question on one line in `text-muted` (truncated, full text in the tooltip) and the answer below. Click it to change the answer.
-
-## Motion
-Choosing never animates: keys and clicks land at once. The next question's answers enter staggered 35ms apart (`dur-enter`, `ease-out`).
-
-## Simple vs Technical
-The number keys hide in Simple; the keys still work.
-
-## Accessibility
-Answers are buttons with `aria-pressed`. 1–9 pick an answer while focus is not in a text field.
-
-## Writing
-One question, one sentence, ending in a question mark. Answer titles are a few words; the line under each says what Studio will do, in the first person.
 
 ## Markup
 ```html
-<button class="k-option" aria-pressed="false"><span class="k-kbd k-kbd--hint">1</span><span><span class="k-option__title">Charge a no-show fee</span><span class="k-option__desc">I'll add it to their next invoice.</span></span><svg class="k-i k-option__tick" aria-hidden="true"><use href="#ph-check"/></svg></button>
+<button class="k-answered"><svg class="k-i k-i--sm" aria-hidden="true"><use href="#ph-check"/></svg><span><span class="k-answered__q" data-tip="When a patient misses an appointment, what should happen?">When a patient misses an appointment, what should happen?</span><span class="k-answered__a">Ask them to rebook</span></span></button>
 ```
 ''')
 
@@ -625,8 +587,8 @@ Take the Light weight from Phosphor (`@phosphor-icons/core`, `assets/light/<name
 ''')
 
 # Card heights, measured from the rendered specimens.
-HEIGHTS = {"Button": 864, "IconButton": 222, "Segmented": 268, "Kbd": 206, "Tooltip": 221, "TextField": 604, "Switch": 250, "Checkbox": 332, "Composer": 764, "Question": 1002, "Icon": 1896}
-for comp in ['Button', 'IconButton', 'Segmented', 'Kbd', 'Tooltip', 'TextField', 'Switch', 'Checkbox', 'Composer', 'Question', 'Icon']:
+HEIGHTS = {"Button": 864, "IconButton": 222, "Segmented": 268, "Kbd": 206, "Tooltip": 221, "TextField": 604, "Switch": 250, "Checkbox": 332, "Composer": 764, "Answered": 220, "Icon": 1896}
+for comp in ['Button', 'IconButton', 'Segmented', 'Kbd', 'Tooltip', 'TextField', 'Switch', 'Checkbox', 'Composer', 'Answered', 'Icon']:
     p = os.path.join(ROOT, comp, 'preview.html'); s = open(p).read()
     open(p, 'w').write(s.replace(f'height={comp.upper()}_H', f'height={HEIGHTS.get(comp, 600)}'))
 print('ok')

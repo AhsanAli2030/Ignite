@@ -4,24 +4,25 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import type { Message as MessageRow, Project as ProjectRow } from '../../prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
-import { applyPick, askedOf, detailOf, hookChain, noteOf, questionHooks, sayAsked, thoughtOf, transcriptOf, writingEvent, type Asked as AskedOf, type AnswerPick, type Hooks } from '../interview-ask';
+import { applyPick, askedOf, detailOf, hookChain, noteOf, questionHooks, sayAsked, thoughtOf, transcriptOf, writingEvent, type Asked as AskedOf, type Hooks } from '../interview-ask';
 import { InterviewError, saveTurn } from '../interview-error';
 import { REPO, SITE_INTERVIEWER_ENTRY, claudeChildEnv, claudeProblem } from '../paths';
 import { killGroup, spawnGroup } from '../proc';
 import { ProjectsService } from '../projects.service';
 import { SettingsService } from '../settings.service';
-import { INTERVIEW_TURN_LIMIT_MS, SITE_DIMENSIONS, patchOfEvent, siteCoverage, siteStageOf, type BriefPatch, type InterviewEvent, type ModelSpend, type SiteDimensionKey, type Target } from '../shared';
+import { INTERVIEW_TURN_LIMIT_MS, SITE_DIMENSIONS, patchOfEvent, siteCoverage, siteStageOf, type AnswerPick, type BriefPatch, type InterviewEvent, type ModelSpend, type SiteDimensionKey, type Target } from '../shared';
 import { resolvePiece, withSources } from '../target';
 import { UsageService } from '../usage.service';
 import { SiteService } from './site.service';
 
 const DIMENSION_KEYS = new Set<string>(SITE_DIMENSIONS.map((d) => d.key));
 
-/** The website interview's fixed opening, for when Claude can't answer in time. */
+/** The website interview's fixed opening, for when Claude can't answer in time. It asks for a name, so it is stored as `words`: the page draws the composer, with the answers to start from. */
 export const SITE_FIRST_QUESTION = {
   text: 'What is the name of the organisation this site is for, and what is the one thing a visitor should do on it?',
   dimension: 'purpose',
   suggestions: ['Get in touch', 'Book a visit', 'Decide for me'],
+  control: { kind: 'words' as const },
 };
 
 /** A question for a dimension, when the model wrote none (a safety net). */
@@ -158,7 +159,7 @@ export class SiteInterviewService {
     if (got.failure) throw new InterviewError(got.failure);
     if (got.stderr.length) this.log.warn(`site interviewer for ${project.slug} ended without a question: ${got.stderr.slice(-3).join(' | ')}`);
     const dimension = siteStageOf(latest).focus ?? siteCoverage(latest).weakest ?? 'purpose';
-    return this.say(project, { question: FALLBACK[dimension], lead: [], dimension, suggestions: [], details: null, label: '', about: '' }, emit);
+    return this.say(project, { question: FALLBACK[dimension], lead: [], dimension, suggestions: [], details: null, label: '', about: '', control: { kind: 'words' } }, emit);
   }
 
   /** Streams the lead, keeps the question with its pieces as a message and says it is done: the same event as an app's, naming a site dimension (the page only reads the words). */

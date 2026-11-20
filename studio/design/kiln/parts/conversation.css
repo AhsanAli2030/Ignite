@@ -400,13 +400,6 @@
   .k-err[data-state="fixed"] .k-err__full { filter: none !important; }
 }
 
-/* A quiet option ("Decide for me"): it hands the choice over and is not one of the answers, so it sits apart from them with no box until it is pointed at.
-   (Part of Question, which is in 00-core; it comes after it, so it wins on order.) */
-.k-option[data-quiet] { margin-top: 4px; background: transparent; box-shadow: none; }
-.k-option[data-quiet] .k-option__title { color: var(--text-secondary); font-weight: 400; }
-@media (hover: hover) and (pointer: fine) { .k-option[data-quiet]:hover:not(:disabled) { background: var(--surface-hover); box-shadow: none; } .k-option[data-quiet]:hover .k-option__title { color: var(--text); } }
-.k-option[data-quiet][aria-pressed="true"] { box-shadow: inset 0 0 0 1.5px var(--ink); }
-
 /* What Cinder says (Kiln.cinder.live().say): a few words in a small tag beside it, in the mono its numbers use. The runtime makes one role="status" region and puts the tag in it,
    outside Cinder's clipped layer, above it and under every popover. The tag is placed with a transform, in whole pixels, in the frame that places Cinder; it is out (opacity only)
    while Cinder is in the air or in a hand. */

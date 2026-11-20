@@ -1,0 +1,151 @@
+/* Studio screens: the interview, v3 (interview-v3.html). A direction, not yet approved.
+   The rail only: the panel (brief and map) is v2's, as it stands after six answers, and keeps v2's styles.
+   One bright thing at a time: the open question, large, with the answer drawn as the control that fits it.
+   Colour is the room's heat (the character's palette): what Studio asks, and what an answer is about to make. */
+
+.s-iv3 .s-thread { gap: 16px; padding: 20px 8px 20px 8px; }
+.s-iv3 .s-thread > :first-child { margin-top: auto; }   /* the turn sits just above the composer */
+
+/* ---- what was said: the idea, then every answer as a chip (its question is the tooltip) ---- */
+.s-iv3-first { margin: 0 8px; font: 400 14px/20px var(--font-sans); color: var(--text-muted); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.s-iv3-trail { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 8px; }
+.s-iv3-chip { display: inline-flex; align-items: center; gap: 8px; max-width: 100%; height: 28px; padding: 0 12px 0 10px; border: 0; border-radius: var(--radius-pill);
+  background: var(--surface-raised); box-shadow: inset 0 0 0 1px var(--line); color: var(--text); font: 400 13px/18px var(--font-sans); cursor: pointer;
+  transition: background-color var(--dur-cool) var(--ease-cool), box-shadow var(--dur-cool) var(--ease-cool), color var(--dur-cool) var(--ease-cool), transform var(--dur-press) var(--ease-out); }
+.s-iv3-chip > span:not([class]) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.s-iv3-chip:active { transform: scale(.97); }
+.s-iv3-chip:focus-visible, .s-iv3-opt:focus-visible, .s-iv3-send:focus-visible, .s-iv3-decide:focus-visible, .s-iv3-row:focus-visible, .s-iv3-say:focus-visible, .s-iv3-mark:focus-visible, .s-iv3-step:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.s-iv3-chip__dot { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--text-disabled); transition: background-color var(--dur-cool) var(--ease-cool); }
+.s-iv3-chip__n { flex: none; font: 400 11px/16px var(--font-mono); color: var(--text-muted); }
+.s-iv3-chip[data-hot] { background: var(--ember-soft); box-shadow: inset 0 0 0 1px var(--ember); color: var(--ember-text); transition-duration: var(--dur-base); }
+.s-iv3-chip[data-hot] .s-iv3-chip__dot { background: var(--ember); animation: k-msg-breathe var(--dur-breathe) var(--ease-in-out) infinite alternate; }
+@media (hover: hover) { .s-iv3-chip:not([data-hot]):hover { background: var(--surface-hover); } }
+.s-iv3-chip[data-touch] { box-shadow: inset 0 0 0 1px var(--ember); color: var(--ember-text); transition-duration: 80ms; }   /* a spark touched it: read again */
+.s-iv3-chip[data-touch] .s-iv3-chip__dot { background: var(--ember); transition-duration: 80ms; }
+
+/* ---- the turn ---- */
+.s-iv3-stage { display: flex; flex-direction: column; gap: 16px; padding: 4px 8px 0; }
+.s-iv3-lead { margin: 0; font: 400 15px/22px var(--font-sans); color: var(--text-secondary); text-wrap: pretty; }
+.s-iv3-q { margin: 0; font: 600 28px/32px var(--font-sans); letter-spacing: -.022em; color: var(--ink); text-wrap: balance; overflow-wrap: break-word; }
+.s-iv3-q em { font-style: normal; color: var(--ember-text); }
+.s-iv3-rise { animation: s-iv3-rise var(--dur-enter) var(--ease-out) both; animation-delay: calc(var(--i, 0) * 35ms); }
+@keyframes s-iv3-rise { from { opacity: 0; transform: translateY(6px); } }
+@keyframes s-iv3-swap { from { opacity: 0; filter: blur(2px); } }
+
+/* pick one, yes or no, pick several: large tiles */
+.s-iv3-opts { display: grid; gap: 8px; }
+.s-iv3-opts[data-cols="2"] { grid-template-columns: 1fr 1fr; }
+.s-iv3-opt { display: grid; grid-template-columns: 24px minmax(0, 1fr); column-gap: 12px; align-items: start; padding: 14px 16px 14px 12px; border: 0; border-radius: var(--radius-2xl);
+  background: var(--surface-raised); box-shadow: inset 0 0 0 1px var(--line-strong); color: var(--ink); text-align: left; cursor: pointer;
+  font: 600 17px/24px var(--font-sans); letter-spacing: -.01em;
+  transition: background-color var(--dur-hover) ease, box-shadow var(--dur-hover) ease, color var(--dur-hover) ease, opacity var(--dur-base) ease, transform var(--dur-press) var(--ease-out); }
+.s-iv3-opt__t { display: block; overflow-wrap: break-word; }
+.s-iv3-opt__d { display: block; margin-top: 2px; font: 400 13px/18px var(--font-sans); letter-spacing: 0; color: var(--text-muted); transition: color var(--dur-hover) ease; }
+.s-iv3-opt__k { display: grid; place-items: center; width: 24px; height: 24px; border-radius: var(--radius-sm); background: var(--surface-active); color: var(--text-muted);
+  font: 500 12px/1 var(--font-mono); transition: background-color var(--dur-hover) ease, color var(--dur-hover) ease; }
+.s-iv3-opt__k > .k-i { width: 14px; height: 14px; opacity: 0; transition: opacity var(--dur-hover) ease; }
+.s-iv3-opts[data-multi] .s-iv3-opt__k { background: transparent; box-shadow: inset 0 0 0 1.5px var(--line-control); }
+@media (hover: hover) {
+  .s-iv3-opt:hover { background: var(--ember-soft); box-shadow: inset 0 0 0 1.5px var(--ember); }
+  .s-iv3-opts:not([data-multi]) .s-iv3-opt:hover .s-iv3-opt__k { background: var(--ember); color: var(--on-ember); }
+}
+.s-iv3-opt:active { transform: scale(.98); }
+.s-iv3-opt[data-on] { background: var(--ember-soft); box-shadow: inset 0 0 0 1.5px var(--ember); }
+.s-iv3-opt[data-on] .s-iv3-opt__k { background: var(--ember); color: var(--on-ember); box-shadow: none; }
+.s-iv3-opt[data-on] .s-iv3-opt__k > .k-i { opacity: 1; }
+.s-iv3-opt.is-picked { background: var(--ember); box-shadow: none; color: var(--on-ember); }
+.s-iv3-opt.is-picked .s-iv3-opt__d { color: var(--on-ember); opacity: .8; }
+.s-iv3-opt.is-picked .s-iv3-opt__k { background: rgba(0, 0, 0, .16); color: var(--on-ember); }
+.s-iv3-stage[data-locked] .s-iv3-opt:not(.is-picked) { opacity: .35; }
+.s-iv3-stage[data-locked] :is(.s-iv3-opt, .s-iv3-send, .s-iv3-decide, .s-iv3-say, .s-iv3-track, .s-iv3-step) { pointer-events: none; }
+.s-iv3-opts[data-cols="2"] .s-iv3-opt { grid-template-columns: minmax(0, 1fr); row-gap: 20px; padding: 14px 16px 16px; font-size: 22px; line-height: 28px; }
+
+/* a line with stops, and a number: one card, a large read-out, a track to drag */
+.s-iv3-dial { display: flex; flex-direction: column; gap: 10px; padding: 16px 16px 12px; border-radius: var(--radius-2xl); background: var(--surface-raised); box-shadow: inset 0 0 0 1px var(--line-strong); }
+.s-iv3-read { display: flex; align-items: baseline; gap: 10px; min-height: 56px; }
+.s-iv3-read__n { width: 2ch; padding: 0; border: 0; background: transparent; color: var(--ink); font: 500 52px/56px var(--font-mono); letter-spacing: -.04em; font-variant-numeric: tabular-nums; outline: none; caret-color: var(--ember); }
+.s-iv3-read__u { font: 400 15px/22px var(--font-sans); color: var(--text-muted); }
+.s-iv3-read--stop { flex-direction: column; align-items: flex-start; gap: 2px; min-height: 50px; }
+.s-iv3-read__t { font: 600 22px/28px var(--font-sans); letter-spacing: -.015em; color: var(--ink); }
+.s-iv3-read__d { font: 400 13px/18px var(--font-sans); color: var(--text-muted); }
+.s-iv3-read--stop.is-swap > * { animation: s-iv3-swap var(--dur-base) ease both; }
+.s-iv3-slide { display: grid; grid-template-columns: minmax(0, 1fr); align-items: center; gap: 4px; }
+.s-iv3-slide[data-steps] { grid-template-columns: 32px minmax(0, 1fr) 32px; }
+.s-iv3-step { display: grid; place-items: center; width: 32px; height: 32px; border: 0; border-radius: var(--radius-md); background: transparent; color: var(--text-muted); cursor: pointer; transition: background-color var(--dur-hover) ease, color var(--dur-hover) ease, transform var(--dur-press) var(--ease-out); }
+.s-iv3-step:hover { background: var(--surface-hover); color: var(--ink); }
+.s-iv3-step:active { transform: scale(.94); }
+.s-iv3-track { position: relative; height: 44px; cursor: pointer; touch-action: none; outline: none; }
+.s-iv3-track::before, .s-iv3-track__fill { content: ""; position: absolute; left: 0; right: 0; top: 19px; height: 6px; border-radius: var(--radius-pill); background: var(--line-strong); }
+.s-iv3-track__fill { right: auto; width: 100%; background: var(--ember); transform-origin: 0 50%; transform: scaleX(0); }
+.s-iv3-track__tick { position: absolute; top: 20px; width: 4px; height: 4px; margin-left: -2px; border-radius: 50%; background: var(--surface-raised); opacity: .7; pointer-events: none; }
+.s-iv3-thumb { position: absolute; left: -14px; top: 8px; width: 28px; height: 28px; border-radius: 50%; background: var(--ink); will-change: transform;
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--ember) 38%, transparent), 0 2px 8px rgba(0, 0, 0, .35); transition: box-shadow var(--dur-press) var(--ease-out); }
+.s-iv3-track:focus-visible .s-iv3-thumb { outline: 2px solid var(--focus); outline-offset: 5px; }
+.s-iv3-track[data-held] .s-iv3-thumb { box-shadow: 0 0 0 7px color-mix(in srgb, var(--ember) 38%, transparent), 0 2px 8px rgba(0, 0, 0, .35); }
+.s-iv3-marks { position: relative; height: 20px; }
+.s-iv3-slide[data-steps] + .s-iv3-marks { margin: 0 36px; }
+.s-iv3-mark { position: absolute; top: 0; padding: 1px 4px; border: 0; border-radius: var(--radius-xs); background: transparent; color: var(--text-muted); font: 400 12px/18px var(--font-sans); white-space: nowrap; cursor: pointer; transform: translateX(-50%); transition: color var(--dur-hover) ease; }
+.s-iv3-mark[data-edge="start"] { transform: none; }
+.s-iv3-mark[data-edge="end"] { transform: translateX(-100%); }
+.s-iv3-mark:hover, .s-iv3-mark[data-on] { color: var(--ink); }
+
+/* the answer is sent with one large button, in the room's colour */
+.s-iv3-send { display: flex; align-items: center; justify-content: center; gap: 10px; height: 48px; padding: 0 16px; border: 0; border-radius: var(--radius-2xl); background: var(--ember); color: var(--on-ember); cursor: pointer;
+  font: 600 16px/24px var(--font-sans); letter-spacing: -.005em; transition: transform var(--dur-press) var(--ease-out), filter var(--dur-hover) ease, opacity var(--dur-base) ease; }
+.s-iv3-send:hover { filter: brightness(1.07); }
+.s-iv3-send:active { transform: scale(.98); }
+.s-iv3-send:disabled { opacity: .4; cursor: default; filter: none; }
+.s-iv3-send .k-kbd { background: rgba(0, 0, 0, .14); color: inherit; box-shadow: none; }
+.s-iv3-foot { display: flex; align-items: center; gap: 4px; margin-top: -8px; min-height: 32px; }
+.s-iv3-decide { display: inline-flex; align-items: center; gap: 8px; height: 32px; padding: 0 10px 0 6px; margin-left: -6px; border: 0; border-radius: var(--radius-md); background: transparent; color: var(--text-muted); font: 400 14px/20px var(--font-sans); cursor: pointer; transition: background-color var(--dur-hover) ease, color var(--dur-hover) ease; }
+.s-iv3-decide:hover { background: var(--surface-hover); color: var(--ink); }
+
+/* your own words: a few ways to start, and the composer wears the room's colour */
+.s-iv3-says { display: flex; flex-wrap: wrap; gap: 8px; }
+.s-iv3-say { height: 40px; padding: 0 16px; border: 0; border-radius: var(--radius-pill); background: var(--surface-raised); box-shadow: inset 0 0 0 1px var(--line-strong); color: var(--ink); font: 500 15px/20px var(--font-sans); cursor: pointer;
+  transition: background-color var(--dur-hover) ease, box-shadow var(--dur-hover) ease, transform var(--dur-press) var(--ease-out); }
+.s-iv3-say:hover { background: var(--ember-soft); box-shadow: inset 0 0 0 1.5px var(--ember); }
+.s-iv3-say:active { transform: scale(.97); }
+.s-iv3 .k-composer[data-ask] { box-shadow: inset 0 0 0 1.5px var(--ember), var(--shadow-raised); }
+
+/* ---- the wait: what Studio is doing, and each piece the answer became, as it is written ---- */
+.s-iv3-think { display: flex; align-items: center; gap: 10px; min-height: 28px; padding-right: 64px;   /* the character stands at the right of the stage: a thought wraps before it */
+  font: 400 15px/22px var(--font-sans); color: var(--text-secondary); }
+.s-iv3-think > .k-live { animation: k-msg-breathe var(--dur-breathe) var(--ease-in-out) infinite alternate; }
+.s-iv3-think__t.is-swap { animation: s-iv3-swap var(--dur-base) var(--ease-out) both; }
+.s-iv3-made { display: flex; flex-direction: column; gap: 6px; min-height: 94px; margin-bottom: 32px; }   /* the character stands on the composer: the last row keeps clear of it */
+.s-iv3-made:empty::before { content: ""; display: block; height: 44px; border: 1px dashed var(--line-strong); border-radius: var(--radius-xl); }   /* where the first piece will land: what the character stands on meanwhile */
+.s-iv3-row { display: grid; grid-template-columns: 20px minmax(0, 1fr) auto; gap: 10px; align-items: center; height: 44px; padding: 0 14px 0 12px; border: 0; border-radius: var(--radius-xl); text-align: left; cursor: pointer;
+  background: var(--ember-soft); box-shadow: inset 0 0 0 1px var(--ember); color: var(--ember-text); font: 500 15px/20px var(--font-sans);
+  animation: s-iv3-rise var(--dur-enter) var(--ease-out) both;
+  transition: background-color var(--dur-cool) var(--ease-cool), box-shadow var(--dur-cool) var(--ease-cool), color var(--dur-cool) var(--ease-cool); }
+.s-iv3-row > .k-i { color: currentColor; }
+.s-iv3-row > span:not([class]) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.s-iv3-row__k { font: 400 12px/16px var(--font-mono); color: var(--text-muted); }
+.s-iv3-row[data-cool] { background: var(--surface-raised); box-shadow: inset 0 0 0 1px var(--line); color: var(--text); }
+
+/* an ember: a piece of the character, thrown at what it is writing */
+.s-iv3-ember { position: fixed; left: 0; top: 0; z-index: 70; width: var(--d); height: var(--d); margin: calc(var(--d) / -2) 0 0 calc(var(--d) / -2); border-radius: 1px; background: var(--amber); pointer-events: none; will-change: transform, opacity; }
+.s-iv3-ember--head { background: var(--spark); box-shadow: 0 0 0 2px var(--ember), 0 0 14px 3px var(--ember); }
+
+/* ---- enough to plan ---- */
+.s-iv3-ready { display: flex; flex-direction: column; gap: 16px; }
+
+/* ---- the panel: a sentence being written, and what a made piece lights ---- */
+.s-iv3 .k-briefpiece.is-new { animation: k-briefpiece-in var(--dur-enter) var(--ease-out) both; }
+.s-iv3 .k-briefpiece.is-new .k-briefpiece__text { color: var(--ember-text); }
+.s-iv3 .k-briefpiece .k-briefpiece__text { transition: color var(--dur-cool) var(--ease-cool); }
+
+/* ---- the mockup's own switches (not part of the design) ---- */
+.s-iv3-mock { position: absolute; z-index: 5; top: 12px; right: 12px; display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 8px 12px; max-width: calc(100% - 24px); padding: 8px 10px; border-radius: var(--radius-xl); background: var(--surface); box-shadow: inset 0 0 0 1px var(--line); }
+.s-iv3-mock__l { font: 400 11px/16px var(--font-mono); color: var(--text-subtle); }
+.s-iv3-pals { display: flex; gap: 6px; }
+.s-iv3-pal { width: 18px; height: 18px; padding: 0; border: 0; border-radius: 50%; background: var(--ember); cursor: pointer; box-shadow: 0 0 0 2px var(--surface); transition: transform var(--dur-press) var(--ease-out); }
+.s-iv3-pal[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--surface), 0 0 0 3.5px var(--ink); }
+.s-iv3-pal:active { transform: scale(.9); }
+
+@media (prefers-reduced-motion: reduce) {
+  .s-iv3-rise, .s-iv3-row { animation-name: k-briefpiece-fade; animation-delay: 0s; }
+  .s-iv3-chip[data-hot] .s-iv3-chip__dot, .s-iv3-think > .k-live { animation: none; }
+  .s-iv3-opt:active, .s-iv3-send:active, .s-iv3-chip:active, .s-iv3-say:active, .s-iv3-step:active { transform: none; }
+}

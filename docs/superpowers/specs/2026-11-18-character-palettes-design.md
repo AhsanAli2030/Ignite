@@ -41,7 +41,7 @@ Then the same for the others: each character's colour comes from what it is made
 ## What would make it a failure
 
 - Any orange left inside another character's room: a dot, a glow, a ring, a canvas or a shadow.
-- A palette's heat reads as "selected" or as the focus ring, so "being made now" is lost.
+- A palette's heat reads as "selected" or as the focus ring, so "being made now" is lost. One exception, told to the person on 2026-11-20: inside the interview's open question the heat is also on what they are about to hand over (a hovered or checked tile, the dial's thumb, Send); see `2026-11-20-interview-v3-design.md`, §4 "Colour".
 - A flash of another palette before the page settles (orange, or Gather's aqua for a person who chose someone else).
 - A character glowing in another character's colour, on the characters page or anywhere else.
 - A palette's heat close enough to done (green), warning (yellow) or needs a fix (red) to be read as one of them.

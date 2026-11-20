@@ -8,14 +8,14 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { z } from 'zod';
-import type { AssetView, Brief, BriefPatch, Coverage, DesignTokens, InterviewEvent, InterviewPatch, LintItem, LiveEvent, RawEntity, RawRole, RawWorkflow, ScreensPlan, SiteBrief, SiteCoverage, SpecCurrent, SpecVersion, Note, StoredJobEvent, Target } from 'studio-shared';
+import type { AnswerPick, AssetView, Brief, BriefPatch, Coverage, DesignTokens, InterviewEvent, InterviewPatch, LintItem, LiveEvent, RawEntity, RawRole, RawWorkflow, ScreensPlan, SiteBrief, SiteCoverage, SpecCurrent, SpecVersion, Note, StoredJobEvent, Target } from 'studio-shared';
 import { containerSchema, settingsSchema } from '@/lib/mock/studio/schemas';
 import type { BriefVersion, Job, Message, Project, Settings, SpecNode } from '@/lib/mock/studio/schemas';
 import { outboxMessageSchema, siteBriefVersionSchema, siteViewSchema, type SiteBriefVersion, type SiteView } from '@/lib/mock/studio/site/schemas';
 import { renewSession, signInHref } from '@/lib/services/session';
 import type { PageCloser } from './closer';
 import { NO_WORDS } from './failure';
-import { firstReadAnswerSchema, type FirstRead, type FirstReadAnswer, type FirstReadRequest } from 'studio-shared';
+import { firstReadAnswerSchema, readInterviewEvent, type FirstRead, type FirstReadAnswer, type FirstReadRequest } from 'studio-shared';
 
 export const MOCK = process.env.NEXT_PUBLIC_STUDIO_MOCK === '1';
 const API = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3201';
@@ -409,8 +409,13 @@ export function useApproveBrief(slug: string) {
   return useMutation({
     mutationFn: () => once(`approve-brief:${slug}`, () => call<{ brief: BriefVersion; job: Job }>(`/projects/${slug}/brief/approve`, { method: 'POST' })),
     onSuccess: () => { qc.invalidateQueries({ queryKey: ['studio'] }); },
-    // 409: the brief changed under the approval. Read it again, so the person sees what changed before approving again
-    onError: (e) => { if (e instanceof StudioError && e.status === 409) qc.invalidateQueries({ queryKey: ['studio'] }); },
+    // 409: the brief changed under the approval. Read it again, so the person sees what changed before approving again. A first read of the brief that is still on
+    // its way was asked for before the approval was refused, and an invalidation does not ask again for a read that has not landed once: it is dropped first, so the
+    // brief that is shown is the brief as it is now.
+    onError: (e) => {
+      if (!(e instanceof StudioError && e.status === 409)) return;
+      void qc.cancelQueries({ queryKey: keys.brief(slug) }).finally(() => qc.invalidateQueries({ queryKey: ['studio'] }));
+    },
   });
 }
 
@@ -663,14 +668,14 @@ async function* streamed(path: string, text: string, signal?: AbortSignal, more:
     const body = await res.json().catch(() => ({}));
     throw new StudioError((body as { message?: string }).message ?? 'The interview could not continue', res.status);
   }
-  for await (const f of frames(res)) yield f as InterviewEvent;
+  for await (const f of frames(res)) { const e = readInterviewEvent(f); if (e) yield e; else console.warn('Studio skipped an interview event it could not read:', JSON.stringify(f)?.slice(0, 200)); }
 }
 
 /**
- * Sends an answer and yields the interview's streamed events. `pick`: the answer is the suggestion `option` of the question `message`, so the
- * server applies the effects it stored for it, when they still apply; without it, or when they do not, the words are read as typed.
+ * Sends an answer and yields the interview's streamed events. `pick`: what the answer picked of the question `message` (an `option`, several `options`, or a
+ * `value`: studio-shared `AnswerPick`), so the server applies the effects it stored for it, when they still apply; without it, or when they do not, the words are read as typed.
  */
-export const sendAnswer = (slug: string, text: string, opts: { signal?: AbortSignal; pick?: { message: string; option: number } } = {}) =>
+export const sendAnswer = (slug: string, text: string, opts: { signal?: AbortSignal; pick?: AnswerPick } = {}) =>
   streamed(`/projects/${slug}/messages`, text, opts.signal, opts.pick ? { pick: opts.pick } : {});
 
 /**
@@ -680,7 +685,7 @@ export const sendAnswer = (slug: string, text: string, opts: { signal?: AbortSig
 export async function* followInterview(slug: string, signal?: AbortSignal): AsyncGenerator<InterviewEvent> {
   const res = await authed(`${BASE}/projects/${slug}/interview/events`, { signal });
   if (!res.ok) throw new StudioError('Studio’s interview could not be followed', res.status);
-  for await (const f of frames(res)) yield f as InterviewEvent;
+  for await (const f of frames(res)) { const e = readInterviewEvent(f); if (e) yield e; else console.warn('Studio skipped an interview event it could not read:', JSON.stringify(f)?.slice(0, 200)); }
 }
 
 /**

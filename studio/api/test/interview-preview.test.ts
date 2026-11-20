@@ -172,7 +172,7 @@ describe('a picked suggestion', () => {
     expect(input.picked).toEqual({ option: 1, applied: second });
     expect(input.brief.rules).toHaveLength(1);   // the model reads the brief with the effects in it
     expect(input.answer).toBe('A late fee');
-    expect(w.effects.m3).toBeNull();   // cleared: a retry does not apply them twice
+    expect(w.effects.m3).toEqual({ option: 1, applied: second });   // the previews are gone and what was applied is kept in their place: a retry applies nothing twice
   });
 
   test('then the turn goes on: the interviewer’s own patches and its question are saved after them', async () => {
@@ -214,7 +214,7 @@ describe('a picked suggestion', () => {
     expect(types(got)).not.toContain('brief.patch');
     expect(w.brief.rev).toBe(0);
     expect((run.started[0].input as { picked?: unknown }).picked).toBeUndefined();
-    expect(w.effects.m3).toBeUndefined();   // not cleared: the message's effects are untouched
+    expect(w.effects.m3).toEqual(stale);   // claimed, then put back as they were when the write was refused: the message's effects are what they were
   });
 
   test('a pick applies only the latest STUDIO message’s effects: the old run’s effects land on its own, older message and are never applied', async () => {
@@ -260,5 +260,88 @@ describe('a picked suggestion', () => {
     expect(got[0]).toEqual({ type: 'brief.patch', ...set[0], saved: true });
     expect((w.brief.data as { site: { audience: string } }).site.audience).toBe('Locals');
     expect((run.started[0].input as { picked: unknown }).picked).toEqual({ option: 0, applied: set });
+  });
+});
+
+describe('a picked set of suggestions (a multi), and a number', () => {
+  const third = [{ path: 'rules.-', value: rule('Walk-ins wait for a free slot') }];
+  const multi = { ...msg('STUDIO', 'What must never happen?', 3), suggestions: ['A double booking', 'A late fee', 'A walk-in'], control: { kind: 'multi', on: [0] }, effects: [first, second, third] };
+  const rowsFor = (answer: string, over: Record<string, unknown> = {}) => [msg('PERSON', 'Bookings', 0), msg('STUDIO', 'Who uses it?', 1), msg('PERSON', 'Front desk', 2), { ...multi, ...over }, msg('PERSON', answer, 4)];
+  const typed = async (rows: ReturnType<typeof rowsFor>, pick: unknown) => {
+    const w = world('APP', rows, emptyBrief());
+    run.lines = [ask];
+    const { got, emit } = events();
+    await w.svc().turn(w.project, emit, undefined, pick as never);
+    expect(types(got)).not.toContain('brief.patch');
+    expect(briefSchema.parse(w.brief.data).rules).toEqual([]);
+    expect(w.brief.rev).toBe(0);
+    expect((run.started.at(-1)!.input as { picked?: unknown }).picked).toBeUndefined();   // read as typed
+    expect(got.at(-1)).toMatchObject({ type: 'question.done' });
+    return w;
+  };
+
+  test('options [2, 0]: option 0’s set then option 2’s, in one write; sent at once, saved; the previews are replaced by what was applied; the interviewer is told, options ascending', async () => {
+    const w = world('APP', rowsFor('A double booking, A walk-in'), emptyBrief());
+    run.lines = [ask];
+    const { got, emit } = events();
+    await w.svc().turn(w.project, emit, undefined, { message: 'm3', options: [2, 0] });
+    expect(got.slice(0, 2)).toEqual([{ type: 'brief.patch', ...first[0], saved: true }, { type: 'brief.patch', ...third[0], saved: true }]);
+    expect(briefSchema.parse(w.brief.data).rules.map((r) => r.text)).toEqual(['No double bookings', 'Walk-ins wait for a free slot']);
+    expect(w.brief.rev).toBe(1);   // one write for the pick
+    expect(w.effects.m3).toEqual({ options: [0, 2], applied: [...first, ...third] });   // the previews are gone and what was applied is kept in their place
+    expect((run.started[0].input as { picked?: unknown }).picked).toEqual({ options: [0, 2], applied: [...first, ...third] });
+  });
+
+  test('a website picks a set the same way', async () => {
+    const siteSet = [{ path: 'site.audience', value: 'Locals' }];
+    const q = { ...msg('STUDIO', 'Who is it for?', 1, 'audience'), suggestions: ['Locals', 'Tourists'], control: { kind: 'multi', on: [] }, effects: [siteSet, [{ path: 'site.oneLiner', value: 'Fresh bread' }]] };
+    const w = world('SITE', [msg('PERSON', 'A site for a bakery', 0), q, msg('PERSON', 'Locals, Tourists', 2)], emptySiteBrief());
+    run.lines = [{ type: 'ask', question: 'Which pages?', dimension: 'pages', suggestions: ['About'] }];
+    await w.svc().turn(w.project, events().emit, undefined, { message: 'm1', options: [1, 0] });
+    expect((w.brief.data as { site: { audience: string; oneLiner: string } }).site).toMatchObject({ audience: 'Locals', oneLiner: 'Fresh bread' });
+    expect((run.started[0].input as { picked: unknown }).picked).toMatchObject({ options: [0, 1] });
+  });
+
+  test('one picked option with no set: nothing is applied, the answer is read as typed', async () => {
+    const w = await typed(rowsFor('A double booking, A walk-in', { effects: [first, second, null] }), { message: 'm3', options: [0, 2] });
+    expect(w.effects.m3).toBeUndefined();   // the message's effects are untouched
+  });
+
+  test('a pick the question’s control cannot make is read as typed: not a multi, out of range, or words that are not the options’', async () => {
+    await typed(rowsFor('A double booking, A late fee', { control: { kind: 'choice' } }), { message: 'm3', options: [0, 1] });
+    await typed(rowsFor('A double booking, A late fee', { control: null }), { message: 'm3', options: [0, 1] });
+    await typed(rowsFor('A double booking, A late fee'), { message: 'm3', options: [0, 7] });
+    await typed(rowsFor('A double booking, A late fee'), { message: 'm3', options: [1, 1] });
+    await typed(rowsFor('Both of those, please'), { message: 'm3', options: [0, 1] });
+    await typed(rowsFor('A double booking'), { message: 'm1', options: [0] });
+    await typed(rowsFor('A double booking'), { message: 'm3', option: 0 });   // a single option is not how a multi is answered
+  });
+
+  test('options [] ("None of these"): nothing is written, the turn runs, and the interviewer is told none was wanted', async () => {
+    const w = world('APP', rowsFor('None of these'), emptyBrief());
+    run.lines = [ask];
+    const { got, emit } = events();
+    await w.svc().turn(w.project, emit, undefined, { message: 'm3', options: [] });
+    expect(types(got)).not.toContain('brief.patch');
+    expect(w.brief.rev).toBe(0);
+    expect(w.effects).toEqual({});   // no write of any kind
+    expect((run.started[0].input as { picked?: unknown }).picked).toEqual({ options: [], applied: [] });
+    expect(got.at(-1)).toMatchObject({ type: 'question.done' });
+    await typed(rowsFor('Nothing, really'), { message: 'm3', options: [] });   // not the words of none: typed
+  });
+
+  test('a value pick applies nothing: the answer is read as typed, and the interviewer reads "45 minutes" beside the question’s control', async () => {
+    const number = { kind: 'number', min: 15, max: 90, step: 5, value: 45, unit: 'minutes' };
+    const q = { ...msg('STUDIO', 'How long is a visit?', 3), control: number, effects: null as unknown };
+    const w = world('APP', [msg('PERSON', 'Bookings', 0), msg('STUDIO', 'Who uses it?', 1), msg('PERSON', 'Front desk', 2), q, msg('PERSON', '45 minutes', 4)], emptyBrief());
+    run.lines = [ask];
+    const { got, emit } = events();
+    await w.svc().turn(w.project, emit, undefined, { message: 'm3', value: 45 });
+    expect(types(got)).not.toContain('brief.patch');
+    expect(w.brief.rev).toBe(0);
+    const input = run.started[0].input as { picked?: unknown; answer: string; transcript: { control?: unknown }[] };
+    expect(input.picked).toBeUndefined();
+    expect(input.answer).toBe('45 minutes');
+    expect(input.transcript[3].control).toEqual(number);
   });
 });

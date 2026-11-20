@@ -4,7 +4,7 @@ import { mkdirSync } from 'node:fs';
 import path from 'node:path';
 
 /**
- * The Kiln conversation components (composer, Studio's line, the person's message, question, answered fold, approval,
+ * The Kiln conversation components (composer, Studio's line, the person's message, the open question and its controls, answered fold, approval,
  * steps, error, change, mention, notice, toast) on the mock-only gallery at /dev/kiln. Each component's states render with
  * the classes of its Kiln preview.html; the thread section is the conversation as the frame composes it.
  */
@@ -142,18 +142,21 @@ test.describe('Kiln conversation components', () => {
     await open(page);
     const t = sec(page, 'thread');
     const input = t.locator('.k-composer__input');
-    const options = t.locator('.k-question .k-option');
-    await expect(options).toHaveCount(4);
-    await expect(options.first()).toHaveAttribute('aria-pressed', 'false');
+    const group = t.locator('.k-ask .k-tiles');
+    const tiles = group.locator('.k-tile');
+    await expect(tiles).toHaveCount(3);
+    await expect(t.locator('.k-ask__decide .k-kbd--hint')).toHaveText('4');   // "Decide for me" is the row under the tiles, and takes the next number
+    await expect(tiles.first()).not.toHaveAttribute('data-picked', '');
 
     await input.focus();
     await page.keyboard.press('1');   // typing "1" in the composer is typing
     await expect(input).toHaveValue('1');
     await expect(log(page, 'picked')).toHaveText('none');
-    await expect(options.first()).toHaveAttribute('aria-pressed', 'false');
+    await expect(tiles.first()).not.toHaveAttribute('data-picked', '');
     await input.fill('');
 
-    await page.locator('h1').click();
+    // The gallery holds a control of every kind, and a key goes to the one that has focus: the thread's holds it here (on the page, with one control, it takes the keys from the body too).
+    await tiles.first().focus();
     await page.keyboard.press('Control+1');   // a chord is not an answer
     await expect(log(page, 'picked')).toHaveText('none');
     await page.keyboard.press('9');   // out of range
@@ -161,77 +164,95 @@ test.describe('Kiln conversation components', () => {
 
     await page.keyboard.press('2');
     await expect(log(page, 'picked')).toHaveText('2');
-    await expect(options.nth(1)).toHaveAttribute('aria-pressed', 'true');
-    await expect(t.locator('.k-question .k-options')).toHaveAttribute('data-locked', '');
+    await expect(tiles.nth(1)).toHaveAttribute('data-picked', '');
+    await expect(group).toHaveAttribute('data-locked', '');
+    await expect(group).toHaveAttribute('data-quick', '');   // a key answer animates nothing
     await page.keyboard.press('3');   // answered: it does not change
     await expect(log(page, 'picked')).toHaveText('2');
-    await expect.poll(() => num(options.first())).toBeCloseTo(0.45, 1);   // the others step back while Studio writes it down
+    await expect.poll(() => num(tiles.first())).toBeCloseTo(0.35, 1);   // the others step back while Studio writes it down
+
+    await t.getByRole('button', { name: 'Reopen the question' }).click();   // unlocked again: "Decide for me" takes its number
+    await expect(group).not.toHaveAttribute('data-locked', '');
+    await page.locator('h1').click();
+    await tiles.first().focus();
+    await page.keyboard.press('4');
+    await expect(log(page, 'picked')).toHaveText('Decide for me');
+    await expect(t.locator('.k-ask__decide')).toHaveAttribute('data-picked', '');
   });
 
-  test('clicking an answer picks it; a locked question ignores clicks', async ({ page }) => {
+  test('clicking an answer picks it; a locked question ignores clicks; Decide for me is an answer', async ({ page }) => {
     await open(page);
-    const q = sec(page, 'question');
-    const live = q.locator('.k-question').first();
-    await expect(live.locator('.k-question__meta')).toContainText('Rules');
-    await expect(live.locator('.k-question__meta .k-num')).toHaveText('6 of about 10');
-    await expect(live.locator('h2.k-question__title')).toHaveText('When a patient misses an appointment, what should happen?');
-    await expect(live.locator('.k-option__title').first()).toHaveText('Charge a no-show fee');
-    await expect(live.locator('.k-option__desc').first()).toHaveText("I'll add it to their next invoice.");
-    await expect(live.locator('.k-option .k-kbd--hint').nth(3)).toHaveText('4');
-    await live.locator('.k-option').nth(2).click();
-    await expect(log(page, 'asked')).toHaveText('3');
-    await expect(live.locator('.k-option').nth(2)).toHaveAttribute('aria-pressed', 'true');
-    await live.locator('.k-option').nth(0).click({ force: true });   // locked: nothing happens
-    await expect(log(page, 'asked')).toHaveText('3');
+    const ask = sec(page, 'ask').locator('[data-specimen="ask-choice"]');
+    const tiles = ask.locator('.k-tile');
+    await expect(ask.locator('h2.k-ask__q')).toHaveText('When a patient misses an appointment, what should happen?');
+    await expect(ask.locator('h2.k-ask__q em')).toHaveText('misses an appointment');   // the words it is about
+    await expect(tiles.locator('.k-tile__t')).toHaveText(['Ask them to rebook', 'Charge a £20 fee', 'Flag them after two']);
+    await expect(tiles.locator('.k-tile__d').first()).toHaveText('They get open times that week');
+    await expect(tiles.nth(2).locator('.k-tile__d')).toHaveCount(0);   // an answer with no detail has none
+    await expect(tiles.locator('.k-tile__k')).toHaveText(['1', '2', '3']);
+    await expect(ask.locator('.k-ask__decide')).toContainText('Decide for me');
+    await expect(log(page, 'choice-sent')).toHaveText('—');
 
-    await live.getByRole('button', { name: 'Skip for now' }).click();
-    await expect(log(page, 'skipped')).toHaveText('1');
+    await tiles.nth(2).click();
+    await expect(log(page, 'choice-sent')).toHaveText('Flag them after two');
+    await expect(tiles.nth(2)).toHaveAttribute('data-picked', '');
+    await expect(ask.locator('.k-tiles')).toHaveAttribute('data-locked', '');
+    await expect(tiles.nth(0)).toBeDisabled();
+    await tiles.nth(0).click({ force: true });   // locked: nothing happens
+    await expect(log(page, 'choice-sent')).toHaveText('Flag them after two');
+    await ask.locator('.k-ask__decide').click({ force: true });
+    await expect(log(page, 'choice-sent')).toHaveText('Flag them after two');
 
-    const locked = q.locator('[data-specimen="answered"] .k-options[data-locked]');
-    await expect(locked.locator('.k-option[aria-pressed="true"] .k-option__title')).toHaveText('Online');
-    await expect(locked.locator('.k-option__tick').first()).toBeVisible();
+    await ask.getByRole('button', { name: 'Ask again' }).click();   // a new question: nothing is picked, and Decide for me is an answer of its own
+    await expect(log(page, 'choice-sent')).toHaveText('—');
+    await expect(tiles.nth(2)).not.toHaveAttribute('data-picked', '');
+    await ask.locator('.k-ask__decide').click();
+    await expect(log(page, 'choice-sent')).toHaveText('Decide for me');
+    await expect(ask.locator('.k-ask__decide')).toHaveAttribute('data-picked', '');
+    await expect.poll(() => num(tiles.first())).toBeCloseTo(0.35, 1);
   });
 
-  test('pointing at or focusing an answer says which (onPreview): the pointer first, then focus; the gaps keep it, leaving the list and blurring clear it, a locked list says nothing', async ({ page }) => {
+  test('pointing at or focusing an answer says which (onPreview): the gaps keep it, leaving the tiles and blurring clear it, a sent answer says nothing more', async ({ page }) => {
     await open(page);
-    const live = sec(page, 'question').locator('.k-question').first();
-    const options = live.locator('.k-option');
-    const said = log(page, 'previewed');
+    const ask = sec(page, 'ask').locator('[data-specimen="ask-choice"]');
+    const tiles = ask.locator('.k-tile');
+    const said = log(page, 'choice-pointed');
     await expect(said).toHaveText('none');
 
-    await options.nth(1).hover();
+    await tiles.nth(1).hover();
     await expect(said).toHaveText('2');
-    const a = (await options.nth(1).boundingBox())!, b = (await options.nth(2).boundingBox())!;
+    const a = (await tiles.nth(1).boundingBox())!, b = (await tiles.nth(2).boundingBox())!;
     await page.mouse.move(a.x + a.width / 2, (a.y + a.height + b.y) / 2);   // the gap between two answers keeps the last
     await page.waitForTimeout(100);
     await expect(said).toHaveText('2');
-    await options.nth(2).hover();
+    await tiles.nth(2).hover();
     await expect(said).toHaveText('3');
-    await live.locator('h2.k-question__title').hover();   // off the list
+    await ask.locator('h2.k-ask__q').hover();   // off the tiles
     await expect(said).toHaveText('none');
 
-    await options.nth(0).focus();   // focus previews too
+    await tiles.nth(0).focus();   // focus previews too
     await expect(said).toHaveText('1');
     await page.keyboard.press('Tab');
     await expect(said).toHaveText('2');
-    await options.nth(3).hover();   // the pointer wins over the focused one
-    await expect(said).toHaveText('4');
-    await live.locator('h2.k-question__title').hover();   // and the focused one is what is left when it goes
-    await expect(said).toHaveText('2');
-    await page.locator('h1').click();   // focus leaves the answers
-    await options.nth(1).blur();
+    await tiles.nth(2).hover();   // the pointer says what is under it
+    await expect(said).toHaveText('3');
+    await page.locator('h1').click();   // focus leaves the tiles
+    await tiles.nth(1).blur();
+    await ask.locator('h2.k-ask__q').hover();
     await expect(said).toHaveText('none');
 
-    await options.nth(2).click();   // picked: the list is locked, and says nothing more
-    await expect(log(page, 'asked')).toHaveText('3');
-    await options.nth(0).hover();
+    await tiles.nth(2).click();   // sent: the tiles are locked, and say nothing more
+    await expect(log(page, 'choice-sent')).toHaveText('Flag them after two');
+    const told = await said.innerText();
+    await tiles.nth(0).hover();
     await page.waitForTimeout(100);
+    await expect(said).toHaveText(told);
     await expect(said).not.toHaveText('1');
   });
 
   test('answered questions fold into one line each, and the fold opens', async ({ page }) => {
     await open(page);
-    const q = sec(page, 'question');
+    const q = sec(page, 'answered');
     const line = q.locator('button.k-answered').first();
     await expect(line.locator('.k-answered__q')).toHaveText('When a patient misses an appointment, what should happen?');
     await expect(line.locator('.k-answered__a')).toHaveText('Ask them to rebook');
@@ -301,19 +322,22 @@ test.describe('Kiln conversation components', () => {
     await expect(named.locator('.k-msg__chip')).toHaveCount(0);
   });
 
-  test('Simple hides the path on the chip and the key caps; Technical shows the path', async ({ page }) => {
+  test('Simple hides the path on the chip and the key on Decide for me, never the numbers on the tiles; Technical shows the path', async ({ page }) => {
     await open(page);
     const chip = sec(page, 'messages').locator('.k-msg--you .k-msg__path').first();
+    const hint = sec(page, 'ask').locator('.k-ask__decide .k-kbd--hint').first(), tileKey = sec(page, 'ask').locator('.k-tile__k').first();   // the control's own numbers are part of it
     await expect(page.locator('html')).toHaveAttribute('data-view', 'simple');
     await expect(chip).toBeHidden();
     await page.getByRole('group', { name: 'Detail' }).getByRole('button', { name: 'Technical' }).click();
     await expect(page.locator('html')).toHaveAttribute('data-view', 'technical');
     await expect(chip).toBeVisible();
     await expect(chip).toHaveText('/appointment-reminders');
-    await expect(sec(page, 'question').locator('.k-option .k-kbd--hint').first()).toBeVisible();
+    await expect(hint).toBeVisible();
+    await expect(tileKey).toBeVisible();
     await page.getByRole('group', { name: 'Detail' }).getByRole('button', { name: 'Simple' }).click();
     await expect(chip).toBeHidden();
-    await expect(sec(page, 'question').locator('.k-option .k-kbd--hint').first()).toBeHidden();
+    await expect(hint).toBeHidden();
+    await expect(tileKey).toBeVisible();
   });
 
   test('approval cards: brief, plan, irreversible; approve swaps, then folds to one line', async ({ page }) => {
@@ -673,7 +697,7 @@ test.describe('Kiln conversation components', () => {
       mkdirSync(OUT, { recursive: true });
       await page.addStyleTag({ content: '*{animation-duration:0s!important;transition-duration:0s!important}' });   // a still frame
       await page.screenshot({ path: path.join(OUT, `kiln-gallery-${theme}.png`), fullPage: true });
-      for (const id of ['thread', 'composer', 'messages', 'question', 'approval', 'steps', 'error', 'change', 'mention', 'notice']) {
+      for (const id of ['thread', 'composer', 'messages', 'answered', 'approval', 'steps', 'error', 'change', 'mention', 'notice']) {
         await sec(page, id).screenshot({ path: path.join(OUT, `kiln-${id}-${theme}.png`) });
       }
     });

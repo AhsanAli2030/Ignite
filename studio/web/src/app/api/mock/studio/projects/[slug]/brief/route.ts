@@ -2,6 +2,7 @@ import { PatchConflict, PatchInvalid, REMOVE_CONFLICT, coverage, lint, parseBrie
 import { bad, conflict, mockRoute, notFound, ok } from '../../../_lib';
 import { answeredCount, db, patchBrief } from '@/lib/mock/studio/store';
 import { isSite, patchSiteBrief, siteBriefView } from '@/lib/mock/studio/site/store';
+import { held, openStep, stepsLeft } from '@/lib/mock/studio/interview-script';
 import type { SiteBrief } from 'studio-shared';
 
 type Ctx = { params: Promise<{ slug: string }> };
@@ -10,7 +11,9 @@ const view = (slug: string, version?: number) => {
   const all = db().briefs[slug];
   if (!all) return null;
   const cur = version ? all.find((v) => v.version === version) ?? all[all.length - 1] : all[all.length - 1];
-  return { ...cur, detail: coverage(cur.data), lint: lint(cur.data), left: cur.approvedAt ? null : questionsLeft(cur.data, answeredCount(slug)), versions: all.map((v) => ({ version: v.version, coverage: v.coverage, approvedAt: v.approvedAt, createdAt: v.createdAt })) };
+  const at = cur === all[all.length - 1] && !cur.approvedAt ? openStep(db().messages[slug]) : null;   // the scripted interview's coverage is held under the approval line (interview-script.ts)
+  const total = held(at, cur.coverage), left = questionsLeft(cur.data, answeredCount(slug));
+  return { ...cur, coverage: total, detail: { ...coverage(cur.data), total: held(at, coverage(cur.data).total) }, lint: lint(cur.data), left: cur.approvedAt ? null : at === null ? left : Math.max(left, stepsLeft(at)), versions: all.map((v) => ({ version: v.version, coverage: v.coverage, approvedAt: v.approvedAt, createdAt: v.createdAt })) };
 };
 
 /** The API's answers to a change that does not apply, in its words (studio-shared): a removal that found nothing is a 409; patches that are not patches, and a change the schema refuses, are 400s of their own sentences. */

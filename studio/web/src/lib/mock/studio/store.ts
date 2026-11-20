@@ -4,11 +4,12 @@
  */
 import { ASSET_PENDING, PRICED_MODELS, applyPatch, briefSchema, coverage, emptyBrief, isBlocked, lint, LOOK_REQUEST, pickVersion, rankVersions, stoppedAfter, tileNeed, tilePicture, type AnswerEffects, type Brief, type BriefPatch, type JobEvent, type Note, type SpecCurrent, type SpecVersion, type StoredJobEvent, type Target, type VersionJob, type VersionRefusal } from 'studio-shared';
 import { ACCENTS, BRIEFS, TRANSCRIPTS, harbourMid } from './fixtures';
+import { held, openStep } from './interview-script';
 import { messagesOf, seededAs, startedAs } from './previews';
 import { DOCS, buildRun, changeRun, failingRun, harbourChanges, passingRun, scriptLength, specRun, type Scripted } from './job-scripts';
 import { planOf, type Plan } from './spec-model';
 import { specFolder } from './spec';
-import { previewOrigin, siteContainers } from './site/store';
+import { forgetSite, previewOrigin, siteContainers } from './site/store';
 import { forJob, type Bag } from './assets';
 import { shotsOf, stopOf } from './home-tiles';
 import type { BriefVersion, Container, Job, Message, Project, ProjectStatus, Settings } from './schemas';
@@ -408,9 +409,10 @@ export function projectView(p: ProjectRow): Project {
     : brief?.approvedAt ? 'READY' : 'DRAFTING';
   const passed = builds.find((j) => j.status === 'PASSED' && j.webPort);
   const lint_ = brief ? lint(brief.data) : [];
+  const covered = held(brief?.approvedAt ? null : openStep(db().messages[p.slug]), brief?.coverage ?? 0);   // held under the approval line while the scripted interview is on its questions
   return {
     id: p.id, slug: p.slug, name: p.name, oneLiner: p.oneLiner, status, kind: 'APP',
-    coverage: brief?.coverage ?? 0, briefVersion: brief?.version ?? 1,
+    coverage: covered, briefVersion: brief?.version ?? 1,
     lastBuild: last ? { id: last.id, number: last.number, status: last.status, startedAt: last.startedAt, endedAt: last.endedAt } : null,
     // Harbour's app is a page the mock serves; every other app would answer on its own port
     preview: passed?.webPort ? { webUrl: p.slug === 'harbour' ? `${previewOrigin()}/api/mock/studio/app-preview/harbour` : `http://localhost:${passed.webPort}`, awake: p.previewAwake, logins: loginsOf(p.slug) } : null,
@@ -419,7 +421,7 @@ export function projectView(p: ProjectRow): Project {
     changing: jobs.some((j) => j.kind === 'CHANGE' && activeJob(j)),
     spec: specs[0] ? { jobId: specs[0].id, number: specs[0].number, status: specs[0].status, approvedAt: specs[0].approvedAt ?? null, editing: !!specs[0].prompt } : null,
     accent: ACCENTS[p.slug] ?? '#7A2E2E', createdAt: seededAs(p.createdAt, db().seededAt), updatedAt: seededAs(p.updatedAt, db().seededAt),
-    briefReady: !!brief?.approvedAt || (!!brief && brief.coverage >= 85 && !isBlocked(lint_)), briefApproved: !!brief?.approvedAt,
+    briefReady: !!brief?.approvedAt || (!!brief && covered >= 85 && !isBlocked(lint_)), briefApproved: !!brief?.approvedAt,
     specApproved: specs.some((j) => !!j.approvedAt) || builds.length > 0,
   };
 }
@@ -456,15 +458,15 @@ export function createProject(line: string): Project {
   s.briefs[slug] = [{ version: 1, data: brief, coverage: coverage(brief).total, approvedAt: null, createdAt: iso(now) }];
   s.messages[slug] = [
     { id: `msg_${slug}_0`, role: 'PERSON', text: line.trim(), dimension: null, suggestions: [], label: null, about: null, effects: null, createdAt: iso(now) },
-    { id: `msg_${slug}_1`, role: 'STUDIO', text: 'Who will use it? Name each kind of person — staff and anyone outside the team.', dimension: 'roles', suggestions: ['Admins and members', 'Staff and customers', 'Decide for me'], label: null, about: null, effects: null, createdAt: iso(now + 800) },
+    { id: `msg_${slug}_1`, role: 'STUDIO', text: 'Who will use it? Name each kind of person — staff and anyone outside the team.', dimension: 'roles', suggestions: ['Admins and members', 'Staff and customers', 'Decide for me'], label: null, about: null, effects: null, control: { kind: 'choice' }, focus: 'each kind of person', createdAt: iso(now + 800) },
   ];
   return projectView(s.projects[s.projects.length - 1]);
 }
 
-/** For tests: a project made since the seed goes away, with its brief and messages, as if it had never been made (the seed's own projects stay). */
+/** For tests: a project made since the seed goes away, with its brief and messages, as if it had never been made (the seed's own projects stay). A website goes the same way. */
 export function forgetProject(slug: string): boolean {
   const s = db(), i = s.projects.findIndex((p) => p.slug === slug && Date.parse(p.createdAt) > s.seededAt);
-  if (i < 0) return false;
+  if (i < 0) return forgetSite(slug);
   s.projects.splice(i, 1);
   delete s.briefs[slug];
   delete s.messages[slug];

@@ -32,6 +32,7 @@ export type MessageMinAggregateOutputType = {
   dimension: string | null
   label: string | null
   about: string | null
+  focus: string | null
   createdAt: Date | null
 }
 
@@ -43,6 +44,7 @@ export type MessageMaxAggregateOutputType = {
   dimension: string | null
   label: string | null
   about: string | null
+  focus: string | null
   createdAt: Date | null
 }
 
@@ -58,6 +60,8 @@ export type MessageCountAggregateOutputType = {
   effects: number
   lead: number
   details: number
+  control: number
+  focus: number
   createdAt: number
   _all: number
 }
@@ -71,6 +75,7 @@ export type MessageMinAggregateInputType = {
   dimension?: true
   label?: true
   about?: true
+  focus?: true
   createdAt?: true
 }
 
@@ -82,6 +87,7 @@ export type MessageMaxAggregateInputType = {
   dimension?: true
   label?: true
   about?: true
+  focus?: true
   createdAt?: true
 }
 
@@ -97,6 +103,8 @@ export type MessageCountAggregateInputType = {
   effects?: true
   lead?: true
   details?: true
+  control?: true
+  focus?: true
   createdAt?: true
   _all?: true
 }
@@ -185,6 +193,8 @@ export type MessageGroupByOutputType = {
   effects: runtime.JsonValue | null
   lead: runtime.JsonValue | null
   details: runtime.JsonValue | null
+  control: runtime.JsonValue | null
+  focus: string | null
   createdAt: Date
   _count: MessageCountAggregateOutputType | null
   _min: MessageMinAggregateOutputType | null
@@ -221,6 +231,8 @@ export type MessageWhereInput = {
   effects?: Prisma.JsonNullableFilter<"Message">
   lead?: Prisma.JsonNullableFilter<"Message">
   details?: Prisma.JsonNullableFilter<"Message">
+  control?: Prisma.JsonNullableFilter<"Message">
+  focus?: Prisma.StringNullableFilter<"Message"> | string | null
   createdAt?: Prisma.DateTimeFilter<"Message"> | Date | string
   project?: Prisma.XOR<Prisma.ProjectScalarRelationFilter, Prisma.ProjectWhereInput>
 }
@@ -237,6 +249,8 @@ export type MessageOrderByWithRelationInput = {
   effects?: Prisma.SortOrderInput | Prisma.SortOrder
   lead?: Prisma.SortOrderInput | Prisma.SortOrder
   details?: Prisma.SortOrderInput | Prisma.SortOrder
+  control?: Prisma.SortOrderInput | Prisma.SortOrder
+  focus?: Prisma.SortOrderInput | Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   project?: Prisma.ProjectOrderByWithRelationInput
   _relevance?: Prisma.MessageOrderByRelevanceInput
@@ -257,6 +271,8 @@ export type MessageWhereUniqueInput = Prisma.AtLeast<{
   effects?: Prisma.JsonNullableFilter<"Message">
   lead?: Prisma.JsonNullableFilter<"Message">
   details?: Prisma.JsonNullableFilter<"Message">
+  control?: Prisma.JsonNullableFilter<"Message">
+  focus?: Prisma.StringNullableFilter<"Message"> | string | null
   createdAt?: Prisma.DateTimeFilter<"Message"> | Date | string
   project?: Prisma.XOR<Prisma.ProjectScalarRelationFilter, Prisma.ProjectWhereInput>
 }, "id">
@@ -273,6 +289,8 @@ export type MessageOrderByWithAggregationInput = {
   effects?: Prisma.SortOrderInput | Prisma.SortOrder
   lead?: Prisma.SortOrderInput | Prisma.SortOrder
   details?: Prisma.SortOrderInput | Prisma.SortOrder
+  control?: Prisma.SortOrderInput | Prisma.SortOrder
+  focus?: Prisma.SortOrderInput | Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   _count?: Prisma.MessageCountOrderByAggregateInput
   _max?: Prisma.MessageMaxOrderByAggregateInput
@@ -294,6 +312,8 @@ export type MessageScalarWhereWithAggregatesInput = {
   effects?: Prisma.JsonNullableWithAggregatesFilter<"Message">
   lead?: Prisma.JsonNullableWithAggregatesFilter<"Message">
   details?: Prisma.JsonNullableWithAggregatesFilter<"Message">
+  control?: Prisma.JsonNullableWithAggregatesFilter<"Message">
+  focus?: Prisma.StringNullableWithAggregatesFilter<"Message"> | string | null
   createdAt?: Prisma.DateTimeWithAggregatesFilter<"Message"> | Date | string
 }
 
@@ -308,6 +328,8 @@ export type MessageCreateInput = {
   effects?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   lead?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   details?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  control?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  focus?: string | null
   createdAt?: Date | string
   project: Prisma.ProjectCreateNestedOneWithoutMessagesInput
 }
@@ -324,6 +346,8 @@ export type MessageUncheckedCreateInput = {
   effects?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   lead?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   details?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  control?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  focus?: string | null
   createdAt?: Date | string
 }
 
@@ -338,6 +362,8 @@ export type MessageUpdateInput = {
   effects?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   lead?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   details?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  control?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  focus?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   project?: Prisma.ProjectUpdateOneRequiredWithoutMessagesNestedInput
 }
@@ -354,6 +380,8 @@ export type MessageUncheckedUpdateInput = {
   effects?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   lead?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   details?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  control?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  focus?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
 
@@ -369,6 +397,8 @@ export type MessageCreateManyInput = {
   effects?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   lead?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   details?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  control?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  focus?: string | null
   createdAt?: Date | string
 }
 
@@ -383,6 +413,8 @@ export type MessageUpdateManyMutationInput = {
   effects?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   lead?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   details?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  control?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  focus?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
 
@@ -398,6 +430,8 @@ export type MessageUncheckedUpdateManyInput = {
   effects?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   lead?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   details?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  control?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  focus?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
 
@@ -429,6 +463,8 @@ export type MessageCountOrderByAggregateInput = {
   effects?: Prisma.SortOrder
   lead?: Prisma.SortOrder
   details?: Prisma.SortOrder
+  control?: Prisma.SortOrder
+  focus?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
 }
 
@@ -440,6 +476,7 @@ export type MessageMaxOrderByAggregateInput = {
   dimension?: Prisma.SortOrder
   label?: Prisma.SortOrder
   about?: Prisma.SortOrder
+  focus?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
 }
 
@@ -451,6 +488,7 @@ export type MessageMinOrderByAggregateInput = {
   dimension?: Prisma.SortOrder
   label?: Prisma.SortOrder
   about?: Prisma.SortOrder
+  focus?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
 }
 
@@ -511,6 +549,8 @@ export type MessageCreateWithoutProjectInput = {
   effects?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   lead?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   details?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  control?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  focus?: string | null
   createdAt?: Date | string
 }
 
@@ -525,6 +565,8 @@ export type MessageUncheckedCreateWithoutProjectInput = {
   effects?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   lead?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   details?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  control?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  focus?: string | null
   createdAt?: Date | string
 }
 
@@ -569,6 +611,8 @@ export type MessageScalarWhereInput = {
   effects?: Prisma.JsonNullableFilter<"Message">
   lead?: Prisma.JsonNullableFilter<"Message">
   details?: Prisma.JsonNullableFilter<"Message">
+  control?: Prisma.JsonNullableFilter<"Message">
+  focus?: Prisma.StringNullableFilter<"Message"> | string | null
   createdAt?: Prisma.DateTimeFilter<"Message"> | Date | string
 }
 
@@ -583,6 +627,8 @@ export type MessageCreateManyProjectInput = {
   effects?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   lead?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   details?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  control?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  focus?: string | null
   createdAt?: Date | string
 }
 
@@ -597,6 +643,8 @@ export type MessageUpdateWithoutProjectInput = {
   effects?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   lead?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   details?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  control?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  focus?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
 
@@ -611,6 +659,8 @@ export type MessageUncheckedUpdateWithoutProjectInput = {
   effects?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   lead?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   details?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  control?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  focus?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
 
@@ -625,6 +675,8 @@ export type MessageUncheckedUpdateManyWithoutProjectInput = {
   effects?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   lead?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   details?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  control?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  focus?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
 
@@ -642,6 +694,8 @@ export type MessageSelect<ExtArgs extends runtime.Types.Extensions.InternalArgs 
   effects?: boolean
   lead?: boolean
   details?: boolean
+  control?: boolean
+  focus?: boolean
   createdAt?: boolean
   project?: boolean | Prisma.ProjectDefaultArgs<ExtArgs>
 }, ExtArgs["result"]["message"]>
@@ -660,10 +714,12 @@ export type MessageSelectScalar = {
   effects?: boolean
   lead?: boolean
   details?: boolean
+  control?: boolean
+  focus?: boolean
   createdAt?: boolean
 }
 
-export type MessageOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "projectId" | "role" | "text" | "dimension" | "suggestions" | "label" | "about" | "effects" | "lead" | "details" | "createdAt", ExtArgs["result"]["message"]>
+export type MessageOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "projectId" | "role" | "text" | "dimension" | "suggestions" | "label" | "about" | "effects" | "lead" | "details" | "control" | "focus" | "createdAt", ExtArgs["result"]["message"]>
 export type MessageInclude<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   project?: boolean | Prisma.ProjectDefaultArgs<ExtArgs>
 }
@@ -697,6 +753,14 @@ export type $MessagePayload<ExtArgs extends runtime.Types.Extensions.InternalArg
      * Each suggestion's second line, by index (a list of strings and nulls, the shape of `effects`); null when none has one.
      */
     details: runtime.JsonValue | null
+    /**
+     * How the question is answered (studio-shared `AskControl`), as the interviewer sent it and the API read it; null on a message from before controls.
+     */
+    control: runtime.JsonValue | null
+    /**
+     * The words of the question it is about (1 to 4 words that occur in it); null for none.
+     */
+    focus: string | null
     createdAt: Date
   }, ExtArgs["result"]["message"]>
   composites: {}
@@ -1079,6 +1143,8 @@ export interface MessageFieldRefs {
   readonly effects: Prisma.FieldRef<"Message", 'Json'>
   readonly lead: Prisma.FieldRef<"Message", 'Json'>
   readonly details: Prisma.FieldRef<"Message", 'Json'>
+  readonly control: Prisma.FieldRef<"Message", 'Json'>
+  readonly focus: Prisma.FieldRef<"Message", 'String'>
   readonly createdAt: Prisma.FieldRef<"Message", 'DateTime'>
 }
     

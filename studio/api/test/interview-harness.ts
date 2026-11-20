@@ -50,13 +50,13 @@ export async function install() {
 }
 
 const now = new Date('2026-11-07T10:00:00Z');
-export const msg = (role: 'STUDIO' | 'PERSON', text: string, i: number, dimension: string | null = role === 'STUDIO' ? 'rules' : null) => ({ id: `m${i}`, projectId: 'p1', role, text, dimension, suggestions: [] as string[], label: null as string | null, about: null as string | null, effects: null as unknown, lead: null as unknown, details: null as unknown, createdAt: new Date(now.getTime() + i) });
+export const msg = (role: 'STUDIO' | 'PERSON', text: string, i: number, dimension: string | null = role === 'STUDIO' ? 'rules' : null) => ({ id: `m${i}`, projectId: 'p1', role, text, dimension, suggestions: [] as string[], label: null as string | null, about: null as string | null, effects: null as unknown, lead: null as unknown, details: null as unknown, control: null as unknown, focus: null as string | null, createdAt: new Date(now.getTime() + i) });
 export const rule = (text: string) => ({ text, kind: 'validation' as const });
 
 /** A project's rows and its one brief row; `prisma` honours `rev` as the database does. `created`: every message written. */
 export function world(kind: 'APP' | 'SITE', rows: ReturnType<typeof msg>[], data: unknown) {
   const w = {
-    rows, created: [] as { role: string; text: string; dimension?: string | null; suggestions?: string[]; label?: string | null; about?: string | null; lead?: unknown; details?: unknown }[], usage: [] as { label: string }[], projectUpdates: [] as unknown[],
+    rows, created: [] as { role: string; text: string; dimension?: string | null; suggestions?: string[]; label?: string | null; about?: string | null; lead?: unknown; details?: unknown; control?: unknown; focus?: string }[], usage: [] as { label: string }[], projectUpdates: [] as unknown[],
     /** What was written to a message after it was made: its effects, by message id (null: cleared). */
     effects: {} as Record<string, unknown>,
     /** The database refuses to store a question's effects (clearing them still works). */
@@ -66,7 +66,7 @@ export function world(kind: 'APP' | 'SITE', rows: ReturnType<typeof msg>[], data
   const prisma = {
     message: {
       findMany: async () => w.rows,
-      create: async ({ data: d }: { data: { role: 'STUDIO' | 'PERSON'; text: string; dimension?: string | null; suggestions?: string[]; label?: string | null; about?: string | null; lead?: unknown; details?: unknown } }) => { w.created.push({ role: d.role, text: d.text, dimension: d.dimension, suggestions: d.suggestions, label: d.label, about: d.about, lead: d.lead, details: d.details }); return { ...msg(d.role, d.text, 98 + w.created.length, d.dimension ?? null), suggestions: d.suggestions ?? [], label: d.label ?? null, about: d.about ?? null }; },
+      create: async ({ data: d }: { data: { role: 'STUDIO' | 'PERSON'; text: string; dimension?: string | null; suggestions?: string[]; label?: string | null; about?: string | null; lead?: unknown; details?: unknown; control?: unknown; focus?: string } }) => { w.created.push({ role: d.role, text: d.text, dimension: d.dimension, suggestions: d.suggestions, label: d.label, about: d.about, lead: d.lead, details: d.details, control: d.control, focus: d.focus }); return { ...msg(d.role, d.text, 98 + w.created.length, d.dimension ?? null), suggestions: d.suggestions ?? [], label: d.label ?? null, about: d.about ?? null, control: d.control ?? null, focus: d.focus ?? null }; },
       update: async ({ where, data: d }: { where: { id: string }; data: { effects: unknown } }) => { if (w.failStoring && d.effects !== Prisma.DbNull) throw new Error('the database is not there'); w.effects[where.id] = d.effects === Prisma.DbNull ? null : d.effects; },
     },
     brief: {

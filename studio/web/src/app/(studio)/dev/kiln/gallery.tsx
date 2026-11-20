@@ -10,8 +10,9 @@
  */
 import { useSearchParams } from 'next/navigation';
 import { Suspense, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import type { MapData, MapNode, MapStage } from 'studio-shared';
+import type { MapData, MapNode, MapStage, PickOf } from 'studio-shared';
 import { Answered, AnsweredFold } from '@/components/kiln/answered';
+import { Ask, AskThink, Made, Trail } from '@/components/kiln/ask';
 import { ApprovalCard, type ApprovalKind } from '@/components/kiln/approval';
 import { ChangeCard, type ChangeState } from '@/components/kiln/change-card';
 import { Composer } from '@/components/kiln/composer';
@@ -19,7 +20,6 @@ import { ErrorCard } from '@/components/kiln/error-card';
 import { Mention } from '@/components/kiln/mention';
 import { StudioLine, YouMsg, type Think } from '@/components/kiln/msg';
 import { Notice, NoticeSlot } from '@/components/kiln/notice';
-import { Question } from '@/components/kiln/question';
 import { Seg, SegItem } from '@/components/kiln/seg';
 import { Steps } from '@/components/kiln/steps';
 import { toast } from '@/components/kiln/toast';
@@ -27,6 +27,8 @@ import { BriefDoc, refsIn } from '@/components/studio/brief/brief-doc';
 import { FlowMap } from '@/components/studio/map/flow-map';
 import { FlowMapEngine } from '@/components/studio/map/flowmap';
 import { useSiteFonts } from '@/lib/studio/site-fonts';
+import { isDecide, lineOf, type Line } from '@/components/studio/thread/line';
+import { AnswerControl, type Sent } from '@/components/studio/thread/controls';
 import { Thread } from '@/components/studio/thread/thread';
 import type { Dictation } from '@/components/studio/voice/use-dictation';
 import { useCinder } from '@/hooks/use-cinder';
@@ -61,13 +63,17 @@ const OPTIONS = [
   { t: 'Flag them after two missed appointments in a row', d: 'The front desk sees it when they next book.' },
   { t: 'Decide for me', d: "I'll pick what most clinics do." },
 ];
+/** The thread's open question: a choice, as the interview draws it ("Decide for me" is the row under the tiles). */
+const THREAD_LINE = lineOf({ id: 'thread-ask', text: ASK, focus: 'misses an appointment', control: { kind: 'choice' }, suggestions: OPTIONS.map((o) => o.t), details: OPTIONS.map((o) => o.d) });
+/** What a control shows as picked once an answer was sent, as the interview's host does: the pick, else the "Decide for me" row. */
+const shown = (line: Line, sent: { pick: PickOf | null } | null): PickOf | null => (sent ? sent.pick ?? { option: line.options.findIndex(isDecide) } : null);
 const RAW = "check failed: tsc --noEmit\nsrc/pages/patients.tsx(42,18): error TS2339: Property 'room' does not exist on type 'Appointment'.\n1 error · build 7 · 14.2s";
 const noop = () => {};
 
 /* ---------------------------------------------------------------- thread: the conversation as the frame composes it */
 
 function ThreadSection() {
-  const [picked, setPicked] = useState<number | null>(null);
+  const [picked, setPicked] = useState<Sent | null>(null);
   const [draft, setDraft] = useState('');
   const [sent, setSent] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
@@ -76,7 +82,7 @@ function ThreadSection() {
     <Section id="thread" title="Thread">
       <Col>
         <section className="s-convo h-[640px] rounded-[var(--radius-xl)] bg-[var(--canvas)] px-2 pb-2 shadow-[inset_0_0_0_1px_var(--line)]" aria-label="Conversation">
-          <Thread answers={{ count: OPTIONS.length, locked: picked !== null, onPick: setPicked }}>
+          <Thread>
             <YouMsg text="Send the reminder a day earlier." page={{ name: 'Appointment reminders', path: '/appointment-reminders' }} />
             <StudioLine
               think={{
@@ -90,7 +96,9 @@ function ThreadSection() {
               when="just now" tip="Change 14 · 38s · $0.31" onUndo={noop} onCompare={noop} onRestore={noop}
             />
             <StudioLine text="One more thing to settle." />
-            <Question title={ASK} options={OPTIONS} picked={picked} locked={picked !== null} onPick={setPicked} />
+            <Ask lead={THREAD_LINE.lead} question={THREAD_LINE.text} focus={THREAD_LINE.focus}>
+              <AnswerControl line={THREAD_LINE} locked={picked !== null} sent={shown(THREAD_LINE, picked)} enter={false} onPreview={noop} onAnswer={setPicked} />
+            </Ask>
           </Thread>
           <div className="s-composer" data-cinder-scope>
             <Composer
@@ -106,7 +114,7 @@ function ThreadSection() {
         <Spec label="What the thread was told">
           <p className={prose}>Sent: <Log name="sent">{sent.length ? sent.join(' | ') : '—'}</Log></p>
           <p className={prose}>Stopped: <Log name="stops">{stops}</Log></p>
-          <p className={prose}>Picked: <Log name="picked">{picked === null ? 'none' : picked + 1}</Log></p>
+          <p className={prose}>Picked: <Log name="picked">{picked === null ? 'none' : picked.pick && 'option' in picked.pick ? picked.pick.option + 1 : picked.text}</Log></p>
           <div className="k-spec__row">
             <button type="button" className="k-btn k-btn--ghost k-btn--sm" onClick={() => setPicked(null)}><span className="k-btn__label">Reopen the question</span></button>
           </div>
@@ -209,7 +217,7 @@ function MessagesSection() {
   );
 }
 
-/* ---------------------------------------------------------------- question, answered, fold */
+/* ---------------------------------------------------------------- answered, fold */
 
 const FOLD = [
   { q: 'Who will use it?', a: 'The front desk', shows: '1-front-desk' },
@@ -217,32 +225,68 @@ const FOLD = [
   { q: 'What happens to a no-show?', a: 'Ask them to rebook', shows: '6-rebook' },
 ];
 
-function QuestionSection() {
-  const [asked, setAsked] = useState<number | null>(null);
-  const [skipped, setSkipped] = useState(0);
+function AnsweredSection() {
   const [shows, setShows] = useState('none');
-  const [previewed, setPreviewed] = useState('none');
   return (
-    <Section id="question" title="Question and answered">
+    <Section id="answered" title="Answered and the fold">
       <Col>
-        <Spec label="Asking">
-          <Question
-            title={ASK} options={OPTIONS} meta={{ part: 'Rules', of: '6 of about 10' }} picked={asked} locked={asked !== null}
-            onPick={setAsked} onSkip={() => setSkipped((n) => n + 1)} onPreview={(i) => setPreviewed(i === null ? 'none' : String(i + 1))}
-          />
-        </Spec>
-        <p className={prose}>Asked: <Log name="asked">{asked === null ? 'none' : asked + 1}</Log> · Skipped: <Log name="skipped">{skipped}</Log> · Pointed at: <Log name="previewed">{previewed}</Log></p>
-      </Col>
-      <Col>
-        <Spec label="Answered" data-specimen="answered">
-          <Question
-            title="How will patients book?" picked={0} locked onPick={noop}
-            options={[{ t: 'Online', d: "I'll add a booking page." }, { t: 'By phone', d: 'The front desk books them in.' }, { t: 'Decide for me', d: "I'll pick what most clinics do." }]}
-          />
-        </Spec>
         <Spec label="Collapsed"><Answered q={ASK} a="Ask them to rebook" onClick={noop} /></Spec>
         <Spec label="Folded"><AnsweredFold items={FOLD} onOpen={(_, it) => setShows(it.shows ?? 'none')} /></Spec>
         <p className={prose}>Shows: <Log name="shows">{shows}</Log></p>
+      </Col>
+    </Section>
+  );
+}
+
+/* ---------------------------------------------------------------- ask: the open question and its control, the trail, the wait's rows */
+
+const ASKS = [
+  { id: 'choice', label: 'Choice', text: 'When a patient misses an appointment, what should happen?', focus: 'misses an appointment', control: { kind: 'choice' } as unknown, suggestions: ['Ask them to rebook', 'Charge a £20 fee', 'Flag them after two'], details: ['They get open times that week', 'Added to their next invoice', null] },
+  { id: 'confirm', label: 'Confirm', lead: ['I’d start physios on My day: today’s patients, in order.'], text: 'Is that the right first screen?', focus: 'right first screen', control: { kind: 'confirm' } as unknown, suggestions: ['Yes', 'No'], details: ['Today’s patients, in order', 'Ask me what instead'] },
+  { id: 'multi', label: 'Multi', text: 'Who should hear when an appointment changes?', focus: 'changes', control: { kind: 'multi', on: [0, 2] } as unknown, suggestions: ['The patient', 'Front desk', 'The physio', 'Operations manager'], details: ['By text', null, 'In the app', null] },
+  { id: 'scale', label: 'Scale', text: 'How much can the front desk change on an invoice?', focus: 'change on an invoice', control: { kind: 'scale', at: 1 } as unknown, suggestions: ['Nothing', 'Notes', 'Discounts', 'Anything'], details: ['Only the manager changes an invoice', 'They add a note, never the amount', 'Up to 10% off, with a reason', 'Every change is kept in a log'] },
+  { id: 'number', label: 'Number', text: 'How long is a first appointment?', focus: 'first appointment', control: { kind: 'number', min: 15, max: 90, step: 5, value: 45, unit: 'minutes', marks: [{ at: 15, label: '15' }, { at: 30, label: 'Short' }, { at: 45, label: 'Usual' }, { at: 60, label: 'Long' }, { at: 90, label: '90' }] } as unknown, suggestions: [], details: [] },
+  { id: 'words', label: 'Words', text: 'What should the booking page say first?', focus: 'say first', control: { kind: 'words' } as unknown, suggestions: ['Book a physio in two minutes', 'Find a time near you'], details: [null, null] },
+  { id: 'unknown', label: 'A control the page cannot read', text: 'Which clinic opens first?', focus: null, control: { kind: 'dial-from-the-future' } as unknown, suggestions: ['Leeds', 'York'], details: [null, null] },
+].map((a) => ({ ...a, line: lineOf({ id: a.id, text: a.text, lead: a.lead ?? [], suggestions: a.suggestions, details: a.details, control: a.control, focus: a.focus }) }));
+
+function AskDemo({ ask }: { ask: (typeof ASKS)[number] }) {
+  const [run, setRun] = useState(0);
+  const [sent, setSent] = useState<{ text: string; pick: PickOf | null } | null>(null);
+  const [pointed, setPointed] = useState<number[] | null>(null);
+  return (
+    <Spec label={ask.label} data-specimen={`ask-${ask.id}`}>
+      <Ask lead={ask.line.lead} question={ask.line.text} focus={ask.line.focus} enter={run > 0}>
+        <AnswerControl key={run} line={ask.line} locked={!!sent} sent={shown(ask.line, sent)} enter={run > 0} onPreview={setPointed} onAnswer={(a) => setSent({ text: a.text, pick: a.pick })} />
+      </Ask>
+      <p className={prose}>Sent: <Log name={`${ask.id}-sent`}>{sent ? sent.text : '—'}</Log> · Pointed at: <Log name={`${ask.id}-pointed`}>{pointed ? pointed.map((i) => i + 1).join(',') : 'none'}</Log></p>
+      <div className="k-spec__row"><button type="button" className="k-btn k-btn--ghost k-btn--sm" onClick={() => { setSent(null); setPointed(null); setRun((n) => n + 1); }}><span className="k-btn__label">Ask again</span></button></div>
+    </Spec>
+  );
+}
+
+const TRAIL = [
+  { q: 'What does it need to keep track of?', a: 'Patients, appointments, clinics, invoices', n: 4 },
+  { q: 'How does an appointment go from booked to done?', a: 'Booked, checked in, seen', n: 2 },
+  { q: 'What must never happen?', a: 'A physio booked twice', n: 1 },
+  { q: 'How long is a first appointment?', a: '45 minutes', hot: true },
+];
+const MADE = [{ key: 'a', name: 'Missed → rebook text', kind: 'Rule', cool: true }, { key: 'b', name: 'Text to the patient', kind: 'Message', cool: false }];
+
+function AskSection() {
+  const [opened, setOpened] = useState('none');
+  return (
+    <Section id="ask" title="Answer controls">
+      <Col>{ASKS.slice(0, 3).map((a) => <AskDemo key={a.id} ask={a} />)}</Col>
+      <Col>{ASKS.slice(3, 6).map((a) => <AskDemo key={a.id} ask={a} />)}</Col>
+      <Col>
+        <AskDemo ask={ASKS[6]} />
+        <Spec label="Trail" data-specimen="ask-trail"><Trail first="Bookings for our six physio clinics. Front desk, physios, an ops manager, and patients booking online, with a text for every change." items={TRAIL} onOpen={(i) => setOpened(TRAIL[i].a)} /></Spec>
+        <p className={prose}>Opened: <Log name="ask-opened">{opened}</Log></p>
+      </Col>
+      <Col>
+        <Spec label="The wait, writing" data-specimen="ask-made"><Ask lead={[]} question="" focus={null}><AskThink task="Adding the Invoices screen" /><Made rows={MADE} more={2} /></Ask></Spec>
+        <Spec label="The wait, nothing written yet" data-specimen="ask-slot"><Ask lead={[]} question="" focus={null}><AskThink task="Reading your answer" /><Made rows={[]} /></Ask></Spec>
       </Col>
     </Section>
   );
@@ -640,7 +684,8 @@ export function KilnGallery() {
       <ThreadSection />
       <ComposerSection />
       <MessagesSection />
-      <QuestionSection />
+      <AnsweredSection />
+      <AskSection />
       <ApprovalSection />
       <StepsSection />
       <ErrorSection />

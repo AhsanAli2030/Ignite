@@ -3,17 +3,19 @@
  *
  *   bun studio/builder/src/site/interviewer.ts --input <file.json> [--mode edit]
  *
- * The input file is { brief, version, transcript: [{role, text, dimension?, lead?, detail?}], answer, answerDetail?, picked? } (see ../interviewer.ts for
- * `lead`, `detail` and `answerDetail`). The model gets two tools,
+ * The input file is { brief, version, transcript: [{role, text, dimension?, lead?, detail?, suggestions?, details?, control?}], answer, answerDetail?, picked? } (see
+ * ../interviewer.ts for `lead`, `detail`, `answerDetail`, `suggestions`, `details`, `control` and `picked`). The model gets two tools,
  * update_brief and ask; this script applies patches to its own copy of the Brief (studio-shared) so
  * the tool result can report coverage and lint, and prints NDJSON on stdout for the API to persist
  * and relay:
  *   {type:'brief.patch', path, value | op:'remove', match?, note?} · {type:'coverage', ...}
- *   {type:'ask', question, lead, dimension, suggestions, details, label, about}
+ *   {type:'ask', question, lead, dimension, suggestions, details, label, about, control?, focus?}
  *   {type:'usage', turns, costUsd, spend} · {type:'error', message}
- * A question comes in pieces and a patch may carry a note, as for the app Interviewer (../interviewer.ts).
+ * A question comes in pieces, with a control and a focus, and a patch may carry a note, as for the app Interviewer (../interviewer.ts): the model's `on` and `at` are moved
+ * to the answers that were kept, a control may come as JSON text (`parseControl`) with `null` or text sub-fields (`looseControl`), and a control that breaks a rule is sent back once, then repaired and printed (`repairControl`). The closing line (a finished interview) prints one suggestion and no control.
  * After `ask` the model calls preview_answers once (see ../interviewer.ts): {type:'effects', effects: (BriefPatch[] | null)[]}, what each suggestion
- * would do to the brief, checked here against the brief as it stands. update_brief is closed once ask has been called.
+ * would do to the brief, checked here against the brief as it stands; after a `multi` all of them must stand alone, or {type:'effects', effects: []}. Nothing is
+ * previewed after a `number` or a `words` question with no answers. update_brief is closed once ask has been called.
  * Exit 0 when ask was called, 2 when the turn ended without a question, 1 on a crash or bad input.
  *
  * `--mode edit` (see ../interviewer.ts): the person wrote something into the brief. The input is { brief, version, transcript, edit, open, target? };
@@ -29,7 +31,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
-import { ASK_LIMITS, NOTE_MAX, SITE_DEPTH_QUESTIONS, SITE_DIMENSIONS, applySitePatch, heldTwins, keepDepth, overLimit, previewEffects, readJsonField, sayable, siteBriefSchema, siteCoverage, siteLint, siteQuestionsLeft, siteReady, siteStageOf, type BriefPatch, type Resolved, type SiteBrief, type SiteDimensionKey } from 'studio-shared';
+import { ASK_KINDS, ASK_LIMITS, CONTROL_LIMITS, NOTE_MAX, SITE_DEPTH_QUESTIONS, SITE_DIMENSIONS, answersKept, choiceFault, applySitePatch, controlOf, controlSaid, isDecide, heldTwins, keepDepth, maxAnswers, overLimit, parseControl, previewEffects, readControl, readFocus, readJsonField, sayable, siteBriefSchema, siteCoverage, siteLint, siteQuestionsLeft, siteReady, siteStageOf, type AskControl, type AskKind, type BriefPatch, type Resolved, type SiteBrief, type SiteDimensionKey } from 'studio-shared';
 import { authProblem } from '../auth.ts';
 import { engineFor, engineTool, toolPatch } from '../engine.ts';
 import { modelProblem } from '../models.ts';
@@ -53,13 +55,17 @@ const log = (m: string) => process.stderr.write(`[site-interviewer] ${m}\n`);
 const baseInput = z.object({
   brief: z.unknown(),
   version: z.number(),
-  transcript: z.array(z.object({ role: z.string(), text: z.string(), dimension: z.string().nullable().optional(), lead: z.array(z.string()).nullish(), detail: z.string().nullish() })),
+  // `suggestions`, `details` and `control` are what a question of Studio's offered; `control` is read, never trusted (`controlOf`)
+  transcript: z.array(z.object({ role: z.string(), text: z.string(), dimension: z.string().nullable().optional(), lead: z.array(z.string()).nullish(), detail: z.string().nullish(), suggestions: z.array(z.string()).nullish(), details: z.array(z.string().nullable()).nullish(), control: z.unknown().optional() })),
 });
 /**
- * `picked`: the answer is a suggestion the person picked, and its effect (these patches) is already in `brief` (the API applied it before this run).
+ * `picked`: the answer is a suggestion the person picked (`option`), or the answers of a `multi` (`options`, none for "None of these"), and its effect (these patches) is
+ * already in `brief` (the API applied it before this run).
  * `answerDetail`: the second line of the suggestion the answer is, when it had one (picked or not).
  */
-const inputSchema = baseInput.extend({ answer: z.string(), answerDetail: z.string().nullish(), picked: z.object({ option: z.number(), applied: z.array(z.unknown()) }).optional() });
+const pickedSchema = z.union([z.object({ option: z.number(), applied: z.array(z.unknown()) }), z.object({ options: z.array(z.number()), applied: z.array(z.unknown()) })]);
+type Picked = z.infer<typeof pickedSchema>;
+const inputSchema = baseInput.extend({ answer: z.string(), answerDetail: z.string().nullish(), picked: pickedSchema.optional() });
 /** `target`: what the person pointed at, resolved by the API (a `Resolved`); read by `targetBlock`, which drops what is not one. */
 const editInputSchema = baseInput.extend({ edit: z.string().min(1), open: z.string().nullable(), target: z.unknown().optional() });
 type Line = z.infer<typeof inputSchema>['transcript'][number];
@@ -89,11 +95,17 @@ function finished(b: SiteBrief, earlier: Earlier) {
 
 /** A button must be a real answer: not a template to fill in, nor a promise of one that records nothing. */
 const NOT_AN_ANSWER = /\[[^\]]*\]|\b(?:i'?ll|i will|let me)\b.*\b(?:now|next|below|in a (?:moment|second|minute))\b|\b(?:below|here it is|pasted)\b/i;
-/** The suggestions that are shown, each with its second line (or null) and its index in the model's own list: preview_answers names a suggestion by that index. */
+/** The suggestions that can be shown, each with its second line (or null) and its index in the model's own list: preview_answers names a suggestion by that index. The caller cuts them to what the kind keeps. */
 function cleanSuggestions(list: { label: string; detail?: string }[], b: SiteBrief) {
   const ready = siteReady(b);
-  return list.flatMap((s, i) => { const t = s.label.trim(); return t && !NOT_AN_ANSWER.test(t) && (ready || t !== REVIEW_CHIP) ? [{ t, d: s.detail?.trim() || null, i }] : []; }).slice(0, ASK_LIMITS.suggestionsMax);
+  return list.flatMap((s, i) => { const t = s.label.trim(); return t && !NOT_AN_ANSWER.test(t) && (ready || t !== REVIEW_CHIP) ? [{ t, d: s.detail?.trim() || null, i }] : []; });
 }
+
+/** The kind of control the model named (as an object, or as JSON text of one): one of the six, else a choice (what the page draws when it cannot read a control). */
+const kindOf = (raw: unknown): AskKind => ASK_KINDS.find((k) => k === (parseControl(raw).value as { kind?: unknown } | null)?.kind) ?? 'choice';
+
+/** A patch of a `multi` answer's preview that holds whatever the other answers are: an append, or a removal by its words. */
+const standsAlone = (p: BriefPatch) => (p.op === 'remove' ? p.match !== undefined : p.path.endsWith('.-'));
 
 /** What an `update_brief` note may say to the person: plain words, at most `ASK_LIMITS.noteWords` of them and `NOTE_MAX` characters; `null` for one that is not. */
 const noteOf = (note: string | undefined) => { const n = sayable(note, NOTE_MAX); return n && n.split(/\s+/).length <= ASK_LIMITS.noteWords ? n : null; };
@@ -115,7 +127,7 @@ const REPEAT_AT = 0.6;
 /** A turn with fewer content words than this is never a repeat: "Is that the right set?" is not "Is that the right set of roles?". */
 const REPEAT_MIN_WORDS = 4;
 
-const WRAP = '<interview_finished>Studio has what it needs: do not ask anything new. Record the latest answer, then call ask with lead lines (up to three short ones) saying what you just recorded or what the site will be, and as the question one plain sentence with no question mark saying it is ready to review, naming any facts still to add there.</interview_finished>';
+const WRAP = '<interview_finished>Studio has what it needs: do not ask anything new. Record the latest answer, then call ask with one short lead line saying what you just recorded or what the site will be, and as the question one plain sentence with no question mark saying it is ready to review, naming any facts still to add there.</interview_finished>';
 
 /** An answer as the model reads it: its words, and the second line of the suggestion it is, when it had one. */
 const said = (text: string, detail?: string | null) => (detail ? `${text} (${detail})` : text);
@@ -123,10 +135,24 @@ const said = (text: string, detail?: string | null) => (detail ? `${text} (${det
 /** What a question said as a whole: the lines before it, then the question. */
 const whole = (lead: string[] | null | undefined, question: string) => [...(lead ?? []), question].join(' ');
 
-/** The transcript as the model reads it: each question with the lines it said before it, each answer with its second line. */
-const told = (transcript: Line[]) => transcript.map((m) => (m.role === 'STUDIO' ? `Studio [${m.dimension ?? '?'}]: ${whole(m.lead, m.text)}` : `Person: ${said(m.text, m.detail)}`)).join('\n');
+/**
+ * The transcript as the model reads it: each question with the lines it said before it and, on its own line, what it offered (`controlSaid`: the answers with their second
+ * lines, and the ones proposed, Studio's own pick or the range), each answer with its second line. So words typed in place of a control can be read.
+ */
+const told = (transcript: Line[]) => transcript.flatMap((m) => {
+  if (m.role !== 'STUDIO') return [`Person: ${said(m.text, m.detail)}`];
+  const suggestions = m.suggestions ?? [], control = controlOf({ control: m.control, suggestions });
+  return [`Studio [${m.dimension ?? '?'}]: ${whole(m.lead, m.text)}`, ...(control ? [controlSaid(control, suggestions, m.details)] : [])];
+}).join('\n');
 
-export function context(brief: SiteBrief, version: number, transcript: Line[], answer: string, picked?: { option: number; applied: unknown[] }, answerDetail?: string | null) {
+/** What the model is told of a pick: a suggestion (1-based, as it numbers them), several of a `multi`, or none of them. */
+const pickedTag = (p: Picked) => 'option' in p
+  ? `<picked option="${p.option + 1}">The person picked this suggestion; its effect is already in the brief (${JSON.stringify(p.applied)}); record only what it implies beyond that.</picked>`
+  : p.options.length
+    ? `<picked options="${p.options.map((i) => i + 1).join(', ')}">The person picked these suggestions; their effects are already in the brief (${JSON.stringify(p.applied)}); record only what they imply beyond that.</picked>`
+    : '<picked options="">The person wants none of them (none of the suggestions you offered): nothing was applied to the brief; record what that tells you.</picked>';
+
+export function context(brief: SiteBrief, version: number, transcript: Line[], answer: string, picked?: Picked, answerDetail?: string | null) {
   const cov = siteCoverage(brief);
   const items = siteLint(brief);
   const asked = transcript.filter((m) => m.role === 'STUDIO');
@@ -149,7 +175,7 @@ export function context(brief: SiteBrief, version: number, transcript: Line[], a
     `<lint>${items.length ? items.map((i) => `${i.level}: ${i.section} — ${i.message}`).join('\n') : 'none'}</lint>`,
     `<transcript>\n${told(transcript)}\n</transcript>`,
     `<latest_answer>\n${said(answer, answerDetail)}\n</latest_answer>`,
-    picked ? `<picked option="${picked.option + 1}">The person picked this suggestion; its effect is already in the brief (${JSON.stringify(picked.applied)}); record only what it implies beyond that.</picked>` : '',
+    picked ? pickedTag(picked) : '',
     finished(brief, asked) ? WRAP : '',
     'Record what the latest answer tells you with update_brief, then call ask with the next question, then preview_answers.',
   ].filter(Boolean).join('\n\n');
@@ -189,6 +215,7 @@ export function interviewTools(o: { brief: SiteBrief; transcript: Line[]; out: (
   let asked = false;
   let shown: string[] = [];   // the labels of the suggestions ask sent
   let given = 0, shownAt: number[] = [];   // the list the model gave ask (its length) and where each shown one stood in it: preview_answers names a suggestion by that index
+  let shownKind: AskKind | null = null;   // the kind of control ask printed (none: null)
   let recorded = 0;
   let updateRefused = false, updateSentBack = false;   // the last update_brief applied nothing and has not been redone since; ask was sent back for it
 
@@ -246,13 +273,17 @@ export function interviewTools(o: { brief: SiteBrief; transcript: Line[]; out: (
   let tooLongRejected = false;
   let wrapRejected = false;
   let topicRejected = false;
-  let previewed = false;
+  let controlRejected = false;
+  let previewed = false, previewSentBack = false;   // preview_answers ended the turn; its multi previews were sent back
 
   const ask = engineTool(
     'ask',
-    `Finish the turn: the one next question, written in pieces. \`lead\` (optional): up to ${ASK_LIMITS.leadLines} short lines of at most ${ASK_LIMITS.leadWords} words each, said before the question (what you just wrote down, the case, or what you propose). \`question\`: one sentence of at most ${ASK_LIMITS.questionWords} words, about one topic. The \`dimension\` it is about. \`suggestions\`: 2–${ASK_LIMITS.suggestionsMax} ready-to-send answers, each a \`label\` of at most ${ASK_LIMITS.labelWords} words and, only when it helps, a \`detail\` (a second line of at most ${ASK_LIMITS.detailWords} words saying what the answer means). Plain words, no preamble. Also its \`label\`: 2–5 words ending in "?", what the map says beside the page it is about ("The address for Visit?"), and what it is \`about\`: page:<page key> (leave it out when it is about no page).`,
-    { lead: z.array(z.string()).optional(), question: z.string(), dimension: z.enum(DIMENSION_KEYS), suggestions: z.array(z.object({ label: z.string(), detail: z.string().optional() })), label: z.string().optional(), about: z.string().optional() },
-    async ({ lead: leadIn, question, dimension, suggestions, label, about }) => {
+    `Finish the turn: the one next question, written in pieces. \`lead\` (optional): ${ASK_LIMITS.leadLines} short line of at most ${ASK_LIMITS.leadWords} words, said before the question (what you just wrote down, the case, or what you propose). \`question\`: one sentence of at most ${ASK_LIMITS.questionWords} words, about one topic. The \`dimension\` it is about. \`control\`, always: how the person answers, an object with a \`kind\`: {"kind":"choice"} pick one of 2–${ASK_LIMITS.suggestionsMax} answers; {"kind":"confirm"} yes or no, exactly 2 answers, the yes first; {"kind":"multi","on":[0,2]} any of 2–${maxAnswers('multi')} answers, \`on\` the indexes (from 0) of the ones you propose; {"kind":"scale","at":1} ${CONTROL_LIMITS.scaleMin}–${maxAnswers('scale')} answers in order, least to most, \`at\` the index of the one you would pick; {"kind":"number","min":15,"max":90,"step":5,"value":45,"unit":"minutes","marks":[{"at":30,"label":"Half hour"}]} a quantity, no answers, \`value\` on a step, \`unit\` at most ${CONTROL_LIMITS.unitWords} words, \`marks\` optional (at most ${CONTROL_LIMITS.marksMax}, each label at most ${CONTROL_LIMITS.markWords} words); {"kind":"words"} the person types, 0–${maxAnswers('words')} answers to start from. A choice or words may also end with a "Decide for me", one more than its most. \`suggestions\`: the answers, ready to send, each a \`label\` of at most ${ASK_LIMITS.labelWords} words and, only when it helps, a \`detail\` (a second line of at most ${ASK_LIMITS.detailWords} words saying what the answer means). \`focus\` (optional): 1–${CONTROL_LIMITS.focusWords} words that occur in the question, the ones it turns on. Plain words, no preamble. Also its \`label\`: 2–5 words ending in "?", what the map says beside the page it is about ("The address for Visit?"), and what it is \`about\`: page:<page key> (leave it out when it is about no page).`,
+    // `control` is loose on purpose: a call that fails its schema is refused whole, which would skip "sent back once, then accepted"; the handler checks it (`readControl`).
+    // What a model may leave out it may also send as null: `suggestions` (a number has none), `lead`, `label`, `about`, `focus`, a `detail`. A call that fails its schema is refused whole.
+    { lead: z.array(z.string()).nullish(), question: z.string(), dimension: z.enum(DIMENSION_KEYS), suggestions: z.array(z.object({ label: z.string(), detail: z.string().nullish() })).nullish(), label: z.string().nullish(), about: z.string().nullish(), control: z.unknown().optional(), focus: z.string().nullish() },
+    async ({ lead: leadIn, question, dimension, suggestions: suggestionsIn, label: labelIn, about: aboutIn, control, focus }) => {
+      const suggestions = (suggestionsIn ?? []).map((s) => ({ label: s.label, ...(s.detail ? { detail: s.detail } : {}) })), label = labelIn ?? undefined, about = aboutIn ?? undefined;
       // The last update_brief changed nothing (every patch refused): the question closes the brief, so asked now it would leave what the answer told us unrecorded. Sent back
       // once, so the model corrects update_brief first; a second ask goes through whatever happened, because a turn always ends.
       if (!asked && updateRefused && !updateSentBack) {
@@ -264,7 +295,7 @@ export function interviewTools(o: { brief: SiteBrief; transcript: Line[]; out: (
       if (over && !asked) {
         if (question.includes('?') && !wrapRejected) {
           wrapRejected = true;
-          return { content: [{ type: 'text', text: 'The interview is finished, so don\'t ask anything. Say what you recorded in the lead lines, and in the question, with no question mark, that it is ready to review, then call ask again.' }], isError: true };
+          return { content: [{ type: 'text', text: 'The interview is finished, so don\'t ask anything. Say what you recorded in the lead line, and in the question, with no question mark, that it is ready to review, then call ask again.' }], isError: true };
         }
         asked = true;
         shown = [REVIEW_CHIP];
@@ -276,7 +307,7 @@ export function interviewTools(o: { brief: SiteBrief; transcript: Line[]; out: (
       if (!asked && !topicRejected && earlier.some((m) => m.dimension === dimension)) {
         topicRejected = true;
         const next = siteStageOf(brief, siteCoverage(brief), dimsOf(earlier));
-        return { content: [{ type: 'text', text: `You already asked about ${dimension}. If that was a judgement, decide it yourself with update_brief; if it was a fact, add it to openQuestions. ${next.focus ? `Ask about ${next.focus} instead (${next.label}).` : 'Nothing else needs asking, so say what you recorded in the lead lines, and in the question, with no question mark, that it is ready to review.'} Then call ask again.` }], isError: true };
+        return { content: [{ type: 'text', text: `You already asked about ${dimension}. If that was a judgement, decide it yourself with update_brief; if it was a fact, add it to openQuestions. ${next.focus ? `Ask about ${next.focus} instead (${next.label}).` : 'Nothing else needs asking, so say what you recorded in the lead line, and in the question, with no question mark, that it is ready to review.'} Then call ask again.` }], isError: true };
       }
       // A question that mostly repeats an earlier one is sent back (twice at most, so a turn always ends).
       const twin = earlier.find((m) => overlap(whole(lead, question), whole(m.lead, m.text)) >= REPEAT_AT);
@@ -285,10 +316,29 @@ export function interviewTools(o: { brief: SiteBrief; transcript: Line[]; out: (
         return { content: [{ type: 'text', text: `That repeats an earlier question ("${twin.text.slice(0, 160)}"), which is already answered. Ask about something else, then call ask again.` }], isError: true };
       }
       // A piece over its limit is sent back once, with which and by how much; the next ask goes through whatever it says, so a turn always ends.
-      const broken = overLimit({ lead, question, suggestions });
+      const kind = kindOf(control);
+      const broken = overLimit({ lead, question, suggestions }, kind);
       if (!asked && broken && !tooLongRejected) {
         tooLongRejected = true;
         return { content: [{ type: 'text', text: broken }], isError: true };
+      }
+      // The answers that are kept (what the kind allows) and the control that goes with them. A control that breaks a rule is sent back once, naming it, before anything is
+      // recorded; a second one is repaired and printed (it keeps its kind where it can), so a turn always ends. No control and no answers is `words`: the composer is the control.
+      const listed = cleanSuggestions(suggestions, brief);
+      const kept = answersKept(kind, listed.map((k) => k.t)).map((j) => listed[j]);
+      const read = control == null ? null : readControl(control, suggestions.length, kept, listed.some((k) => isDecide(k.t)));
+      if (!asked && read?.fault && !controlRejected) {
+        controlRejected = true;
+        return { content: [{ type: 'text', text: `${read.fault} Call ask again with a control that keeps that rule.` }], isError: true };
+      }
+      let sent: AskControl | null = read?.control ?? null;   // a fault that was sent back once is repaired (`readControl`), not dropped
+      if (!sent && !kept.length) sent = { kind: 'words' };
+      // A choice whose answers show it is another control ("Both…": several can be true; amounts: a number) is sent back, saying which, on the control's one send-back:
+      // a turn still ends, and what comes next is taken as it is.
+      const lazy = (sent?.kind ?? 'choice') === 'choice' ? choiceFault(kept.map((k) => k.t)) : null;
+      if (!asked && lazy && !controlRejected) {
+        controlRejected = true;
+        return { content: [{ type: 'text', text: `${lazy} Call ask again.` }], isError: true };
       }
       const took: string[] = [];
       if (!asked && question.trim()) {
@@ -298,32 +348,42 @@ export function interviewTools(o: { brief: SiteBrief; transcript: Line[]; out: (
           try { brief = applySitePatch(brief, patch); recorded++; took.push(held.text); out({ type: 'brief.patch', ...patch }); } catch { /* it is gone already */ }
         }
         asked = true;
-        const kept = cleanSuggestions(suggestions, brief);
         shown = kept.map((k) => k.t);
         shownAt = kept.map((k) => k.i);
         given = suggestions.length;
-        out({ type: 'ask', question: question.trim(), lead, dimension, suggestions: shown, details: kept.map((k) => k.d), label: label ?? '', about: about ?? '' });
+        shownKind = sent?.kind ?? null;
+        previewed = !kept.length;   // no answers: nothing to preview, the turn ends with ask
+        const focused = readFocus(focus, question.trim());
+        out({ type: 'ask', question: question.trim(), lead, dimension, suggestions: shown, details: kept.map((k) => k.d), label: label ?? '', about: about ?? '', ...(sent ? { control: sent } : {}), ...(focused ? { focus: focused } : {}) });
       }
       const lastTwo = earlier.slice(-2).map((m) => m.dimension);
       const note = lastTwo.length === 2 && lastTwo.every((d) => d === dimension) ? ' (Note: that is the third question in a row on this topic; move on next time.)' : '';
       const gone = took.length ? ` Took ${took.map((t) => `“${t}”`).join(' and ')} out of openQuestions: you are asking it now.` : '';
-      return { content: [{ type: 'text', text: `ok — now call preview_answers, then stop.${gone}${note}` }] };
+      return { content: [{ type: 'text', text: `${asked && previewed ? 'ok — the turn is over; stop here.' : 'ok — now call preview_answers, then stop.'}${gone}${note}` }] };
     },
   );
 
   const previewAnswers = engineTool(
     'preview_answers',
-    'After ask: for each suggestion you can predict, exactly the update_brief patches you would make if the person sent that suggestion as written (`suggestion` is its index in the list you gave ask, from 0). The person sees each effect on the map when they point at that answer, and picking it applies those patches as written. Skip a suggestion you cannot predict. Call it once; the turn is over after it.',
+    'After ask: for each suggestion you can predict, exactly the update_brief patches you would make if the person sent that suggestion as written (`suggestion` is its index in the list you gave ask, from 0). The person sees each effect on the map when they point at that answer, and picking it applies those patches as written. Skip a suggestion you cannot predict. After a multi, give every suggestion a set, and each patch must stand alone: an append (a path ending in "-") or a removal by its words (op "remove" with a match); the sets of the ones the person ticks are applied together. After a number, or words with no answers, do not call it. Call it once; the turn is over after it.',
     { effects: z.array(z.object({ suggestion: z.number().int(), patches: z.array(toolPatch) })) },
     async ({ effects }) => {
       if (!asked) return { content: [{ type: 'text', text: 'Call ask first.' }], isError: true };
       if (previewed) return { content: [{ type: 'text', text: 'The previews are already sent; stop here.' }], isError: true };
-      previewed = true;
       // checked against the brief as it stands now, with the refusals update_brief has (the person's depth, their uploads), so each set is applied as written when its suggestion is picked
       const guard = (p: BriefPatch) => (p.path.split('.')[0] === 'assets' ? UPLOADS : keepDepth(p, lockedDepth));
       const { effects: list, dropped } = previewEffects(brief, applySitePatch, guard, given, effects);
+      // A multi's answers are applied together, all or nothing: each needs its set, and each patch must stand alone. Sent back once; a second try previews nothing, so a turn always ends.
+      const unfit = shownKind === 'multi' ? shownAt.filter((i) => !list[i]?.every(standsAlone)) : [];
+      if (unfit.length && !previewSentBack) {
+        previewSentBack = true;
+        const why = (i: number) => { const d = dropped.find((x) => x.suggestion === i); return `suggestion ${i}${d ? ` (${d.reason})` : ''}`; };
+        return { content: [{ type: 'text', text: `After a multi every suggestion needs a set of patches, and each patch must stand alone: an append (a path ending in "-") or a removal by its words (op "remove" with a match). Not yet right: ${unfit.map(why).join(', ')}. Call preview_answers again with every suggestion.` }], isError: true };
+      }
+      previewed = true;
       for (const d of dropped) log(`preview: suggestion ${d.suggestion} dropped: ${d.reason}`);
-      out({ type: 'effects', effects: shownAt.map((i) => list[i]) });   // by place in `shown`, which is what the page reads
+      if (unfit.length) log(`preview: a multi whose previews do not all stand alone (suggestions ${unfit.join(', ')}): none kept`);
+      out({ type: 'effects', effects: unfit.length ? [] : shownAt.map((i) => list[i]) });   // by place in `shown`, which is what the page reads
       return { content: [{ type: 'text', text: 'ok — the turn is over; stop here.' }] };
     },
   );

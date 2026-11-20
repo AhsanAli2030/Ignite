@@ -12,7 +12,7 @@ test('a database that has every added column starts', async () => {
 });
 
 test('the columns it looks for are the ones the schema added', () => {
-  expect(ADDED_COLUMNS).toEqual({ Brief: ['rev'], BuildJob: ['assets'], Message: ['label', 'about', 'effects'] });
+  expect(ADDED_COLUMNS).toEqual({ Brief: ['rev'], BuildJob: ['assets'], Message: ['label', 'about', 'effects', 'control', 'focus'] });
 });
 
 test('a missing column stops the API with the words that fix it, and the log names what is missing', async () => {
@@ -25,7 +25,7 @@ test('a missing column stops the API with the words that fix it, and the log nam
 });
 
 test('a database with no tables yet is behind too, and a table’s case is the server’s', async () => {
-  expect(await checkSchema(async () => [], log()).then(() => 'started', (x: unknown) => (x as SchemaBehind).missing.length)).toBe(5);
+  expect(await checkSchema(async () => [], log()).then(() => 'started', (x: unknown) => (x as SchemaBehind).missing.length)).toBe(7);
   expect(await checkSchema(async () => all.map((c) => ({ ...c, tbl: c.tbl.toLowerCase() })), log()).then(() => 'started')).toBe('started');
 });
 

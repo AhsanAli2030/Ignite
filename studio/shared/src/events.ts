@@ -5,6 +5,7 @@
 import type { DimensionKey } from './coverage';
 import type { Sketch } from './page-sketch';
 import type { AnswerEffects, BriefPatch } from './patch';
+import type { AskControl } from './ask-control';
 import type { PageState, ScreensPlan } from './screens';
 import type { ErdDoc, RawEntity, RawRole, RawWorkflow } from './spec-graph';
 import type { SiteLook } from './site/look';
@@ -326,6 +327,40 @@ export type SpecVersion = { version: number; jobId: string; at: string; kind: 'p
  */
 export type SpecCurrent = { jobId: string; at: string; kind: 'plan' | 'build'; title: string | null; prompt: string | null };
 
+/**
+ * An interview event as it came off the wire, when it has what its type needs; else null, and the page skips it. A stream is another program's words: one frame
+ * with a field missing (a version apart, a bug) must not stop a page from reading the rest, or take the screen down with it. A `question.done` keeps only the
+ * pieces that read (a lead that is not a list of lines is no lead); without its id or its answers it is not one. An `error` is always kept: with no words of its
+ * own it says none. A type this page does not know is skipped.
+ */
+export function readInterviewEvent(raw: unknown): InterviewEvent | null {
+  const e = raw as Record<string, unknown> | null;
+  const str = (x: unknown): x is string => typeof x === 'string';
+  const lines = (x: unknown): x is string[] => Array.isArray(x) && x.every(str);
+  if (!e || typeof e !== 'object') return null;
+  switch (e.type) {
+    case 'question.delta':
+    case 'interview.thinking': return str(e.text) ? (e as InterviewEvent) : null;
+    case 'interview.writing': return str(e.path) ? (e as InterviewEvent) : null;
+    case 'brief.patch': return str(e.path) ? (e as InterviewEvent) : null;
+    case 'question.effects': return str(e.id) && Array.isArray(e.effects) ? (e as InterviewEvent) : null;
+    case 'coverage': return typeof e.total === 'number' ? (e as InterviewEvent) : null;
+    case 'edit.done': return typeof e.applied === 'number' ? (e as InterviewEvent) : null;
+    case 'error': return { ...e, message: str(e.message) ? e.message : '' } as InterviewEvent;
+    case 'question.done': {
+      if (!str(e.id) || !lines(e.suggestions)) return null;
+      const details = Array.isArray(e.details) && e.details.every((d) => d === null || str(d)) ? e.details : undefined;
+      return {
+        type: 'question.done', id: e.id, dimension: e.dimension as DimensionKey, suggestions: e.suggestions,
+        ...(str(e.label) ? { label: e.label } : {}), ...(str(e.about) ? { about: e.about } : {}), ...(str(e.text) ? { text: e.text } : {}),
+        ...(lines(e.lead) ? { lead: e.lead } : {}), ...(details ? { details: details as (string | null)[] } : {}),
+        ...(e.control && typeof e.control === 'object' ? { control: e.control as AskControl } : {}), ...(str(e.focus) ? { focus: e.focus } : {}),
+      };
+    }
+    default: return null;
+  }
+}
+
 /** How long an interview run (a turn, or an edit) may take before the API stops it: the page reads the brief again by then. */
 export const INTERVIEW_TURN_LIMIT_MS = 240_000;
 /** What the page adds to the limit before it reads the brief for a run it lost: the API waits up to 1 s for a stopped run to die (`killGroup`), then saves. */
@@ -338,7 +373,8 @@ export type InterviewEvent =
    * `text`, `lead` and `details`: the question as its pieces (the question sentence; the short lines said before it, which `question.delta` streamed; and each
    * suggestion's second line, null for none). Without them the question is the words `question.delta` streamed, as before.
    */
-  | { type: 'question.done'; id: string; dimension: DimensionKey; suggestions: string[]; label?: string; about?: string; text?: string; lead?: string[]; details?: (string | null)[] }
+  /** `control` and `focus`: how the question is answered and the words of it that it is about (ask-control.ts); without a control the page guesses one (`controlOf`). */
+  | { type: 'question.done'; id: string; dimension: DimensionKey; suggestions: string[]; label?: string; about?: string; text?: string; lead?: string[]; details?: (string | null)[]; control?: AskControl; focus?: string }
   /** What Studio is thinking while it reads an answer, in its own words: live, never stored. */
   | { type: 'interview.thinking'; text: string }
   /**
