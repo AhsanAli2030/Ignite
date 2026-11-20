@@ -5,7 +5,7 @@ import { STUDIO_BUSY } from '@/lib/studio/failure';
 import { paceOf, type Pace } from '@/lib/mock/studio/real-shape';
 import { begin, live } from '@/lib/mock/studio/runs';
 import { readPick } from 'studio-shared';
-import { Abandoned, app, picked, play, site, type Kind } from '@/lib/mock/studio/turns';
+import { Abandoned, app, picked, play, recordAnswer, site, type Kind } from '@/lib/mock/studio/turns';
 
 type Ctx = { params: Promise<{ slug: string }> };
 
@@ -29,7 +29,7 @@ async function turn<B>(k: Kind<B>, slug: string, req: Request, pace?: Pace) {
   const chosen = picked(k, asked, text, pick);
   const next = k.turn(chosen ? chosen.reduce(k.apply, k.brief()) : k.brief(), asked, text, k.closing(asked), chosen ? [] : undefined, pick);
   const run = begin(slug, 'turn');   // nothing below can fail before the stream that ends it
-  k.add({ role: 'PERSON', text, dimension: null, suggestions: [], label: null, about: null });
+  recordAnswer(k, text);   // an answer that was never answered is replaced, as the API does
   return sse(async (send) => {
     try { await play(k, (e) => { run.emit(e); send(e); }, { turn: next, chosen, asked, pace, over: run.over }); } catch (e) { if (!(e instanceof Abandoned)) throw e; } finally { run.end(); }
   }, req.signal);

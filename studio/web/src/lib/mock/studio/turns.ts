@@ -87,17 +87,28 @@ export const site = (slug: string): Kind<SiteBrief> => ({
 /**
  * The stored effects of what a `pick` names (the real API's `applyPick`), as the one list the brief takes: only when the pick is what it says (the latest question's, and the answer's words are
  * `answerText` of it), every suggestion it names has a set stored (`options`: all or nothing, in the order of the question's options, joined), and the brief takes them; else null and the answer is read as
- * typed. A `value` applies nothing: the turn records the number. `options: []` ("None of these") applies nothing and is no failure: `[]`.
+ * typed. A `value` applies nothing: the turn records the number. `options: []` ("None of these") applies nothing and is no failure: `[]`, whether or not the question has previews stored.
  */
 export function picked<B>(k: Kind<B>, asked: Message | undefined, text: string, pick: AnswerPick | null): BriefPatch[] | null {
   const control = asked && controlOf(asked);
   if (!asked || !pick || !control || pick.message !== asked.id || 'value' in pick || answerText(control, asked.suggestions, pick) !== text) return null;
+  if ('options' in pick && !pick.options.length) return [];   // none of these: nothing to apply, so no sets to look for
   const sets = readEffects(asked.effects, asked.suggestions.length);
   const at = 'options' in pick ? [...pick.options].sort((a, b) => a - b) : [pick.option];
   const chosen = sets && at.map((i) => sets[i]);
   if (!chosen || chosen.some((set) => !set)) return null;
   const patches = (chosen as BriefPatch[][]).flat();
   try { patches.reduce(k.apply, k.brief()); return patches; } catch { return null; }
+}
+
+/**
+ * Records the person's answer, as the API does (`projects.answer`): an answer that no question came back for (the run was cut off, or it failed) is replaced by this one, not
+ * answered twice; the project's first message (its idea) is never replaced.
+ */
+export function recordAnswer<B>(k: Pick<Kind<B>, 'messages' | 'add'>, text: string) {
+  const all = k.messages(), last = all.at(-1);
+  if (last?.role === 'PERSON' && all.length > 1) last.text = text;
+  else k.add({ role: 'PERSON', text, dimension: null, suggestions: [], label: null, about: null });
 }
 
 /**
@@ -160,8 +171,8 @@ export async function play<B>(k: Kind<B>, emit: (e: InterviewEvent) => void, o: 
   send({ type: 'question.done', id: msg.id, dimension: turn.dimension, suggestions: q.suggestions, label: q.label, about: turn.about, ...(q.lead ? { text: q.text, lead: q.lead, details: q.details } : {}), ...how });
   // the interviewer writes what each answer would do after it has asked: the question is already on the page
   await nap(350);
-  // a number has no answers to preview, and words' starters are whole answers the interviewer records itself: only the other controls have effects
-  const effects = q.control?.kind === 'number' || q.control?.kind === 'words' ? [] : k.effects(k.brief(), turn, q.suggestions);
+  // a number has no answers to preview; every other control does, a words question's starters too (picking one applies its preview, as the API does)
+  const effects = q.control?.kind === 'number' ? [] : k.effects(k.brief(), turn, q.suggestions);
   if (!effects.some(Boolean)) return;
   k.keep(msg.id, effects);
   send({ type: 'question.effects', id: msg.id, effects });

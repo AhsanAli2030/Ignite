@@ -204,18 +204,19 @@ const asking = (s: Step) => ({ step: s.id, dimension: s.dimension, question: s.q
 export function scriptTurn(b: Brief, asked: Asked | undefined, text: string, pick: AnswerPick | null, forced: boolean): Turn | null {
   const i = asked ? STEPS.findIndex((s) => s.q === asked.text) : -1;
   if (!asked || i < 0) return null;
-  const r = STEPS[i].read(b, answerOf(STEPS[i], asked, text, pick)), pieces = forced ? r.pieces.slice(r.first) : r.pieces;
+  // a words question's starter that was picked has its preview applied already: the first piece of the answer it is
+  const r = STEPS[i].read(b, answerOf(STEPS[i], asked, text, pick)), starter = STEPS[i].control.kind === 'words' && !!pick && 'option' in pick, pieces = forced ? r.pieces.slice(starter ? 1 : r.first) : r.pieces;
   const turn = { patches: pieces.map((p) => p.patch), names: new Map(pieces.map((p) => [p.patch, p.name])), think: r.think, note: r.note };
   const next = STEPS[i + 1];
   return next ? { ...turn, ...asking(next) } : { ...closingTurn(b, turn.patches), ...turn };
 }
 
-/** What each suggestion of the scripted question `id` would do to `b` (`preview_answers`): the first piece of its answer. A number or words has none. */
+/** What each suggestion of the scripted question `id` would do to `b` (`preview_answers`): the first piece of its answer (a words question's starters too: the starter as written is the answer). A number has none. */
 export function scriptEffects(b: Brief, id: string): AnswerEffects {
   const s = STEPS.find((x) => x.id === id)!, k = s.control.kind;
-  return s.ask.map((_, i) => {
-    if (k === 'number' || k === 'words') return null;
-    const r = s.read(b, k === 'multi' ? { options: [i] } : { option: i }), set = r.pieces.slice(0, r.first).map((p) => p.patch);
+  return s.ask.map((a, i) => {
+    if (k === 'number') return null;
+    const r = s.read(b, k === 'multi' ? { options: [i] } : k === 'words' ? { own: a.t } : { option: i }), set = r.pieces.slice(0, k === 'words' ? 1 : r.first).map((p) => p.patch);
     try { set.reduce(applyPatch, b); return set.length ? set : null; } catch { return null; }
   });
 }
