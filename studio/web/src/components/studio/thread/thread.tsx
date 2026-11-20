@@ -1,23 +1,19 @@
 'use client';
 
 import { useEffect, useRef, type ReactNode } from 'react';
-import { useAnswerKeys } from '@/components/kiln/question';
 import { followWork, workOver } from '@/components/studio/workspace/follow-work';
 
-const noop = () => {};
 /** What is being done in the conversation now: a step that runs, a thought that is written, a change that is applied. */
 const LIVE = '.k-step[data-s="live"], .k-msg__think[data-state="live"], .k-change[data-state="applying"]';
 
 /**
  * The conversation's scroll (`.s-thread`), newest at the bottom. It follows what is added (a message, a streamed word) and
  * keeps the bottom in view when it gets shorter (the composer grows a chip or a line) while the person is at the bottom, and
- * leaves them where they are once they scroll up. An open question that, with what follows it, is more than the rail holds is shown from its top, not from its end. `answers` is the open question:
- * 1–N pick an answer (not while typing), and `locked` stops the keys while Studio writes the choice down.
+ * leaves them where they are once they scroll up. An open question that, with what follows it, is more than the rail holds is shown from its top, not from its end.
  */
-export function Thread({ children, answers }: { children?: ReactNode; answers?: { count: number; locked?: boolean; onPick: (i: number) => void } }) {
+export function Thread({ children }: { children?: ReactNode }) {
   const el = useRef<HTMLDivElement>(null);
   const stuck = useRef(true);
-  useAnswerKeys(answers?.count ?? 0, answers?.onPick ?? noop, !!answers && !answers.locked);
 
   useEffect(() => {
     const t = el.current;

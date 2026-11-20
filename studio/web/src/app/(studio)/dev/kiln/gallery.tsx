@@ -20,7 +20,6 @@ import { ErrorCard } from '@/components/kiln/error-card';
 import { Mention } from '@/components/kiln/mention';
 import { StudioLine, YouMsg, type Think } from '@/components/kiln/msg';
 import { Notice, NoticeSlot } from '@/components/kiln/notice';
-import { Question } from '@/components/kiln/question';
 import { Seg, SegItem } from '@/components/kiln/seg';
 import { Steps } from '@/components/kiln/steps';
 import { toast } from '@/components/kiln/toast';
@@ -28,8 +27,8 @@ import { BriefDoc, refsIn } from '@/components/studio/brief/brief-doc';
 import { FlowMap } from '@/components/studio/map/flow-map';
 import { FlowMapEngine } from '@/components/studio/map/flowmap';
 import { useSiteFonts } from '@/lib/studio/site-fonts';
-import { lineOf } from '@/components/studio/thread/line';
-import { AnswerControl } from '@/components/studio/thread/controls';
+import { isDecide, lineOf, type Line } from '@/components/studio/thread/line';
+import { AnswerControl, type Sent } from '@/components/studio/thread/controls';
 import { Thread } from '@/components/studio/thread/thread';
 import type { Dictation } from '@/components/studio/voice/use-dictation';
 import { useCinder } from '@/hooks/use-cinder';
@@ -64,13 +63,17 @@ const OPTIONS = [
   { t: 'Flag them after two missed appointments in a row', d: 'The front desk sees it when they next book.' },
   { t: 'Decide for me', d: "I'll pick what most clinics do." },
 ];
+/** The thread's open question: a choice, as the interview draws it ("Decide for me" is the row under the tiles). */
+const THREAD_LINE = lineOf({ id: 'thread-ask', text: ASK, focus: 'misses an appointment', control: { kind: 'choice' }, suggestions: OPTIONS.map((o) => o.t), details: OPTIONS.map((o) => o.d) });
+/** What a control shows as picked once an answer was sent, as the interview's host does: the pick, else the "Decide for me" row. */
+const shown = (line: Line, sent: { pick: PickOf | null } | null): PickOf | null => (sent ? sent.pick ?? { option: line.options.findIndex(isDecide) } : null);
 const RAW = "check failed: tsc --noEmit\nsrc/pages/patients.tsx(42,18): error TS2339: Property 'room' does not exist on type 'Appointment'.\n1 error · build 7 · 14.2s";
 const noop = () => {};
 
 /* ---------------------------------------------------------------- thread: the conversation as the frame composes it */
 
 function ThreadSection() {
-  const [picked, setPicked] = useState<number | null>(null);
+  const [picked, setPicked] = useState<Sent | null>(null);
   const [draft, setDraft] = useState('');
   const [sent, setSent] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
@@ -79,7 +82,7 @@ function ThreadSection() {
     <Section id="thread" title="Thread">
       <Col>
         <section className="s-convo h-[640px] rounded-[var(--radius-xl)] bg-[var(--canvas)] px-2 pb-2 shadow-[inset_0_0_0_1px_var(--line)]" aria-label="Conversation">
-          <Thread answers={{ count: OPTIONS.length, locked: picked !== null, onPick: setPicked }}>
+          <Thread>
             <YouMsg text="Send the reminder a day earlier." page={{ name: 'Appointment reminders', path: '/appointment-reminders' }} />
             <StudioLine
               think={{
@@ -93,7 +96,9 @@ function ThreadSection() {
               when="just now" tip="Change 14 · 38s · $0.31" onUndo={noop} onCompare={noop} onRestore={noop}
             />
             <StudioLine text="One more thing to settle." />
-            <Question title={ASK} options={OPTIONS} picked={picked} locked={picked !== null} onPick={setPicked} />
+            <Ask lead={THREAD_LINE.lead} question={THREAD_LINE.text} focus={THREAD_LINE.focus}>
+              <AnswerControl line={THREAD_LINE} locked={picked !== null} sent={shown(THREAD_LINE, picked)} enter={false} onPreview={noop} onAnswer={setPicked} />
+            </Ask>
           </Thread>
           <div className="s-composer" data-cinder-scope>
             <Composer
@@ -109,7 +114,7 @@ function ThreadSection() {
         <Spec label="What the thread was told">
           <p className={prose}>Sent: <Log name="sent">{sent.length ? sent.join(' | ') : '—'}</Log></p>
           <p className={prose}>Stopped: <Log name="stops">{stops}</Log></p>
-          <p className={prose}>Picked: <Log name="picked">{picked === null ? 'none' : picked + 1}</Log></p>
+          <p className={prose}>Picked: <Log name="picked">{picked === null ? 'none' : picked.pick && 'option' in picked.pick ? picked.pick.option + 1 : picked.text}</Log></p>
           <div className="k-spec__row">
             <button type="button" className="k-btn k-btn--ghost k-btn--sm" onClick={() => setPicked(null)}><span className="k-btn__label">Reopen the question</span></button>
           </div>
@@ -212,7 +217,7 @@ function MessagesSection() {
   );
 }
 
-/* ---------------------------------------------------------------- question, answered, fold */
+/* ---------------------------------------------------------------- answered, fold */
 
 const FOLD = [
   { q: 'Who will use it?', a: 'The front desk', shows: '1-front-desk' },
@@ -220,29 +225,11 @@ const FOLD = [
   { q: 'What happens to a no-show?', a: 'Ask them to rebook', shows: '6-rebook' },
 ];
 
-function QuestionSection() {
-  const [asked, setAsked] = useState<number | null>(null);
-  const [skipped, setSkipped] = useState(0);
+function AnsweredSection() {
   const [shows, setShows] = useState('none');
-  const [previewed, setPreviewed] = useState('none');
   return (
-    <Section id="question" title="Question and answered">
+    <Section id="answered" title="Answered and the fold">
       <Col>
-        <Spec label="Asking">
-          <Question
-            title={ASK} options={OPTIONS} meta={{ part: 'Rules', of: '6 of about 10' }} picked={asked} locked={asked !== null}
-            onPick={setAsked} onSkip={() => setSkipped((n) => n + 1)} onPreview={(i) => setPreviewed(i === null ? 'none' : String(i + 1))}
-          />
-        </Spec>
-        <p className={prose}>Asked: <Log name="asked">{asked === null ? 'none' : asked + 1}</Log> · Skipped: <Log name="skipped">{skipped}</Log> · Pointed at: <Log name="previewed">{previewed}</Log></p>
-      </Col>
-      <Col>
-        <Spec label="Answered" data-specimen="answered">
-          <Question
-            title="How will patients book?" picked={0} locked onPick={noop}
-            options={[{ t: 'Online', d: "I'll add a booking page." }, { t: 'By phone', d: 'The front desk books them in.' }, { t: 'Decide for me', d: "I'll pick what most clinics do." }]}
-          />
-        </Spec>
         <Spec label="Collapsed"><Answered q={ASK} a="Ask them to rebook" onClick={noop} /></Spec>
         <Spec label="Folded"><AnsweredFold items={FOLD} onOpen={(_, it) => setShows(it.shows ?? 'none')} /></Spec>
         <p className={prose}>Shows: <Log name="shows">{shows}</Log></p>
@@ -270,7 +257,7 @@ function AskDemo({ ask }: { ask: (typeof ASKS)[number] }) {
   return (
     <Spec label={ask.label} data-specimen={`ask-${ask.id}`}>
       <Ask lead={ask.line.lead} question={ask.line.text} focus={ask.line.focus} enter={run > 0}>
-        <AnswerControl key={run} line={ask.line} locked={!!sent} sent={sent?.pick ?? null} enter={run > 0} onPreview={setPointed} onAnswer={(a) => setSent({ text: a.text, pick: a.pick })} />
+        <AnswerControl key={run} line={ask.line} locked={!!sent} sent={shown(ask.line, sent)} enter={run > 0} onPreview={setPointed} onAnswer={(a) => setSent({ text: a.text, pick: a.pick })} />
       </Ask>
       <p className={prose}>Sent: <Log name={`${ask.id}-sent`}>{sent ? sent.text : '—'}</Log> · Pointed at: <Log name={`${ask.id}-pointed`}>{pointed ? pointed.map((i) => i + 1).join(',') : 'none'}</Log></p>
       <div className="k-spec__row"><button type="button" className="k-btn k-btn--ghost k-btn--sm" onClick={() => { setSent(null); setPointed(null); setRun((n) => n + 1); }}><span className="k-btn__label">Ask again</span></button></div>
@@ -697,7 +684,7 @@ export function KilnGallery() {
       <ThreadSection />
       <ComposerSection />
       <MessagesSection />
-      <QuestionSection />
+      <AnsweredSection />
       <AskSection />
       <ApprovalSection />
       <StepsSection />

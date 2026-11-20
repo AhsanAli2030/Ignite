@@ -17,7 +17,7 @@ The tick draws in from the left over `dur-base` (a clip-path reveal); the radio 
 The label sits to the right and the whole row is the target. A hint under the label only when it changes the choice ("About 20 of each").
 
 ## When to use which
-Checkboxes apply on Save; for a setting that applies at once, use a Switch. Radios in rows for two to five exclusive options; for answers a person compares, a Question.
+Checkboxes apply on Save; for a setting that applies at once, use a Switch. Radios in rows for two to five exclusive options; for answers a person compares, the tiles of an Ask.
 
 ## Accessibility
 Real inputs inside a `<label>`; radios share a `name` inside `role="radiogroup"` with an `aria-label`.

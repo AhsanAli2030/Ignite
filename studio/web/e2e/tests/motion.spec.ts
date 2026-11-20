@@ -1207,8 +1207,8 @@ test.describe('press feedback', () => {
     await sleep(320);
     return { during, after: await scale(inner) };
   }
-  /** Kiln's scale for what is pressed: .97 for a control, .985 for a wide one (an option, a row, a card), .94 for an icon button or the rail's icon. */
-  const CONTROL = 0.97, WIDE = 0.985, ICON = 0.94;
+  /** Kiln's scale for what is pressed: .97 for a control, .985 for a wide one (a row, a card), .98 for an answer's tile, .94 for an icon button or the rail's icon. */
+  const CONTROL = 0.97, WIDE = 0.985, TILE = 0.98, ICON = 0.94;
   type Press = [name: string, sel: string, inner: string, scale: number];
   const check = async (page: Page, list: Press[]) => {
     for (const [name, sel, inner, scale] of list) {
@@ -1230,9 +1230,9 @@ test.describe('press feedback', () => {
     await ready(page);
     await check(page, BAR);
     await page.goto('/dev/kiln');
-    await expect(page.locator('#question')).toBeVisible();
+    await expect(page.locator('#answered')).toBeVisible();
     await sleep(600);
-    await check(page, [['an answered line', '#question .k-answered', '', WIDE], ['a button', '#toast .k-btn', '', CONTROL], ['a segmented item', '.k-seg__item[aria-pressed="false"]', '', CONTROL]]);
+    await check(page, [['an answered line', '#answered .k-answered', '', WIDE], ['a button', '#toast .k-btn', '', CONTROL], ['a segmented item', '.k-seg__item[aria-pressed="false"]', '', CONTROL]]);
   });
 
   test('Home: the wordmark, a tile; the brief: an answer, the buttons that approve, a map node, the rail', async ({ page, request }) => {
@@ -1246,7 +1246,7 @@ test.describe('press feedback', () => {
     await check(page, [['a map node', '.s-fm-node', '', WIDE]]);
     await page.goto('/p/harbour');
     await ready(page);
-    await check(page, [['an answer', '.k-option', '', WIDE]]);
+    await check(page, [['an answer', '.k-tile', '', TILE]]);
     await scenario(request, 'DRAFTING');
     await page.goto('/p/harbour');
     await ready(page);
@@ -1326,24 +1326,55 @@ test.describe('states that change in place', () => {
     expect(animated(r, 'tint')).toEqual(['opacity']);
   });
 
-  test('the answers come in staggered 35 ms apart (the title first), and the ones not picked step back when one is', async ({ page, request }) => {
+  test('the next question comes in piece by piece, 35 ms apart (the question first), and a key answer animates nothing', async ({ page, request }) => {
     await scenario(request, 'DRAFTING', { finished: false });
     await page.goto('/p/harbour');
     await ready(page);
-    await expect(page.locator('.k-option').first()).toBeVisible();
-    const last = '.k-question:not(:has(~ .k-question))';   // the newest question (`:last-of-type` is the last of its tag among its siblings, which depends on what else the thread holds)
-    await record(page, { title: `${last} .k-question__title`, a: `${last} .k-option:nth-child(1)`, b: `${last} .k-option:nth-child(2)`, c: `${last} .k-option:nth-child(3)` });
-    await page.keyboard.press('1');                         // answers: the answers not picked step back, and the next question comes in
-    await expect(page.locator('.k-question').last().locator('.k-option').first()).toBeVisible({ timeout: 15_000 });
+    const asked = page.locator('.k-ask__q');
+    await expect(page.locator('.k-tile').first()).toBeVisible();
+    const first = await asked.innerText();
+    const pieces = { title: '.k-ask__q', dial: '.k-dial', send: '.k-answer-send' };   // what rises in, in the order the question lays it out
+    await record(page, { ...pieces, a: '.k-tile:nth-child(1)', b: '.k-tile:nth-child(2)', c: '.k-tile:nth-child(3)' });
+    await page.keyboard.press('1');   // the first question is a choice, answered by a key; the next is a number, with a dial and its button
+    await expect.poll(async () => { const now = await asked.allInnerTexts(); return now.length === 1 && now[0] !== first; }, { timeout: 15_000 }).toBe(true);   // none while Studio reads the answer
+    await expect(page.locator('.k-dial')).toBeVisible();
     await sleep(3500);
     const r = await stopRecording(page);
-    const rise = (n: string) => (r.anims[n] ?? []).find((x) => x.kind === 'waapi');
-    expect(['title', 'a', 'b', 'c'].map((n) => rise(n)?.delay), 'one after another, 35 ms apart, after the title').toEqual([0, 40, 75, 110]);
-    for (const n of ['title', 'a', 'b', 'c']) {
+    const rise = (n: string) => (r.anims[n] ?? []).find((x) => x.kind === 'animation' && x.props.includes('transform'));
+    expect(['title', 'dial', 'send'].map((n) => Math.round(rise(n)?.delay ?? NaN)), 'one place after another, 35 ms a place, the question first').toEqual([0, 70, 105]);
+    for (const [n, sel] of Object.entries(pieces)) {
       expect([...rise(n)!.props].sort(), `${n} rises and fades`).toEqual(['opacity', 'transform']);
       expect(rise(n)!.duration, `${n}: quick`).toBeLessThanOrEqual(300);
-      expect(easesOut(rise(n)!.easing), `${n}: ease-out`).toBe(true);
+      const curve = await page.evaluate((q) => getComputedStyle(document.querySelector(q)!).animationTimingFunction, sel);   // a CSS animation's curve is on its keyframes, not on the timing the recording reads
+      expect(easesOut(curve), `${n}: ease-out`).toBe(true);
     }
+    // a key answer: the tiles are picked and the others are at their quiet level in the same frame, with no transition between
+    const tiles = [...(r.anims.a ?? []), ...(r.anims.b ?? []), ...(r.anims.c ?? [])];
+    expect(tiles.filter((x) => x.kind === 'transition'), 'a key answer animates nothing').toEqual([]);
+    for (const n of ['b', 'c']) {
+      expect(series(r.frames, n, (l) => l.o).some((o) => o < 0.5), `${n} stepped back`).toBe(true);
+      expect(midway(r.frames, n, (l) => l.o, 0.4, 0.95).length, `${n}: at once, in no frame between`).toBe(0);
+    }
+  });
+
+  test('a pointer answer: its tile takes the picked state, and the ones not picked step back by a fade', async ({ page, request }) => {
+    await scenario(request, 'DRAFTING', { finished: false });
+    await page.goto('/p/harbour');
+    await ready(page);
+    const tile = page.locator('.k-tile');
+    await expect(tile.first()).toBeVisible();
+    const label = (await tile.first().locator('.k-tile__t').innerText()).trim();
+    // the picked state is there for 160 ms before the question steps back for the wait: seen by what changed, not by a poll
+    await page.evaluate(() => {
+      const w = window as unknown as { __picked: string[] };
+      w.__picked = [];
+      new MutationObserver(() => { const t = document.querySelector('.k-tile[data-picked] .k-tile__t'); if (t && !w.__picked.includes(t.textContent ?? '')) w.__picked.push(t.textContent ?? ''); }).observe(document.body, { subtree: true, attributes: true, childList: true });
+    });
+    await record(page, { b: '.k-tile:nth-child(2)', c: '.k-tile:nth-child(3)' });
+    await tile.first().click();   // a pointer: the tile is the one that is pressed
+    await expect.poll(() => page.evaluate(() => (window as unknown as { __picked: string[] }).__picked)).toEqual([label]);
+    await sleep(600);
+    const r = await stopRecording(page);
     const dim = [...(r.anims.b ?? []), ...(r.anims.c ?? [])].filter((x) => x.kind === 'transition' && x.props.includes('opacity'));
     expect(dim.length, 'the answers not picked step back by a fade').toBeGreaterThan(0);
     expect(maxOf(dim.map((x) => x.duration))).toBeLessThanOrEqual(200);

@@ -674,30 +674,6 @@ textarea.k-input { height: auto; min-height: 76px; padding: 8px 10px; resize: ve
 .k-composer--lg .k-composer__bar { flex-wrap: wrap; row-gap: 8px; }   /* narrow Home: the send button drops to its own line rather than spill out */
 .k-composer--lg .k-send { width: var(--control-md); height: var(--control-md); }
 
-/* ---------- question: one sharp question with answers you can tap ---------- */
-.k-question { display: flex; flex-direction: column; gap: 12px; }
-.k-question__meta { display: flex; gap: 8px; font: 500 12px/16px var(--font-sans); color: var(--text-muted); }
-.k-question__title { overflow-wrap: break-word; margin: 0; font: 500 20px/26px var(--font-sans); letter-spacing: -.012em; color: var(--ink); text-wrap: pretty; }
-.k-options { display: flex; flex-direction: column; gap: 4px; }
-.k-option {
-  display: grid; grid-template-columns: 18px minmax(0, 1fr) 16px; gap: 12px; align-items: start; width: 100%; padding: 10px 12px; border: 0;
-  border-radius: var(--radius-lg); background: var(--surface); box-shadow: inset 0 0 0 1px var(--line); text-align: left; cursor: pointer;
-  transition: transform var(--dur-press) var(--ease-out), background-color var(--dur-hover) ease, box-shadow var(--dur-hover) ease, opacity var(--dur-base) ease;
-}
-.k-option:active:not(:disabled), .k-option.is-active { transform: scale(.985); }
-@media (hover: hover) and (pointer: fine) { .k-option:hover:not(:disabled), .k-option.is-hover { background: var(--surface-hover); box-shadow: inset 0 0 0 1px var(--line-strong); } }
-.k-option .k-kbd { margin-top: 1px; }
-.k-option__title, .k-option__desc { overflow-wrap: break-word; text-wrap: pretty; }
-.k-option__title { display: block; color: var(--ink); font-weight: 500; }
-.k-option__desc { display: block; margin-top: 2px; color: var(--text-muted); font-size: 13px; line-height: 18px; }
-.k-option__tick { margin-top: 2px; color: var(--ink); opacity: 0; transition: opacity var(--dur-hover) ease; }
-.k-option[aria-pressed="true"] { box-shadow: inset 0 0 0 1.5px var(--ink); }
-.k-option[aria-pressed="true"] .k-option__tick { opacity: 1; }
-.k-options[data-locked] .k-option:not([aria-pressed="true"]) { opacity: .45; }
-.k-options[data-locked] .k-option { cursor: default; }
-[data-view="simple"] .k-option { grid-template-columns: minmax(0, 1fr) 16px; }
-[data-view="simple"] .k-option .k-kbd { display: none; }
-.k-question__foot { display: flex; gap: 4px; align-items: center; }
 /* an answered question collapses to one line you can reopen */
 .k-answered { display: grid; grid-template-columns: 16px minmax(0, 1fr); gap: 8px; width: 100%; padding: 8px; border: 0; border-radius: var(--radius-md); background: transparent; text-align: left; cursor: pointer; transition: transform var(--dur-press) var(--ease-out), background-color var(--dur-hover) ease; }
 .k-answered:active, .k-answered.is-active { transform: scale(.985); }
@@ -755,7 +731,7 @@ html[data-k-fading] [data-k-fade] [data-k-fade="veil"]::after { opacity: 0; }
 
 @media (prefers-reduced-motion: reduce) {
   .k-spinner { animation-duration: 2.4s; }
-  .k-btn:active, .k-iconbtn:active, .k-option:active, .k-checkbox:active, .k-radio:active, .k-send:active, .k-stop:active, .k-seg__item:active, .k-answered:active { transform: none !important; }
+  .k-btn:active, .k-iconbtn:active, .k-checkbox:active, .k-radio:active, .k-send:active, .k-stop:active, .k-seg__item:active, .k-answered:active { transform: none !important; }
   .k-seg[data-thumb] > .k-seg__thumb { transition: opacity var(--dur-hover) ease; }     /* the pill fades onto the next item instead of sliding */
   html[data-k-fading] [data-k-fade] { filter: none; }                                  /* fades only: the blur is movement of a kind */
   .k-tip { transform: none; }
@@ -1208,13 +1184,6 @@ html[data-k-fading] [data-k-fade] [data-k-fade="veil"]::after { opacity: 0; }
   .k-err__done,
   .k-err[data-state="fixed"] .k-err__full { filter: none !important; }
 }
-
-/* A quiet option ("Decide for me"): it hands the choice over and is not one of the answers, so it sits apart from them with no box until it is pointed at.
-   (Part of Question, which is in 00-core; it comes after it, so it wins on order.) */
-.k-option[data-quiet] { margin-top: 4px; background: transparent; box-shadow: none; }
-.k-option[data-quiet] .k-option__title { color: var(--text-secondary); font-weight: 400; }
-@media (hover: hover) and (pointer: fine) { .k-option[data-quiet]:hover:not(:disabled) { background: var(--surface-hover); box-shadow: none; } .k-option[data-quiet]:hover .k-option__title { color: var(--text); } }
-.k-option[data-quiet][aria-pressed="true"] { box-shadow: inset 0 0 0 1.5px var(--ink); }
 
 /* What Cinder says (Kiln.cinder.live().say): a few words in a small tag beside it, in the mono its numbers use. The runtime makes one role="status" region and puts the tag in it,
    outside Cinder's clipped layer, above it and under every popover. The tag is placed with a transform, in whole pixels, in the frame that places Cinder; it is out (opacity only)

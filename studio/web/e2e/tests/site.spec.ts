@@ -385,6 +385,7 @@ test.describe('the Brief view of a website', () => {
     });
     await page.route(new RegExp(`/projects/${MARROW}/messages$`), (r) => { if (r.request().method() === 'POST') answers.push(r.request().postDataJSON().text); return r.continue(); });
     await open(page, MARROW, '', '.s-brief-doc');
+    await expect(page.getByRole('group', { name: 'The brief is ready to plan' })).toContainText('nothing blocking');   // the card has read the brief's open questions: its facts are settled before the thread is read
     const thread = page.locator('.s-thread'), lines = await thread.innerText();
     const words = page.locator('.k-briefpiece[data-line="page-wholesale"] .k-briefpiece__text');
     const was = (await words.textContent())!;
@@ -472,20 +473,27 @@ test.describe('the Brief view of a website', () => {
     await scenario(request, NORTH, 'DRAFTING');
     await open(page, NORTH, '', '.s-brief-doc');
     const doc = page.locator('.s-brief-doc');
-    await expect(page.locator('.k-question')).toBeVisible();
-    const asked = (await page.locator('.k-question').first().innerText()).slice(0, 30);
-    await expect(page.locator('.s-fm-node')).toHaveCount(2);   // Home and Courses
+    const ask = page.locator('.k-ask__q');   // the open question: one at a time, and none while Studio reads an answer
+    await expect(ask).toBeVisible();
+    const asked = (await ask.innerText()).slice(0, 30);
+    const pages = page.locator('.s-fm-node:not([data-state="ghost"])');   // the pages: what a question proposes is drawn dashed, and is not one yet
+    await expect(pages).toHaveCount(2);   // Home and Courses
     await expect(doc.locator('.k-briefpiece[data-line^="page-"]')).toHaveCount(2);
     await page.keyboard.press('Escape');
     await input(page).fill('Degree show, Research');   // the pages it asked about
     await input(page).press('Enter');
-    await expect(thread(page).locator('.k-answered, .k-msg--you').filter({ hasText: 'Degree show, Research' }).first()).toBeVisible();
-    await expect(page.locator('.k-question')).not.toContainText(asked, { timeout: 15_000 });   // the next question
+    await expect(thread(page).locator('.k-trail__chip').filter({ hasText: 'Degree show, Research' })).toBeVisible();   // what was said stays in sight as a chip
+    await expect.poll(async () => { const now = await ask.allInnerTexts(); return now.length === 1 && !now[0].startsWith(asked); }, { timeout: 15_000 }).toBe(true);   // the next question
+    // the mock's website interview asks the pages again, a multi: its tiles are checkboxes, the pages it proposes are on, and the map draws them dashed
+    await expect(page.locator('.k-tiles[data-multi] .k-tile')).toHaveCount(4);
+    await expect(page.locator('.k-tile[data-on]')).toHaveCount(3);
+    await expect(page.locator('.k-answer-send')).toContainText('About, Services, Contact');
+    await expect(page.locator('.s-fm-node[data-state="ghost"]')).toHaveCount(3);
     // what Studio wrote is in the brief, as sentences about the two pages, and on the map, as two more nodes under Home
     await expect(doc.locator('.k-briefpiece[data-line="page-degreeShow"] .k-mention')).toHaveText('Degree show');
     await expect(doc.locator('.k-briefpiece[data-line="page-research"] .k-mention')).toHaveText('Research');
     await expect(doc.locator('.k-briefpiece[data-line^="page-"]')).toHaveCount(4);
-    await expect(page.locator('.s-fm-node')).toHaveCount(4);
+    await expect(pages).toHaveCount(4);
     for (const id of ['degreeShow', 'research']) await expect(node(page, id)).toBeVisible();
     const home = await node(page, 'home').boundingBox(), added = await node(page, 'degreeShow').boundingBox();
     expect(home!.y + home!.height).toBeLessThan(added!.y);
@@ -1667,11 +1675,11 @@ test.describe('screenshots', () => {
   test('brief', async ({ page, request, artifact }) => {
     await scenario(request, NORTH, 'DRAFTING');
     await open(page, NORTH, '', '.s-brief-doc');
-    await expect(page.locator('.k-question')).toBeVisible();
+    await expect(page.locator('.k-ask__q')).toBeVisible();
     await expect(node(page, 'home')).toBeVisible();
     await settled(page);
     await shot(page, 'site-brief');
-    await artifact('interview-v2');
+    await artifact('interview-v3');
     expect(await fits(page)).toBe(true);
   });
 
@@ -1759,7 +1767,7 @@ test.describe('Technical', () => {
 test.describe('answer previews on a website', () => {
   // the mock is one copy per server: leave Marrow & Grain as the other specs find it (the whole interview), not partway
   test.afterAll(async ({ request }) => { await scenario(request, MARROW, 'DRAFTING'); });
-  const option = (page: Page, i: number) => page.locator('.s-thread .k-question .k-option').nth(i);
+  const option = (page: Page, i: number) => page.locator('.s-thread .k-ask .k-tile').nth(i);   // "Decide for me" is the row under the tiles, not one of them
   const ghosts = (page: Page) => page.locator('.s-fm [data-state="ghost"]');
 
   for (const [w, h] of [[1440, 900], [1280, 800]] as const) test(`DRAFTING reads like an interview partway; pointing at an answer previews the pages it adds as dashed nodes on the tree, wholly in the map (${w}), leaving clears them, and picking makes them real`, async ({ page, request }) => {
@@ -1844,7 +1852,7 @@ test.describe('answer previews on a website', () => {
     await expect(node(page, 'visit')).toHaveCount(0);
     await page.waitForTimeout(200);
     expect(await placed()).toEqual(before);
-    await page.locator('.s-thread .k-question__title').hover();
+    await page.locator('.s-thread .k-ask__q').hover();
     await expect(ghosts(page)).toHaveCount(0);
     await expect(node(page, 'wholesale')).toHaveCount(0);
     await expect(page.locator('.s-brief-doc .s-brief-ghost')).toHaveCount(0);
