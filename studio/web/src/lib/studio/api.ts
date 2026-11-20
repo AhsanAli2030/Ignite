@@ -409,8 +409,13 @@ export function useApproveBrief(slug: string) {
   return useMutation({
     mutationFn: () => once(`approve-brief:${slug}`, () => call<{ brief: BriefVersion; job: Job }>(`/projects/${slug}/brief/approve`, { method: 'POST' })),
     onSuccess: () => { qc.invalidateQueries({ queryKey: ['studio'] }); },
-    // 409: the brief changed under the approval. Read it again, so the person sees what changed before approving again
-    onError: (e) => { if (e instanceof StudioError && e.status === 409) qc.invalidateQueries({ queryKey: ['studio'] }); },
+    // 409: the brief changed under the approval. Read it again, so the person sees what changed before approving again. A first read of the brief that is still on
+    // its way was asked for before the approval was refused, and an invalidation does not ask again for a read that has not landed once: it is dropped first, so the
+    // brief that is shown is the brief as it is now.
+    onError: (e) => {
+      if (!(e instanceof StudioError && e.status === 409)) return;
+      void qc.cancelQueries({ queryKey: keys.brief(slug) }).finally(() => qc.invalidateQueries({ queryKey: ['studio'] }));
+    },
   });
 }
 
