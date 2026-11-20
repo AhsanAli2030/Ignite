@@ -176,7 +176,7 @@ export function studioPoint(post: (type: string, fields?: Record<string, unknown
     const out: Element[] = [], R = [r[0] - 1, r[1] - 1, r[0] + r[2] + 1, r[1] + r[3] + 1];
     const walk = (p: Element) => {
       for (const c of p.children) {
-        if (out.length >= 200 || cover(c) || GIVE_UP.test(c.tagName)) continue;
+        if (out.length >= 200 || cover(c) || GIVE_UP.test(c.tagName) || getComputedStyle(c).visibility === 'hidden') continue;   // (a hidden part is not outlined, counted or made the box's element: `drawn` says the same of what `inside` names)
         const b = box(c);
         if (!b) continue;
         if (wholly(b, r)) out.push(c);

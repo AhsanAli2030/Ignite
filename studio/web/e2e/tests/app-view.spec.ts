@@ -186,6 +186,39 @@ test.describe('the App view', () => {
     expect(body.notes[1].target.inside).toEqual(['pages/today/content/2', 'pages/today/content/3']);
   });
 
+  test('comment mode: a box does not catch a part that is kept hidden (`visibility: hidden`): it is not the box’s element, and it is not counted', async ({ page, request }) => {
+    test.setTimeout(60_000);
+    const sent = posts(page);
+    await scenario(request, 'LIVE');
+    await open(page);
+    const side = (await app(page).locator('.side').first().boundingBox())!;
+    // a dropdown kept in the page and not shown (Tailwind `invisible`), first in the document and inside the box: caught first, it would be the box's element
+    const ghost = await app(page).locator('body').evaluate((b) => {
+      const r = document.querySelector('.side')!.getBoundingClientRect(), g = document.createElement('div');
+      g.setAttribute('role', 'menu'); g.setAttribute('aria-label', 'Ghost');
+      g.style.cssText = `position:fixed;left:${r.left + 4}px;top:${r.top + 4}px;width:30px;height:30px;visibility:hidden`;
+      b.prepend(g);
+      return b.querySelectorAll('*').length;
+    });
+    expect(ghost).toBeGreaterThan(1);
+    await page.getByRole('button', { name: 'Point at something' }).click();
+    await page.mouse.move(side.x - 6, side.y - 6);
+    await page.mouse.down();
+    await page.mouse.move(side.x + side.width / 2, side.y + side.height / 2, { steps: 6 });
+    await page.mouse.move(side.x + side.width + 6, side.y + side.height + 6, { steps: 6 });
+    await page.mouse.up();
+    const note = page.getByRole('dialog', { name: /^Note \d on Area · 1 element$/ });   // the column of the two side cards is the one element in the box: the hidden menu is not counted
+    await expect(note).toBeVisible();
+    await note.getByRole('textbox').fill('Tidier');
+    await note.getByRole('button', { name: 'Send now' }).click();
+    await expect.poll(() => sent.some((x) => x.url === '/projects/harbour/changes')).toBe(true);
+    const body = sent.find((x) => x.url === '/projects/harbour/changes')!.body as { notes: { target: { area?: number[]; element?: { name?: string; role?: string }; inside?: string[] } }[] };
+    expect(body.notes[0].target.area).toHaveLength(4);
+    expect(body.notes[0].target.element?.name, 'the hidden menu is not what the box is measured from').not.toBe('Ghost');
+    expect(body.notes[0].target.element?.role).not.toBe('menu');
+    expect(body.notes[0].target.inside).toEqual(['pages/today/content/2', 'pages/today/content/3']);
+  });
+
   test('comment mode: a container reached from a pick by its crumb says what it holds too', async ({ page, request }) => {
     test.setTimeout(60_000);
     const sent = posts(page);
