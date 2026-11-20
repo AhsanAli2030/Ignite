@@ -5,16 +5,16 @@ import { useRef, useState } from 'react';
 import { answerText, type AskControl } from 'studio-shared';
 import { AnswerSend, pressed } from '@/components/kiln/answer';
 import { Dial, type DialHandle } from '@/components/kiln/dial';
-import { lower, useKeys, usePreview, type Ctl } from './shared';
+import { leaveAs, leftAs, lower, useKeys, usePreview, type Ctl } from './shared';
 
 export function Scale({ line, control, locked, enter, answer, preview, root, answered }: Ctl) {
   const n = line.options.length;
-  const [stop, setStop] = useState(() => Math.max(0, line.at.indexOf(control.kind === 'scale' ? control.at : 0)));
+  const [stop, setStop] = useState(() => leftAs<number>(line.id) ?? Math.max(0, line.at.indexOf(control.kind === 'scale' ? control.at : 0)));
   const [swap, setSwap] = useState(false);   // the read-out changes with a fade, unless a key moved the thumb
   const dial = useRef<DialHandle>(null);
   usePreview(preview, locked, answered, [stop]);
   // a thumb that is being dragged when the answer goes ends where it is, so the read-out stays what was sent
-  const send = (from: HTMLElement | null) => { dial.current?.drop(); answer({ text: answerText(control, line.options, { option: stop }) ?? line.options[stop], pick: { option: stop }, from }); };
+  const send = (from: HTMLElement | null) => { dial.current?.drop(); leaveAs(line.id, stop); answer({ text: answerText(control, line.options, { option: stop }) ?? line.options[stop], pick: { option: stop }, from }); };
   useKeys(root, locked ? null : (e) => {
     const k = +e.key;
     if (k >= 1 && k <= n) { dial.current?.set(k - 1, false); return true; }
@@ -50,8 +50,9 @@ export function Count({ line, control, locked, enter, answer, root }: Ctl) {
   const count = Math.round((max - min) / step) + 1;
   const idx = (v: number) => Math.max(0, Math.min(count - 1, Math.round((v - min) / step)));
   const val = (k: number) => tidy(min + k * step), frac = (v: number) => (v - min) / (max - min);
-  const [stop, setStop] = useState(() => idx(value));
-  const [typed, setTyped] = useState<string | null>(null);   // what was typed in the read-out; null: it shows the stop
+  const was = leftAs<{ stop: number; typed: string | null }>(line.id);
+  const [stop, setStop] = useState(() => was?.stop ?? idx(value));
+  const [typed, setTyped] = useState<string | null>(() => was?.typed ?? null);   // what was typed in the read-out; null: it shows the stop
   const dial = useRef<DialHandle>(null);
   const shown = typed ?? String(val(stop));
   const bad = typed !== null && !readable(typed);   // empty, or not a number: there is nothing to send
@@ -60,6 +61,7 @@ export function Count({ line, control, locked, enter, answer, root }: Ctl) {
   const send = (from: HTMLElement | null) => {
     if (bad) return;
     dial.current?.drop();
+    leaveAs(line.id, { stop, typed });
     answer({ text, pick: n >= min && n <= max ? { value: n } : null, from });   // out of range: the words only, nothing is applied
   };
   useKeys(root, locked ? null : (e) => { if (e.key === 'Enter') { send(null); return true; } });

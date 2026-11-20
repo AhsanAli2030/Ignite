@@ -5,8 +5,8 @@
  * Kiln's tiles, dial and starters (components/kiln/answer.tsx, dial.tsx). Indexes here are into `line.options` (the answers as the page lists them, "Decide for me"
  * last where it is offered on a choice and on words); the host maps them to the message's own.
  */
-import { useLayoutEffect, useRef, type ComponentType } from 'react';
-import type { AskKind, PickOf } from 'studio-shared';
+import { useLayoutEffect, useRef, useState, type ComponentType } from 'react';
+import { isDecide, type AskKind, type PickOf } from 'studio-shared';
 import type { Line } from '../line';
 import { Multi, Pick, Words } from './pick';
 import { Count, Scale } from './scale';
@@ -25,7 +25,8 @@ type Props = {
   sent: PickOf | null;
   /** The control rises in (a question that just arrived). */
   enter: boolean;
-  onAnswer: (a: Sent) => void;
+  /** Sends it. Resolves whether Studio read it: false for a turn that failed or was refused, and the control opens again. One that returns nothing (a specimen) locks the control itself, by `locked`. */
+  onAnswer: (a: Sent) => Promise<boolean> | void;
   /** The options whose effects the brief and the map should ghost (null or empty: none). */
   onPreview: (on: number[] | null) => void;
 };
@@ -44,11 +45,21 @@ function Question({ line, control, locked, sent, enter, onAnswer, onPreview }: P
   // second key or press would be a second answer. So this is set at once, and cleared only when the host unlocks the control again (a turn that failed).
   const done = useRef(false);
   useLayoutEffect(() => { if (!locked) done.current = false; }, [locked]);   // a layout effect: before the control's own effects of the same commit read it
+  // What was sent from here, from the moment it was: the host's own lock comes a commit later, and much later when the answer waits behind something Studio is still
+  // doing (the tail of the turn that asked this, an edit being read). All that time the control is locked and shows what will be sent: tiles that still tick after Send
+  // would show one answer and send another. A turn that was not read gives it back.
+  const [mine, setMine] = useState<Sent | null>(null);
   const answer = (a: Sent) => {
     if (locked || done.current) return;
     done.current = true;
-    onAnswer(a);
+    const back = () => { done.current = false; setMine(null); };
+    const read = onAnswer(a);
+    if (!read) return;
+    setMine(a);
+    void read.then((ok) => { if (!ok) back(); }, back);
   };
+  const decide = line.options.findIndex(isDecide);
+  const shown = sent ?? (mine ? mine.pick ?? (isDecide(mine.text) && decide >= 0 ? { option: decide } : null) : null);
   // `k-ask__control` is `display: contents`: the control's pieces stay children of the question's column, and this is the element the keys are found by
-  return <div ref={root} className="k-ask__control"><View line={line} control={control} locked={locked} sent={sent} enter={enter} answer={answer} preview={onPreview} root={root} answered={done} /></div>;
+  return <div ref={root} className="k-ask__control"><View line={line} control={control} locked={locked || !!mine} sent={shown} enter={enter} answer={answer} preview={onPreview} root={root} answered={done} /></div>;
 }

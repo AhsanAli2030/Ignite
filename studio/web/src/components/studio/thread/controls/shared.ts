@@ -21,6 +21,14 @@ export type Ctl = {
   answered: RefObject<boolean>;
 };
 
+/**
+ * What the person had set on a question's control when they sent it (the ticks, the stop, the number), by the question's id. While Studio reads, the wait takes the
+ * question's place; a turn that fails draws the question again, and it comes back as they left it, not as Studio first proposed it: Send pressed again sends what they chose.
+ */
+const left = new Map<string, unknown>();
+export const leftAs = <T,>(id: string) => left.get(id) as T | undefined;
+export const leaveAs = (id: string, state: unknown) => { left.set(id, state); };
+
 /** What the person types in: the keys are theirs. A `contenteditable="false"` is not one. */
 const TYPING = 'input, textarea, select, [contenteditable]:not([contenteditable="false"])';
 /** What a key does on its own: Enter presses a button or follows a link, so from one outside the control it is that element's. */

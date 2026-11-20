@@ -11,7 +11,7 @@ const LIVE = '.k-step[data-s="live"], .k-msg__think[data-state="live"], .k-chang
 /**
  * The conversation's scroll (`.s-thread`), newest at the bottom. It follows what is added (a message, a streamed word) and
  * keeps the bottom in view when it gets shorter (the composer grows a chip or a line) while the person is at the bottom, and
- * leaves them where they are once they scroll up. An open question taller than the rail is shown from its top, not from its end. `answers` is the open question:
+ * leaves them where they are once they scroll up. An open question that, with what follows it, is more than the rail holds is shown from its top, not from its end. `answers` is the open question:
  * 1–N pick an answer (not while typing), and `locked` stops the keys while Studio writes the choice down.
  */
 export function Thread({ children, answers }: { children?: ReactNode; answers?: { count: number; locked?: boolean; onPick: (i: number) => void } }) {
@@ -22,8 +22,10 @@ export function Thread({ children, answers }: { children?: ReactNode; answers?: 
   useEffect(() => {
     const t = el.current;
     if (!t) return;
-    // Where the conversation rests: its end. But an open question taller than the rail rests at its own top, so its words are read before its answers
-    // (the answers and the send button are a scroll below, and Enter sends from anywhere). `said`: the question the rail last came to rest on.
+    // Where the conversation rests: its end. But when the open question and what follows it (its answers, a card under them) are more than the rail holds, it rests
+    // at the question's top: the words are read before the answers, and whatever does not fit is a scroll below (Enter sends from anywhere). Of a question and the
+    // card that says the brief is ready, when both do not fit, the question is the one in view: the brief's own header and the character say it is ready too.
+    // `said`: the question the rail last came to rest on.
     let said: string | null = null;
     const rest = () => {
       const q = t.querySelector<HTMLElement>('.k-ask__q'), ask = q?.closest<HTMLElement>('.k-ask') ?? null, end = t.scrollHeight - t.clientHeight;

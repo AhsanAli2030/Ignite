@@ -4,7 +4,7 @@
 import { useState } from 'react';
 import { answerText, DECIDE, isDecide } from 'studio-shared';
 import { AnswerSend, AskDecide, pressed, Starters, Tiles } from '@/components/kiln/answer';
-import { useKeys, usePreview, type Ctl } from './shared';
+import { leaveAs, leftAs, useKeys, usePreview, type Ctl } from './shared';
 
 /** The most letters the send button of a pick-several says whole (about two lines of the rail): a longer answer is said as how many are ticked. */
 const SEND_FITS = 56;
@@ -38,14 +38,14 @@ export function Pick({ line, control, locked, sent, enter, answer, preview, root
 export function Multi({ line, control, locked, sent, enter, answer, preview, root, answered }: Ctl) {
   const n = line.options.length;
   const proposed = control.kind === 'multi' ? control.on : [];
-  const [on, setOn] = useState(() => line.options.flatMap((_, i) => (proposed.includes(line.at[i]) ? [i] : [])));
+  const [on, setOn] = useState(() => leftAs<number[]>(line.id) ?? line.options.flatMap((_, i) => (proposed.includes(line.at[i]) ? [i] : [])));
   const [peek, setPeek] = useState<number | null>(null);
   const [quick, setQuick] = useState(false);   // the last thing was a key: nothing animates
   // what the answer would write: every option that is on, and the one under the pointer. A toggle takes the pointer's ghost back, so it shows or hides at once.
   usePreview(preview, locked, answered, [...on, ...(peek === null || on.includes(peek) ? [] : [peek])].sort((a, b) => a - b));
   const toggle = (i: number, byKey: boolean) => { setQuick(byKey); setPeek(null); setOn((o) => (o.includes(i) ? o.filter((x) => x !== i) : [...o, i])); };
   const picks = [...on].sort((a, b) => a - b), text = answerText(control, line.options, { options: picks }) ?? '';
-  const send = (from: HTMLElement | null) => { setQuick(!from); answer({ text, pick: { options: picks }, from }); };
+  const send = (from: HTMLElement | null) => { setQuick(!from); leaveAs(line.id, picks); answer({ text, pick: { options: picks }, from }); };
   useKeys(root, locked ? null : (e) => {
     const k = +e.key;
     if (k >= 1 && k <= n) { toggle(k - 1, true); return true; }

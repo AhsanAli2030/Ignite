@@ -176,6 +176,21 @@ describe('a pick, by the control’s places and by the message’s own suggestio
   });
 });
 
+describe('lineOf: "Decide for me" is the last answer, wherever the interviewer put it', () => {
+  const m = { id: 'q', text: 'Which one?', suggestions: ['Decide for me', 'By the hour', 'By the day'], details: [null, 'Rounded up', null], effects: [null, [{ path: 'rules.-', value: { text: 'Hourly' } }], null], control: { kind: 'choice' } };
+  test('the answers come first, in their order, and keep their own second lines and effects', () => {
+    const l = lineOf(m);
+    expect(l.options).toEqual(['By the hour', 'By the day', 'Decide for me']);
+    expect(l.at).toEqual([1, 2, 0]);
+    expect(l.details).toEqual(['Rounded up', null, null]);
+    expect(l.effects[0]).toEqual([{ path: 'rules.-', value: { text: 'Hourly' } }]);
+    expect(messagePick({ option: 0 }, l)).toEqual({ option: 1 });   // a pick of the first tile is the message's second suggestion
+  });
+  test('a second one is not listed', () => {
+    expect(lineOf({ ...m, suggestions: ['A', 'Decide for me', 'B', 'Decide for me'], details: null, effects: null }).options).toEqual(['A', 'B', 'Decide for me']);
+  });
+});
+
 describe('piecesOf: every piece a patch writes', () => {
   const before = { screens: [{ key: 'today', title: 'Today' }], rules: [{ text: 'A physio is never booked twice' }] };
   test('a piece set whole is that one piece', () => {

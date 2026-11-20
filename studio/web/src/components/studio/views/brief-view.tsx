@@ -188,6 +188,23 @@ function briefPlace(m: Made, site: boolean): Element | null {
   return null;
 }
 
+/**
+ * The sentence of the brief that tells a piece Studio wrote, to show it to someone who asked for it: what names it (`briefPlace`), else, for a piece with no name of
+ * its own in the brief (a rule, a notice, a report, a journey), the sentence of its group that holds its words; else where `briefPlace` would land a spark.
+ */
+function toldAt(m: Made, site: boolean): Element | null {
+  const doc = document.querySelector('.s-brief-doc');
+  if (!doc) return null;
+  const words = m.name.trim().replace(/[.?!]+$/, '').toLowerCase();
+  if (!m.about && words) {
+    for (const g of GROUP_OF[m.path.split('.')[0]] ?? []) {
+      const hit = [...doc.querySelectorAll(`[data-group="${g}"] .k-briefpiece`)].find((p) => p.textContent?.toLowerCase().includes(words));
+      if (hit) return hit;
+    }
+  }
+  return briefPlace(m, site);
+}
+
 /** The live dot of what hides a pane: its rail, its tab in the panel's head, or the frame's tab on a phone. Where none shows a dot (it comes with the heat), the tab itself. */
 function dotOf(pane: 'Brief' | 'Map'): Element | null {
   const root = document.querySelector('.s-brief-panel');
@@ -393,6 +410,25 @@ export default function BriefView({ slug }: { slug: string; view: View }) {
   }, [iv.turn]);
 
   /* ---- linked both ways: what one side names, the other lights. Lighting adds classes only: it never moves the caret or scrolls ---- */
+  // A row of what an answer became was pressed in the rail (`iv.spot`): the place in the brief that tells that piece comes into view and is lit for a moment. A frame
+  // later, so a pane that has just come forward (a phone's tab, another view) has its size. The light is this effect's own: the pointer's (`litDoc`) is not touched.
+  const spot = iv.spot, sawSpot = iv.shown;
+  const flashed = useRef<{ el: Element; t: number } | null>(null);
+  useEffect(() => {
+    if (!spot) return;
+    const raf = requestAnimationFrame(() => {
+      sawSpot();
+      const place = toldAt(spot, site), el = place?.matches('.k-briefpiece') ? place.querySelector('.k-briefpiece__text') ?? place : place;
+      if (!el) return;
+      el.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+      if (flashed.current) { clearTimeout(flashed.current.t); flashed.current.el.classList.remove('is-lit'); }
+      el.classList.add('is-lit');
+      flashed.current = { el, t: window.setTimeout(() => { el.classList.remove('is-lit'); flashed.current = null; }, 1800) };
+    });
+    return () => cancelAnimationFrame(raf);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `sawSpot` is the host's setter under a new arrow each render
+  }, [spot, site]);
+  useEffect(() => () => { if (flashed.current) { clearTimeout(flashed.current.t); flashed.current.el.classList.remove('is-lit'); } }, []);
   const docLit = useRef<Element[]>([]);
   const quiet = useRef(false);   // the map lit from the brief: its own onLight is not the pointer's
   const lastKeys = useRef('');

@@ -56,7 +56,9 @@ function pieces(text: string, lead: string[] | null | undefined): { text: string
 
 export const lineOf = (m: Pick<Message, 'id' | 'text' | 'suggestions'> & { label?: string | null; about?: string | null; effects?: unknown; lead?: string[] | null; details?: (string | null)[] | null; control?: unknown; focus?: string | null }): Line => {
   const fx = readEffects(m.effects, m.suggestions.length);   // a stored value that does not read is no preview, not a broken thread
-  const at = m.suggestions.flatMap((s, i) => (NOT_ANSWERS.has(s) ? [] : [i]));
+  // the answers in the order they were given, and a "Decide for me" last wherever it was put (and only one): the controls read everything before it as the answers
+  const listed = m.suggestions.flatMap((s, i) => (NOT_ANSWERS.has(s) ? [] : [i]));
+  const at = [...listed.filter((i) => !isDecide(m.suggestions[i])), ...listed.filter((i) => isDecide(m.suggestions[i])).slice(0, 1)];
   const options = at.map((i) => m.suggestions[i]), effects = at.map((i) => fx?.[i] ?? null), details = at.map((i) => m.details?.[i] ?? null);
   // a message whose only suggestions are not answers (the old "Review the brief") is a line, not a question: unless its control needs none
   let control = controlOf({ control: m.control, suggestions: m.suggestions });

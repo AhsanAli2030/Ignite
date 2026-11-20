@@ -113,6 +113,10 @@ export function useInterviewHost(slug: string, p: Project | undefined, giveBack:
   const [preview, setPreview] = useState<{ id: string; on: number[] } | null>(null);
   /** How many pieces each answer became (by the id of the question it answered): this page's own count of the turns it has read, never stored. */
   const [pieces, setPieces] = useState<Record<string, number>>({});
+  // answers sent and not yet being read: each waits behind what Studio is doing (the tail of the turn that asked the question, an edit being read)
+  const [queued, setQueued] = useState(0);
+  // a row of what an answer became was pressed: the Brief shows where that piece is told, once (`shown`)
+  const [spot, setSpot] = useState<Made | null>(null);
   const [thought, setThought] = useState<Thought | null>(null);
   /** This page's own turn has ended, and the project has not yet said it is quiet: what it says of Studio reading is the tail of that turn (the previews), not a run to follow. */
   const [spent, setSpent] = useState(false);
@@ -192,7 +196,7 @@ export function useInterviewHost(slug: string, p: Project | undefined, giveBack:
     const fold = own ? window.setTimeout(() => setTurn((t) => t && { ...t, folded: true }), 160) : 0;   // the pick shows, then steps back
     const site = latest.current.kind === 'SITE';
     let brief: Brief | SiteBrief | null = qc.getQueryData<{ data: Brief | SiteBrief }>(keys.brief(slug))?.data ?? null;
-    let ok = true, unsaved = false, seen = 0, why: unknown, said = '';
+    let ok = true, unsaved = false, seen = 0, why: unknown, said = '', askedId: string | null = null;
     try {
       for (let r = await stream.next(); !r.done; r = await stream.next()) {
         const e = r.value;
@@ -211,6 +215,7 @@ export function useInterviewHost(slug: string, p: Project | undefined, giveBack:
         else if (e.type === 'question.delta') { const secs = spoke(); setTurn((t) => t && { ...t, folded: true, said: t.said + e.text, secs: t.secs ?? secs }); }
         else if (e.type === 'question.done') {
           const secs = spoke();
+          askedId = e.id;
           // with its pieces the question is `text` and what streamed was said before it; without, what streamed is the question
           setTurn((t) => t && { ...t, folded: true, secs: t.secs ?? secs, asked: lineOf({ id: e.id, text: e.text ?? t.said, lead: e.lead, details: e.details, suggestions: e.suggestions, label: e.label, about: e.about, control: e.control, focus: e.focus }) });
           const n = made;
@@ -234,6 +239,10 @@ export function useInterviewHost(slug: string, p: Project | undefined, giveBack:
     const dropped = !ok && own && why instanceof StreamDropped;
     if (!ok && own && !dropped) toast.error(unsaved ? BRIEF_UNSAVED : said || actionFailed(why, INTERVIEW_READ_FAILED));   // unsaved: what was shown live is taken back when the brief is read again below
     await Promise.all([keys.messages(slug), keys.brief(slug), keys.project(slug)].map((k) => qc.invalidateQueries({ queryKey: k })));
+    // The previews' own read of the conversation (`keepEffects`) can take the place of that one while it is in flight, and then the wait above is over before anything has
+    // landed. The turn does not end until the conversation holds the question it asked: else the question leaves the rail for a moment, and an answer sent in that
+    // moment does not know its question and goes without its pick. A read already in flight is waited for, not started again.
+    for (let i = 0; askedId && i < 3 && !qc.getQueryData<Message[]>(keys.messages(slug))?.some((m) => m.id === askedId); i++) await qc.refetchQueries({ queryKey: keys.messages(slug) }, { cancelRefetch: false });
     if (dropped) {
       // the answer is saved, so the words are not put back when Studio read it (its question, a new one, is the conversation's last message) or is still reading it (the page follows
       // the run); only when the run is gone with no question was the answer lost with it
@@ -248,15 +257,52 @@ export function useInterviewHost(slug: string, p: Project | undefined, giveBack:
     return ok;
   };
 
+  /**
+   * This page's own turn, read to its end even when its stream is cut under the page (a proxy, a laptop that slept): the server's run goes on, and its own stream says
+   * everything from the start (to its request and to its followers alike, in one order), so it is read from where this one stopped. The rows that landed stay, the wait and
+   * the play go on, nothing is shown twice. When that stream has nothing more to say (the run is gone), cannot be had, or does not begin with what this page read (it is
+   * another run), the cut is the turn's, and `read` decides what it meant.
+   */
+  const resumed = async function* (own: AsyncGenerator<InterviewEvent>): AsyncGenerator<InterviewEvent> {
+    const had: string[] = [];   // what this page has read of the run, as it was said
+    try {
+      for await (const e of own) { had.push(JSON.stringify(e)); yield e; }
+      return;
+    } catch (e) {
+      if (!(e instanceof StreamDropped)) throw e;
+    }
+    // the network may be away for a moment yet: the run's stream is tried three times over a few seconds, and each time it says everything from the start again
+    for (let tries = 0; ; tries++) {
+      const before = had.length;
+      let at = 0, over = false, other = false;
+      try {
+        for await (const e of followInterview(slug)) {
+          const said = JSON.stringify(e);
+          if (at < had.length) { if (said !== had[at]) { other = true; break; } }   // not the run this page was reading: it is not picked up half-way
+          else { had.push(said); yield e; }
+          at++;
+        }
+        over = true;
+      } catch { /* it could not be opened, or was cut too: tried again below */ }
+      if (other || (over && had.length === before)) throw new StreamDropped();   // another run, or nothing more of this one: the cut is the turn's
+      if (over) return;
+      if (tries >= 2) throw new StreamDropped();
+      await new Promise((r) => setTimeout(r, 700 * (tries + 1)));
+    }
+  };
+
   /** The page's own answer: sent to Studio, and read as it comes. A pick goes with it only when the words are what that pick says (`answerText`): else they are read as typed. */
-  const run = async (text: string, pick: PickOf | undefined, sent: Turn['sent']) => {
+  const run = async (text: string, pick: PickOf | undefined, sent: Turn['sent'], of?: string) => {
+    // made on a control, for the question it was drawn for: once that question is no longer the open one (words sent before it were read as its answer) it answers nothing,
+    // and is not sent on as words to a question it was never about
+    if (of && now().last?.id !== of) return false;
     if (following.current) {   // Studio is reading another run here, which the server would refuse this for (409): say so without disturbing what is shown
       toast.error(STUDIO_BUSY);
       return false;
     }
     const from = now().last, said = from?.control && pick ? pick : undefined;   // the question open now: this may have waited behind the turn that asked it
     const sure = from && said && answerText(from.control!, from.suggestions, said) === text ? said : undefined;
-    return read(sendAnswer(slug, text, sure && from ? { pick: { message: from.id, ...sure } } : {}), { you: text, pick: sure, from, sent, task: 'Reading your answer' });
+    return read(resumed(sendAnswer(slug, text, sure && from ? { pick: { message: from.id, ...sure } } : {})), { you: text, pick: sure, from, sent, task: 'Reading your answer' });
   };
 
   /**
@@ -347,14 +393,25 @@ export function useInterviewHost(slug: string, p: Project | undefined, giveBack:
     ghost: ghost?.length ? ghost : null,
     /** How many pieces each answer became, by the id of the question it answered: what the trail keeps of a turn this page has read. */
     pieces,
+    /** The piece whose row was pressed in the rail, until the Brief has shown where it is told (`shown`). */
+    spot,
+    show: setSpot,
+    shown: () => setSpot(null),
     /** The question being answered or waiting: words for "after this one" wait until it changes. */
     asking: waiting?.control ? waiting.id : null,
     answering,
     /**
      * The person's answer to Studio, after any turn under way. Resolves true when Studio read it. `pick`: what it is a pick of, by the question's own suggestions (sent only when `text` is
      * `answerText` of it); none for typed words and "Decide for me". `from`: the control that was pressed (null for a key): where the answer was sent from, measured now.
+     * `of`: the question whose control made it (its id): it is dropped, resolving false, when that question is no longer the open one by the time it is read.
      */
-    ask: (text: string, pick?: PickOf, from?: HTMLElement | null) => { const sent = from ? middleOf(from) : null; return queue(() => run(text, pick, sent)); },
+    ask: (text: string, pick?: PickOf, from?: HTMLElement | null, of?: string) => {
+      const sent = from ? middleOf(from) : null;
+      setQueued((n) => n + 1);
+      return queue(() => { setQueued((n) => n - 1); return run(text, pick, sent, of); });
+    },
+    /** An answer has been sent and Studio has not started to read it: the open question is spoken for, and takes no other. */
+    spoken: queued > 0,
     /** Words the person wrote into the brief (`target`: the piece they pointed at), after any turn under way: not an answer, so the open question stays open. Resolves how it ended (read-edit.ts `EditOutcome`: `unsent` is for words that never reached Studio). */
     edit: (text: string, target?: Target): Promise<EditOutcome> => {
       let out: EditOutcome = 'failed';
@@ -412,8 +469,8 @@ const agreed = (line: Line | null | undefined, a: string) => {
 const findAbove = () => Array.from(document.querySelectorAll<HTMLElement>('.s-thread .k-trail__first, .s-thread .k-trail'));
 
 /** The interview's part of the thread. */
-export function Interview({ project: p, setView }: { project: Project | undefined; setView: (v: View) => void }) {
-  const { slug, thread, turn: t, answering, ask, setPreview, read, away, waitTask, pieces } = useInterview();
+export function Interview({ project: p, setView, onShow }: { project: Project | undefined; setView: (v: View) => void; /** A piece is being shown in the Brief: where the Brief is behind a tab (a phone), it comes forward. */ onShow?: () => void }) {
+  const { slug, thread, turn: t, answering, ask, setPreview, read, away, waitTask, pieces, show, spoken } = useInterview();
   const approve = useApproveBrief(slug);
   // what the interview left undecided goes to the plan with the approval: the card says how much (the Brief's own read: no request of its own)
   const card = p?.status === 'DRAFTING' && p.briefReady, site = p?.kind === 'SITE';
@@ -440,6 +497,8 @@ export function Interview({ project: p, setView }: { project: Project | undefine
   const probing = away && !t && !!thread.last?.control;
   // Studio is reading the newest answer: its chip is hot; once the question is here it is cool, and keeps how many pieces it became
   const reading = (!!t && !t.asked) || (away && !t && !probing);
+  // for the moment before the question steps back, the answer being read is not in the trail yet: no chip is hot then (the last one there is an older answer's)
+  const joining = !!t && !!t.you && !!t.from && !t.folded;
   const rows = (t?.made ?? []).slice(0, ROWS).map((m) => ({ key: m.key, name: m.name, kind: m.kind, cool: cool.has(m.key) }));
   const waiting = streaming || (away && !t && !probing);   // the wait is what the rail shows
   const asking = !waiting && !!line && !p?.briefApproved && answering && !!line.control;
@@ -453,11 +512,18 @@ export function Interview({ project: p, setView }: { project: Project | undefine
   // the page's one polite live region: the wait once, then the question when it arrives (a region present at load says nothing)
   const said = waiting ? 'Studio is reading your answer' : asking ? line.text || line.lead.join(' ') : '';
   const live = <div className="k-sr" role="status">{said}</div>;
-  /** An answer from the open question: focus that is in it is kept in the rail (the controls lock, and a disabled button loses focus), then it is sent. */
+  /** An answer from the open question: focus that is in it is kept in the rail (the controls lock, and a disabled button loses focus), then it is sent. Resolves whether Studio read it. */
   const answer = (line: Line, a: Sent) => {
     const group = document.activeElement?.closest<HTMLElement>('.k-ask');
     if (group?.hasAttribute('tabindex')) group.focus({ preventScroll: true });
-    void ask(a.text, a.pick ? messagePick(a.pick, line) : undefined, a.from);
+    return ask(a.text, a.pick ? messagePick(a.pick, line) : undefined, a.from, line.id);
+  };
+  /** A row of what the answer became was pressed: the Brief comes forward and shows where that piece is told. */
+  const openMade = (key: string) => {
+    const m = t?.made.find((x) => x.key === key);
+    if (m) show(m);
+    setView('brief');
+    onShow?.();
   };
 
   if (read) {   // the conversation is not there yet, or could not be read: the thread says so (the person's own words are in the composer, untouched)
@@ -480,21 +546,21 @@ export function Interview({ project: p, setView }: { project: Project | undefine
             : <AnsweredFold full items={answered}>{thread.first && <YouMsg text={thread.first} />}</AnsweredFold>
           : thread.first && <YouMsg text={thread.first} />
         // while the interview goes on every answer stays in sight, as a chip: what a person said is never put away while they are still saying it
-        : (!!thread.first || answered.length > 0) && <Trail first={thread.first} items={answered.map((x, i) => ({ q: x.q, a: agreed(chipLine(x.id), x.a), hot: reading && i === answered.length - 1, n: pieces[x.id] }))} />}
+        : (!!thread.first || answered.length > 0) && <Trail first={thread.first} items={answered.map((x, i) => ({ q: x.q, a: agreed(chipLine(x.id), x.a), hot: reading && !joining && i === answered.length - 1, n: pieces[x.id] }))} />}
       {t?.folded && !t.from && t.you && <YouMsg text={t.you} />}
       {waiting
         // Studio is reading: what it is doing, in words that change only when it does something, and a row for each piece it writes
         ? (
           <Ask lead={[]} question="" focus={null} label="Your answer" carryRef={carry}>
             <AskThink task={t ? t.task : waitTask} />
-            <MadeRows rows={rows} more={Math.max(0, (t?.made.length ?? 0) - ROWS)} onOpen={() => setView('brief')} />
+            <MadeRows rows={rows} more={Math.max(0, (t?.made.length ?? 0) - ROWS)} onOpen={openMade} />
           </Ask>
         )
         : line && !p?.briefApproved && (answering && line.control
           ? (
             <Ask key={line.id} lead={[line.preface, ...line.lead].filter(Boolean)} question={line.text} focus={line.focus} enter={enter} carryRef={carry} take={line.control.kind !== 'words'}>
               <AnswerControl
-                line={line} locked={(!!t && !t.asked) || probing} sent={t && !t.asked ? shownPick(t, line) : null} enter={enter}
+                line={line} locked={(!!t && !t.asked) || probing || spoken} sent={t && !t.asked ? shownPick(t, line) : null} enter={enter}
                 onAnswer={(a: Sent) => answer(line, a)}
                 onPreview={(on) => setPreview(on?.length ? { id: line.id, on } : null)}
               />

@@ -5,7 +5,7 @@
  * for your own words, the one button that sends an answer, and the quiet "Decide for me" row. They hold no state: the control in thread/controls decides what
  * is on, picked and sent. `locked`: an answer is being read, nothing can be pressed. `quick`: the last thing was a key, so nothing animates. `enter`: rises in.
  */
-import type { CSSProperties, MouseEvent } from 'react';
+import { useEffect, useRef, type CSSProperties, type MouseEvent } from 'react';
 import { Icon } from './icon';
 
 /** The attributes that make a piece of the turn rise in, `i` pieces after the first (35ms each). */
@@ -17,6 +17,9 @@ export const pressed = (e: MouseEvent<HTMLElement>) => (e.detail ? e.currentTarg
 
 export type TileItem = { label: string; detail?: string | null };
 
+/** The tile the pointer rests on, when no event says so: a tile that was pressed is disabled while its answer is read, and a question drawn again arrives under a pointer that has not moved. */
+const resting = (group: Element) => { const i = [...group.querySelectorAll('.k-tile')].findIndex((t) => t.matches(':hover')); return i < 0 ? null : i; };
+
 /**
  * Tiles: a number key and a label, with an optional second line. `multi`: each is a checkbox (`on` lists the ones that are on). `cols`: two side by side (yes or no).
  * `picked`: the answer that was sent. `onPeek`: the tile under the pointer or focused (null: none).
@@ -25,10 +28,15 @@ export function Tiles({ items, label, multi, cols, on = [], picked = [], locked,
   items: TileItem[]; label: string; multi?: boolean; cols?: 2; on?: number[]; picked?: number[]; locked?: boolean; quick?: boolean; enter?: boolean;
   onPress: (i: number, e: MouseEvent<HTMLButtonElement>) => void; onPeek?: (i: number | null) => void;
 }) {
+  const group = useRef<HTMLDivElement>(null), peek = useRef(onPeek);
+  useEffect(() => { peek.current = onPeek; });
+  // open (again): the tile the pointer is already on is the one looked at. Nothing moved, so nothing said so.
+  useEffect(() => { const i = !locked && group.current ? resting(group.current) : null; if (i !== null) peek.current?.(i); }, [locked]);
   return (
     <div
-      className="k-tiles" role="group" aria-label={label} data-cols={cols} data-multi={multi ? '' : undefined} data-dense={items.length >= 5 ? '' : undefined} data-locked={locked ? '' : undefined} data-quick={quick ? '' : undefined} {...rise(enter, 2)}
-      onPointerLeave={() => onPeek?.(null)} onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) onPeek?.(null); }}
+      ref={group} className="k-tiles" role="group" aria-label={label} data-cols={cols} data-multi={multi ? '' : undefined} data-dense={items.length >= 5 ? '' : undefined} data-locked={locked ? '' : undefined} data-quick={quick ? '' : undefined} {...rise(enter, 2)}
+      // focus that leaves the tiles leaves the look with the pointer, when it is on one (a pressed tile loses focus as it is disabled, with the pointer still on it)
+      onPointerLeave={() => onPeek?.(null)} onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) onPeek?.(resting(e.currentTarget)); }}
     >
       {items.map((t, i) => (
         <button
