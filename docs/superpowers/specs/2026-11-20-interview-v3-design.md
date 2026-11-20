@@ -457,5 +457,5 @@ On 2026-11-20, with the backend under way, the person wrote: "you will not stop 
     - **The mock's own spec still read the interview from before controls** (four stored answers, five questions left). It reads the scripted interview.
     - **The sweep's two interview scenes never came up** (desktop and phone): they waited for the wrapper of the question part that is gone. They wait for the new part and stand beside the v3 design; the design screens are counted with `interview-v3.html`.
     - **One check of the new bad-states spec was a race**: a digit pressed at a `words` question, in the moment between the question showing and the composer taking the cursor. It waits for the cursor now and says what is true then (a digit is a digit in the composer; it picks no starter and sends nothing).
-    - Not the code's: a console `ERR_NAME_NOT_RESOLVED` in a plan-zoom test (passes when run again, six of six); and the tooltip check "a long page name and a long form name…" in the website spec, which failed once in one run and passes alone (sixteen of sixteen).
+    - Not the code's: a console `ERR_NAME_NOT_RESOLVED` in a plan-zoom test (passes when run again, six of six); and the tooltip check "a long page name and a long form name…" in the website spec, which failed once in one run and passes alone (eight of eight).
 
