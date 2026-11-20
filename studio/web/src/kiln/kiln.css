@@ -3116,7 +3116,10 @@ button.k-checklist__row:focus-visible, button.k-checklist__row.is-focus { outlin
    what Studio asks, and what an answer is about to make.
    Parts: .k-ask (__lead, __q, __think, __decide) · .k-tiles > .k-tile · .k-dial · .k-answer-send · .k-starters > .k-starter · .k-trail (__first, __chip) · .k-made (__row).
    Hooks: [data-on] a tile that is on · [data-picked] the answer that was sent · [data-locked] an answer is being read · [data-quick] the last thing
-   was a key (nothing animates) · [data-enter] rises in · [data-hot] Studio is reading it · [data-cool] written, cooling.
+   was a key (nothing animates) · [data-enter] rises in · [data-hot] Studio is reading it · [data-cool] written, cooling · [data-cols] two tiles side by side
+   · [data-multi] the tiles are checkboxes · [data-stop] a scale's read-out (a stop's words) · [data-swap] the read-out changes with a fade · [data-steps]
+   − and + beside the track · [data-edge] a mark at an end of the track · [data-held] the thumb is held · [data-blocked] there is nothing to send yet
+   · [data-touch] a spark touched the chip.
    ========================================================================================================================================================== */
 
 /* ---------- the turn ---------- */
@@ -3124,16 +3127,22 @@ button.k-checklist__row:focus-visible, button.k-checklist__row.is-focus { outlin
 .k-ask__lead { margin: 0; font: 400 15px/22px var(--font-sans); color: var(--text-secondary); text-wrap: pretty; }
 .k-ask__q { margin: 0; font: 600 28px/32px var(--font-sans); letter-spacing: -.022em; color: var(--ink); text-wrap: balance; overflow-wrap: break-word; }
 .k-ask__q em { font-style: normal; color: var(--ember-text); }
+.k-ask__control { display: contents; }   /* the control's pieces are the question's own children; this is the element the keys are found by */
+.k-ask[tabindex="-1"]:focus { outline: none; }   /* a question or the wait holds the rail's focus between one control and the next: it is not a control itself */
 .k-ask [data-enter] { animation: k-ask-rise var(--dur-enter) var(--ease-out) backwards; animation-delay: calc(var(--i, 0) * 35ms); }
 @keyframes k-ask-rise { from { opacity: 0; transform: translateY(6px); } }
 @keyframes k-ask-fade { from { opacity: 0; } }
 
 /* "Decide for me": a quiet row under the control, on a choice and on words */
-.k-ask__decide { display: inline-flex; align-items: center; align-self: flex-start; gap: 8px; height: 32px; padding: 0 10px 0 6px; margin: -8px 0 0 -6px; border: 0; border-radius: var(--radius-md); background: transparent; color: var(--text-muted); font: 400 14px/20px var(--font-sans); cursor: pointer; transition: background-color var(--dur-hover) ease, color var(--dur-hover) ease; }
+.k-ask__decide { display: inline-flex; align-items: center; align-self: flex-start; gap: 8px; height: 32px; padding: 0 10px 0 6px; margin: -8px 0 0 -6px; border: 0; border-radius: var(--radius-md); background: transparent; color: var(--text-muted); font: 400 14px/20px var(--font-sans); cursor: pointer; transition: background-color var(--dur-hover) ease, color var(--dur-hover) ease, opacity var(--dur-base) ease; }
 @media (hover: hover) and (pointer: fine) { .k-ask__decide:hover:not(:disabled) { background: var(--surface-hover); color: var(--ink); } }
+.k-ask__decide:active:not(:disabled):not(:focus-visible) { background: var(--surface-active); color: var(--ink); transition-duration: 0s; }   /* pressed: at once, for a pointer (a key's press does not animate) */
 .k-ask__decide:disabled { cursor: default; }
+.k-ask__decide[data-locked]:not([data-picked]) { opacity: .35; }
+.k-ask__decide[data-picked], .k-ask__decide[data-picked]:hover { background: var(--ember); color: var(--on-ember); }   /* sent: it is the answer, as a picked tile is */
+.k-ask__decide[data-picked] > .k-kbd { background: transparent; color: inherit; box-shadow: inset 0 0 0 1px currentColor; }
 
-/* the wait's thought: at the bottom left of a block 112px tall; the clear air at its right is where a character stands, over the slot under it */
+/* the wait's thought: at the top left of a block 112px tall; the clear air at its right is where a character stands, over the slot under it */
 .k-ask__think { display: flex; align-items: flex-start; gap: 10px; min-height: 112px; padding-right: 132px; font: 400 15px/22px var(--font-sans); color: var(--text-secondary); }
 .k-ask__think > .k-live { margin-top: 8px; animation: k-msg-breathe var(--dur-breathe) var(--ease-in-out) infinite alternate; }
 .k-ask__think > span:not(.k-live) { min-width: 0; overflow-wrap: break-word; animation: k-ask-swap var(--dur-base) var(--ease-out) backwards; }
@@ -3148,44 +3157,48 @@ button.k-checklist__row:focus-visible, button.k-checklist__row.is-focus { outlin
   transition: background-color var(--dur-hover) ease, box-shadow var(--dur-hover) ease, color var(--dur-hover) ease, opacity var(--dur-base) ease, transform var(--dur-press) var(--ease-out); }
 .k-tile:disabled { cursor: default; }
 .k-tile__t { display: block; overflow-wrap: break-word; }
-.k-tile__d { display: block; margin-top: 2px; font: 400 13px/18px var(--font-sans); letter-spacing: 0; color: var(--text-muted); transition: color var(--dur-hover) ease; }
+.k-tile__d { display: block; margin-top: 2px; font: 400 13px/18px var(--font-sans); letter-spacing: 0; color: var(--text-muted); overflow-wrap: break-word; transition: color var(--dur-hover) ease; }
 .k-tile__k { display: grid; place-items: center; width: 24px; height: 24px; border-radius: var(--radius-sm); background: var(--surface-active); color: var(--text-muted);
   font: 500 12px/1 var(--font-mono); transition: background-color var(--dur-hover) ease, color var(--dur-hover) ease; }
 .k-tile__k > .k-i { width: 14px; height: 14px; opacity: 0; transition: opacity var(--dur-hover) ease; }
-.k-tiles[data-multi] .k-tile__k { background: transparent; box-shadow: inset 0 0 0 1.5px var(--line-control); }
+.k-tiles[data-multi] .k-tile__k { background: transparent; box-shadow: inset 0 0 0 1.5px var(--text-subtle); }   /* the box: 3:1 or more on --surface-raised in every palette and theme (4.4 at the least); --line-control is 2.8 in dark */
 @media (hover: hover) and (pointer: fine) {
   .k-tile:hover:not(:disabled) { background: var(--ember-soft); box-shadow: inset 0 0 0 1.5px var(--ember); }
   .k-tiles:not([data-multi]) .k-tile:hover:not(:disabled) .k-tile__k { background: var(--ember); color: var(--on-ember); }
 }
-.k-tile:active:not(:disabled) { transform: scale(.98); }
+.k-tile:active:not(:disabled):not(:focus-visible) { transform: scale(.98); }   /* a pointer's press: a key's (Space) does not animate */
 .k-tile[data-on] { background: var(--ember-soft); box-shadow: inset 0 0 0 1.5px var(--ember); }
 .k-tile[data-on] .k-tile__k { background: var(--ember); color: var(--on-ember); box-shadow: none; }
 .k-tile[data-on] .k-tile__k > .k-i { opacity: 1; }
 .k-tile[data-picked], .k-tile[data-picked]:hover { background: var(--ember); box-shadow: none; color: var(--on-ember); }
-.k-tile[data-picked] .k-tile__d { color: var(--on-ember); opacity: .8; }
-.k-tile[data-picked] .k-tile__k { background: color-mix(in srgb, var(--on-ember) 16%, transparent); color: var(--on-ember); box-shadow: none; }
+.k-tile[data-picked] .k-tile__d { color: var(--on-ember); }   /* full --on-ember on --ember, as the label is */
+.k-tile[data-picked] .k-tile__k { background: transparent; color: var(--on-ember); box-shadow: inset 0 0 0 1.5px var(--on-ember); }
 .k-tiles[data-locked] .k-tile:not([data-picked]) { opacity: .35; }
 .k-tiles[data-cols="2"] .k-tile { grid-template-columns: minmax(0, 1fr); row-gap: 20px; padding: 14px 16px 16px; font-size: 22px; line-height: 28px; }
-.k-tiles[data-quick] .k-tile, .k-tiles[data-quick] .k-tile > * { transition: none; }
+.k-tiles[data-quick] .k-tile, .k-tiles[data-quick] .k-tile * { transition: none; }   /* every level: the detail and the check are two and three deep */
 .k-tile:focus-visible, .k-starter:focus-visible, .k-answer-send:focus-visible, .k-ask__decide:focus-visible, .k-trail__chip:focus-visible, .k-trail__first:focus-visible, .k-made__row:focus-visible,
 .k-dial__mark:focus-visible, .k-dial__step:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 
 /* ---------- the dial: a line with stops, and a number ---------- */
 .k-dial { display: flex; flex-direction: column; gap: 10px; padding: 16px 16px 12px; border-radius: var(--radius-2xl); background: var(--surface-raised); box-shadow: inset 0 0 0 1px var(--line-strong); }
-.k-dial__read { display: flex; align-items: baseline; gap: 10px; min-height: 56px; }
+.k-dial__read { display: grid; grid-template-columns: minmax(0, 1fr); min-height: 56px; }
+.k-dial__row { grid-area: 1 / 1; display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 10px; min-width: 0; }   /* a long unit wraps under the number; a hidden second row holds the widest number, so the read-out is as tall as it gets while the thumb is dragged */
+.k-dial__row[aria-hidden], .k-dial__stop[aria-hidden] { visibility: hidden; pointer-events: none; }
 .k-dial__n { min-width: 1ch; max-width: 100%; padding: 0; border: 0; background: transparent; color: var(--ink); font: 500 52px/56px var(--font-mono); letter-spacing: -.04em; font-variant-numeric: tabular-nums; outline: none; caret-color: var(--ember); }
-.k-dial__n:focus-visible { border-radius: var(--radius-xs); box-shadow: 0 2px 0 0 var(--ember); }
-.k-dial__u { font: 400 15px/22px var(--font-sans); color: var(--text-muted); }
-.k-dial__read[data-stop] { flex-direction: column; align-items: flex-start; gap: 2px; min-height: 50px; }
-.k-dial__t { font: 600 22px/28px var(--font-sans); letter-spacing: -.015em; color: var(--ink); }
-.k-dial__d { font: 400 13px/18px var(--font-sans); color: var(--text-muted); }
-.k-dial__read[data-swap] > * { animation: k-ask-swap var(--dur-base) ease backwards; }
+.k-dial__n:focus-visible { border-radius: var(--radius-xs); outline: 2px solid var(--focus); outline-offset: 4px; }
+.k-dial__u { min-width: 0; font: 400 15px/22px var(--font-sans); color: var(--text-muted); overflow-wrap: break-word; }
+.k-dial__read[data-stop] { min-height: 50px; }
+.k-dial__stop { grid-area: 1 / 1; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-width: 0; }   /* every stop's read-out is laid here, the others hidden: the tallest sets the height */
+.k-dial__t { min-width: 0; font: 600 22px/28px var(--font-sans); letter-spacing: -.015em; color: var(--ink); overflow-wrap: break-word; }
+.k-dial__d { min-width: 0; font: 400 13px/18px var(--font-sans); color: var(--text-muted); overflow-wrap: break-word; }
+.k-dial__read[data-swap] > .k-dial__stop:not([aria-hidden]) > * { animation: k-ask-swap var(--dur-base) ease backwards; }
 .k-dial__slide { display: grid; grid-template-columns: minmax(0, 1fr); align-items: center; gap: 4px; }
 .k-dial__slide[data-steps] { grid-template-columns: 32px minmax(0, 1fr) 32px; }
 .k-dial__step { display: grid; place-items: center; width: 32px; height: 32px; border: 0; border-radius: var(--radius-md); background: transparent; color: var(--text-muted); cursor: pointer; transition: background-color var(--dur-hover) ease, color var(--dur-hover) ease, transform var(--dur-press) var(--ease-out); }
-@media (hover: hover) and (pointer: fine) { .k-dial__step:hover:not(:disabled) { background: var(--surface-hover); color: var(--ink); } }
-.k-dial__step:active:not(:disabled) { transform: scale(.94); }
-.k-dial__step:disabled { cursor: default; opacity: .4; }
+@media (hover: hover) and (pointer: fine) { .k-dial__step:hover:not(:disabled):not([aria-disabled="true"]) { background: var(--surface-hover); color: var(--ink); } }
+.k-dial__step:active:not(:disabled):not([aria-disabled="true"]):not(:focus-visible) { transform: scale(.94); }
+.k-dial__step:disabled, .k-dial__step[aria-disabled="true"] { cursor: default; opacity: .4; }   /* at an end of the range it stays focusable (aria-disabled) and a press does nothing */
+.k-dial[data-quick] .k-dial__mark, .k-dial[data-quick] .k-dial__step { transition: none; }   /* the thumb was moved by a key: nothing animates */
 .k-dial__track { position: relative; height: 44px; cursor: pointer; touch-action: none; outline: none; }
 .k-dial__track::before, .k-dial__fill { content: ""; position: absolute; left: 0; right: 0; top: 19px; height: 6px; border-radius: var(--radius-pill); background: var(--line-strong); }
 .k-dial__fill { right: auto; width: 100%; background: var(--ember); transform-origin: 0 50%; transform: scaleX(0); }
@@ -3201,23 +3214,28 @@ button.k-checklist__row:focus-visible, button.k-checklist__row.is-focus { outlin
 .k-dial__mark[data-edge] { transform: none; }   /* a mark at an end of the track keeps to the track's edge, not the thumb's middle */
 .k-dial__mark[data-edge="start"] { left: 0; }
 .k-dial__mark[data-edge="end"] { right: 0; }
-.k-dial__mark:hover, .k-dial__mark[data-on] { color: var(--ink); }
+.k-dial__mark[data-on] { color: var(--ink); }
+@media (hover: hover) and (pointer: fine) { .k-dial__mark:hover:not(:disabled) { color: var(--ink); } }
+.k-dial__mark:active:not(:disabled):not(:focus-visible) { color: var(--ink); background: var(--surface-active); transition-duration: 0s; }   /* pressed: at once, for a pointer */
+.k-dial__mark:disabled { cursor: default; }
 
 /* ---------- the answer is sent with one large button, in the room's colour ---------- */
-.k-answer-send { display: flex; align-items: center; justify-content: center; gap: 10px; height: 48px; padding: 0 16px; border: 0; border-radius: var(--radius-2xl); background: var(--ember); color: var(--on-ember); cursor: pointer;
+.k-answer-send { display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 48px; padding: 12px 16px; border: 0; border-radius: var(--radius-2xl); background: var(--ember); color: var(--on-ember); cursor: pointer;
   font: 600 16px/24px var(--font-sans); letter-spacing: -.005em; transition: transform var(--dur-press) var(--ease-out), filter var(--dur-hover) ease, opacity var(--dur-base) ease; }
-.k-answer-send > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.k-answer-send > span:first-child { min-width: 0; overflow-wrap: break-word; text-align: center; text-wrap: balance; }   /* it wraps, and the button grows from 48px: what will be sent is never cut */
 .k-answer-send > .k-kbd { flex: none; background: color-mix(in srgb, var(--on-ember) 14%, transparent); color: inherit; box-shadow: none; }
 @media (hover: hover) and (pointer: fine) { .k-answer-send:hover:not(:disabled) { filter: brightness(1.07); } }
-.k-answer-send:active:not(:disabled) { transform: scale(.98); }
+.k-answer-send:active:not(:disabled):not(:focus-visible) { transform: scale(.98); }
 .k-answer-send:disabled { cursor: default; }
+.k-answer-send[data-blocked] { background: var(--surface-active); color: var(--text-muted); }   /* nothing to send yet: it says what is missing */
+.k-answer-send[data-blocked] > .k-kbd { display: none; }
 
 /* ---------- starters: your own words, a few ways to begin ---------- */
 .k-starters { display: flex; flex-wrap: wrap; gap: 8px; }
 .k-starter { max-width: 100%; min-height: 40px; padding: 9px 16px; border: 0; border-radius: var(--radius-pill); background: var(--surface-raised); box-shadow: inset 0 0 0 1px var(--line-strong); color: var(--ink); text-align: left; cursor: pointer; font: 500 15px/22px var(--font-sans);
   transition: background-color var(--dur-hover) ease, box-shadow var(--dur-hover) ease, opacity var(--dur-base) ease, transform var(--dur-press) var(--ease-out); }
 @media (hover: hover) and (pointer: fine) { .k-starter:hover:not(:disabled) { background: var(--ember-soft); box-shadow: inset 0 0 0 1.5px var(--ember); } }
-.k-starter:active:not(:disabled) { transform: scale(.97); }
+.k-starter:active:not(:disabled):not(:focus-visible) { transform: scale(.97); }
 .k-starter:disabled { cursor: default; }
 .k-starter[data-picked] { background: var(--ember); box-shadow: none; color: var(--on-ember); }
 .k-starters[data-locked] .k-starter:not([data-picked]) { opacity: .35; }
@@ -3231,15 +3249,16 @@ button.k-trail__first { cursor: pointer; border-radius: var(--radius-xs); transi
 @media (hover: hover) and (pointer: fine) { button.k-trail__first:hover { color: var(--text); } }
 .k-trail { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 8px; }
 .k-trail__chip { display: inline-flex; align-items: center; gap: 8px; max-width: 100%; height: 28px; padding: 0 12px 0 10px; border: 0; border-radius: var(--radius-pill);
-  background: var(--surface-raised); box-shadow: inset 0 0 0 1px var(--line); color: var(--text); font: 400 13px/18px var(--font-sans); cursor: pointer;
+  background: var(--surface-raised); box-shadow: inset 0 0 0 1px var(--line); color: var(--text); font: 400 13px/18px var(--font-sans); cursor: default;
   transition: background-color var(--dur-cool) var(--ease-cool), box-shadow var(--dur-cool) var(--ease-cool), color var(--dur-cool) var(--ease-cool), transform var(--dur-press) var(--ease-out); }
 .k-trail__chip > span:not([class]) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.k-trail__chip:active { transform: scale(.97); }
+button.k-trail__chip { cursor: pointer; }   /* a chip with nothing to open is not a button: it is read and tooltipped, and nothing presses */
+button.k-trail__chip:active:not(:focus-visible) { transform: scale(.97); }
 .k-trail__dot { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--text-disabled); transition: background-color var(--dur-cool) var(--ease-cool); }
 .k-trail__n { flex: none; font: 400 11px/16px var(--font-mono); color: var(--text-muted); }
 .k-trail__chip[data-hot] { background: var(--ember-soft); box-shadow: inset 0 0 0 1px var(--ember); color: var(--ember-text); transition-duration: var(--dur-base); animation: k-trail-in var(--dur-enter) var(--ease-out) backwards; }
 .k-trail__chip[data-hot] .k-trail__dot { background: var(--ember); animation: k-msg-breathe var(--dur-breathe) var(--ease-in-out) infinite alternate; }
-@media (hover: hover) and (pointer: fine) { .k-trail__chip:not([data-hot]):hover { background: var(--surface-hover); } }
+@media (hover: hover) and (pointer: fine) { button.k-trail__chip:not([data-hot]):hover { background: var(--surface-hover); } }
 .k-trail__chip[data-touch] { box-shadow: inset 0 0 0 1px var(--ember); color: var(--ember-text); transition-duration: 80ms; }   /* a spark touched it: read again */
 .k-trail__chip[data-touch] .k-trail__dot { background: var(--ember); transition-duration: 80ms; }
 @keyframes k-trail-in { from { opacity: 0; transform: translateY(8px) scale(.96); } }

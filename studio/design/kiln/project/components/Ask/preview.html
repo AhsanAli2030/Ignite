@@ -1,14 +1,14 @@
-<!-- @dsCard group="Conversation" height=3486 subtitle="One question, the control that fits it · tiles, dial, starters · the trail, the wait" -->
+<!-- @dsCard group="Conversation" height=3980 subtitle="One question, the control that fits it · tiles, dial, starters · the trail, the wait" -->
 <div class="k-spec">
   <section data-theme="dark">
     <div class="k-spec__theme">Dark</div>
     <div class="k-spec__col">
       <div class="k-spec__group"><span class="k-spec__label">Trail · the idea, then a chip per answer (the newest is being read)</span>
         <p class="k-trail__first"><span>A booking system for Harbour Clinics, six physiotherapy clinics. The front desk, the physios and the patients all use it, and patients should get reminders.</span></p>
-        <div class="k-trail" role="group" aria-label="Your answers">
-          <button type="button" class="k-trail__chip" aria-label="The front desk and the physios, 4 pieces. Who will use it?" data-tip="Who will use it?"><i class="k-trail__dot" aria-hidden="true"></i><span>The front desk and the physios</span><span class="k-trail__n">4</span></button>
-          <button type="button" class="k-trail__chip" aria-label="Yes, 2 pieces. Should patients book online?" data-tip="Should patients book online?"><i class="k-trail__dot" aria-hidden="true"></i><span>Yes</span><span class="k-trail__n">2</span></button>
-          <button type="button" class="k-trail__chip" data-hot aria-label="Ask them to rebook. When a patient misses an appointment, what should happen?" data-tip="When a patient misses an appointment, what should happen?"><i class="k-trail__dot" aria-hidden="true"></i><span>Ask them to rebook</span></button>
+        <div class="k-trail" role="list" aria-label="Your answers">
+          <span role="listitem" tabindex="0" class="k-trail__chip" aria-label="The front desk and the physios, 4 pieces. Who will use it?" data-tip="Who will use it?"><i class="k-trail__dot" aria-hidden="true"></i><span>The front desk and the physios</span><span class="k-trail__n">4</span></span>
+          <span role="listitem" tabindex="0" class="k-trail__chip" aria-label="Yes · I'll add a public booking page, 2 pieces. Should patients book online?" data-tip="Should patients book online?"><i class="k-trail__dot" aria-hidden="true"></i><span>Yes · I'll add a public booking page</span><span class="k-trail__n">2</span></span>
+          <span role="listitem" tabindex="0" class="k-trail__chip" data-hot aria-label="Ask them to rebook. When a patient misses an appointment, what should happen?" data-tip="When a patient misses an appointment, what should happen?"><i class="k-trail__dot" aria-hidden="true"></i><span>Ask them to rebook</span></span>
         </div>
       </div>
 
@@ -30,6 +30,16 @@
           <button type="button" class="k-tile" disabled><span class="k-tile__k" aria-hidden="true">1</span><span><span class="k-tile__t">Charge a no-show fee</span><span class="k-tile__d">I'll add it to their next invoice.</span></span></button>
           <button type="button" class="k-tile" disabled data-picked><span class="k-tile__k" aria-hidden="true">2</span><span><span class="k-tile__t">Ask them to rebook</span><span class="k-tile__d">They get open times that week.</span></span></button>
           <button type="button" class="k-tile" disabled><span class="k-tile__k" aria-hidden="true">3</span><span><span class="k-tile__t">Flag them after two misses</span><span class="k-tile__d">The front desk sees it when they next book.</span></span></button>
+        </div>
+      </div>
+
+      <div class="k-spec__group"><span class="k-spec__label">Choice · "Decide for me" sent (the row is the answer; every tile steps back)</span>
+        <div class="k-ask">
+          <div class="k-tiles" role="group" aria-label="When a patient misses an appointment, what should happen?" data-locked>
+            <button type="button" class="k-tile" disabled><span class="k-tile__k" aria-hidden="true">1</span><span><span class="k-tile__t">Charge a no-show fee</span><span class="k-tile__d">I'll add it to their next invoice.</span></span></button>
+            <button type="button" class="k-tile" disabled><span class="k-tile__k" aria-hidden="true">2</span><span><span class="k-tile__t">Ask them to rebook</span><span class="k-tile__d">They get open times that week.</span></span></button>
+          </div>
+          <button type="button" class="k-ask__decide" disabled data-picked data-locked><span class="k-kbd k-kbd--hint" aria-hidden="true">3</span>Decide for me</button>
         </div>
       </div>
 
@@ -60,9 +70,14 @@
         <div class="k-ask" role="group" aria-labelledby="ask-q-scale">
           <h2 id="ask-q-scale" class="k-ask__q">How <em>strict</em> should cancellations be?</h2>
           <div class="k-dial">
-            <div class="k-dial__read" data-stop><span class="k-dial__t">Firm</span><span class="k-dial__d">Free until 24 hours before.</span></div>
+            <div class="k-dial__read" data-stop>
+              <div class="k-dial__stop"><span class="k-dial__t">Firm</span><span class="k-dial__d">Free until 24 hours before.</span></div>
+              <div class="k-dial__stop" aria-hidden="true"><span class="k-dial__t">Flexible</span><span class="k-dial__d">Free until the appointment starts.</span></div>
+              <div class="k-dial__stop" aria-hidden="true"><span class="k-dial__t">Firm</span><span class="k-dial__d">Free until 24 hours before.</span></div>
+              <div class="k-dial__stop" aria-hidden="true"><span class="k-dial__t">Strict</span><span class="k-dial__d">No changes after booking.</span></div>
+            </div>
             <div class="k-dial__slide">
-              <div class="k-dial__track" role="slider" tabindex="0" aria-label="How strict should cancellations be?" aria-valuemin="0" aria-valuemax="2" aria-valuenow="1" aria-valuetext="Firm">
+              <div class="k-dial__track" role="slider" tabindex="0" aria-label="How strict should cancellations be?" aria-valuemin="0" aria-valuemax="2" aria-valuenow="1" aria-valuetext="Firm. Free until 24 hours before.">
                 <span class="k-dial__fill" style="width: calc(14px + (100% - 28px) * 0.5); transform: none"></span>
                 <i class="k-dial__tick" style="left: calc(14px + calc((100% - 28px) * 0))"></i><i class="k-dial__tick" style="left: calc(14px + calc((100% - 28px) * 0.5))"></i><i class="k-dial__tick" style="left: calc(14px + calc((100% - 28px) * 1))"></i>
                 <span class="k-dial__thumb" style="left: calc((100% - 28px) * 0.5)"></span>
@@ -82,7 +97,10 @@
         <div class="k-ask" role="group" aria-labelledby="ask-q-number">
           <h2 id="ask-q-number" class="k-ask__q">How long is a <em>usual appointment</em>?</h2>
           <div class="k-dial">
-            <div class="k-dial__read"><input class="k-dial__n" inputmode="numeric" aria-label="How long is a usual appointment?" value="45" style="width: 2ch"><span class="k-dial__u">minutes</span></div>
+            <div class="k-dial__read">
+              <div class="k-dial__row"><input class="k-dial__n" inputmode="numeric" aria-label="How long is a usual appointment? (minutes)" value="45" style="width: 2ch"><span class="k-dial__u">minutes</span></div>
+              <div class="k-dial__row" aria-hidden="true"><span class="k-dial__n">90</span><span class="k-dial__u">minutes</span></div>
+            </div>
             <div class="k-dial__slide" data-steps>
               <button type="button" class="k-dial__step" aria-label="Less"><svg class="k-i" aria-hidden="true"><use href="#ph-minus"/></svg></button>
               <div class="k-dial__track" role="slider" tabindex="0" aria-label="How long is a usual appointment?" aria-valuemin="0" aria-valuemax="15" aria-valuenow="6" aria-valuetext="45 minutes">
@@ -99,6 +117,19 @@
             </div>
           </div>
           <button type="button" class="k-answer-send" aria-keyshortcuts="Enter"><span>45 minutes</span><span class="k-kbd" aria-hidden="true">↵</span></button>
+        </div>
+      </div>
+
+      <div class="k-spec__group"><span class="k-spec__label">Number · nothing typed (Send says what is missing and cannot be pressed)</span>
+        <div class="k-ask">
+          <h2 class="k-ask__q">How long is a <em>usual appointment</em>?</h2>
+          <div class="k-dial">
+            <div class="k-dial__read">
+              <div class="k-dial__row"><input class="k-dial__n" inputmode="numeric" aria-label="How long is a usual appointment? (minutes)" aria-invalid="true" value="" style="width: 1ch"><span class="k-dial__u">minutes</span></div>
+              <div class="k-dial__row" aria-hidden="true"><span class="k-dial__n">90</span><span class="k-dial__u">minutes</span></div>
+            </div>
+          </div>
+          <button type="button" class="k-answer-send" disabled data-blocked><span>Type a number</span><span class="k-kbd" aria-hidden="true">↵</span></button>
         </div>
       </div>
 
@@ -120,14 +151,14 @@
 
       <div class="k-spec__group"><span class="k-spec__label">The wait · the thought, and the slot where the first piece will land</span>
         <div class="k-ask">
-          <div class="k-ask__think" role="status"><span class="k-live" aria-hidden="true"></span><span>Reading your answer about missed appointments</span></div>
+          <div class="k-ask__think"><span class="k-live" aria-hidden="true"></span><span>Reading your answer about missed appointments</span></div>
           <div class="k-made" role="group" data-cinder-perch="right" aria-label="What your answer became"></div>
         </div>
       </div>
 
       <div class="k-spec__group"><span class="k-spec__label">The wait · a row per piece, hot as it lands, then cool</span>
         <div class="k-ask">
-          <div class="k-ask__think" role="status"><span class="k-live" aria-hidden="true"></span><span>Writing the rule for a missed appointment</span></div>
+          <div class="k-ask__think"><span class="k-live" aria-hidden="true"></span><span>Writing the rule for a missed appointment</span></div>
           <div class="k-made" role="group" data-cinder-perch="right" aria-label="What your answer became">
             <button type="button" class="k-made__row" data-cool><span>No-show fee</span><span class="k-made__kind">rule</span></button>
             <button type="button" class="k-made__row" data-cool><span>Missed appointment</span><span class="k-made__kind">notice</span></button>

@@ -53,19 +53,22 @@ export function Starters({ items, picked = null, locked, enter, onPress }: { ite
   );
 }
 
-/** The button that sends the answer: it says the answer in words (`text`), and ↵ sends it too. */
-export function AnswerSend({ text, locked, enter, onPress }: { text: string; locked?: boolean; enter?: boolean; onPress: Press }) {
+/**
+ * The button that sends the answer: it says the answer in words (`text`), and ↵ sends it too. `blocked`: there is no answer to send yet (`text` says what is missing); it cannot be
+ * pressed, and ↵ is not offered.
+ */
+export function AnswerSend({ text, locked, blocked, enter, onPress }: { text: string; locked?: boolean; blocked?: boolean; enter?: boolean; onPress: Press }) {
   return (
-    <button type="button" className="k-answer-send" disabled={locked} aria-keyshortcuts="Enter" onClick={onPress} {...rise(enter, 3)}>
+    <button type="button" className="k-answer-send" disabled={locked || blocked} data-blocked={blocked ? '' : undefined} aria-keyshortcuts={blocked ? undefined : 'Enter'} onClick={onPress} {...rise(enter, 3)}>
       <span>{text}</span><span className="k-kbd" aria-hidden="true">↵</span>
     </button>
   );
 }
 
-/** "Decide for me": a quiet row, not an answer tile. `hint`: its number key, when it has one. */
-export function AskDecide({ label, hint, locked, enter, onPress }: { label: string; hint?: number; locked?: boolean; enter?: boolean; onPress: Press }) {
+/** "Decide for me": a quiet row, not an answer tile. `hint`: its number key, when it has one. `picked`: it is the answer that was sent (it goes solid, as a picked tile does). */
+export function AskDecide({ label, hint, picked, locked, enter, onPress }: { label: string; hint?: number; picked?: boolean; locked?: boolean; enter?: boolean; onPress: Press }) {
   return (
-    <button type="button" className="k-ask__decide" disabled={locked} onClick={onPress} {...rise(enter, 4)}>
+    <button type="button" className="k-ask__decide" disabled={locked} data-picked={picked ? '' : undefined} data-locked={locked ? '' : undefined} onClick={onPress} {...rise(enter, 4)}>
       {hint !== undefined && <span className="k-kbd k-kbd--hint" aria-hidden="true">{hint}</span>}{label}
     </button>
   );

@@ -25,7 +25,7 @@
  * A stream that cannot be opened leaves the poll: the thread says Studio is reading until the project stops saying so.
  */
 import { useQueryClient } from '@tanstack/react-query';
-import { createContext, useContext, useEffect, useRef, useState } from 'react';
+import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { BRIEF_UNSAVED, INTERVIEW_READ_FAILED, NOTE_MAX, answerText, applyPatch, applySitePatch, isQuestion, patchOfEvent, type Brief, type BriefPatch, type InterviewEvent, type PickOf, type SiteBrief, type Target } from 'studio-shared';
 import { Answered, AnsweredFold } from '@/components/kiln/answered';
 import { ApprovalCard } from '@/components/kiln/approval';
@@ -42,6 +42,7 @@ import { composerMode, type View } from '@/lib/studio/views';
 import { AnswerControl, type Sent } from './controls';
 import { effectsOf, isDecide, lineOf, messagePick, optionPick, optionsOf, pieceOf, readThread, samePatch, shortOf, taskOf, writingTask, type Line } from './line';
 import { readEdit, type EditOutcome } from './read-edit';
+import { useSettle } from './settle';
 
 export type { Line };
 
@@ -401,6 +402,15 @@ const shownPick = (t: Turn, line: Line): PickOf | null => {
   return d >= 0 ? { option: d } : null;
 };
 
+/** A yes-or-no answer's chip says what was agreed to: the label, then the option's own second line when it has one ("Yes · Today's patients, in order"). What is sent is the label alone. */
+const agreed = (line: Line | null | undefined, a: string) => {
+  const d = line?.control?.kind === 'confirm' ? line.details[line.options.indexOf(a)] : null;
+  return d ? `${a} · ${d}` : a;
+};
+
+/** What sits above the turn: the idea and the trail. It glides to its new place when the turn below it changes height (`useSettle`). */
+const findAbove = () => Array.from(document.querySelectorAll<HTMLElement>('.s-thread .k-trail__first, .s-thread .k-trail'));
+
 /** The interview's part of the thread. */
 export function Interview({ project: p, setView }: { project: Project | undefined; setView: (v: View) => void }) {
   const { slug, thread, turn: t, answering, ask, setPreview, read, away, waitTask, pieces } = useInterview();
@@ -412,6 +422,15 @@ export function Interview({ project: p, setView }: { project: Project | undefine
   const [readyAtFirst, setReadyAtFirst] = useState<boolean | null>(null);   // the card rises in only when it arrives while you are here
   if (p && readyAtFirst === null) setReadyAtFirst(p.briefReady);
   const cool = useCool(t?.made);
+  const messages = useMessages(slug).data;
+  useSettle(findAbove);
+  // The rail keeps the person's focus through an answer: the question's group holds it while the control locks, the wait's group holds it while Studio reads, and the next
+  // question's first control takes it when it arrives (`Ask`, `carryRef`). Never when the focus is elsewhere (the composer, the brief, the top bar). The flag lives one commit.
+  const carry = useRef(false);
+  useLayoutEffect(() => { carry.current = false; });
+  // the question that last arrived while this page watched: it keeps rising in for as long as it is mounted (the turn that brought it ends before the rise is over)
+  const [rose, setRose] = useState<string | null>(null);
+  if (t?.asked && rose !== t.asked.id) setRose(t.asked.id);
 
   // the answer joins the trail as soon as the question steps back (unless the transcript has it already)
   const answered = t?.folded && t.you && t.from && thread.last?.id === t.from.id ? [...thread.answered, { id: t.from.id, q: shortOf(t.from), a: t.you }] : thread.answered;
@@ -422,11 +441,34 @@ export function Interview({ project: p, setView }: { project: Project | undefine
   // Studio is reading the newest answer: its chip is hot; once the question is here it is cool, and keeps how many pieces it became
   const reading = (!!t && !t.asked) || (away && !t && !probing);
   const rows = (t?.made ?? []).slice(0, ROWS).map((m) => ({ key: m.key, name: m.name, kind: m.kind, cool: cool.has(m.key) }));
+  const waiting = streaming || (away && !t && !probing);   // the wait is what the rail shows
+  const asking = !waiting && !!line && !p?.briefApproved && answering && !!line.control;
+  const enter = !!line && line.id === rose;
+  /** The question an answer in the trail answered: the one being folded, else its message. */
+  const chipLine = (id: string): Line | null => {
+    if (t?.from?.id === id) return t.from;
+    const m = id ? messages?.find((x) => x.id === id) : undefined;
+    return m ? lineOf(m) : null;
+  };
+  // the page's one polite live region: the wait once, then the question when it arrives (a region present at load says nothing)
+  const said = waiting ? 'Studio is reading your answer' : asking ? line.text || line.lead.join(' ') : '';
+  const live = <div className="k-sr" role="status">{said}</div>;
+  /** An answer from the open question: focus that is in it is kept in the rail (the controls lock, and a disabled button loses focus), then it is sent. */
+  const answer = (line: Line, a: Sent) => {
+    const group = document.activeElement?.closest<HTMLElement>('.k-ask');
+    if (group?.hasAttribute('tabindex')) group.focus({ preventScroll: true });
+    void ask(a.text, a.pick ? messagePick(a.pick, line) : undefined, a.from);
+  };
 
   if (read) {   // the conversation is not there yet, or could not be read: the thread says so (the person's own words are in the composer, untouched)
-    return read.error
-      ? <Notice kind="danger" action={{ label: 'Try again', onClick: read.retry, busy: read.fetching }}>{loadFailed(read.error, 'The conversation')}</Notice>
-      : <Waiting label="Loading the conversation" />;
+    return (
+      <>
+        {read.error
+          ? <Notice kind="danger" action={{ label: 'Try again', onClick: read.retry, busy: read.fetching }}>{loadFailed(read.error, 'The conversation')}</Notice>
+          : <Waiting label="Loading the conversation" />}
+        {live}
+      </>
+    );
   }
   return (
     <>
@@ -438,22 +480,22 @@ export function Interview({ project: p, setView }: { project: Project | undefine
             : <AnsweredFold full items={answered}>{thread.first && <YouMsg text={thread.first} />}</AnsweredFold>
           : thread.first && <YouMsg text={thread.first} />
         // while the interview goes on every answer stays in sight, as a chip: what a person said is never put away while they are still saying it
-        : (!!thread.first || answered.length > 0) && <Trail first={thread.first} items={answered.map((x, i) => ({ q: x.q, a: x.a, hot: reading && i === answered.length - 1, n: pieces[x.id] }))} />}
+        : (!!thread.first || answered.length > 0) && <Trail first={thread.first} items={answered.map((x, i) => ({ q: x.q, a: agreed(chipLine(x.id), x.a), hot: reading && i === answered.length - 1, n: pieces[x.id] }))} />}
       {t?.folded && !t.from && t.you && <YouMsg text={t.you} />}
-      {streaming || (away && !t && !probing)
+      {waiting
         // Studio is reading: what it is doing, in words that change only when it does something, and a row for each piece it writes
         ? (
-          <Ask lead={[]} question="" focus={null}>
+          <Ask lead={[]} question="" focus={null} label="Your answer" carryRef={carry}>
             <AskThink task={t ? t.task : waitTask} />
             <MadeRows rows={rows} more={Math.max(0, (t?.made.length ?? 0) - ROWS)} onOpen={() => setView('brief')} />
           </Ask>
         )
         : line && !p?.briefApproved && (answering && line.control
           ? (
-            <Ask key={line.id} lead={[line.preface, ...line.lead].filter(Boolean)} question={line.text} focus={line.focus} enter={line === t?.asked}>
+            <Ask key={line.id} lead={[line.preface, ...line.lead].filter(Boolean)} question={line.text} focus={line.focus} enter={enter} carryRef={carry} take={line.control.kind !== 'words'}>
               <AnswerControl
-                line={line} locked={(!!t && !t.asked) || probing} sent={t && !t.asked ? shownPick(t, line) : null} enter={line === t?.asked}
-                onAnswer={(a: Sent) => void ask(a.text, a.pick ? messagePick(a.pick, line) : undefined, a.from)}
+                line={line} locked={(!!t && !t.asked) || probing} sent={t && !t.asked ? shownPick(t, line) : null} enter={enter}
+                onAnswer={(a: Sent) => answer(line, a)}
                 onPreview={(on) => setPreview(on?.length ? { id: line.id, on } : null)}
               />
             </Ask>
@@ -470,6 +512,7 @@ export function Interview({ project: p, setView }: { project: Project | undefine
           onSecondary={() => document.querySelector<HTMLTextAreaElement>('.k-composer__input')?.focus()}
         />
       )}
+      {live}
     </>
   );
 }
