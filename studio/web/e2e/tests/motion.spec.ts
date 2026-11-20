@@ -1209,6 +1209,8 @@ test.describe('press feedback', () => {
   }
   /** Kiln's scale for what is pressed: .97 for a control, .985 for a wide one (a row, a card), .98 for an answer's tile, .94 for an icon button or the rail's icon. */
   const CONTROL = 0.97, WIDE = 0.985, TILE = 0.98, ICON = 0.94;
+  /** A project tile on Home is in the hand (home/use-tile-hand.ts, `PRESS`): its picture presses in a little further than a wide control's, as the hand that then picks it up does it. */
+  const HAND = 0.975;
   type Press = [name: string, sel: string, inner: string, scale: number];
   const check = async (page: Page, list: Press[]) => {
     for (const [name, sel, inner, scale] of list) {
@@ -1239,7 +1241,7 @@ test.describe('press feedback', () => {
     await page.goto('/');
     await expect(page.locator('.k-ptile').first()).toBeVisible();
     await sleep(900);
-    await check(page, [['the wordmark', '.s-wordmark', '', CONTROL], ['a tile', 'a.k-ptile', '.k-ptile__frame', WIDE]]);
+    await check(page, [['the wordmark', '.s-wordmark', '', CONTROL], ['a tile', 'a.k-ptile', '.k-ptile__frame', HAND]]);
     await scenario(request, 'DRAFTING', { finished: false });
     await page.goto('/p/harbour');
     await ready(page);
