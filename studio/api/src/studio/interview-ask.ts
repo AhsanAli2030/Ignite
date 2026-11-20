@@ -2,7 +2,7 @@ import type { Message as MessageRow } from '../prisma/client';
 import { Prisma } from '../prisma/client';
 import type { PrismaService } from '../prisma/prisma.service';
 import { saveTurn } from './interview-error';
-import { ASK_KINDS, ASK_LIMITS, NOTE_MAX, STORED_LEAD_LINES, answerText, answersKept, cleanAsk, controlOf, readAskControl, readAskDetails, readAskLead, readEffects, readFocus, sayable, thoughtSayable, type AnswerEffects, type AnswerPick, type AskControl, type AskKind, type BriefPatch, type InterviewEvent } from './shared';
+import { ASK_KINDS, ASK_LIMITS, NOTE_MAX, STORED_LEAD_LINES, answerText, answersKept, cleanAsk, controlOf, parseBriefPatches, readAskControl, readAskDetails, readAskLead, readEffects, readFocus, sayable, thoughtSayable, type AnswerEffects, type AnswerPick, type AskControl, type AskKind, type BriefPatch, type InterviewEvent } from './shared';
 
 /** Streams the lead word by word, as the interview page shows Studio saying it. */
 export async function streamQuestion(emit: (e: InterviewEvent) => void, text: string) {
@@ -112,6 +112,28 @@ export async function sayAsked<M extends { id: string }>(
 export type Picked = { option: number; applied: BriefPatch[] } | { options: number[]; applied: BriefPatch[] };
 
 /**
+ * What a pick that was applied left on its question, in place of the previews (they are cleared when it is applied): the pick and the patches it wrote, as `Picked`. Null when `raw` is not that.
+ * `readEffects` reads it as no previews, so nothing that shows or applies previews takes it for any.
+ */
+function readApplied(raw: unknown): Picked | null {
+  const r = raw as { option?: unknown; options?: unknown; applied?: unknown } | null;
+  if (!r || typeof r !== 'object') return null;
+  let applied: BriefPatch[];
+  try {
+    applied = parseBriefPatches(r.applied);
+  } catch {
+    return null;
+  }
+  if (!applied.length) return null;   // a pick that was applied wrote something
+  if (Number.isInteger(r.option)) return { option: r.option as number, applied };
+  return Array.isArray(r.options) && r.options.every((i) => Number.isInteger(i)) ? { options: r.options as number[], applied } : null;
+}
+
+/** Whether `done` (what was applied) is the pick `made` (its option, or its options sorted): the same one, which a retry sends again. */
+const samePick = (done: Picked, made: { option: number } | { options: number[] }) =>
+  'option' in done ? 'option' in made && done.option === made.option : 'options' in made && done.options.length === made.options.length && done.options.every((o, i) => o === made.options[i]);
+
+/**
  * Applies the effects of a picked suggestion before the turn runs (item 5). It does so only when the pick is what it says: the question
  * the answer replies to is the latest STUDIO message and `pick.message`, the answer's words are that message's suggestion as written (an option) or
  * `answerText` of the pick (a multi's options), its stored effects have a set for it (for a multi, for every option picked), and the brief takes that set
@@ -121,8 +143,10 @@ export type Picked = { option: number; applied: BriefPatch[] } | { options: numb
  * The order is what keeps a pick from applying twice: the message's effects are cleared first (the set is claimed), then the set is written, and only when the write has
  * succeeded are the patches emitted, flagged `saved` (the brief has them already). So a failure at any step leaves the brief holding the set at most once: a clear that fails
  * throws before anything is written; a write that fails puts the effects back (best effort: a failure to put them back is logged, and they stay cleared) and the answer is read
- * as typed. "None of these" (`options: []`) is a pick that writes nothing; a `value` is one that applies nothing. Returns what was applied, or null: the answer is then read as
- * typed, as it always was. `rows`: the project's messages in order, the answer (the person's last message) last.
+ * as typed. Once the write has succeeded what was applied is kept on the question in the previews' place (best effort too: a failure to keep it is logged), so that a retry of the
+ * same pick (the turn after it failed, the person sends the answer again) finds it and returns it as applied, with nothing written or emitted: the brief holds it, and the interviewer
+ * is told as before. A different pick is read as typed. "None of these" (`options: []`) is a pick that writes nothing; a `value` is one that applies nothing. Returns what was applied,
+ * or null: the answer is then read as typed, as it always was. `rows`: the project's messages in order, the answer (the person's last message) last.
  */
 export async function applyPick(
   db: Pick<PrismaService, 'message'>, rows: (Pick<MessageRow, 'id' | 'role' | 'text' | 'suggestions' | 'effects'> & { control?: unknown })[], pick: AnswerPick | null,
@@ -136,7 +160,10 @@ export async function applyPick(
   if (!control || answerText(control, suggestions, made) !== answer.text) return null;   // the words are the pick's, and the control can make it (a multi is not picked one by one)
   if ('options' in made && !made.options.length) return { options: [], applied: [] };   // none of these: the turn records it, nothing is written
   const sets = readEffects(question.effects, suggestions.length), chosen = ('options' in made ? made.options : [made.option]).map((i) => sets?.[i]);
-  if (chosen.some((set) => !set)) return null;
+  if (chosen.some((set) => !set)) {
+    const done = readApplied(question.effects);   // no sets: a retry of this very pick, whose patches the brief holds already, or an answer to be read as typed
+    return done && samePick(done, made) ? done : null;
+  }
   const picked: Picked = { ...made, applied: chosen.flat() as BriefPatch[] };
   await db.message.update({ where: { id: question.id }, data: { effects: Prisma.DbNull } });   // claimed: from here a retry finds no effects to apply
   try {
@@ -149,6 +176,11 @@ export async function applyPick(
       log(`the effects of message ${question.id} could not be put back: ${(back as Error).message}`);
     }
     return null;
+  }
+  try {
+    await db.message.update({ where: { id: question.id }, data: { effects: picked as unknown as Prisma.InputJsonValue } });   // written: a retry of this pick finds it and applies nothing
+  } catch (e) {
+    log(`what message ${question.id} applied could not be kept: ${(e as Error).message}`);
   }
   for (const p of picked.applied) emit({ type: 'brief.patch', ...p, saved: true });   // the brief has them: a page that joins the run reads it so, and does not apply them again
   return picked;

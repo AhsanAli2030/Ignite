@@ -1,7 +1,13 @@
-import { describe, expect, test } from 'bun:test';
-import { BadRequestException, ConflictException, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
+import { describe, expect, spyOn, test } from 'bun:test';
+import { BadRequestException, ConflictException, Logger, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
+import { Prisma } from '../src/prisma/client';
+import { AssetsService } from '../src/studio/assets.service';
 import { approveBrief, parsePatches, refuseChange, writeBrief } from '../src/studio/brief-write';
-import { BRIEF_MOVED, PatchConflict, REMOVE_CONFLICT, applyPatch, briefSchema, coverage, emptyBrief, refusal, type Brief, type BriefPatch } from '../src/studio/shared';
+import { applyPick } from '../src/studio/interview-ask';
+import { InterviewRuns } from '../src/studio/interview-runs';
+import { ProjectsService } from '../src/studio/projects.service';
+import { SiteService } from '../src/studio/site/site.service';
+import { BRIEF_MOVED, PatchConflict, REMOVE_CONFLICT, applyPatch, briefSchema, coverage, emptyBrief, emptySiteBrief, refusal, siteBriefSchema, type Brief, type BriefPatch } from '../src/studio/shared';
 
 /**
  * writeBrief on plain inputs: a hand-made prisma whose `brief` table is an array, with `updateMany` honouring `rev`
@@ -222,5 +228,79 @@ describe('approveBrief', () => {
     const out = await approveBrief(db, structuredClone(rows[0]));
     expect(out.approvedAt).toEqual(approvedAt);
     expect(calls.updateMany).toBe(0);
+  });
+});
+
+/**
+ * The project's name and one-liner are copies of what the brief says, made after the brief is written. A copy that fails is no failed write: the services' `writeBrief` throws only
+ * when the brief was not written, so a caller that takes a throw for "not written" (a picked answer's effects put back to be applied again) is not wrong about it.
+ */
+describe.each([['an app', 'APP'], ['a website', 'SITE']] as const)('the name copied to %s after its brief is written', (_, kind) => {
+  const project = { id: 'p1', slug: 'harbour', name: 'Old name', oneLiner: 'Old line', kind } as never;
+  const start = kind === 'APP' ? emptyBrief() : emptySiteBrief();
+  const parse = (data: unknown) => (kind === 'APP' ? briefSchema.parse(data).app : siteBriefSchema.parse(data).site);
+  const rename: BriefPatch[] = [{ path: kind === 'APP' ? 'app.name' : 'site.name', value: 'Harbour Clinics' }];
+
+  /** The services over a prisma whose brief table is `rows` and whose project table fails to update when `failName` is set; `warned` is what they logged. */
+  function services(rows: Row[], failName: boolean, over: { updateMany?: () => Promise<{ count: number }> } = {}) {
+    const brief = fakePrisma(rows).db.brief;
+    const copies: unknown[] = [];
+    const prisma = {
+      brief: over.updateMany ? { ...brief, updateMany: over.updateMany } : brief,
+      project: { update: async (a: unknown) => { copies.push(a); if (failName) throw new Error('the project row is locked'); } },
+      message: { update: async () => undefined },
+    };
+    const projects = new ProjectsService(prisma as never, {} as never, {} as never, new InterviewRuns());
+    const sites = new SiteService(prisma as never, projects, new AssetsService());
+    const warned: string[] = [];
+    spyOn((projects as unknown as { log: Logger }).log, 'warn').mockImplementation((m: unknown) => { warned.push(String(m)); });
+    return { projects, sites, copies, warned, write: (patches: BriefPatch[]) => (kind === 'APP' ? projects.writeBrief(project, { patches }) : sites.writeBrief(project, { patches })) };
+  }
+
+  test('copies the name when it can', async () => {
+    const rows = [row(start as never)], s = services(rows, false);
+    await s.write(rename);
+    expect(s.copies).toEqual([{ where: { id: 'p1' }, data: { name: 'Harbour Clinics', oneLiner: 'Old line' } }]);
+    expect(s.warned).toEqual([]);
+  });
+
+  test('a copy that fails is logged, and the write has happened: the brief is written and the write returns', async () => {
+    const rows = [row(start as never)], s = services(rows, true);
+    const out = await s.write(rename);
+    expect(parse(rows[0].data).name).toBe('Harbour Clinics');
+    expect(rows[0].rev).toBe(1);
+    expect(out.rev).toBe(1);
+    expect(s.warned).toHaveLength(1);
+    expect(s.warned[0]).toContain('harbour');
+    expect(s.warned[0]).toContain('the project row is locked');
+    await s.write([{ path: kind === 'APP' ? 'app.name' : 'site.name', value: 'Harbour' }]);   // the next write copies it again
+    expect(parse(rows[0].data).name).toBe('Harbour');
+    expect(s.copies.at(-1)).toMatchObject({ data: { name: 'Harbour' } });
+  });
+
+  test('a write that did not happen still throws: a brief that refuses the change, and a brief that stays busy', async () => {
+    const refused = services([row(start as never)], true);
+    await expect(refused.write([{ path: rename[0].path, value: 42 }])).rejects.toThrow(BadRequestException);   // a name that is not words
+    expect(refused.copies).toEqual([]);   // no copy of a name that was never written
+    const busy = services([row(start as never)], false, { updateMany: async () => ({ count: 0 }) });
+    await expect(busy.write(rename)).rejects.toThrow(ServiceUnavailableException);
+    expect(busy.copies).toEqual([]);
+  });
+
+  test('a picked answer whose patches were written is not undone when the copy of the name fails: the effects are not put back, so a retry cannot apply them twice', async () => {
+    const rows = [row(start as never)], s = services(rows, true), updates: unknown[] = [];
+    const db = { message: { update: async ({ data }: { data: { effects: unknown } }) => { updates.push(data.effects === Prisma.DbNull ? 'clear' : Array.isArray(data.effects) ? 'restore' : 'record'); } } };
+    const effects = [rename, null];
+    const emitted: unknown[] = [], logs: string[] = [];
+    const picked = await applyPick(db as never, [
+      { id: 'q', role: 'STUDIO', text: 'Name?', suggestions: ['Harbour Clinics', 'Other'], effects, control: { kind: 'choice' } },
+      { id: 'a', role: 'PERSON', text: 'Harbour Clinics', suggestions: [], effects: null },
+    ], { message: 'q', option: 0 }, s.write, (e) => emitted.push(e), (why) => logs.push(why));
+    expect(picked).toEqual({ option: 0, applied: rename });
+    expect(updates).toEqual(['clear', 'record']);   // never 'restore'
+    expect(parse(rows[0].data).name).toBe('Harbour Clinics');   // written once
+    expect(rows[0].rev).toBe(1);
+    expect(emitted).toHaveLength(1);
+    expect(logs).toEqual([]);
   });
 });

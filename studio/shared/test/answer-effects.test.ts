@@ -114,6 +114,10 @@ describe('readEffects', () => {
     expect(readEffects({ 0: set }, 2)).toBeNull();
     expect(readEffects([[], 'x', [{ path: 3 }], [{ op: 'nope', path: 'a' }], set], 5)).toEqual([null, null, null, null, set]);
   });
+  test('what a pick that was applied left on the question is no previews', () => {
+    expect(readEffects({ option: 1, applied: set }, 3)).toBeNull();
+    expect(readEffects({ options: [0, 2], applied: [...set, ...set] }, 3)).toBeNull();
+  });
   test('a removal reads back as one', () => {
     expect(readEffects([[{ op: 'remove', path: 'rules.0', match: 'Old' }]], 1)).toEqual([[{ op: 'remove', path: 'rules.0', match: 'Old' }]]);
   });

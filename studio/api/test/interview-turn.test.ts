@@ -5,7 +5,7 @@ import { interviewErrorEvent } from '../src/studio/interview-error';
 import { sayAsked, transcriptOf } from '../src/studio/interview-ask';
 import { InterviewRuns } from '../src/studio/interview-runs';
 import { briefSchema, emptyBrief, emptySiteBrief } from '../src/studio/shared';
-import { asked, events, install, msg, reset, run, world } from './interview-harness';
+import { asked, events, install, msg, reset, rule, run, world } from './interview-harness';
 
 /**
  * An interview turn (`InterviewService.turn`, and the website's): the interviewer is run on the transcript and the person's latest answer, its
@@ -295,6 +295,24 @@ describe('what Studio says while it works, and the question in pieces', () => {
     const noEffects = run.started[1].input as Input;
     expect(noEffects.picked).toBeUndefined();
     expect(noEffects.answerDetail).toBe('Both must sign');
+  });
+
+  test('a turn that failed after a pick was applied, and is sent again, does not apply the pick twice: the interviewer is told it was applied, and the brief is written once', async () => {
+    const effect = { path: 'rules.-', value: rule('A late fee is £20') };
+    const w = world('APP', questioned('Two', [null, [effect]]), emptyBrief());
+    run.lines = [{ type: 'error', message: 'The interviewer stopped before asking the next question. Send your answer again.' }];
+    await expect(w.svc().turn(w.project, events().emit, undefined, { message: 'm1', option: 1 })).rejects.toThrow();
+    expect(briefSchema.parse(w.brief.data).rules).toEqual([rule('A late fee is £20')]);
+    expect(w.brief.rev).toBe(1);
+    w.rows[1].effects = w.effects.m1;   // what the question holds now: the previews are gone, what the pick applied is kept in their place
+    expect(w.rows[1].effects).toEqual({ option: 1, applied: [effect] });
+    run.lines = [];
+    const { got, emit } = events();
+    await w.svc().turn(w.project, emit, undefined, { message: 'm1', option: 1 });   // the person sends it again
+    expect(w.brief.rev).toBe(1);   // not written again
+    expect(briefSchema.parse(w.brief.data).rules).toEqual([rule('A late fee is £20')]);
+    expect((run.started.at(-1)!.input as Input).picked).toEqual({ option: 1, applied: [effect] });
+    expect(got.some((e) => e.type === 'brief.patch')).toBe(false);   // the page read the brief after its failed turn
   });
 
   test('a typed answer that is not a suggestion as written, or whose suggestion has no second line, sends no answerDetail', async () => {

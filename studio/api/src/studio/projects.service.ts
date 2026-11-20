@@ -410,6 +410,18 @@ export class ProjectsService implements OnModuleInit {
   }
 
   /**
+   * The project's name and one-liner are copies of what its brief says. The brief is written by now, so a copy that fails is no failed write (the caller would take
+   * the brief for unwritten and write it again): it is logged, and the next write copies them again.
+   */
+  async copyNames(project: ProjectRow, data: { name: string; oneLiner: string | null }) {
+    try {
+      await this.prisma.project.update({ where: { id: project.id }, data });
+    } catch (e) {
+      this.log.warn(`the brief of ${project.slug} is written, but its name and one-liner were not copied to the project: ${(e as Error).message}`);
+    }
+  }
+
+  /**
    * Edit the working Brief: the latest version while unapproved, or a new version after approval.
    * `patches` are applied in order (each validated) to the latest Brief; `data` replaces the whole Brief.
    */
@@ -423,10 +435,7 @@ export class ProjectsService implements OnModuleInit {
       }
       return { next, json: next as unknown as Prisma.InputJsonValue, coverage: coverage(next).total };
     });
-    await this.prisma.project.update({
-      where: { id: project.id },
-      data: { name: next.app.name?.trim() || project.name, oneLiner: next.app.oneLiner?.trim() || project.oneLiner },
-    });
+    await this.copyNames(project, { name: next.app.name?.trim() || project.name, oneLiner: next.app.oneLiner?.trim() || project.oneLiner });
     return row;
   }
 

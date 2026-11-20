@@ -172,7 +172,7 @@ describe('a picked suggestion', () => {
     expect(input.picked).toEqual({ option: 1, applied: second });
     expect(input.brief.rules).toHaveLength(1);   // the model reads the brief with the effects in it
     expect(input.answer).toBe('A late fee');
-    expect(w.effects.m3).toBeNull();   // cleared: a retry does not apply them twice
+    expect(w.effects.m3).toEqual({ option: 1, applied: second });   // the previews are gone and what was applied is kept in their place: a retry applies nothing twice
   });
 
   test('then the turn goes on: the interviewer’s own patches and its question are saved after them', async () => {
@@ -280,7 +280,7 @@ describe('a picked set of suggestions (a multi), and a number', () => {
     return w;
   };
 
-  test('options [2, 0]: option 0’s set then option 2’s, in one write; sent at once, saved; the effects are cleared; the interviewer is told, options ascending', async () => {
+  test('options [2, 0]: option 0’s set then option 2’s, in one write; sent at once, saved; the previews are replaced by what was applied; the interviewer is told, options ascending', async () => {
     const w = world('APP', rowsFor('A double booking, A walk-in'), emptyBrief());
     run.lines = [ask];
     const { got, emit } = events();
@@ -288,7 +288,7 @@ describe('a picked set of suggestions (a multi), and a number', () => {
     expect(got.slice(0, 2)).toEqual([{ type: 'brief.patch', ...first[0], saved: true }, { type: 'brief.patch', ...third[0], saved: true }]);
     expect(briefSchema.parse(w.brief.data).rules.map((r) => r.text)).toEqual(['No double bookings', 'Walk-ins wait for a free slot']);
     expect(w.brief.rev).toBe(1);   // one write for the pick
-    expect(w.effects.m3).toBeNull();   // cleared: a retry does not apply them twice
+    expect(w.effects.m3).toEqual({ options: [0, 2], applied: [...first, ...third] });   // the previews are gone and what was applied is kept in their place
     expect((run.started[0].input as { picked?: unknown }).picked).toEqual({ options: [0, 2], applied: [...first, ...third] });
   });
 
