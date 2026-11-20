@@ -1,6 +1,7 @@
 import type { APIRequestContext, Page } from '@playwright/test';
-import { test, expect, consoleErrors } from '../fixtures';
+import { test, expect, consoleErrors, held } from '../fixtures';
 import { CINDER, CINDER_HIT, CREATURE, CREATURE_HIT, DRAWN, bodyBox, delayChunks, eyesShow, isShown, shown } from '../creature-kit';
+import { ANSWER_PHYSIO, asking, scenario as briefScenario } from '../brief-view-kit';
 
 /**
  * Gather's swap (hooks/use-cinder.ts, hooks/character.ts, creature/): every page starts on Cinder, the 3D creature arrives in a chunk of its own
@@ -341,7 +342,17 @@ test.describe('the creature takes over', () => {
 });
 
 test.describe('a perch in a scroller', () => {
-  test('scrolled away by the person: the view stops following, a line says where the piece is and the character stands on it; scrolled back, it is on the piece again', async ({ page, request }) => {
+  /** The Follow switch in the Build head, as a screen reader gets it. */
+  const followSwitch = (page: Page) => page.getByRole('switch', { name: /Follow the work/ });
+  const KEY = 'studio.workspace.follow-work';
+  const MAP_PIECE = '.s-fm-node[data-state="firing"]';
+  /** The piece being made is in view with room above it, in the map that scrolls. */
+  const inView = (page: Page) => page.evaluate((sel) => {
+    const m = document.querySelector('.s-fm')!.getBoundingClientRect(), p = document.querySelector(sel)!.getBoundingClientRect();
+    return p.top >= m.top + 36 && p.bottom <= m.bottom;
+  }, MAP_PIECE);
+
+  test('scrolled away by the person: the view stops following, a line says where the piece is and the character stands on it; scrolled back it stays stopped (the switch reads Paused) until Show', async ({ page, request }) => {
     await page.setViewportSize({ width: 1440, height: 500 });   // the map scrolls (at 900 it does not)
     expect((await request.post(`${MOCK}/_scenario`, { data: { slug: 'harbour', status: 'BUILDING', finished: true, onePlan: true, at: 45 } })).ok()).toBe(true);
     await page.goto('/p/harbour?view=build');
@@ -358,6 +369,7 @@ test.describe('a perch in a scroller', () => {
       return !!document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)?.closest('.k-creature__hit');
     });
     expect(await catches(), 'its hit box catches the click while it stands there').toBe(true);
+    await expect(followSwitch(page), 'following is on by default').toHaveAttribute('aria-checked', 'true');
     // the person's hand on the map (a wheel) stops following: the window gets shorter and the piece is below the fold, and the map stays where it was
     await map.hover();
     await page.mouse.wheel(0, 1);
@@ -369,17 +381,29 @@ test.describe('a perch in a scroller', () => {
     expect(await map.evaluate((el) => el.scrollTop), 'the map did not move').toBe(held);
     await standsOn(page, line);   // the character is on the line, at the edge, and not over text or a control
     expect(await catches(), 'its hit box catches the click while it stands there').toBe(true);
-    await scrollTo(300);   // the person scrolls the work back into view
+    await expect(followSwitch(page), 'the switch says it paused').toHaveAttribute('aria-checked', 'false');
+    await expect(page.locator('.k-deviceframe__switch-label', { hasText: 'Paused' })).toBeVisible();
+    await scrollTo(300);   // the person scrolls the work back into view: the line goes, the character is on the piece, and following does not come back
     await expect(line).toHaveCount(0);
     await standsOn(page, making(page));
-    await page.mouse.wheel(0, 1);   // following came back with the work in view: the hand stops it again
-    await page.waitForTimeout(400);
-    await scrollTo(1e5);   // and out at the top: the line is at the top edge
+    await expect(followSwitch(page)).toHaveAttribute('aria-checked', 'false');
+    await scrollTo(1e5);   // and out at the top: still paused, so the line is at the top edge, and the map stays there
     await expect(line).toHaveAttribute('data-edge', 'above');   // (in a window this short there is no room over the line: the character shows what fits, and no more)
+    await page.waitForTimeout(1500);
+    expect(await map.evaluate((el) => el.scrollTop), 'the map is not taken back to the work').toBe(await map.evaluate((el) => el.scrollHeight - el.clientHeight));
     await scrollTo(300);
     await expect(line).toHaveCount(0);
-    await isShown(page, CREATURE, 5000);
     await standsOn(page, making(page));
+    await expect(followSwitch(page), 'still paused: scrolling the work back into view is not asking for it').toHaveAttribute('aria-checked', 'false');
+    // Show brings it back, and glides there
+    await scrollTo(1e5);
+    await expect(line).toHaveAttribute('data-edge', 'above');
+    await line.click();
+    await expect.poll(() => inView(page), { message: 'the map glides to the piece', timeout: 10_000 }).toBe(true);
+    await expect(followSwitch(page), 'following is back').toHaveAttribute('aria-checked', 'true');
+    await expect(line).toHaveCount(0);
+    await scrollTo(1e5);   // and it follows again: out of view, the map goes back to the piece with no hand on it
+    await expect.poll(() => inView(page), { message: 'it follows again', timeout: 10_000 }).toBe(true);
   });
 
   test('following: the map glides to the piece that is out of view, so the character lands on it', async ({ page, request }) => {
@@ -397,6 +421,288 @@ test.describe('a perch in a scroller', () => {
     });
     expect(await inView(), 'the piece being made is in view, with room above it, with nothing done by anyone').toBe(true);
     expect(await map.evaluate((el) => el.scrollTop), 'the map moved to it').toBeGreaterThan(0);
+  });
+
+  test('a pause stays through the next run (a new job, a new run), and the switch pressed from it follows again', async ({ page, request }) => {
+    test.setTimeout(120_000);
+    await page.setViewportSize({ width: 1440, height: 400 });
+    expect((await request.post(`${MOCK}/_scenario`, { data: { slug: 'harbour', status: 'BUILDING', finished: true, onePlan: true, at: 45 } })).ok()).toBe(true);
+    await page.goto('/p/harbour?view=build');
+    await expect(making(page)).toHaveCount(1);
+    await isShown(page, CREATURE, 30_000);
+    const map = page.locator('.s-fm'), line = page.locator('.s-line[data-on]');
+    await expect.poll(() => inView(page), { timeout: 10_000 }).toBe(true);
+    await map.hover();
+    await page.mouse.wheel(0, 1);   // paused by the person's hand
+    await expect(followSwitch(page)).toHaveAttribute('aria-checked', 'false');
+    // the page the person is on is the first run's: Patients is in view. The map is scrolled to its end, where the first pages of the next run are out of view
+    const end = await map.evaluate((el) => { el.scrollTop = 1e5; return el.scrollTop; });
+    expect(end, 'the map scrolls').toBeGreaterThan(100);
+    // the build is stopped and made again: a new job with a new id (a `_scenario` posted again brings the same ids back, and the page goes on with the same run)
+    const was = ((await (await request.get(`${MOCK}/projects/harbour/jobs`)).json()) as { id: string; kind: string }[]).find((j) => j.kind === 'BUILD')!.id;
+    expect((await request.post(`${MOCK}/jobs/${was}/cancel`)).ok()).toBe(true);
+    const again = await request.post(`${MOCK}/jobs/${was}/retry`);
+    expect(again.status()).toBe(201);
+    expect(((await again.json()) as { id: string }).id, 'a new job').not.toBe(was);
+    // proof the new run is making its first page: the line names a page that is not Patients, above the map's view
+    await expect(line, 'the new run is under way and its piece is out of view').toContainText(/Building (?!Patients)\S/, { timeout: 30_000 });
+    await expect(line).toHaveAttribute('data-edge', 'above');
+    expect(await map.evaluate((el) => el.scrollTop), 'the new run does not take the map back').toBe(end);
+    await expect(followSwitch(page), 'and the pause is still the person’s').toHaveAttribute('aria-checked', 'false');
+    await followSwitch(page).click();   // the switch: following is on again, and the map goes to the piece
+    await expect(followSwitch(page)).toHaveAttribute('aria-checked', 'true');
+    await expect.poll(() => inView(page), { message: 'the map glides to the piece', timeout: 10_000 }).toBe(true);
+  });
+
+  test('a pause stays through the next run on a lane that is still counting what the last run made out of view', async ({ page, request }) => {
+    test.setTimeout(150_000);
+    await page.setViewportSize({ width: 1440, height: 400 });
+    // the build plays live from 36 s into its run: Patients (33.5 s to 49 s) is being made, and is made a few seconds after the page is up
+    expect((await request.post(`${MOCK}/_scenario`, { data: { slug: 'harbour', status: 'BUILDING', finished: true, onePlan: true, play: true, from: 36 } })).ok()).toBe(true);
+    await page.goto('/p/harbour?view=build');
+    await expect(making(page)).toHaveAttribute('data-node', 'patients');
+    const map = page.locator('.s-fm'), line = page.locator('.s-line[data-on]');
+    await expect.poll(() => inView(page), { timeout: 10_000 }).toBe(true);
+    await map.hover();
+    await page.mouse.wheel(0, 1);   // paused by the person's hand
+    await expect(followSwitch(page)).toHaveAttribute('aria-checked', 'false');
+    await map.evaluate((el) => { el.scrollTop = 0; });   // Patients is below the fold
+    await expect(line, 'Patients is made while the person is not looking: the line counts it').toContainText('1 page built', { timeout: 30_000 });
+    // the build is stopped and made again while the line still counts: the lane is the same one, and the next run is told to it
+    const was = ((await (await request.get(`${MOCK}/projects/harbour/jobs`)).json()) as { id: string; kind: string }[]).find((j) => j.kind === 'BUILD')!.id;
+    expect((await request.post(`${MOCK}/jobs/${was}/cancel`)).ok()).toBe(true);
+    expect((await request.post(`${MOCK}/jobs/${was}/retry`)).status()).toBe(201);
+    await expect(making(page), 'the new run is making its first page').toHaveAttribute('data-node', 'today', { timeout: 30_000 });
+    // a wrong glide starts on the tick that sees the new run and moves the map on the frames after it: the paused line naming Today is drawn by that same tick (a glide would be under way by now)
+    await expect(line, 'the line is the new run\'s, with its first page out of view').toContainText(/Building Today/, { timeout: 10_000 });
+    expect(await map.evaluate((el) => el.scrollTop), 'the map stayed where it was (the wheel\'s own 1 px may still have been running)').toBeLessThanOrEqual(2);
+    await expect(followSwitch(page), 'and the pause is still the person’s').toHaveAttribute('aria-checked', 'false');
+  });
+
+  test('the switch off: the map does not move during the run, the line still says where the piece is, and the choice is remembered after a reload', async ({ page, request }) => {
+    await page.setViewportSize({ width: 1440, height: 400 });
+    expect((await request.post(`${MOCK}/_scenario`, { data: { slug: 'harbour', status: 'BUILDING', finished: true, onePlan: true, at: 45 } })).ok()).toBe(true);
+    await page.goto('/p/harbour?view=build');
+    await expect(making(page)).toHaveCount(1);
+    const sw = followSwitch(page), map = page.locator('.s-fm'), line = page.locator('.s-line[data-on]');
+    await expect(sw).toHaveAttribute('aria-checked', 'true');
+    await sw.click();
+    await expect(sw).toHaveAttribute('aria-checked', 'false');
+    expect(await page.evaluate((k) => localStorage.getItem(k), KEY)).toBe('0');
+    await expect(page.locator('.k-deviceframe__switch-label', { hasText: 'Paused' }), 'off is not paused').toHaveCount(0);
+    await map.evaluate((el) => { el.scrollTop = 0; });
+    await expect(line, 'the line says where it is').toContainText('Building Patients');
+    await page.reload();   // a whole run, from its start, with the switch off
+    await expect(making(page)).toHaveCount(1, { timeout: 15_000 });
+    await expect(followSwitch(page), 'remembered').toHaveAttribute('aria-checked', 'false');
+    await expect(line).toContainText('Building Patients');
+    await isShown(page, CREATURE, 30_000);
+    await page.waitForTimeout(2000);
+    expect(await map.evaluate((el) => el.scrollTop), 'the map never moved').toBe(0);
+    // Show is a look at the work, and does not turn following on
+    await line.click();
+    await expect.poll(() => inView(page), { message: 'Show glides to the piece', timeout: 10_000 }).toBe(true);
+    await expect(followSwitch(page)).toHaveAttribute('aria-checked', 'false');
+    // and that was all it did: scrolled away again (once the glide has ended: it runs to its end whatever is done to the map), the line is back and the map stays where it is
+    await expect.poll(async () => { const was = await map.evaluate((el) => el.scrollTop); await page.waitForTimeout(250); return was === (await map.evaluate((el) => el.scrollTop)); }, { message: 'the glide has ended' }).toBe(true);
+    await map.evaluate((el) => { el.scrollTop = 0; });
+    await expect(line, 'the line says where the work is again').toContainText('Building Patients');
+    await page.waitForTimeout(1500);
+    expect(await map.evaluate((el) => el.scrollTop), 'Show was one look: nothing follows').toBe(0);
+    // the switch on: following is back
+    await followSwitch(page).click();
+    await expect(followSwitch(page)).toHaveAttribute('aria-checked', 'true');
+    await expect.poll(() => inView(page), { message: 'it follows again', timeout: 10_000 }).toBe(true);
+    expect(await page.evaluate((k) => localStorage.getItem(k), KEY)).toBe('1');
+  });
+
+  test('Tab stepping while pointing scrolls the pane for the person: following does not take it back once aiming ends', async ({ page, request }) => {
+    await page.setViewportSize({ width: 1440, height: 400 });
+    expect((await request.post(`${MOCK}/_scenario`, { data: { slug: 'harbour', status: 'BUILDING', finished: true, onePlan: true, at: 45 } })).ok()).toBe(true);
+    await page.goto('/p/harbour?view=build');
+    await expect(making(page)).toHaveCount(1);
+    await isShown(page, CREATURE, 30_000);
+    const map = page.locator('.s-fm');
+    await expect.poll(() => inView(page), { timeout: 10_000 }).toBe(true);
+    await page.mouse.move(2, 2);
+    await page.keyboard.press('.');   // aiming
+    await expect(page.locator('html')).toHaveAttribute('data-aiming', '');
+    const before = await map.evaluate((el) => el.scrollTop);
+    // Tab steps through the pieces of the screen in order, and brings each into view: the first ones are above the work
+    for (let i = 0; i < 40 && (await map.evaluate((el) => el.scrollTop)) === before; i++) await page.keyboard.press('Tab');
+    const stepped = await map.evaluate((el) => el.scrollTop);
+    expect(stepped, 'a piece higher in the map was brought into view').not.toBe(before);
+    await page.keyboard.press('Escape');   // aiming ends
+    await expect(page.locator('html')).not.toHaveAttribute('data-aiming', '');
+    await expect(followSwitch(page), 'following is paused').toHaveAttribute('aria-checked', 'false');
+    await page.waitForTimeout(1500);   // (the ticks that would glide back)
+    expect(await map.evaluate((el) => el.scrollTop), 'the map is where the person put it').toBe(stepped);
+  });
+
+  test('a focus a script moves after a key (Esc closing a page zoomed into) is not the person’s hand: following stays on; a Tab into the map is one', async ({ page, request }) => {
+    test.setTimeout(120_000);
+    await page.setViewportSize({ width: 1440, height: 500 });
+    expect((await request.post(`${MOCK}/_scenario`, { data: { slug: 'harbour', status: 'SPECCING', onePlan: true, play: true } })).ok()).toBe(true);
+    await page.goto('/p/harbour?view=plan');
+    await expect(page.locator('.s-plan-state[data-state="running"]')).toBeVisible();
+    await expect(page.locator('.s-plan-counts'), 'the run has made something: its pieces are being followed').toContainText(/[1-9]\d* kinds? of thing/);
+    await expect(followSwitch(page)).toHaveAttribute('aria-checked', 'true');
+    await page.locator('.s-fm [data-node="appointments"]').click();
+    await expect(page.locator('.s-pm')).toHaveAttribute('data-open', '');
+    await page.keyboard.press('Escape');   // the zoom closes, and its code gives the focus back to the page's piece in the map
+    await expect(page.locator('.s-pm')).toHaveCount(0);
+    expect(await page.evaluate(() => !!document.activeElement?.closest('.s-fm')), 'the focus went back into the map').toBe(true);
+    await page.waitForTimeout(1000);   // (the person's hand would show at once)
+    await expect(followSwitch(page), 'a focus after Esc is not a pause').toHaveAttribute('aria-checked', 'true');
+    // the same map: a Tab into it is the person's (the run may have ended by then: then there is nothing to pause, and the test says so)
+    await expect.poll(async () => { await page.keyboard.press('Tab'); return followSwitch(page).getAttribute('aria-checked'); }, { message: 'a Tab is a hand', timeout: 20_000, intervals: [300] }).toBe('false');
+  });
+
+  for (const head of ['plan', 'build', 'brief'] as const) {
+    test(`the ${head} head has the Follow switch: on, named "Follow the work", and "Paused" after the person's hand`, async ({ page, request }) => {
+      test.setTimeout(120_000);
+      await page.setViewportSize({ width: 1440, height: 500 });
+      const sw = followSwitch(page), headBar = page.locator('.k-briefpanel__head');
+      if (head === 'brief') {
+        await briefScenario(request, 'DRAFTING');
+        await asking(page, request, { answered: 7, patch: ANSWER_PHYSIO, hold: 600 });
+        await page.goto('/p/harbour?view=brief');
+        await expect(page.locator('.s-brief-doc [data-line="roles"]')).toBeVisible();
+      } else if (head === 'plan') {
+        expect((await request.post(`${MOCK}/_scenario`, { data: { slug: 'harbour', status: 'SPECCING', onePlan: true, play: true } })).ok()).toBe(true);
+        await page.goto('/p/harbour?view=plan');
+        await expect(page.locator('.s-plan-state[data-state="running"]')).toBeVisible();
+      } else {
+        expect((await request.post(`${MOCK}/_scenario`, { data: { slug: 'harbour', status: 'BUILDING', finished: true, onePlan: true, at: 45 } })).ok()).toBe(true);
+        await page.goto('/p/harbour?view=build');
+        await expect(making(page)).toHaveCount(1, { timeout: 15_000 });   // (the machine may be busy)
+      }
+      await expect(sw).toHaveAttribute('aria-checked', 'true');
+      await expect(headBar.getByText('Follow', { exact: true })).toBeVisible();
+      await expect(sw).toHaveAccessibleName('Follow the work');
+      if (head === 'brief') {
+        await page.keyboard.press('1');   // the answer: Studio writes a sentence, and the brief's body is where it is told (a wheel over it, as a hand does)
+        await expect.poll(async () => { await page.evaluate(() => document.querySelector('.s-brief-body')?.dispatchEvent(new WheelEvent('wheel', { deltaY: 1, bubbles: true }))); return sw.getAttribute('aria-checked'); }, { timeout: 20_000, intervals: [50] }).toBe('false');
+      } else {
+        await page.locator('.s-fm').hover();
+        // a pane follows from the first piece it is told (the hand is read from then on)
+        await expect.poll(async () => { await page.mouse.wheel(0, 1); return sw.getAttribute('aria-checked'); }, { timeout: 20_000, intervals: [250] }).toBe('false');
+      }
+      await expect(headBar.getByText('Paused', { exact: true })).toBeVisible();
+      await expect(sw).toHaveAccessibleName('Follow the work, paused');
+      await sw.click();
+      await expect(sw, 'one press from on').toHaveAttribute('aria-checked', 'true');
+    });
+  }
+
+  /** The Brief while Studio writes a sentence: the answer is sent, its stream is held open (the run goes on until `turn.close()`), and the body and the map both scroll. */
+  async function writingBrief(page: Page, request: APIRequestContext) {
+    await page.setViewportSize({ width: 1440, height: 420 });
+    await briefScenario(request, 'DRAFTING');
+    const turn = await held([{ type: 'brief.patch', ...ANSWER_PHYSIO }]);
+    await asking(page, request, { answered: 7, stream: turn.url });
+    await page.goto('/p/harbour?view=brief');
+    await expect(page.locator('.s-brief-doc [data-line="roles"]')).toBeVisible();
+    await page.keyboard.press('1');
+    return turn;
+  }
+  const wheelBody = (page: Page) => page.evaluate(() => document.querySelector('.s-brief-body')!.dispatchEvent(new WheelEvent('wheel', { deltaY: 1, bubbles: true })));
+  const bodyTop = (page: Page) => page.evaluate(() => document.querySelector('.s-brief-body')!.scrollTop);
+
+  test('a click in the brief’s margin during the run pauses nothing, even while Studio’s own glide scrolls the body under the press', async ({ page, request }) => {
+    test.setTimeout(120_000);
+    const turn = await writingBrief(page, request);
+    try {
+      const sw = followSwitch(page), body = (await page.locator('.s-brief-body').boundingBox())!;
+      const margin = { x: body.x + 8, y: body.y + body.height / 2 };   // the body's own padding: a press there is on the scroller itself, not on anything in it
+      expect(await page.evaluate(([x, y]) => (document.elementFromPoint(x, y) as HTMLElement).className, [margin.x, margin.y]), 'the point is the scroller’s own blank').toContain('s-brief-body');
+      await expect.poll(() => bodyTop(page), { message: 'the body glides to the sentence being written', timeout: 20_000, intervals: [20] }).toBeGreaterThan(30);
+      await page.mouse.move(margin.x, margin.y);
+      await page.mouse.down();   // held while the glide runs
+      const at = await bodyTop(page);
+      await page.waitForTimeout(150);
+      expect(await bodyTop(page), 'the glide went on under the press (it is Studio’s scroll, not the person’s)').toBeGreaterThan(at);
+      await page.mouse.up();
+      await expect(sw, 'a press in the margin with Studio’s own scroll under it is not a pause').toHaveAttribute('aria-checked', 'true');
+      for (let i = 0; i < 4; i++) { await page.mouse.click(margin.x, margin.y); await page.waitForTimeout(100); }
+      await expect(sw, 'a click in the margin is not a pause').toHaveAttribute('aria-checked', 'true');
+      await wheelBody(page);   // the lane is really there: a wheel is a hand on it
+      await expect(sw).toHaveAttribute('aria-checked', 'false');
+    } finally {
+      await turn.close();
+    }
+  });
+
+  test('a press on the brief body itself and a scroll while the button is down is the person’s (a drag of its scrollbar); the tip says "Paused by you"', async ({ page, request }) => {
+    test.setTimeout(120_000);
+    const turn = await writingBrief(page, request);
+    try {
+      const sw = followSwitch(page), body = (await page.locator('.s-brief-body').boundingBox())!;
+      const margin = { x: body.x + 8, y: body.y + body.height / 2 };
+      await expect.poll(() => bodyTop(page), { timeout: 20_000, intervals: [20] }).toBeGreaterThan(30);   // the lane exists: the body is gliding
+      await expect.poll(async () => (await bodyTop(page)) - (await (page.waitForTimeout(250), bodyTop(page))), { message: 'the glide has ended', timeout: 10_000 }).toBe(0);
+      await expect(sw).toHaveAttribute('aria-checked', 'true');
+      const nudge = () => page.evaluate(() => { const b = document.querySelector('.s-brief-body')!; b.scrollTop = b.scrollTop > 40 ? 0 : 60; });
+      await page.mouse.move(margin.x, margin.y);
+      await page.mouse.down(); await page.mouse.up();
+      await nudge();   // the button is up: a scroll after it is not read as a hand
+      await page.waitForTimeout(300);
+      await expect(sw, 'a scroll after the press was let go is not a hand').toHaveAttribute('aria-checked', 'true');
+      await page.mouse.down();
+      await nudge();   // the scrollbar dragged: the scroll comes with the button down
+      await expect(sw, 'a scroll with the button down on the scroller is a hand').toHaveAttribute('aria-checked', 'false');
+      await page.mouse.up();
+      await expect(sw).toHaveAccessibleName('Follow the work, paused');
+      await expect(sw).toHaveAttribute('data-tip', 'Paused by you. Press to follow again');
+    } finally {
+      await turn.close();
+    }
+  });
+
+  test('a click in the brief’s margin, then PageDown: the browser scrolls the body for the person, and that is a hand', async ({ page, request }) => {
+    test.setTimeout(120_000);
+    const turn = await writingBrief(page, request);
+    try {
+      const sw = followSwitch(page), body = (await page.locator('.s-brief-body').boundingBox())!;
+      const margin = { x: body.x + 8, y: body.y + body.height / 2 };
+      await expect.poll(() => bodyTop(page), { message: 'the lane exists: the body glides to the sentence', timeout: 20_000, intervals: [20] }).toBeGreaterThan(30);
+      await expect.poll(async () => (await bodyTop(page)) - (await (page.waitForTimeout(250), bodyTop(page))), { message: 'the glide has ended', timeout: 10_000 }).toBe(0);
+      await page.keyboard.press('PageDown');   // no press on the body yet: the key is not aimed at it
+      await page.waitForTimeout(300);
+      await expect(sw, 'a key before any press on the body is not a hand').toHaveAttribute('aria-checked', 'true');
+      await page.mouse.click(margin.x, margin.y);
+      await expect(sw, 'the click alone is not a hand').toHaveAttribute('aria-checked', 'true');
+      await page.keyboard.press('PageDown');   // the focus is on nothing, so the browser sends it to the scroller last pressed
+      await expect(sw).toHaveAttribute('aria-checked', 'false');
+      await expect(page.locator('.k-deviceframe__switch-label', { hasText: 'Paused' })).toBeVisible();
+    } finally {
+      await turn.close();
+    }
+  });
+
+  test('Show on the brief body’s line lets go of the map beside it too: the switch reads Follow again', async ({ page, request }) => {
+    test.setTimeout(120_000);
+    const turn = await writingBrief(page, request);
+    try {
+      const sw = followSwitch(page), lines = page.locator('.s-line[data-on]');
+      // the person’s wheel is on the body and on the map, and each is off the piece being written (the body at its top, the map where the screen is not): each has its line, and a line stands only where following is paused
+      await expect.poll(async () => {
+        await page.evaluate(() => {
+          document.querySelectorAll('.s-brief-body, .s-brief-map .s-fm').forEach((e) => e.dispatchEvent(new WheelEvent('wheel', { deltaY: 1, bubbles: true })));
+          (document.querySelector('.s-brief-body') as HTMLElement).scrollTop = 0;
+          const m = document.querySelector('.s-brief-map .s-fm') as HTMLElement, n = m.querySelector('[data-node="my-day"]');
+          if (n) { const r = n.getBoundingClientRect(), v = m.getBoundingClientRect(); if (r.top >= v.top + 30 && r.top <= v.bottom - 24) m.scrollTop = m.scrollTop > m.scrollHeight / 2 ? 0 : m.scrollHeight; }
+        });
+        return lines.count();
+      }, { message: 'the body and the map each have a line', timeout: 20_000, intervals: [100] }).toBe(2);
+      await expect(sw).toHaveAttribute('aria-checked', 'false');
+      const xs = await Promise.all([0, 1].map(async (i) => (await lines.nth(i).boundingBox())!.x));
+      await lines.nth(xs[0] < xs[1] ? 0 : 1).click();   // the body is the left pane: Show on its line
+      await expect(sw, 'Show lets go of the whole pane: the map’s pause too').toHaveAttribute('aria-checked', 'true');
+      await expect(page.locator('.k-deviceframe__switch-label', { hasText: 'Paused' })).toHaveCount(0);
+    } finally {
+      await turn.close();
+    }
   });
 });
 

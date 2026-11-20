@@ -61,6 +61,25 @@ describe('an app', () => {
     expect(at(app(), 'note:q-7', { text: 'Do we take card at the desk?' })).toBeNull();   // only the question being asked has no place in the list
   });
 
+  test('note: q-open with only whitespace is a question with no words: not named', () => {
+    for (const text of ['', ' ', ' \n\t ']) expect(at(app(), 'note:q-open', { text })).toBeNull();
+  });
+
+  test('node: a screens.json with no pages or no auth is not a plan: the brief’s screen stands in, and nothing throws', () => {
+    const none = at(app(false), 'node:my-day');
+    expect(none).toMatchObject({ kind: 'page', data: { id: 'my-day', title: 'My day', path: '/my-day' } });
+    for (const screens of [{ ...HARBOUR_SCREENS, pages: undefined }, { ...HARBOUR_SCREENS, auth: undefined }, { ...HARBOUR_SCREENS, auth: {} }]) {
+      const src = { ...app(), model: { ...app().model, screens } } as Sources;
+      for (const id of ['my-day', 'today', 'nowhere']) expect(at(src, `node:${id}`)).toEqual(at(app(false), `node:${id}`));
+    }
+  });
+
+  test('node: a null (or other non-object) entry among the plan’s pages is not a page: the others resolve as they did, and nothing throws', () => {
+    const src = { ...app(), model: { ...app().model, screens: { ...HARBOUR_SCREENS, pages: [null, 7, 'x', ...HARBOUR_SCREENS.pages] } } } as Sources;
+    expect(at(src, 'node:today')).toEqual(at(app(), 'node:today'));
+    expect(at(src, 'node:nowhere')).toBeNull();
+  });
+
   test('line: a bound sentence by its path and words; one with no bind is the part of the brief its id names', () => {
     expect(at(app(), 'line:rule-1', { bind: 'rules.1.text', text: 'Patients can move or cancel up to 24 hours before' })).toMatchObject({ kind: 'sentence', data: { path: 'rules.1.text' } });
     expect(at(app(), 'line:rule-0', { bind: 'rules.0.text', text: 'Patients can move or cancel up to 24' })).toMatchObject({ data: { path: 'rules.1.text' } });   // searched, and cut at 200 by the pick

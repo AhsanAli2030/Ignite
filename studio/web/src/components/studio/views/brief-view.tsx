@@ -26,6 +26,7 @@ import { useInterview, type Line } from '@/components/studio/thread/interview';
 import { LIVE_HIT, type CinderApi } from '@/hooks/use-cinder';
 import { hush, say } from '@/components/studio/cinder-says';
 import { followWork, holdWork, workDone, workOver } from '@/components/studio/workspace/follow-work';
+import { FollowSwitch } from '@/components/studio/workspace/follow-switch';
 import { useSplits } from '@/hooks/use-split';
 import { PanelState, StaleNotice } from '@/components/studio/states/states';
 import { useBrief, useSiteBrief } from '@/lib/studio/api';
@@ -177,7 +178,7 @@ export default function BriefView({ slug }: { slug: string; view: View }) {
   const cycling = useRef(false);
   const previewing = shownMap !== data;   // the board is drawn for a preview: Cinder keeps to where it is
   const busy = iv.reading;   // Studio is reading an answer (this page's own, or a run it follows), or writing the opening question
-  const turn = useRef(0);   // which turn Studio is writing in: following the work comes back with each (follow-work.ts)
+  const turn = useRef(0);   // which turn Studio is writing in: each is a run of its own for follow-work.ts (its lines, its counts)
   useLayoutEffect(() => {   // before what a turn writes is drawn
     if (!busy) return;
     const mine = ++turn.current;
@@ -471,6 +472,7 @@ export default function BriefView({ slug }: { slug: string; view: View }) {
           <Left n={view?.approvedAt || ready ? null : view?.left ?? null} />
           {state}
         </div>
+        <FollowSwitch />
       </header>
       <div className="s-panel-body">
       <StaleNotice thing="The brief" read={read} />

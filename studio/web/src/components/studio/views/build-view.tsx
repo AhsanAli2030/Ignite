@@ -16,6 +16,7 @@ import { Split } from '@/components/kiln/split';
 import { miniHTML } from '@/components/studio/build/mini';
 import { fitMini, useGoogleFonts, type MiniCtx, type MiniPart } from '@/components/studio/build/page-sketch';
 import { useWorkspace } from '@/components/studio/frame/workspace-frame';
+import { FollowSwitch } from '@/components/studio/workspace/follow-switch';
 import { FlowMap } from '@/components/studio/map/flow-map';
 import type { FlowMapEngine } from '@/components/studio/map/flowmap';
 import { useBuild, type Turn } from '@/components/studio/thread/build';
@@ -67,6 +68,7 @@ function Head({ run, job, turn, data, detail, site, onOpen }: { run: BuildRun | 
           : tech ? <>{n(pages)} routes<span className="s-build-c-more"> · {n(things)} {site ? 'forms' : 'tables'}</span> · {n(took)}<span className="s-build-c-more"> · {n(`$${cost.toFixed(2)}`)}</span></>
           : <>{n(pages)} pages<span className="s-build-c-more"> · {n(things)} {site ? (things === 1 ? 'form' : 'forms') : 'kinds of things'}</span><span className="s-build-c-time"> · <span className="s-build-c-in">built in </span>{n(took)}</span></>}
       </span>
+      <FollowSwitch />
       {state === 'done' && <button type="button" className="k-btn k-btn--primary k-btn--sm s-build-open" onClick={onOpen}><span className="k-btn__label">{site ? 'Open the site' : 'Open the app'}</span></button>}
     </header>
   );

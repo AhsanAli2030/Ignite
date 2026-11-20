@@ -10,3 +10,9 @@ test('an address finds its page: exact first, then [name] segments with their de
   expect(pageAt(pages, '/nope')).toBeNull();
   expect(pageAt(pages, '/')).toEqual({ page: pages[0], params: {} });
 });
+
+test('a page with no string path is skipped, not thrown on', () => {
+  const mixed = [{ id: 'a' }, { path: 7 }, { path: null }, null, ...pages] as { path: string }[];
+  expect(pageAt(mixed, '/orders/new')).toEqual({ page: pages[3], params: {} });
+  expect(pageAt(mixed, '/nope')).toBeNull();
+});

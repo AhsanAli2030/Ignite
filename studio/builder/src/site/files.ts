@@ -6,7 +6,6 @@ import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync,
 import path from 'node:path';
 import { ROOT, siteDir, writeAtomic } from './common.ts';
 import { checkFile, pathProblem, type CheckCtx } from './checker.ts';
-import { PAGES_LAYOUT } from './generate.ts';
 import type { LiveTypes } from './live-types.ts';
 
 export class Snapshot {
@@ -92,7 +91,7 @@ export class SiteFiles {
     return existsSync(path.join(this.dir, rel));
   }
 
-  /** The files agents write, for orientation: not the kit's two bridge files, nor the pages' layout, which Studio writes. */
+  /** The files agents may write, for orientation: what `put` accepts (so not the kit's two bridge files, nor the pages' layout, which Studio writes). */
   list(): string[] {
     const out: string[] = [];
     const walk = (d: string) => {
@@ -103,6 +102,6 @@ export class SiteFiles {
       }
     };
     for (const d of ['src/app/(pages)', 'src/sections', 'src/components', 'src/site/chrome']) if (existsSync(path.join(this.dir, d))) walk(d);
-    return out.filter((f) => f !== 'src/components/studio-bridge.tsx' && f !== 'src/components/studio-point.ts' && f !== PAGES_LAYOUT).sort();
+    return out.filter((f) => !pathProblem(f)).sort();
   }
 }

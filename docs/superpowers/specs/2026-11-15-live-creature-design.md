@@ -191,7 +191,7 @@ The person's words: "when we are planning or building and there are elements tha
 One small piece, `workspace/follow-work.ts`, used by every run where it calls `work`.
 
 1. **Follow by default.** When the piece being made is not in view, its scroller glides until the piece is, with room above it for the character. The character's parked trip then lands by itself. The glide is a spring on the scroll position, interruptible, and a jump under reduced motion. It brings the piece just into view, it does not centre it.
-2. **The person's hand wins.** A wheel, a touch drag, a drag of the scrollbar or a scrolling key on a scroller stops any glide at once and pauses following for that scroller. Studio never moves a view the person is moving. Following comes back when the person presses Show, when they scroll the work back into view themselves, or when the next run starts.
+2. **The person's hand wins.** A wheel, a touch drag, a drag of the scrollbar or a scrolling key on a scroller stops any glide at once and pauses following for that scroller. Studio never moves a view the person is moving. Following comes back when the person presses Show, when they scroll the work back into view themselves, or when the next run starts. (Changed 2026-11-18, see below.)
 3. **While paused, the person still knows.** A line sits at the edge of the pane nearest the work, with an arrow toward it: "Planning Invoices ↓ · Show", "Building Invoices → · Show". It is the pill pointing already draws over the preview ("Search is above · Show"), made one component. The character stands at that edge, working, and looks toward the piece. Show glides there and turns following back on.
 4. **Several at once.** A build can have several pages in hand: the line names the one begun last and counts the rest ("Building Invoices and 2 more ↓"). What was finished out of view while paused is counted until it is seen ("2 pages built ↓").
 5. **Where it applies.**
@@ -217,7 +217,7 @@ The App view's "Follow Studio" switch and its 10 s pause stay as they are.
 Choices where this spec was silent:
 - One tick (120 ms, only while a piece is being made) decides everything: the glide, the line and the count. A piece is *in view* when its top edge is 30 px under the scroller's top (the character can stand on it) with a line's height of it showing; a glide is asked when it is not wholly in view with 36 px of room, and lands with room for a whole body (84 px). Pieces too tall for the pane only have their front brought in. A glide under way is bent toward the latest piece, so two pieces made close together are one move.
 - The line comes after the piece has been out of view for 350 ms and goes 600 ms after it is in view again, so a piece that is in view for a moment never flashes one. The character goes to the piece at once, and to the line only while the piece is out of view.
-- The person's hand is read from events on that scroller: a wheel, a touch drag, a press on its scrollbar (`mousedown` past its content), PageUp/PageDown/Home/End/arrows/space from inside it. Studio's own scrolls are never read as a hand, because nothing but those events pauses. It is paused for the run it happened in; it comes back on Show, when a scroll of the person's brings the work back into view (after it was out), and when another run's piece is told.
+- The person's hand is read from events on that scroller: a wheel, a touch drag, a press on its scrollbar (`mousedown` past its content), PageUp/PageDown/Home/End/arrows/space from inside it. Studio's own scrolls are never read as a hand, because nothing but those events pauses. It is paused for the run it happened in; it comes back on Show, when a scroll of the person's brings the work back into view (after it was out), and when another run's piece is told. (Changed 2026-11-18, see below.)
 - Out of view while paused, a piece that finishes is counted ("1 page built") until some of it is in view; the count shows beside the piece being made ("Building My day · 1 page built"), and alone when none is. "and 2 more" counts the pages in hand besides the one being named (a website's parallel writers).
 - The conversation keeps its end by itself (it sticks within 80 px) and does not glide; away from its end, with something live in it, it gets the line "Studio is working", and Show takes it to its end. It never moves the character (home is under it).
 - The app is another document: `reveal` is its glide (a jump, or the app's own smooth scroll), asked once the part has been out of view, then a `scroll` of the room above the part for the character. Its scroll is the person's when the part moves, Studio did not ask, and the pointer is over the frame or the frame has the focus (Studio cannot see a wheel over a frame).
@@ -226,6 +226,28 @@ Choices where this spec was silent:
 - A line toward a piece above goes into the pane's head bar (Plan, Build, Brief), in its widest free stretch, with its words cut short with an ellipsis if they are too long for it (at least 110 px of them stay; else it is at the pane's top edge as before). The character stands on it.
 - The line holds the name of the piece that was made for 600 ms until the next is named, and changes its words once a second at most.
 - The status region is one `role="status"` in the body, from the workspace frame; the thread's "Studio is working" is said only when no other piece is.
+
+## Following is the person's to switch (2026-11-18)
+
+The person's words, after trying it: "the view follows the work by default but we coould also pause it or interaction could stopped following and then we could manually resume". What is built differs in two ways, and this changes it:
+
+- **A Follow switch** on each pane that follows (the Plan and Build canvas head bar, the brief's head), as the App view's "Follow Studio" is: on by default, remembered per browser (`studio.workspace.follow-work`), named for a screen reader ("Follow the work"). Off: no glide, and the line at the edge still says where the work is, with Show.
+- **After a pause, following comes back only when the person says so.** It no longer resumes by itself when the person scrolls the work back into view, or when a new run starts. It resumes on Show (which also glides there) or on the switch. While paused by the person's hand, the switch shows "Paused" and is one press from on.
+- The App view's "Follow Studio" switch and its 10 s pause are not changed.
+
+### What was built (2026-11-20)
+
+`workspace/follow-switch.tsx` is the switch: the App view's markup (`k-switch`, with the App bar's label class), at the right end of the Plan, Build and Brief heads; its label reads "Follow", or "Paused" after the person's hand. Choices where this spec was silent:
+- One setting for all three panes (`studio.workspace.follow-work`, `0` = off); the pause is the pane's: a scroller the person's hand (a wheel, a touch drag, a drag of the scrollbar, a scrolling key, a Tab into it, or a scroll Studio made for them with `holdWork`) has paused stays paused from run to run until Show or the switch, for as long as that pane is on the screen.
+- The switch pressed: on goes off (a glide that following began stops; one Show asked for runs to its end); off, or paused here, goes on and lets go of the pane's scrollers, so the map glides to the work at the next tick.
+- A press on a scroller itself (its margin, its scrollbar) only arms a pause: it becomes one when that scroller scrolls while the button is still down (a drag of the scrollbar, an overlay one too; a scroll of Studio's own glide is not read as one). A click in the margin pauses nothing. The switch's tip says "Paused by you" for every cause.
+- Show lets go of every held scroller of its pane (the switch reports the whole pane) and glides there, and does not turn the switch on: with the switch off it is a look at the work, once.
+- A phone has room for it in every head (the Plan's counts are cut shorter with an ellipsis), so the heads keep one place for it.
+- The conversation is not a pane that follows (it keeps its end by itself) and is not touched by the switch.
+- Pointing's Tab stepping scrolls a pane for the person, so it calls `holdWork` like the step link and a click on the brief's map, but only when the scroll moved the piece (a Tab to a piece that is already in view pauses nothing).
+- A focus is the person's hand only within 200 ms of a Tab or Shift+Tab. Focus a script moves after another key (Esc closing the page zoom, a dialog or the command menu giving focus back) is not one.
+- A scroll when no run is making anything is not a pause: following is about work being made, so there is nothing to follow and nothing to pause (a pause on every read between turns would leave it paused for good). A pause is made only while a run has the pane's scroller in hand.
+- The running app's in-page reveal ("the part a note is on") keeps its own rules: it comes back when the part is scrolled back into view and when a new run starts. It is under the App view's "Follow Studio" and its 10 s pause, which this change does not touch.
 
 ## Not built
 

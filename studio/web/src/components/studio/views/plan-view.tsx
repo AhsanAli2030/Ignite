@@ -24,6 +24,7 @@ import { useSpecModel } from '@/lib/studio/api';
 import { useDetailChoice, type Detail } from '@/lib/studio/detail';
 import { useSiteFonts } from '@/lib/studio/site-fonts';
 import { useSplits } from '@/hooks/use-split';
+import { FollowSwitch } from '@/components/studio/workspace/follow-switch';
 import type { View } from '@/lib/studio/views';
 import { PlanPageZoom, type Picked } from './plan-page-zoom';
 import { PlanSpecPanel, type SpecPick } from './plan-spec-panel';
@@ -85,6 +86,7 @@ function Head({ run, data, detail, startedAt, site }: { run: PlanRun | null; dat
       <span className="k-briefpanel__meta s-plan-counts" aria-live="off" data-trunc data-k-fade>
         {counts.map((n, i) => <span key={i}>{i > 0 && ' · '}<span className="k-num">{n}</span> {units[i][n === 1 ? 0 : 1]}</span>)}
       </span>
+      <FollowSwitch />
     </header>
   );
 }
