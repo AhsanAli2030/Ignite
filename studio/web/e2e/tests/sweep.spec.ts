@@ -45,7 +45,7 @@ const SCENES: Scene[] = [
   { name: 'settings', url: '/settings', ready: [['.k-srow', /Turns/]], pair: { art: 'settings' } },
   { name: 'not-found', url: '/nowhere-at-all', ready: [['.s-gone', /This page isn’t here/]], allow: NOT_THERE },
   { name: 'project-missing', url: '/p/nowhere?view=brief', ready: [['.s-gone', /This project isn’t here/]], allow: NOT_THERE },
-  { name: 'harbour-drafting', url: '/p/harbour?view=brief', ready: [['.s-brief-state', /more questions/], ['.s-ask']], post: harbour('DRAFTING'), pair: { art: 'interview-v2' } },
+  { name: 'harbour-drafting', url: '/p/harbour?view=brief', ready: [['.s-brief-state', /more questions/], ['.k-ask__q']], post: harbour('DRAFTING'), pair: { art: 'interview-v3' } },
   { name: 'harbour-brief-ready', url: '/p/harbour?view=brief', ready: [['.s-brief-state', /Ready to plan/], ['.k-approval', /The brief is ready to plan/]], post: harbour('DRAFTING', { finished: true }), pair: { art: 'brief-ready' } },
   { name: 'harbour-ready', url: '/p/harbour', ready: [['.s-plan-counts', /^0 (pages|routes)/], ['.k-approval', /Brief approved/]], post: harbour('READY') },
   { name: 'harbour-planning', url: '/p/harbour?view=plan', ready: [['.s-plan-state[data-state="running"]']], post: harbour('SPECCING'), pair: { art: 'planning' } },
@@ -60,7 +60,7 @@ const SCENES: Scene[] = [
   { name: 'harbour-asleep', url: '/p/harbour?view=app', ready: [['.s-live-frame[data-state="asleep"]'], ['.s-live-sleep', /The preview is asleep/]], post: harbour('STOPPED'), pair: { art: 'asleep' } },
   { name: 'harbour-archived', url: '/p/harbour', ready: [['.s-live-frame']],   // an archived project reads as a running one: only the project menu says "Unarchive", so `put` checks the status was applied
      post: harbour('ARCHIVED') },
-  { name: 'site-drafting', url: '/p/northfieldarchitecture?view=brief', ready: [['.s-brief-state', /more questions/], ['.s-ask']], post: [{ slug: 'northfieldarchitecture', status: 'DRAFTING' }] },
+  { name: 'site-drafting', url: '/p/northfieldarchitecture?view=brief', ready: [['.s-brief-state', /more questions/], ['.k-ask__q']], post: [{ slug: 'northfieldarchitecture', status: 'DRAFTING' }] },
   { name: 'site-plan-ready', url: '/p/marrowgrain?view=plan', ready: [['.s-plan-state[data-state="ready"]'], ['.s-plan-counts', /4 (pages|routes) · 12 sections · 2 forms/]], post: [{ slug: 'marrowgrain', status: 'SPEC_READY', finished: true }], pair: { art: 'site-plan' } },
   { name: 'site-building', url: '/p/lumenweddings?view=build', ready: [['.s-build-state[data-state="running"]'], ['.s-build-counts', /of 4 (pages|routes)/]], post: [{ slug: 'lumenweddings', status: 'BUILDING' }] },
   { name: 'site-live', url: '/p/ateliertejo?view=app', ready: [['.s-live-frame[data-state="live"]'], ['.s-inbox']], post: [{ slug: 'ateliertejo', status: 'LIVE' }] },

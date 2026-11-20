@@ -1062,7 +1062,7 @@ test.describe('screenshots', () => {
     await settled(page);
     await expect(page.locator('.s-panel .k-briefpanel__head .k-briefpanel__meta')).toHaveText('One more question');
     await shot(page, 'brief-view-1100-light');
-    await artifact('interview-v2', { theme: 'light', as: 'brief-view-1100-light' });
+    await artifact('interview-v3', { theme: 'light', as: 'brief-view-1100-light' });
   });
 
   /** The questions left open as notes on the map (item 6): the one being asked and two the brief holds, at the map's own size. */
