@@ -40,7 +40,7 @@ import { STUDIO_BUSY, actionFailed, approveFailed, loadFailed } from '@/lib/stud
 import { readOf } from '@/lib/studio/reads';
 import { composerMode, type View } from '@/lib/studio/views';
 import { AnswerControl, type Sent } from './controls';
-import { effectsOf, isDecide, lineOf, messagePick, optionPick, optionsOf, pieceOf, readThread, samePatch, shortOf, taskOf, writingTask, type Line } from './line';
+import { effectsOf, isDecide, lineOf, messagePick, optionPick, optionsOf, piecesOf, readThread, samePatch, shortOf, taskOf, writingTask, type Line } from './line';
 import { readEdit, type EditOutcome } from './read-edit';
 import { useSettle } from './settle';
 
@@ -199,9 +199,9 @@ export function useInterviewHost(slug: string, p: Project | undefined, giveBack:
         if (e.type === 'brief.patch') {
           const want = wanted[seen++], patch = patchOfEvent(e);
           const off = !want || !patch || !samePatch(patch, want);   // the previewed answers' patches come first, as written, in the options' order
-          const piece = patch ? pieceOf(patch) : null, row = patch && piece ? { key: String(++madeSeq), ...piece, path: patch.path } : null;
-          if (row) made++;
-          setTurn((t) => t && { ...t, patches: t.patches + 1, off: t.off || off, made: row ? [...t.made, row] : t.made });
+          const rows = patch ? piecesOf(patch, brief).map((piece) => ({ key: String(++madeSeq), ...piece, path: patch.path })) : [];   // read against the brief as it was: this patch is applied to it below
+          made += rows.length;
+          setTurn((t) => t && { ...t, patches: t.patches + 1, off: t.off || off, made: rows.length ? [...t.made, ...rows] : t.made });
           if (patch && !choosing) say(taskOf(patch), true);   // the patches of a reply land in a burst after its `ask` was written: they do not take "Choosing the next question" back
           const note = typeof e.note === 'string' ? e.note.trim() : '';
           if (note && note.length <= NOTE_MAX) setTurn((t) => t && { ...t, note });   // one that runs long is not Cinder's kind of line: the page's own fact is said

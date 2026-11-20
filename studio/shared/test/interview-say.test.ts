@@ -23,6 +23,10 @@ describe('what a thought or note may say', () => {
 describe('what a thought may say', () => {
   test('the two sentences that gave the model\u2019s workings away are refused', () => {
     expect(thoughtSayable('The ask call did succeed, though, so I can\u2019t redo it.')).toBeNull();
+    // seen in real interviews: a write that was sent back, and the person spoken of in the third person on their own screen
+    expect(thoughtSayable('The error says it doesn\u2019t exist, so I\u2019ll add the record first.')).toBeNull();
+    expect(thoughtSayable('I\u2019ve set Colin aside since the user unticked him.')).toBeNull();
+    expect(thoughtSayable('That write was rejected, so the rule goes on the hire instead.')).toBeNull();
     expect(thoughtSayable('I\u2019m going to set APPROVED to non-final, since the brief marks it final: true.')).toBeNull();
   });
   test.each([

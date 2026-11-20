@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { effectsOf, lineOf, messagePick, optionPick, optionsOf, pieceOf, readThread, samePatch, shortOf, taskOf } from './line';
+import { effectsOf, lineOf, messagePick, optionPick, optionsOf, pieceOf, piecesOf, readThread, samePatch, shortOf, taskOf, writingTask } from './line';
 
 const set = [{ path: 'rules.-', value: { text: 'A', kind: 'validation' } }];
 const msg = (suggestions: string[], effects?: unknown) => ({ id: 'm1', text: 'What next?', suggestions, label: 'Next?', about: 'page:today', effects });
@@ -173,6 +173,34 @@ describe('a pick, by the control’s places and by the message’s own suggestio
   test('the effects of the answers on, joined in the options’ order whatever order they were named in', () => {
     expect(effectsOf(l, [1, 0])).toEqual([[{ path: 'a', value: 1 }], [{ path: 'b', value: 2 }]].flat());
     expect(effectsOf(l, [2])).toEqual([]);
+  });
+});
+
+describe('piecesOf: every piece a patch writes', () => {
+  const before = { screens: [{ key: 'today', title: 'Today' }], rules: [{ text: 'A physio is never booked twice' }] };
+  test('a piece set whole is that one piece', () => {
+    expect(piecesOf({ path: 'screens.-', value: { key: 'myDay', title: 'My day' } }, before)).toEqual([{ kind: 'Screen', name: 'My day', about: 'page:myDay' }]);
+  });
+  test('a collection written whole is the pieces the brief did not hold', () => {
+    const value = [{ key: 'today', title: 'Today' }, { key: 'myDay', title: 'My day' }, { key: 'queue', title: 'Queue' }];
+    expect(piecesOf({ path: 'screens', value }, before).map((x) => x.name)).toEqual(['My day', 'Queue']);
+    expect(piecesOf({ path: 'screens', value }, null).map((x) => x.name)).toEqual(['Today', 'My day', 'Queue']);
+    expect(piecesOf({ path: 'rules', value: [{ text: 'A physio is never booked twice' }, { text: 'No visit starts before 8' }] }, before)).toEqual([{ kind: 'Rule', name: 'No visit starts before 8', about: null }]);
+    expect(piecesOf({ path: 'records', value: [{ key: 'visit', label: 'Visit' }] }, before)).toEqual([{ kind: 'Record', name: 'Visit', about: 'rec:visit' }]);
+  });
+  test('what writes no piece writes none', () => {
+    expect(piecesOf({ path: 'screens', value: [{ key: 'today', title: 'Today' }] }, before)).toEqual([]);   // written down again, nothing added
+    expect(piecesOf({ path: 'openQuestions', value: [{ text: 'How big is the deposit?' }] }, before)).toEqual([]);
+    expect(piecesOf({ path: 'app', value: { name: 'Harbour' } }, before)).toEqual([]);
+    expect(piecesOf({ path: 'design.direction', value: 'Clinical' }, before)).toEqual([]);
+    expect(piecesOf({ op: 'remove', path: 'screens' }, before)).toEqual([]);
+  });
+  test('the thought line says how many', () => {
+    expect(taskOf({ path: 'screens', value: [{ title: 'A' }, { title: 'B' }, { title: 'C' }] })).toBe('Adding 3 screens');
+    expect(taskOf({ path: 'rules', value: [{ text: 'a' }, { text: 'b' }] })).toBe('Writing down the rules');
+    expect(taskOf({ path: 'screens', value: [{ title: 'A' }] })).toBe('Adding a screen');
+    expect(writingTask({ path: 'screens' })).toBe('Adding screens');   // still being written: how many is not known yet
+    expect(writingTask({ path: 'screens.-', name: 'My day' })).toBe('Adding the My day screen');
   });
 });
 

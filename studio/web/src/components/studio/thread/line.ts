@@ -101,6 +101,11 @@ export function taskOf(patch: BriefPatch): string {
   if (patch.op === 'remove') return 'Taking it out of the brief';
   const v = (patch.value ?? {}) as { title?: unknown; label?: unknown }, name = (x: unknown) => (typeof x === 'string' && x.trim() ? x.trim() : null);
   const title = name(v.title), label = name(v.label);
+  // a collection written whole in one go ("screens": seven of them) says how many, or "screens" while they are still being written: never "a screen"
+  if (/^(screens|pages|reports|rules)$/.test(patch.path)) {
+    const n = Array.isArray(patch.value) ? patch.value.length : 0;
+    if (n !== 1) return patch.path === 'rules' ? 'Writing down the rules' : n ? `Adding ${n} ${patch.path}` : `Adding ${patch.path}`;
+  }
   switch (patch.path.replace(/\.(-|\d+)$/, '')) {
     case 'screens': return title ? `Adding the ${title} screen` : 'Adding a screen';
     case 'pages': return title ? `Adding the ${title} page` : 'Adding a page';
@@ -140,6 +145,19 @@ export function pieceOf(patch: BriefPatch): Piece | null {
     case 'lifecycles': return piece('Journey', humanKey(v.record));
     default: return null;
   }
+}
+
+/**
+ * The pieces a patch writes. One for a piece set whole (`pieceOf`). A collection written whole in one go (`screens`: seven of them, as the interviewer often writes them)
+ * is each piece of it that the brief (`before`: as it was) did not already hold by that name: what Studio added, not what it wrote down again.
+ */
+export function piecesOf(patch: BriefPatch, before: unknown): Piece[] {
+  const one = pieceOf(patch);
+  if (one) return [one];
+  if (patch.op === 'remove' || !/^[a-z]+$/.test(patch.path) || !Array.isArray(patch.value)) return [];
+  const each = (list: unknown) => (Array.isArray(list) ? list : []).flatMap((value) => pieceOf({ path: `${patch.path}.-`, value }) ?? []);
+  const had = new Set(each((before as Record<string, unknown> | null)?.[patch.path]).map((x) => x.name));
+  return each(patch.value).filter((x) => !had.has(x.name));
 }
 
 /**

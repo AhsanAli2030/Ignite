@@ -29,8 +29,11 @@ export function sayable(text: unknown, max: number): string | null {
  * ("9:00") is not one: a digit right before the colon is fine. Case matters here.
  */
 const SHOUTED = /\b[A-Z]{3,}\b|[_{}[\]=]|(?<!\d):[A-Za-z0-9]/;
-/** The tool talk and values a thought would not use about a person's app: "call", "field", "flag", "the brief marks", `true`, `null`. */
-const TOOL_TALK = /\b(?:true|false|null|calls?|field|flag)\b|\bbrief marks\b/i;
+/**
+ * The tool talk and values a thought would not use about a person's app: "call", "field", "flag", "the brief marks", `true`, `null`; a write that was sent back
+ * ("the error says", "it was rejected"); and the person spoken of as "the user" on their own screen.
+ */
+const TOOL_TALK = /\b(?:true|false|null|calls?|field|flag|errors?|rejected|refused)\b|\bbrief marks\b|\bthe user\b/i;
 
 /**
  * The words of a thought, when they are fit to show: `sayable`, and none of the ways a thought shows the model working through its own tools and data (a shouted word,
