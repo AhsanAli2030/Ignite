@@ -31,7 +31,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
-import { ASK_KINDS, ASK_LIMITS, CONTROL_LIMITS, NOTE_MAX, SITE_DEPTH_QUESTIONS, SITE_DIMENSIONS, answersKept, applySitePatch, controlFault, controlOf, controlSaid, heldTwins, keepDepth, maxAnswers, overLimit, parseControl, previewEffects, readAskControl, readFocus, readJsonField, sayable, siteBriefSchema, siteCoverage, siteLint, siteQuestionsLeft, siteReady, siteStageOf, type AskControl, type AskKind, type BriefPatch, type Resolved, type SiteBrief, type SiteDimensionKey } from 'studio-shared';
+import { ASK_KINDS, ASK_LIMITS, CONTROL_LIMITS, NOTE_MAX, SITE_DEPTH_QUESTIONS, SITE_DIMENSIONS, answersKept, choiceFault, applySitePatch, controlFault, controlOf, controlSaid, heldTwins, keepDepth, maxAnswers, overLimit, parseControl, previewEffects, readAskControl, readFocus, readJsonField, sayable, siteBriefSchema, siteCoverage, siteLint, siteQuestionsLeft, siteReady, siteStageOf, type AskControl, type AskKind, type BriefPatch, type Resolved, type SiteBrief, type SiteDimensionKey } from 'studio-shared';
 import { authProblem } from '../auth.ts';
 import { engineFor, engineTool, toolPatch } from '../engine.ts';
 import { modelProblem } from '../models.ts';
@@ -356,6 +356,13 @@ export function interviewTools(o: { brief: SiteBrief; transcript: Line[]; out: (
       let sent = read?.control ?? null;
       if (read && !sent) kept = kept.slice(0, answersKept('choice', kept.map((k) => k.t)));   // dropped: the page draws a choice, which keeps what a choice keeps
       if (!sent && !kept.length) sent = { kind: 'words' };
+      // A choice whose answers show it is another control ("Both…": several can be true; amounts: a number) is sent back, saying which, on the control's one send-back:
+      // a turn still ends, and what comes next is taken as it is.
+      const lazy = (sent?.kind ?? 'choice') === 'choice' ? choiceFault(kept.map((k) => k.t)) : null;
+      if (!asked && lazy && !controlRejected) {
+        controlRejected = true;
+        return { content: [{ type: 'text', text: `${lazy} Call ask again.` }], isError: true };
+      }
       const took: string[] = [];
       if (!asked && question.trim()) {
         // The question asked now is the map's open note: one held under the same label and subject would be drawn twice (see ../interviewer.ts), so it goes, and the model is told.

@@ -85,6 +85,20 @@ export function controlFault(raw: unknown, suggestions: string[]): string | null
   }
 }
 
+/**
+ * What is wrong with asking these answers as a `choice`, when its answers show it is another control: an answer that says "both" or "all" means several can be true
+ * (a `multi`); answers that each start with a figure differ only by an amount (a `number`, or a `scale` of stops). Null when it reads as a real choice. It is a
+ * tell, not a proof: the interviewer is sent it once, and what it sends next is taken.
+ */
+export function choiceFault(labels: string[]): string | null {
+  const real = labels.map((l) => l.trim()).filter((l) => l && !isDecide(l));
+  if (real.some((l) => /^(both|all|either|any)\b/i.test(l)))
+    return 'One of these answers means several can be true ("Both…", "All…"): ask it as a `multi`, each thing an answer of its own, with `on` the ones you propose, and leave the combined answer out.';
+  if (real.length >= 2 && real.every((l) => /^[~≈]?\s*[£$€]?\d/.test(l)))
+    return 'These answers differ only by an amount: ask it as a `number` (the range, your best guess as `value`, the `unit`), or as a `scale` when only these stops make sense.';
+  return null;
+}
+
 /** `raw` as the control of a question with these suggestions, or null when it is not one. */
 export function readAskControl(raw: unknown, suggestions: string[]): AskControl | null {
   if (controlFault(raw, suggestions)) return null;

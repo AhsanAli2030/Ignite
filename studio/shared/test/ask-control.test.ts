@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { answerText, answersKept, controlFault, controlOf, controlSaid, isQuestion, maxAnswers, parseControl, readAskControl, readFocus, readPick, type AskControl } from '../src/ask-control';
+import { answerText, choiceFault, answersKept, controlFault, controlOf, controlSaid, isQuestion, maxAnswers, parseControl, readAskControl, readFocus, readPick, type AskControl } from '../src/ask-control';
 
 const abc = ['A', 'B', 'C'];
 const number: AskControl = { kind: 'number', min: 15, max: 90, step: 5, value: 45, unit: 'minutes' };
@@ -151,3 +151,23 @@ describe('what the interviewer reads of a question it asked', () => {
     expect(controlSaid({ kind: 'words' }, [])).toBe('Answer: their own words');
   });
 });
+
+describe('a choice that is really another control', () => {
+  test('an answer that says both or all means several can be true', () => {
+    expect(choiceFault(['Repair jobs', 'Parts orders', 'Both repairs and parts'])).toContain('`multi`');
+    expect(choiceFault(['By text', 'By email', 'All of them'])).toContain('`multi`');
+    expect(choiceFault(['Either is fine', 'Neither'])).toContain('`multi`');
+  });
+  test('answers that each start with a figure differ only by an amount', () => {
+    expect(choiceFault(['15 minutes', '30 minutes', '60 minutes'])).toContain('`number`');
+    expect(choiceFault(['£10', '£20', '~£50'])).toContain('`number`');
+    expect(choiceFault(['2 hours before', 'The day before'])).toBeNull();
+  });
+  test('real alternatives are a choice, and "Decide for me" is not looked at', () => {
+    expect(choiceFault(['At checkout', 'On collection'])).toBeNull();
+    expect(choiceFault(['Block it for everyone', 'Front desk can override', 'Allow it, just warn', 'Decide for me'])).toBeNull();
+    expect(choiceFault(['Allow it', 'Bothersome to check'])).toBeNull();
+    expect(choiceFault([])).toBeNull();
+  });
+});
+

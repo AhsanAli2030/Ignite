@@ -856,9 +856,32 @@ describe('the app interviewer’s closing line', () => {
       expect((await call(tools.ask, w)).isError).toBe(true);
     }
     const { tools, events } = setup();
-    const plain = await call(tools.ask, { question: 'What time do you open?', dimension: 'rules', suggestions: opts('7am', '8am') });
+    const plain = await call(tools.ask, { question: 'Where do customers pay?', dimension: 'rules', suggestions: opts('At checkout', 'On collection') });   // real alternatives: answers that differ only by an amount would be sent back as a number
     expect(plain.isError).toBeUndefined();
-    expect(events).toEqual([expect.objectContaining({ type: 'ask', suggestions: ['7am', '8am'] })]);
+    expect(events).toEqual([expect.objectContaining({ type: 'ask', suggestions: ['At checkout', 'On collection'] })]);
+  });
+
+  test('a choice whose answers show another control is sent back once, saying which; what comes next is taken, so a turn always ends', async () => {
+    const both = { question: 'What does the mechanic work on?', dimension: 'rules' as const, control: { kind: 'choice' }, suggestions: opts('Repair jobs', 'Parts orders', 'Both repairs and parts') };
+    const { tools, events } = setup();
+    const first = await call(tools.ask, both);
+    expect(first.isError).toBe(true);
+    expect(say(first)).toContain('ask it as a `multi`');
+    expect(events).toEqual([]);
+    const second = await call(tools.ask, both);   // the same again: taken as it is
+    expect(second.isError).toBeUndefined();
+    expect(events).toEqual([expect.objectContaining({ type: 'ask', control: { kind: 'choice' }, suggestions: ['Repair jobs', 'Parts orders', 'Both repairs and parts'] })]);
+    // answers that differ only by an amount, with no control named (the page would draw a choice): the same send-back, toward a number
+    const amounts = setup();
+    const sent = await call(amounts.tools.ask, { question: 'How long is a visit?', dimension: 'rules', suggestions: opts('15 minutes', '30 minutes', '60 minutes') });
+    expect(sent.isError).toBe(true);
+    expect(say(sent)).toContain('ask it as a `number`');
+    // corrected to a multi, it goes through
+    const fixed = setup();
+    expect((await call(fixed.tools.ask, both)).isError).toBe(true);
+    const multi = await call(fixed.tools.ask, { ...both, control: { kind: 'multi', on: [0] }, suggestions: opts('Repair jobs', 'Parts orders') });
+    expect(multi.isError).toBeUndefined();
+    expect(fixed.events).toEqual([expect.objectContaining({ type: 'ask', control: { kind: 'multi', on: [0] }, suggestions: ['Repair jobs', 'Parts orders'] })]);
   });
 
   test('a model that keeps wrapping up is sent back twice, then the question goes through without the chip so the turn always ends', async () => {
