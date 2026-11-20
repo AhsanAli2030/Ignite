@@ -366,6 +366,22 @@ test.describe('the Plan view', () => {
     await expect(spec.locator('.k-code__line').first()).toBeVisible();
   });
 
+  test('Technical: a page pressed before the spec’s file list is read still opens its module, not the first file', async ({ page, request }) => {
+    await scenario(request, 'SPEC_READY');
+    await page.addInitScript(() => localStorage.setItem('studio.view', 'technical'));
+    let release!: () => void;
+    const held = new Promise<void>((r) => { release = r; });
+    await page.route(/\/projects\/harbour\/spec$/, async (route) => { await held; await route.continue(); });   // the file list, held until the page is pressed
+    await open(page);
+    const path = page.locator('.s-plan-spec .k-specdoc__path');
+    await node(page, 'patients').click();
+    await expect(path).toHaveCount(0);   // no file yet: the list has not been read
+    release();
+    await expect(path).toHaveAttribute('data-full', /modules\/\d+-patients\.md$/);
+    await page.waitForTimeout(400);
+    await expect(path, 'and the first file does not take its place').toHaveAttribute('data-full', /modules\/\d+-patients\.md$/);
+  });
+
   /**
    * The spec's versions (spec §11.7, item 2). Harbour's plan has been changed once by default, so the spec has two versions to compare:
    * "First plan" and "Added an emergency contact" (plan-spec.js VERSIONS); the other tests here pin the plan as it was before that history.

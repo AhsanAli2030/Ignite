@@ -90,18 +90,26 @@ export function PlanSpecPanel({ slug, data, ref }: { slug: string; data: MapData
 
   // a piece of the map → its file (plan-spec.js `pick`): a page its module (by its id, else its name), Sign in the access
   // file, a record the data model
+  const fileOf = useCallback((key: string) => {
+    const [kind, id] = [key.slice(0, key.indexOf(':')), key.slice(key.indexOf(':') + 1)];
+    const node = data.nodes.find((n) => n.id === id), name = node?.name.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+    return kind === 'rec' ? files.find((f) => f === 'data-model.md')
+      : kind !== 'node' ? undefined
+      : node?.gate ? files.find((f) => f === 'access.md')
+      : files.find((f) => f.startsWith('modules/') && [id, name].some((x) => x && new RegExp(`(^|[-/])${x}\\.md$`).test(f)));
+  }, [files, data]);
+  // a press on the map before the file list is read (the spec's reads begin at the press of Technical): it is kept, and its file is
+  // the one the panel opens on when the list is there, not the first file
+  const [early, setEarly] = useState<string | null>(null);
+  if (early && files.length) { setEarly(null); const found = fileOf(early); if (found) choose(found); }
   useImperativeHandle(ref, () => ({
     pick: (key) => {
-      const [kind, id] = [key.slice(0, key.indexOf(':')), key.slice(key.indexOf(':') + 1)];
-      const node = data.nodes.find((n) => n.id === id), name = node?.name.toLowerCase().replace(/[^a-z0-9]+/g, '-');
-      const found = kind === 'rec' ? files.find((f) => f === 'data-model.md')
-        : kind !== 'node' ? undefined
-        : node?.gate ? files.find((f) => f === 'access.md')
-        : files.find((f) => f.startsWith('modules/') && [id, name].some((x) => x && new RegExp(`(^|[-/])${x}\\.md$`).test(f)));
+      if (!files.length && empty === '') { setEarly(key); return true; }
+      const found = fileOf(key);
       if (found) choose(found);
       return !!found;
     },
-  }), [files, data, choose]);
+  }), [files, empty, fileOf, choose]);
   const known = useRef(files);
   useLayoutEffect(() => { known.current = files; });
   const openLink = useCallback((p: string) => { if (known.current.includes(p)) choose(p); }, [choose]);
