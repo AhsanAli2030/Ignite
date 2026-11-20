@@ -26,7 +26,9 @@ describe('what a thought may say', () => {
     // seen in real interviews: a write that was sent back, and the person spoken of in the third person on their own screen
     expect(thoughtSayable('The error says it doesn\u2019t exist, so I\u2019ll add the record first.')).toBeNull();
     expect(thoughtSayable('I\u2019ve set Colin aside since the user unticked him.')).toBeNull();
-    expect(thoughtSayable('That write was rejected, so the rule goes on the hire instead.')).toBeNull();
+    expect(thoughtSayable('This error means the rule goes on the hire instead.')).toBeNull();
+    expect(thoughtSayable('There was an error, so the rule goes on the hire instead.')).toBeNull();
+    expect(thoughtSayable('The error message says the record is missing.')).toBeNull();
     expect(thoughtSayable('I\u2019m going to set APPROVED to non-final, since the brief marks it final: true.')).toBeNull();
   });
   test.each([
@@ -49,6 +51,12 @@ describe('what a thought may say', () => {
   ])('%s is refused', (_what, text) => {
     expect(sayable(text, 120)).not.toBeNull();   // it passes the first check: only the second one refuses it
     expect(thoughtSayable(text)).toBeNull();
+  });
+  test('"error", "errors", "rejected" and "refused" are ordinary words about a person\u2019s app: only the machinery\u2019s own talk of them is refused', () => {
+    expect(thoughtSayable('Billing errors go to the manager.')).toBe('Billing errors go to the manager.');
+    expect(thoughtSayable('A refused refund goes back to the owner.')).toBe('A refused refund goes back to the owner.');
+    expect(thoughtSayable('A rejected booking frees the slot.')).toBe('A rejected booking frees the slot.');
+    expect(thoughtSayable('A booking error shows the front desk a warning.')).toBe('A booking error shows the front desk a warning.');
   });
   test('plain thoughts about the app are said, trimmed', () => {
     expect(thoughtSayable('Two directors sign above $10,000.')).toBe('Two directors sign above $10,000.');

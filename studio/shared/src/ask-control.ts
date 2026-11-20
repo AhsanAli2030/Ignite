@@ -48,6 +48,73 @@ export function parseControl(raw: unknown): { value: unknown; fault: string | nu
   }
 }
 
+/** JSON text read as the value it holds; anything else, and text that is not JSON, as it is. */
+const fromText = (x: unknown): unknown => {
+  if (typeof x !== 'string') return x;
+  try { return JSON.parse(x); } catch { return x; }
+};
+
+/**
+ * What the model sent, read before it is judged: it may send `null` for what it leaves out, and its sub-fields as text (`on: "[0,2]"`, `at: "1"`, `min: "15"`, `marks: "[…]"`). A `null`
+ * sub-field is absent; one that is JSON text is the value it holds (a number sent as numeric text is a number); a `multi` with no `on` proposes nothing. Anything that is not an
+ * object is returned as it is (`controlFault` refuses it).
+ */
+export function looseControl(raw: unknown): unknown {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return raw;
+  const c: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(raw)) if (v !== null) c[k] = ['on', 'at', 'min', 'max', 'step', 'value', 'marks'].includes(k) ? fromText(v) : v;
+  if (Array.isArray(c.on)) c.on = c.on.map(fromText);
+  if (c.kind === 'multi' && c.on === undefined) c.on = [];
+  return c;
+}
+
+/**
+ * A control that broke a rule, made into one that breaks none, keeping its kind wherever what is wrong has a safe value: a `multi` keeps the `on` that are answers; a `scale`
+ * with no good `at` rests on its middle stop; a `number` with bad marks loses them, and with a bad range, step, value or unit is `words` (it has no answers to show); a kind with too
+ * few answers (or none that is one) is a `choice` when there are 2 or more, else `words`. `labels`: the answers that were kept (`answersKept` of the kind it named: too many are cut
+ * before this), so that what is returned has no rule `controlFault` would name against them.
+ */
+export function repairControl(raw: unknown, labels: string[]): AskControl {
+  const L = CONTROL_LIMITS, n = labels.filter((s) => !isDecide(s)).length, c = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
+  const plain: AskControl = between(n, L.choiceMin, L.choiceMax) ? { kind: 'choice' } : { kind: 'words' };
+  switch (c.kind) {
+    case 'choice': return plain;
+    case 'confirm': return n === 2 ? { kind: 'confirm' } : plain;
+    case 'multi': return n < L.multiMin ? plain : { kind: 'multi', on: (Array.isArray(c.on) ? [...new Set(c.on.filter((i): i is number => whole(i) && between(i, 0, n - 1)))] : []).sort((a, b) => a - b) };
+    case 'scale': return n < L.scaleMin ? plain : { kind: 'scale', at: whole(c.at) && between(c.at, 0, n - 1) ? c.at : Math.floor((n - 1) / 2) };
+    case 'number': {
+      const { marks: _marks, ...bare } = c;
+      return readAskControl(c, labels) ?? readAskControl(bare, labels) ?? { kind: 'words' };
+    }
+    case 'words': return { kind: 'words' };
+    default: return plain;
+  }
+}
+
+/**
+ * The control the model sent, read against the answers that were kept (`kept`: each with its place `i` in the model's own list of `given` answers). The model gives `on` and `at` as
+ * places in that list; they are moved to the places of the kept answers. An `on` entry whose answer was dropped goes; an `at` whose answer was dropped is a fault. `fault`: the first
+ * rule it breaks, in words for the model (a control sent as text that is not JSON, or as a kind that is not one, breaks one too); `control`: what the page gets, the control as it was
+ * sent when it breaks none, else it repaired (`repairControl`). The interviewer sends the fault back once and prints `control` after that. `decided`: the model listed a "Decide for me",
+ * which only a choice and a words keep (`answersKept`): on another kind it is a fault, named, though it is not among the `kept` answers.
+ */
+export function readControl(sent: unknown, given: number, kept: { t: string; i: number }[], decided = false): { control: AskControl; fault: string | null } {
+  const labels = kept.map((k) => k.t), { value, fault: unreadable } = parseControl(sent);   // a control sent as JSON text is read as the object it holds; text that is no JSON is a fault
+  if (unreadable) return { control: repairControl(null, labels), fault: unreadable };
+  const c = looseControl(value) as { kind?: unknown; on?: unknown; at?: unknown } | null;
+  // -1: the answer was dropped; NaN: not a place in the model's list (controlFault refuses it)
+  const place = (i: unknown) => (typeof i === 'number' && Number.isInteger(i) && i >= 0 && i < given ? kept.findIndex((k) => k.i === i) : NaN);
+  let moved: unknown = c, fault: string | null = null;
+  if (c?.kind === 'multi' && Array.isArray(c.on)) moved = { ...c, on: c.on.map((i) => place(i)).filter((p) => p !== -1) };
+  else if (c?.kind === 'scale') {
+    const at = place(c.at);
+    if (at === -1) { moved = { ...c, at: undefined }; fault = '`at` is a stop that was left out (it was blank, or past the limit): name one that stays.'; }
+    else moved = { ...c, at };
+  }
+  fault ??= controlFault(moved, decided && !labels.some(isDecide) ? [...labels, DECIDE] : labels);
+  return { control: (fault ? null : readAskControl(moved, labels)) ?? repairControl(moved, labels), fault };
+}
+
 /**
  * The first rule `raw` breaks as the control of a question with these suggestions, as a sentence the model can act on; null when it is a control and keeps
  * them all. `suggestions`: the question's, as sent. A "Decide for me" among them is not counted as an answer; only a choice and a words take one (`answersKept`).
@@ -85,14 +152,32 @@ export function controlFault(raw: unknown, suggestions: string[]): string | null
   }
 }
 
+/** Words that say nothing of which answer a label is: they are left out when two answers are compared. */
+const FILLER = new Set(['and', 'or', 'the', 'for', 'with']);
+/** The words of a label that tell it from others: lower-cased, without punctuation, a trailing "s" dropped, none of one or two letters or of `FILLER`. */
+const tellWords = (label: string) => new Set(label.toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, ' ').split(/\s+/).filter((w) => w.length > 2 && !FILLER.has(w)).map((w) => w.replace(/s$/, '')));
+/** "Both" or "All" followed by nothing, punctuation (not a hyphen that joins a word: "All-inclusive"), "of …", "the above" or a count: the answer is the sum of the others, whatever they are. */
+const COMBINED = /^(?:both|all)\b(?:\s*$|\s*(?:[^\p{L}\p{N}\s-]|-\s)|\s+of\b|\s+the above\b|\s+(?:\d+|two|three|four|five|six|seven|eight|nine|ten)\b)/iu;
+
+/** Whether `labels[at]` is the answer that combines the others: it begins "Both" or "All" and is `COMBINED`, or it names at least two of the other answers by a word only that answer has. */
+function combinesOthers(labels: string[], at: number): boolean {
+  if (!/^(?:both|all)\b/i.test(labels[at])) return false;
+  if (COMBINED.test(labels[at])) return true;
+  const mine = tellWords(labels[at]), others = labels.filter((_, i) => i !== at).map(tellWords);
+  // a word is distinctive of an answer when no other answer (the combined one apart) has it
+  const named = others.filter((words, i) => [...words].some((w) => mine.has(w) && !others.some((o, j) => j !== i && o.has(w))));
+  return named.length >= 2;
+}
+
 /**
- * What is wrong with asking these answers as a `choice`, when its answers show it is another control: an answer that says "both" or "all" means several can be true
- * (a `multi`); answers that each start with a figure differ only by an amount (a `number`, or a `scale` of stops). Null when it reads as a real choice. It is a
- * tell, not a proof: the interviewer is sent it once, and what it sends next is taken.
+ * What is wrong with asking these answers as a `choice`, when its answers show it is another control: an answer that combines the others ("Both", "All of the above", "Both email
+ * and text": see `combinesOthers`) means several can be true (a `multi`); answers that each start with a figure differ only by an amount (a `number`, or a `scale` of stops). "Either"
+ * and "Any" are not a tell: "Either director signs" is one answer of a real either-or. Null when it reads as a real choice. It is a tell, not a proof: the interviewer is sent it once,
+ * and what it sends next is taken.
  */
 export function choiceFault(labels: string[]): string | null {
   const real = labels.map((l) => l.trim()).filter((l) => l && !isDecide(l));
-  if (real.some((l) => /^(both|all|either|any)\b/i.test(l)))
+  if (real.some((_, i) => combinesOthers(real, i)))
     return 'One of these answers means several can be true ("Both…", "All…"): ask it as a `multi`, each thing an answer of its own, with `on` the ones you propose, and leave the combined answer out.';
   if (real.length >= 2 && real.every((l) => /^[~≈]?\s*[£$€]?\d/.test(l)))
     return 'These answers differ only by an amount: ask it as a `number` (the range, your best guess as `value`, the `unit`), or as a `scale` when only these stops make sense.';
@@ -165,12 +250,17 @@ export function maxAnswers(kind: AskKind): number {
   return { choice: L.choiceMax, confirm: 2, multi: L.multiMax, scale: L.scaleMax, words: L.wordsMax, number: 0 }[kind];
 }
 
+/** A choice and a words take a "Decide for me" as one more answer; the other kinds have none. */
+export const takesDecide = (kind: AskKind) => kind === 'choice' || kind === 'words';
+
 /**
- * How many of these labels a question of this kind keeps: the kind's most, and one more when it is a choice or a words and a "Decide for me" is among the labels (the
- * other kinds have none). The one count that the limit, the interviewer's cut and the API's cut all use, so a question is not valid in one and cut in another.
+ * The places of the labels a question of this kind keeps, in order: the first `maxAnswers(kind)` real answers, then the "Decide for me" when there is one and the kind takes one,
+ * always last wherever it stood (the page reads everything before it as the answers). The one cut that the limit, the interviewer and the API all use, so a question is not valid
+ * in one and cut in another, and what the interviewer made room for is what stays.
  */
-export function answersKept(kind: AskKind, labels: string[]): number {
-  return maxAnswers(kind) + ((kind === 'choice' || kind === 'words') && labels.some(isDecide) ? 1 : 0);
+export function answersKept(kind: AskKind, labels: string[]): number[] {
+  const real = labels.flatMap((l, i) => (isDecide(l) ? [] : [i])), decide = labels.findIndex(isDecide);
+  return [...real.slice(0, maxAnswers(kind)), ...(takesDecide(kind) && decide >= 0 ? [decide] : [])];
 }
 
 /**

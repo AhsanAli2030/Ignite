@@ -5,6 +5,7 @@ import { context as appContext, interviewTools as appTools } from '../../builder
 import { context as siteContext, interviewTools as siteTools } from '../../builder/src/site/interviewer';
 import { BRIEFS } from '../../web/src/lib/mock/studio/fixtures';
 import { SITES } from '../../web/src/lib/mock/studio/site/fixtures';
+import { askedOf } from '../src/studio/interview-ask';
 import { APPROVE_AT, ASK_KINDS, ASK_LIMITS, CONTROL_LIMITS, NOTE_MAX, briefReady, controlFault, coverage, emptyBrief, emptySiteBrief, overLimit, type AskKind } from '../src/studio/shared';
 
 type ToolsIn = Parameters<typeof appTools>[0];
@@ -501,21 +502,21 @@ describe.each([
     const three = setup();
     await call(three.tools.ask, { question: 'Which?', dimension, suggestions: dropped, control: { kind: 'scale', at: 3 } });
     expect(control(three.events)).toEqual({ kind: 'scale', at: 2 });
-    const gone = setup();   // an `at` that was dropped is a fault, and a second time the control is dropped
+    const gone = setup();   // an `at` that was dropped is a fault, and a second time the scale rests on its middle stop
     const bad = { question: 'Which?', dimension, suggestions: dropped, control: { kind: 'scale', at: 1 } };
     const first = await call(gone.tools.ask, bad);
     expect(first.isError).toBe(true);
     expect(say(first)).toContain('`at` is a stop that was left out');
     await call(gone.tools.ask, bad);
     expect(asks(gone.events)).toHaveLength(1);
-    expect('control' in asks(gone.events)[0]).toBe(false);
+    expect(control(gone.events)).toEqual({ kind: 'scale', at: 1 });
     const stray = setup();   // an index that is not in the model's list at all is a fault (sent back), not a quiet drop
     expect(say(await call(stray.tools.ask, { question: 'Which?', dimension, suggestions: opts('A', 'B'), control: { kind: 'multi', on: [0, 7] } }))).toContain('`on` lists the answers you propose');
   });
 
-  test('a control that breaks a rule is sent back once, naming it, and nothing is printed; the same call again goes through with no control', async () => {
+  test('a control that breaks a rule is sent back once, naming it, and nothing is printed; the same call again goes through with the control repaired, keeping its kind where it can', async () => {
     const { tools, events } = setup();
-    for (const bad of [{ kind: 'scale', at: 9 }, { kind: 'dial' }, 'multi', { kind: 'multi', on: 'all' }]) {
+    for (const [bad, repaired] of [[{ kind: 'scale', at: 9 }, { kind: 'scale', at: 1 }], [{ kind: 'dial' }, { kind: 'choice' }], ['multi', { kind: 'choice' }], [{ kind: 'multi', on: 'all' }, { kind: 'multi', on: [] }]] as const) {
       const t = setup();
       const call3 = { question: 'Which?', dimension, suggestions: opts('A', 'B', 'C'), control: bad };
       const first = await call(t.tools.ask, call3);
@@ -523,7 +524,8 @@ describe.each([
       expect(t.events).toEqual([]);
       expect(t.tools.asked).toBe(false);
       expect((await call(t.tools.ask, call3)).isError).toBeUndefined();
-      expect(asks(t.events)).toEqual([{ type: 'ask', question: 'Which?', lead: [], dimension, suggestions: ['A', 'B', 'C'], details: [null, null, null], label: '', about: '' }]);
+      expect(asks(t.events)).toEqual([{ type: 'ask', question: 'Which?', lead: [], dimension, suggestions: ['A', 'B', 'C'], details: [null, null, null], label: '', about: '', control: repaired }]);
+      expect(controlFault(control(t.events), ['A', 'B', 'C'])).toBeNull();   // what is printed breaks no rule
     }
     const first = await call(tools.ask, { question: 'Which?', dimension, suggestions: opts('Yes', 'Decide for me'), control: { kind: 'confirm' } });   // 2 answers, but one is not an answer
     expect(say(first)).toContain('A confirm has no "Decide for me": your own proposal is what it would pick, so leave it out.');
@@ -538,13 +540,13 @@ describe.each([
     expect(asks(events)).toEqual([{ type: 'ask', question: 'How long?', lead: [], dimension, suggestions: [], details: [], label: '', about: '', control: { kind: 'words' } }]);
   });
 
-  test('a faulty control sent a second time drops the answers the page could not draw: a multi of 6 becomes a choice of 4', async () => {
+  test('a faulty control sent a second time keeps its kind and its answers: a multi of 6 with a stray `on` keeps its six and the `on` that are answers', async () => {
     const { tools, events } = setup();
     const bad = { question: 'Which?', dimension, suggestions: opts('A', 'B', 'C', 'D', 'E', 'F'), control: { kind: 'multi', on: [0, 9] } };
     await call(tools.ask, bad);
+    expect(events).toEqual([]);
     await call(tools.ask, bad);
-    expect(asks(events)[0]).toMatchObject({ suggestions: ['A', 'B', 'C', 'D'] });
-    expect('control' in asks(events)[0]).toBe(false);
+    expect(asks(events)[0]).toMatchObject({ suggestions: ['A', 'B', 'C', 'D', 'E', 'F'], control: { kind: 'multi', on: [0] } });
   });
 
   test('the answers are cut to what the kind takes: a number has none, a words has 3; and an absent control prints none, unless there are no answers', async () => {
@@ -589,7 +591,7 @@ describe.each([
     expect(say(first)).not.toContain('kind is one of');
   });
 
-  test('a control sent as text that is not JSON is sent back once, saying so, and the same call again goes through with no control', async () => {
+  test('a control sent as text that is not JSON is sent back once, saying so, and the same call again goes through as a choice, the kind its answers allow', async () => {
     for (const bad of ['multi', '{"kind":"multi"', "{kind: 'choice'}"]) {
       const { tools, events } = setup();
       const call3 = { question: 'Which?', dimension, suggestions: opts('A', 'B', 'C'), control: bad };
@@ -598,7 +600,44 @@ describe.each([
       expect(say(first)).toContain('not JSON');
       expect(events).toEqual([]);
       expect((await call(tools.ask, call3)).isError).toBeUndefined();
-      expect('control' in asks(events)[0]).toBe(false);
+      expect(control(events)).toEqual({ kind: 'choice' });
+    }
+  });
+
+  test('a `null` or text sub-field is read, not a fault: nothing is sent back, and the control keeps its kind and its values', async () => {
+    const six = opts('A', 'B', 'C', 'D', 'E', 'F'), number = { kind: 'number', min: 15, max: 90, step: 5, value: 45, unit: 'minutes' };
+    for (const [sent, answers, printed] of [
+      [{ kind: 'multi', on: null }, six, { kind: 'multi', on: [] }],
+      [{ kind: 'multi', on: '[0,2]' }, six, { kind: 'multi', on: [0, 2] }],
+      [{ kind: 'scale', at: '1' }, opts('A', 'B', 'C'), { kind: 'scale', at: 1 }],
+      [{ ...number, marks: null }, [], number],
+      [{ ...number, min: '15', max: '90', step: '5', value: '45' }, [], number],
+    ] as const) {
+      const t = setup();
+      const r = await call(t.tools.ask, { question: 'Which?', dimension, suggestions: answers, control: sent });
+      expect(r.isError).toBeUndefined();
+      expect(control(t.events)).toEqual(printed);
+    }
+  });
+
+  test('a control that still breaks a rule after the send-back is repaired and what is printed breaks none: every kind, every repair', async () => {
+    const number = { kind: 'number', min: 15, max: 90, step: 5, value: 45, unit: 'minutes' };
+    const cases: [string, unknown, string[], unknown][] = [
+      ['a multi with a stray `on`', { kind: 'multi', on: [1, 9, 1] }, ['A', 'B', 'C'], { kind: 'multi', on: [1] }],
+      ['a scale with no `at`', { kind: 'scale' }, ['A', 'B', 'C', 'D', 'E'], { kind: 'scale', at: 2 }],
+      ['a number with bad marks', { ...number, marks: [{ at: 500, label: 'Far' }] }, [], number],
+      ['a number with a bad step', { ...number, step: 7 }, [], { kind: 'words' }],
+      ['a scale with two answers', { kind: 'scale', at: 0 }, ['A', 'B'], { kind: 'choice' }],
+      ['a multi with one answer', { kind: 'multi', on: [0] }, ['A'], { kind: 'words' }],
+      ['a confirm with one answer', { kind: 'confirm' }, ['Yes'], { kind: 'words' }],
+      ['a choice with one answer', { kind: 'choice' }, ['A'], { kind: 'words' }],
+    ];
+    for (const [what, sent, answers, printed] of cases) {
+      const t = setup(), call3 = { question: 'Which?', dimension, suggestions: opts(...answers), control: sent };
+      expect((await call(t.tools.ask, call3)).isError, what).toBe(true);
+      expect((await call(t.tools.ask, call3)).isError, what).toBeUndefined();
+      expect(control(t.events), what).toEqual(printed);
+      expect(controlFault(control(t.events), asks(t.events)[0].suggestions), what).toBeNull();
     }
   });
 
@@ -624,16 +663,47 @@ describe.each([
     expect(say(await call(over.tools.ask, { question: 'Which?', dimension, suggestions: [...opts('A', 'B', 'C', 'D', 'E'), decide], control: { kind: 'choice' } }))).toBe('There are 6 answers; give at most 4 and a "Decide for me".');
   });
 
-  test('a confirm, a multi and a scale have no "Decide for me": sent back once, in words and not a count, and the second call drops the control, not the question', async () => {
-    for (const [kind, answers] of [[{ kind: 'confirm' }, opts('Yes', 'Decide for me')], [{ kind: 'multi', on: [0] }, opts('A', 'B', 'Decide for me')], [{ kind: 'scale', at: 0 }, opts('A', 'B', 'C', 'Decide for me')]] as const) {
+  test('a confirm, a multi and a scale have no "Decide for me": sent back once, in words and not a count, and the second call prints the control without it', async () => {
+    for (const [kind, answers, printed] of [[{ kind: 'confirm' }, ['Yes', 'Decide for me'], { kind: 'words' }], [{ kind: 'multi', on: [0] }, ['A', 'B', 'Decide for me'], { kind: 'multi', on: [0] }], [{ kind: 'scale', at: 0 }, ['A', 'B', 'C', 'Decide for me'], { kind: 'scale', at: 0 }]] as const) {
       const { tools, events } = setup();
-      const bad = { question: 'Which?', dimension, suggestions: answers, control: kind };
+      const bad = { question: 'Which?', dimension, suggestions: opts(...answers), control: kind };
       const first = await call(tools.ask, bad);
       expect(say(first)).toContain(`A ${kind.kind} has no "Decide for me": your own proposal is what it would pick, so leave it out.`);
       expect(events).toEqual([]);
       expect((await call(tools.ask, bad)).isError).toBeUndefined();
-      expect('control' in asks(events)[0]).toBe(false);
+      expect(asks(events)[0]).toMatchObject({ suggestions: answers.slice(0, -1), control: printed });   // the answers the kind keeps
     }
+  });
+
+  test('"Decide for me" is always the last answer, wherever the model put it, and the answer it made room for is not the one cut', async () => {
+    const decide = { label: 'Decide for me', detail: 'Studio picks one' };
+    const words = setup();   // four starters and a "Decide for me" on a words: sent back once, then three starters and it
+    const four = { question: 'Say more?', dimension, suggestions: [...opts('A', 'B', 'C', 'D'), decide], control: { kind: 'words' } };
+    expect((await call(words.tools.ask, four)).isError).toBe(true);
+    await call(words.tools.ask, four);
+    expect(asks(words.events)[0]).toMatchObject({ suggestions: ['A', 'B', 'C', 'Decide for me'], details: [null, null, null, 'Studio picks one'] });
+    const first = setup();   // listed first, shown last, with its second line and its preview
+    expect((await call(first.tools.ask, { question: 'Which?', dimension, suggestions: [decide, ...opts('A', 'B', 'C')], control: { kind: 'choice' } })).isError).toBeUndefined();
+    expect(asks(first.events)[0]).toMatchObject({ suggestions: ['A', 'B', 'C', 'Decide for me'], details: [null, null, null, 'Studio picks one'] });
+    await call(first.tools.previewAnswers, { effects: [{ suggestion: 0, patches: [patches[0]] }, { suggestion: 2, patches: [patches[0]] }] });
+    expect((first.events.find((e) => e.type === 'effects')?.effects as unknown[]).map((set) => set !== null)).toEqual([false, true, false, true]);   // by the place shown: B (listed third) and the "Decide for me" (listed first)
+    const choice = setup();   // five answers and a "Decide for me" is sent back once; the cut then keeps four and it
+    const six = { question: 'Which?', dimension, suggestions: [...opts('A', 'B', 'C', 'D', 'E'), decide], control: { kind: 'choice' } };
+    expect((await call(choice.tools.ask, six)).isError).toBe(true);
+    await call(choice.tools.ask, six);
+    expect(asks(choice.events)[0]).toMatchObject({ suggestions: ['A', 'B', 'C', 'D', 'Decide for me'] });
+    const none = setup();   // a choice of 5 with no control and a "Decide for me": the interviewer prints what the API keeps
+    const noControl = { question: 'Which?', dimension, suggestions: [...opts('A', 'B', 'C', 'D', 'E'), decide] };
+    await call(none.tools.ask, noControl);
+    await call(none.tools.ask, noControl);
+    expect(asks(none.events)[0].suggestions).toEqual(['A', 'B', 'C', 'D', 'Decide for me']);
+    expect(askedOf(asks(none.events)[0], 'Which?', 'rules').suggestions).toEqual(asks(none.events)[0].suggestions);   // and so does the API
+  });
+
+  test('the API makes the same cut of a line that was not cut: the "Decide for me" is kept last with its second line, and the answers before it are the first of the kind', () => {
+    const line = { suggestions: ['A', 'Decide for me', 'B', 'C', 'D'], details: [null, 'Studio picks', 'The second', null, null], control: { kind: 'words' } };
+    expect(askedOf(line, 'Say more?', 'rules')).toMatchObject({ suggestions: ['A', 'B', 'C', 'Decide for me'], details: [null, 'The second', null, 'Studio picks'], control: { kind: 'words' } });
+    expect(askedOf({ ...line, control: { kind: 'choice' } }, 'Which?', 'rules').suggestions).toEqual(['A', 'B', 'C', 'D', 'Decide for me']);
   });
 
   test('what the model may leave out it may also send as null: the schema takes a number with no `suggestions`, and `lead`, `label`, `about`, `focus` and a `detail` as null', async () => {

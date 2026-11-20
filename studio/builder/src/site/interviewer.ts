@@ -12,7 +12,7 @@
  *   {type:'ask', question, lead, dimension, suggestions, details, label, about, control?, focus?}
  *   {type:'usage', turns, costUsd, spend} · {type:'error', message}
  * A question comes in pieces, with a control and a focus, and a patch may carry a note, as for the app Interviewer (../interviewer.ts): the model's `on` and `at` are moved
- * to the answers that were kept, a control may come as JSON text (`parseControl`), and a control that breaks a rule is sent back once, then dropped. The closing line (a finished interview) prints one suggestion and no control.
+ * to the answers that were kept, a control may come as JSON text (`parseControl`) with `null` or text sub-fields (`looseControl`), and a control that breaks a rule is sent back once, then repaired and printed (`repairControl`). The closing line (a finished interview) prints one suggestion and no control.
  * After `ask` the model calls preview_answers once (see ../interviewer.ts): {type:'effects', effects: (BriefPatch[] | null)[]}, what each suggestion
  * would do to the brief, checked here against the brief as it stands; after a `multi` all of them must stand alone, or {type:'effects', effects: []}. Nothing is
  * previewed after a `number` or a `words` question with no answers. update_brief is closed once ask has been called.
@@ -31,7 +31,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
-import { ASK_KINDS, ASK_LIMITS, CONTROL_LIMITS, NOTE_MAX, SITE_DEPTH_QUESTIONS, SITE_DIMENSIONS, answersKept, choiceFault, applySitePatch, controlFault, controlOf, controlSaid, heldTwins, keepDepth, maxAnswers, overLimit, parseControl, previewEffects, readAskControl, readFocus, readJsonField, sayable, siteBriefSchema, siteCoverage, siteLint, siteQuestionsLeft, siteReady, siteStageOf, type AskControl, type AskKind, type BriefPatch, type Resolved, type SiteBrief, type SiteDimensionKey } from 'studio-shared';
+import { ASK_KINDS, ASK_LIMITS, CONTROL_LIMITS, NOTE_MAX, SITE_DEPTH_QUESTIONS, SITE_DIMENSIONS, answersKept, choiceFault, applySitePatch, controlOf, controlSaid, isDecide, heldTwins, keepDepth, maxAnswers, overLimit, parseControl, previewEffects, readControl, readFocus, readJsonField, sayable, siteBriefSchema, siteCoverage, siteLint, siteQuestionsLeft, siteReady, siteStageOf, type AskControl, type AskKind, type BriefPatch, type Resolved, type SiteBrief, type SiteDimensionKey } from 'studio-shared';
 import { authProblem } from '../auth.ts';
 import { engineFor, engineTool, toolPatch } from '../engine.ts';
 import { modelProblem } from '../models.ts';
@@ -103,28 +103,6 @@ function cleanSuggestions(list: { label: string; detail?: string }[], b: SiteBri
 
 /** The kind of control the model named (as an object, or as JSON text of one): one of the six, else a choice (what the page draws when it cannot read a control). */
 const kindOf = (raw: unknown): AskKind => ASK_KINDS.find((k) => k === (parseControl(raw).value as { kind?: unknown } | null)?.kind) ?? 'choice';
-
-/**
- * The control the model sent, read against the answers that were kept (`kept`: each with its index in the model's own list of `given` answers). The model gives `on` and
- * `at` as indexes into that list; they are moved to the places of the kept answers. An `on` entry whose answer was dropped goes; an `at` whose answer was dropped is a fault.
- * `fault`: the first rule it breaks, in words for the model; `control`: what the page gets when it breaks none.
- */
-function readControl(sent: unknown, given: number, kept: { t: string; i: number }[]): { control: AskControl | null; fault: string | null } {
-  const { value: raw, fault: unreadable } = parseControl(sent);   // a control sent as JSON text is read as the object it holds; text that is no JSON is a fault
-  if (unreadable) return { control: null, fault: unreadable };
-  const c = raw as { kind?: unknown; on?: unknown; at?: unknown } | null;
-  // -1: the answer was dropped; NaN: not an index of the model's list (controlFault refuses it)
-  const place = (i: unknown) => (typeof i === 'number' && Number.isInteger(i) && i >= 0 && i < given ? kept.findIndex((k) => k.i === i) : NaN);
-  let moved: unknown = raw;
-  if (c?.kind === 'multi' && Array.isArray(c.on)) moved = { ...c, on: c.on.map((i) => place(i)).filter((p) => p !== -1) };
-  else if (c?.kind === 'scale') {
-    const at = place(c.at);
-    if (at === -1) return { control: null, fault: '`at` is a stop that was left out (it was blank, or past the limit): name one that stays.' };
-    moved = { ...c, at };
-  }
-  const labels = kept.map((k) => k.t), fault = controlFault(moved, labels);
-  return { control: fault ? null : readAskControl(moved, labels), fault };
-}
 
 /** A patch of a `multi` answer's preview that holds whatever the other answers are: an append, or a removal by its words. */
 const standsAlone = (p: BriefPatch) => (p.op === 'remove' ? p.match !== undefined : p.path.endsWith('.-'));
@@ -345,16 +323,15 @@ export function interviewTools(o: { brief: SiteBrief; transcript: Line[]; out: (
         return { content: [{ type: 'text', text: broken }], isError: true };
       }
       // The answers that are kept (what the kind allows) and the control that goes with them. A control that breaks a rule is sent back once, naming it, before anything is
-      // recorded; a second one is dropped (the page guesses), so a turn always ends. No control and no answers is `words`: the composer is the control.
+      // recorded; a second one is repaired and printed (it keeps its kind where it can), so a turn always ends. No control and no answers is `words`: the composer is the control.
       const listed = cleanSuggestions(suggestions, brief);
-      let kept = listed.slice(0, answersKept(kind, listed.map((k) => k.t)));
-      const read = control == null ? null : readControl(control, suggestions.length, kept);
+      const kept = answersKept(kind, listed.map((k) => k.t)).map((j) => listed[j]);
+      const read = control == null ? null : readControl(control, suggestions.length, kept, listed.some((k) => isDecide(k.t)));
       if (!asked && read?.fault && !controlRejected) {
         controlRejected = true;
         return { content: [{ type: 'text', text: `${read.fault} Call ask again with a control that keeps that rule.` }], isError: true };
       }
-      let sent = read?.control ?? null;
-      if (read && !sent) kept = kept.slice(0, answersKept('choice', kept.map((k) => k.t)));   // dropped: the page draws a choice, which keeps what a choice keeps
+      let sent: AskControl | null = read?.control ?? null;   // a fault that was sent back once is repaired (`readControl`), not dropped
       if (!sent && !kept.length) sent = { kind: 'words' };
       // A choice whose answers show it is another control ("Both…": several can be true; amounts: a number) is sent back, saying which, on the control's one send-back:
       // a turn still ends, and what comes next is taken as it is.

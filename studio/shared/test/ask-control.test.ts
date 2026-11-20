@@ -1,5 +1,7 @@
 import { describe, expect, test } from 'bun:test';
-import { answerText, choiceFault, answersKept, controlFault, controlOf, controlSaid, isQuestion, maxAnswers, parseControl, readAskControl, readFocus, readPick, type AskControl } from '../src/ask-control';
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+import { answerText, answersKept, choiceFault, controlFault, controlOf, controlSaid, isQuestion, looseControl, maxAnswers, parseControl, readAskControl, readControl, readFocus, readPick, repairControl, type AskControl, type AskKind } from '../src/ask-control';
 
 const abc = ['A', 'B', 'C'];
 const number: AskControl = { kind: 'number', min: 15, max: 90, step: 5, value: 45, unit: 'minutes' };
@@ -44,12 +46,26 @@ describe('a control and the answers it goes with', () => {
 
 describe('"Decide for me" is counted one way', () => {
   const decide = 'Decide for me';
-  test('a choice and a words take one more for it: the kind\'s most, plus one', () => {
-    expect(answersKept('choice', [...abc, 'D', decide])).toBe(5);
-    expect(answersKept('words', [...abc, decide])).toBe(4);
-    expect(answersKept('choice', [...abc, 'D'])).toBe(4);   // none among the labels: the most
-    expect(answersKept('choice', [...abc, 'D', ` ${decide.toUpperCase()} `])).toBe(5);   // however it is cased
-    for (const kind of ['confirm', 'multi', 'scale', 'number'] as const) expect(answersKept(kind, [decide])).toBe(maxAnswers(kind));   // the others have none
+  test('the places kept: the kind\'s most real answers in order, then the "Decide for me" when the kind takes one, always last', () => {
+    expect(answersKept('choice', [...abc, 'D', decide])).toEqual([0, 1, 2, 3, 4]);
+    expect(answersKept('words', [...abc, decide])).toEqual([0, 1, 2, 3]);
+    expect(answersKept('choice', [...abc, 'D'])).toEqual([0, 1, 2, 3]);   // none among the labels: the most
+    expect(answersKept('choice', [...abc, 'D', ` ${decide.toUpperCase()} `])).toEqual([0, 1, 2, 3, 4]);   // however it is cased
+    expect(answersKept('number', ['A'])).toEqual([]);
+  });
+  test('a "Decide for me" the cut made room for is the one kept, wherever the model put it', () => {
+    expect(answersKept('words', ['A', 'B', 'C', 'D', decide])).toEqual([0, 1, 2, 4]);   // four starters and a "Decide for me" on a words: three starters, then it
+    expect(answersKept('choice', ['A', 'B', 'C', 'D', 'E', decide])).toEqual([0, 1, 2, 3, 5]);
+    expect(answersKept('choice', [decide, 'A', 'B', 'C'])).toEqual([1, 2, 3, 0]);   // first in the model's list, last in the answers
+    expect(answersKept('choice', ['A', decide, 'B', 'C', 'D', 'E'])).toEqual([0, 2, 3, 4, 1]);
+    expect(answersKept('words', ['A', decide, 'B'])).toEqual([0, 2, 1]);
+    expect(answersKept('choice', ['A', 'B', decide, decide])).toEqual([0, 1, 2]);   // one is enough
+  });
+  test('the other kinds have none: it is left out, and they keep their most', () => {
+    for (const kind of ['confirm', 'multi', 'scale', 'number'] as const) expect(answersKept(kind, [decide])).toEqual([]);
+    expect(answersKept('confirm', ['Yes', decide, 'No', 'Maybe'])).toEqual([0, 2]);
+    expect(answersKept('multi', [...abc, decide])).toEqual([0, 1, 2]);
+    expect(answersKept('scale', ['A', 'B', 'C', 'D', 'E', 'F'])).toEqual([0, 1, 2, 3, 4]);
   });
   test('a choice of 4 and a words of 3 are valid with it', () => {
     expect(controlFault({ kind: 'choice' }, ['A', 'B', 'C', 'D', decide])).toBeNull();
@@ -153,10 +169,28 @@ describe('what the interviewer reads of a question it asked', () => {
 });
 
 describe('a choice that is really another control', () => {
-  test('an answer that says both or all means several can be true', () => {
-    expect(choiceFault(['Repair jobs', 'Parts orders', 'Both repairs and parts'])).toContain('`multi`');
-    expect(choiceFault(['By text', 'By email', 'All of them'])).toContain('`multi`');
-    expect(choiceFault(['Either is fine', 'Neither'])).toContain('`multi`');
+  test('an answer that combines the others means several can be true', () => {
+    for (const labels of [['Email', 'SMS', 'Both'], ['Email the owner', 'Text the owner', 'Both email and text'], ['Baristas prep', 'Kitchen preps', 'Both, depending on the order'],
+      ['Only the owner', 'Managers too', 'All of the above'], ['Repair jobs', 'Parts orders', 'Both repairs and parts'], ['By text', 'By email', 'All of them'], ['One', 'Two', 'All three'], ['One', 'Two', 'All 3'], ['A', 'B', 'both.']]) {
+      expect(choiceFault(labels)).toContain('`multi`');
+    }
+  });
+  test('"Either" and "Any" are not a tell, and "Both" or "All" that begins a real answer is not one', () => {
+    expect(choiceFault(['Either director signs', 'Both directors sign'])).toBeNull();
+    expect(choiceFault(['Only managers', 'Managers and the front desk', 'All staff'])).toBeNull();
+    expect(choiceFault(['Either is fine', 'Neither'])).toBeNull();
+    expect(choiceFault(['Any other director signs', 'The owner signs'])).toBeNull();
+    expect(choiceFault(['All-inclusive', 'Pay per night'])).toBeNull();
+    expect(choiceFault(['Both clinics', 'One clinic'])).toBeNull();
+  });
+  test('the examples of a good choice in the prompts are not sent back', () => {
+    const prompts = ['interviewer.md', path.join('site', 'interviewer.md')].map((f) => readFileSync(path.resolve(import.meta.dir, '../../builder/prompt', f), 'utf8'));
+    const examples = prompts.flatMap((text) => text.split('\n').filter((line) => line.startsWith('- suggestions: [')).map((line) => [...line.matchAll(/label: "([^"]+)"/g)].map((m) => m[1])));
+    expect(examples.length).toBeGreaterThanOrEqual(3);
+    expect(examples.some((labels) => labels.includes('Any other director signs'))).toBe(true);
+    for (const labels of examples) expect(choiceFault(labels)).toBeNull();
+    // what the example is turned from: its answers are each a real one too
+    expect(choiceFault(['It waits, but the manager gets a reminder after 3 days', 'Any other director can sign as the second one', 'Manager can escalate to the senior director after 3 days'])).toBeNull();
   });
   test('answers that each start with a figure differ only by an amount', () => {
     expect(choiceFault(['15 minutes', '30 minutes', '60 minutes'])).toContain('`number`');
@@ -171,3 +205,107 @@ describe('a choice that is really another control', () => {
   });
 });
 
+/** A control the model sent, read against these answers (each kept at its own place unless `keep` says which). */
+const read = (sent: unknown, labels: string[], keep = labels.map((_, i) => i), given = labels.length) => readControl(sent, given, keep.map((i) => ({ t: labels[i], i })));
+const five = ['A', 'B', 'C', 'D', 'E'];
+
+describe('a control the model sent is read before it is judged', () => {
+  test('a null sub-field is absent, text that holds JSON is what it holds, numeric text is a number', () => {
+    expect(looseControl({ kind: 'number', min: '15', max: '90', step: '5', value: '45', unit: 'minutes', marks: null })).toEqual({ kind: 'number', min: 15, max: 90, step: 5, value: 45, unit: 'minutes' });
+    expect(looseControl({ kind: 'multi', on: '[0,2]' })).toEqual({ kind: 'multi', on: [0, 2] });
+    expect(looseControl({ kind: 'multi', on: ['0', 2] })).toEqual({ kind: 'multi', on: [0, 2] });
+    expect(looseControl({ kind: 'scale', at: '1' })).toEqual({ kind: 'scale', at: 1 });
+    expect(looseControl({ kind: 'number', marks: '[{"at":30,"label":"Half"}]' })).toEqual({ kind: 'number', marks: [{ at: 30, label: 'Half' }] });
+    expect(looseControl({ kind: 'number', unit: '45' })).toEqual({ kind: 'number', unit: '45' });   // the unit is words, whatever they look like
+    expect(looseControl({ kind: 'multi', on: 'not json' })).toEqual({ kind: 'multi', on: 'not json' });   // left for the rule to name
+    expect(looseControl('x')).toBe('x');
+    expect(looseControl(null)).toBeNull();
+  });
+  test('a multi with no `on` proposes nothing, which is valid', () => {
+    expect(looseControl({ kind: 'multi' })).toEqual({ kind: 'multi', on: [] });
+    for (const sent of [{ kind: 'multi' }, { kind: 'multi', on: null }]) expect(read(sent, abc)).toEqual({ control: { kind: 'multi', on: [] }, fault: null });
+  });
+  test.each([
+    ['marks: null', { kind: 'number', min: 15, max: 90, step: 5, value: 45, unit: 'minutes', marks: null }, [], 'number'],
+    ['numbers as text', { kind: 'number', min: '15', max: '90', step: '5', value: '45', unit: 'minutes' }, [], 'number'],
+    ['on: "[0,2]"', { kind: 'multi', on: '[0,2]' }, abc, 'multi'],
+    ['at: "1"', { kind: 'scale', at: '1' }, abc, 'scale'],
+    ['on: null', { kind: 'multi', on: null }, abc, 'multi'],
+    ['a control as JSON text with text sub-fields', '{"kind":"scale","at":"2"}', abc, 'scale'],
+  ])('%s is read, with no rule broken', (_what, sent, labels, kind) => {
+    const r = read(sent, labels);
+    expect(r.fault).toBeNull();
+    expect(controlFault(r.control, labels)).toBeNull();
+    expect(r.control.kind).toBe(kind);
+  });
+  test('what was read keeps its values', () => {
+    expect(read({ kind: 'multi', on: '[0,2]' }, abc).control).toEqual({ kind: 'multi', on: [0, 2] });
+    expect(read({ kind: 'scale', at: '1' }, abc).control).toEqual({ kind: 'scale', at: 1 });
+    expect(read({ kind: 'number', min: '15', max: '90', step: '5', value: '45', unit: 'minutes', marks: null }, []).control).toEqual({ kind: 'number', min: 15, max: 90, step: 5, value: 45, unit: 'minutes' });
+  });
+  test('`on` and `at` are moved to the places of the answers that were kept', () => {
+    // the model's list: A, blank, B, C, D; the blank is not kept, so B is at 1, C at 2, D at 3
+    const labels = ['A', 'B', 'C', 'D'], keep = [0, 2, 3, 4], t = (i: number) => ({ t: labels[keep.indexOf(i)], i });
+    const placed = (sent: unknown) => readControl(sent, 5, keep.map(t));
+    expect(placed({ kind: 'multi', on: [2, 4, 1] }).control).toEqual({ kind: 'multi', on: [1, 3] });   // the one for the blank goes
+    expect(placed({ kind: 'scale', at: 3 })).toEqual({ control: { kind: 'scale', at: 2 }, fault: null });
+    expect(placed({ kind: 'scale', at: 1 }).fault).toContain('left out');
+  });
+});
+
+/** Every repair is printable: the control it gives breaks no rule against the answers it was given. */
+function repaired(sent: unknown, labels: string[], keep?: number[]) {
+  const r = read(sent, labels, keep);
+  expect(r.fault).not.toBeNull();
+  const kept = (keep ?? labels.map((_, i) => i)).map((i) => labels[i]);
+  expect(controlFault(r.control, kept)).toBeNull();
+  expect(readAskControl(r.control, kept)).toEqual(r.control);
+  return r.control;
+}
+
+describe('a control that still breaks a rule is repaired, not dropped', () => {
+  test('a multi keeps the `on` that are answers', () => {
+    expect(repaired({ kind: 'multi', on: [0, 9, 1.5, 'x', 2, 2] }, abc)).toEqual({ kind: 'multi', on: [0, 2] });
+    expect(repaired({ kind: 'multi', on: 5 }, abc)).toEqual({ kind: 'multi', on: [] });
+    expect(repaired({ kind: 'multi', on: 'nope' }, abc)).toEqual({ kind: 'multi', on: [] });
+  });
+  test('a scale with no good `at` rests on its middle stop', () => {
+    expect(repaired({ kind: 'scale', at: 7 }, abc)).toEqual({ kind: 'scale', at: 1 });
+    expect(repaired({ kind: 'scale' }, five)).toEqual({ kind: 'scale', at: 2 });
+    expect(repaired({ kind: 'scale', at: 'high' }, ['A', 'B', 'C', 'D'])).toEqual({ kind: 'scale', at: 1 });
+    expect(repaired({ kind: 'scale', at: 1 }, ['A', 'B', 'C', 'D'], [0, 2, 3])).toEqual({ kind: 'scale', at: 1 });   // its stop was left out
+  });
+  test('a number with bad marks loses them; with a bad range, step, value or unit it is words', () => {
+    const number = { kind: 'number', min: 15, max: 90, step: 5, value: 45, unit: 'minutes' };
+    expect(repaired({ ...number, marks: [{ at: 500, label: 'Far' }] }, [])).toEqual(number);
+    expect(repaired({ ...number, marks: 'x' }, [])).toEqual(number);
+    for (const bad of [{ max: 10 }, { step: 0 }, { step: 7 }, { value: 47 }, { value: 500 }, { unit: '' }, { unit: 'minutes of the working day' }, { min: undefined }]) expect(repaired({ ...number, ...bad }, [])).toEqual({ kind: 'words' });
+    expect(repaired({ kind: 'number' }, [])).toEqual({ kind: 'words' });
+  });
+  test('a kind with too few answers is a choice when there are 2 or more, else words', () => {
+    expect(repaired({ kind: 'scale', at: 0 }, ['A', 'B'])).toEqual({ kind: 'choice' });
+    expect(repaired({ kind: 'scale', at: 0 }, ['A'])).toEqual({ kind: 'words' });
+    expect(repaired({ kind: 'multi', on: [0] }, ['A'])).toEqual({ kind: 'words' });
+    expect(repaired({ kind: 'confirm' }, ['Yes'])).toEqual({ kind: 'words' });
+    expect(repaired({ kind: 'choice' }, ['A'])).toEqual({ kind: 'words' });
+    expect(repaired({ kind: 'choice' }, [])).toEqual({ kind: 'words' });
+    expect(repaired({ kind: 'confirm' }, ['Yes', 'No', 'Maybe'], [0])).toEqual({ kind: 'words' });
+  });
+  test('a control that is not one is a choice or words by its answers', () => {
+    expect(repaired({ kind: 'slider' }, abc)).toEqual({ kind: 'choice' });
+    expect(repaired('{"kind":', abc)).toEqual({ kind: 'choice' });
+    expect(repaired(7, ['A'])).toEqual({ kind: 'words' });
+    expect(repaired('multi', [])).toEqual({ kind: 'words' });
+  });
+  test('whatever is sent, for each kind and each number of answers, what is printed breaks no rule', () => {
+    const kinds: AskKind[] = ['choice', 'confirm', 'multi', 'scale', 'number', 'words'];
+    const junk = [undefined, null, 'x', 3, -1, [0, 9], { a: 1 }, '[1', '2'];
+    for (const kind of kinds) for (let n = 0; n <= 7; n++) for (const a of junk) for (const b of junk) {
+      const plain = five.concat('F', 'G').slice(0, n);
+      for (const labels of [plain, [...plain.slice(0, 1), 'Decide for me', ...plain.slice(1)]]) for (const sent of [{ kind }, { kind, on: a, at: b }, { kind, min: a, max: b, step: a, value: b, unit: a, marks: b }]) {
+        const keep = answersKept(kind, labels), r = readControl(sent, labels.length, keep.map((i) => ({ t: labels[i], i })));
+        expect(controlFault(r.control, keep.map((i) => labels[i]))).toBeNull();
+      }
+    }
+  });
+});

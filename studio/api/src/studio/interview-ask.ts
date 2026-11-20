@@ -51,16 +51,16 @@ function fitLead(raw: unknown): unknown {
 
 /**
  * The `ask` line's pieces, kept to what the page can show: as many suggestions as the control's kind keeps (a choice four, a multi six; none named is a choice; a choice
- * and a words one more for a "Decide for me", see `answersKept`), `details`
- * one per suggestion, a lead of at most three lines. The control is read against the suggestions kept (`control` and `focus` are read as unknown: the interviewer
+ * and a words a "Decide for me" last, see `answersKept`), `details`
+ * one per suggestion kept, a lead of at most three lines. The control is read against the suggestions kept (`control` and `focus` are read as unknown: the interviewer
  * prints them only when it has them), and is left out when it does not read.
  */
 export function askedOf<D extends string>(e: Record<string, unknown>, question: string, dimension: D): Asked<D> {
   const given = (e.control as { kind?: unknown } | null | undefined)?.kind;
   const kind: AskKind = ASK_KINDS.includes(given as AskKind) ? (given as AskKind) : 'choice';
   const listed = Array.isArray(e.suggestions) ? (e.suggestions as string[]) : [];
-  const suggestions = listed.slice(0, answersKept(kind, listed));
-  const details = readAskDetails(Array.isArray(e.details) ? e.details.slice(0, suggestions.length) : e.details, suggestions.length);
+  const keep = answersKept(kind, listed), suggestions = keep.map((i) => listed[i]);
+  const details = readAskDetails(Array.isArray(e.details) ? keep.map((i) => (e.details as unknown[])[i]) : e.details, suggestions.length);
   const control = readAskControl(e.control, suggestions) ?? (suggestions.length ? null : { kind: 'words' as const });
   const focus = readFocus(e.focus, question);
   return { question, lead: readAskLead(fitLead(e.lead)) ?? [], dimension, suggestions, details, ...cleanAsk(e), ...(control ? { control } : {}), ...(focus ? { focus } : {}) };

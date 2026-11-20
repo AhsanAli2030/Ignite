@@ -3,7 +3,7 @@
  * and each piece has a limit so the page reads like a person talking, not a form. These limits and readers are the one place that
  * decides it: the builder tells the model, the API checks what it sent, and the page keeps its line short with the same numbers.
  */
-import { answersKept, isDecide, maxAnswers, type AskKind } from './ask-control';
+import { isDecide, maxAnswers, takesDecide, type AskKind } from './ask-control';
 
 export const ASK_LIMITS = { leadLines: 1, leadWords: 20, questionWords: 14, suggestionsMax: 4, labelWords: 8, detailWords: 16, noteWords: 8 } as const;
 /** How many lead lines a stored message may hold: a question from before the limit came down to one still shows what it said. */
@@ -30,10 +30,11 @@ export function sayable(text: unknown, max: number): string | null {
  */
 const SHOUTED = /\b[A-Z]{3,}\b|[_{}[\]=]|(?<!\d):[A-Za-z0-9]/;
 /**
- * The tool talk and values a thought would not use about a person's app: "call", "field", "flag", "the brief marks", `true`, `null`; a write that was sent back
- * ("the error says", "it was rejected"); and the person spoken of as "the user" on their own screen.
+ * The tool talk and values a thought would not use about a person's app: "call", "field", "flag", "the brief marks", `true`, `null`; the machinery's own words about a write that was
+ * sent back ("the error", "an error", "that error", "this error", "the error says", "error message"); and the person spoken of as "the user" on their own screen. "Errors" and "refused" are
+ * ordinary words about a person's app ("Billing errors go to the manager.", "A refused refund goes back to the owner."): they are not here.
  */
-const TOOL_TALK = /\b(?:true|false|null|calls?|field|flag|errors?|rejected|refused)\b|\bbrief marks\b|\bthe user\b/i;
+const TOOL_TALK = /\b(?:true|false|null|calls?|field|flag)\b|\b(?:the|an|that|this) error\b|\berror (?:says?|said|messages?)\b|\bbrief marks\b|\bthe user\b/i;
 
 /**
  * The words of a thought, when they are fit to show: `sayable`, and none of the ways a thought shows the model working through its own tools and data (a shouted word,
@@ -69,8 +70,8 @@ const wordCount = (s: string) => s.split(/\s+/).filter(Boolean).length;
 
 /** The first limit a question breaks, as a sentence the model can act on ("The question is 31 words; ask it in at most 14."); `null` when it is within all of them. `kind`: the control it is answered with. */
 export function overLimit(piece: { lead?: string[]; question: string; suggestions: { label: string; detail?: string }[] }, kind?: AskKind): string | null {
-  // a question's kind says how many answers it may have (a multi 6, a scale 5; with none it is a choice, 4), and a "Decide for me" is one more on a choice and a words (`answersKept`)
-  const L = ASK_LIMITS, labels = piece.suggestions.map((s) => s.label), most = answersKept(kind ?? 'choice', labels), plain = maxAnswers(kind ?? 'choice');
+  // a question's kind says how many answers it may have (a multi 6, a scale 5; with none it is a choice, 4), and a "Decide for me" is one more on a choice and a words (`takesDecide`)
+  const L = ASK_LIMITS, labels = piece.suggestions.map((s) => s.label), plain = maxAnswers(kind ?? 'choice'), most = plain + (takesDecide(kind ?? 'choice') && labels.some(isDecide) ? 1 : 0);
   const lead = piece.lead ?? [];
   if (lead.length > L.leadLines) return `The lead is ${lead.length} lines; say it in at most ${L.leadLines}.`;
   for (const [i, line] of lead.entries()) {

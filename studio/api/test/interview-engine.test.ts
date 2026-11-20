@@ -423,7 +423,7 @@ describe('the interviewers’ tools on the Claude API', () => {
     expect((events[1].effects as unknown[][]).map((set) => set?.length)).toEqual([1, 1, 1]);
   });
 
-  test.each(['app', 'site'] as const)('the %s interviewer: a control of the wrong shape passes the tool’s schema, is sent back once with its rule, and the same question again goes out with none', async (kind) => {
+  test.each(['app', 'site'] as const)('the %s interviewer: a control of the wrong shape passes the tool’s schema, is sent back once with its rule, and the same question again goes out with the control repaired', async (kind) => {
     const events: Record<string, unknown>[] = [];
     const tools = make[kind]({ brief: briefs[kind]() as never, transcript: [], out: (e) => { events.push(e); }, log: () => undefined });
     const asking = { question: 'Who may cancel a booking?', dimension: kind === 'app' ? 'rules' : 'pages', suggestions: [{ label: 'Only staff' }, { label: 'The guest too' }], control: { kind: 'dial', at: 'high' } };
@@ -438,7 +438,7 @@ describe('the interviewers’ tools on the Claude API', () => {
     expect(answers[0].content).toContain('The control\'s kind is one of choice, confirm, multi, scale, number, words.');
     expect(answers[0].content).not.toContain('failed its input check');
     expect(events.filter((e) => e.type === 'ask')).toEqual([expect.objectContaining({ suggestions: ['Only staff', 'The guest too'] })]);
-    expect('control' in events.find((e) => e.type === 'ask')!).toBe(false);
+    expect(events.find((e) => e.type === 'ask')).toMatchObject({ control: { kind: 'choice' } });   // its kind was no kind: with two answers it is a choice
   });
 
   test.each(['app', 'site'] as const)('the %s interviewer: a number question with no `suggestions` and a null `focus`, `lead`, `label` and `about` is not refused whole: it goes out in one turn', async (kind) => {
