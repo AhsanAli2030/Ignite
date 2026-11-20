@@ -632,6 +632,27 @@ test.describe('a perch in a scroller', () => {
     }
   });
 
+  test('a click in the brief’s margin, then PageDown: the browser scrolls the body for the person, and that is a hand', async ({ page, request }) => {
+    test.setTimeout(120_000);
+    const turn = await writingBrief(page, request);
+    try {
+      const sw = followSwitch(page), body = (await page.locator('.s-brief-body').boundingBox())!;
+      const margin = { x: body.x + 8, y: body.y + body.height / 2 };
+      await expect.poll(() => bodyTop(page), { message: 'the lane exists: the body glides to the sentence', timeout: 20_000, intervals: [20] }).toBeGreaterThan(30);
+      await expect.poll(async () => (await bodyTop(page)) - (await (page.waitForTimeout(250), bodyTop(page))), { message: 'the glide has ended', timeout: 10_000 }).toBe(0);
+      await page.keyboard.press('PageDown');   // no press on the body yet: the key is not aimed at it
+      await page.waitForTimeout(300);
+      await expect(sw, 'a key before any press on the body is not a hand').toHaveAttribute('aria-checked', 'true');
+      await page.mouse.click(margin.x, margin.y);
+      await expect(sw, 'the click alone is not a hand').toHaveAttribute('aria-checked', 'true');
+      await page.keyboard.press('PageDown');   // the focus is on nothing, so the browser sends it to the scroller last pressed
+      await expect(sw).toHaveAttribute('aria-checked', 'false');
+      await expect(page.locator('.k-deviceframe__switch-label', { hasText: 'Paused' })).toBeVisible();
+    } finally {
+      await turn.close();
+    }
+  });
+
   test('Show on the brief body’s line lets go of the map beside it too: the switch reads Follow again', async ({ page, request }) => {
     test.setTimeout(120_000);
     const turn = await writingBrief(page, request);

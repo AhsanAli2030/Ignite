@@ -182,14 +182,15 @@ function lane(key: Element | string, sc: HTMLElement | null, tab: Tab | undefine
   if (sc) {
     const hand = () => { me.glide?.stop(); me.glide = null; if (!me.over && !S.held.has(sc)) { S.held.add(sc); emit(); } };   // the person's hand: it stops at once and stays stopped, until they say so
     me.hold = hand;
+    // a press on the scroller itself (its blank, its scrollbar) only arms a pause: a click in the margin moves nothing. It is a hand when the scroller scrolls while the button is still down (a drag of the scrollbar, an overlay one too), unless a glide of ours did it,
+    // or when a scrolling key comes before the next press with the focus on nothing (the browser sends PageDown and Space to the scroller last pressed: `armed`)
+    let down = false, armed = false;
     const key = (e: KeyboardEvent) => {
       if (e.key === 'Tab') me.tabAt = performance.now();
-      const t = e.target as Element | null;
-      if (SCROLL_KEYS.has(e.key) && !e.metaKey && !e.ctrlKey && !e.altKey && t && sc.contains(t) && !t.closest?.(`${TEXT_FIELD}, select, [role="slider"], [role="listbox"], [role="menu"], [role="tablist"]`) && !(e.key === ' ' && t.closest?.('button, a, [role="button"]'))) hand();
+      const t = e.target as Element | null, loose = t === document.body || t === document.documentElement;
+      if (SCROLL_KEYS.has(e.key) && !e.metaKey && !e.ctrlKey && !e.altKey && t && ((armed && loose) || sc.contains(t)) && !t.closest?.(`${TEXT_FIELD}, select, [role="slider"], [role="listbox"], [role="menu"], [role="tablist"]`) && !(e.key === ' ' && t.closest?.('button, a, [role="button"]'))) hand();
     };
-    // a press on the scroller itself (its blank, its scrollbar) only arms a pause: a click in the margin moves nothing. It is a hand when the scroller scrolls while the button is still down (a drag of the scrollbar, an overlay one too), unless a glide of ours did it
-    let down = false;
-    const press = (e: Event) => { down = e.target === sc; };
+    const press = (e: Event) => { armed = down = e.target === sc; };
     const release = () => { down = false; };
     const scrolled = () => { if (down && !(me.put && Math.abs(sc.scrollLeft - me.put[0]) < 1.5 && Math.abs(sc.scrollTop - me.put[1]) < 1.5)) hand(); };
     const focus = (e: FocusEvent) => { const t = e.target as Element; if (performance.now() - me.tabAt < TAB_MS && t.matches?.(':focus-visible') && !t.matches?.(TEXT_FIELD)) hand(); };   // Tab to a piece out of view: the browser scrolls to it, and that is the person's (a field they type in is `blocked`, not a hand; nor is a focus a script moves after another key)
