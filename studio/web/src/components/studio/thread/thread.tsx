@@ -11,7 +11,7 @@ const LIVE = '.k-step[data-s="live"], .k-msg__think[data-state="live"], .k-chang
  * keeps the bottom in view when it gets shorter (the composer grows a chip or a line) while the person is at the bottom, and
  * leaves them where they are once they scroll up. An open question that, with what follows it, is more than the rail holds is shown from its top, not from its end.
  */
-export function Thread({ children }: { children?: ReactNode }) {
+export function Thread({ children, turn }: { children?: ReactNode; /** The interview's turn is in the rail (a question, or the wait): `data-turn`, for the room a character needs under it. */ turn?: boolean }) {
   const el = useRef<HTMLDivElement>(null);
   const stuck = useRef(true);
 
@@ -57,5 +57,5 @@ export function Thread({ children }: { children?: ReactNode }) {
     return () => { t.removeEventListener('scroll', onScroll); watch.disconnect(); resize.disconnect(); cancelAnimationFrame(raf); workOver('thread'); };
   }, []);
 
-  return <div className="s-thread" data-k-fade ref={el}>{children}</div>;
+  return <div className="s-thread" data-k-fade data-turn={turn ? '' : undefined} ref={el}>{children}</div>;
 }
