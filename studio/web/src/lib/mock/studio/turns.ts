@@ -134,8 +134,8 @@ export async function play<B>(k: Kind<B>, emit: (e: InterviewEvent) => void, o: 
 
   // a picked answer's stored effects are saved as the turn starts, as the API does, and sent as saved: a page that joins the run reads the brief with them in
   if (chosen) {
-    if (chosen.length) k.save(chosen);   // "None of these" applies nothing
-    if (o.asked) k.keep(o.asked.id, null);
+    // "None of these" applies nothing, and claims nothing: the question keeps its previews, as it does in the API
+    if (chosen.length) { k.save(chosen); if (o.asked) k.keep(o.asked.id, null); }
   }
   let b = k.brief();
   for (const p of chosen ?? []) send({ type: 'brief.patch', ...p, saved: true, ...noted() });
