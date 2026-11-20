@@ -11,7 +11,7 @@ import { flipFollow, useFollowState } from './follow-work';
 import './follow-switch.css';
 
 const PANE = '.k-briefpanel';
-const TIP = 'Move the view to what Studio is making', PAUSED = 'You moved the view, so it paused. Press to follow again';
+const TIP = 'Move the view to what Studio is making', PAUSED = 'Paused by you. Press to follow again';
 
 export function FollowSwitch() {
   const me = useRef<HTMLSpanElement>(null);

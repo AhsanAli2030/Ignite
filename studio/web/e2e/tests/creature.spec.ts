@@ -1,5 +1,5 @@
 import type { APIRequestContext, Page } from '@playwright/test';
-import { test, expect, consoleErrors } from '../fixtures';
+import { test, expect, consoleErrors, held } from '../fixtures';
 import { CINDER, CINDER_HIT, CREATURE, CREATURE_HIT, DRAWN, bodyBox, delayChunks, eyesShow, isShown, shown } from '../creature-kit';
 import { ANSWER_PHYSIO, asking, scenario as briefScenario } from '../brief-view-kit';
 
@@ -567,6 +567,95 @@ test.describe('a perch in a scroller', () => {
       await expect(sw, 'one press from on').toHaveAttribute('aria-checked', 'true');
     });
   }
+
+  /** The Brief while Studio writes a sentence: the answer is sent, its stream is held open (the run goes on until `turn.close()`), and the body and the map both scroll. */
+  async function writingBrief(page: Page, request: APIRequestContext) {
+    await page.setViewportSize({ width: 1440, height: 420 });
+    await briefScenario(request, 'DRAFTING');
+    const turn = await held([{ type: 'brief.patch', ...ANSWER_PHYSIO }]);
+    await asking(page, request, { answered: 7, stream: turn.url });
+    await page.goto('/p/harbour?view=brief');
+    await expect(page.locator('.s-brief-doc [data-line="roles"]')).toBeVisible();
+    await page.keyboard.press('1');
+    return turn;
+  }
+  const wheelBody = (page: Page) => page.evaluate(() => document.querySelector('.s-brief-body')!.dispatchEvent(new WheelEvent('wheel', { deltaY: 1, bubbles: true })));
+  const bodyTop = (page: Page) => page.evaluate(() => document.querySelector('.s-brief-body')!.scrollTop);
+
+  test('a click in the brief’s margin during the run pauses nothing, even while Studio’s own glide scrolls the body under the press', async ({ page, request }) => {
+    test.setTimeout(120_000);
+    const turn = await writingBrief(page, request);
+    try {
+      const sw = followSwitch(page), body = (await page.locator('.s-brief-body').boundingBox())!;
+      const margin = { x: body.x + 8, y: body.y + body.height / 2 };   // the body's own padding: a press there is on the scroller itself, not on anything in it
+      expect(await page.evaluate(([x, y]) => (document.elementFromPoint(x, y) as HTMLElement).className, [margin.x, margin.y]), 'the point is the scroller’s own blank').toContain('s-brief-body');
+      await expect.poll(() => bodyTop(page), { message: 'the body glides to the sentence being written', timeout: 20_000, intervals: [20] }).toBeGreaterThan(30);
+      await page.mouse.move(margin.x, margin.y);
+      await page.mouse.down();   // held while the glide runs
+      const at = await bodyTop(page);
+      await page.waitForTimeout(150);
+      expect(await bodyTop(page), 'the glide went on under the press (it is Studio’s scroll, not the person’s)').toBeGreaterThan(at);
+      await page.mouse.up();
+      await expect(sw, 'a press in the margin with Studio’s own scroll under it is not a pause').toHaveAttribute('aria-checked', 'true');
+      for (let i = 0; i < 4; i++) { await page.mouse.click(margin.x, margin.y); await page.waitForTimeout(100); }
+      await expect(sw, 'a click in the margin is not a pause').toHaveAttribute('aria-checked', 'true');
+      await wheelBody(page);   // the lane is really there: a wheel is a hand on it
+      await expect(sw).toHaveAttribute('aria-checked', 'false');
+    } finally {
+      await turn.close();
+    }
+  });
+
+  test('a press on the brief body itself and a scroll while the button is down is the person’s (a drag of its scrollbar); the tip says "Paused by you"', async ({ page, request }) => {
+    test.setTimeout(120_000);
+    const turn = await writingBrief(page, request);
+    try {
+      const sw = followSwitch(page), body = (await page.locator('.s-brief-body').boundingBox())!;
+      const margin = { x: body.x + 8, y: body.y + body.height / 2 };
+      await expect.poll(() => bodyTop(page), { timeout: 20_000, intervals: [20] }).toBeGreaterThan(30);   // the lane exists: the body is gliding
+      await expect.poll(async () => (await bodyTop(page)) - (await (page.waitForTimeout(250), bodyTop(page))), { message: 'the glide has ended', timeout: 10_000 }).toBe(0);
+      await expect(sw).toHaveAttribute('aria-checked', 'true');
+      const nudge = () => page.evaluate(() => { const b = document.querySelector('.s-brief-body')!; b.scrollTop = b.scrollTop > 40 ? 0 : 60; });
+      await page.mouse.move(margin.x, margin.y);
+      await page.mouse.down(); await page.mouse.up();
+      await nudge();   // the button is up: a scroll after it is not read as a hand
+      await page.waitForTimeout(300);
+      await expect(sw, 'a scroll after the press was let go is not a hand').toHaveAttribute('aria-checked', 'true');
+      await page.mouse.down();
+      await nudge();   // the scrollbar dragged: the scroll comes with the button down
+      await expect(sw, 'a scroll with the button down on the scroller is a hand').toHaveAttribute('aria-checked', 'false');
+      await page.mouse.up();
+      await expect(sw).toHaveAccessibleName('Follow the work, paused');
+      await expect(sw).toHaveAttribute('data-tip', 'Paused by you. Press to follow again');
+    } finally {
+      await turn.close();
+    }
+  });
+
+  test('Show on the brief body’s line lets go of the map beside it too: the switch reads Follow again', async ({ page, request }) => {
+    test.setTimeout(120_000);
+    const turn = await writingBrief(page, request);
+    try {
+      const sw = followSwitch(page), lines = page.locator('.s-line[data-on]');
+      // the person’s wheel is on the body and on the map, and each is off the piece being written (the body at its top, the map where the screen is not): each has its line, and a line stands only where following is paused
+      await expect.poll(async () => {
+        await page.evaluate(() => {
+          document.querySelectorAll('.s-brief-body, .s-brief-map .s-fm').forEach((e) => e.dispatchEvent(new WheelEvent('wheel', { deltaY: 1, bubbles: true })));
+          (document.querySelector('.s-brief-body') as HTMLElement).scrollTop = 0;
+          const m = document.querySelector('.s-brief-map .s-fm') as HTMLElement, n = m.querySelector('[data-node="my-day"]');
+          if (n) { const r = n.getBoundingClientRect(), v = m.getBoundingClientRect(); if (r.top >= v.top + 30 && r.top <= v.bottom - 24) m.scrollTop = m.scrollTop > m.scrollHeight / 2 ? 0 : m.scrollHeight; }
+        });
+        return lines.count();
+      }, { message: 'the body and the map each have a line', timeout: 20_000, intervals: [100] }).toBe(2);
+      await expect(sw).toHaveAttribute('aria-checked', 'false');
+      const xs = await Promise.all([0, 1].map(async (i) => (await lines.nth(i).boundingBox())!.x));
+      await lines.nth(xs[0] < xs[1] ? 0 : 1).click();   // the body is the left pane: Show on its line
+      await expect(sw, 'Show lets go of the whole pane: the map’s pause too').toHaveAttribute('aria-checked', 'true');
+      await expect(page.locator('.k-deviceframe__switch-label', { hasText: 'Paused' })).toHaveCount(0);
+    } finally {
+      await turn.close();
+    }
+  });
 });
 
 test.describe('Gather peeks', () => {

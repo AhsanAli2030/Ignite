@@ -82,6 +82,8 @@ type Lane = {
   since: number;
   /** The person's hand is on it (the same as a wheel): used by what scrolls it for them (`holdWork`). */
   hold: () => void;
+  /** Where a glide of ours last put the scroller: a `scroll` there is ours, not the person's. */
+  put: [number, number] | null;
   /** When a Tab or Shift+Tab was last pressed. */
   tabAt: number;
   /** The run whose line was last said in the status region (once for each run). */
@@ -174,7 +176,7 @@ function lane(key: Element | string, sc: HTMLElement | null, tab: Tab | undefine
   const line = makeLine();
   line.setAttribute('data-cinder-top', '12');   // the character on it keeps 12 px from the window's top (place.ts `roomAt`)
   document.body.appendChild(line);
-  l = { sc, tab, run: p.run, over: false, own: p.own, built: [], glide: null, line, visible: false, shown: false, text: '', textAt: 0, said: null, out: false, since: 0, hold: () => {}, tabAt: 0, told: '', trip: null, idle: performance.now(), sent: null, stands: true, askedAt: 0, off: () => {} };
+  l = { sc, tab, run: p.run, over: false, own: p.own, built: [], glide: null, line, visible: false, shown: false, text: '', textAt: 0, said: null, out: false, since: 0, hold: () => {}, put: null, tabAt: 0, told: '', trip: null, idle: performance.now(), sent: null, stands: true, askedAt: 0, off: () => {} };
   const me = l;
   line.addEventListener('click', () => show(me));
   if (sc) {
@@ -185,18 +187,24 @@ function lane(key: Element | string, sc: HTMLElement | null, tab: Tab | undefine
       const t = e.target as Element | null;
       if (SCROLL_KEYS.has(e.key) && !e.metaKey && !e.ctrlKey && !e.altKey && t && sc.contains(t) && !t.closest?.(`${TEXT_FIELD}, select, [role="slider"], [role="listbox"], [role="menu"], [role="tablist"]`) && !(e.key === ' ' && t.closest?.('button, a, [role="button"]'))) hand();
     };
-    // a press on the scroller itself (its blank, its scrollbar) is a hand: the browser's PageDown and Space go to the scroller last pressed, which is not a key aimed at anything inside it
-    const bar = (e: MouseEvent) => { if (e.target === sc) hand(); };
+    // a press on the scroller itself (its blank, its scrollbar) only arms a pause: a click in the margin moves nothing. It is a hand when the scroller scrolls while the button is still down (a drag of the scrollbar, an overlay one too), unless a glide of ours did it
+    let down = false;
+    const press = (e: Event) => { down = e.target === sc; };
+    const release = () => { down = false; };
+    const scrolled = () => { if (down && !(me.put && Math.abs(sc.scrollLeft - me.put[0]) < 1.5 && Math.abs(sc.scrollTop - me.put[1]) < 1.5)) hand(); };
     const focus = (e: FocusEvent) => { const t = e.target as Element; if (performance.now() - me.tabAt < TAB_MS && t.matches?.(':focus-visible') && !t.matches?.(TEXT_FIELD)) hand(); };   // Tab to a piece out of view: the browser scrolls to it, and that is the person's (a field they type in is `blocked`, not a hand; nor is a focus a script moves after another key)
     sc.addEventListener('wheel', hand, { passive: true });
     sc.addEventListener('touchmove', hand, { passive: true });
-    sc.addEventListener('pointerdown', bar);
-    sc.addEventListener('mousedown', bar);
+    sc.addEventListener('scroll', scrolled, { passive: true });
+    for (const t of ['pointerdown', 'mousedown']) document.addEventListener(t, press, true);
+    for (const t of ['pointerup', 'pointercancel', 'mouseup']) document.addEventListener(t, release, true);
     sc.addEventListener('focusin', focus);
     document.addEventListener('keydown', key);
     S.ro?.observe(sc);   // a pane that is resized (a split dragged) moves its line
     l.off = () => {
-      sc.removeEventListener('wheel', hand); sc.removeEventListener('touchmove', hand); sc.removeEventListener('pointerdown', bar); sc.removeEventListener('mousedown', bar);
+      sc.removeEventListener('wheel', hand); sc.removeEventListener('touchmove', hand); sc.removeEventListener('scroll', scrolled);
+      for (const t of ['pointerdown', 'mousedown']) document.removeEventListener(t, press, true);
+      for (const t of ['pointerup', 'pointercancel', 'mouseup']) document.removeEventListener(t, release, true);
       sc.removeEventListener('focusin', focus); document.removeEventListener('keydown', key); S.ro?.unobserve(sc);
     };
   }
@@ -216,7 +224,7 @@ function glide(l: Lane, el: Element | null, asked = false) {
   const dist = Math.hypot(goal[0] - sc.scrollLeft, goal[1] - sc.scrollTop);
   if (dist < 4) { l.glide?.stop(); l.glide = null; return; }   // a few px is not worth a move, and a glide under way toward somewhere else has nothing left to do: it does not carry on to what is no longer the goal
   if (l.glide && Math.hypot(l.glide.goal[0] - goal[0], l.glide.goal[1] - goal[1]) < 4) { l.glide.el = el; l.glide.asked ||= asked; return; }
-  if (reduced() || !window.Kiln?.motion) { sc.scrollTo({ left: goal[0], top: goal[1], behavior: 'instant' }); return; }
+  if (reduced() || !window.Kiln?.motion) { sc.scrollTo({ left: goal[0], top: goal[1], behavior: 'instant' }); l.put = [sc.scrollLeft, sc.scrollTop]; return; }
   const response = clamp(.3 + dist / 2400, .3, .6);   // a longer way takes longer: .3 s for a short one, .6 s from 720 px on
   if (l.glide) { l.glide.pt.to(goal[0], goal[1], { response }); l.glide.goal = goal; l.glide.el = el; l.glide.asked ||= asked; return; }   // another piece: the same move, bent toward the latest
   const pt = window.Kiln.motion.point({ x: sc.scrollLeft, y: sc.scrollTop });
@@ -224,6 +232,7 @@ function glide(l: Lane, el: Element | null, asked = false) {
   const g = l.glide = { pt, goal, el, asked, stop: window.Kiln.motion.run((dt) => {
     pt.step(dt);
     sc.scrollTo({ left: pt.x.value, top: pt.y.value, behavior: 'instant' });
+    l.put = [sc.scrollLeft, sc.scrollTop];
     if (!pt.settled(.5)) return true;
     if (l.glide === g) l.glide = null;
     return false;
@@ -240,7 +249,9 @@ function show(l: Lane) {
   }
   const ps = piecesOf(l), at = l.own ? null : ps[ps.length - 1]?.el ?? l.built[0]?.el;   // a scroller that keeps its end (the conversation) is taken to its end, and keeps it again from there
   if (kept) focusIn(at instanceof HTMLElement && at.matches('a[href], button, [tabindex]') ? at : l.sc);   // (before the pause is let go: a focus moved right after a Tab is read as a hand)
-  if (l.sc && S.held.delete(l.sc)) emit();
+  let freed = false;   // every scroller of the pane is let go, not only this one: the switch reports the whole pane (a map beside the brief that the wheel paused too)
+  for (const sc of [l.sc, ...heldIn(l.sc?.closest('.k-briefpanel'))]) if (sc && S.held.delete(sc)) freed = true;
+  if (freed) emit();
   l.visible = l.shown = false; setLine(l.line, null);
   if (at || l.own) glide(l, at ?? null, true);   // asked for: it is not cut short by the pointing or the note that may be on (the line's Show works while aiming)
 }

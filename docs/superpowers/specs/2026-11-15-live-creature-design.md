@@ -238,9 +238,10 @@ The person's words, after trying it: "the view follows the work by default but w
 ### What was built (2026-11-20)
 
 `workspace/follow-switch.tsx` is the switch: the App view's markup (`k-switch`, with the App bar's label class), at the right end of the Plan, Build and Brief heads; its label reads "Follow", or "Paused" after the person's hand. Choices where this spec was silent:
-- One setting for all three panes (`studio.workspace.follow-work`, `0` = off); the pause is the pane's: a scroller the person's hand (a wheel, a touch drag, the scrollbar, a scrolling key, a Tab into it, or a scroll Studio made for them with `holdWork`) has paused stays paused from run to run until Show or the switch, for as long as that pane is on the screen.
+- One setting for all three panes (`studio.workspace.follow-work`, `0` = off); the pause is the pane's: a scroller the person's hand (a wheel, a touch drag, a drag of the scrollbar, a scrolling key, a Tab into it, or a scroll Studio made for them with `holdWork`) has paused stays paused from run to run until Show or the switch, for as long as that pane is on the screen.
 - The switch pressed: on goes off (a glide that following began stops; one Show asked for runs to its end); off, or paused here, goes on and lets go of the pane's scrollers, so the map glides to the work at the next tick.
-- Show lets go of its scroller and glides there, and does not turn the switch on: with the switch off it is a look at the work, once.
+- A press on a scroller itself (its margin, its scrollbar) only arms a pause: it becomes one when that scroller scrolls while the button is still down (a drag of the scrollbar, an overlay one too; a scroll of Studio's own glide is not read as one). A click in the margin pauses nothing. The switch's tip says "Paused by you" for every cause.
+- Show lets go of every held scroller of its pane (the switch reports the whole pane) and glides there, and does not turn the switch on: with the switch off it is a look at the work, once.
 - A phone has room for it in every head (the Plan's counts are cut shorter with an ellipsis), so the heads keep one place for it.
 - The conversation is not a pane that follows (it keeps its end by itself) and is not touched by the switch.
 - Pointing's Tab stepping scrolls a pane for the person, so it calls `holdWork` like the step link and a click on the brief's map, but only when the scroll moved the piece (a Tab to a piece that is already in view pauses nothing).
