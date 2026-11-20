@@ -338,7 +338,7 @@ test('a scene forced into the wrong state fails its settle, and settles in the s
 test('the design screens load clean', async ({ browser }) => {
   test.setTimeout(180_000);
   const files = readdirSync(SCREENS).filter((f) => f.endsWith('.html') && !['index.html', '_template.html'].includes(f));
-  expect(files.length).toBe(22);
+  expect(files.length).toBe(23);   // interview-v3.html joined them
   const found: string[] = [];
   for (const f of files) {
     const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });

@@ -663,10 +663,12 @@ test.describe('the interview rail’s bad states, with Cinder on the page', () =
     await page.keyboard.press('Enter');
     await expect.poll(() => sent.length).toBe(5);
     expect(sent[4]).toEqual({ text: 'Anything', pick: { message: expect.any(String), option: 3 } });
-    // words: a digit is nothing
+    // words: the composer is the control and has the cursor once the question is the open one, so a digit is a digit there. It picks no starter and sends nothing
+    // (waited for: pressed in the moment before the cursor moves, the same key goes to the page instead, and the test would read either as a pass)
     await expect(title(page)).toHaveText(Q.hello, { timeout: 15_000 });
+    await expect(input(page)).toBeFocused();
     await page.keyboard.press('1');
-    await page.keyboard.press('Enter');
+    await expect(input(page)).toHaveValue('1');
     await still(5);
     await expect(toasts(page)).toHaveCount(0);
   });
