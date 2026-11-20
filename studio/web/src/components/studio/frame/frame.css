@@ -9,7 +9,7 @@
 .s-convo > .s-thread { grid-row: 2; }   /* the thread and the composer by name, not by count: with or without a notice above (the gallery's has none) each has its row */
 .s-convo > .s-composer { grid-row: 3; }
 .s-thread { overflow: auto; padding: 20px 8px 48px 4px; display: flex; flex-direction: column; gap: 20px; min-height: 0; scroll-behavior: smooth; }   /* 48px of air above the composer for Cinder */
-html[data-palette] .s-thread { padding-bottom: 112px; }   /* a 3D character (any room but Cinder's) stands on the composer and is about 100px tall: it needs more air than Cinder's 48px */
+html[data-palette] .s-thread:has(.k-ask) { padding-bottom: 112px; }   /* while the interview's turn is in the rail (a question, or the wait) a 3D character (any room but Cinder's) stands whole on the composer, about 100px tall, with its sparks: it needs more air than Cinder's 48px. Only then: with any other thread it peeks from behind the composer's edge when there is little room, as it was made to */
 @media (prefers-reduced-motion: reduce) { .s-thread { scroll-behavior: auto; } }
 .s-thread > :first-child { margin-top: auto; }   /* every workspace screen: the thread sits at the bottom */
 .s-body[data-ws-view="app"] .s-thread > :first-child { margin-top: 0; }   /* but a running app's thread is a history that reads from the top: a short one bottom-anchored leaves a band of air above its first line */
