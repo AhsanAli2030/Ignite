@@ -256,6 +256,28 @@ test.describe('Home, the tiles in the hand', () => {
     expect(errors).toEqual([]);
   });
 
+  test('let go on the tray, the faded tile is never what the pointer is on: archived, it leaves though the pointer rests where it was drawn', async ({ page, request }) => {
+    await open(page);
+    archived(request, 'fieldnote');
+    const t = tile(page, 'Fieldnote');
+    await carry(page, t, { x: 700, y: 600 });
+    const tray = await onTray(page);
+    await page.mouse.move(tray.x, tray.y, { steps: 6 });
+    await expect(page.locator('.s-tray')).toHaveAttribute('data-over', '');
+    // asked at every change of the tile from here on: is it what the pointer is on? (A tile that takes the pointer in the moment between its archiving being done and
+    // the list drawing without it is the tile under the pointer, which the list holds as it was: it never left, unseen, until the pointer went away.)
+    await t.evaluate((el, at) => {
+      const w = window as unknown as { __took: number };
+      w.__took = 0;
+      new MutationObserver(() => { if (el.isConnected && el.contains(document.elementFromPoint(at.x, at.y))) w.__took++; }).observe(el, { attributes: true });
+    }, tray);
+    await page.waitForTimeout(150);
+    await page.mouse.up();
+    await expect(page.locator('.k-toast')).toContainText('Archived Fieldnote');
+    await expect(t).toHaveCount(0);
+    expect(await page.evaluate(() => (window as unknown as { __took: number }).__took), 'times the tile took the pointer after it was let go').toBe(0);
+  });
+
   test('flung at the tray from a distance, a tile counts as dropped there; flung at nothing it springs home with its speed', async ({ page, request }) => {
     await open(page);
     archived(request, 'copperleaf-lettings');

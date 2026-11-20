@@ -257,9 +257,11 @@ export function useTileHand(root: RefObject<HTMLElement | null>, opts: HandOptio
       kick();
       let done: boolean | 'gone' = false;
       try { done = (await o.current.drop(where)) ?? false; } catch { done = false; }
+      // done: the list takes it away. Until it has, it stays as it is, faded and taking no pointer: one that could be come onto in that moment
+      // would be the tile under the pointer, which the list holds as it was (carry.ts), and it would never leave
+      if (done) { carry.end(); return; }
       s.pending = false;
       el.removeAttribute('data-pending');
-      if (done) { carry.end(); return; }   // the list takes it away
       // refused: it comes back from where it is drawn
       land(landing(0, 0));
       el.style.opacity = '';   // (it fades back in over the transition it faded out on)
