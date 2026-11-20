@@ -25,7 +25,7 @@ type Props = {
   sent: PickOf | null;
   /** The control rises in (a question that just arrived). */
   enter: boolean;
-  /** Sends it. Resolves whether Studio read it: false for a turn that failed or was refused, and the control opens again. One that returns nothing (a specimen) locks the control itself, by `locked`. */
+  /** Sends it. Resolves when the answer's turn is over (whether Studio read it): the control is the person's again then, if it still stands. One that returns nothing (a specimen) locks the control itself, by `locked`. */
   onAnswer: (a: Sent) => Promise<boolean> | void;
   /** The options whose effects the brief and the map should ghost (null or empty: none). */
   onPreview: (on: number[] | null) => void;
@@ -47,7 +47,8 @@ function Question({ line, control, locked, sent, enter, onAnswer, onPreview }: P
   useLayoutEffect(() => { if (!locked) done.current = false; }, [locked]);   // a layout effect: before the control's own effects of the same commit read it
   // What was sent from here, from the moment it was: the host's own lock comes a commit later, and much later when the answer waits behind something Studio is still
   // doing (the tail of the turn that asked this, an edit being read). All that time the control is locked and shows what will be sent: tiles that still tick after Send
-  // would show one answer and send another. A turn that was not read gives it back.
+  // would show one answer and send another. It is given back when the answer's turn is over, however it went: read, the next question has taken this one's place by then;
+  // not read, or read with no question after it, this question still stands and is answerable again.
   const [mine, setMine] = useState<Sent | null>(null);
   const answer = (a: Sent) => {
     if (locked || done.current) return;
@@ -56,7 +57,7 @@ function Question({ line, control, locked, sent, enter, onAnswer, onPreview }: P
     const read = onAnswer(a);
     if (!read) return;
     setMine(a);
-    void read.then((ok) => { if (!ok) back(); }, back);
+    void read.then(back, back);
   };
   const decide = line.options.findIndex(isDecide);
   const shown = sent ?? (mine ? mine.pick ?? (isDecide(mine.text) && decide >= 0 ? { option: decide } : null) : null);

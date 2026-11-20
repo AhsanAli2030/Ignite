@@ -256,9 +256,9 @@ test.describe('answer previews', () => {
     expect((await request.post(`${MOCK}/_scenario`, { data: { slug: 'harbour', status: 'DRAFTING' } })).ok()).toBe(true);
     const mid = await said(request), brief = (await (await request.get(`${MOCK}/projects/harbour/brief`)).json()) as { left: number; data: { openQuestions: { label: string; about: string }[]; screens: unknown[] } };
     expect(mid).toHaveLength(15);   // with interview-v2's recap line before the seventh question
-    expect(mid.at(-1)!.effects).toHaveLength(4);
+    expect(mid.at(-1)!.effects).toHaveLength(3);   // one set for each of its three answers ("Decide for me" is the page's own row now, not a stored answer)
     expect(mid.slice(0, -1).every((m) => m.effects === null)).toBe(true);
-    expect(brief.left).toBe(5);   // questionsLeft, not a stub
+    expect(brief.left).toBe(6);   // not a stub: what is left to cover, and never fewer than the questions the scripted interview still has (six, from here)
     expect(brief.data.openQuestions.map((q) => [q.label, q.about])).toEqual([['Who hears about changes?', 'page:appointments'], ['Their first screen?', 'page:patients']]);
     expect(((await project(request)) as { briefReady: boolean }).briefReady).toBe(false);
 
@@ -282,25 +282,32 @@ test.describe('answer previews', () => {
   test('a pick applies the stored effects at once, before the answer is read, once, and uses them up', async ({ request }) => {
     await request.post(`${MOCK}/_scenario`, { data: { slug: 'harbour', status: 'DRAFTING' } });
     const asked = (await said(request)).at(-1)!;
-    const events = await turn(request, { text: 'Ask them to rebook', pick: { message: asked.id, option: 1 } });
-    // the effects' two patches come first, with no question word before them
-    expect(events.slice(0, 2).map((e) => [e.type, e.path])).toEqual([['brief.patch', 'rules.-'], ['brief.patch', expect.stringMatching(/^screens\.\d+\.purpose$/)]]);
-    expect(events.slice(0, 2)[0].value).toEqual({ text: 'A missed appointment texts the patient open times that week', kind: 'automation' });
-    expect(events.findIndex((e) => e.type === 'question.delta')).toBeGreaterThan(1);
+    expect(asked.suggestions[0]).toBe('Ask them to rebook');
+    const events = await turn(request, { text: 'Ask them to rebook', pick: { message: asked.id, option: 0 } });
+    // the effects' patch comes first, said as saved (the brief has it already), before anything of the question
+    expect(events[0]).toMatchObject({ type: 'brief.patch', path: 'rules.-', saved: true, value: { text: 'A missed appointment texts the patient open times that week', kind: 'automation' } });
+    expect(events.findIndex((e) => e.type === 'question.done')).toBeGreaterThan(0);
     expect((await rules(request)).filter((t) => /missed appointment/.test(t))).toEqual(['A missed appointment texts the patient open times that week']);   // once: the answer made no second rule
     expect((await said(request)).find((m) => m.id === asked.id)!.effects).toBeNull();   // used up
     // the same pick again (a retry) is typed now: no effects left to apply
-    const again = await turn(request, { text: 'Ask them to rebook', pick: { message: asked.id, option: 1 } });
+    const again = await turn(request, { text: 'Ask them to rebook', pick: { message: asked.id, option: 0 } });
     expect(again.some((e) => e.type === 'brief.patch' && e.path === 'rules.-' && (e.value as { text: string }).text.startsWith('A missed appointment texts'))).toBe(false);
   });
 
   test('a pick that is not what it says is the answer typed: the message is not the latest, the words are not the suggestion, or the option is not one', async ({ request }) => {
-    for (const bad of [() => ({ text: 'Ask them to rebook', pick: { message: 'msg_harbour_3', option: 1 } }), (id: string) => ({ text: 'Something else', pick: { message: id, option: 1 } }), (id: string) => ({ text: 'Ask them to rebook', pick: { message: id, option: 9 } }), () => ({ text: 'Ask them to rebook', pick: 'x' }), (id: string) => ({ text: 'Decide for me', pick: { message: id, option: 2 } })]) {
+    const bads = [
+      () => ({ text: 'Ask them to rebook', pick: { message: 'msg_harbour_3', option: 0 } }),          // the message is not the latest
+      (id: string) => ({ text: 'Something else', pick: { message: id, option: 0 } }),                   // the words are not the suggestion
+      (id: string) => ({ text: 'Ask them to rebook', pick: { message: id, option: 9 } }),               // the option is not one
+      () => ({ text: 'Ask them to rebook', pick: 'x' }),                                                 // not a pick at all
+      (id: string) => ({ text: 'Decide for me', pick: { message: id, option: 2 } }),                    // the words are not that suggestion
+    ];
+    for (const bad of bads) {
       await request.post(`${MOCK}/_scenario`, { data: { slug: 'harbour', status: 'DRAFTING' } });
       const asked = (await said(request)).at(-1)!;
       const events = await turn(request, bad(asked.id));
-      const texts = await rules(request);
-      expect(texts.some((t) => t.startsWith('A missed appointment texts the patient'))).toBe(false);   // not the effects' rule
+      // nothing is applied as a pick: no patch is said as saved (words that are an answer's own are read by the interviewer, which records them the ordinary way)
+      expect(events.some((e) => e.type === 'brief.patch' && (e as { saved?: boolean }).saved === true)).toBe(false);
       expect((await said(request)).find((m) => m.id === asked.id)!.effects).not.toBeNull();   // and not used up
       expect(events.at(-1)!.type === 'question.effects' || events.some((e) => e.type === 'question.done')).toBe(true);   // the turn went on
     }
