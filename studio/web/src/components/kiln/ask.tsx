@@ -9,8 +9,13 @@ import { useId, useLayoutEffect, useRef, useState, type ReactNode, type RefObjec
 import { rise } from './answer';
 import { tip } from './tooltip-attrs';
 
-/** Where focus goes in a question that has just arrived: its first tile, the number field, the slider (the starters of a `words` question are not one: the composer has it). */
-const FIRST = '.k-tile:not(:disabled), .k-dial__n:not(:disabled), .k-dial__track[tabindex="0"]';
+/**
+ * Where focus goes in a question that has just arrived: its first tile, the number field, the slider (the starters of a `words` question are not one: the composer has it).
+ * Where the hand is the pointer (a phone, a tablet) a field that takes focus raises the keyboard over half the question, and the person did not ask to type: there the
+ * slider takes it and the field is a tap away.
+ */
+const FIRST = '.k-tile:not(:disabled), .k-dial__n:not(:disabled), .k-dial__track[tabindex="0"]', FIRST_TOUCH = '.k-tile:not(:disabled), .k-dial__track[tabindex="0"]';
+const first = () => (typeof matchMedia === 'function' && matchMedia('(hover: none) and (pointer: coarse)').matches ? FIRST_TOUCH : FIRST);
 
 /**
  * The open question: none or one lead line, the question large with the words it is about in the room's colour, then its control. `enter`: it rises in. With no question
@@ -31,7 +36,7 @@ export function Ask({ lead, question, focus, enter, label, carryRef, take = true
     if (!el || !carryRef) return;
     if (carryRef.current) {
       carryRef.current = false;
-      if (take) (el.querySelector<HTMLElement>(FIRST) ?? el).focus({ preventScroll: true });
+      if (take) (el.querySelector<HTMLElement>(first()) ?? el).focus({ preventScroll: true });
     }
     // layout cleanups run before the nodes are taken out: focus is still where it was
     return () => { if (el.contains(document.activeElement)) carryRef.current = true; };
@@ -62,7 +67,13 @@ export type MadeRow = { key: string; name: string; kind: string; cool: boolean }
 export function Made({ rows, more, onOpen }: { rows: MadeRow[]; more?: number; onOpen?: (key: string) => void }) {
   return (
     <div className="k-made" role="group" data-cinder-perch="right" aria-label="What your answer became">
-      {rows.map((r) => <button key={r.key} type="button" className="k-made__row" data-cool={r.cool ? '' : undefined} onClick={() => onOpen?.(r.key)}><span>{r.name}</span><span className="k-made__kind">{r.kind}</span></button>)}
+      {rows.map((r) => {
+        const row = <><span>{r.name}</span><span className="k-made__kind">{r.kind}</span></>;
+        // a press opens the piece; with nothing to open it is not a button (a specimen, a page with no Brief to show)
+        return onOpen
+          ? <button key={r.key} type="button" className="k-made__row" data-cool={r.cool ? '' : undefined} onClick={() => onOpen(r.key)}>{row}</button>
+          : <div key={r.key} className="k-made__row" data-cool={r.cool ? '' : undefined}>{row}</div>;
+      })}
       {!!more && <span className="k-made__more">+{more} more</span>}
     </div>
   );

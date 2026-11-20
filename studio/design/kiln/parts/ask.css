@@ -160,7 +160,8 @@ button.k-trail__chip:active:not(:focus-visible) { transform: scale(.97); }
 /* ---------- the wait: each piece the answer became, as it is written ---------- */
 .k-made { display: flex; flex-direction: column; gap: 6px; min-height: 94px; margin-bottom: 32px; }   /* the character stands on the composer: the last row keeps clear of it */
 .k-made:empty::before { content: ""; display: block; height: 44px; border: 1px dashed var(--line-strong); border-radius: var(--radius-xl); }   /* where the first piece will land: what the character stands on meanwhile */
-.k-made__row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; align-items: center; height: 44px; padding: 0 14px; border: 0; border-radius: var(--radius-xl); text-align: left; cursor: pointer;
+.k-made__row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; align-items: center; height: 44px; padding: 0 14px; border: 0; border-radius: var(--radius-xl); text-align: left;
+button.k-made__row { cursor: pointer; }
   background: var(--ember-soft); box-shadow: inset 0 0 0 1px var(--ember); color: var(--ember-text); font: 500 15px/20px var(--font-sans);
   animation: k-ask-rise var(--dur-enter) var(--ease-out) backwards;
   transition: background-color var(--dur-cool) var(--ease-cool), box-shadow var(--dur-cool) var(--ease-cool), color var(--dur-cool) var(--ease-cool); }
