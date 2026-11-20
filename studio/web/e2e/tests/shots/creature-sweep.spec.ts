@@ -195,9 +195,9 @@ for (const scene of SCENES) {
 
 type Sample = { t: number; k: number; c: number };
 
-test('the swap, frame by frame: never both characters drawn, never neither for long', async ({ page, request }) => {
+test('the swap, frame by frame: Cinder is never drawn, and the creature, once seen, stays', async ({ page, request }) => {
   await page.addInitScript(DRAWN);
-  // Cinder first, up and drawn well before the creature's code is in: the swap is then seen from a settled Cinder
+  // the creature's code is held back, so Cinder's stand-in is up well before it: in the creature's room the stand-in is not drawn (character palettes spec), and the creature fades in alone
   const delay = await delayChunks(page, 1500);
   await page.addInitScript(() => {
     const w = window as unknown as { __frames: Sample[] };
@@ -259,17 +259,17 @@ test('the swap, frame by frame: never both characters drawn, never neither for l
   writeFileSync(path.join(dir, 'strip.png'), Buffer.from(strip, 'base64'));
   writeFileSync(path.join(dir, 'frames.json'), JSON.stringify(win.map((s) => ({ ms: Math.round(s.t - swap!.t), cinder: +s.k.toFixed(3), creature: +s.c.toFixed(3) }))));
 
-  expect(win.filter((s) => s.k > 0.9 && s.c === 0).length, 'frames on Cinder alone before the swap').toBeGreaterThan(0);
-  expect(win.filter((s) => s.c > 0.9 && s.k === 0).length, 'frames on the creature alone after the swap').toBeGreaterThan(0);
-  expect(win.filter((s) => s.k > 0.5 && s.c > 0.5), 'frames with both above 0.5').toEqual([]);
-  // neither: the time from the first frame that shows no one (both under 0.1) to the first that shows someone
+  expect(Math.max(...all.map((s) => s.k)), 'the most of Cinder drawn in any frame, from the first one').toBe(0);
+  expect(win.filter((s) => s.c > 0.9).length, 'frames on the creature alone after the swap').toBeGreaterThan(0);
+  // once seen, it stays: from the first frame it is above 0.9, the longest time it is under 0.1
+  const up = win.findIndex((s) => s.c > 0.9);
   let longest = 0;
-  for (let i = 0; i < win.length; i++) {
-    if (win[i].k >= 0.1 || win[i].c >= 0.1) continue;
+  for (let i = up; i < win.length; i++) {
+    if (win[i].c >= 0.1) continue;
     let j = i;
-    while (j < win.length && win[j].k < 0.1 && win[j].c < 0.1) j++;
+    while (j < win.length && win[j].c < 0.1) j++;
     longest = Math.max(longest, (win[j]?.t ?? win.at(-1)!.t) - win[i].t);
     i = j;
   }
-  expect(longest, 'the longest time neither is drawn (ms)').toBeLessThanOrEqual(120);
+  expect(longest, 'the longest time the creature is not drawn after it was (ms)').toBeLessThanOrEqual(120);
 });
