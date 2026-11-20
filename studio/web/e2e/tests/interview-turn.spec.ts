@@ -1,11 +1,12 @@
 import type { APIRequestContext, Page } from '@playwright/test';
-import { test, expect, held, SIGNED_IN } from '../fixtures';
+import { test, expect, held, drained, SIGNED_IN } from '../fixtures';
 
 /**
- * The interview turn on the workspace page (spec 2026-11-12-interview-turn-design), against the mock at the real interviewer's pace (`_scenario` with `pace`, real-shape.ts):
- * what the thread says while Studio reads, the question in its pieces, what was said staying in sight, what Cinder does and says, a page that joins a run it did not start
- * (a new project's opening, a second tab), the 409, a stream that drops while the lead is said, and the server's own error sentence. Each test puts Harbour back partway through its interview first: its
- * seventh question is open, "when a patient misses an appointment", and its answer brings "what does it pass through before it is done" in its pieces.
+ * The interview turn on the workspace page (specs 2026-11-12-interview-turn-design and 2026-11-20-interview-v3-design), against the mock at the real interviewer's pace (`_scenario` with `pace`,
+ * real-shape.ts): what the rail says while Studio reads (the thought line, a row for each piece it writes), the question in its pieces and the control that fits it, what was said staying
+ * in sight as the trail's chips, what the character does and says, a page that joins a run it did not start (a new project's opening, a second tab), the 409, a stream that drops while Studio
+ * thinks, and the server's own error sentence. Each test puts Harbour back at the start of its scripted interview first (interview-script.ts): six questions, one of each kind of control
+ * (a choice, a number, several, a yes or no, a scale, the person's own words); its first, "when a patient misses an appointment", brings "how long is a first appointment".
  */
 const MOCK = '/api/mock/studio';
 const MESSAGES = /\/api\/mock\/studio\/projects\/harbour\/messages$/;
@@ -13,10 +14,19 @@ const BUSY = 'Studio is still reading your last answer.';
 const PROJECT = /\/api\/mock\/studio\/projects\/harbour$/;
 const EVENTS = /\/interview\/events$/;
 const thread = (page: Page) => page.locator('.s-thread');
-const question = (page: Page) => thread(page).locator('.k-question');
-const title = (page: Page) => question(page).locator('.k-question__title');
-const task = (page: Page) => thread(page).locator('.k-msg__think[data-state="live"] .k-msg__task');
-const rows = (page: Page) => thread(page).locator('.k-answered').filter({ has: page.locator('.k-answered__q') });
+/** The open question: its title and its control. (While Studio reads an answer `.k-ask` holds the thought line and the made rows, with no title.) */
+const question = (page: Page) => thread(page).locator('.k-ask').filter({ has: page.locator('.k-ask__q') });
+const title = (page: Page) => thread(page).locator('.k-ask__q');
+const tiles = (page: Page) => question(page).locator('.k-tile');
+const decide = (page: Page) => question(page).locator('.k-ask__decide');
+/** Studio's thought line while it reads an answer. */
+const task = (page: Page) => thread(page).locator('.k-ask__think');
+/** The trail: a chip for each answer so far. */
+const chips = (page: Page) => thread(page).locator('.k-trail__chip');
+/** The rows of what an answer became, as the pieces are written. */
+const pieceRows = (page: Page) => thread(page).locator('.k-made__row');
+/** An answer is possible: the question has a control that is not locked (tiles, the dial's send, starters). */
+const answerable = (page: Page) => expect(question(page).locator('.k-tile, .k-answer-send, .k-starter').first()).toBeEnabled();
 const input = (page: Page) => page.locator('.k-composer__input');
 /** Cinder's tag (Kiln's once it lands there, the page's own until then). */
 const tag = (page: Page) => page.locator('.s-says, [data-cinder-says]');
@@ -28,10 +38,19 @@ const watchSays = (page: Page) => page.addInitScript(() => {
   setInterval(() => { const t = document.querySelector('.s-says, [data-cinder-says]')?.textContent; if (t && w.__says.at(-1) !== t) w.__says.push(t); }, 50);
 });
 const mood = (page: Page) => page.evaluate(() => window.Kiln.cinder.live().state().mood);
-const NEXT = 'What does it pass through before it is done?';
+/** What the scripted Harbour asks after its first question (a number); the streams some tests hold open say a question of their own, `HELD_Q`. */
+const NEXT = 'How long is a first appointment?';
+const HELD_Q = 'What does it pass through before it is done?';
+const FIRST = 'When a patient misses an appointment, what should happen?';
+const NOTIFY = 'Who should hear when an appointment changes?';
+/** Where the character is: on the composer (or the folded conversation's rail), on the slot of the wait, or on something else (a piece of the map). */
+const standing = (page: Page) => page.evaluate(() => {
+  const at = window.Kiln.cinder.live().state().perch as HTMLElement | null;
+  return !at ? null : at.matches('.k-composer, .k-rail__foot') ? 'home' : at.matches('.k-made') ? 'slot' : 'elsewhere';
+});
 
 async function harbour(request: APIRequestContext, pace?: 'real' | 'slow') {
-  expect((await request.post(`${MOCK}/_scenario`, { data: { slug: 'harbour', status: 'DRAFTING', pace } })).ok()).toBe(true);
+  expect((await request.post(`${MOCK}/_scenario`, { data: { slug: 'harbour', status: 'DRAFTING', pace }, maxRetries: 3 })).ok()).toBe(true);   // (the server closes a connection that has been idle for five seconds: a request on it is sent again)
 }
 /** A new project (an app) for the test: it is put away when the test ends, so the other specs find the projects as the seed has them. */
 const made: string[] = [];
@@ -45,80 +64,162 @@ async function newProject(request: APIRequestContext, line: string, pace?: 'real
 async function open(page: Page, path = '/p/harbour') {
   await page.goto(path);
   await expect(question(page).or(task(page))).toBeVisible();
+  await expect(page.locator('.s-brief-doc [data-line]').first()).toBeVisible();   // the brief is there: a turn applies what Studio writes to it as it comes, and has nothing to apply it to before
   await page.evaluate(() => document.fonts.ready);
+}
+const MESSAGES_URL = `${MOCK}/projects/harbour/messages`;
+/** Answers Harbour's first `n` scripted questions with "Decide for me" through the API (the mock reads each as the script's own default), so the page opens on the one after. */
+async function reach(request: APIRequestContext, n: number) {
+  for (let i = 0; i < n; i++) expect((await request.post(MESSAGES_URL, { data: { text: 'Decide for me' }, maxRetries: 3 })).ok()).toBe(true);
+}
+/** The id of the question that is open: what a pick says it is a pick of. */
+const openId = async (request: APIRequestContext) => ((await (await request.get(MESSAGES_URL, { maxRetries: 3 })).json()) as { id: string }[]).at(-1)!.id;
+/** What `act` sends Studio as the answer (the body of the POST), once the turn it starts has ended. */
+async function sends(page: Page, act: () => Promise<unknown>) {
+  const posted = page.waitForRequest((r) => r.method() === 'POST' && MESSAGES.test(r.url()));
+  await act();
+  const body = (await posted).postDataJSON() as Record<string, unknown>;
+  await drained(page);   // the turn is read to its end: the next question is there, and nothing of it reaches the next test
+  return body;
 }
 
 test.describe('the interview turn', () => {
   test.afterEach(async ({ page, request }) => {
     await page.goto('about:blank');
-    for (const slug of made.splice(0)) await request.post(`${MOCK}/_scenario`, { data: { slug, forget: true } });
+    await page.unrouteAll({ behavior: 'ignoreErrors' });   // a route still fetching when the test ends is not the test's failure
+    for (const slug of made.splice(0)) await request.post(`${MOCK}/_scenario`, { data: { slug, forget: true }, maxRetries: 3 });
   });
 
-  test('a turn never shows a caret alone: from the pick to the next question there is always a thought, lead words or the question', async ({ page, request }) => {
+  test('a turn never shows a caret alone: from the pick to the next question there is always the question stepping back, a thought or the next question', async ({ page, request }) => {
     await harbour(request, 'real');
     await open(page);
-    await expect(title(page)).toHaveText('When a patient misses an appointment, what should happen?');
+    await expect(title(page)).toHaveText(FIRST);
     // sampled in the page, every 200 ms, from the moment of the pick until the next question is there
-    const sampled = page.evaluate(() => new Promise<{ think: string; lead: string; ask: boolean }[]>((resolve) => {
-      const out: { think: string; lead: string; ask: boolean }[] = [];
+    const sampled = page.evaluate(() => new Promise<{ think: string; ask: boolean }[]>((resolve) => {
+      const out: { think: string; ask: boolean }[] = [];
       const t = setInterval(() => {
         const th = document.querySelector('.s-thread');
-        const ask = document.querySelector('.s-thread .k-question__title')?.textContent ?? '';
-        out.push({
-          think: th?.querySelector('.k-msg__think .k-msg__task')?.textContent?.trim() ?? '',
-          lead: [...(th?.querySelectorAll('.k-lead .k-msg') ?? [])].map((m) => m.textContent ?? '').join('').trim(),
-          ask: !!ask,
-        });
-        if (ask.startsWith('What does it pass through')) { clearInterval(t); resolve(out); }
+        const ask = th?.querySelector('.k-ask__q')?.textContent ?? '';
+        out.push({ think: th?.querySelector('.k-ask__think')?.textContent?.trim() ?? '', ask: !!ask });
+        if (ask.startsWith('How long is a first appointment')) { clearInterval(t); resolve(out); }
       }, 200);
     }));
     await page.keyboard.press('1');
     const samples = await sampled;
     expect(samples.length).toBeGreaterThan(20);   // a wait of seconds, not a blink
-    const alone = samples.filter((s) => !s.think && !s.lead && !s.ask);
+    const alone = samples.filter((s) => !s.think && !s.ask);
     expect(alone, 'samples that showed no words at all').toEqual([]);
     expect(samples.some((s) => s.think)).toBe(true);
-    expect(samples.some((s) => s.lead)).toBe(true);
   });
 
-  test('a real-shaped question is a short title with its lead and second lines, and Decide for me is last, set apart', async ({ page, request }) => {
-    await harbour(request, 'real');
+  test('a real-shaped question is a short title with its words in the room’s colour, tiles with second lines and a quiet "Decide for me" last; a yes or no is two tiles with the lead above', async ({ page, request }) => {
+    await harbour(request);
     await open(page);
-    await page.keyboard.press('1');
-    await expect(title(page)).toHaveText(NEXT, { timeout: 20_000 });
-    // the lead is said before the question, a line each
-    await expect(thread(page).locator('.k-lead .k-msg')).toHaveText('An appointment starts when it is booked.');
+    // the first question: a choice with details, and the words it is about
+    await expect(title(page)).toHaveText(FIRST);
+    await expect(title(page).locator('em')).toHaveText('misses an appointment');
     const h = (await title(page).boundingBox())!.height, line = parseFloat(await title(page).evaluate((el) => getComputedStyle(el).lineHeight));
     expect((await thread(page).boundingBox())!.width).toBeLessThanOrEqual(420);
     expect(Math.round(h / line)).toBeLessThanOrEqual(3);
-    const options = question(page).locator('.k-option');
-    await expect(options.locator('.k-option__title')).toHaveText(['Booked → Checked in → Seen', 'Open → Done', 'Decide for me']);
-    await expect(options.locator('.k-option__desc')).toHaveText(['Or cancelled or missed along the way', 'Nothing in between']);
-    const last = options.last();
-    await expect(last).toHaveAttribute('data-quiet', '');
-    await expect(last.locator('.k-option__desc')).toHaveCount(0);
-    await expect(last).toHaveCSS('box-shadow', 'none');   // no box until it is pointed at
-    await expect(options.first()).not.toHaveCSS('box-shadow', 'none');
+    await expect(tiles(page).locator('.k-tile__t')).toHaveText(['Ask them to rebook', 'Charge a £20 fee', 'Flag them after two']);
+    await expect(tiles(page).locator('.k-tile__d')).toHaveText(['They get open times that week', 'Added to their next invoice']);
+    await expect(tiles(page).nth(2).locator('.k-tile__d')).toHaveCount(0);
+    await expect(tiles(page).locator('.k-tile__k')).toHaveText(['1', '2', '3']);
+    await expect(decide(page)).toContainText('Decide for me');
+    expect((await decide(page).boundingBox())!.y).toBeGreaterThan((await tiles(page).last().boundingBox())!.y);   // last, after the answers
+    await expect(decide(page)).toHaveCSS('box-shadow', 'none');   // no box until it is pointed at
+    await expect(decide(page)).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+    await expect(tiles(page).first()).not.toHaveCSS('box-shadow', 'none');
+    // the fourth: a yes or no, with a line before the question, and no "Decide for me" (Studio's own pick is the answer it shows)
+    await reach(request, 3);
+    await page.reload();
+    await expect(title(page)).toHaveText('Is that the right first screen?');
+    await expect(thread(page).locator('.k-ask__lead')).toHaveText('I’d start physios on My day: today’s patients, in order.');
+    await expect(tiles(page).locator('.k-tile__t')).toHaveText(['Yes', 'No']);
+    await expect(tiles(page).locator('.k-tile__d')).toHaveText(['Today’s patients, in order', 'Ask me what instead']);
+    await expect(decide(page)).toHaveCount(0);
+    const [yes, no] = [await tiles(page).first().boundingBox(), await tiles(page).last().boundingBox()];
+    expect(Math.abs(yes!.y - no!.y)).toBeLessThan(2);   // side by side
+    expect(no!.x).toBeGreaterThan(yes!.x + yes!.width - 1);
   });
 
-  test('what was said stays in sight: after four answers there are four rows and the idea, and no fold', async ({ page, request }) => {
+  test('what was said stays in sight: after four answers there are four chips and the idea, and no fold', async ({ page, request }) => {
     // a new project at the script's short pace (what is under test is the thread, not the wait): Harbour has too few questions left for four
     const { slug } = await newProject(request, 'Bookings for dog groomers');
     await page.goto(`/p/${slug}`);
     await expect(question(page)).toBeVisible();
-    await expect(rows(page)).toHaveCount(0);
+    await expect(chips(page)).toHaveCount(0);
     let asked = await title(page).textContent();
+    const first = asked;
     for (let n = 1; n <= 4; n++) {
-      await question(page).locator('.k-option').first().click();   // the moment the question is there: its run is over once it has been said
-      await expect(rows(page)).toHaveCount(n);
+      await tiles(page).first().click();   // the moment the question is there: its run is over once it has been said
+      await expect(chips(page)).toHaveCount(n);
       await expect(title(page)).not.toHaveText(asked!, { timeout: 10_000 });   // the next question, not the one that stepped back
       asked = await title(page).textContent();
     }
-    await expect(rows(page)).toHaveCount(4);
-    await expect(thread(page).locator('.k-msg--you').first()).toContainText('Bookings for dog groomers');
+    await expect(chips(page)).toHaveCount(4);
+    await expect(thread(page).locator('.k-trail__first')).toContainText('Bookings for dog groomers');
     await expect(thread(page).locator('.k-msg__done', { hasText: /answers?$/ })).toHaveCount(0);
-    await expect(rows(page).first()).toBeVisible();
-    await expect(rows(page).last()).toBeVisible();
+    await expect(chips(page).first()).toBeVisible();
+    await expect(chips(page).last()).toBeVisible();
+    // each chip is what was answered, and the question it answered is its tooltip
+    await expect(chips(page).first()).toHaveAttribute('data-tip', first!);
+  });
+
+  test('the wait lists a row for each piece Studio writes, hot as it lands and then cool, and the rest as "+N more"; the newest chip is hot meanwhile', async ({ page, request }) => {
+    await harbour(request);
+    // one stream held open: a thought and six pieces written, then the question
+    const pieces = Array.from({ length: 6 }, (_, i) => ({ type: 'brief.patch', path: 'rules.-', value: { text: `Rule number ${i + 1}`, kind: 'validation' } }));
+    const server = await held([{ type: 'interview.thinking', text: 'A missed slot can go to someone else' }, ...pieces],
+      [{ type: 'question.done', id: 'msg_held', dimension: 'lifecycles', suggestions: ['Booked → Seen', 'Open → Done'], text: HELD_Q, lead: [], details: [null, null] }]);
+    try {
+      await page.route(MESSAGES, (route) => (route.request().method() === 'POST' ? route.continue({ url: server.url }) : route.fallback()));
+      await open(page);
+      await expect(chips(page)).toHaveCount(6);
+      await page.keyboard.press('1');
+      await expect(chips(page)).toHaveCount(7);
+      await expect(chips(page).last()).toHaveAttribute('data-hot', '');   // Studio is reading it
+      await expect(chips(page).first()).not.toHaveAttribute('data-hot', '');
+      await expect(pieceRows(page)).toHaveCount(4);   // a row for each piece, to four
+      await expect(pieceRows(page).first()).toContainText('Rule number 1');
+      await expect(pieceRows(page).first()).toContainText('Rule');   // what kind of piece it is
+      await expect(thread(page).locator('.k-made__more')).toHaveText('+2 more');
+      await expect(pieceRows(page).first()).toHaveAttribute('data-cool', '', { timeout: 6000 });   // hot as it lands, then cool
+      server.release();
+      await expect(title(page)).toHaveText(HELD_Q);
+      await expect(pieceRows(page)).toHaveCount(0);   // the rows were the wait's: the question is here
+    } finally {
+      await server.close();
+    }
+  });
+
+  test('the newest chip is hot while Studio reads it; once the question is here it is cool and keeps how many pieces the answer became', async ({ page, request }) => {
+    await harbour(request, 'real');
+    await open(page);
+    await expect(chips(page)).toHaveCount(6);
+    await expect(chips(page).locator('.k-trail__n')).toHaveCount(0);   // a page that did not read the turns knows no counts
+    await page.keyboard.press('1');   // "Ask them to rebook": a rule and a notice
+    await expect(chips(page)).toHaveCount(7);
+    await expect(chips(page).last()).toHaveAttribute('data-hot', '');
+    await expect(chips(page).last()).toContainText('Ask them to rebook');
+    await expect(title(page)).toHaveText(NEXT, { timeout: 20_000 });
+    await expect(chips(page).last()).not.toHaveAttribute('data-hot', '');
+    await expect(chips(page).last().locator('.k-trail__n')).toHaveText('2');
+    await expect(chips(page).last()).toHaveAttribute('aria-label', 'Ask them to rebook, 2 pieces. When a patient misses an appointment, what should happen?');
+    await expect(chips(page).last()).toHaveAttribute('data-tip', FIRST);   // the question it answered
+    await expect(chips(page).first().locator('.k-trail__n')).toHaveCount(0);
+  });
+
+  test('with a question open the character is at home on the composer; while Studio reads it stands on the slot of the wait, and it is home again when the next question is asked', async ({ page, request }) => {
+    await harbour(request, 'real');
+    await open(page);
+    await expect.poll(() => standing(page)).toBe('home');
+    await page.keyboard.press('1');
+    await expect(task(page)).toBeVisible();
+    await expect(page.locator('.k-made')).toBeVisible();   // the slot: where the first piece will land, and what the character stands on
+    await expect.poll(() => standing(page), { timeout: 10_000 }).toBe('slot');
+    await expect(title(page)).toHaveText(NEXT, { timeout: 20_000 });
+    await expect.poll(() => standing(page), { timeout: 8000 }).toBe('home');
   });
 
   test('Cinder works through the wait and says Studio’s note once it has landed', async ({ page, request }) => {
@@ -132,7 +233,7 @@ test.describe('the interview turn', () => {
       await page.waitForTimeout(Math.max(0, t0 + at - Date.now()));
       expect(await mood(page), `Cinder at ${at / 1000} s`).toBe('working');
     }
-    await expect.poll(() => says(page), { timeout: 15_000 }).toContain('Noted as a rule');   // at the piece it landed on, or where Cinder is
+    await expect.poll(() => says(page), { timeout: 15_000 }).toContain('They get open times that week');   // Studio's note of the answer, at the piece it landed on or where Cinder is
     await expect(title(page)).toHaveText(NEXT, { timeout: 15_000 });
     await expect.poll(() => mood(page)).toBe('listening');
   });
@@ -143,7 +244,7 @@ test.describe('the interview turn', () => {
     const server = await held([
       { type: 'interview.thinking', text: 'The front desk starts before the first patient' },
       { type: 'brief.patch', path: 'screens.0.title', value: 'Today’s list' },
-    ], [{ type: 'question.done', id: 'msg_held', dimension: 'lifecycles', suggestions: ['Booked → Seen', 'Open → Done'], text: NEXT, lead: [], details: [null, null] }]);
+    ], [{ type: 'question.done', id: 'msg_held', dimension: 'lifecycles', suggestions: ['Booked → Seen', 'Open → Done'], text: HELD_Q, lead: [], details: [null, null] }]);
     try {
       await page.route(MESSAGES, (route) => (route.request().method() === 'POST' ? route.continue({ url: server.url }) : route.fallback()));
       await watchSays(page);
@@ -165,17 +266,12 @@ test.describe('the interview turn', () => {
     await page.waitForTimeout(2000);
 
     const second = await context.newPage();
-    await second.addInitScript(() => {   // a followed run has no "Thought for Ns": its seconds are not known
-      const w = window as unknown as { __done: boolean };
-      w.__done = false;
-      setInterval(() => { if (document.querySelector('.s-thread .k-msg__think[data-state="done"]')) w.__done = true; }, 30);
-    });
     const posts: string[] = [], joined: string[] = [];
     second.on('request', (r) => { if (r.method() === 'POST') posts.push(r.url()); if (EVENTS.test(r.url())) joined.push(r.url()); });
     await second.goto('/p/harbour');
     await expect(task(second)).toHaveText(/\S/);   // Studio's thought, from the start of the run
     await expect(question(second)).toHaveCount(0);   // nothing to answer while Studio is reading
-    await expect(rows(second)).toHaveCount(7);   // the answer given in the other tab is in sight
+    await expect(chips(second)).toHaveCount(7);   // the answer given in the other tab is in sight
     await second.keyboard.press('1');   // the answer keys do nothing meanwhile
     await second.waitForTimeout(300);
     expect(posts).toEqual([]);
@@ -195,52 +291,58 @@ test.describe('the interview turn', () => {
     // the same next question, in both
     await expect(title(second)).toHaveText(NEXT, { timeout: 20_000 });
     await expect(title(page)).toHaveText(NEXT, { timeout: 20_000 });
-    await expect(question(second).locator('.k-option').first()).toBeEnabled();
-    await expect(second.locator('.s-thread .k-msg__think')).toHaveCount(0);
-    expect(await second.evaluate(() => (window as unknown as { __done: boolean }).__done)).toBe(false);
-    await expect(rows(second)).toHaveCount(7);
+    await answerable(second);
+    await expect(task(second)).toHaveCount(0);
+    await expect(chips(second)).toHaveCount(7);
     expect(joined).toHaveLength(1);   // it opened the run's events once, in the development server too (React's strict mode runs the page's effects twice there), and did not poll
-    await expect(page.locator('.s-thread .k-msg__think[data-state="done"]')).toContainText('Thought for');   // the page that read it as its own turn knows how long it took
+    // the page that read the turn as its own keeps how many pieces the answer became
+    await expect(chips(page).last().locator('.k-trail__n')).toHaveText('2');
   });
 
-  test('approving the brief while Studio reads an answer is refused in its own words, the answer still lands, and once the question is asked the brief is approved and planned', async ({ page, request }) => {
-    await harbour(request, 'real');
-    await open(page);
-    await expect(title(page)).toHaveText('When a patient misses an appointment, what should happen?');
+  test('approving the brief while Studio reads is refused in its own words, the run still lands, and once it is over the brief is approved and planned', async ({ page, request }) => {
+    // the whole interview is answered and the brief is ready (the scripted six hold it back until the last): a run of Studio's is under way when the card is pressed
+    expect((await request.post(`${MOCK}/_scenario`, { data: { slug: 'harbour', status: 'DRAFTING', finished: true, pace: 'real' } })).ok()).toBe(true);
+    await page.goto('/p/harbour');
     const approve = thread(page).getByRole('button', { name: /Approve the brief/ });
-    await expect(approve).toHaveCount(0);   // not ready yet (82% covered)
-    await page.keyboard.press('1');
-    await expect(title(page)).toHaveText(NEXT, { timeout: 30_000 });
-    await expect(approve).toBeVisible();   // that answer made it ready: the card waits under the next question, as the interview goes on
+    await expect(approve).toBeVisible();
+    await expect(question(page)).toHaveCount(0);
     const after = await (await request.get(`${MOCK}/projects/harbour/messages`)).json() as unknown[];
-    await question(page).getByRole('button', { name: /^Booked/ }).click();
-    await expect(task(page)).toBeVisible();   // Studio is reading this answer
+    const turn = request.post(`${MOCK}/projects/harbour/messages`, { data: { text: 'Charge a £20 fee' } });   // a run the page did not start; it takes the seconds below
+    await expect(task(page)).toBeVisible();   // the page follows it: Studio is reading
     const refused = page.waitForResponse((r) => r.request().method() === 'POST' && r.url().endsWith('/projects/harbour/brief/approve'));
     await approve.click();
     expect((await refused).status()).toBe(409);
     await expect(page.locator('.k-toast')).toHaveText('Studio is still reading your last answer. Approve the brief once it has asked its next question.');
-    // the answer is read and the next question asked, as if nothing had been pressed
-    await expect.poll(async () => ((await (await request.get(`${MOCK}/projects/harbour/messages`)).json()) as unknown[]).length, { timeout: 30_000 }).toBe(after.length + 2);
+    // the run is read and its words asked, as if nothing had been pressed
+    expect((await turn).ok()).toBe(true);
+    await expect.poll(async () => ((await (await request.get(`${MOCK}/projects/harbour/messages`)).json()) as unknown[]).length, { timeout: 30_000 }).toBeGreaterThan(after.length + 1);
     await expect(task(page)).toHaveCount(0, { timeout: 10_000 });
     let p = await (await request.get(`${MOCK}/projects/harbour`)).json() as { status: string; briefApproved: boolean; briefVersion: number };
     expect([p.status, p.briefApproved]).toEqual(['DRAFTING', false]);
-    // now it is approved: the brief as the answer left it, one version, and its plan is made
+    // now it is approved: the brief as the run left it, one version, and its plan is made
+    await expect(approve).toBeVisible();
     await approve.click();
     await expect.poll(async () => (p = await (await request.get(`${MOCK}/projects/harbour`)).json()).status).toMatch(/^(SPECCING|SPEC_READY)$/);
     expect([p.briefApproved, p.briefVersion]).toEqual([true, 1]);
   });
 
   test('a pick made the moment the next question appears is accepted: a run is over once its question is said, and the page does not follow its own turn', async ({ page, request }) => {
+    test.setTimeout(90_000);   // two answers at the real interviewer's pace: a test that ends before the second is read leaves it to be written into the next test's interview
     await harbour(request, 'real');
     const events: string[] = [];
     page.on('request', (r) => { if (EVENTS.test(r.url())) events.push(r.url()); });
     await open(page);
     await page.keyboard.press('1');
     await expect(title(page)).toHaveText(NEXT, { timeout: 20_000 });
+    await page.keyboard.press('Enter');   // 45 minutes: the answer after it is the third question, whose answers have previews to write
+    await expect(title(page)).toHaveText(NOTIFY, { timeout: 20_000 });
     const second = page.waitForResponse((r) => r.request().method() === 'POST' && MESSAGES.test(r.url()));
-    await question(page).locator('.k-option').first().click();   // while the run is still writing its previews
-    expect((await second).status()).toBe(200);
-    await expect(rows(page)).toHaveCount(8);
+    const asked = await openId(request);
+    await page.keyboard.press('Enter');   // the people Studio proposed, at once: the run is still writing its previews
+    const reply = await second;
+    expect(reply.status()).toBe(200);
+    expect(reply.request().postDataJSON()).toEqual({ text: 'The patient, The physio', pick: { message: asked, options: [0, 2] } });   // sent as the pick it is
+    await expect(chips(page)).toHaveCount(9);
     await expect(page.locator('.k-toast')).toHaveCount(0);
     await expect(task(page)).toBeVisible();   // Studio is reading the new answer
     expect(events).toEqual([]);
@@ -260,13 +362,13 @@ test.describe('the interview turn', () => {
     });
     await open(page);
     await page.keyboard.press('1');
-    await expect(title(page)).not.toHaveText('When a patient misses an appointment, what should happen?', { timeout: 15_000 });
+    await expect(title(page)).not.toHaveText(FIRST, { timeout: 15_000 });
     const next = await title(page).textContent();
     await page.waitForTimeout(4000);   // the project is read again, twice, and still says thinking
     expect(events).toEqual([]);
     await expect(title(page)).toHaveText(next!);   // the question stays, and is answerable
-    await expect(question(page).locator('.k-option').first()).toBeEnabled();
-    await expect(thread(page).locator('.k-msg__think[data-state="live"]')).toHaveCount(0);
+    await answerable(page);
+    await expect(task(page)).toHaveCount(0);
     expect(await mood(page)).toBe('listening');   // one place says a run is under way (the host's): the frame's mood agrees with the page, not with the project's flag
   });
 
@@ -285,7 +387,7 @@ test.describe('the interview turn', () => {
       const w = window as unknown as { __seen: { question: boolean; gone: boolean; thought: boolean } };
       w.__seen = { question: false, gone: false, thought: false };
       setInterval(() => {
-        const ask = !!document.querySelector('.s-thread .k-question'), thought = !!document.querySelector('.s-thread .k-msg__think');
+        const ask = !!document.querySelector('.s-thread .k-ask__q'), thought = !!document.querySelector('.s-thread .k-ask__think');
         if (ask) w.__seen.question = true; else if (w.__seen.question) w.__seen.gone = true;
         if (thought) w.__seen.thought = true;
       }, 30);
@@ -296,7 +398,7 @@ test.describe('the interview turn', () => {
     await page.waitForTimeout(2500);
     const seen = await page.evaluate(() => (window as unknown as { __seen: object }).__seen);
     expect(seen).toEqual({ question: true, gone: false, thought: false });   // never replaced by "Reading your answer", never said again
-    await expect(question(page).locator('.k-option').first()).toBeEnabled();
+    await answerable(page);
     expect(events.length).toBe(1);
     await expect(page.locator('.k-toast')).toHaveCount(0);
   });
@@ -329,6 +431,13 @@ test.describe('the interview turn', () => {
       await route.fulfill({ response: res, json: sent ? await res.json() : { ...(await res.json()), thinking: false } });
     });
     await second.route(MESSAGES, (route) => { if (route.request().method() === 'POST') sent = true; return route.fallback(); });
+    await second.addInitScript(() => {   // every toast this tab shows, in order (a toast that is moved in the stack is the same toast)
+      const w = window as unknown as { __toasts: string[] }, seen = new WeakSet<Element>();
+      w.__toasts = [];
+      new MutationObserver((list) => {
+        for (const m of list) for (const n of m.addedNodes) if (n instanceof HTMLElement) for (const t of n.matches('.k-toast') ? [n] : n.querySelectorAll('.k-toast')) if (!seen.has(t)) { seen.add(t); w.__toasts.push(`${Math.round(performance.now())} ${t.textContent ?? ''}`); }
+      }).observe(document, { childList: true, subtree: true });
+    });
     const joined: string[] = [];
     second.on('request', (r) => { if (EVENTS.test(r.url())) joined.push(r.url()); });
     await open(second);
@@ -342,7 +451,7 @@ test.describe('the interview turn', () => {
     await expect(question(second)).toHaveCount(0);
     await expect(title(second)).toHaveText(NEXT, { timeout: 25_000 });
     await expect(title(page)).toHaveText(NEXT);
-    await expect(second.locator('.k-toast')).toHaveCount(1);   // the one sentence, and no other
+    expect((await second.evaluate(() => (window as unknown as { __toasts: string[] }).__toasts)).map((t) => t.replace(/^\d+ /, ''))).toEqual([BUSY]);   // the one sentence, and no other, in all that time
     expect(joined).toHaveLength(1);
     await second.unrouteAll({ behavior: 'ignoreErrors' });   // its poll may be in flight when the test ends: that is not the next test's error
   });
@@ -351,7 +460,7 @@ test.describe('the interview turn', () => {
     await context.addInitScript((v) => localStorage.setItem('auth-storage', v), SIGNED_IN);
     await harbour(request, 'real');
     await open(page);
-    await page.keyboard.press('1');   // "Charge a £20 fee": a rule is written the moment the turn starts
+    await page.keyboard.press('1');   // "Ask them to rebook": its rule is written the moment the turn starts
     await expect(task(page)).toBeVisible();
     await page.waitForTimeout(2000);
     const second = await context.newPage();
@@ -363,13 +472,13 @@ test.describe('the interview turn', () => {
         const sentences = [...document.querySelectorAll('.s-brief-doc .k-briefpiece__text')].map((e) => e.textContent?.trim() ?? '');
         const pieces = [...document.querySelectorAll('.s-fm [data-key]')].map((e) => (e as HTMLElement).dataset.key ?? '');
         for (const t of [...twice(sentences), ...twice(pieces)]) if (!w.__twice.includes(t)) w.__twice.push(t);
-        w.__rule = Math.max(w.__rule, sentences.filter((t) => t.includes('£20')).length);
+        w.__rule = Math.max(w.__rule, sentences.filter((t) => t.includes('A missed appointment texts the patient')).length);
       }, 50);
     });
     await second.goto('/p/harbour');
     await expect(task(second)).toHaveText(/\S/);
     await expect(title(second)).toHaveText(NEXT, { timeout: 25_000 });
-    await expect(second.locator('.s-brief-doc .k-briefpiece__text', { hasText: '£20' })).toHaveCount(1);
+    await expect(second.locator('.s-brief-doc .k-briefpiece__text', { hasText: 'A missed appointment texts the patient' })).toHaveCount(1);
     const seen = await second.evaluate(() => { const w = window as unknown as { __twice: string[]; __rule: number }; return { twice: w.__twice, rule: w.__rule }; });
     expect(seen.twice, 'sentences or map pieces shown twice').toEqual([]);
     expect(seen.rule).toBe(1);
@@ -384,7 +493,7 @@ test.describe('the interview turn', () => {
     await input(page).press('Enter');
     await expect(page.locator('.k-toast')).toHaveText(said);
     await expect(input(page)).toHaveValue('Text them a new time');
-    await expect(title(page)).toHaveText('When a patient misses an appointment, what should happen?');
+    await expect(title(page)).toHaveText(FIRST);
   });
 
   test('Studio’s note is said once for a turn: a later piece it touches gets the page’s own fact', async ({ page, request }) => {
@@ -392,7 +501,7 @@ test.describe('the interview turn', () => {
     const server = await held([
       { type: 'interview.thinking', text: 'The front desk starts before the first patient' },
       { type: 'brief.patch', path: 'screens.0.title', value: 'Today’s list', note: 'Noted as a rule' },
-    ], [{ type: 'question.done', id: 'msg_held', dimension: 'lifecycles', suggestions: ['Booked → Seen', 'Open → Done'], text: NEXT, lead: [], details: [null, null] }]);
+    ], [{ type: 'question.done', id: 'msg_held', dimension: 'lifecycles', suggestions: ['Booked → Seen', 'Open → Done'], text: HELD_Q, lead: [], details: [null, null] }]);
     try {
       await page.route(MESSAGES, (route) => (route.request().method() === 'POST' ? route.continue({ url: server.url }) : route.fallback()));
       await watchSays(page);
@@ -410,8 +519,9 @@ test.describe('the interview turn', () => {
 
   test('a page reloaded in the tail of a turn, when its question has no previews yet, takes them from the run’s stream', async ({ page, request }) => {
     await harbour(request);
-    // a turn that has said its question (the run is kept a moment after it ends), read by a page whose messages were read before the previews were stored
-    expect((await request.post(`${MOCK}/projects/harbour/messages`, { data: { text: 'Charge a £20 fee' } })).ok()).toBe(true);
+    // a turn that has said its question (the run is kept a moment after it ends), read by a page whose messages were read before the previews were stored: the third question's, whose answers have some
+    await reach(request, 1);
+    expect((await request.post(MESSAGES_URL, { data: { text: 'Decide for me' } })).ok()).toBe(true);
     const next = ((await (await request.get(`${MOCK}/projects/harbour/messages`)).json()) as { text: string }[]).at(-1)!.text;
     let first = true;
     await page.route(MESSAGES, async (route) => {
@@ -426,12 +536,12 @@ test.describe('the interview turn', () => {
     await page.goto('/p/harbour');
     await expect(title(page)).toHaveText(next);
     await expect.poll(() => events.length).toBe(1);   // the project said it was quiet, and the stream was opened once all the same
-    await question(page).locator('.k-option').first().hover();
+    await tiles(page).first().hover();
     await expect(page.locator('.s-brief-ghost, .s-fm [data-state="ghost"]').first()).toBeVisible();   // the previews arrived
     await page.waitForTimeout(1500);
     expect(events.length).toBe(1);
     await expect(page.locator('.k-toast')).toHaveCount(0);
-    await expect(question(page).locator('.k-option').first()).toBeEnabled();
+    await answerable(page);
   });
 
   test('a 409 from the server gives the words back to the composer, with its sentence', async ({ page, request }) => {
@@ -460,7 +570,7 @@ test.describe('the interview turn', () => {
     await expect(input(page)).toHaveValue(/and referrals/);
   });
 
-  test('the stream drops while the lead is said and Studio is still reading: the page follows the run to the next question, with no toast and nothing put back in the composer', async ({ page, request }) => {
+  test('the stream drops while Studio is thinking and still reading: the page follows the run to the next question, with no toast and nothing put back in the composer', async ({ page, request }) => {
     await harbour(request, 'real');
     const cut = await held([
       { type: 'interview.thinking', text: 'An appointment has a clear start: it is booked' },
@@ -472,7 +582,7 @@ test.describe('the interview turn', () => {
       await open(page);
       await input(page).fill('Text them a new time');
       await input(page).press('Enter');
-      await expect(thread(page).locator('.k-lead .k-msg')).toContainText('An appointment');
+      await expect(task(page)).toHaveText('An appointment has a clear start: it is booked');
       // the server was reading that answer all along (what the page held was only its stream): the same words, sent as the answer the page's own request stood for
       turn = request.post(`${MOCK}/projects/harbour/messages`, { data: { text: 'Text them a new time' } });
       await expect.poll(async () => ((await (await request.get(`${MOCK}/projects/harbour`)).json()) as { thinking: boolean }).thinking).toBe(true);
@@ -482,7 +592,7 @@ test.describe('the interview turn', () => {
       await expect(title(page)).toHaveText(NEXT, { timeout: 25_000 });
       await expect(page.locator('.k-toast')).toHaveCount(0);
       await expect(input(page)).toHaveValue('');
-      await expect(rows(page).filter({ hasText: 'Text them a new time' })).toHaveCount(1);   // the answer is in the thread, once
+      await expect(chips(page).filter({ hasText: 'Text them a new time' })).toHaveCount(1);   // the answer is in the trail, once
       await expect.poll(() => mood(page)).toBe('listening');
     } finally {
       await turn;
@@ -501,16 +611,16 @@ test.describe('the interview turn', () => {
       await open(page);
       await input(page).fill('Text them a new time');
       await input(page).press('Enter');
-      await expect(thread(page).locator('.k-lead .k-msg')).toContainText('An appointment');
+      await expect(task(page)).toHaveText('An appointment has a clear start: it is booked');
       // the server read the answer while the page held a copy of its stream, and has asked: the run is over by the time the socket is cut
       expect((await request.post(`${MOCK}/projects/harbour/messages`, { data: { text: 'Text them a new time' } })).ok()).toBe(true);
       const next = ((await (await request.get(`${MOCK}/projects/harbour/messages`)).json()) as { text: string }[]).at(-1)!.text;
       cut.release();   // the socket is cut here
       await expect(title(page)).toHaveText(next);
-      await expect(question(page).locator('.k-option').first()).toBeEnabled();
+      await answerable(page);
       await expect(page.locator('.k-toast')).toHaveCount(0);
       await expect(input(page)).toHaveValue('');
-      await expect(rows(page).filter({ hasText: 'Text them a new time' })).toHaveCount(1);   // the answer is in the thread, once
+      await expect(chips(page).filter({ hasText: 'Text them a new time' })).toHaveCount(1);   // the answer is in the trail, once
       await page.waitForTimeout(1500);
       await expect(page.locator('.k-toast')).toHaveCount(0);
       await expect(input(page)).toHaveValue('');
@@ -519,7 +629,7 @@ test.describe('the interview turn', () => {
     }
   });
 
-  test('the stream drops while the lead is said and the run is gone: the lead and the thought are gone, one toast, the answer is back in the composer, Cinder listens', async ({ page, request }) => {
+  test('the stream drops while Studio is thinking and the run is gone: the thought is gone, one toast, the answer is back in the composer, Cinder listens', async ({ page, request }) => {
     await harbour(request);
     const cut = await held([
       { type: 'interview.thinking', text: 'An appointment has a clear start: it is booked' },
@@ -531,14 +641,14 @@ test.describe('the interview turn', () => {
       await open(page);
       await input(page).fill('Text them a new time');
       await input(page).press('Enter');
-      await expect(thread(page).locator('.k-lead .k-msg')).toContainText('An appointment starts when');   // two deltas, said
-      await expect(task(page).or(thread(page).locator('.k-msg__think'))).toBeVisible();
+      await expect(task(page)).toHaveText('An appointment has a clear start: it is booked');   // Studio is thinking, and has begun to say its question
       cut.release();   // the socket is cut here
       await expect(page.locator('.k-toast')).toHaveCount(1);
-      await expect(thread(page).locator('.k-lead', { hasText: 'An appointment starts when' })).toHaveCount(0);
-      await expect(thread(page).locator('.k-msg__think')).toHaveCount(0);
+      await expect(task(page)).toHaveCount(0);
+      await expect(pieceRows(page)).toHaveCount(0);
       await expect(input(page)).toHaveValue('Text them a new time');
-      await expect(title(page)).toHaveText('When a patient misses an appointment, what should happen?');
+      await expect(title(page)).toHaveText(FIRST);
+      await expect(chips(page)).toHaveCount(6);   // the answer is no chip: it was not read
       await expect.poll(() => mood(page)).toBe('listening');
       expect(cut.bodies.length).toBe(1);
     } finally {
@@ -561,8 +671,8 @@ test.describe('the interview turn', () => {
     await expect(sentence).toBeVisible({ timeout: 15_000 });
     await expect(question(page)).toHaveCount(0);
     await expect(title(page)).toHaveText('Who will use it?', { timeout: 15_000 });
-    await expect(page.locator('.s-thread .k-msg__think[data-state="live"]')).toHaveCount(0);
-    await expect(page.locator('.s-thread .k-msg--you').first()).toContainText('Bookings for dog groomers');
+    await expect(task(page)).toHaveCount(0);
+    await expect(page.locator('.s-thread .k-trail__first')).toContainText('Bookings for dog groomers');
     await expect.poll(() => mood(page)).toBe('listening');
   });
 
@@ -581,19 +691,19 @@ test.describe('the interview turn', () => {
     await harbour(request, 'real');
     await open(page);
     const RULE = 'Text them a new time';
-    // sampled in the page every 50 ms from the answer until the next question is there: what the thought line says, whether the rule is in the brief, whether the next question's lead has begun
-    const sampled = page.evaluate((rule) => new Promise<{ at: number; task: string; rule: boolean; lead: boolean }[]>((resolve) => {
-      const out: { at: number; task: string; rule: boolean; lead: boolean }[] = [];
+    // sampled in the page every 50 ms from the answer until the next question is there: what the thought line says, whether the rule is in the brief, whether the next question has come
+    const sampled = page.evaluate((rule) => new Promise<{ at: number; task: string; rule: boolean; asked: boolean }[]>((resolve) => {
+      const out: { at: number; task: string; rule: boolean; asked: boolean }[] = [];
       const t0 = Date.now();
       const t = setInterval(() => {
         const th = document.querySelector('.s-thread');
         out.push({
           at: Date.now() - t0,
-          task: th?.querySelector('.k-msg__think .k-msg__task')?.textContent?.trim() ?? '',
+          task: th?.querySelector('.k-ask__think')?.textContent?.trim() ?? '',
           rule: [...document.querySelectorAll('.s-brief-doc .k-briefpiece__text')].some((e) => e.textContent?.includes(rule)),
-          lead: [...(th?.querySelectorAll('.k-lead .k-msg') ?? [])].some((m) => m.textContent?.startsWith('An appointment')),   // the next question's, not the one being answered
+          asked: (th?.querySelector('.k-ask__q')?.textContent ?? '').startsWith('How long is a first appointment'),   // the next question's, not the one being answered
         });
-        if ((document.querySelector('.s-thread .k-question__title')?.textContent ?? '').startsWith('What does it pass through')) { clearInterval(t); resolve(out); }
+        if ((document.querySelector('.s-thread .k-ask__q')?.textContent ?? '').startsWith('How long is a first appointment')) { clearInterval(t); resolve(out); }
       }, 50);
     }), RULE);
     await input(page).fill(RULE);
@@ -604,15 +714,15 @@ test.describe('the interview turn', () => {
     expect(named, 'the rule is named on the thought line').toBeLessThan(Infinity);
     expect(landed, 'the rule lands in the brief').toBeLessThan(Infinity);
     expect(landed - named, 'ms between the line naming the rule and the rule being in the brief').toBeGreaterThan(300);
-    const choosing = at((s) => s.task === 'Choosing the next question'), lead = at((s) => s.lead);
+    const choosing = at((s) => s.task === 'Choosing the next question'), lead = at((s) => s.asked);
     expect(choosing, 'the question is named while it is chosen').toBeLessThan(Infinity);
-    expect(lead, 'the lead begins').toBeLessThan(Infinity);
+    expect(lead, 'the question arrives').toBeLessThan(Infinity);
     expect(choosing).toBeLessThan(lead);
     // the real order: the question is written with the patches, so the patches land after "Choosing the next question" is up, and do not take it back
     expect(landed, 'the rule lands after the question is named').toBeGreaterThan(choosing);
     const between = timeline.filter((s) => s.at >= choosing && s.at < lead);
     expect(between.length).toBeGreaterThan(5);
-    expect(between.map((s) => s.task), 'the thought line from the question being named until its lead begins').toEqual(between.map(() => 'Choosing the next question'));
+    expect(between.map((s) => s.task), 'the thought line from the question being named until the question is there').toEqual(between.map(() => 'Choosing the next question'));
   });
 
   test('once the question is being chosen, the patches that land in a burst after it do not take the line back; the brief still gets them', async ({ page, request }) => {
@@ -621,7 +731,7 @@ test.describe('the interview turn', () => {
       { type: 'interview.thinking', text: 'The front desk starts before the first patient' },
       { type: 'interview.writing', path: 'rules.-' },
       { type: 'interview.writing', path: 'ask' },
-    ], [{ type: 'question.done', id: 'msg_held', dimension: 'lifecycles', suggestions: ['Booked → Seen', 'Open → Done'], text: NEXT, lead: [], details: [null, null] }]);
+    ], [{ type: 'question.done', id: 'msg_held', dimension: 'lifecycles', suggestions: ['Booked → Seen', 'Open → Done'], text: HELD_Q, lead: [], details: [null, null] }]);
     try {
       await page.route(MESSAGES, (route) => (route.request().method() === 'POST' ? route.continue({ url: server.url }) : route.fallback()));
       await open(page);
@@ -638,7 +748,7 @@ test.describe('the interview turn', () => {
       await page.waitForTimeout(1200);   // longer than the hold on a piece's name: nothing is waiting to take the line
       await expect(task(page)).toHaveText('Choosing the next question');
       server.release();
-      await expect(title(page)).toHaveText(NEXT);
+      await expect(title(page)).toHaveText(HELD_Q);
     } finally {
       await server.close();
     }
@@ -646,7 +756,7 @@ test.describe('the interview turn', () => {
 
   test('a writing line changes only the thought line’s words: the piece by name, the question, a removal; the brief, the map and Cinder stay as they were', async ({ page, request }) => {
     await harbour(request);
-    const server = await held([{ type: 'interview.thinking', text: 'The front desk starts before the first patient' }], [{ type: 'question.done', id: 'msg_held', dimension: 'lifecycles', suggestions: ['Booked → Seen', 'Open → Done'], text: NEXT, lead: [], details: [null, null] }]);
+    const server = await held([{ type: 'interview.thinking', text: 'The front desk starts before the first patient' }], [{ type: 'question.done', id: 'msg_held', dimension: 'lifecycles', suggestions: ['Booked → Seen', 'Open → Done'], text: HELD_Q, lead: [], details: [null, null] }]);
     try {
       await page.route(MESSAGES, (route) => (route.request().method() === 'POST' ? route.continue({ url: server.url }) : route.fallback()));
       await open(page);
@@ -669,7 +779,7 @@ test.describe('the interview turn', () => {
       expect(await map()).toEqual(pieces);
       expect(await mood(page)).toBe(cinder);
       server.release();
-      await expect(title(page)).toHaveText(NEXT);
+      await expect(title(page)).toHaveText(HELD_Q);
     } finally {
       await server.close();
     }
@@ -677,7 +787,7 @@ test.describe('the interview turn', () => {
 
   test('with no writing events the thought line says what it always said: the thought, then the piece as it lands', async ({ page, request }) => {
     await harbour(request);
-    const server = await held([{ type: 'interview.thinking', text: 'The front desk starts before the first patient' }], [{ type: 'question.done', id: 'msg_held', dimension: 'lifecycles', suggestions: ['Booked → Seen', 'Open → Done'], text: NEXT, lead: [], details: [null, null] }]);
+    const server = await held([{ type: 'interview.thinking', text: 'The front desk starts before the first patient' }], [{ type: 'question.done', id: 'msg_held', dimension: 'lifecycles', suggestions: ['Booked → Seen', 'Open → Done'], text: HELD_Q, lead: [], details: [null, null] }]);
     try {
       await page.route(MESSAGES, (route) => (route.request().method() === 'POST' ? route.continue({ url: server.url }) : route.fallback()));
       await open(page);
@@ -686,7 +796,7 @@ test.describe('the interview turn', () => {
       server.send([{ type: 'brief.patch', path: 'rules.-', value: { text: 'No double bookings', kind: 'validation' } }]);
       await expect(task(page)).toHaveText('Writing down a rule');
       server.release();
-      await expect(title(page)).toHaveText(NEXT);
+      await expect(title(page)).toHaveText(HELD_Q);
     } finally {
       await server.close();
     }
@@ -703,6 +813,213 @@ test.describe('the interview turn', () => {
     expect(await mood(page)).toBe('working');
     // the line is about the wait: it goes when the question comes, and is not left up over it
     await expect(title(page)).toHaveText(NEXT, { timeout: 15_000 });
-    await expect(tag(page)).not.toHaveText('Longer than usual, still going', { timeout: 1000 });
+    // it goes as the turn is read: the same moment the character is listening again (a beat after the question, as the page reads the conversation again)
+    await expect.poll(() => mood(page), { timeout: 15_000 }).toBe('listening');
+    await expect(tag(page).filter({ hasText: 'Longer than usual, still going' })).toHaveCount(0, { timeout: 1000 });   // (the tag is taken away with its line)
+  });
+
+  /**
+   * The six controls (interview-v3 §4), each answered by pointer and by keys, with what is sent read from the request: the words, and the pick of the question's own answers
+   * (`option`), several (`options`) or a number (`value`). Each test answers the questions before the one it is about through the API, opens the page on it, and reads
+   * its turn to the end.
+   */
+  test.describe('the answer controls', () => {
+    test.describe.configure({ timeout: 90_000 });   // a test puts the interview at its question again for each way of answering: the questions before it are answered through the API
+    const QUESTIONS = [FIRST, NEXT, NOTIFY, 'Is that the right first screen?', 'How much can the front desk change on an invoice?', 'What should the booking page say first?'];
+    const dial = (page: Page) => question(page).locator('.k-dial');
+    const slider = (page: Page) => question(page).getByRole('slider');
+    const send = (page: Page) => question(page).locator('.k-answer-send');
+    // the read-out draws every stop (hidden, so it keeps its width as the words change) beside the one that is shown; a number's field is the input, the span beside it is the width's
+    const readout = (page: Page) => dial(page).locator('.k-dial__stop:not([aria-hidden]) .k-dial__t');
+    const number = (page: Page) => dial(page).locator('input.k-dial__n');
+    /** Harbour's scripted interview put at its `n`th question (counting from 0), and the page open on it. Returns the question's id. */
+    async function at(page: Page, request: APIRequestContext, n: number) {
+      await harbour(request);
+      await reach(request, n);
+      const id = await openId(request);
+      await open(page);
+      await expect(title(page)).toHaveText(QUESTIONS[n]);
+      return id;
+    }
+
+    test('a choice: a tile is a pick of that answer, by pointer and by its number key; "Decide for me" is sent as its words, with no pick', async ({ page, request }) => {
+      let id = await at(page, request, 0);
+      expect(await sends(page, () => tiles(page).nth(1).click())).toEqual({ text: 'Charge a £20 fee', pick: { message: id, option: 1 } });
+      id = await at(page, request, 0);
+      expect(await sends(page, () => page.keyboard.press('3'))).toEqual({ text: 'Flag them after two', pick: { message: id, option: 2 } });
+      await at(page, request, 0);
+      expect(await sends(page, () => page.keyboard.press('4'))).toEqual({ text: 'Decide for me' });   // the quiet row has the next key
+      await at(page, request, 0);
+      expect(await sends(page, () => decide(page).click())).toEqual({ text: 'Decide for me' });
+    });
+
+    test('a number: Enter sends the value Studio proposes, − and + and Send the number shown, a typed number is sent as typed, and one outside the range is words alone', async ({ page, request }) => {
+      let id = await at(page, request, 1);
+      await expect(number(page)).toHaveValue('45');
+      await expect(dial(page).locator('.k-dial__row:not([aria-hidden]) .k-dial__u')).toHaveText('minutes');
+      await expect(send(page)).toContainText('45 minutes');
+      expect(await sends(page, () => page.keyboard.press('Enter'))).toEqual({ text: '45 minutes', pick: { message: id, value: 45 } });
+      id = await at(page, request, 1);
+      await question(page).getByRole('button', { name: 'More' }).click();
+      await question(page).getByRole('button', { name: 'More' }).click();
+      await expect(number(page)).toHaveValue('55');   // steps of five
+      await expect(send(page)).toContainText('55 minutes');
+      expect(await sends(page, () => send(page).click())).toEqual({ text: '55 minutes', pick: { message: id, value: 55 } });
+      id = await at(page, request, 1);
+      await number(page).fill('60');
+      await expect(send(page)).toContainText('60 minutes');
+      expect(await sends(page, () => page.keyboard.press('Enter'))).toEqual({ text: '60 minutes', pick: { message: id, value: 60 } });
+      await at(page, request, 1);
+      await number(page).fill('120');   // more than the range
+      await expect(send(page)).toContainText('120 minutes');
+      expect(await sends(page, () => send(page).click())).toEqual({ text: '120 minutes' });
+    });
+
+    test('several: Studio’s proposals are on; a number key toggles, a press toggles, and Enter or Send sends the ones that are on, in the answers’ order, or "None of these" when none is', async ({ page, request }) => {
+      let id = await at(page, request, 2);
+      await expect(tiles(page)).toHaveCount(4);
+      await expect(tiles(page).first()).toHaveAttribute('role', 'checkbox');
+      const on = () => tiles(page).evaluateAll((els) => els.map((e) => e.getAttribute('aria-checked')));
+      await expect.poll(on).toEqual(['true', 'false', 'true', 'false']);
+      await expect(send(page)).toContainText('The patient, The physio');
+      expect(await sends(page, () => page.keyboard.press('Enter'))).toEqual({ text: 'The patient, The physio', pick: { message: id, options: [0, 2] } });
+      id = await at(page, request, 2);
+      await page.keyboard.press('2');   // by key: Front desk comes on
+      await expect.poll(on).toEqual(['true', 'true', 'true', 'false']);
+      await expect(send(page)).toContainText('The patient, Front desk, The physio');
+      expect(await sends(page, () => page.keyboard.press('Enter'))).toEqual({ text: 'The patient, Front desk, The physio', pick: { message: id, options: [0, 1, 2] } });
+      id = await at(page, request, 2);
+      await tiles(page).nth(0).click();
+      await tiles(page).nth(3).click();
+      await expect.poll(on).toEqual(['false', 'false', 'true', 'true']);
+      expect(await sends(page, () => send(page).click())).toEqual({ text: 'The physio, Operations manager', pick: { message: id, options: [2, 3] } });
+      id = await at(page, request, 2);
+      await page.keyboard.press('1');
+      await page.keyboard.press('3');
+      await expect(send(page)).toContainText('None of these');
+      expect(await sends(page, () => page.keyboard.press('Enter'))).toEqual({ text: 'None of these', pick: { message: id, options: [] } });
+    });
+
+    test('a yes or no: two tiles, the first is the yes; a press or its key sends that one as a pick', async ({ page, request }) => {
+      let id = await at(page, request, 3);
+      await expect(tiles(page)).toHaveCount(2);
+      expect(await sends(page, () => tiles(page).nth(1).click())).toEqual({ text: 'No', pick: { message: id, option: 1 } });
+      id = await at(page, request, 3);
+      expect(await sends(page, () => page.keyboard.press('1'))).toEqual({ text: 'Yes', pick: { message: id, option: 0 } });
+      id = await at(page, request, 3);
+      expect(await sends(page, () => page.keyboard.press('2'))).toEqual({ text: 'No', pick: { message: id, option: 1 } });
+    });
+
+    test('a scale: the thumb starts on Studio’s own pick and says its words; Enter sends it, a number key moves it to that stop, and a mark with Send picks that stop', async ({ page, request }) => {
+      let id = await at(page, request, 4);
+      await expect(slider(page)).toHaveAttribute('aria-valuenow', '1');
+      await expect(readout(page)).toHaveText('Notes');
+      await expect(dial(page).locator('.k-dial__stop:not([aria-hidden]) .k-dial__d')).toHaveText('They add a note, never the amount');
+      await expect(send(page)).toContainText('Choose notes');
+      expect(await sends(page, () => page.keyboard.press('Enter'))).toEqual({ text: 'Notes', pick: { message: id, option: 1 } });
+      id = await at(page, request, 4);
+      await page.keyboard.press('3');
+      await expect(readout(page)).toHaveText('Discounts');
+      await expect(slider(page)).toHaveAttribute('aria-valuenow', '2');
+      expect(await sends(page, () => page.keyboard.press('Enter'))).toEqual({ text: 'Discounts', pick: { message: id, option: 2 } });
+      id = await at(page, request, 4);
+      await dial(page).locator('.k-dial__mark', { hasText: 'Anything' }).click();
+      await expect(readout(page)).toHaveText('Anything');
+      await expect(send(page)).toContainText('Choose anything');
+      expect(await sends(page, () => send(page).click())).toEqual({ text: 'Anything', pick: { message: id, option: 3 } });
+    });
+
+    test('the dial steps with the arrow keys, Home and End with no animation, and Enter sends the stop it is on: a scale, and a number', async ({ page, request }) => {
+      let id = await at(page, request, 4);
+      await slider(page).focus();
+      await page.keyboard.press('ArrowRight');
+      await expect(slider(page)).toHaveAttribute('aria-valuenow', '2');
+      await expect(readout(page)).toHaveText('Discounts');
+      await expect(dial(page).locator('.k-dial__read')).not.toHaveAttribute('data-swap', '');   // moved by a key: the read-out does not fade
+      await page.keyboard.press('End');
+      await expect(readout(page)).toHaveText('Anything');
+      await page.keyboard.press('Home');
+      await expect(readout(page)).toHaveText('Nothing');
+      await page.keyboard.press('ArrowLeft');   // at the end of the line it stays
+      await expect(slider(page)).toHaveAttribute('aria-valuenow', '0');
+      await page.keyboard.press('ArrowUp');
+      await expect(readout(page)).toHaveText('Notes');
+      await expect(send(page)).toContainText('Choose notes');
+      expect(await sends(page, () => page.keyboard.press('Enter'))).toEqual({ text: 'Notes', pick: { message: id, option: 1 } });
+      id = await at(page, request, 1);
+      await slider(page).focus();
+      await page.keyboard.press('ArrowRight');
+      await expect(number(page)).toHaveValue('50');
+      await expect(slider(page)).toHaveAttribute('aria-valuetext', '50 minutes');
+      await page.keyboard.press('End');
+      await expect(number(page)).toHaveValue('90');
+      await page.keyboard.press('Home');
+      await expect(number(page)).toHaveValue('15');
+      await page.keyboard.press('PageUp');   // a tenth of the line: two stops, ten minutes
+      await expect(number(page)).toHaveValue('25');
+      expect(await sends(page, () => page.keyboard.press('Enter'))).toEqual({ text: '25 minutes', pick: { message: id, value: 25 } });
+    });
+
+    test('words: starters are whole answers (a press sends that one as a pick), the composer takes focus and sends what is written with no pick, and number keys written there stay words', async ({ page, request }) => {
+      let id = await at(page, request, 5);
+      await expect(page.locator('.k-starter')).toHaveText(['Book a physio in two minutes', 'Find a time near you']);
+      await expect(decide(page)).toContainText('Decide for me');
+      await expect(input(page)).toBeFocused();   // the question wants the person's words
+      expect(await sends(page, () => page.locator('.k-starter').nth(1).click())).toEqual({ text: 'Find a time near you', pick: { message: id, option: 1 } });
+      await at(page, request, 5);
+      await expect(input(page)).toBeFocused();
+      await page.keyboard.type('2 clicks to book');   // a number is a number in the composer: it picks nothing
+      await expect(input(page)).toHaveValue('2 clicks to book');
+      expect(await sends(page, () => page.keyboard.press('Enter'))).toEqual({ text: '2 clicks to book' });
+      await at(page, request, 5);
+      expect(await sends(page, () => decide(page).click())).toEqual({ text: 'Decide for me' });
+    });
+
+    test('a toggle in a multi shows and hides its ghost at once: what is on is previewed, with the answer under the pointer', async ({ page, request }) => {
+      await at(page, request, 2);
+      const ghost = page.locator('.s-brief-doc .s-brief-ghost');
+      await expect(ghost).toHaveCount(2);   // the two Studio proposes are ghosted from the start: each writes a notice
+      await tiles(page).nth(1).click();
+      await expect(ghost).toHaveCount(3);
+      await expect(ghost.filter({ hasText: 'front desk' })).toHaveCount(1);
+      await tiles(page).nth(1).click();
+      await expect(ghost).toHaveCount(2);
+      await expect(ghost.filter({ hasText: 'front desk' })).toHaveCount(0);
+      await tiles(page).nth(0).click();   // one of Studio's taken off
+      await expect(ghost).toHaveCount(1);
+      await tiles(page).nth(2).click();
+      await expect(ghost).toHaveCount(0);   // none on: nothing would be written
+      await tiles(page).nth(3).hover();   // an answer that is off, under the pointer, is shown too
+      await expect(ghost).toHaveCount(1);
+      await page.mouse.move(0, 0);
+      await expect(ghost).toHaveCount(0);
+    });
+
+    test('a question with no control (Fieldnote’s, asked before controls) is drawn as tiles and a "Decide for me" row, and its answers are picks of the question’s own answers', async ({ page, request }) => {
+      const last = ((await (await request.get(`${MOCK}/projects/fieldnote/messages`)).json()) as { id: string; control?: unknown; suggestions: string[] }[]).at(-1)!;
+      expect(last.control ?? null).toBeNull();
+      const bodies: Record<string, unknown>[] = [];
+      await page.route(/\/projects\/fieldnote\/messages$/, (route) => {   // the answers are read, not played: Fieldnote's interview stays as it is for the specs after this
+        if (route.request().method() !== 'POST') return route.fallback();
+        bodies.push(route.request().postDataJSON());
+        return route.fulfill({ status: 200, headers: { 'content-type': 'text/event-stream' }, body: '' });
+      });
+      await open(page, '/p/fieldnote');
+      await expect(tiles(page)).toHaveCount(3);
+      await expect(tiles(page).locator('.k-tile__t')).toHaveText(last.suggestions);
+      await expect(decide(page)).toContainText('Decide for me');   // added after the answers
+      await expect(page.locator('.k-composer__hint')).toContainText('to answer');
+      await tiles(page).nth(0).click();
+      await expect.poll(() => bodies.length).toBe(1);
+      expect(bodies[0]).toEqual({ text: last.suggestions[0], pick: { message: last.id, option: 0 } });
+      await expect(tiles(page).first()).toBeEnabled();   // the turn is read; the question stands (the stream had no answer)
+      await page.keyboard.press('2');
+      await expect.poll(() => bodies.length).toBe(2);
+      expect(bodies[1]).toEqual({ text: last.suggestions[1], pick: { message: last.id, option: 1 } });
+      await expect(tiles(page).first()).toBeEnabled();
+      await page.keyboard.press('4');
+      await expect.poll(() => bodies.length).toBe(3);
+      expect(bodies[2]).toEqual({ text: 'Decide for me' });
+    });
   });
 });
