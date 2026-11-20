@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { effectsOf, lineOf, messagePick, optionPick, optionsOf, pieceOf, piecesOf, readThread, samePatch, shortOf, taskOf, writingTask } from './line';
+import { effectsOf, lineOf, messagePick, optionPick, optionsOf, pieceOf, piecesOf, readThread, samePatch, shortOf, taskOf, unreadOf, writingTask, NOT_READ } from './line';
 
 const set = [{ path: 'rules.-', value: { text: 'A', kind: 'validation' } }];
 const msg = (suggestions: string[], effects?: unknown) => ({ id: 'm1', text: 'What next?', suggestions, label: 'Next?', about: 'page:today', effects });
@@ -173,6 +173,29 @@ describe('a pick, by the control’s places and by the message’s own suggestio
   test('the effects of the answers on, joined in the options’ order whatever order they were named in', () => {
     expect(effectsOf(l, [1, 0])).toEqual([[{ path: 'a', value: 1 }], [{ path: 'b', value: 2 }]].flat());
     expect(effectsOf(l, [2])).toEqual([]);
+  });
+});
+
+describe('an answer the conversation ends on', () => {
+  const row = (role: 'STUDIO' | 'PERSON', text: string) => ({ id: `${role}${text}`, role, text, dimension: null, suggestions: [] as string[], label: null, about: null, effects: null, createdAt: '2026-11-20T10:00:00.000Z' });
+  const q = (id: string, text: string) => ({ ...row('STUDIO', text), id, suggestions: ['A', 'B'], control: { kind: 'choice' } });
+  test('is `unread`, with its question as it was asked; a question after it, or no question before it, and there is none', () => {
+    const t = readThread([row('PERSON', 'An app'), q('q1', 'Which one?'), row('PERSON', 'A')]);
+    expect(t.unread).toMatchObject({ text: 'A', question: { id: 'q1', text: 'Which one?' } });
+    expect(t.last).toBeNull();
+    expect(t.answered.map((x) => x.a)).toEqual(['A']);
+    expect(readThread([row('PERSON', 'An app'), q('q1', 'Which one?'), row('PERSON', 'A'), q('q2', 'And then?')]).unread).toBeNull();
+    expect(readThread([row('PERSON', 'An app'), row('STUDIO', 'That covers it.'), row('PERSON', 'Thanks')]).unread).toBeNull();   // words after a line that asked nothing
+    expect(readThread([row('PERSON', 'An app')]).unread).toBeNull();
+  });
+  test('`unreadOf`: the question is open again, says so first, and the answer is no chip', () => {
+    const t = unreadOf(readThread([row('PERSON', 'An app'), q('q0', 'First?'), row('PERSON', 'B'), q('q1', 'Which one?'), row('PERSON', 'A')]));
+    expect(t.last).toMatchObject({ id: 'q1', text: 'Which one?', options: ['A', 'B', 'Decide for me'] });
+    expect(t.last!.lead[0]).toBe(NOT_READ);
+    expect(t.answered.map((x) => x.a)).toEqual(['B']);
+    expect(t.unread).toBeNull();
+    const whole = readThread([row('PERSON', 'An app'), q('q1', 'Which one?')]);
+    expect(unreadOf(whole)).toBe(whole);   // nothing unread: itself
   });
 });
 

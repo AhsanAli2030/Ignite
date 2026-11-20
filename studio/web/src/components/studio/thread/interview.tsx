@@ -33,14 +33,14 @@ import { Ask, AskThink, Made as MadeRows, Trail } from '@/components/kiln/ask';
 import { StudioLine, YouMsg } from '@/components/kiln/msg';
 import { toast } from '@/components/kiln/toast';
 import type { Message, Project } from '@/lib/mock/studio/schemas';
-import { StreamDropped, followInterview, keys, sendAnswer, useApproveBrief, useBrief, useMessages, useSiteBrief } from '@/lib/studio/api';
+import { StreamDropped, followInterview, keys, sendAnswer, useApproveBrief, useBrief, useMessages, useProject, useSiteBrief } from '@/lib/studio/api';
 import { Notice } from '@/components/kiln/notice';
 import { Waiting } from '@/components/studio/states/states';
 import { STUDIO_BUSY, actionFailed, approveFailed, loadFailed } from '@/lib/studio/failure';
 import { readOf } from '@/lib/studio/reads';
 import { composerMode, type View } from '@/lib/studio/views';
 import { AnswerControl, type Sent } from './controls';
-import { effectsOf, isDecide, lineOf, messagePick, optionPick, optionsOf, piecesOf, readThread, samePatch, shortOf, taskOf, writingTask, type Line } from './line';
+import { effectsOf, isDecide, lineOf, messagePick, optionPick, optionsOf, piecesOf, readThread, samePatch, shortOf, taskOf, unreadOf, writingTask, type Line } from './line';
 import { readEdit, type EditOutcome } from './read-edit';
 import { useSettle } from './settle';
 
@@ -121,10 +121,23 @@ export function useInterviewHost(slug: string, p: Project | undefined, giveBack:
   /** This page's own turn has ended, and the project has not yet said it is quiet: what it says of Studio reading is the tail of that turn (the previews), not a run to follow. */
   const [spent, setSpent] = useState(false);
   const chain = useRef<Promise<boolean>>(Promise.resolve(true));
-  const thread = readThread(messages ?? []);
+  const asRead = readThread(messages ?? []);
   // what the thread says while Studio reads a run this page is not part of: the idea when the conversation has no question yet, else an answer
   const waitTask = messages?.some((m) => m.role === 'STUDIO') ? 'Reading your answer' : 'Reading your idea';
   const thinking = !!p?.thinking;
+  // The conversation ends on an answer and Studio is not reading: the run that was to read it failed or was cut off (the model could not be reached, the turn ran out
+  // of time), and no question came. Left as it reads, the rail has nothing to answer and nothing that says why. The answer was never read, so its question is open
+  // again (`unreadOf`). Only once the project was read no earlier than the conversation: a tab that sees another tab's answer a moment before it hears that Studio is
+  // reading it must not offer the question again. Until then the project is asked for.
+  const projectAt = useProject(slug).dataUpdatedAt;
+  const ends = !turn && !thinking && !!asRead.unread, settled = projectAt >= messagesRead.dataUpdatedAt;
+  // known once for that answer: a later read of the conversation alone (its previews, the window coming back) does not take the question away while the project is read again
+  const endsOn = asRead.unread ? `${asRead.unread.question.id}\n${asRead.unread.text}` : null;
+  const [lostOn, setLostOn] = useState<string | null>(null);
+  if (ends && settled && lostOn !== endsOn) setLostOn(endsOn);
+  const lost = ends && (settled || lostOn === endsOn);
+  useEffect(() => { if (ends && !settled) void qc.invalidateQueries({ queryKey: keys.project(slug) }); }, [ends, settled, qc, slug]);
+  const thread = lost ? unreadOf(asRead) : asRead;
   /** Studio is reading a run this page did not start (and has not joined, or could not): nothing is answerable meanwhile. */
   const away = thinking && !spent && !turn;
   const answering = !!p && composerMode(p) === 'answer';
@@ -134,7 +147,7 @@ export function useInterviewHost(slug: string, p: Project | undefined, giveBack:
    * returns, and the page has not drawn again by then (the cache tells React a tick later), so `thread` and `latest` still hold the question that was just answered:
    * an answer sent against them would be read as an answer to that one.
    */
-  const now = () => readThread(qc.getQueryData<Message[]>(keys.messages(slug)) ?? []);
+  const now = () => { const t = readThread(qc.getQueryData<Message[]>(keys.messages(slug)) ?? []); return qc.getQueryData<Project>(keys.project(slug))?.thinking ? t : unreadOf(t); };   // an answer never read: its question is the open one (as the rail shows it)
   const latest = useRef({ last: thread.last, kind: p?.kind, waitTask, answered: thread.answered.at(-1)?.id });
   useEffect(() => { latest.current = { last: thread.last, kind: p?.kind, waitTask, answered: thread.answered.at(-1)?.id }; });
   const following = useRef(false);   // a run this page joined is being read, and has not asked its question yet
@@ -231,6 +244,9 @@ export function useInterviewHost(slug: string, p: Project | undefined, giveBack:
       ok = false;
       why = e;
     }
+    // This page's own answer, and its stream ended with no question and no word of why: Studio did not read it. It is a turn that failed (the words go back to the
+    // composer, the control opens again), not one that went well and left nothing to answer.
+    if (ok && own && !askedId) ok = false;
     following.current = false;
     inRead.current = false;
     clearTimeout(fold);

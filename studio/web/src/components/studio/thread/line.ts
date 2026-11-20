@@ -171,19 +171,39 @@ export function writingTask(w: { path: string; name?: string; remove?: boolean }
   return taskOf(w.remove ? { op: 'remove', path: w.path } : { path: w.path, value: w.name ? { title: w.name, label: w.name } : {} });
 }
 
-/** The transcript as the thread shows it: the idea, each question with its answer, and what Studio said last if unanswered. */
+/**
+ * The transcript as the thread shows it: the idea, each question with its answer, and what Studio said last if unanswered. `unread`: the conversation ends on an
+ * answer to a question (nothing of Studio's after it), with that question as it was asked. While Studio is reading, that is the answer being read. When it is not, the
+ * run that was to read it failed or was cut off: `unreadOf` then gives the thread with that question open again.
+ */
 export function readThread(messages: Message[]) {
   const first = messages[0]?.role === 'PERSON' ? messages[0].text : null;
   const answered: (AnsweredItem & { id: string })[] = [];
-  let last: Message | null = null, preface = '';
+  let last: Message | null = null, preface = '', unread: { question: Line; text: string } | null = null;
   const rest = messages.slice(first === null ? 0 : 1);
   for (const [i, m] of rest.entries()) {
     const next = rest[i + 1];
     if (m.role === 'STUDIO' && !isQuestion(m) && next?.role === 'STUDIO' && isQuestion(next)) preface = m.text;   // a line of Studio's that leads into the question after it
-    else if (m.role === 'STUDIO') last = m;
-    else if (m.role === 'PERSON') { answered.push({ id: last?.id ?? '', q: last ? shortOf(lineOf(last)) : '', a: m.text }); last = null; preface = ''; }
+    else if (m.role === 'STUDIO') { last = m; unread = null; }
+    else if (m.role === 'PERSON') {
+      unread = last && isQuestion(last) ? { question: { ...lineOf(last), preface }, text: m.text } : null;
+      answered.push({ id: last?.id ?? '', q: last ? shortOf(lineOf(last)) : '', a: m.text }); last = null; preface = '';
+    }
   }
-  return { first, answered, last: last && { ...lineOf(last), preface } };
+  return { first, answered, last: last && { ...lineOf(last), preface }, unread };
+}
+
+/** What Studio says above a question that is open again because its answer was never read. */
+export const NOT_READ = 'Your last answer didn\u2019t reach Studio. Here is the question again.';
+
+/**
+ * The thread when Studio is not reading and the conversation ends on an answer: that answer was never read (the server puts the next one in its place), so its
+ * question is the open one again and the answer is no chip in the trail. A thread that does not end so is itself.
+ */
+export function unreadOf<T extends ReturnType<typeof readThread>>(t: T): T {
+  if (!t.unread) return t;
+  const q = t.unread.question;
+  return { ...t, answered: t.answered.slice(0, -1), last: { ...q, lead: [NOT_READ, ...q.lead] }, unread: null };
 }
 
 
