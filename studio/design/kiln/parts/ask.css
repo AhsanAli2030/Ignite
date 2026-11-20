@@ -40,6 +40,11 @@
 /* ---------- tiles: pick one, yes or no, pick several ---------- */
 .k-tiles { display: grid; gap: 8px; }
 .k-tiles[data-cols="2"] { grid-template-columns: 1fr 1fr; }
+/* five or six answers: set closer, so the question, its answers and the send button are in one view of the rail */
+.k-tiles[data-dense] { gap: 6px; }
+.k-tiles[data-dense] .k-tile { padding: 10px 12px 10px 10px; column-gap: 10px; font-size: 15px; line-height: 20px; border-radius: var(--radius-xl); }
+.k-tiles[data-dense] .k-tile__d { font-size: 12px; line-height: 16px; }
+.k-tiles[data-dense] .k-tile__k { width: 20px; height: 20px; }
 .k-tile { display: grid; grid-template-columns: 24px minmax(0, 1fr); column-gap: 12px; align-items: start; padding: 14px 16px 14px 12px; border: 0; border-radius: var(--radius-2xl);
   background: var(--surface-raised); box-shadow: inset 0 0 0 1px var(--line-strong); color: var(--ink); text-align: left; cursor: pointer;
   font: 600 17px/24px var(--font-sans); letter-spacing: -.01em;

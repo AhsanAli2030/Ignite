@@ -18,7 +18,7 @@
  * Heat and motion read the real brief only: a preview never fires a screen and never animates; the character only looks.
  */
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { type AskedQuestion, type MapData, holdPlaces, nodeOfRef, questionNotes } from 'studio-shared';
+import { type AskKind, type AskedQuestion, type MapData, holdPlaces, nodeOfRef, questionNotes } from 'studio-shared';
 import { Icon } from '@/components/kiln/icon';
 import { Seg, SegItem } from '@/components/kiln/seg';
 import { Split } from '@/components/kiln/split';
@@ -72,6 +72,12 @@ const wrote = (n: number, fresh: number, site: boolean) => {
 const atHome = (c: CinderApi) => !!c.state().perch?.matches('.k-composer, .k-rail__foot');
 /** What Cinder keeps clear of on the map, besides the perch itself: screens, notes, lane names and verbs. */
 const MAP_TEXT = '.s-fm-node, .s-fm-ask, .s-fm-rule, .s-fm-badge, .s-fm-lane__name, .s-fm-verb';
+/** How to answer, said once ever by the character at the first question: true of the control on screen. A question for the person's own words needs no telling. */
+const HOW: Record<AskKind, string | null> = {
+  choice: 'Pick one, or write your own', confirm: 'Pick one, or write your own', multi: 'Tick any, or write your own',
+  scale: 'Set it, or write your own', number: 'Set it, or write your own', words: null,
+};
+
 /**
  * Whether Cinder can wait on `el`'s top edge (interview-v2's waitBy): `el` is wholly inside the visible map (`pane`), and somewhere along its
  * edge a body's room above it, inside the map too, covers none of what the map says. Cinder finds the clearest place along an edge it sees; but
@@ -520,13 +526,13 @@ export default function BriefView({ slug }: { slug: string; view: View }) {
       if (up === USUAL || up === SLOW) hush();
     };
   }, [busy]);
-  // the first question a person ever sees: how to answer it (once ever)
-  const asks = !!iv.open && !busy;
+  // the first question a person ever sees: how to answer it (once ever). What it says is true of the control on screen; a question for the person's own words needs no telling
+  const how = !iv.open || busy ? null : HOW[iv.open.control?.kind ?? 'words'];
   useEffect(() => {
-    if (!asks) return;
-    const t = window.setTimeout(() => say('Pick one, or write your own', { once: 'pick' }), 2200);
+    if (!how) return;
+    const t = window.setTimeout(() => say(how, { once: 'pick' }), 2200);
     return () => clearTimeout(t);
-  }, [asks]);
+  }, [how]);
   // the brief has enough in it to be planned: said when that happens while the person is here
   const enough = !!p && p.status === 'DRAFTING' && p.briefReady, hadEnough = useRef<boolean | null>(null);
   useEffect(() => {

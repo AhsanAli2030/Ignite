@@ -11,7 +11,7 @@ const LIVE = '.k-step[data-s="live"], .k-msg__think[data-state="live"], .k-chang
 /**
  * The conversation's scroll (`.s-thread`), newest at the bottom. It follows what is added (a message, a streamed word) and
  * keeps the bottom in view when it gets shorter (the composer grows a chip or a line) while the person is at the bottom, and
- * leaves them where they are once they scroll up. `answers` is the open question:
+ * leaves them where they are once they scroll up. An open question taller than the rail is shown from its top, not from its end. `answers` is the open question:
  * 1–N pick an answer (not while typing), and `locked` stops the keys while Studio writes the choice down.
  */
 export function Thread({ children, answers }: { children?: ReactNode; answers?: { count: number; locked?: boolean; onPick: (i: number) => void } }) {
@@ -22,9 +22,25 @@ export function Thread({ children, answers }: { children?: ReactNode; answers?: 
   useEffect(() => {
     const t = el.current;
     if (!t) return;
-    t.scrollTo({ top: t.scrollHeight, behavior: 'instant' });
-    const onScroll = () => { stuck.current = t.scrollHeight - t.scrollTop - t.clientHeight < 80; };
-    const follow = () => { if (stuck.current) t.scrollTo({ top: t.scrollHeight, behavior: 'instant' }); };
+    // Where the conversation rests: its end. But an open question taller than the rail rests at its own top, so its words are read before its answers
+    // (the answers and the send button are a scroll below, and Enter sends from anywhere). `said`: the question the rail last came to rest on.
+    let said: string | null = null;
+    const rest = () => {
+      const q = t.querySelector<HTMLElement>('.k-ask__q'), ask = q?.closest<HTMLElement>('.k-ask') ?? null, end = t.scrollHeight - t.clientHeight;
+      let y = 0, n: HTMLElement | null = ask;
+      while (n && n !== t && t.contains(n)) { y += n.offsetTop; n = n.offsetParent as HTMLElement | null; }   // its place in the rail's content, whatever is moving it on screen
+      if (ask && n !== t) y -= t.offsetTop;
+      return { key: q?.textContent ?? null, top: ask ? Math.min(end, Math.max(0, y - 16)) : end };
+    };
+    const onScroll = () => { stuck.current = t.scrollTop >= rest().top - 80; };
+    const follow = () => {
+      if (!stuck.current) return;
+      const { key, top } = rest();
+      // a new question (or none any more) is come to; within one question the person may be anywhere between its top and the end, and is left there
+      if (key !== said || t.scrollTop < top) t.scrollTo({ top, behavior: 'instant' });
+      said = key;
+    };
+    follow();
     t.addEventListener('scroll', onScroll, { passive: true });
     // away from its end while Studio works, the conversation says so at its foot (follow-work.ts): it keeps its end by itself, and does not glide
     let raf = 0;

@@ -6,6 +6,9 @@ import { answerText, DECIDE, isDecide } from 'studio-shared';
 import { AnswerSend, AskDecide, pressed, Starters, Tiles } from '@/components/kiln/answer';
 import { useKeys, usePreview, type Ctl } from './shared';
 
+/** The most letters the send button of a pick-several says whole (about two lines of the rail): a longer answer is said as how many are ticked. */
+const SEND_FITS = 56;
+
 /** The answers and the "Decide for me" the page adds after them (`decide`: its index in `line.options`, -1 for none). */
 const split = (options: string[]) => { const decide = options.findIndex(isDecide); return { decide, n: decide < 0 ? options.length : decide }; };
 
@@ -54,7 +57,8 @@ export function Multi({ line, control, locked, sent, enter, answer, preview, roo
         multi items={line.options.map((label, i) => ({ label, detail: line.details[i] }))} label={line.text} on={on} picked={sent && 'options' in sent ? sent.options : []}
         locked={locked} quick={quick} enter={enter} onPeek={setPeek} onPress={(i, e) => toggle(i, !pressed(e))}
       />
-      <AnswerSend text={text} locked={locked} enter={enter} onPress={(e) => send(pressed(e))} />
+      {/* the ticked tiles are the answer, in sight: the button says it again when that is a few words, and how many when it would be a paragraph */}
+      <AnswerSend text={picks.length > 0 && text.length > SEND_FITS ? `Send these ${picks.length}` : text} name={text} locked={locked} enter={enter} onPress={(e) => send(pressed(e))} />
     </>
   );
 }

@@ -21,13 +21,13 @@ export type TileItem = { label: string; detail?: string | null };
  * Tiles: a number key and a label, with an optional second line. `multi`: each is a checkbox (`on` lists the ones that are on). `cols`: two side by side (yes or no).
  * `picked`: the answer that was sent. `onPeek`: the tile under the pointer or focused (null: none).
  */
-export function Tiles({ items, label, multi, cols, on = [], picked = [], locked, quick, enter, onPress, onPeek }: {
+export function Tiles({ items, label, multi, cols, on = [], picked = [], locked, quick, enter, onPress, onPeek }: {   // five or more are set closer (`data-dense`)
   items: TileItem[]; label: string; multi?: boolean; cols?: 2; on?: number[]; picked?: number[]; locked?: boolean; quick?: boolean; enter?: boolean;
   onPress: (i: number, e: MouseEvent<HTMLButtonElement>) => void; onPeek?: (i: number | null) => void;
 }) {
   return (
     <div
-      className="k-tiles" role="group" aria-label={label} data-cols={cols} data-multi={multi ? '' : undefined} data-locked={locked ? '' : undefined} data-quick={quick ? '' : undefined} {...rise(enter, 2)}
+      className="k-tiles" role="group" aria-label={label} data-cols={cols} data-multi={multi ? '' : undefined} data-dense={items.length >= 5 ? '' : undefined} data-locked={locked ? '' : undefined} data-quick={quick ? '' : undefined} {...rise(enter, 2)}
       onPointerLeave={() => onPeek?.(null)} onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) onPeek?.(null); }}
     >
       {items.map((t, i) => (
@@ -57,9 +57,9 @@ export function Starters({ items, picked = null, locked, enter, onPress }: { ite
  * The button that sends the answer: it says the answer in words (`text`), and ↵ sends it too. `blocked`: there is no answer to send yet (`text` says what is missing); it cannot be
  * pressed, and ↵ is not offered.
  */
-export function AnswerSend({ text, locked, blocked, enter, onPress }: { text: string; locked?: boolean; blocked?: boolean; enter?: boolean; onPress: Press }) {
+export function AnswerSend({ text, name, locked, blocked, enter, onPress }: { text: string; /** The whole answer, when `text` is a shorter way to say it: what assistive technology reads. */ name?: string; locked?: boolean; blocked?: boolean; enter?: boolean; onPress: Press }) {
   return (
-    <button type="button" className="k-answer-send" disabled={locked || blocked} data-blocked={blocked ? '' : undefined} aria-keyshortcuts={blocked ? undefined : 'Enter'} onClick={onPress} {...rise(enter, 3)}>
+    <button type="button" className="k-answer-send" disabled={locked || blocked} data-blocked={blocked ? '' : undefined} aria-label={name && name !== text ? `Send: ${name}` : undefined} aria-keyshortcuts={blocked ? undefined : 'Enter'} onClick={onPress} {...rise(enter, 3)}>
       <span>{text}</span><span className="k-kbd" aria-hidden="true">↵</span>
     </button>
   );
