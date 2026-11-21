@@ -1,0 +1,257 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gather and Bisque, left alone</title>
+<style>
+  :root { color-scheme: dark; --page: #08090b; --rule: #1d1f24; --txt: #d9dce2; --muted: #8b9099; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--page); color: var(--txt); font: 14px/1.45 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; }
+  header { padding: 22px 28px 14px; display: flex; flex-wrap: wrap; gap: 14px 28px; align-items: end; justify-content: space-between; border-bottom: 1px solid var(--rule); }
+  h1 { font-size: 20px; font-weight: 600; margin: 0 0 4px; letter-spacing: -.01em; }
+  header p { margin: 0; color: var(--muted); max-width: 62ch; }
+  .ctl { display: flex; gap: 6px; flex-wrap: wrap; }
+  .ctl button, .extra button { font: inherit; font-size: 13px; color: var(--txt); background: #14161a; border: 1px solid #2a2d33; border-radius: 8px; padding: 7px 13px; cursor: pointer; transition: background .15s, border-color .15s; }
+  .ctl button:hover, .extra button:hover { background: #1b1e23; }
+  .ctl button[aria-pressed="true"], .extra button[aria-pressed="true"] { background: #e8eaee; color: #0b0c0f; border-color: #e8eaee; }
+  .ctl button:focus-visible, .extra button:focus-visible { outline: 2px solid #9fb6ff; outline-offset: 2px; }
+  main { display: grid; grid-template-columns: 1fr 1fr; gap: 1px; background: var(--rule); }
+  @media (max-width: 1100px) { main { grid-template-columns: 1fr; } }
+  section.room { background: var(--canvas); color: var(--text); display: flex; flex-direction: column; min-width: 0; }
+  /* Gather is blue now: Clinker's room exactly (the palette spec makes every room from Clinker's at its own hue; Gather's hue becomes Clinker's, and Clinker goes). */
+  .room[data-room="gather"] { --canvas: #0b0c0f; --surface: #131519; --surface-raised: #1a1c21; --line: #22252b; --line-strong: #31343c; --ink: #f1f3f6; --text: #e1e4e9; --muted: #979ba3; --ember: #2b7fff; --amber: #5cc8ff; --spark: #e6f6ff; }
+  .room[data-room="bisque"] { --canvas: #0c0c0f; --surface: #151419; --surface-raised: #1c1b21; --line: #25242a; --line-strong: #34333b; --ink: #f3f2f6; --text: #e4e3e9; --muted: #9b9aa2; --ember: #9c80f8; --amber: #e3a5f9; --spark: #faeffe; }
+  .who { padding: 18px 24px 10px; display: flex; gap: 16px; align-items: baseline; flex-wrap: wrap; }
+  .who h2 { margin: 0; font-size: 28px; font-weight: 650; letter-spacing: -.02em; color: var(--ink); }
+  .who .made { color: var(--ember); font-size: 13px; font-weight: 600; }
+  .who p { margin: 0; color: var(--muted); flex-basis: 100%; max-width: 60ch; }
+  .extra { padding: 0 24px 8px; display: flex; gap: 6px; min-height: 8px; }
+  .caption { padding: 0 24px; height: 22px; color: var(--muted); font-size: 12.5px; transition: opacity .25s; }
+  /* the mock surface the character lives on: a rail at the bottom left (its home) and a page piece on the right (where it goes and what it hits) */
+  .pane { position: relative; height: 540px; margin: 6px 16px 18px; border-radius: 14px; background: var(--surface); border: 1px solid var(--line); overflow: hidden; }
+  .pane .grid { position: absolute; inset: 0; background-image: radial-gradient(var(--line) 1px, transparent 1px); background-size: 22px 22px; opacity: .7; }
+  .rail { position: absolute; left: 28px; bottom: 26px; width: 270px; height: 150px; border-radius: 12px; background: var(--surface-raised); border: 1px solid var(--line-strong); padding: 14px 16px; }
+  .rail i { display: block; height: 8px; border-radius: 4px; background: var(--line-strong); margin: 0 0 10px; }
+  .rail i:nth-child(1) { width: 62%; } .rail i:nth-child(2) { width: 84%; } .rail i:nth-child(3) { width: 48%; }
+  .rail .field { position: absolute; left: 14px; right: 14px; bottom: 14px; height: 34px; border-radius: 8px; border: 1px solid var(--line-strong); background: var(--surface); }
+  .piece { position: absolute; right: 34px; top: 160px; width: 250px; height: 190px; border-radius: 12px; background: var(--surface-raised); border: 1px solid var(--line-strong); overflow: hidden; }
+  .piece .bar { height: 30px; border-bottom: 1px solid var(--line); display: flex; align-items: center; gap: 6px; padding: 0 12px; color: var(--muted); font-size: 12px; }
+  .piece .bar b { color: var(--text); font-weight: 600; }
+  .piece .body { padding: 14px; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .piece .body span { height: 46px; border-radius: 8px; background: var(--surface); border: 1px solid var(--line); }
+  .piece .body span:first-child { grid-column: span 2; height: 34px; }
+  .rail, .piece, .rail i, .rail .field, .piece .bar, .piece .body span { will-change: translate, rotate, scale; }
+  /* Light from what glows (a spark, a shot, the character): a pool on the face and a brighter catch on the edge, both added on top (screen). */
+  .lit, .rim { position: absolute; inset: 0; border-radius: inherit; pointer-events: none; mix-blend-mode: screen; z-index: 2; }
+  .rim { padding: 1.5px; -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); mask-composite: exclude; }
+  .pending { position: absolute; inset: 0; display: grid; place-items: center; color: var(--muted); font-size: 13px; pointer-events: none; }
+  footer { padding: 14px 28px 28px; color: var(--muted); font-size: 12.5px; border-top: 1px solid var(--rule); }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>Gather and Bisque, lit by what they throw, and left alone</h1>
+    <p>One surface, two characters, played side by side. The rail at the bottom left is home; the page piece on the right is where a trip goes and where a shot lands. Whatever a spark or a shot reaches is lit by it as it comes and moves when it is hit. Left alone, each does its own little things, never the same twice running, then gets drowsy and sleeps; move the pointer over a pane to wake it. The controls drive both at once.</p>
+  </div>
+  <div class="ctl" role="group" aria-label="What both do">
+    <button data-play="auto" aria-pressed="true">Play everything</button>
+    <button data-play="rest">At rest</button>
+    <button data-play="think">Thinking</button>
+    <button data-play="move">Moving</button>
+    <button data-play="shoot">The shot</button>
+    <button data-play="alone">Left alone</button>
+  </div>
+</header>
+<main>
+  <section class="room" data-room="gather">
+    <div class="who"><h2>Gather</h2><span class="made">Molten glass, blue</span>
+      <p>Today's Gather: the same juggled sparks and jiggle, in blue glass. Frosted glass at rest instead of a dark ball, flights with truer gravity, spin and bounce, and what lands stays a moment and settles before it fades. What a spark comes near is lit by it; what it hits gives a little.</p></div>
+    <div class="extra" data-extra="gather"></div>
+    <div class="caption" data-caption="gather"></div>
+    <div class="pane" data-pane="gather"><div class="grid"></div>
+      <div class="rail" data-home><i></i><i></i><i></i><div class="field"></div></div>
+      <div class="piece" data-target><div class="bar"><b>Bookings</b> page</div><div class="body"><span></span><span></span><span></span><span></span><span></span></div></div>
+      <div class="pending">Gather is being built…</div>
+    </div>
+  </section>
+  <section class="room" data-room="bisque">
+    <div class="who"><h2>Bisque</h2><span class="made">Glazed clay, a little android</span>
+      <p>Today's Bisque and its hands, acting like a little robot: crisp hands that move like small motors, a lid that turns like a head and opens like a hatch, a knob that blinks with each thought, thoughts kept in neat orbits and fired in straight, precise shots. What a shot comes near is lit by it; what it hits is knocked and settles.</p></div>
+    <div class="extra" data-extra="bisque"></div>
+    <div class="caption" data-caption="bisque"></div>
+    <div class="pane" data-pane="bisque"><div class="grid"></div>
+      <div class="rail" data-home><i></i><i></i><i></i><div class="field"></div></div>
+      <div class="piece" data-target><div class="bar"><b>Bookings</b> page</div><div class="body"><span></span><span></span><span></span><span></span><span></span></div></div>
+      <div class="pending">Bisque is being built…</div>
+    </div>
+  </section>
+</main>
+<footer>A sketch to react to, not Studio's code. Drawn with three.js and Kiln's own springs, so the timings carry over.</footer>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/0.160.1/three.min.js"></script>
+<script src="../../../../web/public/kiln/bundle.js"></script>
+<script>
+  /* Each character's file registers `window.Scenes[name] = mount`. mount(api) returns { play(scene) } and may add buttons through api.extra. */
+  window.Scenes = window.Scenes || {};
+  const CLINKER_BLUE = { ramp: ['#0f2a5c', '#1846a8', '#2468ec', '#3f8fff', '#5cc8ff', '#e6f6ff'], glow: ['#3f8fff', '#2b7fff'], spark: '#5cc8ff', bounce: '#4c8fff', glass: ['#08183a', '#2b7fff', '#5cc8ff', '#e6f6ff'] };
+  const HEAT = {
+    gather: CLINKER_BLUE,
+    bisque: { ramp: ['#3a3259', '#6959a3', '#917cdb', '#b09cfe', '#e3a5f9', '#faeffe'], glow: ['#b09cfe', '#9c80f8'], spark: '#e3a5f9', bounce: '#b09ff9', glass: ['#332857', '#9c80f8', '#e3a5f9', '#faeffe'] },
+  };
+  const AUTO = [['rest', 5], ['think', 13], ['move', 7], ['shoot', 7], ['alone', 36]];
+  const live = {};
+
+  /* ---------- Light and touch, shared by both characters ----------
+     api.light(color) -> { set(x, y, z, power), off() }
+       A glowing thing at pane point (x, y), z px in front of the surfaces. It lights the rail and the piece like a point
+       light on a flat face: brightness (z0/z)^2 * power, falling off as (1 + (d/z)^2)^-1.5 with distance d along the face.
+       So a light far in front makes a wide dim wash, and one about to land makes a small bright pool. power 0 (or off) = dark.
+     api.hit(x, y, vx, vy, mass) -> the element hit, or null
+       An impulse at pane point (x, y) by something of `mass` (1 = one spark) moving at (vx, vy) px/s. The deepest element
+       under the point (a rail bar, the field, a piece tile, the piece's bar, the card itself) takes it: it is pushed along
+       the motion, pressed (it shrinks a touch, as if pushed into the screen) and twisted about its centre by where it was
+       struck (torque: r x v), then springs back. 35% goes on to the card holding it. Heavier elements move less (momentum:
+       m v / (m + M), M from the element's size: sqrt(w h) / 40). It uses the CSS `translate`, `rotate` and `scale` properties, never
+       `transform`, so it composes with an element's own transform the way Studio's real elements need. */
+  function stage(pane, reduced) {
+    const M = window.Kiln && Kiln.motion;
+    const spr = (response, damping) => M ? M.spring({ value: 0, target: 0, velocity: 0, response, damping }) : mini(response, damping);
+    const faces = [...pane.querySelectorAll('[data-home], [data-target]')];
+    const parts = [...pane.querySelectorAll('[data-home], [data-target], [data-home] i, [data-home] .field, [data-target] .bar, [data-target] .body span')];
+    const box = new Map();
+    const measure = () => {
+      for (const el of parts) {
+        let x = 0, y = 0, n = el;
+        while (n && n !== pane) { x += n.offsetLeft; y += n.offsetTop; n = n.offsetParent; }   // layout box, unaffected by the hit transforms
+        box.set(el, { x, y, w: el.offsetWidth, h: el.offsetHeight });
+      }
+    };
+    measure(); new ResizeObserver(measure).observe(pane);
+    for (const f of faces) { const l = document.createElement('div'), r = document.createElement('div'); l.className = 'lit'; r.className = 'rim'; f.append(l, r); f._lit = l; f._rim = r; }
+    const lights = [];
+    const rgb = (c) => { const n = parseInt(String(c).replace('#', ''), 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; };
+    const PROFILE = [[0, 1], [.125, .716], [.25, .354], [.375, .171], [.5, .089], [.75, .032], [1, 0]];   // (1+u^2)^-1.5 at u = 0, .5, 1, 1.5, 2, 3, 4
+    const Z0 = 45, FACE = .6, RIM = 1;
+    function light(color) {
+      const L = { c: rgb(color), x: 0, y: 0, z: 40, p: 0 };
+      lights.push(L);
+      return { set(x, y, z, power) { L.x = x; L.y = y; L.z = Math.max(4, z); L.p = Math.max(0, power || 0); }, off() { L.p = 0; }, color(c) { L.c = rgb(c); } };
+    }
+    let wasLit = false;
+    function paint() {
+      const on = lights.filter((L) => L.p > .003);
+      if (!on.length && !wasLit) return;
+      wasLit = on.length > 0;
+      for (const f of faces) {
+        const b = box.get(f); let face = [], rim = [];
+        for (const L of on) {
+          const I = Math.min(1, L.p * (Z0 / L.z) * (Z0 / L.z)), R = 4 * L.z;
+          const lx = L.x - b.x, ly = L.y - b.y;
+          const nx = Math.max(0, Math.min(b.w, lx)), ny = Math.max(0, Math.min(b.h, ly));
+          if (Math.hypot(nx - lx, ny - ly) > R || I < .004) continue;   // its pool does not reach this face
+          const g = (peak) => `radial-gradient(circle ${R.toFixed(1)}px at ${lx.toFixed(1)}px ${ly.toFixed(1)}px, ${PROFILE.map(([s, a]) => `rgba(${L.c[0]},${L.c[1]},${L.c[2]},${(a * I * peak).toFixed(3)}) ${(s * 100).toFixed(1)}%`).join(', ')})`;
+          face.push(g(FACE)); rim.push(g(RIM));
+        }
+        f._lit.style.background = face.join(', ');
+        f._rim.style.background = rim.join(', ');
+      }
+    }
+    /* each part's give: a push along the motion (tx, ty, px), a press (p: scale 1 - p/500) and a twist (rz, deg), each a spring back to rest */
+    const give = new Map();
+    const motion = (el) => {
+      if (!give.has(el)) {
+        const small = !faces.includes(el), resp = small ? .3 : .42, damp = small ? .5 : .55;
+        give.set(el, { tx: spr(resp, damp), ty: spr(resp, damp), p: spr(resp, damp), rz: spr(resp * 1.15, damp), live: false });
+      }
+      return give.get(el);
+    };
+    const cap = (s, v, amp) => { const m = amp * 2 * Math.PI / s.response; return m * Math.tanh(v / m); };   // soft limit: a harder hit still gives more, never past amp
+    function strike(el, x, y, vx, vy, mass, share) {
+      const b = box.get(el), g = motion(el), M = Math.max(.6, Math.sqrt(b.w * b.h) / 40), small = !faces.includes(el);   // a panel's give grows with its size, not its area
+      const k = share * mass / (mass + M), speed = Math.hypot(vx, vy);
+      const ox = (x - b.x - b.w / 2) / (b.w / 2), oy = (y - b.y - b.h / 2) / (b.h / 2);
+      const amp = small ? 3 : 5;
+      g.tx.push(cap(g.tx, vx * k * .3, amp)); g.ty.push(cap(g.ty, vy * k * .3, amp));
+      g.p.push(cap(g.p, speed * k * 1.3, small ? 18 : 7));   // up to 3.6% smaller for a small part, 1.4% for a card
+      g.rz.push(cap(g.rz, (ox * vy - oy * vx) * k * .35, small ? 4 : 1.2));   // struck off-centre, it turns: r x v
+      g.live = true;
+    }
+    function hit(x, y, vx, vy, mass = 1) {
+      let best = null;
+      for (const el of parts) { const b = box.get(el); if (x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h && (!best || best.contains(el))) best = el; }
+      if (!best || reduced) return best;
+      strike(best, x, y, vx, vy, mass, 1);
+      const card = faces.find((f) => f !== best && f.contains(best));
+      if (card) strike(card, x, y, vx, vy, mass, .35);
+      return best;
+    }
+    function tick(dt) {
+      for (const [el, g] of give) {
+        if (!g.live) continue;
+        let busy = false;
+        for (const k of ['tx', 'ty', 'p', 'rz']) busy = g[k].step(dt) | busy;
+        el.style.translate = busy ? `${g.tx.value.toFixed(2)}px ${g.ty.value.toFixed(2)}px` : '';
+        el.style.rotate = busy ? `${g.rz.value.toFixed(3)}deg` : '';
+        el.style.scale = busy ? (1 - g.p.value / 500).toFixed(4) : '';
+        g.live = !!busy;
+      }
+      paint();
+    }
+    return { light, hit, tick };
+  }
+  function mini(response, damping) {   // used only if Kiln.motion is missing
+    const s = { value: 0, target: 0, velocity: 0, response, damping,
+      push(v) { s.velocity += v; return s; },
+      step(dt) { const w = 2 * Math.PI / s.response, a = -w * w * (s.value - s.target) - 2 * s.damping * w * s.velocity; s.velocity += a * dt; s.value += s.velocity * dt; return !s.settled(); },
+      settled() { return Math.abs(s.value - s.target) < .05 && Math.abs(s.velocity) < .05; } };
+    return s;
+  }
+
+  window.addEventListener('load', () => {
+    const stages = [];
+    for (const name of ['gather', 'bisque']) {
+      const pane = document.querySelector(`[data-pane="${name}"]`), mount = window.Scenes[name];
+      if (!mount) continue;
+      pane.querySelector('.pending').remove();
+      const cap = document.querySelector(`[data-caption="${name}"]`), extras = document.querySelector(`[data-extra="${name}"]`);
+      const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+      const st = stage(pane, reduced); stages.push(st);
+      const api = {
+        pane, home: pane.querySelector('[data-home]'), target: pane.querySelector('[data-target]'), heat: HEAT[name], reduced,
+        light: st.light, hit: st.hit,
+        caption: (t) => { cap.textContent = t || ''; },
+        extra: (label, on, pressed = false) => {
+          const b = document.createElement('button'); b.textContent = label; b.setAttribute('aria-pressed', String(pressed));
+          b.onclick = () => { const p = b.getAttribute('aria-pressed') !== 'true'; b.setAttribute('aria-pressed', String(p)); on(p); };
+          extras.append(b); return b;
+        },
+      };
+      try {
+        live[name] = mount(api);
+        /* the pointer over the pane, in pane px (null when it leaves): it may look, peek, wave, and it wakes a sleeper */
+        const at = (e) => { const r = pane.getBoundingClientRect(); return [e.clientX - r.left - pane.clientLeft, e.clientY - r.top - pane.clientTop]; };
+        pane.addEventListener('pointermove', (e) => live[name]?.pointer?.(...at(e)));
+        pane.addEventListener('pointerleave', () => live[name]?.pointer?.(null, null));
+      } catch (e) { console.error(name, e); pane.insertAdjacentHTML('beforeend', `<div class="pending">${name} failed: ${e.message}</div>`); }
+    }
+    let last = performance.now();
+    const frame = (now) => { const dt = Math.min(.05, (now - last) / 1000); last = now; for (const s of stages) s.tick(dt); requestAnimationFrame(frame); };
+    requestAnimationFrame(frame);
+    window.__stages = stages;   // for checking only
+    let timer = 0, step = 0;
+    const play = (s) => { for (const n in live) live[n]?.play?.(s); };
+    const press = (k) => document.querySelectorAll('[data-play]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.play === k)));
+    const auto = () => { clearTimeout(timer); const [s, sec] = AUTO[step % AUTO.length]; step++; play(s); timer = setTimeout(auto, sec * 1000); };
+    document.querySelectorAll('[data-play]').forEach((b) => b.onclick = () => {
+      press(b.dataset.play); clearTimeout(timer);
+      if (b.dataset.play === 'auto') { step = 0; auto(); } else play(b.dataset.play);
+    });
+    auto();
+  });
+</script>
+<script src="gather.js"></script>
+<script src="bisque.js"></script>
+</body>
+</html>
