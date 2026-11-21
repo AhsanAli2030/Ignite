@@ -226,8 +226,13 @@ with these changes:
     `composeGive(base, give)`, `paintKey(lights)`.
 - `cap` is the prototype's, which is what §11.4 states:
   `const m = amp * 2 * Math.PI / response; return m * Math.tanh(v / m)`. Map H15 misread §11.4; the two are the same.
-- `ladder(dozeAfter: () => number)` scales its thresholds as `20/120`, `90/120` and `1` of `dozeAfter()`. The lineup
-  passes its own showcase clock (§11.6): emotes from 6 s, 6 to 13 s apart, drowsy 25 s, asleep 30 s.
+- `ladder(dozeAfter: () => number, o?: { emoteAt?: number; drowsyAt?: number; gap?: [number, number] })`.
+  - The thresholds are fractions of `dozeAfter()`, so the playground's compressed clock scales them.
+  - Defaults: `emoteAt` `1/6` (20 s of 120), `drowsyAt` `.75` (90 s), and `gap`, the spacing between emotes,
+    `[.1, 25/120]` (12 to 25 s). Asleep is at `1`.
+  - The lineup passes its showcase clock (§11.6): `dozeAfter` 30 000, with
+    `{ emoteAt: .2, drowsyAt: 25/30, gap: [.2, 13/30] }`. That gives emotes from 6 s, 6 to 13 s apart, drowsy at 25 s
+    and asleep at 30 s.
 - `CreatureLive` adds `cue`, `top` and `emote` (map §2), on all three hops (map H4).
 - `hooks/character.ts` carries `dozeAfter` only when a page set it (map H2).
 - `withManner` forwards every new frame field and optional member through getters (map H3).
@@ -292,7 +297,8 @@ Model: Opus, xhigh.
 - The backdrop element lives outside `.k-creature-layer`, in its own fixed container with the layer's `clip-path` and
   opacity (map H6, contract-gather H1).
 - Colour space: frost uniforms are `Vector3` sRGB from the hex bytes (H3).
-- Hands are a unit sphere scaled by .19 (H4).
+- Hands are a unit sphere scaled by .19 (H4). Each hand is a `THREE.Group` holding the scaled mesh, because
+  `floatingBody` writes `hand.scale.x` for stretch. L1 never edits `floating.ts`, which belongs to L2.
 - Draw order as H6.
 - The face key gets `lid`, `dim` and the ink flag (H7).
 - Remove the `light(isLight)` hook's `uRim.set` (H2).
